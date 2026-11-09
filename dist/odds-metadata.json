@@ -1,0 +1,49 @@
+{
+  "source": "Min Maxxxer / Tennis Odds Actor",
+  "url": "https://huggingface.co/datasets/minmaxxxer/atp-wta-matches-with-odds",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "sourceUpdated": "2026-10-26",
+  "importedOn": "2026-11-02",
+  "kind": "best closing price across bookmakers; two sides may come from different bookmakers",
+  "matching": "compound surnames and given-name prefixes, both players, winner/loser, round, played-set score, date within 16 days; ambiguous matches excluded",
+  "coverage": {
+    "men-2025": {
+      "playerRows": 5162,
+      "sourceMatches": 2606,
+      "ambiguousSkipped": 2,
+      "sourceRows": 3001,
+      "playersWithOdds": 276,
+      "playersTotal": 1846,
+      "resultRows": 56696
+    },
+    "men-2026": {
+      "playerRows": 4794,
+      "sourceMatches": 2398,
+      "ambiguousSkipped": 0,
+      "sourceRows": 2643,
+      "playersWithOdds": 283,
+      "playersTotal": 1846,
+      "resultRows": 36580
+    },
+    "women-2025": {
+      "playerRows": 4875,
+      "sourceMatches": 2478,
+      "ambiguousSkipped": 0,
+      "sourceRows": 2911,
+      "playersWithOdds": 321,
+      "playersTotal": 1664,
+      "resultRows": 60899
+    },
+    "women-2026": {
+      "playerRows": 4769,
+      "sourceMatches": 2398,
+      "ambiguousSkipped": 0,
+      "sourceRows": 2572,
+      "playersWithOdds": 306,
+      "playersTotal": 1664,
+      "resultRows": 51066
+    }
+  },
+  "playerRows": 19600
+}

@@ -1,0 +1,163 @@
+"""Reconcile fresh TennisExplorer results, audit all years, then publish together.
+Historical/cache states are never proof of a fresh result. lxml is required.
+"""
+import concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,runpy,subprocess,sys,urllib.request
+from zoneinfo import ZoneInfo
+from lxml import html
+ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/daily';TZ=ZoneInfo('Asia/Bangkok')
+S=runpy.run_path(str(ROOT/'scripts/explorer-data.py'));BASE=S['BASE'];NOW=dt.datetime.now(TZ);TODAY=NOW.date();STAMP=NOW.isoformat()
+def encode(v):return json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()
+def atomic(path,body):
+ temp=path.with_name(path.name+'.tmp');temp.write_bytes(body);os.replace(temp,path)
+def fetch(url):
+ error=None
+ for attempt in range(2):
+  try:
+   req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Pragma':'no-cache'})
+   with urllib.request.urlopen(req,timeout=22) as response:return response.read()
+  except (OSError,ValueError) as e:error=e
+ raise RuntimeError(str(error))
+def overdue(date,time,now=NOW):
+ if time:
+  try:return now-dt.datetime.fromisoformat(date+'T'+time).replace(tzinfo=TZ)>dt.timedelta(hours=6)
+  except ValueError:return True
+ return date<now.date().isoformat()
+def key(url):return url.removeprefix(BASE).strip('/')
+def clean_name(name):return bool(isinstance(name,str) and name.strip().lower() not in ('','undefined','null','unknown','n/a') and not re.fullmatch(r'\d+\s*(?:ปี|years?|y/o)',name.strip(),re.I) and re.search(r'[^\W\d_]',name,re.UNICODE))
+def detail(record):
+ """Re-read match detail, with strict ordered participant identity validation."""
+ body=fetch(record['source']);doc=html.fromstring(body);table=doc.xpath('//table[contains(@class,"gDetail")]')
+ if not table:raise ValueError('No match detail scoreboard')
+ table=table[0];names=table.xpath('.//th[contains(@class,"plName")]/a');sourcekeys=[key(a.get('href') if a.get('href','').startswith('http') else BASE+a.get('href','')) for a in names]
+ expected=[key(p['url']) for p in record['players']]
+ if len(sourcekeys)!=2 or set(sourcekeys)!=set(expected):raise ValueError('Detail participant identity mismatch')
+ # A/B remains the fresh listing order. Reorient every field from detail together.
+ order=[sourcekeys.index(k) for k in expected]
+ for i,j in enumerate(order):
+  name=S['text'](names[j])
+  if clean_name(name):record['players'][i]['name']=name
+ cells=table.xpath('.//*[contains(@class,"gScore")]')
+ if not cells:raise ValueError('No detail score')
+ cell=cells[0];summary=re.match(r'\s*(\d+)\s*:\s*(\d+)',cell.text or '')
+ text=S['text'](cell);pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)(?:\s*\d+)?\s*-\s*(\d+)',text.partition('(')[2])]
+ # Listing scores are retained; detail never overwrites them from an ambiguous text parse.
+ result=[summary[1],summary[2]] if summary else ['', ''];result=[result[j] for j in order]
+ markers=' '.join(cell.xpath('.//@title')+[cell.get('data-status','')])
+ status,winner=S['observed_status'](result,record['setScores'],5 if len(record['setScores'])>3 else 3,markers)
+ record['evidence'].update(detailSource=record['source'],detailCheckedAt=dt.datetime.now(TZ).isoformat(),detailStatus=S['STATUS_CODES'][status],detailResultSummary=result)
+ if status in ('completed','retired','walkover','cancelled'):
+  record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
+ return record
+
+def refresh():
+ index=json.loads((OUT/'index.json').read_text());original_dates=set(index['dates']);docs={};old={};players={};events={};before={};report={'startedAt':STAMP,'timezone':'Asia/Bangkok','sourceFailures':[],'detailFailures':[],'unresolved':[],'nameIssues':[],'duplicateIds':[],'sourcePages':[],'archiveDaysBefore':len(original_dates)}
+ # Audit every archive day, including older years. No archive cutoff or deletion.
+ for file in sorted((OUT/'dates').glob('*.json.gz')):
+  doc=json.loads(gzip.decompress(file.read_bytes()));date=doc['date'];docs[date]=doc;before[date]=encode(doc);players.update(doc['players']);events.update(doc['events'])
+  ids=set();unique=[]
+  for row in doc['matches']:
+   if row[0] in ids:report['duplicateIds'].append({'date':date,'id':row[0]});continue
+   ids.add(row[0]);unique.append(row);old[row[0]]=(date,row)
+  doc['matches']=unique
+ start=min(dt.date.fromisoformat(index['asOf']),TODAY-dt.timedelta(days=3))-dt.timedelta(days=1)
+ dates={start+dt.timedelta(days=i) for i in range((TODAY-start).days+4)}
+ dates.update([dt.date(2026,11,1),dt.date(2026,11,2),dt.date(2026,11,3)])
+ def get_day(day):
+  url=f'{BASE}/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
+  try:
+   body=fetch(url);rows=[r for r in S['parse_page'](body,day.isoformat()) if r['sourceDate']==day.isoformat()]
+   if not rows and day<=TODAY:raise ValueError('No verified dated match rows')
+   return day,rows,{'url':url,'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows)}
+  except Exception as e:return day,[],{'url':url,'error':str(e)}
+ fresh={}
+ with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+  for day,rows,evidence in pool.map(get_day,sorted(dates)):
+   if evidence.get('error'):report['sourceFailures'].append(evidence)
+   else:report['sourcePages'].append(evidence)
+   for r in rows:fresh[r['id']]=r
+ print('Fresh listing match IDs',len(fresh),'failed pages',len(report['sourceFailures']),flush=True)
+ if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
+ # Detail recheck for unresolved/overdue records in refreshed source lists.
+ jobs=[r for r in fresh.values() if r['status'] in ('scheduled','live','unconfirmed') and overdue(r['date'],r['time'])]
+ def check(r):
+  try:return detail(r),None
+  except Exception as e:return r,{'id':r['id'],'url':r['source'],'error':str(e)}
+ with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
+  for r,error in pool.map(check,jobs):
+   if error:report['detailFailures'].append(error)
+   fresh[r['id']]=r
+ print('Overdue detail rechecks',len(jobs),'failed',len(report['detailFailures']),flush=True)
+ # Documented primary-source correction: retirement cannot be inferred from a partial score.
+ correction=fresh.get('te-3364787')
+ if correction and [key(p['url']) for p in correction['players']]==['player/khachanov','player/shapovalov'] and correction['setScores']==[[6,3],[6,7],[1,4]]:
+  correction.update(status='retired',winner=1)
+  correction['evidence'].update(statusCode='RETIRED',primarySource='https://www.tenniscanada.com/news/pro-tennis/2026/shapovalov-retires-in-paris-masters-opener',primaryVerifiedOn='2026-11-09',reason='Tennis Canada confirms Shapovalov retired and Khachanov advanced; partial score is not the winner evidence')
+ # Remove only source-confirmed moved IDs from the old day; never delete match history.
+ for doc in docs.values():doc['matches']=[r for r in doc['matches'] if r[0] not in fresh]
+ for r in fresh.values():
+  date=r['date'];doc=docs.setdefault(date,{'date':date,'matches':[],'events':{},'players':{}});event=r['tournament'];ek=key(event['url']);doc['events'][ek]={**event,**{k:v for k,v in events.get(ek,{}).items() if v is not None}}
+  ks=[key(p['url']) for p in r['players']];prior=old.get(r['id'],(None,None))[1];order=[prior[3:5].index(k) for k in ks] if prior and set(prior[3:5])==set(ks) else None
+  for k,p in zip(ks,r['players']):
+   saved=dict(players.get(k,{}) or {});saved.update(url=p['url'],gender=event['gender'])
+   if not clean_name(saved.get('name')):saved['name']=p['name']
+   if not clean_name(saved.get('name')):raise ValueError('Refusing to write match with missing source participant name: '+r['id'])
+   doc['players'][k]=saved
+  evidence=dict(r['evidence']);evidence['participantKeys']=ks;evidence['freshPrices']=r['prices']
+  row=[r['id'],r['time'],ek,*ks,r['status'],r['winner'],r['score'],r['prices'],r['round'],r['discipline'],r['dateBasis'],r['sourceDate'],[],[],event['gender'],evidence]
+  if order:
+   # Retain historical odds/ranks only after exact participant identity reorientation.
+   row[8]=[v if v is not None else prior[8][order[i]] for i,v in enumerate(row[8])]
+   row[9]=row[9] or prior[9];row[13]=[prior[13][j] if len(prior[13])>j else None for j in order];row[14]=[prior[14][j] if len(prior[14])>j else None for j in order]
+  if row[5] in ('scheduled','live','unconfirmed') and overdue(date,row[1]):row[5]='unconfirmed';row[6]=None;row[16]['reason']='Start passed by more than 6 hours; fresh source/detail did not verify final state';row[16]['statusCode']='UNCONFIRMED'
+  doc['matches'].append(row)
+ # Repair archive names from exact saved profile identities only, and flag every old pending state.
+ names={}
+ for d in docs.values():
+  for k,p in d['players'].items():
+   if clean_name(p.get('name')):names[k]=p['name']
+ for date,doc in docs.items():
+  for row in doc['matches']:
+   if len(row)<17:row.extend([None]*(17-len(row)))
+   for side,k in enumerate(row[3:5]):
+    p=doc['players'].setdefault(k,{'url':BASE+'/'+k+'/'})
+    if not clean_name(p.get('name')) and k in names:p['name']=names[k]
+    if not clean_name(p.get('name')):report['nameIssues'].append({'date':date,'id':row[0],'side':side+1,'key':k})
+   if row[5] in ('scheduled','live','unconfirmed') and overdue(date,row[1]):
+    row[5]='unconfirmed';row[6]=None
+    evidence=row[16] or {};evidence.update(statusCode='UNCONFIRMED',reason=evidence.get('reason') or 'Overdue archive entry requires fresh source verification');row[16]=evidence
+    report['unresolved'].append({'date':date,'id':row[0],'source':BASE+'/match-detail/?id='+row[0].removeprefix('te-'),'freshlyChecked':row[0] in fresh})
+   if row[5]=='cancelled':row[6]=None
+   if row[6] not in (None,1,2):raise ValueError('Invalid winner '+row[0])
+   if len(row[8])!=2 or any(v is not None and (not isinstance(v,(int,float)) or v<=1) for v in row[8]):raise ValueError('Invalid A/B odds '+row[0])
+   if row[2] not in doc['events']:raise ValueError('Missing event '+row[0])
+  if len(doc['matches'])!=len({r[0] for r in doc['matches']}):raise ValueError('Duplicate daily match ID')
+ # Enrichment is useful but must not block the core result refresh on failing providers.
+ changed_docs=[docs[day] for day in sorted({r['date'] for r in fresh.values()})]
+ metadata=runpy.run_path(str(ROOT/'scripts/enrich-daily.py'))
+ try:metadata['enrich'](changed_docs)
+ except Exception as e:report.setdefault('enrichmentErrors',[]).append(str(e))
+ for date,doc in docs.items():
+  if before.get(date)!=encode(doc):
+   doc.update(asOf=TODAY.isoformat(),updatedAt=STAMP);doc['matches'].sort(key=lambda r:(r[1] or '99:99',r[2],r[0]));atomic(OUT/'dates'/(date+'.json.gz'),gzip.compress(encode(doc),mtime=0))
+  rows=doc['matches'];index['dates'][date]={'matches':len(rows),'priced':sum(all(r[8]) for r in rows),'tournaments':len({r[2] for r in rows})}
+ assert original_dates<=set(docs)
+ index.update(asOf=TODAY.isoformat(),updatedAt=STAMP,timezone='Asia/Bangkok',dates=dict(sorted(index['dates'].items())))
+ report.update(finishedAt=dt.datetime.now(TZ).isoformat(),freshMatches=len(fresh),overdueDetailsRechecked=len(jobs),archiveDaysAfter=len(docs),archiveMatches=sum(len(d['matches']) for d in docs.values()),today={'date':TODAY.isoformat(),'matches':len(docs.get(TODAY.isoformat(),{}).get('matches',[]))},status='partial' if report['sourceFailures'] or report['nameIssues'] else 'updated')
+ atomic(OUT/'reconciliation-report.json',encode(report));atomic(OUT/'index.json',encode(index))
+ print(json.dumps({k:report[k] for k in ['status','freshMatches','overdueDetailsRechecked','archiveDaysAfter','archiveMatches','today']},ensure_ascii=False),flush=True)
+ # Preserve the existing supplementary updaters; bound each so daily data can publish.
+ if '--skip-supplemental' not in sys.argv:
+  report['supplementalResults']=[]
+  for script in ['refresh-players.py','refresh-entries.py','refresh-set-details.py']:
+   try:
+    result=subprocess.run([sys.executable,str(ROOT/'scripts'/script)],timeout=100,capture_output=True,text=True)
+    print(script,result.stdout[-1600:],flush=True)
+    report['supplementalResults'].append({'script':script,'success':result.returncode==0,'summary':result.stdout[-1600:],'error':result.stderr[-400:] if result.returncode else None})
+    if result.returncode:print('SUPPLEMENTAL UPDATE FAILED',script,result.stderr[-400:],flush=True)
+   except subprocess.TimeoutExpired:
+    report['supplementalResults'].append({'script':script,'success':False,'error':'Time budget exceeded; previously saved data retained'})
+    print('SUPPLEMENTAL UPDATE INCOMPLETE',script,'time limit; retained prior data',flush=True)
+ atomic(OUT/'reconciliation-report.json',encode(report))
+ runpy.run_path(str(ROOT/'scripts/audit-daily.py'))['audit']()
+ return report
+if __name__=='__main__':refresh()

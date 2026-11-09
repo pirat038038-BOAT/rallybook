@@ -1,0 +1,12 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const context={window:{}};vm.createContext(context);vm.runInContext(fs.readFileSync(require('path').join(__dirname,'../dist/set-stats.js'),'utf8'),context);
+const {parse,summary}=context.window.RallybookSets;
+const row=(score,win=1,end='W')=>{const r=[];r[8]=score;r[7]=win;r[9]=end;return r};
+const loss=parse(row('4-6 6-2 7-5',0));assert.equal(loss.score,'6-4 2-6 5-7');assert.equal(loss.sets[0].win,true);assert.equal(loss.sets[2].win,false);
+const retired=parse(row('6-4 0-3',1,'R'));assert.equal(retired.sets[0].complete,true);assert.equal(retired.sets[1].complete,false);
+const retirementTotals=summary([row('6-4 0-3',1,'R')]);assert.equal(retirementTotals[0].w,1);assert.equal(retirementTotals[1].w+retirementTotals[1].l,0);assert.equal(retirementTotals[1].partial,1);
+const tie=parse(row('7-6(5) 6-7(3) [10-8]'));assert(tie.sets.every(s=>s.complete));assert(tie.sets[2].special);assert.equal(summary([row('[10-8]')])[0].gf,0);
+const five=summary([row('6-4 4-6 7-6(3) 2-6 6-3')]);assert.equal(five.reduce((n,s)=>n+s.w,0),3);assert.equal(five.reduce((n,s)=>n+s.l,0),2);
+assert.equal(parse(row('7-0 6-5')).sets[0].complete,false);assert.equal(parse(row('7-0 6-5')).sets[1].complete,false);assert(parse(row('bad score')).invalid);
+assert.equal(summary([row('bad score')]).reduce((n,s)=>n+s.w+s.l,0),0);
+console.log('Set score perspective, retirement, tiebreak, five-set and invalid-score checks passed');

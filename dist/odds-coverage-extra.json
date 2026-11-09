@@ -1,0 +1,36 @@
+{
+  "source": "https://www.tennisexplorer.com",
+  "importedOn": "2026-11-02",
+  "newPlayerRows": 154833,
+  "coverage": {
+    "men-2025": {
+      "players": 1846,
+      "playersWithPrices": 1680,
+      "priceRows": 53238,
+      "resultRows": 56696
+    },
+    "men-2026": {
+      "players": 1846,
+      "playersWithPrices": 1719,
+      "priceRows": 59964,
+      "resultRows": 78449
+    },
+    "women-2025": {
+      "players": 1664,
+      "playersWithPrices": 1588,
+      "priceRows": 50156,
+      "resultRows": 60899
+    },
+    "women-2026": {
+      "players": 1664,
+      "playersWithPrices": 1525,
+      "priceRows": 49787,
+      "resultRows": 58427
+    }
+  },
+  "rule": "Two player identities, result side, played-set score and date; ambiguous records excluded. Existing prices preserved. Displayed source quotes are not labelled closing or best prices.",
+  "verifiedHistoryPriceRows": 213145,
+  "addedPriceRowsThisUpdate": 193545,
+  "dailyDays": 684,
+  "dailyMatches": 275685
+}

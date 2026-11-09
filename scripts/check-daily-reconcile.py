@@ -1,0 +1,48 @@
+import runpy,pathlib,datetime as dt
+S=runpy.run_path(str(pathlib.Path(__file__).with_name('explorer-data.py')))
+status=S['observed_status'];complete=S['complete_score']
+assert status(['2','0'],[[6,4],[6,3]],3)==('completed',1)
+assert status(['0','2'],[[4,6],[3,6]],3)==('completed',2)
+assert status(['1','0'],[[6,3],[6,7],[1,4]],3)==('unconfirmed',None)
+assert status(['2','0'],[[6,4],[4,3]],3)==('unconfirmed',None)
+assert status(['',''],[],3,'CANCELLED',1)==('cancelled',None)
+assert status(['1','0'],[[6,3],[6,7],[1,4]],3,'RETIRED',1)==('retired',1)
+assert status(['',''],[],3,'WALKOVER',2)==('walkover',2)
+assert status(['',''],[],3,'LIVE')==('live',None)
+assert status(['',''],[],3,'SCHEDULED')==('scheduled',None)
+assert complete([[6,3],[6,4],[6,4]],5)==1
+assert complete([[6,3],[6,4],[1,0]],3) is None
+body='''<h2>02. 11. 2026</h2><table class="result"><tbody><tr class="head"><td><a href="/paris/2026/atp-men/">Paris</a></td></tr><tr id="r1"><td class="time">19:20</td><td class="t-name"><a href="/player/alpha/">Alpha A.</a></td><td class="result">0</td><td class="score">4</td><td class="score">3</td><td class="course">3.20</td><td class="coursew">1.40</td><td><a href="/match-detail/?id=123">info</a></td></tr><tr id="r1b"><td class="t-name"><a href="/player/beta/">Beta B.</a></td><td class="result">2</td><td class="score">6</td><td class="score">6</td></tr></tbody></table>'''
+r=S['parse_page'](body,'2026-11-02')[0]
+assert [p['name'] for p in r['players']]==['Alpha A.','Beta B.'] and r['prices']==[3.2,1.4] and r['winner']==2 and r['score']=='4-6 3-6'
+assert r['date']=='2026-11-03' and r['time']=='01:20'
+print('All six statuses, incomplete-score rejection, ordered A/B names/prices/winner and Bangkok rollover verified')
+
+R=runpy.run_path(str(pathlib.Path(__file__).with_name('refresh-daily.py')))
+from zoneinfo import ZoneInfo
+now=dt.datetime(2026,11,9,19,0,tzinfo=ZoneInfo('Asia/Bangkok'))
+assert R['overdue']('2026-11-09','12:59',now)
+assert not R['overdue']('2026-11-09','13:01',now)
+assert R['overdue']('2026-11-02',None,now)
+assert not R['clean_name']('29 ปี') and not R['clean_name']('#18')
+assert R['clean_name']('Ugo Humbert')
+print('Six-hour boundary and missing/age-only name validation passed')
+
+import copy
+A=runpy.run_path(str(pathlib.Path(__file__).with_name('audit-daily.py')))
+r=['te-3364775',None,'paris/2026/atp-men','player/rinderknech','player/cerundolo','unconfirmed',None,'3-6 7-6(2) 2-0',[2.44,1.55]]
+assert A['apply_verified_evidence'](r,'2026-11-03') and r[5:7]==['retired',1] and r[8]==[2.44,1.55]
+r2=['te-3364775',None,'paris/2026/atp-men','player/cerundolo','player/rinderknech','unconfirmed',None,'6-3 6-7(2) 0-2',[1.55,2.44]]
+assert A['apply_verified_evidence'](r2,'2026-11-03') and r2[6]==2 and r2[8]==[1.55,2.44]
+r3=copy.deepcopy(r);r3[3]='player/another';assert A['apply_verified_evidence'](r3,'2026-11-03') is None
+c=['te-3364785',None,'paris/2026/atp-men','player/davidovich-fokina','player/kouame-d4969','unconfirmed',None,'',[1.34,3.22]]
+assert A['apply_verified_evidence'](c,'2026-11-03') and c[5:7]==['cancelled',None]
+print('Verified retirement, replaced pairing cancellation, ordered/reversed A/B and identity mismatch rejection passed')
+
+assert r[13]==[68,None] and r2[13]==[None,68]
+print('Match-date rank remains attached to the verified player after A/B reversal')
+
+assert A['published_rank_for_day']({'rank':8,'rankDate':'2026-11-09'},'2026-11-03','2026-11-09') is None
+assert A['published_rank_for_day']({'rank':8,'rankDate':'2026-11-09'},'2026-11-10','2026-11-09') is None
+assert A['published_rank_for_day']({'rank':8,'rankDate':'2026-11-09'},'2026-11-09','2026-11-09')==8
+print('Current ranking cannot overwrite a past or future match-date ranking')

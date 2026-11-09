@@ -1,0 +1,60 @@
+[
+  {
+    "id": "te-3364775",
+    "date": "2026-11-03",
+    "participantKeys": [
+      "player/rinderknech",
+      "player/cerundolo"
+    ],
+    "setScores": [
+      [
+        3,
+        6
+      ],
+      [
+        7,
+        6
+      ],
+      [
+        2,
+        0
+      ]
+    ],
+    "status": "retired",
+    "winnerKey": "player/rinderknech",
+    "source": "https://www.tennismajors.com/atp/rolex-paris-masters-1000-atp/rinderknech-pulls-back-from-the-brink-before-cerundolo-retires-in-paris-865243.html",
+    "verifiedAt": "2026-11-09T19:39:54.403013+07:00",
+    "reason": "Original reporting from Paris confirms Cerundolo retired; Rinderknech advanced. Partial score alone is not winner evidence.",
+    "ranks": {
+      "player/rinderknech": 68
+    }
+  },
+  {
+    "id": "te-3364785",
+    "date": "2026-11-03",
+    "participantKeys": [
+      "player/davidovich-fokina",
+      "player/kouame-d4969"
+    ],
+    "setScores": [],
+    "status": "cancelled",
+    "winnerKey": null,
+    "source": "https://www.tennismajors.com/atp/rolex-paris-masters-1000-atp/davidovich-fokina-and-tsitsipas-withdraw-from-the-paris-masters-kouame-now-faces-lucky-loser-borges-865224.html",
+    "verifiedAt": "2026-11-09T19:39:54.403013+07:00",
+    "reason": "Tournament withdrawal announcement reported from Paris: Davidovich Fokina was replaced by lucky loser Borges against Kouame. Original pairing was not played; no walkover winner."
+  },
+  {
+    "id": "te-3364767",
+    "date": "2026-11-03",
+    "participantKeys": [
+      "player/tsitsipas-b526f",
+      "player/tien"
+    ],
+    "setScores": [],
+    "status": "cancelled",
+    "winnerKey": null,
+    "source": "https://www.tennismajors.com/atp/rolex-paris-masters-1000-atp/davidovich-fokina-and-tsitsipas-withdraw-from-the-paris-masters-kouame-now-faces-lucky-loser-borges-865224.html",
+    "verifiedAt": "2026-11-09T19:39:54.403013+07:00",
+    "reason": "Tournament withdrawal announcement reported from Paris: Tsitsipas was replaced by lucky loser Vallejo against Tien. Original pairing was not played; no walkover winner."
+  }
+]
