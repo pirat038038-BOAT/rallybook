@@ -1,0 +1,11 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const c={window:{},Intl};vm.createContext(c);
+vm.runInContext(fs.readFileSync(require('path').join(__dirname,'../dist/odds.js'),'utf8'),c);
+const api=c.window.RallybookOdds;
+const o={paired:{player:1.36,opponent:3,url:'https://www.tennisexplorer.com/match-detail/?id=2808983'}};
+assert(api.available(o));assert(api.cells(o).includes('1.36'));assert(api.cells(o).includes('3.00'));
+assert(!api.available({paired:{...o.paired,url:'javascript:alert(1)'}}));
+assert(!api.available({paired:{...o.paired,player:null}}));
+assert(api.cells(null).includes('ไม่พบราคาที่ตรวจสอบได้'));
+assert(api.available({source:'tennisexplorer',kind:'source_display',player:2,opponent:3}));
+console.log('Verified paired odds, missing values, source URL validation, and original odds format passed');

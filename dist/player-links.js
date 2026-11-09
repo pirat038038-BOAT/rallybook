@@ -2,7 +2,7 @@
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[a-z0-9]+/g)?.sort().join(' ')||'';
 function roster(gender,year){return gender==='men'?(Number(year)===2025?malePlayers25:malePlayers):(Number(year)===2025?players25:players)}
-function resolve(gender,year,id,name){const list=roster(gender,year),known=id!=null?list.find(p=>p.id===Number(id)):null;if(known)return known;const candidates=list.filter(p=>norm(p.name)===norm(name));return candidates.length===1?candidates[0]:null}
+function resolve(gender,year,id,name,url){const list=roster(gender,year);if(url){const exact=list.filter(p=>[p.explorerUrl,p.profileUrl].includes(url));return exact.length===1?exact[0]:null}const known=id!=null?list.find(p=>p.id===Number(id)):null;if(known)return known;const candidates=list.filter(p=>norm(p.name)===norm(name));return candidates.length===1?candidates[0]:null}
 const key=row=>row[13]+':'+row[1];
 function stats(gender,year,id,match){const q=new URLSearchParams({tour:gender,year,player:id,view:'ledger'});if(match)q.set('match',match);return 'sets.html?'+q}
 function history(gender,year,id,match){const q=new URLSearchParams({section:'history',tour:gender,...(gender==='men'?{myear:year,mmode:'single',ma:id}:{year,mode:'single',a:id})});if(match)q.set('match',match);return 'index.html?'+q}

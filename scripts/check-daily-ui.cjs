@@ -1,0 +1,17 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={linkPlayer,unpack,refreshDailyAssets};window.addEventListener('rallybook:view'");
+const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
+vm.createContext(context);vm.runInContext(source,context);
+const api=context.window.dailyTest;
+const player={id:42,name:'Known Player',gender:'women',url:'https://example.test/player'};
+assert(api.linkPlayer(player,'2025-04-01').includes('year=2025'));
+assert(api.linkPlayer(player,'2026-04-01').includes('year=2026'));
+assert(api.linkPlayer({...player,id:99},'2025-04-01').includes('href="https://example.test/player"'));
+assert(api.linkPlayer(player,'2024-04-01').includes('href="https://example.test/player"'));
+const tuple=['te-1','12:00','event','a','b','completed',1,'6-1 6-2',[2,3]];
+const archive={events:{event:{title:'Historical event',gender:'women'}},players:{a:{name:'Archive A'},b:{name:'Archive B'}}};
+assert.equal(api.unpack(tuple,'2025-04-01',archive).a.name,'Archive A');
+assert.equal(api.unpack(tuple,'2025-04-01',archive).event.title,'Historical event');
+elements['section-select'].value='daily';
+(async()=>{await api.refreshDailyAssets();assert(elements['daily-range'].textContent.includes('ตรวจอัปเดตไม่สำเร็จ'));await api.refreshDailyAssets();console.log('Historical links, unknown-player fallback, archive isolation, and failed refresh recovery passed')})().catch(e=>{console.error(e);process.exitCode=1});

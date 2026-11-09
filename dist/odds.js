@@ -2,8 +2,11 @@
 const source='https://huggingface.co/datasets/minmaxxxer/atp-wta-matches-with-odds';
 const format=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:3});
 const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>1;
-const available=o=>!!o&&((o.source==='minmaxxxer'&&o.kind==='best_closing')||(o.source==='tennisexplorer'&&o.kind==='source_display'))&&valid(o.player)&&valid(o.opponent);
+const primary=o=>!!o&&((o.source==='minmaxxxer'&&o.kind==='best_closing')||(o.source==='tennisexplorer'&&o.kind==='source_display'))&&valid(o.player)&&valid(o.opponent);
+const paired=o=>!!o?.paired&&valid(o.paired.player)&&valid(o.paired.opponent)&&/^https:\/\/www\.tennisexplorer\.com\/match-detail\/\?id=\d+$/.test(o.paired.url||'');
+const available=o=>primary(o)||paired(o);
 function cells(o,context={}){
+ if(!primary(o)&&paired(o))o={...o.paired,source:'tennisexplorer',kind:'source_display',date:context.date};
  if(!available(o)){
   const reason=context.future?'ยังไม่พบราคาที่ประกาศในชุดข้อมูล':'ยังไม่มีคู่ราคาที่จับคู่ยืนยันได้';
   return '<td class="odds missing" colspan="2">ไม่พบราคาที่ตรวจสอบได้<small>'+reason+'</small></td>';

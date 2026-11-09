@@ -4,6 +4,7 @@ vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist
 next={updatedAt:'2026-11-02T20:00:00+07:00',matches:{one:{id:'one'}}};await api.getIndex();assert.equal(interval,300000);
 next={updatedAt:'2026-11-02T21:00:00+07:00',matches:{one:{id:'one'},two:{id:'two'}}};assert.equal(await api.checkForUpdates(true),true);assert.equal(events[0],'rallybook:stats-updated');assert.equal(Object.keys((await api.getIndex()).matches).length,2);
 assert.equal(await api.checkForUpdates(true),false);assert.equal(events.length,1);
+next={...next,matches:{one:{id:'one',score:[6,4]},two:{id:'two'}}};assert.equal(await api.checkForUpdates(true),true);assert.equal(events.length,2);
 next={updatedAt:'2026-11-02T22:00:00+07:00',matches:{}};assert.equal(await api.checkForUpdates(true),false);assert.equal(Object.keys((await api.getIndex()).matches).length,2);
 fail=true;assert.equal(await api.checkForUpdates(true),false);assert.equal(Object.keys((await api.getIndex()).matches).length,2);assert(status.firstChild.textContent.includes('ข้อมูลล่าสุด'));
 console.log('Auto-update interval, changed-data notification and last-good-data preservation checks passed');})().catch(e=>{console.error(e);process.exit(1)});

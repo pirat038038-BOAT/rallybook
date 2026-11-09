@@ -1,0 +1,10 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const player={id:999,name:'Martin Damm',explorerUrl:'https://example.test/damm-younger/'};
+const c={window:{},players:[],players25:[],malePlayers:[{id:123,name:'Martin Damm',profileUrl:'https://example.test/damm-older/'},player],malePlayers25:[player],URLSearchParams};
+vm.createContext(c);vm.runInContext(fs.readFileSync(require('path').join(__dirname,'../dist/player-links.js'),'utf8'),c);
+const api=c.window.RallybookPlayerLinks;
+assert.equal(api.resolve('men',2026,123,'Martin Damm',player.explorerUrl).id,999);
+assert.equal(api.resolve('men',2025,123,'Martin Damm',player.explorerUrl).id,999);
+assert.equal(api.resolve('men',2026,123,'Martin Damm','https://example.test/unknown/'),null);
+assert.equal(api.resolve('men',2026,null,'Martin Damm'),null);
+console.log('Exact source profile identity, local ID aliases, season selection, and ambiguous-name rejection passed');
