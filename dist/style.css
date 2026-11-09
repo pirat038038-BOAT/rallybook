@@ -65,3 +65,5 @@ td.odds{text-align:center;vertical-align:middle}
 .daily-table td:nth-child(5),.daily-table td:nth-child(8){z-index:3;background:#fff}
 .daily-table th:nth-child(5),.daily-table th:nth-child(8){z-index:5;background:#173f34}
 @media(max-width:650px){.daily-table th:nth-child(5),.daily-table td:nth-child(5),.daily-table th:nth-child(8),.daily-table td:nth-child(8){width:125px;min-width:125px;max-width:125px}.daily-table th:nth-child(8),.daily-table td:nth-child(8){left:125px}.daily-table .daily-player-name{min-width:0;font-size:12px}}
+
+.team-member{display:block;margin-bottom:.6rem}.history-fixture{background:#f3f8e9}.history-fixture td{border-bottom:1px solid #d4e0c7}.daily-table td:nth-child(6),.daily-table td:nth-child(7),.daily-table td:nth-child(9),.daily-table td:nth-child(10){min-width:100px}

@@ -9,6 +9,12 @@ BASE='https://www.tennisexplorer.com';CACHE=pathlib.Path('/tmp/rally-explorer-ca
 def text(el):return ' '.join(el.text_content().split()) if el is not None else ''
 def cls(el,name):return name in (el.get('class') or '').split()
 STATUS_CODES={'completed':'FINISHED','retired':'RETIRED','walkover':'WALKOVER','cancelled':'CANCELLED','live':'LIVE','scheduled':'SCHEDULED','unconfirmed':'UNCONFIRMED'}
+def best_of(tournament,discipline='singles',round=None):
+ if discipline!='singles' or tournament.get('gender')!='men':return 3
+ if round in ('QUAL','JUNIOR') or re.fullmatch(r'Q[1-4]',round or '') or 'qualification' in tournament.get('url',''):return 3
+ title=tournament.get('title','').lower()
+ return 5 if tournament.get('level')=='Grand Slam' or any(name in title for name in ('wimbledon','australian open','french open','roland garros','us open')) else 3
+
 def complete_score(pairs,bestof=3):
  """Require an actually completed, internally consistent match, not leading sets."""
  wins=[0,0];needed=bestof//2+1
@@ -53,7 +59,7 @@ def parse_page(body,requested):
     links=row.xpath('.//a[@href]')
     if not links:continue
     a=links[0];href=a.get('href');flag=a.xpath('.//span[contains(@class,"fl-")]/@class');cc=re.search(r'fl-([a-z]{2})',flag[0] if flag else '')
-    name=text(a);event={'title':name,'url':BASE+href,'country':cc[1].upper() if cc else None,'gender':'women' if 'wta-women' in href else 'men','level':'ITF' if 'ITF' in name.upper() else 'Challenger' if 'challenger' in name.lower() else 'WTA' if 'wta-women' in href else 'ATP','surface':None,'prize':None,'currency':None}
+    name=text(a);event={'title':name,'url':BASE+href,'country':cc[1].upper() if cc else None,'gender':'mixed' if '/mix/' in href or 'type=mixed' in href else 'women' if 'wta-women' in href else 'men','level':'ITF' if 'ITF' in name.upper() else 'Challenger' if 'challenger' in name.lower() else 'WTA' if 'wta-women' in href else 'ATP','surface':None,'prize':None,'currency':None}
     continue
    if not event or row.get('id','').endswith('b'):continue
    second=row.getnext()
@@ -81,10 +87,11 @@ def parse_page(body,requested):
     if not a and not b:continue
     if not a.isdigit() or not b.isdigit():markers.extend([text(ca),text(cb)]);continue
     pair=[int(a),int(b)];pairs.append(pair);loser=ca if pair[0]<pair[1] else cb;tb=loser.xpath('./sup/text()');scores.append(a+'-'+b+('('+tb[0]+')' if tb and tb[0].isdigit() else ''))
-   bestof=5 if not doubles and 'qualification' not in event['url'] and event['gender']=='men' and any(x in event['title'].lower() for x in ['wimbledon','australian open','french open','us open']) else 3
+   rounds=row.xpath('./td[contains(@class,"round")]');source_round=text(rounds[0]) if rounds else None
+   bestof=best_of(event,'doubles' if doubles else 'singles',source_round)
    explicit=row.get('data-winner');explicit=int(explicit) if explicit in ('1','2') else None
    status,winner=observed_status(results,pairs,bestof,' '.join(markers),explicit)
-   out.append({'id':'te-'+mid[1],'sourceDate':source_date,'date':date,'dateBasis':'Thailand' if instant else 'source-date-unknown-time','time':thai_time,'utc':instant,'players':players,'tournament':dict(event),'discipline':'doubles' if doubles else 'singles','round':None,'status':status,'winner':winner,'score':' '.join(scores),'setScores':pairs,'resultSummary':results,'prices':prices,'priceKind':'source_display','source':BASE+detail[0],'observedAt':checked,'evidence':{'source':BASE+f'/matches/?type=all&year={source_date[:4]}&month={int(source_date[5:7])}&day={int(source_date[8:])}','checkedAt':checked,'resultSummary':results,'method':'fresh source result and complete set-score validation','statusCode':STATUS_CODES[status]}})
+   out.append({'id':'te-'+mid[1],'sourceDate':source_date,'date':date,'dateBasis':'Thailand' if instant else 'source-date-unknown-time','time':thai_time,'utc':instant,'players':players,'tournament':dict(event),'discipline':'doubles' if doubles else 'singles','round':source_round,'status':status,'winner':winner,'score':' '.join(scores),'setScores':pairs,'resultSummary':results,'prices':prices,'priceKind':'source_display','source':BASE+detail[0],'observedAt':checked,'evidence':{'source':BASE+f'/matches/?type=all&year={source_date[:4]}&month={int(source_date[5:7])}&day={int(source_date[8:])}','checkedAt':checked,'resultSummary':results,'method':'fresh source result and complete set-score validation','statusCode':STATUS_CODES[status]}})
  return out
 
 def fetch_day(date):

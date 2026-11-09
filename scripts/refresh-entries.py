@@ -141,7 +141,7 @@ def refresh():
             level = ('ITF ' + re.match(r'[WM]\d+', title)[0]) if tier == 'itf' and re.match(r'[WM]\d+', title) else ('WTA 125' if tier == 'wta125' else 'ATP Challenger' + (' ' + re.search(r'CH\s*(\d+)', title)[1] if re.search(r'CH\s*(\d+)', title) else '') if tier == 'atp125' else ('WTA' if gender == 'women' else 'ATP') + ' Finals' if tier == 'finals' else 'Grand Slam' if tier == 'gs' else tier.upper().replace('WTA', 'WTA ').replace('ATP', 'ATP '))
             court = {'Hardcourt': 'HARD', 'Claycourt': 'CLAY', 'Grass': 'GRASS', 'Carpet': 'CARPET'}.get(surface)
             event_id = gender + ':' + week + ':' + norm(title)
-            calendar[(gender, week, norm(title))] = {'title': title, 'date': week, 'dateBasis': 'week', 'gender': gender, 'level': level, 'surface': court, 'url': snapshot['source'], 'status': 'entry_list', 'origin': 'entry_snapshot'}
+            calendar[(gender, week, norm(title))] = {**calendar.get((gender, week, norm(title)), {}), 'title': title, 'date': week, 'dateBasis': 'week', 'gender': gender, 'level': level, 'surface': court or calendar.get((gender, week, norm(title)), {}).get('surface'), 'url': snapshot['source'], 'status': 'entry_list', 'origin': 'entry_snapshot'}
             for group in ['main', 'wc', 'qual', 'qualWc', 'alt', 'qnext', 'qualAlt', 'withdrawn']:
                 for row in event.get(group, []):
                     if not isinstance(row, list) or len(row) < 3:
@@ -179,9 +179,15 @@ def refresh():
             for key in row[3:5]:
                 person = dict(data['players'][key])
                 identity = urls.get(person.get('url', '').rstrip('/'))
-                if identity:
-                    gender, p = identity
-                    person.update(id=p['id'], gender=gender, name=p['name'])
+                identities = [identity] if identity else []
+                for member in person.get('members', []):
+                    found = urls.get(member.get('url', '').rstrip('/'))
+                    if found:
+                        member.update(id=found[1]['id'], gender=found[0])
+                        identities.append(found)
+                for gender, p in identities:
+                    if not person.get('members'):
+                        person.update(id=p['id'], gender=gender, name=p['name'])
                     fixtures[gender].setdefault(str(p['id']), []).append([day, row])
                     event = data['events'][row[2]]
                     event_id = 'draw:' + gender + ':' + event['url']

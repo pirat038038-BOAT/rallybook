@@ -57,7 +57,7 @@ def audit():
    if proof.get('freshPrices'):
     for i,p in enumerate(proof['freshPrices']):
      if p is not None:assert row[8][i]==p,'Fresh price side mismatch'
-   event=data['events'][row[2]];pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',row[7] or '')];men=(row[15] if len(row)>15 else event.get('gender'))=='men';bestof=5 if men and row[10]!='doubles' and 'qualification' not in event.get('url','') and any(s in event.get('title','').lower() for s in ['wimbledon','australian open','french open','us open']) else 3
+   event=data['events'][row[2]];pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',row[7] or '')];men=(row[15] if len(row)>15 else event.get('gender'))=='men';bestof=S['best_of']({**event,'gender':'men' if men else 'women'},row[10],row[9])
    invalid_final=row[5]=='completed' and S['complete_score'](pairs,bestof)!=row[6]
    overdue=False
    if row[5] in ('live','scheduled','unconfirmed'):

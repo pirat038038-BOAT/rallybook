@@ -23,6 +23,15 @@ def overdue(date,time,now=NOW):
   except ValueError:return True
  return date<now.date().isoformat()
 def key(url):return url.removeprefix(BASE).strip('/')
+def restore_verified_round(record,prior):
+ if not prior or record.get('round') or prior[9] not in ('Q1','Q2','Q3','Q4','QUAL','JUNIOR'):return
+ if prior[12]!=record['sourceDate'] or prior[2].split('?')[0].strip('/')!=key(record['tournament']['url']).split('?')[0].strip('/'):return
+ if set(prior[3:5])!={key(p['url']) for p in record['players']}:return
+ record['round']=prior[9]
+ if record['status']=='unconfirmed':
+  status,winner=S['observed_status'](record['resultSummary'],record['setScores'],S['best_of'](record['tournament'],record['discipline'],record['round']))
+  record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
+
 def clean_name(name):return bool(isinstance(name,str) and name.strip().lower() not in ('','undefined','null','unknown','n/a') and not re.fullmatch(r'\d+\s*(?:ปี|years?|y/o)',name.strip(),re.I) and re.search(r'[^\W\d_]',name,re.UNICODE))
 def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
@@ -43,7 +52,7 @@ def detail(record):
  # Listing scores are retained; detail never overwrites them from an ambiguous text parse.
  result=[summary[1],summary[2]] if summary else ['', ''];result=[result[j] for j in order]
  markers=' '.join(cell.xpath('.//@title')+[cell.get('data-status','')])
- status,winner=S['observed_status'](result,record['setScores'],5 if len(record['setScores'])>3 else 3,markers)
+ status,winner=S['observed_status'](result,record['setScores'],S['best_of'](record['tournament'],record['discipline'],record.get('round')),markers)
  record['evidence'].update(detailSource=record['source'],detailCheckedAt=dt.datetime.now(TZ).isoformat(),detailStatus=S['STATUS_CODES'][status],detailResultSummary=result)
  if status in ('completed','retired','walkover','cancelled'):
   record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
@@ -103,6 +112,7 @@ def refresh():
    if not clean_name(saved.get('name')):raise ValueError('Refusing to write match with missing source participant name: '+r['id'])
    doc['players'][k]=saved
   evidence=dict(r['evidence']);evidence['participantKeys']=ks;evidence['freshPrices']=r['prices']
+  restore_verified_round(r,prior)
   row=[r['id'],r['time'],ek,*ks,r['status'],r['winner'],r['score'],r['prices'],r['round'],r['discipline'],r['dateBasis'],r['sourceDate'],[],[],event['gender'],evidence]
   if order:
    # Retain historical odds/ranks only after exact participant identity reorientation.
@@ -159,5 +169,14 @@ def refresh():
     print('SUPPLEMENTAL UPDATE INCOMPLETE',script,'time limit; retained prior data',flush=True)
  atomic(OUT/'reconciliation-report.json',encode(report))
  runpy.run_path(str(ROOT/'scripts/audit-daily.py'))['audit']()
+ runpy.run_path(str(ROOT/'scripts/refresh-historical-rankings.py'))['apply']()
+ runpy.run_path(str(ROOT/'scripts/reconcile-independent-results.py'))['reconcile']()
+ runpy.run_path(str(ROOT/'scripts/verify-terminal-scores.py'))['refresh'](True)
+ runpy.run_path(str(ROOT/'scripts/repair-coverage.py'))['repair'](False)
+ runpy.run_path(str(ROOT/'scripts/sync-published-history.py'))['sync']()
+ runpy.run_path(str(ROOT/'scripts/refresh-entries.py'))['refresh']()
+ runpy.run_path(str(ROOT/'scripts/track-tournament-recordings.py'))['track']()
+ runpy.run_path(str(ROOT/'scripts/validate-import.py'))
+ runpy.run_path(str(ROOT/'scripts/finalize-coverage-report.py'))['finalize']()
  return report
 if __name__=='__main__':refresh()

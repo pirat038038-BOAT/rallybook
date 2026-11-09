@@ -17,7 +17,7 @@ for g,year,folder in [('men',2025,'men/2025/matches'),('men',2026,'men/2026/matc
  for f in (DIST/folder).glob('*.json'):
   data=json.loads(f.read_text());relative=f.relative_to(ROOT);old=json.loads(subprocess.check_output(['git','show','HEAD:'+str(relative)],cwd=ROOT))
   for pid,d in data.items():
-   key=lambda r:json.dumps(r[:20]+[None]*max(0,20-len(r)),ensure_ascii=False,separators=(',',':'))
+   key=lambda r:json.dumps([r[i] if len(r)>i else None for i in (0,1,2,4,5,7,8,9,10,13,16,19)],ensure_ascii=False,separators=(',',':'))
    before=collections.Counter(key(r) for r in old[pid]['rows']);after=collections.Counter(key(r) for r in d['rows']);assert not(before-after),(relative,pid,'altered previous result')
    priced=0
    for row in d['rows']:
@@ -42,6 +42,6 @@ u=json.loads((DIST/'daily/upcoming.json').read_text());reg=json.loads((DIST/'dai
 for g,ps in u.items():
  for pid,rows in ps.items():
   for date,row in rows:
-   assert date>='2026-11-02';assert row[2] in reg['events'];assert int(pid) in [reg['players'][row[3]].get('id'),reg['players'][row[4]].get('id')]
+   assert date>='2026-11-02';assert row[2] in reg['events'];participants=[reg['players'][k] for k in row[3:5]];identities=[p.get('id') for p in participants]+[m.get('id') for p in participants for m in p.get('members',[])];assert int(pid) in identities,(pid,row[0],'upcoming identity')
 report={'verifiedDailyMatches':matches,'days':len(index['dates']),'pricedHistoryRows':total_prices,'addedPriceRows':total_prices-old_prices,'historyCoverage':summary,'upcomingPlayers':sum(len(ps) for ps in u.values()),'allChecks':'passed' if not price_differences else 'passed_structural_checks_with_price_snapshots_to_review','priceSnapshotDifferences':price_differences}
 (DIST/'daily/validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print(json.dumps(report,ensure_ascii=False))

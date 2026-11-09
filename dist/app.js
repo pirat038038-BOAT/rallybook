@@ -81,7 +81,7 @@ function choices(i){
 }
 function load(p){
  const key=year+'/'+p.bucket;
- if(!cache.has(key))cache.set(key,fetch((year===2025?'2025/':'')+'matches/'+p.bucket+'.json').then(r=>{if(!r.ok)throw Error('data');return r.json()}).catch(e=>{cache.delete(key);throw e}));
+ if(!cache.has(key))cache.set(key,fetch((year===2025?'2025/':'')+'matches/'+p.bucket+'.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('data');return r.json()}).catch(e=>{cache.delete(key);throw e}));
  return cache.get(key).then(bucket=>bucket[p.id]);
 }
 const thaiRound={F:'ชิงชนะเลิศ',S:'รองชนะเลิศ',Q:'ก่อนรองฯ',QF:'ก่อนรองฯ',SF:'รองชนะเลิศ'};
@@ -147,8 +147,8 @@ function playerRankCell(record,day,dates,monthly,liveNovember){
 function log(p,d,drillRows){
  const subset=d.rows.filter(row=>includeSurface(row,$('court').value)&&(!$('level').value||currentEvents()[row[13]]?.level===$('level').value));
  const visible=drillRows||subset;
- const rows=visible.map(([date,index,event,surf,round,opponent,rank,win,score,end,opponentId,unranked,source,eventKey,venue,opponentAge,matchDate,rankDate,opponentCountry,recordSource,odds,ownRank])=>{
-  const t=currentEvents()[eventKey]||{};
+ const rows=(drillRows?'':d.upcomingHTML||'')+visible.map(([date,index,event,surf,round,opponent,rank,win,score,end,opponentId,unranked,source,eventKey,venue,opponentAge,matchDate,rankDate,opponentCountry,recordSource,odds,ownRank])=>{
+  const t=currentEvents()[eventKey]||{};const opponentBio=RallybookDaily.opponentBio('women',year,opponentId,matchDate||date,opponentAge,opponentCountry);
   const host=(regions[t.host]?thaiCountry(regions[t.host]):null)||hosts.get(fold(t.host||''))||(t.host||'').split(',').reverse().map(part=>hosts.get(fold(part))).find(Boolean)||t.host||'ไม่ระบุ';
   const purse=t.prize>0&&t.currency?(t.prefix||'')+compactPrize(t.prize,t.currency):'ไม่ระบุ';
   const money=t.url?'<a href="'+escapeHTML(t.url)+'" target="_blank" rel="noopener">'+escapeHTML(purse)+'</a>':escapeHTML(purse);
@@ -156,11 +156,11 @@ function log(p,d,drillRows){
   const shortDate=iso=>iso.split('-').reverse().join('/');
   const ageBasis=matchDate?'วันแข่ง '+shortDate(matchDate):'วันเริ่มรายการ '+shortDate(date);
   const rankBasis=rankDate?'ประกาศ '+shortDate(rankDate):source==='event'||source==='unranked'?'บันทึกของรายการ':source==='no_record'?'ประวัติ WTA':'';
-  return '<tr data-history-player="'+p.id+'" data-history-match="'+escapeHTML(eventKey+':'+index)+'"><td><a class="history-match-stats-link" href="'+escapeHTML(RallybookPlayerLinks.stats('women',year,p.id,eventKey+':'+index))+'" title="ดูสถิติของแมตช์นี้">'+escapeHTML(date)+'</a>'+'</td><td class="tour"><strong>'+escapeHTML(t.title||event)+'</strong><br>'+escapeHTML(host)+'<br><small>'+escapeHTML(t.level||'ไม่ระบุระดับ')+'</small></td><td class="money">'+money+(t.scope?'<br><small class="prize-scope">'+escapeHTML(t.scope)+'</small>':'')+'</td><td>'+escapeHTML(surface[surf]||surf||'ไม่ระบุ')+(venue==='I'?' · ในร่ม':venue==='O'?' · กลางแจ้ง':'')+'<br>'+escapeHTML(thaiRound[round]||round)+'</td>'+playerRankCell(ownRank,matchDate||date,year===2025?dates25:monthlyDates,d.monthly,false)+'<td class="oppname"><strong>'+opponentLink(opponentId,opponent)+'</strong><small>'+escapeHTML(countryName(opponentCountry))+'</small></td><td class="oppage"><b>'+(opponentAge==null?'ไม่ระบุ':escapeHTML(opponentAge)+' ปี')+'</b><small>'+ageBasis+'</small></td>'+'<td class="opprank"><strong>'+escapeHTML(shownRank)+'</strong><small>'+rankBasis+'</small></td>'+RallybookOdds.cells(odds,{winner:win?1:2,date:matchDate||date,round,level:t.level})+'<td class="'+(win?'win':'loss')+'">'+(win?'ชนะ':'แพ้')+'</td><td>'+escapeHTML(score)+(end==='R'?' (ถอนตัว)':'')+'</td></tr>';
+  return '<tr data-history-player="'+p.id+'" data-history-match="'+escapeHTML(eventKey+':'+index)+'"><td><a class="history-match-stats-link" href="'+escapeHTML(RallybookPlayerLinks.stats('women',year,p.id,eventKey+':'+index))+'" title="ดูสถิติของแมตช์นี้">'+escapeHTML(date)+'</a>'+'</td><td class="tour"><strong>'+escapeHTML(t.title||event)+'</strong><br>'+escapeHTML(host)+'<br><small>'+escapeHTML(t.level||'ไม่ระบุระดับ')+'</small></td><td class="money">'+money+(t.scope?'<br><small class="prize-scope">'+escapeHTML(t.scope)+'</small>':'')+'</td><td>'+escapeHTML(surface[surf]||surf||'ไม่ระบุ')+(venue==='I'?' · ในร่ม':venue==='O'?' · กลางแจ้ง':'')+'<br>'+escapeHTML(thaiRound[round]||round)+'</td>'+playerRankCell(ownRank,matchDate||date,year===2025?dates25:monthlyDates,d.monthly,false)+'<td class="oppname"><strong>'+opponentLink(opponentId,opponent)+'</strong><small>'+escapeHTML(countryName(opponentBio.country))+'</small></td><td class="oppage"><b>'+(opponentBio.age==null?'ไม่ระบุ':escapeHTML(opponentBio.age)+' ปี')+'</b><small>'+ageBasis+'</small></td>'+'<td class="opprank"><strong>'+escapeHTML(shownRank)+'</strong><small>'+rankBasis+'</small></td>'+RallybookOdds.cells(odds,{winner:win?1:2,date:matchDate||date,round,level:t.level})+'<td class="'+(win?'win':'loss')+'">'+(win?'ชนะ':'แพ้')+'</td><td>'+escapeHTML(score)+(end==='R'?' (ถอนตัว)':'')+'</td></tr>';
  }).join('');
  const tableHTML=(rows?'<div class="scroll" tabindex="0"><table><thead><tr><th>เริ่มรายการ</th><th>ทัวร์นาเมนต์ / ประเทศ / ระดับ</th><th>เงินรางวัลรวม</th><th>พื้นสนาม / รอบ</th><th>อันดับ WTA ของ '+escapeHTML(p.name)+' ตอนแข่ง</th><th>ชื่อ / ประเทศคู่แข่ง</th><th>อายุคู่แข่ง</th><th>อันดับ WTA ของคู่แข่ง</th><th>ราคาผู้เล่นชนะ</th><th>ราคาคู่แข่งชนะ</th><th>ผล</th><th>สกอร์</th></tr></thead><tbody>'+rows+'</tbody></table></div>':!d.rows.length&&p.profileUrl?'<p>ยังไม่มีผลย้อนหลังในคลังนี้ · <a href="'+escapeHTML(p.profileUrl)+'" target="_blank" rel="noopener">เปิดโปรไฟล์ต้นทาง ↗</a></p>':'ไม่พบแมตช์ตามตัวกรองที่เลือก');
  if(drillRows)return tableHTML;
- return '<section class="log" id="log-'+p.id+'"><h3><a href="'+escapeHTML(RallybookPlayerLinks.stats('women',year,p.id))+'">'+escapeHTML(p.name)+'</a></h3><p><a href="'+escapeHTML(RallybookPlayerLinks.stats('women',year,p.id))+'">สถิติรายเซตของผู้เล่น ↗</a></p><p>'+visible.length+' แมตช์ที่แสดง จาก '+d.rows.length+' แมตช์ในฤดูกาล · มีราคาจับคู่ได้ '+visible.filter(r=>RallybookOdds.available(r[20])).length+' แมตช์ · ยืนยันอันดับคู่แข่ง WTA '+visible.filter(m=>Number.isFinite(m[6])).length+' แมตช์'+' · <a href="https://www.wtatennis.com/players/'+p.id+'/'+encodeURIComponent(fold(p.name).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''))+'/matches">ดูโปรไฟล์ WTA ↗</a></p>'+matchRankLine(visible,p.name,escapeHTML)+outcomeChart(visible,{playerId:p.id})+tableHTML+'</section>';
+ return '<section class="log" id="log-'+p.id+'"><h3><a href="'+escapeHTML(RallybookPlayerLinks.stats('women',year,p.id))+'">'+escapeHTML(p.name)+'</a></h3><p><a href="'+escapeHTML(RallybookPlayerLinks.stats('women',year,p.id))+'">สถิติรายเซตของผู้เล่น ↗</a></p><p>'+visible.length+' แมตช์ที่จบแล้ว · เตรียมลงแข่ง '+(d.upcomingCount||0)+' แมตช์ · จาก '+d.rows.length+' แมตช์ในฤดูกาล · มีราคาจับคู่ได้ '+visible.filter(r=>RallybookOdds.available(r[20])).length+' แมตช์ · ยืนยันอันดับคู่แข่ง WTA '+visible.filter(m=>Number.isFinite(m[6])).length+' แมตช์'+' · <a href="https://www.wtatennis.com/players/'+p.id+'/'+encodeURIComponent(fold(p.name).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''))+'/matches">ดูโปรไฟล์ WTA ↗</a></p>'+matchRankLine(visible,p.name,escapeHTML)+outcomeChart(visible,{playerId:p.id})+tableHTML+'</section>';
 }
 async function render(){
  const seq=++epoch, pair=mode==='single'?selected.slice(0,1):[...selected];
@@ -172,10 +172,11 @@ async function render(){
  $('logs').replaceChildren();$('monthly').replaceChildren();$('surfaces').replaceChildren();$('level-summary').replaceChildren();
  try{
   const data=await Promise.all(pair.map(load));if(seq!==epoch)return;
+  await Promise.all(data.map(async(d,i)=>{try{const fixtures=await RallybookDaily.historyFixtures(pair[i],'women',year,{court:$('court').value,level:$('level').value});if(seq===epoch){d.upcomingHTML=fixtures.html;d.upcomingCount=fixtures.count}}catch{d.upcomingHTML='<tr><td colspan="12">โหลดคู่แข่งขันที่เตรียมลงแข่งไม่สำเร็จ โปรดลองใหม่</td></tr>';d.upcomingCount=0}}));if(seq!==epoch)return;
   try{const upcomingHTML=await RallybookDaily.playerPanels(pair,'women',year);if(seq!==epoch)return;document.getElementById('women-future').innerHTML=upcomingHTML;for(const p of pair)RallybookEntries.bind(document.getElementById('entry-women-'+p.id),p,'women');}catch{document.getElementById('women-future').textContent='โหลดแมตช์ล่วงหน้าไม่สำเร็จ';}
 
   const metrics=[
-   ['อันดับ WTA',rankText],['คะแนน WTA',p=>p.points?.toLocaleString()??'—'],
+   ['อันดับ WTA',rankText],['คะแนน WTA',p=>p.points?.toLocaleString()??(p.rankStatus==='not_ranked'?'ไม่มีคะแนนในประกาศ':'ยังไม่ยืนยันคะแนน')],
    ...['แข่งในฐาน (แมตช์)','ชนะในฐาน','แพ้ในฐาน','อัตราชนะในฐาน'].map((label,i)=>[label,(_,d)=>form(d)[i]]),
    ['อันดับคู่แข่งเฉลี่ย (จำนวนแมตช์)',(_,d)=>rankedOpponents(d.rows)],
    ['แมตช์ที่มีราคาย้อนหลัง',(_,d)=>d.rows.filter(r=>RallybookOdds.available(r[20])).length+' / '+d.rows.length]

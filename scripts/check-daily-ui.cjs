@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={linkPlayer,unpack,refreshDailyAssets};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={linkPlayer,age,rank,filterRows,levelMatches,unpack,refreshDailyAssets};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -9,6 +9,8 @@ assert(api.linkPlayer(player,'2025-04-01').includes('year=2025'));
 assert(api.linkPlayer(player,'2026-04-01').includes('year=2026'));
 assert(api.linkPlayer({...player,id:99},'2025-04-01').includes('href="https://example.test/player"'));
 assert(api.linkPlayer(player,'2024-04-01').includes('href="https://example.test/player"'));
+const team={members:[{name:'One',birthDate:'2000-01-01',doublesRank:37,doublesRankDate:'2026-11-09'},{name:'Two',birthDate:'1991-03-18',doublesRank:28,doublesRankDate:'2026-11-09'}]};assert(api.age(team,'2025-04-01').includes('25 ปี'));assert(api.rank(team,'2025-04-01').includes('ล่าสุด ณ 2026-11-09'));assert(api.rank(team,'2025-04-01').includes('#28 คู่'));
+assert.equal(api.filterRows([{event:{title:'Brisbane',url:'https://example.test/event',level:'ATP Challenger 75'}}]).length,1);assert(api.levelMatches('ATP Challenger 75','ATP Challenger'));assert(api.levelMatches('WTA 125','Challenger'));context.window.rallyBirthdays={women:{42:'2000-01-01'}};assert.equal(context.window.RallybookDaily.opponentBio('women',2025,42,'2025-04-01',null,'FR').age,25);assert.equal(context.window.RallybookDaily.opponentBio('women',2025,99,'2025-04-01',null,null).age,null);
 const tuple=['te-1','12:00','event','a','b','completed',1,'6-1 6-2',[2,3]];
 const archive={events:{event:{title:'Historical event',gender:'women'}},players:{a:{name:'Archive A'},b:{name:'Archive B'}}};
 assert.equal(api.unpack(tuple,'2025-04-01',archive).a.name,'Archive A');

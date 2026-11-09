@@ -1,0 +1,185 @@
+"""Verify complete dated singles/doubles ranking publications for archive weeks.
+Every page must confirm its requested date, with unique source profile URLs.
+An unavailable publication is reported, never substituted with today's ranking.
+"""
+import collections,concurrent.futures,datetime as dt,gzip,hashlib,json,pathlib,re,sys,urllib.request
+from zoneinfo import ZoneInfo
+from lxml import html
+ROOT=pathlib.Path(__file__).resolve().parents[1];DIST=ROOT/'dist';OUT=DIST/'daily';SNAP=OUT/'rankings';SNAP.mkdir(exist_ok=True)
+NOW=dt.datetime.now(ZoneInfo('Asia/Bangkok'));TODAY=NOW.date();BASE='https://www.tennisexplorer.com'
+CACHE=pathlib.Path('/tmp/rally-rank-pages');CACHE.mkdir(exist_ok=True)
+def canonical_profile(u):return u.split('?')[0].rstrip('/')+'/' if u else None
+def text(e):return ' '.join(e.text_content().split())
+def encode(x):return json.dumps(x,ensure_ascii=False,separators=(',',':')).encode()
+def save(p,x):
+ b=encode(x);temp=p.with_suffix(p.suffix+'.tmp');temp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);temp.replace(p)
+def parse(body,day):
+ doc=html.fromstring(body);head=doc.xpath('//h1');stamp=re.search(r'(\d\d)\.(\d\d)\.(20\d\d)',text(head[0]) if head else '')
+ if not stamp or f'{stamp[3]}-{stamp[2]}-{stamp[1]}'!=day:raise ValueError('Requested publication date not confirmed')
+ rows={}
+ for tr in doc.xpath('//table[contains(@class,"result")]//tr[.//a[contains(@href,"/player/")]]'):
+  cells=tr.xpath('./td');links=tr.xpath('.//a[contains(@href,"/player/")]')
+  if not cells or not links:continue
+  rank=re.match(r'^(\d+)\.',text(cells[0]))
+  if not rank:continue
+  a=links[0];flag=tr.xpath('.//span[contains(@class,"fl-")]/@class');country=re.search(r'fl-([a-z]{2})',flag[0] if flag else '')
+  url=canonical_profile(BASE+a.get('href'));points=text(cells[-1]).replace(',','').replace(' ','');rows[url]={'rank':int(rank[1]),'name':text(a),'country':country[1].upper() if country else None,'points':int(points) if points.isdigit() else None}
+ return rows
+def publication(job):
+ day,gender,discipline=job;path=SNAP/(day+'-'+gender+'-'+discipline+'.json.gz')
+ if path.exists():
+  old=json.loads(gzip.decompress(path.read_bytes()))
+  if old.get('complete'):return old
+ kind='atp-men' if gender=='men' else 'wta-women';route=f'/ranking/{kind}/'+(day[:4]+'/' if day[:4]!=str(NOW.year) else '');players={};proofs=[]
+ try:
+  for page in range(1,101):
+   url=BASE+route+f'?date={day}&t={discipline}&page={page}';cache=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.html')
+   if cache.exists():body=cache.read_bytes()
+   else:
+    body=urllib.request.urlopen(url,timeout=18).read();cache.write_bytes(body)
+   rows=parse(body,day)
+   if not rows and page==1:raise ValueError('Empty publication')
+   if players.keys() & rows.keys():raise ValueError('Repeated ranking page; publication incomplete')
+   players.update(rows);proofs.append({'page':page,'sha256':hashlib.sha256(body).hexdigest()})
+   if len(rows)<50:
+    if len(players)<100 or min(p['rank'] for p in players.values())!=1:raise ValueError('Suspiciously small or filtered publication')
+    result={'date':day,'gender':gender,'discipline':discipline,'source':BASE+route+f'?date={day}&t={discipline}','checkedAt':NOW.isoformat(),'complete':True,'players':players,'pageProofs':proofs};save(path,result);return result
+  raise ValueError('Pagination exceeded safety bound')
+ except Exception as e:
+  result={'date':day,'gender':gender,'discipline':discipline,'source':BASE+route+f'?date={day}&t={discipline}','complete':False,'error':str(e),'verifiedPages':len(proofs),'players':players,'pageProofs':proofs}
+  if players:save(path,result)
+  return result
+def apply():
+ index_path=SNAP/'index.json';date_index=json.loads(index_path.read_text()).get('publications',{}) if index_path.exists() else {}
+ snapshots={};people={}
+ for file in SNAP.glob('*.json.gz'):
+  data=json.loads(gzip.decompress(file.read_bytes()))
+  if not data.get('complete') and not data.get('players'):continue
+  normalized={canonical_profile(u):p for u,p in data['players'].items()}
+  if len(normalized)!=len(data['players']):raise ValueError('Duplicate canonical player profiles in '+str(file))
+  if normalized!=data['players']:data['players']=normalized;save(file,data)
+  snapshots[(data['date'],data['gender'],data['discipline'])]=data
+  for u,p in data['players'].items():people.setdefault(u,{}).update({**{k:v for k,v in p.items() if v is not None and k in ('name','country')},'gender':data['gender']})
+ def select(day,gender,discipline):
+  calendar=date_index.get(gender+'-'+discipline,[]);effective=max((d for d in calendar if d<=min(day,TODAY.isoformat())),default=None)
+  if effective is None:
+   date=dt.date.fromisoformat(day);effective=(date-dt.timedelta(days=date.weekday())).isoformat()
+  return snapshots.get((effective,gender,discipline))
+ count=collections.Counter()
+ for file in sorted((OUT/'dates').glob('*.json.gz')):
+  doc=json.loads(gzip.decompress(file.read_bytes()));before=encode(doc);doc.pop('rankingCorrections',None);day=dt.date.fromisoformat(doc['date']);monday=(day-dt.timedelta(days=day.weekday())).isoformat()
+  for row in doc['matches']:
+   event=doc['events'][row[2]];gender=(row[15] if len(row)>15 else None) or event.get('gender');discipline='doubles' if row[10]=='doubles' else 'singles'
+   if '/mix/' in event.get('url','') or 'type=mixed' in event.get('url',''):gender='mixed';row[15]='mixed';event['gender']='mixed'
+   snapshot=select(doc['date'],gender,discipline)
+   for side,key in enumerate(row[3:5]):
+    p=doc['players'][key]
+    if p.get('members'):
+     for member in p['members']:
+      bio=people.get(canonical_profile(member['url']),{})
+      if not member.get('country') and bio.get('country'):member['country']=bio['country'];count['filled_country']+=1
+      member_gender=people.get(canonical_profile(member['url']),{}).get('gender') or member.get('gender') or (gender if gender in ('men','women') else None)
+      member_snapshot=select(doc['date'],member_gender,'doubles') if member_gender else None
+      if member_gender:member['gender']=member_gender
+      if member_snapshot and member.get('url','').startswith(BASE+'/player/'):
+       ranked=member_snapshot['players'].get(canonical_profile(member['url']))
+       if not ranked and not member_snapshot.get('complete'):continue
+       member.update(matchRank=ranked['rank'] if ranked else 0,matchRankDate=member_snapshot['date'],matchRankSource=member_snapshot['source']);count['verified_doubles_rank_cells']+=1
+      elif gender=='mixed':
+       for field in ['matchRank','matchRankDate','matchRankSource']:member.pop(field,None)
+    elif snapshot and discipline=='singles' and p.get('url','').startswith(BASE+'/player/'):
+     ranked=snapshot['players'].get(canonical_profile(p['url']));ranks=(list(row[13] or [])+[None,None])[:2]
+     # Existing match-specific ranks retain priority; fill only missing cells.
+     if ranked or snapshot.get('complete'):
+      verified=ranked['rank'] if ranked else 0
+      if ranks[side]!=verified:
+       if ranks[side] is not None:count['corrected_singles_rank_cells']+=1
+       else:count['filled_singles_rank_cells']+=1
+       ranks[side]=verified;row[13]=ranks
+      doc.setdefault('rankingPublications',{})[gender+'-'+discipline]={'date':snapshot['date'],'source':snapshot['source'],'complete':snapshot.get('complete',False)}
+     if ranked and not p.get('country') and ranked.get('country'):p['country']=ranked['country'];count['filled_country']+=1
+  if encode(doc)!=before:save(file,doc);count['changed_days']+=1
+ # Fill history metadata without changing match results or existing recorded ranks.
+ for gender,filename,decl,folders in [('men','male-data.js','malePlayers',[(2025,'men/2025/matches'),(2026,'men/2026/matches')]),('women','players.js','players',[(2025,'2025/matches'),(2026,'matches')])]:
+  declarations={k:json.loads(v) for k,v in re.findall(r'const (\w+)=(.*?);(?:\n|$)',(DIST/filename).read_text())}
+  for year,folder in folders:
+   roster=declarations[decl+('25' if year==2025 else '')];urls={str(p['id']):canonical_profile(p.get('explorerUrl') or p.get('profileUrl')) for p in roster if str(p.get('explorerUrl') or p.get('profileUrl','')).startswith(BASE+'/player/')}
+   for file in (DIST/folder).glob('*.json'):
+    bucket=json.loads(file.read_bytes());before=encode(bucket)
+    for pid,record in bucket.items():
+     monthly_dates=declarations.get(('maleDates25' if year==2025 else 'maleDates') if gender=='men' else ('dates25' if year==2025 else 'monthlyDates'),[])
+     monthly=record.get('monthly')
+     if isinstance(monthly,list) and pid in urls:
+      for i,date in enumerate(monthly_dates):
+       if i>=len(monthly) or monthly[i] is not None or not date or date>TODAY.isoformat():continue
+       publication=select(date,gender,'singles')
+       if not publication or publication['date']!=date:continue
+       ranked=publication['players'].get(urls[pid])
+       if ranked or publication.get('complete'):monthly[i]=ranked['rank'] if ranked else 0;count['monthly_rank_cells_filled']+=1
+     for row in record['rows']:
+      day=dt.date.fromisoformat((row[16] if len(row)>16 else None) or row[0]);monday=(day-dt.timedelta(days=day.weekday())).isoformat();snapshot=select(day.isoformat(),gender,'singles')
+      if not snapshot:continue
+      while len(row)<22:row.append(None)
+      own=snapshot['players'].get(canonical_profile(urls.get(pid)));other=snapshot['players'].get(canonical_profile(urls.get(str(row[10]))))
+      if row[6] is None and row[12] not in ('unranked','weekly_unranked') and str(row[10]) in urls and (other or snapshot.get('complete')):
+       row[6]=other['rank'] if other else None;row[12]='weekly' if other else 'weekly_unranked';row[17]=snapshot['date'];count['history_rank_cells_filled']+=1
+      if not row[18] and other and other.get('country'):row[18]=other['country'];count['history_countries_filled']+=1
+      if not row[21] and pid in urls and (own or snapshot.get('complete')):row[21]=[own['rank'] if own else 0,snapshot['date'],'weekly' if own else 'weekly_unranked'];count['history_own_rank_cells_filled']+=1
+    if encode(bucket)!=before:save(file,bucket)
+ catalog_path=OUT/'profile-catalog.json';catalog=json.loads(catalog_path.read_text())
+ for old_url,old in list(catalog['players'].items()):
+  canonical=old_url.split('?')[0].rstrip('/')+'/'
+  if canonical!=old_url:
+   target=catalog['players'].setdefault(canonical,{})
+   for field,value in old.items():
+    if not target.get(field):target[field]=value
+   del catalog['players'][old_url]
+ for u,p in people.items():
+  old=catalog['players'].setdefault(u,{})
+  for k,v in p.items():
+   if k=='name' and len(old.get('name','').split())>=2 and not re.search(r'\b[A-Z]\.',old.get('name','')):continue
+   if not old.get(k) or k=='name' and re.search(r'\b[A-Z]\.',old.get('name','')):old[k]=v
+ for profile in catalog['players'].values():
+  for member in profile.get('members',[]):
+   for key in ['matchRank','matchRankDate','matchRankSource']:member.pop(key,None)
+ save(catalog_path,catalog);print(json.dumps(dict(count)),flush=True)
+ return dict(count)
+def publication_calendar(years):
+ publications=collections.defaultdict(set);sources=[]
+ for gender in ['men','women']:
+  kind='atp-men' if gender=='men' else 'wta-women'
+  for discipline in ['singles','doubles']:
+   for year in years:
+    route=f'/ranking/{kind}/'+(str(year)+'/' if year!=NOW.year else '')
+    url=BASE+route+f'?t={discipline}'
+    try:
+     body=urllib.request.urlopen(url,timeout=18).read();doc=html.fromstring(body);dates=doc.xpath('//select[@name="date"]/option/@value')
+     dates=[d for d in dates if re.fullmatch(r'20\d\d-\d\d-\d\d',d) and d.startswith(str(year)) and d<=TODAY.isoformat()]
+     if not dates:raise ValueError('No confirmed publication calendar')
+     publications[gender+'-'+discipline].update(dates);sources.append({'url':url,'sha256':hashlib.sha256(body).hexdigest()})
+    except Exception as e:sources.append({'url':url,'error':str(e)})
+ result={'checkedAt':NOW.isoformat(),'publications':{k:sorted(v) for k,v in publications.items()},'sources':sources};save(SNAP/'index.json',result);return result
+def refresh():
+ dates=sorted({file.name[:10] for file in (OUT/'dates').glob('*.json.gz')});weeks=sorted({(dt.date.fromisoformat(day)-dt.timedelta(days=dt.date.fromisoformat(day).weekday())).isoformat() for day in dates if day<=TODAY.isoformat()},reverse=True)
+ if '--recent' in sys.argv:weeks=weeks[:2]
+ calendar=publication_calendar(sorted({int(d[:4]) for d in dates}))
+ jobs=set()
+ for day in dates:
+  for g in ['men','women']:
+   for kind in ['singles','doubles']:
+    publication_date=max((d for d in calendar['publications'].get(g+'-'+kind,[]) if d<=min(day,TODAY.isoformat())),default=None)
+    if publication_date:jobs.add((publication_date,g,kind))
+ jobs=sorted(jobs,reverse=True)
+ if '--retry-failed' in sys.argv:
+  prior=json.loads((OUT/'ranking-coverage.json').read_text());jobs=[(r['date'],r['gender'],r['discipline']) for r in prior['unavailable']]
+ failures=[];done=0
+ with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+  for result in pool.map(publication,jobs):
+   done+=1
+   if not result.get('complete'):failures.append(result)
+   if done%4==0:print('Ranking publications',done,'/',len(jobs),'unavailable',len(failures),flush=True)
+ total=prior['requestedPublications'] if '--retry-failed' in sys.argv else len(jobs)
+ save(OUT/'ranking-coverage.json',{'checkedAt':NOW.isoformat(),'attemptedThisRun':len(jobs),'requestedPublications':total,'completePublications':total-len(failures),'unavailable':[{k:v for k,v in r.items() if k not in ('players','pageProofs')} for r in failures]});apply()
+if __name__=='__main__':
+ if '--apply-only' in sys.argv:apply()
+ else:refresh()
