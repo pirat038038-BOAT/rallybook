@@ -203,6 +203,8 @@ def refresh():
   print('RECENT OFFICIAL STATS',result.returncode,result.stdout[-600:],result.stderr[-300:] if result.returncode else '',flush=True)
  except subprocess.TimeoutExpired:print('Recent official stats timed out; retained saved records',flush=True)
  runpy.run_path(str(ROOT/'scripts/build-doubles.py'))['build']()
+ runpy.run_path(str(ROOT/'scripts/build-careers.py'))['build']()
+ runpy.run_path(str(ROOT/'scripts/refresh-doubles-portraits.py'))['refresh']()
  runpy.run_path(str(ROOT/'scripts/bind-doubles-stats.py'))['bind']()
  runpy.run_path(str(ROOT/'scripts/compress-static-stats.py'))['compress']()
  runpy.run_path(str(ROOT/'scripts/write-update-health.py'))['build']()

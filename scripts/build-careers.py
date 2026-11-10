@@ -1,0 +1,85 @@
+"""Annual individual tournament ledgers; observed match dates are not event dates."""
+import collections,datetime,gzip,hashlib,json,pathlib,re
+ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'careers'
+def canon(u):return str(u or '').split('?')[0].rstrip('/')+'/'
+def ident(u):return hashlib.sha256(canon(u).encode()).hexdigest()[:20]
+def save(p,v):
+ p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(gzip.compress(json.dumps(v,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
+def declarations(f):return {k:json.loads(v) for k,v in re.findall(r'const (\w+)=(.*?);(?:\n|$)',f.read_text())}
+ROUND={'F':100,'SF':90,'QF':80,'R16':70,'R32':60,'R64':50,'R128':40,'RR':30,'Q3':23,'Q2':22,'Q1':21}
+def result(records):
+ known=[r for r in records if r['round'] in ROUND and r['played']]
+ if not known:return 'ยังไม่ยืนยันรอบ' if any(r['played'] for r in records) else 'มีคู่แข่งขันประกาศ · ยังไม่ยืนยันการลงแข่ง'
+ top=max(known,key=lambda r:ROUND[r['round']]);round=top['round']
+ if round=='F' and top['winner'] is True and top['status']=='completed':return 'แชมป์ (ยืนยันผลรอบชิง)'
+ if round=='F' and top['winner'] is False and top['status'] in ['completed','retired']:return 'รองแชมป์'
+ labels={'F':'รอบชิงชนะเลิศ','SF':'รอบรองชนะเลิศ','QF':'รอบก่อนรองชนะเลิศ','RR':'รอบแบ่งกลุ่ม','Q1':'คัดเลือกรอบ 1','Q2':'คัดเลือกรอบ 2','Q3':'คัดเลือกรอบ 3'}
+ return labels.get(round,round)+' · รอบสูงสุดที่ยืนยันในคลัง'
+def build():
+ people={};events={};groups=collections.defaultdict(dict);match_events={};cross=collections.defaultdict(list);cal=json.loads((D/'daily/tournaments.json').read_text())
+ for e in cal['events']:events[canon(e['url'])]=dict(e)
+ def person(p):
+  url=canon(p.get('url') or p.get('explorerUrl') or p.get('profileUrl'))
+  if not url.startswith('https://www.tennisexplorer.com/player/'):return None
+  pid=ident(url);people.setdefault(pid,{'id':pid,'url':url,'name':p.get('name') or url.split('/')[-2],'years':set(),'native':None});return pid
+ def add(pid,e,day,discipline,gender,r,source,start=None):
+  if not pid:return
+  url=canon(e.get('_key') or e['url']);meta=events.setdefault(url,{})
+  for k,v in e.items():
+   if v is not None and v!='':meta[k]=v
+  year=day[:4];people[pid]['years'].add(year);key=(url,discipline,gender);g=groups[(pid,year)].setdefault(key,{'event':ident(url),'discipline':discipline,'gender':gender,'first':day,'last':day,'records':{},'source':source})
+  g['first']=min(g['first'],day);g['last']=max(g['last'],day);old=g['records'].setdefault(r['id'],r)
+  if old.get('round') not in ROUND and r.get('round') in ROUND:old['round']=r['round']
+  if start and not meta.get('startDate'):meta['startDate']=start;meta['dateBasis']='native_event_start'
+ for file in sorted((D/'daily/dates').glob('*.gz')):
+  doc=json.loads(gzip.decompress(file.read_bytes()));day=doc['date']
+  for row in doc['matches']:
+   e=doc['events'][row[2]];discipline=row[10];gender=row[15] if len(row)>15 else e.get('gender');source='https://www.tennisexplorer.com/match-detail/?id='+row[0].removeprefix('te-');match_events[row[0]]=e['url']
+   for side,pkey in enumerate(row[3:5]):
+    p=doc['players'][pkey];members=p.get('members',[]) if discipline=='doubles' else [p]
+    for member in members:
+     pid=person(member);status=row[5];played=status in ['completed','retired','live'] or bool(row[7]) and status not in ['scheduled','cancelled','postponed','walkover']
+     if discipline=='singles' and pid and row[7]:
+      opponent=doc['players'][row[4-side]];score=tuple((int(b),int(a)) if row[6]==2 else (int(a),int(b)) for a,b in re.findall(r'(\d+)-(\d+)',row[7]));cross[(pid,canon(opponent.get('url')),score)].append((day,row[0],e['url']))
+     add(pid,e,day,discipline,gender,{'id':row[0],'round':row[9],'played':played,'winner':None if row[6] not in [1,2] else row[6]==side+1,'status':status},source)
+ # Supplement native season archives, retaining exact source identities and event starts.
+ evs=declarations(D/'events.js');men=declarations(D/'male-data.js');women=declarations(D/'players.js')
+ for gender,decl,key in [('women',women,'players'),('men',men,'malePlayers')]:
+  for year,suffix in [('2026',''),('2025','25')]:
+   roster=decl[key+suffix];lookup={str(p['id']):p for p in roster};metas=(evs['events'+suffix] if gender=='women' else men['maleEvents'+suffix]);base=(D/('2025/matches' if year=='2025' else 'matches')) if gender=='women' else D/'men'/year/'matches'
+   records=[];bridges=collections.defaultdict(collections.Counter);all_lookup={str(p['id']):p for suffix2 in ['','25'] for p in decl[key+suffix2]}
+   def match(pid,r):
+    opponent=all_lookup.get(str(r[10]),{});opurl=canon(opponent.get('explorerUrl') or opponent.get('profileUrl'));score=tuple((int(a),int(b)) for a,b in re.findall(r'(\d+)-(\d+)',str(r[8])));day=r[16] if len(r)>16 and r[16] else r[0]
+    candidates=[v for v in cross.get((pid,opurl,score),[]) if abs((datetime.date.fromisoformat(v[0])-datetime.date.fromisoformat(day)).days)<=1]
+    return candidates[0] if len(candidates)==1 else None
+   for file in base.glob('*.json'):
+    for nativeid,data in json.loads(file.read_text()).items():
+     p=lookup.get(nativeid)
+     if not p:continue
+     pid=person(p)
+     if not pid:continue
+     records.append((nativeid,data,p,pid))
+     for r in data.get('rows',[]):
+      linked=match(pid,r)
+      if linked:bridges[r[13]][linked[2]]+=1
+   for nativeid,data,p,pid in records:
+     people[pid]['native']={'id':int(nativeid),'gender':gender}
+     for r in data.get('rows',[]):
+      eventkey=r[13];e=dict(metas.get(eventkey,{}));u=bridges[eventkey].most_common(1)[0][0] if len(bridges[eventkey])==1 else e.get('url')
+      if not u and eventkey.startswith('te:'):u='https://www.tennisexplorer.com/'+eventkey[3:].strip('/')+'/'
+      if not u:e['_key']='urn:rallybook:'+gender+':'+eventkey;u=p.get('explorerUrl') or p.get('profileUrl')
+      e.update(url=u,title=e.get('title') or r[2]);e.setdefault('country',e.get('host'));e.setdefault('surface',r[3]);e.setdefault('venue',r[14] if len(r)>14 else None)
+      day=r[16] if len(r)>16 and r[16] else r[0];linked=match(pid,r);mid=linked[1] if linked else ('te-' if len(r)>19 and r[19]=='TennisExplorer' else 'native-'+eventkey+'-')+str(r[1]);source=r[20].get('url') if len(r)>20 and isinstance(r[20],dict) else None
+      add(pid,e,day,'singles',gender,{'id':mid,'round':r[4],'played':r[9]!='W/O','winner':r[7]==1,'status':'retired' if r[9]=='R' else 'completed'},source or u,r[0] if len(r)>19 and r[19]!='TennisExplorer' else None)
+ shards=collections.defaultdict(dict);n=0
+ for (pid,year),entries in groups.items():
+  rows=[]
+  for g in entries.values():
+   records=list(g.pop('records').values());g['played']=sum(r['played'] for r in records);g['matches']=len(records);g['result']=result(records);rows.append(g)
+  rows.sort(key=lambda g:(g['first'],g['event']),reverse=True);shards[(year,pid[:2])][pid]=rows;n+=len(rows)
+ for (year,prefix),records in shards.items():save(OUT/year/(prefix+'.json.gz'),records)
+ metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','metadataSource','scope']} for u,e in events.items()}
+ for p in people.values():p['years']=sorted(p['years'],reverse=True)
+ save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
+ print(json.dumps({'players':len(people),'participations':n,'shards':len(shards)}),flush=True)
+if __name__=='__main__':build()

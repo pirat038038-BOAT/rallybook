@@ -23,3 +23,7 @@ The updater now builds doubles-data separately for men, women and mixed, with fo
 Provider records are retained as plain JSON under data/set-details in the source repository. The public build uses lossless gzip under dist/set-details. After any detailed-stat writer or binding, run python scripts/compress-static-stats.py before committing/packaging (refresh-daily.py does this). Do not copy plain provider JSON into dist: the hosting expanded-archive limit is 256 MiB. Both singles and doubles readers use the compressed public files. Keep source data in Git; package only .openai/hosting.json and dist.
 
 The verified biography/profile catalog is also source-only at data/profile-catalog.json. It is not needed by the browser. Keep it tracked in the source repository and out of the static deployment to leave room for future history growth.
+
+## Annual player ledgers and doubles photos
+
+`refresh-daily.py --fast` also runs `build-careers.py` and the bounded doubles portrait refresh. Keep `dist/careers` and `dist/doubles-data/portraits.json` in every publication. Annual ledgers combine archived singles and doubles by exact profile identity, keep disciplines separate, and label missing event dates/rounds explicitly. Never substitute observed player match dates for full tournament dates. Verify `python scripts/check-careers.py` and `node scripts/check-career-ui.cjs` after rebuilding these files.
