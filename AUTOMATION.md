@@ -17,3 +17,9 @@ Before running the updater, read the linked Site automation with Sites get_site 
 ## Doubles history and detailed metrics
 
 The updater now builds doubles-data separately for men, women and mixed, with four individual match-date doubles rankings. Do not combine these results with singles or invent a team/mixed ranking. refresh-official-event-stats.py --recent supplements official team and singles metrics under a time budget; failures retain previous data. build-doubles.py and bind-doubles-stats.py run after reconciliation. Their exact four-member identity/date/score matching must remain intact. TennisTemple result-only records must not count as serve-stat coverage. Unknown fields remain explicit. Historical ranking publications more than 21 days old are not treated as match-date rankings. For an explicitly requested broad backfill only, run refresh-official-event-stats.py and refresh-tt-doubles-stats.py without the recent restriction; do not repeat that broad historical import every hour.
+
+## Compressed static statistics
+
+Provider records are retained as plain JSON under data/set-details in the source repository. The public build uses lossless gzip under dist/set-details. After any detailed-stat writer or binding, run python scripts/compress-static-stats.py before committing/packaging (refresh-daily.py does this). Do not copy plain provider JSON into dist: the hosting expanded-archive limit is 256 MiB. Both singles and doubles readers use the compressed public files. Keep source data in Git; package only .openai/hosting.json and dist.
+
+The verified biography/profile catalog is also source-only at data/profile-catalog.json. It is not needed by the browser. Keep it tracked in the source repository and out of the static deployment to leave room for future history growth.

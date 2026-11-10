@@ -125,7 +125,7 @@ def repair(network=False):
     event=events.setdefault(canonical(meta['url']),{})
     if event.get('level') in (None,'ATP','WTA','Challenger','ITF') and meta.get('level') not in (None,'ATP','WTA','Challenger','ITF'):event['level']=meta['level']
  for u,p in local.items():people.setdefault(u,{}).update(p)
- catalog_path=OUT/'profile-catalog.json'
+ catalog_path=ROOT/'data/profile-catalog.json'
  catalog_players=json.loads(catalog_path.read_text()).get('players',{}) if catalog_path.exists() else {}
  if catalog_path.exists():
   for u,p in catalog_players.items():people.setdefault(u,{}).update({k:v for k,v in p.items() if v and not people.get(u,{}).get(k)})

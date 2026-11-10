@@ -5,7 +5,7 @@ No inference of serve statistics from the final score. lxml is required.
 import concurrent.futures, datetime as dt, hashlib, json, os, pathlib, re, subprocess, sys, unicodedata
 from zoneinfo import ZoneInfo
 from lxml import html
-ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'set-details';CACHE=pathlib.Path('/tmp/rally-set-details');CACHE.mkdir(exist_ok=True)
+ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=ROOT/'data/set-details';CACHE=pathlib.Path('/tmp/rally-set-details');CACHE.mkdir(exist_ok=True)
 def norm(s):return ' '.join(sorted(re.findall('[a-z0-9]+',unicodedata.normalize('NFD',re.sub(r'\([^)]*\)','',s or '')).encode('ascii','ignore').decode().lower())))
 def encode(v):return json.dumps(v,ensure_ascii=False,separators=(',',':'))
 def declarations(p):return {k:json.loads(v) for k,v in re.findall(r'const (\w+)=(.*?);(?:\n|$)',p.read_text())}

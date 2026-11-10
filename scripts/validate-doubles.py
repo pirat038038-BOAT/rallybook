@@ -22,6 +22,6 @@ stats=json.loads((D/'doubles-data/stats-index.json').read_text());covered=0
 for mid,meta in stats['matches'].items():
  m=matches[mid];expected=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',m['score'])]
  for source in meta['sources']:
-  assert sorted(source['order'])==[0,1];record=json.loads((D/source['path']).read_text());assert [[pair[i] for i in source['order']] for pair in record['score']]==expected,(mid,source)
+  assert sorted(source['order'])==[0,1];path=D/source['path'];record=json.loads(gzip.decompress(path.read_bytes()) if path.suffix=='.gz' else path.read_bytes());assert [[pair[i] for i in source['order']] for pair in record['score']]==expected,(mid,source)
  if any(source['metrics'] for source in meta['sources']):covered+=1
 print(json.dumps({'doublesMatches':total,'categories':dict(counts),'players':len(idx['players']),'teams':len(idx['teams']),'verifiedMetricMatches':covered,'rankUnconfirmedMatches':idx['rankUnconfirmedMatches'],'singlesIncluded':0}),flush=True)

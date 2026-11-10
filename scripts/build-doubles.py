@@ -32,7 +32,7 @@ def rank_for(day,url,gender,snapshots,official,today):
  return base
 
 def build():
- today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat();catalog=json.loads((D/'daily/profile-catalog.json').read_text())['players'];snapshots=collections.defaultdict(dict)
+ today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat();catalog=json.loads((ROOT/'data/profile-catalog.json').read_text())['players'];snapshots=collections.defaultdict(dict)
  for file in (D/'daily/rankings').glob('*-doubles.json.gz'):
   data=json.loads(gzip.decompress(file.read_bytes()))
   if data.get('complete') or data.get('players'):snapshots[data['gender']][data['date']]=data

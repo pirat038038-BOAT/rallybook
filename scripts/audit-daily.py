@@ -109,7 +109,7 @@ def audit():
  index['statusCodes']=S['STATUS_CODES'];index['updatedAt']=stamp;atomic(OUT/'index.json',encode(index));registry['asOf']=now.date().isoformat();registry['updatedAt']=stamp
  atomic(OUT/'upcoming-registry.json',encode(registry));atomic(OUT/'upcoming.json',encode(future));atomic(reportpath,encode(report))
  # Complete any verified supplemental record writes interrupted by provider time limits.
- statdir=ROOT/'dist/set-details';statindex=statdir/'index.json';si=json.loads(statindex.read_text());recovered=0
+ statdir=ROOT/'data/set-details';statindex=statdir/'index.json';si=json.loads(statindex.read_text());recovered=0
  for file in (statdir/'matches').glob('*.json'):
   r=json.loads(file.read_text())
   if r['id'] not in si['matches'] and r.get('periods') and len(r.get('names',[]))==2:si['matches'][r['id']]={k:v for k,v in r.items() if k!='periods'};recovered+=1

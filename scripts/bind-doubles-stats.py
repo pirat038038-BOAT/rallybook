@@ -18,19 +18,19 @@ def bind():
  for path in (OUT/'months').glob('*.json.gz'):
   data=json.loads(gzip.decompress(path.read_bytes()));months[path]=data
   for m in data.values():candidate[tuple(sorted(tuple(sorted(idx['teams'][tid]['members'])) for tid in m['teams']))].append(m)
- set_index=json.loads((D/'set-details/index.json').read_text());records=[]
+ set_index=json.loads((ROOT/'data/set-details/index.json').read_text());records=[]
  for meta in set_index['matches'].values():
   if meta.get('discipline')=='doubles':records.append(('set-details/matches/'+meta['id']+'.json',meta))
  for path in (OUT/'source-records').glob('*.json'):records.append((str(path.relative_to(D)),json.loads(path.read_text())))
  result={};unmatched=[];event_cache={};bound=metrics=0
  for path,meta in records:
-  record=json.loads((D/path).read_text());teams=[];valid=True
+  record=json.loads(((ROOT/'data'/path) if path.startswith('set-details/') else (D/path)).read_text());teams=[];valid=True
   if record['provider']=='WTA Official' and not record.get('memberCountries'):
    match=re.fullmatch(r'wta-(\d+)-(\d+)-(.+)',record['id'])
    try:
     key=(match[1],int(match[2]))
     if key not in event_cache:event_cache[key]={r['MatchID']:r for r in json.loads(HELP['fetch'](f'https://api.wtatennis.com/tennis/tournaments/{key[1]}/{key[0]}/matches'))['matches']}
-    raw=event_cache[key][match[3]];record['memberCountries']=[[raw.get('PlayerCountry'+s),raw.get('PlayerCountry'+s+'2')] for s in 'AB'];record['identitySource']=f'https://api.wtatennis.com/tennis/tournaments/{key[1]}/{key[0]}/matches';(D/path).write_text(json.dumps(record,ensure_ascii=False,separators=(',',':')))
+    raw=event_cache[key][match[3]];record['memberCountries']=[[raw.get('PlayerCountry'+s),raw.get('PlayerCountry'+s+'2')] for s in 'AB'];record['identitySource']=f'https://api.wtatennis.com/tennis/tournaments/{key[1]}/{key[0]}/matches';(ROOT/'data'/path).write_text(json.dumps(record,ensure_ascii=False,separators=(',',':')))
    except Exception:pass
   for side in range(2):
    ids=[]
@@ -54,12 +54,12 @@ def bind():
    source_sides=[tuple(sorted(idx['teams'][tid]['members'])) for tid in m['teams']];order=[teams.index(s) for s in source_sides];score=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',m['score'] or '')];oriented=[[pair[i] for i in order] for pair in record['score']]
    if score and score==oriented:matches.append((m,order))
   if len(matches)!=1:unmatched.append({'source':record['source'],'reason':'วัน/สกอร์ไม่ตรงกัน หรือพบคู่ซ้ำที่ยังแยกไม่ได้'});continue
-  m,order=matches[0];item=result.setdefault(m['id'],{'sources':[],'conflicts':[]});item['sources'].append({'path':path,'provider':record['provider'],'source':record['source'],'order':order,'metrics':bool(record.get('periods'))});bound+=1;metrics+=bool(record.get('periods'))
+  m,order=matches[0];item=result.setdefault(m['id'],{'sources':[],'conflicts':[]});item['sources'].append({'path':path+'.gz' if path.startswith('set-details/') else path,'provider':record['provider'],'source':record['source'],'order':order,'metrics':bool(record.get('periods'))});bound+=1;metrics+=bool(record.get('periods'))
  for mid,item in result.items():
   item['sources'].sort(key=lambda source:(source['provider']!='WTA Official',source['source']))
   values={}
   for source in item['sources']:
-   record=json.loads((D/source['path']).read_text())
+   record=json.loads(((ROOT/'data'/source['path'][:-3]) if source['path'].startswith('set-details/') else (D/source['path'])).read_text())
    for period,data in record.get('periods',{}).items():
     for key,pair in data.items():
      value=[pair[i] for i in source['order']];token=(period,key)

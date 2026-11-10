@@ -18,7 +18,7 @@ def refresh():
  else:raise ValueError('Official ranking pagination limit exceeded')
  rows=[r for identity,r in rows_by_id.items() if identity not in conflicts];dates={r['rankedAt'][:10] for r in rows};complete=ended and not overlap and not conflicts
  if len(dates)!=1 or not rows or min(r['ranking'] for r in rows)!=1:raise ValueError('Mixed-date or invalid official positive rankings')
- catalog=json.loads((D/'daily/profile-catalog.json').read_text())['players'];countrymap=json.loads((ROOT/'scripts/data/country-codes.json').read_text());code=lambda s:countrymap.get(re.sub('[^a-z]','',str(s or '').lower()));names={}
+ catalog=json.loads((ROOT/'data/profile-catalog.json').read_text())['players'];countrymap=json.loads((ROOT/'scripts/data/country-codes.json').read_text());code=lambda s:countrymap.get(re.sub('[^a-z]','',str(s or '').lower()));names={}
  for url,p in catalog.items():
   if '/player/' in url and p.get('gender')=='women':names.setdefault(norm(p.get('name')),[]).append((url,p))
  native={}

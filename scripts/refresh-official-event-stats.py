@@ -1,7 +1,7 @@
 """Import official WTA singles and doubles stats; retain missing fields as unknown."""
 import concurrent.futures,datetime as dt,json,pathlib,runpy,sys
 from zoneinfo import ZoneInfo
-ROOT=pathlib.Path(__file__).resolve().parents[1];M=runpy.run_path(str(ROOT/'scripts/refresh-set-details.py'));fetch=M['fetch'];OUT=ROOT/'dist/set-details';TODAY=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
+ROOT=pathlib.Path(__file__).resolve().parents[1];M=runpy.run_path(str(ROOT/'scripts/refresh-set-details.py'));fetch=M['fetch'];OUT=ROOT/'data/set-details';TODAY=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
 def refresh():
  index=json.loads((OUT/'index.json').read_text());start=(dt.date.fromisoformat(TODAY)-dt.timedelta(days=30)).isoformat() if '--recent' in sys.argv else '2025-01-01';base=f'https://api.wtatennis.com/tennis/tournaments?from={start}&to={TODAY}&pageSize=100';first=json.loads(fetch(base));pages=(first['pageInfo']['numEntries']+99)//100
  events=first['content']

@@ -130,7 +130,7 @@ def apply():
       if not row[18] and other and other.get('country'):row[18]=other['country'];count['history_countries_filled']+=1
       if not row[21] and pid in urls and (own or snapshot.get('complete')):row[21]=[own['rank'] if own else 0,snapshot['date'],'weekly' if own else 'weekly_unranked'];count['history_own_rank_cells_filled']+=1
     if encode(bucket)!=before:save(file,bucket)
- catalog_path=OUT/'profile-catalog.json';catalog=json.loads(catalog_path.read_text())
+ catalog_path=(ROOT/'data/profile-catalog.json') if DIST==ROOT/'dist' else OUT/'profile-catalog.json';catalog=json.loads(catalog_path.read_text())
  for old_url,old in list(catalog['players'].items()):
   canonical=old_url.split('?')[0].rstrip('/')+'/'
   if canonical!=old_url:
