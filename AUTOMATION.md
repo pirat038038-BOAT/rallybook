@@ -31,3 +31,5 @@ The verified biography/profile catalog is also source-only at data/profile-catal
 Annual tournament rows now retain deduplicated match references in `dist/careers/details`. Include these shards in publication. Match count means completed matches with a verified outcome (including retirement); W/O and unresolved matches are separate. Run `node scripts/check-career-matches.cjs` to verify selected-player/team orientation and partial-load reporting. Never count the same player/match ID in two tournament groups.
 
 Keep per-year native history bucket and player ID metadata in `careers/index.json.gz`. The tournament detail view reads dated A/B ranks and paired prices from the archive, individual doubles publications, and exact native history references; never substitute current profile ranks for historical ranks.
+
+Player history supports combined singles/doubles tournament editions and all archived matches of the selected year. Keep discipline and gender as separate source fields; never infer mixed doubles from names or merge different years/cities by name. The history UI paginates all retained match references; pagination must not trim stored history.
