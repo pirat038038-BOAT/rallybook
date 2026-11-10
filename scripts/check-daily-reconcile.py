@@ -46,3 +46,11 @@ assert A['published_rank_for_day']({'rank':8,'rankDate':'2026-11-09'},'2026-11-0
 assert A['published_rank_for_day']({'rank':8,'rankDate':'2026-11-09'},'2026-11-10','2026-11-09') is None
 assert A['published_rank_for_day']({'rank':8,'rankDate':'2026-11-09'},'2026-11-09','2026-11-09')==8
 print('Current ranking cannot overwrite a past or future match-date ranking')
+
+record=S['parse_page'](body,'2026-11-02')[0]
+prior=[record['id'],record['time'],R['key'](record['tournament']['url']),*[R['key'](p['url']) for p in record['players']],record['status'],record['winner'],record['score'],record['prices'],record['round'],record['discipline'],record['dateBasis'],record['sourceDate'],[],[],record['tournament']['gender'],record['evidence']]
+record.update(status='scheduled',winner=None,score='',setScores=[])
+assert R['retain_verified_terminal'](record,prior) and record['status']=='completed' and record['winner']==2
+record.update(status='scheduled',winner=None);record['players'].reverse();assert R['retain_verified_terminal'](record,prior) and record['winner']==1 and record['score']=='6-4 6-3'
+record.update(status='scheduled');record['id']='te-other';assert not R['retain_verified_terminal'](record,prior)
+print('Pending-source regression protection preserves verified final scores and A/B orientation')

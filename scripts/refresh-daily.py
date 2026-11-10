@@ -32,6 +32,20 @@ def restore_verified_round(record,prior):
   status,winner=S['observed_status'](record['resultSummary'],record['setScores'],S['best_of'](record['tournament'],record['discipline'],record['round']))
   record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
 
+def retain_verified_terminal(record,prior):
+ """A pending listing cannot erase an already verified result for the same match."""
+ if not prior or record['status'] not in ('scheduled','live','unconfirmed') or prior[5] not in ('completed','retired'):return False
+ keys=[key(p['url']) for p in record['players']]
+ if record['id']!=prior[0] or set(keys)!=set(prior[3:5]) or record['sourceDate']!=prior[12] or key(record['tournament']['url']).split('?')[0]!=prior[2].split('?')[0]:return False
+ pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',prior[7] or '')]
+ if prior[6] not in (1,2):return False
+ if prior[5]=='completed' and S['complete_score'](pairs,S['best_of'](record['tournament'],record['discipline'],prior[9]))!=prior[6]:return False
+ if prior[5]=='retired' and not (len(prior)>16 and prior[16] and prior[16].get('statusCode')=='RETIRED'):return False
+ reverse=keys!=prior[3:5]
+ record.update(status=prior[5],winner=3-prior[6] if reverse else prior[6],score=re.sub(r'(\d+)-(\d+)',lambda m:m[2]+'-'+m[1],prior[7]) if reverse else prior[7],setScores=[p[::-1] if reverse else p for p in pairs])
+ record['evidence'].update(statusCode=S['STATUS_CODES'][prior[5]],terminalPreservedFrom=prior[16] if len(prior)>16 else {},reason='Fresh pending listing cannot regress previously verified terminal result')
+ return True
+
 def clean_name(name):return bool(isinstance(name,str) and name.strip().lower() not in ('','undefined','null','unknown','n/a') and not re.fullmatch(r'\d+\s*(?:ปี|years?|y/o)',name.strip(),re.I) and re.search(r'[^\W\d_]',name,re.UNICODE))
 def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
@@ -70,7 +84,6 @@ def refresh():
   doc['matches']=unique
  start=min(dt.date.fromisoformat(index['asOf']),TODAY-dt.timedelta(days=3))-dt.timedelta(days=1)
  dates={start+dt.timedelta(days=i) for i in range((TODAY-start).days+4)}
- dates.update([dt.date(2026,11,1),dt.date(2026,11,2),dt.date(2026,11,3)])
  def get_day(day):
   url=f'{BASE}/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
   try:
@@ -111,6 +124,7 @@ def refresh():
    if not clean_name(saved.get('name')):saved['name']=p['name']
    if not clean_name(saved.get('name')):raise ValueError('Refusing to write match with missing source participant name: '+r['id'])
    doc['players'][k]=saved
+  retain_verified_terminal(r,prior)
   evidence=dict(r['evidence']);evidence['participantKeys']=ks;evidence['freshPrices']=r['prices']
   restore_verified_round(r,prior)
   row=[r['id'],r['time'],ek,*ks,r['status'],r['winner'],r['score'],r['prices'],r['round'],r['discipline'],r['dateBasis'],r['sourceDate'],[],[],event['gender'],evidence]
@@ -144,7 +158,8 @@ def refresh():
  # Enrichment is useful but must not block the core result refresh on failing providers.
  changed_docs=[docs[day] for day in sorted({r['date'] for r in fresh.values()})]
  metadata=runpy.run_path(str(ROOT/'scripts/enrich-daily.py'))
- try:metadata['enrich'](changed_docs)
+ try:
+  if '--fast' not in sys.argv:metadata['enrich'](changed_docs)
  except Exception as e:report.setdefault('enrichmentErrors',[]).append(str(e))
  for date,doc in docs.items():
   if before.get(date)!=encode(doc):
@@ -152,11 +167,11 @@ def refresh():
   rows=doc['matches'];index['dates'][date]={'matches':len(rows),'priced':sum(all(r[8]) for r in rows),'tournaments':len({r[2] for r in rows})}
  assert original_dates<=set(docs)
  index.update(asOf=TODAY.isoformat(),updatedAt=STAMP,timezone='Asia/Bangkok',dates=dict(sorted(index['dates'].items())))
- report.update(finishedAt=dt.datetime.now(TZ).isoformat(),freshMatches=len(fresh),overdueDetailsRechecked=len(jobs),archiveDaysAfter=len(docs),archiveMatches=sum(len(d['matches']) for d in docs.values()),today={'date':TODAY.isoformat(),'matches':len(docs.get(TODAY.isoformat(),{}).get('matches',[]))},status='partial' if report['sourceFailures'] or report['nameIssues'] else 'updated')
+ report.update(finishedAt=dt.datetime.now(TZ).isoformat(),freshMatches=len(fresh),overdueDetailsRechecked=len(jobs),archiveDaysAfter=len(docs),archiveMatches=sum(len(d['matches']) for d in docs.values()),today={'date':TODAY.isoformat(),'matches':len(docs.get(TODAY.isoformat(),{}).get('matches',[]))},status='partial' if report['sourceFailures'] or report['detailFailures'] or report['nameIssues'] else 'updated')
  atomic(OUT/'reconciliation-report.json',encode(report));atomic(OUT/'index.json',encode(index))
  print(json.dumps({k:report[k] for k in ['status','freshMatches','overdueDetailsRechecked','archiveDaysAfter','archiveMatches','today']},ensure_ascii=False),flush=True)
  # Preserve the existing supplementary updaters; bound each so daily data can publish.
- if '--skip-supplemental' not in sys.argv:
+ if '--skip-supplemental' not in sys.argv and '--fast' not in sys.argv:
   report['supplementalResults']=[]
   for script in ['refresh-players.py','refresh-entries.py','refresh-set-details.py']:
    try:
@@ -171,7 +186,7 @@ def refresh():
  runpy.run_path(str(ROOT/'scripts/audit-daily.py'))['audit']()
  runpy.run_path(str(ROOT/'scripts/refresh-historical-rankings.py'))['apply']()
  runpy.run_path(str(ROOT/'scripts/reconcile-independent-results.py'))['reconcile']()
- runpy.run_path(str(ROOT/'scripts/verify-terminal-scores.py'))['refresh'](True)
+ if '--fast' not in sys.argv:runpy.run_path(str(ROOT/'scripts/verify-terminal-scores.py'))['refresh'](True)
  runpy.run_path(str(ROOT/'scripts/repair-coverage.py'))['repair'](False)
  runpy.run_path(str(ROOT/'scripts/sync-published-history.py'))['sync']()
  runpy.run_path(str(ROOT/'scripts/refresh-entries.py'))['refresh']()

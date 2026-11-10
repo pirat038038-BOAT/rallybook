@@ -1,9 +1,10 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={linkPlayer,age,rank,filterRows,levelMatches,unpack,refreshDailyAssets};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,unpack,refreshDailyAssets};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
+const ago=n=>new Date(Date.now()-n*60000).toISOString();const start=new Date(Date.now()-120*60000+7*3600000).toISOString();assert.equal(api.verifiedStatus('scheduled',start.slice(0,10),start.slice(11,16),ago(180)),'unconfirmed');assert.equal(api.verifiedStatus('scheduled',start.slice(0,10),start.slice(11,16),ago(1)),'scheduled');assert.equal(api.verifiedStatus('completed',start.slice(0,10),start.slice(11,16),ago(180)),'completed');
 const player={id:42,name:'Known Player',gender:'women',url:'https://example.test/player'};
 assert(api.linkPlayer(player,'2025-04-01').includes('year=2025'));
 assert(api.linkPlayer(player,'2026-04-01').includes('year=2026'));
