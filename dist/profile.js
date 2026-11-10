@@ -58,6 +58,7 @@
     if(value==null)return 'ยังไม่มีข้อมูลยืนยัน';
     return field==='hand'?(value==='left'?'มือซ้าย':'มือขวา'):value+(field==='heightCm'?' ซม.':' กก.');
   }
+  function doublesInfo(player,tour){const current=(tour==='women'?players:malePlayers).find(p=>p.id===player.id)||player;const raw=current.explorerUrl||player.explorerUrl||current.profileUrl||player.profileUrl||'';const url=raw.split('?')[0].replace(/\/?$/,'/');return window.rallyDoublesRanks?.players?.[url];}
   function rows(pair, tour, year, countryName) {
     const fields = [
       ['ผู้เล่น', player => {
@@ -66,6 +67,8 @@
         link.textContent = player.name;
         return link;
       }],
+      ['อันดับประเภทคู่ล่าสุด',player=>{const current=(tour==='women'?players:malePlayers).find(p=>p.id===player.id)||player;const info=doublesInfo(player,tour);const r=info?.ranking;if(!r)return 'ยังไม่ยืนยันอันดับประเภทคู่';const link=document.createElement('a');link.href=r.source;link.target='_blank';link.rel='noopener';link.textContent=(r.rank>0?'#'+r.rank:'ไม่มีอันดับในประกาศ')+' · '+r.date;return link;}],
+      ['ประวัติและเปรียบเทียบประเภทคู่',player=>{const current=(tour==='women'?players:malePlayers).find(p=>p.id===player.id)||player;const info=doublesInfo(player,tour);if(!info)return 'ยังจับคู่โปรไฟล์ประเภทคู่ไม่ได้';const link=document.createElement('a');link.href='doubles.html?'+new URLSearchParams({category:'all',kind:'player',player:info.id,year,mode:'single'});link.textContent='ดูประวัติคู่หู / อันดับสมาชิก / รายเซต ↗';return link;}],
       ['ความครบถ้วนข้อมูลพื้นฐาน',player=>{const current=(tour==='women'?players:malePlayers).find(p=>p.id===player.id)||player;const meta=window.rallyPhysicalProfiles?.profiles?.[current.explorerUrl||player.explorerUrl]||{};const n=[player.country,player.birthDate||window.rallyBirthdays?.[tour]?.[player.id],meta.heightCm,meta.weightKg,meta.hand].filter(Boolean).length;const a=document.createElement('a');a.href='coverage.html?'+new URLSearchParams({search:player.name,...((current.explorerUrl||current.profileUrl)?{source:current.explorerUrl||current.profileUrl}:{})});a.textContent=n+'/5 ช่อง · ตรวจข้อมูลที่ยังขาด';return a;}],
       ['ติดตามผู้เล่น',player=>{const b=document.createElement('button');const key=tour+':'+player.id;const update=()=>{const yes=window.RallybookHubCore?.favorites().players.includes(key);b.textContent=(yes?'★ ติดตามแล้ว':'☆ เพิ่มรายการโปรด');b.setAttribute('aria-pressed',String(!!yes))};b.className='profile-favorite favorite-button';b.type='button';b.onclick=()=>{try{if(!window.RallybookHubCore)return;window.RallybookHubCore.toggle('players',key);update()}catch{b.textContent='บันทึกไม่ได้ เบราว์เซอร์ปิดการเก็บข้อมูล'}};update();return b;}],
       ['รูปนักเทนนิส', player => portrait(player, tour)],
@@ -94,5 +97,5 @@
     });
   }
 
-  window.RallybookProfile = {birthday, portrait, rows, physical};
+  window.RallybookProfile = {birthday, portrait, rows, physical, doublesInfo};
 })();

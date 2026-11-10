@@ -45,7 +45,17 @@ def tt_record(url):
    if any(v is not None for v in values):metrics[label]=values
   if metrics:periods[block.get('data-set')]=metrics
  genders=[s.get('gender','') for s in schemas if s.get('@type')=='Person'];gender='women' if any(g.endswith('/Female') for g in genders) else 'men' if any(g.endswith('/Male') for g in genders) else None
- return {'id':'tt-'+re.search(r'/(\d+)/stats',url)[1],'gender':gender,'names':[p['name'] for p in event['competitor']],'date':date,'score':list(map(list,zip(*score))) if len(score[0])==len(score[1]) else [],'periods':periods,'source':url,'provider':'TennisTemple'}
+ record={'id':'tt-'+re.search(r'/(\d+)/stats',url)[1],'gender':gender,'names':[p['name'] for p in event['competitor']],'date':date,'score':list(map(list,zip(*score))) if len(score[0])==len(score[1]) else [],'periods':periods,'source':url,'provider':'TennisTemple'}
+ teams=[];countries=[]
+ for side in ['p1','p2']:
+  rows=doc.xpath('//div[contains(concat(" ",normalize-space(@class)," ")," player ") and contains(concat(" ",normalize-space(@class)," ")," '+side+' ")]')
+  if not rows:break
+  names=rows[0].xpath('.//div[contains(concat(" ",normalize-space(@class)," ")," name ") and contains(concat(" ",normalize-space(@class)," ")," doubles ")]//img[@alt]/@alt')
+  teams.append(names)
+  flags=rows[0].xpath('.//div[contains(concat(" ",normalize-space(@class)," ")," double ")]//span[contains(@class,"tt-flag")]/@class');countries.append(([flag.split()[-1].upper() for flag in flags]+[None,None])[:2])
+ if len(teams)==2 and all(len(team)==2 for team in teams):record.update(discipline='doubles',memberNames=teams,memberCountries=countries,names=[' / '.join(team) for team in teams])
+ return record
+
 def wta_record(match,stats):
  def n(row,key):
   v=row.get(key);return v if isinstance(v,(int,float)) and v>=0 else None
@@ -71,7 +81,13 @@ def wta_record(match,stats):
  for i in range(1,6):
   a,b=match.get(f'ScoreSet{i}A'),match.get(f'ScoreSet{i}B')
   if str(a).isdigit() and str(b).isdigit():scores.append([int(a),int(b)])
- return {'id':f'wta-{match["EventYear"]}-{match["EventID"]}-{match["MatchID"]}','gender':'women','names':names,'ids':[int(match['PlayerIDA']),int(match['PlayerIDB'])],'date':dt.datetime.fromisoformat(match['MatchTimeStamp']).astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat(),'score':scores,'periods':periods,'source':f'https://api.wtatennis.com/tennis/tournaments/{match["EventID"]}/{match["EventYear"]}/matches/{match["MatchID"]}/stats','provider':'WTA Official'}
+ record={'sourceMatchUpdatedAt':match.get('LastUpdated'),'id':f'wta-{match["EventYear"]}-{match["EventID"]}-{match["MatchID"]}','gender':'women','names':names,'ids':[int(match['PlayerIDA']),int(match['PlayerIDB'])],'date':dt.datetime.fromisoformat(match['MatchTimeStamp']).astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat(),'score':scores,'periods':periods,'source':f'https://api.wtatennis.com/tennis/tournaments/{match["EventID"]}/{match["EventYear"]}/matches/{match["MatchID"]}/stats','provider':'WTA Official'}
+ if match.get('DrawMatchType')=='D':
+  record['discipline']='doubles';record['memberCountries']=[[match.get('PlayerCountry'+side),match.get('PlayerCountry'+side+'2')] for side in 'AB'];record['memberIds']=[[int(match['PlayerID'+side]),int(match['PlayerID'+side+'2'])] for side in 'AB'];record['memberNames']=[[(match['PlayerNameFirst'+side]+ ' '+match['PlayerNameLast'+side]).strip(),(match['PlayerNameFirst'+side+'2']+' '+match['PlayerNameLast'+side+'2']).strip()] for side in 'AB'];record['names']=[' / '.join(team) for team in record['memberNames']];record.pop('ids',None)
+  if str(match.get('ScoreSys'))=='9' and len(record['score'])==3 and sorted(record['score'][-1])==[0,1] and str(match.get('ScoreTbSet3','')).isdigit():
+   low=int(match['ScoreTbSet3']);high=max(10,low+2);record['score'][-1]=[high if v==1 else low for v in record['score'][-1]];record['scoreNormalization']='WTA ScoreSys=9: explicit deciding match-tiebreak points'
+ return record
+
 def enrich_match_points(record):
  # Match points saved = opponent opportunities minus opponent conversions.
  # Require a completed regulation score and a reported closing opportunity.

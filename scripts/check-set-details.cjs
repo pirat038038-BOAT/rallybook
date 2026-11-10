@@ -9,3 +9,5 @@ const record={names:['Opponent One','Player One'],ids:[2,1],date:'2026-11-02',sc
 const own=orient(record,1,'1');assert.equal(own.aces[0].n,0);assert.equal(own.bpSaved[0].n,1);assert.equal(own.bpSaved[0].d,3);assert.equal(own.pointsWon[0].n,26);assert.equal(own.pointsWon[0].d,60);assert.equal(own.gamesWon[0].n,3);
 const row=[];row[0]='2026-11-02';row[5]='Opponent One';row[7]=0;row[8]='6-3 7-6';row[10]=2;row[16]='2026-11-02';assert.equal(matches(record,{id:1,name:'Player One'},row),1);assert.equal(matches({...record,date:'2026-09-01'},{id:1,name:'Player One'},row),-1);assert.equal(matches({...record,score:[[6,0],[6,0]]},{id:1,name:'Player One'},row),-1);
 console.log('Detail orientation, exact matching, weighted totals and missing-value checks passed');
+
+assert.equal(matches({...record,discipline:'doubles'},{id:1,name:'Player One'},row),-1,'Team metrics must not appear in singles history');

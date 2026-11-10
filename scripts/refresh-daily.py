@@ -184,6 +184,10 @@ def refresh():
     print('SUPPLEMENTAL UPDATE INCOMPLETE',script,'time limit; retained prior data',flush=True)
  atomic(OUT/'reconciliation-report.json',encode(report))
  runpy.run_path(str(ROOT/'scripts/audit-daily.py'))['audit']()
+ try:
+  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-current-doubles-rankings.py')],timeout=100,capture_output=True,text=True)
+  print('CURRENT DOUBLES RANKS',result.returncode,result.stdout[-600:],flush=True)
+ except subprocess.TimeoutExpired:print('Current doubles ranking source timed out; retained verified publications',flush=True)
  runpy.run_path(str(ROOT/'scripts/refresh-historical-rankings.py'))['apply']()
  runpy.run_path(str(ROOT/'scripts/reconcile-independent-results.py'))['reconcile']()
  if '--fast' not in sys.argv:runpy.run_path(str(ROOT/'scripts/verify-terminal-scores.py'))['refresh'](True)
@@ -193,6 +197,13 @@ def refresh():
  runpy.run_path(str(ROOT/'scripts/track-tournament-recordings.py'))['track']()
  runpy.run_path(str(ROOT/'scripts/validate-import.py'))
  runpy.run_path(str(ROOT/'scripts/finalize-coverage-report.py'))['finalize']()
+ # Team data remains separate from singles. Optional metrics cannot block verified results.
+ try:
+  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-official-event-stats.py'),'--recent'],timeout=100,capture_output=True,text=True)
+  print('RECENT OFFICIAL STATS',result.returncode,result.stdout[-600:],result.stderr[-300:] if result.returncode else '',flush=True)
+ except subprocess.TimeoutExpired:print('Recent official stats timed out; retained saved records',flush=True)
+ runpy.run_path(str(ROOT/'scripts/build-doubles.py'))['build']()
+ runpy.run_path(str(ROOT/'scripts/bind-doubles-stats.py'))['bind']()
  runpy.run_path(str(ROOT/'scripts/write-update-health.py'))['build']()
  return report
 if __name__=='__main__':refresh()
