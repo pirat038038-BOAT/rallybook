@@ -15,8 +15,12 @@ def result(records):
  if round=='F' and top['winner'] is False and top['status'] in ['completed','retired']:return 'รองแชมป์'
  labels={'F':'รอบชิงชนะเลิศ','SF':'รอบรองชนะเลิศ','QF':'รอบก่อนรองชนะเลิศ','RR':'รอบแบ่งกลุ่ม','Q1':'คัดเลือกรอบ 1','Q2':'คัดเลือกรอบ 2','Q3':'คัดเลือกรอบ 3'}
  return labels.get(round,round)+' · รอบสูงสุดที่ยืนยันในคลัง'
+def totals(records):
+ finished=[r for r in records if r['status'] in ['completed','retired'] and r['winner'] is not None and r['played']]
+ wins=sum(r['winner'] is True for r in finished)
+ return {'finished':len(finished),'wins':wins,'losses':len(finished)-wins,'walkovers':sum(r['status']=='walkover' for r in records),'unresolved':sum(r['status'] not in ['completed','retired','walkover','cancelled'] or r['status'] in ['completed','retired'] and (r['winner'] is None or not r['played']) for r in records)}
 def build():
- people={};events={};groups=collections.defaultdict(dict);match_events={};cross=collections.defaultdict(list);cal=json.loads((D/'daily/tournaments.json').read_text())
+ people={};events={};seen_records={};groups=collections.defaultdict(dict);match_events={};match_days={};match_people={};cross=collections.defaultdict(list);cal=json.loads((D/'daily/tournaments.json').read_text())
  for e in cal['events']:events[canon(e['url'])]=dict(e)
  def person(p):
   url=canon(p.get('url') or p.get('explorerUrl') or p.get('profileUrl'))
@@ -24,17 +28,29 @@ def build():
   pid=ident(url);people.setdefault(pid,{'id':pid,'url':url,'name':p.get('name') or url.split('/')[-2],'years':set(),'native':None});return pid
  def add(pid,e,day,discipline,gender,r,source,start=None):
   if not pid:return
+  prior=seen_records.get((pid,r['id']))
+  if prior:
+   g,old,original_url=prior
+   if old.get('round') not in ROUND and r.get('round') in ROUND:old['round']=r['round']
+   if gender!=g['gender']:g['warning']='ประเภทชาย/หญิงต่างกันระหว่างแหล่ง · รอยืนยันประเภท'
+   else:
+    meta=events[original_url]
+    for k,v in e.items():
+     if v is not None and v!='' and not meta.get(k):meta[k]=v
+    if start and not meta.get('startDate'):meta['startDate']=start;meta['dateBasis']='native_event_start'
+   return
   url=canon(e.get('_key') or e['url']);meta=events.setdefault(url,{})
   for k,v in e.items():
    if v is not None and v!='':meta[k]=v
   year=day[:4];people[pid]['years'].add(year);key=(url,discipline,gender);g=groups[(pid,year)].setdefault(key,{'event':ident(url),'discipline':discipline,'gender':gender,'first':day,'last':day,'records':{},'source':source})
-  g['first']=min(g['first'],day);g['last']=max(g['last'],day);old=g['records'].setdefault(r['id'],r)
+  g['first']=min(g['first'],day);g['last']=max(g['last'],day);r.setdefault('ref',[r['id'],day]);old=g['records'].setdefault(r['id'],r);seen_records[(pid,r['id'])]=(g,old,url)
   if old.get('round') not in ROUND and r.get('round') in ROUND:old['round']=r['round']
+  if r.get('warning'):g['warning']=r['warning']
   if start and not meta.get('startDate'):meta['startDate']=start;meta['dateBasis']='native_event_start'
  for file in sorted((D/'daily/dates').glob('*.gz')):
   doc=json.loads(gzip.decompress(file.read_bytes()));day=doc['date']
   for row in doc['matches']:
-   e=doc['events'][row[2]];discipline=row[10];gender=row[15] if len(row)>15 else e.get('gender');source='https://www.tennisexplorer.com/match-detail/?id='+row[0].removeprefix('te-');match_events[row[0]]=e['url']
+   e=doc['events'][row[2]];discipline=row[10];gender=row[15] if len(row)>15 else e.get('gender');source='https://www.tennisexplorer.com/match-detail/?id='+row[0].removeprefix('te-');match_events[row[0]]=e['url'];match_days[row[0]]=day;match_people[row[0]]={ident(m['url']) for k in row[3:5] for m in doc['players'][k].get('members',[doc['players'][k]]) if m.get('url')}
    for side,pkey in enumerate(row[3:5]):
     p=doc['players'][pkey];members=p.get('members',[]) if discipline=='doubles' else [p]
     for member in members:
@@ -50,7 +66,7 @@ def build():
    records=[];bridges=collections.defaultdict(collections.Counter);all_lookup={str(p['id']):p for suffix2 in ['','25'] for p in decl[key+suffix2]}
    def match(pid,r):
     opponent=all_lookup.get(str(r[10]),{});opurl=canon(opponent.get('explorerUrl') or opponent.get('profileUrl'));score=tuple((int(a),int(b)) for a,b in re.findall(r'(\d+)-(\d+)',str(r[8])));day=r[16] if len(r)>16 and r[16] else r[0]
-    candidates=[v for v in cross.get((pid,opurl,score),[]) if abs((datetime.date.fromisoformat(v[0])-datetime.date.fromisoformat(day)).days)<=1]
+    has_day=len(r)>16 and bool(r[16]);candidates=[v for v in cross.get((pid,opurl,score),[]) if (abs((datetime.date.fromisoformat(v[0])-datetime.date.fromisoformat(day)).days)<=1 if has_day else -1<=(datetime.date.fromisoformat(v[0])-datetime.date.fromisoformat(day)).days<=21)]
     return candidates[0] if len(candidates)==1 else None
    for file in base.glob('*.json'):
     for nativeid,data in json.loads(file.read_text()).items():
@@ -70,14 +86,21 @@ def build():
       if not u:e['_key']='urn:rallybook:'+gender+':'+eventkey;u=p.get('explorerUrl') or p.get('profileUrl')
       e.update(url=u,title=e.get('title') or r[2]);e.setdefault('country',e.get('host'));e.setdefault('surface',r[3]);e.setdefault('venue',r[14] if len(r)>14 else None)
       day=r[16] if len(r)>16 and r[16] else r[0];linked=match(pid,r);mid=linked[1] if linked else ('te-' if len(r)>19 and r[19]=='TennisExplorer' else 'native-'+eventkey+'-')+str(r[1]);source=r[20].get('url') if len(r)>20 and isinstance(r[20],dict) else None
-      add(pid,e,day,'singles',gender,{'id':mid,'round':r[4],'played':r[9]!='W/O','winner':r[7]==1,'status':'retired' if r[9]=='R' else 'completed'},source or u,r[0] if len(r)>19 and r[19]!='TennisExplorer' else None)
- shards=collections.defaultdict(dict);n=0
+      identity_ok=pid in match_people.get(mid,{pid})
+      if mid in match_events and identity_ok:e.pop('_key',None);e['url']=match_events[mid];day=match_days[mid]
+      is_walkover=r[9] in ['W/O','V'] or bool(re.search(r'walkover|w/o',str(r[8]),re.I));status='walkover' if is_walkover else 'retired' if r[9]=='R' else 'completed';played=not is_walkover and bool(re.search(r'\d+-\d+',str(r[8])));winner=True if r[7]==1 else False if r[7]==0 else None
+      warning=None
+      if not identity_ok:status='unconfirmed';played=False;winner=None;warning='ยังไม่ยืนยันตัวตนผู้เล่นกับบันทึกแมตช์ · ไม่รวมในแพ้ชนะ'
+      ref=[linked[1],linked[0]] if linked else [mid,match_days[mid]] if mid in match_events and identity_ok else {'id':mid,'date':r[16] if len(r)>16 else None,'eventDate':r[0],'round':r[4],'status':status,'played':played,'winner':winner,'score':r[8],'opponent':r[5],'opponentId':r[10],'source':source or u,'warning':warning}
+      add(pid,e,day,'singles',gender,{'id':mid,'round':r[4],'played':played,'winner':winner,'status':status,'ref':ref,'warning':warning},source or u,r[0] if len(r)>19 and r[19]!='TennisExplorer' else None)
+ shards=collections.defaultdict(dict);detailshards=collections.defaultdict(dict);n=0
  for (pid,year),entries in groups.items():
   rows=[]
   for g in entries.values():
-   records=list(g.pop('records').values());g['played']=sum(r['played'] for r in records);g['matches']=len(records);g['result']=result(records);rows.append(g)
+   records=list(g.pop('records').values());detailshards[(year,pid[:1])].setdefault(pid,{})[g['event']+':'+g['discipline']+':'+g['gender']]=[r['ref'] for r in records];g.update(totals(records));g['played']=sum(r['played'] for r in records);g['matches']=len(records);g['result']=result(records);rows.append(g)
   rows.sort(key=lambda g:(g['first'],g['event']),reverse=True);shards[(year,pid[:2])][pid]=rows;n+=len(rows)
  for (year,prefix),records in shards.items():save(OUT/year/(prefix+'.json.gz'),records)
+ for (year,prefix),records in detailshards.items():save(OUT/'details'/year/(prefix+'.json.gz'),records)
  metadata={ident(u):{k:v for k,v in e.items() if k in ['title','url','country','host','hostName','level','prize','currency','surface','venue','startDate','endDate','dateBasis','metadataSource','scope']} for u,e in events.items()}
  for p in people.values():p['years']=sorted(p['years'],reverse=True)
  save(OUT/'index.json.gz',{'builtAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'sourceUpdatedAt':json.loads((D/'daily/index.json').read_text()).get('updatedAt'),'players':people,'events':metadata,'years':sorted({year for _,year in groups},reverse=True),'participations':n,'coverage':{y:[min(g['first'] for (pid,year),v in groups.items() if year==y for g in v.values()),max(g['last'] for (pid,year),v in groups.items() if year==y for g in v.values())] for y in {year for _,year in groups}}})
