@@ -79,7 +79,8 @@ def build():
       linked=match(pid,r)
       if linked:bridges[r[13]][linked[2]]+=1
    for nativeid,data,p,pid in records:
-     people[pid]['native']={'id':int(nativeid),'gender':gender}
+     prior=people[pid].get('native') or {};people[pid]['native']={'id':int(nativeid),'gender':gender,'buckets':prior.get('buckets',{}),'ids':prior.get('ids',{})}
+     people[pid]['native']['buckets'][year]=p['bucket'];people[pid]['native']['ids'][year]=int(nativeid)
      for r in data.get('rows',[]):
       eventkey=r[13];e=dict(metas.get(eventkey,{}));u=bridges[eventkey].most_common(1)[0][0] if len(bridges[eventkey])==1 else e.get('url')
       if not u and eventkey.startswith('te:'):u='https://www.tennisexplorer.com/'+eventkey[3:].strip('/')+'/'
