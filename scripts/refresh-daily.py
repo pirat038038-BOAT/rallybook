@@ -34,7 +34,7 @@ def restore_verified_round(record,prior):
 
 def retain_verified_terminal(record,prior):
  """A pending listing cannot erase an already verified result for the same match."""
- if not prior or record['status'] not in ('scheduled','live','unconfirmed') or prior[5] not in ('completed','retired'):return False
+ if not prior or record['status'] not in ('scheduled','live','unconfirmed','postponed') or prior[5] not in ('completed','retired'):return False
  keys=[key(p['url']) for p in record['players']]
  if record['id']!=prior[0] or set(keys)!=set(prior[3:5]) or record['sourceDate']!=prior[12] or key(record['tournament']['url']).split('?')[0]!=prior[2].split('?')[0]:return False
  pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',prior[7] or '')]
@@ -68,7 +68,7 @@ def detail(record):
  markers=' '.join(cell.xpath('.//@title')+[cell.get('data-status','')])
  status,winner=S['observed_status'](result,record['setScores'],S['best_of'](record['tournament'],record['discipline'],record.get('round')),markers)
  record['evidence'].update(detailSource=record['source'],detailCheckedAt=dt.datetime.now(TZ).isoformat(),detailStatus=S['STATUS_CODES'][status],detailResultSummary=result)
- if status in ('completed','retired','walkover','cancelled'):
+ if status in ('completed','retired','walkover','cancelled','postponed'):
   record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
  return record
 
@@ -150,7 +150,7 @@ def refresh():
     row[5]='unconfirmed';row[6]=None
     evidence=row[16] or {};evidence.update(statusCode='UNCONFIRMED',reason=evidence.get('reason') or 'Overdue archive entry requires fresh source verification');row[16]=evidence
     report['unresolved'].append({'date':date,'id':row[0],'source':BASE+'/match-detail/?id='+row[0].removeprefix('te-'),'freshlyChecked':row[0] in fresh})
-   if row[5]=='cancelled':row[6]=None
+   if row[5] in ('cancelled','postponed'):row[6]=None
    if row[6] not in (None,1,2):raise ValueError('Invalid winner '+row[0])
    if len(row[8])!=2 or any(v is not None and (not isinstance(v,(int,float)) or v<=1) for v in row[8]):raise ValueError('Invalid A/B odds '+row[0])
    if row[2] not in doc['events']:raise ValueError('Missing event '+row[0])
@@ -193,5 +193,6 @@ def refresh():
  runpy.run_path(str(ROOT/'scripts/track-tournament-recordings.py'))['track']()
  runpy.run_path(str(ROOT/'scripts/validate-import.py'))
  runpy.run_path(str(ROOT/'scripts/finalize-coverage-report.py'))['finalize']()
+ runpy.run_path(str(ROOT/'scripts/write-update-health.py'))['build']()
  return report
 if __name__=='__main__':refresh()

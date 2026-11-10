@@ -54,3 +54,8 @@ assert R['retain_verified_terminal'](record,prior) and record['status']=='comple
 record.update(status='scheduled',winner=None);record['players'].reverse();assert R['retain_verified_terminal'](record,prior) and record['winner']==1 and record['score']=='6-4 6-3'
 record.update(status='scheduled');record['id']='te-other';assert not R['retain_verified_terminal'](record,prior)
 print('Pending-source regression protection preserves verified final scores and A/B orientation')
+
+assert status(['',''],[],3,'POSTPONED')==('postponed',None)
+assert status(['',''],[],3,'rescheduled')==('postponed',None)
+assert status(['2','0'],[[6,4],[6,2]],3,'POSTPONED')==('completed',1)
+print('Explicit postponement without guessing a winner passed')

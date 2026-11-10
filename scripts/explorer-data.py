@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 BASE='https://www.tennisexplorer.com';CACHE=pathlib.Path('/tmp/rally-explorer-cache');CACHE.mkdir(exist_ok=True)
 def text(el):return ' '.join(el.text_content().split()) if el is not None else ''
 def cls(el,name):return name in (el.get('class') or '').split()
-STATUS_CODES={'completed':'FINISHED','retired':'RETIRED','walkover':'WALKOVER','cancelled':'CANCELLED','live':'LIVE','scheduled':'SCHEDULED','unconfirmed':'UNCONFIRMED'}
+STATUS_CODES={'completed':'FINISHED','retired':'RETIRED','walkover':'WALKOVER','cancelled':'CANCELLED','live':'LIVE','scheduled':'SCHEDULED','unconfirmed':'UNCONFIRMED','postponed':'POSTPONED'}
 def best_of(tournament,discipline='singles',round=None):
  if discipline!='singles' or tournament.get('gender')!='men':return 3
  if round in ('QUAL','JUNIOR') or re.fullmatch(r'Q[1-4]',round or '') or 'qualification' in tournament.get('url',''):return 3
@@ -43,6 +43,7 @@ def observed_status(results,pairs,bestof,marker='',explicit_winner=None):
   actual=[sum(p[k]>p[1-k] for p in pairs) for k in (0,1)]
   if summary==actual:return 'completed',final
  if re.search(r'finished|completed|final',marker):return ('completed',winner) if winner else ('unconfirmed',None)
+ if re.search(r'postponed|rescheduled|เลื่อนการแข่งขัน',marker):return 'postponed',None
  if re.search(r'live|in.progress|playing',marker):return 'live',None
  return ('unconfirmed',None) if pairs or any(x is not None for x in summary) else ('scheduled',None)
 

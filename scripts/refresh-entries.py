@@ -174,7 +174,7 @@ def refresh():
             continue
         data = json.loads(gzip.decompress((OUT / 'dates' / (day + '.json.gz')).read_bytes()))
         for row in data['matches']:
-            if row[5] not in ('scheduled', 'live'):
+            if row[5] not in ('scheduled', 'live', 'postponed'):
                 continue
             for key in row[3:5]:
                 person = dict(data['players'][key])

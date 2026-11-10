@@ -66,6 +66,8 @@
         link.textContent = player.name;
         return link;
       }],
+      ['ความครบถ้วนข้อมูลพื้นฐาน',player=>{const current=(tour==='women'?players:malePlayers).find(p=>p.id===player.id)||player;const meta=window.rallyPhysicalProfiles?.profiles?.[current.explorerUrl||player.explorerUrl]||{};const n=[player.country,player.birthDate||window.rallyBirthdays?.[tour]?.[player.id],meta.heightCm,meta.weightKg,meta.hand].filter(Boolean).length;const a=document.createElement('a');a.href='coverage.html?'+new URLSearchParams({search:player.name});a.textContent=n+'/5 ช่อง · ตรวจข้อมูลที่ยังขาด';return a;}],
+      ['ติดตามผู้เล่น',player=>{const b=document.createElement('button');const key=tour+':'+player.id;const update=()=>{const yes=window.RallybookHubCore?.favorites().players.includes(key);b.textContent=(yes?'★ ติดตามแล้ว':'☆ เพิ่มรายการโปรด');b.setAttribute('aria-pressed',String(!!yes))};b.className='profile-favorite favorite-button';b.type='button';b.onclick=()=>{try{if(!window.RallybookHubCore)return;window.RallybookHubCore.toggle('players',key);update()}catch{b.textContent='บันทึกไม่ได้ เบราว์เซอร์ปิดการเก็บข้อมูล'}};update();return b;}],
       ['รูปนักเทนนิส', player => portrait(player, tour)],
       ['ประเทศผู้เล่น', player => countryName(player.country)],
       ['วันเดือนปีเกิด (ค.ศ.)', player => birthday(player, tour)],
