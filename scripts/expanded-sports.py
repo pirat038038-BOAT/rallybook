@@ -16,7 +16,9 @@ def request(url):
  with SOURCE_LOCK:
   state=source_state();record=state.get(host,{})
   if record.get('retryAfter',0)>now:return retained('Source frequency limit; retry after '+dt.datetime.fromtimestamp(record['retryAfter'],TZ).isoformat())
-  ttl=86400 if is_beta else 120
+  source_day=re.search(r'/((?:20\d\d)-\d\d-\d\d)(?:\?|$)',url)
+  historical=bool(source_day and source_day[1]<(dt.datetime.now(dt.timezone.utc).date()-dt.timedelta(days=1)).isoformat())
+  ttl=86400 if is_beta and historical else 900 if is_beta else 120
   if cache.exists() and now-cache.stat().st_mtime<ttl:return gzip.decompress(cache.read_bytes()),dt.datetime.fromtimestamp(cache.stat().st_mtime,TZ).isoformat()
   if is_beta:
    if now-record.get('windowStart',0)>=3600:record={'windowStart':now,'requests':0}

@@ -26,6 +26,15 @@ with tempfile.TemporaryDirectory() as tmp:
  root=pathlib.Path(tmp);G['SOURCE_STATE']=root/'backoff.json';G['CACHE']=root;G['SOURCE_STATE'].write_text(json.dumps({'stats.betapilive.com':{'retryAfter':10**11}}))
  try:E['request']('https://stats.betapilive.com/badminton/2026-11-17');raise AssertionError('Rate limit bypassed')
  except TimeoutError:pass
+ # Current-day prices/scores must not be trapped behind a one-day cache.
+ import hashlib,os,time,io
+ G['SOURCE_STATE'].write_text('{}');calls=[];real_open=G['urllib'].request.urlopen
+ def open_fixture(*a,**kw):calls.append(a[0]);return io.BytesIO(b'fresh public page')
+ G['urllib'].request.urlopen=open_fixture
+ try:
+  for offset,expect_fetch in [(0,True),(-4,False)]:
+   day=(dt.datetime.now(dt.timezone.utc).date()+dt.timedelta(days=offset)).isoformat();url='https://stats.betapilive.com/football/'+day;path=root/(hashlib.sha256(url.encode()).hexdigest()+'.html.gz');path.write_bytes(gzip.compress(b'old public page'));os.utime(path,(time.time()-1900,time.time()-1900));before=len(calls);body,checked=E['request'](url);assert (len(calls)>before)==expect_fetch;assert body==(b'fresh public page' if expect_fetch else b'old public page')
+ finally:G['urllib'].request.urlopen=real_open
  # Test pagination failure with independent fake data rather than a live API.
  G2=E['beta_fetch'].__globals__;G2['request']=lambda url:(b'page2' if '?page=2' in url else b'page1','2026-11-16T00:00:00+07:00');G2['SOURCE_ERRORS']={};G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':2,'gamesCount':0,'startIndex':page-1,'stages':[]};rows,report=E['beta_fetch']('football','2026-11-16');assert report['pagesLoaded']==2 and report['pagesExpected']==2
 print('PASS: three broad real lists, 24 future badminton fixtures, exact source sport/date/IDs, Bangkok rollover, all-page loading, reversed A/B, conflict preservation and rate-limit respect')
