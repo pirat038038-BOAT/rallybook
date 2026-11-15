@@ -83,4 +83,8 @@ def parse(body,players,mid,checked_at):
   for g in groups.values():
    g['bookmakers']=[b for b in g['bookmakers'].values() if b['selections']]
    if g['bookmakers']:markets[family].append(g)
- return {'id':mid,'provider':'TennisExplorer','source':BASE+'/match-detail/?id='+mid.removeprefix('te-'),'checkedAt':checked_at,'sourceHash':hashlib.sha256(body).hexdigest(),'participantProof':[[p['url'] for p in expected] for expected in [[{'url':u} for u in sorted(expected_members(p))] for p in players]],'sourceOrder':order,'markets':markets,'limitations':['Quote timestamps use the source clock; its timezone is not confirmed.','Missing markets/bookmakers are unknown, not zero.']}
+ statuses={}
+ for family,tab in [('moneyline',1),('totals',2),('handicap',3),('correctScore',4),('oddEven',5)]:
+  labels=doc.xpath('//*[@id="oddsMenu-'+str(tab)+'"]//text()');label=' '.join(labels);reported=re.search(r'\((\d+)\)',label)
+  statuses[family]={'state':'available' if markets[family] else 'not_offered' if reported and int(reported[1])==0 else 'unconfirmed','reportedOffers':int(reported[1]) if reported else None}
+ return {'marketStatus':statuses,'id':mid,'provider':'TennisExplorer','source':BASE+'/match-detail/?id='+mid.removeprefix('te-'),'checkedAt':checked_at,'sourceHash':hashlib.sha256(body).hexdigest(),'participantProof':[[p['url'] for p in expected] for expected in [[{'url':u} for u in sorted(expected_members(p))] for p in players]],'sourceOrder':order,'markets':markets,'limitations':['Quote timestamps use the source clock; its timezone is not confirmed.','Missing markets/bookmakers are unknown, not zero.']}

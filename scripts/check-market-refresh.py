@@ -1,0 +1,36 @@
+"""Offline regression checks for resumable market import and lossless migration."""
+import copy,datetime as dt,gzip,json,pathlib,runpy,tempfile,types
+from zoneinfo import ZoneInfo
+ROOT=pathlib.Path(__file__).resolve().parents[1];R=runpy.run_path(str(ROOT/'scripts/refresh-market-odds.py'));G=R['refresh'].__globals__;now=dt.datetime.now(ZoneInfo('Asia/Bangkok'));today=now.date();old=(now-dt.timedelta(days=8)).isoformat();row=['te-1',None,'e','a','b','completed',1,'6-2 6-2',[None,None],None,'singles']
+assert R['eligible']({'checkedAt':old,'quotes':1,'markets':{'moneyline':1}},row,today-dt.timedelta(days=20),today,now)
+assert not R['eligible']({'checkedAt':now.isoformat(),'quotes':1,'markets':{k:1 for k in R['CORE']}},row,today,today,now)
+assert R['eligible'](None,row,today,today,now)
+with tempfile.TemporaryDirectory() as temp:
+ root=pathlib.Path(temp);D=root/'dist';OUT=D/'markets';state=root/'data/state.json.gz';cache=root/'cache';cache.mkdir();G.update(D=D,OUT=OUT,STATE=state,CACHE=cache)
+ def save(p,o):R['save'](p,o)
+ day=today.isoformat();matches=[];players={'a':{'url':'https://www.tennisexplorer.com/player/a/','name':'A'},'b':{'url':'https://www.tennisexplorer.com/player/b/','name':'B'}}
+ cats=[('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')]
+ for n,(gender,discipline) in enumerate(cats,1):
+  r=copy.deepcopy(row);r[0]='te-'+str(n);r[5]='scheduled';r[10]=discipline;r.extend(['source',day,[],[],gender,{}]);matches.append(r)
+ save(D/'daily/dates'/(day+'.json.gz'),{'date':day,'matches':matches,'players':players,'events':{'e':{'gender':'men'}}})
+ original={'id':'te-1','day':day,'category':'men-singles','source':'https://www.tennisexplorer.com/match-detail/?id=1','checkedAt':old,'sourceHash':'original-proof','markets':{k:[] for k in R['CORE']+['oddEven']}};original['markets']['moneyline']=[{'id':'one','period':'match','unit':'winner','line':'','outcomes':['A','B'],'bookmakers':[{'name':'Source','selections':{'A':{'price':2},'B':{'price':2}}}]}]
+ save(OUT/'matches/te-1.json.gz',original);save(OUT/'index.json',{'matches':{'te-1':{'day':day,'category':'men-singles','checkedAt':old,'quotes':1,'markets':{'moneyline':1}}}})
+ def parse(body,people,mid,checked):return {'id':mid,'checkedAt':checked,'sourceHash':'new-proof','markets':{k:[] for k in R['CORE']+['oddEven']},'marketStatus':{k:{'state':'not_offered'} for k in R['CORE']}}
+ G['M']={'parse':parse};calls=[]
+ def source(req,timeout):calls.append(req.full_url);return types.SimpleNamespace(read=lambda:b'public verified fixture')
+ real=G['urllib'].request.urlopen;G['urllib'].request.urlopen=source
+ try:
+  result=R['refresh'](limit=5,seconds=20)
+  assert result['checkedMatches']==5 and result['archiveMatches']==5 and len(calls)==5
+  assert len(result['categories'])==5 and not (OUT/'matches/te-1.json.gz').exists()
+  d=R['read'](OUT/'dates'/(day+'.json.gz'));retained=d['matches']['te-1'];assert retained['markets']['moneyline']==original['markets']['moneyline'];assert retained['retainedMarkets']['moneyline']['checkedAt']==old
+  persisted=R['read'](state);assert len(persisted['matches'])==5
+  assert R['refresh'](limit=5,seconds=0)['attemptedThisRun']==0
+  assert R['read'](OUT/'dates'/(day+'.json.gz'))==d
+  # A failed retry preserves evidence and records an actionable failure separately.
+  for f in cache.glob('*'):f.unlink()
+  def failed(req,timeout):raise OSError('fixture outage')
+  G['urllib'].request.urlopen=failed
+  before=copy.deepcopy(d);r=R['refresh'](limit=5,seconds=20,force=True);assert r['errors'];after=R['read'](OUT/'dates'/(day+'.json.gz'));assert after['matches']['te-1']['markets']==before['matches']['te-1']['markets'];assert after['matches']['te-1']['checkedAt']==before['matches']['te-1']['checkedAt'];assert after['matches']['te-1']['lastError']=='fixture outage'
+ finally:G['urllib'].request.urlopen=real
+print('All five disciplines without aggregate prices, migration, durable progress, missing-market retention and provider failure preservation passed')

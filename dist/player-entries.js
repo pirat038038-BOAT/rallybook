@@ -4,7 +4,7 @@ const labels={accepted:'ยืนยัน · รอบหลัก',qualifying:
 const surfaces={HARD:'ฮาร์ดคอร์ต',CLAY:'คอร์ตดิน',GRASS:'คอร์ตหญ้า',CARPET:'คอร์ตพรม'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let promise;
-function load(){if(!promise)promise=fetch('daily/entries.json').then(r=>{if(!r.ok)throw Error('Entry list HTTP '+r.status);return r.json()}).catch(e=>{promise=null;throw e});return promise}
+function load(){if(!promise)promise=fetch('daily/entries.json.gz').then(r=>{if(!r.ok)throw Error('Entry list HTTP '+r.status);return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()}).catch(e=>{promise=null;throw e});return promise}
 function matchesStatus(entry,status){return !status||(status==='confirmed'?['accepted','qualifying'].includes(entry.status):entry.status===status)}
 function panel(data,p,gender,status=''){
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

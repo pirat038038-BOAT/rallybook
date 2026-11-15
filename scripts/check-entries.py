@@ -4,6 +4,7 @@ import copy
 import datetime as dt
 import io
 import json
+import gzip
 import pathlib
 import runpy
 import shutil
@@ -36,13 +37,13 @@ with tempfile.TemporaryDirectory() as folder:
     (out / 'dates').mkdir(parents=True)
     for file in ['players.js', 'male-data.js']:
         shutil.copyfile(root / file, dist / file)
-    for file in ['entries.json', 'tournaments.json', 'index.json']:
+    for file in ['entries.json.gz', 'tournaments.json', 'index.json']:
         shutil.copyfile(root / 'daily' / file, out / file)
     index = json.loads((out / 'index.json').read_text())
     for date in index['dates']:
         if date >= today.isoformat():
             shutil.copyfile(root / 'daily/dates' / (date + '.json.gz'), out / 'dates' / (date + '.json.gz'))
-    initial = json.loads((out / 'entries.json').read_text())
+    initial = json.loads(gzip.decompress((out / 'entries.json.gz').read_bytes()))
     env.update(DIST=dist, OUT=out)
     def failed(*args):
         raise OSError('Simulated provider failure')

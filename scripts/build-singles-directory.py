@@ -25,13 +25,23 @@ def build():
    if p['id'] in ids:continue
    ids.add(p['id']);url=canon(p.get('explorerUrl') or p.get('profileUrl'));pool.setdefault(url,{'native':p,'url':url})
   for url in ranked:pool.setdefault(url,{'native':None,'url':url})
+  official_photos={}
+  for photo_file in ['womens-portraits.js' if gender=='women' else 'mens-portraits.js','extra-portraits.js','archived-portraits.js']:
+   raw=(D/photo_file).read_text();match=re.search(r'window\.\w+\s*=\s*(\{[\s\S]*\});',raw)
+   if match:
+    try:
+     mapped=json.loads(match[1]);mapped=mapped.get(gender,mapped)
+     for pid,path in mapped.items():
+      if isinstance(path,str) and not path.startswith('http') and (D/path).is_file():official_photos[str(pid)]=path
+    except ValueError:pass
+  additional=json.loads(gzip.decompress((D/'player-portraits.json.gz').read_bytes())) if (D/'player-portraits.json.gz').exists() else {}
   records=[]
   for url,item in pool.items():
    native=item['native'];r=ranked.get(url);old=prior.get(url);bio=catalog.get(url,{});pid=identity(url);fields=physical.get(url,{});record={'id':pid,'url':url,'name':native['name'] if native else bio.get('name') or r['name'],'country':(native or {}).get('country') or bio.get('country') or (r or {}).get('country'),'birthDate':(native or {}).get('birthDate') or bio.get('birthDate'),'rank':r['rank'] if r else None,'points':r.get('points') if r else None,'movement':movement(r['rank'] if r else None,old['rank'] if old else None,previous is not None),'heightCm':fields.get('heightCm'),'weightKg':fields.get('weightKg'),'hand':fields.get('hand'),'stats':None,'nativeId':native['id'] if native else None,'historyYear':year,'photo':None}
    if record['birthDate']:
     b=dt.date.fromisoformat(record['birthDate']);record['age']=today.year-b.year-((today.month,today.day)<(b.month,b.day))
    else:record['age']=None
-   photo=portraits.get(gender,{}).get(str(native['id'])) if native else None;photo=photo or photos.get(url,{}).get('path')
+   photo=(official_photos.get(str(native['id'])) or portraits.get(gender,{}).get(str(native['id']))) if native else None;photo=photo or additional.get(url,{}).get('path') or photos.get(url,{}).get('path')
    if photo and not photo.startswith('http') and (D/photo).is_file():record['photo']=photo
    if native:
     path=D/('matches' if gender=='women' else 'men/2026/matches')/(str(native['bucket'])+'.json')

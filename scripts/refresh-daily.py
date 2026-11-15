@@ -215,7 +215,17 @@ def refresh():
   result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-singles-publications.py')],timeout=100,capture_output=True,text=True);print('SINGLES PUBLICATIONS',result.returncode,result.stdout[-600:],flush=True)
  except subprocess.TimeoutExpired:print('Singles publication check timed out; retained verified publications',flush=True)
  runpy.run_path(str(ROOT/'scripts/enrich-directory-hands.py'))['enrich']()
+ try:
+  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-ranking-history.py')],timeout=90,capture_output=True,text=True);print('RANKING HISTORY',result.returncode,result.stdout[-500:],flush=True)
+ except subprocess.TimeoutExpired:print('Ranking calendar check timed out; retained verified publications',flush=True)
+ try:
+  result=subprocess.run([sys.executable,'-c',"import runpy;runpy.run_path('scripts/enrich-ranking-portraits.py')['enrich']()"],cwd=ROOT,timeout=70,capture_output=True,text=True);print('RANKING PORTRAITS',result.returncode,result.stdout[-300:],flush=True)
+ except subprocess.TimeoutExpired:print('Portrait refresh timed out; retained verified photos',flush=True)
  runpy.run_path(str(ROOT/'scripts/build-singles-directory.py'))['build']()
+ try:
+  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-official-rank-movement.py')],timeout=55,capture_output=True,text=True);print('WTA MOVEMENT',result.returncode,result.stdout[-300:],flush=True)
+ except subprocess.TimeoutExpired:print('Official movement refresh timed out; retained verified dated evidence',flush=True)
+ runpy.run_path(str(ROOT/'scripts/build-ranking-history.py'))['build']()
  runpy.run_path(str(ROOT/'scripts/refresh-doubles-portraits.py'))['refresh']()
  runpy.run_path(str(ROOT/'scripts/bind-doubles-stats.py'))['bind']()
  runpy.run_path(str(ROOT/'scripts/compress-static-stats.py'))['compress']()

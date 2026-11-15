@@ -69,8 +69,8 @@ def refresh():
     now = dt.datetime.now(ZoneInfo('Asia/Bangkok'))
     today = now.date()
     date = today.isoformat()
-    path = OUT / 'entries.json'
-    saved = json.loads(path.read_text()) if path.exists() else {'players': {'women': {}, 'men': {}}, 'sources': {}, 'snapshots': {}}
+    path = OUT / 'entries.json.gz'
+    saved = json.loads(gzip.decompress(path.read_bytes())) if path.exists() else {'players': {'women': {}, 'men': {}}, 'sources': {}, 'snapshots': {}}
     reports = {}
     snapshots = saved.get('snapshots', {})
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -208,7 +208,7 @@ def refresh():
     pending = {path: result, OUT / 'upcoming.json': fixtures, OUT / 'upcoming-registry.json': registry, OUT / 'tournaments.json': legacy}
     for file, content in pending.items():
         temp = file.with_name(file.name + '.tmp')
-        temp.write_text(encode(content))
+        temp.write_bytes(gzip.compress(encode(content).encode(),mtime=0)) if file.suffix=='.gz' else temp.write_text(encode(content))
         os.replace(temp, file)
     summary = {g: {'players': len(ps), 'entries': sum(len(es) for es in ps.values()), 'unmatchedNames': len(unmatched[g])} for g, ps in players.items()}
     print('Entry lists updated:', encode(summary), flush=True)

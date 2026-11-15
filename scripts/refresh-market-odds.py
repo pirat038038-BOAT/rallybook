@@ -1,40 +1,98 @@
-"""Refresh verified per-bookmaker prices; retain last good quotes on provider errors."""
-import concurrent.futures,datetime as dt,gzip,json,pathlib,runpy,sys,urllib.request,time
+"""Resumable all-match market inventory, bounded refresh and dated price evidence."""
+import argparse,concurrent.futures,datetime as dt,gzip,json,pathlib,runpy,time,urllib.request
 from zoneinfo import ZoneInfo
-ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'markets';CACHE=pathlib.Path('/tmp/rally-market-cache');CACHE.mkdir(exist_ok=True);M=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
-def read(path):return json.loads(gzip.decompress(path.read_bytes()))
+ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'markets';STATE=ROOT/'data/market-refresh-state.json.gz';CACHE=pathlib.Path('/tmp/rally-market-cache');CACHE.mkdir(exist_ok=True);M=runpy.run_path(str(ROOT/'scripts/market-parser.py'));CORE=['moneyline','totals','handicap','correctScore'];TZ=ZoneInfo('Asia/Bangkok')
+def read(path):
+ b=path.read_bytes();return json.loads(gzip.decompress(b) if path.suffix=='.gz' else b)
 def save(path,obj):
  path.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode();tmp=path.with_suffix(path.suffix+'.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if path.suffix=='.gz' else b);tmp.replace(path)
-def refresh(all_matches=False):
- now=dt.datetime.now(ZoneInfo('Asia/Bangkok'));today=now.date();jobs={};seeds={};index_path=OUT/'index.json';index=json.loads(index_path.read_text()) if index_path.exists() else {'matches':{}};prior=index.get('matches',{});errors=[]
+def eligible(old,row,day,today,now):
+ if not old:return True
+ stamp=old.get('lastAttemptAt') or old.get('checkedAt');age=(now-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else 1e10
+ if old.get('lastError'):return age>=3600
+ terminal=row[5] in ['completed','retired','walkover','cancelled'];complete=all(old.get('markets',{}).get(k) for k in CORE)
+ wait=30*86400 if terminal and complete else 7*86400 if day<today-dt.timedelta(days=14) else 86400 if terminal else 3600
+ return age>=wait
+
+def refresh(limit=600,seconds=105,since=None,force=False):
+ now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0
+ def bundle(day):
+  if day not in bundles:
+   path=OUT/'dates'/(day+'.json.gz');bundles[day]=read(path) if path.exists() else {'date':day,'matches':{}}
+  return bundles[day]
+ # Migrate existing per-match records losslessly before removing redundant public files.
+ legacy=OUT/'matches'
+ if legacy.exists():
+  for f in legacy.glob('*.json.gz'):
+   d=read(f);bundle(d['day'])['matches'][d['id']]=d;dirty.add(d['day'])
  for f in sorted((D/'daily/dates').glob('*.gz'),reverse=True):
-  day=dt.date.fromisoformat(f.name[:10]);in_window=today-dt.timedelta(days=1)<=day<=today+dt.timedelta(days=3)
-  if not in_window and len(seeds)==5:continue
-  doc=read(f)
-  for r in doc['matches']:
-   if not any(isinstance(p,(int,float)) and p>1 for p in r[8]):continue
-   category=(r[15] if len(r)>15 else doc['events'][r[2]].get('gender'))+'-'+r[10];entry={'row':r,'day':doc['date'],'players':[doc['players'][k] for k in r[3:5]],'category':category}
-   if category not in seeds and day<=today:seeds[category]=entry
-   if in_window:jobs[r[0]]=entry
- for entry in seeds.values():jobs.setdefault(entry['row'][0],entry)
+  doc=read(f);day=dt.date.fromisoformat(doc['date']);day_counts=days.setdefault(doc['date'],{'total':0,'checked':0,'available':0})
+  for row in doc['matches']:
+   mid=row[0];catalog.add(mid);gender=(row[15] if len(row)>15 and row[15] else doc['events'][row[2]].get('gender')) or 'unconfirmed';category=gender+'-'+row[10];counts=totals.setdefault(category,{'total':0,'checked':0,'withPrices':0,**{k:0 for k in CORE+['oddEven']}});counts['total']+=1;day_counts['total']+=1
+   old=prior.get(mid)
+   if old and old.get('checkedAt'):
+    counts['checked']+=1;day_counts['checked']+=1
+    if old.get('quotes',0):counts['withPrices']+=1;day_counts['available']+=1
+    for k,n in old.get('markets',{}).items():
+     if k in counts:counts[k]+=bool(n)
+   if since and doc['date']<since:continue
+   if not force and not eligible(old,row,day,today,now):continue
+   lane=0 if today<=day<=today+dt.timedelta(days=3) else 1 if today-dt.timedelta(days=14)<=day<=today else 2
+   # Missing historical matches advance in every run; old snapshots cannot monopolize the queue.
+   kind=0 if not old else 1;key=(lane,kind,category)
+   buckets.setdefault(key,[]).append((mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category))
  candidates=[]
- for mid,j in jobs.items():
-  old=prior.get(mid);terminal=j['row'][5] in ['completed','retired','walkover','cancelled'];path=OUT/'matches'/(mid+'.json.gz')
-  if not all_matches and old and path.exists() and terminal and old.get('quotes',0)>0:continue
-  candidates.append((mid,j))
- candidates.sort(key=lambda x:(prior.get(x[0],{}).get('checkedAt',''),x[1]['day'],x[0]));candidates=candidates if all_matches else candidates[:240]
+ for lane in range(3):
+  for kind in [0,1]:
+   lists=[iter(v) for k,v in sorted(buckets.items()) if k[:2]==(lane,kind)]
+   while lists and len(candidates)<limit:
+    next_lists=[]
+    for it in lists:
+     try:candidates.append(next(it));next_lists.append(it)
+     except StopIteration:pass
+     if len(candidates)>=limit:break
+    lists=next_lists
  def fetch(item):
-  mid,j=item;url='https://www.tennisexplorer.com/match-detail/?id='+mid.removeprefix('te-');cache=CACHE/(mid+'.html')
+  mid,day,row,a,b,category=item;url='https://www.tennisexplorer.com/match-detail/?id='+mid.removeprefix('te-');cache=CACHE/(mid+'.html.gz');oldcache=CACHE/(mid+'.html')
   try:
-   if not cache.exists() or time.time()-cache.stat().st_mtime>1800:
-    body=urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=15).read();cache.write_bytes(body)
-   else:body=cache.read_bytes()
-   checked=dt.datetime.fromtimestamp(cache.stat().st_mtime,ZoneInfo('Asia/Bangkok')).isoformat();result=M['parse'](body,j['players'],mid,checked);result.update(day=j['day'],discipline=j['row'][10],category=j['category'],status=j['row'][5]);save(OUT/'matches'/(mid+'.json.gz'),result);return mid,{'day':j['day'],'category':j['category'],'checkedAt':checked,'quotes':sum(len(group['bookmakers']) for groups in result['markets'].values() for group in groups),'markets':{k:len(v) for k,v in result['markets'].items()}},None
-  except Exception as e:return mid,None,{'id':mid,'source':url,'error':str(e)}
- with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-  for i,(mid,result,error) in enumerate(pool.map(fetch,candidates),1):
-   if result:prior[mid]=result
-   if error:errors.append(error)
-   if i%50==0:print('Market matches checked',i,'/',len(candidates),flush=True)
- index={'lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat(),'matches':prior,'checkedMatches':len(candidates),'errors':errors,'supported':['moneyline','totals','handicap','correctScore','oddEven'],'oddEvenStatus':'No verified source offers found; never synthesize prices','oddsPortalStatus':'Public tennis landing page reachable; match quote feed not yet verified'};save(index_path,index);print(json.dumps({'checked':len(candidates),'retained':len(prior),'errors':len(errors),'quotes':sum(m.get('quotes',0) for m in prior.values())}),flush=True);return index
-if __name__=='__main__':refresh('--all' in sys.argv)
+   sourcefile=cache if cache.exists() else oldcache
+   ttl=1800 if day>=today.isoformat() else 86400
+   if sourcefile.exists() and time.time()-sourcefile.stat().st_mtime<ttl:
+    body=gzip.decompress(sourcefile.read_bytes()) if sourcefile.suffix=='.gz' else sourcefile.read_bytes();checked=dt.datetime.fromtimestamp(sourcefile.stat().st_mtime,TZ).isoformat()
+   else:
+    body=urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=12).read();cache.write_bytes(gzip.compress(body,compresslevel=1,mtime=0));checked=dt.datetime.now(TZ).isoformat()
+   result=M['parse'](body,[a,b],mid,checked);result.update(day=day,discipline=row[10],category=category,status=row[5]);return item,result,None
+  except Exception as e:return item,None,{'id':mid,'source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
+ def flush():
+  for day in dirty:save(OUT/'dates'/(day+'.json.gz'),bundle(day))
+  dirty.clear();save(STATE,{'lastAttemptAt':now.isoformat(),'matches':prior,'errors':errors[-50:]})
+  # Persist after each batch so external job limits never discard backfill progress.
+  for f in legacy.glob('*.json.gz') if legacy.exists() else []:f.unlink()
+  if legacy.exists() and not any(legacy.iterdir()):legacy.rmdir()
+  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'No verified quote feed connected for Odd/Even; never synthesize prices'}
+  save(OUT/'index.json',summary)
+ flush()
+ for offset in range(0,len(candidates),36):
+  if time.monotonic()-start>=seconds:break
+  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+   for item,result,error in pool.map(fetch,candidates[offset:offset+36]):
+    mid,day,row,a,b,category=item;attempted+=1;old=prior.get(mid,{});counts=totals[category];day_counts=days[day]
+    if error:
+     prior[mid]={**old,'day':day,'category':category,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};errors.append(error)
+     olddata=bundle(day)['matches'].get(mid) or {'id':mid,'day':day,'category':category,'source':error['source'],'checkedAt':None,'markets':{k:[] for k in CORE+['oddEven']}}
+     bundle(day)['matches'][mid]={**olddata,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};dirty.add(day);continue
+    olddata=bundle(day)['matches'].get(mid)
+    # A temporary disappearance must not erase confirmed historical prices.
+    if olddata:
+     for k,groups in olddata['markets'].items():
+      if groups and not result['markets'][k]:
+       result['markets'][k]=groups;result.setdefault('retainedMarkets',{})[k]={'checkedAt':olddata.get('retainedMarkets',{}).get(k,{}).get('checkedAt',olddata['checkedAt']),'sourceHash':olddata.get('retainedMarkets',{}).get(k,{}).get('sourceHash',olddata.get('sourceHash')),'reason':'Latest source check did not return this previously verified market'}
+    bookrows=sum(len(g['bookmakers']) for gs in result['markets'].values() for g in gs);metadata={'day':day,'category':category,'status':row[5],'checkedAt':result['checkedAt'],'lastAttemptAt':result['checkedAt'],'quotes':bookrows,'markets':{k:len(v) for k,v in result['markets'].items()},'marketStatus':result.get('marketStatus',{})}
+    if not old.get('checkedAt'):counts['checked']+=1;day_counts['checked']+=1
+    if bookrows and not old.get('quotes'):counts['withPrices']+=1;day_counts['available']+=1
+    for k,n in metadata['markets'].items():counts[k]+=int(bool(n))-int(bool(old.get('markets',{}).get(k)))
+    prior[mid]=metadata;bundle(day)['matches'][mid]=result;dirty.add(day)
+  flush();print(json.dumps({'attempted':attempted,'known':len(prior),'withPrices':sum(bool(v.get('quotes')) for v in prior.values()),'errors':len(errors),'seconds':round(time.monotonic()-start)}),flush=True)
+ flush();return read(OUT/'index.json')
+if __name__=='__main__':
+ p=argparse.ArgumentParser();p.add_argument('--limit',type=int,default=600);p.add_argument('--seconds',type=int,default=105);p.add_argument('--since');p.add_argument('--force',action='store_true');p.add_argument('--all',action='store_true');args=p.parse_args();refresh(args.limit if not args.all else 300000,args.seconds,args.since,args.force)
