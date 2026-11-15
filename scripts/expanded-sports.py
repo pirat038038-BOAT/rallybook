@@ -1,0 +1,119 @@
+"""Public HTML sports lists: parse serialized data, never run source scripts."""
+import concurrent.futures,datetime as dt,gzip,hashlib,json,pathlib,re,runpy,threading,time,urllib.request,urllib.error,urllib.parse,email.utils
+from lxml import html
+from zoneinfo import ZoneInfo
+ROOT=pathlib.Path(__file__).resolve().parents[1];N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));TZ=ZoneInfo('Asia/Bangkok');AI='https://www.aiscore.com';BETA='https://stats.betapilive.com';SPORT_IDS={'football':1,'basketball':3,'volleyball':6,'badminton':16};AI_IDS={'football':1,'basketball':2,'volleyball':10};HTTP_LIMIT=threading.BoundedSemaphore(8);CACHE=pathlib.Path('/tmp/rally-expanded-sports');CACHE.mkdir(exist_ok=True)
+SOURCE_STATE=ROOT/'data/sports-source-backoff.json';SOURCE_LOCK=threading.Lock();SOURCE_ERRORS={}
+def source_state():return json.loads(SOURCE_STATE.read_text()) if SOURCE_STATE.exists() else {}
+def save_source_state(state):
+ temp=SOURCE_STATE.with_suffix('.tmp');temp.write_text(json.dumps(state,separators=(',',':')));temp.replace(SOURCE_STATE)
+def request(url):
+ cache=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.html.gz');host=urllib.parse.urlparse(url).netloc;now=time.time();is_beta=host==urllib.parse.urlparse(BETA).netloc
+ def retained(error):
+  SOURCE_ERRORS[url]=error
+  if cache.exists():return gzip.decompress(cache.read_bytes()),dt.datetime.fromtimestamp(cache.stat().st_mtime,TZ).isoformat()
+  raise TimeoutError(error)
+ with SOURCE_LOCK:
+  state=source_state();record=state.get(host,{})
+  if record.get('retryAfter',0)>now:return retained('Source frequency limit; retry after '+dt.datetime.fromtimestamp(record['retryAfter'],TZ).isoformat())
+  ttl=86400 if is_beta else 120
+  if cache.exists() and now-cache.stat().st_mtime<ttl:return gzip.decompress(cache.read_bytes()),dt.datetime.fromtimestamp(cache.stat().st_mtime,TZ).isoformat()
+  if is_beta:
+   if now-record.get('windowStart',0)>=3600:record={'windowStart':now,'requests':0}
+   if record.get('requests',0)>=8:return retained('Conservative source request budget reached; deferred to next hour')
+   record['requests']=record.get('requests',0)+1;state[host]=record;save_source_state(state)
+ try:
+  with HTTP_LIMIT:
+   with urllib.request.urlopen(url,timeout=10) as response:body=response.read(5000001)
+ except urllib.error.HTTPError as e:
+  if e.code==429:
+   raw=e.headers.get('Retry-After');until=now+3600
+   if raw:
+    try:until=now+float(raw)
+    except ValueError:
+     try:until=email.utils.parsedate_to_datetime(raw).timestamp()
+     except (ValueError,TypeError):pass
+   with SOURCE_LOCK:
+    state=source_state();record=state.get(host,{});record['retryAfter']=until;state[host]=record;save_source_state(state)
+   return retained('Source returned HTTP 429; respecting Retry-After')
+  if cache.exists():return retained('Source temporarily unavailable: HTTP '+str(e.code))
+  raise
+ if len(body)>5000000:raise ValueError('Source page too large')
+ cache.write_bytes(gzip.compress(body,compresslevel=1,mtime=0));SOURCE_ERRORS.pop(url,None);return body,dt.datetime.now(TZ).isoformat()
+
+def text(node):return ' '.join(node.text_content().split())
+def gender(league):return 'mixed' if re.search(r'\bmixed\b|\bXD\b',league,re.I) else 'women' if re.search(r'\bwomen(?:s)?\b|\bfemale\b|\bW[DS]\b',league,re.I) else 'men' if re.search(r'\bmen(?:s)?\b|\bmale\b|\bM[DS]\b',league,re.I) else ''
+def outcome(sport,status,scores,explicit=None):
+ if status!='completed':return status,None
+ if any(not isinstance(v,int) or v<0 for v in scores):return 'unconfirmed',None
+ if scores[0]==scores[1]:return ('completed','draw') if sport=='football' and explicit not in (1,2) else ('completed',explicit) if sport=='football' else ('unconfirmed',None)
+ winner=1 if scores[0]>scores[1] else 2
+ if explicit in (1,2) and winner!=explicit:return 'unconfirmed',None
+ return status,winner
+
+def aiscore_extract(body,sport,checked):
+ doc=html.fromstring(body);title=' '.join(doc.xpath('//title/text()')).lower()
+ if sport not in title or 'error' in title:raise ValueError('Sport/page identity not confirmed')
+ scripts=doc.xpath('//script[contains(text(),"window.__NUXT__")]')
+ if len(scripts)!=1:raise ValueError('Missing unique Nuxt hydration')
+ obj=N['decode'](scripts[0].text);payload=obj['data'][0].get('matchesData',{});data=payload.get('matches',[])
+ declared=re.search(r'Total:\s*(\d+)\s*Matches',text(doc),re.I)
+ if not declared or int(declared[1])!=len(data):raise ValueError('Visible/hydrated fixture count differs')
+ teams={p['id']:p for p in payload.get('teams',[])};competitions={c['id']:c for c in payload.get('competitions',[])};countries={str(c['id']):c['name'] for c in payload.get('countries',[])};links={a.get('href').rstrip('/').split('/')[-1]:a for a in doc.xpath('//a[contains(@href,"/match-")]')};rows=[];rejected=[]
+ for m in data:
+  try:
+   if sport in AI_IDS and m['sportId']!=AI_IDS[sport]:raise ValueError('Sport ID mismatch')
+   a,b=[teams[m[k]['id']] for k in ['homeTeam','awayTeam']]
+   if a['id']==b['id']:raise ValueError('Duplicate participant')
+   link=links[m['id']];container=link.getparent();dom_a=container.xpath('./div[contains(concat(" ",normalize-space(@class)," ")," home ")]/a');dom_b=container.xpath('./div[contains(concat(" ",normalize-space(@class)," ")," away ")]/a')
+   if len(dom_a)!=1 or len(dom_b)!=1 or dom_a[0].get('href').rstrip('/').split('/')[-1]!=a['id'] or dom_b[0].get('href').rstrip('/').split('/')[-1]!=b['id']:raise ValueError('Visible participant IDs do not match hydration')
+   status_nodes=container.xpath('./div[contains(concat(" ",normalize-space(@class)," ")," status ")]');label=text(status_nodes[0]) if status_nodes else '';ms=m.get('matchStatus');status='postponed' if re.search('postp|suspend',label,re.I) else 'cancelled' if re.search('cancel|abandon',label,re.I) else 'completed' if ms==3 and label in ['FT','AET','PEN'] else 'live' if ms==2 else 'scheduled' if ms==1 else 'unconfirmed';scores_nodes=link.xpath('./span[contains(concat(" ",normalize-space(@class)," ")," t1 ")]');scores=[int(text(x)) if text(x).isdigit() else None for x in scores_nodes];scores=scores if len(scores)==2 and status in ['completed','live'] else [None,None];marked=[i+1 for i,x in enumerate(scores_nodes) if 'on' in (x.get('class') or '').split()];status,winner=outcome(sport,status,scores,marked[0] if len(marked)==1 else None);start=dt.datetime.fromtimestamp(m['matchTime'],dt.timezone.utc).astimezone(TZ);comp=competitions[m['competition']['id']];periods=[[],[]]
+   vb=m.get('vbScores',{});parts=[v for k,v in sorted(vb.items()) if re.fullmatch(r'p\d+',k) and isinstance(v,list) and len(v)==2]
+   if parts and vb.get('pt')==scores:periods=[[v[i] for v in parts] for i in range(2)]
+   if sport=='basketball' and status in ['completed','live'] and sum(m.get('homeScores',[]))==scores[0] and sum(m.get('awayScores',[]))==scores[1]:periods=[m['homeScores'],m['awayScores']]
+   rows.append({'id':'aiscore-'+sport+'-'+m['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':text(dom_a[0]),'b':text(dom_b[0]),'aId':a['id'],'bId':b['id'],'competition':comp['name'],'country':countries.get(str(comp.get('country',{}).get('id')),''),'countryBasis':'league','gender':gender(comp['name']),'discipline':'teams' if sport!='badminton' else 'doubles' if re.search('doubles',comp['name'],re.I) else '','status':status,'statusDetail':label,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':periods,'prices':[None,None],'source':AI+link.get('href'),'provider':'AiScore','checkedAt':checked})
+  except (KeyError,TypeError,ValueError,IndexError) as e:rejected.append({'id':str(m.get('id')),'error':str(e)})
+ return rows,{'provider':'AiScore','status':'partial' if rejected else 'ok','events':len(rows),'listedMatches':len(data),'rejected':rejected,'source':AI+'/en/today-matches/'+sport,'checkedAt':checked,'coverage':'All fixtures in the public today list, not a worldwide guarantee'}
+def aiscore_fetch(sport):
+ url=AI+'/en/today-matches/'+sport;body,checked=request(url);rows,report=aiscore_extract(body,sport,checked);report['sourceHash']=hashlib.sha256(body).hexdigest();return rows,report
+
+def beta_extract(body,sport,day,page=1):
+ doc=html.fromstring(body);nodes=doc.xpath('//script[@id="__NUXT_DATA__" and @type="application/json"]')
+ if len(nodes)!=1:raise ValueError('Missing public JSON hydration')
+ obj=N['decode_graph'](json.loads(nodes[0].text));key=f'site-day-{SPORT_IDS[sport]}-{day}-{page}-en'
+ if key not in obj['data']:raise ValueError('Requested sport/date/page not confirmed')
+ data=obj['data'][key]
+ if not isinstance(data.get('stages'),list):raise ValueError('Invalid public fixture groups')
+ return data
+
+def beta_normalize(game,stage,sport,checked):
+ if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
+ a,b=game['home'],game['away']
+ if not a.get('id') or not b.get('id') or a['id']==b['id'] or not a.get('title') or not b.get('title'):raise ValueError('Unverified A/B identity')
+ start=dt.datetime.fromtimestamp(game['startsAt'],dt.timezone.utc).astimezone(TZ);raw=game['status'];status={'finished':'completed','scheduled':'scheduled','live':'live','in_progress':'live','postponed':'postponed','cancelled':'cancelled','canceled':'cancelled','interrupted':'unconfirmed'}.get(raw,'unconfirmed');scores=[game.get('scoreHome'),game.get('scoreAway')] if status in ['completed','live'] else [None,None];status,winner=outcome(sport,status,scores,game.get('winner'));league=stage.get('title') or game['stage']['title'];disc='doubles' if sport=='badminton' and re.search('doubles|mixed',league,re.I) else 'teams' if sport!='badminton' else ''
+ return {'id':'betapilive-'+sport+'-'+game['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':a['title'],'b':b['title'],'aId':a['id'],'bId':b['id'],'competition':league,'country':stage.get('tournament',{}).get('country',{}).get('title',''),'countryBasis':'league','gender':gender(league),'discipline':disc,'status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':[[],[]],'prices':[None,None],'source':BETA+'/'+sport+'/match/'+game['slug']+'-'+game['id'],'provider':'Betapilive','checkedAt':checked}
+
+def beta_fetch(sport,day,deadline=None):
+ base=BETA+'/'+sport+'/'+day;body,checked=request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
+ if pages>100:raise ValueError('Unexpected pagination bound')
+ def next_page(page):
+  try:
+   if deadline and time.monotonic()>=deadline:raise TimeoutError('Page deferred to next hourly update')
+   b,c=request(base+'?page='+str(page));return page,(beta_extract(b,sport,day,page),c),None
+  except Exception as e:return page,None,str(e)
+ with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+  for page,data,error in pool.map(next_page,range(2,pages+1)):
+   if error:failures.append({'page':page,'error':error})
+   else:loaded[page]=data
+ rows={};rejected=[];page_proofs=[]
+ for page,(data,stamp) in sorted(loaded.items()):
+  page_proofs.append({'page':page,'startIndex':data.get('startIndex'),'checkedAt':stamp})
+  for group in data['stages']:
+   for game in group['games']:
+    try:
+     row=beta_normalize(game,group['stage'],sport,stamp);rows[row['id']]=row
+    except (KeyError,TypeError,ValueError) as e:rejected.append({'id':str(game.get('id')),'error':str(e)})
+ for url,error in list(SOURCE_ERRORS.items()):
+  if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
+ complete=not failures and not rejected and len(rows)==int(first['gamesCount'])
+ return list(rows.values()),{'provider':'Betapilive','date':day,'status':'ok' if complete else 'partial','source':base,'matches':len(rows),'advertisedMatches':first['gamesCount'],'pagesExpected':pages,'pagesLoaded':len(loaded),'pageProofs':page_proofs,'errors':failures,'rejected':rejected,'coverage':'Every accessible dated public page; partial page/count failures are explicit'}

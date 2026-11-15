@@ -232,6 +232,9 @@ def refresh():
  try:
   result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-market-odds.py')],timeout=120,capture_output=True,text=True);print('BOOKMAKER MARKETS',result.returncode,result.stdout[-600:],flush=True)
  except subprocess.TimeoutExpired:print('Market refresh timed out; retained last verified bookmaker quotes',flush=True)
+ try:
+  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-sports-daily.py')],timeout=190,capture_output=True,text=True);print('MULTISPORT DAILY',result.returncode,result.stdout[-600:],flush=True)
+ except subprocess.TimeoutExpired:print('Sports refresh timed out; retained last verified snapshots',flush=True)
  runpy.run_path(str(ROOT/'scripts/write-update-health.py'))['build']()
  runpy.run_path(str(ROOT/'scripts/check-hosting-size.py'))
  return report

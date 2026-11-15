@@ -121,7 +121,7 @@ function monthlyPanel(pair,data){
   });
   return '<tr><th>'+m+'</th><td>'+label+'</td>'+ranks.join('')+'</tr>';
  }).join('');
- return rankChart(pair,data,year===2025?dates25:monthlyDates,escapeHTML)+'<table class="ranktable"><thead><tr><th>เดือน</th><th>วันที่ประกาศ</th>'+pair.map(p=>'<th>'+escapeHTML(p.name)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table><p class="hint">↑ อันดับดีขึ้น · ↓ อันดับลดลง เทียบกับเดือนก่อนหน้า</p>';
+ return window.RallybookRankHistory.placeholder(pair,{gender:'women',year})+'<details><summary>ตารางรายเดือนแบบเดิม</summary>'+rankChart(pair,data,year===2025?dates25:monthlyDates,escapeHTML)+'<table class="ranktable"><thead><tr><th>เดือน</th><th>วันที่ประกาศ</th>'+pair.map(p=>'<th>'+escapeHTML(p.name)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table><p class="hint">↑ อันดับดีขึ้น · ↓ อันดับลดลง เทียบกับเดือนก่อนหน้า</p></details>';
 }
 function form(d){
  const n=d.rows.length,w=d.rows.filter(m=>m[7]).length;

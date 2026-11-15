@@ -1,0 +1,31 @@
+"""Evidence, time boundaries, pagination, safe hydration and cross-source outcomes."""
+import concurrent.futures,copy,datetime as dt,gzip,json,pathlib,runpy,tempfile,urllib.error
+ROOT=pathlib.Path(__file__).resolve().parents[1];E=runpy.run_path(str(ROOT/'scripts/expanded-sports.py'));N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));M=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'));F=ROOT/'data/multisport-fixtures'
+for sport in ['football','basketball','volleyball']:
+ fixture=json.loads(gzip.decompress((F/('aiscore-'+sport+'.json.gz')).read_bytes()));rows,report=E['aiscore_extract'](fixture['body'].encode(),sport,'2026-11-16T06:00:00+07:00');assert len(rows)==fixture['count'];assert not report['rejected'];assert any(r['date']=='2026-11-15' for r in rows) and any(r['date']=='2026-11-16' for r in rows)
+ try:E['aiscore_extract'](fixture['body'].encode(),'badminton','stamp');raise AssertionError('Wrong sport accepted')
+ except ValueError:pass
+fixture=json.loads(gzip.decompress((F/'betapilive-badminton.json.gz').read_bytes()));doc=E['beta_extract'](fixture['body'].encode(),'badminton','2026-11-17');assert doc['gamesCount']==24;rows=[E['beta_normalize'](g,s['stage'],'badminton','stamp') for s in doc['stages'] for g in s['games']];assert len(rows)==24 and all(r['score']==[None,None] and r['winner'] is None for r in rows)
+try:E['beta_extract'](fixture['body'].encode(),'badminton','2026-11-16');raise AssertionError('Wrong page date accepted')
+except ValueError:pass
+# No source JavaScript execution, including constructor/function/call expressions.
+assert N['decode']('window.__NUXT__=(function(a){return {x:a};}(3));')['x']==3
+for expression in ['process.exit()','(function(){return 1})()','new Date()']:
+ try:N['Literal'](expression).parse();raise AssertionError('Executable input accepted')
+ except ValueError:pass
+r={'id':'first','date':'2026-11-16','time':'12:00','competition':'League A','a':'Alpha','b':'Beta','aId':'a','bId':'b','provider':'ESPN','source':'one','checkedAt':'now','status':'completed','score':['100','90'],'winner':1,'gender':'men'};second={**r,'id':'second','provider':'AiScore','source':'two','competition':'Another spelling'}
+original=copy.deepcopy([r,second]);assert len(M['deduplicate']([r,second]))==1;assert [r,second]==original
+reverse={**second,'a':'Beta','b':'Alpha','score':['90','100'],'winner':2};merged=M['deduplicate']([r,reverse]);assert len(merged)==1 and merged[0]['winner']==1 and merged[0]['score']==['100','90']
+assert len(M['deduplicate']([r,{**second,'gender':'women'}]))==2
+conflict={**second,'score':['90','100'],'winner':2};third={**second,'provider':'Scores24','source':'three'};merged=M['deduplicate']([r,conflict,third]);assert len(merged)==1 and merged[0]['winner'] is None and merged[0]['sourceConflicts']
+assert E['outcome']('basketball','scheduled',[0,0])==('scheduled',None)
+assert E['outcome']('football','completed',[0,0])==('completed','draw')
+# An unattended worker respects a stored rate limit and uses original cached times.
+G=E['request'].__globals__
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);G['SOURCE_STATE']=root/'backoff.json';G['CACHE']=root;G['SOURCE_STATE'].write_text(json.dumps({'stats.betapilive.com':{'retryAfter':10**11}}))
+ try:E['request']('https://stats.betapilive.com/badminton/2026-11-17');raise AssertionError('Rate limit bypassed')
+ except TimeoutError:pass
+ # Test pagination failure with independent fake data rather than a live API.
+ G2=E['beta_fetch'].__globals__;G2['request']=lambda url:(b'page2' if '?page=2' in url else b'page1','2026-11-16T00:00:00+07:00');G2['SOURCE_ERRORS']={};G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':2,'gamesCount':0,'startIndex':page-1,'stages':[]};rows,report=E['beta_fetch']('football','2026-11-16');assert report['pagesLoaded']==2 and report['pagesExpected']==2
+print('PASS: three broad real lists, 24 future badminton fixtures, exact source sport/date/IDs, Bangkok rollover, all-page loading, reversed A/B, conflict preservation and rate-limit respect')

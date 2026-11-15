@@ -44,5 +44,7 @@ def build():
  manifest={'year':year,'today':today.isoformat(),'builtAt':dt.datetime.now(dt.timezone.utc).isoformat(),'weeks':weeks,'months':[f'{year}-{m:02}' for m in range(1,today.month+1)],'types':{}}
  for key,known in publications.items():
   gender,discipline=key.split('-');url='https://www.tennisexplorer.com/ranking/'+('atp-men' if gender=='men' else 'wta-women')+'/?t='+discipline;expected=sorted(set(cal['publications'].get(key,[]))|set(known));manifest['types'][key]={'publications':known,'expected':expected,'players':sorted(type_players[key]),'calendarVerified':bool(sources.get(url,{}).get('sha256')),'source':url}
+ import runpy
+ runpy.run_path(str(ROOT/'scripts/build-rank-chart-history.py'))['build']()
  manifest['mixedPlayers']=sorted(mixed);save(D/'ranking-history.json',manifest);save(D/'ranking-bios.json.gz',base);print(json.dumps({'weeks':len(weeks),'biographies':len(base),'mixedPlayers':len(mixed),'completePublications':{k:len(v) for k,v in publications.items()},'portraits':sum(bool(p.get('photo')) for p in base.values())}),flush=True);return manifest
 if __name__=='__main__':build()

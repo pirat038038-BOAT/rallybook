@@ -113,7 +113,7 @@ function monthlyPanel(pair,data){
   const publication=year===2026&&i===10&&day&&!window.RallybookRosterMeta?.men?.rankDate?'<a href="https://nb.tennistemple.com/rankings/atp-live" target="_blank" rel="noopener">'+label+' · อันดับสด 100 คนแรก ↗</a>':year===2026&&i>=5&&day?'<a href="https://www.tennisexplorer.com/ranking/atp-men/?date='+day+'" target="_blank" rel="noopener">'+label+' ↗</a>':year===2026&&i===11&&!day?'ยังไม่ถึงเดือนธันวาคม':label;
   return '<tr><th>'+m+'</th><td>'+publication+'</td>'+ranks.join('')+'</tr>';
  }).join('');
- return rankChart(pair,data,year===2025?maleDates25:maleDates,escapeHTML)+'<table class="ranktable"><thead><tr><th>เดือน</th><th>วันที่ประกาศ</th>'+pair.map(p=>'<th>'+escapeHTML(p.name)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table><p class="hint">↑ อันดับดีขึ้น · ↓ อันดับลดลง เทียบกับเดือนก่อนหน้า</p>';
+ return window.RallybookRankHistory.placeholder(pair,{gender:'men',year})+'<details><summary>ตารางรายเดือนแบบเดิม</summary>'+rankChart(pair,data,year===2025?maleDates25:maleDates,escapeHTML)+'<table class="ranktable"><thead><tr><th>เดือน</th><th>วันที่ประกาศ</th>'+pair.map(p=>'<th>'+escapeHTML(p.name)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table><p class="hint">↑ อันดับดีขึ้น · ↓ อันดับลดลง เทียบกับเดือนก่อนหน้า</p></details>';
 }
 function form(d){
  const n=d.rows.length,w=d.rows.filter(m=>m[7]).length;
