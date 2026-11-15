@@ -1,1 +1,1 @@
-{"observedAt":"2026-11-10T01:42:47Z","isEnabled":true,"scheduleStart":"2026-11-10T08:12:00+07:00","lastRunStatus":"completed","lastRunCompletedAt":"2026-11-10T01:26:34.277299Z","lastReadbackAt":"2026-11-10T01:42:10Z","lastVerifiedVersion":68}
+{"observedAt":"2026-11-15T15:30:29.750Z","isEnabled":true,"lastRunStatus":"completed","lastRunCompletedAt":"2026-11-15T15:24:26.835647Z","nextRunTime":"2026-11-15T23:12:00+07:00","lastVerifiedVersion":78,"lastPublicationError":"Expanded archive exceeded 256 MiB; scheduled source refresh/push succeeded, production remained version 78."}

@@ -51,14 +51,13 @@ def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
  body=fetch(record['source']);doc=html.fromstring(body);table=doc.xpath('//table[contains(@class,"gDetail")]')
  if not table:raise ValueError('No match detail scoreboard')
- table=table[0];names=table.xpath('.//th[contains(@class,"plName")]/a');sourcekeys=[key(a.get('href') if a.get('href','').startswith('http') else BASE+a.get('href','')) for a in names]
- expected=[key(p['url']) for p in record['players']]
- if len(sourcekeys)!=2 or set(sourcekeys)!=set(expected):raise ValueError('Detail participant identity mismatch')
- # A/B remains the fresh listing order. Reorient every field from detail together.
- order=[sourcekeys.index(k) for k in expected]
+ parser=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
+ order,groups=parser['sides'](doc,record['players'])
+ table=table[0]
+ # Every member is validated by exact profile URL before names, scores or winners change.
  for i,j in enumerate(order):
-  name=S['text'](names[j])
-  if clean_name(name):record['players'][i]['name']=name
+  names=[m['name'] for m in groups[j]]
+  if names and all(clean_name(n) for n in names):record['players'][i]['name']=' / '.join(names)
  cells=table.xpath('.//*[contains(@class,"gScore")]')
  if not cells:raise ValueError('No detail score')
  cell=cells[0];summary=re.match(r'\s*(\d+)\s*:\s*(\d+)',cell.text or '')
@@ -72,8 +71,15 @@ def detail(record):
   record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
  return record
 
+def update_freshness(index,proofs,stamp,today):
+ verified=[p['sourceDate'] for p in proofs if p.get('sourceDate','')<=today and p.get('matches',0)>0 and not p.get('error')]
+ index['lastAttemptAt']=stamp
+ if verified:index.update(asOf=max(verified),updatedAt=stamp,lastSuccessAt=stamp,verifiedThrough=max(verified))
+ return index
+
 def refresh():
  index=json.loads((OUT/'index.json').read_text());original_dates=set(index['dates']);docs={};old={};players={};events={};before={};report={'startedAt':STAMP,'timezone':'Asia/Bangkok','sourceFailures':[],'detailFailures':[],'unresolved':[],'nameIssues':[],'duplicateIds':[],'sourcePages':[],'archiveDaysBefore':len(original_dates)}
+ atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'status':'running'}))
  # Audit every archive day, including older years. No archive cutoff or deletion.
  for file in sorted((OUT/'dates').glob('*.json.gz')):
   doc=json.loads(gzip.decompress(file.read_bytes()));date=doc['date'];docs[date]=doc;before[date]=encode(doc);players.update(doc['players']);events.update(doc['events'])
@@ -89,7 +95,7 @@ def refresh():
   try:
    body=fetch(url);rows=[r for r in S['parse_page'](body,day.isoformat()) if r['sourceDate']==day.isoformat()]
    if not rows and day<=TODAY:raise ValueError('No verified dated match rows')
-   return day,rows,{'url':url,'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows)}
+   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows)}
   except Exception as e:return day,[],{'url':url,'error':str(e)}
  fresh={}
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
@@ -166,7 +172,8 @@ def refresh():
    doc.update(asOf=TODAY.isoformat(),updatedAt=STAMP);doc['matches'].sort(key=lambda r:(r[1] or '99:99',r[2],r[0]));atomic(OUT/'dates'/(date+'.json.gz'),gzip.compress(encode(doc),mtime=0))
   rows=doc['matches'];index['dates'][date]={'matches':len(rows),'priced':sum(all(r[8]) for r in rows),'tournaments':len({r[2] for r in rows})}
  assert original_dates<=set(docs)
- index.update(asOf=TODAY.isoformat(),updatedAt=STAMP,timezone='Asia/Bangkok',dates=dict(sorted(index['dates'].items())))
+ update_freshness(index,report['sourcePages'],STAMP,TODAY.isoformat())
+ index.update(timezone='Asia/Bangkok',dates=dict(sorted(index['dates'].items())))
  report.update(finishedAt=dt.datetime.now(TZ).isoformat(),freshMatches=len(fresh),overdueDetailsRechecked=len(jobs),archiveDaysAfter=len(docs),archiveMatches=sum(len(d['matches']) for d in docs.values()),today={'date':TODAY.isoformat(),'matches':len(docs.get(TODAY.isoformat(),{}).get('matches',[]))},status='partial' if report['sourceFailures'] or report['detailFailures'] or report['nameIssues'] else 'updated')
  atomic(OUT/'reconciliation-report.json',encode(report));atomic(OUT/'index.json',encode(index))
  print(json.dumps({k:report[k] for k in ['status','freshMatches','overdueDetailsRechecked','archiveDaysAfter','archiveMatches','today']},ensure_ascii=False),flush=True)
@@ -204,9 +211,22 @@ def refresh():
  except subprocess.TimeoutExpired:print('Recent official stats timed out; retained saved records',flush=True)
  runpy.run_path(str(ROOT/'scripts/build-doubles.py'))['build']()
  runpy.run_path(str(ROOT/'scripts/build-careers.py'))['build']()
+ try:
+  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-singles-publications.py')],timeout=100,capture_output=True,text=True);print('SINGLES PUBLICATIONS',result.returncode,result.stdout[-600:],flush=True)
+ except subprocess.TimeoutExpired:print('Singles publication check timed out; retained verified publications',flush=True)
+ runpy.run_path(str(ROOT/'scripts/enrich-directory-hands.py'))['enrich']()
+ runpy.run_path(str(ROOT/'scripts/build-singles-directory.py'))['build']()
  runpy.run_path(str(ROOT/'scripts/refresh-doubles-portraits.py'))['refresh']()
  runpy.run_path(str(ROOT/'scripts/bind-doubles-stats.py'))['bind']()
  runpy.run_path(str(ROOT/'scripts/compress-static-stats.py'))['compress']()
+ try:
+  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-market-odds.py')],timeout=120,capture_output=True,text=True);print('BOOKMAKER MARKETS',result.returncode,result.stdout[-600:],flush=True)
+ except subprocess.TimeoutExpired:print('Market refresh timed out; retained last verified bookmaker quotes',flush=True)
  runpy.run_path(str(ROOT/'scripts/write-update-health.py'))['build']()
+ runpy.run_path(str(ROOT/'scripts/check-hosting-size.py'))
  return report
-if __name__=='__main__':refresh()
+if __name__=='__main__':
+ try:
+  result=refresh();atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':result['status'],'freshMatches':result['freshMatches'],'sourceFailures':len(result['sourceFailures'])}))
+ except Exception as e:
+  atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':'failed','error':str(e)}));raise

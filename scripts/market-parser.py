@@ -1,0 +1,86 @@
+"""Parse public bookmaker quotes with exact identities and canonical A/B orientation."""
+import hashlib,re,urllib.parse
+from lxml import html
+BASE='https://www.tennisexplorer.com'
+def canon(u):return urllib.parse.urljoin(BASE,str(u or '')).split('?')[0].rstrip('/')+'/'
+def text(e):return ' '.join(e.text_content().split())
+def expected_members(p):
+ if p.get('members'):return {canon(m['url']) for m in p['members']}
+ u=canon(p['url']);m=re.fullmatch(re.escape(BASE)+r'/doubles-team/([^/]+)/([^/]+)/',u)
+ return {BASE+'/player/'+s+'/' for s in m.groups()} if m else {u}
+def sides(doc,players):
+ groups=[[],[]]
+ for t in doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]'):
+  heads=t.xpath('./thead/tr/th[contains(@class,"plName")]')
+  if len(heads)!=2:continue
+  for i,h in enumerate(heads):
+   links=h.xpath('.//a[contains(@href,"/player/")]')
+   for a in links:groups[i].append({'url':canon(a.get('href')),'name':text(a)})
+ source=[{p['url'] for p in group} for group in groups];expected=[expected_members(p) for p in players]
+ if source==expected:return [0,1],groups
+ if source==expected[::-1]:return [1,0],groups
+ raise ValueError('Source participant identity mismatch; quote rows rejected')
+def value(cell):
+ boxes=cell.xpath('./div[contains(concat(" ",normalize-space(@class)," ")," odds-in ")]')
+ if not boxes:return None
+ box=boxes[0];raw=' '.join(box.xpath('./text()')).strip();m=re.fullmatch(r'(\d+(?:[.,]\d+)?)',raw)
+ if not m:return None
+ price=float(m[1].replace(',','.'))
+ if not 1<price<100000:return None
+ changes=[];opening=None;opened=False
+ for tr in box.xpath('.//div[contains(@class,"odds-change-div")]/table/tr'):
+  cells=tr.xpath('./td')
+  if any('Opening odds' in text(c) for c in cells):opened=True;continue
+  if len(cells)<2 or not re.fullmatch(r'\d\d\.\d\d\.\s*\d\d:\d\d',text(cells[0])):continue
+  try:p=float(text(cells[1]).replace(',','.'))
+  except ValueError:continue
+  if p<=1:continue
+  item={'time':text(cells[0]),'price':p}
+  if opened:opening=item
+  else:changes.append(item)
+ prior=changes[1] if len(changes)>1 and abs(changes[0]['price']-price)<0.00001 else None
+ return {'price':price,'time':changes[0]['time'] if changes and abs(changes[0]['price']-price)<0.00001 else None,'previous':prior,'delta':round(price-prior['price'],4) if prior else None,'opening':opening,'timezone':'unconfirmed'}
+def flip_line(s):return re.sub(r'[+-]?\d+(?:\.\d+)?',lambda m:format(-float(m[0]),'g'),s)
+def parse(body,players,mid,checked_at):
+ doc=html.fromstring(body);order,source_people=sides(doc,players);reverse=order==[1,0];markets={k:[] for k in ['moneyline','totals','handicap','correctScore','oddEven']}
+ for family,tab in [('moneyline',1),('totals',2),('handicap',3),('correctScore',4),('oddEven',5)]:
+  if family=='oddEven' and not re.search(r'odd.?even',' '.join(doc.xpath('//*[@id="oddsMenu-5"]//text()')),re.I):continue
+  tables=doc.xpath('//*[@id="oddsMenu-'+str(tab)+'-data"]/table');groups={};heading='Home/Away' if family=='moneyline' else '';unit='winner' if family=='moneyline' else 'unconfirmed'
+  for table in tables:
+   for tr in table.xpath('./tbody/tr|./tr'):
+    if 'odds-type' in (tr.get('class') or '').split():heading=text(tr);unit='games' if re.search(r'\bgames?\b',heading,re.I) else 'sets' if re.search(r'\bsets?\b',heading,re.I) else 'score' if family=='correctScore' else 'unconfirmed';continue
+    cells=tr.xpath('./td');brands=tr.xpath('./td[1]/a/span[contains(concat(" ",normalize-space(@class)," ")," t ")]')
+    if not brands:continue
+    book=text(brands[0]);line=text(cells[1]) if family!='moneyline' and len(cells)>1 else '';period='match'
+    # Never relabel a set-level market as a full match.
+    sm=re.search(r'(\d+)(?:st|nd|rd|th)?\s*set\b',heading,re.I)
+    if sm and not re.search(r'[+-]?\d+(?:\.\d+)?\s*sets?\b',heading,re.I):period='set-'+sm[1]
+    if family=='handicap' and reverse:line=flip_line(line)
+    outcome=None
+    if family=='correctScore':
+     if not re.fullmatch(r'\d+:\d+',line):continue
+     outcome=':'.join(line.split(':')[::-1]) if reverse else line;line=''
+    key=(period,unit,line);group=groups.setdefault(key,{'id':hashlib.sha256((family+'|'+ '|'.join(key)).encode()).hexdigest()[:12],'period':period,'unit':unit,'line':line,'sourceLabel':heading,'outcomes':[],'bookmakers':{}})
+    quote=group['bookmakers'].setdefault(book,{'name':book,'selections':{}});found={}
+    for klass,label in [('k1','A'),('k2','B')]:
+     c=tr.xpath('./td[contains(concat(" ",normalize-space(@class)," ")," '+klass+' ")]')
+     if c:
+      v=value(c[0])
+      if v:found[label]=v
+    if family in ['moneyline','handicap']:
+     for side,i in [('A',0),('B',1)]:
+      source_side='A' if order[i]==0 else 'B'
+      if source_side in found:quote['selections'][side]=found[source_side]
+     group['outcomes']=['A','B']
+    elif family=='totals':
+     for k,v in found.items():quote['selections']['Over' if k=='A' else 'Under']=v
+     group['outcomes']=['Over','Under']
+    elif family=='correctScore':
+     if 'A' in found:quote['selections'][outcome]=found['A'];group['outcomes']=sorted(set(group['outcomes']+[outcome]))
+    else:
+     for k,v in found.items():quote['selections']['Odd' if k=='A' else 'Even']=v
+     group['outcomes']=['Odd','Even']
+  for g in groups.values():
+   g['bookmakers']=[b for b in g['bookmakers'].values() if b['selections']]
+   if g['bookmakers']:markets[family].append(g)
+ return {'id':mid,'provider':'TennisExplorer','source':BASE+'/match-detail/?id='+mid.removeprefix('te-'),'checkedAt':checked_at,'sourceHash':hashlib.sha256(body).hexdigest(),'participantProof':[[p['url'] for p in expected] for expected in [[{'url':u} for u in sorted(expected_members(p))] for p in players]],'sourceOrder':order,'markets':markets,'limitations':['Quote timestamps use the source clock; its timezone is not confirmed.','Missing markets/bookmakers are unknown, not zero.']}
