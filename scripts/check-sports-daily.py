@@ -10,6 +10,6 @@ count=0
 for p in (ROOT/'dist/sports-daily').glob('*/*.gz'):
  doc=json.loads(gzip.decompress(p.read_bytes()));ids=set()
  for r in doc['matches']:
-  assert r['id'] not in ids;ids.add(r['id']);assert r['a'] and r['b'];assert r['date']==doc['date'];assert dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')).astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()==r['date'];assert r['source'].startswith(('https://www.espn.com/','https://scores24.live/','https://www.aiscore.com/','https://stats.betapilive.com/')); assert all(v is None for v in r['prices']);count+=1
+  assert r['id'] not in ids;ids.add(r['id']);assert r['a'] and r['b'];assert r['date']==doc['date'];assert dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')).astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()==r['date'];assert r['source'].startswith(('https://www.espn.com/','https://scores24.live/','https://www.aiscore.com/','https://stats.betapilive.com/')); assert len(r['prices'])==2; assert all(v is None or isinstance(v,(int,float)) and v>1 for v in r['prices']); assert not any(v is not None for v in r['prices']) or (r.get('priceInfo',{}).get('source') and r['priceInfo'].get('checkedAt') and all(s.get('bookmaker') for s in r['priceInfo']['sides']));count+=1
  if doc['sport']=='badminton' and doc['matches']:assert all(r['provider'] in ['Scores24','AiScore','Betapilive'] for r in doc['matches'])
 print('PASS: exact Bangkok dates, A/B home/away identity, no premature 0-0/results, evidenced draw, retained IDs, source provenance and',count,'real records')

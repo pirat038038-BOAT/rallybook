@@ -1,0 +1,31 @@
+"""Regression checks for correct A/B mapping, standings scope and evidenced prices."""
+import copy,gzip,json,pathlib,runpy
+ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));M=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'));F=json.loads(gzip.decompress((ROOT/'data/sports-context-fixtures.json.gz').read_bytes()));stamp='2026-11-16T07:00:00+07:00';source='https://www.espn.com/game';table_source='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings'
+assert C['american'](-350)==1.285714 and C['american']('+650')==7.5
+assert C['american']('unknown') is None and C['american'](0) is None
+quotes=C['espn_quotes']({'odds':[None,*F['odds']]},source,stamp);assert quotes and quotes[0]['sameBookmaker'];assert all(s['price']>1 and s['bookmaker'] for s in quotes[0]['sides'])
+assert not C['espn_quotes']({'odds':[None,{'provider':{'name':'Example'},'spread':-2.5}]},source,stamp)
+assert not C['espn_quotes']({'odds':[{'provider':{'name':'Example'},'moneyline':{'home':{'close':{'odds':-150}},'away':{'open':{'odds':150}}}}]},source,stamp)
+q=C['score24_quotes']({'markets':[{'name':k,'value':p,'bookmaker':{'name':b}}for k,p,b in [('w1',1.1,'One'),('w2',7.5,'Two')]]},'https://scores24.live/en/basketball/odds',stamp)[0];assert not q['sameBookmaker']
+r=C['espn_standings'](F['nba'],'basketball',table_source,stamp)[0];assert r['rank']>0 and r['points'] is None and r['scope']=='Eastern Conference'
+entry=F['nba']['children'][0]['standings']['entries'][0];stats={v['type']:v for v in entry['stats']};assert r['wins']==stats['wins']['value'] and r['losses']==stats['losses']['value']
+v=copy.deepcopy(F['volleyball']);item=v['tables'][0]['items'][0];item.update(positionTotal=None,position=1,pointsTotal=0);vr=C['score24_standings'](v,'volleyball',v['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)[0];assert vr['rank']==1 and vr['points']==0
+try:C['score24_standings'](v,'volleyball','wrong','source',stamp);raise AssertionError('Wrong league accepted')
+except ValueError:pass
+base={'id':'one','date':'2026-11-16','time':'12:00','start':'2026-11-16T05:00Z','competition':'NBA','a':'Alpha','b':'Beta','aId':'1','bId':'2','provider':'ESPN','source':source,'checkedAt':stamp,'status':'completed','score':['100','90'],'winner':1,'gender':'men'}
+other={**base,'id':'two','provider':'Scores24','source':'https://scores24.live/','a':'Beta','b':'Alpha','score':['90','100'],'winner':2,'sourceContexts':[{'tableKey':'t','teamIds':['b','a']}],'priceQuotes':[{**q,'sides':[{'price':3,'bookmaker':'Two'},{'price':1.5,'bookmaker':'One'}]}],'standings':[{'rank':8},{'rank':2}]}
+merged=M['deduplicate']([base,other])[0];assert merged['prices']==[1.5,3] and merged['sourceContexts'][0]['teamIds']==['a','b'] and merged['standings'][0]['rank']==2
+state={'tables':{'t':{'sport':'basketball','leagueName':"Women's NCAA Basketball",'gender':'women','provider':'ESPN','rows':[{**r,'teamId':'sam','name':'Samford','aliases':['Samford'],'gender':'women','rank':8},{**r,'teamId':'pur','name':'Purdue','aliases':['Purdue'],'gender':'women','rank':5}]}}}
+sample={**base,'id':'alias','a':'Samford Women','b':'Purdue Women','gender':'women','competition':'National Collegiate Athletic Association Women'}
+a=C['apply'](copy.deepcopy(sample),copy.deepcopy(state),'basketball');assert [r['rank']for r in a['standings']]==[8,5]
+assert C['apply'](copy.deepcopy(sample),copy.deepcopy(state),'football')['standings']==[None,None]
+assert C['apply']({**copy.deepcopy(sample),'gender':'men'},copy.deepcopy(state),'basketball')['standings']==[None,None]
+ambiguous=copy.deepcopy(state);ambiguous['tables']['t']['rows'].append({**ambiguous['tables']['t']['rows'][0],'rank':9,'scope':'Other'})
+assert C['apply'](copy.deepcopy(sample),ambiguous,'basketball')['standings']==[None,None]
+# Validate every published rank/price carries genuine source provenance, with no synthetic zero placeholders.
+for p in (ROOT/'dist/sports-daily').glob('*/*.gz'):
+ for row in json.loads(gzip.decompress(p.read_bytes()))['matches']:
+  for rank in row.get('standings',[]):
+   if rank:assert rank['source'].startswith('https://') and rank['checkedAt'] and rank['basis']=='latest_verified_table' and (rank['rank'] is None or rank['rank']>0)
+  if row.get('priceInfo'):assert row['prices']==[s['price']for s in row['priceInfo']['sides']] and row['priceInfo']['market']=='match_winner'
+print('PASS: real source odds and scoped tables, null odds, same phase, zero points, numeric prices, reversed A/B, unique aliases, gender/sport/ambiguity rejection, all published evidence')

@@ -2,6 +2,7 @@
 import argparse,copy,concurrent.futures,datetime as dt,gzip,json,pathlib,urllib.request,re,runpy,unicodedata,time
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/sports-daily';TZ=ZoneInfo('Asia/Bangkok')
+CONTEXT=runpy.run_path(str(ROOT/'scripts/sports-context.py'))
 EXPANDED=runpy.run_path(str(ROOT/'scripts/expanded-sports.py'))
 SCORES=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
 FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม ESPN')],'basketball':[('basketball/nba','NBA'),('basketball/wnba','WNBA'),('basketball/mens-college-basketball','NCAA ชาย'),('basketball/womens-college-basketball','NCAA หญิง')],'volleyball':[('volleyball/womens-college-volleyball','NCAA หญิง'),('volleyball/mens-college-volleyball','NCAA ชาย')],'badminton':[]}
@@ -10,7 +11,7 @@ def save(p,d):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(d,ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);tmp.replace(p)
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)
-def normalize(event,sport,label,checked):
+def normalize(event,sport,label,checked,feed=None,league_meta=None):
  competition=event['competitions'][0];people=competition.get('competitors',[]);home=next((p for p in people if p.get('homeAway')=='home'),None);away=next((p for p in people if p.get('homeAway')=='away'),None)
  if not home or not away:raise ValueError('Missing ordered home/away identity')
  stamp=event.get('date');start=dt.datetime.fromisoformat(stamp.replace('Z','+00:00')).astimezone(TZ);t=competition.get('status',event.get('status',{})).get('type',{});name=t.get('name','');state=t.get('state');status='postponed' if 'POSTPON' in name else 'cancelled' if 'CANCEL' in name else 'completed' if t.get('completed') else 'live' if state=='in' else 'scheduled' if state=='pre' else 'unconfirmed';known=status in ('completed','live');scores=[str(p.get('score','')) if known else None for p in (home,away)];winner=None
@@ -19,7 +20,17 @@ def normalize(event,sport,label,checked):
   if len(wins)==1:winner=wins[0]
   elif sport=='football' and scores[0] is not None and scores[0]==scores[1]:winner='draw'
  league=competition.get('altGameNote') or label
- return {'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked}
+ source=next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/');slug=(league_meta or {}).get('slug') or (feed.split('/',1)[1] if feed and not feed.endswith('/all') else None)
+ if not slug:
+  for book in competition.get('odds') or []:
+   if not isinstance(book,dict):continue
+   for side in ['home','away']:
+    for phase in ['close','open']:
+     tag=CONTEXT['nested'](book,'moneyline',side,phase,'link','tracking','tags','league')
+     if tag:slug=tag
+ year=event.get('season',{}).get('year') or (league_meta or {}).get('season',{}).get('year');kind='soccer' if sport=='football' else sport;key='ESPN|'+kind+'/'+slug+'|'+str(year) if slug and year else None
+ contexts=[{'provider':'ESPN','teamIds':[str(home['id']),str(away['id'])],'leagueName':label,'leagueSlug':slug,'seasonYear':year,'feed':kind+'/'+slug if slug else None,'tableKey':key,'source':source}] if key else []
+ return {'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked,'sourceContexts':contexts,'priceQuotes':CONTEXT['espn_quotes'](competition,source,checked)}
 
 def identity(name):return ''.join(c for c in unicodedata.normalize('NFKD',name).casefold() if c.isalnum() and not unicodedata.combining(c))
 def deduplicate(rows):
@@ -33,6 +44,10 @@ def deduplicate(rows):
   if old:
    if identity(m['a'])==identity(old['b']) and identity(m['b'])==identity(old['a']):
     m={**m,'a':old['a'],'b':old['b'],'aId':m.get('bId'),'bId':m.get('aId'),'score':m['score'][::-1],'periodScores':m.get('periodScores',[[],[]])[::-1],'prices':m.get('prices',[None,None])[::-1],'winner':3-m['winner'] if m.get('winner') in (1,2) else m.get('winner')}
+    for ctx in m.get('sourceContexts',[]):ctx['teamIds']=ctx['teamIds'][::-1]
+    for quote in m.get('priceQuotes',[]):quote['sides']=quote['sides'][::-1]
+    if m.get('standings'):m['standings']=m['standings'][::-1]
+   contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}
    conflict=old['status']=='completed' and m['status']=='completed' and old['score']!=m['score']
    if conflict:old.setdefault('sourceConflicts',[]).append({'provider':m['provider'],'score':m['score'],'source':m['source']});old['winner']=None
@@ -42,14 +57,16 @@ def deduplicate(rows):
    if m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):old.update(country=m['country'],countryBasis='league')
    for field in ['country','gender','discipline']:
     if not old.get(field) and m.get(field):old[field]=m[field]
+   old['sourceContexts']=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
    old['alsoReportedBy']=[p for p in proofs.values() if p['source']!=old['source']];continue
   choices.append(m);result.append(m)
  for row in result:
   if row.get('sourceConflicts'):row['winner']=None
+  CONTEXT['select_price'](row)
  return sorted(result,key=lambda m:(m['time'] or '99:99',m['id']))
 
 def refresh(center=None,back=3,ahead=7,seconds=150):
- now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
+ now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
  # Interleave providers and dates, giving today's/tomorrow's coverage first priority.
  source_days=[days[0]-dt.timedelta(days=1),*days];source_days.sort(key=lambda d:(abs((d-today).days),d))
  for sport in FEEDS:jobs.append(('ai',sport,None,None,None))
@@ -67,7 +84,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    else:
     url='https://site.api.espn.com/apis/site/v2/sports/'+feed+'/scoreboard?dates='+day.strftime('%Y%m%d')+'&limit=1000';doc=get(url);events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
-    rows=[normalize(e,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked) for e in events];report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'ok','events':len(events),'source':url}
+    rows=[normalize(e,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]) for e in events];report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'ok','events':len(events),'source':url}
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'status':'failed','error':str(e),'source':url}
  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
@@ -82,8 +99,12 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     if row['date']!=day.isoformat():continue
     prior=matches.get(row['id'])
     if prior and prior['status']=='completed' and row['status'] in ('scheduled','unconfirmed'):continue
+    if prior and prior['start']==row['start'] and prior['a']==row['a'] and prior['b']==row['b']:
+     for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
+      row[field]=prior.get(field,[])+row.get(field,[])
+     if prior.get('standings'):row['standings']=prior['standings']
     matches[row['id']]=row
-   clean=deduplicate(list(matches.values()))
+   clean=[CONTEXT['apply'](r,context_state,sport) for r in deduplicate(list(matches.values()))]
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in ['ESPN','Scores24','AiScore','Betapilive']}}
    if not any(r['status'] in ('ok','partial') for r in reports[sport]):doc['connectionStatus']='unavailable'
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}

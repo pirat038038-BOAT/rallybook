@@ -1,0 +1,127 @@
+"""Verified per-side league tables and winner prices, with source/date/scope evidence."""
+import datetime as dt,gzip,json,math,pathlib,re,unicodedata
+ROOT=pathlib.Path(__file__).resolve().parents[1];STATE=ROOT/'data/sports-context.json.gz'
+def identity(s):return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
+def league(s):
+ k=identity(s)
+ if 'ncaa' in k or 'nationalcollegiateathleticassociation' in k:return 'ncaaw' if 'women' in k or 'ncaaw' in k else 'ncaam'
+ return {'nationalbasketballassociation':'nba','womensnationalbasketballassociation':'wnba','plusliga':'ligasiatkowki'}.get(k,k)
+def number(v):
+ try:n=float(v);return n if math.isfinite(n) else None
+ except (TypeError,ValueError):return None
+def american(v):
+ if isinstance(v,str) and not re.fullmatch(r'[+-]?\d{2,6}',v.strip()):return None
+ n=number(v)
+ if n is None or n==0:return None
+ return round(1+n/100 if n>0 else 1+100/abs(n),6)
+def nested(obj,*keys):
+ for key in keys:
+  if not isinstance(obj,dict):return None
+  obj=obj.get(key)
+ return obj
+def espn_quotes(comp,source,checked):
+ result=[]
+ for book in comp.get('odds') or []:
+  if not isinstance(book,dict):continue
+  name=nested(book,'provider','displayName') or nested(book,'provider','name')
+  if not name:continue
+  market=book.get('moneyline') or {}
+  for phase in ['close','open']:
+   raw=[nested(market,s,phase,'odds') for s in ['home','away']];prices=[american(v) for v in raw]
+   if all(v and v>1 for v in prices):
+    result.append({'sides':[{'price':p,'bookmaker':name,'american':str(r)}for p,r in zip(prices,raw)],'draw':american(nested(market,'draw',phase,'odds')),'market':'match_winner','phase':phase,'sameBookmaker':True,'provider':'ESPN','source':source,'checkedAt':checked});break
+  else:
+   prices=[american(nested(book,s,'moneyLine')) for s in ['homeTeamOdds','awayTeamOdds']]
+   if all(v and v>1 for v in prices):result.append({'sides':[{'price':p,'bookmaker':name}for p in prices],'market':'match_winner','phase':'source_display','sameBookmaker':True,'provider':'ESPN','source':source,'checkedAt':checked})
+ return result
+
+def score24_quotes(raw,source,checked):
+ sides={}
+ for market in raw.get('markets',[]):
+  key=market.get('name');p=number(market.get('value'));book=market.get('bookmaker',{}).get('name')
+  if key in ['w1','w2','x'] and p and p>1 and book:sides[key]={'price':p,'bookmaker':book}
+ if not all(k in sides for k in ['w1','w2']):return []
+ return [{'sides':[sides['w1'],sides['w2']],'draw':sides.get('x',{}).get('price'),'market':'match_winner','phase':'source_display','sameBookmaker':sides['w1']['bookmaker']==sides['w2']['bookmaker'],'provider':'Scores24','source':source,'checkedAt':checked}]
+def select_price(row):
+ offers=row.get('priceQuotes',[]);good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
+ if good:
+  good.sort(key=lambda o:o.get('checkedAt',''),reverse=True)
+  best=sorted(good,key=lambda o:(not o.get('sameBookmaker'),o.get('phase')=='open',o.get('provider')!='ESPN'),reverse=False)[0];row['prices']=[s['price'] for s in best['sides']];row['priceInfo']=best
+ return row
+
+def espn_standings(doc,sport,source,checked):
+ rows=[];season=doc.get('season',{});year=season.get('year');league_name=doc.get('name','')
+ def walk(node):
+  table=node.get('standings',{});scope=node.get('name') or table.get('displayName') or league_name
+  for entry in table.get('entries',[]):
+   stats={}
+   for stat in entry.get('stats',[]):
+    key=stat.get('type','').lower()
+    if key and '_' not in key:stats.setdefault(key,stat)
+   rank=number(stats.get('rank',stats.get('playoffseed',{})).get('value'));rank=int(rank) if rank and rank>0 and rank.is_integer() else None
+   pts=number(stats.get('points',{}).get('value')) if sport in ['football','volleyball'] else None
+   team=entry['team'];rows.append({'teamId':str(team['id']),'name':team['displayName'],'aliases':list({team.get(k) for k in ['displayName','shortDisplayName','location'] if team.get(k)}),'rank':rank,'points':pts,'wins':number(stats.get('wins',{}).get('value')),'losses':number(stats.get('losses',{}).get('value')),'record':stats.get('total',stats.get('overall',{})).get('displayValue'),'scope':scope,'league':league_name,'season':season.get('displayName') or str(year or ''),'seasonYear':year,'unit':'points' if pts is not None else 'season_record','provider':'ESPN','source':source,'checkedAt':checked,'gender':'women' if '/womens-' in source or '/wnba/' in source else 'men' if '/mens-' in source or '/nba/' in source else None,'basis':'latest_verified_table'})
+  for child in node.get('children',[]):walk(child)
+ walk(doc);return rows
+
+def score24_standings(payload,sport,slug,source,checked):
+ if payload.get('uniqueTournament')!=slug:raise ValueError('Standing league identity mismatch')
+ rows=[]
+ for table in payload.get('tables',[]):
+  for entry in table.get('items',[]):
+   if entry.get('leagueSlug')!=slug or entry.get('sportSlug')!=sport:continue
+   team=entry.get('team',{});rank=number(entry.get('positionTotal') if entry.get('positionTotal') is not None else entry.get('position'));points=number(entry.get('pointsTotal'))
+   if not team.get('id') or not rank or rank<=0:continue
+   rows.append({'teamId':str(team['id']),'name':team.get('name'),'rank':int(rank),'points':points,'wins':number(entry.get('winTotal')),'losses':number(entry.get('lossTotal')),'scope':table.get('leagueTableName') or entry.get('leagueTableName'),'league':entry.get('leagueTableName'),'season':entry.get('seasonName') or str(payload.get('season','')),'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table'})
+ return rows
+
+def unique_record(rows,team_id):
+ records=[r for r in rows if r['teamId']==str(team_id)]
+ if not records:return None
+ unique={(r['rank'],r.get('points'),r.get('scope'),r.get('season'))for r in records}
+ return records[0] if len(unique)==1 else None
+
+def record_gender(r):
+ if r.get('gender'):return r['gender']
+ source=r.get('source','')
+ return 'women' if '/womens-' in source or '/wnba/' in source else 'men' if '/mens-' in source or '/nba/' in source else None
+
+def read_state():return json.loads(gzip.decompress(STATE.read_bytes())) if STATE.exists() else {'tables':{},'offers':{},'contexts':{}}
+def apply(row,state,sport=None):
+ contexts=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])}.values());row['sourceContexts']=contexts;ranks=[r if not r or not row.get('gender') or not record_gender(r) or record_gender(r)==row['gender'] else None for r in (row.get('standings') or [None,None])];newquotes=list(row.get('priceQuotes',[]))
+ for ctx in contexts:
+  key=ctx.get('tableKey');table=state.get('tables',{}).get(key,{})
+  if table.get('notApplicable'):row['standingsNote']='รายการนี้ไม่มีตารางอันดับลีกจากต้นทาง'
+  if ctx.get('provider')!=row.get('provider') and league(ctx.get('leagueName'))!=league(row.get('competition')):continue
+  for i,team_id in enumerate(ctx.get('teamIds',[])):
+   r=unique_record(table.get('rows',[]),team_id)
+   if r and row.get('gender') and record_gender(r) and row['gender']!=record_gender(r):r=None
+   if r and (not ranks[i] or r['checkedAt']>=ranks[i].get('checkedAt','')):ranks[i]=r
+ # Use only unique official aliases in the same sport and named league.
+ candidates=[];indices=state.setdefault('_aliasIndexes',{})
+ for table_key,table in state.get('tables',{}).items():
+  if not sport or table.get('sport')!=sport or league(table.get('leagueName'))!=league(row.get('competition')):continue
+  if row.get('gender') and table.get('gender') and row['gender']!=table['gender']:continue
+  def alias(name):
+   if row.get('gender')=='women':name=re.sub(r'\b(?:women|womens|female)\b|\(w\)|\bw$', '',name,flags=re.I)
+   elif row.get('gender')=='men':name=re.sub(r'\b(?:men|mens|male)\b|\(m\)', '',name,flags=re.I)
+   return identity(name)
+  index_key=(table_key,row.get('gender'))
+  if index_key not in indices:
+   index={}
+   for r in table.get('rows',[]):
+    for n in {alias(v) for v in r.get('aliases',[r['name']]) if isinstance(v,str)}:index.setdefault(n,[]).append(r)
+   indices[index_key]=index
+  pair=[]
+  for name in [row['a'],row['b']]:
+   choices=indices[index_key].get(alias(name),[]);unique={(r['teamId'],r['rank'],r.get('scope'),r.get('season'))for r in choices};pair.append(choices[0] if len(unique)==1 else None)
+  if all(pair) and pair[0]['teamId']!=pair[1]['teamId']:candidates.append((table.get('provider')!=row.get('provider'),table.get('provider')!='ESPN',pair))
+ if candidates:
+  pair=sorted(candidates,key=lambda c:c[:2])[0][2]
+  for i,r in enumerate(pair):
+   if not ranks[i]:ranks[i]=r
+ for extra in state.get('offers',{}).get(row['id'],[]):newquotes.append(extra)
+ row['standings']=ranks;proofs={(p['provider'],p['source']):p for p in row.get('alsoReportedBy',[])}
+ for q in newquotes:
+  if q.get('provider') and q['provider']!=row.get('provider'):proofs[(q['provider'],q['source'])]={'provider':q['provider'],'source':q['source'],'checkedAt':q['checkedAt']}
+ row['alsoReportedBy']=list(proofs.values());row['priceQuotes']=list({(q['source'],q.get('phase'),tuple(s.get('price')for s in q['sides'])):q for q in newquotes}.values());return select_price(row)
