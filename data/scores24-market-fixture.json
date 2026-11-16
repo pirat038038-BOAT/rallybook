@@ -1,0 +1,34 @@
+{
+  "sport": "basketball",
+  "context": {
+    "provider": "Scores24",
+    "providerMatchId": "ts_4wyrn1to323lq86",
+    "sourceTeamIds": [
+      "3436",
+      "3420"
+    ],
+    "teamIds": [
+      "3436",
+      "3420"
+    ],
+    "leagueName": "NBA",
+    "leagueSlug": "usa-nba",
+    "tableKey": "Scores24|basketball|usa-nba",
+    "source": "https://scores24.live/en/basketball/m-17-11-2026-brooklyn-nets-philadelphia-76ers"
+  },
+  "raw": {
+    "id": "ts_4wyrn1to323lq86",
+    "slug": "17-11-2026-brooklyn-nets-philadelphia-76ers",
+    "sport_slug": "basketball",
+    "markets": [
+      {
+        "name": "w1",
+        "value": 3.1
+      },
+      {
+        "name": "w2",
+        "value": 1.37
+      }
+    ]
+  }
+}

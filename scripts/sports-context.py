@@ -1,6 +1,6 @@
 """Verified per-side league tables and winner prices, with source/date/scope evidence."""
-import datetime as dt,gzip,json,math,pathlib,re,unicodedata
-ROOT=pathlib.Path(__file__).resolve().parents[1];STATE=ROOT/'data/sports-context.json.gz'
+import datetime as dt,gzip,json,math,pathlib,re,unicodedata,runpy,copy
+ROOT=pathlib.Path(__file__).resolve().parents[1];STATE=ROOT/'data/sports-context.json.gz';STATS=runpy.run_path(str(ROOT/'scripts/sports-statistics.py'))
 def identity(s):return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
 def league(s):
  k=identity(s)
@@ -62,7 +62,7 @@ def espn_standings(doc,sport,source,checked):
     if key and '_' not in key:stats.setdefault(key,stat)
    rank=number(stats.get('rank',stats.get('playoffseed',{})).get('value'));rank=int(rank) if rank and rank>0 and rank.is_integer() else None
    pts=number(stats.get('points',{}).get('value')) if sport in ['football','volleyball'] else None
-   team=entry['team'];rows.append({'teamId':str(team['id']),'name':team['displayName'],'aliases':list({team.get(k) for k in ['displayName','shortDisplayName','location'] if team.get(k)}),'rank':rank,'points':pts,'wins':number(stats.get('wins',{}).get('value')),'losses':number(stats.get('losses',{}).get('value')),'record':stats.get('total',stats.get('overall',{})).get('displayValue'),'scope':scope,'league':league_name,'season':season.get('displayName') or str(year or ''),'seasonYear':year,'unit':'points' if pts is not None else 'season_record','provider':'ESPN','source':source,'checkedAt':checked,'gender':'women' if '/womens-' in source or '/wnba/' in source else 'men' if '/mens-' in source or '/nba/' in source else None,'basis':'latest_verified_table'})
+   team=entry['team'];rows.append({'teamId':str(team['id']),'name':team['displayName'],'aliases':list({team.get(k) for k in ['displayName','shortDisplayName','location'] if team.get(k)}),'rank':rank,'points':pts,'wins':number(stats.get('wins',{}).get('value')),'losses':number(stats.get('losses',{}).get('value')),'record':stats.get('total',stats.get('overall',{})).get('displayValue'),'scope':scope,'league':league_name,'season':season.get('displayName') or str(year or ''),'seasonYear':year,'unit':'points' if pts is not None else 'season_record','provider':'ESPN','source':source,'checkedAt':checked,'gender':'women' if '/womens-' in source or '/wnba/' in source else 'men' if '/mens-' in source or '/nba/' in source else None,'basis':'latest_verified_table','views':STATS['espn'](entry,sport)})
   for child in node.get('children',[]):walk(child)
  walk(doc);return rows
 
@@ -74,7 +74,7 @@ def score24_standings(payload,sport,slug,source,checked):
    if entry.get('leagueSlug')!=slug or entry.get('sportSlug')!=sport:continue
    team=entry.get('team',{});rank=number(entry.get('positionTotal') if entry.get('positionTotal') is not None else entry.get('position'));points=number(entry.get('pointsTotal'))
    if not team.get('id') or not rank or rank<=0:continue
-   rows.append({'teamId':str(team['id']),'name':team.get('name'),'rank':int(rank),'points':points,'wins':number(entry.get('winTotal')),'losses':number(entry.get('lossTotal')),'scope':table.get('leagueTableName') or entry.get('leagueTableName'),'league':entry.get('leagueTableName'),'season':entry.get('seasonName') or str(payload.get('season','')),'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table'})
+   rows.append({'teamId':str(team['id']),'name':team.get('name'),'rank':int(rank),'points':points,'wins':number(entry.get('winTotal')),'losses':number(entry.get('lossTotal')),'scope':table.get('leagueTableName') or entry.get('leagueTableName'),'league':entry.get('leagueTableName'),'season':entry.get('seasonName') or str(payload.get('season','')),'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':STATS['scores24'](entry,'football'if sport=='soccer'else sport),'recentMatches':STATS['recent'](entry.get('matches',[]))})
  return rows
 
 def unique_record(rows,team_id):
@@ -91,7 +91,7 @@ def record_gender(r):
 def read_state():return json.loads(gzip.decompress(STATE.read_bytes())) if STATE.exists() else {'tables':{},'offers':{},'contexts':{}}
 def apply(row,state,sport=None):
  saved=state.get('contexts',{}).get(row['id'],{})
- if saved.get('aId')==row.get('aId') and saved.get('bId')==row.get('bId') and saved.get('start')==row.get('start'):row['sourceContexts']=row.get('sourceContexts',[])+saved.get('sourceContexts',[])
+ if saved.get('aId')==row.get('aId') and saved.get('bId')==row.get('bId') and saved.get('start')==row.get('start'):row['sourceContexts']=saved.get('sourceContexts',[])+row.get('sourceContexts',[])
  contexts=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])}.values());row['sourceContexts']=contexts;ranks=[r if not r or not row.get('gender') or not record_gender(r) or record_gender(r)==row['gender'] else None for r in (row.get('standings') or [None,None])];newquotes=list(row.get('priceQuotes',[]))
  for ctx in contexts:
   key=ctx.get('tableKey');table=state.get('tables',{}).get(key,{})
@@ -125,7 +125,15 @@ def apply(row,state,sport=None):
   for i,r in enumerate(pair):
    old=ranks[i]
    if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):ranks[i]=r
- for extra in state.get('offers',{}).get(row['id'],[]):newquotes.append(extra)
+ for extra in state.get('offers',{}).get(row['id'],[]):
+  # A recycled event id or replaced opponent must not inherit another pairing's quote.
+  ids=extra.get('teamIds')
+  if not ids:continue
+  ctx=next((c for c in contexts if c.get('provider')==extra.get('provider')and sorted(c.get('teamIds',[]))==sorted(ids)),None)
+  if not ctx:continue
+  extra=copy.deepcopy(extra)
+  if ids!=ctx['teamIds']:extra['sides']=extra['sides'][::-1];extra['teamIds']=ctx['teamIds']
+  newquotes.append(extra)
  def rank_check(i):
   fallback=None
   for ctx in contexts:
@@ -139,7 +147,7 @@ def apply(row,state,sport=None):
   return fallback
  row['rankChecks']=[rank_check(i)for i in range(2)]
  source_day=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).astimezone(dt.timezone.utc).date().isoformat() if row.get('start') else row.get('date')
- row['priceCheck']=state.get('oddsChecks',{}).get(str(sport)+'|'+str(source_day or ''))
+ row['priceCheck']=state.get('marketChecks',{}).get(row['id']) or state.get('oddsChecks',{}).get(str(sport)+'|'+str(source_day or ''))
  row['standings']=ranks;proofs={(p['provider'],p['source']):p for p in row.get('alsoReportedBy',[])}
  for q in newquotes:
   if q.get('provider') and q['provider']!=row.get('provider'):proofs[(q['provider'],q['source'])]={'provider':q['provider'],'source':q['source'],'checkedAt':q['checkedAt']}

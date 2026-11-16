@@ -1,0 +1,120 @@
+"""Publish league snapshots and deduplicated, evidenced team/H2H histories for every stored sport."""
+import collections,datetime as dt,gzip,hashlib,json,pathlib,runpy
+from zoneinfo import ZoneInfo
+ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));OUT=ROOT/'dist/sports-detail';TZ=ZoneInfo('Asia/Bangkok')
+def read(p):return json.loads(gzip.decompress(p.read_bytes()))
+def save(p,x):
+ p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(x,ensure_ascii=False,separators=(',',':')).encode();temp=p.with_suffix('.tmp');temp.write_bytes(gzip.compress(b,mtime=0));temp.replace(p)
+class Union:
+ def __init__(self):self.p={}
+ def find(self,x):
+  self.p.setdefault(x,x)
+  while self.p[x]!=x:self.p[x]=self.p[self.p[x]];x=self.p[x]
+  return x
+ def join(self,a,b):
+  a,b=self.find(a),self.find(b)
+  if a!=b:self.p[max(a,b)]=min(a,b)
+def entity(provider,sport,gender,team_id,discipline=''):
+ return '|'.join([provider,sport,gender or '',discipline if sport=='badminton'else '',str(team_id)])
+def row_keys(row,sport):return [entity(row['provider'],sport,row.get('gender'),row.get(k),row.get('discipline',''))for k in ['aId','bId']]
+def build():
+ state=C['read_state']();extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
+ for sport in ['football','basketball','volleyball','badminton']:
+  rows=[];daily_ids=set();tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
+  for p in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
+   for row in read(p)['matches']:row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id'])
+  rows.extend(extra.get('matches',{}).get(sport,{}).values());graph=Union()
+  # Link provider IDs only when an existing verified fixture/standing mapping proves them.
+  for row in rows:
+   keys=row_keys(row,sport)
+   for i,key in enumerate(keys):
+    graph.find(key)
+    for ctx in row.get('sourceContexts',[]):
+     ids=ctx.get('teamIds',[])
+     if len(ids)==2:graph.join(key,entity(ctx['provider'],sport,ctx.get('gender')or row.get('gender'),ids[i],row.get('discipline','')))
+    standing=(row.get('standings')or [None,None])[i]
+    if standing:graph.join(key,entity(standing['provider'],sport,standing.get('gender')or row.get('gender'),standing['teamId'],row.get('discipline','')))
+  # Explicit unique provider IDs with missing gender may join a single known-gender ID, never a men's/women's collision.
+  buckets=collections.defaultdict(list)
+  for key in list(graph.p):
+   parts=key.split('|');buckets[(parts[0],parts[1],parts[3],parts[4])].append(key)
+  for group in buckets.values():
+   genders={k.split('|')[2]for k in group if k.split('|')[2]}
+   if len(genders)<=1:
+    for key in group[1:]:graph.join(group[0],key)
+  all_tables=[];slug_ids={}
+  for table_key,table in tables.items():
+   for r in table['rows']:
+    if r.get('slug'):slug_ids[(r['provider'],r['slug'])]=r['teamId']
+   published=[]
+   for r in table['rows']:
+    key=entity(r['provider'],sport,r.get('gender')or table.get('gender'),r['teamId']);graph.find(key)
+    published.append({k:r.get(k)for k in ['teamId','name','rank','points','wins','losses','scope','season','views']}|{'teamKey':key})
+   all_tables.append({'key':table_key,'leagueName':table.get('leagueName'),'provider':table.get('provider'),'source':table['source'],'checkedAt':table['checkedAt'],'rows':published})
+  # Scores24 tables contain explicitly ended recent results, not guessed form from timestamps.
+  for table_key,table in tables.items():
+   if table.get('provider')!='Scores24':continue
+   for standing in table['rows']:
+    for raw in standing.get('recentMatches',[]):
+     if not raw.get('isFinished') or len(raw.get('teams',[]))!=2:continue
+     raw=json.loads(json.dumps(raw));raw['id']=raw.get('id')or 'history-'+raw.get('slug','');raw['leagueSlug']=table_key.rsplit('|',1)[-1]
+     if any(not t.get('id')and not t.get('slug')for t in raw['teams']):continue
+     for team in raw['teams']:
+      if not team.get('id'):team['id']=slug_ids.get(('Scores24',team.get('slug')),'slug:'+str(team.get('slug')))
+     try:
+      row=S['normalize'](raw,{'name':table['leagueName'],'slug':raw['leagueSlug']},sport,table['checkedAt'])
+      if row['status']=='completed':rows.append(row)
+     except (TypeError,ValueError,KeyError):continue
+  # Resolve new table/history keys before taking canonical IDs.
+  for row in rows:
+   for key in row_keys(row,sport):graph.find(key)
+  buckets=collections.defaultdict(list)
+  for key in list(graph.p):
+   parts=key.split('|');buckets[(parts[0],parts[1],parts[4])].append(key)
+  for group in buckets.values():
+   genders={k.split('|')[2]for k in group if k.split('|')[2]};disciplines={k.split('|')[3]for k in group if k.split('|')[3]}
+   if len(genders)<=1 and len(disciplines)<=1:
+    for key in group[1:]:graph.join(group[0],key)
+  by_id={}
+  for row in rows:
+   old=by_id.get(row['id'])
+   if not old or row.get('checkedAt','')>old.get('checkedAt',''):
+    row=dict(row)
+    if old and all(row.get(k)==old.get(k)for k in ['aId','bId','start']):
+     row['sourceContexts']=old.get('sourceContexts',[])+row.get('sourceContexts',[])
+     if not row.get('priceInfo')and old.get('priceInfo'):row['priceInfo']=old['priceInfo'];row['prices']=old['prices']
+    by_id[row['id']]=row
+  groups=collections.defaultdict(list)
+  for row in by_id.values():
+   ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
+  matches=[];lookup={}
+  fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','gender','discipline','status','score','winner','provider','source','checkedAt','periodScores']
+  for candidates in groups.values():
+   # Multiple same-provider IDs remain separate; cross-provider evidence may combine.
+   candidates=[r for r in candidates if '-history-'not in r['id'] or not any('-history-'not in x['id'] and x['provider']==r['provider'] and x['source']==r['source']for x in candidates)]
+   providers=[r['provider']for r in candidates]
+   batches=[[r]for r in candidates]if len(providers)!=len(set(providers))else [candidates]
+   for batch in batches:
+    best=sorted(batch,key=lambda r:(r['status']!='completed',r['provider']!='ESPN',r['id']))[0];record={k:best.get(k)for k in fields};record['aliasIds']=[r['id']for r in batch]
+    priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]
+    if priced:
+     price=max(priced,key=lambda r:dt.datetime.fromisoformat(r['priceInfo']['checkedAt'].replace('Z','+00:00')).timestamp());record['prices']=list(price['prices']);record['priceInfo']=json.loads(json.dumps(price['priceInfo']))
+     if price['aKey']!=best['aKey']:record['prices'].reverse();record['priceInfo']['sides'].reverse()
+    final=[]
+    for r in batch:
+     if r['status']!='completed':continue
+     final.append(tuple(r['score'])if r['aKey']==best['aKey']else tuple(reversed(r['score'])))
+    if len(set(final))>1 or any(r.get('sourceConflicts')for r in batch):record.update(status='unconfirmed',winner=None,sourceConflicts=True)
+    for r in batch:lookup[r['id']]=record['id']
+    matches.append(record)
+  matches.sort(key=lambda r:(dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')).timestamp(),r['id']),reverse=True)
+  for table in all_tables:
+   for row in table['rows']:row['teamKey']=graph.find(row['teamKey'])
+  now=dt.datetime.now(TZ).isoformat();coverage={'records':len(matches),'completed':sum(r['status']=='completed'for r in matches),'confirmedResults':sum(r['status']=='completed'and r.get('winner')in [1,2,'draw']and not r.get('sourceConflicts')for r in matches),'from':min((r['date']for r in matches),default=None),'to':max((r['date']for r in matches),default=None),'note':'ประวัติจากรายการที่เก็บในคลังและหน้าประวัติที่ดึงได้ ไม่ใช่ประวัติอาชีพทั้งหมด'}
+  save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
+  assert not daily_ids-set(lookup),'Daily fixture missing a detail route'
+ print(json.dumps(report,ensure_ascii=False),flush=True);return report
+if __name__=='__main__':
+ with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
+  if acquired:build()
+  else:print('Skipped: another sports writer is active')

@@ -79,7 +79,7 @@ def update_freshness(index,proofs,stamp,today):
 
 def refresh_sports():
  # Each sport stage runs independently; a fixture timeout cannot suppress ranks/odds.
- for script,args,timeout in [('refresh-sports-daily.py',[],190),('refresh-sports-context.py',['--recent'],160)]:
+ for script,args,timeout in [('refresh-sports-daily.py',[],190),('refresh-sports-context.py',['--recent'],160),('refresh-sports-histories.py',[],100),('build-sports-details.py',[],45)]:
   try:
    result=subprocess.run([sys.executable,str(ROOT/'scripts'/script),*args],timeout=timeout,capture_output=True,text=True)
    print('MULTISPORT',script,result.returncode,result.stdout[-600:],result.stderr[-300:] if result.returncode else '',flush=True)
@@ -239,7 +239,7 @@ def refresh():
  runpy.run_path(str(ROOT/'scripts/bind-doubles-stats.py'))['bind']()
  runpy.run_path(str(ROOT/'scripts/compress-static-stats.py'))['compress']()
  try:
-  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-market-odds.py')],timeout=120,capture_output=True,text=True);print('BOOKMAKER MARKETS',result.returncode,result.stdout[-600:],flush=True)
+  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-market-odds.py')],timeout=180,capture_output=True,text=True);print('BOOKMAKER MARKETS',result.returncode,result.stdout[-600:],flush=True)
  except subprocess.TimeoutExpired:print('Market refresh timed out; retained last verified bookmaker quotes',flush=True)
  runpy.run_path(str(ROOT/'scripts/write-update-health.py'))['build']()
  runpy.run_path(str(ROOT/'scripts/check-hosting-size.py'))

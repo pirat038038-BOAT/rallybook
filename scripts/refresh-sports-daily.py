@@ -45,7 +45,9 @@ def deduplicate(rows):
    if identity(m['a'])==identity(old['b']) and identity(m['b'])==identity(old['a']):
     m={**m,'a':old['a'],'b':old['b'],'aId':m.get('bId'),'bId':m.get('aId'),'score':m['score'][::-1],'periodScores':m.get('periodScores',[[],[]])[::-1],'prices':m.get('prices',[None,None])[::-1],'winner':3-m['winner'] if m.get('winner') in (1,2) else m.get('winner')}
     for ctx in m.get('sourceContexts',[]):ctx['teamIds']=ctx['teamIds'][::-1]
-    for quote in m.get('priceQuotes',[]):quote['sides']=quote['sides'][::-1]
+    for quote in m.get('priceQuotes',[]):
+     quote['sides']=quote['sides'][::-1]
+     if quote.get('teamIds'):quote['teamIds']=quote['teamIds'][::-1]
     if m.get('standings'):m['standings']=m['standings'][::-1]
    contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}

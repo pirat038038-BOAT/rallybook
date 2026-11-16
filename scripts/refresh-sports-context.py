@@ -1,8 +1,8 @@
 """Bounded public league tables and winner prices; preserve dated source evidence."""
-import argparse,concurrent.futures,datetime as dt,gzip,hashlib,json,pathlib,re,runpy,time,urllib.request
+import argparse,concurrent.futures,datetime as dt,gzip,hashlib,json,pathlib,re,runpy,time,urllib.request,urllib.error,urllib.parse,threading,email.utils
 from zoneinfo import ZoneInfo
 from lxml import html
-ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'sports-daily';C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));A=runpy.run_path(str(ROOT/'scripts/aiscore-context.py'));TZ=ZoneInfo('Asia/Bangkok');CACHE=pathlib.Path('/tmp/rally-sports-context');CACHE.mkdir(exist_ok=True)
+ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'sports-daily';C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));A=runpy.run_path(str(ROOT/'scripts/aiscore-context.py'));P=runpy.run_path(str(ROOT/'scripts/scores24-markets.py'));TZ=ZoneInfo('Asia/Bangkok');CACHE=pathlib.Path('/tmp/rally-sports-context');CACHE.mkdir(exist_ok=True);FETCH_LOCK=threading.Lock();SOURCE_BACKOFF=ROOT/'data/sports-source-backoff.json'
 def read(p):
  b=p.read_bytes();return json.loads(gzip.decompress(b) if p.suffix=='.gz' else b)
 def save(p,x):
@@ -10,7 +10,23 @@ def save(p,x):
 def fetch(url,ttl=1800):
  p=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.gz')
  if p.exists() and time.time()-p.stat().st_mtime<ttl:return gzip.decompress(p.read_bytes()),dt.datetime.fromtimestamp(p.stat().st_mtime,TZ).isoformat()
- with urllib.request.urlopen(url,timeout=9)as r:body=r.read(10000001)
+ host=urllib.parse.urlparse(url).netloc
+ with FETCH_LOCK:
+  limits=json.loads(SOURCE_BACKOFF.read_text())if SOURCE_BACKOFF.exists()else {}
+  if limits.get(host,{}).get('retryAfter',0)>time.time():raise TimeoutError('Source Retry-After is active; retaining previous evidence')
+ try:
+  with urllib.request.urlopen(url,timeout=9)as r:body=r.read(10000001)
+ except urllib.error.HTTPError as error:
+  if error.code==429:
+   retry=error.headers.get('Retry-After');until=time.time()+3600
+   if retry:
+    try:until=time.time()+float(retry)
+    except ValueError:
+     try:until=email.utils.parsedate_to_datetime(retry).timestamp()
+     except (ValueError,TypeError):pass
+   with FETCH_LOCK:
+    limits=json.loads(SOURCE_BACKOFF.read_text())if SOURCE_BACKOFF.exists()else {};limits.setdefault(host,{})['retryAfter']=until;temp=SOURCE_BACKOFF.with_suffix('.tmp');temp.write_text(json.dumps(limits,separators=(',',':')));temp.replace(SOURCE_BACKOFF)
+  raise
  if len(body)>10000000:raise ValueError('Source response too large')
  p.write_bytes(gzip.compress(body,compresslevel=1,mtime=0));return body,dt.datetime.now(TZ).isoformat()
 def queries(body):
@@ -48,7 +64,7 @@ def refresh(seconds=130,recent=False):
     rows_by_sport[sport].setdefault(signature(row),[]).append(row)
     if row.get('sourceContexts'):state.setdefault('contexts',{})[row['id']]={k:row.get(k)for k in ['aId','bId','start','sourceContexts']}
     for ctx in row.get('sourceContexts',[]):
-     if ctx.get('tableKey'):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
+     if ctx.get('tableKey') and (not recent or abs((dt.date.fromisoformat(day)-today).days)<=7):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
   for day in chosen:
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:odds_jobs.append((sport,source_day))
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
@@ -74,9 +90,50 @@ def refresh(seconds=130,recent=False):
       if C['identity'](m['a'])!=C['identity'](row['a']):
        for q in quotes:q['sides']=q['sides'][::-1]
        for c in contexts:c['teamIds']=c['teamIds'][::-1]
+      for quote in quotes:quote['teamIds']=list(contexts[0]['teamIds'])
       # Exact fixture proves price orientation; table application additionally checks league.
-      row['sourceContexts']=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])+contexts}.values());state['offers'][row['id']]=quotes or state['offers'].get(row['id'],[])
+      row['sourceContexts']=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])+contexts}.values());state['offers'][row['id']]=quotes or state['offers'].get(row['id'],[]);row['priceQuotes']=row.get('priceQuotes',[])+quotes
   print('Odds source days checked',min(offset+24,len(odds_jobs)),'/',len(odds_jobs),flush=True)
+ # Public frontend market batches use provider identity, not a guessed match name.
+ market_jobs=[]
+ for sport,meta in index['sports'].items():
+  targets={}
+  for (kind,day),(path,doc)in docs.items():
+   if kind!=sport or recent and not today-dt.timedelta(days=2)<=dt.date.fromisoformat(day)<=today+dt.timedelta(days=7):continue
+   for row in doc['matches']:
+    for ctx in row.get('sourceContexts',[]):
+     if ctx.get('provider')!='Scores24' or not ctx.get('providerMatchId') or not ctx.get('sourceTeamIds'):continue
+     slug=ctx['source'].rstrip('/').split('/m-',1)[-1];targets.setdefault(slug,[]).append((row,ctx))
+  slugs=sorted(targets)
+  for offset in range(0,len(slugs),40):market_jobs.append((sport,slugs[offset:offset+40],targets))
+ def market_fetch(job):
+  sport,slugs,targets=job;url=P['BASE']
+  try:
+   url=P['request_url'](sport,slugs)
+   if time.monotonic()-start>=seconds:raise TimeoutError('Public markets deferred by time budget')
+   body,stamp=fetch(url,900);data=json.loads(body).get('data')
+   if not isinstance(data,list):raise ValueError('Invalid public market response')
+   return job,data,stamp,None
+  except Exception as e:return job,[],None,{'source':P['BASE'],'error':str(e)}
+ with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
+  for job,data,stamp,error in pool.map(market_fetch,market_jobs):
+   sport,slugs,targets=job
+   if error:
+    errors.append(error)
+    for slug in slugs:
+     for row,ctx in targets[slug]:state.setdefault('marketChecks',{})[row['id']]={'status':'failed','source':ctx['source'],'checkedAt':dt.datetime.now(TZ).isoformat()}
+    continue
+   for slug in slugs:
+    for row,ctx in targets[slug]:state.setdefault('marketChecks',{})[row['id']]={'status':'ok','source':ctx['source'],'checkedAt':stamp}
+   for raw in data:
+    if not isinstance(raw,dict):errors.append({'source':url,'error':'Malformed public market record'});continue
+    for row,ctx in targets.get(raw.get('slug'),[]):
+     try:q=P['quote'](raw,sport,ctx,stamp)
+     except (KeyError,TypeError,ValueError)as e:errors.append({'source':ctx['source'],'error':str(e)});continue
+     state.setdefault('marketChecks',{})[row['id']]={'status':'ok','source':ctx['source'],'checkedAt':stamp}
+     if q:
+      row['priceQuotes']=row.get('priceQuotes',[])+[q];state['offers'][row['id']]=[q]
+ save(C['STATE'],state);print('Public exact-event market batches checked',len(market_jobs),flush=True)
  # Explicit current NCAA/NBA tables also serve unique official school aliases across providers.
  for feed,year in [('basketball/nba',today.year+(today.month>=7)),('basketball/wnba',today.year),('basketball/mens-college-basketball',today.year+(today.month>=7)),('basketball/womens-college-basketball',today.year+(today.month>=7)),('volleyball/womens-college-volleyball',today.year),('volleyball/mens-college-volleyball',today.year)]:
   key='ESPN|'+feed+'|'+str(year);table_jobs.setdefault(key,{'provider':'ESPN','sport':feed.split('/')[0],'feed':feed,'seasonYear':year,'tableKey':key,'leagueName':{'nba':'NBA','wnba':'WNBA','mens-college-basketball':"Men's NCAA Basketball",'womens-college-basketball':"Women's NCAA Basketball",'womens-college-volleyball':"Women's NCAA Volleyball",'mens-college-volleyball':"Men's NCAA Volleyball"}[feed.split('/')[1]]})
@@ -88,10 +145,10 @@ def refresh(seconds=130,recent=False):
   else:return key,None,None
   try:
    cached=state.get('tables',{}).get(key);last=state.get('tableChecks',{}).get(key,{})
-   if cached and cached.get('source')==url and (dt.datetime.now(TZ)-dt.datetime.fromisoformat(cached['checkedAt'])).total_seconds()<3600:return key,cached,None
+   if cached and all('views'in r for r in cached.get('rows',[])) and cached.get('source')==url and (dt.datetime.now(TZ)-dt.datetime.fromisoformat(cached['checkedAt'])).total_seconds()<900:return key,cached,None
    if last.get('status')=='failed' and (dt.datetime.now(TZ)-dt.datetime.fromisoformat(last['checkedAt'])).total_seconds()<3600:return key,None,{'source':url,'error':last['error'],'checkedAt':last['checkedAt']}
    if time.monotonic()-start>=seconds:raise TimeoutError('Table check deferred by time budget')
-   b,stamp=fetch(url,3600)
+   b,stamp=fetch(url,0 if cached and not all('views'in r for r in cached.get('rows',[])) else 900)
    if ctx['provider']=='AiScore':return key,A['standings_page'](b,sport,ctx,url,stamp),None
    rows=C['espn_standings'](json.loads(b),sport,url,stamp)if ctx['provider']=='ESPN' else standings_page(b,sport,ctx['leagueSlug'],url,stamp)
    if not rows and sport!='badminton':raise ValueError('No verified league-table rows')
@@ -101,7 +158,7 @@ def refresh(seconds=130,recent=False):
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
-   state.setdefault('tableChecks',{})[key]={'status':'ok' if table else 'failed','checkedAt':table['checkedAt'] if table else (error or {}).get('checkedAt') or dt.datetime.now(TZ).isoformat(),'source':table['source'] if table else (error or {}).get('source'),'error':(error or {}).get('error')}
+   state.setdefault('tableChecks',{})[key]={'status':'ok' if table else 'deferred' if 'budget' in str((error or {}).get('error','')).lower() else 'failed','checkedAt':table['checkedAt'] if table else (error or {}).get('checkedAt') or dt.datetime.now(TZ).isoformat(),'source':table['source'] if table else (error or {}).get('source'),'error':(error or {}).get('error')}
    if table:state['tables'][key]=table
    if j%8==0:save(C['STATE'],state);print('Standing tables checked',j,'/',len(jobs),flush=True)
  save(C['STATE'],state);counts={};daily={}

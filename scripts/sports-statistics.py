@@ -1,0 +1,63 @@
+"""Provider standings columns normalized without inventing absent season totals."""
+import re,math
+
+def num(v):
+ try:n=float(v);return n if math.isfinite(n)else None
+ except (TypeError,ValueError):return None
+
+def counts(text,sport):
+ parts=re.fullmatch(r'(\d+)-(\d+)(?:-(\d+))?',str(text or '').strip())
+ if not parts:return {}
+ if parts[3]is not None and sport=='football':return {'wins':int(parts[1]),'draws':int(parts[2]),'losses':int(parts[3])}
+ if parts[3]is None and sport!='football':return {'wins':int(parts[1]),'draws':0,'losses':int(parts[2])}
+ return {}
+
+def finish(view,sport):
+ if sport!='football' and view.get('wins')is not None and view.get('losses')is not None and view.get('draws')is None:view['draws']=0
+ if view.get('played')is None and all(view.get(k)is not None for k in ['wins','draws','losses']):view['played']=sum(view[k]for k in ['wins','draws','losses'])
+ if view.get('difference')is None and all(view.get(k)is not None for k in ['for','against']):view['difference']=view['for']-view['against']
+ return view
+
+def espn(entry,sport):
+ raw={s['type'].lower():s for s in entry.get('stats',[])if s.get('type')};views={}
+ for name,prefix,record in [('overall','','total'),('home','home_','home'),('away','road_','road')]:
+  def val(*keys):return next((num(raw[prefix+k].get('value'))for k in keys if num(raw.get(prefix+k,{}).get('value'))is not None),None)
+  text=raw.get(record,raw.get('overall',{})if name=='overall'else {}).get('displayValue');fallback=counts(text,sport)
+  view={'rank':val('rank','playoffseed'),'played':val('gamesplayed','games'),'wins':val('wins'),'draws':val('ties','draws'),'losses':val('losses'),'for':val('pointsfor','goalsfor'),'against':val('pointsagainst','goalsagainst'),'difference':val('pointdifferential'),'points':val('points')if sport in ['football','volleyball']else None,'record':text}
+  for k,v in fallback.items():
+   if view.get(k)is None:view[k]=v
+  if view.get('rank')==0:view['rank']=None
+  views[name]=finish(view,sport)
+ return views
+
+def aiscore(raw,sport):
+ views={}
+ for name,prefix in [('overall',''),('home','home'),('away','away')]:
+  def val(*keys):
+   for k in keys:
+    key=prefix+k[0].upper()+k[1:] if prefix else k
+    n=num(raw.get(key))
+    if n is not None:return n
+   return None
+  view={'rank':val('position'),'played':val('total','matches'),'wins':val('won'),'draws':val('draw'),'losses':val('loss','lost'),'for':val('goals'),'against':val('goalsAgainst'),'difference':val('goalDiff'),'points':val('points')if sport in ['football','volleyball']else None}
+  if sport=='basketball' and name=='overall':view.update(forAverage=num(raw.get('pointsAvg')),againstAverage=num(raw.get('pointsAgainst')))
+  for k,v in counts(raw.get(name),sport).items():
+   if view.get(k)is None:view[k]=v
+  views[name]=finish(view,sport)
+ return views
+
+def scores24(raw,sport):
+ views={}
+ for name,suffix in [('overall','Total'),('home','Home'),('away','Away')]:
+  def val(key):return num(raw.get(key+suffix))
+  view={'rank':val('position')if raw.get('position'+suffix)is not None else num(raw.get('position'))if name=='overall'else None,'played':val('matches'),'wins':val('win'),'draws':val('draw'),'losses':val('loss'),'for':val('goalsFor'),'against':val('goalsAgainst'),'difference':None,'points':val('points')}
+  views[name]=finish(view,sport)
+ return views
+
+def recent(raw):
+ keep=['id','matchDate','matchTime','slug','sportSlug','resultScore','resultScores','isFinished','isLive','winner','status','type','bestOf']
+ result=[]
+ for m in raw or []:
+  if not isinstance(m,dict):continue
+  r={k:m[k]for k in keep if k in m};r['teams']=[{k:t[k]for k in ['id','name','slug']if k in t}for t in m.get('teams',[])];result.append(r)
+ return result
