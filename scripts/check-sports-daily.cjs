@@ -8,3 +8,7 @@ assert.equal(S.filter(contextRows,{country:'สหรัฐ',league:'NBA',team:'
 assert(S.standingCell(contextRows[0],0).includes('Eastern Conference'));assert(S.standingCell(contextRows[0],0).includes('0 คะแนนลีก'));assert(S.priceCell(contextRows[0],0).includes('คนละ Bookmaker'));assert(S.priceCell(rows[0],0).includes('ยังไม่มีราคายืนยัน'));
 const html=fs.readFileSync('dist/sports.html','utf8'),js=fs.readFileSync('dist/sports-daily.js','utf8');for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert(html.includes('id="sports-'+m[1]+'"'),'Missing control '+m[1]);assert(html.includes('id="sports-prices" checked'));assert(!html.includes('<body class="sports-hide-prices"'));
 console.log('PASS: decimal/rank/zero-point sorting, unknown last both directions, typed Thai-country/league/team combined filters, NBA versus WNBA, standings scope and visible price provenance');
+assert(S.checkEvidence({status:'failed',source:'https://example.com/',checkedAt:'2026-11-16T00:00:00Z'},'rank').includes('รอตรวจใหม่'));
+assert(S.checkEvidence({status:'ok',source:'https://example.com/',checkedAt:'2026-11-16T00:00:00Z'},'price').includes('ไม่พบราคาคู่นี้'));
+assert(S.coverage([{standings:[{rank:null},{rank:1}],prices:[1.5,2.5],priceInfo:{}}],{}).includes('มีอันดับลีก 1 / 2'));
+console.log('PASS: missing-field failure versus checked absence, source evidence and honest per-day coverage counts');

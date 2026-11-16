@@ -77,7 +77,16 @@ def update_freshness(index,proofs,stamp,today):
  if verified:index.update(asOf=max(verified),updatedAt=stamp,lastSuccessAt=stamp,verifiedThrough=max(verified))
  return index
 
+def refresh_sports():
+ # Each sport stage runs independently; a fixture timeout cannot suppress ranks/odds.
+ for script,args,timeout in [('refresh-sports-daily.py',[],190),('refresh-sports-context.py',['--recent'],160)]:
+  try:
+   result=subprocess.run([sys.executable,str(ROOT/'scripts'/script),*args],timeout=timeout,capture_output=True,text=True)
+   print('MULTISPORT',script,result.returncode,result.stdout[-600:],result.stderr[-300:] if result.returncode else '',flush=True)
+  except subprocess.TimeoutExpired:print('MULTISPORT',script,'timed out; retaining verified snapshots; next stage still runs',flush=True)
+
 def refresh():
+ refresh_sports()
  index=json.loads((OUT/'index.json').read_text());original_dates=set(index['dates']);docs={};old={};players={};events={};before={};report={'startedAt':STAMP,'timezone':'Asia/Bangkok','sourceFailures':[],'detailFailures':[],'unresolved':[],'nameIssues':[],'duplicateIds':[],'sourcePages':[],'archiveDaysBefore':len(original_dates)}
  atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'status':'running'}))
  # Audit every archive day, including older years. No archive cutoff or deletion.
@@ -232,15 +241,13 @@ def refresh():
  try:
   result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-market-odds.py')],timeout=120,capture_output=True,text=True);print('BOOKMAKER MARKETS',result.returncode,result.stdout[-600:],flush=True)
  except subprocess.TimeoutExpired:print('Market refresh timed out; retained last verified bookmaker quotes',flush=True)
- try:
-  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-sports-daily.py')],timeout=190,capture_output=True,text=True);print('MULTISPORT DAILY',result.returncode,result.stdout[-600:],flush=True)
-  result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-sports-context.py'),'--recent'],timeout=160,capture_output=True,text=True);print('MULTISPORT RANKS AND ODDS',result.returncode,result.stdout[-600:],flush=True)
- except subprocess.TimeoutExpired:print('Sports refresh timed out; retained last verified snapshots',flush=True)
  runpy.run_path(str(ROOT/'scripts/write-update-health.py'))['build']()
  runpy.run_path(str(ROOT/'scripts/check-hosting-size.py'))
  return report
 if __name__=='__main__':
- try:
-  result=refresh();atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':result['status'],'freshMatches':result['freshMatches'],'sourceFailures':len(result['sourceFailures'])}))
- except Exception as e:
-  atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':'failed','error':str(e)}));raise
+ with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('daily-writer')as acquired:
+  if not acquired:print('Skipped: another daily writer is active',flush=True);sys.exit(0)
+  try:
+   result=refresh();atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':result['status'],'freshMatches':result['freshMatches'],'sourceFailures':len(result['sourceFailures'])}))
+  except Exception as e:
+   atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':'failed','error':str(e)}));raise

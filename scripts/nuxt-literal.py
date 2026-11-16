@@ -1,7 +1,7 @@
 """Decode Nuxt literal hydration without evaluating JavaScript or page code."""
 import json,re
 class Literal:
- def __init__(self,text,env=None):self.s=text;self.i=0;self.env=env or {}
+ def __init__(self,text,env=None,start=0):self.s=text;self.i=start;self.env=env or {}
  def white(self):
   while self.i<len(self.s) and self.s[self.i].isspace():self.i+=1
  def take(self,c):
@@ -13,13 +13,13 @@ class Literal:
   self.white();s=self.s;i=self.i
   if i>=len(s):raise ValueError('Unexpected end of literal')
   c=s[i]
-  if c=='"':v,n=json.JSONDecoder().raw_decode(s[i:]);self.i+=n;return v
+  if c=='"':v,n=json.JSONDecoder().raw_decode(s,i);self.i=n;return v
   if c=='{':
    self.i+=1;out={};self.white()
    while self.s[self.i]!='}':
     if self.s[self.i]=='"':key=self.value(depth+1)
     else:
-     m=re.match(r'[A-Za-z_$][\w$]*',s[self.i:])
+     m=re.compile(r'[A-Za-z_$][\w$]*').match(s,self.i)
      if not m:raise ValueError('Nonliteral object key')
      key=m[0];self.i+=len(key)
     self.take(':');out[key]=self.value(depth+1);self.white()
@@ -33,13 +33,17 @@ class Literal:
     if self.s[self.i]!=',':break
     self.i+=1;self.white()
    self.take(']');return out
-  m=re.match(r'-?\d+(?:\.\d+)?(?:e[+-]?\d+)?',s[i:],re.I)
+  m=re.compile(r'-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?',re.I).match(s,i)
   if m:self.i+=len(m[0]);return float(m[0]) if any(x in m[0].lower() for x in '.e') else int(m[0])
-  m=re.match(r'[A-Za-z_$][\w$]*',s[i:])
+  m=re.compile(r'[A-Za-z_$][\w$]*').match(s,i)
   if not m:raise ValueError('Executable/nonliteral expression rejected')
   key=m[0];self.i+=len(key)
   if key in {'true','false','null','undefined'}:return {'true':True,'false':False,'null':None,'undefined':None}[key]
   if key=='void':self.take('0');return None
+  if key=='Array':
+   self.take('(');self.white();length=re.compile(r'\d+').match(self.s,self.i)
+   if not length or int(length[0])>200000:raise ValueError('Invalid sparse array length')
+   self.i+=len(length[0]);self.take(')');return [None]*int(length[0])
   if key not in self.env:raise ValueError('Unknown literal reference '+key)
   return self.env[key]
  def parse(self):
@@ -51,11 +55,18 @@ def decode(script):
  if not m:raise ValueError('Unsupported Nuxt serialization')
  args=Literal('['+m[4]+']').parse();params=m[1].split(',') if m[1] else [];env=dict(zip(params,args))
  if len(params)!=len(args):raise ValueError('Nuxt argument mismatch')
- for statement in m[2].split(';'):
-  if not statement.strip():continue
-  assignment=re.fullmatch(r'([\w$]+)\.([\w$]+)=(.+)',statement.strip(),re.S)
-  if not assignment or not isinstance(env.get(assignment[1]),dict):raise ValueError('Nonliteral Nuxt preamble rejected')
-  env[assignment[1]][assignment[2]]=Literal(assignment[3],env).parse()
+ preamble=m[2];offset=0
+ while preamble[offset:].strip():
+  assignment=re.match(r'\s*([\w$]+)(?:\.([\w$]+)|\[(\d+)\])=',preamble[offset:])
+  if not assignment:raise ValueError('Nonliteral Nuxt preamble rejected')
+  target=env.get(assignment[1]);key=assignment[2] if assignment[2] is not None else int(assignment[3])
+  if isinstance(key,int):
+   if not isinstance(target,list) or not 0<=key<len(target):raise ValueError('Invalid literal array assignment')
+  elif not isinstance(target,dict) or key in ['__proto__','prototype','constructor']:raise ValueError('Invalid literal object assignment')
+  offset+=assignment.end();literal=Literal(preamble,env,start=offset);target[key]=literal.value();offset=literal.i
+  delimiter=re.match(r'\s*;',preamble[offset:])
+  if not delimiter:raise ValueError('Missing literal assignment delimiter')
+  offset+=delimiter.end()
  return Literal(m[3].rstrip().removesuffix(';'),env).parse()
 
 def decode_graph(nodes):

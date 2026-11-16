@@ -84,7 +84,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    else:
     url='https://site.api.espn.com/apis/site/v2/sports/'+feed+'/scoreboard?dates='+day.strftime('%Y%m%d')+'&limit=1000';doc=get(url);events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
-    rows=[normalize(e,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]) for e in events];report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'ok','events':len(events),'source':url}
+    rows=[];rejected=[]
+    for event in events:
+     try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]))
+     except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
+    report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'status':'failed','error':str(e),'source':url}
  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
@@ -111,4 +115,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);a=p.parse_args();refresh(a.date,a.back,a.ahead,a.seconds)
+ p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);a=p.parse_args()
+ with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
+  if acquired:refresh(a.date,a.back,a.ahead,a.seconds)
+  else:print('Skipped: another sports writer is active; retained saved snapshots',flush=True)

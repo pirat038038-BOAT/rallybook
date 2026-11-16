@@ -45,8 +45,10 @@ def score24_quotes(raw,source,checked):
 def select_price(row):
  offers=row.get('priceQuotes',[]);good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
  if good:
-  good.sort(key=lambda o:o.get('checkedAt',''),reverse=True)
-  best=sorted(good,key=lambda o:(not o.get('sameBookmaker'),o.get('phase')=='open',o.get('provider')!='ESPN'),reverse=False)[0];row['prices']=[s['price'] for s in best['sides']];row['priceInfo']=best
+  def quote_time(o):
+   try:return dt.datetime.fromisoformat(o.get('checkedAt','').replace('Z','+00:00')).timestamp()
+   except (TypeError,ValueError):return -1
+  best=max(good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'));row['prices']=[s['price'] for s in best['sides']];row['priceInfo']=best
  return row
 
 def espn_standings(doc,sport,source,checked):
@@ -88,6 +90,8 @@ def record_gender(r):
 
 def read_state():return json.loads(gzip.decompress(STATE.read_bytes())) if STATE.exists() else {'tables':{},'offers':{},'contexts':{}}
 def apply(row,state,sport=None):
+ saved=state.get('contexts',{}).get(row['id'],{})
+ if saved.get('aId')==row.get('aId') and saved.get('bId')==row.get('bId') and saved.get('start')==row.get('start'):row['sourceContexts']=row.get('sourceContexts',[])+saved.get('sourceContexts',[])
  contexts=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])}.values());row['sourceContexts']=contexts;ranks=[r if not r or not row.get('gender') or not record_gender(r) or record_gender(r)==row['gender'] else None for r in (row.get('standings') or [None,None])];newquotes=list(row.get('priceQuotes',[]))
  for ctx in contexts:
   key=ctx.get('tableKey');table=state.get('tables',{}).get(key,{})
@@ -119,8 +123,23 @@ def apply(row,state,sport=None):
  if candidates:
   pair=sorted(candidates,key=lambda c:c[:2])[0][2]
   for i,r in enumerate(pair):
-   if not ranks[i]:ranks[i]=r
+   old=ranks[i]
+   if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):ranks[i]=r
  for extra in state.get('offers',{}).get(row['id'],[]):newquotes.append(extra)
+ def rank_check(i):
+  fallback=None
+  for ctx in contexts:
+   if ctx.get('provider')!=row.get('provider') and league(ctx.get('leagueName'))!=league(row.get('competition')):continue
+   table=state.get('tables',{}).get(ctx.get('tableKey'),{});check=state.get('tableChecks',{}).get(ctx.get('tableKey'));team_ids=ctx.get('teamIds',[])
+   if len(team_ids)!=2:continue
+   if table.get('rows'):
+    matches=[r for r in table['rows']if r['teamId']==str(team_ids[i])]
+    return {'status':'ambiguous_scope'if matches else 'team_not_in_table','source':table['source'],'checkedAt':table['checkedAt']}
+   if check:fallback=check
+  return fallback
+ row['rankChecks']=[rank_check(i)for i in range(2)]
+ source_day=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).astimezone(dt.timezone.utc).date().isoformat() if row.get('start') else row.get('date')
+ row['priceCheck']=state.get('oddsChecks',{}).get(str(sport)+'|'+str(source_day or ''))
  row['standings']=ranks;proofs={(p['provider'],p['source']):p for p in row.get('alsoReportedBy',[])}
  for q in newquotes:
   if q.get('provider') and q['provider']!=row.get('provider'):proofs[(q['provider'],q['source'])]={'provider':q['provider'],'source':q['source'],'checkedAt':q['checkedAt']}
