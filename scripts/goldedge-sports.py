@@ -39,20 +39,30 @@ def extract(body,sport):
  for event in events.values():leagues.add(BASE+'/'+ '/'.join(event['path'].strip('/').split('/')[:4]))
  return list(events.values()),sorted(leagues)
 
+ALIASES=json.loads((ROOT/'data/sports-team-aliases.json').read_text()).get('GoldEdge',[])
+def approved_names(row,side,event=None):
+ names={C['identity'](row[side])}
+ for a in ALIASES:
+  if row.get('provider')==a['provider'] and row.get(side+'Id')==a['teamId'] and row.get(side)==a['name'] and country(row.get('country',''))==country(a['country']):
+   if event is None or (event['countrySlug']==a['countrySlug'] and event['leagueSlug']==a['leagueSlug']):names.add(C['identity'](a['sourceName']))
+ return names
+
 def orientation(row,event):
  ra,rb=C['identity'](row['a']),C['identity'](row['b']);home,away=C['identity'](event['home']),C['identity'](event['away']);slug=event['path'].rsplit('/',1)[-1].removesuffix('-'+str(event['shortId']));slug=C['identity'](slug)
  for reverse,a,b in [(False,ra,rb),(True,rb,ra)]:
   exact=(a,b)==(home,away)
   # One alias is accepted only when this canonical event URL preserves both full target names.
   canonical=slug==a+b and (a==home or b==away)
-  if exact or canonical:return reverse,exact
+  verified=home in approved_names(row,'b'if reverse else 'a',event) and away in approved_names(row,'a'if reverse else 'b',event)
+  if exact or canonical or verified:return reverse,exact
  return None
 
 def index_rows(rows):
  result={}
  for row in rows:
-  a,b=C['identity'](row['a']),C['identity'](row['b'])
-  for key in {a+b,b+a}:result.setdefault(key,[]).append(row)
+  for a in approved_names(row,'a'):
+   for b in approved_names(row,'b'):
+    for key in {a+b,b+a}:result.setdefault(key,[]).append(row)
  return result
 
 def associate(event,rows,index=None):
@@ -69,8 +79,10 @@ def associate(event,rows,index=None):
   expected=[event.get('score',{}).get(k)for k in (['away','home']if reverse else ['home','away'])]
   final=event.get('status')=='finished'and row.get('status')=='completed'and not row.get('sourceConflicts')and all(v is not None for v in expected)and [str(v)for v in expected]==row.get('score')
   if event.get('status')=='finished'and row.get('status')=='completed'and not final:continue
+  alias_join=not exact and C['identity'](event['home'])in approved_names(row,'b'if reverse else 'a',event) and C['identity'](event['away'])in approved_names(row,'a'if reverse else 'b',event)
+  if alias_join and not (final and same_country and delta==0):continue
   if delta>0 and not (delta<=900 and exact and same_country and final):continue
-  candidates.append((row,reverse,{'exactNames':exact,'canonicalNameEvidence':not exact,'sameCountry':same_country,'sameLeague':same_league,'finalScoreVerified':final,'kickoffDifferenceSeconds':delta,'sourceStart':dt.datetime.fromtimestamp(source_time,dt.timezone.utc).isoformat()}))
+  candidates.append((row,reverse,{'exactNames':exact,'canonicalNameEvidence':not exact and not alias_join,'approvedAliasEvidence':alias_join,'sameCountry':same_country,'sameLeague':same_league,'finalScoreVerified':final,'kickoffDifferenceSeconds':delta,'sourceStart':dt.datetime.fromtimestamp(source_time,dt.timezone.utc).isoformat()}))
  # A translated duplicate is not a licence to guess between two stored fixture identities.
  if len(candidates)!=1:return None
  return candidates[0]
