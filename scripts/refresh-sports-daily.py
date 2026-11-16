@@ -105,7 +105,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     if row['date']!=day.isoformat():continue
     prior=matches.get(row['id'])
     if prior and prior['status']=='completed' and row['status'] in ('scheduled','unconfirmed'):continue
-    if prior and prior['start']==row['start'] and prior['a']==row['a'] and prior['b']==row['b']:
+    if prior and all(prior.get(k)==row.get(k)for k in ['start','a','b','aId','bId']):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
       row[field]=prior.get(field,[])+row.get(field,[])
      if prior.get('standings'):row['standings']=prior['standings']

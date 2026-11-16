@@ -64,7 +64,7 @@ def refresh(seconds=130,recent=False):
     rows_by_sport[sport].setdefault(signature(row),[]).append(row)
     if row.get('sourceContexts'):state.setdefault('contexts',{})[row['id']]={k:row.get(k)for k in ['aId','bId','start','sourceContexts']}
     for ctx in row.get('sourceContexts',[]):
-     if ctx.get('tableKey') and (not recent or abs((dt.date.fromisoformat(day)-today).days)<=7):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
+     if ctx.get('tableKey') and ctx.get('tableEligible')is not False and (not recent or abs((dt.date.fromisoformat(day)-today).days)<=7):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
   for day in chosen:
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:odds_jobs.append((sport,source_day))
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))

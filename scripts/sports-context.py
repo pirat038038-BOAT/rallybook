@@ -89,11 +89,28 @@ def record_gender(r):
  return 'women' if '/womens-' in source or '/wnba/' in source else 'men' if '/mens-' in source or '/nba/' in source else None
 
 def read_state():return json.loads(gzip.decompress(STATE.read_bytes())) if STATE.exists() else {'tables':{},'offers':{},'contexts':{}}
+def apply_event_metadata(row,state):
+ meta=state.get('eventMetadata',{}).get(row['id'],{});binding=meta.get('rowBinding')
+ if binding and all(binding.get(k)==row.get(k)for k in ['id','provider','aId','bId','start']):
+  if row.get('competition')!=meta['competition']:row.setdefault('competitionOriginal',row.get('competition'));row['competition']=meta['competition']
+  row['competitionEvidence']={k:meta[k]for k in ['source','checkedAt']}
+ if row.get('competitionEvidence'):
+  for ctx in row.get('sourceContexts',[]):
+   if league(ctx.get('leagueName'))!=league(row['competition']):ctx['tableEligible']=False
+ return row
+
 def apply(row,state,sport=None):
+ apply_event_metadata(row,state)
  saved=state.get('contexts',{}).get(row['id'],{})
  if saved.get('aId')==row.get('aId') and saved.get('bId')==row.get('bId') and saved.get('start')==row.get('start'):row['sourceContexts']=saved.get('sourceContexts',[])+row.get('sourceContexts',[])
- contexts=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])}.values());row['sourceContexts']=contexts;ranks=[r if not r or not row.get('gender') or not record_gender(r) or record_gender(r)==row['gender'] else None for r in (row.get('standings') or [None,None])];newquotes=list(row.get('priceQuotes',[]))
+ contexts=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])}.values());row['sourceContexts']=contexts
+ if row.get('competitionEvidence'):
+  for ctx in contexts:
+   if league(ctx.get('leagueName'))!=league(row['competition']):ctx['tableEligible']=False
+ ranks=[r if not r or not row.get('gender') or not record_gender(r) or record_gender(r)==row['gender'] else None for r in (row.get('standings') or [None,None])];newquotes=list(row.get('priceQuotes',[]))
+ if row.get('competitionEvidence'):ranks=[r if r and league(r.get('league'))==league(row['competition']) else None for r in ranks]
  for ctx in contexts:
+  if ctx.get('tableEligible')is False:continue
   key=ctx.get('tableKey');table=state.get('tables',{}).get(key,{})
   if table.get('notApplicable'):row['standingsNote']='รายการนี้ไม่มีตารางอันดับลีกจากต้นทาง'
   if ctx.get('provider')!=row.get('provider') and league(ctx.get('leagueName'))!=league(row.get('competition')):continue
@@ -127,6 +144,10 @@ def apply(row,state,sport=None):
    if not old or (old.get('source')==r.get('source') and r['checkedAt']>old.get('checkedAt','')):ranks[i]=r
  for extra in state.get('offers',{}).get(row['id'],[]):
   # A recycled event id or replaced opponent must not inherit another pairing's quote.
+  binding=extra.get('rowBinding')
+  if binding:
+   if all(binding.get(k)==row.get(k)for k in ['id','provider','aId','bId','start']):newquotes.append(copy.deepcopy(extra))
+   continue
   ids=extra.get('teamIds')
   if not ids:continue
   ctx=next((c for c in contexts if c.get('provider')==extra.get('provider')and sorted(c.get('teamIds',[]))==sorted(ids)),None)
@@ -137,6 +158,7 @@ def apply(row,state,sport=None):
  def rank_check(i):
   fallback=None
   for ctx in contexts:
+   if ctx.get('tableEligible')is False:continue
    if ctx.get('provider')!=row.get('provider') and league(ctx.get('leagueName'))!=league(row.get('competition')):continue
    table=state.get('tables',{}).get(ctx.get('tableKey'),{});check=state.get('tableChecks',{}).get(ctx.get('tableKey'));team_ids=ctx.get('teamIds',[])
    if len(team_ids)!=2:continue
@@ -151,4 +173,4 @@ def apply(row,state,sport=None):
  row['standings']=ranks;proofs={(p['provider'],p['source']):p for p in row.get('alsoReportedBy',[])}
  for q in newquotes:
   if q.get('provider') and q['provider']!=row.get('provider'):proofs[(q['provider'],q['source'])]={'provider':q['provider'],'source':q['source'],'checkedAt':q['checkedAt']}
- row['alsoReportedBy']=list(proofs.values());row['priceQuotes']=list({(q['source'],q.get('phase'),tuple(s.get('price')for s in q['sides'])):q for q in newquotes}.values());return select_price(row)
+ row['alsoReportedBy']=list(proofs.values());row['priceQuotes']=list({(q['source'],q.get('phase'),q.get('draw'),tuple((s.get('price'),s.get('bookmaker'))for s in q['sides'])):q for q in newquotes}.values());return select_price(row)

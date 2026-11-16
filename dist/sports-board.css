@@ -3,3 +3,5 @@
 .sports-table{min-width:1680px}.sports-standing{min-width:155px}.sports-rank,.sports-price{font-size:19px;white-space:nowrap;color:#174b3a}.sports-unknown{font-size:12px;color:#647367}.sports-context-note{padding:12px 16px;background:#eef3e6;border-radius:8px;font-size:13px;line-height:1.7}.sports-price-note{color:#9b531d}#sports-sort-error{color:#9b531d;max-width:230px}
 
 .sports-enrichment{padding:12px;border:1px solid #bccfbd;border-radius:8px;background:#f1f6e9;font-size:14px}.sports-enrichment:empty{display:none}
+
+.sports-team-price{margin-top:10px;padding:8px;background:#f0f6e8;border:1px solid #c6d7bc;border-radius:8px}.sports-team-price b{font-size:20px}.sports-team-price small{font-size:11px}.sports-hide-prices .sports-team-price{display:none}

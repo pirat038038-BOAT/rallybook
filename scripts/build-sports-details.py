@@ -23,7 +23,7 @@ def build():
   rows=[];daily_ids=set();tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
   for p in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
    for row in read(p)['matches']:row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id'])
-  rows.extend(extra.get('matches',{}).get(sport,{}).values());graph=Union()
+  rows.extend(extra.get('matches',{}).get(sport,{}).values());rows=[C['apply_event_metadata'](r,state)for r in rows];graph=Union()
   # Link provider IDs only when an existing verified fixture/standing mapping proves them.
   for row in rows:
    keys=row_keys(row,sport)
@@ -86,7 +86,7 @@ def build():
     by_id[row['id']]=row
   groups=collections.defaultdict(list)
   for row in by_id.values():
-   ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
+   ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
   matches=[];lookup={}
   fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','gender','discipline','status','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():
