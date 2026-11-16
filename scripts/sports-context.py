@@ -89,6 +89,12 @@ def record_gender(r):
  return 'women' if '/womens-' in source or '/wnba/' in source else 'men' if '/mens-' in source or '/nba/' in source else None
 
 def read_state():return json.loads(gzip.decompress(STATE.read_bytes())) if STATE.exists() else {'tables':{},'offers':{},'contexts':{}}
+def merge_offers(state,row_id,quotes):
+ # Replace a provider's latest snapshot only; retain other providers when one returns no prices.
+ if not quotes:return
+ providers={q.get('provider')for q in quotes}
+ state.setdefault('offers',{})[row_id]=[q for q in state['offers'].get(row_id,[])if q.get('provider')not in providers]+quotes
+
 def apply_event_metadata(row,state):
  meta=state.get('eventMetadata',{}).get(row['id'],{});binding=meta.get('rowBinding')
  if binding and all(binding.get(k)==row.get(k)for k in ['id','provider','aId','bId','start']):
@@ -173,4 +179,8 @@ def apply(row,state,sport=None):
  row['standings']=ranks;proofs={(p['provider'],p['source']):p for p in row.get('alsoReportedBy',[])}
  for q in newquotes:
   if q.get('provider') and q['provider']!=row.get('provider'):proofs[(q['provider'],q['source'])]={'provider':q['provider'],'source':q['source'],'checkedAt':q['checkedAt']}
- row['alsoReportedBy']=list(proofs.values());row['priceQuotes']=list({(q['source'],q.get('phase'),q.get('draw'),tuple((s.get('price'),s.get('bookmaker'))for s in q['sides'])):q for q in newquotes}.values());return select_price(row)
+ row['alsoReportedBy']=list(proofs.values());unique={}
+ for q in newquotes:
+  key=(q['source'],q.get('phase'),q.get('draw'),tuple((s.get('price'),s.get('bookmaker'))for s in q['sides']));old=unique.get(key)
+  if old is None or dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))>=dt.datetime.fromisoformat(old['checkedAt'].replace('Z','+00:00')):unique[key]=q
+ row['priceQuotes']=list(unique.values());return select_price(row)

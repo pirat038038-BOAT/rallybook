@@ -3,8 +3,12 @@ import argparse,concurrent.futures,datetime as dt,pathlib,runpy,time,json,re,url
 from lxml import etree
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'));G=runpy.run_path(str(ROOT/'scripts/goldedge-sports.py'));TZ=ZoneInfo('Asia/Bangkok')
-def refresh(seconds=80,pages=64):
+def refresh(seconds=80,pages=128):
  started=time.monotonic();state=C['C']['read_state']();source=state.setdefault('goldedge',{'pages':{},'leagues':[]});docs={};rows={s:[]for s in G['SPORTS']};events={};errors=[]
+ for key,saved in source.get('events',{}).items():
+  sport=saved['event'].get('sport')
+  if sport in rows:events[(sport,saved['event']['id'])]=(saved['event'],saved['checkedAt'])
+ attempted=0
  for sport in rows:
   for path in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
    doc=C['read'](path);docs[(sport,doc['date'])]=(path,doc);rows[sport].extend(doc['matches'])
@@ -31,19 +35,25 @@ def refresh(seconds=80,pages=64):
    body,stamp=C['fetch'](url,900);found,leagues=G['extract'](body,sport);return job,found,leagues,stamp,None
   except Exception as e:return job,[],[],None,str(e)
  def process(results):
+  nonlocal attempted
   for (sport,url),found,leagues,stamp,error in results:
-   if error:errors.append({'source':url,'error':error});continue
-   source['pages'][url]={'checkedAt':stamp,'events':len(found)}
+   if error and 'budget' in error.lower():errors.append({'source':url,'error':error});continue
+   attempted+=1;record=source['pages'].setdefault(url,{});record['lastAttemptAt']=dt.datetime.now(TZ).isoformat();record['status']='failed'if error else 'ok'
+   if error:errors.append({'source':url,'error':error});record['error']=error;continue
+   record.update(checkedAt=stamp,events=len(found));record.pop('error',None)
    for link in leagues:
     if link not in source['leagues']:source['leagues'].append(link)
-   for event in found:events[(sport,event['id'])]=(event,stamp)
+   for event in found:
+    key=(sport,event['id']);old=events.get(key)
+    if old and dt.datetime.fromisoformat(old[1])>dt.datetime.fromisoformat(stamp):continue
+    events[key]=(event,stamp);source.setdefault('events',{})[sport+'|'+str(event['id'])]={'event':event,'checkedAt':stamp}
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,seed))
  jobs=[]
  for url in source['leagues']:
   sport=url.split('/odds/',1)[-1].split('/',1)[0]
   if sport in rows and (sport,url)not in seed:jobs.append((sport,url))
- age=lambda j:source['pages'].get(j[1],{}).get('checkedAt','')
- # Half the budget targets leagues containing current missing prices; half rotates all leagues fairly.
+ age=lambda j:source['pages'].get(j[1],{}).get('lastAttemptAt')or source['pages'].get(j[1],{}).get('checkedAt','')
+ # Target missing-price leagues while reserving most league slots for fair oldest-first rotation.
  def relevance(job):
   sport,url=job;parts=url.split('/');country=G['country'](parts[-2]);league=G['C']['league'](parts[-1]);score=0
   for row in rows[sport]:
@@ -51,16 +61,17 @@ def refresh(seconds=80,pages=64):
    target=G['C']['league'](row.get('competition',''))
    if league and target and (league in target or target in league):score+=1
   return score
- slots=max(0,pages-len(seed));priority=sorted(jobs,key=lambda j:(relevance(j)==0,age(j),-relevance(j)))[:slots//2];chosen={j[1]for j in priority};jobs=priority+[j for j in sorted(jobs,key=age)if j[1]not in chosen]
- with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,jobs[:max(0,pages-len(seed))]))
- # Previously associated archived fixtures remain reachable after they leave a league's first result page.
- known=[]
+ known=set()
  for sport in rows:
   for row in rows[sport]:
    for q in row.get('priceQuotes',[]):
-    if q.get('provider')=='GoldEdge'and q.get('source'):known.append((sport,q['source']))
- known=sorted(set(known),key=lambda j:source['pages'].get(j[1],{}).get('checkedAt',''))
- with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,known[:max(0,pages-len(seed)-len(jobs[:max(0,pages-len(seed))]))]))
+    if q.get('provider')=='GoldEdge'and q.get('source'):known.add((sport,q['source']))
+ slots=max(0,pages-len(seed));event_slots=min(len(known),slots//8);league_slots=slots-event_slots
+ priority=sorted(jobs,key=lambda j:(relevance(j)==0,age(j),-relevance(j)))[:league_slots//3];chosen={j[1]for j in priority}
+ jobs=(priority+[j for j in sorted(jobs,key=age)if j[1]not in chosen])[:league_slots]
+ # Reserve actual slots for archived match pages; previous code always spent the entire budget on leagues.
+ jobs+=sorted(known,key=age)[:event_slots]
+ with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,jobs))
  indices={s:G['index_rows'](rs)for s,rs in rows.items()};matched={s:0 for s in rows};quotes=0;corrections=0
  for (sport,event_id),(event,stamp)in events.items():
   try:match=G['associate'](event,rows[sport],indices[sport])
@@ -83,13 +94,13 @@ def refresh(seconds=80,pages=64):
   total=coverage.setdefault(sport,{k:0 for k in counts})
   for key in counts:total[key]+=counts[key]
   daily.setdefault(sport,{})[day]={**counts,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc.get('enrichedAt')}
- report={'checkedAt':dt.datetime.now(TZ).isoformat(),'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
+ report={'checkedAt':dt.datetime.now(TZ).isoformat(),'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
  if healthpath.exists():
   health=C['read'](healthpath);health['coverage'].update(coverage);health.setdefault('dates',{}).update(daily);health['fallbackOdds']={k:report[k]for k in ['checkedAt','matched','bookmakerQuotes']};C['save'](healthpath,health)
  print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=80);p.add_argument('--pages',type=int,default=64);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=80);p.add_argument('--pages',type=int,default=128);a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
   if acquired:refresh(a.seconds,a.pages)
   else:print('Skipped: another sports writer is active')

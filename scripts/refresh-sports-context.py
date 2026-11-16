@@ -92,7 +92,7 @@ def refresh(seconds=130,recent=False):
        for c in contexts:c['teamIds']=c['teamIds'][::-1]
       for quote in quotes:quote['teamIds']=list(contexts[0]['teamIds'])
       # Exact fixture proves price orientation; table application additionally checks league.
-      row['sourceContexts']=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])+contexts}.values());state['offers'][row['id']]=quotes or state['offers'].get(row['id'],[]);row['priceQuotes']=row.get('priceQuotes',[])+quotes
+      row['sourceContexts']=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in row.get('sourceContexts',[])+contexts}.values());C['merge_offers'](state,row['id'],quotes);row['priceQuotes']=row.get('priceQuotes',[])+quotes
   print('Odds source days checked',min(offset+24,len(odds_jobs)),'/',len(odds_jobs),flush=True)
  # Public frontend market batches use provider identity, not a guessed match name.
  market_jobs=[]
@@ -132,7 +132,7 @@ def refresh(seconds=130,recent=False):
      except (KeyError,TypeError,ValueError)as e:errors.append({'source':ctx['source'],'error':str(e)});continue
      state.setdefault('marketChecks',{})[row['id']]={'status':'ok','source':ctx['source'],'checkedAt':stamp}
      if q:
-      row['priceQuotes']=row.get('priceQuotes',[])+[q];state['offers'][row['id']]=[q]
+      row['priceQuotes']=row.get('priceQuotes',[])+[q];C['merge_offers'](state,row['id'],[q])
  save(C['STATE'],state);print('Public exact-event market batches checked',len(market_jobs),flush=True)
  # Explicit current NCAA/NBA tables also serve unique official school aliases across providers.
  for feed,year in [('basketball/nba',today.year+(today.month>=7)),('basketball/wnba',today.year),('basketball/mens-college-basketball',today.year+(today.month>=7)),('basketball/womens-college-basketball',today.year+(today.month>=7)),('volleyball/womens-college-volleyball',today.year),('volleyball/mens-college-volleyball',today.year)]:

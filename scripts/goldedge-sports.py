@@ -44,6 +44,7 @@ def approved_names(row,side,event=None):
  names={C['identity'](row[side])}
  for a in ALIASES:
   if row.get('provider')==a['provider'] and row.get(side+'Id')==a['teamId'] and row.get(side)==a['name'] and country(row.get('country',''))==country(a['country']):
+   if a.get('gender') and row.get('gender')!=a['gender']:continue
    if event is None or (event['countrySlug']==a['countrySlug'] and event['leagueSlug']==a['leagueSlug']):names.add(C['identity'](a['sourceName']))
  return names
 
