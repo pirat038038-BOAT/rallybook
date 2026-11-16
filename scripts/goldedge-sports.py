@@ -73,7 +73,9 @@ def associate(event,rows,index=None):
   orient=orientation(row,event)
   if orient is None:continue
   reverse,exact=orient;stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();delta=abs(stamp-source_time)
-  same_country=bool(row.get('country'))and country(row['country'])==country(event['countrySlug'])
+  target_country=country(row.get('country',''));source_country=country(event['countrySlug'])
+  if re.fullmatch(r'[A-Z]{2}',target_country)and re.fullmatch(r'[A-Z]{2}',source_country)and target_country!=source_country:continue
+  same_country=bool(row.get('country'))and target_country==source_country
   same_league=C['league'](row.get('competition'))==C['league'](event['leagueSlug'])
   if not (same_country or same_league):continue
   expected=[event.get('score',{}).get(k)for k in (['away','home']if reverse else ['home','away'])]
