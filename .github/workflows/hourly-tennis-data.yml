@@ -1,6 +1,10 @@
 name: Rallybook hourly tennis data refresh
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/hourly-tennis-data.yml"
   schedule:
     # GitHub-hosted cron is UTC. Minute 17 past each hour, in Bangkok too.
     - cron: "17 * * * *"
@@ -42,6 +46,31 @@ jobs:
         run: |
           python scripts/check-daily-reconcile.py
           node scripts/check-daily-ui.cjs
+      - name: Require a verified check of today's source and report provenance
+        shell: bash
+        run: |
+          python - <<'PY'
+          import datetime as dt, json, os, pathlib
+          from zoneinfo import ZoneInfo
+          folder = pathlib.Path("dist/daily")
+          index = json.loads((folder / "index.json").read_text())
+          report = json.loads((folder / "reconciliation-report.json").read_text())
+          today = dt.datetime.now(ZoneInfo("Asia/Bangkok")).date().isoformat()
+          confirmed = any(p.get("sourceDate") == today and not p.get("error") and p.get("matches", 0) > 0 for p in report.get("sourcePages", []))
+          if not confirmed:
+              raise SystemExit(f"No successful dated TennisExplorer source check for {today}; do not publish a misleading updatedAt")
+          if not report.get("freshMatches"):
+              raise SystemExit("No verified fresh matches; preserve prior mirror state")
+          note = (f"### GitHub mirror tennis refresh\\n"
+                  f"- Bangkok date: {today}\\n"
+                  f"- Fresh matches: {report['freshMatches']}\\n"
+                  f"- Primary source failures: {len(report.get('sourceFailures', []))}\\n"
+                  f"- Verified through: {index.get('verifiedThrough', 'unknown')}\\n"
+                  "- ChatGPT Sites: NOT deployed by this workflow\\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(note)
+          print(note)
+          PY
       - name: Commit only verified daily snapshots to GitHub mirror
         shell: bash
         run: |
