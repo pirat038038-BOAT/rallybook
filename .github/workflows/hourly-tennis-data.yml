@@ -61,12 +61,12 @@ jobs:
               raise SystemExit(f"No successful dated TennisExplorer source check for {today}; do not publish a misleading updatedAt")
           if not report.get("freshMatches"):
               raise SystemExit("No verified fresh matches; preserve prior mirror state")
-          note = (f"### GitHub mirror tennis refresh\\n"
-                  f"- Bangkok date: {today}\\n"
-                  f"- Fresh matches: {report['freshMatches']}\\n"
-                  f"- Primary source failures: {len(report.get('sourceFailures', []))}\\n"
-                  f"- Verified through: {index.get('verifiedThrough', 'unknown')}\\n"
-                  "- ChatGPT Sites: NOT deployed by this workflow\\n")
+          note = (f"### GitHub mirror tennis refresh\n"
+                  f"- Bangkok date: {today}\n"
+                  f"- Fresh matches: {report['freshMatches']}\n"
+                  f"- Primary source failures: {len(report.get('sourceFailures', []))}\n"
+                  f"- Verified through: {index.get('verifiedThrough', 'unknown')}\n"
+                  "- ChatGPT Sites: NOT deployed by this workflow\n")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
               f.write(note)
           print(note)
