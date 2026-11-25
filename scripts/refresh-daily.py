@@ -86,7 +86,8 @@ def refresh_sports():
   except subprocess.TimeoutExpired:print('MULTISPORT',script,'timed out; retaining verified snapshots; next stage still runs',flush=True)
 
 def refresh():
- refresh_sports()
+ # Bounded tennis-only pass for a GitHub mirror; the normal Sites pipeline remains unchanged.
+ if '--hourly-core' not in sys.argv:refresh_sports()
  index=json.loads((OUT/'index.json').read_text());original_dates=set(index['dates']);docs={};old={};players={};events={};before={};report={'startedAt':STAMP,'timezone':'Asia/Bangkok','sourceFailures':[],'detailFailures':[],'unresolved':[],'nameIssues':[],'duplicateIds':[],'sourcePages':[],'archiveDaysBefore':len(original_dates)}
  atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'status':'running'}))
  # Audit every archive day, including older years. No archive cutoff or deletion.
@@ -116,6 +117,9 @@ def refresh():
  if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
  # Detail recheck for unresolved/overdue records in refreshed source lists.
  jobs=[r for r in fresh.values() if r['status'] in ('scheduled','live','unconfirmed') and overdue(r['date'],r['time'])]
+ if '--hourly-core' in sys.argv:
+  # Prefer newest overdue fixtures instead of repeatedly processing the oldest unresolved ones.
+  jobs=sorted(jobs,key=lambda r:(r['date'],r['time'] or ''))[-20:]
  def check(r):
   try:return detail(r),None
   except Exception as e:return r,{'id':r['id'],'url':r['source'],'error':str(e)}
@@ -200,6 +204,10 @@ def refresh():
     print('SUPPLEMENTAL UPDATE INCOMPLETE',script,'time limit; retained prior data',flush=True)
  atomic(OUT/'reconciliation-report.json',encode(report))
  runpy.run_path(str(ROOT/'scripts/audit-daily.py'))['audit']()
+ if '--hourly-core' in sys.argv:
+  # Validate history and A/B mapping without the slower secondary enrichment stages.
+  runpy.run_path(str(ROOT/'scripts/validate-import.py'))
+  return report
  try:
   result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-current-doubles-rankings.py')],timeout=100,capture_output=True,text=True)
   print('CURRENT DOUBLES RANKS',result.returncode,result.stdout[-600:],flush=True)
