@@ -25,7 +25,9 @@ baseline files, unknown identity, a stale parent, or a backwards verified date
 stop publication. No files or prior manifests are deleted from R2.
 
 After activation the workflow reads every changed public file back and compares
-its bytes. The first verified bridge run also rechecks every retained override. The runner
+its bytes. Migration evidence in `data/runtime-migration-readback.json` records the verified
+retained snapshot. If neither that exact snapshot nor a prior automatic readback
+is available, the runner also rechecks every retained override. The runner
 records `data/github-readback.json` after successful readback; the next refresh
 shows that observed result on the existing status page. A successful green job includes a readback summary with the Site URL,
 source commit, revision and verified date. A GitHub commit alone is not proof

@@ -1,0 +1,15 @@
+{
+  "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
+  "revision": "45866185035-1-cbc47f299892469b",
+  "commit": "f060fabae6805737b9ecbc716acf0be5d058ab32",
+  "verifiedFiles": 1047,
+  "proof": {
+    "verifiedThrough": "2026-11-27",
+    "sourceUpdatedAt": "2026-11-27T00:15:55.606881+07:00",
+    "freshMatches": 1602,
+    "sourceFailures": 0
+  },
+  "allHashesMatch": true,
+  "verifiedAt": "2026-11-26T17:23:56.412787+00:00",
+  "verificationMethod": "Independent HTTP SHA-256 readback during Site migration"
+}

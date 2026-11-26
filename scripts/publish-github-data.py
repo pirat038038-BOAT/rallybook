@@ -86,7 +86,10 @@ def main():
  active=request('/api/updates/activate',{'revision':start['revision'],'batches':len(batches),'fileCount':len(changed),'proof':proof},True)
  # Read actual public bytes, including gzip, through the same API as the browser.
  paths={p for p,_,_,_ in changed}|{'index.html','sports.html','sports-match.html','profile.html','doubles.html','daily/index.json',f'daily/dates/{today}.json.gz'}
- if not (ROOT/'data/github-readback.json').exists():paths.update(remote['files'])
+ bootstrap_path=ROOT/'data/runtime-migration-readback.json'
+ bootstrap=json.loads(bootstrap_path.read_text()) if bootstrap_path.exists() else {}
+ baseline_verified=bootstrap.get('allHashesMatch') is True and bootstrap.get('site')==ORIGIN and bootstrap.get('revision')==remote['revision']
+ if not (ROOT/'data/github-readback.json').exists() and not baseline_verified:paths.update(remote['files'])
  paths={p for p in paths if p in files}
  def verify(path):return verify_asset(path,files[path][0],active['revision'])
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
