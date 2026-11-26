@@ -28,6 +28,22 @@ def request(path,data=None,auth=False):
    if attempt==4:raise RuntimeError('Site request timed out; previous snapshot is retained') from None
   time.sleep(min(2**attempt,16))
 
+def verify_asset(path,expected,revision):
+ for attempt in range(6):
+  try:
+   req=urllib.request.Request(ORIGIN+'/api/data/'+urllib.parse.quote(path)+'?verify='+revision,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'})
+   with urllib.request.urlopen(req,timeout=90) as response:raw=response.read()
+   if hashlib.sha256(raw).hexdigest()!=expected:raise RuntimeError('Published bytes differ: '+path)
+   return path
+  except urllib.error.HTTPError as error:
+   if error.code not in [429,500,502,503,504] or attempt==5:raise RuntimeError(f'Readback failed for {path}: HTTP {error.code}') from None
+   retry=error.headers.get('Retry-After','')
+   delay=min(60,max(2**attempt,int(retry) if retry.isdigit() else 0))
+  except (TimeoutError,urllib.error.URLError,ConnectionError):
+   if attempt==5:raise RuntimeError('Readback repeatedly timed out: '+path) from None
+   delay=min(2**attempt,30)
+  time.sleep(delay)
+
 def inventory():
  baseline=json.loads((ROOT/'data/site-static-baseline.json').read_text())['files']
  # Only tracked public assets, never repository files, credentials or caches.
@@ -72,21 +88,7 @@ def main():
  paths={p for p,_,_,_ in changed}|{'index.html','sports.html','sports-match.html','profile.html','doubles.html','daily/index.json',f'daily/dates/{today}.json.gz'}
  if not (ROOT/'data/github-readback.json').exists():paths.update(remote['files'])
  paths={p for p in paths if p in files}
- def verify(path):
-  for attempt in range(6):
-   try:
-    req=urllib.request.Request(ORIGIN+'/api/data/'+urllib.parse.quote(path)+'?verify='+active['revision'],headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'})
-    with urllib.request.urlopen(req,timeout=90) as response:raw=response.read()
-    if hashlib.sha256(raw).hexdigest()!=files[path][0]:raise RuntimeError('Published bytes differ: '+path)
-    return path
-   except urllib.error.HTTPError as error:
-    if error.code not in [429,500,502,503,504] or attempt==5:raise RuntimeError(f'Readback failed for {path}: HTTP {error.code}') from None
-    retry=error.headers.get('Retry-After','')
-    delay=min(60,max(2**attempt,int(retry) if retry.isdigit() else 0))
-   except (TimeoutError,urllib.error.URLError,ConnectionError):
-    if attempt==5:raise RuntimeError('Readback repeatedly timed out: '+path) from None
-    delay=min(2**attempt,30)
-   time.sleep(delay)
+ def verify(path):return verify_asset(path,files[path][0],active['revision'])
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
   for _ in pool.map(verify,sorted(paths)):pass
  status=request('/api/updates/status')
