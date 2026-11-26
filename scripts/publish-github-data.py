@@ -72,7 +72,7 @@ def main():
  paths={p for p,_,_,_ in changed}|{'index.html','sports.html','sports-match.html','profile.html','doubles.html','daily/index.json',f'daily/dates/{today}.json.gz'}
  paths={p for p in paths if p in files}
  def verify(path):
-  with urllib.request.urlopen(urllib.request.Request(ORIGIN+'/'+urllib.parse.quote(path)+'?verify='+active['revision'],headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'}),timeout=90) as r:
+  with urllib.request.urlopen(urllib.request.Request(ORIGIN+'/api/data/'+urllib.parse.quote(path)+'?verify='+active['revision'],headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'}),timeout=90) as r:
    raw=r.read()
    if hashlib.sha256(raw).hexdigest()!=files[path][0]:raise RuntimeError('Published bytes differ: '+path)
   return path

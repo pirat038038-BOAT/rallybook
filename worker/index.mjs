@@ -113,4 +113,4 @@ async function serve(request,env,url) {
   const headers=new Headers(response.headers);headers.set('cache-control','no-cache, must-revalidate');return new Response(response.body,{status:response.status,headers});
 }
 export {authorize,validPath,hash};
-export default {async fetch(request,env){try{const url=new URL(request.url);return await (url.pathname.startsWith('/api/updates/')?api(request,env,url):serve(request,env,url));}catch(e){return json({error:e.status?e.message:'Storage or upstream temporarily unavailable; prior data retained'},e.status||503);}}};
+export default {async fetch(request,env){try{const url=new URL(request.url);if(url.pathname.startsWith('/api/data/')){url.pathname=url.pathname.slice('/api/data'.length);return await serve(request,env,url);}return await (url.pathname.startsWith('/api/updates/')?api(request,env,url):serve(request,env,url));}catch(e){return json({error:e.status?e.message:'Storage or upstream temporarily unavailable; prior data retained'},e.status||503);}}};
