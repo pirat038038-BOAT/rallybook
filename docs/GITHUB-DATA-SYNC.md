@@ -24,8 +24,10 @@ An interrupted upload does not replace the current snapshot. Missing local
 baseline files, unknown identity, a stale parent, or a backwards verified date
 stop publication. No files or prior manifests are deleted from R2.
 
-After activation the workflow reads every changed public file back and compares
-its bytes. Migration evidence in `data/runtime-migration-readback.json` records the verified
+After activation the workflow reads every changed data asset back and compares
+its bytes. Hosting may inject per-request scripts into HTML, so HTML requires native
+Site publication and is checked separately from data SHA-256 verification. The data
+publisher refuses changed HTML rather than claiming to publish it through the overlay. Migration evidence in `data/runtime-migration-readback.json` records the verified
 retained snapshot. If neither that exact snapshot nor a prior automatic readback
 is available, the runner also rechecks every retained override. The runner
 records `data/github-readback.json` after successful readback; the next refresh
@@ -50,3 +52,8 @@ that the Site received data.
 
 No GitHub PAT, Sites credential, Work session or browser session is required by
 routine runs. GitHub Actions usage remains subject to the account's allowance.
+
+The native Site checkout retains its static fallback snapshot; GitHub main holds
+the newer data. Sync code and documentation deliberately. Never copy an older
+native checkout wholesale over GitHub main or regenerate the fallback baseline
+from un-deployed data. Queued Actions check out current main when execution starts.

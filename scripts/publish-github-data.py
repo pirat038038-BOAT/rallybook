@@ -88,7 +88,7 @@ def main():
  # Read every changed data asset byte-for-byte through the browser API.
  # HTML is published separately: the host can inject per-request scripts into HTML,
  # so its delivered bytes are not a stable data checksum (unlike JSON/gzip/JS).
- paths={p for p,_,_,_ in changed}|{'daily/index.json','daily/health.json',f'daily/dates/{today}.json.gz'}
+ paths={p for p,_,_,_ in changed}|{'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz'}
  bootstrap_path=ROOT/'data/runtime-migration-readback.json'
  bootstrap=json.loads(bootstrap_path.read_text()) if bootstrap_path.exists() else {}
  baseline_verified=bootstrap.get('allHashesMatch') is True and bootstrap.get('site')==ORIGIN and bootstrap.get('revision')==remote['revision']
