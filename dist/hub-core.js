@@ -9,5 +9,10 @@ function stats(rows,before,surface,opponents=[]){const unique=new Map();for(cons
 function overdue(r,date,now=Date.now()){if(!['scheduled','live','unconfirmed'].includes(r[5]))return false;const start=Date.parse(date+'T'+(r[1]||'23:59')+':00+07:00');const checked=r[16]?.checkedAt;return now-start>6*3600000||!!(checked&&now-Date.parse(checked)>90*60000&&now-start>90*60000)}
 const ice=s=>String(s??'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
 function calendar(matches,stamp=new Date()){const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Rallybook//Tennis calendar//TH','CALSCALE:GREGORIAN','METHOD:PUBLISH'];for(const m of matches){lines.push('BEGIN:VEVENT','UID:'+ice(m.row[0])+'@rallybook','DTSTAMP:'+stamp.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z/,'Z'));if(m.row[1]&&m.row[11]==='Thailand'){const d=new Date(m.date+'T'+m.row[1]+':00+07:00');lines.push('DTSTART:'+d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z/,'Z'))}else lines.push('DTSTART;VALUE=DATE:'+m.date.replace(/-/g,''));lines.push('SUMMARY:'+ice(m.a.name+' vs '+m.b.name),'DESCRIPTION:'+ice(m.event.title+' · '+m.row[5]+' · เวลาแข่งขันอาจเปลี่ยนได้ ตรวจสอบต้นทางก่อนเดินทาง'),'URL:https://www.tennisexplorer.com/match-detail/?id='+m.row[0].replace('te-',''),'END:VEVENT')}lines.push('END:VCALENDAR');return lines.map(line=>{let out='',n=0;for(const c of line){const bytes=new TextEncoder().encode(c).length;if(n+bytes>73){out+='\r\n ';n=1}out+=c;n+=bytes}return out}).join('\r\n')+'\r\n'}
-window.RallybookHubCore={esc,day,get,favorites,toggle,stats,overdue,calendar};
+function pendingAnalysis(){
+ const windows=[5,10,15,20,null];
+ const rows=windows.map(n=>'<li>'+(n?n+' นัดล่าสุด':'ทุกนัดในคลัง')+' · รอวิเคราะห์</li>').join('');
+ return '<details><summary>รอวิเคราะห์</summary><ul>'+rows+'</ul></details>';
+}
+window.RallybookHubCore={pendingAnalysis,esc,day,get,favorites,toggle,stats,overdue,calendar};
 })();

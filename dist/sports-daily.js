@@ -15,13 +15,12 @@ function teamPrice(m,side){const p=m.prices?.[side],info=m.priceInfo,label=side?
 function priceComparison(m,sport){const latest=new Map();for(const q of m.priceQuotes?.length?m.priceQuotes:m.priceInfo?[m.priceInfo]:[]){if(q.market!=='match_winner'||q.sides?.length!==2||!q.sides.every(s=>typeof s.price==='number'&&s.price>1))continue;const name=q.sides.map(s=>s.bookmaker||'ไม่ระบุ Bookmaker').join(' / '),key=[q.provider,q.phase,name].join('|'),old=latest.get(key);if(!old||Date.parse(q.checkedAt)>=Date.parse(old.checkedAt))latest.set(key,q)}if(!latest.size)return '<p class="match-empty">ยังไม่มีราคา A/B ที่ยืนยันในชุดข้อมูล</p>';return '<p class="match-note">ราคาที่บันทึกตามแต่ละแหล่ง ไม่ใช่ราคาสด · แมตช์จบแล้วแสดงราคาปิดเมื่อแหล่งยืนยัน</p><div class="match-scroll"><table class="detail-table"><thead><tr>'+['Bookmaker','A',...(sport==='football'?['X']:[]),'B','ประเภท / เวลาราคา','แหล่งข้อมูล / เวลาตรวจ'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+[...latest.values()].sort((a,b)=>collator.compare(a.sides[0].bookmaker||a.provider,b.sides[0].bookmaker||b.provider)).map(q=>'<tr><td>'+esc(q.sides[0].bookmaker===q.sides[1].bookmaker?q.sides[0].bookmaker||'ต้นทางไม่ระบุ Bookmaker':q.sides.map(s=>s.bookmaker||'ไม่ระบุ').join(' / '))+'</td><td>'+q.sides[0].price.toFixed(2)+'</td>'+(sport==='football'?'<td>'+(q.draw>1?Number(q.draw).toFixed(2):'—')+'</td>':'')+'<td>'+q.sides[1].price.toFixed(2)+'</td><td>'+esc(q.phase==='close'?'ราคาปิดตามต้นทาง':q.phase==='open'?'ราคาเปิดตามต้นทาง':'ราคาบันทึก')+'<small>'+esc(q.quotedAt?new Date(q.quotedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ต้นทางไม่ระบุเวลาราคา')+'</small></td><td><a target="_blank" rel="noopener" href="'+esc(q.source)+'">'+esc(q.provider)+' ↗</a><small>'+esc(new Date(q.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย</small></td></tr>').join('')+'</tbody></table></div>'}
 function result(m){if(m.sourceConflicts?.length)return 'ผลจากต้นทางต่างกัน · รอตรวจ';return m.status!=='completed'?'ยังไม่ยืนยันผล':m.winner===1?'A ชนะ':m.winner===2?'B ชนะ':m.winner==='draw'?'เสมอ':'จบแล้ว · ยังไม่ยืนยันผู้ชนะ'}
 function matchLink(m,sport){return 'sports-match.html?sport='+encodeURIComponent(sport)+'&date='+encodeURIComponent(m.date)+'&id='+encodeURIComponent(m.id)}
-const slotLabels = ['5 นัดหลังสุด','10 นัดหลังสุด','15 นัดหลังสุด','20 นัดหลังสุด','ทุกนัดในคลัง'];
 const commonColumns = ['วัน / เวลาไทย','ลีก / ทัวร์นาเมนต์','ประเภท','ทีม / ผู้เล่น A','ทีม / ผู้เล่น B','สถานะ / ผล','สกอร์'];
 const teamStats = ['อันดับในลีกปัจจุบัน ทีม A','อันดับในลีก/ทัวร์นาเมนต์ก่อน ทีม A','ชนะ ทีมA','เสมอ ทีมA','แพ้ ทีมA',
   'อันดับในลีกปัจจุบัน ทีม B','อันดับในลีก/ทัวร์นาเมนต์ก่อน ทีม B','ชนะ ทีมB','เสมอ ทีมB','แพ้ ทีมB'];
 function columns(sport, showDraw=sport==='football'||sport==='basketball') {
   return [...commonColumns, ...(sport==='badminton'?[]:teamStats), 'ราคา A', ...(showDraw?['ราคา X']:[]), 'ราคา B',
-    ...(sport==='badminton'?['AI • วิเคราะห์']:slotLabels.map(label=>'AI • '+label)), 'รายละเอียด / ที่มา'];
+    'AI วิเคราะห์', 'รายละเอียด / ที่มา'];
 }
 function periodPair(m,i){const a=m.periodScores?.[0]?.[i],b=m.periodScores?.[1]?.[i];return a!=null&&b!=null?esc(a+' – '+b):'—'}
 const outcomeLabels = ['ชนะ', 'เสมอ', 'แพ้'];
@@ -72,7 +71,7 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   const sides=sport==='badminton'?[]:[0,1].flatMap(side=>[standingCell(m,side),previousRank(m,side),...[0,1,2].map(k=>seasonRecord(m,sport,side,k))]);
   return ['<a href="'+link+'">'+esc(m.date)+'</a><small>'+esc(m.time||'รอประกาศเวลา')+'</small>',league,esc(type||'ยังไม่ยืนยัน'),team(m.a),team(m.b),state,total,
     ...sides, priceCell(m,0), ...(showDraw?[m.priceInfo?.draw>1?'<b>'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1),
-    ...Array(sport==='badminton'?1:slotLabels.length).fill('<span class="sports-unknown">รอวิเคราะห์</span>'),source];
+    window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์',source];
 }
 function table(rows,sport) {
   const showDraw=sport==='football'||(sport==='basketball' && rows.some(m=>m.priceInfo?.draw>1));
