@@ -5,7 +5,9 @@ Existing Site: https://rallybook-wta-th.primebead25.chatgpt.site
 Private source: `pirat038038-BOAT/rallybook`, branch `main`.
 
 The published Site uses its original assets and URL. Its Worker reads an R2
-manifest overlay before falling back to the original static files. Pages, menus,
+manifest overlay before falling back to the original static files. Browser data and script requests
+use `/api/data/…`, because hosting can serve original static paths before invoking
+the Worker; do not use raw `/daily/…` paths to assess the live data revision. Pages, menus,
 charts and the five-sport data formats have not been replaced.
 
 ## Routine operation
@@ -23,7 +25,9 @@ baseline files, unknown identity, a stale parent, or a backwards verified date
 stop publication. No files or prior manifests are deleted from R2.
 
 After activation the workflow reads every changed public file back and compares
-its bytes. A successful green job includes a readback summary with the Site URL,
+its bytes. The first verified bridge run also rechecks every retained override. The runner
+records `data/github-readback.json` after successful readback; the next refresh
+shows that observed result on the existing status page. A successful green job includes a readback summary with the Site URL,
 source commit, revision and verified date. A GitHub commit alone is not proof
 that the Site received data.
 

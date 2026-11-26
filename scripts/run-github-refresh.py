@@ -29,5 +29,9 @@ for day in index.get('dates',{}):
  for row in doc['matches']:
   if row[5] in ['scheduled','live','unconfirmed'] and now-dt.datetime.fromisoformat(day+'T'+(row[1] or '23:59')+'+07:00')>dt.timedelta(hours=6):overdue+=1
 health['overdueRecent']=overdue
+readback=ROOT/'data/github-readback.json'
+if readback.exists():
+ previous=json.loads(readback.read_text())
+ health['automation'].update(lastRunStatus='ตรวจอ่านเว็บจริงผ่าน · GitHub Actions',lastRunCompletedAt=previous['readbackAt'],lastReadbackAt=previous['readbackAt'],lastVerifiedVersion='GitHub '+previous['runId'],publishedRevision=previous['revision'])
 healthpath.write_text(json.dumps(health,ensure_ascii=False,separators=(',',':'))+'\n')
 print('Refresh mode:',health['automation']['mode'])

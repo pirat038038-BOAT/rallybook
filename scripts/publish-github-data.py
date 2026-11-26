@@ -68,8 +68,9 @@ def main():
   request('/api/updates/batch',{'revision':start['revision'],'index':i,'files':payload},True)
   print(f'Uploaded and checksum-verified batch {i+1}/{len(batches)} ({len(batch)} files)',flush=True)
  active=request('/api/updates/activate',{'revision':start['revision'],'batches':len(batches),'fileCount':len(changed),'proof':proof},True)
- # Read actual public bytes, including gzip, from the browser's existing URLs.
+ # Read actual public bytes, including gzip, through the same API as the browser.
  paths={p for p,_,_,_ in changed}|{'index.html','sports.html','sports-match.html','profile.html','doubles.html','daily/index.json',f'daily/dates/{today}.json.gz'}
+ if not (ROOT/'data/github-readback.json').exists():paths.update(remote['files'])
  paths={p for p in paths if p in files}
  def verify(path):
   with urllib.request.urlopen(urllib.request.Request(ORIGIN+'/api/data/'+urllib.parse.quote(path)+'?verify='+active['revision'],headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'}),timeout=90) as r:
@@ -81,6 +82,13 @@ def main():
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
  summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':False}
+ summary['readbackAt']=dt.datetime.now(dt.timezone.utc).isoformat()
+ summary['runId']=os.environ['GITHUB_RUN_ID']
+ record=ROOT/'data/github-readback.json';record.write_text(json.dumps(summary,indent=2)+'\n')
+ subprocess.run(['git','add','data/github-readback.json'],cwd=ROOT,check=True)
+ subprocess.run(['git','commit','-m','Record verified Rallybook live data readback'],cwd=ROOT,check=True)
+ subprocess.run(['git','pull','--rebase','origin','main'],cwd=ROOT,check=True)
+ subprocess.run(['git','push','origin','HEAD:main'],cwd=ROOT,check=True)
  print(json.dumps(summary,indent=2))
  if os.environ.get('GITHUB_STEP_SUMMARY'):
   with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Existing Rallybook Site updated and read back\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
