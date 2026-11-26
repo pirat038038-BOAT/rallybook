@@ -53,7 +53,27 @@ that the Site received data.
 No GitHub PAT, Sites credential, Work session or browser session is required by
 routine runs. GitHub Actions usage remains subject to the account's allowance.
 
-The native Site checkout retains its static fallback snapshot; GitHub main holds
-the newer data. Sync code and documentation deliberately. Never copy an older
+The live static fallback is the published version 120 snapshot, commit
+`c4e1eff415526f444bbc51d028b0bb69fcdda7db`. Native source may contain newer
+unpublished data, while GitHub main owns routine updates. Sync code and
+documentation deliberately. Never copy an older
 native checkout wholesale over GitHub main or regenerate the fallback baseline
 from un-deployed data. Queued Actions check out current main when execution starts.
+
+## Verified migration evidence
+
+On 27 November 2026 (Bangkok), full run
+[45868690446](https://github.com/pirat038038-BOAT/rallybook/actions/runs/45868690446)
+successfully updated the existing public Site and read back all 1,914 overridden
+data assets with exact SHA-256 checks. It uploaded 899 changed files. The run
+used only GitHub OIDC and the Site data API. The original Work task is paused.
+
+`data/site-history-preservation.json.gz` records the preservation check: all
+285,298 original tennis match IDs remain; the 12 changed identifiers in other
+sports are traced to the same upstream match in retained source contexts. All
+16 original HTML pages preserve content and resolved script targets apart from
+the new data bridge. Existing sports UI and match-detail checks passed.
+Interactive browser testing was not available in the migration environment.
+
+Source coverage remains partial where providers do not supply data or reject
+requests; successful publication does not imply complete worldwide coverage.

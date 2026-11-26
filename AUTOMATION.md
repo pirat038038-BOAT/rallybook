@@ -3,7 +3,9 @@
 As of 2026-11-26, routine updates use `.github/workflows/hourly-tennis-data.yml`
 on PRIVATE `pirat038038-BOAT/rallybook`, branch `main`. The Site project and URL
 are unchanged. Do not create a Site, change its audience/URL, make GitHub public,
-or delete historical records. The Work hourly task is replaced after real readback.
+or delete historical records. The former Work hourly task
+`Automation_85b3312e2abc8191a5af55d65a5ac76b` is paused. GitHub now owns
+routine data publication; do not re-enable that task.
 
 - Hourly cron `17 * * * *` (UTC, also minute 17 in Bangkok) refreshes verified
   tennis snapshots. GitHub schedules are best effort and may start late.
