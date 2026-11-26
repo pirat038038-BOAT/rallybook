@@ -77,3 +77,10 @@ Interactive browser testing was not available in the migration environment.
 
 Source coverage remains partial where providers do not supply data or reject
 requests; successful publication does not imply complete worldwide coverage.
+
+The immediately following hourly-only run
+[45871903751](https://github.com/pirat038038-BOAT/rallybook/actions/runs/45871903751)
+also completed successfully in 1 minute 44 seconds, including another actual
+public readback. Both runs were dispatched for migration testing; the active
+recurring cron remains `17 * * * *`. No later scheduled execution is claimed
+as observed by this verification.
