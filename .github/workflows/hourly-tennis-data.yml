@@ -33,6 +33,8 @@ jobs:
       - name: Checkout source and retained history
         uses: actions/checkout@v4
         with:
+          # A queued run must start from the latest completed data commit.
+          ref: main
           fetch-depth: 1
       - name: Install Python
         uses: actions/setup-python@v5
@@ -53,6 +55,8 @@ jobs:
           python scripts/check-daily-reconcile.py
           node scripts/check-daily-ui.cjs
           node scripts/check-runtime.mjs
+          node scripts/check-runtime-data.cjs
+          python scripts/check-public-readback.py
       - name: Require today's actual source evidence
         run: |
           python - <<'PY'
