@@ -1,5 +1,5 @@
 {
-  "verifiedDailyMatches": 286413,
+  "verifiedDailyMatches": 286435,
   "days": 709,
   "pricedHistoryRows": 224986,
   "addedPriceRows": 0,
@@ -29,7 +29,7 @@
       "resultRows": 62902
     }
   },
-  "upcomingPlayers": 261,
+  "upcomingPlayers": 252,
   "allChecks": "passed_structural_checks_with_price_snapshots_to_review",
   "priceSnapshotDifferences": [
     {
