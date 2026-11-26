@@ -7,13 +7,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
       - name: Inspect public response metadata from the GitHub network
         run: |
           python - <<'PY'
-          import urllib.request,urllib.error,urllib.parse,hashlib,json,re,difflib,pathlib
+          import urllib.request,urllib.error,urllib.parse,hashlib,json,re
           base='https://rallybook-wta-th.primebead25.chatgpt.site/'
           for path in ['doubles.html','api/data/doubles.html?verify=diagnostic','api/data/index.html?verify=diagnostic','api/data/daily/index.json']:
             try:
