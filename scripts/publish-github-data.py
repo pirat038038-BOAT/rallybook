@@ -70,6 +70,7 @@ def main():
  for path,(sha,size,file) in files.items():
   old=remote['files'].get(path) or baseline.get(path)
   if not old or old['sha256']!=sha:
+   if path.endswith('.html'):raise RuntimeError('HTML requires native publication on the existing Site before updating its static baseline: '+path)
    if size>6*1024*1024:raise RuntimeError('Asset exceeds safe batch size; compress losslessly before publishing: '+path)
    changed.append((path,sha,size,file))
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
@@ -84,8 +85,10 @@ def main():
   request('/api/updates/batch',{'revision':start['revision'],'index':i,'files':payload},True)
   print(f'Uploaded and checksum-verified batch {i+1}/{len(batches)} ({len(batch)} files)',flush=True)
  active=request('/api/updates/activate',{'revision':start['revision'],'batches':len(batches),'fileCount':len(changed),'proof':proof},True)
- # Read actual public bytes, including gzip, through the same API as the browser.
- paths={p for p,_,_,_ in changed}|{'index.html','sports.html','sports-match.html','profile.html','doubles.html','daily/index.json',f'daily/dates/{today}.json.gz'}
+ # Read every changed data asset byte-for-byte through the browser API.
+ # HTML is published separately: the host can inject per-request scripts into HTML,
+ # so its delivered bytes are not a stable data checksum (unlike JSON/gzip/JS).
+ paths={p for p,_,_,_ in changed}|{'daily/index.json','daily/health.json',f'daily/dates/{today}.json.gz'}
  bootstrap_path=ROOT/'data/runtime-migration-readback.json'
  bootstrap=json.loads(bootstrap_path.read_text()) if bootstrap_path.exists() else {}
  baseline_verified=bootstrap.get('allHashesMatch') is True and bootstrap.get('site')==ORIGIN and bootstrap.get('revision')==remote['revision']

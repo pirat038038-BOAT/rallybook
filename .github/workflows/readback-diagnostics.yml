@@ -7,10 +7,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Inspect public response metadata from the GitHub network
         run: |
           python - <<'PY'
-          import urllib.request,urllib.error,urllib.parse,hashlib,json,re
+          import urllib.request,urllib.error,urllib.parse,hashlib,json,re,difflib,pathlib
           base='https://rallybook-wta-th.primebead25.chatgpt.site/'
           for path in ['doubles.html','api/data/doubles.html?verify=diagnostic','api/data/index.html?verify=diagnostic','api/data/daily/index.json']:
             try:
@@ -19,5 +22,5 @@ jobs:
               response=error
             with response as r:
               raw=r.read();url=urllib.parse.urlsplit(r.url);title=re.search(b'<title[^>]*>(.*?)</title>',raw,re.I|re.S)
-              print(json.dumps({'path':path,'status':r.status,'finalOrigin':url.scheme+'://'+url.netloc,'finalPath':url.path,'type':r.headers.get('Content-Type'),'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'title':title.group(1).decode(errors='replace')[:100] if title else None}))
+              print(json.dumps({'path':path,'status':r.status,'finalOrigin':url.scheme+'://'+url.netloc,'finalPath':url.path,'type':r.headers.get('Content-Type'),'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'title':title.group(1).decode(errors='replace')[:100] if title else None, 'scriptSources':re.findall(rb'<script[^>]*src=[\"\']([^\"\']+)',raw), 'cloudflareInjected':b'/cdn-cgi/challenge-platform/' in raw}, default=lambda value:value.decode(errors='replace')))
           PY
