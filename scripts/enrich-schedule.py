@@ -7,7 +7,7 @@ def fetch(url,kind,refresh=False):
  if path.exists() and not refresh:
   try:
    cached=json.loads(path.read_text())
-   if (kind=='event' and cached.get('title') and (cached.get('surface') or cached.get('parserVersion',0)>=3)) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
+   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=4) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
   except (OSError,ValueError):pass
  try:
   fetch_url=url
@@ -16,7 +16,7 @@ def fetch(url,kind,refresh=False):
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
    body=urllib.request.urlopen(fetch_url,timeout=18).read()
-  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':3}
+  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':4}
   if kind=='event':
    h=doc.xpath('//h1')
    if not h:raise ValueError('Tournament metadata page has no verified heading')
@@ -24,7 +24,7 @@ def fetch(url,kind,refresh=False):
    edition=re.search(r'/(20\d{2})/',url)
    if edition and edition[1] not in result['title']:raise ValueError('Tournament edition heading does not match requested year')
    box=doc.xpath('//h1/following-sibling::div[1]');line=text(box[0]) if box else '';country=re.search(r'\(([^()]*)\)$',result['title']);result['hostName']=country[1] if country else None
-   result['surface']=next((v for k,v in [('various surfaces','MIXED'),('clay','CLAY'),('grass','GRASS'),('hard','HARD'),('indoors','HARD'),('carpet','CARPET')] if k in line.lower()),None);result['venue']='I' if 'indoors' in line.lower() else None
+   result['surface']=next((v for k,v in [('various surfaces','MIXED'),('clay','CLAY'),('grass','GRASS'),('hard','HARD'),('carpet','CARPET')] if k in line.lower()),None);result['venue']='I' if 'indoors' in line.lower() else None
    money=re.search(r'([\d, .]+)\s*([$€£])',line)
    if money:result.update(prize=float(money[1].replace(',','').replace(' ','')),currency={'$':'USD','€':'EUR','£':'GBP'}[money[2]])
    point=next((text(r.xpath('./td')[-1]) for r in doc.xpath('//table[contains(@class,"moneydetails")]//tr') if r.xpath('./td') and text(r.xpath('./td')[0]).lower()=='winner'),None)

@@ -79,7 +79,7 @@ def update_freshness(index,proofs,stamp,today):
 
 def refresh_sports():
  # Each sport stage runs independently; a fixture timeout cannot suppress ranks/odds.
- for script,args,timeout in [('refresh-sports-daily.py',[],190),('refresh-sports-context.py',['--recent','--seconds','70'],160),('refresh-sports-odds-fallback.py',[],110),('refresh-sports-histories.py',[],100),('build-sports-details.py',[],45),('build-odds-history.py',[],45),('refresh-football-rosters.py',[],65)]:
+ for script,args,timeout in [('refresh-sports-daily.py',[],190),('refresh-sports-context.py',['--recent','--seconds','70'],160),('refresh-sports-odds-fallback.py',[],110),('refresh-sports-histories.py',[],100),('previous-league-tables.py',[],90),('build-sports-details.py',[],120),('build-odds-history.py',[],45),('refresh-football-rosters.py',[],65)]:
   try:
    result=subprocess.run([sys.executable,str(ROOT/'scripts'/script),*args],timeout=timeout,capture_output=True,text=True)
    print('MULTISPORT',script,result.returncode,result.stdout[-600:],result.stderr[-300:] if result.returncode else '',flush=True)

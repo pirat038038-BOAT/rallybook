@@ -92,7 +92,7 @@ def calendar_source(gender):
   title=row.xpath('.//th//span/@title');surface=row.xpath('./td[contains(@class,"s-color")]//span/@title');money=row.xpath('./td[contains(@class,"tr")]')
   p=re.search(r'([\d, .]+)\s*([$€£])',text(money[0]) if money else '')
   e={'title':title[0] if title else text(row.xpath('.//th')[0]),'date':start,'startDate':start,'dateBasis':'calendar','gender':gender,'url':BASE+links[0],'status':'calendar','calendarSource':url}
-  if surface:e['surface']={'Hard':'HARD','Clay':'CLAY','Grass':'GRASS','Carpet':'CARPET','Indoors':'HARD'}.get(surface[0]);e['venue']='I' if surface[0]=='Indoors' else 'O'
+  if surface:e['surface']={'Hard':'HARD','Clay':'CLAY','Grass':'GRASS','Carpet':'CARPET'}.get(surface[0]);e['venue']='I' if surface[0]=='Indoors' else 'O'
   if p:e.update(prize=float(p[1].replace(',','').replace(' ','')),currency={'$':'USD','€':'EUR','£':'GBP'}[p[2]])
   out.append(e)
  return out

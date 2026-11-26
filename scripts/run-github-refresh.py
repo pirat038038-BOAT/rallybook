@@ -10,6 +10,7 @@ full=mode=='full' or (os.environ.get('GITHUB_EVENT_NAME')=='schedule' and state.
 args=['--fast','--skip-supplemental']+([] if full else ['--hourly-core'])
 subprocess.run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
 if full:
+ subprocess.run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
  state.update(lastFullDate=today,lastFullCompletedAt=dt.datetime.now(dt.timezone.utc).isoformat())
  statefile.write_text(json.dumps(state,indent=2)+'\n')
 # Refresh the status data without inventing a source refresh for unchanged sports.

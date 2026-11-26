@@ -16,13 +16,15 @@ class Union:
   if a!=b:self.p[max(a,b)]=min(a,b)
 def entity(provider,sport,gender,team_id,discipline=''):
  return '|'.join([provider,sport,gender or '',discipline if sport=='badminton'else '',str(team_id)])
+def valid_id(value):
+ return value is not None and str(value) not in ('','-1','-2','0','None')
 def row_keys(row,sport):return [entity(row['provider'],sport,row.get('gender'),row.get(k),row.get('discipline',''))for k in ['aId','bId']]
 def build():
  state=C['read_state']();extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
-  rows=[];daily_ids=set();tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
+  rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
   for p in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
-   for row in read(p)['matches']:row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id'])
+   for row in read(p)['matches']:row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id']);daily_rows[row['date'],row['id']]=row
   rows.extend(extra.get('matches',{}).get(sport,{}).values());rows=[C['apply_event_metadata'](r,state)for r in rows];graph=Union()
   # Link provider IDs only when an existing verified fixture/standing mapping proves them.
   for row in rows:
@@ -31,9 +33,9 @@ def build():
     graph.find(key)
     for ctx in row.get('sourceContexts',[]):
      ids=ctx.get('teamIds',[])
-     if len(ids)==2:graph.join(key,entity(ctx['provider'],sport,ctx.get('gender')or row.get('gender'),ids[i],row.get('discipline','')))
+     if len(ids)==2 and valid_id(ids[i]) and valid_id(row.get(['aId','bId'][i])):graph.join(key,entity(ctx['provider'],sport,ctx.get('gender')or row.get('gender'),ids[i],row.get('discipline','')))
     standing=(row.get('standings')or [None,None])[i]
-    if standing:graph.join(key,entity(standing['provider'],sport,standing.get('gender')or row.get('gender'),standing['teamId'],row.get('discipline','')))
+    if standing and valid_id(standing.get('teamId')) and valid_id(row.get(['aId','bId'][i])):graph.join(key,entity(standing['provider'],sport,standing.get('gender')or row.get('gender'),standing['teamId'],row.get('discipline','')))
   # Explicit unique provider IDs with missing gender may join a single known-gender ID, never a men's/women's collision.
   buckets=collections.defaultdict(list)
   for key in list(graph.p):
@@ -87,7 +89,7 @@ def build():
   groups=collections.defaultdict(list)
   for row in by_id.values():
    ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
-  matches=[];lookup={}
+  matches=[];lookup={};reversed_aliases=[]
   fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','gender','discipline','status','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():
    # Multiple same-provider IDs remain separate; cross-provider evidence may combine.
@@ -105,13 +107,18 @@ def build():
      if r['status']!='completed':continue
      final.append(tuple(r['score'])if r['aKey']==best['aKey']else tuple(reversed(r['score'])))
     if len(set(final))>1 or any(r.get('sourceConflicts')for r in batch):record.update(status='unconfirmed',winner=None,sourceConflicts=True)
-    for r in batch:lookup[r['id']]=record['id']
+    for r in batch:
+     lookup[r['id']]=record['id']
+     if r['aKey']==best['bKey'] and r['bKey']==best['aKey'] and best['aKey']!=best['bKey']:reversed_aliases.append(r['id'])
     matches.append(record)
   matches.sort(key=lambda r:(dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')).timestamp(),r['id']),reverse=True)
   for table in all_tables:
    for row in table['rows']:row['teamKey']=graph.find(row['teamKey'])
   now=dt.datetime.now(TZ).isoformat();coverage={'records':len(matches),'completed':sum(r['status']=='completed'for r in matches),'confirmedResults':sum(r['status']=='completed'and r.get('winner')in [1,2,'draw']and not r.get('sourceConflicts')for r in matches),'from':min((r['date']for r in matches),default=None),'to':max((r['date']for r in matches),default=None),'note':'ประวัติจากรายการที่เก็บในคลังและหน้าประวัติที่ดึงได้ ไม่ใช่ประวัติอาชีพทั้งหมด'}
-  save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
+  save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
+  if sport != 'badminton':
+   form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
+   form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save)
   assert not daily_ids-set(lookup),'Daily fixture missing a detail route'
  print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
