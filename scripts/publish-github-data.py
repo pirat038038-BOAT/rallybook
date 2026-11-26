@@ -73,11 +73,21 @@ def main():
  if not (ROOT/'data/github-readback.json').exists():paths.update(remote['files'])
  paths={p for p in paths if p in files}
  def verify(path):
-  with urllib.request.urlopen(urllib.request.Request(ORIGIN+'/api/data/'+urllib.parse.quote(path)+'?verify='+active['revision'],headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'}),timeout=90) as r:
-   raw=r.read()
-   if hashlib.sha256(raw).hexdigest()!=files[path][0]:raise RuntimeError('Published bytes differ: '+path)
-  return path
- with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+  for attempt in range(6):
+   try:
+    req=urllib.request.Request(ORIGIN+'/api/data/'+urllib.parse.quote(path)+'?verify='+active['revision'],headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'})
+    with urllib.request.urlopen(req,timeout=90) as response:raw=response.read()
+    if hashlib.sha256(raw).hexdigest()!=files[path][0]:raise RuntimeError('Published bytes differ: '+path)
+    return path
+   except urllib.error.HTTPError as error:
+    if error.code not in [429,500,502,503,504] or attempt==5:raise RuntimeError(f'Readback failed for {path}: HTTP {error.code}') from None
+    retry=error.headers.get('Retry-After','')
+    delay=min(60,max(2**attempt,int(retry) if retry.isdigit() else 0))
+   except (TimeoutError,urllib.error.URLError,ConnectionError):
+    if attempt==5:raise RuntimeError('Readback repeatedly timed out: '+path) from None
+    delay=min(2**attempt,30)
+   time.sleep(delay)
+ with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
   for _ in pool.map(verify,sorted(paths)):pass
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
