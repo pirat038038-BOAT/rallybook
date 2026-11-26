@@ -74,7 +74,7 @@ async function api(request,env,url) {
     // Validate every byte before any write. Hash paths are immutable and only become visible at activation.
     const decoded=[];
     for(const f of b.files){if(!validPath(f.path)||seen.has(f.path)||!/^[a-f0-9]{64}$/.test(f.sha256||'')||typeof f.base64!=='string')fail('Invalid asset');seen.add(f.path);let bytes;try{bytes=bytes64(f.base64);}catch{fail('Invalid asset bytes');}if(bytes.length>6*1024*1024||await hash(bytes)!==f.sha256)fail('Asset checksum mismatch');decoded.push([f,bytes]);}
-    for(const [f,bytes] of decoded){await env.BUCKET.put(PREFIX+'blobs/'+f.sha256,bytes,{httpMetadata:{contentType:mime(f.path)},customMetadata:{sha256:f.sha256}});entries[f.path]={sha256:f.sha256,size:bytes.length};}
+    for(let i=0;i<decoded.length;i+=6) await Promise.all(decoded.slice(i,i+6).map(async ([f,bytes])=>{await env.BUCKET.put(PREFIX+'blobs/'+f.sha256,bytes,{httpMetadata:{contentType:mime(f.path)},customMetadata:{sha256:f.sha256}});entries[f.path]={sha256:f.sha256,size:bytes.length};}));
     await env.BUCKET.put(PREFIX+'sessions/'+s.revision+'/batch-'+b.index+'.json',JSON.stringify(entries));return json({index:b.index,count:decoded.length});
   }
   if(url.pathname==='/api/updates/activate') {
