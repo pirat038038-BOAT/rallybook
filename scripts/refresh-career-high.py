@@ -1,0 +1,55 @@
+"""Read explicit career-high ranks from official WTA profiles; never infer from partial history."""
+import concurrent.futures,datetime,gzip,json,pathlib,re,time,threading,urllib.request,urllib.error
+from lxml import html
+ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'career-high.json'
+def parse(body,pid):
+ doc=html.fromstring(body);nodes=doc.xpath('//*[@data-player-stats]');persons=[]
+ for s in doc.xpath('//script[@type="application/ld+json"]/text()'):
+  try:
+   v=json.loads(s)
+   if v.get('@type')=='Person':persons.append(v)
+  except (ValueError,AttributeError):pass
+ person=next((v for v in persons if '/players/'+str(pid)+'/' in v.get('@id','')),None)
+ if not person or len(nodes)!=1:raise ValueError('Official player identity/stat block not verified')
+ career=json.loads(nodes[0].get('data-player-stats')).get('career',{});out={}
+ for kind in ['singles','doubles']:
+  row=career.get(kind,{});rank=row.get('rank');raw=row.get('highRankDate');date=None
+  if not isinstance(rank,int) or rank<=0:continue
+  if raw:
+   try:date=datetime.datetime.strptime(raw,'%d %b %y').date().isoformat()
+   except ValueError:pass
+  if date and date>datetime.date.today().isoformat():date=None
+  out[kind]={'rank':rank,'date':date,'dateBasis':'official career high date' if date else 'not provided'}
+ if not out:raise ValueError('No explicit career high')
+ return {'name':person['name'],'birthDate':person.get('birthDate'),'source':person['url']+'/stats','provider':'WTA','records':out}
+def main():
+ old=json.loads(OUT.read_text()) if OUT.exists() else {'players':{},'attempts':{}}
+ if old.get('retryAfter',0)>time.time():print('WTA Retry-After active; retaining verified career highs');return
+ stopped=threading.Event()
+ start=time.monotonic();now=datetime.datetime.now(datetime.timezone.utc).isoformat()
+ ps=json.loads(re.search(r'const players=(.*?);\n',(D/'players.js').read_text())[1]);
+ for d in json.loads(gzip.decompress((D/'doubles-data/index.json.gz').read_bytes()))['players'].values():
+  rid=d.get('ranking',{}).get('officialId')
+  if d.get('gender')=='women' and rid and not any(p['id']==rid for p in ps):ps.append({'id':rid,'name':d['name'],'explorerUrl':d['url'],'birthDate':d.get('birthDate'),'rank':d.get('ranking',{}).get('rank',9999)})
+ ps=[p for p in ps if not old.get('players',{}).get('women:'+str(p['id']),{}).get('checkedAt','').startswith(now[:10])]
+ ps.sort(key=lambda p:(0 if p['id'] in [319280,330375] else 1,old.get('attempts',{}).get(str(p['id']),''),p.get('rank') or 99999));jobs=ps[:24];success=0;errors=[]
+ def fetch(p):
+  if stopped.is_set() or time.monotonic()-start>90:return p,None,'deferred budget'
+  url='https://www.wtatennis.com/players/'+str(p['id'])+'/name/stats'
+  try:
+   record=parse(urllib.request.urlopen(url,timeout=20).read(),p['id'])
+   if p.get('birthDate') and record.get('birthDate')!=p['birthDate']:raise ValueError('Birth date mismatch')
+   record.update(checkedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),explorerUrl=p.get('explorerUrl'));return p,record,None
+  except urllib.error.HTTPError as e:
+   if e.code==429:stopped.set();old['retryAfter']=time.time()+max(3600,int(e.headers.get('Retry-After','3600')) if str(e.headers.get('Retry-After','')).isdigit() else 3600)
+   return p,None,str(e)
+  except Exception as e:return p,None,str(e)
+ with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+  for p,r,e in pool.map(fetch,jobs):
+   if e=='deferred budget':continue
+   old.setdefault('attempts',{})[str(p['id'])]=now
+   if r:old['players']['women:'+str(p['id'])]=r;success+=1
+   else:errors.append({'id':p['id'],'error':e})
+ old.update(attemptedAt=now,errors=errors);OUT.write_text(json.dumps(old,ensure_ascii=False,separators=(',',':')))
+ print(json.dumps({'success':success,'retained':len(old['players']),'errors':len(errors)}),flush=True)
+if __name__=='__main__':main()

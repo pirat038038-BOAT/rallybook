@@ -1,3 +1,40 @@
+# Active update path: GitHub Actions → existing Rallybook Site
+
+As of 2026-11-26, routine updates use `.github/workflows/hourly-tennis-data.yml`
+on PRIVATE `pirat038038-BOAT/rallybook`, branch `main`. The Site project and URL
+are unchanged. Do not create a Site, change its audience/URL, make GitHub public,
+or delete historical records. The Work hourly task is replaced after real readback.
+
+- Hourly cron `17 * * * *` (UTC, also minute 17 in Bangkok) refreshes verified
+  tennis snapshots. GitHub schedules are best effort and may start late.
+- The first scheduled run of each Bangkok day also runs the existing `--fast`
+  enrichment for tennis, football, basketball, volleyball and badminton. A manual
+  `scope: full` run can retry this. Individual source failures retain prior evidence;
+  a completed script does not mean every upstream supplied every field.
+- `publish-github-data.py` acquires a short-lived GitHub OIDC token with the Site
+  origin as audience. The Worker verifies issuer, signature, repository ID, owner ID,
+  main ref and exact workflow. Never add a PAT or a Sites/Work token to client code.
+- Hash-verified batches go to durable R2. Only a complete manifest is activated
+  using a conditional pointer write. Prior blobs/manifests remain retained. Failed
+  uploads do not change the active snapshot. Existing static assets are fallback.
+- The workflow reads back every changed public file and checks its SHA-256.
+  `/api/updates/status` reports the actual active revision, commit, source date,
+  activation time and GitHub run. `/api/updates/manifest` is the public asset index.
+- Routine data updates require neither Work nor a Site redeployment. Actions
+  minutes remain subject to GitHub's account allowance/billing.
+- Keep `data/site-static-baseline.json` matched to the fallback assets of the
+  last runtime publication. Do not regenerate it from later data without publishing
+  those same fallback assets. Never overwrite Site-only code with an older mirror.
+- UI changes still use the native Sites source/save/deploy workflow. Preserve R2
+  and the existing Worker. `scripts/package-runtime.py` packages the unchanged
+  public assets and Worker; it checks the expanded archive limit separately.
+
+The retained notes below document source-specific import rules and the previous
+Work-based publication process. They DO NOT authorize re-enabling Work, creating
+another schedule, or publishing a static build over the active runtime.
+
+---
+
 # Rallybook unattended result refresh
 
 Use the Sites-linked source repository for this project; obtain its latest revision and a fresh source credential using Sites tools. Never depend on a previous task's workspace or cached credentials. Keep the same public Site and URL. Read `.openai/hosting.json` for its exact project ID.
@@ -139,3 +176,17 @@ All-league price repair: GoldEdge competition sitemaps now discover all publicly
 
 
 Persistent all-league price queue: fallback now defaults to 128 pages per run, including reserved archived-event slots. A full initial catalogue backfill was run separately. Record lastAttemptAt for failed pages so an unavailable page cannot monopolize the oldest-first queue; keep successful checkedAt unchanged on errors. Persist sanitized source events under goldedge.events and rejoin them on later runs, retaining each source fetch timestamp. Thus a repaired alias or a newly discovered daily fixture can receive existing source evidence without waiting for its league page again. Source histories, configured priority leagues and fair all-league rotation share the bounded queue. refresh-sports-context.py now uses merge_offers to preserve all other providers when Scores24 returns a new or empty snapshot. Test check-argentina-prices.py, plus the Brazilian/Mexican and all sports checks. Read back all eleven reported examples after publishing. Preserve the enabled hourly schedule; report actual failed requests and never turn attempts into successful timestamps.
+
+## Explicit career highs and recent-context timeout repair
+
+`refresh-career-high.py` reads WTA's public profile `data-player-stats` career object, verifying the official player ID and birth date. It stores separate singles/doubles highs and the source's explicit highRankDate in `dist/career-high.json`; missing dates stay null. Do not substitute a minimum from partial ranking history for a career high. The bounded hourly importer rotates up to 24 profiles with two requests in flight; HTTP 429 stops queued requests and persists Retry-After (at least one hour), retaining successful records. New player comparisons and daily A/B cells share this evidence; doubles shows each member's doubles career high, never a fabricated combined rank. Preserve the file and run `python scripts/check-career-high.py`, `node scripts/check-player-profile.cjs`, and `node scripts/check-daily-ui.cjs`.
+
+The recent sports context importer previously loaded and rewrote all archived dates despite computing a recent-date selection, causing its outer timeout and stale publication health. `--recent` now limits document work to that selection and preserves older health-date entries; hourly network work uses a 70-second budget to leave time for persistence. Keep old snapshots and original evidence timestamps. A genuinely failed context stage may be retried once after other writers have finished; rebuild sports details after a successful recovery, then run the usual context/identity/detail checks and live readback.
+
+## Daily Excel columns
+Football, basketball and volleyball share the 45-column Sports Matches Excel order. Correct the repeated A W/D/L headers after team B to B. Badminton uses the tennis 45-column order. Missing season/prior-season/highest ranks and unlabelled HT remain unconfirmed; never derive them from partial archives. All source period scores remain visible. Preserve source-linked match navigation, individual A/B quotes and timestamps. Run check-sports-daily.cjs for all four sports and check-sports-match.cjs. Ignore the mistakenly supplied Sports_Odds_Import_Export_v2.4.1 file.
+
+## Append-only observed odds history
+Run build-odds-history.py automatically after sports stages and after tennis market imports. It appends deduplicated source observations for recent/pending fixtures to dist/odds-history/<sport>/<day>.json.gz; never clear older files or replace source timestamps with build time. Retain Bookmaker, provider, selection, period, unit, line, price, quotedAt, checkedAt, phase, match ID and ordered participants. Source times without a timezone remain explicitly unconfirmed. This records available hourly snapshots, not all intrahour market ticks. Publish odds-history.html/js and the whole history directory. Markets not returned by connected providers stay missing; do not label match-winner quotes as double chance, handicaps, or totals. Read back odds files and test check-odds-history.py. Keep the existing hourly schedule enabled.
+
+Football center uses verified archive matches and league tables; all-world completeness is not claimed. refresh-football-rosters.py rotates 16 official ESPN league/team-ID roster requests each hourly run, validates response team ID, and retains previous rosters on failure. Do not infer transfers from changes in squad membership. Publish football.html/js and football-rosters.json.gz.

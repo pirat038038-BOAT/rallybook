@@ -5,3 +5,6 @@
 .sports-enrichment{padding:12px;border:1px solid #bccfbd;border-radius:8px;background:#f1f6e9;font-size:14px}.sports-enrichment:empty{display:none}
 
 .sports-team-price{margin-top:10px;padding:8px;background:#f0f6e8;border:1px solid #c6d7bc;border-radius:8px}.sports-team-price b{font-size:20px}.sports-team-price small{font-size:11px}.sports-hide-prices .sports-team-price{display:none}
+
+/* Excel order shared by football, basketball and volleyball. */
+.sports-excel-table{border-collapse:collapse;min-width:6500px;font-size:14px}.sports-excel-table th{background:#193e68;color:white;padding:12px;border:1px solid #cfdae5;white-space:normal;min-width:110px}.sports-excel-table td{border:1px solid #d9e1e8;vertical-align:top;min-width:110px;max-width:230px;overflow-wrap:anywhere}.sports-excel-table tbody tr:nth-child(even){background:#f0f5fa}.sports-excel-table .sports-team{min-width:185px}.sports-excel-table .sports-unknown{font-size:14px}.sports-excel-table small{display:block;margin-top:6px}.sports-scroll{overflow-x:auto;max-width:100%}

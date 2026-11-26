@@ -79,14 +79,13 @@ def update_freshness(index,proofs,stamp,today):
 
 def refresh_sports():
  # Each sport stage runs independently; a fixture timeout cannot suppress ranks/odds.
- for script,args,timeout in [('refresh-sports-daily.py',[],190),('refresh-sports-context.py',['--recent'],160),('refresh-sports-odds-fallback.py',[],110),('refresh-sports-histories.py',[],100),('build-sports-details.py',[],45)]:
+ for script,args,timeout in [('refresh-sports-daily.py',[],190),('refresh-sports-context.py',['--recent','--seconds','70'],160),('refresh-sports-odds-fallback.py',[],110),('refresh-sports-histories.py',[],100),('build-sports-details.py',[],45),('build-odds-history.py',[],45),('refresh-football-rosters.py',[],65)]:
   try:
    result=subprocess.run([sys.executable,str(ROOT/'scripts'/script),*args],timeout=timeout,capture_output=True,text=True)
    print('MULTISPORT',script,result.returncode,result.stdout[-600:],result.stderr[-300:] if result.returncode else '',flush=True)
   except subprocess.TimeoutExpired:print('MULTISPORT',script,'timed out; retaining verified snapshots; next stage still runs',flush=True)
 
 def refresh():
- # Bounded tennis-only pass for a GitHub mirror; the normal Sites pipeline remains unchanged.
  if '--hourly-core' not in sys.argv:refresh_sports()
  index=json.loads((OUT/'index.json').read_text());original_dates=set(index['dates']);docs={};old={};players={};events={};before={};report={'startedAt':STAMP,'timezone':'Asia/Bangkok','sourceFailures':[],'detailFailures':[],'unresolved':[],'nameIssues':[],'duplicateIds':[],'sourcePages':[],'archiveDaysBefore':len(original_dates)}
  atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'status':'running'}))
@@ -117,9 +116,7 @@ def refresh():
  if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
  # Detail recheck for unresolved/overdue records in refreshed source lists.
  jobs=[r for r in fresh.values() if r['status'] in ('scheduled','live','unconfirmed') and overdue(r['date'],r['time'])]
- if '--hourly-core' in sys.argv:
-  # Prefer newest overdue fixtures instead of repeatedly processing the oldest unresolved ones.
-  jobs=sorted(jobs,key=lambda r:(r['date'],r['time'] or ''))[-20:]
+ if '--hourly-core' in sys.argv:jobs=sorted(jobs,key=lambda r:(r['date'],r['time'] or ''))[-20:]
  def check(r):
   try:return detail(r),None
   except Exception as e:return r,{'id':r['id'],'url':r['source'],'error':str(e)}
@@ -190,6 +187,12 @@ def refresh():
  report.update(finishedAt=dt.datetime.now(TZ).isoformat(),freshMatches=len(fresh),overdueDetailsRechecked=len(jobs),archiveDaysAfter=len(docs),archiveMatches=sum(len(d['matches']) for d in docs.values()),today={'date':TODAY.isoformat(),'matches':len(docs.get(TODAY.isoformat(),{}).get('matches',[]))},status='partial' if report['sourceFailures'] or report['detailFailures'] or report['nameIssues'] else 'updated')
  atomic(OUT/'reconciliation-report.json',encode(report));atomic(OUT/'index.json',encode(index))
  print(json.dumps({k:report[k] for k in ['status','freshMatches','overdueDetailsRechecked','archiveDaysAfter','archiveMatches','today']},ensure_ascii=False),flush=True)
+ if '--hourly-core' not in sys.argv:
+  # Bounded career-high import uses explicit source ranks/dates and retains prior evidence.
+  try:
+   result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-career-high.py')],timeout=120,capture_output=True,text=True)
+   print('CAREER HIGHS',result.returncode,result.stdout[-300:],flush=True)
+  except subprocess.TimeoutExpired:print('Career highs timed out; retained verified data',flush=True)
  # Preserve the existing supplementary updaters; bound each so daily data can publish.
  if '--skip-supplemental' not in sys.argv and '--fast' not in sys.argv:
   report['supplementalResults']=[]
@@ -205,7 +208,6 @@ def refresh():
  atomic(OUT/'reconciliation-report.json',encode(report))
  runpy.run_path(str(ROOT/'scripts/audit-daily.py'))['audit']()
  if '--hourly-core' in sys.argv:
-  # Validate history and A/B mapping without the slower secondary enrichment stages.
   runpy.run_path(str(ROOT/'scripts/validate-import.py'))
   return report
  try:
@@ -249,6 +251,7 @@ def refresh():
  try:
   result=subprocess.run([sys.executable,str(ROOT/'scripts/refresh-market-odds.py')],timeout=180,capture_output=True,text=True);print('BOOKMAKER MARKETS',result.returncode,result.stdout[-600:],flush=True)
  except subprocess.TimeoutExpired:print('Market refresh timed out; retained last verified bookmaker quotes',flush=True)
+ runpy.run_path(str(ROOT/'scripts/build-odds-history.py'))['build']()
  runpy.run_path(str(ROOT/'scripts/write-update-health.py'))['build']()
  runpy.run_path(str(ROOT/'scripts/check-hosting-size.py'))
  return report

@@ -1,7 +1,6 @@
 {
-  "observedAt": "2026-11-16T04:14:16.640714+00:00",
+  "observedAt": "2026-11-23T00:31:35.118431+00:00",
   "isEnabled": true,
   "scheduleStart": "2026-11-10T08:12:00+07:00",
-  "lastVerifiedVersion": 99,
-  "lastRunStatus": "in_progress"
+  "lastVerifiedVersion": 114
 }

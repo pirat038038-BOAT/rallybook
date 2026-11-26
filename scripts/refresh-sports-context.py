@@ -58,7 +58,7 @@ def refresh(seconds=130,recent=False):
  for sport,meta in index['sports'].items():
   rows_by_sport[sport]={}
   days=sorted(meta['dates']);chosen=[d for d in days if not recent or today-dt.timedelta(days=2)<=dt.date.fromisoformat(d)<=today+dt.timedelta(days=3)]
-  for day in days:
+  for day in (chosen if recent else days):
    p=OUT/sport/(day+'.json.gz');doc=read(p);docs[(sport,day)]=(p,doc)
    for row in doc['matches']:
     rows_by_sport[sport].setdefault(signature(row),[]).append(row)
@@ -161,7 +161,7 @@ def refresh(seconds=130,recent=False):
    state.setdefault('tableChecks',{})[key]={'status':'ok' if table else 'deferred' if 'budget' in str((error or {}).get('error','')).lower() else 'failed','checkedAt':table['checkedAt'] if table else (error or {}).get('checkedAt') or dt.datetime.now(TZ).isoformat(),'source':table['source'] if table else (error or {}).get('source'),'error':(error or {}).get('error')}
    if table:state['tables'][key]=table
    if j%8==0:save(C['STATE'],state);print('Standing tables checked',j,'/',len(jobs),flush=True)
- save(C['STATE'],state);counts={};daily={}
+ save(C['STATE'],state);counts={};daily=read(OUT/'enrichment-health.json').get('dates',{}) if recent and (OUT/'enrichment-health.json').exists() else {}
  for (sport,day),(path,doc)in docs.items():
   for row in doc['matches']:C['apply'](row,state,sport)
   actual=[]

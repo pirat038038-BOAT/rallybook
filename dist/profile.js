@@ -3,6 +3,15 @@
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
   });
 
+  let highData;
+  function careerHigh(player,tour,kind,field){
+    const cell=document.createElement('span');cell.textContent='กำลังตรวจอันดับสูงสุด…';
+    if(!highData)highData=fetch('career-high.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).catch(e=>{highData=null;throw e});
+    highData.then(data=>{const record=data.players?.[tour+':'+player.id],r=record?.records?.[kind];cell.textContent='ยังไม่มีข้อมูลยืนยัน';if(!r||field==='date'&&!r.date)return;
+      const a=document.createElement('a');a.href=record.source;a.target='_blank';a.rel='noopener';a.textContent=field==='date'?formatter.format(new Date(r.date+'T00:00:00Z')):'#'+r.rank;a.title='อันดับสูงสุดตลอดอาชีพจาก '+record.provider+' · ตรวจ '+record.checkedAt;cell.replaceChildren(a);
+    }).catch(()=>{cell.textContent='โหลดข้อมูลอันดับสูงสุดไม่สำเร็จ'});return cell;
+  }
+
   function birthday(player, tour) {
     const current = tour === 'women' ? players : malePlayers;
     const iso = window.rallyBirthdays?.[tour]?.[player.id] || player.birthDate
@@ -80,7 +89,11 @@
       ['ส่วนสูง',player=>physical(player,tour,'heightCm')],
       ['น้ำหนัก',player=>physical(player,tour,'weightKg')],
       ['มือถนัด',player=>physical(player,tour,'hand')],
-      ['อายุ', player => player.age == null ? 'ไม่ระบุ' : player.age + ' ปี']
+      ['อายุ', player => player.age == null ? 'ไม่ระบุ' : player.age + ' ปี'],
+      ['อันดับสูงสุดตลอดอาชีพ · เดี่ยว',p=>careerHigh(p,tour,'singles','rank')],
+      ['วันที่ได้รับอันดับสูงสุด · เดี่ยว',p=>careerHigh(p,tour,'singles','date')],
+      ['อันดับสูงสุดตลอดอาชีพ · คู่',p=>careerHigh(p,tour,'doubles','rank')],
+      ['วันที่ได้รับอันดับสูงสุด · คู่',p=>careerHigh(p,tour,'doubles','date')]
     ];
     return fields.map(([label, value]) => {
       const row = document.createElement('div');
@@ -99,5 +112,5 @@
     });
   }
 
-  window.RallybookProfile = {birthday, portrait, rows, physical, doublesInfo};
+  window.RallybookProfile = {birthday, portrait, rows, physical, doublesInfo, careerHigh};
 })();

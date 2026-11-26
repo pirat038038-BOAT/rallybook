@@ -11,4 +11,4 @@ for p in paths:
   if size>=25*1024*1024:largest.append(str(p.relative_to(ROOT)))
  else:total+=512
 print(json.dumps({'estimatedExpandedBytes':total,'limitBytes':LIMIT,'remainingBytes':LIMIT-total,'oversizeAssets':largest}))
-if total>=LIMIT or largest:raise SystemExit('Publication preflight failed; retain archive data and compress or relocate source-only assets before packaging')
+if (total>=LIMIT or largest) and json.loads((ROOT/'.openai/hosting.json').read_text()).get('static'):raise SystemExit('Publication preflight failed; retain archive data and compress or relocate source-only assets before packaging')

@@ -1,0 +1,87 @@
+"""Send verified data from private main to the SAME Site using GitHub OIDC.
+No Work, GitHub PAT, browser token, or per-hour Site deployment is required.
+"""
+import base64,concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,subprocess,time,urllib.request,urllib.parse,urllib.error
+from zoneinfo import ZoneInfo
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site'
+_token=None;_token_at=0
+
+def request(path,data=None,auth=False):
+ global _token,_token_at
+ for attempt in range(5):
+  headers={'Accept':'application/json','User-Agent':'Rallybook-GitHub-Updater/1'}
+  if auth:
+   if not _token or time.time()-_token_at>180:
+    target=os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']+'&audience='+urllib.parse.quote(ORIGIN,safe='')
+    req=urllib.request.Request(target,headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+    with urllib.request.urlopen(req,timeout=30) as response:_token=json.load(response)['value'];_token_at=time.time()
+   headers['Authorization']='Bearer '+_token
+  payload=None if data is None else json.dumps(data,separators=(',',':')).encode()
+  if payload is not None:headers['Content-Type']='application/json'
+  try:
+   with urllib.request.urlopen(urllib.request.Request(ORIGIN+path,data=payload,headers=headers),timeout=90) as response:return json.load(response)
+  except urllib.error.HTTPError as e:
+   if e.code not in [429,500,502,503,504] or attempt==4:
+    raise RuntimeError('Site request failed: HTTP '+str(e.code)+' '+e.read(600).decode(errors='replace')) from None
+  except (TimeoutError,urllib.error.URLError):
+   if attempt==4:raise RuntimeError('Site request timed out; previous snapshot is retained') from None
+  time.sleep(min(2**attempt,16))
+
+def inventory():
+ baseline=json.loads((ROOT/'data/site-static-baseline.json').read_text())['files']
+ # Only tracked public assets, never repository files, credentials or caches.
+ tracked=subprocess.check_output(['git','ls-files','-z','dist'],cwd=ROOT).decode().split('\0')
+ files={}
+ for p in tracked:
+  if not p:continue
+  path=ROOT/p
+  if path.is_symlink() or not path.is_file():raise RuntimeError('Missing or unsafe public asset: '+p)
+  raw=path.read_bytes();files[p.removeprefix('dist/')]=(hashlib.sha256(raw).hexdigest(),len(raw),path)
+ return baseline,files
+
+def main():
+ if os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise SystemExit('Only the authorized main-branch GitHub runner can publish')
+ index=json.loads((ROOT/'dist/daily/index.json').read_text());report=json.loads((ROOT/'dist/daily/reconciliation-report.json').read_text())
+ today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
+ confirmed=any(p.get('sourceDate')==today and not p.get('error') and p.get('matches',0)>0 for p in report.get('sourcePages',[]))
+ if not confirmed or not report.get('freshMatches'):raise SystemExit('No verified current-day source evidence; published snapshot retained')
+ proof={'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'sourceUpdatedAt':index.get('lastSuccessAt',index.get('updatedAt')),'freshMatches':report['freshMatches'],'sourceFailures':len(report.get('sourceFailures',[]))}
+ baseline,files=inventory();remote=request('/api/updates/manifest')
+ missing=set(baseline)-set(files)
+ if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
+ changed=[]
+ for path,(sha,size,file) in files.items():
+  old=remote['files'].get(path) or baseline.get(path)
+  if not old or old['sha256']!=sha:
+   if size>6*1024*1024:raise RuntimeError('Asset exceeds safe batch size; compress losslessly before publishing: '+path)
+   changed.append((path,sha,size,file))
+ commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+ start=request('/api/updates/start',{'parent':remote['revision'],'commit':commit},True)
+ batches=[];batch=[];size=0
+ for path,sha,n,file in sorted(changed):
+  if batch and (len(batch)>=32 or size+n>4*1024*1024):batches.append(batch);batch=[];size=0
+  batch.append((path,sha,n,file));size+=n
+ if batch:batches.append(batch)
+ for i,batch in enumerate(batches):
+  payload=[{'path':p,'sha256':sha,'base64':base64.b64encode(f.read_bytes()).decode()} for p,sha,n,f in batch]
+  request('/api/updates/batch',{'revision':start['revision'],'index':i,'files':payload},True)
+  print(f'Uploaded and checksum-verified batch {i+1}/{len(batches)} ({len(batch)} files)',flush=True)
+ active=request('/api/updates/activate',{'revision':start['revision'],'batches':len(batches),'fileCount':len(changed),'proof':proof},True)
+ # Read actual public bytes, including gzip, from the browser's existing URLs.
+ paths={p for p,_,_,_ in changed}|{'index.html','sports.html','sports-match.html','profile.html','doubles.html','daily/index.json',f'daily/dates/{today}.json.gz'}
+ paths={p for p in paths if p in files}
+ def verify(path):
+  with urllib.request.urlopen(urllib.request.Request(ORIGIN+'/'+urllib.parse.quote(path)+'?verify='+active['revision'],headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'}),timeout=90) as r:
+   raw=r.read()
+   if hashlib.sha256(raw).hexdigest()!=files[path][0]:raise RuntimeError('Published bytes differ: '+path)
+  return path
+ with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+  for _ in pool.map(verify,sorted(paths)):pass
+ status=request('/api/updates/status')
+ if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
+ summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':False}
+ print(json.dumps(summary,indent=2))
+ if os.environ.get('GITHUB_STEP_SUMMARY'):
+  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Existing Rallybook Site updated and read back\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
+if __name__=='__main__':main()
