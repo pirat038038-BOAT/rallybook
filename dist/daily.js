@@ -85,13 +85,22 @@ function supplementalTennisRow(m,date){
   a:{name:m.a},b:{name:m.b},prices:m.prices||[null,null],ranks:[],ages:[],discipline:'',round:'',score:'',winner:null,status,supplemental:true,source,
   verification:{checkedAt:m.checkedAt},priceInfo:m.priceInfo};
 }
+function compactTennisEvidence(r,source,now=Date.now()){
+ const stamp=r.verification?.checkedAt,t=Date.parse(stamp),valid=Number.isFinite(t)&&t<=now;
+ const terminal=['completed','cancelled','postponed','abandoned','retired','walkover'].includes(r.status);
+ const old=valid&&!terminal&&now-t>3600000;
+ const time=valid?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t)):'ไม่ทราบเวลา';
+ const dateText=v=>{const d=Date.parse(v);return Number.isFinite(d)&&d<=now?esc(new Date(d).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย':'ยังไม่ยืนยันเวลา'};
+ const provider=r.supplemental?'MoviOdds':'TennisExplorer';
+ return '<details class="source-evidence-compact"><summary style="cursor:pointer;line-height:1.45"><b>ยืนยันข้อมูล (1)</b><br><small style="margin:0;white-space:nowrap">ล่าสุด '+esc(time)+'</small>'+(old?'<small style="margin:0;color:#9b531d">เก่า &gt;1 ชม.</small>':'')+'</summary><div style="margin-top:6px"><small>'+( /^https?:\/\//i.test(source||'')?'<a href="'+esc(source)+'" target="_blank" rel="noopener">'+provider+' · ต้นทาง</a>':provider)+'</small><small>ยืนยันข้อมูลแมตช์: '+dateText(stamp)+'</small>'+(old?'<small style="color:#9b531d">ข้อมูลเดิม · เกิน 1 ชม. · ยังไม่ยืนยันรอบใหม่</small>':'')+(!valid&&r.updatedAt?'<small>เวลาชุดข้อมูล (ไม่ใช่เวลายืนยันแมตช์): '+dateText(r.updatedAt)+'</small>':'')+(r.priceInfo?.checkedAt?'<small>ยืนยันราคา: '+dateText(r.priceInfo.checkedAt)+'</small>':'')+'</div></details>';
+}
 function supplementalTennisCells(r){
  const e=r.event,url='odds-history.html?'+new URLSearchParams({sport:'tennis',date:r.date,id:r.id}),unknown='ยังไม่ยืนยัน';
  const cell=x=>'<td>'+x+'</td>';
  const head='<td data-export-date="'+esc(r.date)+'" data-export-time="'+esc(r.time||'')+'">'+esc(r.date)+'<br>'+esc(r.time||'')+'</td><td data-export-competition="'+esc(e.title)+'" data-export-country="" data-export-level="'+esc(e.level==='ยังไม่ยืนยันระดับ'?'':levelLabel(e.level))+'">'+esc(e.title)+'<small>'+esc(levelLabel(e.level))+' · MoviOdds · แมตช์เสริม</small></td><td data-export-gender="" data-export-discipline="" data-export-round="">'+unknown+'</td>';
  const body=[unknown,esc(r.a.name),unknown,unknown,esc(r.b.name),unknown].map(cell).join('');
  const prices=partialOdds(r.prices,null,r.source);
- const end=[esc(statusNames[r.status]||r.status),'—','รอวิเคราะห์ · ยังไม่เชื่อมฐานหลัก','<a href="'+esc(url)+'">ประวัติราคา / Export</a><small>MoviOdds · ยังไม่เชื่อมฐานหลัก</small><small>ยืนยันรายการ '+esc(r.verification.checkedAt||unknown)+'</small>'+(r.priceInfo?.checkedAt?'<small>ยืนยันราคา '+esc(r.priceInfo.checkedAt)+'</small>':'')].map(cell).join('');
+ const end=[esc(statusNames[r.status]||r.status),'—','รอวิเคราะห์ · ยังไม่เชื่อมฐานหลัก','<a href="'+esc(url)+'">ประวัติราคา / Export</a><small>MoviOdds · ยังไม่เชื่อมฐานหลัก</small>'+compactTennisEvidence(r,r.source)].map(cell).join('');
  return '<tr>'+head+body+prices+end+'</tr>';
 }
 function table(rows,preferred){if(!rows.length)return '<p class="empty-state">ยังไม่พบแมตช์ตามตัวเลือกในชุดข้อมูลที่ดึงได้</p>';
@@ -108,7 +117,7 @@ const court=surfaceNames[e.surface]?(esc(e.surface==='HARD'?'ฮาร์ดค�
 const category=({mixed:'ผสม',men:'ชาย',women:'หญิง'}[e.gender]||'ยังไม่ยืนยันเพศ')+' · '+(r.discipline==='doubles'?'คู่':'เดี่ยว');
 const values=[esc(r.date)+'<br>'+esc(r.time||'รอประกาศเวลา'),'<a href="'+esc(e.url)+'" target="_blank" rel="noopener">'+esc(e.title)+'</a><small>'+esc(country(e.country||e.hostName))+' · '+esc(levelLabel(e.level))+'</small>',esc(category)+'<small>'+esc(r.round||'รอยืนยันรอบ')+'</small>',money(e),profile(a,ages[0]),ranksCell(a,ranks[0]),court,profile(b,ages[1]),ranksCell(b,ranks[1])];
 const quoteCells=odds?RallybookOdds.cells(odds,{winner,date:r.date,future:r.status==='scheduled'}):partialOdds(prices,winner,source);
-const ending=['<span class="status status-'+esc(r.status)+'">'+esc(statusNames[r.status]||r.status)+'</span>'+(winner?'<small>'+ (winner===1?'A ชนะ':'B ชนะ')+'</small>':''),esc(score||'—'),window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์','<a href="odds-history.html?'+new URLSearchParams({sport:'tennis',date:r.date,id:r.id})+'">ประวัติราคา / Export</a><br><a href="match.html?'+new URLSearchParams({day:r.date,match:r.id})+'">ราคา / Bookmaker</a><br><a href="'+esc(analysis)+'">ข้อมูลสถิติแมตช์</a><br><a href="'+source+'" target="_blank" rel="noopener">ต้นทาง</a><small>'+esc(r.verification?.checkedAt||r.updatedAt||registry.asOf)+'</small>'];
+const ending=['<span class="status status-'+esc(r.status)+'">'+esc(statusNames[r.status]||r.status)+'</span>'+(winner?'<small>'+ (winner===1?'A ชนะ':'B ชนะ')+'</small>':''),esc(score||'—'),window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์','<a href="odds-history.html?'+new URLSearchParams({sport:'tennis',date:r.date,id:r.id})+'">ประวัติราคา / Export</a><br><a href="match.html?'+new URLSearchParams({day:r.date,match:r.id})+'">ราคา / Bookmaker</a><br><a href="'+esc(analysis)+'">ข้อมูลสถิติแมตช์</a><br>'+compactTennisEvidence(r,source)];
 return '<tr><td data-export-date="'+esc(r.date)+'" data-export-time="'+esc(r.time||'')+'">'+values[0]+'</td><td data-export-competition="'+esc(e.title||'')+'" data-export-country="'+esc(e.country||e.hostName?country(e.country||e.hostName):'')+'" data-export-level="'+esc(levelLabel(e.level)||'')+'">'+values[1]+'</td><td data-export-gender="'+esc(({mixed:'ผสม',men:'ชาย',women:'หญิง'})[e.gender]||'')+'" data-export-discipline="'+esc(r.discipline==='doubles'?'คู่':r.discipline==='singles'?'เดี่ยว':'')+'" data-export-round="'+esc(r.round||'')+'">'+values[2]+'</td>'+values.slice(3).map(cell).join('')+quoteCells+ending.map(cell).join('')+'</tr>';
 
 }).join('')+'</tbody></table></div>'}
