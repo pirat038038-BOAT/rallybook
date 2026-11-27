@@ -660,6 +660,30 @@ def complete_market_ids(records,ids):
  return dict(covered)
 def complete_market_counts(records,ids):
  return {k:len(v) for k,v in complete_market_ids(records,ids).items()}
+def strict_market_metrics(records,ids,markets,stamp):
+ # Full-match and fresh-complete are separate from the existing any-period KPI.
+ # Correct Score can only be measured by presence, not universal outcome completeness.
+ if stamp is None:return {}
+ eligible=[]
+ for r in records:
+  t=instant(r.get('checkedAt'));p=number(r.get('price'))
+  if r.get('matchId') in ids and t and t<=stamp and p and p>1 and r.get('phase') not in ('opening','previous','open','close'):
+   eligible.append(r)
+ full=[r for r in eligible if r.get('period') in ('match','match-inplay')]
+ fresh=[r for r in full if (stamp-instant(r['checkedAt'])).total_seconds()<=3600]
+ full_ids=complete_market_ids(full,ids);fresh_ids=complete_market_ids(fresh,ids)
+ full_ids['correctScore']={r['matchId'] for r in full if r.get('market')=='correctScore'}
+ fresh_ids['correctScore']={r['matchId'] for r in fresh if r.get('market')=='correctScore'}
+ out={};n=len(ids);needed=(80*n+99)//100
+ for market in markets:
+  a=len(full_ids.get(market,set()));b=len(fresh_ids.get(market,set()))
+  out[market]={'recordedFullMatchCount':a,'freshFullMatchCount':b,
+   'fullMatchCoveragePct':round(100*a/n,2) if n else None,
+   'freshFullMatchCoveragePct':round(100*b/n,2) if n else None,
+   'fullMatchGapTo80':max(0,needed-a) if n else None,
+   'freshFullMatchGapTo80':max(0,needed-b) if n else None,
+   'measurement':'presence_only' if market=='correctScore' else 'complete_named_bookmaker_set'}
+ return out
 def coverage(report,dist=D):
  # Strict denominator: every today's fixture and each applicable existing market.
  # No omitted missing markets; distinct from 60-minute freshness.
@@ -678,9 +702,12 @@ def coverage(report,dist=D):
   else:
    fixture=read(dist/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]}) if day else {'matches':[]};ids={r['id'] for r in fixture['matches']}
   history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]}) if day else {'records':[]}
-  complete=complete_market_counts(history['records'],ids)
-  supplement=[r for r in history['records'] if r.get('provider')=='MoviOdds' and r.get('matchId') in ids]
-  primary=[r for r in history['records'] if r.get('provider')!='MoviOdds']
+  stamp=instant(report.get('generatedAt'))
+  records=[r for r in history['records'] if stamp is None or ((t:=instant(r.get('checkedAt'))) and t<=stamp)]
+  strict=strict_market_metrics(records,ids,markets,stamp)
+  complete=complete_market_counts(records,ids)
+  supplement=[r for r in records if r.get('provider')=='MoviOdds' and r.get('matchId') in ids]
+  primary=[r for r in records if r.get('provider')!='MoviOdds']
   supplemental_complete=complete_market_counts(supplement,ids)
   primary_complete=complete_market_counts(primary,ids)
   required_count=(80*n+99)//100
@@ -695,7 +722,8 @@ def coverage(report,dist=D):
    v['additionalMatchesNeeded']=max(0,required_count-achieved) if n else None
    v['movioddsCompleteMatches']=supplemental_complete.get(k,0) if k!='correctScore' else None
    v['incrementalCompleteMatchesFromMoviOdds']=max(0,complete.get(k,0)-primary_complete.get(k,0)) if k!='correctScore' else None
-  out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all((v['completeCoveragePct'] if v['completeCoveragePct'] is not None else v['coveragePct'])>=80 for v in items.values()) if n else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
+   v.update(strict.get(k,{}))
+  out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all(v['additionalMatchesNeeded']==0 for v in items.values()) if n else None,'targetMetFullMatch':all(v['fullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'targetMetFreshFullMatch':all(v['freshFullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
  return out
 def recovery_queue(fixtures,records,markets,stamp):
  # Read-only planning: complete named-bookmaker snapshots, not isolated
