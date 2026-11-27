@@ -67,6 +67,12 @@ def main():
  sports=('football','basketball','volleyball','badminton')
  mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
  mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
+ # Optional expansion is verified independently; its failure does not
+ # remove or block the existing five sports.
+ extra_index='sports-extra/index.json'
+ if extra_index in files:
+  mandatory.add(extra_index)
+  mandatory.update(p for p in files if p.startswith('sports-extra/') and p.endswith('/'+today+'.json.gz'))
  # Read back the real odds audit and any published current-day odds history,
  # even if a provider returned no new quotes in this run.
  mandatory.update({'odds-history/update-health.json','markets/index.json','odds-history/free-quota-plan.json'})
