@@ -1,7 +1,7 @@
 """Free-tier odds supplement: one board per sport/hour, tennis as a supplement, no paid calls.
 Reserve before network access using the serialized main workflow. Source rights
 and free-plan confirmation are explicit opt-ins. No secrets in public output."""
-import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error
+import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io
 from collections import defaultdict,Counter
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';TZ=ZoneInfo('Asia/Bangkok')
@@ -63,10 +63,21 @@ def bind(m,index):
  candidates=[r for r in candidates if textkey(r.get('competition'))==textkey(m.get('league')) and textkey(m.get('league'))]
  return candidates[0] if len(candidates)==1 else None
 def market_row(q,m,row,sport,stamp):
- if q.get('suspended') not in (False,None) or q.get('phase') not in ('prematch','inplay'):return None
+ # Provider omits phase on pre-match fixtures; never infer phase for live fixtures.
+ phase=q.get('phase') or ('prematch' if m.get('in_play') is False else None)
+ if q.get('suspended') not in (False,None) or phase not in ('prematch','inplay'):return None
  if q.get('fixture_id') is not None and str(q['fixture_id'])!=str(m['id']):return None
  price=number(q.get('odds_dec'));quoted=instant(q.get('ts'))
  if price is None or price<=1 or not quoted or quoted>stamp:return None
+ # Last price change is not the same as a successful market read. Use the
+ # market-specific confirmation when provided and reject explicit stale flags.
+ statuses=m.get('group_status') or {};gstatus=statuses.get(str(q.get('group_id','')), {}) if isinstance(statuses,dict) else {}
+ if isinstance(gstatus,dict) and gstatus.get('stale') is True:return None
+ confirmed=instant(gstatus.get('polled_at')) if isinstance(gstatus,dict) else None
+ if confirmed and (confirmed>stamp or confirmed<quoted):return None
+ # Without market-specific evidence, use the last price change as the
+ # conservative observation time, not a freshly downloaded cached price.
+ observed=confirmed or quoted
  # Preserve phase separately in period so in-play and prematch odds cannot
  # contaminate each other's averages. Skip unconfirmed scope or units.
  name=str(q.get('group_name','')).strip().casefold()
@@ -80,23 +91,30 @@ def market_row(q,m,row,sport,stamp):
   return None
  sel=team(side) or team(label);market=None;unit='winner';linevalue=''
  grid=(name in ('game','game lines','match lines','match') or (sport=='basketball' and group in ('1453','112'))) and sport in ('basketball','volleyball','badminton')
+ linekind=str(line or '').strip().casefold()
+ # The documented basketball grid uses line='Line'/'Total' and label
+ # for the numeric signed spread or total; volleyball/badminton have
+ # standalone Winner/Line/Total groups with scope-specific names.
+ grid_handicap=grid and linekind=='line' and sel and number(label) is not None
+ grid_total=grid and linekind=='total' and side.casefold() in ('o','u','over','under') and number(label) is not None
+ standalone_winner=sport in ('volleyball','badminton') and name=='winner' and line in (None,'') and q.get('period') in (None,'','match')
  if sport=='football' and (group in ('40','1777') or name=='full time result'):
   market='1x2';sel=sel or ('X' if textkey(label) in ('draw','x') else None)
   if not sel:sel={'1':'B' if rev else 'A','2':'A' if rev else 'B','X':'X'}.get(str(q.get('n2','')).upper())
- elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or (grid and str(line).casefold()=='to win'):
+ elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or standalone_winner or (grid and linekind=='to win'):
   market='moneyline'
- elif name in ('asian handicap','handicap','match handicap','point handicap','set handicap','game handicap','game handicaps') or (grid and sel and number(q.get('handicap')) is not None):
+ elif name in ('asian handicap','handicap','match handicap','point handicap','set handicap','game handicap','game handicaps') or grid_handicap or (grid and sel and number(q.get('handicap')) is not None):
   market='setHandicap' if name=='set handicap' else 'gameHandicap' if name in ('game handicap','game handicaps') else 'handicap'
   # Do not assume units for racket/volleyball generic grids.
   unit={'football':'goals','basketball':'points'}.get(sport)
   if market=='setHandicap':unit='sets'
   elif market=='gameHandicap':unit='games'
   elif name=='point handicap':unit='points'
-  linevalue=number(q.get('handicap') if q.get('handicap') is not None else line)
+  linevalue=number(q.get('handicap') if q.get('handicap') is not None else label if grid_handicap else line)
   if not unit or linevalue is None or not sel:return None
   if sel=='B':linevalue=-linevalue
- elif name in ('goals over/under','goal line','match goals','total points','points over/under','total sets','total games','games over/under','over/under') or (grid and side.casefold() in ('o','u','over','under')):
-  market='totals';sel={'o':'Over','over':'Over','u':'Under','under':'Under'}.get(side.casefold());linevalue=number(line)
+ elif name in ('goals over/under','goal line','match goals','total points','points over/under','total sets','total games','games over/under','over/under') or grid_total or (grid and side.casefold() in ('o','u','over','under')):
+  market='totals';sel={'o':'Over','over':'Over','u':'Under','under':'Under'}.get(side.casefold());linevalue=number(label if grid_total else line)
   unit='sets' if name=='total sets' else 'games' if name in ('total games','games over/under') else 'points' if name in ('total points','points over/under') else {'football':'goals','basketball':'points'}.get(sport)
   if not unit or linevalue is None or linevalue<0:return None
  elif name=='double chance' and sport=='football':
@@ -107,7 +125,7 @@ def market_row(q,m,row,sport,stamp):
  elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
  if not market or not sel:return None
- return dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if q['phase']=='prematch' else 'match-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=stamp.isoformat(),timezone='UTC',phase='source_display' if q['phase']=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
+ return dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else 'match-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
 def tennis_rows(doc,date):
  # Existing TennisExplorer compact tuples are the canonical fixture registry.
  # No new match IDs, no guesses for missing times, and no overwriting prices.
@@ -135,27 +153,33 @@ def import_board(payload,sport,stamp,dist=D):
   for r in fixtures:
    key=identity(r.get('a'),r.get('b'),r.get('start'))
    if key:index[key].append(r);rows_by_id[r['id']]=date
- added=defaultdict(list);counts=Counter();unknown=Counter()
+ added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter()
  for m in payload['matches']:
   if not isinstance(m,dict) or not m.get('id') or m.get('sport',SPORTS[sport])!=SPORTS[sport]:continue
   counts['sourceMatches']+=1;row=bind(m,index)
-  if not row:continue
+  if not row:
+   counts['unmatched']+=1
+   key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
+   unmatched['missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch']+=1
+   continue
   counts['matched']+=1
   for q in m.get('quotes',[]):
    if not isinstance(q,dict):continue
+   counts['quotesSeen']+=1
    record=market_row(q,m,row,sport,stamp)
-   if record:added[rows_by_id[row['id']]].append(record)
+   if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1
    else:unknown[str(q.get('group_name','unmapped'))[:100]]+=1
  for date,records in added.items():
   p=dist/'odds-history'/sport/(date+'.json.gz');doc=read(p,{'sport':sport,'date':date,'records':[]})
-  seen={json.dumps(r,sort_keys=True) for r in doc['records']}
+  def observation_key(r):return json.dumps({k:v for k,v in r.items() if k!='downloadedAt'},sort_keys=True)
+  seen={observation_key(r) for r in doc['records']}
   for r in records:
-   k=json.dumps(r,sort_keys=True)
+   k=observation_key(r)
    if k not in seen:doc['records'].append(r);seen.add(k);counts['newRecords']+=1
   # Same archive schema, preserving every previously verified observation.
   doc['records'].sort(key=lambda r:(r['matchId'],r['market'],str(r.get('line')),r['selection'],r['checkedAt']))
   save(p,doc)
- return {**counts,'unmappedOrRejected':dict(unknown.most_common(30))}
+ return {**counts,'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30))}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
@@ -169,16 +193,22 @@ def collect():
   if sport not in SPORTS:continue
   try:
    url='https://moviodds.com/odds?sport='+SPORTS[sport]
-   req=urllib.request.Request(url,headers={'X-API-Key':os.environ['MOVIODDS_FREE_KEY'],'Accept-Encoding':'identity'})
-   with urllib.request.urlopen(req,timeout=25) as response:
-    data=response.read(35000001)
-    if len(data)>35000000:raise ValueError('Response too large')
-   report['sports'][sport]={'status':'ok',**import_board(json.loads(data),sport,now())}
+   stage='download';req=urllib.request.Request(url,headers={'X-API-Key':os.environ['MOVIODDS_FREE_KEY'],'Accept-Encoding':'gzip'})
+   with urllib.request.urlopen(req,timeout=30) as response:
+    raw=response.read(64000001)
+    if len(raw)>64000000:raise ValueError('wire_limit')
+    stage='decode'
+    if response.headers.get('Content-Encoding','').lower()=='gzip' or raw[:2]==b'\x1f\x8b':
+     with gzip.GzipFile(fileobj=io.BytesIO(raw)) as z:data=z.read(128000001)
+    else:data=raw
+    if len(data)>128000000:raise ValueError('decoded_limit')
+   stage='json';payload=json.loads(data);stage='schema_or_import'
+   report['sports'][sport]={'status':'ok','responseBytes':len(data),**import_board(payload,sport,now())}
   except urllib.error.HTTPError as e:
    report['sports'][sport]={'status':'failed','httpStatus':e.code}
    if e.code==429:report['blockedMonth']=slot(now())[:7]
    if e.code in (401,403,429):break
-  except (ValueError,TypeError,KeyError,OSError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__}
+  except (ValueError,TypeError,KeyError,OSError,EOFError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request'}
  return report
 def complete_market_counts(records,ids):
  # Count matches with a complete comparable selection set, not a solitary
@@ -240,6 +270,8 @@ if __name__=='__main__':
  elif '--collect' in sys.argv:
   result=collect();previous=read(ROOT/'data/free-odds-last-attempt.json',{})
   if previous.get('blockedMonth')==slot(now())[:7]:result['blockedMonth']=previous['blockedMonth']
+  # Preserve the last real attempt across duplicate-hour workflow reruns.
+  if result['status']!='attempted' and previous.get('status')=='attempted':result={**previous,'latestSkippedAt':result['attemptedAt'],'latestSkipReason':result['status']}
   save(ROOT/'data/free-odds-last-attempt.json',result);print(json.dumps(result,ensure_ascii=False))
  else:
   report=report_plan();report['lastAttempt']=read(ROOT/'data/free-odds-last-attempt.json',{});save(D/'odds-history/free-quota-plan.json',report);print(json.dumps(report,ensure_ascii=False))
