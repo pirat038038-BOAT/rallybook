@@ -98,5 +98,5 @@ def quotes(event,row,reverse,proof,checked):
   if any(v is None or not 1<v<100000 for v in prices):continue
   if reverse:prices.reverse()
   at=C['number'](values.get('atUnix'));quoted=dt.datetime.fromtimestamp(at,dt.timezone.utc).isoformat()if at and at>0 else None
-  result.append({'sides':[{'price':p,'bookmaker':book}for p in prices],'draw':C['number'](values.get('d')),'market':'match_winner','phase':'close'if event.get('status')=='finished'else 'source_display','sameBookmaker':True,'bookmakerStatus':'confirmed','provider':'GoldEdge','source':BASE+event['path'],'checkedAt':checked,'quotedAt':quoted,'identityVerified':True,'sourceMatchId':str(event['id']),'associationProof':proof,'rowBinding':{k:row.get(k)for k in ['id','provider','aId','bId','start']}})
+  result.append({'sides':[{'price':p,'bookmaker':book}for p in prices],'draw':C['number'](values.get('d')),'drawBookmaker':book if C['number'](values.get('d')) else None,'market':'match_winner','phase':'close'if event.get('status')=='finished'else 'source_display','sameBookmaker':True,'bookmakerStatus':'confirmed','provider':'GoldEdge','source':BASE+event['path'],'checkedAt':checked,'quotedAt':quoted,'identityVerified':True,'sourceMatchId':str(event['id']),'associationProof':proof,'rowBinding':{k:row.get(k)for k in ['id','provider','aId','bId','start']}})
  return result
