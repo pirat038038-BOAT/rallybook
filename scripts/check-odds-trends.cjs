@@ -233,3 +233,23 @@ function checkViewport(){
  console.log('PASS: shared visual-only chart zoom, time pan, hide/show, reset, single/empty point handling and original data integrity across five sports.');
 }
 checkViewport();
+
+function checkChartExports(){
+ const first=Date.parse('2026-11-27T01:00:00Z'),second=first+3600000,third=second+3600000;
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const context={id:'m1',sport,a:'A & B',b:'=TEST',market:'handicap',period:'match',unit:'goals',line:'-2.5',basis:'observed',kind:'bookmaker'};
+  const points=[{t:first,price:1.8,record:{source:'https://example.com/'}},{t:second,price:1.9,record:{}},{t:third,conflict:true,price:null}];
+  const series=[{key:'a',book:'Book A',selection:'A',provider:'Feed',points},{key:'b',book:'Book B',selection:'B',points:[{t:second,price:2.2,record:{}}]}];
+  const rows=H.chartExportRows(series,context);assert.equal(rows.length,3);assert.equal(rows[0][1],sport);assert.equal(rows[0][16],1.8);assert.equal(rows[0][10],'2026-11-27 08:00:00');assert.equal(rows[0][7],'-2.5');
+  const view=H.viewportModel(series,2,100,['b']);assert.equal(H.chartExportRows(view.series,context).length,1);assert.equal(H.chartExportRows(series,context).length,3);
+  const csv=H.chartExportCSV(rows);assert(csv.startsWith('\uFEFF'));assert(csv.includes("'=TEST"));assert(csv.includes('"1.8"'));
+  const sheets=H.chartExportSheets(rows,context,'filtered',H.chartDomain(series));assert.equal(sheets.length,2);assert.equal(sheets[0].rows[1][16],1.8);
+  const pic=H.chartImageSVG(series,H.chartDomain(series),context);assert(pic.svg.includes('xmlns="http://www.w3.org/2000/svg"'));assert(pic.svg.includes('A &amp; B'));assert(pic.svg.includes('Book A'));assert(pic.svg.includes('Book B'));assert(pic.svg.includes('1.80'));assert.equal((pic.svg.match(/<svg /g)||[]).length,3);assert(pic.height>800);assert(!pic.svg.includes('NaN'));
+  const aggregate={...context,kind:'overview',mode:'moving'},agg=[{key:'overview:A',book:'ราคาเฉลี่ย',selection:'A',points:[{t:first,price:1.95,count:3,line:'-1.5'}]},{key:'overview:line',book:'เส้นต่อรอง',axis:'line',points:[{t:first,price:-1.5,count:3,line:'-1.5'}]}];
+  const ar=H.chartExportRows(agg,aggregate);assert.equal(ar.length,2);assert(ar.every(r=>r[7]==='-1.5'&&r[17]===3));assert(ar.some(r=>r[16]===-1.5));assert(H.chartExportCSV(ar).includes('"-1.5"'));
+  assert(H.viewportMarkup(series,'').includes('data-vp="xlsx"'));assert(H.viewportMarkup(series,'').includes('data-vp="png"'));
+ }
+ let failed=false;try{H.chartImageSVG([],null,{})}catch{failed=true}assert(failed);
+ console.log('PASS: filtered and visible chart data export, numeric Excel cells, CSV formula safety, escaped image source and aggregate line/count metadata for five sports.');
+}
+checkChartExports();
