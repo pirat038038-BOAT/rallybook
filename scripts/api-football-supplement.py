@@ -44,6 +44,8 @@ def reserve():
  save(TICKET,{'hour':hour(t),'count':count,'public':approved(),'run':os.environ.get('GITHUB_RUN_ID'),'attempt':os.environ.get('GITHUB_RUN_ATTEMPT')})
 class Stop(Exception):
  def __init__(self,reason,block=False):self.reason=reason;self.block=block
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,*args,**kwargs):return None
 def fetch(path,params,report):
  # Minimum 7 seconds between calls, no retries, no secret in URL.
  last=report.get('_last',0);time.sleep(max(0,7-(time.monotonic()-last)))
@@ -53,7 +55,7 @@ def fetch(path,params,report):
  report['requests']+=1;report['_last']=time.monotonic()
  req=urllib.request.Request(BASE+path+'?'+urllib.parse.urlencode(params),headers={'x-apisports-key':os.environ['API_SPORTS_FREE_KEY'],'Accept':'application/json'})
  try:
-  with urllib.request.urlopen(req,timeout=20) as r:
+  with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as r:
    raw=r.read(24000001)
    if len(raw)>24000000:raise Stop('response_limit')
    remaining=r.headers.get('x-ratelimit-requests-remaining')
@@ -85,7 +87,8 @@ def normalized_quote(bet,value,source,row,book,stamp,updated):
  # full-match market types only; no guessed alternatives or period scopes.
  if name in ('match winner','match result'):
   q.update(group_name='Full Time Result',label=label)
- elif name=='double chance':q.update(group_name='Double Chance')
+ elif name=='double chance':
+  q.update(group_name='Double Chance',label={'home/draw':'1X','draw/away':'X2','home/away':'12'}.get(label.casefold().replace(' ',''),label))
  elif name in ('goals over/under','total goals'):
   m=re.fullmatch(r'(Over|Under)\s+(\d+(?:\.\d+)?)',label,re.I)
   if not m:return None
@@ -104,9 +107,14 @@ def normalized_quote(bet,value,source,row,book,stamp,updated):
   'bookmaker':book,'quotedAt':None,'checkedAt':updated.isoformat(),
   'observationBasis':'provider_snapshot_update','sourceSelectionId':str(bet.get('id',''))+':'+label}
 def import_page(payload,fixtures,primary,stamp,dist=D):
- sources={f['id']:f for f in fixtures}
+ source_counts=Counter(f['id'] for f in fixtures)
+ sources={f['id']:f for f in fixtures if source_counts[f['id']]==1}
  index=M['mapping_index'](primary,'football');dates={r['id']:r['date'] for r in primary}
- additions=defaultdict(list);counts=Counter()
+ additions=defaultdict(list);counts=Counter();proposals={}
+ for fid,f in sources.items():
+  row=M['smart_bind'](f,index,'football')
+  if row:proposals[fid]=row
+ targets=Counter(row['id'] for row in proposals.values())
  for item in payload['response']:
   if not isinstance(item,dict):continue
   fid=str((item.get('fixture') or {}).get('id',''));counts['sourceFixtures']+=1
@@ -116,8 +124,8 @@ def import_page(payload,fixtures,primary,stamp,dist=D):
   league=item.get('league') or {};fixture=item.get('fixture') or {}
   if str(league.get('id',''))!=f['leagueId'] or instant(fixture.get('date'))!=instant(f['kickoff_utc']):
    counts['identityConflict']+=1;continue
-  row=M['smart_bind'](f,index,'football')
-  if not row:counts['unmatched']+=1;continue
+  row=proposals.get(fid)
+  if not row or targets[row['id']]!=1:counts['unmatched']+=1;continue
   updated=instant(item.get('update'))
   if not updated or updated>stamp:counts['invalidUpdate']+=1;continue
   counts['matched']+=1
@@ -181,6 +189,9 @@ def collect():
  finally:
   report.pop('_last',None);save(REPORT,report)
 def main():
- if '--reserve' in sys.argv:reserve()
+ if '--reserve' in sys.argv:
+  reserve()
+  # Probe immediately in its reserved hour, before the long existing refresh.
+  if not approved():collect()
  elif '--collect' in sys.argv:collect()
 if __name__=='__main__':main()
