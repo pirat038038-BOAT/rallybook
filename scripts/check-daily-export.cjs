@@ -44,3 +44,41 @@ for(const file of ['dist/daily.js','dist/sports-daily.js']) {
 }
 assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('RallybookExcel.dailyCSV('));
 console.log('PASS: daily Excel/CSV Bangkok dates and times split, native formats, midnight, unknown time, alignment, grouping, links and CSV injection protection.');
+
+
+const intl=cell('International Friendly\nInternational',{exportCompetition:'International Friendly',exportCountry:'International',exportRound:''});
+const club=cell('League, "Cup"\nไทย · Final',{exportCompetition:'League, "Cup"',exportCountry:'ไทย',exportRound:'Final'});
+const kind=cell('ชาย · ทีม',{exportGender:'ชาย',exportDiscipline:'ทีม'});
+for(const sport of ['football','basketball','volleyball','badminton']){
+ const t=table('sports-table',[combined,'ลีก / ทัวร์นาเมนต์','ประเภท','ทีม A','ราคา A'],[[midnight,intl,kind,cell('Alpha'),cell('1.85')],[a,club,kind,cell('Beta'),cell('2.10')]]);
+ const r=E.fromTable(t,0).rows;
+ assert.deepEqual(list(r[0]),['วันที่','เวลาไทย','ลีก / ทัวร์นาเมนต์','ประเทศ','รอบการแข่งขัน','เพศ','ประเภทการแข่งขัน','ทีม A','ราคา A','วัน / เวลาไทย · ลิงก์อ้างอิง']);
+ assert.deepEqual(list(r[1].slice(2,7)),['International Friendly','International','','ชาย','ทีม']);
+ assert.equal(r[1][7].value,'Alpha');assert.equal(r[1][8].value,1.85);
+ const csv=E.dailyCSV([t]);assert(csv.includes('"2026-11-28","00:00","International Friendly","International","","ชาย","ทีม","Alpha","1.85"'));assert(csv.includes('"League, ""Cup""","ไทย","Final"'));assert(!csv.includes('International Friendly\nInternational'));
+}
+const tour=cell('Open\nไทย · WTA 125',{exportCompetition:'Open',exportCountry:'ไทย',exportLevel:'WTA 125'});
+const type=cell('หญิง · เดี่ยว\nFinal',{exportGender:'หญิง',exportDiscipline:'เดี่ยว',exportRound:'Final'});
+const tennis=table('daily-table',[combined,'รายการ / ประเทศ / ระดับ','ประเภท / รอบ','ผู้เล่น / ทีม A','ราคา A'],[[a,tour,type,cell('Alpha'),cell('1.90')],[b,cell('Unknown',{exportCompetition:'Unknown',exportCountry:'',exportLevel:''}),cell('',{exportGender:'',exportDiscipline:'',exportRound:''}),cell('Beta'),cell('2.00')]]);
+const tr=E.fromTable(tennis,0).rows;
+assert.deepEqual(list(tr[0].slice(0,10)),['วันที่','เวลาไทย','ทัวร์นาเมนต์','ประเทศ','ระดับทัวร์นาเมนต์','เพศ','ประเภทการแข่งขัน','รอบการแข่งขัน','ผู้เล่น / ทีม A','ราคา A']);
+assert.deepEqual(list(tr[1].slice(2,8)),['Open','ไทย','WTA 125','หญิง','เดี่ยว','Final']);
+assert.deepEqual(list(tr[2].slice(2,8)),['Unknown','','','','','']);
+assert(E.dailyCSV([tennis]).includes('"2026-11-27","09:15","Open","ไทย","WTA 125","หญิง","เดี่ยว","Final","Alpha","1.90"'));
+assert(E.dailyCSV([tennis]).includes('"2026-11-27","","Unknown","","","","","","Beta","2.00"'));
+for(const file of ['dist/daily.js','dist/sports-daily.js']){
+ const src=fs.readFileSync(file,'utf8');assert(src.includes('data-export-competition=')&&src.includes('data-export-country=')&&src.includes('data-export-round='));
+}
+// Mount and click the new tennis CSV button on a minimal browser DOM.
+let onReady,button,anchor,clicked=false,blob;
+const doc={
+ readyState:'loading',
+ addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
+ querySelector:()=>({insertAdjacentElement:(position,el)=>{assert.equal(position,'afterend');button=el}}),
+ getElementById:id=>({'daily-csv-export':button,'daily-results':{querySelectorAll:()=>[tennis]},'daily-date':{value:'2026-11-27'},'excel-status':{append(){}}})[id],
+ createElement:tag=>tag==='button'?{addEventListener:(name,fn)=>{assert.equal(name,'click');button.click=fn}}:(anchor={click:()=>{clicked=true}}),
+};
+const mounted={window:{},document:doc,TextEncoder,Uint8Array,DataView,Date,Intl,Set,URL:{createObjectURL:b=>{blob=b;return 'blob:test'},revokeObjectURL(){}},Blob:class{constructor(parts,options){this.parts=parts;this.options=options}}};
+vm.createContext(mounted);vm.runInContext(fs.readFileSync('dist/excel-export.js','utf8'),mounted);onReady();assert.equal(button.id,'daily-csv-export');const saved=button;onReady();assert.equal(button,saved);button.click();
+assert(clicked);assert.equal(anchor.download,'Rallybook-daily-tennis-2026-11-27.csv');assert.equal(blob.options.type,'text/csv;charset=utf-8');assert(blob.parts[0].includes('"ทัวร์นาเมนต์","ประเทศ","ระดับทัวร์นาเมนต์"'));
+console.log('PASS: independent league, country, level, gender, discipline, round fields; tennis CSV button and download; unchanged source labels and column order.');
