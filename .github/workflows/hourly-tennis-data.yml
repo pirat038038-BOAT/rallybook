@@ -10,6 +10,8 @@ on:
       - "dist/sports-daily.js"
       - "scripts/check-daily-export.cjs"
       - "dist/odds-history.js"
+      - "dist/match-markets.js"
+      - "dist/sports-match.js"
       - "scripts/build-odds-history.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
