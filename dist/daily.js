@@ -131,7 +131,7 @@ function opponentBio(gender,year,id,date,storedAge,storedCountry){
  if(age==null&&born&&date){const [y,m,d]=born.split('-').map(Number),[yy,mm,dd]=date.split('-').map(Number),value=yy-y-(mm<m||mm===m&&dd<d?1:0);if(Number.isFinite(value)&&value>=0)age=value}
  return {age,country:storedCountry||p?.country||null,countryBasis:storedCountry?'match':'profile'};
 }
-window.RallybookDaily={playerPanels,historyFixtures,opponentBio,freshnessLabel,tournamentGroups,tournamentListHTML,tournamentSearchMatches,tournamentVisible,tournamentTotals,tournamentSort,tournamentSelection};
+window.RallybookDaily={playerPanels,historyFixtures,opponentBio,freshnessLabel,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentSearchMatches,tournamentVisible,tournamentTotals,tournamentSort,tournamentSelection};
 let renderSeq=0,lastRows=[],initialized=false;
 const cachedDays=new Map();
 function value(id){return $(id)?.value||''}
@@ -158,8 +158,8 @@ function addLevelOptions(select,levels){
 // Searching the directory only changes which tournament rows are visible,
 // never the selected tournaments or the normal match filters.
 function tournamentSearchMatches(group,query){
- const q=String(query||'').trim().toLocaleLowerCase();
- const text=[group.title,group.country,group.countryLabel,group.level,group.gender,group.genderLabel].filter(Boolean).join(' ').toLocaleLowerCase();
+ const q=String(query||'').normalize('NFKC').trim().toLocaleLowerCase();
+ const text=[group.title,group.country,group.countryLabel,group.level,group.gender,group.genderLabel].filter(Boolean).join(' ').normalize('NFKC').toLocaleLowerCase();
  return !q||q.split(/\s+/).every(t=>text.includes(t));
 }
 function tournamentVisible(group,filters={},checked=false){
@@ -177,9 +177,10 @@ function tournamentSort(groups,order,describe){
   return (order==='matches-desc'?b.matches-a.matches:order==='matches-asc'?a.matches-b.matches:order==='live-desc'?b.live-a.live:order==='name'?compare(a.title,b.title):compare(x.countryLabel||x.country,y.countryLabel||y.country))||compare(a.title,b.title)||compare(a.key,b.key);
  });
 }
+function tournamentSearch(groups,query='',onlySelected=false,selected=null,order='name'){const rows=groups.filter(g=>tournamentVisible(tournamentDescribe(g),{query,selectedOnly:onlySelected},selected===null||selected.has(g.key)));return order==='original'?rows:tournamentSort(rows,order==='count'?'matches-desc':order,tournamentDescribe)}
 function tournamentSelection(groups,selected,visible,operation){
  const next=new Set(selected===null?groups.map(g=>g.key):selected);
- for(const g of visible)operation==='clear'?next.delete(g.key):next.add(g.key);
+ for(const g of visible)['clear','remove'].includes(operation)?next.delete(g.key):next.add(g.key);
  return next;
 }
 function tournamentTableHTML(groups,selected,describe,valueOf){
@@ -187,14 +188,14 @@ function tournamentTableHTML(groups,selected,describe,valueOf){
  const heads=['เลือก','ประเทศ','ลีก / ทัวร์นาเมนต์','Match ทั้งหมด','รอแข่ง','Live ณ เวลาตรวจ','จบแล้ว / ถอนตัว','อื่น ๆ','เปิดดู'];
  return '<p class="hint">เลือกหลายรายการได้ · กดดู Match เพื่อเปิดรายการเดียวและล้างตัวกรอง Match เดิม · ยอดนับจากข้อมูลวันที่เลือก</p><table class="tournament-directory-table" style="width:100%;min-width:800px;border-collapse:collapse"><thead style="position:sticky;top:0;z-index:1;background:#e7efe9;color:#123f31"><tr>'+heads.map((h,i)=>'<th scope="col" style="padding:8px;text-align:'+(i>=3&&i<=7?'right':'left')+';white-space:nowrap">'+esc(h)+'</th>').join('')+'</tr></thead><tbody data-tournament-body>'+groups.map((g,i)=>{
   const x=describe(g),checked=selected===null||selected.has(g.key);
-  return '<tr data-tournament-row="'+i+'" style="border-bottom:1px solid #dbe3dd">'+cell('<input type="checkbox" aria-label="เลือก '+esc(g.title)+'" value="'+esc(valueOf(g,i))+'" '+(checked?'checked':'')+'>','text-align:center')+cell(esc(x.countryLabel||g.country||'ไม่ระบุประเทศ'))+cell('<strong>'+esc(g.title)+'</strong>'+(x.category?'<br><small>'+esc(x.category)+'</small>':''))+cell('<b>'+g.matches+' แมตช์</b>',num)+cell(g.scheduled,num)+cell(g.live,num)+cell(g.completed,num)+cell('อื่น ๆ '+g.other,num)+cell('<button type="button" data-view-tournament="'+i+'">ดู Match</button>','white-space:nowrap')+'</tr>';
- }).join('')+'</tbody><tfoot data-tournament-totals style="background:#e7efe9;color:#123f31;font-weight:600"></tfoot></table>'+(groups.length?'':'<p>ยังไม่มีรายการในชุดข้อมูลวันที่เลือก</p>');
+  return '<tr data-tournament-row="'+i+'" style="border-bottom:1px solid #dbe3dd">'+cell('<input type="checkbox" data-tournament-check="'+i+'" aria-label="เลือก '+esc(g.title)+'" value="'+esc(valueOf(g,i))+'" '+(checked?'checked':'')+'>','text-align:center')+cell(esc(x.countryLabel||g.country||'ไม่ระบุประเทศ'))+cell('<button type="button" data-view-tournament="'+i+'" style="background:transparent;color:inherit;text-align:left;text-decoration:underline;border:0;padding:0;font-weight:600">'+esc(g.title)+'</button>'+(x.category?'<br><small>'+esc(x.category)+'</small>':''))+cell('<b>'+g.matches+' แมตช์</b>',num)+cell(g.scheduled,num)+cell(g.live,num)+cell(g.completed,num)+cell('อื่น ๆ '+g.other,num)+cell('<button type="button" data-open-tournament="'+i+'">ดู Match</button>','white-space:nowrap')+'</tr>';
+ }).join('')+'</tbody><tfoot data-tournament-totals style="background:#e7efe9;color:#123f31;font-weight:600"><tr><td colspan="3">รวมผลค้นหารายการ</td><td>'+tournamentTotals(groups).matches+'</td><td colspan="5"></td></tr></tfoot></table>'+(groups.length?'':'<p>ยังไม่มีรายการในชุดข้อมูลวันที่เลือก</p>');
 }
-function bindTournamentSearch(host,groups,describe,onSelection){
+function bindTournamentSearch(host,groups,describe,onSelection,onShow=()=>{}){
  let panel=host.previousElementSibling;
  if(!panel||!panel.hasAttribute('data-tournament-search-panel')){
   panel=document.createElement('div');panel.setAttribute('data-tournament-search-panel','');panel.style.cssText='margin:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:end';
-  panel.innerHTML='<label>ค้นหาชื่อรายการ / ประเทศ <input type="search" data-tournament-search placeholder="Premier League, ไทย, ITF"></label><label>ประเทศ <select data-tournament-country></select></label><label>สถานะ <select data-tournament-status><option value="">ทุกสถานะ</option><option value="scheduled">มีคู่รอแข่ง</option><option value="live">มีคู่ Live</option><option value="completed">มีคู่จบ/ถอน</option><option value="other">มีสถานะอื่น</option></select></label><label>เรียงตาม <select data-tournament-sort><option value="country">ประเทศ / ชื่อ</option><option value="name">ชื่อรายการ</option><option value="matches-desc">Match มาก → น้อย</option><option value="matches-asc">Match น้อย → มาก</option><option value="live-desc">Live มาก → น้อย</option></select></label><label><input type="checkbox" data-tournament-selected> เฉพาะที่เลือก</label><button type="button" data-tournament-select-visible>เลือกทั้งหมดที่แสดง</button><button type="button" data-tournament-clear-visible>ยกเลิกที่แสดง</button><button type="button" data-tournament-clear>ล้างตัวกรองรายการ</button><small data-tournament-visible role="status" style="flex-basis:100%"></small>';
+  panel.innerHTML='<label>ค้นหาชื่อรายการ / ประเทศ <input type="search" data-tournament-search placeholder="Premier League, ไทย, ITF"></label><label>ประเทศ <select data-tournament-country></select></label><label>สถานะ <select data-tournament-status><option value="">ทุกสถานะ</option><option value="scheduled">มีคู่รอแข่ง</option><option value="live">มีคู่ Live</option><option value="completed">มีคู่จบ/ถอน</option><option value="other">มีสถานะอื่น</option></select></label><label>เรียงตาม <select data-tournament-sort><option value="country">ประเทศ / ชื่อ</option><option value="name">ชื่อรายการ</option><option value="matches-desc">Match มาก → น้อย</option><option value="matches-asc">Match น้อย → มาก</option><option value="live-desc">Live มาก → น้อย</option></select></label><label><input type="checkbox" data-tournament-selected> เฉพาะที่เลือก</label><button type="button" data-tournament-select-visible>เลือกทั้งหมดที่แสดง</button><button type="button" data-tournament-clear-visible>ยกเลิกที่แสดง</button><button type="button" data-tournament-clear>ล้างตัวกรองรายการ</button><button type="button" data-tournament-show>ดู Match ที่เลือก</button><small data-tournament-visible role="status" style="flex-basis:100%"></small>';
   host.parentElement.insertBefore(panel,host);
  }
  const q=k=>panel.querySelector('[data-tournament-'+k+']'),input=q('search'),country=q('country'),state=q('status'),order=q('sort'),only=q('selected'),status=q('visible');
@@ -208,7 +209,7 @@ function bindTournamentSearch(host,groups,describe,onSelection){
   for(const g of ordered){const e=byKey.get(g.key);if(e){e.row.style.display=visible(e)?'':'none';body?.appendChild(e.row)}}
   const a=tournamentTotals(shown.map(e=>e.g)),b=tournamentTotals(picked.map(e=>e.g)),c=tournamentTotals(groups),foot=host.querySelector('[data-tournament-totals]');
   const row=(name,t)=>'<tr><td colspan="3" style="padding:8px">'+name+' · '+t.items+' รายการ</td>'+['matches','scheduled','live','completed','other'].map(k=>'<td style="padding:8px;text-align:right">'+t[k]+'</td>').join('')+'<td></td></tr>';
-  if(foot)foot.innerHTML=row('รวมทั้งหมด',c)+row('รวมที่แสดง',a)+row('รวมที่เลือก',b);
+  if(foot)foot.innerHTML=row('รวมทั้งหมด',c)+row('รวมผลค้นหารายการ',a)+row('รวมที่เลือก',b);
   status.textContent='แสดง '+a.items+' / '+c.items+' รายการ ('+a.matches+' Match) · เลือก '+b.items+' รายการ ('+b.matches+' Match) · ค้นหาเฉพาะรายการ ไม่เปลี่ยน Match ที่เลือก';
   q('select-visible').disabled=!shown.length||shown.every(e=>e.box.checked);q('clear-visible').disabled=!shown.some(e=>e.box.checked);
  }
@@ -218,7 +219,7 @@ function bindTournamentSearch(host,groups,describe,onSelection){
   onSelection(next);apply();
  }
  input.oninput=apply;country.onchange=state.onchange=order.onchange=only.onchange=apply;
- q('select-visible').onclick=()=>changeVisible('select');q('clear-visible').onclick=()=>changeVisible('clear');
+ q('show').onclick=onShow;q('select-visible').onclick=()=>changeVisible('select');q('clear-visible').onclick=()=>changeVisible('clear');
  q('clear').onclick=()=>{input.value=country.value=state.value='';only.checked=false;order.value='country';apply()};
  host.onchange=()=>{onSelection(new Set(entries().filter(e=>e.box.checked).map(e=>e.g.key)));apply()};apply();
 }
@@ -237,11 +238,11 @@ function eventOptions(){
  addLevelOptions($('daily-level'),lastRows.map(r=>r.event.level));
  const groups=tournamentGroups(lastRows),keys=new Set(groups.map(g=>g.key));
  if(selectedEvents)selectedEvents=new Set([...selectedEvents].filter(url=>keys.has(url)));
- const host=$('event-list');host.innerHTML=tournamentListHTML(groups,selectedEvents);bindTournamentSearch(host,groups,tournamentDescribe,next=>{selectedEvents=next.size===groups.length?null:next;$('event-summary').textContent='· เลือก '+next.size+' จาก '+groups.length+' รายการ · '+lastRows.length+' แมตช์';drawDaily()});
+ const host=$('event-list');host.innerHTML=tournamentListHTML(groups,selectedEvents);bindTournamentSearch(host,groups,tournamentDescribe,next=>{selectedEvents=next.size===groups.length?null:next;$('event-summary').textContent='· เลือก '+next.size+' จาก '+groups.length+' รายการ · '+lastRows.length+' แมตช์';drawDaily()},()=>{for(const id of ['gender','level','discipline','status','surface','search']){const el=$('daily-'+id);if(el)el.value=''}drawDaily();$('daily-counts').scrollIntoView?.({block:'start',behavior:'smooth'})});
  const details=host.closest('details');if(details&&!details.dataset.dailyListReady){details.open=true;details.dataset.dailyListReady='yes'}
  host.style.display='block';host.style.maxHeight='420px';host.style.overflow='auto';
- host.querySelectorAll('[data-view-tournament]').forEach(b=>b.onclick=()=>{
-  const g=groups[Number(b.dataset.viewTournament)];if(!g)return;
+ host.querySelectorAll('[data-view-tournament],[data-open-tournament]').forEach(b=>b.onclick=()=>{
+  const g=groups[Number(b.dataset.viewTournament??b.dataset.openTournament)];if(!g)return;
   for(const id of ['gender','level','discipline','status','surface','search']){const el=$('daily-'+id);if(el)el.value=''}
   selectedEvents=new Set([g.key]);eventOptions();drawDaily();$('daily-counts').scrollIntoView?.({block:'start',behavior:'smooth'});
  });
