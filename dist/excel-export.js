@@ -54,7 +54,7 @@ function dailyCSV(tables){
  const headers=[...new Set(groups.slice().sort((a,b)=>b.headers.length-a.headers.length).flatMap(g=>g.headers))];
  if(!headers.length)return '\uFEFF';
  const rows=[headers,...groups.flatMap(g=>g.rows.map(r=>headers.map(h=>r[g.headers.indexOf(h)]??'')))];
- const quote=v=>'"'+String(v??'').replace(/^[=+@-]/,"'function fromTable(table,i){").replace(/"/g,'""')+'"';
+ const quote=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
  return '\uFEFF'+rows.map(r=>r.map(quote).join(',')).join('\r\n');
 }
 function fromTable(table,i){if(table.classList.contains('set-ledger')&&window.RallybookSetLedger)return window.RallybookSetLedger.exportTable(table)||null;const trs=[...table.rows],head=trs.shift();if(!head)return null;const headers=[...head.cells].map(text),body=trs.filter(r=>!r.closest('thead')).map(r=>[...r.cells].flatMap(c=>Array.from({length:Math.max(1,c.colSpan||1)},()=>c)));if(!body.length)return null;
