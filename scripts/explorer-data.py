@@ -47,6 +47,19 @@ def observed_status(results,pairs,bestof,marker='',explicit_winner=None):
  if re.search(r'live|in.progress|playing',marker):return 'live',None
  return ('unconfirmed',None) if pairs or any(x is not None for x in summary) else ('scheduled',None)
 
+def explicit_independent_level(event):
+ """Only explicit tournament evidence; a generic ATP/WTA URL is not a tour affiliation."""
+ title=str(event.get('title') or '');level=str(event.get('level') or '');url=str(event.get('url') or '')
+ evidence=' '.join((title,level,url))
+ if re.search(r'\bUTR\b',title+' '+level,re.I) or re.search(r'/utr-',url,re.I):return 'UTR Series'
+ if re.search(r'\bwheelchair\b',evidence,re.I):return 'Wheelchair'
+ if re.search(r'\bjunior(?:s)?\b|\b(?:J30|J60|J100|J200|J300|J500)\b',evidence,re.I):return 'Junior'
+ if re.search(r'\bNCAA\b|\bcollege tennis\b|\buniversity tennis\b',evidence,re.I):return 'College'
+ if re.search(r'\bexhibition\b',evidence,re.I):return 'Exhibition'
+ if re.search(r'\b(?:Davis Cup|Billie Jean King Cup|Fed Cup|United Cup|Laver Cup|ATP Cup|Hopman Cup)\b',title.replace('-',' '),re.I):return 'Team competition'
+ if re.search(r'\b(?:Olympics|Olympic Games)\b',title,re.I):return 'Olympics'
+ return None
+
 def parse_page(body,requested):
  doc=html.fromstring(body);out=[];checked=dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat()
  for table in doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," result ")]'):
@@ -61,6 +74,7 @@ def parse_page(body,requested):
     if not links:continue
     a=links[0];href=a.get('href');flag=a.xpath('.//span[contains(@class,"fl-")]/@class');cc=re.search(r'fl-([a-z]{2})',flag[0] if flag else '')
     name=text(a);event={'title':name,'url':BASE+href,'country':cc[1].upper() if cc else None,'gender':'mixed' if '/mix/' in href or 'type=mixed' in href else 'women' if 'wta-women' in href else 'men','level':'ITF' if 'ITF' in name.upper() else 'Challenger' if 'challenger' in name.lower() else 'WTA' if 'wta-women' in href else 'ATP','surface':None,'prize':None,'currency':None}
+    event['level']=explicit_independent_level(event) or event['level']
     continue
    if not event or row.get('id','').endswith('b'):continue
    second=row.getnext()
