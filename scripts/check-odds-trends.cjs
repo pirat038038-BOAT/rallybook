@@ -141,3 +141,34 @@ function checkOverviewDashboard(){
  console.log('PASS: all-market independent overview dashboard on five sports; nine cards, isolated match, separate set/game handicap and time controls.');
 }
 checkOverviewDashboard();
+
+function checkTimeWindows(){
+ const market='moneyline',first='2026-11-26T10:00:00Z',boundary='2026-11-27T04:00:00Z',inside='2026-11-27T05:00:00Z',last='2026-11-27T10:00:00Z';
+ const pair=(book,checkedAt,a,b)=>[{...base,market,unit:'winner',line:'',bookmaker:book,checkedAt,selection:'A',price:a},{...base,market,unit:'winner',line:'',bookmaker:book,checkedAt,selection:'B',price:b}];
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const rows=[...pair('Old',first,1.8,2.2),...pair('Book A',boundary,1.9,2.1),...pair('Book A',inside,2,2),...pair('Book B',last,2.1,1.9)].map(r=>({...r,sport}));
+  const reference=H.trendSeries(rows),onlyA=H.trendSeries(rows,'observed','',new Set(['Book A']));
+  const clipped=H.windowTrend(onlyA,reference,'6');
+  assert.equal(clipped.bounds.end,Date.parse(last));assert.equal(clipped.bounds.start,Date.parse(boundary));assert.equal(clipped.series.length,2);
+  assert(clipped.series.every(s=>s.points.length===1&&s.points[0].t===Date.parse(inside)));
+  assert.equal(H.windowTrend(H.trendSeries(rows,'observed','',new Set(['Old'])),reference,'6').series.length,0);
+  assert.equal(H.windowTrend(reference,reference,'all').series.length,reference.series.length);
+  const g=H.trendGroups(rows)[0],overview=H.overviewSeries(rows,market,g);
+  assert.equal(overview.data.length,4);
+  const recent=H.windowOverview(overview,'6');
+  assert.deepEqual(json(recent.data.map(d=>d.t)),[Date.parse(inside),Date.parse(last)]);
+  assert.equal(recent.data[1].bookCount,1);
+  assert.equal(H.windowOverview(overview,'invalid').data.length,4);
+  assert(H.overviewHTML(rows,market,g,'observed','fixed','6').includes('ช่วงเวลาไทยหลัง'));
+  assert(H.trendPanel(market,rows,'m1').includes('data-trend="window"'));
+  assert(H.overviewDashboardMarkup(rows,'m1').includes('data-overview-control="window"'));
+  const group={value:''},mode={value:''},basis={value:''},range={value:''},plot={innerHTML:''},state={};
+  const panel={dataset:{overviewMarket:market},querySelector:s=>s==='[data-overview-plot]'?plot:({'[data-overview-control="group"]':group,'[data-overview-control="mode"]':mode,'[data-overview-control="basis"]':basis,'[data-overview-control="window"]':range})[s]};
+  H.mountOverviewDashboard({innerHTML:'',querySelectorAll:()=>[panel]},rows,'m1',state);
+  assert.equal(range.value,'all');range.value='6';range.onchange();assert.equal(state[market].hours,'6');assert(plot.innerHTML.includes('ช่วงเวลาไทยหลัง'));
+  basis.value='quoted';basis.onchange();assert(plot.innerHTML.includes('ยังไม่มีจุด'));
+ }
+ assert.equal(H.windowBounds([{t:Date.parse(last),conflict:true}],'6'),null);
+ console.log('PASS: time windows for five sports, independent bookmaker reference, exact boundaries, hourly overview, saved UI state, no quoted-time fabrication.');
+}
+checkTimeWindows();
