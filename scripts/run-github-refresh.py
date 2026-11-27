@@ -10,18 +10,17 @@ full=mode=='full' or (os.environ.get('GITHUB_EVENT_NAME')=='schedule' and state.
 args=['--fast','--skip-supplemental']+([] if full else ['--hourly-core'])
 SPORTS=('football','basketball','volleyball','badminton')
 
-def refresh_hourly_sports():
+def refresh_hourly_sports(fixtures=True):
  # Preserve the existing source adapters, source limits, identity checks and archive.
  # Hourly: recent results and the next two Bangkok days; full daily run: wider window.
  # Run sequentially to avoid overlapping writers of the same sports snapshots.
  steps=[
   ('refresh-sports-daily.py',['--back','2','--ahead','2','--seconds','80'],125),
-  ('refresh-sports-context.py',['--recent','--seconds','45'],100),
-  ('refresh-sports-odds-fallback.py',['--seconds','35','--pages','48'],80),
+  ('refresh-sports-context.py',['--recent','--seconds','75','--hourly-odds'],420),
+  ('refresh-sports-odds-fallback.py',['--seconds','100','--pages','96'],180),
   ('build-sports-details.py',[],120),
-  ('build-odds-history.py',[],60),
  ]
- for script,flags,timeout in steps:
+ for script,flags,timeout in (steps if fixtures else steps[1:]):
   print('Hourly multisport:',script,flush=True)
   # Provider errors are handled by each existing importer, retaining evidence.
   # A crashing or timed-out writer aborts publication rather than serving a broken archive.
@@ -59,14 +58,19 @@ if full:
  subprocess.run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
  state.update(lastFullDate=today,lastFullCompletedAt=dt.datetime.now(dt.timezone.utc).isoformat())
  statefile.write_text(json.dumps(state,indent=2)+'\n')
-else:
- refresh_hourly_sports()
+refresh_hourly_sports(fixtures=not full)
+# The lightweight daily updater returns before the detailed tennis market importer.
+# Always run the bounded current-day market pass, regardless of full/hourly mode.
+subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
+subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=180)
+subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 sports_summary=verify_sports_today()
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
 healthpath=p.parent/'update-health.json';health=json.loads(healthpath.read_text()) if healthpath.exists() else {}
 health.update(generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),sourceUpdatedAt=index.get('lastSuccessAt',index.get('updatedAt')),sourceFailures=len(report.get('sourceFailures',[])),detailFailures=len(report.get('detailFailures',[])),automation={'engine':'github-actions','isEnabled':True,'observedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'cadence':'hourly','cron':'17 * * * *','timezone':'UTC','repository':'pirat038038-BOAT/rallybook','branch':'main','workRequired':False,'runId':os.environ.get('GITHUB_RUN_ID'),'mode':'full' if full else 'hourly-five-sports','lastFullCompletedAt':state.get('lastFullCompletedAt')})
 health['sportsDaily']=sports_summary
+health['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
 audit=report.get('archiveValidation',{})
 health['archiveMatches']=audit.get('uniqueMatches',sum(d.get('matches',0) for d in index.get('dates',{}).values()))
 health['unconfirmed']=audit.get('states',{}).get('unconfirmed',report.get('unresolvedCount',0))

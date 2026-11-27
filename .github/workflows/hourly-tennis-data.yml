@@ -13,6 +13,13 @@ on:
       - "dist/match-markets.js"
       - "dist/sports-match.js"
       - "scripts/build-odds-history.py"
+      - "scripts/run-github-refresh.py"
+      - "scripts/refresh-market-odds.py"
+      - "scripts/refresh-sports-context.py"
+      - "scripts/refresh-sports-odds-fallback.py"
+      - "scripts/report-odds-freshness.py"
+      - "scripts/check-hourly-odds.py"
+      - "scripts/publish-github-data.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
     # GitHub-hosted schedules may start late. Data remains available during delays.
@@ -66,6 +73,7 @@ jobs:
           node scripts/check-sports-daily.cjs
           node scripts/check-daily-export.cjs
           node scripts/check-odds-trends.cjs
+          python scripts/check-hourly-odds.py
           node scripts/check-sports-match.cjs
           python scripts/check-daily-columns.py
           node scripts/check-runtime.mjs

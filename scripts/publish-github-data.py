@@ -67,6 +67,11 @@ def main():
  sports=('football','basketball','volleyball','badminton')
  mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
  mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
+ # Read back the real odds audit and any published current-day odds history,
+ # even if a provider returned no new quotes in this run.
+ mandatory.update({'odds-history/update-health.json','markets/index.json'})
+ mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
+
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
  if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
@@ -113,6 +118,8 @@ def main():
    'attemptedAt':doc.get('attemptedAt'),'connectionStatus':doc.get('connectionStatus'),
    'sha256':files[f'sports-daily/{sport}/{today}.json.gz'][0],'readbackVerified':True}
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
+ summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
+ summary['oddsReadbackVerified']=True
  summary['readbackAt']=dt.datetime.now(dt.timezone.utc).isoformat()
  summary['runId']=os.environ['GITHUB_RUN_ID']
  record=ROOT/'data/github-readback.json';record.write_text(json.dumps(summary,indent=2)+'\n')
