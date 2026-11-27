@@ -60,6 +60,22 @@ assert M['market_row']({**base,'group_name':'Winner','label':'Team A','period':'
 alternate={**row,'sourceContexts':[{'leagueName':'Alternate Name'}]}
 assert M['bind']({**match,'league':'Alternate Name'},{M['identity'](row['a'],row['b'],row['start']):[alternate]})==alternate
 
+# Smart mapping is strictly scoped, keeps orientation and rejects ambiguity.
+nba={'id':'nba1','a':'Los Angeles Lakers','b':'Oklahoma City Thunder','competition':'NBA','start':'2026-12-01T12:00:00Z'}
+board={'id':'source-id','home':'OKC Thunder','away':'LA Lakers','league':'National Basketball Association','kickoff_utc':'2026-12-01T12:00:20Z'}
+mi=M['mapping_index']([nba],'basketball')
+bound=M['smart_bind'](board,mi,'basketball')
+assert bound and bound['id']=='nba1' and bound['_movioddsReversed'] is True
+assert nba=={'id':'nba1','a':'Los Angeles Lakers','b':'Oklahoma City Thunder','competition':'NBA','start':'2026-12-01T12:00:00Z'}
+quote=M['market_row']({**base,'group_name':'Moneyline','side':'H'},board,bound,'basketball',stamp)
+assert quote and quote['selection']=='B' and quote['a']==nba['a']
+assert M['smart_bind']({**board,'league':'WNBA'},mi,'basketball') is None
+assert M['smart_bind']({**board,'home':'OKC Thunder Women'},mi,'basketball') is None
+assert M['smart_bind']({**board,'kickoff_utc':'2026-12-01T12:01:00Z'},mi,'basketball') is None
+assert M['smart_bind'](board,M['mapping_index']([nba,{**nba,'id':'duplicate','start':'2026-12-01T12:10:00Z'}],'basketball'),'basketball') is None
+assert M['smart_bind']({**board,'gender':'women'},M['mapping_index']([{**nba,'gender':'men'}],'basketball'),'basketball') is None
+assert M['smart_bind']({**board,'home':'Oklahoma Thunder'},mi,'basketball') is None
+assert M['review_candidates']({**board,'home':'Oklahoma City Thundr','away':'Los Angeles Lakers'},[nba],'basketball')[0]['matchId']=='nba1'
 assert M['complete_market_counts']([h],{'m1'})=={}
 assert M['complete_market_counts']([h,a],{'m1'})=={'handicap':1}
 assert M['complete_market_counts']([h,{**a,'checkedAt':'2026-12-01T00:03:00Z'}],{'m1'})=={}
