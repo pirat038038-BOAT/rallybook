@@ -3,7 +3,7 @@ const context={window:{},document:{addEventListener(){}},TextEncoder,Uint8Array,
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('dist/excel-export.js','utf8'),context);
 const E=context.window.RallybookExcel;
-const cell=(txt,dataset={},links=[])=>({innerText:txt,dataset,colSpan:1,classList:{contains:()=>false},querySelector:()=>null,querySelectorAll:s=>s==='a[href]'?links:[]});
+const cell=(txt,dataset={},links=[])=>({innerText:txt,dataset,colSpan:1,classList:{contains:()=>false},querySelector:s=>s==='a[href]'?links[0]||null:null,querySelectorAll:s=>s==='a[href]'?links:[]});
 function table(cls,headers,rows){
  const head={cells:headers.map(h=>cell(h))},body=rows.map(cells=>({cells,closest:()=>null}));
  return {rows:[head,...body],dataset:{},classList:{contains:k=>k===cls},closest:()=>null};
