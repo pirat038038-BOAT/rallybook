@@ -83,6 +83,20 @@ SPORT_LEAGUE_ALIASES={
  'badminton':{'welshint':'welshinternationalsingles','welshinternational':'welshinternationalsingles','welshinternationalsingles':'welshinternationalsingles',
  'syedmodiintwomen':'syedmodiinternationalwomensingles','syedmodiinternationalwomensingles':'syedmodiinternationalwomensingles','syedmodiinternationalchampionshipswomen':'syedmodiinternationalwomensingles'},
  'tennis':{'challengerankara':'ankarachallenger','ankarachallenger':'ankarachallenger'}}
+# Explicit same-competition spelling variants from the 2026-11-27 mapping review.
+# No generic country/league stripping, tier changes, fuzzy or shifted-time binding.
+SPORT_LEAGUE_ALIASES.setdefault('football',{}).update({
+ 'ukrainevyschaliga':'ukrainianpremierleague','ukrainianpremierleague':'ukrainianpremierleague',
+ 'vietnamvleague2':'vietnamvleague2','vietnamnationalfirstclassleague':'vietnamvleague2',
+ 'vietnamvleaguedivision2':'vietnamvleague2',
+ 'malaysiasuperleague':'malaysiasuperleague','malaysiansuperleague':'malaysiasuperleague',
+ 'egyptdivision2':'egyptdivision2','egyptiandivision2':'egyptdivision2',
+ 'israelleumitliga':'israelligaleumit','israelligaleumit':'israelligaleumit'})
+SPORT_LEAGUE_ALIASES['badminton'].update({
+ 'welshintwomen':'welshinternationalwomensingles',
+ 'welshinternationalwomensingles':'welshinternationalwomensingles'})
+SPORT_LEAGUE_ALIASES['volleyball'].update({
+ 'czechia1liga':'czechrepublicleague1','czechrepublicleague1':'czechrepublicleague1'})
 TEAM_ALIASES.setdefault('volleyball',{}).update({
  'japansvleague':[('Osaka Sakai Blazers','Osaka Blazers Sakai')],
  'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe')],
@@ -320,7 +334,9 @@ def tennis_rows(doc,date):
   competition=event.get('name') or event.get('title')
   if not competition:continue
   yield {'id':r[0],'a':a['name'],'b':b['name'],'start':start.isoformat(),'competition':competition,
-   'archiveA':a.get('url') or a['name'],'archiveB':b.get('url') or b['name']}
+   'archiveA':a.get('url') or a['name'],'archiveB':b.get('url') or b['name'],
+   'gender':(r[15] if len(r)>15 and r[15] else event.get('gender')) or '',
+   'discipline':r[10] if isinstance(r[10],str) else ''}
 
 # Supplemental fixtures live in a separate public overlay. They never enter
 # the primary sports/tennis files or the canonical history builder.
@@ -585,12 +601,16 @@ def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
  report={'enabled':enabled(),'attemptedAt':now().isoformat(),'sports':{},'status':'disabled_or_no_reserved_slot'}
- if not enabled() or ticket.get('run')!=os.environ.get('GITHUB_RUN_ID') or ticket.get('attempt')!=os.environ.get('GITHUB_RUN_ATTEMPT') or not ticket.get('sports'):return report
+ if not enabled():return {**report,'status':'disabled_missing_key_or_approval'}
+ if not ticket.get('sports'):return {**report,'status':'no_reserved_slot'}
+ if ticket.get('run')!=os.environ.get('GITHUB_RUN_ID') or ticket.get('attempt')!=os.environ.get('GITHUB_RUN_ATTEMPT'):return {**report,'status':'reservation_run_mismatch'}
  # Do not spend slots allocated to another UTC hour/month after a long job.
  if slot(now())!=ticket['slot']:return {**report,'status':'expired_reservation'}
  report['status']='attempted'
+ report['reservedSports']=list(ticket['sports']);report['deferredSports']=[]
  for sport in ticket['sports']:
-  if slot(now())!=ticket['slot']:break
+  if slot(now())!=ticket['slot']:
+   report['deferredSports']=[s for s in ticket['sports'] if s not in report['sports']];report['deferReason']='hour_boundary';break
   if sport not in SPORTS:continue
   try:
    url='https://moviodds.com/odds?sport='+SPORTS[sport]
@@ -609,7 +629,8 @@ def collect():
   except urllib.error.HTTPError as e:
    report['sports'][sport]={'status':'failed','httpStatus':e.code}
    if e.code==429:report['blockedMonth']=slot(now())[:7]
-   if e.code in (401,403,429):break
+   if e.code in (401,403,429):
+    report['deferredSports']=[s for s in ticket['sports'] if s not in report['sports']];report['deferReason']='provider_http_'+str(e.code);break
   except (ValueError,TypeError,KeyError,OSError,EOFError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request','detail':str(e) if str(e) in ('wire_limit','decoded_limit','Unexpected board schema') else 'inspect_source_shape'}
   except Exception as e:
    # A supplemental provider/schema failure must not stop the other sports.
