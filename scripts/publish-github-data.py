@@ -88,7 +88,11 @@ def main():
  # Read every changed data asset byte-for-byte through the browser API.
  # HTML is published separately: the host can inject per-request scripts into HTML,
  # so its delivered bytes are not a stable data checksum (unlike JSON/gzip/JS).
- paths={p for p,_,_,_ in changed}|{'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz'}
+ sports=('football','basketball','volleyball','badminton')
+ mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
+ mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
+ if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
+ paths={p for p,_,_,_ in changed}|mandatory
  bootstrap_path=ROOT/'data/runtime-migration-readback.json'
  bootstrap=json.loads(bootstrap_path.read_text()) if bootstrap_path.exists() else {}
  baseline_verified=bootstrap.get('allHashesMatch') is True and bootstrap.get('site')==ORIGIN and bootstrap.get('revision')==remote['revision']
@@ -100,6 +104,15 @@ def main():
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
  summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':False}
+ # These hashes were read through the existing Site, not merely from GitHub.
+ board=json.loads((ROOT/'dist/sports-daily/index.json').read_text())
+ summary['sportsDaily']={}
+ for sport in sports:
+  doc=json.loads(gzip.decompress((ROOT/'dist/sports-daily'/sport/(today+'.json.gz')).read_bytes()))
+  summary['sportsDaily'][sport]={'date':today,'matches':len(doc['matches']),
+   'attemptedAt':doc.get('attemptedAt'),'connectionStatus':doc.get('connectionStatus'),
+   'sha256':files[f'sports-daily/{sport}/{today}.json.gz'][0],'readbackVerified':True}
+ summary['sportsIndexUpdatedAt']=board.get('updatedAt')
  summary['readbackAt']=dt.datetime.now(dt.timezone.utc).isoformat()
  summary['runId']=os.environ['GITHUB_RUN_ID']
  record=ROOT/'data/github-readback.json';record.write_text(json.dumps(summary,indent=2)+'\n')
