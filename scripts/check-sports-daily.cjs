@@ -39,3 +39,7 @@ assert(ev.includes('01:35:14')&&ev.includes('16:17:10'));
 assert(!S.rowCells({...evidenceRow,status:'completed'},'football').at(-1).includes('เกิน 1 ชม.'));
 assert(S.rowCells({...evidenceRow,checkedAt:'invalid',alsoReportedBy:[]},'football').at(-1).includes('ยังไม่ยืนยันเวลา'));
 console.log('PASS: individual source timestamps, preserved historical confirmation and unknown times');
+
+const supplemental={...rows[0],id:'mo-football-test-abc',date:'2026-11-27',provider:'MoviOdds',supplemental:true,source:'https://moviodds.com/odds?sport=soccer',status:'unconfirmed',winner:null};
+const sc=S.rowCells(supplemental,'football');assert.equal(sc.length,S.columns('football').length);assert(sc.at(-1).includes('แมตช์เสริม')&&sc.at(-1).includes('odds-history.html'));assert(!sc.join('').includes('sports-match.html'));assert.equal(S.filter([rows[0],supplemental],{provider:'MoviOdds'}).length,1);assert(S.csv([supplemental]).includes('MoviOdds'));
+console.log('PASS: source-only fixtures use independent odds route, filtering and unchanged table columns');
