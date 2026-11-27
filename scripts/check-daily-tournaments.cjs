@@ -19,3 +19,16 @@ for(const sport of ['tennis','football','basketball','volleyball','badminton','b
  if(sport!=='tennis')assert.equal(api.filter(rows.slice(0,5),{tournamentKeys:new Set([a.key])}).length,3);
 }
 console.log('PASS: 12 daily sports, unique match counts, exact tournament identity, status totals, separate multilingual directory search and existing match filtering.');
+
+for(const api of [tennis,sports]){
+ const groups=[{key:'a',title:'Premier League',country:'GB',matches:10,scheduled:4,live:2,completed:4,other:0},{key:'b',title:'La Liga',country:'ES',matches:8,scheduled:5,live:2,completed:1,other:0},{key:'c',title:'Thai League',country:'TH',matches:8,scheduled:4,live:0,completed:2,other:2}];
+ assert.equal(api.tournamentTotals(groups).matches,26);assert.equal(api.tournamentTotals(groups).other,2);
+ assert(api.tournamentVisible(groups[0],{query:'premier',country:'GB',status:'live'},false));
+ assert(!api.tournamentVisible(groups[0],{selectedOnly:true},false));assert(!api.tournamentVisible(groups[2],{status:'live'},true));
+ let next=api.tournamentSelection(groups,new Set(['c']),[groups[0],groups[1]],'select');assert.equal(next.size,3);
+ next=api.tournamentSelection(groups,next,[groups[0]],'clear');assert.equal(next.size,2);assert(next.has('b')&&next.has('c')&&!next.has('a'));
+ assert.equal(api.tournamentSelection(groups,null,[groups[1]],'clear').size,2);
+ assert.equal(api.tournamentSort(groups,'matches-asc',x=>x)[0].matches,8);assert.equal(api.tournamentSort(groups,'matches-desc',x=>x)[0].key,'a');assert.equal(api.tournamentSort(groups,'live-desc',x=>x).at(-1).key,'c');
+ const html=api.tournamentListHTML(groups,new Set(['a']));assert(html.includes('<table class="tournament-directory-table"'));assert(html.includes('data-tournament-totals'));assert(html.includes('Match ทั้งหมด'));assert.equal((html.match(/type="checkbox"/g)||[]).length,3);assert.equal((html.match(/data-view-tournament=/g)||[]).length,3);
+}
+console.log('PASS: screenshot-style tournament table, country/status/selected filters, sort, visible-only multi-selection, preserved hidden selections and exact footer totals.');
