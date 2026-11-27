@@ -468,3 +468,19 @@ async function checkInplayCenter(){
  console.log('PASS: five-sport In-Play hub, sport-specific scores, explicit live phase only, stale/unknown status, conflict exclusion, missing archive, historical match isolation and Excel export.');
 }
 checkInplayCenter().catch(e=>{console.error(e);process.exitCode=1});
+
+function checkLiveOddsBoard(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),fixture={id:'m1',sport:'football',date:'2026-11-27',status:'live',checkedAt:'2026-11-27T03:55:00Z',a:'A',b:'B'},row=(market,selection,price,minute,more={})=>({...base,matchId:'m1',market,selection,price,phase:'live',period:'match-inplay',unit:market==='totals'?'goals':'winner',line:market==='totals'?'2.5':'',checkedAt:'2026-11-27T03:'+minute+':00Z',observationBasis:'market_polled_at',...more});
+ const rows=[row('1x2','1',1.8,'50'),row('1x2','X',3.2,'50'),row('1x2','2',4.4,'50'),row('1x2','1',1.7,'55'),row('1x2','X',3.4,'55'),row('1x2','2',4.7,'55'),row('1x2','1',1.6,'56'),row('1x2','1',1.5,'57',{observationBasis:'last_price_change'}),row('1x2','X',3.8,'57',{observationBasis:'last_price_change'}),row('1x2','2',5,'57',{observationBasis:'last_price_change'}),row('totals','Over',1.9,'55'),row('totals','Under',1.9,'55'),row('totals','Over',2.1,'55',{line:'3.5'}),row('totals','Under',1.7,'55',{line:'3.5'}),row('1x2','1',1.3,'55',{period:'half-2-inplay'}),row('1x2','1',9,'59',{phase:'source_display'})];
+ for(const sport of ['football','tennis','basketball','volleyball','badminton']){
+  const model=H.inplayModel({...fixture,sport},rows,'loaded',now),summary=H.inplayMarketSummary(model);assert.equal(summary.length,9);assert.equal(summary.find(x=>x.market==='totals').groups,2);assert.equal(summary.find(x=>x.market==='1x2').groups,2);
+  const group=H.trendGroups(model.rows.filter(r=>r.market==='1x2')).find(g=>g.period==='match-inplay'),snap=H.inplaySnapshotSets(model,'1x2',group);
+  assert.equal(snap.sets.length,2);assert.equal(snap.sets.find(x=>x.basis==='market_polled_at').complete,false);assert.equal(snap.sets.find(x=>x.basis==='last_price_change').complete,true);
+  const chart=H.inplayChartModel(model,'1x2',group,'observed',5,'fixed','all',new Set());
+  assert.equal(chart.detail.series.length,0);assert.equal(chart.overview.data.length,2);assert.equal(chart.overview.data[1].prices['1'].price,1.7);assert.equal(chart.overviewRows.some(r=>r.observationBasis==='last_price_change'),false);
+  assert.equal(H.inplayChartModel(model,'1x2',group,'observed',60).overview.data.length,1);
+  assert.equal(H.inplayMarketSummary(H.inplayModel({...fixture,sport},[],'unavailable',now))[0].status,'ไม่ทราบ (คลังโหลดไม่ได้)');
+ }
+ console.log('PASS: all nine live market summaries, exact latest snapshot sets, partial sets, poll vs last-change separation, independent 5/60-minute overview, five sports.');
+}
+checkLiveOddsBoard();
