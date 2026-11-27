@@ -19,6 +19,11 @@ on:
       - "scripts/refresh-sports-odds-fallback.py"
       - "scripts/report-odds-freshness.py"
       - "scripts/check-hourly-odds.py"
+      - "scripts/sports-context.py"
+      - "scripts/refresh-sports-daily.py"
+      - "scripts/scores24-markets.py"
+      - "scripts/goldedge-sports.py"
+      - "scripts/check-market-coverage.py"
       - "scripts/publish-github-data.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
@@ -74,6 +79,8 @@ jobs:
           node scripts/check-daily-export.cjs
           node scripts/check-odds-trends.cjs
           python scripts/check-hourly-odds.py
+          python scripts/check-market-coverage.py
+          python scripts/check-scores24-markets.py
           node scripts/check-sports-match.cjs
           python scripts/check-daily-columns.py
           node scripts/check-runtime.mjs
