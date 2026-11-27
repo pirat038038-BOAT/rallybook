@@ -10,7 +10,7 @@ full=mode=='full' or (os.environ.get('GITHUB_EVENT_NAME')=='schedule' and state.
 args=['--fast','--skip-supplemental']+([] if full else ['--hourly-core'])
 SPORTS=('football','basketball','volleyball','badminton')
 
-def refresh_hourly_sports():
+def refresh_hourly_sports(fixtures=True):
  # Preserve the existing source adapters, source limits, identity checks and archive.
  # Hourly: recent results and the next two Bangkok days; full daily run: wider window.
  # Run sequentially to avoid overlapping writers of the same sports snapshots.
@@ -20,7 +20,7 @@ def refresh_hourly_sports():
   ('refresh-sports-odds-fallback.py',['--seconds','100','--pages','96'],180),
   ('build-sports-details.py',[],120),
  ]
- for script,flags,timeout in steps:
+ for script,flags,timeout in (steps if fixtures else steps[1:]):
   print('Hourly multisport:',script,flush=True)
   # Provider errors are handled by each existing importer, retaining evidence.
   # A crashing or timed-out writer aborts publication rather than serving a broken archive.
@@ -58,8 +58,7 @@ if full:
  subprocess.run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
  state.update(lastFullDate=today,lastFullCompletedAt=dt.datetime.now(dt.timezone.utc).isoformat())
  statefile.write_text(json.dumps(state,indent=2)+'\n')
-else:
- refresh_hourly_sports()
+refresh_hourly_sports(fixtures=not full)
 # The lightweight daily updater returns before the detailed tennis market importer.
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
 subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
