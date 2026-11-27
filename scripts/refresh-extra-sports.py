@@ -3,7 +3,7 @@ import datetime as dt,gzip,json,pathlib,runpy,re,time,urllib.error,urllib.reques
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/sports-extra';TZ=ZoneInfo('Asia/Bangkok')
 S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
-SLUGS={'baseball':'baseball','hockey':'ice-hockey','americanfootball':'american-football','futsal':'futsal','snooker':'snooker'}
+SLUGS={'baseball':'baseball','hockey':'ice-hockey','americanfootball':'american-football','futsal':'futsal','snooker':'snooker','tabletennis':'table-tennis'}
 S['extract'].__globals__['SLUG'].update(SLUGS)
 ALL=(*SLUGS,'beachvolleyball')
 def read(p,default):
@@ -18,7 +18,11 @@ def normalize(m,league,sport,checked):
  if t.tzinfo is None:raise ValueError('No timezone')
  if not all(isinstance(row[k],str) and row[k].strip() for k in ('a','b','competition','id')):raise ValueError('Incomplete identity')
  if not m.get('id'):raise ValueError('No source ID')
- row['discipline']='singles' if sport=='snooker' else 'teams'
+ if sport=='tabletennis':
+  # Do not guess singles, doubles or team-event format from two participant labels.
+  rawtype=str(m.get('type','')).lower()
+  row['discipline']=rawtype if rawtype in ('singles','doubles','teams') else ''
+ else:row['discipline']='singles' if sport=='snooker' else 'teams'
  # Futsal and American football may end in a draw. Only explicitly finished,
  # tied scores are treated as a draw, never an in-play tie.
  score=row['score'];raw=row['statusDetail']
