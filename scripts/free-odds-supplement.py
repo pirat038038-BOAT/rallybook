@@ -3,6 +3,7 @@ Reserve before network access using the serialized main workflow. Source rights
 and free-plan confirmation are explicit opt-ins. No secrets in public output."""
 import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io
 from collections import defaultdict,Counter
+from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';TZ=ZoneInfo('Asia/Bangkok')
 SPORTS={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton','tennis':'tennis'}
@@ -56,24 +57,93 @@ def number(v):
 def identity(a,b,start):
  t=instant(start);a=textkey(a);b=textkey(b)
  return (tuple(sorted((a,b))),t.isoformat()) if t and a and b and a!=b else None
+# Explicit, narrowly scoped aliases only. Do not remove women, reserves, age
+# groups, doubles, country, or arbitrary club suffixes. Tennis initials and
+# approximate names are review suggestions, never automatic mappings.
+TEAM_ALIASES={
+ 'basketball':{'nba':[
+ ('Los Angeles Lakers','LA Lakers'),('Los Angeles Clippers','LA Clippers'),
+ ('Oklahoma City Thunder','OKC Thunder'),('Golden State Warriors','GS Warriors'),
+ ('New York Knicks','NY Knicks'),('Philadelphia 76ers','Philadelphia Sixers'),
+ ('San Antonio Spurs','SA Spurs'),('New Orleans Pelicans','NO Pelicans')]},
+ 'football':{'premierleague':[
+ ('Manchester United','Man Utd','Man United'),('Manchester City','Man City'),
+ ('Tottenham Hotspur','Tottenham'),('Wolverhampton Wanderers','Wolves'),
+ ('Newcastle United','Newcastle Utd')]}}
+LEAGUE_ALIASES={'nationalbasketballassociation':'nba','womensnationalbasketballassociation':'wnba',
+ 'englishpremierleague':'premierleague','englandpremierleague':'premierleague'}
+def league_key(name): 
+ k=textkey(name);return LEAGUE_ALIASES.get(k,k)
+def league_keys(row):
+ names=[row.get('competition'),row.get('competitionOriginal')]
+ names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
+ return {league_key(n) for n in names if n}
+def team_key(name,sport,league):
+ key=textkey(name)
+ for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
+  if key in {textkey(v) for v in group}:return textkey(group[0])
+ return key
 def bind(m,index):
  key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
  candidates=index.get(key,[]) if key else []
  # No approximate names, guessed IDs, or ambiguous cross-competition match.
  league=textkey(m.get('league'))
  if not league:return None
- # A source context already bound to this exact fixture is legitimate
- # alternative league evidence (for example, English/local league title).
- def league_keys(r):
-  names=[r.get('competition'),r.get('competitionOriginal')]
-  names.extend(c.get('leagueName') for c in r.get('sourceContexts',[]) if isinstance(c,dict))
-  keys={textkey(n) for n in names if n}
-  aliases={'nationalbasketballassociation':'nba','womensnationalbasketballassociation':'wnba'}
-  return {aliases.get(k,k) for k in keys}
- aliases={'nationalbasketballassociation':'nba','womensnationalbasketballassociation':'wnba'}
- league=aliases.get(league,league)
+ league=league_key(m.get('league'))
  candidates=[r for r in candidates if league in league_keys(r)]
  return candidates[0] if len(candidates)==1 else None
+def mapping_index(rows,sport):
+ out=defaultdict(list)
+ for r in rows:
+  start=instant(r.get('start'))
+  if not start:continue
+  for league in league_keys(r):
+   a,b=(team_key(r.get(k),sport,league) for k in ('a','b'))
+   if a and b and a!=b:out[(league,tuple(sorted((a,b))))].append(r)
+ return out
+def compatible_context(m,r):
+ # If both sources state a context, it must agree. No stripping of qualifiers.
+ for mk,rk in [('country','country'),('gender','gender'),('discipline','discipline')]:
+  a,b=textkey(m.get(mk)),textkey(r.get(rk))
+  if a and b and a!=b:return False
+ return True
+def smart_bind(m,index,sport):
+ league=league_key(m.get('league'));start=instant(m.get('kickoff_utc'))
+ h,a=(team_key(m.get(k),sport,league) for k in ('home','away'))
+ if not league or not start or not h or not a or h==a:return None
+ candidates=[]
+ for r in index.get((league,tuple(sorted((h,a)))),[]):
+  if not compatible_context(m,r):continue
+  t=instant(r.get('start'))
+  if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
+ # Repeated meetings in a one-hour window are never resolved by ranking.
+ if len(candidates)!=1:return None
+ r=candidates[0];t=instant(r['start']);delta=abs((t-start).total_seconds())
+ # Permit only minute-level display rounding (less than 60 seconds).
+ # Any meaningful reschedule requires explicit review.
+ if delta>=60:return None
+ ak=team_key(r['a'],sport,league);bk=team_key(r['b'],sport,league)
+ if (h,a) not in ((ak,bk),(bk,ak)):return None
+ mode='exact' if delta==0 and textkey(m['home']) in (textkey(r['a']),textkey(r['b'])) and textkey(m['away']) in (textkey(r['a']),textkey(r['b'])) else 'scoped_alias_or_minute_rounding'
+ return {**r,'_movioddsReversed':h==bk,'_movioddsMappingMode':mode}
+def review_candidates(m,rows,sport):
+ # Suggestions only. Limit output and do not publish provider raw payloads.
+ start=instant(m.get('kickoff_utc'))
+ if not start:return []
+ h,a=(textkey(m.get(k)) for k in ('home','away'))
+ if not h or not a:return []
+ ranked=[]
+ for r in rows:
+  t=instant(r.get('start'))
+  if not t or abs((t-start).total_seconds())>3600:continue
+  if not compatible_context(m,r):continue
+  x,y=(textkey(r.get(k)) for k in ('a','b'))
+  def sim(p,q):return SequenceMatcher(None,p,q,autojunk=False).ratio()
+  score=max(min(sim(h,x),sim(a,y)),min(sim(h,y),sim(a,x)))
+  if score>=0.6:
+   ranked.append((score,{'matchId':r['id'],'a':r['a'],'b':r['b'],'competition':r.get('competition'),'start':r.get('start'),'nameSimilarity':round(score,3),'sameLeague':league_key(m.get('league')) in league_keys(r)}))
+ ranked.sort(key=lambda p:(-p[0],p[1]['matchId']))
+ return [p[1] for p in ranked[:3]]
 def market_row(q,m,row,sport,stamp):
  # Provider omits phase on pre-match fixtures; never infer phase for live fixtures.
  phase=q.get('phase') or ('prematch' if m.get('in_play') is False else None)
@@ -95,7 +165,7 @@ def market_row(q,m,row,sport,stamp):
  name=str(q.get('group_name','')).strip().casefold()
  group=str(q.get('group_id',''));label=str(q.get('label','')).strip();side=str(q.get('side','')).strip();line=q.get('line')
  if q.get('period') not in (None,'','match'):return None
- rev=textkey(m['home'])!=textkey(row['a'])
+ rev=row.get('_movioddsReversed',textkey(m['home'])!=textkey(row['a']))
  def team(v):
   k=textkey(v)
   if k in ('h','home') or k==textkey(m['home']):return 'B' if rev else 'A'
@@ -155,7 +225,7 @@ def tennis_rows(doc,date):
 
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
- day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={}
+ day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
  for offset in (-1,0,1,2,3):
   date=(day+dt.timedelta(days=offset)).isoformat()
   if sport=='tennis':
@@ -164,17 +234,23 @@ def import_board(payload,sport,stamp,dist=D):
    doc=read(dist/'sports-daily'/sport/(date+'.json.gz'),{'matches':[]});fixtures=doc['matches']
   for r in fixtures:
    key=identity(r.get('a'),r.get('b'),r.get('start'))
-   if key:index[key].append(r);rows_by_id[r['id']]=date
+   if key:index[key].append(r);rows_by_id[r['id']]=date;all_rows.append(r)
+ smart_index=mapping_index(all_rows,sport);review=[];verified=[];modes=Counter()
  added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter()
  for m in payload['matches']:
   if not isinstance(m,dict) or not m.get('id') or m.get('sport',SPORTS[sport])!=SPORTS[sport]:continue
-  counts['sourceMatches']+=1;row=bind(m,index)
+  counts['sourceMatches']+=1;row=smart_bind(m,smart_index,sport)
   if not row:
    counts['unmatched']+=1
    key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
    unmatched['missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch']+=1
+   if len(review)<200:
+    suggestions=review_candidates(m,all_rows,sport)
+    if suggestions:review.append({'sourceMatchId':str(m['id']),'home':str(m.get('home',''))[:160],'away':str(m.get('away',''))[:160],'league':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50],'candidates':suggestions,'status':'review_only'})
    continue
   counts['matched']+=1
+  mode=row['_movioddsMappingMode'];modes[mode]+=1
+  verified.append({'sourceMatchId':str(m['id']),'matchId':row['id'],'mode':mode,'reversed':row['_movioddsReversed'],'sourceLeague':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50]})
   quotes=m.get('quotes') or []
   if not isinstance(quotes,list):counts['invalidQuoteContainers']+=1;continue
   for q in quotes:
@@ -186,14 +262,22 @@ def import_board(payload,sport,stamp,dist=D):
  for date,records in added.items():
   p=dist/'odds-history'/sport/(date+'.json.gz');doc=read(p,{'sport':sport,'date':date,'records':[]})
   def observation_key(r):return json.dumps({k:v for k,v in r.items() if k!='downloadedAt'},sort_keys=True)
-  seen={observation_key(r) for r in doc['records']}
+  seen={observation_key(r) for r in doc['records']};new_count=0
   for r in records:
    k=observation_key(r)
-   if k not in seen:doc['records'].append(r);seen.add(k);counts['newRecords']+=1
+   if k not in seen:doc['records'].append(r);seen.add(k);counts['newRecords']+=1;new_count+=1
   # Same archive schema, preserving every previously verified observation.
   doc['records'].sort(key=lambda r:(r['matchId'],r['market'],str(r.get('line')),r['selection'],r['checkedAt']))
-  save(p,doc)
- return {**counts,'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30))}
+  # Never let supplemental growth exceed the existing publisher's asset cap.
+  # Existing archive remains untouched when this date cannot safely be added.
+  if len(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>6*1024*1024:
+   counts['archiveLimitDates']+=1;counts['newRecords']-=new_count;continue
+  if new_count:save(p,doc)
+ # Separate private evidence store, not a master fixture rewrite. Every
+ # mapping is independently revalidated on the next board; never trust ID alone.
+ if dist==D:
+  save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review})
+ return {**counts,'mappingModes':dict(modes),'reviewCandidateCount':len(review),'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30))}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
