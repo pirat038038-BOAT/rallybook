@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -30,3 +30,14 @@ assert(api.levelMatches('UTR Series','UTR Series'));assert(!api.levelMatches('UT
 const utrMo=api.supplementalTennisRow({id:'mo-tennis-utr-test',competition:'UTR Pro Tennis Series',a:'A',b:'B',time:'12:00',start:'2026-11-27T05:00:00Z'},'2026-11-27');
 assert.equal(utrMo.event.level,'UTR Series');assert(api.supplementalTennisCells(utrMo).includes('data-export-level="UTR Series"'));
 console.log('PASS: UTR filters and supplemental exports, no ATP/WTA misclassification');
+
+const coverage=Object.fromEntries(api.dailyLevelSummary([
+ {event:{level:'UTR Series'},prices:[1.8,2.1]},
+ {event:{level:'UTR Series'},prices:[null,2.1]},
+ {event:{level:'ATP 250'},prices:[2,1.8]},
+ {event:{level:'UTR Series'},prices:['1.9',2.1]}
+]));
+assert.equal(coverage['UTR Series'].matches,3);
+assert.equal(coverage['UTR Series'].priced,1);
+assert.equal(coverage['ATP 250'].priced,1);
+console.log('PASS: actual UTR count and two-sided price coverage');
