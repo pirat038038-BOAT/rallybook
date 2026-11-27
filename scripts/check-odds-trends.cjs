@@ -270,3 +270,26 @@ function checkNativeChartSheets(){
  console.log('PASS: editable Excel chart data, true Thai time axis, distinct outcome and line sheets, conflicts as blanks, five sports.');
 }
 checkNativeChartSheets();
+
+function checkBatchExport(){
+ const first='2026-11-27T01:00:00Z',second='2026-11-27T02:00:00Z';
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const pair=(id,market,line,book,time,unit='goals')=>['A','B'].map((selection,i)=>({...base,sport,matchId:id,a:id+' A',b:id+' B',market,period:'match',unit,line,bookmaker:book,checkedAt:time,selection,price:1.8+i*.3}));
+  const records=[...pair('m1','handicap','-1.5','Book A',first),...pair('m1','handicap','-1.5','Book B',first),...pair('m1','handicap','-2.5','Book A',second),...pair('m2','handicap','-1.5','Book A',first),...pair('m2','handicap','-1.5','Book A',first,'sets'),...pair('m3','handicap','-1.5','Book A',first)];
+  const options={ids:['m1','m2'],markets:['handicap','setHandicap'],books:['Book A'],sport,kind:'both',basis:'observed'};
+  const result=H.batchExport(records,options,true);
+  assert(result.rows.every(r=>r[0]!=='m3'));assert(result.rows.every(r=>r[1]===sport));
+  assert(result.rows.filter(r=>r[8]==='แยก Bookmaker').every(r=>r[12]==='Book A'));
+  assert(result.rows.some(r=>r[8]==='ค่าเฉลี่ยรายชั่วโมง'&&r[17]===2));
+  assert(result.rows.some(r=>r[6]==='sets'));assert(result.rows.some(r=>r[7]==='-2.5'));
+  assert(result.sheets.length>3);assert.equal(new Set(result.sheets.map(s=>s.name)).size,result.sheets.length);
+  assert(result.sheets.slice(3).every(s=>s.chart.title.includes('m1')||s.chart.title.includes('m2')));
+  assert.equal(H.batchExport(records,options,false).sheets.length,3);
+  const overview=H.batchExport(records,{...options,kind:'overview',books:[]});assert(overview.rows.length>0);
+  const data=H.batchExport(records,{...options,kind:'bookmaker',settings:{hours:'custom',start:'2026-11-27T09:00',end:'2026-11-27T09:00'}});assert(data.rows.every(r=>r[10]==='2026-11-27 09:00:00'));
+  let error=false;try{H.batchExport(records,{...options,ids:[]})}catch{error=true}assert(error);
+  error=false;try{H.batchExport(records,{...options,basis:'quoted'})}catch{error=true}assert(error);
+ }
+ console.log('PASS: multi-match and multi-market batch, bookmaker selection, independent overview, exact lines, custom time, chart index and CSV data isolation across five sports.');
+}
+checkBatchExport();

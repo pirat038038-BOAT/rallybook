@@ -224,6 +224,80 @@ function exportContext(rows,market,g,basis,kind,mode){
  const r=g.rows[0]||rows[0]||{};
  return {id:r.matchId||'',sport:r.sport||'',a:r.a||'',b:r.b||'',market,period:g.period,unit:g.unit,line:g.line,basis,kind,mode};
 }
+// Batch exports never join matches, periods, units or handicap lines.
+function batchExport(records,options={},withCharts=false){
+ const ids=new Set(options.ids||[]),markets=new Set(options.markets||[]),books=options.books==null?null:new Set(options.books),kind=options.kind||'bookmaker',basis=options.basis==='quoted'?'quoted':'observed',settings=options.settings||'all';
+ if(!ids.size||!markets.size)throw Error('กรุณาเลือกคู่แข่งขันและตลาดอย่างน้อยหนึ่งรายการ');
+ if(ids.size>500)throw Error('เลือกได้สูงสุด 500 คู่ต่อไฟล์');
+ if(!['bookmaker','overview','both'].includes(kind))throw Error('ประเภทกราฟไม่ถูกต้อง');
+ if(windowBounds([],settings)?.invalid)throw Error('กรุณาระบุวันและเวลาเริ่มต้น–สิ้นสุดให้ถูกต้อง');
+ const buckets=new Map();
+ for(const r of records){if(!ids.has(r.matchId)||(options.sport&&r.sport&&r.sport!==options.sport))continue;if(!buckets.has(r.matchId))buckets.set(r.matchId,[]);buckets.get(r.matchId).push(r)}
+ const data=[],index=[['Match ID','ฝ่าย A','ฝ่าย B','ตลาด','ช่วง','หน่วย','เส้นต่อรอง','ประเภท','จำนวนจุด','Sheet กราฟ','สถานะ']],chartSheets=[];
+ const kinds=kind==='both'?['bookmaker','overview']:[kind];
+ for(const id of ids){
+  const all=overviewMarketRows(buckets.get(id)||[],id),sample=all[0]||{};
+  for(const market of markets){
+   const subset=all.filter(r=>r.market===market),groups=trendGroups(subset);
+   if(!groups.length){index.push([id,sample.a||'',sample.b||'',types[market]||market,'','','','','0','','ไม่มีราคาตลาดนี้']);continue}
+   for(const g of groups)for(const type of kinds){
+    const context={...exportContext(subset,market,g,basis,type,'fixed'),sport:options.sport||sample.sport||'',id};
+    let series;
+    if(type==='overview')series=windowOverview(overviewSeries(subset,market,g,basis,'fixed'),settings).series;
+    else{
+     const normalized=g.rows.map(r=>({...r,selection:outcomeKey(market,r.selection)})),reference=trendSeries(normalized,basis),selected=trendSeries(normalized,basis,'',books);
+     series=windowTrend(selected,reference,settings).series;
+    }
+    const rows=chartExportRows(series,context);
+    if(data.length+rows.length>100000)throw Error('เกิน 100,000 จุดต่อไฟล์ กรุณาลดจำนวนคู่ ตลาด หรือช่วงเวลา');
+    data.push(...rows);const names=[];
+    if(withCharts&&rows.length){
+     const groupSheets=chartWorkbookSheets(rows,context,'filtered',chartDomain(series),series).slice(2);
+     if(chartSheets.length+groupSheets.length>150)throw Error('เกิน 150 Sheet กราฟ กรุณาลดตัวกรองหรือเลือก Excel เฉพาะข้อมูล');
+     for(const sh of groupSheets){
+      const name='G'+String(chartSheets.length+1).padStart(3,'0')+' '+market+' '+sh.name;
+      sh.name=name.slice(0,31);sh.chart={...sh.chart,title:[id,context.a+' – '+context.b,sh.chart.title,type==='overview'?'ภาพรวม':'Bookmaker'].join(' · ')};
+      names.push(sh.name);chartSheets.push(sh);
+     }
+    }
+    index.push([id,context.a,context.b,types[market]||market,g.period,g.unit,g.line,type==='overview'?'ภาพรวม':'Bookmaker',rows.length,names.join(' / '),rows.length?'มีข้อมูล':'ไม่มีจุดราคาที่ใช้ได้']);
+   }
+  }
+ }
+ if(!data.length)throw Error('ไม่มีจุดราคาที่ใช้ได้ตามตัวกรอง');
+ const summary=[['รายการ','ค่า'],['กีฬา',options.sport||''],['วันแข่ง',options.date||''],['จำนวนคู่ที่เลือก',ids.size],['จำนวนตลาดที่เลือก',markets.size],['ประเภทกราฟ',kind],['แกนเวลา',basis],['ช่วงเวลา',typeof settings==='object'?JSON.stringify(settings):settings],['Bookmaker',books?[...books].join(', '):'ทั้งหมด'],['จำนวนจุด',data.length],['หมายเหตุ','กราฟภาพรวมไม่ใช้ตัวกรอง Bookmaker; ทุกเส้นต่อรองแยกกัน; ไม่มีราคาสมมติ']];
+ return {rows:data,sheets:[{name:'ข้อมูลราคา',rows:[chartExportHead,...data]},{name:'สารบัญ',rows:index},{name:'รายละเอียด',rows:summary,filter:false},...chartSheets]};
+}
+function mountBatch(root,records,sport,date,initialId=''){
+ if(!root)return;
+ const ids=new Map(),books=new Set();
+ for(const r of records){if(r.matchId&&!ids.has(r.matchId))ids.set(r.matchId,(r.a||'')+' – '+(r.b||''));if(r.bookmaker&&r.bookmaker!=='ไม่ระบุ Bookmaker')books.add(r.bookmaker)}
+ const options=(items,selected)=>items.map(([v,label])=>'<option value="'+esc(v)+'" '+(selected(v)?'selected':'')+'>'+esc(label)+'</option>').join('');
+ root.innerHTML='<h2>Batch Export · หลายคู่ / หลายตลาด</h2><p>ส่งออกจากคลังราคาของกีฬาและวันแข่งด้านบนเท่านั้น · เลือกหลายรายการด้วย Ctrl / Shift หรือปุ่มเลือกทั้งหมด · ภาพรวมใช้ทุก Bookmaker เสมอ</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">'+
+ '<div><label>คู่แข่งขัน<select data-batch="matches" multiple size="8" style="width:100%">'+options([...ids],v=>v===initialId)+'</select></label><button type="button" data-batch="matches-all">เลือกทั้งหมด</button> <button type="button" data-batch="matches-none">ล้าง</button></div>'+
+ '<div><label>ตลาดราคา<select data-batch="markets" multiple size="8" style="width:100%">'+options(Object.entries(types),()=>true)+'</select></label><button type="button" data-batch="markets-all">เลือกทั้งหมด</button> <button type="button" data-batch="markets-none">ล้าง</button></div>'+
+ '<div><label>Bookmaker (กราฟแยก)<select data-batch="books" multiple size="8" style="width:100%">'+options([...books].sort().map(v=>[v,v]),()=>true)+'</select></label><button type="button" data-batch="books-all">เลือกทั้งหมด</button> <button type="button" data-batch="books-none">ล้าง</button></div>'+
+ '<div><label>ประเภทข้อมูล<select data-batch="kind"><option value="bookmaker">แยก Bookmaker</option><option value="overview">ภาพรวมทุก Bookmaker</option><option value="both">ทั้งสองแบบ</option></select></label><label>แกนเวลา<select data-batch="basis"><option value="observed">เวลาตรวจพบราคา</option><option value="quoted">เวลาราคาต้นทางที่ยืนยัน</option></select></label><label>ช่วงเวลา<select data-batch="window">'+timeWindowOptions()+'</select></label>'+customWindowFields('data-batch')+'</div></div>'+
+ '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0"><button type="button" data-batch="csv">Batch CSV</button><button type="button" data-batch="xlsx">Batch Excel · ข้อมูล</button><button type="button" data-batch="charts">Batch Excel · พร้อมกราฟ</button></div><p data-batch="status" role="status"></p><p style="font-size:12px">สูงสุด 500 คู่ / 100,000 จุด / 150 Sheet กราฟต่อไฟล์ · ไม่มีการตัดข้อมูลเงียบ ๆ · ช่วงย้อนหลังอ้างอิงจุดล่าสุดของแต่ละตลาด</p>';
+ const q=k=>root.querySelector('[data-batch="'+k+'"]'),range=rangeInputs(q,{}),selected=k=>[...q(k).selectedOptions].map(o=>o.value);
+ for(const k of ['matches','markets','books'])for(const op of ['all','none'])q(k+'-'+op).onclick=()=>{for(const o of q(k).options)o.selected=op==='all';status()};
+ const status=()=>{q('status').textContent='เลือก '+selected('matches').length+' คู่ · '+selected('markets').length+' ตลาด · '+selected('books').length+' Bookmaker';q('books').disabled=q('kind').value==='overview'};
+ for(const k of ['matches','markets','books','kind'])q(k).onchange=status;
+ range.bind(()=>range.read());range.read();status();
+ for(const format of ['csv','xlsx','charts']){
+  const btn=q(format);btn.disabled=!ids.size;btn.onclick=async()=>{
+   btn.disabled=true;q('status').textContent='กำลังสร้างไฟล์…';
+   try{
+    const result=batchExport(records,{ids:selected('matches'),markets:selected('markets'),books:selected('books'),kind:q('kind').value,basis:q('basis').value,settings:range.read(),sport,date},format==='charts');
+    const name='rallybook-batch-'+sport+'-'+date+(format==='charts'?'-charts':'');
+    let blob;
+    if(format==='csv')blob=new Blob([chartExportCSV(result.rows)],{type:'text/csv;charset=utf-8'});
+    else{const X=await chartExcel();blob=new Blob([X.workbook(result.sheets)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+    downloadChartFile(blob,name+(format==='csv'?'.csv':'.xlsx'));q('status').textContent='ส่งออก '+result.rows.length+' จุด · '+(result.sheets.length-3)+' Sheet กราฟ';
+   }catch(e){q('status').textContent=e.message||'ส่งออกไม่สำเร็จ'}finally{btn.disabled=false}
+  };
+ }
+}
 function chartImageSVG(series,domain,context={}){
  const valid=series.filter(s=>s.points.some(p=>!p.conflict&&Number.isFinite(p.price)&&Number.isFinite(p.t)));
  if(!valid.length)throw Error('ไม่มีจุดราคาที่เห็นให้ส่งออก');
@@ -491,8 +565,8 @@ function mountMatchGrid(root,rows,id,state={},archiveError=false){
  for(const box of root.querySelectorAll('[data-match-trend]'))mountMatchMarket(box,box.dataset.matchTrend,rows,id,state,archiveError);
 }
 
-window.RallybookOddsHistory={latest,csv,values,trendGroups,trendSeries,trendStats,trendSVG,trendPanel,exactTime,outcomeKey,outcomesFor,overviewSeries,overviewHTML,windowTrend,windowOverview,windowBounds,thaiMinute,statsTable,viewportModel,viewportMarkup,bindViewport,chartDomain,chartExportRows,chartExportCSV,chartExportSheets,chartWorkbookSheets,chartImageSVG,outcomeCharts,tennisMatchRows,sportsMatchRows,matchHistory,mountMatchMarket,mountMatchGrid,overviewMarketRows,overviewDashboardMarkup,mountOverviewDashboard};if(typeof document==='undefined'||!document.getElementById('cards')||!document.getElementById('match')||!document.getElementById('sport'))return;const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);let records=[],shown=[],epoch=0,trendState={},trendMatch='',trendBookQuery='',overviewState={};$('sport').value=['tennis','football','basketball','volleyball','badminton'].includes(q.get('sport'))?q.get('sport'):'tennis';$('date').value=q.get('date')||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
+window.RallybookOddsHistory={latest,csv,values,trendGroups,trendSeries,trendStats,trendSVG,trendPanel,exactTime,outcomeKey,outcomesFor,overviewSeries,overviewHTML,windowTrend,windowOverview,windowBounds,thaiMinute,statsTable,viewportModel,viewportMarkup,bindViewport,chartDomain,chartExportRows,chartExportCSV,chartExportSheets,chartWorkbookSheets,batchExport,mountBatch,chartImageSVG,outcomeCharts,tennisMatchRows,sportsMatchRows,matchHistory,mountMatchMarket,mountMatchGrid,overviewMarketRows,overviewDashboardMarkup,mountOverviewDashboard};if(typeof document==='undefined'||!document.getElementById('cards')||!document.getElementById('match')||!document.getElementById('sport'))return;const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);let records=[],shown=[],epoch=0,trendState={},trendMatch='',trendBookQuery='',overviewState={};$('sport').value=['tennis','football','basketball','volleyball','badminton'].includes(q.get('sport'))?q.get('sport'):'tennis';$('date').value=q.get('date')||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 function table(rows){return '<table><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+values(r).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 function draw(){const selectedMatch=$('match').value;if(trendBookQuery!==$('book').value){for(const v of Object.values(trendState))delete v.books;trendBookQuery=$('book').value}if(trendMatch!==selectedMatch){trendState={};overviewState={};trendMatch=selectedMatch}const filtered=records.filter(r=>(!$('match').value||r.matchId===$('match').value)&&String(r.bookmaker||'').toLowerCase().includes($('book').value.toLowerCase()));shown=($('mode').value==='latest'?latest(filtered):filtered).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));$('history').innerHTML=table(shown);$('status').textContent=shown.length+' รายการราคา · '+filtered.length+' บันทึกตามตัวกรอง · ไม่รวมราคาที่แหล่งไม่ส่งหรือยังยืนยันตัวตนคู่ไม่ได้';let dashboard=document.getElementById('all-market-overview');if(!dashboard){dashboard=document.createElement('section');dashboard.id='all-market-overview';dashboard.style.margin='24px 0';$('cards').parentElement.insertBefore(dashboard,$('cards'))}mountOverviewDashboard(dashboard,records,selectedMatch,overviewState);$('cards').innerHTML=Object.entries(types).map(([key,name])=>{const rows=latest(filtered.filter(r=>r.market===key));return '<section class="odds-card" style="flex:1 0 min(760px,100%);min-width:0;box-sizing:border-box"><h2>'+name+'</h2><p>'+rows.length+' ตัวเลือกที่มีหลักฐาน</p>'+trendPanel(key,records,selectedMatch)+(rows.length?'<table><thead><tr><th>Bookmaker</th><th>ช่วง / เส้น</th><th>ตัวเลือก</th><th>ราคา</th><th>เวลาตรวจ</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.bookmaker)+'</td><td>'+esc([r.period,r.unit,r.line].join(' · '))+'</td><td>'+esc(r.selection)+'</td><td><b>'+Number(r.price).toFixed(2)+'</b><small>'+esc(r.phase)+'</small></td><td>'+esc(stamp(r.checkedAt))+'<small>เวลาราคาต้นทาง '+esc(r.quotedAt||'ไม่ระบุ')+'</small><a href="'+esc(r.source)+'" target="_blank" rel="noopener">'+esc(r.provider)+'</a></td></tr>').join('')+'</tbody></table>':'<p>ไม่พบข้อมูลยืนยันจากแหล่งที่เชื่อมต่อ · จะตรวจใหม่ตามรอบงาน</p>')+'</section>'}).join('');for(const root of $('cards').querySelectorAll('[data-trend-market]'))attachTrend(root,records,selectedMatch,root.dataset.trendMarket,trendState,records,$('book').value)}
-async function load(){const n=++epoch;trendState={};overviewState={};trendMatch='';$('status').textContent='กำลังโหลดประวัติราคา…';try{const d=await window.RallybookHubCore.get('odds-history/'+$('sport').value+'/'+$('date').value+'.json.gz');if(n!==epoch)return;records=d.records;if($('sport').value==='tennis'){try{const reg=await window.RallybookHubCore.get('daily/upcoming-registry.json');const names=Object.fromEntries(Object.values(reg.players||{}).map(p=>[p.url,p.name]));records=records.map(r=>({...r,a:r.a.split(' / ').map(u=>names[u]||u).join(' / '),b:r.b.split(' / ').map(u=>names[u]||u).join(' / ')}))}catch{}}const ids=new Map(records.map(r=>[r.matchId,r.a+' – '+r.b]));$('match').innerHTML='<option value="">ทุกคู่ของวันที่เลือก</option>'+[...ids].map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('');if(q.get('id')){if(!ids.has(q.get('id'))){$('match').innerHTML+='<option value="'+esc(q.get('id'))+'">คู่นี้ยังไม่มีราคาที่บันทึก</option>'}$('match').value=q.get('id')}draw()}catch(e){if(n!==epoch)return;records=[];draw();$('status').textContent='ยังไม่มีไฟล์ประวัติราคาของวันนี้ หรือโหลดไม่สำเร็จ · '+e.message}}
+async function load(){const n=++epoch;trendState={};overviewState={};trendMatch='';records=[];if($('batch-export'))$('batch-export').innerHTML='<p>กำลังโหลดข้อมูล Batch Export…</p>';$('status').textContent='กำลังโหลดประวัติราคา…';try{const d=await window.RallybookHubCore.get('odds-history/'+$('sport').value+'/'+$('date').value+'.json.gz');if(n!==epoch)return;let loaded=d.records||[];if($('sport').value==='tennis'){try{const reg=await window.RallybookHubCore.get('daily/upcoming-registry.json');const names=Object.fromEntries(Object.values(reg.players||{}).map(p=>[p.url,p.name]));loaded=loaded.map(r=>({...r,a:String(r.a||'').split(' / ').map(u=>names[u]||u).join(' / '),b:String(r.b||'').split(' / ').map(u=>names[u]||u).join(' / ')}))}catch{}}if(n!==epoch)return;records=loaded;const ids=new Map(records.map(r=>[r.matchId,r.a+' – '+r.b]));$('match').innerHTML='<option value="">ทุกคู่ของวันที่เลือก</option>'+[...ids].map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('');if(q.get('id')){if(!ids.has(q.get('id'))){$('match').innerHTML+='<option value="'+esc(q.get('id'))+'">คู่นี้ยังไม่มีราคาที่บันทึก</option>'}$('match').value=q.get('id')}mountBatch($('batch-export'),records,$('sport').value,$('date').value,$('match').value);draw()}catch(e){if(n!==epoch)return;records=[];mountBatch($('batch-export'),[],$('sport').value,$('date').value);draw();$('status').textContent='ยังไม่มีไฟล์ประวัติราคาของวันนี้ หรือโหลดไม่สำเร็จ · '+e.message}}
 for(const id of ['sport','date'])$(id).onchange=load;for(const id of ['match','mode','book'])$(id).oninput=draw;$('reload').onclick=load;$('csv').onclick=()=>{const u=URL.createObjectURL(new Blob([csv(shown)],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-odds-'+$('sport').value+'-'+$('date').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};load();})();
