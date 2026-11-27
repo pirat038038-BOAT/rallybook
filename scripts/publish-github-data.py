@@ -69,7 +69,7 @@ def main():
  mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
  # Read back the real odds audit and any published current-day odds history,
  # even if a provider returned no new quotes in this run.
- mandatory.update({'odds-history/update-health.json','markets/index.json'})
+ mandatory.update({'odds-history/update-health.json','markets/index.json','odds-history/free-quota-plan.json'})
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))

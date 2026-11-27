@@ -24,6 +24,8 @@ on:
       - "scripts/scores24-markets.py"
       - "scripts/goldedge-sports.py"
       - "scripts/check-market-coverage.py"
+      - "scripts/free-odds-supplement.py"
+      - "scripts/check-free-odds.py"
       - "scripts/publish-github-data.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
@@ -63,11 +65,18 @@ jobs:
           python-version: '3.11'
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
+      - name: Reserve approved free odds quota before network access
+        env:
+          MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
+          MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
+        run: python scripts/free-odds-supplement.py --reserve
       - name: Refresh all five sports (full historical enrichment once per Bangkok day)
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
+          MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
+          MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
         run: python scripts/run-github-refresh.py
       - name: Verify A/B identity, history and authenticated publication
         env:
@@ -80,6 +89,7 @@ jobs:
           node scripts/check-odds-trends.cjs
           python scripts/check-hourly-odds.py
           python scripts/check-market-coverage.py
+          python scripts/check-free-odds.py
           python scripts/check-scores24-markets.py
           node scripts/check-sports-match.cjs
           python scripts/check-daily-columns.py
