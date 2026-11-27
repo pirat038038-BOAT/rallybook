@@ -178,6 +178,11 @@ def refresh():
   if '--fast' not in sys.argv:metadata['enrich'](changed_docs)
  except Exception as e:report.setdefault('enrichmentErrors',[]).append(str(e))
  for date,doc in docs.items():
+  # Correct independent tour levels on stored event metadata without changing match IDs or results.
+  for event in doc['events'].values():
+   explicit=S['explicit_independent_level'](event)
+   if explicit and event.get('level')!=explicit:
+    event.setdefault('sourceLevel',event.get('level'));event['level']=explicit
   if before.get(date)!=encode(doc):
    doc.update(asOf=TODAY.isoformat(),updatedAt=STAMP);doc['matches'].sort(key=lambda r:(r[1] or '99:99',r[2],r[0]));atomic(OUT/'dates'/(date+'.json.gz'),gzip.compress(encode(doc),mtime=0))
   rows=doc['matches'];index['dates'][date]={'matches':len(rows),'priced':sum(all(r[8]) for r in rows),'tournaments':len({r[2] for r in rows})}
