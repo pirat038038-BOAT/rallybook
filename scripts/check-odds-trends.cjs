@@ -45,4 +45,5 @@ for(const market of ['1x2','doubleChance','moneyline','setHandicap','gameHandica
  const p=H.trendPanel(market,[{...base,market}],'m1');assert(p.includes('data-trend-market="'+market+'"'));
 }
 assert(H.csv([base]).includes('Book A'));
+const unknown=H.trendSeries([{...base,bookmaker:'ไม่ระบุ Bookmaker'},{...base,bookmaker:''}]);assert.equal(unknown.series.length,0);assert.equal(unknown.unknownBooks,2);
 console.log('PASS: nine odds-market chart panels, five sports, exact lines/periods/units, bookmaker/provider/selection separation, actual Thai timeline, quote/observation distinction, conflicts, sparse points and legacy CSV.');
