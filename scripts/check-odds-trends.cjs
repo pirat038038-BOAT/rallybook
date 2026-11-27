@@ -450,3 +450,21 @@ function checkProviderStrategy(){
  console.log('PASS: source rankings, verified incremental baseline coverage, weighted overlap periods, unknown gaps and editable comparison charts.');
 }
 checkProviderStrategy();
+
+async function checkInplayCenter(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),date='2026-11-27',at='2026-11-27T03:30:00Z',old='2026-11-27T01:00:00Z';
+ for(const sport of ['football','tennis','basketball','volleyball','badminton']){
+  const doc=sport==='tennis'?{matches:[['m1','10:00','e','a','b','live',null,'6:4 2:1',null,null,null,null,null,null,null,null,{checkedAt:at}],['m2','','e','a','b','live'],['m3','','e','a','b','completed',1,'6:4 6:3']],players:{a:{name:'A'},b:{name:'B'}},events:{e:{title:'L'}}}:{matches:[{id:'m1',a:'A',b:'B',competition:'L',status:'live',score:[0,1],periodScores:[[0,2],[1,3]],statusDetail:'source period',checkedAt:at},{id:'m2',a:'C',b:'D',status:'live',checkedAt:old},{id:'m3',a:'E',b:'F',status:'completed',score:[2,1]}]};
+  const live={...base,matchId:'m1',market:'moneyline',period:'match-inplay',unit:'winner',line:'',phase:'live',selection:'A',checkedAt:at,observationBasis:'market_polled_at'};
+  const records=[live,{...live,selection:'B',price:2.1,observationBasis:'last_price_change'},{...live,phase:'source_display',price:5},{...live,phase:'opening',price:6},{...live,bookmaker:'Conflict',price:1.9},{...live,bookmaker:'Conflict',price:2.0},{...live,checkedAt:'2026-11-27T05:00:00Z'},{...live,matchId:'m3'},{...live,matchId:'orphan'}];
+  const fixtures=H.inplayFixtures(doc,sport,date);assert.equal(fixtures.length,3);assert.equal(fixtures[0].score,sport==='tennis'?'6:4 2:1':'0 : 1');assert.equal(fixtures[0].periodScores.length,sport==='tennis'?0:2);
+  const model=H.inplayModel(fixtures[0],records,'loaded',now);assert(model.verified);assert.equal(model.quotes.length,2);assert.equal(model.conflicts,1);assert.equal(model.rejected.phase,2);assert.equal(model.rejected.time,1);assert(model.quotes.some(r=>r.freshness.includes('ไม่ยืนยันเวลาตรวจล่าสุด')));assert(model.rows.every(r=>r.phase==='live'));
+  assert(!H.inplayModel(fixtures[1],[],'unavailable',now).verified);assert(!H.inplayModel({...fixtures[0],date:'2026-11-26'},records,'loaded',now).verified);
+  const result=await H.loadInplayScope(async path=>path.startsWith('odds-history/')?{records}:doc,sport,date,now);assert.equal(result.matches.length,3);assert.equal(result.unlinked,1);assert.equal(result.matches.find(m=>m.fixture.id==='m2').quotes.length,0);
+  const missing=await H.loadInplayScope(async path=>{if(path.startsWith('odds-history/'))throw Error('404');return doc},sport,date,now);assert.equal(missing.archiveStatus,'unavailable');assert.equal(missing.matches.length,2);
+  const sheets=H.inplaySheets([model]);assert.equal(sheets.length,4);assert.equal(sheets[1].rows.length,3);assert.equal(sheets[0].rows[1][8],model.score);
+ }
+ assert(fs.readFileSync('dist/sports-match.js','utf8').includes('H.mountInplayMatch'));assert(fs.readFileSync('dist/match-markets.js','utf8').includes('H.mountInplayMatch'));
+ console.log('PASS: five-sport In-Play hub, sport-specific scores, explicit live phase only, stale/unknown status, conflict exclusion, missing archive, historical match isolation and Excel export.');
+}
+checkInplayCenter().catch(e=>{console.error(e);process.exitCode=1});
