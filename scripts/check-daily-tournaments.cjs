@@ -68,3 +68,6 @@ assert.equal(sports.tournamentGroups(sr,'football')[0].fixtures.length,2);
 assert(fs.readFileSync('dist/daily.js','utf8').includes('mountTournamentMarketCoverage'));
 assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('mountTournamentMarketCoverage'));
 console.log('PASS: daily tournament fixture scope and lazy coverage integration.');
+
+for(const path of ['dist/daily.js','dist/sports-daily.js']){const code=fs.readFileSync(path,'utf8');assert(code.includes('reportSelection!==selectionSignature()'));assert(code.includes("marketResult._marketCoverageToken=null;marketResult.textContent"));assert(code.includes("q('market-coverage').disabled=!picked.length||!date"));}
+console.log('PASS: selected-scope report invalidation and empty selection protection.');

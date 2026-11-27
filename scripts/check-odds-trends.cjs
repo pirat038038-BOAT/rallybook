@@ -508,3 +508,24 @@ function checkTournamentMarketCoverage(){
  console.log('PASS: daily tournament nine-market coverage, explicit phase isolation, incomplete snapshots, conflict exclusion, weighted totals, unavailable archives, match drilldown and Excel.');
 }
 checkTournamentMarketCoverage();
+
+function checkTournamentCoverageScope(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),groups=[{key:'a',title:'Cup',fixtures:[{id:'m1',status:'live'},{id:'m2',status:'scheduled'},{id:'m3',status:'completed'},{id:'m4',status:'cancelled'}]}];
+ const p=(id,sel,basis)=>({...base,matchId:id,phase:'live',market:'moneyline',unit:'winner',line:'',selection:sel,observationBasis:basis});
+ const rows=[p('m1','A','market_polled_at'),p('m1','B','last_price_change'),p('m3','A','market_polled_at'),p('m3','B','market_polled_at')];
+ const model=H.tournamentMarketCoverage(groups,rows,{sport:'football',date:'2026-11-27',archiveStatus:'loaded'},now);
+ const row=m=>m.rows.find(r=>r.phase==='live'&&r.market==='moneyline');
+ assert.equal(row(model).total,4);assert.equal(row(model).any,2);assert.equal(row(model).complete,1);
+ const played=H.tournamentMarketView(model,'played'),live=H.tournamentMarketView(played,'live'),scheduled=H.tournamentMarketView(model,'scheduled');
+ assert.equal(row(played).total,2);assert.equal(row(played).coverage,100);assert.equal(row(played).completeCoverage,50);
+ assert.equal(row(live).total,1);assert.equal(row(live).complete,0);
+ assert.equal(row(scheduled).coverage,0);assert.equal(row(H.tournamentMarketView(live,'all')).total,4);
+ assert.equal(H.tournamentMarketGaps(live,'','live','moneyline','incomplete').length,1);
+ assert.equal(H.tournamentMarketGapSheets(live,'','live','moneyline','incomplete')[0].rows.length,2);
+ assert(H.tournamentMarketBars([row(played)]).includes('100.00%'));
+ const unknown=H.tournamentMarketView(H.tournamentMarketCoverage(groups,[],{sport:'football',date:'2026-11-27',archiveStatus:'unavailable'},now),'live');
+ assert.equal(row(unknown).total,1);assert.equal(row(unknown).coverage,null);assert(!H.tournamentMarketBars([row(unknown)]).includes('0.00%'));
+ assert(H.tournamentMarketSheets(played)[2].rows.some(r=>r[0]==='ตัวหาร'&&r[1].includes('Live หรือจบแล้ว')));
+ console.log('PASS: status-specific denominators, source time-basis isolation, chart coverage, gap export and unknown archive states.');
+}
+checkTournamentCoverageScope();
