@@ -112,3 +112,10 @@ function checkOverview(){
  console.log('PASS: simultaneous outcome charts; hourly bookmaker-independent means; fixed/moving line; signed line on secondary axis; five sports.');
 }
 checkOverview();
+
+const ml=[{...base,market:'moneyline',unit:'winner',line:'',selection:'A'},{...base,market:'moneyline',unit:'winner',line:'',selection:'B',price:2.1}];
+assert.equal(H.overviewSeries(ml,'moneyline',H.trendGroups(ml)[0]).series.length,2);
+const spread=ml.map(r=>({...r,line:'-0.5'}));assert.equal(H.overviewSeries(spread,'moneyline',H.trendGroups(spread)[0]).series.length,3);
+const tri=[{...base,market:'1x2',unit:'winner',line:'',selection:'A'},{...base,market:'1x2',unit:'winner',line:'',selection:'X',price:3.2},{...base,market:'1x2',unit:'winner',line:'',selection:'B',price:2.1}];
+const three=H.overviewSeries(tri,'1x2',H.trendGroups(tri)[0]);assert.equal(three.series.length,3);assert.equal(three.data[0].bookCount,1);
+assert(H.overviewHTML(tri,'1x2',H.trendGroups(tri)[0],'observed','fixed').includes('ราคาเฉลี่ย'));
