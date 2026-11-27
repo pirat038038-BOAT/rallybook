@@ -541,7 +541,7 @@ async function checkTournamentHistory(){
   const opts={key:'',phase:'pre',market:'moneyline',status:'all'},daily=H.tournamentHistoryPeriods(h,{...opts,period:'day'}),week=H.tournamentHistoryPeriods(h,{...opts,period:'week'});
   assert.equal(daily.length,3);assert.equal(daily[0].coverage,100);assert.equal(daily[0].completePct,50);assert.equal(daily[1].coverage,0);assert.equal(daily[2].coverage,null);assert.equal(daily[2].knownWithoutArchive,3);assert.equal(week[0].coverage,66.67);assert.equal(week[0].completePct,33.33);assert(week[0].partial);
   assert.equal(H.tournamentHistoryPeriods(h,{...opts,status:'live'})[0].coverage,null);assert.equal(H.tournamentHistoryPeriods(h,{...opts,market:'correctScore'})[0].completePct,null);
-  const sheets=H.tournamentHistorySheets(h,opts);assert.equal(sheets.length,11);assert.equal(sheets.filter(s=>s.chart).length,6);
+  const sheets=H.tournamentHistorySheets(h,opts);assert.equal(sheets.length,14);assert.equal(sheets.filter(s=>s.chart).length,8);
   const missing=await H.loadTournamentHistory(async path=>{if(path.startsWith('odds-history/'))return {records:[]};if(path.includes('registry'))return {};throw Error('404')},sport,[target],dates[0],dates[0],()=>{},()=>true,now);
   assert.equal(H.tournamentHistoryPeriods(missing,opts)[0].unknownFixtures,1);
   assert.equal(await H.loadTournamentHistory(get,sport,[target],dates[0],dates[0],()=>{},()=>false,now),null);
@@ -551,3 +551,19 @@ async function checkTournamentHistory(){
  console.log('PASS: five-sport tournament coverage history, exact identity, daily/weekly/monthly weighted ratios, missing fixture/archive separation, zero denominator, cancellation and native chart sheets.');
 }
 checkTournamentHistory().catch(e=>{console.error(e);process.exitCode=1});
+
+function checkTournamentHistoryAnalysis(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),a={key:'a',title:'Cup A',country:'TH',fixtures:[{id:'a1',status:'completed'},{id:'a2',status:'completed'}]},b={key:'b',title:'Cup B',country:'JP',fixtures:[{id:'b1',status:'completed'}]};
+ const row=(id,selection,market='moneyline')=>({...base,matchId:id,market,selection,phase:'opening',unit:'winner',line:''});
+ const model=H.tournamentMarketCoverage([a,b],[row('a1','A'),row('a1','B'),row('b1','A')],{sport:'football',date:'2026-11-27',archiveStatus:'loaded'},now);
+ const history={sport:'football',start:'2026-11-26',end:'2026-11-27',targets:[a,b],reports:[{date:'2026-11-26',model:null},{date:'2026-11-27',model}]},opts={key:'',market:'moneyline',phase:'pre',status:'all',period:'day'};
+ const rank=H.tournamentHistoryRanking(history,opts);assert.equal(rank[0].key,'b');assert.equal(rank[0].coverage,100);assert.equal(rank[1].coverage,50);assert(rank[0].partial);assert.equal(rank[1].completePct,50);
+ const cmp=H.tournamentHistoryComparison(history,opts,['a','b'],'coverage');assert.equal(cmp.points[0].v0,null);assert.equal(cmp.points[1].v0,50);assert.equal(cmp.points[1].v1,100);
+ const yearly=H.tournamentHistoryPeriods(history,{...opts,period:'year'});assert.equal(yearly[0].date,'2026-01-01');assert.equal(yearly[0].coverage,66.67);assert.equal(yearly[0].expected,2);
+ const heat=H.tournamentHistoryHeatmap(history,opts);assert.equal(heat.length,9);assert.equal(heat.find(r=>r.market==='setHandicap').applicability,'na');assert(H.tournamentHistoryHeatmapHTML(heat).includes('N/A'));assert(H.tournamentHistoryHeatmapHTML(heat).includes('66.67%'));
+ assert.equal(H.tournamentMarketApplicability('football','setHandicap',1),'observed');assert.equal(H.tournamentMarketApplicability('tennis','1x2',0),'optional');
+ const sheets=H.tournamentHistoryAnalysisSheets(history,opts,['a','b'],'coverage');assert.equal(sheets.length,6);assert.equal(sheets.filter(s=>s.chart).length,1);assert.equal(sheets[1].rows.find(r=>r[1]==='ไม่เกี่ยวข้องโดยทั่วไป')[2],'N/A');
+ assert.equal(H.tournamentMarketSheets(model)[1].rows.find(r=>r.at(-1)==='ไม่เกี่ยวข้องโดยทั่วไป')[7],'N/A');
+ console.log('PASS: annual selected-range aggregation, tournament ranking, multi-series comparison, heatmap, evidence-overrides-market-guidance and editable analysis workbook.');
+}
+checkTournamentHistoryAnalysis();
