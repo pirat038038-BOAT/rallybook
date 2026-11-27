@@ -161,7 +161,28 @@ def collect():
    if e.code in (401,403,429):break
   except (ValueError,TypeError,KeyError,OSError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__}
  return report
-def coverage(report):
+def complete_market_counts(records,ids):
+ # Count matches with a complete comparable selection set, not a solitary
+ # odds value. Correct Score has no finite universal required outcome list.
+ expected={'1x2':{'1','X','2'},'doubleChance':{'1X','12','X2'},'moneyline':{'A','B'},
+ 'handicap':{'A','B'},'setHandicap':{'A','B'},'gameHandicap':{'A','B'},'totals':{'Over','Under'},'oddEven':{'Odd','Even'}}
+ groups=defaultdict(dict)
+ for r in records:
+  market=r.get('market');sel=r.get('selection');p=number(r.get('price'))
+  if r.get('matchId') not in ids or market not in expected or not p or p<=1 or not instant(r.get('checkedAt')) or r.get('phase') in ('opening','previous','open','close'):continue
+  if not r.get('bookmaker') or r['bookmaker']=='ไม่ระบุ Bookmaker':continue
+  if market=='1x2':sel={'A':'1','B':'2'}.get(sel,sel)
+  line=r.get('line');n=number(line)
+  if market in ('handicap','setHandicap','gameHandicap','totals') and n is None:continue
+  key=(r['matchId'],market,r.get('period'),r.get('unit'),n if n is not None else str(line or ''),r['bookmaker'].casefold(),r.get('provider'),r.get('phase'),r.get('checkedAt'))
+  old=groups[key].get(sel)
+  if sel not in groups[key]:groups[key][sel]=p
+  elif old!=p:groups[key][sel]=None
+ covered=defaultdict(set)
+ for key,values in groups.items():
+  if all(values.get(sel) is not None for sel in expected[key[1]]):covered[key[1]].add(key[0])
+ return {k:len(v) for k,v in covered.items()}
+def coverage(report,dist=D):
  # Strict denominator: every today's fixture and each applicable existing market.
  # No omitted missing markets; distinct from 60-minute freshness.
  required={'football':['1x2','doubleChance','moneyline','handicap','totals','correctScore','oddEven'],
@@ -172,10 +193,17 @@ def coverage(report):
  for sport,markets in required.items():
   s=report.get('sports',{}).get(sport,{});n=s.get('matches',0);m=s.get('markets',{})
   items={k:{'recorded':m.get(k,{}).get('matchesWithRecordedPrices',0),'fresh':m.get(k,{}).get('matchesWithFreshPrices',0)} for k in markets}
-  for v in items.values():
+  day=report.get('date')
+  fixture=read(dist/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]}) if day else {'matches':[]}
+  ids={r['id'] for r in fixture['matches']}
+  history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]}) if day else {'records':[]}
+  complete=complete_market_counts(history['records'],ids)
+  for k,v in items.items():
+   v['completeNamedBookmakerMatches']=complete.get(k,0) if k!='correctScore' else None
+   v['completeCoveragePct']=round(100*complete.get(k,0)/n,2) if n and k!='correctScore' else None
    v['coveragePct']=round(100*v['recorded']/n,2) if n else None
    v['freshPct']=round(100*v['fresh']/n,2) if n else None
-  out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'at least one verified non-opening price per match and market; not all selections or lines','targetPctEachMarket':80,'targetMet':all(v['coveragePct']>=80 for v in items.values()) if n else None}
+  out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all((v['completeCoveragePct'] if v['completeCoveragePct'] is not None else v['coveragePct'])>=80 for v in items.values()) if n else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
  return out
 def report_plan():
  t=now();ledger=read(LEDGER,{'slots':{}});month=slot(t)[:7]
