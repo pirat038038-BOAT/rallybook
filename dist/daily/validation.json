@@ -1,5 +1,5 @@
 {
-  "verifiedDailyMatches": 286615,
+  "verifiedDailyMatches": 286627,
   "days": 710,
   "pricedHistoryRows": 228615,
   "addedPriceRows": 0,
@@ -29,7 +29,7 @@
       "resultRows": 64538
     }
   },
-  "upcomingPlayers": 184,
+  "upcomingPlayers": 161,
   "allChecks": "passed_structural_checks_with_price_snapshots_to_review",
   "priceSnapshotDifferences": [
     {
@@ -212,6 +212,20 @@
       "daily": [
         1.01,
         28.17
+      ]
+    },
+    {
+      "gender": "women",
+      "year": 2026,
+      "playerId": "332577",
+      "matchId": "te-3388445",
+      "stored": [
+        1.05,
+        8.58
+      ],
+      "daily": [
+        1.05,
+        8.38
       ]
     },
     {
