@@ -1,48 +1,48 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "45931951863-1-de5d348d5e5540c2",
-  "commit": "8508a9c8d3dbd0eca2c2ea7bdc15b9e958eb4628",
-  "changedFiles": 114,
-  "readbackFiles": 114,
+  "revision": "45932973765-1-b791fb1ed2ae41fd",
+  "commit": "0a78eec50532a2234e4ca11e072b20781051e049",
+  "changedFiles": 116,
+  "readbackFiles": 116,
   "verifiedThrough": "2026-11-27",
-  "sourceUpdatedAt": "2026-11-27T10:07:13.504065+07:00",
-  "activatedAt": "2026-11-27T03:10:03.823Z",
+  "sourceUpdatedAt": "2026-11-27T10:14:28.768636+07:00",
+  "activatedAt": "2026-11-27T03:17:53.635Z",
   "workRequired": false,
   "sportsDaily": {
     "football": {
       "date": "2026-11-27",
       "matches": 453,
-      "attemptedAt": "2026-11-27T10:08:08.265792+07:00",
+      "attemptedAt": "2026-11-27T10:15:33.986037+07:00",
       "connectionStatus": "partial",
-      "sha256": "b3117cd65be83bd25acb96f37253a2a777ead9aebfe054e0a3ebbd01716c4150",
+      "sha256": "5aea76ae94bcf4dcb76383894bb4e908e102e93c12c96018b2a156aab3ab1c92",
       "readbackVerified": true
     },
     "basketball": {
       "date": "2026-11-27",
       "matches": 160,
-      "attemptedAt": "2026-11-27T10:08:08.265792+07:00",
+      "attemptedAt": "2026-11-27T10:15:33.986037+07:00",
       "connectionStatus": "partial",
-      "sha256": "3f72a7ffedf3f3fe10d4980f705964a584e17efe8b31485f5e39f308c6bee1ab",
+      "sha256": "d09be13e3b8c5fc217aebbba33624e82e2a33e5c801906e94d7727429946a4c4",
       "readbackVerified": true
     },
     "volleyball": {
       "date": "2026-11-27",
       "matches": 79,
-      "attemptedAt": "2026-11-27T10:08:08.265792+07:00",
+      "attemptedAt": "2026-11-27T10:15:33.986037+07:00",
       "connectionStatus": "partial",
-      "sha256": "37b0549223244c451e4e6ba0ad2de455f5753a9a9b01747a5f4fed5760c0db14",
+      "sha256": "b46fea4102c422e6baf8ca9a54dc8d7287c562c0ddf6047ee17d9292145612a7",
       "readbackVerified": true
     },
     "badminton": {
       "date": "2026-11-27",
       "matches": 82,
-      "attemptedAt": "2026-11-27T10:08:08.265792+07:00",
+      "attemptedAt": "2026-11-27T10:15:33.986037+07:00",
       "connectionStatus": "partial",
-      "sha256": "28f82e61ee4f78220dd0389c20b12ea6edc038c216ff8de87b787eac7b907f97",
+      "sha256": "6d377b11f0b3da0d6074a80180235d84daa364934afe11a75c379594377caa96",
       "readbackVerified": true
     }
   },
-  "sportsIndexUpdatedAt": "2026-11-27T10:08:08.265792+07:00",
-  "readbackAt": "2026-11-27T03:10:40.217642+00:00",
-  "runId": "45931951863"
+  "sportsIndexUpdatedAt": "2026-11-27T10:15:33.986037+07:00",
+  "readbackAt": "2026-11-27T03:18:28.692210+00:00",
+  "runId": "45932973765"
 }
