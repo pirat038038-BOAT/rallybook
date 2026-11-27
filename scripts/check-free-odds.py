@@ -6,15 +6,15 @@ M=runpy.run_path(str(ROOT/'scripts/free-odds-supplement.py'))
 now=dt.datetime(2026,12,1,0,tzinfo=dt.timezone.utc);ledger={'slots':{}}
 for i in range(31*24):
  t=now+dt.timedelta(hours=i)
- assert set(M['reserve_slots'](ledger,t))=={'football','basketball','volleyball','badminton'}
+ assert set(M['reserve_slots'](ledger,t))=={'football','basketball','volleyball','badminton','tennis'}
  assert M['reserve_slots'](ledger,t)==[]
-assert sum(len(v) for v in ledger['slots'].values())==2976
-assert 'tennis' not in M['SPORTS']
+assert sum(len(v) for v in ledger['slots'].values())==3720
+assert M['SPORTS']['tennis']=='tennis' and M['DAY_CAP']==120 and M['MONTH_CAP']==4000
 assert M['reserve_slots'](ledger,now+dt.timedelta(days=31))
 # A budget exhausted by other reserved slots cannot be exceeded.
 limit={'slots':{'2026-12-other':['x']*4000}}
 assert M['reserve_slots'](limit,now)==[]
-assert not M['reserve_slots']({'slots':{'2026-12-01-other':['x']*96}},now)
+assert not M['reserve_slots']({'slots':{'2026-12-01-other':['x']*120}},now)
 row={'id':'m1','a':'Team B','b':'Team A','start':'2026-12-01T12:00:00Z','competition':'Test League'}
 match={'id':'source-id','home':'Team A','away':'Team B','kickoff_utc':'2026-12-01T12:00:00Z','league':'Test League'}
 idx=defaultdict(list);idx[M['identity'](row['a'],row['b'],row['start'])]=[row]
@@ -51,6 +51,25 @@ with tempfile.TemporaryDirectory() as t:
  report={'date':'2026-12-01','sports':{'football':{'matches':1,'markets':{'1x2':{'matchesWithRecordedPrices':1,'matchesWithFreshPrices':1}}}}}
  c=M['coverage'](report,dist)['football']
  assert c['marketCoverage']['1x2']['coveragePct']==100 and c['marketCoverage']['1x2']['completeCoveragePct']==0 and c['targetMet'] is False
+with tempfile.TemporaryDirectory() as t:
+ dist=pathlib.Path(t)
+ date='2026-12-01'
+ p=dist/'daily/dates'/(date+'.json.gz')
+ fixture={'date':date,'players':{'a':{'name':'Player B','url':'https://example.org/b'},'b':{'name':'Player A','url':'https://example.org/a'}},'events':{'event':{'name':'Test Tennis'}},'matches':[['te-123','19:00','event','a','b','scheduled',None,None,[None,None],'','singles']]}
+ M['save'](p,fixture);before=p.read_bytes()
+ existing={'matchId':'te-123','a':'https://example.org/b','b':'https://example.org/a','market':'moneyline','selection':'A','price':2,'bookmaker':'Existing','checkedAt':stamp.isoformat(),'provider':'TennisExplorer'}
+ hp=dist/'odds-history/tennis'/(date+'.json.gz');M['save'](hp,{'sport':'tennis','date':date,'records':[existing]})
+ tm={'id':'source-id','sport':'tennis','home':'Player A','away':'Player B','league':'Test Tennis','kickoff_utc':'2026-12-01T12:00:00Z','quotes':[{**base,'group_id':'83','group_name':'To Win Match','label':'Player A'},{**base,'group_id':'83','group_name':'To Win Match','label':'Player B'},{**base,'group_name':'Game Handicap','side':'H','handicap':'-2.5'},{**base,'group_name':'Total Games','side':'O','line':'22.5'}]}
+ result=M['import_board']({'matches':[tm]},'tennis',stamp,dist)
+ assert result['matched']==1 and result['newRecords']==4
+ records=M['read'](hp,{})['records'];assert existing in records and p.read_bytes()==before
+ new=[r for r in records if r['provider']=='MoviOdds']
+ assert {r['market'] for r in new}=={'moneyline','gameHandicap','totals'}
+ assert next(r for r in new if r['market']=='gameHandicap')['line']==2.5
+ assert next(r for r in new if r['market']=='totals')['unit']=='games'
+ assert all(r['a']=='https://example.org/b' and r['b']=='https://example.org/a' for r in new)
+ assert M['import_board']({'matches':[dict(tm,league='Other')]},'tennis',stamp,dist).get('matched',0)==0
+ assert M['import_board']({'matches':[dict(tm,kickoff_utc='2026-12-01T12:01:00Z')]},'tennis',stamp,dist).get('matched',0)==0
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')
