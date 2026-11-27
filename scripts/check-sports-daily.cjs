@@ -53,3 +53,13 @@ assert.equal(tg.reduce((n,g)=>n+g.matches,0),tourRows.length);
 const picker=S.tournamentListHTML(tg,new Set([th.key]));assert.equal((picker.match(/data-view-tournament=/g)||[]).length,3);assert(picker.includes('2 แมตช์')&&picker.includes('&lt;Cup&gt;'));
 for(const sport of ['football','basketball','volleyball','badminton','baseball','hockey','americanfootball','futsal','beachvolleyball','snooker','tabletennis'])assert.equal((S.table(picked,sport).match(/<tbody><tr>/g)||[]).length,1);
 console.log('PASS: country-scoped tournament counts, same-name separation, single/multi selection, all eleven board categories');
+
+{
+ const X=S;const gs=[{key:'a',title:'Premier League',country:'GB',matches:10,scheduled:5,live:2,completed:3,level:'ATP 250'},{key:'b',title:'UTR Pro Tennis',country:'US',matches:8,scheduled:4,live:1,completed:2,level:'UTR Series'},{key:'c',title:'La Liga',country:'ES',matches:6,scheduled:2,live:0,completed:4}];
+ const visible=X.tournamentSearch(gs,'utr');assert.equal(visible.length,1);assert.equal(visible[0].key,'b');
+ const selected=X.tournamentSelection(gs,new Set(['a']),visible,'add');assert.deepEqual([...selected],['a','b']);
+ const removed=X.tournamentSelection(gs,selected,visible,'remove');assert.deepEqual([...removed],['a']);
+ assert.equal(X.tournamentSearch(gs,'',true,selected).length,2);assert.equal(X.tournamentSearch(gs,'',false,selected,'count')[0].key,'a');assert.equal(X.tournamentTotals(gs).matches,24);
+ const html=X.tournamentListHTML(gs,selected);assert(html.includes('รวมผลค้นหารายการ')&&html.includes('data-tournament-check')&&html.includes('data-open-tournament'));
+ console.log('PASS independent tournament search, hidden selection preservation, select/remove visible, selected-only and totals');
+}
