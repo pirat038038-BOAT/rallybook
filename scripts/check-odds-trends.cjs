@@ -529,3 +529,25 @@ function checkTournamentCoverageScope(){
  console.log('PASS: status-specific denominators, source time-basis isolation, chart coverage, gap export and unknown archive states.');
 }
 checkTournamentCoverageScope();
+
+async function checkTournamentHistory(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),dates=['2026-11-25','2026-11-26','2026-11-27'],target={title:'Cup',country:'TH',watchLevel:'ITF'};
+ for(const sport of ['football','tennis','basketball','volleyball','badminton']){
+  const fixtures=(n)=>Array.from({length:n},(_,i)=>sport==='tennis'?['m'+i,'','e','a','b','completed']:{id:'m'+i,competition:'Cup',country:'TH',status:'completed'});
+  const docs=(n)=>({matches:fixtures(n),...(sport==='tennis'?{events:{e:{title:'Cup',country:'TH',level:'ITF'}}}:{})});
+  const r=(id,selection)=>({...base,matchId:id,market:'moneyline',unit:'winner',line:'',phase:'opening',selection});
+  const get=async path=>{if(path.includes('registry'))return {};const date=dates.find(d=>path.includes(d));if(path.startsWith('odds-history/')){if(date===dates[2])throw Error('404');return {records:date===dates[0]?[r('m0','A'),r('m0','B'),r('m1','A')]:[]}}return docs(date===dates[0]?2:date===dates[1]?1:3)};
+  const h=await H.loadTournamentHistory(get,sport,[target],dates[0],dates[2],()=>{},()=>true,now);
+  const opts={key:'',phase:'pre',market:'moneyline',status:'all'},daily=H.tournamentHistoryPeriods(h,{...opts,period:'day'}),week=H.tournamentHistoryPeriods(h,{...opts,period:'week'});
+  assert.equal(daily.length,3);assert.equal(daily[0].coverage,100);assert.equal(daily[0].completePct,50);assert.equal(daily[1].coverage,0);assert.equal(daily[2].coverage,null);assert.equal(daily[2].knownWithoutArchive,3);assert.equal(week[0].coverage,66.67);assert.equal(week[0].completePct,33.33);assert(week[0].partial);
+  assert.equal(H.tournamentHistoryPeriods(h,{...opts,status:'live'})[0].coverage,null);assert.equal(H.tournamentHistoryPeriods(h,{...opts,market:'correctScore'})[0].completePct,null);
+  const sheets=H.tournamentHistorySheets(h,opts);assert.equal(sheets.length,11);assert.equal(sheets.filter(s=>s.chart).length,6);
+  const missing=await H.loadTournamentHistory(async path=>{if(path.startsWith('odds-history/'))return {records:[]};if(path.includes('registry'))return {};throw Error('404')},sport,[target],dates[0],dates[0],()=>{},()=>true,now);
+  assert.equal(H.tournamentHistoryPeriods(missing,opts)[0].unknownFixtures,1);
+  assert.equal(await H.loadTournamentHistory(get,sport,[target],dates[0],dates[0],()=>{},()=>false,now),null);
+ }
+ assert.equal(H.tournamentHistoryKey({title:' CUP ',country:'TH',level:'ITF'},'tennis'),H.tournamentHistoryKey(target,'tennis'));
+ assert(H.tournamentHistoryKey(target,'football')!==H.tournamentHistoryKey(target,'tennis'));
+ console.log('PASS: five-sport tournament coverage history, exact identity, daily/weekly/monthly weighted ratios, missing fixture/archive separation, zero denominator, cancellation and native chart sheets.');
+}
+checkTournamentHistory().catch(e=>{console.error(e);process.exitCode=1});
