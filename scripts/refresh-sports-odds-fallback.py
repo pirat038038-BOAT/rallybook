@@ -4,7 +4,7 @@ from lxml import etree
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'));G=runpy.run_path(str(ROOT/'scripts/goldedge-sports.py'));TZ=ZoneInfo('Asia/Bangkok')
 def refresh(seconds=80,pages=128):
- started=time.monotonic();state=C['C']['read_state']();source=state.setdefault('goldedge',{'pages':{},'leagues':[]});docs={};rows={s:[]for s in G['SPORTS']};events={};errors=[]
+ started=time.monotonic();today=dt.datetime.now(TZ).date().isoformat();state=C['C']['read_state']();source=state.setdefault('goldedge',{'pages':{},'leagues':[]});docs={};rows={s:[]for s in G['SPORTS']};events={};errors=[]
  for key,saved in source.get('events',{}).items():
   sport=saved['event'].get('sport')
   if sport in rows:events[(sport,saved['event']['id'])]=(saved['event'],saved['checkedAt'])
@@ -61,16 +61,18 @@ def refresh(seconds=80,pages=128):
    target=G['C']['league'](row.get('competition',''))
    if league and target and (league in target or target in league):score+=1
   return score
- known=set()
+ known=set();current_known=set()
  for sport in rows:
   for row in rows[sport]:
    for q in row.get('priceQuotes',[]):
-    if q.get('provider')=='GoldEdge'and q.get('source'):known.add((sport,q['source']))
- slots=max(0,pages-len(seed));event_slots=min(len(known),slots//8);league_slots=slots-event_slots
+    if q.get('provider')=='GoldEdge'and q.get('source'):
+     job=(sport,q['source']);known.add(job)
+     if row.get('date')==today:current_known.add(job)
+ slots=max(0,pages-len(seed));event_slots=min(len(known),slots//2);league_slots=slots-event_slots
  priority=sorted(jobs,key=lambda j:(relevance(j)==0,age(j),-relevance(j)))[:league_slots//3];chosen={j[1]for j in priority}
  jobs=(priority+[j for j in sorted(jobs,key=age)if j[1]not in chosen])[:league_slots]
  # Reserve actual slots for archived match pages; previous code always spent the entire budget on leagues.
- jobs+=sorted(known,key=age)[:event_slots]
+ jobs=sorted(known,key=lambda j:(j not in current_known,age(j)))[:event_slots]+jobs
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,jobs))
  indices={s:G['index_rows'](rs)for s,rs in rows.items()};matched={s:0 for s in rows};quotes=0;corrections=0
  for (sport,event_id),(event,stamp)in events.items():
