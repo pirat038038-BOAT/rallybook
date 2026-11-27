@@ -42,7 +42,7 @@ function dailyLevel(event){
  // Legacy URLs can be under ATP/WTA even for independent tours.
  const title=String(event.title||''),level=String(event.level||''),url=String(event.url||'');
  const evidence=title+' '+level+' '+url;
- if(/\bUTR\b|\bPTT\b/i.test(title+' '+level)||/\/utr-/i.test(url))return 'UTR Series';
+ if(/\bUTR\b/i.test(title+' '+level)||/\/utr-/i.test(url))return 'UTR Series';
  if(/\bwheelchair\b/i.test(evidence))return 'Wheelchair';
  if(/\bjunior(?:s)?\b|\b(?:J30|J60|J100|J200|J300|J500)\b/i.test(evidence))return 'Junior';
  if(/\bNCAA\b|\bcollege tennis\b|\buniversity tennis\b/i.test(evidence))return 'College';
