@@ -46,7 +46,8 @@ function trendSeries(rows,basis='observed',selection='',books=null){
  return {series,excluded};
 }
 const trendPalette=['#136f63','#b84d2f','#315eb5','#8754a2','#997019','#c03971','#247da3','#597033','#a25b21','#51546c','#007d98','#8b4a63'];
-function trendColor(key){let h=2166136261;for(const ch of key){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return trendPalette[(h>>>0)%trendPalette.length]}
+function trendColor(series,index){return series.color||trendPalette[index%trendPalette.length]||'#136f63'}
+function colorSeries(series){return series.map((s,i)=>({...s,color:i<trendPalette.length?trendPalette[i]:'hsl('+Math.round((i*137.508)%360)+' 68% 38%)'}))}
 const phaseLabel=p=>({source_display:'ราคาที่พบ',open:'ราคาเปิด',close:'ราคาปิด',opening:'ราคาเปิด',previous:'ราคาก่อนหน้า'}[p]||p);
 const seriesLabel=s=>[s.book,s.selection,s.provider,s.phase?phaseLabel(s.phase):''].filter(Boolean).join(' · ');
 const trendStamp=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(t));
@@ -68,7 +69,7 @@ function trendSVG(series){
  for(let i=0;i<=4;i++){const v=v0+(v1-v0)*i/4,yy=n(y(v));svg+='<line x1="'+l+'" x2="'+(w-r)+'" y1="'+yy+'" y2="'+yy+'" stroke="#cbd7d0"/><text x="'+(l-8)+'" y="'+(yy+4)+'" text-anchor="end" fill="currentColor">'+fmtPrice(v)+'</text>'}
  for(let i=0;i<=(t0===t1?0:4);i++){const t=t0+(t1-t0)*i/4,xx=n(x(t)),label=trendStamp(t);svg+='<line x1="'+xx+'" x2="'+xx+'" y1="'+top+'" y2="'+(top+hh)+'" stroke="#dbe4de"/><text x="'+xx+'" y="'+(top+hh+20)+'" text-anchor="'+(t0===t1?'middle':i===0?'start':i===4?'end':'middle')+'" fill="currentColor">'+esc(label.slice(0,10))+'</text><text x="'+xx+'" y="'+(top+hh+36)+'" text-anchor="'+(t0===t1?'middle':i===0?'start':i===4?'end':'middle')+'" fill="currentColor">'+esc(label.slice(11,16))+'</text>'}
  svg+='<text x="4" y="13" fill="currentColor">ราคา</text><text x="'+(l+ww/2)+'" y="'+(h-9)+'" text-anchor="middle" fill="currentColor">เวลาไทย (UTC+7)</text>';
- for(const s of series){const color=trendColor(s.key);let path='',start=true;
+ for(const [i,s] of series.entries()){const color=trendColor(s,i);let path='',start=true;
   for(const p of s.points){if(p.conflict){start=true;continue}path+=(start?'M':'L')+n(x(p.t))+' '+n(y(p.price))+' ';start=false}
   if(path)svg+='<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-dasharray="'+(s.phase==='open'?'6 4':s.phase==='close'?'2 3':'none')+'"/>';
   for(const p of s.points){if(p.conflict)continue;svg+='<circle cx="'+n(x(p.t))+'" cy="'+n(y(p.price))+'" r="3.5" fill="'+color+'" stroke="white" stroke-width=".7"><title>'+esc(seriesLabel(s)+' | '+trendStamp(p.t)+' | '+fmtPrice(p.price))+'</title></circle>'}
@@ -89,17 +90,18 @@ function attachTrend(root,rows,matchId,market,state){
  group.value=String(Math.max(0,groups.findIndex(g=>g.key===old.group)));basis.value=old.basis==='quoted'?'quoted':'observed';
  function options(preserve=true){
   const g=groups[Number(group.value)]||groups[0],sels=[...new Set(g.rows.map(r=>r.selection).filter(Boolean))].sort(),names=[...new Set(g.rows.map(r=>r.bookmaker||'ไม่ระบุ Bookmaker'))].sort();
-  const chosen=preserve?(selection.value||old.selection):'';
+  const chosen=preserve?old.selection:undefined;
   selection.innerHTML='<option value="">ทุกตัวเลือก (แยกเส้น)</option>'+sels.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
-  selection.value=sels.includes(chosen)?chosen:sels[0]||'';
+  selection.value=chosen===''?'':sels.includes(chosen)?chosen:sels[0]||'';
   const saved=preserve&&Array.isArray(old.books)?new Set(old.books):null;
   books.innerHTML=names.map(v=>'<label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" value="'+esc(v)+'" '+(!saved||saved.has(v)?'checked':'')+'>'+esc(v)+'</label>').join('');
  }
  function render(){
   const g=groups[Number(group.value)]||groups[0],selected=new Set([...books.querySelectorAll('input:checked')].map(e=>e.value)),model=trendSeries(g.rows,basis.value,selection.value,selected);
   state[market]={group:g.key,selection:selection.value,basis:basis.value,books:[...selected]};
+  model.series=colorSeries(model.series);
   q('plot').innerHTML=trendSVG(model.series);
-  q('legend').innerHTML=model.series.map(s=>'<span style="font-size:12px"><span aria-hidden="true" style="color:'+trendColor(s.key)+'">●</span> '+esc(seriesLabel(s))+'</span>').join('');
+  q('legend').innerHTML=model.series.map((s,i)=>'<span style="font-size:12px"><span aria-hidden="true" style="color:'+trendColor(s,i)+'">●</span> '+esc(seriesLabel(s))+'</span>').join('');
   const stats=model.series.map(s=>[s,trendStats(s)]),conflicts=stats.reduce((n,[s,t])=>n+t.conflicts,0);
   q('note').textContent=(basis.value==='observed'?'แกนเวลาเป็นเวลาที่ระบบตรวจพบ ไม่ใช่เวลาที่ราคาขยับจริง; ราคาเปิด/ปิดแยกเส้น':'แสดงเฉพาะเวลาราคาต้นทางแบบเต็มที่ระบุเขตเวลาชัดเจน')+' · '+model.excluded+' บันทึกไม่มีเวลาที่ใช้ได้ในโหมดนี้ · '+conflicts+' จุดขัดแย้งไม่วาด · เส้นเชื่อมจุดที่สังเกตได้ ไม่ใช่การคาดการณ์';
   q('stats').innerHTML=stats.length?'<table><thead><tr><th>Bookmaker / ตัวเลือก / แหล่ง</th><th>ราคาแรกที่พบ</th><th>ราคาล่าสุดที่พบ</th><th>เปลี่ยนแปลง</th><th>จำนวนจุด</th></tr></thead><tbody>'+stats.map(([s,t])=>'<tr><td>'+esc(seriesLabel(s))+'</td><td>'+ (t.first?fmtPrice(t.first.price):'—')+'</td><td>'+(t.last?fmtPrice(t.last.price):'—')+'</td><td>'+(t.delta==null?'—':(t.delta>0?'↑ +':t.delta<0?'↓ ':'→ ')+t.delta.toFixed(2))+'</td><td>'+t.count+'</td></tr>').join('')+'</tbody></table>':'<p>ยังไม่มีข้อมูลในตัวกรองนี้</p>';
