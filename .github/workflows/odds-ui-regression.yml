@@ -1,0 +1,45 @@
+name: Rallybook odds UI regression
+
+on:
+  pull_request:
+    paths:
+      - "dist/odds-history.js"
+      - "dist/daily.js"
+      - "dist/sports-daily.js"
+      - "scripts/check-daily-tournaments.cjs"
+      - "dist/odds-history.html"
+      - "dist/excel-export.js"
+      - "dist/match-markets.js"
+      - "dist/sports-match.js"
+      - "scripts/check-odds-trends.cjs"
+      - "scripts/check-daily-export.cjs"
+      - "scripts/report-odds-monitoring.py"
+      - "scripts/check-odds-monitoring.py"
+      - "scripts/free-odds-supplement.py"
+      - "scripts/check-free-odds.py"
+      - "scripts/run-github-refresh.py"
+      - ".github/workflows/odds-ui-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/check-odds-trends.cjs
+      - run: node scripts/check-daily-ui.cjs
+      - run: node scripts/check-sports-daily.cjs
+      - run: node scripts/check-daily-export.cjs
+      - run: node scripts/check-daily-tournaments.cjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-odds-monitoring.py
+      - run: python scripts/check-free-odds.py

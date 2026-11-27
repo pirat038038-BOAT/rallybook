@@ -1,0 +1,56 @@
+"""Offline tests: budgets, unknown values, bounded hourly history, no raw probe publication."""
+import datetime as dt
+import pathlib
+import runpy
+import tempfile
+import json
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+M=runpy.run_path(str(ROOT/'scripts/report-odds-monitoring.py'))
+now=dt.datetime(2026,11,27,12,45,tzinfo=dt.timezone.utc)
+ledger={'slots':{'2026-11-27T12':['football','tennis'],'2026-11-26T12':['football'],'2026-11-27T13':['tennis']}}
+assert M['count_slots'](ledger,now,'movi')==(2,3)
+assert M['count_slots']({'slots':{'2026-11-27T12':3}},now,'football')==(3,3)
+assert M['count_slots'](None,now,'football')==(None,None)
+assert M['count_slots']({'slots':{'2026-11-27T12':True}},now,'football')==(None,None)
+assert M['quota_row']('MoviOdds',ledger,now,'movi',120,4000)['remainingInternalMonth']==3997
+health={'date':'2026-11-27','generatedAt':now.isoformat(),'sports':{'football':{'matches':10,'markets':{'moneyline':{'matchesWithFreshPrices':5,'matchesWithRecordedPrices':8,'matchesWithFreshNamedBookmaker':4}}}}}
+point=M['snapshot'](health,[],now)
+assert point['sports']['football']['markets']['moneyline']['fresh']==5
+assert point['sports']['tennis']['matches'] is None
+assert M['snapshot']({**health,'generatedAt':(now-dt.timedelta(hours=2)).isoformat()},[],now) is None
+assert len(M['retain']({'points':[point]},point,now))==1
+assert M['retain']({'points':[{'observedAt':(now-dt.timedelta(days=32)).isoformat()}]},None,now)==[]
+with tempfile.TemporaryDirectory() as temp:
+ root=pathlib.Path(temp)
+ M['save'](root/'data/free-odds-quota.json',ledger)
+ M['save'](root/'data/api-football-last-attempt.json',{'secret':'DO_NOT_PUBLISH','results':999})
+ M['save'](root/'dist/odds-history/update-health.json',health)
+ for path in ['dist/sports-daily/football/2026-11-27.json.gz','dist/odds-history/football/2026-11-27.json.gz']:
+  p=root/path;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'test')
+ result=M['build'](root,now)
+ assert result['quotas'][0]['reservedUtcDay']==2
+ assert result['quotas'][1]['reservedUtcDay'] is None
+ assert result['points'][0]['sports']['football']['matches']==10
+ assert 'DO_NOT_PUBLISH' not in json.dumps(result) and 'results' not in result
+ assert len(M['build'](root,now)['points'])==1
+print('PASS: offline quota accounting, UTC boundaries, unknown inputs, hourly retention and safe public aggregate output.')
+
+movi={'enabled':True,'status':'attempted','attemptedAt':now.isoformat(),'sports':{
+ 'tennis':{'status':'ok','sourceMatches':12,'matched':10,'newRecords':48,'unmatched':2,'supplementalMatches':1,'secret':'HIDE'},
+ 'football':{'status':'failed','httpStatus':429,'detail':'HIDE','stage':'download'}}}
+private={'mode':'private_probe','status':'ok','attemptedAt':now.isoformat(),'requests':1,'results':1234}
+rows=M['efficiency_reports'](movi,private,now)
+assert len(rows)==2
+tennis=next(r for r in rows if r['sport']=='tennis')
+assert tennis['matchedPerRequest']==10 and tennis['newRecordsPerRequest']==48
+failed=next(r for r in rows if r['sport']=='football')
+assert failed['requests']==1 and failed['matched'] is None and failed['httpStatus']==429
+assert 'HIDE' not in json.dumps(rows) and '1234' not in json.dumps(rows)
+approved={'mode':'approved_supplement','status':'ok','attemptedAt':now.isoformat(),'requests':3,'counts':{'sourceFixtures':15,'matched':9,'newRecords':60,'unmatched':6}}
+r=M['efficiency_reports'](None,approved,now)[0]
+assert r['matchedPerRequest']==3 and r['newRecordsPerRequest']==20
+assert r['basis']=='page_match_occurrences'
+r=M['efficiency_reports'](None,{**approved,'status':'stopped'},now)[0]
+assert r['requests']==3 and r['matchedPerRequest'] is None
+assert M['efficiency_reports']({**movi,'attemptedAt':(now+dt.timedelta(hours=1)).isoformat()},None,now)==[]
+print('PASS: approved collector efficiency, failed/partial attempts unknown, private probe and raw fields excluded.')
