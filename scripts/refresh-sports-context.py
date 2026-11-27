@@ -53,7 +53,7 @@ def standings_page(body,sport,slug,url,checked):
  raise ValueError('Requested league table not confirmed')
 def signature(row):
  stamp=int(dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp());names=sorted([C['identity'](row['a']),C['identity'](row['b'])]);return (stamp,*names)
-def refresh(seconds=130,recent=False):
+def refresh(seconds=130,recent=False,hourly_odds=False):
  start=time.monotonic();today=dt.datetime.now(TZ).date();state=C['read_state']();errors=[];docs={};table_jobs={};odds_jobs=[];rows_by_sport={};index=read(OUT/'index.json')
  for sport,meta in index['sports'].items():
   rows_by_sport[sport]={}
@@ -104,14 +104,20 @@ def refresh(seconds=130,recent=False):
     for ctx in row.get('sourceContexts',[]):
      if ctx.get('provider')!='Scores24' or not ctx.get('providerMatchId') or not ctx.get('sourceTeamIds'):continue
      slug=ctx['source'].rstrip('/').split('/m-',1)[-1];targets.setdefault(slug,[]).append((row,ctx))
-  slugs=sorted(targets)
+  slugs=sorted(targets,key=lambda slug:(min(abs((dt.date.fromisoformat(row['date'])-today).days) for row,ctx in targets[slug]),slug))
   for offset in range(0,len(slugs),40):market_jobs.append((sport,slugs[offset:offset+40],targets))
+ if hourly_odds:
+  # Reserve a separate time budget for exact-match market batches; daily list
+  # requests must not exhaust it. Interleave the four sports to avoid starvation.
+  queues={sport:[job for job in market_jobs if job[0]==sport] for sport in index['sports']}
+  market_jobs=[queue[i] for i in range(max((len(q) for q in queues.values()),default=0)) for queue in queues.values() if i<len(queue)]
+  market_start=time.monotonic()
  def market_fetch(job):
   sport,slugs,targets=job;url=P['BASE']
   try:
    url=P['request_url'](sport,slugs)
-   if time.monotonic()-start>=seconds:raise TimeoutError('Public markets deferred by time budget')
-   body,stamp=fetch(url,900);data=json.loads(body).get('data')
+   if time.monotonic()-(market_start if hourly_odds else start)>=(120 if hourly_odds else seconds):raise TimeoutError('Public markets deferred by time budget')
+   body,stamp=fetch(url,0 if hourly_odds else 900);data=json.loads(body).get('data')
    if not isinstance(data,list):raise ValueError('Invalid public market response')
    return job,data,stamp,None
   except Exception as e:return job,[],None,{'source':P['BASE'],'error':str(e)}
@@ -126,7 +132,7 @@ def refresh(seconds=130,recent=False):
    for slug in slugs:
     for row,ctx in targets[slug]:state.setdefault('marketChecks',{})[row['id']]={'status':'ok','source':ctx['source'],'checkedAt':stamp}
    for raw in data:
-    if not isinstance(raw,dict):errors.append({'source':url,'error':'Malformed public market record'});continue
+    if not isinstance(raw,dict):errors.append({'source':P['BASE'],'error':'Malformed public market record'});continue
     for row,ctx in targets.get(raw.get('slug'),[]):
      try:q=P['quote'](raw,sport,ctx,stamp)
      except (KeyError,TypeError,ValueError)as e:errors.append({'source':ctx['source'],'error':str(e)});continue
@@ -134,6 +140,7 @@ def refresh(seconds=130,recent=False):
      if q:
       row['priceQuotes']=row.get('priceQuotes',[])+[q];C['merge_offers'](state,row['id'],[q])
  save(C['STATE'],state);print('Public exact-event market batches checked',len(market_jobs),flush=True)
+ if hourly_odds:start=time.monotonic()
  # Explicit current NCAA/NBA tables also serve unique official school aliases across providers.
  for feed,year in [('basketball/nba',today.year+(today.month>=7)),('basketball/wnba',today.year),('basketball/mens-college-basketball',today.year+(today.month>=7)),('basketball/womens-college-basketball',today.year+(today.month>=7)),('volleyball/womens-college-volleyball',today.year),('volleyball/mens-college-volleyball',today.year)]:
   key='ESPN|'+feed+'|'+str(year);table_jobs.setdefault(key,{'provider':'ESPN','sport':feed.split('/')[0],'feed':feed,'seasonYear':year,'tableKey':key,'leagueName':{'nba':'NBA','wnba':'WNBA','mens-college-basketball':"Men's NCAA Basketball",'womens-college-basketball':"Women's NCAA Basketball",'womens-college-volleyball':"Women's NCAA Volleyball",'mens-college-volleyball':"Men's NCAA Volleyball"}[feed.split('/')[1]]})
@@ -177,7 +184,7 @@ def refresh(seconds=130,recent=False):
   daily.setdefault(sport,{})[day]={'matches':len(doc['matches']),'rankedSides':sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']),'pricedMatches':sum(bool(m.get('priceInfo'))for m in doc['matches']),'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt']}
  report={'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
-  if acquired:refresh(a.seconds,a.recent)
+  if acquired:refresh(a.seconds,a.recent,a.hourly_odds)
   else:print('Skipped: another sports writer is active; retained saved snapshots',flush=True)
