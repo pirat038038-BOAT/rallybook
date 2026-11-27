@@ -9,6 +9,9 @@ on:
       - "dist/daily.js"
       - "dist/sports-daily.js"
       - "scripts/check-daily-export.cjs"
+      - "dist/odds-history.js"
+      - "scripts/build-odds-history.py"
+      - "scripts/check-odds-trends.cjs"
   schedule:
     # GitHub-hosted schedules may start late. Data remains available during delays.
     - cron: "17 * * * *"
@@ -60,6 +63,7 @@ jobs:
           node scripts/check-daily-ui.cjs
           node scripts/check-sports-daily.cjs
           node scripts/check-daily-export.cjs
+          node scripts/check-odds-trends.cjs
           node scripts/check-sports-match.cjs
           python scripts/check-daily-columns.py
           node scripts/check-runtime.mjs
