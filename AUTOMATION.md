@@ -8,11 +8,22 @@ or delete historical records. The former Work hourly task
 routine data publication; do not re-enable that task.
 
 - Hourly cron `17 * * * *` (UTC, also minute 17 in Bangkok) refreshes verified
-  tennis snapshots. GitHub schedules are best effort and may start late.
+  daily snapshots for tennis, football, basketball, volleyball and badminton.
+  Ordinary hourly runs update the four additional sports for Bangkok today minus
+  two days through today plus two days, then run bounded context/odds checks and
+  rebuild detail routes and odds history. Earlier archives and already fetched
+  farther-ahead dates are retained. GitHub schedules are best effort and may start late.
 - The first scheduled run of each Bangkok day also runs the existing `--fast`
-  enrichment for tennis, football, basketball, volleyball and badminton. A manual
-  `scope: full` run can retry this. Individual source failures retain prior evidence;
-  a completed script does not mean every upstream supplied every field.
+  full enrichment (wider sports fixture window, history, rankings, and roster work).
+  A manual `scope: full` run can retry this. Individual provider failures retain prior
+  evidence and connection status. A completed script does not mean every upstream
+  supplied every field. A crashing hourly writer or mismatched current-day snapshot
+  prevents publication; the last public revision stays active.
+- Every publication checks the four extra sports' current-day index counts, identities,
+  detail routes and attempt date, and reads back the sports index plus all four dated
+  gzip assets from the existing public Site by SHA-256. The private readback record
+  distinguishes a verified published snapshot from actual provider coverage. The
+  workflow path and OIDC authorization are unchanged.
 - `publish-github-data.py` acquires a short-lived GitHub OIDC token with the Site
   origin as audience. The Worker verifies issuer, signature, repository ID, owner ID,
   main ref and exact workflow. Never add a PAT or a Sites/Work token to client code.
