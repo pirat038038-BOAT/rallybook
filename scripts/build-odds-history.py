@@ -36,6 +36,11 @@ def build():
    else:
     for m in doc.get('matches',[]):
      for q in m.get('priceQuotes',[]) or ([m['priceInfo']] if m.get('priceInfo') else []):
+      if q.get('market') in ('handicap','totals','setHandicap','gameHandicap'):
+       selections=['Over','Under'] if q['market']=='totals' else ['A','B']
+       if q.get('line') is None or not q.get('unit') or not q.get('period'):continue
+       for selection,side in zip(selections,q.get('sides',[])):add(m['id'],m['a'],m['b'],q,q['market'],q['period'],q['unit'],q['line'],side.get('bookmaker'),selection,side.get('price'),q.get('quotedAt'),q.get('phase'),'source')
+       continue
       if q.get('market')!='match_winner':continue
       sides=q.get('sides',[]);typ='1x2' if q.get('draw') else 'moneyline'
       for i,s in enumerate(sides[:2]):add(m['id'],m['a'],m['b'],q,typ,'match','winner','',s.get('bookmaker'),['A','B'][i],s.get('price'),q.get('quotedAt'),q.get('phase'), 'source')
