@@ -584,6 +584,10 @@ def collect():
    if e.code==429:report['blockedMonth']=slot(now())[:7]
    if e.code in (401,403,429):break
   except (ValueError,TypeError,KeyError,OSError,EOFError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request','detail':str(e) if str(e) in ('wire_limit','decoded_limit','Unexpected board schema') else 'inspect_source_shape'}
+  except Exception as e:
+   # A supplemental provider/schema failure must not stop the other sports.
+   # No raw response, credential or exception URL is exposed.
+   report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request','detail':'supplement_failed_safely'}
  return report
 def complete_market_ids(records,ids):
  # Count matches with a complete comparable selection set, not a solitary
