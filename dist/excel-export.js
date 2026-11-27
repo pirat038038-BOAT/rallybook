@@ -116,28 +116,63 @@ const rows=[exportHeaders.concat(extra.map(e=>e.title)),...body.map(cells=>{cons
 function collect(target){const root=document.querySelector(target);if(!root)throw Error('ไม่พบตารางข้อมูล');const summary=root.querySelector('#summary,#men-summary');if(summary&&text(summary).includes('กำลังโหลด'))throw Error('กำลังโหลดข้อมูล กรุณารอสักครู่');const tables=[...root.querySelectorAll('table')].filter(visible),sheets=tables.map(fromTable).filter(Boolean);if(!sheets.length)throw Error('ไม่มีข้อมูลตามตัวกรองที่เลือกให้ส่งออก');const section=root.closest('section[id]')||root,meta=[['รายการ','ข้อมูล'],['ส่งออกเมื่อ (เวลาไทย)',new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'medium'}).format(new Date())],['หน้าอ้างอิง',location.href],['ขอบเขต','เฉพาะตารางที่แสดง ตามผู้เล่น ตัวกรอง และลำดับที่เลือก ไม่รวมรูปกราฟ'],['หมายเหตุ','ช่องที่ยังไม่พบข้อมูลยืนยันคงข้อความเดิม ราคาเป็นตัวเลขเมื่อมีข้อมูล; สกอร์และอันดับเก็บคำอธิบายตามหน้าจอ']];for(const e of section.querySelectorAll('select,input:not([type="checkbox"]):not([type="button"])'))if(visible(e)&&e.value&&(e.type!=='radio'||e.checked)){const label=section.querySelector(`label[for="${e.id}"]`)||e.closest('label');meta.push([label?text(label).split('\n')[0]:e.getAttribute('aria-label')||e.id,e.tagName==='SELECT'?e.selectedOptions[0]?.textContent||e.value:e.value])}const selected=[...section.querySelectorAll('#event-list input:checked')].map(e=>text(e.closest('label')));if(selected.length)meta.push(['ทัวร์นาเมนต์ที่เลือก',selected.join('\n')]);return [{name:'ข้อมูลการส่งออก',rows:meta,filter:false},...sheets]}
 let activeUrl;
 async function download(button){const status=document.getElementById('excel-status');button.disabled=true;try{status.textContent='กำลังสร้างไฟล์ Excel…';await new Promise(resolve=>setTimeout(resolve,0));const sheets=collect(button.dataset.excelTarget),bytes=workbook(sheets),blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob),a=document.createElement('a'),day=(button.dataset.excelName==='daily'?document.getElementById('daily-date')?.value:null)||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());a.href=url;a.download='Rallybook-'+(button.dataset.excelName||'export')+'-'+day+'.xlsx';if(activeUrl)URL.revokeObjectURL(activeUrl);activeUrl=url;status.textContent='ไฟล์ Excel พร้อมแล้ว · '+(sheets.length-1)+' ชีตข้อมูล · ';a.textContent='ดาวน์โหลดไฟล์ Excel';status.append(a);a.click();}catch(e){status.textContent=e.message||'สร้างไฟล์ไม่สำเร็จ กรุณาลองอีกครั้ง'}finally{button.disabled=false}}
-// Add a CSV action beside the existing tennis daily Excel action, without
-// modifying the native HTML, the on-screen match table, or other pages.
-function mountTennisCSV(){
- const existing=document.querySelector('#daily-content [data-excel-target="#daily-results"]');
- if(!existing||document.getElementById('daily-csv-export'))return;
- const button=document.createElement('button');
- button.type='button';button.id='daily-csv-export';button.textContent='Export CSV · การแข่งขันตามตัวกรอง';
- existing.insertAdjacentElement('afterend',button);
- button.addEventListener('click',()=>{
-  const status=document.getElementById('excel-status');
-  try{
-   const root=document.getElementById('daily-results'),tables=root?[...root.querySelectorAll('table.daily-table')]:[];
-   if(!tables.some(t=>t.rows.length>1))throw Error('ไม่มีข้อมูลตามตัวกรองที่เลือกให้ส่งออก');
-   const bytes=dailyCSV(tables),url=URL.createObjectURL(new Blob([bytes],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');
-   a.href=url;a.download='Rallybook-daily-tennis-'+(document.getElementById('daily-date')?.value||'export')+'.csv';
-   if(activeUrl)URL.revokeObjectURL(activeUrl);activeUrl=url;a.textContent='ดาวน์โหลดไฟล์ CSV';
-   if(status){status.textContent='ไฟล์ CSV พร้อมแล้ว · ';status.append(a)}a.click();
-  }catch(e){if(status)status.textContent=e.message||'สร้างไฟล์ CSV ไม่สำเร็จ';else alert(e.message)}
- });
+// CSV uses the same selected visible tables, metadata and links as Excel.
+// Multiple tables get a table-name column and an aligned union of columns.
+// Keep date/time as readable ISO strings, not Excel serial numbers.
+function csvValue(raw){
+ const c=raw&&typeof raw==='object'?raw:{value:raw},v=c.value;
+ if(typeof v==='number'&&c.style===8)return new Date((v-25569)*86400000).toISOString().slice(0,10);
+ if(typeof v==='number'&&c.style===9){const min=Math.round(v*1440);return String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0')}
+ return v??'';
 }
-document.addEventListener('DOMContentLoaded',mountTennisCSV);
-if(document.readyState==='interactive'||document.readyState==='complete')mountTennisCSV();
+function sheetsCSV(sheets){
+ const groups=sheets.filter(s=>s?.rows?.length>1).map(s=>{
+  const counts=new Map(),headers=s.rows[0].map(v=>{const h=String(csvValue(v)),n=(counts.get(h)||0)+1;counts.set(h,n);return {key:JSON.stringify([h,n]),label:n===1?h:h+' ('+n+')'}});
+  return {name:s.name,headers,rows:s.rows.slice(1)};
+ });
+ if(!groups.length)throw Error('ไม่มีข้อมูลตามตัวกรองที่เลือกให้ส่งออก');
+ const columns=new Map();for(const g of groups)for(const h of g.headers)if(!columns.has(h.key))columns.set(h.key,h.label);
+ const keys=[...columns.keys()],multi=groups.length>1;
+ const rows=[(multi?['ตารางข้อมูล']:[]).concat([...columns.values()])];
+ for(const g of groups){const lookup=new Map(g.headers.map((h,i)=>[h.key,i]));for(const r of g.rows)rows.push((multi?[g.name]:[]).concat(keys.map(k=>csvValue(r[lookup.get(k)]))))}
+ const quote=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+ return '\uFEFF'+rows.map(r=>r.map(quote).join(',')).join('\r\n');
+}
+function mountCSV(){
+ const buttons=[...document.querySelectorAll('[data-excel-target]')];
+ for(const existing of buttons){
+  const target=existing.dataset.excelTarget;
+  // Existing page-specific CSV actions already provide specialized exports.
+  if(target==='#sports-results'&&document.getElementById('sports-csv')||target==='#history'&&document.getElementById('csv'))continue;
+  if(existing.dataset.csvMounted==='yes')continue;
+  if(target==='#daily-results'&&document.getElementById('daily-csv-export'))continue;
+  existing.dataset.csvMounted='yes';
+  const button=document.createElement('button');button.type='button';
+  button.textContent='Export CSV · '+(existing.textContent.split('·')[1]?.trim()||'ตามตัวกรอง');
+  if(target==='#daily-results')button.id='daily-csv-export';
+  existing.insertAdjacentElement('afterend',button);
+  button.addEventListener('click',()=>{
+   const status=document.getElementById('excel-status');
+   try{
+    const root=document.querySelector(target);
+    if(!root)throw Error('ไม่พบตารางข้อมูล');
+    let bytes;
+    if(target==='#daily-results'){
+     const tables=[...root.querySelectorAll('table.daily-table')].filter(visible);
+     if(!tables.some(t=>t.rows.length>1))throw Error('ไม่มีข้อมูลตามตัวกรองที่เลือกให้ส่งออก');
+     bytes=dailyCSV(tables);
+    }else bytes=sheetsCSV(collect(target).slice(1));
+    const url=URL.createObjectURL(new Blob([bytes],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');
+    const day=(target==='#daily-results'?document.getElementById('daily-date')?.value:null)||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
+    a.href=url;a.download='Rallybook-'+(existing.dataset.excelName||'export')+'-'+day+'.csv';
+    if(activeUrl)URL.revokeObjectURL(activeUrl);activeUrl=url;a.textContent='ดาวน์โหลดไฟล์ CSV';
+    if(status){status.textContent='ไฟล์ CSV พร้อมแล้ว · ';status.append(a)}a.click();
+   }catch(e){if(status)status.textContent=e.message||'สร้างไฟล์ CSV ไม่สำเร็จ';else alert(e.message)}
+  });
+ }
+}
+document.addEventListener('DOMContentLoaded',mountCSV);
+if(document.readyState==='interactive'||document.readyState==='complete')mountCSV();
 document.addEventListener('click',e=>{const button=e.target.closest('[data-excel-target]');if(button)download(button)});
-window.RallybookExcel=Object.freeze({workbook,collect,fromTable,dailyCSV,dailyParts,dailyExcelCells});
+window.RallybookExcel=Object.freeze({workbook,collect,fromTable,dailyCSV,dailyParts,dailyExcelCells,sheetsCSV,csvValue,mountCSV});
 })();

@@ -26,6 +26,8 @@ on:
       - "scripts/check-market-coverage.py"
       - "scripts/free-odds-supplement.py"
       - "scripts/check-free-odds.py"
+      - "scripts/api-football-supplement.py"
+      - "scripts/check-api-football.py"
       - "scripts/publish-github-data.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
@@ -70,10 +72,18 @@ jobs:
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
         run: python scripts/free-odds-supplement.py --reserve
+      - name: Reserve optional API-Football free quota
+        env:
+          API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
+          API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED }}
+        run: |
+          python scripts/api-football-supplement.py --reserve || echo "Optional reservation failed; no API-Football requests"
       - name: Refresh all five sports (full historical enrichment once per Bangkok day)
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
+          API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
+          API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED }}
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
@@ -90,6 +100,7 @@ jobs:
           python scripts/check-hourly-odds.py
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
+          python scripts/check-api-football.py
           python scripts/check-scores24-markets.py
           node scripts/check-sports-match.cjs
           python scripts/check-daily-columns.py

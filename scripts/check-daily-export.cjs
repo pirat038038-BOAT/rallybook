@@ -71,17 +71,33 @@ for(const file of ['dist/daily.js','dist/sports-daily.js']){
 }
 // Mount and click the new tennis CSV button on a minimal browser DOM.
 let onReady,button,anchor,clicked=false,blob;
+const dailyControl={dataset:{excelTarget:'#daily-results',excelName:'daily'},textContent:'Export Excel · การแข่งขันตามตัวกรอง',insertAdjacentElement:(position,el)=>{assert.equal(position,'afterend');button=el}};
 const doc={
  readyState:'loading',
  addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
- querySelector:()=>({insertAdjacentElement:(position,el)=>{assert.equal(position,'afterend');button=el}}),
+ querySelectorAll:()=>[dailyControl],querySelector:()=>({querySelectorAll:()=>[tennis]}),
  getElementById:id=>({'daily-csv-export':button,'daily-results':{querySelectorAll:()=>[tennis]},'daily-date':{value:'2026-11-27'},'excel-status':{append(){}}})[id],
  createElement:tag=>tag==='button'?{addEventListener:(name,fn)=>{assert.equal(name,'click');button.click=fn}}:(anchor={click:()=>{clicked=true}}),
 };
-const mounted={window:{},document:doc,TextEncoder,Uint8Array,DataView,Date,Intl,Set,URL:{createObjectURL:b=>{blob=b;return 'blob:test'},revokeObjectURL(){}},Blob:class{constructor(parts,options){this.parts=parts;this.options=options}}};
+const mounted={window:{},document:doc,getComputedStyle:()=>({display:'table'}),TextEncoder,Uint8Array,DataView,Date,Intl,Set,URL:{createObjectURL:b=>{blob=b;return 'blob:test'},revokeObjectURL(){}},Blob:class{constructor(parts,options){this.parts=parts;this.options=options}}};
 vm.createContext(mounted);vm.runInContext(fs.readFileSync('dist/excel-export.js','utf8'),mounted);onReady();assert.equal(button.id,'daily-csv-export');const saved=button;onReady();assert.equal(button,saved);button.click();
-assert(clicked);assert.equal(anchor.download,'Rallybook-daily-tennis-2026-11-27.csv');assert.equal(blob.options.type,'text/csv;charset=utf-8');assert(blob.parts[0].includes('"ทัวร์นาเมนต์","ประเทศ","ระดับทัวร์นาเมนต์"'));
+assert(clicked);assert.equal(anchor.download,'Rallybook-daily-2026-11-27.csv');assert.equal(blob.options.type,'text/csv;charset=utf-8');assert(blob.parts[0].includes('"ทัวร์นาเมนต์","ประเทศ","ระดับทัวร์นาเมนต์"'));
 console.log('PASS: independent league, country, level, gender, discipline, round fields; tennis CSV button and download; unchanged source labels and column order.');
+
+const general=E.sheetsCSV([{name:'History',rows:[['Date','Price','Name','Reference'],[{value:46353,style:8},1.9,'  =unsafe','https://example.org/']]},{name:'Ranking',rows:[['Date','Rank','Name','Name'],[{value:0,style:9},42,'A','B']]}]);
+assert(general.startsWith('\uFEFF'));
+assert(general.includes('"ตารางข้อมูล","Date","Price","Name","Reference","Rank","Name (2)"'));
+assert(general.includes('"History","2026-11-27","1.9","\'  =unsafe","https://example.org/","",""'));
+assert(general.includes('"Ranking","00:00","","A","","42","B"'));
+assert.throws(()=>E.sheetsCSV([]));
+const nodes=[];
+const mk=(target,label)=>({dataset:{excelTarget:target},textContent:label,insertAdjacentElement:(where,b)=>nodes.push(b)});
+const controls=[mk('#women-content','Export Excel · หญิง'),mk('#men-content','Export Excel · ชาย'),mk('#calendar-results','Export Excel · รายการ'),mk('#daily-results','Export Excel · รายวัน'),mk('#sports-results','Export Excel'),mk('#history','Export Excel')];
+const mock={querySelectorAll:()=>controls,getElementById:id=>['sports-csv','csv'].includes(id)?{}:null,createElement:()=>({addEventListener(){}}),addEventListener(){}};
+const c2={...context,window:{},document:mock};
+vm.createContext(c2);vm.runInContext(fs.readFileSync('dist/excel-export.js','utf8'),c2);c2.window.RallybookExcel.mountCSV();c2.window.RallybookExcel.mountCSV();
+assert.equal(nodes.length,4);assert(nodes.every(b=>b.textContent.startsWith('Export CSV')));
+console.log('PASS: CSV for shared Excel controls, multi-table column alignment, duplicate header preservation, dates, source links and no duplicate buttons');
 
 const native={name:"กราฟ A's",rows:[['เวลาไทย','Book A'],[{value:46353.3333,style:10},{value:1.8,style:3}],[{value:46353.375,style:10},''],[{value:46353.4167,style:10},{value:2.1,style:3}]],chart:{title:'ราคาทดสอบ',yTitle:'ราคา',series:[{name:'Book A',xCol:0,yCol:1,count:3}]}};
 const chartZip=Buffer.from(E.workbook([native])).toString('utf8');
