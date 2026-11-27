@@ -22,14 +22,17 @@ def build():
     for mid,m in doc.get('matches',{}).items():
      proof=m.get('participantProof',[[],[]]);a=' / '.join(proof[0]) if len(proof)>0 else '';b=' / '.join(proof[1]) if len(proof)>1 else ''
      for market,groups in m.get('markets',{}).items():
+      # A retained market was not observed again during a failed source check.
+      retained=m.get('retainedMarkets',{}).get(market,{})
+      observed={**m,'checkedAt':retained.get('checkedAt')} if retained else m
       for g in groups:
        typ=('setHandicap' if g.get('unit')=='sets' else 'gameHandicap' if g.get('unit')=='games' else 'handicap') if market=='handicap' else market
        for book in g.get('bookmakers',[]):
         for sel,q in book.get('selections',{}).items():
-         add(mid,a,b,m,typ,g.get('period'),g.get('unit'),g.get('line'),book['name'],sel,q.get('price'),q.get('time'),timezone=q.get('timezone'))
+         add(mid,a,b,observed,typ,g.get('period'),g.get('unit'),g.get('line'),book['name'],sel,q.get('price'),q.get('time'),timezone=q.get('timezone'))
          for phase in ['opening','previous']:
           v=q.get(phase)
-          if v:add(mid,a,b,m,typ,g.get('period'),g.get('unit'),g.get('line'),book['name'],sel,v.get('price'),v.get('time'),phase,q.get('timezone'))
+          if v:add(mid,a,b,observed,typ,g.get('period'),g.get('unit'),g.get('line'),book['name'],sel,v.get('price'),v.get('time'),phase,q.get('timezone'))
    else:
     for m in doc.get('matches',[]):
      for q in m.get('priceQuotes',[]) or ([m['priceInfo']] if m.get('priceInfo') else []):
