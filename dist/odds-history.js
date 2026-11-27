@@ -175,9 +175,49 @@ function windowOverview(model,hours){
  return {...model,data:model.data.filter(p=>withinWindow(p,bounds)),series:model.series.map(s=>({...s,points:s.points.filter(p=>withinWindow(p,bounds))})).filter(s=>s.points.some(p=>!p.conflict)),bounds};
 }
 function windowNote(bounds){return bounds?(bounds.invalid?' · กรุณาระบุวันและเวลาเริ่มต้น–สิ้นสุดให้ถูกต้อง':' · ช่วงเวลาไทย'+(bounds.custom?'ตั้งแต่ ':'หลัง ')+trendStamp(bounds.start)+' ถึง '+trendStamp(bounds.end)):''}
+// Visual-only viewport: zoom and hide lines without changing the statistics,
+// archive, bookmaker average, or selected date range.
+function chartDomain(series){
+ let lo=Infinity,hi=-Infinity;for(const s of series)for(const p of s.points)if(!p.conflict&&Number.isFinite(p.t)){lo=Math.min(lo,p.t);hi=Math.max(hi,p.t)}
+ return Number.isFinite(lo)?[lo,hi]:null;
+}
+function viewportModel(series,zoom=1,position=100,hidden=[],reference=null){
+ const full=reference||chartDomain(series),z=[1,2,4,8,16].includes(Number(zoom))?Number(zoom):1,pos=Math.max(0,Math.min(100,Number.isFinite(Number(position))?Number(position):100)),omit=new Set(hidden);
+ const span=full?(full[1]-full[0])/z:0,start=full?full[0]+(full[1]-full[0]-span)*pos/100:0,domain=full?[start,start+span]:null;
+ const visible=series.filter(s=>!omit.has(s.key)).map(s=>({...s,points:s.points.filter(p=>!domain||(p.t>=domain[0]&&p.t<=domain[1]))}));
+ return {series:visible,domain,full,zoom:z,position:pos};
+}
+function viewportMarkup(series,initial){
+ return '<div data-chart-viewport><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0"><label>Zoom <select data-vp="zoom">'+[1,2,4,8,16].map(z=>'<option value="'+z+'">'+z+'×</option>').join('')+'</select></label><button type="button" data-vp="prev">← ก่อนหน้า</button><label>เลื่อนเวลา <input data-vp="position" type="range" min="0" max="100" step="1" value="100" disabled></label><button type="button" data-vp="next">ถัดไป →</button><button type="button" data-vp="reset">คืนค่ากราฟ</button><span data-vp="status" aria-live="polite"></span></div><details><summary>เปิด / ปิดเส้นกราฟ</summary><div style="display:flex;flex-wrap:wrap;gap:8px">'+series.map((s,i)=>'<label style="color:'+trendColor(s,i)+'"><input type="checkbox" data-vp-series="'+esc(s.key)+'" checked> '+esc(seriesLabel(s))+'</label>').join('')+'</div></details><p style="font-size:12px">Zoom และการซ่อนเส้นมีผลเฉพาะกราฟ ไม่เปลี่ยนตารางสถิติหรือค่าเฉลี่ย Bookmaker</p><div data-vp="plot">'+initial+'</div></div>';
+}
+function bindViewport(root,series,draw,reference=null){
+ const host=root?.querySelector?.('[data-chart-viewport]');if(!host)return;
+ const q=k=>host.querySelector('[data-vp="'+k+'"]'),zoom=q('zoom'),position=q('position'),prev=q('prev'),next=q('next'),reset=q('reset'),status=q('status'),plot=q('plot');
+ if(!zoom||!position||!prev||!next||!reset||!status||!plot)return;
+ const checks=[...host.querySelectorAll('[data-vp-series]')],full=reference||chartDomain(series);
+ const movable=!!full&&full[1]>full[0];zoom.value='1';position.value='100';zoom.disabled=!movable;
+ function render(){
+  const model=viewportModel(series,zoom.value,position.value,checks.filter(c=>!c.checked).map(c=>c.getAttribute('data-vp-series')),full);
+  const canPan=movable&&model.zoom>1;position.disabled=!canPan;prev.disabled=!canPan||model.position===0;next.disabled=!canPan||model.position===100;
+  status.textContent=model.domain?'เวลาไทย '+trendStamp(model.domain[0])+' – '+trendStamp(model.domain[1]):'ไม่มีข้อมูลเวลา';
+  plot.innerHTML=draw(model.series,model.domain);
+ }
+ zoom.onchange=render;position.oninput=render;for(const c of checks)c.onchange=render;
+ prev.onclick=()=>{position.value=String(Math.max(0,Number(position.value)-25));render()};
+ next.onclick=()=>{position.value=String(Math.min(100,Number(position.value)+25));render()};
+ reset.onclick=()=>{zoom.value='1';position.value='100';for(const c of checks)c.checked=true;render()};
+ render();
+}
+function overviewPlot(series,domain=null){
+ return trendSVG(series,true,domain)+'<div style="display:flex;flex-wrap:wrap;gap:10px">'+series.map((s,i)=>'<span style="color:'+trendColor(s,i)+'">● '+esc(seriesLabel(s))+'</span>').join('')+'</div>';
+}
+function bindOverviewViewport(root,rows,market,g,basis,mode,settings){
+ const series=colorSeries(windowOverview(overviewSeries(rows,market,g,basis,mode),settings).series);
+ bindViewport(root,series,overviewPlot);
+}
 function overviewHTML(rows,market,g,basis,mode,hours='all'){
  const model=windowOverview(overviewSeries(rows,market,g,basis,mode),hours),moving=mode==='moving'&&hasLineMarket(market,g),series=colorSeries(model.series);
- return '<h4>กราฟภาพรวม · '+esc(moving?'เส้นที่มีข้อมูลมากที่สุดแต่ละชั่วโมง':'เส้นที่เลือก '+(g.line||''))+'</h4><p style="font-size:13px">ราคาเฉลี่ยเลขคณิตจาก Bookmaker ที่ระบุชื่อได้ ให้น้ำหนักเท่ากัน · ใช้ชุดราคาครบล่าสุดต่อรายในแต่ละชั่วโมง · ไม่ใช้ตัวกรอง Bookmaker · ไม่เติมข้อมูลที่ขาด'+esc(windowNote(model.bounds))+(moving?' · เลือกเส้นที่มี Bookmaker พร้อมราคาครบมากที่สุด; หากเท่ากันเลือกเส้นตัวเลขต่ำกว่า ไม่ใช่เส้นหลักที่ต้นทางยืนยัน':'')+'</p>'+trendSVG(series,true)+'<div style="display:flex;flex-wrap:wrap;gap:10px">'+series.map((s,i)=>'<span style="color:'+trendColor(s,i)+'">● '+esc(seriesLabel(s))+'</span>').join('')+'</div>'+(moving?'<p>ไม่สรุปการเปลี่ยนแปลงราคาเมื่อเส้นต่อรองอาจเปลี่ยน ให้เลือกเส้นคงที่เพื่อเปรียบเทียบ</p>':'<details open><summary>สรุปราคาเฉลี่ยในช่วงที่เลือก</summary><div style="overflow:auto">'+statsTable(series.filter(s=>s.axis!=='line'),'ตัวเลือก')+'</div></details>')+'<details><summary>รายละเอียดค่าเฉลี่ยและจำนวน Bookmaker</summary><div style="overflow:auto"><table><thead><tr><th>เวลาไทย (ต้นชั่วโมง)</th><th>เส้น</th>'+model.outcomes.map(o=>'<th>'+esc(o)+'</th>').join('')+'<th>Bookmaker</th></tr></thead><tbody>'+model.data.map(d=>'<tr><td>'+esc(trendStamp(d.t))+'</td><td>'+esc(d.line||'—')+'</td>'+model.outcomes.map(o=>'<td>'+(d.prices[o]?fmtPrice(d.prices[o].price)+' ('+d.prices[o].count+')':'—')+'</td>').join('')+'<td>'+d.bookCount+'</td></tr>').join('')+'</tbody></table></div></details>';
+ return '<h4>กราฟภาพรวม · '+esc(moving?'เส้นที่มีข้อมูลมากที่สุดแต่ละชั่วโมง':'เส้นที่เลือก '+(g.line||''))+'</h4><p style="font-size:13px">ราคาเฉลี่ยเลขคณิตจาก Bookmaker ที่ระบุชื่อได้ ให้น้ำหนักเท่ากัน · ใช้ชุดราคาครบล่าสุดต่อรายในแต่ละชั่วโมง · ไม่ใช้ตัวกรอง Bookmaker · ไม่เติมข้อมูลที่ขาด'+esc(windowNote(model.bounds))+(moving?' · เลือกเส้นที่มี Bookmaker พร้อมราคาครบมากที่สุด; หากเท่ากันเลือกเส้นตัวเลขต่ำกว่า ไม่ใช่เส้นหลักที่ต้นทางยืนยัน':'')+'</p>'+viewportMarkup(series,overviewPlot(series))+(moving?'<p>ไม่สรุปการเปลี่ยนแปลงราคาเมื่อเส้นต่อรองอาจเปลี่ยน ให้เลือกเส้นคงที่เพื่อเปรียบเทียบ</p>':'<details open><summary>สรุปราคาเฉลี่ยในช่วงที่เลือก</summary><div style="overflow:auto">'+statsTable(series.filter(s=>s.axis!=='line'),'ตัวเลือก')+'</div></details>')+'<details><summary>รายละเอียดค่าเฉลี่ยและจำนวน Bookmaker</summary><div style="overflow:auto"><table><thead><tr><th>เวลาไทย (ต้นชั่วโมง)</th><th>เส้น</th>'+model.outcomes.map(o=>'<th>'+esc(o)+'</th>').join('')+'<th>Bookmaker</th></tr></thead><tbody>'+model.data.map(d=>'<tr><td>'+esc(trendStamp(d.t))+'</td><td>'+esc(d.line||'—')+'</td>'+model.outcomes.map(o=>'<td>'+(d.prices[o]?fmtPrice(d.prices[o].price)+' ('+d.prices[o].count+')':'—')+'</td>').join('')+'<td>'+d.bookCount+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 function outcomeCharts(model,market,rows,domain){
  const series=colorSeries(model.series);
@@ -245,8 +285,11 @@ function attachTrend(root,rows,matchId,market,state,overviewRows=rows,bookQuery=
   const g=groups[Number(group.value)]||groups[0],selected=new Set([...books.querySelectorAll('input:checked')].map(e=>e.value)),normalized=g.rows.map(r=>({...r,selection:outcomeKey(market,r.selection)})),settings=range.read(),reference=trendSeries(normalized,basis.value),raw=trendSeries(normalized,basis.value,'',selected),model=windowTrend({...raw,series:colorSeries(raw.series)},reference,settings);
   state[market]={group:g.key,overviewMode:selection.value,basis:basis.value,books:[...selected],...settings};
   const pointsAll=windowTrend(reference,reference,settings).series.flatMap(s=>s.points.filter(p=>!p.conflict));const domain=pointsAll.length?[Math.min(...pointsAll.map(p=>p.t)),Math.max(...pointsAll.map(p=>p.t))]:null;
-  q('plot').innerHTML=outcomeCharts(model,market,g.rows,domain);
-  q('overview').innerHTML=overviewHTML(overviewRows.filter(r=>r.matchId===matchId),market,g,basis.value,selection.value,settings);
+  const chart=q('plot'),overview=q('overview'),all=overviewRows.filter(r=>r.matchId===matchId);
+  chart.innerHTML=viewportMarkup(model.series,outcomeCharts(model,market,g.rows,domain));
+  bindViewport(chart,model.series,(series,view)=>outcomeCharts({series},market,g.rows,view),domain);
+  overview.innerHTML=overviewHTML(all,market,g,basis.value,selection.value,settings);
+  bindOverviewViewport(overview,all,market,g,basis.value,selection.value,settings);
   q('legend').innerHTML='';
   const stats=model.series.map(s=>[s,trendStats(s)]),conflicts=stats.reduce((n,[s,t])=>n+t.conflicts,0);
   q('note').textContent=(basis.value==='observed'?'แกนเวลาเป็นเวลาที่ระบบตรวจพบ ไม่ใช่เวลาที่ราคาขยับจริง; ราคาเปิด/ปิดแยกเส้น':'แสดงเฉพาะเวลาราคาต้นทางแบบเต็มที่ระบุเขตเวลาชัดเจน')+windowNote(model.bounds)+' · '+model.excluded+' บันทึกไม่มีเวลาที่ใช้ได้ในโหมดนี้ · '+model.unknownBooks+' บันทึกไม่ทราบ Bookmaker (ไม่เชื่อมเป็นเส้น) · '+conflicts+' จุดขัดแย้งไม่วาด · เส้นเชื่อมจุดที่สังเกตได้ ไม่ใช่การคาดการณ์';
@@ -335,6 +378,7 @@ function mountOverviewDashboard(root,rows,id,state={},archiveError=false){
    if(mode.disabled)mode.value='fixed';
    const settings=range.read();state[market]={group:g.key,mode:mode.value,basis:basis.value,...settings};
    plot.innerHTML=overviewHTML(all,market,g,basis.value,mode.value,settings);
+   bindOverviewViewport(plot,all,market,g,basis.value,mode.value,settings);
   }
   group.onchange=render;mode.onchange=render;basis.onchange=render;range.bind(render);render();
  }
@@ -351,7 +395,7 @@ function mountMatchGrid(root,rows,id,state={},archiveError=false){
  for(const box of root.querySelectorAll('[data-match-trend]'))mountMatchMarket(box,box.dataset.matchTrend,rows,id,state,archiveError);
 }
 
-window.RallybookOddsHistory={latest,csv,values,trendGroups,trendSeries,trendStats,trendSVG,trendPanel,exactTime,outcomeKey,outcomesFor,overviewSeries,overviewHTML,windowTrend,windowOverview,windowBounds,thaiMinute,statsTable,outcomeCharts,tennisMatchRows,sportsMatchRows,matchHistory,mountMatchMarket,mountMatchGrid,overviewMarketRows,overviewDashboardMarkup,mountOverviewDashboard};if(typeof document==='undefined'||!document.getElementById('cards')||!document.getElementById('match')||!document.getElementById('sport'))return;const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);let records=[],shown=[],epoch=0,trendState={},trendMatch='',trendBookQuery='',overviewState={};$('sport').value=['tennis','football','basketball','volleyball','badminton'].includes(q.get('sport'))?q.get('sport'):'tennis';$('date').value=q.get('date')||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
+window.RallybookOddsHistory={latest,csv,values,trendGroups,trendSeries,trendStats,trendSVG,trendPanel,exactTime,outcomeKey,outcomesFor,overviewSeries,overviewHTML,windowTrend,windowOverview,windowBounds,thaiMinute,statsTable,viewportModel,viewportMarkup,bindViewport,chartDomain,outcomeCharts,tennisMatchRows,sportsMatchRows,matchHistory,mountMatchMarket,mountMatchGrid,overviewMarketRows,overviewDashboardMarkup,mountOverviewDashboard};if(typeof document==='undefined'||!document.getElementById('cards')||!document.getElementById('match')||!document.getElementById('sport'))return;const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);let records=[],shown=[],epoch=0,trendState={},trendMatch='',trendBookQuery='',overviewState={};$('sport').value=['tennis','football','basketball','volleyball','badminton'].includes(q.get('sport'))?q.get('sport'):'tennis';$('date').value=q.get('date')||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 function table(rows){return '<table><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+values(r).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 function draw(){const selectedMatch=$('match').value;if(trendBookQuery!==$('book').value){for(const v of Object.values(trendState))delete v.books;trendBookQuery=$('book').value}if(trendMatch!==selectedMatch){trendState={};overviewState={};trendMatch=selectedMatch}const filtered=records.filter(r=>(!$('match').value||r.matchId===$('match').value)&&String(r.bookmaker||'').toLowerCase().includes($('book').value.toLowerCase()));shown=($('mode').value==='latest'?latest(filtered):filtered).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));$('history').innerHTML=table(shown);$('status').textContent=shown.length+' รายการราคา · '+filtered.length+' บันทึกตามตัวกรอง · ไม่รวมราคาที่แหล่งไม่ส่งหรือยังยืนยันตัวตนคู่ไม่ได้';let dashboard=document.getElementById('all-market-overview');if(!dashboard){dashboard=document.createElement('section');dashboard.id='all-market-overview';dashboard.style.margin='24px 0';$('cards').parentElement.insertBefore(dashboard,$('cards'))}mountOverviewDashboard(dashboard,records,selectedMatch,overviewState);$('cards').innerHTML=Object.entries(types).map(([key,name])=>{const rows=latest(filtered.filter(r=>r.market===key));return '<section class="odds-card" style="flex:1 0 min(760px,100%);min-width:0;box-sizing:border-box"><h2>'+name+'</h2><p>'+rows.length+' ตัวเลือกที่มีหลักฐาน</p>'+trendPanel(key,records,selectedMatch)+(rows.length?'<table><thead><tr><th>Bookmaker</th><th>ช่วง / เส้น</th><th>ตัวเลือก</th><th>ราคา</th><th>เวลาตรวจ</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.bookmaker)+'</td><td>'+esc([r.period,r.unit,r.line].join(' · '))+'</td><td>'+esc(r.selection)+'</td><td><b>'+Number(r.price).toFixed(2)+'</b><small>'+esc(r.phase)+'</small></td><td>'+esc(stamp(r.checkedAt))+'<small>เวลาราคาต้นทาง '+esc(r.quotedAt||'ไม่ระบุ')+'</small><a href="'+esc(r.source)+'" target="_blank" rel="noopener">'+esc(r.provider)+'</a></td></tr>').join('')+'</tbody></table>':'<p>ไม่พบข้อมูลยืนยันจากแหล่งที่เชื่อมต่อ · จะตรวจใหม่ตามรอบงาน</p>')+'</section>'}).join('');for(const root of $('cards').querySelectorAll('[data-trend-market]'))attachTrend(root,records,selectedMatch,root.dataset.trendMarket,trendState,records,$('book').value)}
 async function load(){const n=++epoch;trendState={};overviewState={};trendMatch='';$('status').textContent='กำลังโหลดประวัติราคา…';try{const d=await window.RallybookHubCore.get('odds-history/'+$('sport').value+'/'+$('date').value+'.json.gz');if(n!==epoch)return;records=d.records;if($('sport').value==='tennis'){try{const reg=await window.RallybookHubCore.get('daily/upcoming-registry.json');const names=Object.fromEntries(Object.values(reg.players||{}).map(p=>[p.url,p.name]));records=records.map(r=>({...r,a:r.a.split(' / ').map(u=>names[u]||u).join(' / '),b:r.b.split(' / ').map(u=>names[u]||u).join(' / ')}))}catch{}}const ids=new Map(records.map(r=>[r.matchId,r.a+' – '+r.b]));$('match').innerHTML='<option value="">ทุกคู่ของวันที่เลือก</option>'+[...ids].map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('');if(q.get('id')){if(!ids.has(q.get('id'))){$('match').innerHTML+='<option value="'+esc(q.get('id'))+'">คู่นี้ยังไม่มีราคาที่บันทึก</option>'}$('match').value=q.get('id')}draw()}catch(e){if(n!==epoch)return;records=[];draw();$('status').textContent='ยังไม่มีไฟล์ประวัติราคาของวันนี้ หรือโหลดไม่สำเร็จ · '+e.message}}

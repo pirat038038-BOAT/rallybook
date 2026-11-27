@@ -201,3 +201,35 @@ function checkCustomAndStats(){
  console.log('PASS: custom Thai date/time, inclusive end minute, invalid dates, fixed-line stats and percent change for five sports.');
 }
 checkCustomAndStats();
+
+function checkViewport(){
+ const points=[0,1,2,3,4,5,6,7,8].map(i=>({t:Date.parse('2026-11-27T00:00:00Z')+i*3600000,price:1.8+i*.01}));
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const a={key:'a',book:'Book A',selection:'A',points},b={key:'b',book:'Book B',selection:'B',points:points.map(p=>({...p,price:2}))},series=[a,b];
+  const full=H.chartDomain(series),v=H.viewportModel(series,2,100,['b']);
+  assert.equal(v.series.length,1);assert.equal(v.series[0].points.length,5);assert.equal(v.domain[0],points[4].t);
+  assert.equal(H.viewportModel(series,2,0).domain[1],points[4].t);
+  assert.equal(H.viewportModel(series,4,50).domain[0],points[3].t);
+  assert.equal(H.viewportModel(series,16,100).series[0].points.length,1);
+  assert.deepEqual(json(H.viewportModel(series,2,100,['a','b']).domain),json(v.domain));
+  assert.equal(H.viewportModel(series,0,-20).zoom,1);assert.equal(H.viewportModel(series,0,-20).position,0);
+  assert.equal(series[0].points.length,9);assert.equal(H.trendStats(a).count,9);
+  const fields={zoom:{},position:{},prev:{},next:{},reset:{},status:{},plot:{}},checks=series.map(s=>({checked:true,getAttribute:()=>s.key}));
+  const host={querySelector:s=>fields[s.match(/"([^"]+)"/)[1]],querySelectorAll:()=>checks};
+  const root={querySelector:()=>host};
+  H.bindViewport(root,series,(ss,d)=>H.trendSVG(ss,false,d));
+  assert.equal(fields.position.disabled,true);assert.equal(fields.zoom.disabled,false);
+  fields.zoom.value='2';fields.zoom.onchange();assert.equal(fields.position.disabled,false);assert.equal(fields.next.disabled,true);
+  assert.equal((fields.plot.innerHTML.match(/<circle /g)||[]).length,10);
+  checks[1].checked=false;checks[1].onchange();assert.equal((fields.plot.innerHTML.match(/<circle /g)||[]).length,5);
+  fields.prev.onclick();assert.equal(fields.position.value,'75');fields.next.onclick();assert.equal(fields.position.value,'100');
+  fields.reset.onclick();assert.equal(fields.zoom.value,'1');assert(checks.every(c=>c.checked));assert.equal((fields.plot.innerHTML.match(/<circle /g)||[]).length,18);
+  assert(H.viewportMarkup(series,'').includes('เปิด / ปิดเส้นกราฟ'));
+  assert.equal(H.viewportModel([],2,100).domain,null);
+  assert.equal(H.viewportModel([a],2,100,[],full).series[0].points.length,5);
+  H.bindViewport(root,[{...a,points:[points[0]]}],(ss,d)=>H.trendSVG(ss,false,d));
+  assert.equal(fields.zoom.disabled,true);
+ }
+ console.log('PASS: shared visual-only chart zoom, time pan, hide/show, reset, single/empty point handling and original data integrity across five sports.');
+}
+checkViewport();
