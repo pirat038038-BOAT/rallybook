@@ -499,8 +499,11 @@ def import_board(payload,sport,stamp,dist=D):
   if old_mid and source_start:
    source_day=source_start.astimezone(TZ).date().isoformat()
    if source_day not in history_cache:
-    history_cache[source_day]=read(dist/'odds-history'/sport/(source_day+'.json.gz'),{'records':[]})['records']
-   bridge=bridge_supplemental_history(history_cache[source_day],sid,old_mid,row)
+    previous=defaultdict(list)
+    for old in read(dist/'odds-history'/sport/(source_day+'.json.gz'),{'records':[]})['records']:
+     if str(old.get('matchId','')).startswith('mo-'+sport+'-'):previous[old['matchId']].append(old)
+    history_cache[source_day]=previous
+   bridge=bridge_supplemental_history(history_cache[source_day].get(old_mid,[]),sid,old_mid,row)
    if bridge:added[rows_by_id[row['id']]].extend(bridge)
   mode=row['_movioddsMappingMode'];modes[mode]+=1
   verified.append({'sourceMatchId':str(m['id']),'matchId':row['id'],'mode':mode,'reversed':row['_movioddsReversed'],'sourceLeague':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50]})
