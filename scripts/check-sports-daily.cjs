@@ -29,3 +29,13 @@ for(const sport of ['football','basketball','volleyball','badminton']){
  assert(headers.filter(h=>h.startsWith('AI')).every(h=>get(h).includes('<summary>รอวิเคราะห์</summary>')&&get(h).includes('20 นัดล่าสุด')&&!get(h).includes('%')));
 }
 console.log('PASS: compact daily schemas, source-specific W/D/L percentages, team B ranks, empty AI slots and aligned exports.');
+
+// Each timestamp describes its own verified source, never the dataset attempt.
+const evidenceRow={...rows[0],date:'2026-11-27',provider:'AiScore',source:'https://www.aiscore.com/',checkedAt:'2026-11-27T01:35:14+07:00',alsoReportedBy:[{provider:'Scores24',source:'https://scores24.live/',checkedAt:'2026-11-27T16:17:10+07:00'}]};
+const ev=S.rowCells(evidenceRow,'football').at(-1);
+assert(ev.includes('ยืนยันข้อมูลแมตช์:')&&ev.includes('AiScore')&&ev.includes('Scores24'));
+assert.equal((ev.match(/ยืนยันข้อมูลแมตช์:/g)||[]).length,2);
+assert(ev.includes('01:35:14')&&ev.includes('16:17:10'));
+assert(!S.rowCells({...evidenceRow,status:'completed'},'football').at(-1).includes('เกิน 1 ชม.'));
+assert(S.rowCells({...evidenceRow,checkedAt:'invalid',alsoReportedBy:[]},'football').at(-1).includes('ยังไม่ยืนยันเวลา'));
+console.log('PASS: individual source timestamps, preserved historical confirmation and unknown times');
