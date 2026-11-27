@@ -293,3 +293,26 @@ function checkBatchExport(){
  console.log('PASS: multi-match and multi-market batch, bookmaker selection, independent overview, exact lines, custom time, chart index and CSV data isolation across five sports.');
 }
 checkBatchExport();
+
+async function checkMultiArchive(){
+ const plan=H.archivePlan(['football','tennis','football'],'2026-11-26','2026-11-27');assert.equal(plan.length,4);
+ const fail=fn=>{let error=false;try{fn()}catch{error=true}assert(error)};
+ fail(()=>H.archivePlan(['football'],'2026-02-30','2026-03-01'));fail(()=>H.archivePlan(['football','tennis','basketball','volleyball','badminton'],'2026-11-01','2026-11-08'));
+ const calls=[],progress=[];
+ const result=await H.loadArchives(async path=>{
+  calls.push(path);const [,sport,dateFile]=path.split('/'),date=dateFile.slice(0,10);
+  if(sport==='tennis'&&date==='2026-11-27')throw Error('HTTP 404');
+  return {records:['A','B'].map((selection,i)=>({...base,sport,matchId:'same',a:sport+' A',b:sport+' B',market:'moneyline',period:'match',unit:'match',line:'',bookmaker:'Book A',selection,price:1.8+i*.3,checkedAt:date+'T01:00:00Z'}))};
+ },plan,(n,total)=>progress.push([n,total]));
+ assert.equal(calls.length,4);assert.equal(result.records.length,6);assert.equal(result.report.filter(r=>r.status==='unavailable').length,1);
+ const ids=[...new Set(result.records.map(r=>r.matchId))];assert.equal(ids.length,3);
+ const out=H.multiBatchExport(result.records,{ids,markets:['moneyline'],books:['Book A'],kind:'both',sport:'multi'},true,result.report);
+ assert(out.rows.every(r=>r[0]==='same'));assert.equal(new Set(out.rows.map(r=>r[1]+' '+r[20])).size,3);assert.equal(out.headers.length,21);
+ assert.equal(out.sheets[3].name,'สถานะคลังราคา');assert.equal(out.sheets[3].rows.length,5);assert.equal(out.chartCount,out.sheets.length-4);
+ assert(out.sheets.slice(4).every(s=>s.chart.title.includes('2026-11-')&&!s.chart.title.includes('["')));
+ assert(H.chartExportCSV(out.rows,out.headers).includes('วันแข่ง (คลังราคา)'));
+ const one=H.multiBatchExport(result.records,{ids:[ids[0]],markets:['moneyline'],kind:'bookmaker'},false,result.report);assert.equal(one.rows.length,2);
+ let active=true;const stopped=await H.loadArchives(async()=>{active=false;return {records:[]}},plan,()=>{},()=>active);assert.equal(stopped,null);
+ console.log('PASS: multi-day multi-sport archive loading, collision-proof match identity, partial-load report, Excel/CSV archive date and chart isolation.');
+}
+checkMultiArchive().catch(e=>{console.error(e);process.exitCode=1});
