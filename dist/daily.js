@@ -159,14 +159,15 @@ function tournamentGroups(rows){
  const groups=new Map();
  for(const r of rows){const e=r.event,key=e.url;let g=groups.get(key);
   if(!g){g={key,title:e.title||'ยังไม่ระบุรายการ',level:e.level||'ไม่ระบุระดับ',country:e.country||e.hostName||'',gender:e.gender||'',matches:0,scheduled:0,live:0,completed:0};groups.set(key,g)}
-  g.matches++;if(r.status==='completed'||r.status==='retired'||r.status==='walkover')g.completed++;else if(r.status==='scheduled'||r.status==='live')g[r.status]++;
+  g.matches++;if(r.status==='completed')g.completed++;else if(r.status==='scheduled'||r.status==='live')g[r.status]++;
  }
  return [...groups.values()].sort((a,b)=>levelPosition(b.level)-levelPosition(a.level)||a.title.localeCompare(b.title,'th',{numeric:true})||String(a.key).localeCompare(String(b.key)));
 }
-function tournamentSearch(groups,query='',onlySelected=false,selected=null,order='name'){
+function tournamentSearch(groups,query='',onlySelected=false,selected=null,order='name',options={}){
  const terms=String(query||'').normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean);
- const visible=groups.filter(g=>(!onlySelected||!selected||selected.has(g.key))&&terms.every(t=>[g.title,g.country,country(g.country),g.level||'',g.gender||'',({men:'ชาย',women:'หญิง',mixed:'ผสม'})[g.gender]||''].join(' ').normalize('NFKC').toLowerCase().includes(t)));
- if(order==='count')visible.sort((a,b)=>b.matches-a.matches);
+ const visible=groups.filter(g=>(!options.country||g.country===options.country)&&(!options.level||g.level===options.level)&&(!options.status||(options.status==='other'?g.matches-g.scheduled-g.live-g.completed>0:g[options.status]>0))&&(!onlySelected||!selected||selected.has(g.key))&&terms.every(t=>[g.title,g.country,country(g.country),g.level||'',g.gender||'',({men:'ชาย',women:'หญิง',mixed:'ผสม'})[g.gender]||''].join(' ').normalize('NFKC').toLowerCase().includes(t)));
+ if(order==='count')visible.sort((a,b)=>b.matches-a.matches||a.title.localeCompare(b.title));
+ if(order==='countAsc')visible.sort((a,b)=>a.matches-b.matches||a.title.localeCompare(b.title));
  if(order==='name')visible.sort((a,b)=>a.title.localeCompare(b.title,'th',{numeric:true})||String(a.country||'').localeCompare(String(b.country||'')));
  return visible;
 }
@@ -176,15 +177,18 @@ function tournamentSelection(groups,selected,visible,mode){
  for(const g of visible){if(mode==='add')next.add(g.key);else next.delete(g.key)}
  return next;
 }
-function tournamentListHTML(groups,selected){
+function tournamentListHTML(groups,selected,allGroups=groups){
  if(!groups.length)return '<p>ไม่พบรายการตามตัวกรองรายการ · รายการที่เลือกไว้นอกผลค้นหายังคงอยู่</p>';
- const totals=tournamentTotals(groups);
- return '<div style="overflow:auto;max-height:420px"><table style="width:100%;min-width:720px;border-collapse:collapse;text-align:left"><thead style="position:sticky;top:0;background:#f2f5f3;color:#17251d;z-index:1"><tr><th>เลือก</th><th>ลีก / ทัวร์นาเมนต์</th><th>ประเทศ</th><th>Match ทั้งหมด</th><th>รอแข่ง</th><th>กำลังแข่ง</th><th>จบแล้ว</th><th>อื่น ๆ</th><th>เปิดรายการ</th></tr></thead><tbody>'+groups.map((g,i)=>'<tr style="border-bottom:1px solid #ddd"><td><input type="checkbox" data-tournament-check="'+i+'" aria-label="เลือก '+esc(g.title)+'"'+((!selected||selected.has(g.key))?' checked':'')+'></td><td><button type="button" data-view-tournament="'+i+'" style="text-align:left;background:transparent;color:inherit;border:0;padding:3px;text-decoration:underline">'+esc(g.title)+'</button>'+'<small style="display:block">'+esc(levelLabel(g.level))+(g.gender?' · '+esc({men:'ชาย',women:'หญิง',mixed:'ผสม'}[g.gender]||g.gender):'')+'</small>'+'</td><td>'+esc(country(g.country)||'ยังไม่ยืนยัน')+'</td><td><strong>'+g.matches+' แมตช์</strong></td><td>'+g.scheduled+'</td><td>'+g.live+'</td><td>'+g.completed+'</td><td>'+Math.max(0,g.matches-g.scheduled-g.live-g.completed)+'</td><td><button type="button" data-open-tournament="'+i+'">ดูแมตช์</button></td></tr>').join('')+'</tbody><tfoot><tr><th colspan="3">รวมผลค้นหารายการ</th><th>'+totals.matches+'</th><th>'+totals.scheduled+'</th><th>'+totals.live+'</th><th>'+totals.completed+'</th><th>'+Math.max(0,totals.matches-totals.scheduled-totals.live-totals.completed)+'</th><th></th></tr></tfoot></table></div>';
+ const totals=tournamentTotals(groups),all=tournamentTotals(allGroups),chosen=tournamentTotals(allGroups.filter(g=>selected===null||selected.has(g.key)));
+ const allChecked=groups.every(g=>selected===null||selected.has(g.key));
+ const totalRow=(label,t)=>'<tr><th colspan="3">'+label+'</th><th>'+t.matches+'</th><th>'+t.scheduled+'</th><th>'+t.live+'</th><th>'+t.completed+'</th><th>'+Math.max(0,t.matches-t.scheduled-t.live-t.completed)+'</th><th></th></tr>';
+ const countCell=(g,i,k)=>g[k]>0?'<button type="button" data-tournament-status="'+k+'" data-tournament-index="'+i+'" title="ดูแมตช์ตามสถานะ">'+g[k]+'</button>':'0';
+ return '<div style="overflow:auto;max-height:420px"><table style="width:100%;min-width:720px;border-collapse:collapse;text-align:left"><thead style="position:sticky;top:0;background:#f2f5f3;color:#17251d;z-index:1"><tr><th><label><input type="checkbox" data-tournament-header aria-label="เลือกทุกรายการในผลค้นหา"'+(allChecked?' checked':'')+'> เลือก</label></th><th>ลีก / ทัวร์นาเมนต์</th><th>ประเทศ</th><th>Match ทั้งหมด</th><th>รอแข่ง</th><th>กำลังแข่ง</th><th>จบแล้ว</th><th>อื่น ๆ</th><th>เปิดรายการ</th></tr></thead><tbody>'+groups.map((g,i)=>'<tr style="border-bottom:1px solid #ddd"><td><input type="checkbox" data-tournament-check="'+i+'" aria-label="เลือก '+esc(g.title)+'"'+((!selected||selected.has(g.key))?' checked':'')+'></td><td><button type="button" data-view-tournament="'+i+'" style="text-align:left;background:transparent;color:inherit;border:0;padding:3px;text-decoration:underline">'+esc(g.title)+'</button>'+'<small style="display:block">'+esc(levelLabel(g.level))+(g.gender?' · '+esc({men:'ชาย',women:'หญิง',mixed:'ผสม'}[g.gender]||g.gender):'')+'</small>'+'</td><td>'+esc(country(g.country)||'ยังไม่ยืนยัน')+'</td><td><strong>'+g.matches+' แมตช์</strong></td><td>'+countCell(g,i,'scheduled')+'</td><td>'+countCell(g,i,'live')+'</td><td>'+countCell(g,i,'completed')+'</td><td>'+Math.max(0,g.matches-g.scheduled-g.live-g.completed)+'</td><td><button type="button" data-open-tournament="'+i+'">ดูแมตช์</button></td></tr>').join('')+'</tbody><tfoot>'+totalRow('รวมทั้งหมด',all)+totalRow('รวมผลค้นหารายการ',totals)+totalRow('เฉพาะที่เลือก',chosen)+'</tfoot></table></div>';
 }
 function tournamentToolbarHTML(){
- return '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0"><label style="flex:1;min-width:180px">ค้นหาเฉพาะรายการ<input type="search" data-tournament-search placeholder="ชื่อรายการ / ประเทศ / ระดับ" style="width:100%;box-sizing:border-box"></label><label>เรียงรายการ<select data-tournament-order><option value="name">ชื่อ A–Z</option><option value="count">จำนวนแมตช์มากไปน้อย</option><option value="original">ลำดับเดิม</option></select></label><label><input type="checkbox" data-tournament-only> เฉพาะที่เลือก</label><button type="button" data-tournament-clear>ล้างค้นหา</button></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"><button type="button" data-tournament-add>เลือกผลค้นหาทั้งหมด</button><button type="button" data-tournament-remove>ยกเลิกเฉพาะผลค้นหา</button><button type="button" data-tournament-show>ดูแมตช์ที่เลือก</button></div><p data-tournament-count role="status"></p><div data-tournament-table></div><p class="hint">ค้นหาเฉพาะในรายชื่อ ไม่เปลี่ยนแมตช์ที่เลือก · จำนวนรวมมาจากชุดข้อมูลวันที่เลือก · อื่น ๆ รวมสถานะที่ไม่ใช่รอแข่ง กำลังแข่ง หรือจบแล้ว</p>';
+ return '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0"><label style="flex:1;min-width:180px">ค้นหาเฉพาะรายการ<input type="search" data-tournament-search placeholder="ชื่อรายการ / ประเทศ / ระดับ" style="width:100%;box-sizing:border-box"></label><label>เรียงรายการ<select data-tournament-order><option value="name">ชื่อ A–Z</option><option value="count">จำนวนแมตช์มากไปน้อย</option><option value="countAsc">จำนวนแมตช์น้อยไปมาก</option><option value="original">ลำดับเดิม</option></select></label><label>ประเทศ<select data-tournament-country><option value="">ทุกประเทศ</option></select></label><label>ระดับ<select data-tournament-level><option value="">ทุกระดับ</option></select></label><label>มีแมตช์สถานะ<select data-tournament-status-filter><option value="">ทุกสถานะ</option><option value="scheduled">รอแข่ง</option><option value="live">กำลังแข่ง</option><option value="completed">จบแล้ว</option><option value="other">อื่น ๆ</option></select></label><label><input type="checkbox" data-tournament-only> เฉพาะที่เลือก</label><button type="button" data-tournament-clear>ล้างค้นหา</button></div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"><button type="button" data-tournament-add>เลือกผลค้นหาทั้งหมด</button><button type="button" data-tournament-remove>ยกเลิกเฉพาะผลค้นหา</button><button type="button" data-tournament-show>ดูแมตช์ที่เลือก</button></div><p data-tournament-count role="status"></p><div data-tournament-table></div><p class="hint">ค้นหาเฉพาะในรายชื่อ ไม่เปลี่ยนแมตช์ที่เลือก · จำนวนรวมมาจากชุดข้อมูลวันที่เลือก · อื่น ๆ รวมสถานะที่ไม่ใช่รอแข่ง กำลังแข่ง หรือจบแล้ว</p>';
 }
-const tournamentPickerState={query:'',only:false,order:'original'};
+const tournamentPickerState={query:'',only:false,order:'original',country:'',level:'',status:''};
 function eventOptions(){
  addLevelOptions($('daily-level'),lastRows.map(r=>r.event.level));
  const groups=tournamentGroups(lastRows),keys=new Set(groups.map(g=>g.key));
@@ -195,22 +199,36 @@ function eventOptions(){
  const find=attr=>host.querySelector('[data-tournament-'+attr+']');
  const search=find('search'),only=find('only'),order=find('order');
  search.value=tournamentPickerState.query;only.checked=tournamentPickerState.only;order.value=tournamentPickerState.order;
- const refresh=()=>{const visible=tournamentSearch(groups,search.value,only.checked,selectedEvents,order.value);
+ const countrySelect=find('country'),levelSelect=find('level'),statusSelect=find('status-filter');
+ const optionsFor=(el,values,label)=>{if(!el)return;for(const v of [...new Set(values.filter(Boolean))].sort((a,b)=>label(a).localeCompare(label(b),'th',{numeric:true})))el.add(new Option(label(v),v))};
+ optionsFor(countrySelect,groups.map(g=>g.country),v=>country(v)||v);
+ optionsFor(levelSelect,groups.map(g=>g.level),v=>v);
+ countrySelect.value=tournamentPickerState.country;if(levelSelect)levelSelect.value=tournamentPickerState.level;statusSelect.value=tournamentPickerState.status;
+ const directoryOptions=()=>({country:countrySelect.value,level:levelSelect?.value||'',status:statusSelect.value});
+
+ const refresh=()=>{const visible=tournamentSearch(groups,search.value,only.checked,selectedEvents,order.value,directoryOptions());
   const chosen=groups.filter(g=>!selectedEvents||selectedEvents.has(g.key));
   find('count').textContent='พบ '+visible.length+' / '+groups.length+' รายการ · เลือก '+chosen.length+' รายการ / '+tournamentTotals(chosen).matches+' แมตช์';
   $('event-summary').textContent='· '+groups.length+' รายการ · '+lastRows.length+' แมตช์ · เลือก '+chosen.length;
-  const table=find('table');table.innerHTML=tournamentListHTML(visible,selectedEvents);
+  const table=find('table');table.innerHTML=tournamentListHTML(visible,selectedEvents,groups);
+  const header=table.querySelector('[data-tournament-header]');
+  if(header){header.indeterminate=visible.some(g=>!selectedEvents||selectedEvents.has(g.key))&&!header.checked;header.onchange=()=>{selectedEvents=tournamentSelection(groups,selectedEvents,visible,header.checked?'add':'remove');if(selectedEvents.size===groups.length)selectedEvents=null;refresh();drawDaily()}}
   table.querySelectorAll('[data-tournament-check]').forEach(input=>input.onchange=()=>{const g=visible[Number(input.dataset.tournamentCheck)];if(!g)return;selectedEvents=tournamentSelection(groups,selectedEvents,[g],input.checked?'add':'remove');if(selectedEvents.size===groups.length)selectedEvents=null;refresh();drawDaily()});
   table.querySelectorAll('[data-view-tournament],[data-open-tournament]').forEach(b=>b.onclick=()=>{
    const g=visible[Number(b.dataset.viewTournament??b.dataset.openTournament)];if(!g)return;
    for(const id of ['gender','level','discipline','status','surface','search']){const el=$('daily-'+id);if(el)el.value=''}
    selectedEvents=new Set([g.key]);refresh();drawDaily();$('daily-counts').scrollIntoView?.({block:'start',behavior:'smooth'});
   });
+  table.querySelectorAll('[data-tournament-status]').forEach(b=>b.onclick=()=>{
+   const g=visible[Number(b.dataset.tournamentIndex)],status=b.dataset.tournamentStatus;if(!g||!['scheduled','live','completed'].includes(status))return;
+   for(const id of ['gender','level','discipline','surface','search'])$('daily-'+id).value='';$('daily-status').value=status;selectedEvents=new Set([g.key]);refresh();drawDaily();$('daily-counts').scrollIntoView?.({block:'start',behavior:'smooth'});
+  });
   find('add').onclick=()=>{selectedEvents=tournamentSelection(groups,selectedEvents,visible,'add');if(selectedEvents.size===groups.length)selectedEvents=null;refresh();drawDaily()};
   find('remove').onclick=()=>{selectedEvents=tournamentSelection(groups,selectedEvents,visible,'remove');refresh();drawDaily()};
  };
  search.oninput=()=>{tournamentPickerState.query=search.value;refresh()};only.onchange=()=>{tournamentPickerState.only=only.checked;refresh()};order.onchange=()=>{tournamentPickerState.order=order.value;refresh()};
- find('clear').onclick=()=>{search.value='';only.checked=false;tournamentPickerState.query='';tournamentPickerState.only=false;refresh();search.focus()};
+ countrySelect.onchange=()=>{tournamentPickerState.country=countrySelect.value;refresh()};if(levelSelect)levelSelect.onchange=()=>{tournamentPickerState.level=levelSelect.value;refresh()};statusSelect.onchange=()=>{tournamentPickerState.status=statusSelect.value;refresh()};
+ find('clear').onclick=()=>{search.value='';only.checked=false;countrySelect.value='';if(levelSelect)levelSelect.value='';statusSelect.value='';Object.assign(tournamentPickerState,{query:'',only:false,country:'',level:'',status:''});refresh();search.focus()};
  find('show').onclick=()=>{for(const id of ['gender','level','discipline','status','surface','search']){const el=$('daily-'+id);if(el)el.value=''}drawDaily();$('daily-counts').scrollIntoView?.({block:'start',behavior:'smooth'})};
  refresh();
 }
