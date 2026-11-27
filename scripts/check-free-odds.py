@@ -187,6 +187,50 @@ with tempfile.TemporaryDirectory() as t:
  assert result['matched']==0 and result['mappingPct']==0 and result['catalogCount']==2
  assert result['unmatchedReasons']['multiple_source_ids_for_fixture']==2
  assert (fixture.read_bytes(),archive.read_bytes())==before
+# Reuse the same board in all five sports. No network and no primary writes.
+for sport in M['SPORTS']:
+ with tempfile.TemporaryDirectory() as t:
+  dist=pathlib.Path(t);date='2026-12-01'
+  primary=dist/('daily/dates' if sport=='tennis' else 'sports-daily/'+sport)/(date+'.json.gz')
+  M['save'](primary,{'matches':[]});before=primary.read_bytes()
+  source={**match,'in_play':False,'home':'River City','away':'Harbor Town','league':'Source-only league'}
+  name='Full Time Result' if sport=='football' else 'To Win Match'
+  source['quotes']=[{**base,'group_name':name,'side':'H'},{**base,'group_name':name,'side':'A'}]
+  if sport=='football':source['quotes'].append({**base,'group_name':name,'label':'Draw'})
+  payload={'matches':[source]}
+  result=M['import_board'](payload,sport,stamp,dist)
+  overlay=dist/'moviodds-daily'/sport/(date+'.json.gz')
+  history=dist/'odds-history'/sport/(date+'.json.gz')
+  rows3=M['read'](overlay,{})['matches'];r=rows3[0]
+  assert result['matched']==0 and result['supplementalMatches']==1 and result['mappingPct']==0
+  assert r['supplemental'] and r['id'].startswith('mo-'+sport+'-') and r['provider']=='MoviOdds'
+  assert r['prices']==[1.9,1.9] and r['score']==[None,None] and r['winner'] is None
+  assert primary.read_bytes()==before
+  old_history=history.read_bytes()
+  assert M['import_board'](payload,sport,stamp,dist)['newRecords']==0
+  assert history.read_bytes()==old_history
+  # Missing next board retains known fixture without falsely updating its status/time.
+  M['import_board']({'matches':[]},sport,stamp+dt.timedelta(minutes=3),dist)
+  retained=M['read'](overlay,{})['matches'][0]
+  assert retained['status']=='unconfirmed' and retained['checkedAt']==r['checkedAt']
+  assert primary.read_bytes()==before and history.read_bytes()==old_history
+  if sport=='football':
+   canonical={**row,'a':source['away'],'b':source['home'],'competition':source['league']}
+   M['save'](primary,{'matches':[canonical]});before=primary.read_bytes()
+   result=M['import_board'](payload,sport,stamp,dist)
+   assert result['matched']==1 and result['supplementalMatches']==0
+   assert M['read'](overlay,{})['matches']==[]
+   archived=M['read'](history,{})['records']
+   assert any(v['matchId']==r['id'] for v in archived)
+   assert any(v['matchId']==canonical['id'] and v.get('originalSupplementalMatchId')==r['id'] for v in archived)
+   assert primary.read_bytes()==before
+# Guard against near-duplicate fixtures with conflicting league labels and
+# do not reuse a supplemental history ID if the source identity changes.
+src={**match,'home':'River City','away':'Harbor Town','in_play':False}
+r=M['valid_supplemental'](src,'football',stamp)
+assert M['possible_duplicate'](r,M['duplicate_guard']([{**r,'id':'primary','competition':'Different league'}],'football'),'football')
+assert M['supplemental_id']('football',src)!=M['supplemental_id']('football',{**src,'away':'Different Town'})
+assert M['valid_supplemental']({**src,'home':'TBD'},'football',stamp) is None
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')

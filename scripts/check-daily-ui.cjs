@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,unpack,refreshDailyAssets};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -18,3 +18,7 @@ assert.equal(api.unpack(tuple,'2025-04-01',archive).a.name,'Archive A');
 assert.equal(api.unpack(tuple,'2025-04-01',archive).event.title,'Historical event');
 elements['section-select'].value='daily';
 (async()=>{await api.refreshDailyAssets();assert(elements['daily-range'].textContent.includes('ตรวจอัปเดตไม่สำเร็จ'));await api.refreshDailyAssets();console.log('Historical links, unknown-player fallback, archive isolation, and failed refresh recovery passed')})().catch(e=>{console.error(e);process.exitCode=1});
+
+const mo=api.supplementalTennisRow({id:'mo-tennis-test-abc',time:'12:00',start:'2026-11-27T05:00:00Z',competition:'Example ITF',a:'Player <A>',b:'Player B',status:'unconfirmed',prices:[1.9,2.1],checkedAt:'2026-11-27T01:00:00Z'},'2026-11-27');
+const mc=api.supplementalTennisCells(mo);assert.equal((mc.match(/<td(?: | >|>)/g)||[]).length,15);assert(mc.includes('MoviOdds')&&mc.includes('odds-history.html')&&mc.includes('&lt;A&gt;'));assert(!mc.includes('tennisexplorer.com')&&!mc.includes('match.html?'));assert.equal(mo.winner,null);
+console.log('PASS: supplemental tennis rows retain schema and avoid invented profiles or results');

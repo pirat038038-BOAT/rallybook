@@ -63,7 +63,17 @@ refresh_hourly_sports(fixtures=not full)
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
 subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
 subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=180)
-subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--collect'],cwd=ROOT,check=True,timeout=240)
+try:
+ subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--collect'],cwd=ROOT,check=True,timeout=240)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ # Optional source must not block the already verified primary sports.
+ # Quota stays reserved: never retry the interrupted request.
+ print('Optional MoviOdds collection failed safely:',type(e).__name__,flush=True)
+ failure_path=ROOT/'data/free-odds-last-attempt.json'
+ try:prior=json.loads(failure_path.read_text())
+ except (OSError,ValueError):prior={}
+ prior.update(latestSkippedAt=dt.datetime.now(dt.timezone.utc).isoformat(),latestSkipReason='collector_'+type(e).__name__)
+ tmp=failure_path.with_suffix('.tmp');tmp.write_text(json.dumps(prior,ensure_ascii=False));tmp.replace(failure_path)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 sports_summary=verify_sports_today()

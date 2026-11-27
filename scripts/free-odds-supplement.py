@@ -1,7 +1,7 @@
 """Free-tier odds supplement: one board per sport/hour, tennis as a supplement, no paid calls.
 Reserve before network access using the serialized main workflow. Source rights
 and free-plan confirmation are explicit opt-ins. No secrets in public output."""
-import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io
+import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io,hashlib
 from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
@@ -295,6 +295,141 @@ def tennis_rows(doc,date):
   yield {'id':r[0],'a':a['name'],'b':b['name'],'start':start.isoformat(),'competition':competition,
    'archiveA':a.get('url') or a['name'],'archiveB':b.get('url') or b['name']}
 
+# Supplemental fixtures live in a separate public overlay. They never enter
+# the primary sports/tennis files or the canonical history builder.
+def supplemental_id(sport,m):
+ sid=str(m.get('id') or '')
+ if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',sid):return None
+ signature=json.dumps(source_signature(m),sort_keys=True,ensure_ascii=False).encode()
+ return 'mo-'+sport+'-'+sid+'-'+hashlib.sha256(signature).hexdigest()[:16]
+def valid_supplemental(m,sport,stamp):
+ mid=supplemental_id(sport,m);t=instant(m.get('kickoff_utc'))
+ if not mid or not t:return None
+ day=t.astimezone(TZ).date();today=stamp.astimezone(TZ).date()
+ if not today-dt.timedelta(days=1)<=day<=today+dt.timedelta(days=3):return None
+ fields=[m.get(k) for k in ('home','away','league')]
+ if not all(isinstance(v,str) and 0<len(v.strip())<=160 and not re.search(r'[\x00-\x1f<>]',v) for v in fields):return None
+ a,b,league=[v.strip() for v in fields]
+ if not textkey(a) or not textkey(b) or textkey(a)==textkey(b) or not textkey(league):return None
+ if any(textkey(v) in ('tbd','tba','unknown','na','bye','winner','qualifier') for v in (a,b)):return None
+ return dict(id=mid,sourceMatchId=str(m['id']),date=day.isoformat(),time=t.astimezone(TZ).strftime('%H:%M'),start=t.isoformat(),
+  a=a,b=b,competition=league,provider='MoviOdds',source='https://moviodds.com/odds?sport='+SPORTS[sport],
+  checkedAt=stamp.isoformat(),status='scheduled' if t>stamp and m.get('in_play') is False else 'unconfirmed',
+  winner=None,score=[None,None],periodScores=[[],[]],prices=[None,None],priceQuotes=[],standings=[None,None],
+  country='',gender='',discipline='',supplemental=True,sourceSignature=source_signature(m))
+def duplicate_guard(rows,sport):
+ # Participant similarity is used only to WITHHOLD uncertain new matches,
+ # not to import a price or automatically resolve an identity.
+ pairs=defaultdict(list);hours=defaultdict(list)
+ for r in rows:
+  t=instant(r.get('start'))
+  if not t:continue
+  k=tuple(sorted(team_key(r.get(x),sport,'') for x in ('a','b')))
+  if all(k):pairs[k].append(r)
+  hours[int(t.timestamp()//3600)].append(r)
+ return pairs,hours
+def possible_duplicate(row,guard,sport):
+ t=instant(row.get('start'))
+ if not t:return True
+ pairs,hours=guard
+ k=tuple(sorted(team_key(row.get(x),sport,'') for x in ('a','b')))
+ for r in pairs.get(k,[]):
+  if r['id']!=row['id'] and abs((instant(r['start'])-t).total_seconds())<=86400:return True
+ h=int(t.timestamp()//3600);league=league_key(row.get('competition'),sport)
+ a,b=(team_key(row.get(x),sport,league) for x in ('a','b'))
+ def similar(x,y):
+  if not x or not y:return False
+  if x==y:return True
+  # Initial/surname variants and token prefixes can only quarantine.
+  q=SequenceMatcher(None,x,y,autojunk=False)
+  return q.quick_ratio()>=0.65 and q.ratio()>=0.65
+ for hour in (h-1,h,h+1):
+  for r in hours.get(hour,[]):
+   if r['id']==row['id'] or abs((instant(r['start'])-t).total_seconds())>3600:continue
+   x,y=(team_key(r.get(v),sport,league) for v in ('a','b'))
+   if (similar(a,x) and similar(b,y)) or (similar(a,y) and similar(b,x)):return True
+   # Same league and one identical participant at the same time is suspicious.
+   if league in league_keys(r,sport) and ({a,b}&{x,y}) and abs((instant(r['start'])-t).total_seconds())<60:return True
+ return False
+def supplemental_price(row,records,sport):
+ # Only a complete pre-match winner snapshot from one bookmaker/observation.
+ # Keep every other market in odds-history; never synthesize missing prices.
+ groups=defaultdict(dict)
+ market='1x2' if sport=='football' else 'moneyline'
+ for r in records:
+  if r.get('market')!=market or r.get('period')!='match' or r.get('phase')!='source_display':continue
+  sel={'1':'A','2':'B'}.get(r['selection'],r['selection'])
+  key=(r['checkedAt'],r['bookmaker'],r.get('unit'),str(r.get('line') or ''))
+  prev=groups[key].get(sel)
+  if sel in groups[key] and (not prev or prev['price']!=r['price']):groups[key][sel]=None
+  else:groups[key][sel]=r
+ required={'A','B','X'} if sport=='football' else {'A','B'}
+ choices=[(key,qs) for key,qs in groups.items() if all(qs.get(sel) for sel in required)]
+ if not choices:return
+ key,qs=max(choices,key=lambda x:x[0][0]);a,b=qs['A'],qs['B']
+ price=dict(market='match_winner',provider='MoviOdds',source=row['source'],checkedAt=key[0],
+  quotedAt=a.get('quotedAt') if a.get('quotedAt')==b.get('quotedAt') else None,
+  phase='source_display',sameBookmaker=True,sides=[{'price':a['price'],'bookmaker':a['bookmaker']},{'price':b['price'],'bookmaker':b['bookmaker']}])
+ if sport=='football':price.update(draw=qs['X']['price'],drawBookmaker=qs['X']['bookmaker'])
+ row['prices']=[a['price'],b['price']];row['priceInfo']=price;row['priceQuotes']=[price]
+def bridge_supplemental_history(records,source_id,supplemental_mid,row):
+ # Copy only the exact same source identity (signature-derived ID), never
+ # another primary fixture's prices. Preserve old time and original history.
+ if not supplemental_mid:return []
+ out=[];rev=row['_movioddsReversed']
+ for r in records:
+  if r.get('matchId')!=supplemental_mid or r.get('provider')!='MoviOdds' or r.get('sourceMatchId')!=source_id:continue
+  n={**r,'matchId':row['id'],'a':row.get('archiveA',row['a']),'b':row.get('archiveB',row['b']),'originalSupplementalMatchId':supplemental_mid}
+  if rev:
+   sel=n.get('selection')
+   n['selection']={'A':'B','B':'A','1':'2','2':'1','1X':'X2','X2':'1X'}.get(sel,sel)
+   if n.get('market') in ('handicap','setHandicap','gameHandicap'):
+    line=number(n.get('line'))
+    if line is None:continue
+    n['line']=-line
+   if n.get('market')=='correctScore':
+    if not isinstance(sel,str) or not re.fullmatch(r'\d+:\d+',sel):continue
+    n['selection']=':'.join(sel.split(':')[::-1])
+  out.append(n)
+ return out
+def save_overlay(dist,sport,day,rows,stamp):
+ # New file is entirely isolated; replace atomically. A giant/invalid overlay
+ # must not interfere with primary publication.
+ p=dist/'moviodds-daily'/sport/(day+'.json.gz')
+ doc={'sport':sport,'date':day,'checkedAt':stamp.isoformat(),'matches':rows,'supplementalOnly':True}
+ if len(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>5*1024*1024:return False
+ save(p,doc);return True
+def primary_rows_for_day(dist,sport,day):
+ if sport=='tennis':
+  doc=read(dist/'daily/dates'/(day+'.json.gz'),{'matches':[]})
+  return list(tennis_rows(doc,day))
+ return read(dist/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]})['matches']
+def reconcile_overlays(dist,stamp):
+ # On every run, including skipped/failed boards, suppress a supplemental
+ # row when the existing sources now contain a plausible counterpart.
+ # Primary files are read-only. Keep supplemental history on its original ID.
+ out={}
+ today=stamp.astimezone(TZ).date()
+ for sport in SPORTS:
+  folder=dist/'moviodds-daily'/sport;counts={}
+  for p in sorted(folder.glob('*.json.gz')):
+   day=p.name[:10]
+   if not (today-dt.timedelta(days=2)).isoformat()<=day<=(today+dt.timedelta(days=4)).isoformat():continue
+   doc=read(p,{'matches':[]})
+   d=dt.date.fromisoformat(day);primary=[]
+   for offset in (-1,0,1):primary.extend(primary_rows_for_day(dist,sport,(d+dt.timedelta(days=offset)).isoformat()))
+   guard=duplicate_guard(primary,sport);kept=[]
+   for original in doc['matches']:
+    r=dict(original)
+    if possible_duplicate(r,guard,sport):continue
+    t=instant(r.get('start'))
+    if not t or t<=stamp:r['status']='unconfirmed'
+    kept.append(r)
+   if kept!=doc['matches']:save(p,{**doc,'matches':kept})
+   counts[day]=len(kept)
+  out[sport]=counts
+ return out
+
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
@@ -317,6 +452,15 @@ def import_board(payload,sport,stamp,dist=D):
   except (OSError,ValueError,TypeError,AttributeError):approvals={}
  valid,links,link_errors=resolve_board(payload['matches'],all_rows,sport,approvals)
  review_scans=0
+ history_cache={}
+ primary_guard=duplicate_guard(all_rows,sport);overlay_candidates={};overlay_dates=defaultdict(list)
+ for m in valid:
+  sid=str(m['id'])
+  if sid not in links and sid not in link_errors:
+   candidate=valid_supplemental(m,sport,stamp)
+   if candidate:overlay_candidates[sid]=candidate
+ # Guard against duplicates within the supplemental board too.
+ board_guard=duplicate_guard(list(overlay_candidates.values()),sport)
  added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter();rejected=Counter()
  for m in valid:
   counts['sourceMatches']+=1;sid=str(m['id']);row=links.get(sid)
@@ -335,8 +479,32 @@ def import_board(payload,sport,stamp,dist=D):
     nearby=[r for h in (bucket-1,bucket,bucket+1) for r in time_buckets[h]]
     suggestions=review_candidates(m,nearby,sport)
     if suggestions:entry['state']='review_only';review.append({'sourceMatchId':str(m['id']),'home':str(m.get('home',''))[:160],'away':str(m.get('away',''))[:160],'league':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50],'candidates':suggestions,'status':'review_only'})
+   candidate=overlay_candidates.get(sid)
+   if candidate and entry['state']!='review_only' and not possible_duplicate(candidate,primary_guard,sport) and not possible_duplicate(candidate,board_guard,sport):
+    # Identity remains source-specific. Never count this as a canonical match.
+    records=[]
+    for q in (m.get('quotes') if isinstance(m.get('quotes'),list) else []):
+     if not isinstance(q,dict):continue
+     record=market_row(q,m,candidate,sport,stamp,rejected)
+     if record:records.append(record)
+    supplemental_price(candidate,records,sport)
+    overlay_dates[candidate['date']].append(candidate)
+    if records:added[candidate['date']].extend(records)
+    entry['state']='supplemental';entry['supplementalId']=candidate['id']
+    counts['supplementalMatches']+=1;counts['supplementalQuotes']+=len(records)
+   else:counts['supplementalWithheld']+=1
    continue
   counts['matched']+=1
+  old_mid=supplemental_id(sport,m);source_start=instant(m.get('kickoff_utc'))
+  if old_mid and source_start:
+   source_day=source_start.astimezone(TZ).date().isoformat()
+   if source_day not in history_cache:
+    previous=defaultdict(list)
+    for old in read(dist/'odds-history'/sport/(source_day+'.json.gz'),{'records':[]})['records']:
+     if str(old.get('matchId','')).startswith('mo-'+sport+'-'):previous[old['matchId']].append(old)
+    history_cache[source_day]=previous
+   bridge=bridge_supplemental_history(history_cache[source_day].get(old_mid,[]),sid,old_mid,row)
+   if bridge:added[rows_by_id[row['id']]].extend(bridge)
   mode=row['_movioddsMappingMode'];modes[mode]+=1
   verified.append({'sourceMatchId':str(m['id']),'matchId':row['id'],'mode':mode,'reversed':row['_movioddsReversed'],'sourceLeague':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50]})
   quotes=m.get('quotes') or []
@@ -347,7 +515,8 @@ def import_board(payload,sport,stamp,dist=D):
    record=market_row(q,m,row,sport,stamp,rejected)
    if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1
    else:unknown[str(q.get('group_name','unmapped'))[:100]]+=1
- # A review-only or unmatched fixture can never enter the price archive.
+ # Review-only fixtures never enter the price archive. Distinct supplemental
+ # fixtures have their own ID and never alter a canonical match.
  for date,records in added.items():
   p=dist/'odds-history'/sport/(date+'.json.gz');doc=read(p,{'sport':sport,'date':date,'records':[]})
   def observation_key(r):return json.dumps({k:v for k,v in r.items() if k!='downloadedAt'},sort_keys=True)
@@ -362,11 +531,29 @@ def import_board(payload,sport,stamp,dist=D):
   if new_count and len(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>6*1024*1024:
    counts['archiveLimitDates']+=1;counts['newRecords']-=new_count;continue
   if new_count:save(p,doc)
+ # Preserve prior source-only fixtures if the board no longer quotes them.
+ # If a source ID returns with a changed identity, hide the old row, retaining
+ # its immutable price history. Never mark an absent board fixture cancelled.
+ returned_ids={str(m['id']) for m in valid}
+ for offset in (-1,0,1,2,3):
+  date=(day+dt.timedelta(days=offset)).isoformat()
+  old=read(dist/'moviodds-daily'/sport/(date+'.json.gz'),{'matches':[]})
+  fresh=overlay_dates[date];fresh_by_id={r['id']:r for r in fresh}
+  for r in old['matches']:
+   if r['id'] in fresh_by_id:
+    # A temporary absence of a complete price must not erase verified odds.
+    newer=fresh_by_id[r['id']]
+    if not newer.get('priceInfo') and r.get('priceInfo'):
+     for field in ('prices','priceInfo','priceQuotes'):newer[field]=r[field]
+   elif r.get('sourceMatchId') not in returned_ids and not possible_duplicate(r,primary_guard,sport) and not possible_duplicate(r,board_guard,sport):
+    fresh.append({**r,'status':'unconfirmed'})
+  if fresh or old['matches']:
+   if not save_overlay(dist,sport,date,fresh,stamp):counts['overlayLimitDates']+=1
  # Separate private evidence store, not a master fixture rewrite. Every
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog})
- return {**counts,'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
+ return {**counts,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
@@ -397,6 +584,10 @@ def collect():
    if e.code==429:report['blockedMonth']=slot(now())[:7]
    if e.code in (401,403,429):break
   except (ValueError,TypeError,KeyError,OSError,EOFError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request','detail':str(e) if str(e) in ('wire_limit','decoded_limit','Unexpected board schema') else 'inspect_source_shape'}
+  except Exception as e:
+   # A supplemental provider/schema failure must not stop the other sports.
+   # No raw response, credential or exception URL is exposed.
+   report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request','detail':'supplement_failed_safely'}
  return report
 def complete_market_ids(records,ids):
  # Count matches with a complete comparable selection set, not a solitary
@@ -519,6 +710,9 @@ def report_plan():
  t=now();ledger=read(LEDGER,{'slots':{}});month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
  cov=coverage(audit)
+ overlay_status='ok';overlay_counts={}
+ try:overlay_counts=reconcile_overlays(D,t)
+ except Exception as e:overlay_status='failed_'+type(e).__name__
  # Recovery planner is auxiliary: its failure must not prevent the existing
  # verified fixture and odds report from being published.
  recovery={};recovery_status='ok'
@@ -530,7 +724,7 @@ def report_plan():
  return {'generatedAt':t.isoformat(),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
- 'coverage':cov,'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
+ 'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
 if __name__=='__main__':
  import sys
  if '--reserve' in sys.argv:reserve()
