@@ -102,7 +102,7 @@ def market_row(q,m,row,sport,stamp):
  elif name=='double chance' and sport=='football':
   market='doubleChance';sel={'1x':'1X','x2':'X2','12':'12','home or draw':'1X','draw or away':'X2','home or away':'12'}.get(label.casefold())
   if rev:sel={'1X':'X2','X2':'1X','12':'12'}.get(sel)
- elif (name=='correct score' or (sport=='tennis' and name in ('set betting','correct set score'))) and re.fullmatch(r'\d+[-:]\d+',label):
+ elif (name=='correct score' or (sport=='tennis' and name=='set betting')) and re.fullmatch(r'\d+[-:]\d+',label):
   market='correctScore';unit='score';parts=re.split('[-:]',label);sel=':'.join(parts[::-1] if rev else parts)
  elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
