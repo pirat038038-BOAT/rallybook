@@ -17,6 +17,14 @@ r=S['parse_page'](body,'2026-11-02')[0]
 assert [p['name'] for p in r['players']]==['Alpha A.','Beta B.'] and r['prices']==[3.2,1.4] and r['winner']==2 and r['score']=='4-6 3-6'
 assert r['date']=='2026-11-03' and r['time']=='01:20'
 print('All six statuses, incomplete-score rejection, ordered A/B names/prices/winner and Bangkok rollover verified')
+utr=S['parse_page'](body.replace('/paris/2026/atp-men/','/utr-pro-tennis-series-3/2026/atp-men/').replace('>Paris<','>UTR Pro Tennis Series 3<'),'2026-11-02')[0]
+assert utr['tournament']['level']=='UTR Series' and utr['id']==r['id']
+assert utr['players']==r['players'] and utr['score']==r['score'] and utr['prices']==r['prices']
+assert S['explicit_independent_level']({'title':'UTR Pro Match Series','level':'WTA'})=='UTR Series'
+assert S['explicit_independent_level']({'title':'PTT Thailand Open','level':'ATP'}) is None
+assert S['explicit_independent_level']({'title':'Davis Cup'})=='Team competition'
+assert S['explicit_independent_level']({'title':'Wimbledon Juniors'})=='Junior'
+print('PASS: UTR classification preserves IDs, participants, scores and odds; independent event types are explicit')
 
 R=runpy.run_path(str(pathlib.Path(__file__).with_name('refresh-daily.py')))
 from zoneinfo import ZoneInfo

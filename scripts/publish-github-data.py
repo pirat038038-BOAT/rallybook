@@ -67,6 +67,7 @@ def main():
  sports=('football','basketball','volleyball','badminton')
  mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
  mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
+ if 'daily/level-coverage.json' in files:mandatory.add('daily/level-coverage.json')
  # Optional expansion is verified independently; its failure does not
  # remove or block the existing five sports.
  extra_index='sports-extra/index.json'
