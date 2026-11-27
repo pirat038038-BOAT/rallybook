@@ -316,3 +316,28 @@ async function checkMultiArchive(){
  console.log('PASS: multi-day multi-sport archive loading, collision-proof match identity, partial-load report, Excel/CSV archive date and chart isolation.');
 }
 checkMultiArchive().catch(e=>{console.error(e);process.exitCode=1});
+
+async function checkQualityDashboard(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),day='2026-11-27',time='2026-11-27T03:30:00Z',old='2026-11-27T01:00:00Z';
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const fixtures=[{id:'m1',a:'A',b:'B',country:'TH',league:'L',status:'scheduled'},{id:'m2',a:'C',b:'D',country:'TH',league:'L',status:'live'},{id:'m3',a:'E',b:'F',country:'TH',league:'L2',status:'completed'},{id:'m4',a:'G',b:'H',country:'TH',league:'L2',status:'scheduled'}];
+  const row=(id,selection,price,checkedAt=time,more={})=>({...base,sport,matchId:id,market:'moneyline',period:'match',unit:'winner',line:'',bookmaker:'Book A',provider:'Feed',phase:'source_display',selection,price,checkedAt,...more});
+  const records=[row('m1','A',1.8),row('m1','B',2.1),row('m1','A',1.8),row('m2','A',1.9,old),row('m2','B',2.2,old),row('m3','A',1.7,time,{phase:'opening'}),row('m4','A',1.7),row('m4','A',1.9),row('unknown','A',1.8),row('m4','B',1),row('m4','B',2,'2026-11-27T05:00:00Z'),row('m4','B',2,'27.11 10:30')];
+  const scope={sport,date:day,archiveStatus:'loaded',fixtureStatus:'loaded'},r=H.qualityAudit(records,fixtures,scope,now);
+  assert.equal(r.total,4);assert.equal(r.any,3);assert.equal(r.missing,1);assert.equal(r.coverage,75);assert.equal(r.complete,2);assert.equal(r.active,3);assert.equal(r.fresh,1);assert.equal(r.stale,1);assert.equal(r.activeNoCurrent,1);
+  assert.equal(r.anomalies.duplicate,1);assert.equal(r.anomalies.conflict,1);assert.equal(r.anomalies.orphan,1);assert.equal(r.anomalies.invalidPrice,1);assert.equal(r.anomalies.futureTime,1);assert.equal(r.anomalies.invalidTime,1);
+  assert.equal(r.leagues.find(x=>x.league==='L').coverage,100);assert.equal(r.books[0].matches,3);assert.equal(r.providers[0].matches,3);
+  assert.equal(r.markets.find(x=>x.market==='correctScore').complete,null);
+  const missing=H.qualityAudit([],fixtures,{...scope,archiveStatus:'unavailable'},now);assert.equal(missing.coverage,null);assert.equal(missing.missing,null);assert.equal(missing.matches[0].any,null);
+  const noFixtures=H.qualityAudit(records,[],{...scope,fixtureStatus:'unavailable'},now);assert.equal(noFixtures.total,null);assert.equal(noFixtures.any,null);assert.equal(noFixtures.books[0].coverage,null);
+  const empty=H.qualityAudit([],fixtures,{...scope,archiveStatus:'empty'},now);assert.equal(empty.coverage,0);assert.equal(empty.missing,4);
+  const past=H.qualityAudit(records,fixtures,{...scope,date:'2026-11-26'},now);assert.equal(past.active,null);assert.equal(past.fresh,null);
+  const sh=H.qualitySheets([r,missing]);assert.equal(sh.length,8);assert.equal(sh[0].rows[2][9],'');assert.equal(sh[5].rows[1][7],'scheduled');assert(sh[5].rows[1][8].includes('60'));
+  const doc=sport==='tennis'?{matches:[['m1','','e','a','b','scheduled']],events:{e:{title:'L',country:'TH'}},players:{a:{name:'A'},b:{name:'B'}}}:{matches:[{id:'m1',a:'A',b:'B',competition:'L',country:'TH',status:'scheduled'}]};
+  assert.equal(H.qualityFixtures(doc,sport)[0].league,'L');
+  const report=await H.auditArchives(async path=>{assert(path===(sport==='tennis'?'daily/dates/':'sports-daily/'+sport+'/')+day+'.json.gz');return doc},{records:records.map(x=>({...x,archiveDate:day,originalId:x.matchId})),report:[{sport,date:day,status:'loaded'}]},()=>{},()=>true,now);
+  assert.equal(report[0].total,1);assert.equal(report[0].any,1);assert.equal(report[0].coverage,100);
+ }
+ console.log('PASS: five-sport quality audit, fixture denominators, missing vs unavailable, current freshness, exact complete snapshots, duplicates/conflicts, league/book/provider coverage, export sheets.');
+}
+checkQualityDashboard().catch(e=>{console.error(e);process.exitCode=1});
