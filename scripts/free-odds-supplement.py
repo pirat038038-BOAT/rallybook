@@ -440,13 +440,19 @@ def recovery_report(coverage_report,day,stamp,dist=D):
 def report_plan():
  t=now();ledger=read(LEDGER,{'slots':{}});month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
- cov=coverage(audit);recovery=recovery_report(cov,audit.get('date'),t)
- # Exact match-level queue stays private; public report contains aggregates.
- save(ROOT/'data/odds-recovery-queue.json',{'date':audit.get('date'),'generatedAt':t.isoformat(),'sports':recovery,'networkRequests':0})
+ cov=coverage(audit)
+ # Recovery planner is auxiliary: its failure must not prevent the existing
+ # verified fixture and odds report from being published.
+ recovery={};recovery_status='ok'
+ try:
+  recovery=recovery_report(cov,audit.get('date'),t)
+  save(ROOT/'data/odds-recovery-queue.json',{'date':audit.get('date'),'generatedAt':t.isoformat(),'sports':recovery,'networkRequests':0})
+ except Exception as e:
+  recovery={};recovery_status='failed_'+type(e).__name__
  return {'generatedAt':t.isoformat(),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
- 'coverage':cov,'recoveryPlanning':{'mode':'read_only_no_extra_requests','sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
+ 'coverage':cov,'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
 if __name__=='__main__':
  import sys
  if '--reserve' in sys.argv:reserve()
