@@ -248,17 +248,19 @@ function previousRank(m, side) {
   return '<b>#' + esc(r.rank) + '</b><small>' + esc(r.season) + ' · ' + esc(r.scope || '') + '</small>' + sourceLink(r.source,'ดูตารางฤดูกาลก่อน');
 }
 function sourceEvidence(m,now=Date.now()){
-  const sources=[m,...(m.alsoReportedBy||[])];
-  const timeText=t=>esc(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย';
+  const sources=[m,...(m.alsoReportedBy||[])],seen=new Set(),entries=[];
   const terminal=['completed','cancelled','postponed','abandoned','retired','walkover'].includes(m.status);
-  const seen=new Set();
-  return sources.map(p=>{
-    const key=[p.provider,p.source,p.checkedAt].join('|');if(seen.has(key))return '';seen.add(key);
+  for(const p of sources){
+    if(!p)continue;
+    const key=JSON.stringify([p.provider,p.source,p.checkedAt]);if(seen.has(key))continue;seen.add(key);
     const t=Date.parse(p.checkedAt),valid=Number.isFinite(t)&&t<=now;
-    const old=valid&&now-t>3600000;
-    return '<small>'+sourceLink(p.source,p.provider||'แหล่งข้อมูล')+'</small><small>ยืนยันข้อมูลแมตช์: '+(valid?timeText(t):'ยังไม่ยืนยันเวลา')+'</small>'+
-      (old&&!terminal?'<small class="sports-price-note">ข้อมูลเดิม · เกิน 1 ชม. · ยังไม่ยืนยันรอบใหม่</small>':'');
-  }).join('');
+    entries.push({p,t,valid,old:valid&&now-t>3600000&&!terminal});
+  }
+  const known=entries.filter(e=>e.valid),latest=known.length?Math.max(...known.map(e=>e.t)):null;
+  const old=entries.filter(e=>e.old).length,unknown=entries.length-known.length;
+  const compact=latest===null?'ไม่ทราบเวลา':new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(latest));
+  const warning=[old?('เก่า '+old):'',unknown?('ไม่ทราบ '+unknown):''].filter(Boolean).join(' · ');
+  return '<details class="source-evidence-compact"><summary style="cursor:pointer;line-height:1.45"><b>ยืนยันข้อมูล ('+entries.length+')</b><br><small style="margin:0;white-space:nowrap">ล่าสุด '+esc(compact)+'</small>'+(warning?'<small class="sports-price-note" style="margin:0">'+esc(warning)+'</small>':'')+'</summary><div style="margin-top:6px">'+entries.map(({p,t,valid,old})=>'<div style="margin:6px 0;padding-top:4px;border-top:1px solid #d9e1e8"><small>'+(sourceLink(p.source,p.provider||'แหล่งข้อมูล')||esc(p.provider||'แหล่งข้อมูล'))+'</small><small>ยืนยันข้อมูลแมตช์: '+(valid?esc(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย':'ยังไม่ยืนยันเวลา')+'</small>'+(old?'<small class="sports-price-note">ข้อมูลเดิม · เกิน 1 ชม. · ยังไม่ยืนยันรอบใหม่</small>':'')+'</div>').join('')+'</div></details>';
 }
 function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   if(extraSports.has(sport)){
