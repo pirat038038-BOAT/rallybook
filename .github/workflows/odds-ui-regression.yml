@@ -19,6 +19,13 @@ on:
       - "scripts/check-free-odds.py"
       - "scripts/run-github-refresh.py"
       - ".github/workflows/odds-ui-regression.yml"
+      - "dist/daily-overview.html"
+      - "worker/independent.mjs"
+      - "wrangler.independent.json"
+      - "scripts/*independent*"
+      - ".github/actions/deploy-independent/**"
+      - ".github/workflows/deploy-independent.yml"
+      - ".github/workflows/hourly-tennis-data.yml"
   workflow_dispatch:
 
 permissions:
@@ -43,3 +50,7 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-odds-monitoring.py
       - run: python scripts/check-free-odds.py
+      - run: node scripts/check-runtime-data.cjs
+      - run: node scripts/check-independent.mjs
+      - run: python scripts/check-independent.py
+      - run: python scripts/prepare-independent.py --check-only

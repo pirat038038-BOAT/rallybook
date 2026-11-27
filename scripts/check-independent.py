@@ -1,0 +1,20 @@
+import pathlib,runpy,tempfile
+m=runpy.run_path('scripts/prepare-independent.py')
+url=m['site_url'];inventory=m['inventory'];required=m['REQUIRED']
+assert url('https://rallybook-sports.example.workers.dev/')=='https://rallybook-sports.example.workers.dev'
+for bad in ('https://rallybook-wta-th.primebead25.chatgpt.site','http://rallybook-sports.example.workers.dev','https://other.example.workers.dev','https://rallybook-sports.example.workers.dev/path','https://user@rallybook-sports.example.workers.dev'):
+ try:url(bad);raise AssertionError('Unsafe URL accepted')
+ except ValueError:pass
+with tempfile.TemporaryDirectory() as d:
+ root=pathlib.Path(d);paths=['dist/'+p for p in required]
+ for p in paths+['dist/.tmp.json']:
+  f=root/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_text('test')
+ files,excluded=inventory(root,paths+['dist/.tmp.json'])
+ assert len(files)==len(required) and excluded==['.tmp.json']
+ for extra in ('data/private.json','dist/secret.txt','dist/api/key.json'):
+  f=root/extra;f.parent.mkdir(parents=True,exist_ok=True);f.write_text('x')
+  try:inventory(root,paths+[extra]);raise AssertionError('Unsafe asset accepted')
+  except ValueError:pass
+ try:inventory(root,paths[:-1]);raise AssertionError('Missing core asset accepted')
+ except ValueError:pass
+print('PASS independent origin restriction, public staging, hidden file exclusion and required assets.')

@@ -73,6 +73,14 @@ jobs:
           python-version: '3.11'
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
+      - name: Validate deployment target
+        env:
+          TARGET: ${{ vars.RALLYBOOK_DEPLOY_TARGET }}
+        run: |
+          case "$TARGET" in
+            ""|legacy|cloudflare) ;;
+            *) echo "Invalid RALLYBOOK_DEPLOY_TARGET"; exit 1 ;;
+          esac
       - name: Reserve approved free odds quota before network access
         env:
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
@@ -113,6 +121,8 @@ jobs:
           python scripts/check-daily-columns.py
           node scripts/check-runtime.mjs
           node scripts/check-runtime-data.cjs
+          node scripts/check-independent.mjs
+          python scripts/check-independent.py
           python scripts/check-public-readback.py
       - name: Require today's actual source evidence
         run: |
@@ -137,6 +147,14 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
       - name: Atomically update the existing Rallybook Site and verify public bytes
+        if: vars.RALLYBOOK_DEPLOY_TARGET != 'cloudflare'
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python scripts/publish-github-data.py
+      - name: Deploy independent website from verified main data
+        if: vars.RALLYBOOK_DEPLOY_TARGET == 'cloudflare'
+        uses: ./.github/actions/deploy-independent
+        with:
+          site-url: ${{ vars.RALLYBOOK_SITE_URL }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}

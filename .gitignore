@@ -7,3 +7,6 @@ __pycache__/
 !.env.example
 node_modules/
 .outputs/
+
+/.rallybook-deploy/
+/.wrangler/

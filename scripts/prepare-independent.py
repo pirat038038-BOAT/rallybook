@@ -1,0 +1,53 @@
+"""Stage tracked public assets only; private data/, .git and credentials excluded."""
+import datetime as dt,hashlib,json,os,pathlib,re,shutil,subprocess,sys
+from urllib.parse import urlsplit
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+OUT=ROOT/'.rallybook-deploy'
+REQUIRED={'index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json'}
+def site_url(value):
+ p=urlsplit(value)
+ if p.scheme!='https' or not p.hostname or p.username or p.password or p.port or p.path not in ('','/') or p.query or p.fragment or not re.fullmatch(r'rallybook-sports\.[a-z0-9-]+\.workers\.dev',p.hostname):raise ValueError('Use the new rallybook-sports.<account>.workers.dev origin')
+ return 'https://'+p.hostname
+def inventory(root,tracked):
+ files={};excluded=[]
+ for raw in tracked:
+  if not raw.startswith('dist/'):raise ValueError('Non-public path')
+  p=pathlib.PurePosixPath(raw.removeprefix('dist/'))
+  if any(x.startswith('.') for x in p.parts):excluded.append(str(p));continue
+  src=root/raw
+  if not re.fullmatch(r'[a-zA-Z0-9_/ .-]+\.(json|json\.gz|js|css|html|svg|png|webp|jpg|jpeg|ico|woff2?|csv)',str(p)) or p.parts[0] in {'api','server','client'} or not src.is_file() or src.is_symlink() or not src.resolve().is_relative_to((root/'dist').resolve()):raise ValueError('Unsafe asset: '+raw)
+  if src.stat().st_size>25*1024*1024:raise ValueError('Static asset exceeds 25 MiB: '+raw)
+  files[str(p)]=src
+ if not REQUIRED<=files.keys():raise ValueError('Required files missing: '+str(sorted(REQUIRED-files.keys())))
+ if 'release-status.json' in files:raise ValueError('Reserved generated path')
+ if len(files)+1>20000:raise ValueError('Free plan 20,000 file limit exceeded; migrate archive to R2, do not prune history')
+ return files,excluded
+def main():
+ check='--check-only' in sys.argv
+ if not check and (os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main'):raise SystemExit('Authorized main workflow only')
+ tracked=subprocess.check_output(['git','ls-files','-z','dist'],cwd=ROOT).decode().strip('\0').split('\0')
+ files,excluded=inventory(ROOT,tracked)
+ print(json.dumps({'files':len(files)+1,'bytes':sum(p.stat().st_size for p in files.values()),'excludedHiddenFiles':excluded,'limit':20000}))
+ if check:return
+ origin=site_url(os.environ.get('RALLYBOOK_SITE_URL',''))
+ commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+ if subprocess.check_output(['git','status','--porcelain','--','dist'],cwd=ROOT).strip():raise RuntimeError('Commit public assets before deployment')
+ if OUT.is_symlink():raise RuntimeError('Unsafe staging directory')
+ if OUT.exists():shutil.rmtree(OUT)
+ public=OUT/'public';public.mkdir(parents=True)
+ for name,src in files.items():
+  dest=public/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dest)
+ index=json.loads((public/'daily/index.json').read_text())
+ source=index.get('lastSuccessAt') or index.get('updatedAt')
+ if not source:raise RuntimeError('Missing source timestamp')
+ dt.datetime.fromisoformat(source.replace('Z','+00:00'))
+ today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
+ run=os.environ.get('GITHUB_RUN_ID','')
+ if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
+ status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+1,'site':origin}
+ (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
+ names=set(REQUIRED)|{'release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
+ names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('daily/dates/','sports-daily/','sports-extra/','odds-history/','markets/dates/','moviodds-daily/')))
+ samples={n:hashlib.sha256((public/n).read_bytes()).hexdigest() for n in sorted(names) if (public/n).is_file()}
+ (OUT/'readback.json').write_text(json.dumps({'origin':origin,'commit':commit,'runId':run,'samples':samples},indent=2),encoding='utf-8')
+if __name__=='__main__':main()

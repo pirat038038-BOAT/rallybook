@@ -1,0 +1,50 @@
+name: Rallybook independent website deploy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/*.html'
+      - 'dist/*.js'
+      - 'dist/*.css'
+      - 'dist/season-2025/index.html'
+      - 'worker/independent.mjs'
+      - 'wrangler.independent.json'
+      - '.github/actions/deploy-independent/**'
+      - '.github/workflows/deploy-independent.yml'
+      - 'scripts/*independent*'
+permissions:
+  contents: read
+concurrency:
+  group: rallybook-hourly-tennis-main
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.RALLYBOOK_DEPLOY_TARGET == 'cloudflare')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify source without provider requests
+        run: |
+          node scripts/check-daily-ui.cjs
+          node scripts/check-sports-daily.cjs
+          node scripts/check-daily-export.cjs
+          node scripts/check-daily-tournaments.cjs
+          node scripts/check-odds-trends.cjs
+          node scripts/check-runtime-data.cjs
+          node scripts/check-independent.mjs
+          python scripts/check-independent.py
+      - uses: ./.github/actions/deploy-independent
+        with:
+          site-url: ${{ vars.RALLYBOOK_SITE_URL }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
