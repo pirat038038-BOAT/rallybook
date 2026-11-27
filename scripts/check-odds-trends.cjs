@@ -87,3 +87,35 @@ async function matchPageChecks(){
  console.log('PASS: embedded match charts on all five sports, history scoped to exact match, handicap units kept separate, retained quote timestamps, fallback and shared price labels.');
 }
 matchPageChecks().catch(e=>{console.error(e);process.exitCode=1});
+
+function checkOverview(){
+ const gbase={...base,market:'handicap',unit:'goals',period:'match',line:'-2.5',selection:'A'};
+ const pair=(book,line,t,a,b,extra={})=>[{...gbase,...extra,bookmaker:book,line,checkedAt:t,selection:'A',price:a},{...gbase,...extra,bookmaker:book,line,checkedAt:t,selection:'B',price:b}];
+ const t0='2026-11-27T01:05:00Z',t1='2026-11-27T02:05:00Z';
+ const data=[...pair('Book A','-2.5',t0,1.8,2.0),...pair('Book B','-2.50',t0,2.0,1.8),...pair('Book A','-0.5',t1,1.6,2.3),...pair('Book B','-0.5',t1,1.8,2.1),...pair('Book A','-2.5',t1,3,1.4),...pair('Book A','-2.5',t0,9,9,{phase:'opening'}),{...gbase,bookmaker:'Incomplete',price:10,checkedAt:t0}];
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const rows=data.map(r=>({...r,sport})),g=H.trendGroups(rows).find(g=>g.line==='-2.5');
+  const fixed=H.overviewSeries(rows,'handicap',g);
+  assert.equal(fixed.series.length,3);assert.equal(fixed.data.length,2);
+  assert(Math.abs(fixed.data[0].prices.A.price-1.9)<1e-10);assert.equal(fixed.data[0].bookCount,2);assert.equal(fixed.data[1].line,'-2.5');
+  const moving=H.overviewSeries(rows,'handicap',g,'observed','moving');
+  assert.deepEqual(json(moving.data.map(d=>d.line)),['-2.5','-0.5']);
+  assert(Math.abs(moving.data[1].prices.B.price-2.2)<1e-10);
+  const svg=H.trendSVG(moving.series,true);assert(svg.includes('เส้นต่อรอง')&&svg.includes('>-2.50</text>')&&svg.includes('>-0.50</text>')&&!svg.includes('NaN'));
+  const detail=H.outcomeCharts(H.trendSeries(g.rows),'handicap',g.rows);
+  assert(detail.includes('data-outcome-chart="A"')&&detail.includes('data-outcome-chart="B"'));
+ }
+ assert.deepEqual(json(H.outcomesFor('1x2',[{selection:'A'},{selection:'B'},{selection:'X'}])),['1','X','2']);
+ const one=H.outcomeCharts({series:[]},'1x2',[]);assert.equal((one.match(/data-outcome-chart=/g)||[]).length,3);
+ assert.deepEqual(json(H.outcomesFor('doubleChance',[])),['1X','12','X2']);
+ assert.equal(H.overviewSeries(data,'handicap',H.trendGroups(data)[0],'quoted').data.length,0);
+ console.log('PASS: simultaneous outcome charts; hourly bookmaker-independent means; fixed/moving line; signed line on secondary axis; five sports.');
+}
+checkOverview();
+
+const ml=[{...base,market:'moneyline',unit:'winner',line:'',selection:'A'},{...base,market:'moneyline',unit:'winner',line:'',selection:'B',price:2.1}];
+assert.equal(H.overviewSeries(ml,'moneyline',H.trendGroups(ml)[0]).series.length,2);
+const spread=ml.map(r=>({...r,line:'-0.5'}));assert.equal(H.overviewSeries(spread,'moneyline',H.trendGroups(spread)[0]).series.length,3);
+const tri=[{...base,market:'1x2',unit:'winner',line:'',selection:'A'},{...base,market:'1x2',unit:'winner',line:'',selection:'X',price:3.2},{...base,market:'1x2',unit:'winner',line:'',selection:'B',price:2.1}];
+const three=H.overviewSeries(tri,'1x2',H.trendGroups(tri)[0]);assert.equal(three.series.length,3);assert.equal(three.data[0].bookCount,1);
+assert(H.overviewHTML(tri,'1x2',H.trendGroups(tri)[0],'observed','fixed').includes('ราคาเฉลี่ย'));
