@@ -1,0 +1,46 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const context={window:{},document:{addEventListener(){}},TextEncoder,Uint8Array,DataView,Date,Intl,Set};
+vm.createContext(context);
+vm.runInContext(fs.readFileSync('dist/excel-export.js','utf8'),context);
+const E=context.window.RallybookExcel;
+const cell=(txt,dataset={},links=[])=>({innerText:txt,dataset,colSpan:1,classList:{contains:()=>false},querySelector:s=>s==='a[href]'?links[0]||null:null,querySelectorAll:s=>s==='a[href]'?links:[]});
+function table(cls,headers,rows){
+ const head={cells:headers.map(h=>cell(h))},body=rows.map(cells=>({cells,closest:()=>null}));
+ return {rows:[head,...body],dataset:{},classList:{contains:k=>k===cls},closest:()=>null};
+}
+const combined='วัน / เวลาไทย', a=cell('2026-11-27\n09:15',{exportDate:'2026-11-27',exportTime:'09:15'},[{href:'https://example.com/match'}]),b=cell('2026-11-27\nรอประกาศเวลา',{exportDate:'2026-11-27',exportTime:''}),midnight=cell('2026-11-28\n00:00',{exportDate:'2026-11-28',exportTime:'00:00'});
+const list=x=>JSON.parse(JSON.stringify(x));
+for(const cls of ['daily-table','sports-table']){
+ const t=table(cls,[combined,'ทีม A','ราคา A','ราคา B'],[[a,cell('Alpha'),cell('1.8'),cell('2.1')],[b,cell('Beta'),cell('2.0'),cell('1.7')],[midnight,cell('Gamma'),cell('3'),cell('1.4')]]);
+ const s=E.fromTable(t,0),r=s.rows;
+ assert.deepEqual(list(r[0].slice(0,5)),['วันที่','เวลาไทย','ทีม A','ราคา A','ราคา B']);
+ assert.equal(r[1][0].value,46353);
+ assert.equal(r[1][0].style,8);
+ assert.equal(r[1][1].value,555/1440);
+ assert.equal(r[1][1].style,9);
+ assert.equal(r[1][2].value,'Alpha');assert.equal(r[1][3].value,1.8);assert.equal(r[1][4].value,2.1);
+ assert.equal(r[1][5],'https://example.com/match');
+ assert.equal(r[2][1].value,'');assert.equal(r[3][1].value,0);assert.equal(r[3][0].value,r[1][0].value+1);
+ assert(r.every(row=>row.length===r[0].length));
+ const zip=Buffer.from(E.workbook([s])),xml=zip.toString('utf8');
+ assert(xml.includes('formatCode="yyyy-mm-dd"')&&xml.includes('formatCode="hh:mm"')&&xml.includes('cellXfs count="10"'));
+ assert(xml.includes('<c r="A2" s="8"><v>46353</v></c>')&&xml.includes('<c r="B3" s="9"/>')&&xml.includes('<c r="B4" s="9"><v>0</v></c>'));
+}
+assert.deepEqual(list(E.dailyParts(cell('2026-11-27\n23:05'))),['2026-11-27','23:05']);
+assert.deepEqual(list(E.dailyParts(cell('2026-11-31\n25:00',{exportDate:'2026-11-31',exportTime:'25:00'}))),['','']);
+assert.deepEqual(list(E.dailyParts(cell('2026-11-27\nรอประกาศเวลา'))),['2026-11-27','']);
+const first=table('sports-table',[combined,'ทีม A','ราคา A','ราคา B'],[[a,cell('=unsafe'),cell('2.0'),cell('3.0')]]);
+const second=table('sports-table',[combined,'ทีม A','ราคา A','ราคา X','ราคา B'],[[b,cell('Beta'),cell('2.1'),cell('3.1'),cell('4.1')]]);
+assert.deepEqual(E.dailyCSV([first,second]).slice(1).split('\r\n'),[
+ '"วันที่","เวลาไทย","ทีม A","ราคา A","ราคา X","ราคา B"',
+ '"2026-11-27","09:15","\'=unsafe","2.0","","3.0"',
+ '"2026-11-27","","Beta","2.1","3.1","4.1"']);
+const unrelated=table('history-table',[combined,'ข้อมูล'],[[a,cell('keep')]]);
+assert.equal(E.fromTable(unrelated,0).rows[0][0],combined);
+for(const file of ['dist/daily.js','dist/sports-daily.js']) {
+ const src=fs.readFileSync(file,'utf8');
+ new vm.Script(src);
+ assert(src.includes('data-export-date=')&&src.includes('data-export-time='));
+}
+assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('RallybookExcel.dailyCSV('));
+console.log('PASS: daily Excel/CSV Bangkok dates and times split, native formats, midnight, unknown time, alignment, grouping, links and CSV injection protection.');
