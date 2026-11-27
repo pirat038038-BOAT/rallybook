@@ -60,7 +60,7 @@ function trendStats(s){
 function trendSVG(series){
  const pts=series.flatMap(s=>s.points.filter(p=>!p.conflict));
  if(!pts.length)return '<p>ยังไม่มีจุดราคาที่มีเวลายืนยันในตัวกรองนี้</p>';
- const w=760,h=300,l=62,r=18,top=18,bottom=74,ww=w-l-r,hh=h-top-bottom;
+ const w=760,h=330,l=62,r=30,top=42,bottom=74,ww=w-l-r,hh=h-top-bottom;
  let t0=Infinity,t1=-Infinity,v0=Infinity,v1=-Infinity;
  for(const p of pts){t0=Math.min(t0,p.t);t1=Math.max(t1,p.t);v0=Math.min(v0,p.price);v1=Math.max(v1,p.price)}
  const pad=Math.max(.05,(v1-v0)*.12);v0=Math.max(1,v0-pad);v1+=pad;
@@ -70,12 +70,23 @@ function trendSVG(series){
  for(let i=0;i<=4;i++){const v=v0+(v1-v0)*i/4,yy=n(y(v));svg+='<line x1="'+l+'" x2="'+(w-r)+'" y1="'+yy+'" y2="'+yy+'" stroke="#cbd7d0"/><text x="'+(l-8)+'" y="'+(yy+4)+'" text-anchor="end" fill="currentColor">'+fmtPrice(v)+'</text>'}
  for(let i=0;i<=(t0===t1?0:4);i++){const t=t0+(t1-t0)*i/4,xx=n(x(t)),label=trendStamp(t);svg+='<line x1="'+xx+'" x2="'+xx+'" y1="'+top+'" y2="'+(top+hh)+'" stroke="#dbe4de"/><text x="'+xx+'" y="'+(top+hh+20)+'" text-anchor="'+(t0===t1?'middle':i===0?'start':i===4?'end':'middle')+'" fill="currentColor">'+esc(label.slice(0,10))+'</text><text x="'+xx+'" y="'+(top+hh+36)+'" text-anchor="'+(t0===t1?'middle':i===0?'start':i===4?'end':'middle')+'" fill="currentColor">'+esc(label.slice(11,16))+'</text>'}
  svg+='<text x="4" y="13" fill="currentColor">ราคา</text><text x="'+(l+ww/2)+'" y="'+(h-9)+'" text-anchor="middle" fill="currentColor">เวลาไทย (UTC+7)</text>';
+ const labels=[];
  for(const [i,s] of series.entries()){const color=trendColor(s,i);let path='',start=true;
   for(const p of s.points){if(p.conflict){start=true;continue}path+=(start?'M':'L')+n(x(p.t))+' '+n(y(p.price))+' ';start=false}
   if(path)svg+='<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-dasharray="'+(s.phase==='open'?'6 4':s.phase==='close'?'2 3':'none')+'"/>';
-  for(const p of s.points){if(p.conflict)continue;svg+='<circle cx="'+n(x(p.t))+'" cy="'+n(y(p.price))+'" r="3.5" fill="'+color+'" stroke="white" stroke-width=".7"><title>'+esc(seriesLabel(s)+' | '+trendStamp(p.t)+' | '+fmtPrice(p.price))+'</title></circle>'}
+  for(const p of s.points){if(p.conflict)continue;svg+='<circle cx="'+n(x(p.t))+'" cy="'+n(y(p.price))+'" r="3.5" fill="'+color+'" stroke="white" stroke-width=".7"><title>'+esc(seriesLabel(s)+' | '+trendStamp(p.t)+' | '+fmtPrice(p.price))+'</title></circle>';labels.push({x:n(x(p.t)),y:n(y(p.price)),price:fmtPrice(p.price),color})}
  }
- return svg+'</svg>';
+ // Render the price labels last so lines and markers cannot cover the text.
+ // Shift colliding labels upwards; keep the original dot and timestamp fixed.
+ const placed=[];let labelMarkup='';
+ for(const p of labels.sort((a,b)=>a.y-b.y||a.x-b.x)){
+  const width=Math.max(28,p.price.length*6.5),half=width/2;let yy=p.y-9;
+  while(yy>14&&placed.some(q=>Math.abs(q.x-p.x)<q.half+half+3&&Math.abs(q.y-yy)<13))yy-=13;
+  yy=Math.max(14,yy);placed.push({x:p.x,y:yy,half});
+  if(yy<p.y-12)labelMarkup+='<line x1="'+p.x+'" x2="'+p.x+'" y1="'+(yy+3)+'" y2="'+(p.y-5)+'" stroke="'+p.color+'" stroke-width=".7" opacity=".65"/>';
+  labelMarkup+='<text class="odds-point-label" x="'+p.x+'" y="'+yy+'" text-anchor="middle" fill="'+p.color+'" font-size="11" font-weight="600" stroke="white" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke fill">'+esc(p.price)+'</text>';
+ }
+ return svg+'<g aria-label="ราคาที่แต่ละจุด">'+labelMarkup+'</g></svg>';
 }
 function trendPanel(market,rows,matchId){
  if(!matchId)return '<p class="trend-hint">เลือกคู่แข่งขันด้านบนเพื่อเปรียบเทียบราคาในกราฟ (ไม่รวมหลายคู่ไว้ในเส้นเดียว)</p>';
