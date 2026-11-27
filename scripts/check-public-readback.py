@@ -23,3 +23,16 @@ with patch('urllib.request.urlopen',side_effect=error(503)) as request,patch('ti
  except RuntimeError as e:assert 'HTTP 503' in str(e)
  assert request.call_count==6
 print('Public readback: retries temporary 503/429, preserves strict hashes, fails 404 immediately, stops after bounded retries.')
+
+# Pending native HTML must never enter the static data uploader or stop updates.
+plan=module['publication_plan']
+base={'index.html':{'sha256':'old'},'daily.js':{'sha256':'old'},'stable.json':{'sha256':'same'}}
+files={'index.html':('new',100,None),'daily.js':('new',100,None),'stable.json':('same',10,None),'new-page.html':('new',100,None),'sports-daily/index.json':('new',200,None)}
+changed,pending=plan(base,{},files)
+assert pending==['index.html','new-page.html']
+assert {x[0] for x in changed}=={'daily.js','sports-daily/index.json'}
+changed,pending=plan(base,{'index.html':{'sha256':'new'},'daily.js':{'sha256':'new'}},files)
+assert pending==['new-page.html'] and [x[0] for x in changed]==['sports-daily/index.json']
+try:plan({}, {}, {'huge.json':('new',6*1024*1024+1,None)});raise AssertionError('Oversize data accepted')
+except RuntimeError as e:assert 'safe batch size' in str(e)
+print('Publication plan: pending HTML isolated, no HTML upload, independent data and JS, matching remote hashes and size guard.')
