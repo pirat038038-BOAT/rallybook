@@ -115,6 +115,20 @@ with tempfile.TemporaryDirectory() as t:
  assert all(r['a']=='https://example.org/b' and r['b']=='https://example.org/a' for r in new)
  assert M['import_board']({'matches':[dict(tm,league='Other')]},'tennis',stamp,dist).get('matched',0)==0
  assert M['import_board']({'matches':[dict(tm,kickoff_utc='2026-12-01T12:01:00Z')]},'tennis',stamp,dist).get('matched',0)==0
+# Recovery queue must distinguish complete, stale, missing and terminal fixtures.
+import copy
+fixtures=[{'id':'m1','status':'scheduled','start':'2026-12-01T01:00:00Z'},
+ {'id':'m2','status':'live','start':'2026-12-01T00:00:00Z'},
+ {'id':'m3','status':'finished','start':'2026-12-01T00:00:00Z'},
+ {'id':'m4','status':'scheduled','start':'2026-12-01T05:00:00Z'}]
+history=[h,a,{**h,'matchId':'m2'}, {**h,'matchId':'m4','checkedAt':'2026-11-30T22:00:00Z'},{**a,'matchId':'m4','checkedAt':'2026-11-30T22:00:00Z'},
+ {**h,'matchId':'m3','checkedAt':'2026-12-01T00:03:00Z'},{**a,'matchId':'m3','checkedAt':'2026-12-01T00:03:00Z'}]
+before=copy.deepcopy((fixtures,history))
+plan=M['recovery_queue'](fixtures,history,['handicap','totals'],stamp)
+assert plan['marketGaps']['handicap']=={'missing':2,'staleComplete':1,'freshComplete':1,'terminalMissing':1}
+assert plan['fixtures'][0]['matchId']=='m2' and plan['fixtures'][-1]['action']=='historical_source_only'
+assert plan['activeRecoveryCandidates']==3 and plan['queuedFixtures']==4
+assert (fixtures,history)==before
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')

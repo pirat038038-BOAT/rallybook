@@ -320,7 +320,7 @@ def collect():
    if e.code in (401,403,429):break
   except (ValueError,TypeError,KeyError,OSError,EOFError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request'}
  return report
-def complete_market_counts(records,ids):
+def complete_market_ids(records,ids):
  # Count matches with a complete comparable selection set, not a solitary
  # odds value. Correct Score has no finite universal required outcome list.
  expected={'1x2':{'1','X','2'},'doubleChance':{'1X','12','X2'},'moneyline':{'A','B'},
@@ -340,7 +340,9 @@ def complete_market_counts(records,ids):
  covered=defaultdict(set)
  for key,values in groups.items():
   if all(values.get(sel) is not None for sel in expected[key[1]]):covered[key[1]].add(key[0])
- return {k:len(v) for k,v in covered.items()}
+ return dict(covered)
+def complete_market_counts(records,ids):
+ return {k:len(v) for k,v in complete_market_ids(records,ids).items()}
 def coverage(report,dist=D):
  # Strict denominator: every today's fixture and each applicable existing market.
  # No omitted missing markets; distinct from 60-minute freshness.
@@ -378,13 +380,79 @@ def coverage(report,dist=D):
    v['incrementalCompleteMatchesFromMoviOdds']=max(0,complete.get(k,0)-primary_complete.get(k,0)) if k!='correctScore' else None
   out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all((v['completeCoveragePct'] if v['completeCoveragePct'] is not None else v['coveragePct'])>=80 for v in items.values()) if n else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
  return out
+def recovery_queue(fixtures,records,markets,stamp):
+ # Read-only planning: complete named-bookmaker snapshots, not isolated
+ # selections. Correct Score remains presence-only. No requests are made here.
+ ids={r['id'] for r in fixtures}
+ eligible=[]
+ for r in records:
+  t=instant(r.get('checkedAt'));p=number(r.get('price'))
+  if r.get('matchId') in ids and t and t<=stamp and p and p>1 and r.get('phase') not in ('opening','previous','open','close'):
+   eligible.append(r)
+ fresh=[r for r in eligible if (stamp-instant(r['checkedAt'])).total_seconds()<=3600]
+ complete=complete_market_ids(eligible,ids);recent=complete_market_ids(fresh,ids)
+ complete['correctScore']={r['matchId'] for r in eligible if r.get('market')=='correctScore'}
+ recent['correctScore']={r['matchId'] for r in fresh if r.get('market')=='correctScore'}
+ terminal={'finished','completed','final','retired','walkover','cancelled','canceled','abandoned','postponed','withdrawn','awarded','forfeit'}
+ plan=[];summary={m:{'missing':0,'staleComplete':0,'freshComplete':0,'terminalMissing':0} for m in markets}
+ for f in fixtures:
+  mid=f['id'];status=str(f.get('status') or '').casefold();start=instant(f.get('start'))
+  missing=[m for m in markets if mid not in complete.get(m,set())]
+  stale=[m for m in markets if mid in complete.get(m,set()) and mid not in recent.get(m,set())]
+  for m in markets:
+   if m in missing:
+    summary[m]['missing']+=1
+    if status in terminal:summary[m]['terminalMissing']+=1
+   elif m in stale:summary[m]['staleComplete']+=1
+   else:summary[m]['freshComplete']+=1
+  if not missing and not stale:continue
+  # Retain terminal gaps in denominator; never schedule them as live recovery.
+  minutes=(start-stamp).total_seconds()/60 if start else None
+  if status in terminal:priority=5;action='historical_source_only'
+  elif status in ('live','inplay','in_play','in-progress','inprogress'):priority=0;action='live'
+  elif minutes is not None and 0<=minutes<=120:priority=1;action='upcoming_2h'
+  elif minutes is not None and 120<minutes<=360:priority=2;action='upcoming_6h'
+  elif minutes is not None and minutes>360:priority=3;action='upcoming_later'
+  else:priority=4;action='verify_fixture_status'
+  plan.append({'matchId':mid,'competition':f.get('competition'),'start':f.get('start'),'status':status,
+   'missingMarkets':missing,'staleMarkets':stale,'priority':priority,'action':action})
+ plan.sort(key=lambda r:(r['priority'],not bool(r['missingMarkets']),-len(r['missingMarkets']),-len(r['staleMarkets']),r.get('start') or '',r['matchId']))
+ return {'marketGaps':summary,'queuedFixtures':len(plan),'activeRecoveryCandidates':sum(r['priority']<=3 for r in plan),'fixtures':plan}
+def recovery_report(coverage_report,day,stamp,dist=D):
+ out={}
+ if not day:return out
+ for sport,s in coverage_report.items():
+  if sport=='tennis':
+   doc=read(dist/'daily/dates'/(day+'.json.gz'),{'matches':[]})
+   fixtures=[]
+   for r in doc['matches']:
+    if len(r)<6:continue
+    t=instant(day+'T'+str(r[1])+':00+07:00') if isinstance(r[1],str) and re.fullmatch(r'\d{2}:\d{2}',r[1]) else None
+    event=(doc.get('events') or {}).get(r[2],{})
+    fixtures.append({'id':r[0],'start':t.isoformat() if t else None,'competition':event.get('name') or event.get('title'),'status':r[5]})
+  else:
+   fixtures=read(dist/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]})['matches']
+  # Canonical IDs only; duplicate fixtures do not inflate the denominator.
+  fixtures=list({r['id']:r for r in fixtures}.values())
+  history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]})
+  out[sport]=recovery_queue(fixtures,history['records'],list(s['marketCoverage']),stamp)
+ return out
 def report_plan():
  t=now();ledger=read(LEDGER,{'slots':{}});month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
+ cov=coverage(audit)
+ # Recovery planner is auxiliary: its failure must not prevent the existing
+ # verified fixture and odds report from being published.
+ recovery={};recovery_status='ok'
+ try:
+  recovery=recovery_report(cov,audit.get('date'),t)
+  save(ROOT/'data/odds-recovery-queue.json',{'date':audit.get('date'),'generatedAt':t.isoformat(),'sports':recovery,'networkRequests':0})
+ except Exception as e:
+  recovery={};recovery_status='failed_'+type(e).__name__
  return {'generatedAt':t.isoformat(),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
- 'coverage':coverage(audit)}
+ 'coverage':cov,'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
 if __name__=='__main__':
  import sys
  if '--reserve' in sys.argv:reserve()
