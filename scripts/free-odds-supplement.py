@@ -72,14 +72,33 @@ TEAM_ALIASES={
  ('Newcastle United','Newcastle Utd')]}}
 LEAGUE_ALIASES={'nationalbasketballassociation':'nba','womensnationalbasketballassociation':'wnba',
  'englishpremierleague':'premierleague','englandpremierleague':'premierleague'}
-def league_key(name): 
- k=textkey(name);return LEAGUE_ALIASES.get(k,k)
-def league_keys(row):
+# Observed provider spelling variants; keep the sport and competition scope.
+SPORT_LEAGUE_ALIASES={
+ 'basketball':{'japanbleagueone':'japanbleagueone','bleagueone':'japanbleagueone',
+ 'taiwanchampionshiptpbl':'taiwantpbl','chinataipeiprofessionalbasketballleague':'taiwantpbl',
+ 'koreawkbl':'koreawkbl','womenskoreanbasketballleague':'koreawkbl'},
+ 'volleyball':{'philippinesspikersturf':'philippinesspikersturf','philippineschampionshipturfspikerswinnersstage':'philippinesspikersturf',
+ 'romaniaa1':'romaniaa1','romaniadiviziaa1':'romaniaa1','romaniaa1women':'romaniaa1women','romaniadiviziaa1women':'romaniaa1women',
+ 'denmarkelitedivision':'denmarkvolleyligaen','denmarkvolleyligaen':'denmarkvolleyligaen'},
+ 'badminton':{'welshint':'welshinternationalsingles','welshinternational':'welshinternationalsingles','welshinternationalsingles':'welshinternationalsingles',
+ 'syedmodiintwomen':'syedmodiinternationalwomensingles','syedmodiinternationalwomensingles':'syedmodiinternationalwomensingles','syedmodiinternationalchampionshipswomen':'syedmodiinternationalwomensingles'},
+ 'tennis':{'challengerankara':'ankarachallenger','ankarachallenger':'ankarachallenger'}}
+TEAM_ALIASES.setdefault('volleyball',{}).update({
+ 'japansvleague':[('Osaka Sakai Blazers','Osaka Blazers Sakai')],
+ 'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe')],
+ 'bulgariasuperliga':[('Neftohimic 2010','Neftohimic 2010 Burgas'),('Dunav Ruse','Dunav'),('Pirin Razlog','Pirin')]})
+TEAM_ALIASES.setdefault('basketball',{}).update({'japanbleagueone':[('Rising Zephyr Fukuoka','Rizing Zephyr Fukuoka')]})
+def league_key(name,sport=None):
+ k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
+def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
  names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
- return {league_key(n) for n in names if n}
+ return {league_key(n,sport) for n in names if n}
 def team_key(name,sport,league):
  key=textkey(name)
+ # Only equivalent terminal women markers in an explicitly women's league.
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles'):
+  name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])
  return key
@@ -97,7 +116,7 @@ def mapping_index(rows,sport):
  for r in rows:
   start=instant(r.get('start'))
   if not start:continue
-  for league in league_keys(r):
+  for league in league_keys(r,sport):
    a,b=(team_key(r.get(k),sport,league) for k in ('a','b'))
    if a and b and a!=b:out[(league,tuple(sorted((a,b))))].append(r)
  return out
@@ -108,7 +127,7 @@ def compatible_context(m,r):
   if a and b and a!=b:return False
  return True
 def smart_bind(m,index,sport):
- league=league_key(m.get('league'));start=instant(m.get('kickoff_utc'))
+ league=league_key(m.get('league'),sport);start=instant(m.get('kickoff_utc'))
  h,a=(team_key(m.get(k),sport,league) for k in ('home','away'))
  if not league or not start or not h or not a or h==a:return None
  candidates=[]
@@ -141,22 +160,27 @@ def review_candidates(m,rows,sport):
   def sim(p,q):return SequenceMatcher(None,p,q,autojunk=False).ratio()
   score=max(min(sim(h,x),sim(a,y)),min(sim(h,y),sim(a,x)))
   if score>=0.6:
-   ranked.append((score,{'matchId':r['id'],'a':r['a'],'b':r['b'],'competition':r.get('competition'),'start':r.get('start'),'nameSimilarity':round(score,3),'sameLeague':league_key(m.get('league')) in league_keys(r)}))
+   ranked.append((score,{'matchId':r['id'],'a':r['a'],'b':r['b'],'competition':r.get('competition'),'start':r.get('start'),'nameSimilarity':round(score,3),'sameLeague':league_key(m.get('league'),sport) in league_keys(r,sport)}))
  ranked.sort(key=lambda p:(-p[0],p[1]['matchId']))
  return [p[1] for p in ranked[:3]]
-def market_row(q,m,row,sport,stamp):
+def market_row(q,m,row,sport,stamp,reasons=None):
+ def reject(reason):
+  if reasons is not None:reasons[reason]+=1
+  return None
  # Provider omits phase on pre-match fixtures; never infer phase for live fixtures.
  phase=q.get('phase') or ('prematch' if m.get('in_play') is False else None)
- if q.get('suspended') not in (False,None) or phase not in ('prematch','inplay'):return None
- if q.get('fixture_id') is not None and str(q['fixture_id'])!=str(m['id']):return None
+ if q.get('suspended') not in (False,None):return reject('suspended')
+ if phase not in ('prematch','inplay'):return reject('phase_unknown')
+ if q.get('fixture_id') is not None and str(q['fixture_id'])!=str(m['id']):return reject('fixture_id_mismatch')
  price=number(q.get('odds_dec'));quoted=instant(q.get('ts'))
- if price is None or price<=1 or not quoted or quoted>stamp:return None
+ if price is None or price<=1:return reject('invalid_price')
+ if not quoted or quoted>stamp:return reject('invalid_quote_time')
  # Last price change is not the same as a successful market read. Use the
  # market-specific confirmation when provided and reject explicit stale flags.
  statuses=m.get('group_status') or {};gstatus=statuses.get(str(q.get('group_id','')), {}) if isinstance(statuses,dict) else {}
- if isinstance(gstatus,dict) and gstatus.get('stale') is True:return None
+ if isinstance(gstatus,dict) and gstatus.get('stale') is True:return reject('stale_market')
  confirmed=instant(gstatus.get('polled_at')) if isinstance(gstatus,dict) else None
- if confirmed and (confirmed>stamp or confirmed<quoted):return None
+ if confirmed and (confirmed>stamp or confirmed<quoted):return reject('market_time_conflict')
  # Without market-specific evidence, use the last price change as the
  # conservative observation time, not a freshly downloaded cached price.
  observed=confirmed or quoted
@@ -164,7 +188,7 @@ def market_row(q,m,row,sport,stamp):
  # contaminate each other's averages. Skip unconfirmed scope or units.
  name=str(q.get('group_name','')).strip().casefold()
  group=str(q.get('group_id',''));label=str(q.get('label','')).strip();side=str(q.get('side','')).strip();line=q.get('line')
- if q.get('period') not in (None,'','match'):return None
+ if q.get('period') not in (None,'','match'):return reject('period_not_match')
  rev=row.get('_movioddsReversed',textkey(m['home'])!=textkey(row['a']))
  def team(v):
   k=textkey(v)
@@ -193,12 +217,12 @@ def market_row(q,m,row,sport,stamp):
   elif market=='gameHandicap':unit='games'
   elif name=='point handicap':unit='points'
   linevalue=number(q.get('handicap') if q.get('handicap') is not None else label if grid_handicap else line)
-  if not unit or linevalue is None or not sel:return None
+  if not unit or linevalue is None or not sel:return reject('handicap_unit_line_or_side')
   if sel=='B':linevalue=-linevalue
  elif name in ('goals over/under','goal line','match goals','total points','points over/under','total sets','total games','games over/under','over/under') or grid_total or (grid and side.casefold() in ('o','u','over','under')):
   market='totals';sel={'o':'Over','over':'Over','u':'Under','under':'Under'}.get(side.casefold());linevalue=number(label if grid_total else line)
   unit='sets' if name=='total sets' else 'games' if name in ('total games','games over/under') else 'points' if name in ('total points','points over/under') else {'football':'goals','basketball':'points'}.get(sport)
-  if not unit or linevalue is None or linevalue<0:return None
+  if not unit or linevalue is None or linevalue<0:return reject('total_unit_or_line')
  elif name=='double chance' and sport=='football':
   market='doubleChance';sel={'1x':'1X','x2':'X2','12':'12','home or draw':'1X','draw or away':'X2','home or away':'12'}.get(label.casefold())
   if rev:sel={'1X':'X2','X2':'1X','12':'12'}.get(sel)
@@ -206,7 +230,7 @@ def market_row(q,m,row,sport,stamp):
   market='correctScore';unit='score';parts=re.split('[-:]',label);sel=':'.join(parts[::-1] if rev else parts)
  elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
- if not market or not sel:return None
+ if not market or not sel:return reject('market_or_selection_unmapped')
  return dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else 'match-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
 def tennis_rows(doc,date):
  # Existing TennisExplorer compact tuples are the canonical fixture registry.
@@ -241,7 +265,7 @@ def import_board(payload,sport,stamp,dist=D):
  # Duplicate source IDs are unsafe to map even when the team names look valid.
  source_ids=Counter(str(m['id']) for m in payload['matches'] if isinstance(m,dict) and m.get('id'))
  review_scans=0
- added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter()
+ added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter();rejected=Counter()
  for m in payload['matches']:
   if not isinstance(m,dict) or not m.get('id') or m.get('sport',SPORTS[sport])!=SPORTS[sport]:continue
   counts['sourceMatches']+=1
@@ -267,7 +291,7 @@ def import_board(payload,sport,stamp,dist=D):
   for q in quotes:
    if not isinstance(q,dict):continue
    counts['quotesSeen']+=1
-   record=market_row(q,m,row,sport,stamp)
+   record=market_row(q,m,row,sport,stamp,rejected)
    if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1
    else:unknown[str(q.get('group_name','unmapped'))[:100]]+=1
  # A review-only or unmatched fixture can never enter the price archive.
@@ -289,7 +313,7 @@ def import_board(payload,sport,stamp,dist=D):
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review})
- return {**counts,'mappingModes':dict(modes),'reviewCandidateCount':len(review),'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30))}
+ return {**counts,'mappingModes':dict(modes),'reviewCandidateCount':len(review),'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
@@ -308,17 +332,18 @@ def collect():
     raw=response.read(64000001)
     if len(raw)>64000000:raise ValueError('wire_limit')
     stage='decode'
+    decoded_cap=256000000 if sport=='football' else 128000000
     if response.headers.get('Content-Encoding','').lower()=='gzip' or raw[:2]==b'\x1f\x8b':
-     with gzip.GzipFile(fileobj=io.BytesIO(raw)) as z:data=z.read(128000001)
+     with gzip.GzipFile(fileobj=io.BytesIO(raw)) as z:data=z.read(decoded_cap+1)
     else:data=raw
-    if len(data)>128000000:raise ValueError('decoded_limit')
+    if len(data)>decoded_cap:raise ValueError('decoded_limit')
    stage='json';payload=json.loads(data);stage='schema_or_import'
    report['sports'][sport]={'status':'ok','responseBytes':len(data),**import_board(payload,sport,now())}
   except urllib.error.HTTPError as e:
    report['sports'][sport]={'status':'failed','httpStatus':e.code}
    if e.code==429:report['blockedMonth']=slot(now())[:7]
    if e.code in (401,403,429):break
-  except (ValueError,TypeError,KeyError,OSError,EOFError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request'}
+  except (ValueError,TypeError,KeyError,OSError,EOFError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request','detail':str(e) if str(e) in ('wire_limit','decoded_limit','Unexpected board schema') else 'inspect_source_shape'}
  return report
 def complete_market_ids(records,ids):
  # Count matches with a complete comparable selection set, not a solitary

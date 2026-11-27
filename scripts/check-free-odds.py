@@ -129,6 +129,27 @@ assert plan['marketGaps']['handicap']=={'missing':2,'staleComplete':1,'freshComp
 assert plan['fixtures'][0]['matchId']=='m2' and plan['fixtures'][-1]['action']=='historical_source_only'
 assert plan['activeRecoveryCandidates']==3 and plan['queuedFixtures']==4
 assert (fixtures,history)==before
+# Actual review-queue examples: scope aliases to the observed sport.
+examples=[
+ ('basketball','Japan B League One','B.League One','Yokohama Excellence','Gifu Swoops','Yokohama Excellence','Gifu Swoops'),
+ ('volleyball','Japan SV.League','Japan. SV.League','Osaka Sakai Blazers','Tokyo Great Bears','Osaka Blazers Sakai','Tokyo Great Bears'),
+ ('badminton','Welsh Int','Welsh International, Singles','Tobias Kuenzi','Matthew Waring','Tobias Kuenzi','Matthew Waring'),
+ ('tennis','Challenger Ankara','Ankara challenger','Thomas Faurel','Robert Guna','Thomas Faurel','Robert Guna')]
+for sport,league,competition,home,away,aa,bb in examples:
+ candidate={'id':'observed-test','a':aa,'b':bb,'competition':competition,'start':'2026-12-01T12:00:00Z'}
+ source={'id':'source-id','home':home,'away':away,'league':league,'kickoff_utc':candidate['start']}
+ bound=M['smart_bind'](source,M['mapping_index']([candidate],sport),sport)
+ assert bound and bound['id']=='observed-test' and not bound['_movioddsReversed']
+ assert M['smart_bind']({**source,'league':'Unrelated competition'},M['mapping_index']([candidate],sport),sport) is None
+assert M['league_key']('Welsh International, Women, Singles','badminton')!=M['league_key']('Welsh Int','badminton')
+assert M['league_key']('M15 Heraklion','tennis')!=M['league_key']('Hersonissos 6 challenger','tennis')
+assert M['league_key']('Romania A1 Women','volleyball')!=M['league_key']('Romania A1','volleyball')
+from collections import Counter
+reasons=Counter()
+assert M['market_row']({**base,'suspended':True},match,row,'football',stamp,reasons) is None
+assert M['market_row']({**base,'ts':'unknown'},match,row,'football',stamp,reasons) is None
+assert M['market_row']({**base,'group_name':'Unknown Market'},match,row,'football',stamp,reasons) is None
+assert reasons=={'suspended':1,'invalid_quote_time':1,'market_or_selection_unmapped':1}
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')
