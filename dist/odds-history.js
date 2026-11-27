@@ -230,6 +230,12 @@ function sportsMatchRows(row,id){
  if(!row||row.id!==id)return [];
  const result=[];
  for(const q of row.priceQuotes?.length?row.priceQuotes:row.priceInfo?[row.priceInfo]:[]){
+  if(['handicap','totals','setHandicap','gameHandicap'].includes(q.market)){
+   if(q.line==null||!q.unit||!q.period)continue;
+   const selections=q.market==='totals'?['Over','Under']:['A','B'];
+   for(const [i,b] of (q.sides||[]).slice(0,2).entries())if(b.price>1)result.push({matchId:id,market:q.market,period:q.period,unit:q.unit,line:q.line,provider:q.provider,source:q.source,checkedAt:q.checkedAt,quotedAt:q.quotedAt,phase:q.phase||'source_display',selection:selections[i],bookmaker:b.bookmaker,price:b.price});
+   continue;
+  }
   if(q.market!=='match_winner')continue;
   const base={matchId:id,market:q.draw>1?'1x2':'moneyline',period:'match',unit:'winner',line:'',provider:q.provider,source:q.source,checkedAt:q.checkedAt,quotedAt:q.quotedAt,phase:q.phase||'source_display'};
   for(const [i,b] of (q.sides||[]).slice(0,2).entries())if(b.price>1)result.push({...base,selection:i?'B':'A',bookmaker:b.bookmaker,price:b.price});
