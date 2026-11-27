@@ -63,7 +63,7 @@ refresh_hourly_sports(fixtures=not full)
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
 subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
 subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=180)
-subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--collect'],cwd=ROOT,check=True,timeout=150)
+subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--collect'],cwd=ROOT,check=True,timeout=240)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 sports_summary=verify_sports_today()

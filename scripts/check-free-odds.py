@@ -36,6 +36,30 @@ assert q('Full Time Result',label='Team A',fixture_id='wrong') is None
 assert q('Full Time Result',label='Team A',ts='12:00') is None
 assert q('1st Half Asian Handicap',side='H',handicap='-0.5') is None
 assert q('Asian Handicap',side='H',handicap=None,line='To Win') is None
+# Actual documented optional phase and market confirmation shape.
+prematch={**match,'in_play':False,'group_status':{'40':{'polled_at':'2026-12-01T00:01:00Z','stale':False}}}
+implicit={**base,'group_id':'40','group_name':'Full Time Result','label':'Team A'}
+implicit.pop('phase')
+r=M['market_row'](implicit,prematch,row,'football',stamp)
+assert r and r['phase']=='source_display' and r['checkedAt']=='2026-12-01T00:01:00+00:00'
+assert r['quotedAt']=='2026-12-01T00:00:00+00:00' and r['observationBasis']=='market_polled_at'
+assert M['market_row'](implicit,{**prematch,'in_play':True},row,'football',stamp) is None
+assert M['market_row'](implicit,{**prematch,'group_status':{'40':{'stale':True}}},row,'football',stamp) is None
+assert M['market_row'](implicit,{**prematch,'group_status':{'40':{'polled_at':'2026-12-01T00:03:00Z'}}},row,'football',stamp) is None
+# NBA Game grid: 'Line' and 'Total' are column labels, not numeric lines.
+bb={**base,'group_id':'1453','group_name':'Game','line':'Line','side':'Team A','label':'-4.5'}
+r=M['market_row'](bb,match,row,'basketball',stamp)
+assert r and r['market']=='handicap' and r['line']==4.5 and r['selection']=='B'
+r=M['market_row']({**bb,'line':'Total','side':'Over','label':'221.5'},match,row,'basketball',stamp)
+assert r and r['market']=='totals' and r['line']==221.5 and r['selection']=='Over'
+r=M['market_row']({**bb,'line':'To Win','label':''},match,row,'basketball',stamp)
+assert r and r['market']=='moneyline' and r['selection']=='B'
+r=M['market_row']({**base,'group_name':'Winner','label':'Team A'},match,row,'volleyball',stamp)
+assert r and r['market']=='moneyline'
+assert M['market_row']({**base,'group_name':'Winner','label':'Team A','period':'2'},match,row,'volleyball',stamp) is None
+alternate={**row,'sourceContexts':[{'leagueName':'Alternate Name'}]}
+assert M['bind']({**match,'league':'Alternate Name'},{M['identity'](row['a'],row['b'],row['start']):[alternate]})==alternate
+
 assert M['complete_market_counts']([h],{'m1'})=={}
 assert M['complete_market_counts']([h,a],{'m1'})=={'handicap':1}
 assert M['complete_market_counts']([h,{**a,'checkedAt':'2026-12-01T00:03:00Z'}],{'m1'})=={}
@@ -47,7 +71,7 @@ with tempfile.TemporaryDirectory() as t:
  result=M['import_board'](payload,'football',stamp,dist);assert result['matched']==1 and result['newRecords']==1
  assert M['import_board'](payload,'football',stamp,dist).get('newRecords',0)==0
  records=M['read'](dist/'odds-history/football/2026-12-01.json.gz',{})['records']
- assert len(records)==1 and records[0]['quotedAt']!=records[0]['checkedAt'] and records[0]['provider']=='MoviOdds'
+ assert len(records)==1 and records[0]['quotedAt']==records[0]['checkedAt'] and records[0]['downloadedAt']!=records[0]['checkedAt'] and records[0]['provider']=='MoviOdds'
  report={'date':'2026-12-01','sports':{'football':{'matches':1,'markets':{'1x2':{'matchesWithRecordedPrices':1,'matchesWithFreshPrices':1}}}}}
  c=M['coverage'](report,dist)['football']
  assert c['marketCoverage']['1x2']['coveragePct']==100 and c['marketCoverage']['1x2']['completeCoveragePct']==0 and c['targetMet'] is False
