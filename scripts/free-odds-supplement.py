@@ -31,6 +31,8 @@ def reserve_slots(ledger,t):
 def reserve():
  TICKET.unlink(missing_ok=True)
  if not enabled():print('Free supplement disabled: missing free key or publication approval');return
+ last=read(ROOT/'data/free-odds-last-attempt.json',{})
+ if last.get('blockedMonth')==slot(now())[:7]:print('Free supplement paused after provider rate limit until next UTC month');return
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Only serialized main workflow can reserve requests')
  t=now();ledger=read(LEDGER,{'slots':{}});sports=reserve_slots(ledger,t)
  if not sports:return
@@ -77,9 +79,10 @@ def market_row(q,m,row,sport,stamp):
   if k in ('a','away') or k==textkey(m['away']):return 'A' if rev else 'B'
   return None
  sel=team(side) or team(label);market=None;unit='winner';linevalue=''
- grid=name in ('game','game lines','match lines','match') and sport in ('basketball','volleyball','badminton')
+ grid=(name in ('game','game lines','match lines','match') or (sport=='basketball' and group in ('1453','112'))) and sport in ('basketball','volleyball','badminton')
  if sport=='football' and (group in ('40','1777') or name=='full time result'):
   market='1x2';sel=sel or ('X' if textkey(label) in ('draw','x') else None)
+  if not sel:sel={'1':'B' if rev else 'A','2':'A' if rev else 'B','X':'X'}.get(str(q.get('n2','')).upper())
  elif name in ('to win match','match winner','money line','moneyline','to win') or (grid and str(line).casefold()=='to win'):
   market='moneyline'
  elif name in ('asian handicap','handicap','match handicap','point handicap','set handicap','game handicap') or (grid and sel and number(q.get('handicap')) is not None):
@@ -101,7 +104,7 @@ def market_row(q,m,row,sport,stamp):
   if rev:sel={'1X':'X2','X2':'1X','12':'12'}.get(sel)
  elif name=='correct score' and re.fullmatch(r'\d+[-:]\d+',label):
   market='correctScore';unit='score';parts=re.split('[-:]',label);sel=':'.join(parts[::-1] if rev else parts)
- elif name in ('odd/even','odd or even','total goals odd/even','total points odd/even') and line in (None,''):
+ elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
  if not market or not sel:return None
  return dict(matchId=row['id'],a=row['a'],b=row['b'],market=market,period='match' if q['phase']=='prematch' else 'match-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=stamp.isoformat(),timezone='UTC',phase='source_display' if q['phase']=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
@@ -154,6 +157,7 @@ def collect():
    report['sports'][sport]={'status':'ok',**import_board(json.loads(data),sport,now())}
   except urllib.error.HTTPError as e:
    report['sports'][sport]={'status':'failed','httpStatus':e.code}
+   if e.code==429:report['blockedMonth']=slot(now())[:7]
    if e.code in (401,403,429):break
   except (ValueError,TypeError,KeyError,OSError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__}
  return report
@@ -163,7 +167,7 @@ def coverage(report):
  required={'football':['1x2','doubleChance','moneyline','handicap','totals','correctScore','oddEven'],
  'basketball':['moneyline','handicap','totals','correctScore','oddEven'],
  'volleyball':['moneyline','handicap','totals','setHandicap','correctScore','oddEven'],
- 'badminton':['moneyline','handicap','totals','gameHandicap','correctScore','oddEven']}
+ 'badminton':['moneyline','handicap','totals','setHandicap','gameHandicap','correctScore','oddEven']}
  out={}
  for sport,markets in required.items():
   s=report.get('sports',{}).get(sport,{});n=s.get('matches',0);m=s.get('markets',{})
@@ -171,7 +175,7 @@ def coverage(report):
   for v in items.values():
    v['coveragePct']=round(100*v['recorded']/n,2) if n else None
    v['freshPct']=round(100*v['fresh']/n,2) if n else None
-  out[sport]={'matches':n,'marketCoverage':items,'targetPctEachMarket':80,'targetMet':all(v['coveragePct']>=80 for v in items.values()) if n else None}
+  out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'at least one verified non-opening price per match and market; not all selections or lines','targetPctEachMarket':80,'targetMet':all(v['coveragePct']>=80 for v in items.values()) if n else None}
  return out
 def report_plan():
  t=now();ledger=read(LEDGER,{'slots':{}});month=slot(t)[:7]
@@ -184,6 +188,8 @@ if __name__=='__main__':
  import sys
  if '--reserve' in sys.argv:reserve()
  elif '--collect' in sys.argv:
-  result=collect();save(ROOT/'data/free-odds-last-attempt.json',result);print(json.dumps(result,ensure_ascii=False))
+  result=collect();previous=read(ROOT/'data/free-odds-last-attempt.json',{})
+  if previous.get('blockedMonth')==slot(now())[:7]:result['blockedMonth']=previous['blockedMonth']
+  save(ROOT/'data/free-odds-last-attempt.json',result);print(json.dumps(result,ensure_ascii=False))
  else:
   report=report_plan();report['lastAttempt']=read(ROOT/'data/free-odds-last-attempt.json',{});save(D/'odds-history/free-quota-plan.json',report);print(json.dumps(report,ensure_ascii=False))
