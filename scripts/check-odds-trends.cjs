@@ -398,7 +398,22 @@ checkQualityDimensions();
 function checkMonitoring(){
  const doc={generatedAt:'2026-11-27T12:00:00Z',quotas:[{name:'MoviOdds',reservedUtcDay:4,remainingInternalDay:116},{name:'API-Football',reservedUtcDay:null}],points:[{observedAt:'2026-11-27T12:00:00Z',sports:{football:{matches:10,markets:{moneyline:{recorded:8,fresh:5,namedFresh:4}}}}},{observedAt:'2026-11-27T11:00:00Z',sports:{football:{matches:10,markets:{moneyline:{recorded:0,fresh:0,namedFresh:0}}}}},{observedAt:'2026-11-27T13:00:00Z',sports:{football:{matches:null,markets:{}}}},{observedAt:'bad'}]};
  const rows=H.monitoringRows(doc,'football','moneyline');assert.equal(rows.length,3);assert.equal(rows[0].coverage,0);assert.equal(rows[1].coverage,50);assert.equal(rows[1].namedPct,40);assert.equal(rows[2].coverage,null);assert(H.monitoringRows(doc,'tennis','1x2').every(r=>r.coverage===null));
- const sheets=H.monitoringSheets(doc,'football','moneyline');assert.equal(sheets.length,3);assert.equal(sheets[0].rows[1][1],4);assert.equal(sheets[0].rows[2][1],null);assert.equal(sheets[1].rows[2][8],50);
+ const sheets=H.monitoringSheets(doc,'football','moneyline');assert.equal(sheets.length,5);assert.equal(sheets[0].rows[1][1],4);assert.equal(sheets[0].rows[2][1],null);assert.equal(sheets[1].rows[2][8],50);
  console.log('PASS: hourly monitoring preserves unknown vs zero, real timestamp ordering, sport/market isolation and internal quota export.');
 }
 checkMonitoring();
+
+function checkMonitoringAlerts(){
+ const now=Date.parse('2026-11-27T12:30:00Z'),p=(hour,total,fresh)=>({observedAt:'2026-11-27T'+hour+':00:00Z',sports:{football:{matches:total,markets:{moneyline:{fresh}}}}});
+ const doc={generatedAt:'2026-11-27T12:00:00Z',points:[p('11',20,18),p('12',20,12)],quotas:[{name:'MoviOdds',reservedUtcDay:100,internalDailyCap:120,reservedUtcMonth:4000,internalMonthlyCap:4000},{name:'API-Football',internalDailyCap:90,reservedUtcDay:null}],efficiency:[{provider:'MoviOdds',sport:'tennis',observedAt:'2026-11-27T12:00:00Z',requests:1,matched:10,newRecords:48,matchedPerRequest:10,newRecordsPerRequest:48}]};
+ const alerts=H.monitoringAlerts(doc,now);
+ assert(alerts.some(a=>a.code==='quota_วัน'&&a.level==='warning'));assert(alerts.some(a=>a.code==='quota_เดือน'&&a.level==='critical'));assert(alerts.some(a=>a.code==='quota_unknown'));
+ assert(alerts.some(a=>a.code==='freshness_drop'&&a.value===-30));assert(!alerts.some(a=>a.code==='report_stale'));
+ assert(H.monitoringAlerts(doc,now+3*3600000).some(a=>a.code==='observation_stale'));
+ assert(H.monitoringAlerts({...doc,points:[p('11',5,5),p('12',5,0)]},now).every(a=>a.code!=='freshness_drop'));
+ assert(H.monitoringAlerts({...doc,points:[{...p('11',20,20),observedAt:'2026-11-26T16:00:00Z'},p('12',20,0)]},now).every(a=>a.code!=='freshness_drop'));
+ assert.equal(H.monitoringEfficiencyRows(doc)[1][10],10);assert.equal(H.monitoringEfficiencyRows(doc)[1][11],48);
+ assert.equal(H.monitoringSheets(doc,'football','moneyline',now).find(s=>s.name==='Alerts').rows.length,alerts.length+1);
+ console.log('PASS: quota thresholds, stale-report alerts, same-day freshness drop and source efficiency export with unknown values preserved.');
+}
+checkMonitoringAlerts();

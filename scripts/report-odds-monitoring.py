@@ -61,6 +61,62 @@ def quota_row(name, ledger, stamp, mode, day_cap, month_cap=None):
 def safe_count(value):
     return value if type(value) is int and value >= 0 else None
 
+def attempt_time(value, stamp):
+    if not isinstance(value, dict):
+        return None
+    try:
+        at = dt.datetime.fromisoformat(value['attemptedAt'].replace('Z', '+00:00'))
+        return at if at.tzinfo is not None and at <= stamp else None
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
+
+def efficiency_reports(movi, football, stamp):
+    """Latest observed collector report, not a lifetime sum or unique matches.
+    Only whitelisted aggregate counters from approved imports are public.
+    A private API-Football probe never contributes usage or result counts.
+    """
+    out = []
+    at = attempt_time(movi, stamp)
+    if at and movi.get('status') == 'attempted' and movi.get('enabled') is True:
+        for sport in SPORTS:
+            r = (movi.get('sports') or {}).get(sport)
+            if not isinstance(r, dict):
+                continue
+            ok = r.get('status') == 'ok'
+            row = {'provider':'MoviOdds','sport':sport,'observedAt':at.isoformat(),
+                   'status':'ok' if ok else 'failed','requests':1,
+                   'sourceMatches':safe_count(r.get('sourceMatches')) if ok else None,
+                   'matched':safe_count(r.get('matched')) if ok else None,
+                   'newRecords':safe_count(r.get('newRecords')) if ok else None,
+                   'unmatched':safe_count(r.get('unmatched')) if ok else None,
+                   'supplementalMatches':safe_count(r.get('supplementalMatches')) if ok else None,
+                   'httpStatus':safe_count(r.get('httpStatus')) if not ok else None,
+                   'basis':'board_match_occurrences'}
+            if not ok:
+                stage = r.get('stage')
+                row['failureStage'] = stage if stage in ('download','decode','json','schema_or_import','request') else None
+            out.append(row)
+    at = attempt_time(football, stamp)
+    if at and football.get('mode') == 'approved_supplement':
+        ok = football.get('status') == 'ok'
+        c = football.get('counts') if isinstance(football.get('counts'), dict) else {}
+        # The collector may have imported some pages before stopping; those
+        # partial counts are not available in the existing report.
+        status = football.get('status')
+        out.append({'provider':'API-Football','sport':'football','observedAt':at.isoformat(),
+                    'status':status if status in ('ok','stopped','failed') else 'unknown',
+                    'requests':safe_count(football.get('requests')),
+                    'sourceMatches':safe_count(c.get('sourceFixtures')) if ok else None,
+                    'matched':safe_count(c.get('matched')) if ok else None,
+                    'newRecords':safe_count(c.get('newRecords',0)) if ok else None,
+                    'unmatched':safe_count(c.get('unmatched',0)) if ok else None,
+                    'supplementalMatches':None,'httpStatus':None,'basis':'page_match_occurrences'})
+    for r in out:
+        n, matched, new = r['requests'], r['matched'], r['newRecords']
+        r['matchedPerRequest'] = round(matched/n, 2) if n and matched is not None else None
+        r['newRecordsPerRequest'] = round(new/n, 2) if n and new is not None else None
+    return out
+
 def snapshot(health, quotas, stamp):
     # An audit is a dated observation; do not create a point for a stale file.
     if not isinstance(health, dict) or health.get('date') != stamp.astimezone(TZ).date().isoformat():
@@ -121,6 +177,7 @@ def build(root=ROOT, stamp=None):
     points = retain(existing,point,stamp)
     result = {'schema':1,'generatedAt':stamp.isoformat(),'dateUtc':stamp.astimezone(UTC).date().isoformat(),
               'retentionDays':31,'quotas':quotas,'points':points,
+              'efficiency':efficiency_reports(load(data/'free-odds-last-attempt.json'),load(data/'api-football-last-attempt.json'),stamp),
               'note':'Reserved slots only, not actual provider usage or remaining quota. Hourly observations only; missing points are not backfilled. Fresh counts use existing 60-minute audit, denominator includes all fixtures, not only live matches.'}
     save(out,result)
     print('Odds monitoring: '+str(len(points))+' retained hourly observations; zero provider calls',flush=True)

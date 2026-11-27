@@ -34,3 +34,23 @@ with tempfile.TemporaryDirectory() as temp:
  assert 'DO_NOT_PUBLISH' not in json.dumps(result) and 'results' not in result
  assert len(M['build'](root,now)['points'])==1
 print('PASS: offline quota accounting, UTC boundaries, unknown inputs, hourly retention and safe public aggregate output.')
+
+movi={'enabled':True,'status':'attempted','attemptedAt':now.isoformat(),'sports':{
+ 'tennis':{'status':'ok','sourceMatches':12,'matched':10,'newRecords':48,'unmatched':2,'supplementalMatches':1,'secret':'HIDE'},
+ 'football':{'status':'failed','httpStatus':429,'detail':'HIDE','stage':'download'}}}
+private={'mode':'private_probe','status':'ok','attemptedAt':now.isoformat(),'requests':1,'results':1234}
+rows=M['efficiency_reports'](movi,private,now)
+assert len(rows)==2
+tennis=next(r for r in rows if r['sport']=='tennis')
+assert tennis['matchedPerRequest']==10 and tennis['newRecordsPerRequest']==48
+failed=next(r for r in rows if r['sport']=='football')
+assert failed['requests']==1 and failed['matched'] is None and failed['httpStatus']==429
+assert 'HIDE' not in json.dumps(rows) and '1234' not in json.dumps(rows)
+approved={'mode':'approved_supplement','status':'ok','attemptedAt':now.isoformat(),'requests':3,'counts':{'sourceFixtures':15,'matched':9,'newRecords':60,'unmatched':6}}
+r=M['efficiency_reports'](None,approved,now)[0]
+assert r['matchedPerRequest']==3 and r['newRecordsPerRequest']==20
+assert r['basis']=='page_match_occurrences'
+r=M['efficiency_reports'](None,{**approved,'status':'stopped'},now)[0]
+assert r['requests']==3 and r['matchedPerRequest'] is None
+assert M['efficiency_reports']({**movi,'attemptedAt':(now+dt.timedelta(hours=1)).isoformat()},None,now)==[]
+print('PASS: approved collector efficiency, failed/partial attempts unknown, private probe and raw fields excluded.')
