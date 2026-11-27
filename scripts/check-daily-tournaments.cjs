@@ -29,9 +29,21 @@ for(const api of [tennis,sports]){
  next=api.tournamentSelection(groups,next,[groups[0]],'clear');assert.equal(next.size,2);assert(next.has('b')&&next.has('c')&&!next.has('a'));
  assert.equal(api.tournamentSelection(groups,null,[groups[1]],'clear').size,2);
  assert.equal(api.tournamentSort(groups,'matches-asc',x=>x)[0].matches,8);assert.equal(api.tournamentSort(groups,'matches-desc',x=>x)[0].key,'a');assert.equal(api.tournamentSort(groups,'live-desc',x=>x).at(-1).key,'c');
- const html=api.tournamentListHTML(groups,new Set(['a']));assert(html.includes('<table class="tournament-directory-table"'));assert(html.includes('data-tournament-totals'));assert(html.includes('Match ทั้งหมด'));assert.equal((html.match(/type="checkbox"/g)||[]).length,3);assert.equal((html.match(/data-view-tournament=/g)||[]).length,3);
+ const html=api.tournamentListHTML(groups,new Set(['a']));assert(html.includes('<table class="tournament-directory-table"'));assert(html.includes('data-tournament-totals'));assert(html.includes('Match ทั้งหมด'));assert.equal((html.match(/type="checkbox"/g)||[]).length,4);assert.equal((html.match(/data-view-tournament=/g)||[]).length,3);
 }
 console.log('PASS: screenshot-style tournament table, country/status/selected filters, sort, visible-only multi-selection, preserved hidden selections and exact footer totals.');
 
 for(const api of [tennis,sports]){const gs=[{key:'a',title:'Premier League',country:'GB',matches:10,scheduled:5,live:2,completed:3,level:'ATP 250'},{key:'b',title:'UTR Pro Tennis',country:'US',matches:8,scheduled:4,live:1,completed:2,level:'UTR Series'},{key:'c',title:'La Liga',country:'ES',matches:6,scheduled:2,live:0,completed:4}];const visible=api.tournamentSearch(gs,'utr');assert.equal(visible.length,1);const chosen=api.tournamentSelection(gs,new Set(['a']),visible,'add');assert.equal(chosen.size,2);assert.equal(api.tournamentSelection(gs,chosen,visible,'remove').size,1);assert.equal(api.tournamentSearch(gs,'',true,chosen).length,2);assert.equal(api.tournamentSearch(gs,'',false,chosen,'count')[0].key,'a');const html=api.tournamentListHTML(gs,chosen);assert(html.includes('รวมผลค้นหารายการ')&&html.includes('data-tournament-check')&&html.includes('data-open-tournament'));}
 console.log('PASS: compatibility with concurrent main tournament search, direct name and open button, and selected match view.');
+
+for(const api of [tennis,sports]){
+ const groups=[{key:'a',title:'Premier',matches:10,scheduled:4,live:2,completed:4,other:0},{key:'b',title:'La Liga',matches:8,scheduled:5,live:2,completed:1,other:0}];
+ const presets=api.tournamentPresetAdd([],'  ลีกหลัก  ',['a','b','a','future']);assert.equal(presets[0].name,'ลีกหลัก');assert.equal(presets[0].keys.length,3);
+ const match=api.tournamentPresetMatch(groups,presets[0]);assert.equal(match.selected.size,2);assert.equal(match.missing.length,1);assert.equal(match.totals.matches,18);
+ assert.equal(api.tournamentPresetMatch([] ,presets[0]).selected.size,0);
+ assert.equal(api.tournamentPresetList(JSON.stringify(presets)).length,1);assert.equal(api.tournamentPresetList('broken').length,0);assert.equal(api.tournamentPresetList('[{"name":"x","keys":[null]}]').length,0);
+ let rejected=0;for(const [name,keys] of [['ลีกหลัก',['b']],['', ['a']],['empty',[]]])try{api.tournamentPresetAdd(presets,name,keys)}catch{rejected++}assert.equal(rejected,3);
+ assert(api.tournamentPresetStorageKey('football')!==api.tournamentPresetStorageKey('tennis'));
+ const html=api.tournamentListHTML(groups,new Set(['a']));assert(html.includes('data-tournament-master'));assert.equal((html.match(/data-tournament-check=/g)||[]).length,2);
+}
+console.log('PASS: sport-specific reusable presets, exact-match restore, unmatched preservation, corrupt storage handling, duplicate name validation and header selection.');
