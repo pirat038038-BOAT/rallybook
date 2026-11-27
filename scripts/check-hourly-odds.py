@@ -40,6 +40,7 @@ assert chosen[0] in league and chosen[1] in event
 assert ns['select_jobs'](league,event,set(),0,age,relevance)==[]
 assert len(ns['select_jobs']([],event,set(event),10,age,relevance))==4
 assert len(ns['select_jobs'](league,[],set(),7,age,relevance))==7
+assert len(set(ns['select_jobs'](league+event,event,set(event),40,age,relevance)))==len(league)+len(event)
 def candidate(mid,gap,stamp='',d=day.isoformat()):
  return (0 if d==day.isoformat() else 1,stamp,mid,d,[],{}, {},'category',gap)
 candidates=[candidate('old-complete',0),candidate('missing-1',4,'2026-11-27T11:00:00'),candidate('missing-2',3),candidate('tomorrow',5,d=(day+dt.timedelta(days=1)).isoformat())]
