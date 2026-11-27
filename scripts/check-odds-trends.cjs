@@ -372,3 +372,25 @@ function checkQualityTrends(){
  console.log('PASS: weighted daily/weekly/monthly quality trends, Thai date periods, zero vs unavailable, sport filter, indicators and native Excel charts.');
 }
 checkQualityTrends();
+
+function checkQualityDimensions(){
+ const r=(date,sport,total,any,books,providers,leagues)=>({date,sport,total,any,books,providers,leagues});
+ const reports=[
+ r('2026-11-30','football',100,90,[{name:'a',matches:60},{name:'b',matches:30}],[{name:'P',matches:90}],[{country:'TH',league:'L',total:70,any:60},{country:'TH',league:'Q',total:30,any:30}]),
+ r('2026-12-01','football',10,0,[],[],[{country:'TH',league:'L',total:10,any:0}]),
+ r('2026-12-02','football',50,null,[],[],[{country:'TH',league:'L',total:50,any:null}]),
+ r('2026-12-03','football',null,null,[],[],[]),
+ r('2026-12-04','football',20,10,[{name:'b',matches:10}],[{name:'P',matches:10}],[{country:'JP',league:'L',total:20,any:10}]),
+ r('2026-12-01','tennis',10,10,[{name:'a',matches:10}],[{name:'P',matches:10}],[{country:'TH',league:'L',total:10,any:10}])];
+ const ids=H.qualityDimensionItems(reports,'books','football');assert.equal(ids.length,2);
+ const week=H.qualityDimensionPeriods(reports,'books',['a','b'],'week','football')[0];assert.equal(week.values[0].total,130);assert.equal(week.values[0].any,60);assert.equal(week.values[0].coverage,46.15);assert.equal(week.values[0].knownWithoutArchive,50);assert.equal(week.values[0].unknownFixtures,1);assert(week.partial);
+ const daily=H.qualityDimensionPeriods(reports,'books',['a'],'day','football');assert.equal(daily[1].values[0].coverage,0);assert.equal(daily[2].values[0].coverage,null);assert.equal(daily[3].values[0].coverage,null);
+ const league=H.qualityDimensionPeriods(reports,'leagues',[JSON.stringify(['TH','L'])],'week','football')[0];assert.equal(league.values[0].total,80);assert.equal(league.values[0].coverage,75);
+ const absent=H.qualityDimensionPeriods(reports,'leagues',[JSON.stringify(['TH','L'])],'day','football').at(-1);assert.equal(absent.values[0].coverage,null);assert.equal(absent.values[0].expected,0);
+ const country=H.qualityDimensionPeriods(reports,'countries',['TH'],'week','all')[0];assert.equal(country.values[0].total,120);assert.equal(country.values[0].any,100);assert.equal(country.values[0].coverage,83.33);
+ const provider=H.qualityDimensionPeriods(reports,'providers',['P'],'week','football')[0];assert.equal(provider.values[0].coverage,76.92);
+ const plot=H.qualityDimensionPlot([week],ids,'coverage');const svg=H.qualityTrendSVG(plot.data,plot.def);assert(svg.includes('46.15%'));assert(svg.includes('quality-point-label'));assert(!svg.includes('NaN'));
+ const sheets=H.qualityDimensionSheets(reports,'books',ids,'football');assert.equal(sheets.length,13);assert.equal(sheets.filter(s=>s.chart).length,9);assert(sheets.find(s=>s.name==='เปรียบเทียบรายสัปดาห์').rows.some(r=>r[2]==='a'&&r[9]===46.15));assert.equal(sheets.find(s=>s.name==='กราฟ%วัน').rows[3][1],'');
+ console.log('PASS: comparative bookmaker/provider/league/country coverage, independent denominators, weighted periods, missing archive gaps, sport filters and native Excel comparison sheets.');
+}
+checkQualityDimensions();
