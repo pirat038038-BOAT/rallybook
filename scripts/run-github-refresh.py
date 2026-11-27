@@ -1,4 +1,4 @@
-"""Hourly verified tennis, with the existing all-sport enrichment once per Bangkok day."""
+"""Hourly daily snapshots for all five sports; full historical enrichment once per Bangkok day."""
 import datetime as dt,gzip,json,os,pathlib,subprocess,sys
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -8,15 +8,65 @@ today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
 mode=os.environ.get('REFRESH_SCOPE','hourly')
 full=mode=='full' or (os.environ.get('GITHUB_EVENT_NAME')=='schedule' and state.get('lastFullDate')!=today)
 args=['--fast','--skip-supplemental']+([] if full else ['--hourly-core'])
+SPORTS=('football','basketball','volleyball','badminton')
+
+def refresh_hourly_sports():
+ # Preserve the existing source adapters, source limits, identity checks and archive.
+ # Hourly: recent results and the next two Bangkok days; full daily run: wider window.
+ # Run sequentially to avoid overlapping writers of the same sports snapshots.
+ steps=[
+  ('refresh-sports-daily.py',['--back','2','--ahead','2','--seconds','80'],125),
+  ('refresh-sports-context.py',['--recent','--seconds','45'],100),
+  ('refresh-sports-odds-fallback.py',['--seconds','35','--pages','48'],80),
+  ('build-sports-details.py',[],120),
+  ('build-odds-history.py',[],60),
+ ]
+ for script,flags,timeout in steps:
+  print('Hourly multisport:',script,flush=True)
+  # Provider errors are handled by each existing importer, retaining evidence.
+  # A crashing or timed-out writer aborts publication rather than serving a broken archive.
+  subprocess.run([sys.executable,'scripts/'+script,*flags],cwd=ROOT,check=True,timeout=timeout)
+
+def verify_sports_today():
+ base=ROOT/'dist/sports-daily'
+ board=json.loads((base/'index.json').read_text())
+ summary={}
+ for sport in SPORTS:
+  meta=board['sports'][sport]
+  daily=meta['dates'][today]
+  doc=json.loads(gzip.decompress((base/sport/(today+'.json.gz')).read_bytes()))
+  if doc['sport']!=sport or doc['date']!=today or daily['matches']!=len(doc['matches']):
+   raise RuntimeError('Sports daily index/snapshot mismatch: '+sport)
+  ids=[r['id'] for r in doc['matches']]
+  if len(ids)!=len(set(ids)) or any(r.get('date')!=today or not r.get('a') or not r.get('b') for r in doc['matches']):
+   raise RuntimeError('Invalid sport/date/participant identity: '+sport)
+  detail=json.loads(gzip.decompress((ROOT/'dist/sports-detail'/sport/'history.json.gz').read_bytes()))
+  if any(mid not in detail['lookup'] for mid in ids):
+   raise RuntimeError('Missing sports detail route: '+sport)
+  attempted=doc.get('attemptedAt')
+  if not attempted or dt.datetime.fromisoformat(attempted).astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=today:
+   raise RuntimeError('No current-day sports refresh attempt: '+sport)
+  # A partial or failed provider check is not a successful source update.
+  current=[x for x in meta.get('sources',[]) if x.get('date')==today]
+  summary[sport]={'matches':len(ids),'attemptedAt':attempted,
+   'connectionStatus':doc.get('connectionStatus'),'datedSourcesOk':sum(x.get('status')=='ok' for x in current),
+   'datedSourcesPartial':sum(x.get('status')=='partial' for x in current),
+   'datedSourcesFailed':sum(x.get('status')=='failed' for x in current)}
+ print('Sports snapshots:',json.dumps(summary,ensure_ascii=False),flush=True)
+ return summary
 subprocess.run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
 if full:
  subprocess.run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
  state.update(lastFullDate=today,lastFullCompletedAt=dt.datetime.now(dt.timezone.utc).isoformat())
  statefile.write_text(json.dumps(state,indent=2)+'\n')
+else:
+ refresh_hourly_sports()
+sports_summary=verify_sports_today()
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
 healthpath=p.parent/'update-health.json';health=json.loads(healthpath.read_text()) if healthpath.exists() else {}
-health.update(generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),sourceUpdatedAt=index.get('lastSuccessAt',index.get('updatedAt')),sourceFailures=len(report.get('sourceFailures',[])),detailFailures=len(report.get('detailFailures',[])),automation={'engine':'github-actions','isEnabled':True,'observedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'cadence':'hourly','cron':'17 * * * *','timezone':'UTC','repository':'pirat038038-BOAT/rallybook','branch':'main','workRequired':False,'runId':os.environ.get('GITHUB_RUN_ID'),'mode':'full' if full else 'hourly-tennis','lastFullCompletedAt':state.get('lastFullCompletedAt')})
+health.update(generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),sourceUpdatedAt=index.get('lastSuccessAt',index.get('updatedAt')),sourceFailures=len(report.get('sourceFailures',[])),detailFailures=len(report.get('detailFailures',[])),automation={'engine':'github-actions','isEnabled':True,'observedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'cadence':'hourly','cron':'17 * * * *','timezone':'UTC','repository':'pirat038038-BOAT/rallybook','branch':'main','workRequired':False,'runId':os.environ.get('GITHUB_RUN_ID'),'mode':'full' if full else 'hourly-five-sports','lastFullCompletedAt':state.get('lastFullCompletedAt')})
+health['sportsDaily']=sports_summary
 audit=report.get('archiveValidation',{})
 health['archiveMatches']=audit.get('uniqueMatches',sum(d.get('matches',0) for d in index.get('dates',{}).values()))
 health['unconfirmed']=audit.get('states',{}).get('unconfirmed',report.get('unresolvedCount',0))
