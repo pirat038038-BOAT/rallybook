@@ -186,6 +186,23 @@ def refresh():
   if before.get(date)!=encode(doc):
    doc.update(asOf=TODAY.isoformat(),updatedAt=STAMP);doc['matches'].sort(key=lambda r:(r[1] or '99:99',r[2],r[0]));atomic(OUT/'dates'/(date+'.json.gz'),gzip.compress(encode(doc),mtime=0))
   rows=doc['matches'];index['dates'][date]={'matches':len(rows),'priced':sum(all(r[8]) for r in rows),'tournaments':len({r[2] for r in rows})}
+ # Count actual archived records by tour and format; a missing category is
+ # not evidence of zero matches worldwide. No additional source calls.
+ def level_counts(days):
+  totals={}
+  for d in days:
+   for r in d['matches']:
+    event=d['events'][r[2]]
+    level=S['explicit_independent_level'](event) or event.get('level') or 'unknown'
+    c=totals.setdefault(level,{'matches':0,'pricedAB':0,'formats':{},'genders':{}})
+    c['matches']+=1;c['pricedAB']+=int(all(r[8]))
+    format=r[10] or 'unknown';gender=r[15] or event.get('gender') or 'unknown'
+    c['formats'][format]=c['formats'].get(format,0)+1
+    c['genders'][gender]=c['genders'].get(gender,0)+1
+  return totals
+ years=sorted({day[:4] for day in docs})
+ level_report={'generatedAt':STAMP,'date':TODAY.isoformat(),'basis':'TennisExplorer retained dated match records only; supplemental MoviOdds excluded; no worldwide coverage claim','today':level_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'years':{y:level_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
+ atomic(OUT/'level-coverage.json',encode(level_report))
  assert original_dates<=set(docs)
  update_freshness(index,report['sourcePages'],STAMP,TODAY.isoformat())
  index.update(timezone='Asia/Bangkok',dates=dict(sorted(index['dates'].items())))
