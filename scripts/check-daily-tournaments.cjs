@@ -62,3 +62,9 @@ const tg=tennis.tournamentGroups(tr)[0];assert.equal(tg.priced,1);assert.equal(t
 const sr=[{id:'a',competition:'Cup',country:'TH',status:'scheduled',prices:[1.8,2],priceInfo:{}},{id:'b',competition:'Cup',country:'TH',status:'scheduled',prices:[1.8,2]}];
 assert.equal(sports.tournamentGroups(sr,'football')[0].priceUnknown,1);assert.equal(sports.tournamentGroups(sr,'baseball')[0].priceUnknown,2);
 console.log('PASS: daily A/B coverage, unknown states, weighted totals, price filters, status drilldown markup and five-sheet export.');
+
+assert.equal(tennis.tournamentGroups(tr)[0].fixtures.length,3);
+assert.equal(sports.tournamentGroups(sr,'football')[0].fixtures.length,2);
+assert(fs.readFileSync('dist/daily.js','utf8').includes('mountTournamentMarketCoverage'));
+assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('mountTournamentMarketCoverage'));
+console.log('PASS: daily tournament fixture scope and lazy coverage integration.');

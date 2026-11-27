@@ -492,3 +492,19 @@ function checkLiveOverviewDashboard(){
  console.log('PASS: dedicated all-market overview supports live bucket intervals without changing legacy aggregation.');
 }
 checkLiveOverviewDashboard();
+
+function checkTournamentMarketCoverage(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),groups=[{key:'A',title:'Cup A',country:'TH',fixtures:[{id:'m1',status:'live'},{id:'m2',status:'scheduled'}]},{key:'B',title:'Cup B',country:'JP',fixtures:[{id:'m3',status:'completed'}]}];
+ const p=(id,phase,selection,more={})=>({...base,matchId:id,phase,market:'moneyline',selection,unit:'winner',line:'',...more});
+ const rows=[p('m1','opening','A'),p('m1','opening','B'),p('m1','live','A'),p('m1','live','B',{checkedAt:'2026-11-27T02:00:00Z'}),p('m2','source_display','A'),p('m2','source_display','B',{provider:'MoviOdds'}),p('m3','live','A'),p('m3','live','A',{price:2.2}),p('m3','live','B',{price:1}),p('orphan','live','A')];
+ for(const sport of ['football','tennis','basketball','volleyball','badminton']){
+  const scope={sport,date:'2026-11-27',archiveStatus:'loaded'},m=H.tournamentMarketCoverage(groups,rows,scope,now),get=(k,p,mk='moneyline')=>m.rows.find(r=>r.key===k&&r.phase===p&&r.market===mk);
+  assert.equal(m.rows.length,54);assert.equal(get('A','pre').any,2);assert.equal(get('A','pre').complete,1);assert.equal(get('A','live').any,1);assert.equal(get('A','live').complete,0);assert.equal(get('A','unknown').any,1);assert.equal(get('B','live').any,0);assert.equal(get('A','live','correctScore').complete,null);
+  assert.equal(H.tournamentMarketRollup(m.rows).find(r=>r.phase==='pre'&&r.market==='moneyline').coverage,66.67);
+  assert.equal(H.tournamentMarketGaps(m,'A','live','moneyline').length,1);assert.equal(H.tournamentMarketGaps(m,'','live','moneyline','incomplete').length,3);
+  const missing=H.tournamentMarketCoverage(groups,[],{...scope,archiveStatus:'unavailable'},now);assert(missing.rows.every(r=>r.any===null&&r.coverage===null));assert.equal(H.tournamentMarketGaps(missing,'','live','moneyline').length,0);
+  assert.equal(H.tournamentMarketSheets(m)[1].rows.length,55);
+ }
+ console.log('PASS: daily tournament nine-market coverage, explicit phase isolation, incomplete snapshots, conflict exclusion, weighted totals, unavailable archives, match drilldown and Excel.');
+}
+checkTournamentMarketCoverage();

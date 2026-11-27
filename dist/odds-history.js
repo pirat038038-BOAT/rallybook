@@ -434,6 +434,102 @@ async function auditArchives(get,archive,progress=()=>{},active=()=>true,now=Dat
  return reports;
 }
 const qualityStamp=t=>t===null||t===undefined?'':trendStamp(t);
+// Daily directory market coverage: historical evidence only. Never infer
+// pre-match from a generic display/current quote or live from fixture status.
+const tournamentMarketPhases={pre:'Pre-Match',live:'In-Play',unknown:'ไม่ยืนยันช่วงราคา / ราคาปิด'};
+function tournamentMarketPhase(r){
+ const phase=String(r.phase||'').toLowerCase();
+ if(['live','inplay','in_play','in-play'].includes(phase))return 'live';
+ if(['prematch','pre_match','pre-match','opening','open'].includes(phase))return 'pre';
+ // This explicit MoviOdds adapter emits source_display only for pre-match.
+ if(phase==='source_display'&&r.provider==='MoviOdds'&&r.period==='match')return 'pre';
+ return 'unknown';
+}
+function tournamentMarketCoverage(groups,records,scope,now=Date.now()){
+ const {sport,date,archiveStatus}=scope,available=['loaded','empty'].includes(archiveStatus);
+ const fixtures=[],byId=new Map(),chosen=[];
+ for(const g of groups){
+  const ids=[];
+  for(const m of g.fixtures||[]){
+   if(typeof m.id!=='string'||!m.id||byId.has(m.id))continue;
+   const x={id:m.id,a:m.a||'',b:m.b||'',status:m.status||'',country:g.country||'',league:g.title||''};byId.set(x.id,x);fixtures.push(x);ids.push(x.id);
+  }
+  chosen.push({key:g.key,title:g.title,country:g.country,ids});
+ }
+ if(fixtures.length>20000||records.length>250000)throw Error('ข้อมูลเกินขอบเขตรายงาน (20,000 คู่ / 250,000 บันทึก)');
+ const evidence={pre:new Map(),live:new Map(),unknown:new Map()};
+ if(available){
+  const split={pre:[],live:[],unknown:[]};
+  for(const r of records)if(byId.has(r.matchId)&&(!r.sport||r.sport===sport))split[tournamentMarketPhase(r)].push(r);
+  for(const phase of Object.keys(split)){
+   const a=qualityAudit(split[phase],fixtures,{sport,date,archiveStatus,fixtureStatus:fixtures.length?'loaded':'empty'},now);
+   for(const m of a.matches)evidence[phase].set(m.id,{any:new Set((m.providerMarkets||[]).map(([k])=>k)),complete:new Set((m.completeProviders||[]).map(([k])=>k))});
+  }
+ }
+ function summarize(g,phase,market){
+  const total=g.ids.length,completeSupported=!!qualityOutcomes[market];
+  if(!available)return {key:g.key,title:g.title,country:g.country,phase,market,total,any:null,complete:null,missing:null,coverage:null,completeCoverage:null};
+  let any=0,complete=0;
+  for(const id of g.ids){
+   const x=evidence[phase].get(id);
+   if(x?.any.has(market))any++;if(x?.complete.has(market))complete++;
+  }
+  return {key:g.key,title:g.title,country:g.country,phase,market,total,any,complete:completeSupported?complete:null,missing:total-any,coverage:qualityPct(any,total),completeCoverage:completeSupported?qualityPct(complete,total):null};
+ }
+ const rows=[];
+ for(const g of chosen)for(const phase of Object.keys(evidence))for(const market of Object.keys(types))rows.push(summarize(g,phase,market));
+ return {sport,date,archiveStatus,groups:chosen,rows,fixtures:byId,evidence,available};
+}
+function tournamentMarketGaps(model,key,phase,market,mode='missing'){
+ if(!model.available||!Object.hasOwn(tournamentMarketPhases,phase)||!Object.hasOwn(types,market)||mode==='incomplete'&&!qualityOutcomes[market])return [];
+ const ids=key===''?model.groups.flatMap(g=>g.ids):model.groups.find(g=>g.key===key)?.ids||[];
+ return ids.filter(id=>{const x=model.evidence[phase].get(id);return mode==='incomplete'?!x?.complete.has(market):!x?.any.has(market)}).map(id=>model.fixtures.get(id));
+}
+function tournamentMarketRollup(rows){
+ const map=new Map();
+ for(const r of rows){
+  const key=JSON.stringify([r.phase,r.market]);if(!map.has(key))map.set(key,{phase:r.phase,market:r.market,total:0,any:r.any===null?null:0,complete:r.complete===null?null:0,missing:r.missing===null?null:0});
+  const g=map.get(key);g.total+=r.total;
+  for(const k of ['any','complete','missing'])g[k]=g[k]===null||r[k]===null?null:g[k]+r[k];
+ }
+ return [...map.values()].map(r=>({...r,coverage:qualityPct(r.any,r.total),completeCoverage:qualityPct(r.complete,r.total)}));
+}
+function tournamentMarketSheets(model){
+ const head=['กีฬา','วันแข่ง','ประเทศ','รายการ','ช่วงราคา','ตลาด','Match ทั้งหมด','พบราคา','ชุดครบ','ไม่พบ','Coverage %','Complete %','สถานะคลัง'],row=r=>[model.sport,model.date,r.country||'',r.title||'รวมที่เลือก',tournamentMarketPhases[r.phase],types[r.market],r.total,r.any,r.complete,r.missing,r.coverage,r.completeCoverage,model.archiveStatus].map(v=>v??'');
+ return [{name:'สรุปตามตลาด',rows:[head,...tournamentMarketRollup(model.rows).map(row)]},{name:'รายทัวร์นาเมนต์',rows:[head,...model.rows.map(row)]},{name:'นิยาม',rows:[['รายการ','ความหมาย'],['ขอบเขต','Match ID จากรายการประจำวันที่เลือก ไม่ใช่คู่ทั้งหมดทั่วโลก'],['ตัวหาร','ทุกคู่ในรายการที่เลือก รวมคู่ยังไม่เริ่มสำหรับ In-Play; ไม่ใช่ตัวหารเฉพาะคู่ Live'],['Pre-Match','เปิดราคา / ระบุ pre-match โดยตรง / MoviOdds source_display ตามสัญญา adapter'],['In-Play','phase live/inplay ชัดเจนเท่านั้น'],['ไม่ยืนยันช่วง','ราคา source_display ที่ไม่ทราบช่วง / current / close / previous; ไม่ปะปนกับ pre/live'],['ชุดครบ','ครบตัวเลือกของตลาด ณ ช่วง หน่วย เส้น Bookmaker Provider และเวลาตรวจเดียวกัน; ไม่ประเมิน Correct Score'],['ข้อจำกัด','พบราคาในประวัติ ไม่ยืนยันว่าราคายังเปิดอยู่หรือทุกตลาดมีให้บริการ; คลังโหลดไม่ได้ไม่ใช่ 0%']]}];
+}
+async function mountTournamentMarketCoverage(root,get,groups,sport,date){
+ if(!root)return;
+ const token={};root._marketCoverageToken=token;
+ const active=()=>root.isConnected&&root._marketCoverageToken===token;
+ root.innerHTML='<p role="status">กำลังตรวจคลังราคา '+esc(sport)+' · '+esc(date)+' …</p>';
+ let records=[],archiveStatus='unavailable';
+ if(archiveSports.includes(sport))try{
+  const d=await get('odds-history/'+sport+'/'+date+'.json.gz');
+  if(!Array.isArray(d?.records)||!d.records.every(r=>r&&typeof r.matchId==='string'&&(!r.sport||r.sport===sport)))throw Error('รูปแบบคลังราคาไม่ถูกต้อง');
+  records=d.records;archiveStatus=records.length?'loaded':'empty';
+ }catch{}
+ if(!active())return;
+ try{
+  const model=tournamentMarketCoverage(groups,records,{sport,date,archiveStatus});
+  root.innerHTML='<h3>Odds Coverage ตามตลาด / ช่วงราคา</h3><p>ขอบเขต: '+esc(sport)+' · '+esc(date)+' · '+model.groups.length+' รายการที่เลือกขณะโหลด · คลัง '+esc(archiveStatus)+' · ตัวหารคือ Match ทั้งหมด รวมคู่ที่ยังไม่เริ่มใน In-Play · ไม่ยืนยันว่าทุกตลาดเปิดให้ราคา</p><label>รายการ <select data-tmc="group"><option value="">รวมรายการที่เลือก</option>'+model.groups.map((g,i)=>'<option value="'+(i+1)+'">'+esc(g.title+' · '+(g.country||''))+'</option>').join('')+'</select></label> <label>ช่วง <select data-tmc="phase">'+Object.entries(tournamentMarketPhases).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></label> <button type="button" data-tmc="export">Export Coverage Excel</button><p data-tmc="status" role="status"></p><div data-tmc="table"></div><div data-tmc="gaps"></div>';
+  const q=k=>root.querySelector('[data-tmc="'+k+'"]'),group=q('group'),phase=q('phase'),table=q('table'),gaps=q('gaps'),status=q('status');
+  const key=()=>group.value===''?'':model.groups[Number(group.value)-1].key;
+  const show=(v,pct=false)=>v===null||v===undefined?'—':pct?v.toFixed(2)+'%':String(v);
+  function draw(){
+   gaps.innerHTML='';
+   const rows=key()===''?tournamentMarketRollup(model.rows):model.rows.filter(r=>r.key===key());
+   table.innerHTML='<div style="overflow:auto"><table><thead><tr><th>ตลาด</th><th>ทั้งหมด</th><th>พบราคา</th><th>ชุดครบ</th><th>ไม่พบ</th><th>Coverage</th><th>Complete %</th><th>ตรวจ Match</th></tr></thead><tbody>'+rows.filter(r=>r.phase===phase.value).map(r=>'<tr>'+[types[r.market],r.total,r.any,r.complete,r.missing,r.coverage,r.completeCoverage].map((v,i)=>'<td>'+esc(show(v,i>=5))+'</td>').join('')+'<td><button type="button" data-gap="'+esc(r.market)+'" '+(!model.available||!r.missing?'disabled':'')+'>ไม่พบ</button> <button type="button" data-incomplete="'+esc(r.market)+'" '+(!model.available||r.complete===null||r.complete===r.total?'disabled':'')+'>ยังไม่ครบ</button></td></tr>').join('')+'</tbody></table></div>';
+   for(const b of table.querySelectorAll('[data-gap],[data-incomplete]'))b.onclick=()=>{
+    const market=b.dataset.gap||b.dataset.incomplete,mode=b.dataset.gap?'missing':'incomplete',rows=tournamentMarketGaps(model,key(),phase.value,market,mode);
+    gaps.innerHTML='<h4>'+esc(types[market])+' · '+(mode==='missing'?'ไม่พบราคา':'ยังไม่มีชุดครบ')+' · '+rows.length+' Match</h4><p>แสดงสูงสุด 200 คู่ · ยังไม่ยืนยันว่าต้นทางไม่มีราคา</p><div style="max-height:320px;overflow:auto"><table><thead><tr><th>คู่แข่งขัน</th><th>รายการ</th><th>สถานะ</th></tr></thead><tbody>'+rows.slice(0,200).map(m=>'<tr><td><a href="odds-history.html?sport='+encodeURIComponent(sport)+'&amp;date='+encodeURIComponent(date)+'&amp;id='+encodeURIComponent(m.id)+'">'+esc((m.a||'')+' – '+(m.b||'')||m.id)+'</a></td><td>'+esc(m.league)+'</td><td>'+esc(m.status)+'</td></tr>').join('')+'</tbody></table></div>';
+   };
+  }
+  group.onchange=phase.onchange=draw;draw();
+  status.textContent=model.available?'อ่านคลังสำเร็จ · ไม่เรียก API เพิ่ม':archiveSports.includes(sport)?'คลังไม่พร้อมใช้งาน · ไม่แสดงค่า 0 แทนข้อมูลไม่ทราบ':'กีฬานี้ยังไม่รองรับคลังราคาแบบรายตลาด';
+  q('export').onclick=async()=>{try{const X=await chartExcel();downloadChartFile(new Blob([X.workbook(tournamentMarketSheets(model))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'rallybook-tournament-markets-'+sport+'-'+date+'.xlsx')}catch(e){status.textContent=e.message||'ส่งออกไม่สำเร็จ'}};
+ }catch(e){root.textContent=e.message||'ประมวลผลไม่สำเร็จ'}
+}
 function qualityRollup(reports){
  const map=new Map();
  for(const r of reports){
@@ -1413,7 +1509,7 @@ function mountMatchGrid(root,rows,id,state={},archiveError=false){
  for(const box of root.querySelectorAll('[data-match-trend]'))mountMatchMarket(box,box.dataset.matchTrend,rows,id,state,archiveError);
 }
 
-window.RallybookOddsHistory={latest,csv,values,trendGroups,trendSeries,trendStats,trendSVG,trendPanel,exactTime,outcomeKey,outcomesFor,overviewSeries,overviewHTML,windowTrend,windowOverview,windowBounds,thaiMinute,statsTable,viewportModel,viewportMarkup,bindViewport,chartDomain,chartExportRows,chartExportCSV,chartExportSheets,chartWorkbookSheets,batchExport,mountBatch,archivePlan,loadArchives,multiBatchExport,mountMultiArchive,qualityFixtures,qualityAudit,auditArchives,qualitySheets,qualityRollup,qualityPeriodKey,qualityPeriods,qualityTrendSVG,qualityTrendSheets,bindQualityTrends,qualityDimensionItems,qualityDimensionPeriods,qualityDimensionPlot,qualityDimensionSheets,bindQualityDimensions,monitoringRows,monitoringSheets,monitoringAlerts,monitoringEfficiencyRows,monitoringAlertRows,mountMonitoring,providerEvidence,providerOverlap,overlapProviderItems,overlapSheets,providerRanking,providerOverlapPeriods,providerStrategySheets,providerStrategyHTML,recoveryCandidates,recoverySheets,chartImageSVG,outcomeCharts,tennisMatchRows,sportsMatchRows,matchHistory,mountMatchMarket,mountMatchGrid,inplayFixtures,inplayRows,inplayLatest,inplayModel,loadInplayScope,inplaySheets,inplayMarketSummary,inplaySnapshotSets,inplayChartModel,mountInplayMarkets,mountInplayMatch,mountInplayHub,overviewMarketRows,overviewDashboardMarkup,mountOverviewDashboard};if(typeof document==='undefined'||!document.getElementById('cards')||!document.getElementById('match')||!document.getElementById('sport'))return;const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);let records=[],shown=[],epoch=0,trendState={},trendMatch='',trendBookQuery='',overviewState={};$('sport').value=['tennis','football','basketball','volleyball','badminton'].includes(q.get('sport'))?q.get('sport'):'tennis';$('date').value=q.get('date')||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
+window.RallybookOddsHistory={latest,csv,values,trendGroups,trendSeries,trendStats,trendSVG,trendPanel,exactTime,outcomeKey,outcomesFor,overviewSeries,overviewHTML,windowTrend,windowOverview,windowBounds,thaiMinute,statsTable,viewportModel,viewportMarkup,bindViewport,chartDomain,chartExportRows,chartExportCSV,chartExportSheets,chartWorkbookSheets,batchExport,mountBatch,archivePlan,loadArchives,multiBatchExport,mountMultiArchive,qualityFixtures,qualityAudit,auditArchives,qualitySheets,tournamentMarketPhase,tournamentMarketCoverage,tournamentMarketRollup,tournamentMarketGaps,tournamentMarketSheets,mountTournamentMarketCoverage,qualityRollup,qualityPeriodKey,qualityPeriods,qualityTrendSVG,qualityTrendSheets,bindQualityTrends,qualityDimensionItems,qualityDimensionPeriods,qualityDimensionPlot,qualityDimensionSheets,bindQualityDimensions,monitoringRows,monitoringSheets,monitoringAlerts,monitoringEfficiencyRows,monitoringAlertRows,mountMonitoring,providerEvidence,providerOverlap,overlapProviderItems,overlapSheets,providerRanking,providerOverlapPeriods,providerStrategySheets,providerStrategyHTML,recoveryCandidates,recoverySheets,chartImageSVG,outcomeCharts,tennisMatchRows,sportsMatchRows,matchHistory,mountMatchMarket,mountMatchGrid,inplayFixtures,inplayRows,inplayLatest,inplayModel,loadInplayScope,inplaySheets,inplayMarketSummary,inplaySnapshotSets,inplayChartModel,mountInplayMarkets,mountInplayMatch,mountInplayHub,overviewMarketRows,overviewDashboardMarkup,mountOverviewDashboard};if(typeof document==='undefined'||!document.getElementById('cards')||!document.getElementById('match')||!document.getElementById('sport'))return;const $=id=>document.getElementById(id),q=new URLSearchParams(location.search);let records=[],shown=[],epoch=0,trendState={},trendMatch='',trendBookQuery='',overviewState={};$('sport').value=['tennis','football','basketball','volleyball','badminton'].includes(q.get('sport'))?q.get('sport'):'tennis';$('date').value=q.get('date')||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 function table(rows){return '<table><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+values(r).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 function draw(){const selectedMatch=$('match').value;if(trendBookQuery!==$('book').value){for(const v of Object.values(trendState))delete v.books;trendBookQuery=$('book').value}if(trendMatch!==selectedMatch){trendState={};overviewState={};trendMatch=selectedMatch}const filtered=records.filter(r=>(!$('match').value||r.matchId===$('match').value)&&String(r.bookmaker||'').toLowerCase().includes($('book').value.toLowerCase()));shown=($('mode').value==='latest'?latest(filtered):filtered).sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt));$('history').innerHTML=table(shown);$('status').textContent=shown.length+' รายการราคา · '+filtered.length+' บันทึกตามตัวกรอง · ไม่รวมราคาที่แหล่งไม่ส่งหรือยังยืนยันตัวตนคู่ไม่ได้';let dashboard=document.getElementById('all-market-overview');if(!dashboard){dashboard=document.createElement('section');dashboard.id='all-market-overview';dashboard.style.margin='24px 0';$('cards').parentElement.insertBefore(dashboard,$('cards'))}mountOverviewDashboard(dashboard,records,selectedMatch,overviewState);$('cards').innerHTML=Object.entries(types).map(([key,name])=>{const rows=latest(filtered.filter(r=>r.market===key));return '<section class="odds-card" style="flex:1 0 min(760px,100%);min-width:0;box-sizing:border-box"><h2>'+name+'</h2><p>'+rows.length+' ตัวเลือกที่มีหลักฐาน</p>'+trendPanel(key,records,selectedMatch)+(rows.length?'<table><thead><tr><th>Bookmaker</th><th>ช่วง / เส้น</th><th>ตัวเลือก</th><th>ราคา</th><th>เวลาตรวจ</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.bookmaker)+'</td><td>'+esc([r.period,r.unit,r.line].join(' · '))+'</td><td>'+esc(r.selection)+'</td><td><b>'+Number(r.price).toFixed(2)+'</b><small>'+esc(r.phase)+'</small></td><td>'+esc(stamp(r.checkedAt))+'<small>เวลาราคาต้นทาง '+esc(r.quotedAt||'ไม่ระบุ')+'</small><a href="'+esc(r.source)+'" target="_blank" rel="noopener">'+esc(r.provider)+'</a></td></tr>').join('')+'</tbody></table>':'<p>ไม่พบข้อมูลยืนยันจากแหล่งที่เชื่อมต่อ · จะตรวจใหม่ตามรอบงาน</p>')+'</section>'}).join('');for(const root of $('cards').querySelectorAll('[data-trend-market]'))attachTrend(root,records,selectedMatch,root.dataset.trendMarket,trendState,records,$('book').value)}
 async function load(){const n=++epoch;trendState={};overviewState={};trendMatch='';records=[];if($('batch-export'))$('batch-export').innerHTML='<p>กำลังโหลดข้อมูล Batch Export…</p>';$('status').textContent='กำลังโหลดประวัติราคา…';try{const d=await window.RallybookHubCore.get('odds-history/'+$('sport').value+'/'+$('date').value+'.json.gz');if(n!==epoch)return;let loaded=d.records||[];if($('sport').value==='tennis'){try{const reg=await window.RallybookHubCore.get('daily/upcoming-registry.json');const names=Object.fromEntries(Object.values(reg.players||{}).map(p=>[p.url,p.name]));loaded=loaded.map(r=>({...r,a:String(r.a||'').split(' / ').map(u=>names[u]||u).join(' / '),b:String(r.b||'').split(' / ').map(u=>names[u]||u).join(' / ')}))}catch{}}if(n!==epoch)return;records=loaded;const ids=new Map(records.map(r=>[r.matchId,r.a+' – '+r.b]));$('match').innerHTML='<option value="">ทุกคู่ของวันที่เลือก</option>'+[...ids].map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('');if(q.get('id')){if(!ids.has(q.get('id'))){$('match').innerHTML+='<option value="'+esc(q.get('id'))+'">คู่นี้ยังไม่มีราคาที่บันทึก</option>'}$('match').value=q.get('id')}mountBatch($('batch-export'),records,$('sport').value,$('date').value,$('match').value);draw()}catch(e){if(n!==epoch)return;records=[];mountBatch($('batch-export'),[],$('sport').value,$('date').value);draw();$('status').textContent='ยังไม่มีไฟล์ประวัติราคาของวันนี้ หรือโหลดไม่สำเร็จ · '+e.message}}
