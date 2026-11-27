@@ -1,1 +1,1 @@
-{"enabled":true,"attemptedAt":"2026-11-27T06:37:15.712124+00:00","sports":{"volleyball":{"status":"ok","sourceMatches":97,"matched":3,"unmappedOrRejected":{"Correct Set Score":12,"Winner":6,"Line":4,"Total":4}},"badminton":{"status":"ok","sourceMatches":59,"unmappedOrRejected":{}},"football":{"status":"failed","errorType":"ValueError"},"basketball":{"status":"ok","sourceMatches":166,"unmappedOrRejected":{}}},"status":"attempted"}
+{"enabled":true,"attemptedAt":"2026-11-27T06:41:29.482916+00:00","sports":{},"status":"disabled_or_no_reserved_slot"}
