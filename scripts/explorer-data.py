@@ -75,6 +75,7 @@ def parse_page(body,requested):
     a=links[0];href=a.get('href');flag=a.xpath('.//span[contains(@class,"fl-")]/@class');cc=re.search(r'fl-([a-z]{2})',flag[0] if flag else '')
     name=text(a);event={'title':name,'url':BASE+href,'country':cc[1].upper() if cc else None,'gender':'mixed' if '/mix/' in href or 'type=mixed' in href else 'women' if 'wta-women' in href else 'men','level':'ITF' if 'ITF' in name.upper() else 'Challenger' if 'challenger' in name.lower() else 'WTA' if 'wta-women' in href else 'ATP','surface':None,'prize':None,'currency':None}
     event['level']=explicit_independent_level(event) or event['level']
+    if re.search(r'\bmixed\s+doubles\b',name,re.I) or re.search(r'(?:[?&]type=mixed(?:&|$)|/mix/)',href,re.I):event['gender']='mixed'
     continue
    if not event or row.get('id','').endswith('b'):continue
    second=row.getnext()
