@@ -372,6 +372,26 @@ def supplemental_price(row,records,sport):
   phase='source_display',sameBookmaker=True,sides=[{'price':a['price'],'bookmaker':a['bookmaker']},{'price':b['price'],'bookmaker':b['bookmaker']}])
  if sport=='football':price.update(draw=qs['X']['price'],drawBookmaker=qs['X']['bookmaker'])
  row['prices']=[a['price'],b['price']];row['priceInfo']=price;row['priceQuotes']=[price]
+def bridge_supplemental_history(records,source_id,supplemental_mid,row):
+ # Copy only the exact same source identity (signature-derived ID), never
+ # another primary fixture's prices. Preserve old time and original history.
+ if not supplemental_mid:return []
+ out=[];rev=row['_movioddsReversed']
+ for r in records:
+  if r.get('matchId')!=supplemental_mid or r.get('provider')!='MoviOdds' or r.get('sourceMatchId')!=source_id:continue
+  n={**r,'matchId':row['id'],'a':row.get('archiveA',row['a']),'b':row.get('archiveB',row['b']),'originalSupplementalMatchId':supplemental_mid}
+  if rev:
+   sel=n.get('selection')
+   n['selection']={'A':'B','B':'A','1':'2','2':'1','1X':'X2','X2':'1X'}.get(sel,sel)
+   if n.get('market') in ('handicap','setHandicap','gameHandicap'):
+    line=number(n.get('line'))
+    if line is None:continue
+    n['line']=-line
+   if n.get('market')=='correctScore':
+    if not isinstance(sel,str) or not re.fullmatch(r'\d+:\d+',sel):continue
+    n['selection']=':'.join(sel.split(':')[::-1])
+  out.append(n)
+ return out
 def save_overlay(dist,sport,day,rows,stamp):
  # New file is entirely isolated; replace atomically. A giant/invalid overlay
  # must not interfere with primary publication.
@@ -432,6 +452,7 @@ def import_board(payload,sport,stamp,dist=D):
   except (OSError,ValueError,TypeError,AttributeError):approvals={}
  valid,links,link_errors=resolve_board(payload['matches'],all_rows,sport,approvals)
  review_scans=0
+ history_cache={}
  primary_guard=duplicate_guard(all_rows,sport);overlay_candidates={};overlay_dates=defaultdict(list)
  for m in valid:
   sid=str(m['id'])
@@ -474,6 +495,13 @@ def import_board(payload,sport,stamp,dist=D):
    else:counts['supplementalWithheld']+=1
    continue
   counts['matched']+=1
+  old_mid=supplemental_id(sport,m);source_start=instant(m.get('kickoff_utc'))
+  if old_mid and source_start:
+   source_day=source_start.astimezone(TZ).date().isoformat()
+   if source_day not in history_cache:
+    history_cache[source_day]=read(dist/'odds-history'/sport/(source_day+'.json.gz'),{'records':[]})['records']
+   bridge=bridge_supplemental_history(history_cache[source_day],sid,old_mid,row)
+   if bridge:added[rows_by_id[row['id']]].extend(bridge)
   mode=row['_movioddsMappingMode'];modes[mode]+=1
   verified.append({'sourceMatchId':str(m['id']),'matchId':row['id'],'mode':mode,'reversed':row['_movioddsReversed'],'sourceLeague':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50]})
   quotes=m.get('quotes') or []
