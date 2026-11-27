@@ -43,3 +43,13 @@ console.log('PASS: individual source timestamps, preserved historical confirmati
 const supplemental={...rows[0],id:'mo-football-test-abc',date:'2026-11-27',provider:'MoviOdds',supplemental:true,source:'https://moviodds.com/odds?sport=soccer',status:'unconfirmed',winner:null};
 const sc=S.rowCells(supplemental,'football');assert.equal(sc.length,S.columns('football').length);assert(sc.at(-1).includes('แมตช์เสริม')&&sc.at(-1).includes('odds-history.html'));assert(!sc.join('').includes('sports-match.html'));assert.equal(S.filter([rows[0],supplemental],{provider:'MoviOdds'}).length,1);assert(S.csv([supplemental]).includes('MoviOdds'));
 console.log('PASS: source-only fixtures use independent odds route, filtering and unchanged table columns');
+
+const tourRows=[{...rows[0],id:'t1',competition:'Same Cup',country:'TH',status:'scheduled'},{...rows[0],id:'t2',competition:'Same Cup',country:'TH',status:'completed'},{...rows[0],id:'t3',competition:'Same Cup',country:'US',status:'live'},{...rows[0],id:'t4',competition:'<Cup>',country:'TH',status:'unconfirmed'}];
+const tg=S.tournamentGroups(tourRows);assert.equal(tg.length,3);
+const th=tg.find(g=>g.title==='Same Cup'&&g.country==='TH');assert.equal(th.matches,2);assert.equal(th.scheduled,1);assert.equal(th.completed,1);
+const picked=S.filter(tourRows,{tournamentKeys:new Set([th.key])});assert.equal(picked.length,2);assert(picked.every(r=>r.country==='TH'));
+assert.equal(S.filter(tourRows,{tournamentKeys:new Set()}).length,0);
+assert.equal(tg.reduce((n,g)=>n+g.matches,0),tourRows.length);
+const picker=S.tournamentListHTML(tg,new Set([th.key]));assert.equal((picker.match(/data-view-tournament=/g)||[]).length,3);assert(picker.includes('2 แมตช์')&&picker.includes('&lt;Cup&gt;'));
+for(const sport of ['football','basketball','volleyball','badminton','baseball','hockey','americanfootball','futsal','beachvolleyball','snooker','tabletennis'])assert.equal((S.table(picked,sport).match(/<tbody><tr>/g)||[]).length,1);
+console.log('PASS: country-scoped tournament counts, same-name separation, single/multi selection, all eleven board categories');

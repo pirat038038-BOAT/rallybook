@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -41,3 +41,15 @@ assert.equal(coverage['UTR Series'].matches,3);
 assert.equal(coverage['UTR Series'].priced,1);
 assert.equal(coverage['ATP 250'].priced,1);
 console.log('PASS: actual UTR count and two-sided price coverage');
+
+const tennisTourRows=[
+ {event:{url:'utr-men',title:'UTR Pro Series',level:'UTR Series',gender:'men'},status:'scheduled'},
+ {event:{url:'utr-men',title:'UTR Pro Series',level:'UTR Series',gender:'men'},status:'completed'},
+ {event:{url:'utr-women',title:'UTR Pro Series',level:'UTR Series',gender:'women'},status:'live'},
+ {event:{url:'itf',title:'<ITF>',level:'ITF W15'},status:'walkover'}
+];
+const tours=api.tournamentGroups(tennisTourRows);assert.equal(tours.length,3);
+const utrGroup=tours.find(g=>g.key==='utr-men');assert.equal(utrGroup.matches,2);assert.equal(utrGroup.scheduled,1);assert.equal(utrGroup.completed,1);
+assert.equal(tours.reduce((n,g)=>n+g.matches,0),tennisTourRows.length);
+const picker=api.tournamentListHTML(tours,new Set(['utr-men']));assert(picker.includes('2 แมตช์')&&picker.includes('&lt;ITF&gt;'));assert.equal((picker.match(/data-view-tournament=/g)||[]).length,3);
+console.log('PASS: tennis tournament counts, same-name male/female separation, escaped list and clickable buttons');
