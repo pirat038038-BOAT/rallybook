@@ -64,6 +64,10 @@ def main():
  if not confirmed or not report.get('freshMatches'):raise SystemExit('No verified current-day source evidence; published snapshot retained')
  proof={'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'sourceUpdatedAt':index.get('lastSuccessAt',index.get('updatedAt')),'freshMatches':report['freshMatches'],'sourceFailures':len(report.get('sourceFailures',[]))}
  baseline,files=inventory();remote=request('/api/updates/manifest')
+ sports=('football','basketball','volleyball','badminton')
+ mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
+ mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
+ if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
  if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
  changed=[]
@@ -88,10 +92,6 @@ def main():
  # Read every changed data asset byte-for-byte through the browser API.
  # HTML is published separately: the host can inject per-request scripts into HTML,
  # so its delivered bytes are not a stable data checksum (unlike JSON/gzip/JS).
- sports=('football','basketball','volleyball','badminton')
- mandatory={'daily/index.json','daily/update-health.json',f'daily/dates/{today}.json.gz','sports-daily/index.json'}
- mandatory.update(f'sports-daily/{sport}/{today}.json.gz' for sport in sports)
- if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  paths={p for p,_,_,_ in changed}|mandatory
  bootstrap_path=ROOT/'data/runtime-migration-readback.json'
  bootstrap=json.loads(bootstrap_path.read_text()) if bootstrap_path.exists() else {}
