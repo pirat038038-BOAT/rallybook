@@ -1,7 +1,7 @@
 """Free-tier odds supplement: one board per sport/hour, tennis as a supplement, no paid calls.
 Reserve before network access using the serialized main workflow. Source rights
 and free-plan confirmation are explicit opt-ins. No secrets in public output."""
-import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io
+import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io,hashlib
 from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
@@ -299,7 +299,9 @@ def tennis_rows(doc,date):
 # the primary sports/tennis files or the canonical history builder.
 def supplemental_id(sport,m):
  sid=str(m.get('id') or '')
- return 'mo-'+sport+'-'+sid if re.fullmatch(r'[A-Za-z0-9_-]{1,100}',sid) else None
+ if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',sid):return None
+ signature=json.dumps(source_signature(m),sort_keys=True,ensure_ascii=False).encode()
+ return 'mo-'+sport+'-'+sid+'-'+hashlib.sha256(signature).hexdigest()[:16]
 def valid_supplemental(m,sport,stamp):
  mid=supplemental_id(sport,m);t=instant(m.get('kickoff_utc'))
  if not mid or not t:return None
@@ -460,13 +462,13 @@ def import_board(payload,sport,stamp,dist=D):
    if candidate and entry['state']!='review_only' and not possible_duplicate(candidate,primary_guard,sport) and not possible_duplicate(candidate,board_guard,sport):
     # Identity remains source-specific. Never count this as a canonical match.
     records=[]
-    for q in m.get('quotes') or []:
+    for q in (m.get('quotes') if isinstance(m.get('quotes'),list) else []):
      if not isinstance(q,dict):continue
      record=market_row(q,m,candidate,sport,stamp,rejected)
      if record:records.append(record)
     supplemental_price(candidate,records,sport)
     overlay_dates[candidate['date']].append(candidate)
-    added[candidate['date']].extend(records)
+    if records:added[candidate['date']].extend(records)
     entry['state']='supplemental';entry['supplementalId']=candidate['id']
     counts['supplementalMatches']+=1;counts['supplementalQuotes']+=len(records)
    else:counts['supplementalWithheld']+=1
@@ -498,10 +500,24 @@ def import_board(payload,sport,stamp,dist=D):
   if new_count and len(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>6*1024*1024:
    counts['archiveLimitDates']+=1;counts['newRecords']-=new_count;continue
   if new_count:save(p,doc)
- # Publish successful-board overlays only for this same bounded date window.
+ # Preserve prior source-only fixtures if the board no longer quotes them.
+ # If a source ID returns with a changed identity, hide the old row, retaining
+ # its immutable price history. Never mark an absent board fixture cancelled.
+ returned_ids={str(m['id']) for m in valid}
  for offset in (-1,0,1,2,3):
   date=(day+dt.timedelta(days=offset)).isoformat()
-  if not save_overlay(dist,sport,date,overlay_dates[date],stamp):counts['overlayLimitDates']+=1
+  old=read(dist/'moviodds-daily'/sport/(date+'.json.gz'),{'matches':[]})
+  fresh=overlay_dates[date];fresh_by_id={r['id']:r for r in fresh}
+  for r in old['matches']:
+   if r['id'] in fresh_by_id:
+    # A temporary absence of a complete price must not erase verified odds.
+    newer=fresh_by_id[r['id']]
+    if not newer.get('priceInfo') and r.get('priceInfo'):
+     for field in ('prices','priceInfo','priceQuotes'):newer[field]=r[field]
+   elif r.get('sourceMatchId') not in returned_ids and not possible_duplicate(r,primary_guard,sport) and not possible_duplicate(r,board_guard,sport):
+    fresh.append({**r,'status':'unconfirmed'})
+  if fresh or old['matches']:
+   if not save_overlay(dist,sport,date,fresh,stamp):counts['overlayLimitDates']+=1
  # Separate private evidence store, not a master fixture rewrite. Every
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
