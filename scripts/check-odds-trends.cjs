@@ -356,3 +356,19 @@ function checkMovementAndRollup(){
  console.log('PASS: movement flags use exact source and market identity, conflict breaks, configurable threshold, weighted coverage and missing-scope exclusions.');
 }
 checkMovementAndRollup();
+
+function checkQualityTrends(){
+ const make=(date,sport,total,any,named,complete)=>({date,sport,total,any,named,complete,missing:any===null||total===null?null:total-any});
+ const reports=[make('2026-11-29','football',100,90,80,70),make('2026-11-30','football',10,0,0,0),make('2026-12-01','football',90,45,30,20),make('2026-12-02','football',50,null,null,null),make('2026-12-03','football',null,null,null,null),make('2026-12-01','tennis',10,10,8,7)];
+ assert.equal(H.qualityPeriodKey('2026-11-29','week'),'2026-11-23');assert.equal(H.qualityPeriodKey('2026-12-01','week'),'2026-11-30');
+ const week=H.qualityPeriods(reports,'week','all');assert.equal(week.length,2);assert.equal(week[1].total,110);assert.equal(week[1].any,55);assert.equal(week[1].coverage,50);assert.equal(week[1].available,3);assert.equal(week[1].expected,5);assert.equal(week[1].knownFixturesWithoutArchive,50);
+ const month=H.qualityPeriods(reports,'month','football');assert.equal(month[0].coverage,81.82);assert.equal(month[1].coverage,50);
+ const day=H.qualityPeriods(reports,'day','football');assert.equal(day[1].coverage,0);assert.equal(day[3].coverage,null);assert.equal(day[4].total,null);
+ const svg=H.qualityTrendSVG(day,'coverage');assert(svg.includes('0.00%'));assert(svg.includes('quality-point-label'));assert(svg.includes('2026-12-02 *'));assert(!svg.includes('NaN'));
+ assert.equal(H.qualityTrendSVG([], 'counts'),'<p>ไม่มีช่วงข้อมูลตามตัวกรอง</p>');
+ const sheets=H.qualityTrendSheets(reports);assert.equal(sheets.length,9);assert.equal(sheets.filter(s=>s.chart).length,6);assert(sheets.find(s=>s.name==='แนวโน้มรายเดือน').rows.some(r=>r[0]==='football'&&r[9]===81.82));
+ const chart=sheets.find(s=>s.name==='กราฟ%วัน');assert.equal(chart.rows[2][1].value,0);assert.equal(chart.rows[4][1],'');
+ const fields={period:{value:'day'},sport:{value:'all'},plot:{innerHTML:''}};H.bindQualityTrends({querySelector:s=>fields[s.match(/"([^"]+)"/)[1]]},reports);assert(fields.plot.innerHTML.includes('จำนวน Match'));fields.sport.value='tennis';fields.sport.onchange();assert(fields.plot.innerHTML.includes('100.00%'));
+ console.log('PASS: weighted daily/weekly/monthly quality trends, Thai date periods, zero vs unavailable, sport filter, indicators and native Excel charts.');
+}
+checkQualityTrends();
