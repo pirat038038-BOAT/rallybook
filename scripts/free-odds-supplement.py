@@ -235,17 +235,28 @@ def import_board(payload,sport,stamp,dist=D):
   for r in fixtures:
    key=identity(r.get('a'),r.get('b'),r.get('start'))
    if key:index[key].append(r);rows_by_id[r['id']]=date;all_rows.append(r)
- smart_index=mapping_index(all_rows,sport);review=[];verified=[];modes=Counter()
+ smart_index=mapping_index(all_rows,sport);review=[];verified=[];modes=Counter();time_buckets=defaultdict(list)
+ for r in all_rows:
+  t=instant(r['start']);time_buckets[int(t.timestamp()//3600)].append(r)
+ # Duplicate source IDs are unsafe to map even when the team names look valid.
+ source_ids=Counter(str(m['id']) for m in payload['matches'] if isinstance(m,dict) and m.get('id'))
+ review_scans=0
  added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter()
  for m in payload['matches']:
   if not isinstance(m,dict) or not m.get('id') or m.get('sport',SPORTS[sport])!=SPORTS[sport]:continue
-  counts['sourceMatches']+=1;row=smart_bind(m,smart_index,sport)
+  counts['sourceMatches']+=1
+  if source_ids[str(m['id'])]>1:
+   counts['unmatched']+=1;unmatched['duplicate_source_id']+=1;continue
+  row=smart_bind(m,smart_index,sport)
   if not row:
    counts['unmatched']+=1
    key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
    unmatched['missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch']+=1
-   if len(review)<200:
-    suggestions=review_candidates(m,all_rows,sport)
+   start=instant(m.get('kickoff_utc'))
+   if start and review_scans<300 and len(review)<200:
+    review_scans+=1;bucket=int(start.timestamp()//3600)
+    nearby=[r for h in (bucket-1,bucket,bucket+1) for r in time_buckets[h]]
+    suggestions=review_candidates(m,nearby,sport)
     if suggestions:review.append({'sourceMatchId':str(m['id']),'home':str(m.get('home',''))[:160],'away':str(m.get('away',''))[:160],'league':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50],'candidates':suggestions,'status':'review_only'})
    continue
   counts['matched']+=1
@@ -259,6 +270,7 @@ def import_board(payload,sport,stamp,dist=D):
    record=market_row(q,m,row,sport,stamp)
    if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1
    else:unknown[str(q.get('group_name','unmapped'))[:100]]+=1
+ # A review-only or unmatched fixture can never enter the price archive.
  for date,records in added.items():
   p=dist/'odds-history'/sport/(date+'.json.gz');doc=read(p,{'sport':sport,'date':date,'records':[]})
   def observation_key(r):return json.dumps({k:v for k,v in r.items() if k!='downloadedAt'},sort_keys=True)
@@ -270,7 +282,7 @@ def import_board(payload,sport,stamp,dist=D):
   doc['records'].sort(key=lambda r:(r['matchId'],r['market'],str(r.get('line')),r['selection'],r['checkedAt']))
   # Never let supplemental growth exceed the existing publisher's asset cap.
   # Existing archive remains untouched when this date cannot safely be added.
-  if len(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>6*1024*1024:
+  if new_count and len(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>6*1024*1024:
    counts['archiveLimitDates']+=1;counts['newRecords']-=new_count;continue
   if new_count:save(p,doc)
  # Separate private evidence store, not a master fixture rewrite. Every
