@@ -59,6 +59,7 @@ function trendStats(s){
 }
 
 const lineMarkets=new Set(['handicap','setHandicap','gameHandicap','totals']);
+const hasLineMarket=(market,g)=>lineMarkets.has(market)||(market==='moneyline'&&g.line!==''&&Number.isFinite(Number(g.line)));
 function outcomeKey(market,v){
  v=String(v??'').trim();const u=v.toUpperCase();
  if(market==='1x2')return ({A:'1',HOME:'1',B:'2',AWAY:'2',DRAW:'X'})[u]||u;
@@ -73,7 +74,7 @@ function outcomesFor(market,rows){
  return [...new Set([...expected,...rows.map(r=>outcomeKey(market,r.selection)).filter(Boolean).sort()])];
 }
 function overviewSeries(rows,market,group,basis='observed',mode='fixed'){
- const outcomes=outcomesFor(market,group.rows),moving=mode==='moving'&&lineMarkets.has(market);
+ const outcomes=outcomesFor(market,group.rows),moving=mode==='moving'&&hasLineMarket(market,group);
  const slices=new Map();
  for(const r of rows){
   if(r.market!==market||(r.period||'')!==group.period||(r.unit||'')!==group.unit||(!moving&&lineKey(r.line)!==group.line))continue;
@@ -114,14 +115,14 @@ function overviewSeries(rows,market,group,basis='observed',mode='fixed'){
   const points=data.map(d=>d.prices[o]?{t:d.t,price:d.prices[o].price,record:{quotedAt:null},count:d.prices[o].count,line:d.line}:{t:d.t,conflict:true,price:null});
   if(points.some(p=>!p.conflict))series.push({key:'overview:'+o,book:'ราคาเฉลี่ย',selection:o,points});
  }
- if(lineMarkets.has(market)){
+ if(hasLineMarket(market,group)){
   const points=data.map(d=>d.line!==''&&Number.isFinite(Number(d.line))?{t:d.t,price:Number(d.line),record:{quotedAt:null},count:d.bookCount}:{t:d.t,conflict:true,price:null});
   if(points.some(p=>!p.conflict))series.push({key:'overview:line',book:'เส้นต่อรอง',selection:'',axis:'line',color:'#8754a2',points});
  }
  return {series,data,outcomes};
 }
 function overviewHTML(rows,market,g,basis,mode){
- const model=overviewSeries(rows,market,g,basis,mode),moving=mode==='moving'&&lineMarkets.has(market),series=colorSeries(model.series);
+ const model=overviewSeries(rows,market,g,basis,mode),moving=mode==='moving'&&hasLineMarket(market,g),series=colorSeries(model.series);
  return '<h4>กราฟภาพรวม · '+esc(moving?'เส้นที่มีข้อมูลมากที่สุดแต่ละชั่วโมง':'เส้นที่เลือก '+(g.line||''))+'</h4><p style="font-size:13px">ราคาเฉลี่ยเลขคณิตจาก Bookmaker ที่ระบุชื่อได้ ให้น้ำหนักเท่ากัน · ใช้ชุดราคาครบล่าสุดต่อรายในแต่ละชั่วโมง · ไม่ใช้ตัวกรอง Bookmaker · ไม่เติมข้อมูลที่ขาด'+(moving?' · เลือกเส้นที่มี Bookmaker พร้อมราคาครบมากที่สุด; หากเท่ากันเลือกเส้นตัวเลขต่ำกว่า ไม่ใช่เส้นหลักที่ต้นทางยืนยัน':'')+'</p>'+trendSVG(series,true)+'<div style="display:flex;flex-wrap:wrap;gap:10px">'+series.map((s,i)=>'<span style="color:'+trendColor(s,i)+'">● '+esc(seriesLabel(s))+'</span>').join('')+'</div><details><summary>รายละเอียดค่าเฉลี่ยและจำนวน Bookmaker</summary><div style="overflow:auto"><table><thead><tr><th>เวลาไทย (ต้นชั่วโมง)</th><th>เส้น</th>'+model.outcomes.map(o=>'<th>'+esc(o)+'</th>').join('')+'<th>Bookmaker</th></tr></thead><tbody>'+model.data.map(d=>'<tr><td>'+esc(trendStamp(d.t))+'</td><td>'+esc(d.line||'—')+'</td>'+model.outcomes.map(o=>'<td>'+(d.prices[o]?fmtPrice(d.prices[o].price)+' ('+d.prices[o].count+')':'—')+'</td>').join('')+'<td>'+d.bookCount+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 function outcomeCharts(model,market,rows,domain){
@@ -182,7 +183,7 @@ function attachTrend(root,rows,matchId,market,state,overviewRows=rows){
  group.value=String(Math.max(0,groups.findIndex(g=>g.key===old.group)));basis.value=old.basis==='quoted'?'quoted':'observed';
  function options(preserve=true){
   const g=groups[Number(group.value)]||groups[0],sels=[...new Set(g.rows.map(r=>r.selection).filter(Boolean))].sort(),names=[...new Set(g.rows.map(r=>r.bookmaker||'ไม่ระบุ Bookmaker'))].sort();
-  selection.disabled=!lineMarkets.has(market);selection.value=lineMarkets.has(market)&&(preserve?old.overviewMode:selection.value)==='moving'?'moving':'fixed';
+  selection.disabled=!hasLineMarket(market,g);selection.value=hasLineMarket(market,g)&&(preserve?old.overviewMode:selection.value)==='moving'?'moving':'fixed';
   const saved=preserve&&Array.isArray(old.books)?new Set(old.books):null;
   books.innerHTML=names.map(v=>'<label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" value="'+esc(v)+'" '+(!saved||saved.has(v)?'checked':'')+'>'+esc(v)+'</label>').join('');
  }
