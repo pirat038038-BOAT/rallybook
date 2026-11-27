@@ -173,6 +173,20 @@ assert links['source-id']['id']==row['id'] and errors=={}
 # If a reviewed link contradicts an exact automatic link, reject both.
 conflict={**approval,'source':M['source_signature'](match),'reversed':False}
 assert M['resolve_board']([match],[row],'football',{'source-id':conflict})[2]['source-id']=='approval_conflicts_with_automatic'
+# Import-level protection: two source IDs for the same canonical match
+# cannot write either one's odds or change existing archive bytes.
+with tempfile.TemporaryDirectory() as t:
+ dist=pathlib.Path(t);date='2026-12-01'
+ fixture=dist/'sports-daily/football'/(date+'.json.gz')
+ archive=dist/'odds-history/football'/(date+'.json.gz')
+ M['save'](fixture,{'matches':[row]})
+ M['save'](archive,{'sport':'football','date':date,'records':[h,a]})
+ before=(fixture.read_bytes(),archive.read_bytes())
+ payload={'matches':[{**match,'quotes':[{**base,'group_name':'Full Time Result','label':'Team A'}]},{**other,'quotes':[{**base,'fixture_id':'different-source-id','group_name':'Full Time Result','label':'Team A'}]}]}
+ result=M['import_board'](payload,'football',stamp,dist)
+ assert result['matched']==0 and result['mappingPct']==0 and result['catalogCount']==2
+ assert result['unmatchedReasons']['multiple_source_ids_for_fixture']==2
+ assert (fixture.read_bytes(),archive.read_bytes())==before
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')
