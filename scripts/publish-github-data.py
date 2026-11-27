@@ -123,7 +123,7 @@ def main():
   for _ in pool.map(verify,sorted(paths)):pass
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
- summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':True,'pendingNativeHtml':pending_html,'nativeHtmlPublicationVerified':not pending_html}
+ summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':True,'pendingNativeHtml':pending_html}
  # These hashes were read through the existing Site, not merely from GitHub.
  board=json.loads((ROOT/'dist/sports-daily/index.json').read_text())
  summary['sportsDaily']={}
