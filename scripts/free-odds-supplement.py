@@ -147,6 +147,7 @@ def collect():
  if slot(now())!=ticket['slot']:return {**report,'status':'expired_reservation'}
  report['status']='attempted'
  for sport in ticket['sports']:
+  if slot(now())!=ticket['slot']:break
   if sport not in SPORTS:continue
   try:
    url='https://moviodds.com/odds?sport='+SPORTS[sport]
@@ -210,7 +211,7 @@ def report_plan():
  audit=read(D/'odds-history/update-health.json',{})
  return {'generatedAt':t.isoformat(),'targetPctEachMarket':80,'tennisChanged':False,
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':4,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
- 'apiSportsDesignOnly':{'dailyCapPerSport':90,'football':'3-4 calls/hour rotating date pages, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
+ 'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':coverage(audit)}
 if __name__=='__main__':
  import sys
