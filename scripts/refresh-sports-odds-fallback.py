@@ -20,6 +20,7 @@ def fair_jobs(jobs,limit,key):
  return out
 
 def select_jobs(league_jobs,event_jobs,current_known,slots,age,relevance):
+ event_jobs=set(event_jobs);league_jobs=set(league_jobs)-event_jobs
  event_slots=min(len(event_jobs),max(0,slots)//2)
  league_slots=max(0,slots)-event_slots
  # A bounded priority lane and oldest-attempt lane protect both recovery and rotation.
@@ -106,7 +107,7 @@ def refresh(seconds=80,pages=128):
      job=(sport,q['source']);known.add(job)
      if row.get('date')==today:current_known.add(job)
  slots=max(0,pages-len(seed))
- jobs=select_jobs(jobs,known,current_known,slots,age,lambda j:scores.get(j,0))
+ jobs=select_jobs(jobs,known-set(seed),current_known,slots,age,lambda j:scores.get(j,0))
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,jobs))
  indices={s:G['index_rows'](rs)for s,rs in rows.items()};matched={s:0 for s in rows};quotes=0;corrections=0
  for (sport,event_id),(event,stamp)in events.items():
