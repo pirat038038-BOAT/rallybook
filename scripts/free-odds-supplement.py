@@ -360,11 +360,22 @@ def coverage(report,dist=D):
    fixture=read(dist/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]}) if day else {'matches':[]};ids={r['id'] for r in fixture['matches']}
   history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]}) if day else {'records':[]}
   complete=complete_market_counts(history['records'],ids)
+  supplement=[r for r in history['records'] if r.get('provider')=='MoviOdds' and r.get('matchId') in ids]
+  primary=[r for r in history['records'] if r.get('provider')!='MoviOdds']
+  supplemental_complete=complete_market_counts(supplement,ids)
+  primary_complete=complete_market_counts(primary,ids)
+  required_count=(80*n+99)//100
   for k,v in items.items():
    v['completeNamedBookmakerMatches']=complete.get(k,0) if k!='correctScore' else None
    v['completeCoveragePct']=round(100*complete.get(k,0)/n,2) if n and k!='correctScore' else None
    v['coveragePct']=round(100*v['recorded']/n,2) if n else None
    v['freshPct']=round(100*v['fresh']/n,2) if n else None
+   # Correct Score is presence-only, not proof of every score outcome.
+   achieved=complete.get(k,0) if k!='correctScore' else v['recorded']
+   v['targetMatchCount']=required_count if n else None
+   v['additionalMatchesNeeded']=max(0,required_count-achieved) if n else None
+   v['movioddsCompleteMatches']=supplemental_complete.get(k,0) if k!='correctScore' else None
+   v['incrementalCompleteMatchesFromMoviOdds']=max(0,complete.get(k,0)-primary_complete.get(k,0)) if k!='correctScore' else None
   out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all((v['completeCoveragePct'] if v['completeCoveragePct'] is not None else v['coveragePct'])>=80 for v in items.values()) if n else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
  return out
 def report_plan():
