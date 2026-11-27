@@ -60,7 +60,19 @@ def bind(m,index):
  key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
  candidates=index.get(key,[]) if key else []
  # No approximate names, guessed IDs, or ambiguous cross-competition match.
- candidates=[r for r in candidates if textkey(r.get('competition'))==textkey(m.get('league')) and textkey(m.get('league'))]
+ league=textkey(m.get('league'))
+ if not league:return None
+ # A source context already bound to this exact fixture is legitimate
+ # alternative league evidence (for example, English/local league title).
+ def league_keys(r):
+  names=[r.get('competition'),r.get('competitionOriginal')]
+  names.extend(c.get('leagueName') for c in r.get('sourceContexts',[]) if isinstance(c,dict))
+  keys={textkey(n) for n in names if n}
+  aliases={'nationalbasketballassociation':'nba','womensnationalbasketballassociation':'wnba'}
+  return {aliases.get(k,k) for k in keys}
+ aliases={'nationalbasketballassociation':'nba','womensnationalbasketballassociation':'wnba'}
+ league=aliases.get(league,league)
+ candidates=[r for r in candidates if league in league_keys(r)]
  return candidates[0] if len(candidates)==1 else None
 def market_row(q,m,row,sport,stamp):
  # Provider omits phase on pre-match fixtures; never infer phase for live fixtures.
@@ -163,7 +175,9 @@ def import_board(payload,sport,stamp,dist=D):
    unmatched['missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch']+=1
    continue
   counts['matched']+=1
-  for q in m.get('quotes',[]):
+  quotes=m.get('quotes') or []
+  if not isinstance(quotes,list):counts['invalidQuoteContainers']+=1;continue
+  for q in quotes:
    if not isinstance(q,dict):continue
    counts['quotesSeen']+=1
    record=market_row(q,m,row,sport,stamp)
