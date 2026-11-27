@@ -258,6 +258,12 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   explicit=live_subperiod(sport,q.get('period'),name)
   if not explicit:return reject('period_not_match')
   scope,name=explicit;group='' # match-level group IDs do not establish subperiod scope
+ else:
+  # Explicit match-market labels observed in the provider's rejection audit.
+  # No generic Line/Total or Correct Set Score guesses: their units/scope can differ.
+  aliases={'football':{'alternative asian handicap':'asian handicap','alternative goal line':'goal line'},
+   'tennis':{'match handicap (games)':'game handicap','total games 2-way':'total games'}}
+  name=aliases.get(sport,{}).get(name,name)
  rev=row.get('_movioddsReversed',textkey(m['home'])!=textkey(row['a']))
  def team(v):
   k=textkey(v)
