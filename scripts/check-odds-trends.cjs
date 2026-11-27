@@ -57,3 +57,33 @@ console.log('PASS: nine odds-market chart panels, five sports, exact lines/perio
 
 const conflictSvg=H.trendSVG(conflict.series);assert.equal((conflictSvg.match(/class="odds-point-label"/g)||[]).length,1);assert(conflictSvg.includes('>1.80</text>'));
 console.log('PASS: price label above each valid point, two decimals, all five sports, conflicted data omitted.');
+
+async function matchPageChecks(){
+ const context={window:{},document:{getElementById:()=>null},Intl,Date,Set,Map,Math,Number};
+ vm.createContext(context);vm.runInContext(fs.readFileSync('dist/odds-history.js','utf8'),context);
+ const C=context.window.RallybookOddsHistory;
+ assert.equal(typeof C.mountMatchGrid,'function');assert.equal(typeof C.mountMatchMarket,'function');
+ const t=C.tennisMatchRows({provider:'Test',source:'https://example.com',checkedAt:'2026-11-27T02:00:00Z',retainedMarkets:{handicap:{checkedAt:base.checkedAt}},markets:{handicap:[{period:'match',unit:'sets',line:'-1.5',bookmakers:[{name:'Book A',selections:{A:{price:1.8,time:'27.11. 08:00',opening:{price:1.7,time:'27.11. 07:00'}}}}]}]}},'m1');
+ assert.equal(t.length,2);assert(t.every(r=>r.checkedAt===base.checkedAt));
+ const hist=await C.matchHistory(async path=>{assert.equal(path,'odds-history/tennis/2026-11-27.json.gz');return {records:[{...t[0],market:'setHandicap'},{...t[0],matchId:'m2'},{...t[0],market:'gameHandicap',unit:'games'}]}},'tennis','2026-11-27','m1',t);
+ assert.equal(hist.rows.length,3);assert(hist.rows.every(r=>r.matchId==='m1'&&r.market==='handicap'));
+ assert.equal(C.trendGroups(hist.rows).length,2);
+ assert.equal(C.trendSeries(hist.rows.filter(r=>r.unit==='sets')).series[0].points.length,1);
+ assert(C.trendSVG(C.trendSeries(hist.rows.filter(r=>r.unit==='sets')).series).includes('odds-point-label'));
+ const row={id:'m1',priceQuotes:[{market:'match_winner',provider:'Test',checkedAt:base.checkedAt,sides:[{price:1.8,bookmaker:'Book A'},{price:2.1,bookmaker:'Book B'}],draw:3.2}]};
+ assert.equal(C.sportsMatchRows(row,'m2').length,0);
+ for(const sport of ['football','basketball','volleyball','badminton']){
+  const current=C.sportsMatchRows(row,'m1');assert.equal(current.length,3);assert.equal(current[2].bookmaker,undefined);
+  const res=await C.matchHistory(async()=>{throw Error('offline')},sport,'2026-11-27','m1',current);
+  assert.equal(res.archiveError,true);assert.equal(res.rows.length,3);
+  assert.equal(C.trendSeries(res.rows).series.length,2);
+  assert.equal(C.trendSeries(res.rows).unknownBooks,1);
+ }
+ const host={innerHTML:'',querySelectorAll:()=>[]};C.mountMatchGrid(host,[],'m1');assert.equal((host.innerHTML.match(/data-match-trend=/g)||[]).length,9);
+ const tennisSource=fs.readFileSync('dist/match-markets.js','utf8'),sportsSource=fs.readFileSync('dist/sports-match.js','utf8');
+ new vm.Script(tennisSource);new vm.Script(sportsSource);
+ assert(tennisSource.includes('H.mountMatchMarket(')&&tennisSource.includes("script.src='/api/data/odds-history.js'"));
+ assert(sportsSource.includes('H.mountMatchGrid(')&&sportsSource.includes("script.src='/api/data/odds-history.js'"));
+ console.log('PASS: embedded match charts on all five sports, history scoped to exact match, handicap units kept separate, retained quote timestamps, fallback and shared price labels.');
+}
+matchPageChecks().catch(e=>{console.error(e);process.exitCode=1});
