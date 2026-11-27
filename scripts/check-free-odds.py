@@ -36,6 +36,17 @@ assert q('Full Time Result',label='Team A',fixture_id='wrong') is None
 assert q('Full Time Result',label='Team A',ts='12:00') is None
 assert q('1st Half Asian Handicap',side='H',handicap='-0.5') is None
 assert q('Asian Handicap',side='H',handicap=None,line='To Win') is None
+assert q('Alternative Asian Handicap',side='H',handicap='-1.5')['line']==h['line']
+assert q('Alternative Goal Line',side='O',line='2.5')['unit']=='goals'
+assert q('Alternative Goal Line',side='O',line='2.5',period='half-1') is None
+assert q('Alternative Asian Handicap',side='H',handicap='-1.5',suspended=True) is None
+def tq(name,**extra):return M['market_row']({**base,'group_name':name,**extra},match,row,'tennis',stamp)
+assert tq('Match Handicap (Games)',side='H',handicap='-2.5')['market']=='gameHandicap'
+assert tq('Total Games 2-Way',side='U',line='22.5')['unit']=='games'
+assert tq('Total Games 2-Way',side='U',line='22.5',period='set-1') is None
+assert tq('Correct Set Score',label='2-0') is None
+assert tq('Total Games 2-Way',side='U',line='unknown') is None
+
 # Actual documented optional phase and market confirmation shape.
 prematch={**match,'in_play':False,'group_status':{'40':{'polled_at':'2026-12-01T00:01:00Z','stale':False}}}
 implicit={**base,'group_id':'40','group_name':'Full Time Result','label':'Team A'}
