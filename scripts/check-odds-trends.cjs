@@ -253,3 +253,20 @@ function checkChartExports(){
  console.log('PASS: filtered and visible chart data export, numeric Excel cells, CSV formula safety, escaped image source and aggregate line/count metadata for five sports.');
 }
 checkChartExports();
+
+function checkNativeChartSheets(){
+ const first=Date.parse('2026-11-27T01:00:00Z'),second=first+3600000,third=second+3600000;
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const context={id:'m1',sport,market:'handicap',period:'match',unit:'goals',line:'-2.5',basis:'observed',kind:'bookmaker'};
+  const a={key:'a',book:'Book A',selection:'A',points:[{t:first,price:1.8},{t:second,conflict:true,price:null},{t:third,price:2.1}]},b={key:'b',book:'Book B',selection:'B',points:[{t:second,price:2.2}]};
+  const rows=H.chartExportRows([a,b],context),sheets=H.chartWorkbookSheets(rows,context,'view',[first,third],[a,b]);
+  assert.equal(sheets.length,4);assert.equal(sheets[2].chart.series[0].count,3);assert.equal(sheets[2].rows[2][1],'');
+  assert(Math.abs(sheets[2].rows[1][0].value-(first/86400000+25569+7/24))<1e-9);
+  assert.equal(sheets[2].rows[1][1].value,1.8);assert.equal(sheets[3].rows[1][1].value,2.2);
+  const agg={...context,kind:'overview',mode:'moving'},line={key:'line',book:'เส้นต่อรอง',axis:'line',points:[{t:first,price:-1.5}]};
+  const overview=H.chartWorkbookSheets(H.chartExportRows([a,b,line],agg),agg,'filtered',[first,third],[a,b,line]);
+  assert.equal(overview.length,4);assert.equal(overview[2].chart.series.length,2);assert.equal(overview[3].chart.yTitle,'เส้นต่อรอง');assert.equal(overview[3].rows[1][1].value,-1.5);
+ }
+ console.log('PASS: editable Excel chart data, true Thai time axis, distinct outcome and line sheets, conflicts as blanks, five sports.');
+}
+checkNativeChartSheets();

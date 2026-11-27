@@ -82,3 +82,10 @@ const mounted={window:{},document:doc,TextEncoder,Uint8Array,DataView,Date,Intl,
 vm.createContext(mounted);vm.runInContext(fs.readFileSync('dist/excel-export.js','utf8'),mounted);onReady();assert.equal(button.id,'daily-csv-export');const saved=button;onReady();assert.equal(button,saved);button.click();
 assert(clicked);assert.equal(anchor.download,'Rallybook-daily-tennis-2026-11-27.csv');assert.equal(blob.options.type,'text/csv;charset=utf-8');assert(blob.parts[0].includes('"ทัวร์นาเมนต์","ประเทศ","ระดับทัวร์นาเมนต์"'));
 console.log('PASS: independent league, country, level, gender, discipline, round fields; tennis CSV button and download; unchanged source labels and column order.');
+
+const native={name:"กราฟ A's",rows:[['เวลาไทย','Book A'],[{value:46353.3333,style:10},{value:1.8,style:3}],[{value:46353.375,style:10},''],[{value:46353.4167,style:10},{value:2.1,style:3}]],chart:{title:'ราคาทดสอบ',yTitle:'ราคา',series:[{name:'Book A',xCol:0,yCol:1,count:3}]}};
+const chartZip=Buffer.from(E.workbook([native])).toString('utf8');
+for(const needle of ['xl/charts/chart1.xml','xl/drawings/drawing1.xml','xl/worksheets/_rels/sheet1.xml.rels','<drawing r:id="rId1"/>','<c:scatterStyle val="lineMarker"/>','<c:showVal val="1"/>','<c:ptCount val="3"/>','<c:dispBlanksAs val="gap"/>','formatCode="yyyy-mm-dd hh:mm:ss"','cellXfs count="11"','&apos;กราฟ A&apos;&apos;s&apos;!$A$2:$A$4'])assert(chartZip.includes(needle),needle);
+assert(chartZip.includes('<c:pt idx="0"><c:v>1.8</c:v></c:pt>')&&chartZip.includes('<c:pt idx="2"><c:v>2.1</c:v></c:pt>'));
+assert(!Buffer.from(E.workbook([{name:'normal',rows:[['A'],[1]]}])).toString('utf8').includes('xl/charts/'));
+console.log('PASS: native Excel chart XML, data cache, relationships, and legacy chart-free exports.');
