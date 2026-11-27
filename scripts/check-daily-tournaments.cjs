@@ -71,3 +71,17 @@ console.log('PASS: daily tournament fixture scope and lazy coverage integration.
 
 for(const path of ['dist/daily.js','dist/sports-daily.js']){const code=fs.readFileSync(path,'utf8');assert(code.includes('reportSelection!==selectionSignature()'));assert(code.includes("marketResult._marketCoverageToken=null;marketResult.textContent"));assert(code.includes("q('market-coverage').disabled=!picked.length||!date"));}
 console.log('PASS: selected-scope report invalidation and empty selection protection.');
+
+for(const api of [tennis,sports]){
+ const g={key:'edition-2026',title:' Cup ',country:'TH',level:'ITF W15',watchLevel:'ITF'},h={...g,key:'edition-2027'},item=api.tournamentFavorite(g,'tennis');
+ assert.equal(item.key,JSON.stringify(['league','tennis','th','cup','itf']));assert.equal(api.tournamentFavorite(h,'tennis').key,item.key);
+ assert(api.tournamentFavorite(g,'football').key!==item.key);
+ const match={key:'match',kind:'match',sport:'football'},other=api.tournamentFavorite(g,'football');
+ const items=api.tournamentWatchChange([match,other],[item,item]);assert.equal(items.length,3);assert.equal(api.tournamentWatchParse(JSON.stringify(items)).length,3);
+ assert.equal(api.tournamentFavoriteGroups([h],items,'tennis').length,1);assert.equal(api.tournamentFavoriteGroups([h],items,'basketball').length,0);
+ const removed=api.tournamentWatchChange(items,[item],true);assert.equal(removed.length,2);assert(removed.some(x=>x.key==='match'));
+ let rejected=false;try{api.tournamentWatchParse('broken')}catch{rejected=true}assert(rejected);
+ assert(api.tournamentListHTML([{...g,matches:1,scheduled:1,live:0,completed:0,other:0}],new Set()).includes('data-tournament-star'));
+}
+assert.equal(sports.filter([{id:'x',status:'cancelled'},{id:'y',status:'scheduled'}],{status:'other'}).length,1);
+console.log('PASS: shared multi-sport watchlist, stable league identity across editions, no overwrite of corrupt storage, match favorites preserved and other-status drilldown.');
