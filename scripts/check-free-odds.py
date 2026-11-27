@@ -150,6 +150,43 @@ assert M['market_row']({**base,'suspended':True},match,row,'football',stamp,reas
 assert M['market_row']({**base,'ts':'unknown'},match,row,'football',stamp,reasons) is None
 assert M['market_row']({**base,'group_name':'Unknown Market'},match,row,'football',stamp,reasons) is None
 assert reasons=={'suspended':1,'invalid_quote_time':1,'market_or_selection_unmapped':1}
+# Full name reordering never drops a token, expands initials or swaps doubles partners.
+assert M['team_key']('Lee Zii Jia','badminton','test')==M['team_key']('Zii Jia Lee','badminton','test')
+assert M['team_key']('Lee Z. J.','badminton','test')!=M['team_key']('Zii Jia Lee','badminton','test')
+assert M['team_key']('Lee Jia / Wang Wei','badminton','test')!=M['team_key']('Lee Wei / Wang Jia','badminton','test')
+assert M['team_key']('José García','tennis','test')==M['team_key']('Garcia Jose','tennis','test')
+# Reconciliation must refuse many-to-one and duplicate provider identities.
+rows2=[row];other={**match,'id':'different-source-id'}
+valid,links,errors=M['resolve_board']([match,other],rows2,'football',{})
+assert len(valid)==2 and links=={} and errors=={'source-id':'multiple_source_ids_for_fixture','different-source-id':'multiple_source_ids_for_fixture'}
+# Explicit reviewed link requires both exact identity snapshots and evidence.
+shifted={**match,'league':'Reviewed Alternate League','kickoff_utc':'2026-12-01T12:10:00Z'}
+approval={'sport':'football','status':'approved','source':M['source_signature'](shifted),'fixture':M['fixture_signature'](row),'matchId':row['id'],'reversed':True,'reviewedBy':'test reviewer','reviewedAt':'2026-12-01T00:00:00Z','evidence':['https://example.org/source','https://example.org/fixture']}
+approved={'source-id':approval}
+assert M['approved_bind'](shifted,[row],approved,'football')['_movioddsMappingMode']=='reviewed_source_id'
+assert M['approved_bind']({**shifted,'away':'Changed name'},[row],approved,'football') is None
+assert M['approved_bind'](shifted,[{**row,'start':'2026-12-01T12:01:00Z'}],approved,'football') is None
+assert M['approved_bind'](shifted,[row],{'source-id':{**approval,'evidence':[]}},'football') is None
+assert M['approved_bind'](shifted,[row],approved,'basketball') is None
+valid,links,errors=M['resolve_board']([shifted],[row],'football',approved)
+assert links['source-id']['id']==row['id'] and errors=={}
+# If a reviewed link contradicts an exact automatic link, reject both.
+conflict={**approval,'source':M['source_signature'](match),'reversed':False}
+assert M['resolve_board']([match],[row],'football',{'source-id':conflict})[2]['source-id']=='approval_conflicts_with_automatic'
+# Import-level protection: two source IDs for the same canonical match
+# cannot write either one's odds or change existing archive bytes.
+with tempfile.TemporaryDirectory() as t:
+ dist=pathlib.Path(t);date='2026-12-01'
+ fixture=dist/'sports-daily/football'/(date+'.json.gz')
+ archive=dist/'odds-history/football'/(date+'.json.gz')
+ M['save'](fixture,{'matches':[row]})
+ M['save'](archive,{'sport':'football','date':date,'records':[h,a]})
+ before=(fixture.read_bytes(),archive.read_bytes())
+ payload={'matches':[{**match,'quotes':[{**base,'group_name':'Full Time Result','label':'Team A'}]},{**other,'quotes':[{**base,'fixture_id':'different-source-id','group_name':'Full Time Result','label':'Team A'}]}]}
+ result=M['import_board'](payload,'football',stamp,dist)
+ assert result['matched']==0 and result['mappingPct']==0 and result['catalogCount']==2
+ assert result['unmatchedReasons']['multiple_source_ids_for_fixture']==2
+ assert (fixture.read_bytes(),archive.read_bytes())==before
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')

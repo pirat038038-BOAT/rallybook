@@ -101,6 +101,15 @@ def team_key(name,sport,league):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])
+ # Full singles names can be given in surname-first order by another feed.
+ # Preserve every full token; do not expand initials, delete tokens or guess
+ # doubles partners. Collisions are handled by the unique-fixture check.
+ if sport in ('tennis','badminton') and not re.search(r'[/&+]',str(name or '')):
+  # Strip combining marks before tokenization, not after splitting accents.
+  plain=''.join(c for c in unicodedata.normalize('NFKD',str(name or '')).casefold() if not unicodedata.combining(c))
+  parts=re.findall(r'[^\W\d_]+',plain,flags=re.UNICODE)
+  if len(parts)>=2 and all(len(p)>=2 for p in parts) and not re.search(r'\d',plain):
+   return 'fulltokens:'+ '|'.join(sorted(parts))
  return key
 def bind(m,index):
  key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
@@ -163,6 +172,45 @@ def review_candidates(m,rows,sport):
    ranked.append((score,{'matchId':r['id'],'a':r['a'],'b':r['b'],'competition':r.get('competition'),'start':r.get('start'),'nameSimilarity':round(score,3),'sameLeague':league_key(m.get('league'),sport) in league_keys(r,sport)}))
  ranked.sort(key=lambda p:(-p[0],p[1]['matchId']))
  return [p[1] for p in ranked[:3]]
+def source_signature(m):
+ t=instant(m.get('kickoff_utc'))
+ return {'home':str(m.get('home') or ''),'away':str(m.get('away') or ''),'league':str(m.get('league') or ''),'kickoffUtc':t.isoformat() if t else None}
+def fixture_signature(r):
+ t=instant(r.get('start'))
+ return {'a':r.get('a'),'b':r.get('b'),'competition':r.get('competition'),'startUtc':t.isoformat() if t else None}
+def approved_bind(m,rows,approvals,sport):
+ # A reviewed ID link is only valid for the exact recorded identity on both
+ # sides, not for future reuse of provider IDs or names. No approvals are
+ # generated from fuzzy similarity. Evidence must be recorded by a reviewer.
+ if not isinstance(approvals,dict):return None
+ approval=approvals.get(str(m['id']))
+ if not isinstance(approval,dict) or approval.get('sport')!=sport or approval.get('status')!='approved':return None
+ if approval.get('source')!=source_signature(m):return None
+ if not isinstance(approval.get('evidence'),list) or len(set(str(u) for u in approval['evidence']))<2 or not all(isinstance(u,str) and u.startswith('https://') for u in approval['evidence']):return None
+ if not isinstance(approval.get('reviewedBy'),str) or not approval['reviewedBy'].strip() or not instant(approval.get('reviewedAt')):return None
+ if type(approval.get('reversed')) is not bool:return None
+ candidates=[r for r in rows if r['id']==approval.get('matchId') and fixture_signature(r)==approval.get('fixture') and compatible_context(m,r)]
+ if len(candidates)!=1:return None
+ r=candidates[0];st=instant(m.get('kickoff_utc'));rt=instant(r.get('start'))
+ if not st or not rt or abs((st-rt).total_seconds())>86400:return None
+ return {**r,'_movioddsReversed':approval['reversed'],'_movioddsMappingMode':'reviewed_source_id'}
+def resolve_board(matches,rows,sport,approvals):
+ # Build all proposed links before writing any price. A two-to-one mapping
+ # is quarantined in its entirety rather than taking the first/nearest row.
+ index=mapping_index(rows,sport);valid=[m for m in matches if isinstance(m,dict) and m.get('id') and m.get('sport',SPORTS[sport])==SPORTS[sport]]
+ source_counts=Counter(str(m['id']) for m in valid);links={};reasons={}
+ for m in valid:
+  sid=str(m['id'])
+  if source_counts[sid]!=1:reasons[sid]='duplicate_source_id';continue
+  auto=smart_bind(m,index,sport);reviewed=approved_bind(m,rows,approvals,sport)
+  if auto and reviewed and (auto['id'],auto['_movioddsReversed'])!=(reviewed['id'],reviewed['_movioddsReversed']):
+   reasons[sid]='approval_conflicts_with_automatic';continue
+  result=reviewed or auto
+  if result:links[sid]=result
+ targets=Counter(r['id'] for r in links.values())
+ for sid,r in list(links.items()):
+  if targets[r['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
+ return valid,links,reasons
 def market_row(q,m,row,sport,stamp,reasons=None):
  def reject(reason):
   if reasons is not None:reasons[reason]+=1
@@ -259,29 +307,34 @@ def import_board(payload,sport,stamp,dist=D):
   for r in fixtures:
    key=identity(r.get('a'),r.get('b'),r.get('start'))
    if key:index[key].append(r);rows_by_id[r['id']]=date;all_rows.append(r)
- smart_index=mapping_index(all_rows,sport);review=[];verified=[];modes=Counter();time_buckets=defaultdict(list)
+ review=[];verified=[];catalog=[];modes=Counter();time_buckets=defaultdict(list)
  for r in all_rows:
   t=instant(r['start']);time_buckets[int(t.timestamp()//3600)].append(r)
- # Duplicate source IDs are unsafe to map even when the team names look valid.
- source_ids=Counter(str(m['id']) for m in payload['matches'] if isinstance(m,dict) and m.get('id'))
+ # Approval records are private, optional, and never affect primary fixtures.
+ approvals={}
+ if dist==D:
+  try:approvals=read(ROOT/'data'/'moviodds-verified-links.json',{}).get(sport,{})
+  except (OSError,ValueError,TypeError,AttributeError):approvals={}
+ valid,links,link_errors=resolve_board(payload['matches'],all_rows,sport,approvals)
  review_scans=0
  added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter();rejected=Counter()
- for m in payload['matches']:
-  if not isinstance(m,dict) or not m.get('id') or m.get('sport',SPORTS[sport])!=SPORTS[sport]:continue
-  counts['sourceMatches']+=1
-  if source_ids[str(m['id'])]>1:
-   counts['unmatched']+=1;unmatched['duplicate_source_id']+=1;continue
-  row=smart_bind(m,smart_index,sport)
+ for m in valid:
+  counts['sourceMatches']+=1;sid=str(m['id']);row=links.get(sid)
+  entry={'sourceMatchId':sid,**source_signature(m),'state':'matched' if row else 'unmatched','matchId':row['id'] if row else None}
+  catalog.append(entry)
+  if sid in link_errors:
+   counts['unmatched']+=1;unmatched[link_errors[sid]]+=1;entry['reason']=link_errors[sid];continue
   if not row:
    counts['unmatched']+=1
    key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
-   unmatched['missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch']+=1
+   reason='missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch'
+   unmatched[reason]+=1;entry['reason']=reason
    start=instant(m.get('kickoff_utc'))
    if start and review_scans<300 and len(review)<200:
     review_scans+=1;bucket=int(start.timestamp()//3600)
     nearby=[r for h in (bucket-1,bucket,bucket+1) for r in time_buckets[h]]
     suggestions=review_candidates(m,nearby,sport)
-    if suggestions:review.append({'sourceMatchId':str(m['id']),'home':str(m.get('home',''))[:160],'away':str(m.get('away',''))[:160],'league':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50],'candidates':suggestions,'status':'review_only'})
+    if suggestions:entry['state']='review_only';review.append({'sourceMatchId':str(m['id']),'home':str(m.get('home',''))[:160],'away':str(m.get('away',''))[:160],'league':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50],'candidates':suggestions,'status':'review_only'})
    continue
   counts['matched']+=1
   mode=row['_movioddsMappingMode'];modes[mode]+=1
@@ -312,8 +365,8 @@ def import_board(payload,sport,stamp,dist=D):
  # Separate private evidence store, not a master fixture rewrite. Every
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
-  save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review})
- return {**counts,'mappingModes':dict(modes),'reviewCandidateCount':len(review),'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
+  save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog})
+ return {**counts,'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
