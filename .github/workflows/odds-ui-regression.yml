@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "dist/odds-history.js"
+      - "dist/daily.js"
+      - "dist/sports-daily.js"
+      - "scripts/check-daily-tournaments.cjs"
       - "dist/odds-history.html"
       - "dist/excel-export.js"
       - "dist/match-markets.js"
@@ -32,6 +35,7 @@ jobs:
           node-version: "22"
       - run: node scripts/check-odds-trends.cjs
       - run: node scripts/check-daily-export.cjs
+      - run: node scripts/check-daily-tournaments.cjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
