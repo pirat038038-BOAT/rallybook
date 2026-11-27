@@ -10,6 +10,9 @@ on:
       - "dist/sports-match.js"
       - "scripts/check-odds-trends.cjs"
       - "scripts/check-daily-export.cjs"
+      - "scripts/report-odds-monitoring.py"
+      - "scripts/check-odds-monitoring.py"
+      - "scripts/run-github-refresh.py"
       - ".github/workflows/odds-ui-regression.yml"
   workflow_dispatch:
 
@@ -27,3 +30,7 @@ jobs:
           node-version: "22"
       - run: node scripts/check-odds-trends.cjs
       - run: node scripts/check-daily-export.cjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-odds-monitoring.py

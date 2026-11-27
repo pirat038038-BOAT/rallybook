@@ -394,3 +394,11 @@ function checkQualityDimensions(){
  console.log('PASS: comparative bookmaker/provider/league/country coverage, independent denominators, weighted periods, missing archive gaps, sport filters and native Excel comparison sheets.');
 }
 checkQualityDimensions();
+
+function checkMonitoring(){
+ const doc={generatedAt:'2026-11-27T12:00:00Z',quotas:[{name:'MoviOdds',reservedUtcDay:4,remainingInternalDay:116},{name:'API-Football',reservedUtcDay:null}],points:[{observedAt:'2026-11-27T12:00:00Z',sports:{football:{matches:10,markets:{moneyline:{recorded:8,fresh:5,namedFresh:4}}}}},{observedAt:'2026-11-27T11:00:00Z',sports:{football:{matches:10,markets:{moneyline:{recorded:0,fresh:0,namedFresh:0}}}}},{observedAt:'2026-11-27T13:00:00Z',sports:{football:{matches:null,markets:{}}}},{observedAt:'bad'}]};
+ const rows=H.monitoringRows(doc,'football','moneyline');assert.equal(rows.length,3);assert.equal(rows[0].coverage,0);assert.equal(rows[1].coverage,50);assert.equal(rows[1].namedPct,40);assert.equal(rows[2].coverage,null);assert(H.monitoringRows(doc,'tennis','1x2').every(r=>r.coverage===null));
+ const sheets=H.monitoringSheets(doc,'football','moneyline');assert.equal(sheets.length,3);assert.equal(sheets[0].rows[1][1],4);assert.equal(sheets[0].rows[2][1],null);assert.equal(sheets[1].rows[2][8],50);
+ console.log('PASS: hourly monitoring preserves unknown vs zero, real timestamp ordering, sport/market isolation and internal quota export.');
+}
+checkMonitoring();

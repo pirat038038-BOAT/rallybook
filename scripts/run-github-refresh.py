@@ -80,6 +80,10 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Football collector failed safely:',type(e).__name__,flush=True)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
+try:
+ subprocess.run([sys.executable,'scripts/report-odds-monitoring.py'],cwd=ROOT,check=True,timeout=30)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional monitoring report failed safely:',type(e).__name__,flush=True)
 sports_summary=verify_sports_today()
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
