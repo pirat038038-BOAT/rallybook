@@ -172,3 +172,32 @@ function checkTimeWindows(){
  console.log('PASS: time windows for five sports, independent bookmaker reference, exact boundaries, hourly overview, saved UI state, no quoted-time fabrication.');
 }
 checkTimeWindows();
+
+function checkCustomAndStats(){
+ const market='moneyline', times=['2026-11-27T00:59:59Z','2026-11-27T01:00:00Z','2026-11-27T01:30:00Z','2026-11-27T02:00:59Z','2026-11-27T02:01:00Z'];
+ const prices=[1.5,2,1.8,2.4,3],setting={hours:'custom',start:'2026-11-27T08:00',end:'2026-11-27T09:00'};
+ assert.equal(H.thaiMinute(setting.start),Date.parse(times[1]));
+ assert.equal(H.thaiMinute('2026-02-30T08:00'),null);
+ assert.equal(H.thaiMinute('2026-11-27T24:00'),null);
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const rows=times.flatMap((checkedAt,i)=>[{...base,sport,market,unit:'winner',line:'',checkedAt,selection:'A',price:prices[i]},{...base,sport,market,unit:'winner',line:'',checkedAt,selection:'B',price:2}]);
+  const m=H.trendSeries(rows),filtered=H.windowTrend(m,m,setting),a=filtered.series.find(s=>s.selection==='A'),stats=H.trendStats(a);
+  assert.equal(stats.count,3);assert.equal(stats.first.price,2);assert.equal(stats.last.price,2.4);assert.equal(stats.min.price,1.8);assert.equal(stats.max.price,2.4);assert(Math.abs(stats.deltaPct-20)<1e-9);
+  assert(H.statsTable([a]).includes('+20.00%'));assert(H.statsTable([a]).includes('ต่ำสุด'));
+  assert.equal(H.windowTrend(m,m,{hours:'custom',start:setting.end,end:setting.start}).series.length,0);
+  assert.equal(H.windowTrend(m,m,{hours:'custom',start:'',end:setting.end}).series.length,0);
+  const g=H.trendGroups(rows)[0],overview=H.overviewSeries(rows,market,g),clip=H.windowOverview(overview,setting);
+  assert.equal(clip.data.length,2);assert(H.overviewHTML(rows,market,g,'observed','fixed',setting).includes('สรุปราคาเฉลี่ย'));
+  assert(H.overviewHTML(rows,market,g,'observed','fixed',{hours:'custom'}).includes('กรุณาระบุวัน'));
+  const group={value:''},mode={value:''},basis={value:''},range={value:''},start={value:'',parentElement:{}},end={value:'',parentElement:{}},plot={innerHTML:''},state={};
+  const fields={'group':group,'mode':mode,'basis':basis,'window':range,'start':start,'end':end};
+  const panel={dataset:{overviewMarket:market},querySelector:s=>s==='[data-overview-plot]'?plot:fields[s.match(/"([^"]+)"/)[1]]};
+  H.mountOverviewDashboard({innerHTML:'',querySelectorAll:()=>[panel]},rows,'m1',state);
+  assert.equal(start.disabled,true);range.value='custom';range.onchange();assert.equal(start.disabled,false);assert(plot.innerHTML.includes('กรุณาระบุวัน'));
+  start.value=setting.start;end.value=setting.end;end.onchange();assert.equal(state[market].start,setting.start);assert(plot.innerHTML.includes('<svg'));
+  range.value='all';range.onchange();assert.equal(end.disabled,true);
+  const empty=H.trendStats({points:[{t:1,conflict:true}]});assert.equal(empty.min,null);assert.equal(empty.deltaPct,null);
+ }
+ console.log('PASS: custom Thai date/time, inclusive end minute, invalid dates, fixed-line stats and percent change for five sports.');
+}
+checkCustomAndStats();
