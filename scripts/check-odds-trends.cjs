@@ -29,6 +29,13 @@ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
  assert.equal(quoted.series.length,1);assert.equal(quoted.series[0].points[0].price,1.5);
  assert.equal(H.trendStats(quoted.series[0]).delta,null);
  const svg=H.trendSVG(m.series);assert(svg.includes('<svg')&&svg.includes('Book A')&&svg.includes('Book B')&&svg.includes('08:00')&&svg.includes('09:00'));assert(!svg.includes('NaN'));
+ const labels=[...svg.matchAll(/<text class="odds-point-label" x="([^"]+)" y="([^"]+)"[^>]*>([^<]+)<\/text>/g)];
+ const dots=[...svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)"/g)];
+ assert.equal(labels.length,dots.length);assert.equal(labels.length,5);
+ assert.deepEqual(labels.map(m=>m[3]).sort(),['1.80','1.90','1.95','2.00','2.10']);
+ for(const label of labels)assert(dots.some(dot=>dot[1]===label[1]&&Number(dot[2])>Number(label[2])));
+ assert(svg.includes('paint-order="stroke fill"'));
+
 }
 assert.equal(H.exactTime('27.11. 03:00'),null);
 assert.equal(H.exactTime('2026-11-27T01:00:00'),null);
@@ -47,3 +54,6 @@ for(const market of ['1x2','doubleChance','moneyline','setHandicap','gameHandica
 assert(H.csv([base]).includes('Book A'));
 const unknown=H.trendSeries([{...base,bookmaker:'ไม่ระบุ Bookmaker'},{...base,bookmaker:''}]);assert.equal(unknown.series.length,0);assert.equal(unknown.unknownBooks,2);
 console.log('PASS: nine odds-market chart panels, five sports, exact lines/periods/units, bookmaker/provider/selection separation, actual Thai timeline, quote/observation distinction, conflicts, sparse points and legacy CSV.');
+
+const conflictSvg=H.trendSVG(conflict.series);assert.equal((conflictSvg.match(/class="odds-point-label"/g)||[]).length,1);assert(conflictSvg.includes('>1.80</text>'));
+console.log('PASS: price label above each valid point, two decimals, all five sports, conflicted data omitted.');
