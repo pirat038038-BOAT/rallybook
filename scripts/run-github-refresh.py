@@ -74,6 +74,10 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  except (OSError,ValueError):prior={}
  prior.update(latestSkippedAt=dt.datetime.now(dt.timezone.utc).isoformat(),latestSkipReason='collector_'+type(e).__name__)
  tmp=failure_path.with_suffix('.tmp');tmp.write_text(json.dumps(prior,ensure_ascii=False));tmp.replace(failure_path)
+try:
+ subprocess.run([sys.executable,'scripts/api-football-supplement.py','--collect'],cwd=ROOT,check=True,timeout=100)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional API-Football collector failed safely:',type(e).__name__,flush=True)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 sports_summary=verify_sports_today()
