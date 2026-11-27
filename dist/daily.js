@@ -225,13 +225,17 @@ function tournamentSelection(groups,selected,visible,operation){
  for(const g of visible)['clear','remove'].includes(operation)?next.delete(g.key):next.add(g.key);
  return next;
 }
-function tournamentTableHTML(groups,selected,describe,valueOf){
+function tournamentFooterHTML(groups,visible,selected){
+ const row=(name,t)=>'<tr><td colspan="3" style="padding:8px">'+name+' · '+t.items+' รายการ</td>'+['matches','scheduled','live','completed','other'].map(k=>'<td style="padding:8px;text-align:right">'+t[k]+'</td>').join('')+['priced','partial','missing'].map(k=>'<td style="padding:8px;text-align:right">'+tournamentPriceValue(t,k)+'</td>').join('')+'<td style="padding:8px;text-align:right">'+t.priceUnknown+'</td><td style="padding:8px;text-align:right">'+tournamentPriceText(t)+'</td><td></td></tr>';
+ return row('รวมทั้งหมด',tournamentTotals(groups))+row('รวมผลค้นหารายการ',tournamentTotals(visible))+row('รวมเฉพาะที่เลือก',tournamentTotals(groups.filter(g=>selected===null||selected.has(g.key))));
+}
+function tournamentTableHTML(groups,selected,describe,valueOf,allGroups=groups){
  const cell=(v,style='')=>'<td style="padding:8px;vertical-align:middle;'+style+'">'+v+'</td>',num='text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums';
  const heads=['เลือก','ประเทศ','ลีก / ทัวร์นาเมนต์','Match ทั้งหมด','รอแข่ง','Live ณ เวลาตรวจ','จบแล้ว','อื่น ๆ','A/B ครบ','ไม่ครบ 1 ฝั่ง','ไม่พบราคา A/B','ไม่ทราบ','Coverage A/B %','เปิดดู'];
- return '<p class="hint">เลือกหลายรายการได้ · กดดู Match เพื่อเปิดรายการเดียวและล้างตัวกรอง Match เดิม · ยอดนับจากข้อมูลวันที่เลือก</p><table class="tournament-directory-table" style="width:100%;min-width:1180px;border-collapse:collapse"><thead style="position:sticky;top:0;z-index:1;background:#e7efe9;color:#123f31"><tr>'+heads.map((h,i)=>'<th scope="col" style="padding:8px;text-align:'+(i>=3&&i<=12?'right':'left')+';white-space:nowrap">'+(i===0?'<label><input type="checkbox" data-tournament-master aria-label="เลือกหรือยกเลิกเฉพาะรายการที่แสดง"> '+esc(h)+'</label>':esc(h))+'</th>').join('')+'</tr></thead><tbody data-tournament-body>'+groups.map((g,i)=>{
+ return '<p class="hint">เลือกหลายรายการได้ · กดดู Match เพื่อเปิดรายการเดียวและล้างตัวกรอง Match เดิม · ยอดนับจากข้อมูลวันที่เลือก</p><table class="tournament-directory-table" style="width:100%;min-width:1180px;border-collapse:collapse"><thead style="position:sticky;top:0;z-index:1;background:#e7efe9;color:#123f31"><tr>'+heads.map((h,i)=>'<th scope="col" style="padding:8px;text-align:'+(i>=3&&i<=12?'right':'left')+';white-space:nowrap">'+(i===0?'<label><input type="checkbox" data-tournament-master data-tournament-header aria-label="เลือกหรือยกเลิกเฉพาะรายการที่แสดง"> '+esc(h)+'</label>':esc(h))+'</th>').join('')+'</tr></thead><tbody data-tournament-body>'+groups.map((g,i)=>{
   const x=describe(g),checked=selected===null||selected.has(g.key),countCell=k=>g[k]>0?'<button type="button" data-tournament-status="'+k+'" data-tournament-index="'+i+'" title="ดู Match ตามสถานะ">'+g[k]+'</button>':'0';
   return '<tr data-tournament-row="'+i+'" style="border-bottom:1px solid #dbe3dd">'+cell('<input type="checkbox" data-tournament-check="'+i+'" aria-label="เลือก '+esc(g.title)+'" value="'+esc(valueOf(g,i))+'" '+(checked?'checked':'')+'>','text-align:center')+cell(esc(x.countryLabel||g.country||'ไม่ระบุประเทศ'))+cell('<button type="button" data-tournament-star="'+i+'" aria-label="ติดตามรายการ" aria-pressed="false" title="รายการโปรด">☆</button> <button type="button" data-view-tournament="'+i+'" style="background:transparent;color:inherit;text-align:left;text-decoration:underline;border:0;padding:0;font-weight:600">'+esc(g.title)+'</button>'+(x.category?'<br><small>'+esc(x.category)+'</small>':''))+cell('<b>'+g.matches+' แมตช์</b>',num)+cell(countCell('scheduled'),num)+cell(countCell('live'),num)+cell(countCell('completed'),num)+cell('<small>อื่น ๆ '+g.other+'</small> '+countCell('other'),num)+cell(tournamentPriceValue(g,'priced'),num)+cell(tournamentPriceValue(g,'partial'),num)+cell(tournamentPriceValue(g,'missing'),num)+cell(g.priceUnknown||0,num)+cell(tournamentPriceText(g),num)+cell('<button type="button" data-open-tournament="'+i+'">ดู Match</button>','white-space:nowrap')+'</tr>';
- }).join('')+'</tbody><tfoot data-tournament-totals style="background:#e7efe9;color:#123f31;font-weight:600"><tr><td colspan="3">รวมผลค้นหารายการ</td><td>'+tournamentTotals(groups).matches+'</td><td colspan="10"></td></tr></tfoot></table>'+(groups.length?'':'<p>ยังไม่มีรายการในชุดข้อมูลวันที่เลือก</p>');
+ }).join('')+'</tbody><tfoot data-tournament-totals style="background:#e7efe9;color:#123f31;font-weight:600">'+tournamentFooterHTML(allGroups,groups,selected)+'</tfoot></table>'+(groups.length?'':'<p>ยังไม่มีรายการในชุดข้อมูลวันที่เลือก</p>');
 }
 // Presets store exact tournament keys, not match IDs or provider requests.
 // They are applied explicitly and only to tournaments present in the loaded day.
@@ -340,7 +344,7 @@ function tournamentGroups(rows){
  return [...groups.values()].sort((a,b)=>levelPosition(b.level)-levelPosition(a.level)||a.title.localeCompare(b.title,'th',{numeric:true})||String(a.key).localeCompare(String(b.key)));
 }
 function tournamentDescribe(g){return {...g,countryLabel:country(g.country),genderLabel:({men:'ชาย',women:'หญิง',mixed:'ผสม'})[g.gender],category:[levelLabel(g.level),({men:'ชาย',women:'หญิง',mixed:'ผสม'})[g.gender]].filter(Boolean).join(' · ')}}
-function tournamentListHTML(groups,selected){return tournamentTableHTML(groups,selected,tournamentDescribe,g=>g.key)}
+function tournamentListHTML(groups,selected,allGroups=groups){return tournamentTableHTML(groups,selected,tournamentDescribe,g=>g.key,allGroups)}
 function eventOptions(){
  addLevelOptions($('daily-level'),lastRows.map(r=>r.event.level));
  const groups=tournamentGroups(lastRows),keys=new Set(groups.map(g=>g.key));

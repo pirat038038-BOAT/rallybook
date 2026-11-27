@@ -34,6 +34,8 @@ jobs:
         with:
           node-version: "22"
       - run: node scripts/check-odds-trends.cjs
+      - run: node scripts/check-daily-ui.cjs
+      - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
       - run: node scripts/check-daily-tournaments.cjs
       - uses: actions/setup-python@v5
