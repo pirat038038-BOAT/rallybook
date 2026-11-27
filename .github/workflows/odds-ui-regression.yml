@@ -12,6 +12,8 @@ on:
       - "scripts/check-daily-export.cjs"
       - "scripts/report-odds-monitoring.py"
       - "scripts/check-odds-monitoring.py"
+      - "scripts/free-odds-supplement.py"
+      - "scripts/check-free-odds.py"
       - "scripts/run-github-refresh.py"
       - ".github/workflows/odds-ui-regression.yml"
   workflow_dispatch:
@@ -34,3 +36,4 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/check-odds-monitoring.py
+      - run: python scripts/check-free-odds.py

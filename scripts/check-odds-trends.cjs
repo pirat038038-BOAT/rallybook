@@ -484,3 +484,11 @@ function checkLiveOddsBoard(){
  console.log('PASS: all nine live market summaries, exact latest snapshot sets, partial sets, poll vs last-change separation, independent 5/60-minute overview, five sports.');
 }
 checkLiveOddsBoard();
+
+function checkLiveOverviewDashboard(){
+ const r={...base,phase:'live',period:'match-inplay'};
+ const html=H.overviewDashboardMarkup([r],'m1',5);assert(html.includes('ค่าเฉลี่ยทุก 5 นาที'));assert(html.includes('เส้นที่พบมากที่สุดในช่วงที่เลือก'));
+ const legacy=H.overviewDashboardMarkup([r],'m1');assert(legacy.includes('ค่าเฉลี่ยทุก 60 นาที'));
+ console.log('PASS: dedicated all-market overview supports live bucket intervals without changing legacy aggregation.');
+}
+checkLiveOverviewDashboard();

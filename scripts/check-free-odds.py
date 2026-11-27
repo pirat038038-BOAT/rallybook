@@ -57,6 +57,23 @@ assert r and r['market']=='moneyline' and r['selection']=='B'
 r=M['market_row']({**base,'group_name':'Winner','label':'Team A'},match,row,'volleyball',stamp)
 assert r and r['market']=='moneyline'
 assert M['market_row']({**base,'group_name':'Winner','label':'Team A','period':'2'},match,row,'volleyball',stamp) is None
+# Explicit named live subperiod contracts; source coverage is not assumed.
+for sport,scope,name,extras,market,unit in [
+ ('football','half-2','half result',{'label':'Team A'},'1x2','winner'),
+ ('football','half-1','half goals over/under',{'side':'O','line':'1.5'},'totals','goals'),
+ ('basketball','quarter-3','quarter handicap',{'side':'H','handicap':'-2.5'},'handicap','points'),
+ ('basketball','half-1','half total points',{'side':'U','line':'100.5'},'totals','points'),
+ ('tennis','set-2','set total games',{'side':'O','line':'9.5'},'totals','games'),
+ ('tennis','set-2-game-5','game winner',{'side':'H'},'moneyline','winner'),
+ ('volleyball','set-3','set point handicap',{'side':'H','handicap':'-2.5'},'handicap','points'),
+ ('badminton','game-2','game total points',{'side':'O','line':'35.5'},'totals','points')]:
+ live={**base,'phase':'inplay','period':scope,'group_name':name,**extras}
+ r=M['market_row'](live,match,row,sport,stamp)
+ assert r and r['market']==market and r['unit']==unit and r['period']==scope+'-inplay' and r['phase']=='live', (sport,scope,r)
+ assert M['market_row']({**live,'phase':'prematch'},match,row,sport,stamp) is None
+ assert M['market_row']({**live,'period':'2'},match,row,sport,stamp) is None
+ assert M['market_row']({**live,'group_name':'Match Winner'},match,row,sport,stamp) is None
+assert M['market_row']({**base,'phase':'inplay','period':'set-3','group_name':'set winner','side':'H'},match,row,'football',stamp) is None
 alternate={**row,'sourceContexts':[{'leagueName':'Alternate Name'}]}
 assert M['bind']({**match,'league':'Alternate Name'},{M['identity'](row['a'],row['b'],row['start']):[alternate]})==alternate
 
