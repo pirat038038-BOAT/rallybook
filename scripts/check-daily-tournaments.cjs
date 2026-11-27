@@ -47,3 +47,18 @@ for(const api of [tennis,sports]){
  const html=api.tournamentListHTML(groups,new Set(['a']));assert(html.includes('data-tournament-master'));assert.equal((html.match(/data-tournament-check=/g)||[]).length,2);
 }
 console.log('PASS: sport-specific reusable presets, exact-match restore, unmatched preservation, corrupt storage handling, duplicate name validation and header selection.');
+
+for(const api of [tennis,sports]){
+ const rows=[{prices:[1.8,2.1]},{prices:[1.8,null]},{prices:[null,1]},{prices:[Infinity,2]},{prices:[1.9,2],priceInfo:{provider:'test'}}];
+ assert.equal(api.tournamentPriceState(rows[0]),'priced');assert.equal(api.tournamentPriceState(rows[1]),'partial');assert.equal(api.tournamentPriceState(rows[2]),'missing');assert.equal(api.tournamentPriceState(rows[3]),'partial');assert.equal(api.tournamentPriceState(rows[0],false),'priceUnknown');assert.equal(api.tournamentPriceState(rows[0],true,true),'priceUnknown');assert.equal(api.tournamentPriceState(rows[4],true,true),'priced');
+ const g={key:'a',title:'Cup',country:'TH',matches:10,scheduled:5,live:2,completed:2,other:1,priced:8,partial:1,missing:1,priceUnknown:0},h={...g,key:'b',matches:2,priced:0,partial:0,missing:2},u={...g,key:'c',matches:3,priced:0,partial:0,missing:0,priceUnknown:3};
+ assert.equal(api.tournamentPriceCoverage(g),80);assert.equal(api.tournamentPriceCoverage(api.tournamentTotals([g,h])),100*8/12);assert.equal(api.tournamentPriceCoverage(api.tournamentTotals([g,u])),null);
+ assert(api.tournamentVisible(g,{price:'gap'}));assert(!api.tournamentVisible(u,{price:'gap'}));assert(api.tournamentVisible(u,{price:'priceUnknown'}));assert.equal(api.tournamentSort([u,g,h],'coverage-asc',x=>x).at(-1).key,'c');
+ const sheets=api.tournamentReportSheets([g,h,u],[g],new Set(['a','c']),x=>x,'football','2026-11-27');assert.equal(sheets.length,5);assert.equal(sheets[0].rows[1][11],'');assert.equal(sheets[0].rows[2][11],80);assert.equal(sheets[2].rows.length,2);assert.equal(sheets[3].rows.length,3);
+ const html=api.tournamentListHTML([g,h,u],new Set(['a']));assert(html.includes('80.00%')&&html.includes('Coverage A/B %')&&html.includes('data-tournament-index'));
+}
+const tr=[{id:'a',event:{url:'cup',title:'Cup'},status:'scheduled',prices:[1.8,2]},{id:'b',event:{url:'cup',title:'Cup'},status:'retired',prices:[1.8,null]},{id:'c',event:{url:'cup',title:'Cup'},status:'scheduled',prices:[]}];
+const tg=tennis.tournamentGroups(tr)[0];assert.equal(tg.priced,1);assert.equal(tg.partial,1);assert.equal(tg.missing,1);assert.equal(tg.other,1);
+const sr=[{id:'a',competition:'Cup',country:'TH',status:'scheduled',prices:[1.8,2],priceInfo:{}},{id:'b',competition:'Cup',country:'TH',status:'scheduled',prices:[1.8,2]}];
+assert.equal(sports.tournamentGroups(sr,'football')[0].priceUnknown,1);assert.equal(sports.tournamentGroups(sr,'baseball')[0].priceUnknown,2);
+console.log('PASS: daily A/B coverage, unknown states, weighted totals, price filters, status drilldown markup and five-sheet export.');
