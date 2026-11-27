@@ -22,6 +22,18 @@ for sport in R['SPORTS']:
  assert report['1x2']['matchesWithFreshNamedBookmaker']==0
  assert report['oddEven']['status']=='no_verified_current_prices'
  assert report['doubleChance']['latestObservedAt'] is None
+live={**base,'phase':'live'}
+stages=[live,{**live,'matchId':'other','market':'totals'},{**live,'market':'handicap','checkedAt':'2026-11-27T00:00:00+07:00'},{**live,'market':'oddEven','checkedAt':'2026-11-27T13:00:00+07:00'},{**base,'stage':'prematch'},{**live,'inPlay':False},{**base,'phase':'opening','stage':'inplay'},base]
+ip=R['inplay_summary'](stages,{'a'},now)
+assert ip['stageRecords']=={'inplay':4,'prematch':1,'unknown':2}
+assert ip['inplayCurrentObservations']==3 and ip['freshQuotes']==2
+assert ip['freshMatches']==2 and ip['freshPrimaryMatches']==1 and ip['freshNonPrimaryMatches']==1
+assert ip['markets']['moneyline']['freshNamedBookmakers']==1
+assert ip['markets']['handicap']['freshQuotes']==0 and ip['markets']['handicap']['recordedQuotes']==1
+assert ip['markets']['oddEven']['recordedQuotes']==0
+assert R['quote_stage']({'phase':'live','stage':'prematch'})=='unknown'
+assert R['quote_stage']({'phase':'source_display','status':'live'})=='unknown'
+assert R['inplay_summary']([],set(),now)['freshQuotes']==0
 for name in ['run-github-refresh.py','refresh-market-odds.py','refresh-sports-context.py','refresh-sports-odds-fallback.py','report-odds-freshness.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 runner=(ROOT/'scripts/run-github-refresh.py').read_text()
