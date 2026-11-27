@@ -1,4 +1,4 @@
-name: Rallybook hourly tennis data refresh
+name: Rallybook hourly five-sport data refresh
 
 on:
   push:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: "Hourly tennis, or full existing five-sport enrichment"
+        description: "Hourly five-sport daily data, or full historical enrichment"
         type: choice
         options: [hourly, full]
         default: hourly
@@ -42,7 +42,7 @@ jobs:
           python-version: '3.11'
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
-      - name: Refresh verified data (all sports enrichment once per Bangkok day)
+      - name: Refresh all five sports (full historical enrichment once per Bangkok day)
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
