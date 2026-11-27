@@ -60,6 +60,22 @@ assert M['market_row']({**base,'group_name':'Winner','label':'Team A','period':'
 alternate={**row,'sourceContexts':[{'leagueName':'Alternate Name'}]}
 assert M['bind']({**match,'league':'Alternate Name'},{M['identity'](row['a'],row['b'],row['start']):[alternate]})==alternate
 
+# Smart mapping is strictly scoped, keeps orientation and rejects ambiguity.
+nba={'id':'nba1','a':'Los Angeles Lakers','b':'Oklahoma City Thunder','competition':'NBA','start':'2026-12-01T12:00:00Z'}
+board={'id':'source-id','home':'OKC Thunder','away':'LA Lakers','league':'National Basketball Association','kickoff_utc':'2026-12-01T12:00:20Z'}
+mi=M['mapping_index']([nba],'basketball')
+bound=M['smart_bind'](board,mi,'basketball')
+assert bound and bound['id']=='nba1' and bound['_movioddsReversed'] is True
+assert nba=={'id':'nba1','a':'Los Angeles Lakers','b':'Oklahoma City Thunder','competition':'NBA','start':'2026-12-01T12:00:00Z'}
+quote=M['market_row']({**base,'group_name':'Moneyline','side':'H'},board,bound,'basketball',stamp)
+assert quote and quote['selection']=='B' and quote['a']==nba['a']
+assert M['smart_bind']({**board,'league':'WNBA'},mi,'basketball') is None
+assert M['smart_bind']({**board,'home':'OKC Thunder Women'},mi,'basketball') is None
+assert M['smart_bind']({**board,'kickoff_utc':'2026-12-01T12:01:00Z'},mi,'basketball') is None
+assert M['smart_bind'](board,M['mapping_index']([nba,{**nba,'id':'duplicate','start':'2026-12-01T12:10:00Z'}],'basketball'),'basketball') is None
+assert M['smart_bind']({**board,'gender':'women'},M['mapping_index']([{**nba,'gender':'men'}],'basketball'),'basketball') is None
+assert M['smart_bind']({**board,'home':'Oklahoma Thunder'},mi,'basketball') is None
+assert M['review_candidates']({**board,'home':'Oklahoma City Thundr','away':'Los Angeles Lakers'},[nba],'basketball')[0]['matchId']=='nba1'
 assert M['complete_market_counts']([h],{'m1'})=={}
 assert M['complete_market_counts']([h,a],{'m1'})=={'handicap':1}
 assert M['complete_market_counts']([h,{**a,'checkedAt':'2026-12-01T00:03:00Z'}],{'m1'})=={}
@@ -69,7 +85,12 @@ with tempfile.TemporaryDirectory() as t:
  M['save'](dist/'sports-daily/football/2026-12-01.json.gz',{'matches':[row]})
  payload={'matches':[{**match,'quotes':[{**base,'group_name':'Full Time Result','label':'Team A'}]}]}
  result=M['import_board'](payload,'football',stamp,dist);assert result['matched']==1 and result['newRecords']==1
+ archive=dist/'odds-history/football/2026-12-01.json.gz';before=archive.read_bytes()
  assert M['import_board'](payload,'football',stamp,dist).get('newRecords',0)==0
+ assert archive.read_bytes()==before
+ duplicate={'matches':payload['matches']*2}
+ result=M['import_board'](duplicate,'football',stamp,dist)
+ assert result['matched']==0 and result['unmatchedReasons']['duplicate_source_id']==2 and archive.read_bytes()==before
  records=M['read'](dist/'odds-history/football/2026-12-01.json.gz',{})['records']
  assert len(records)==1 and records[0]['quotedAt']==records[0]['checkedAt'] and records[0]['downloadedAt']!=records[0]['checkedAt'] and records[0]['provider']=='MoviOdds'
  report={'date':'2026-12-01','sports':{'football':{'matches':1,'markets':{'1x2':{'matchesWithRecordedPrices':1,'matchesWithFreshPrices':1}}}}}
