@@ -433,3 +433,20 @@ function checkProviderOverlap(){
  console.log('PASS: provider overlap and incremental coverage across five sports, complete snapshots, unknown source exclusion, conflict filtering and read-only recovery queue.');
 }
 checkProviderOverlap();
+
+function checkProviderStrategy(){
+ const match=(id,providers,complete=providers)=>({id,providerMarkets:[['moneyline',providers]],completeProviders:[['moneyline',complete]]});
+ const r=(date,sport,matches)=>({date,sport,total:matches.length,any:matches.length,matches});
+ const reports=[r('2026-11-30','football',[match('a',['P','Q']),match('b',['P']),match('c',['Q','R']),match('d',['']),match('e',[])]),r('2026-12-01','football',[match('a',['R']),match('b',['Q'],[])]),{date:'2026-12-02',sport:'football',total:10,any:null,matches:[]},r('2026-12-01','tennis',[match('a',['P','R'])])];
+ const opts={sport:'football',market:'moneyline',mode:'presence',a:'P',b:'Q'};
+ const rank=H.providerRanking(reports,{...opts,baseline:'P'});assert.equal(rank.total,7);assert.equal(rank.baselineCount,2);assert.equal(rank.covered,5);assert.equal(rank.unknown,10);assert.equal(rank.unavailableScopes,1);assert.equal(rank.rows[0].name,'Q');assert.equal(rank.rows[0].added,2);assert.equal(rank.rows[0].combined,4);assert.equal(rank.rows[0].combinedPct,57.14);
+ assert.equal(rank.rows.find(x=>x.name==='P').added,0);assert.equal(rank.rows.find(x=>x.name==='R').exclusive,1);
+ assert.equal(H.providerRanking(reports,{...opts,mode:'complete',baseline:'P'}).rows.find(x=>x.name==='Q').added,1);
+ assert.equal(H.providerRanking(reports,{...opts,baseline:''}).rows[0].name,'Q');
+ const weekly=H.providerOverlapPeriods(reports,opts,'week');assert.equal(weekly.length,1);assert.equal(weekly[0].date,'2026-11-30');assert.equal(weekly[0].unionPct,57.14);assert.equal(weekly[0].overlapPct,25);assert(weekly[0].partial);
+ const daily=H.providerOverlapPeriods(reports,opts,'day');assert.equal(daily[2].unionPct,null);assert.equal(daily[2].both,null);assert.equal(daily[2].unknown,10);
+ const sheets=H.providerStrategySheets(reports,opts);assert.equal(sheets.length,14);assert.equal(sheets.filter(s=>s.chart).length,9);assert.equal(sheets.find(s=>s.name==='Overlap รายวัน').rows[3][3],'');
+ assert(H.providerStrategyHTML(reports,opts,'week').includes('57.14%'));assert(H.providerStrategyHTML(reports,opts,'week').includes('quality-point-label'));
+ console.log('PASS: source rankings, verified incremental baseline coverage, weighted overlap periods, unknown gaps and editable comparison charts.');
+}
+checkProviderStrategy();
