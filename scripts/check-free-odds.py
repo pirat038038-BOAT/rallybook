@@ -85,7 +85,12 @@ with tempfile.TemporaryDirectory() as t:
  M['save'](dist/'sports-daily/football/2026-12-01.json.gz',{'matches':[row]})
  payload={'matches':[{**match,'quotes':[{**base,'group_name':'Full Time Result','label':'Team A'}]}]}
  result=M['import_board'](payload,'football',stamp,dist);assert result['matched']==1 and result['newRecords']==1
+ archive=dist/'odds-history/football/2026-12-01.json.gz';before=archive.read_bytes()
  assert M['import_board'](payload,'football',stamp,dist).get('newRecords',0)==0
+ assert archive.read_bytes()==before
+ duplicate={'matches':payload['matches']*2}
+ result=M['import_board'](duplicate,'football',stamp,dist)
+ assert result['matched']==0 and result['unmatchedReasons']['duplicate_source_id']==2 and archive.read_bytes()==before
  records=M['read'](dist/'odds-history/football/2026-12-01.json.gz',{})['records']
  assert len(records)==1 and records[0]['quotedAt']==records[0]['checkedAt'] and records[0]['downloadedAt']!=records[0]['checkedAt'] and records[0]['provider']=='MoviOdds'
  report={'date':'2026-12-01','sports':{'football':{'matches':1,'markets':{'1x2':{'matchesWithRecordedPrices':1,'matchesWithFreshPrices':1}}}}}
