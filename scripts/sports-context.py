@@ -19,17 +19,55 @@ def nested(obj,*keys):
   if not isinstance(obj,dict):return None
   obj=obj.get(key)
  return obj
-def espn_quotes(comp,source,checked):
+def reverse_quote(q):
+ # A/B orientation is independent from Over/Under. The signed handicap
+ # always denotes the canonical A side, not the bookmaker's favourite.
+ if q.get('market')!='totals':
+  q['sides']=q['sides'][::-1]
+  if q.get('market') in ('handicap','setHandicap','gameHandicap') and number(q.get('line')) is not None:q['line']=-number(q['line'])
+ if q.get('teamIds'):q['teamIds']=q['teamIds'][::-1]
+ return q
+
+def espn_extra_quotes(book,name,source,checked,sport):
+ # Only import explicit paired odds and a verified line. Do not turn a
+ # bare spread, a prediction, or the favourite's line into a quote.
+ if sport not in ('football','basketball'):return []
+ unit='goals' if sport=='football' else 'points'
+ result=[]
+ def append(market,phase,line,raw):
+  prices=[american(v) if isinstance(v,(int,float,str)) and number(v) is not None and abs(number(v))>=100 else None for v in raw]
+  if line is None or not all(p and p>1 for p in prices):return
+  if market=='totals' and line<0:return
+  result.append({'market':market,'period':'match','unit':unit,'line':line,'sides':[{'price':p,'bookmaker':name} for p in prices],'sameBookmaker':True,'provider':'ESPN','source':source,'checkedAt':checked,'phase':phase})
+ for phase in ('current','close','open'):
+  # ESPN nested scoreboard fields carry the side-specific signed line.
+  home=number(nested(book,'pointSpread','home',phase,'line'));away=number(nested(book,'pointSpread','away',phase,'line'))
+  if home is not None and away is not None and abs(home+away)<1e-8:
+   append('handicap',phase,home,[nested(book,'pointSpread',side,phase,'odds') for side in ('home','away')])
+  over=number(nested(book,'total','over',phase,'line'));under=number(nested(book,'total','under',phase,'line'))
+  if over is not None and under is not None and abs(over-under)<1e-8:
+   append('totals',phase,over,[nested(book,'total',side,phase,'odds') for side in ('over','under')])
+ # Legacy headline fields: only explicit prices and exactly one favourite
+ # can prove which side owns the negative headline spread.
+ h=nested(book,'homeTeamOdds','favorite');a=nested(book,'awayTeamOdds','favorite');line=number(book.get('spread'))
+ if not any(q['market']=='handicap' and q['phase']=='current' for q in result) and line is not None and (line==0 or (line<0 and isinstance(h,bool) and isinstance(a,bool) and h!=a)):
+  append('handicap','source_display',line if line==0 or h else -line,[nested(book,side,'spreadOdds') for side in ('homeTeamOdds','awayTeamOdds')])
+ if not any(q['market']=='totals' and q['phase']=='current' for q in result):
+  append('totals','source_display',number(book.get('overUnder')),[book.get('overOdds'),book.get('underOdds')])
+ return result
+
+def espn_quotes(comp,source,checked,sport=None):
  result=[]
  for book in comp.get('odds') or []:
   if not isinstance(book,dict):continue
   name=nested(book,'provider','displayName') or nested(book,'provider','name')
   if not name:continue
+  result.extend(espn_extra_quotes(book,name,source,checked,sport))
   market=book.get('moneyline') or {}
-  for phase in ['close','open']:
+  for phase in ['current','close','open']:
    raw=[nested(market,s,phase,'odds') for s in ['home','away']];prices=[american(v) for v in raw]
    if all(v and v>1 for v in prices):
-    result.append({'sides':[{'price':p,'bookmaker':name,'american':str(r)}for p,r in zip(prices,raw)],'draw':american(nested(market,'draw',phase,'odds')),'market':'match_winner','phase':phase,'sameBookmaker':True,'provider':'ESPN','source':source,'checkedAt':checked});break
+    result.append({'sides':[{'price':p,'bookmaker':name,'american':str(r)}for p,r in zip(prices,raw)],'draw':american(nested(market,'draw',phase,'odds')),'drawBookmaker':name,'market':'match_winner','phase':phase,'sameBookmaker':True,'provider':'ESPN','source':source,'checkedAt':checked});break
   else:
    prices=[american(nested(book,s,'moneyLine')) for s in ['homeTeamOdds','awayTeamOdds']]
    if all(v and v>1 for v in prices):result.append({'sides':[{'price':p,'bookmaker':name}for p in prices],'market':'match_winner','phase':'source_display','sameBookmaker':True,'provider':'ESPN','source':source,'checkedAt':checked})
@@ -41,7 +79,7 @@ def score24_quotes(raw,source,checked):
   key=market.get('name');p=number(market.get('value'));book=market.get('bookmaker',{}).get('name')
   if key in ['w1','w2','x'] and p and p>1 and book:sides[key]={'price':p,'bookmaker':book}
  if not all(k in sides for k in ['w1','w2']):return []
- return [{'sides':[sides['w1'],sides['w2']],'draw':sides.get('x',{}).get('price'),'market':'match_winner','phase':'source_display','sameBookmaker':sides['w1']['bookmaker']==sides['w2']['bookmaker'],'provider':'Scores24','source':source,'checkedAt':checked}]
+ return [{'sides':[sides['w1'],sides['w2']],'draw':sides.get('x',{}).get('price'),'drawBookmaker':sides.get('x',{}).get('bookmaker'),'market':'match_winner','phase':'source_display','sameBookmaker':sides['w1']['bookmaker']==sides['w2']['bookmaker'],'provider':'Scores24','source':source,'checkedAt':checked}]
 def select_price(row):
  offers=row.get('priceQuotes',[]);good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
  if good:
@@ -159,7 +197,7 @@ def apply(row,state,sport=None):
   ctx=next((c for c in contexts if c.get('provider')==extra.get('provider')and sorted(c.get('teamIds',[]))==sorted(ids)),None)
   if not ctx:continue
   extra=copy.deepcopy(extra)
-  if ids!=ctx['teamIds']:extra['sides']=extra['sides'][::-1];extra['teamIds']=ctx['teamIds']
+  if ids!=ctx['teamIds']:reverse_quote(extra);extra['teamIds']=ctx['teamIds']
   newquotes.append(extra)
  def rank_check(i):
   fallback=None
@@ -181,6 +219,6 @@ def apply(row,state,sport=None):
   if q.get('provider') and q['provider']!=row.get('provider'):proofs[(q['provider'],q['source'])]={'provider':q['provider'],'source':q['source'],'checkedAt':q['checkedAt']}
  row['alsoReportedBy']=list(proofs.values());unique={}
  for q in newquotes:
-  key=(q['source'],q.get('phase'),q.get('draw'),tuple((s.get('price'),s.get('bookmaker'))for s in q['sides']));old=unique.get(key)
+  key=(q['source'],q.get('market'),q.get('period'),q.get('unit'),q.get('line'),q.get('phase'),q.get('draw'),q.get('drawBookmaker'),tuple((s.get('price'),s.get('bookmaker'))for s in q['sides']));old=unique.get(key)
   if old is None or dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))>=dt.datetime.fromisoformat(old['checkedAt'].replace('Z','+00:00')):unique[key]=q
  row['priceQuotes']=list(unique.values());return select_price(row)
