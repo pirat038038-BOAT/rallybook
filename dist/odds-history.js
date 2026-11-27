@@ -23,12 +23,13 @@ function exactTime(value){
 }
 const seriesKey=(r,basis)=>JSON.stringify([r.bookmaker||'ไม่ระบุ Bookmaker',r.provider||'',r.selection||'',basis==='observed'?(r.phase||'source_display'):'']);
 function trendSeries(rows,basis='observed',selection='',books=null){
- const map=new Map();let excluded=0;
+ const map=new Map();let excluded=0,unknownBooks=0;
  for(const r of rows){
   if(selection&&r.selection!==selection)continue;
   const book=r.bookmaker||'ไม่ระบุ Bookmaker';
   if(books&&!books.has(book))continue;
   if(!Number.isFinite(r.price)||r.price<=1)continue;
+  if(!r.bookmaker||r.bookmaker==='ไม่ระบุ Bookmaker'){unknownBooks++;continue}
   const phase=r.phase||'source_display';
   // Opening/previous historical labels are not new current observations.
   const t=basis==='quoted'?exactTime(r.quotedAt):['opening','previous'].includes(phase)?null:exactTime(r.checkedAt);
@@ -43,7 +44,7 @@ function trendSeries(rows,basis='observed',selection='',books=null){
   if(!old)points.set(t,{t,price:r.price,record:r});
  }
  const series=[...map.values()].map(s=>({...s,points:[...s.points.values()].sort((a,b)=>a.t-b.t)})).sort((a,b)=>a.key.localeCompare(b.key));
- return {series,excluded};
+ return {series,excluded,unknownBooks};
 }
 const trendPalette=['#136f63','#b84d2f','#315eb5','#8754a2','#997019','#c03971','#247da3','#597033','#a25b21','#51546c','#007d98','#8b4a63'];
 function trendColor(series,index){return series.color||trendPalette[index%trendPalette.length]||'#136f63'}
@@ -103,7 +104,7 @@ function attachTrend(root,rows,matchId,market,state){
   q('plot').innerHTML=trendSVG(model.series);
   q('legend').innerHTML=model.series.map((s,i)=>'<span style="font-size:12px"><span aria-hidden="true" style="color:'+trendColor(s,i)+'">●</span> '+esc(seriesLabel(s))+'</span>').join('');
   const stats=model.series.map(s=>[s,trendStats(s)]),conflicts=stats.reduce((n,[s,t])=>n+t.conflicts,0);
-  q('note').textContent=(basis.value==='observed'?'แกนเวลาเป็นเวลาที่ระบบตรวจพบ ไม่ใช่เวลาที่ราคาขยับจริง; ราคาเปิด/ปิดแยกเส้น':'แสดงเฉพาะเวลาราคาต้นทางแบบเต็มที่ระบุเขตเวลาชัดเจน')+' · '+model.excluded+' บันทึกไม่มีเวลาที่ใช้ได้ในโหมดนี้ · '+conflicts+' จุดขัดแย้งไม่วาด · เส้นเชื่อมจุดที่สังเกตได้ ไม่ใช่การคาดการณ์';
+  q('note').textContent=(basis.value==='observed'?'แกนเวลาเป็นเวลาที่ระบบตรวจพบ ไม่ใช่เวลาที่ราคาขยับจริง; ราคาเปิด/ปิดแยกเส้น':'แสดงเฉพาะเวลาราคาต้นทางแบบเต็มที่ระบุเขตเวลาชัดเจน')+' · '+model.excluded+' บันทึกไม่มีเวลาที่ใช้ได้ในโหมดนี้ · '+model.unknownBooks+' บันทึกไม่ทราบ Bookmaker (ไม่เชื่อมเป็นเส้น) · '+conflicts+' จุดขัดแย้งไม่วาด · เส้นเชื่อมจุดที่สังเกตได้ ไม่ใช่การคาดการณ์';
   q('stats').innerHTML=stats.length?'<table><thead><tr><th>Bookmaker / ตัวเลือก / แหล่ง</th><th>ราคาแรกที่พบ</th><th>ราคาล่าสุดที่พบ</th><th>เปลี่ยนแปลง</th><th>จำนวนจุด</th></tr></thead><tbody>'+stats.map(([s,t])=>'<tr><td>'+esc(seriesLabel(s))+'</td><td>'+ (t.first?fmtPrice(t.first.price):'—')+'</td><td>'+(t.last?fmtPrice(t.last.price):'—')+'</td><td>'+(t.delta==null?'—':(t.delta>0?'↑ +':t.delta<0?'↓ ':'→ ')+t.delta.toFixed(2))+'</td><td>'+t.count+'</td></tr>').join('')+'</tbody></table>':'<p>ยังไม่มีข้อมูลในตัวกรองนี้</p>';
   const points=model.series.flatMap(s=>s.points.filter(p=>!p.conflict).map(p=>({s,p}))).sort((a,b)=>b.p.t-a.p.t);
   q('detail').innerHTML=points.length?'<table><thead><tr><th>เวลาไทย</th><th>Bookmaker / ตัวเลือก / แหล่ง</th><th>ราคา</th><th>เวลาต้นทาง</th></tr></thead><tbody>'+points.map(({s,p})=>'<tr><td>'+esc(trendStamp(p.t))+'</td><td>'+esc(seriesLabel(s))+'</td><td>'+fmtPrice(p.price)+'</td><td>'+esc(p.record.quotedAt||'ไม่ระบุ')+'</td></tr>').join('')+'</tbody></table>':'<p>ไม่มีจุดที่วาดได้</p>';
