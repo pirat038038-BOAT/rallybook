@@ -417,3 +417,19 @@ function checkMonitoringAlerts(){
  console.log('PASS: quota thresholds, stale-report alerts, same-day freshness drop and source efficiency export with unknown values preserved.');
 }
 checkMonitoringAlerts();
+
+function checkProviderOverlap(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),time='2026-11-27T03:30:00Z',fixtures=['m1','m2','m3','m4','m5','m6','m7'].map((id,i)=>({id,a:id+' A',b:id+' B',league:'L',country:'TH',status:i===6?'completed':i===5?'live':'scheduled'}));
+ const row=(id,provider,selection='A',more={})=>({...base,matchId:id,market:'moneyline',period:'match',unit:'winner',line:'',bookmaker:'Book A',provider,phase:'source_display',selection,price:1.8,checkedAt:time,...more});
+ const rows=[row('m1','P'),row('m1','P','B'),row('m1','Q'),row('m1','Q','B'),row('m2','P'),row('m2','P','B'),row('m2',''),row('m3','Q'),row('m3','Q','B'),row('m3','R'),row('m4','R'),row('m5',''),row('m7','P'),row('m7','P','A',{price:2.1})];
+ for(const sport of ['football','tennis','basketball','volleyball','badminton']){
+  const scope={sport,date:'2026-11-27',archiveStatus:'loaded',fixtureStatus:'loaded'},r=H.qualityAudit(rows,fixtures,scope,now),missing=H.qualityAudit([],fixtures,{...scope,date:'2026-11-26',archiveStatus:'unavailable'},now);
+  const options={sport,market:'moneyline',mode:'presence',a:'P',b:'Q'},result=H.providerOverlap([r,missing],options),x=result.totals;
+  assert.equal(x.total,7);assert.equal(x.both,1);assert.equal(x.onlyA,1);assert.equal(x.onlyB,1);assert.equal(x.neither,4);assert.equal(x.union,3);assert.equal(x.overlapPct,33.33);assert.equal(x.exclusiveA,0);assert.equal(x.exclusiveB,0);assert.equal(x.otherOnly,1);assert.equal(x.unknownOnly,1);assert.equal(x.uncovered,2);assert.equal(x.unknown,7);assert.equal(x.unavailableScopes,1);
+  assert.equal(H.providerOverlap([r],{...options,mode:'complete'}).totals.union,3);assert.equal(H.providerOverlap([r],{...options,mode:'complete'}).totals.exclusiveA,1);
+  assert.equal(H.providerOverlap([r],{...options,market:'1x2'}).totals.union,0);assert.equal(H.overlapProviderItems([r],sport,'moneyline','presence').length,3);assert.equal(H.overlapSheets(result,options)[1].rows.length,8);
+  const queue=H.recoveryCandidates([r,missing],sport,'moneyline');assert.equal(queue[0].id,'m6');assert(queue.every(m=>m.id!=='m7'));assert(queue.some(m=>m.id==='m4'));assert(queue.some(m=>m.id==='m5'));assert(!queue.some(m=>m.id==='m1'));assert.equal(H.recoverySheets([r],sport,'moneyline')[0].rows.length,queue.length+1);
+ }
+ console.log('PASS: provider overlap and incremental coverage across five sports, complete snapshots, unknown source exclusion, conflict filtering and read-only recovery queue.');
+}
+checkProviderOverlap();
