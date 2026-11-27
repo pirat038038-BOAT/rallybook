@@ -332,7 +332,7 @@ async function checkQualityDashboard(){
   const noFixtures=H.qualityAudit(records,[],{...scope,fixtureStatus:'unavailable'},now);assert.equal(noFixtures.total,null);assert.equal(noFixtures.any,null);assert.equal(noFixtures.books[0].coverage,null);
   const empty=H.qualityAudit([],fixtures,{...scope,archiveStatus:'empty'},now);assert.equal(empty.coverage,0);assert.equal(empty.missing,4);
   const past=H.qualityAudit(records,fixtures,{...scope,date:'2026-11-26'},now);assert.equal(past.active,null);assert.equal(past.fresh,null);
-  const sh=H.qualitySheets([r,missing]);assert.equal(sh.length,8);assert.equal(sh[0].rows[2][9],'');assert.equal(sh[5].rows[1][7],'scheduled');assert(sh[5].rows[1][8].includes('60'));
+  const sh=H.qualitySheets([r,missing]);assert.equal(sh.length,10);assert.equal(sh[0].rows[2][9],'');assert.equal(sh[5].rows[1][7],'scheduled');assert(sh[5].rows[1][8].includes('60'));
   const doc=sport==='tennis'?{matches:[['m1','','e','a','b','scheduled']],events:{e:{title:'L',country:'TH'}},players:{a:{name:'A'},b:{name:'B'}}}:{matches:[{id:'m1',a:'A',b:'B',competition:'L',country:'TH',status:'scheduled'}]};
   assert.equal(H.qualityFixtures(doc,sport)[0].league,'L');
   const report=await H.auditArchives(async path=>{assert(path===(sport==='tennis'?'daily/dates/':'sports-daily/'+sport+'/')+day+'.json.gz');return doc},{records:records.map(x=>({...x,archiveDate:day,originalId:x.matchId})),report:[{sport,date:day,status:'loaded'}]},()=>{},()=>true,now);
@@ -341,3 +341,18 @@ async function checkQualityDashboard(){
  console.log('PASS: five-sport quality audit, fixture denominators, missing vs unavailable, current freshness, exact complete snapshots, duplicates/conflicts, league/book/provider coverage, export sheets.');
 }
 checkQualityDashboard().catch(e=>{console.error(e);process.exitCode=1});
+
+function checkMovementAndRollup(){
+ const now=Date.parse('2026-11-27T07:00:00Z'),scope={sport:'football',date:'2026-11-27',archiveStatus:'loaded',fixtureStatus:'loaded'},fixtures=[{id:'m1',status:'scheduled',league:'L',country:'TH'}];
+ const row=(h,price,more={})=>({...base,matchId:'m1',market:'moneyline',period:'match',unit:'winner',line:'',bookmaker:'Book A',provider:'Feed',phase:'source_display',selection:'A',price,checkedAt:'2026-11-27T0'+h+':00:00Z',...more});
+ const rows=[row(1,2),row(2,2.5),row(3,3),row(3,3.1),row(4,1.5),row(5,2),row(5,10,{bookmaker:'Other'}),row(5,8,{provider:'Other'}),row(6,10,{phase:'opening'}),row(6,4,{selection:'B'})];
+ const r=H.qualityAudit(rows,fixtures,scope,now,60,20);assert.equal(r.moves.length,2);assert.equal(r.moves[0].pct,33.33);assert.equal(r.moves[1].pct,25);
+ const strict=H.qualityAudit(rows,fixtures,scope,now,60,50);assert.equal(strict.moves.length,0);
+ const missing=H.qualityAudit([],fixtures,{...scope,date:'2026-11-26',archiveStatus:'unavailable'},now);
+ const unknown=H.qualityAudit([],[],{...scope,date:'2026-11-25',fixtureStatus:'unavailable'},now);
+ const total=H.qualityRollup([r,missing,unknown])[0];assert.equal(total.days,3);assert.equal(total.comparable,1);assert.equal(total.total,1);assert.equal(total.coverage,100);assert.equal(total.knownFixturesWithoutArchive,1);assert.equal(total.unknownFixtures,1);
+ assert.equal(H.qualityRollup([missing])[0].coverage,null);
+ const sheets=H.qualitySheets([r]);assert.equal(sheets.find(s=>s.name==='ราคาเปลี่ยนแรง').rows.length,3);assert.equal(sheets.find(s=>s.name==='สรุปรายกีฬา').rows[1][8],100);
+ console.log('PASS: movement flags use exact source and market identity, conflict breaks, configurable threshold, weighted coverage and missing-scope exclusions.');
+}
+checkMovementAndRollup();
