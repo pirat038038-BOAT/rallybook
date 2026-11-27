@@ -1,0 +1,103 @@
+"""Independent daily fixture-only extension. No API keys, no odds, no primary data writes."""
+import datetime as dt,gzip,json,pathlib,runpy,re,time,urllib.error,urllib.request
+from zoneinfo import ZoneInfo
+ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/sports-extra';TZ=ZoneInfo('Asia/Bangkok')
+S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
+SLUGS={'baseball':'baseball','hockey':'ice-hockey','americanfootball':'american-football','futsal':'futsal','snooker':'snooker','tabletennis':'table-tennis'}
+S['extract'].__globals__['SLUG'].update(SLUGS)
+ALL=(*SLUGS,'beachvolleyball')
+def read(p,default):
+ if not p.exists():return default
+ return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
+def save(p,obj):
+ p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);tmp.replace(p)
+def normalize(m,league,sport,checked):
+ # Reuse the verified existing Scores24 participant/date parser.
+ row=S['normalize'](m,league,sport,checked)
+ t=dt.datetime.fromisoformat(m['matchDate'].replace('Z','+00:00'))
+ if t.tzinfo is None:raise ValueError('No timezone')
+ if not all(isinstance(row[k],str) and row[k].strip() for k in ('a','b','competition','id')):raise ValueError('Incomplete identity')
+ if not m.get('id'):raise ValueError('No source ID')
+ if sport=='tabletennis':
+  # Do not guess singles, doubles or team-event format from two participant labels.
+  rawtype=str(m.get('type','')).lower()
+  row['discipline']=rawtype if rawtype in ('singles','doubles','teams') else ''
+ else:row['discipline']='singles' if sport=='snooker' else 'teams'
+ # Futsal and American football may end in a draw. Only explicitly finished,
+ # tied scores are treated as a draw, never an in-play tie.
+ score=row['score'];raw=row['statusDetail']
+ if sport in ('futsal','americanfootball','hockey','baseball') and m.get('isFinished') and raw in ('ended','finished','ft') and score[0] is not None and score[0]==score[1] and m.get('winner') not in (1,2):
+  row['status']='completed';row['winner']='draw'
+ return row
+def fetch(sport,day,checked):
+ url='https://scores24.live/en/'+SLUGS[sport]+'/'+day
+ req=urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'})
+ with urllib.request.urlopen(req,timeout=7) as response:
+  raw=response.read(12000001)
+ if len(raw)>12000000:raise ValueError('Response size limit')
+ groups=S['extract'](raw.decode('utf-8'),sport,day);rows=[];rejected=0
+ for g in groups:
+  for m in g.get('matches',[]):
+   try:rows.append(normalize(m,g['league'],sport,checked))
+   except (ValueError,TypeError,KeyError,AttributeError,IndexError):rejected+=1
+ return rows,{'provider':'Scores24','date':day,'source':url,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected}
+def merge(old,fresh):
+ rows={r['id']:r for r in old}
+ for r in fresh:
+  prior=rows.get(r['id'])
+  if prior and prior['status']=='completed':
+   # Never overwrite an established result with a regression or a conflicting score.
+   if r['status']!='completed':continue
+   if prior['score']!=r['score'] or prior['winner']!=r['winner']:
+    rows[r['id']]={**prior,'sourceConflicts':[{'provider':r['provider'],'score':r['score'],'source':r['source']}],'winner':None};continue
+  rows[r['id']]=r
+ return sorted(rows.values(),key=lambda r:(r.get('time') or '99:99',r['competition'],r['id']))
+def main():
+ now=dt.datetime.now(TZ);checked=now.isoformat();today=now.date();days=[today+dt.timedelta(days=i) for i in (0,1,-1)]
+ # Existing primary collector can already have received 403/429. Do not
+ # work around an access restriction, or make requests during our backoff.
+ primary=read(ROOT/'dist/sports-daily/index.json',{})
+ errors=[e for x in primary.get('sports',{}).values() for e in x.get('sources',[]) if e.get('provider')=='Scores24' and e.get('status')=='failed']
+ blocked=any(re.search(r'\b(?:403|429)\b',str(e.get('error',''))) for e in errors)
+ state=read(OUT/'index.json',{'sports':{}})
+ retry=state.get('retryAfter')
+ if retry:
+  try:blocked=blocked or dt.datetime.fromisoformat(retry)>now
+  except ValueError:pass
+ deadline=time.monotonic()+105
+ order=list(SLUGS);offset=now.hour%len(order);order=order[offset:]+order[:offset]
+ reports={k:[] for k in ALL};fresh={k:[] for k in ALL}
+ for d in days:
+  for sport in order:
+   if blocked or time.monotonic()>deadline:
+    reports[sport].append({'provider':'Scores24','date':d.isoformat(),'status':'failed','error':'source backoff or hourly request time budget'});continue
+   try:
+    rows,report=fetch(sport,d.isoformat(),checked);fresh[sport].extend(rows);reports[sport].append(report)
+   except urllib.error.HTTPError as e:
+    reports[sport].append({'provider':'Scores24','date':d.isoformat(),'status':'failed','error':'HTTP '+str(e.code)})
+    if e.code in (403,429):
+     blocked=True;seconds=3600
+     if str(e.headers.get('Retry-After','')).isdigit():seconds=max(seconds,int(e.headers['Retry-After']))
+     state['retryAfter']=(now+dt.timedelta(seconds=seconds)).isoformat()
+   except Exception as e:reports[sport].append({'provider':'Scores24','date':d.isoformat(),'status':'failed','error':type(e).__name__})
+ # Exact source-day/slug evidence is mandatory. Beach volleyball is not
+ # silently substituted by indoor volleyball; its source remains pending.
+ reports['beachvolleyball']=[{'provider':'ยังไม่เชื่อมต่อ','status':'failed','error':'ไม่มีแหล่งข้อมูลรายแมตช์วอลเลย์บอลชายหาดที่ผ่านการตรวจสอบ'}]
+ for sport in ALL:
+  old=state['sports'].get(sport,{});dates=dict(old.get('dates',{}));reps=reports[sport]
+  for d in days:
+   key=d.isoformat();path=OUT/sport/(key+'.json.gz')
+   oldrows=read(path,{'matches':[]})['matches']
+   matches=merge(oldrows,[r for r in fresh[sport] if r['date']==key])
+   # A Bangkok calendar day can straddle two source days. Only label ok
+   # when both requested source dates returned intact evidence.
+   required={key,(d-dt.timedelta(days=1)).isoformat()}
+   available={r['date'] for r in reps if r.get('status')=='ok' and r.get('date')}
+   status='ok' if required<=available else 'partial' if available or matches else 'unavailable'
+   coverage='Scores24 · เฉพาะคู่ที่ตรวจหลักฐานได้ · ไม่รับรองทุกลีกทั่วโลก' if sport in SLUGS else 'รอแหล่งข้อมูลรายแมตช์วอลเลย์บอลชายหาดที่ยืนยันได้'
+   doc={'sport':sport,'date':key,'attemptedAt':checked,'connectionStatus':status,'coverage':coverage,'matches':matches,'errors':[r for r in reps if r.get('status')!='ok'],'sourceReports':reps}
+   save(path,doc);dates[key]={'matches':len(matches),'attemptedAt':checked,'connectionStatus':status}
+  state['sports'][sport]={'dates':dates,'coverage':coverage,'connectionStatus':dates[today.isoformat()]['connectionStatus'],'sources':reps,'lastAttemptAt':checked}
+ state['updatedAt']=checked;save(OUT/'index.json',state)
+ print('Extra daily sports:',json.dumps({s:state['sports'][s]['dates'][today.isoformat()] for s in ALL},ensure_ascii=False))
+if __name__=='__main__':main()

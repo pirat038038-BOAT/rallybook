@@ -21,6 +21,8 @@ on:
       - "scripts/check-hourly-odds.py"
       - "scripts/sports-context.py"
       - "scripts/refresh-sports-daily.py"
+      - "scripts/refresh-extra-sports.py"
+      - "scripts/check-extra-sports.py"
       - "scripts/scores24-markets.py"
       - "scripts/goldedge-sports.py"
       - "scripts/check-market-coverage.py"
@@ -101,6 +103,7 @@ jobs:
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
           python scripts/check-api-football.py
+          python scripts/check-extra-sports.py
           python scripts/check-scores24-markets.py
           node scripts/check-sports-match.cjs
           python scripts/check-daily-columns.py
