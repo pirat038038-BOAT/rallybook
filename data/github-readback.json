@@ -1,13 +1,48 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "45922588344-1-f5e2edaaebbf4d10",
-  "commit": "eb30588bdbd5790684cf213bad5568f5866a8399",
-  "changedFiles": 17,
-  "readbackFiles": 17,
+  "revision": "45925276807-1-9fcba9cd70e04227",
+  "commit": "099e0b3a028f189292c8681d43e5cfd58a456d77",
+  "changedFiles": 144,
+  "readbackFiles": 144,
   "verifiedThrough": "2026-11-27",
-  "sourceUpdatedAt": "2026-11-27T08:26:44.631267+07:00",
-  "activatedAt": "2026-11-27T01:28:09.264Z",
+  "sourceUpdatedAt": "2026-11-27T08:55:15.701847+07:00",
+  "activatedAt": "2026-11-27T01:58:20.850Z",
   "workRequired": false,
-  "readbackAt": "2026-11-27T01:28:14.984164+00:00",
-  "runId": "45922588344"
+  "sportsDaily": {
+    "football": {
+      "date": "2026-11-27",
+      "matches": 453,
+      "attemptedAt": "2026-11-27T08:56:10.557276+07:00",
+      "connectionStatus": "partial",
+      "sha256": "79404f200bec349f17be62a94d6fe8374114f8b278624c6a26902bbab9d3a6b3",
+      "readbackVerified": true
+    },
+    "basketball": {
+      "date": "2026-11-27",
+      "matches": 161,
+      "attemptedAt": "2026-11-27T08:56:10.557276+07:00",
+      "connectionStatus": "partial",
+      "sha256": "65e010883ba8a1956577839cccd688ae945a813cdd58cdc8a45c43795198e51a",
+      "readbackVerified": true
+    },
+    "volleyball": {
+      "date": "2026-11-27",
+      "matches": 80,
+      "attemptedAt": "2026-11-27T08:56:10.557276+07:00",
+      "connectionStatus": "partial",
+      "sha256": "36d548416dbe575508363aa2f505c88dc0b507b9e8205ff5f0839d96357ecb03",
+      "readbackVerified": true
+    },
+    "badminton": {
+      "date": "2026-11-27",
+      "matches": 82,
+      "attemptedAt": "2026-11-27T08:56:10.557276+07:00",
+      "connectionStatus": "partial",
+      "sha256": "be32a58e3277f727d76f39ffe293173ef75ae59b2ec667366abc27b2c1317bd4",
+      "readbackVerified": true
+    }
+  },
+  "sportsIndexUpdatedAt": "2026-11-27T08:56:10.557276+07:00",
+  "readbackAt": "2026-11-27T01:59:04.007305+00:00",
+  "runId": "45925276807"
 }
