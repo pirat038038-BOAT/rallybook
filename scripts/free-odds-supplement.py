@@ -1,13 +1,13 @@
-"""Free-tier odds supplement: one board per sport/hour, no tennis, no paid calls.
+"""Free-tier odds supplement: one board per sport/hour, tennis as a supplement, no paid calls.
 Reserve before network access using the serialized main workflow. Source rights
 and free-plan confirmation are explicit opt-ins. No secrets in public output."""
 import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error
 from collections import defaultdict,Counter
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';TZ=ZoneInfo('Asia/Bangkok')
-SPORTS={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton'}
+SPORTS={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton','tennis':'tennis'}
 LEDGER=ROOT/'data/free-odds-quota.json';TICKET=pathlib.Path(os.environ.get('RUNNER_TEMP','/tmp'))/'rallybook-free-odds-ticket.json'
-MONTH_CAP=4000;DAY_CAP=96
+MONTH_CAP=4000;DAY_CAP=120
 def read(p,default):
  if not p.exists():return default
  raw=p.read_bytes();return json.loads(gzip.decompress(raw) if p.suffix=='.gz' else raw)
@@ -24,7 +24,7 @@ def reserve_slots(ledger,t):
  month_used=sum(len(v) for k,v in slots.items() if k.startswith(month))
  day_used=sum(len(v) for k,v in slots.items() if k.startswith(day))
  count=max(0,min(len(SPORTS),MONTH_CAP-month_used,DAY_CAP-day_used))
- # Rotate the first sport when fewer than four slots remain.
+ # Rotate the first sport when fewer than five slots remain.
  keys=list(SPORTS);i=t.hour%len(keys);selected=(keys[i:]+keys[:i])[:count]
  if selected:slots[hour]=selected
  return selected
@@ -83,10 +83,10 @@ def market_row(q,m,row,sport,stamp):
  if sport=='football' and (group in ('40','1777') or name=='full time result'):
   market='1x2';sel=sel or ('X' if textkey(label) in ('draw','x') else None)
   if not sel:sel={'1':'B' if rev else 'A','2':'A' if rev else 'B','X':'X'}.get(str(q.get('n2','')).upper())
- elif name in ('to win match','match winner','money line','moneyline','to win') or (grid and str(line).casefold()=='to win'):
+ elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or (grid and str(line).casefold()=='to win'):
   market='moneyline'
- elif name in ('asian handicap','handicap','match handicap','point handicap','set handicap','game handicap') or (grid and sel and number(q.get('handicap')) is not None):
-  market='setHandicap' if name=='set handicap' else 'gameHandicap' if name=='game handicap' else 'handicap'
+ elif name in ('asian handicap','handicap','match handicap','point handicap','set handicap','game handicap','game handicaps') or (grid and sel and number(q.get('handicap')) is not None):
+  market='setHandicap' if name=='set handicap' else 'gameHandicap' if name in ('game handicap','game handicaps') else 'handicap'
   # Do not assume units for racket/volleyball generic grids.
   unit={'football':'goals','basketball':'points'}.get(sport)
   if market=='setHandicap':unit='sets'
@@ -95,26 +95,44 @@ def market_row(q,m,row,sport,stamp):
   linevalue=number(q.get('handicap') if q.get('handicap') is not None else line)
   if not unit or linevalue is None or not sel:return None
   if sel=='B':linevalue=-linevalue
- elif name in ('goals over/under','goal line','match goals','total points','points over/under','total sets','total games','over/under') or (grid and side.casefold() in ('o','u','over','under')):
+ elif name in ('goals over/under','goal line','match goals','total points','points over/under','total sets','total games','games over/under','over/under') or (grid and side.casefold() in ('o','u','over','under')):
   market='totals';sel={'o':'Over','over':'Over','u':'Under','under':'Under'}.get(side.casefold());linevalue=number(line)
-  unit='sets' if name=='total sets' else 'games' if name=='total games' else 'points' if name in ('total points','points over/under') else {'football':'goals','basketball':'points'}.get(sport)
+  unit='sets' if name=='total sets' else 'games' if name in ('total games','games over/under') else 'points' if name in ('total points','points over/under') else {'football':'goals','basketball':'points'}.get(sport)
   if not unit or linevalue is None or linevalue<0:return None
  elif name=='double chance' and sport=='football':
   market='doubleChance';sel={'1x':'1X','x2':'X2','12':'12','home or draw':'1X','draw or away':'X2','home or away':'12'}.get(label.casefold())
   if rev:sel={'1X':'X2','X2':'1X','12':'12'}.get(sel)
- elif name=='correct score' and re.fullmatch(r'\d+[-:]\d+',label):
+ elif (name=='correct score' or (sport=='tennis' and name=='set betting')) and re.fullmatch(r'\d+[-:]\d+',label):
   market='correctScore';unit='score';parts=re.split('[-:]',label);sel=':'.join(parts[::-1] if rev else parts)
  elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
  if not market or not sel:return None
- return dict(matchId=row['id'],a=row['a'],b=row['b'],market=market,period='match' if q['phase']=='prematch' else 'match-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=stamp.isoformat(),timezone='UTC',phase='source_display' if q['phase']=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
+ return dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if q['phase']=='prematch' else 'match-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=stamp.isoformat(),timezone='UTC',phase='source_display' if q['phase']=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
+def tennis_rows(doc,date):
+ # Existing TennisExplorer compact tuples are the canonical fixture registry.
+ # No new match IDs, no guesses for missing times, and no overwriting prices.
+ for r in doc.get('matches',[]):
+  if len(r)<11 or not isinstance(r[1],str) or not re.fullmatch(r'\d{2}:\d{2}',r[1]):continue
+  a,b=(doc.get('players',{}).get(k,{}) for k in r[3:5])
+  event=doc.get('events',{}).get(r[2],{})
+  if not all(isinstance(p.get('name'),str) and p['name'] for p in (a,b)):continue
+  start=instant(date+'T'+r[1]+':00+07:00')
+  if not start:continue
+  competition=event.get('name') or event.get('title')
+  if not competition:continue
+  yield {'id':r[0],'a':a['name'],'b':b['name'],'start':start.isoformat(),'competition':competition,
+   'archiveA':a.get('url') or a['name'],'archiveB':b.get('url') or b['name']}
+
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={}
  for offset in (-1,0,1,2,3):
   date=(day+dt.timedelta(days=offset)).isoformat()
-  doc=read(dist/'sports-daily'/sport/(date+'.json.gz'),{'matches':[]})
-  for r in doc['matches']:
+  if sport=='tennis':
+   doc=read(dist/'daily/dates'/(date+'.json.gz'),{'matches':[]});fixtures=tennis_rows(doc,date)
+  else:
+   doc=read(dist/'sports-daily'/sport/(date+'.json.gz'),{'matches':[]});fixtures=doc['matches']
+  for r in fixtures:
    key=identity(r.get('a'),r.get('b'),r.get('start'))
    if key:index[key].append(r);rows_by_id[r['id']]=date
  added=defaultdict(list);counts=Counter();unknown=Counter()
@@ -189,14 +207,17 @@ def coverage(report,dist=D):
  required={'football':['1x2','doubleChance','moneyline','handicap','totals','correctScore','oddEven'],
  'basketball':['moneyline','handicap','totals','correctScore','oddEven'],
  'volleyball':['moneyline','handicap','totals','setHandicap','correctScore','oddEven'],
- 'badminton':['moneyline','handicap','totals','setHandicap','gameHandicap','correctScore','oddEven']}
+ 'badminton':['moneyline','handicap','totals','setHandicap','gameHandicap','correctScore','oddEven'],
+ 'tennis':['moneyline','totals','setHandicap','gameHandicap','correctScore','oddEven']}
  out={}
  for sport,markets in required.items():
   s=report.get('sports',{}).get(sport,{});n=s.get('matches',0);m=s.get('markets',{})
   items={k:{'recorded':m.get(k,{}).get('matchesWithRecordedPrices',0),'fresh':m.get(k,{}).get('matchesWithFreshPrices',0)} for k in markets}
   day=report.get('date')
-  fixture=read(dist/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]}) if day else {'matches':[]}
-  ids={r['id'] for r in fixture['matches']}
+  if sport=='tennis':
+   fixture=read(dist/'daily/dates'/(day+'.json.gz'),{'matches':[]}) if day else {'matches':[]};ids={r[0] for r in fixture['matches']}
+  else:
+   fixture=read(dist/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]}) if day else {'matches':[]};ids={r['id'] for r in fixture['matches']}
   history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]}) if day else {'records':[]}
   complete=complete_market_counts(history['records'],ids)
   for k,v in items.items():
@@ -209,8 +230,8 @@ def coverage(report,dist=D):
 def report_plan():
  t=now();ledger=read(LEDGER,{'slots':{}});month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
- return {'generatedAt':t.isoformat(),'targetPctEachMarket':80,'tennisChanged':False,
- 'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':4,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
+ return {'generatedAt':t.isoformat(),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ 'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':coverage(audit)}
 if __name__=='__main__':
