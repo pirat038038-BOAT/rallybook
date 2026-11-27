@@ -119,3 +119,25 @@ const spread=ml.map(r=>({...r,line:'-0.5'}));assert.equal(H.overviewSeries(sprea
 const tri=[{...base,market:'1x2',unit:'winner',line:'',selection:'A'},{...base,market:'1x2',unit:'winner',line:'',selection:'X',price:3.2},{...base,market:'1x2',unit:'winner',line:'',selection:'B',price:2.1}];
 const three=H.overviewSeries(tri,'1x2',H.trendGroups(tri)[0]);assert.equal(three.series.length,3);assert.equal(three.data[0].bookCount,1);
 assert(H.overviewHTML(tri,'1x2',H.trendGroups(tri)[0],'observed','fixed').includes('ราคาเฉลี่ย'));
+
+function checkOverviewDashboard(){
+ const markets=['1x2','doubleChance','moneyline','handicap','setHandicap','gameHandicap','totals','correctScore','oddEven'];
+ const row=(market,selection,extra={})=>({...base,matchId:'m1',market,selection,unit:'winner',line:'',...extra});
+ const data=[row('1x2','1'),row('1x2','X',{price:3}),row('1x2','2',{price:2.2}),row('handicap','A',{unit:'sets',line:'-1.5'}),row('handicap','B',{unit:'sets',line:'-1.5'}),row('totals','Over',{unit:'goals',line:'2.5'}),row('totals','Under',{unit:'goals',line:'2.5'}),row('oddEven','Odd',{matchId:'another'})];
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const rows=data.map(r=>({...r,sport})),html=H.overviewDashboardMarkup(rows,'m1');
+  assert.equal((html.match(/data-overview-market=/g)||[]).length,9);
+  for(const market of markets)assert(html.includes('data-overview-market="'+market+'"'));
+  assert(!html.includes('data-trend="books"'));
+  const normalized=H.overviewMarketRows(rows,'m1');assert.equal(normalized.length,7);assert.equal(normalized.filter(r=>r.market==='setHandicap').length,2);
+  const group={value:''},mode={value:''},basis={value:''},plot={innerHTML:''},state={};
+  const panel={dataset:{overviewMarket:'1x2'},querySelector:s=>s==='[data-overview-plot]'?plot:({'[data-overview-control="group"]':group,'[data-overview-control="mode"]':mode,'[data-overview-control="basis"]':basis})[s]};
+  const root={innerHTML:'',querySelectorAll:()=>[panel]};
+  H.mountOverviewDashboard(root,rows,'m1',state);assert(plot.innerHTML.includes('<svg'));assert(plot.innerHTML.includes('ราคาเฉลี่ย'));assert.equal(mode.disabled,true);
+  basis.value='quoted';basis.onchange();assert.equal(state['1x2'].basis,'quoted');assert(plot.innerHTML.includes('ยังไม่มีจุด'));
+ }
+ assert(H.overviewDashboardMarkup(data,'').includes('เลือกคู่แข่งขัน'));
+ assert(fs.readFileSync('dist/match-markets.js','utf8').includes('H.mountOverviewDashboard(overview,history.rows,id'));
+ console.log('PASS: all-market independent overview dashboard on five sports; nine cards, isolated match, separate set/game handicap and time controls.');
+}
+checkOverviewDashboard();
