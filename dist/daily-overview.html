@@ -5,7 +5,7 @@
 <section class="panel"><div class="toolbar"><button id="overview-prev">← วันก่อน</button><label class="filter-label">วันที่ (เวลาไทย)<input id="overview-date" type="date"></label><button id="overview-today">วันนี้</button><button id="overview-next">วันถัดไป →</button><button id="overview-refresh">ตรวจข้อมูลใหม่</button></div><p id="overview-status" role="status">กำลังตรวจดัชนีข้อมูล…</p>
 <details open><summary>เลือกกีฬา (ติ๊กได้หลายรายการ)</summary><div class="toolbar"><button id="overview-all">ทุกกีฬา</button><button id="overview-core">5 กีฬาหลัก</button><button id="overview-none">ไม่เลือกเลย</button></div><div id="overview-sports" class="sports"></div></details>
 <div class="toolbar"><label class="filter-label">ค้นหากีฬา<input id="overview-query" type="search" placeholder="ชื่อภาษาไทย / English"></label><label class="filter-label">สถานะข้อมูล<select id="overview-mode"><option value="all">ทั้งหมด</option><option value="matches">มีแมตช์ในดัชนี</option><option value="attention">ต้องตรวจสอบ</option></select></label><label class="filter-label">เรียงตาม<select id="overview-order"><option value="default">ลำดับกีฬา</option><option value="count">จำนวนแมตช์มากไปน้อย</option><option value="name">ชื่อกีฬา</option></select></label><button id="overview-reset">ล้างตัวกรอง</button></div><div id="overview-metrics" class="metrics" aria-live="polite"></div></section>
-<section class="panel"><div class="toolbar"><h2>ภาพรวมตามกีฬา</h2><button id="overview-csv" disabled>Export CSV</button><button id="overview-excel" disabled>Export Excel</button></div><p id="overview-summary" class="note" role="status"></p><div class="scroll"><table><thead><tr><th>กีฬา</th><th>Match</th><th>ทัวร์นาเมนต์*</th><th>สถานะข้อมูล</th><th>เวลาตรวจข้อมูล (ไทย)</th><th>เปิดรายละเอียด</th></tr></thead><tbody id="overview-rows"><tr><td colspan="6">กำลังโหลด</td></tr></tbody></table></div><p class="note">* แสดงจำนวนทัวร์นาเมนต์เฉพาะเมื่อดัชนีรายงานไว้ (— = ไม่ทราบ ไม่ใช่ 0) · ตัวเลขมาจากดัชนี snapshot หลัก ไม่รวม MoviOdds เสริม; รายละเอียดอาจมีจำนวนมากกว่า · เวลาเกิน 1 ชั่วโมงเป็นตัวเตือน ไม่ได้หมายความว่าข้อมูลผิด · ระบบตรวจดัชนีทุก 2 นาทีขณะเปิดหน้า ไม่ได้เปลี่ยนรอบเก็บข้อมูลจาก API</p></section><section class="panel"><h2>รายชื่อลีก / ทัวร์นาเมนต์ทุกกีฬา</h2><p class="note">โหลดรายละเอียดตามวันที่และกีฬาที่เลือกจาก snapshot หลักเมื่อกดปุ่ม (ไม่เรียก API กีฬาโดยตรง) · สถานะเป็นสถานะที่บันทึกไว้ ไม่ใช่ Live Score</p><div class="toolbar"><button id="directory-load" type="button">โหลดรายชื่อทัวร์นาเมนต์</button><label class="filter-label">ค้นหารายการ<input id="directory-query" type="search" placeholder="ลีก / ประเทศ / ระดับ"></label><label class="filter-label">ประเทศ<select id="directory-country"><option value="">ทุกประเทศ</option></select></label><label class="filter-label">ระดับ<select id="directory-level"><option value="">ทุกระดับ</option></select></label><label class="filter-label">มีแมตช์สถานะ<select id="directory-status"><option value="">ทุกสถานะ</option><option value="scheduled">รอแข่ง</option><option value="live">กำลังแข่ง ณ snapshot</option><option value="completed">จบแล้ว</option><option value="other">อื่น ๆ</option></select></label><label class="filter-label">เรียงตาม<select id="directory-order"><option value="count">จำนวน Match มากไปน้อย</option><option value="name">ชื่อรายการ</option><option value="sport">กีฬา</option></select></label></div><div class="toolbar" style="margin-top:12px"><button id="directory-all">เลือกผลค้นหาทั้งหมด</button><button id="directory-none">ยกเลิกเฉพาะผลค้นหา</button><label><input id="directory-only" type="checkbox"> เฉพาะที่เลือก</label><button id="directory-export" disabled>Export Excel · ที่เลือก</button></div><p id="directory-message" role="status">ยังไม่ได้โหลดรายละเอียด</p><div class="scroll"><table><thead><tr><th>เลือก</th><th>กีฬา</th><th>รายการ / ประเทศ / ระดับ</th><th>Match</th><th>รอแข่ง</th><th>กำลังแข่ง*</th><th>จบแล้ว</th><th>อื่น ๆ</th><th>เปิดรายการ</th></tr></thead><tbody id="directory-rows"><tr><td colspan="9">กดโหลดรายชื่อทัวร์นาเมนต์</td></tr></tbody></table></div></section></main><p id="excel-status" role="status"></p><script src="/api/data/excel-export.js"></script><script>
+<section class="panel"><div class="toolbar"><h2>ภาพรวมตามกีฬา</h2><button id="overview-csv" disabled>Export CSV</button><button id="overview-excel" disabled>Export Excel</button></div><p id="overview-summary" class="note" role="status"></p><div class="scroll"><table><thead><tr><th>กีฬา</th><th>Match</th><th>ทัวร์นาเมนต์*</th><th>สถานะข้อมูล</th><th>เวลาตรวจข้อมูล (ไทย)</th><th>เปิดรายละเอียด</th></tr></thead><tbody id="overview-rows"><tr><td colspan="6">กำลังโหลด</td></tr></tbody></table></div><p class="note">* แสดงจำนวนทัวร์นาเมนต์เฉพาะเมื่อดัชนีรายงานไว้ (— = ไม่ทราบ ไม่ใช่ 0) · ตัวเลขมาจากดัชนี snapshot หลัก ไม่รวม MoviOdds เสริม; รายละเอียดอาจมีจำนวนมากกว่า · เวลาเกิน 1 ชั่วโมงเป็นตัวเตือน ไม่ได้หมายความว่าข้อมูลผิด · ระบบตรวจดัชนีทุก 2 นาทีขณะเปิดหน้า ไม่ได้เปลี่ยนรอบเก็บข้อมูลจาก API</p></section><section class="panel"><h2>รายชื่อลีก / ทัวร์นาเมนต์ทุกกีฬา</h2><p class="note">โหลดรายละเอียดตามวันที่และกีฬาที่เลือกจาก snapshot หลักเมื่อกดปุ่ม (ไม่เรียก API กีฬาโดยตรง) · สถานะเป็นสถานะที่บันทึกไว้ ไม่ใช่ Live Score</p><div class="toolbar"><button id="directory-load" type="button">โหลดรายชื่อทัวร์นาเมนต์</button><label class="filter-label">ค้นหารายการ<input id="directory-query" type="search" placeholder="ลีก / ประเทศ / ระดับ"></label><label class="filter-label">ประเทศ<select id="directory-country"><option value="">ทุกประเทศ</option></select></label><label class="filter-label">ระดับ<select id="directory-level"><option value="">ทุกระดับ</option></select></label><label class="filter-label">มีแมตช์สถานะ<select id="directory-status"><option value="">ทุกสถานะ</option><option value="scheduled">รอแข่ง</option><option value="live">กำลังแข่ง ณ snapshot</option><option value="completed">จบแล้ว</option><option value="other">อื่น ๆ</option></select></label><label class="filter-label">เรียงตาม<select id="directory-order"><option value="count">จำนวน Match มากไปน้อย</option><option value="name">ชื่อรายการ</option><option value="sport">กีฬา</option></select></label></div><div class="toolbar" style="margin-top:12px"><button id="directory-all">เลือกผลค้นหาทั้งหมด</button><button id="directory-none">ยกเลิกเฉพาะผลค้นหา</button><label><input id="directory-only" type="checkbox"> เฉพาะที่เลือก</label><button id="directory-export" disabled>Export Excel · ที่เลือก</button></div><p id="directory-message" role="status">ยังไม่ได้โหลดรายละเอียด</p><div class="scroll"><table><thead><tr><th>เลือก</th><th>กีฬา</th><th>รายการ / ประเทศ / ระดับ</th><th>Match</th><th>รอแข่ง</th><th>กำลังแข่ง*</th><th>จบแล้ว</th><th>อื่น ๆ</th><th>เปิดรายการ</th></tr></thead><tbody id="directory-rows"><tr><td colspan="9">กดโหลดรายชื่อทัวร์นาเมนต์</td></tr></tbody></table></div></section><section class="panel"><h2>Match Selection · เลือกคู่แข่งขันข้ามกีฬา</h2><p class="note">แสดงแมตช์จากทัวร์นาเมนต์ที่เลือกด้านบน · สถานะและสกอร์จาก snapshot หลัก ไม่ใช่ข้อมูลสด</p><div class="toolbar"><label class="filter-label">ค้นหาคู่แข่งขัน<input id="match-query" type="search" placeholder="ชื่อทีม / ผู้เล่น / ลีก"></label><label class="filter-label">สถานะ<select id="match-status"><option value="">ทุกสถานะ</option><option value="scheduled">รอแข่ง</option><option value="live">กำลังแข่ง ณ snapshot</option><option value="completed">จบแล้ว</option><option value="other">อื่น ๆ</option></select></label><label class="filter-label">เพศ<select id="match-gender"><option value="">ทั้งหมด</option><option value="men">ชาย</option><option value="women">หญิง</option><option value="mixed">ผสม</option><option value="unknown">ไม่ระบุ</option></select></label><label class="filter-label">เรียงตาม<select id="match-order"><option value="time">เวลาเริ่ม</option><option value="sport">กีฬา / รายการ</option><option value="a">ชื่อฝ่าย A</option></select></label></div><div class="toolbar" style="margin-top:12px"><button id="match-all">เลือกผลค้นหาทั้งหมด</button><button id="match-none">ยกเลิกเฉพาะผลค้นหา</button><button id="match-clear">ล้าง Match ที่เลือกทั้งหมด</button><label><input id="match-only" type="checkbox"> เฉพาะที่เลือก</label><button id="match-export" disabled>Export Excel · Match ที่เลือก</button><button id="match-csv" disabled>Export CSV · Match ที่เลือก</button></div><p id="match-message" role="status">โหลดรายชื่อทัวร์นาเมนต์ก่อน</p><div class="scroll"><table><thead><tr><th>เลือก</th><th>เวลาไทย</th><th>กีฬา / รายการ</th><th>ฝ่าย A</th><th>ฝ่าย B</th><th>สกอร์</th><th>สถานะ</th><th>รายละเอียด</th></tr></thead><tbody id="match-rows"><tr><td colspan="8">ยังไม่มีข้อมูล</td></tr></tbody></table></div><div class="toolbar" style="margin-top:12px"><button id="match-prev">← ก่อนหน้า</button><span id="match-page" aria-live="polite"></span><button id="match-next">ถัดไป →</button><label>จำนวนแถว<select id="match-size"><option>25</option><option selected>50</option><option>100</option></select></label></div></section></main><p id="excel-status" role="status"></p><script src="/api/data/excel-export.js"></script><script>
 const SPORTS=[['football','ฟุตบอล','core'],['tennis','เทนนิส','tennis'],['basketball','บาสเกตบอล','core'],['volleyball','วอลเลย์บอล','core'],['badminton','แบดมินตัน','core'],['baseball','เบสบอล','extra'],['hockey','ฮอกกี้น้ำแข็ง','extra'],['americanfootball','อเมริกันฟุตบอล','extra'],['futsal','ฟุตซอล','extra'],['beachvolleyball','วอลเลย์บอลชายหาด','extra'],['snooker','สนุกเกอร์','extra'],['tabletennis','เทเบิลเทนนิส / ปิงปอง','extra']];
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
@@ -80,6 +80,25 @@ $('reset').onclick=()=>{$('query').value='';$('mode').value='all';$('order').val
 $('query').oninput=draw;$('mode').onchange=draw;$('order').onchange=draw;$('refresh').onclick=refresh;
 $('csv').onclick=()=>{const url=URL.createObjectURL(new Blob([csv(shown,$('date').value)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rallybook-sports-overview-'+$('date').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 
+
+const matchStates={scheduled:'รอแข่ง',live:'กำลังแข่ง ณ snapshot',completed:'จบแล้ว',postponed:'เลื่อน',cancelled:'ยกเลิก',retired:'ถอนตัวระหว่างแข่ง',walkover:'ถอนตัวก่อนแข่ง',unconfirmed:'รอตรวจสอบ'};
+function normalizeMatch(sport,m,registry,g,ordinal){
+ const tennis=sport==='tennis',p=key=>registry.players?.[key]?.name||'ไม่ระบุชื่อ';
+ const id=String((tennis?m[0]:m.id)??'');
+ const status=String((tennis?m[5]:m.status)||'unconfirmed');
+ const gender=String((tennis?(m[15]||registry.events?.[m[2]]?.gender):m.gender)||'unknown');
+ const score=tennis?m[7]:m.score;
+ const time=String((tennis?m[1]:m.time)||'');
+ return {key:JSON.stringify([g.identity,id||'missing',id?'':ordinal]),id,sport,group:g.identity,title:g.title,country:g.country,level:g.level,time:/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)?time:'',a:String((tennis?p(m[3]):m.a)||'ไม่ระบุชื่อ'),b:String((tennis?p(m[4]):m.b)||'ไม่ระบุชื่อ'),gender,status,score:Array.isArray(score)?score.join(' : '):String(score??'')};
+}
+function matchFilter(rows,opts,selected){
+ const q=opts.query.trim().toLowerCase(),byName=(a,b)=>a.localeCompare(b,'th',{numeric:true});
+ return rows.filter(r=>(!q||[r.a,r.b,r.title,r.country,r.sport].join(' ').toLowerCase().includes(q))&&(!opts.gender||r.gender===opts.gender||(opts.gender==='unknown'&&!['men','women','mixed'].includes(r.gender)))&&(!opts.status||(opts.status==='other'?!['scheduled','live','completed'].includes(r.status):r.status===opts.status))&&(!opts.only||selected.has(r.key))).sort((a,b)=>opts.order==='a'?byName(a.a,b.a):opts.order==='sport'?byName(a.sport,b.sport)||byName(a.title,b.title)||byName(a.time||'99:99',b.time||'99:99'):byName(a.time||'99:99',b.time||'99:99')||byName(a.a,b.a));
+}
+function matchHref(m,date){if(!m.id)return '';return m.sport==='tennis'?'match.html?day='+encodeURIComponent(date)+'&match='+encodeURIComponent(m.id):'sports-match.html?sport='+encodeURIComponent(m.sport)+'&date='+encodeURIComponent(date)+'&id='+encodeURIComponent(m.id)}
+function uniqueMatches(groups){const map=new Map();for(const g of groups)for(const r of g.fixtures||[])if(!map.has(r.key))map.set(r.key,r);return [...map.values()]}
+function matchExportRows(rows,date){return [['วันที่ (ไทย)','เวลา (ไทย)','กีฬา','รายการ','ประเทศ','ระดับ','ฝ่าย A','ฝ่าย B','เพศ','สกอร์','สถานะ ณ snapshot','Match ID'],...rows.map(r=>[date,r.time,r.sport,r.title,r.country,r.level,r.a,r.b,r.gender,r.score,r.status,r.id])]}
+
 function directoryGroups(sport,doc,registry={}){
  if(!Array.isArray(doc?.matches))throw Error('invalid match snapshot');
  const groups=new Map();
@@ -93,9 +112,9 @@ function directoryGroups(sport,doc,registry={}){
   const key=tennis?String(e.url||'') : JSON.stringify([country,title==='ไม่ระบุรายการ'&&!e.competition?'':title]);
   const identity=JSON.stringify([sport,key||String(m[2])]);
   let g=groups.get(identity);
-  if(!g){g={identity,sport,key,title,country,level,matches:0,scheduled:0,live:0,completed:0,other:0};groups.set(identity,g)}
+  if(!g){g={identity,sport,key,title,country,level,matches:0,scheduled:0,live:0,completed:0,other:0,fixtures:[]};groups.set(identity,g)}
   const status=tennis?m[5]:m.status;
-  g.matches++;g[['scheduled','live','completed'].includes(status)?status:'other']++;
+  g.matches++;g[['scheduled','live','completed'].includes(status)?status:'other']++;g.fixtures.push(normalizeMatch(sport,m,registry,g,g.matches));
  }
  return [...groups.values()];
 }
@@ -121,7 +140,7 @@ $('excel').onclick=()=>{
 const D=id=>document.getElementById('directory-'+id);
 let directoryDate='',directoryData=new Map(),directorySelected=new Set(),directoryLoaded=false,directoryEpoch=0,directoryBusy=false,directoryVisible=[];
 function resetDirectory(date){
- directoryEpoch++;directoryDate=date;directoryData=new Map();directorySelected=new Set();directoryLoaded=false;directoryBusy=false;
+ directoryEpoch++;resetMatches();directoryDate=date;directoryData=new Map();directorySelected=new Set();directoryLoaded=false;directoryBusy=false;
  D('load').disabled=loading;D('message').textContent='ยังไม่ได้โหลดรายละเอียดของ '+date;D('rows').innerHTML='<tr><td colspan="9">กดโหลดรายชื่อทัวร์นาเมนต์</td></tr>';D('export').disabled=true;
  for(const id of ['country','level'])D(id).innerHTML='<option value="">'+(id==='country'?'ทุกประเทศ':'ทุกระดับ')+'</option>';
 }
@@ -138,7 +157,7 @@ function directoryDraw(){
  const sportName=id=>SPORTS.find(s=>s[0]===id)?.[1]||id;
  D('message').textContent=(directoryBusy?'กำลังโหลด… · ':'')+'พบ '+directoryVisible.length+' / '+groups.length+' รายการ · '+directoryVisible.reduce((n,g)=>n+g.matches,0)+' แมตช์ · เลือก '+chosen.length+' รายการ / '+chosen.reduce((n,g)=>n+g.matches,0)+' แมตช์'+(failed.length?' · โหลดไม่สำเร็จ/ไม่มี snapshot: '+failed.map(sportName).join(', '):'')+(notLoaded.length?' · ยังไม่ได้โหลด: '+notLoaded.map(sportName).join(', '):'');
  D('rows').innerHTML=directoryVisible.length?directoryVisible.map((g,i)=>'<tr><td><input type="checkbox" data-directory-index="'+i+'" aria-label="เลือก '+esc(g.title)+'" '+(directorySelected.has(g.identity)?'checked':'')+'></td><td>'+esc(sportName(g.sport))+'</td><td><strong>'+esc(g.title)+'</strong><small>'+esc([g.country,g.level].filter(Boolean).join(' · ')||'ไม่ระบุประเทศ / ระดับ')+'</small></td>'+['matches','scheduled','live','completed','other'].map(k=>'<td class="num">'+(g[k]>0?'<a href="'+esc(directoryLink(g,date,k==='matches'?'':k))+'" aria-label="ดู '+esc(g.title)+' '+g[k]+' แมตช์">'+g[k]+'</a>':0)+'</td>').join('')+'<td><a class="open-sport" href="'+esc(directoryLink(g,date))+'">ดูแมตช์ →</a></td></tr>').join(''):'<tr><td colspan="9">ไม่พบรายการในรายละเอียดที่โหลด</td></tr>';
- D('export').disabled=directoryBusy||!chosen.length;
+ D('export').disabled=directoryBusy||!chosen.length;matchDraw();
 }
 async function directoryJSON(path){
  const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
@@ -182,6 +201,46 @@ D('export').onclick=()=>{
   const bytes=window.RallybookExcel.workbook([{name:'Tournament list',rows}]),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download='Rallybook-tournaments-'+directoryDate+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){D('message').textContent=e.message}
 };
+
+const M=id=>document.getElementById('match-'+id);
+let matchSelected=new Set(),matchVisible=[],matchPageRows=[],matchPage=0;
+function resetMatches(){matchSelected.clear();matchVisible=[];matchPageRows=[];matchPage=0;M('rows').innerHTML='<tr><td colspan="8">โหลดรายชื่อทัวร์นาเมนต์ก่อน</td></tr>';M('message').textContent='ยังไม่ได้โหลดรายละเอียด';M('page').textContent='0 / 0';for(const id of ['prev','next','export','csv','all','none','clear'])M(id).disabled=true}
+function allLoadedMatches(){
+ const ids=new Set(shown.map(r=>r.id));
+ return uniqueMatches([...directoryData.entries()].filter(([id])=>ids.has(id)).flatMap(([,r])=>r.groups||[]).filter(g=>directorySelected.has(g.identity)));
+}
+function selectedMatches(){return allLoadedMatches().filter(r=>matchSelected.has(r.key))}
+function matchDraw(){
+ const base=allLoadedMatches(),selected=base.filter(r=>matchSelected.has(r.key));
+ matchVisible=matchFilter(base,{query:M('query').value,gender:M('gender').value,status:M('status').value,order:M('order').value,only:M('only').checked},matchSelected);
+ const size=Number(M('size').value)||50,pages=Math.ceil(matchVisible.length/size);
+ matchPage=Math.max(0,Math.min(matchPage,pages-1));matchPageRows=matchVisible.slice(matchPage*size,(matchPage+1)*size);
+ const sportName=id=>SPORTS.find(s=>s[0]===id)?.[1]||id;
+ M('rows').innerHTML=matchPageRows.length?matchPageRows.map((r,i)=>'<tr><td><input type="checkbox" data-match-index="'+i+'" aria-label="เลือก '+esc(r.a)+' / '+esc(r.b)+'" '+(matchSelected.has(r.key)?'checked':'')+'></td><td>'+esc(r.time||'—')+'</td><td><strong>'+esc(sportName(r.sport))+'</strong><small>'+esc(r.title)+'</small></td><td>'+esc(r.a)+'</td><td>'+esc(r.b)+'</td><td>'+esc(r.score||'—')+'</td><td>'+esc(matchStates[r.status]||r.status)+'</td><td>'+(r.id?'<a class="open-sport" href="'+esc(matchHref(r,directoryDate))+'">ดูรายละเอียด →</a>':'ไม่มี Match ID')+'</td></tr>').join(''):'<tr><td colspan="8">ไม่พบคู่แข่งขันตามตัวกรอง</td></tr>';
+ M('message').textContent='พบ '+matchVisible.length+' / '+base.length+' แมตช์ · เลือก '+selected.length+' แมตช์ในทัวร์นาเมนต์ปัจจุบัน'+(matchSelected.size>selected.length?' · เก็บการเลือกนอกขอบเขต '+(matchSelected.size-selected.length)+' รายการ (ไม่ส่งออก)':'')+(directoryBusy?' · กำลังโหลดรายละเอียด…':'');
+ M('page').textContent=(pages?matchPage+1:0)+' / '+pages;
+ M('prev').disabled=matchPage===0;M('next').disabled=matchPage+1>=pages;
+ M('all').disabled=!matchVisible.length;M('none').disabled=!matchVisible.length;M('clear').disabled=!matchSelected.size;
+ M('export').disabled=M('csv').disabled=directoryBusy||!selected.length;
+}
+for(const id of ['query','gender','status','order','only','size'])M(id).addEventListener(id==='query'?'input':'change',()=>{matchPage=0;matchDraw()});
+M('prev').onclick=()=>{matchPage--;matchDraw()};M('next').onclick=()=>{matchPage++;matchDraw()};
+M('rows').addEventListener('change',e=>{const i=e.target.dataset.matchIndex;if(i===undefined)return;const r=matchPageRows[Number(i)];if(!r)return;if(e.target.checked)matchSelected.add(r.key);else matchSelected.delete(r.key);matchDraw()});
+M('all').onclick=()=>{matchVisible.forEach(r=>matchSelected.add(r.key));matchDraw()};
+M('none').onclick=()=>{matchVisible.forEach(r=>matchSelected.delete(r.key));matchDraw()};
+M('clear').onclick=()=>{matchSelected.clear();matchDraw()};
+function downloadSelectedMatch(format){
+ try{
+  const selected=selectedMatches();if(!selected.length)throw Error('ยังไม่ได้เลือกแมตช์');
+  const rows=matchExportRows(selected,directoryDate);
+  let bytes,type;
+  if(format==='xlsx'){if(!window.RallybookExcel?.workbook)throw Error('ยังโหลดตัวสร้าง Excel ไม่สำเร็จ');bytes=window.RallybookExcel.workbook([{name:'Selected matches',rows},{name:'Notes',rows:[['ข้อมูล','ขอบเขต'],['สถานะ','สถานะจาก snapshot หลัก ไม่ใช่ข้อมูลสด'],['การเลือก','เฉพาะ Match ที่เลือกและอยู่ในกีฬา / ทัวร์นาเมนต์ปัจจุบัน']]}]);type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
+  else{const cell=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';bytes='\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n');type='text/csv;charset=utf-8'}
+  const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download='Rallybook-selected-matches-'+directoryDate+'.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+ }catch(e){M('message').textContent=e.message}
+}
+M('export').onclick=()=>downloadSelectedMatch('xlsx');M('csv').onclick=()=>downloadSelectedMatch('csv');
+
 resetDirectory($('date').value);
 
 refresh();setInterval(()=>{if(!document.hidden&&!loading)refresh()},120000);
