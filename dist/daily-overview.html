@@ -102,6 +102,15 @@ function sanitizeWatch(raw){
  }
  return [...result.values()];
 }
+function planWatchRestore(data,current){
+ if(!data||data.format!=='rallybook-watchlist'||data.version!==1||!Array.isArray(data.items)||data.items.length>WATCH_LIMIT)throw Error('รูปแบบไฟล์ไม่ถูกต้อง');
+ const rows=sanitizeWatch(data.items);
+ if(rows.length!==data.items.length)throw Error('พบรายการไม่ถูกต้องหรือซ้ำในไฟล์');
+ const merged=new Map(current);let added=0;
+ for(const row of rows){if(!merged.has(row.key)){merged.set(row.key,row);added++}}
+ if(merged.size>WATCH_LIMIT)throw Error('จำนวนรวมเกิน '+WATCH_LIMIT+' รายการ');
+ return {merged,added,duplicates:rows.length-added};
+}
 function filterWatch(rows,opts){
  const q=opts.query.trim().toLowerCase();
  return rows.filter(r=>(!opts.kind||r.kind===opts.kind)&&(!opts.day||r.kind==='league'||r.date===opts.date)&&(!q||[r.title,r.country,r.level,r.a,r.b,r.sport,watchSport(r.sport)].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.kind.localeCompare(b.kind)||(a.date||'').localeCompare(b.date||'')||(a.time||'99:99').localeCompare(b.time||'99:99')||a.title.localeCompare(b.title,'th'));
@@ -328,14 +337,9 @@ W('file').onchange=async()=>{
  try{
   if(file.size>20*1024*1024)throw Error('ไฟล์ใหญ่เกิน 20 MB');
   const data=JSON.parse(await file.text());
-  if(!data||data.format!=='rallybook-watchlist'||data.version!==1||!Array.isArray(data.items)||data.items.length>WATCH_LIMIT)throw Error('รูปแบบไฟล์ไม่ถูกต้อง');
-  const rows=sanitizeWatch(data.items);
-  if(rows.length!==data.items.length)throw Error('พบรายการไม่ถูกต้องหรือซ้ำในไฟล์');
-  const merged=new Map(watchItems);let added=0;
-  for(const row of rows){if(!merged.has(row.key)){merged.set(row.key,row);added++}}
-  if(merged.size>WATCH_LIMIT)throw Error('จำนวนรวมเกิน '+WATCH_LIMIT+' รายการ');
+  const {merged,added,duplicates}=planWatchRestore(data,watchItems);
   if(!confirm('เพิ่ม '+added+' รายการจากไฟล์ โดยไม่เขียนทับรายการเดิม?'))return;
-  watchItems=merged;persistWatch();directoryDraw();watchDraw();W('storage').textContent+=' · เพิ่ม '+added+' รายการ · ซ้ำ '+(rows.length-added)+' รายการ';
+  watchItems=merged;persistWatch();directoryDraw();watchDraw();W('storage').textContent+=' · เพิ่ม '+added+' รายการ · ซ้ำ '+duplicates+' รายการ';
  }catch(e){W('storage').textContent='นำเข้าไม่สำเร็จ: '+e.message}
 };
 
