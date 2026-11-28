@@ -177,7 +177,18 @@ history=[h,a,{**h,'matchId':'m2'}, {**h,'matchId':'m4','checkedAt':'2026-11-30T2
  {**h,'matchId':'m3','checkedAt':'2026-12-01T00:03:00Z'},{**a,'matchId':'m3','checkedAt':'2026-12-01T00:03:00Z'}]
 before=copy.deepcopy((fixtures,history))
 plan=M['recovery_queue'](fixtures,history,['handicap','totals'],stamp)
-assert plan['marketGaps']['handicap']=={'missing':2,'staleComplete':1,'freshComplete':1,'terminalMissing':1}
+gap=plan['marketGaps']['handicap']
+assert {k:gap[k] for k in ('missing','staleComplete','freshComplete','terminalMissing')}=={'missing':2,'staleComplete':1,'freshComplete':1,'terminalMissing':1}
+assert gap['recoverableMissing']==1 and gap['unconfirmedStatusMissing']==0 and gap['targetCount']==4
+assert gap['gapTo80']==2 and gap['maxIfActiveGapsRecovered']==3 and gap['activeOnlyCeilingPct']==75 and gap['gapAfterAllActiveRecovery']==1
+# Partial-period quotes cannot satisfy the full-match target.
+partial=[{**h,'period':'half-1-inplay'},{**a,'period':'half-1-inplay'}]
+assert M['recovery_queue'](fixtures,partial,['handicap'],stamp)['marketGaps']['handicap']['missing']==4
+unknown=[{'id':'m1','status':'scheduled','start':'2026-12-01T00:00:00Z'}]
+g=M['recovery_queue'](unknown,[],['handicap'],stamp)['marketGaps']['handicap']
+assert g['unconfirmedStatusMissing']==1 and g['recoverableMissing']==0 and g['gapAfterAllActiveRecovery']==1
+empty=M['recovery_queue']([],[],['handicap'],stamp)['marketGaps']['handicap']
+assert empty['activeOnlyCeilingPct'] is None and empty['targetCount'] is None
 assert plan['fixtures'][0]['matchId']=='m2' and plan['fixtures'][-1]['action']=='historical_source_only'
 assert plan['activeRecoveryCandidates']==3 and plan['queuedFixtures']==4
 assert (fixtures,history)==before
