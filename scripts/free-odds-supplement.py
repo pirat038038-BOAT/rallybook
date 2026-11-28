@@ -97,6 +97,16 @@ SPORT_LEAGUE_ALIASES['badminton'].update({
  'welshinternationalwomensingles':'welshinternationalwomensingles'})
 SPORT_LEAGUE_ALIASES['volleyball'].update({
  'czechia1liga':'czechrepublicleague1','czechrepublicleague1':'czechrepublicleague1'})
+# Same-tier, country-specific spelling variants observed in the November 28
+# mapping audit. No generic aliases for ambiguous leagues, stages or youth.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'colombiaprimeraa':'colombiaprimeraa','colombianprimeraa':'colombiaprimeraa',
+ 'mexicoligapremiera':'mexicoligapremierseriea','mexicoligapremierseriea':'mexicoligapremierseriea'})
+SPORT_LEAGUE_ALIASES['basketball'].update({
+ 'austria2liga':'austriasecondleague','austriasecondleague':'austriasecondleague',
+ 'poland1stdivision':'poland1liga','poland1liga':'poland1liga'})
+SPORT_LEAGUE_ALIASES['volleyball'].update({
+ 'turkiyeefelerleague':'turkeyefelerleague','turkeyefeleague':'turkeyefelerleague'})
 TEAM_ALIASES.setdefault('volleyball',{}).update({
  'japansvleague':[('Osaka Sakai Blazers','Osaka Blazers Sakai')],
  'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe')],
@@ -276,7 +286,9 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   # Explicit match-market labels observed in the provider's rejection audit.
   # No generic Line/Total or Correct Set Score guesses: their units/scope can differ.
   aliases={'football':{'alternative asian handicap':'asian handicap','alternative goal line':'goal line'},
-   'tennis':{'match handicap (games)':'game handicap','total games 2-way':'total games'}}
+   'tennis':{'match handicap (games)':'game handicap','total games 2-way':'total games'},
+   'badminton':{'match handicap (points)':'point handicap','match correct score':'correct score'},
+   'volleyball':{'match handicap (points)':'point handicap','match correct score':'correct score'}}
   name=aliases.get(sport,{}).get(name,name)
  rev=row.get('_movioddsReversed',textkey(m['home'])!=textkey(row['a']))
  def team(v):
