@@ -130,8 +130,8 @@ with tempfile.TemporaryDirectory() as tmp:
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
-funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs')]
-ns={};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
+funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','winner_gap')]
+ns={'dt':dt};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
 sports=['football','basketball','volleyball','badminton']
 league=[(sport,f'{sport}-{i}') for sport in sports for i in range(20 if sport=='football' else 3)]
 event=[(sport,f'{sport}-detail') for sport in sports]
@@ -145,6 +145,29 @@ assert ns['select_jobs'](league,event,set(),0,age,relevance)==[]
 assert len(ns['select_jobs']([],event,set(event),10,age,relevance))==4
 assert len(ns['select_jobs'](league,[],set(),7,age,relevance))==7
 assert len(set(ns['select_jobs'](league+event,event,set(event),40,age,relevance)))==len(league)+len(event)
+# A stale or incomplete priceInfo is not evidence of a healthy current market.
+winner=ns['winner_gap']
+offer={'market':'match_winner','sides':[{'price':1.8},{'price':2.1}],'draw':3.4,'checkedAt':fresh_stamp}
+for sport in sports:
+ for status in ('scheduled','live'):
+  fixture={'status':status,'priceInfo':offer}
+  assert winner(fixture,sport,now)==0
+  assert winner({'status':status},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp}},sport,now)==1
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':future_stamp}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':'2026-11-27T11:55:00'}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'phase':'closing'}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'observationBasis':'last_price_change'}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'draw':None}},sport,now)==(2 if sport=='football' else 0)
+  assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':True},{'price':2}]}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp},'priceQuotes':[offer]},sport,now)==0
+ for status in ('completed','cancelled','unknown',''):
+  assert winner({'status':status},sport,now)==0
+# Gap-weighted detail requests retain sport rotation and the original hard slot limit.
+details=[('football','healthy'),('football','missing'),('basketball','stale'),('basketball','healthy')]
+weights={details[1]:2,details[2]:1}
+assert ns['select_jobs']([],details,set(details),2,age,lambda j:weights.get(j,0))==[details[1],details[2]]
+
 def candidate(mid,gap,stamp='',d=day.isoformat()):
  return (0 if d==day.isoformat() else 1,stamp,mid,d,[],{}, {},'category',gap)
 candidates=[candidate('old-complete',0),candidate('missing-1',4,'2026-11-27T11:00:00'),candidate('missing-2',3),candidate('tomorrow',5,d=(day+dt.timedelta(days=1)).isoformat())]
