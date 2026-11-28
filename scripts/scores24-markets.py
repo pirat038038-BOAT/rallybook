@@ -53,6 +53,56 @@ def ordered_slugs(targets,today,state):
   if i<len(regular):out.append(regular[i])
  return out+other
 
+
+def winner_coverage_gap(row,sport,now):
+ # Recovery priority only: no price is created, counted or timestamped here.
+ # A full winner market needs all outcomes from one identified bookmaker.
+ def price(v):return type(v) in (int,float) and 1<v<100000
+ def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed') else None
+ offers=list(row.get('priceQuotes') or [])
+ if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
+ stale=False
+ for q in offers:
+  if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False:continue
+  if any(str(q.get(k) or '').strip().casefold() in ('opening','open','previous','closing','close','final') for k in ('phase','stage')):continue
+  if str(q.get('observationBasis') or '').casefold()=='last_price_change':continue
+  sides=q.get('sides') or []
+  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) and price(s.get('price')) for s in sides):continue
+  name=book(sides[0].get('bookmaker'))
+  if not name or book(sides[1].get('bookmaker'))!=name:continue
+  if sport=='football' and (not price(q.get('draw')) or book(q.get('drawBookmaker'))!=name):continue
+  try:t=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+  except (KeyError,TypeError,ValueError,AttributeError):continue
+  if t.tzinfo is None or t>now:continue
+  if (now-t).total_seconds()<=3600:return 0
+  stale=True
+ return 1 if stale else 2
+
+def ordered_recovery_slugs(targets,today,state,sport,now):
+ # Two recovery opportunities for each regular freshness check. Rotate
+ # missing and stale lanes by previous attempt to avoid permanent starvation.
+ def priority(entries):
+  keys=[]
+  for row,_ in entries:
+   day=dt.date.fromisoformat(row['date'])
+   check=state.get('marketChecks',{}).get(row['id'],{})
+   attempted=check.get('attemptedAt') or check.get('checkedAt') or ''
+   active=str(row.get('status') or '').strip().casefold() in ('scheduled','live','upcoming','not_started')
+   gap=winner_coverage_gap(row,sport,now)
+   lane=0 if day==today and active and gap else 1 if day==today and active else 2 if day==today else 3
+   keys.append((lane,abs((day-today).days),attempted,-gap))
+  return min(keys)
+ ranked=sorted(targets,key=lambda slug:(priority(targets[slug]),slug))
+ recovery=[];regular=[];other=[]
+ for slug in ranked:
+  lane=priority(targets[slug])[0]
+  (recovery if lane==0 else regular if lane==1 else other).append(slug)
+ out=[]
+ for i in range(max((len(recovery)+1)//2,len(regular))):
+  out.extend(recovery[2*i:2*i+2])
+  if i<len(regular):out.append(regular[i])
+ return out+other
+
 def target_conflicts(targets):
  # A source event may have repeated identical contexts, but never attach
  # to two canonical rows or conflicting orientations in the same sport.
