@@ -68,7 +68,11 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      # New matches do not starve already checked matches indefinitely.
      missing=sum(not (old or {}).get('markets',{}).get(k) for k in CORE+['oddEven'])
      # Terminal fixtures remain in regular rotation; no historical gap is removed.
-     gap=(missing + (len(CORE)+2 if not (old or {}).get('markets',{}).get('moneyline') else 0)) if row[5] not in ['completed','retired','walkover','cancelled','postponed'] else 0
+     winner_missing=not (old or {}).get('markets',{}).get('moneyline')
+     winner_stamp=(old or {}).get('winnerCheckedAt')
+     try:winner_stale=not winner_stamp or (now-dt.datetime.fromisoformat(winner_stamp)).total_seconds()>=3600
+     except (ValueError,TypeError):winner_stale=True
+     gap=(missing + (2*(len(CORE)+2) if winner_missing else len(CORE)+2 if winner_stale else 0)) if row[5] not in ['completed','retired','walkover','cancelled','postponed'] else 0
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
@@ -141,6 +145,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
       if groups and not result['markets'][k]:
        result['markets'][k]=groups;result.setdefault('retainedMarkets',{})[k]={'checkedAt':olddata.get('retainedMarkets',{}).get(k,{}).get('checkedAt',olddata['checkedAt']),'sourceHash':olddata.get('retainedMarkets',{}).get(k,{}).get('sourceHash',olddata.get('sourceHash')),'reason':'Latest source check did not return this previously verified market'}
     bookrows=sum(len(g['bookmakers']) for gs in result['markets'].values() for g in gs);metadata={'day':day,'category':category,'status':row[5],'checkedAt':result['checkedAt'],'lastAttemptAt':result['checkedAt'],'quotes':bookrows,'markets':{k:len(v) for k,v in result['markets'].items()},'marketStatus':result.get('marketStatus',{})}
+    # A retained winner market is not a fresh observation.
+    metadata['winnerCheckedAt']=result['checkedAt'] if result['markets'].get('moneyline') and 'moneyline' not in result.get('retainedMarkets',{}) else (old.get('winnerCheckedAt') or (result.get('retainedMarkets',{}).get('moneyline') or {}).get('checkedAt'))
     if not old.get('checkedAt'):counts['checked']+=1;day_counts['checked']+=1
     if any(groups and k not in result.get('retainedMarkets',{}) for k,groups in result['markets'].items()):audit['withPrices']+=1
     if bookrows and not old.get('quotes'):counts['withPrices']+=1;day_counts['available']+=1
