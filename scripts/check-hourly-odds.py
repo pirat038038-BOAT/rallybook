@@ -243,3 +243,9 @@ compare=R['recovery_comparison']
 assert compare({'fixtureIds':['a','b','c','gone'],'recoveryMatchIds':['a','b','gone']},{'fixtureIds':['a','b','c','new'],'recoveryMatchIds':['b','c','new']})=={'comparableMatches':3,'recovered':1,'regressed':1,'stillMissing':1,'newFixtures':1,'removedFixtures':1}
 assert all(v==0 for v in compare({},{}).values())
 print('PASS: same-fixture hourly recovery comparison.')
+
+# Gap categories partition every uncovered fixture.
+gaps=audit(ar,set('abcdef'),now)['gapReasons']
+assert gaps=={'noValidCurrentObservation':0,'partialOrUnpairedOnly':3,'completeButStale':1}
+assert audit([],{'missing'},now)['gapReasons']['noValidCurrentObservation']==1
+print('PASS: mutually exclusive winner gap reasons.')
