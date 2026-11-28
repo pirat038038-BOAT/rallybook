@@ -97,6 +97,16 @@ SPORT_LEAGUE_ALIASES['badminton'].update({
  'welshinternationalwomensingles':'welshinternationalwomensingles'})
 SPORT_LEAGUE_ALIASES['volleyball'].update({
  'czechia1liga':'czechrepublicleague1','czechrepublicleague1':'czechrepublicleague1'})
+# Same-tier, country-specific spelling variants observed in the November 28
+# mapping audit. No generic aliases for ambiguous leagues, stages or youth.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'colombiaprimeraa':'colombiaprimeraa','colombianprimeraa':'colombiaprimeraa',
+ 'mexicoligapremiera':'mexicoligapremierseriea','mexicoligapremierseriea':'mexicoligapremierseriea'})
+SPORT_LEAGUE_ALIASES['basketball'].update({
+ 'austria2liga':'austriasecondleague','austriasecondleague':'austriasecondleague',
+ 'poland1stdivision':'poland1liga','poland1liga':'poland1liga'})
+SPORT_LEAGUE_ALIASES['volleyball'].update({
+ 'turkiyeefelerleague':'turkeyefelerleague','turkeyefeleague':'turkeyefelerleague'})
 TEAM_ALIASES.setdefault('volleyball',{}).update({
  'japansvleague':[('Osaka Sakai Blazers','Osaka Blazers Sakai')],
  'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe')],
@@ -276,7 +286,9 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   # Explicit match-market labels observed in the provider's rejection audit.
   # No generic Line/Total or Correct Set Score guesses: their units/scope can differ.
   aliases={'football':{'alternative asian handicap':'asian handicap','alternative goal line':'goal line'},
-   'tennis':{'match handicap (games)':'game handicap','total games 2-way':'total games'}}
+   'tennis':{'match handicap (games)':'game handicap','total games 2-way':'total games'},
+   'badminton':{'match handicap (points)':'point handicap','match correct score':'correct score'},
+   'volleyball':{'match handicap (points)':'point handicap','match correct score':'correct score'}}
   name=aliases.get(sport,{}).get(name,name)
  rev=row.get('_movioddsReversed',textkey(m['home'])!=textkey(row['a']))
  def team(v):
@@ -684,6 +696,39 @@ def strict_market_metrics(records,ids,markets,stamp):
    'freshFullMatchGapTo80':max(0,needed-b) if n else None,
    'measurement':'presence_only' if market=='correctScore' else 'complete_named_bookmaker_set'}
  return out
+def provider_contributions(records,ids,markets,stamp):
+ # Measure unique canonical full-match coverage, not provider board size or
+ # number of quotes. Keep provider identity and bookmaker sets separate.
+ if stamp is None or not ids:return {}
+ by_provider=defaultdict(list)
+ for r in records:
+  t=instant(r.get('checkedAt'));p=number(r.get('price'))
+  provider=r.get('provider')
+  if not isinstance(provider,str) or not provider.strip():continue
+  if r.get('matchId') not in ids or r.get('market') not in markets or not t or t>stamp or not p or p<=1:continue
+  if r.get('period') not in ('match','match-inplay') or r.get('phase') in ('opening','previous','open','close'):continue
+  by_provider[provider].append(r)
+ covered={};recent={};overlap={m:Counter() for m in markets}
+ def sets(rows):
+  found=complete_market_ids(rows,ids)
+  found['correctScore']={r['matchId'] for r in rows if r.get('market')=='correctScore'}
+  return found
+ for provider,rows in by_provider.items():
+  covered[provider]=sets(rows)
+  recent[provider]=sets([r for r in rows if (stamp-instant(r['checkedAt'])).total_seconds()<=3600])
+  for m in markets:overlap[m].update(covered[provider].get(m,set()))
+ out={}
+ for provider in sorted(covered):
+  out[provider]={}
+  for m in markets:
+   matches=covered[provider].get(m,set());fresh=recent[provider].get(m,set())
+   if not matches:continue
+   out[provider][m]={'completeOrPresenceMatches':len(matches),'freshCompleteOrPresenceMatches':len(fresh),
+    'exclusiveMatchesAmongNamedProviders':sum(overlap[m][mid]==1 for mid in matches),
+    'coveragePct':round(100*len(matches)/len(ids),2),'freshCoveragePct':round(100*len(fresh)/len(ids),2),
+    'measurement':'presence_only' if m=='correctScore' else 'complete_named_bookmaker_set'}
+ return {p:v for p,v in out.items() if v}
+
 def coverage(report,dist=D):
  # Strict denominator: every today's fixture and each applicable existing market.
  # No omitted missing markets; distinct from 60-minute freshness.
@@ -705,6 +750,7 @@ def coverage(report,dist=D):
   stamp=instant(report.get('generatedAt'))
   records=[r for r in history['records'] if stamp is None or ((t:=instant(r.get('checkedAt'))) and t<=stamp)]
   strict=strict_market_metrics(records,ids,markets,stamp)
+  provider_metrics=provider_contributions(records,ids,markets,stamp)
   complete=complete_market_counts(records,ids)
   supplement=[r for r in records if r.get('provider')=='MoviOdds' and r.get('matchId') in ids]
   primary=[r for r in records if r.get('provider')!='MoviOdds']
@@ -723,7 +769,7 @@ def coverage(report,dist=D):
    v['movioddsCompleteMatches']=supplemental_complete.get(k,0) if k!='correctScore' else None
    v['incrementalCompleteMatchesFromMoviOdds']=max(0,complete.get(k,0)-primary_complete.get(k,0)) if k!='correctScore' else None
    v.update(strict.get(k,{}))
-  out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all(v['additionalMatchesNeeded']==0 for v in items.values()) if n else None,'targetMetFullMatch':all(v['fullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'targetMetFreshFullMatch':all(v['freshFullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
+  out[sport]={'matches':n,'marketCoverage':items,'providerFullMatchContributions':provider_metrics,'providerContributionBasis':'canonical matches only; complete same-bookmaker sets; Correct Score presence; exclusivity among named providers, not total quote count','coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all(v['additionalMatchesNeeded']==0 for v in items.values()) if n else None,'targetMetFullMatch':all(v['fullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'targetMetFreshFullMatch':all(v['freshFullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
  return out
 def recovery_queue(fixtures,records,markets,stamp):
  # Read-only planning: complete named-bookmaker snapshots, not isolated

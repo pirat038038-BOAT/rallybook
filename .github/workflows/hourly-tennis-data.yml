@@ -34,6 +34,8 @@ on:
       - "scripts/check-free-odds.py"
       - "scripts/api-football-supplement.py"
       - "scripts/check-api-football.py"
+      - "scripts/api-sports-extra-probe.py"
+      - "scripts/check-api-sports-extra-probe.py"
       - "scripts/publish-github-data.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
@@ -81,6 +83,8 @@ jobs:
           TZ: Asia/Bangkok
           API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
           API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED }}
+          API_BASKETBALL_FREE_PROBE_APPROVED: ${{ vars.API_BASKETBALL_FREE_PROBE_APPROVED }}
+          API_VOLLEYBALL_FREE_PROBE_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_PROBE_APPROVED }}
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
@@ -98,6 +102,7 @@ jobs:
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
           python scripts/check-api-football.py
+          python scripts/check-api-sports-extra-probe.py
           python scripts/check-extra-sports.py
           python scripts/check-scores24-markets.py
           node scripts/check-sports-match.cjs

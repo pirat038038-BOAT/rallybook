@@ -46,6 +46,30 @@ assert tq('Total Games 2-Way',side='U',line='22.5')['unit']=='games'
 assert tq('Total Games 2-Way',side='U',line='22.5',period='set-1') is None
 assert tq('Correct Set Score',label='2-0') is None
 assert tq('Total Games 2-Way',side='U',line='unknown') is None
+for sport in ('badminton','volleyball'):
+ def mq(name,**extra):return M['market_row']({**base,'group_name':name,**extra},match,row,sport,stamp)
+ r=mq('Match Handicap (Points)',side='H',handicap='-3.5')
+ assert r and r['market']=='handicap' and r['unit']=='points' and r['selection']=='B' and r['line']==3.5
+ assert mq('Match Handicap (Points)',side='H',handicap='-3.5',period='1') is None
+ assert mq('Match Handicap (Points)',side='H',handicap='unknown') is None
+ assert mq('Match Correct Score',label='2-0')['selection']=='0:2'
+ assert mq('Match Correct Score',label='2-0',suspended=True) is None
+ assert mq('Correct Set Score',label='25-21') is None
+for sport,source_league,target_league in [
+ ('football','Colombia Primera A','Colombian Primera A'),
+ ('football','Mexico Liga Premier A','Mexico. Liga Premier. Serie A'),
+ ('basketball','Austria 2 Liga','Austria. Second League'),
+ ('basketball','Poland 1st Division','Poland. 1 Liga'),
+ ('volleyball','Türkiye Efeler League','Turkey. Efe League')]:
+ canonical={**row,'competition':target_league}
+ source={**match,'league':source_league}
+ idx=M['mapping_index']([canonical],sport)
+ assert M['smart_bind'](source,idx,sport)['id']=='m1'
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-12-01T12:01:00Z'},idx,sport) is None
+ assert M['smart_bind']({**source,'away':'Different participant'},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'duplicate'}],sport),sport) is None
+assert M['league_key']('Austria 1 Liga','basketball')!=M['league_key']('Austria 2 Liga','basketball')
+assert M['league_key']('Mexico Liga Premier B','football')!=M['league_key']('Mexico Liga Premier A','football')
 
 # Actual documented optional phase and market confirmation shape.
 prematch={**match,'in_play':False,'group_status':{'40':{'polled_at':'2026-12-01T00:01:00Z','stale':False}}}
@@ -297,6 +321,25 @@ assert metric([h,a],set(),market,stamp)['handicap']['fullMatchCoveragePct'] is N
 assert metric([h,a],{'m1'},market,None)=={}
 cs=metric([q('Correct Score',label='1-0')],{'m1'},market,stamp)['correctScore']
 assert cs['recordedFullMatchCount']==1 and cs['measurement']=='presence_only'
+# Provider contribution must count distinct canonical matches, not raw
+# quote counts, supplemental IDs, or one-sided/cross-provider price pairs.
+contrib=M['provider_contributions']
+p1=[{**h,'provider':'Provider1'},{**a,'provider':'Provider1'}]
+p2=[{**h,'provider':'Provider2'},{**a,'provider':'Provider2'}]
+extra=[{**r,'matchId':'m2'} for r in p1]
+result=contrib(p1+p1+p2+extra,{'m1','m2'},['handicap'],stamp)
+assert result['Provider1']['handicap']['completeOrPresenceMatches']==2
+assert result['Provider1']['handicap']['exclusiveMatchesAmongNamedProviders']==1
+assert result['Provider1']['handicap']['coveragePct']==100
+assert result['Provider2']['handicap']['exclusiveMatchesAmongNamedProviders']==0
+assert result['Provider2']['handicap']['coveragePct']==50
+assert contrib([p1[0],p2[1]],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'matchId':'source-only'} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'period':'half-1-inplay'} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'checkedAt':(stamp+dt.timedelta(seconds=1)).isoformat()} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib(p1,{'m1'},['handicap'],stamp+dt.timedelta(hours=2))['Provider1']['handicap']['freshCompleteOrPresenceMatches']==0
+assert contrib([{**r,'provider':None} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**q('Correct Score',label='1-0'),'provider':'Provider1'}],{'m1'},['correctScore'],stamp)['Provider1']['correctScore']['measurement']=='presence_only'
 # Tennis compact tuples preserve their known context in the matcher.
 tennis_doc={'events':{'e':{'title':'Example ITF','gender':'women'}},'players':{'a':{'name':'Player A'},'b':{'name':'Player B'}},'matches':[['te-1','12:00','e','a','b','scheduled',None,'',[],None,'singles',None,None,[],[],None]]}
 tr=list(M['tennis_rows'](tennis_doc,'2026-12-01'))[0]

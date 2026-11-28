@@ -83,6 +83,11 @@ try:
  subprocess.run([sys.executable,'scripts/api-football-supplement.py','--collect'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Football collector failed safely:',type(e).__name__,flush=True)
+try:
+ # Private, disabled by default, and independent of existing odds imports.
+ subprocess.run([sys.executable,'scripts/api-sports-extra-probe.py'],cwd=ROOT,check=True,timeout=100)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional API-Sports capability probe failed safely:',type(e).__name__,flush=True)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:
