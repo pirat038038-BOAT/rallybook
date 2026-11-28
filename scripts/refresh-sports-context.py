@@ -105,7 +105,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
      if ctx.get('provider')!='Scores24' or not ctx.get('providerMatchId') or not ctx.get('sourceTeamIds'):continue
      slug=ctx['source'].rstrip('/').split('/m-',1)[-1];targets.setdefault(slug,[]).append((row,ctx))
   conflicts=P['target_conflicts'](targets)
-  slugs=sorted(targets,key=lambda slug:(P['market_priority'](targets[slug],today,state),slug))
+  slugs=P['ordered_slugs'](targets,today,state)
   for offset in range(0,len(slugs),40):market_jobs.append((sport,slugs[offset:offset+40],targets,conflicts))
  if hourly_odds:
   # Reserve a separate time budget for exact-match market batches; daily list
