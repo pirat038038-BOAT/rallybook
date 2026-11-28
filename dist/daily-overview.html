@@ -123,7 +123,7 @@ function snapshotPriceState(sport,m){
  const tennis=sport==='tennis',prices=tennis?m[8]:m.prices;
  const valid=v=>typeof v==='number'&&Number.isFinite(v)&&v>1;
  const n=(Array.isArray(prices)?prices.slice(0,2):[]).filter(valid).length;
- if(!tennis&&n>0&&!m.priceInfo)return 'unverified';
+ if(!tennis&&n>0&&(!m.priceInfo||typeof m.priceInfo!=='object'||Array.isArray(m.priceInfo)))return 'unverified';
  return n===2?'both':n===1?'partial':'none';
 }
 function normalizeMatch(sport,m,registry,g,ordinal){
@@ -146,10 +146,11 @@ function matchExportRows(rows,date){return [['วันที่ (ไทย)','�
 function directoryGroups(sport,doc,registry={}){
  if(!Array.isArray(doc?.matches))throw Error('invalid match snapshot');
  const groups=new Map();
+ const names=sport==='tennis'?{players:{...registry.players,...doc.players},events:{...registry.events,...doc.events}}:registry;
  for(const m of doc.matches){
   const tennis=sport==='tennis';
   if(tennis?(!Array.isArray(m)||m.length<6):(!m||typeof m!=='object'||Array.isArray(m)))throw Error('invalid match row');
-  const e=tennis?(registry.events?.[m[2]]||{}):m;
+  const e=tennis?(doc.events?.[m[2]]||registry.events?.[m[2]]||{}):m;
   const title=String((tennis?e.title:e.competition)||'ไม่ระบุรายการ');
   const country=String((tennis?(e.country||e.hostName):e.country)||'');
   const level=String(e.level||'');
@@ -158,7 +159,7 @@ function directoryGroups(sport,doc,registry={}){
   let g=groups.get(identity);
   if(!g){g={identity,sport,key,title,country,level,matches:0,scheduled:0,live:0,completed:0,other:0,fixtures:[]};groups.set(identity,g)}
   const status=tennis?m[5]:m.status;
-  g.matches++;g[['scheduled','live','completed'].includes(status)?status:'other']++;g.fixtures.push(normalizeMatch(sport,m,registry,g,g.matches));
+  g.matches++;g[['scheduled','live','completed'].includes(status)?status:'other']++;g.fixtures.push(normalizeMatch(sport,m,names,g,g.matches));
  }
  return [...groups.values()];
 }
