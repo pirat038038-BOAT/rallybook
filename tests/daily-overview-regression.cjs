@@ -14,8 +14,8 @@ function run(html,odds){
   for(const m of script.matchAll(new RegExp(alias+"\\('([^']+)'\\)",'g')))assert.ok(ids.includes(prefix+m[1]),'missing '+prefix+m[1]);
  }
  const cut=(a,b)=>{const i=script.indexOf(a),j=script.indexOf(b,i);assert.ok(i>=0&&j>i,'missing section '+a);return script.slice(i,j)};
- const code=cut('const SPORTS=','const $=id')+cut('const WATCH_LIMIT','const matchStates')+cut('function snapshotPriceState','function matchFilter')+cut('function directoryGroups','function directoryFilter')+cut('const PRESET_STORAGE','let presets=[];')+cut('function inspectFixtureQuality','function qualityDraw');
- const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary};')();
+ const code=cut('const SPORTS=','const $=id')+cut('const WATCH_LIMIT','const matchStates')+cut('function snapshotPriceState','function matchFilter')+cut('function directoryGroups','function directoryFilter')+cut('const PRESET_STORAGE','let presets=[];')+cut('function inspectFixtureQuality','function qualityDraw')+cut('function hourlyHealthModel','let lastHourlyHealth=null;');
+ const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,hourlyHealthModel,hourlyHealthSheets};')();
  let passed=0;
  const check=(name,fn)=>{fn();passed++;console.log('PASS '+name)};
  const date='2026-11-28',now=Date.parse(date+'T01:00:00Z');
@@ -45,6 +45,16 @@ function run(html,odds){
  check('failed details not treated as zero',()=>{const a=H.qualityRows([row],new Map([['football',{error:true,groups:[]}]]),now)[0];assert.equal(a.actual,null);assert.equal(a.prices,null)});
  check('mismatch warning',()=>assert.equal(H.qualityRows([row],new Map([['football',{groups:group([fixture])}]]),now)[0].delta,-1));
  check('future timestamp unknown',()=>assert.equal(H.qualityRows([{...row,stamp:date+'T02:00:00Z'}],new Map(),now)[0].age,null));
+ const health={generatedAt:date+'T00:30:00Z',sourceUpdatedAt:date+'T00:20:00Z',automation:{runId:'123',lastReadbackAt:date+'T00:00:00Z',lastVerifiedVersion:'GitHub 122',cadence:'hourly',cron:'17 * * * *'},sportsDaily:{football:{matches:0,connectionStatus:'partial'}}};
+ check('health report age',()=>assert.equal(H.hourlyHealthModel(health,now).generatedAge,30));
+ check('health readback age',()=>assert.equal(H.hourlyHealthModel(health,now).verifiedAge,60));
+ check('health current and verified run separate',()=>{const h=H.hourlyHealthModel(health,now);assert.equal(h.runId,'123');assert.equal(h.verifiedVersion,'GitHub 122')});
+ check('health zero match count preserved',()=>assert.equal(H.hourlyHealthModel(health,now).sports[0].matches,0));
+ check('health future timestamp unknown',()=>assert.equal(H.hourlyHealthModel({...health,generatedAt:date+'T02:00:00Z'},now).generatedAge,null));
+ check('health malformed report rejected',()=>assert.throws(()=>H.hourlyHealthModel({automation:[]},now)));
+ check('health export has three sheets',()=>assert.equal(H.hourlyHealthSheets(H.hourlyHealthModel(health,now)).length,3));
+ check('health export preserves zero count',()=>assert.equal(H.hourlyHealthSheets(H.hourlyHealthModel(health,now))[1].rows[1][1],0));
+ check('health export unknown readback blank',()=>{const a=H.hourlyHealthSheets(H.hourlyHealthModel({...health,automation:{}},now));assert.equal(a[0].rows.find(r=>r[0]==='Readback age minutes')[1],'')});
  const w={};new Function('window',odds)(w);
  const O=w.RallybookOddsHistory;
  check('coverage and monitoring exports',()=>{assert.equal(typeof O.mountTournamentMarketCoverage,'function');assert.equal(typeof O.mountMonitoring,'function')});
