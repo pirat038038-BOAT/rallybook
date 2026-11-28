@@ -130,7 +130,7 @@ with tempfile.TemporaryDirectory() as tmp:
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
-funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','winner_gap')]
+funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','winner_gap','recovery_metrics')]
 ns={'dt':dt};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
 sports=['football','basketball','volleyball','badminton']
 league=[(sport,f'{sport}-{i}') for sport in sports for i in range(20 if sport=='football' else 3)]
@@ -167,6 +167,15 @@ for sport in sports:
 details=[('football','healthy'),('football','missing'),('basketball','stale'),('basketball','healthy')]
 weights={details[1]:2,details[2]:1}
 assert ns['select_jobs']([],details,set(details),2,age,lambda j:weights.get(j,0))==[details[1],details[2]]
+
+# Recovery reports compare only the same active fixture IDs.
+metrics=ns['recovery_metrics']({'a':2,'b':1,'c':0,'d':2,'gone':1},{'a':0,'b':0,'c':1,'d':1,'new':2})
+assert metrics=={'comparableMatches':4,'missingBefore':2,'staleBefore':1,'missingAfter':0,'staleAfter':2,'missingToFresh':1,'staleToFresh':1,'freshToGap':1,'notComparableBefore':1,'notComparableAfter':1}
+assert all(v==0 for v in ns['recovery_metrics']({},{}).values())
+seeds=[(sport,sport+'-home') for sport in sports]+[('football','football-league')]*5
+assert ns['fair_jobs'](seeds,0,age)==[]
+assert len(ns['fair_jobs'](seeds,2,age))==2
+assert {j[0] for j in ns['fair_jobs'](seeds,4,age)}==set(sports)
 
 def candidate(mid,gap,stamp='',d=day.isoformat()):
  return (0 if d==day.isoformat() else 1,stamp,mid,d,[],{}, {},'category',gap)
