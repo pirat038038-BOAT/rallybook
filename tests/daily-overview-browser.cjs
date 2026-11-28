@@ -11,7 +11,7 @@ const root=path.resolve(__dirname,'../dist');
 const day='2026-11-28',stamp=day+'T03:00:00Z';
 const fixture={id:'f1',time:'12:00',a:'Alpha FC',b:'Beta FC',competition:'Thai Test League',country:'TH',level:'Premier',gender:'men',status:'completed',score:[0,0],prices:[1.8,2.1],priceInfo:{source:'fixture'}};
 const health={generatedAt:stamp,sourceUpdatedAt:stamp,automation:{cadence:'hourly',cron:'17 * * * *',runId:'1234',lastReadbackAt:stamp,lastVerifiedVersion:'GitHub 1233'},sportsDaily:{football:{matches:1,connectionStatus:'partial',attemptedAt:stamp}}};
-const monitoring={schema:1,generatedAt:stamp,points:[{observedAt:day+'T00:35:00Z',recordedAt:stamp,sports:{football:{matches:20,markets:{moneyline:{fresh:10,recorded:15,namedFresh:8}}}}},{observedAt:day+'T02:35:00Z',recordedAt:stamp,sports:{football:{matches:10,markets:{moneyline:{fresh:4,recorded:8,namedFresh:2},totals:{fresh:6,recorded:9,namedFresh:3}}},tennis:{matches:5,markets:{moneyline:{fresh:0,recorded:2,namedFresh:0}}},basketball:{matches:0,markets:{moneyline:{fresh:0}}}}}],quotas:[],efficiency:[]};
+const monitoring={schema:1,generatedAt:stamp,points:[{observedAt:day+'T00:35:00Z',recordedAt:stamp,sports:{football:{matches:20,markets:{moneyline:{fresh:10,recorded:15,namedFresh:8}}}}},{observedAt:day+'T02:35:00Z',recordedAt:stamp,sports:{football:{matches:10,markets:{moneyline:{fresh:4,recorded:8,namedFresh:2},totals:{fresh:6,recorded:9,namedFresh:3}}},tennis:{matches:5,markets:{moneyline:{fresh:0,recorded:2,namedFresh:0}}},basketball:{matches:0,markets:{moneyline:{fresh:0}}}}}],quotas:[],efficiency:[{provider:'MoviOdds',sport:'football',observedAt:day+'T02:55:00Z',status:'ok',requests:2,matched:17,newRecords:21},{provider:'MoviOdds',sport:'tennis',observedAt:day+'T01:00:00Z',status:'failed',requests:1,matched:9,newRecords:9},{provider:'API-Football',sport:'football',observedAt:day+'T03:00:00Z',status:'stopped',requests:3},{provider:'MoviOdds',sport:'football',observedAt:day+'T01:00:00Z',status:'failed',requests:1}]};
 const docs={
  'daily/index.json':{dates:{[day]:{matches:0,checkedAt:stamp}},lastSuccessAt:stamp},
  'sports-daily/index.json':{sports:{football:{dates:{[day]:{matches:1,tournaments:1,checkedAt:stamp}}}}},
@@ -112,10 +112,25 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quality-history-market').selectOption('moneyline');
   await page.locator('#quality-history-metric').selectOption('fresh');
   await page.locator('#quality-history-period').selectOption('week');
+  const provider=page.locator('#quality-history-result details').filter({has:page.locator('summary').filter({hasText:'Provider evidence'})});
+  assert.equal(await provider.count(),1);
+  assert.equal(await provider.evaluate(e=>e.open),false);
+  await provider.locator('summary').click();
+  const providerRows=provider.locator('tbody tr');
+  assert.equal(await providerRows.count(),6);
+  const football=await providerRows.nth(0).locator('td').allTextContents();
+  assert.deepEqual(football.slice(3),['ok','15','within_hour','2','17','21','8.5','10.5']);
+  const tennis=await providerRows.nth(1).locator('td').allTextContents();
+  assert.deepEqual(tennis.slice(3),['failed','130','older','1','—','—','—','—']);
+  const basketball=await providerRows.nth(2).locator('td').allTextContents();
+  assert.equal(basketball[3],'unknown');assert.equal(basketball[6],'—');
+  const api=await providerRows.nth(5).locator('td').allTextContents();
+  assert.equal(api[3],'stopped');assert.equal(api[6],'3');assert.equal(api[7],'—');
+  await provider.locator('summary').click();
   const historyXlsx=await download('#quality-history-export','.xlsx');assert.ok(historyXlsx.includes(Buffer.from('Period summary')));
   assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart5.xml')));
   assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart6.xml')));
-  assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart9.xml')));assert.ok(historyXlsx.includes(Buffer.from('Sport trend chart')));assert.ok(historyXlsx.includes(Buffer.from('Sport trend data')));assert.ok(historyXlsx.includes(Buffer.from('Count chart')));assert.ok(historyXlsx.includes(Buffer.from('Coverage chart')));assert.ok(historyXlsx.includes(Buffer.from('<c:scatterChart>')));
+  assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart9.xml')));assert.ok(historyXlsx.includes(Buffer.from('Sport trend chart')));assert.ok(historyXlsx.includes(Buffer.from('Sport trend data')));assert.ok(historyXlsx.includes(Buffer.from('Provider evidence')));assert.ok(historyXlsx.includes(Buffer.from('Matched / request')));assert.ok(historyXlsx.includes(Buffer.from('Count chart')));assert.ok(historyXlsx.includes(Buffer.from('Coverage chart')));assert.ok(historyXlsx.includes(Buffer.from('<c:scatterChart>')));
   await page.reload();await text('#overview-status','โหลดดัชนีสำเร็จ');await text('#watch-rows','Alpha FC');
   await openDetails('#overview-preset-list');assert.ok(await page.locator('#overview-preset-list option').filter({hasText:'Offline test'}).count());
   // Round-trip imports: remove the original, restore from the actual downloaded file.
