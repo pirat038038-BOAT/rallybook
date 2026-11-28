@@ -144,7 +144,48 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quality-history-graph svg').waitFor({state:'visible'});
   await page.locator('#overview-next').click();
   assert.equal(await page.locator('#overview-date').inputValue(),'2026-11-29');
+  // Independent fixture day: exercise every supported sport without external requests.
+  const allDay='2026-11-29';
+  const core=['football','basketball','volleyball','badminton'];
+  const extra=['baseball','hockey','americanfootball','futsal','beachvolleyball','snooker','tabletennis'];
+  const meta={matches:1,tournaments:1,checkedAt:stamp};
+  docs['daily/index.json'].dates[allDay]=meta;
+  docs['daily/dates/'+allDay+'.json.gz']={matches:[['tennis-1','09:00','e1','a1','b1','scheduled',null,'',[1.8,2.1]]],events:{e1:{title:'Test Tennis',country:'TH',level:'ITF W15'}},players:{a1:{name:'Tennis A'},b1:{name:'Tennis B'}}};
+  // Deliberately omit upcoming-registry.json to test dated snapshot fallback.
+  for(const sport of [...core,...extra]){
+   const kind=core.includes(sport)?'sports-daily':'sports-extra';
+   const index=docs[kind+'/index.json'].sports;
+   index[sport]??={dates:{}};
+   index[sport].dates[allDay]=meta;
+   docs[kind+'/'+sport+'/'+allDay+'.json.gz']={matches:[{...fixture,id:sport+'-1',competition:'Test '+sport,a:sport+' A',b:sport+' B',prices:sport==='basketball'?[1.8]:sport==='volleyball'?[]:[1.8,2.1]}]};
+  }
+  await page.setViewportSize({width:1280,height:900});
+  await page.locator('#overview-all').click();
+  await page.locator('#overview-refresh').click();
+  await text('#overview-status','โหลดดัชนีสำเร็จ');
+  assert.equal(await page.locator('#overview-rows tr').count(),12);
+  await page.locator('#directory-load').click();
+  await page.waitForFunction(()=>!document.getElementById('directory-load').disabled);
+  assert.equal(await page.locator('#directory-rows tr').count(),12);
+  assert.equal(await page.locator('#match-rows tr').count(),12);
+  await text('#match-rows','Tennis A');
+  for(const sport of [...core,...extra])await text('#match-rows',sport+' A');
+  await page.locator('#match-all').click();
+  const allCsv=(await download('#match-csv','.csv')).toString('utf8');
+  assert.equal(allCsv.trim().split(/\r?\n/).length,13);
+  // A verified empty snapshot must be distinct from missing/unavailable data.
+  const emptyDay='2026-11-30';
+  docs['sports-daily/index.json'].sports.football.dates[emptyDay]={matches:0,tournaments:0,checkedAt:stamp};
+  docs['sports-daily/football/'+emptyDay+'.json.gz']={matches:[]};
+  await page.goto(origin+'/daily-overview.html?date='+emptyDay+'&sports=football');
+  await text('#overview-status','โหลดดัชนีสำเร็จ');
+  assert.equal(await page.locator('#overview-rows tr td').first().innerText(),'0');
+  await page.locator('#directory-load').click();
+  await page.waitForFunction(()=>!document.getElementById('directory-load').disabled);
+  await text('#directory-message','พบ 0 / 0');
+  assert.equal(await page.locator('#match-export').isDisabled(),true);
   assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS: twelve-sport fixture matrix, dated tennis fallback, mixed price completeness, all-sport CSV and verified empty snapshot.');
   console.log('PASS: offline Chromium navigation, gzip fixtures, watchlist and presets persistence and restore, duplicate/invalid imports, CSV/XLSX downloads, market module routing, health/history charts, source failure/recovery, mobile controls and date reset.');
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));fs.rmSync(tmp,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});
