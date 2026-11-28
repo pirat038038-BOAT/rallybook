@@ -36,3 +36,33 @@ assert pending==['new-page.html'] and [x[0] for x in changed]==['sports-daily/in
 try:plan({}, {}, {'huge.json':('new',6*1024*1024+1,None)});raise AssertionError('Oversize data accepted')
 except RuntimeError as e:assert 'safe batch size' in str(e)
 print('Publication plan: pending HTML isolated, no HTML upload, independent data and JS, matching remote hashes and size guard.')
+
+# The safe-size limit remains strict. Only older archives with a manifest
+# entry for a valid, already-published copy can be explicitly deferred.
+today='2026-11-28'
+old='odds-history/tennis/2026-11-27.json.gz'
+current='odds-history/tennis/2026-11-28.json.gz'
+future='odds-history/tennis/2026-11-29.json.gz'
+limit=6*1024*1024
+remote={'sha256':'a'*64,'size':limit-1}
+new=('b'*64,limit+1,None)
+pending=[]
+changed,html=plan({}, {old:remote}, {old:new,current:('c'*64,100,None)}, today=today,deferred=pending)
+assert [x[0] for x in changed]==[current] and not html
+assert pending==[{'path':old,'localSha256':'b'*64,'localBytes':limit+1,'retainedSha256':'a'*64,'retainedBytes':limit-1}]
+for path,manifest,baseline in [
+ (current,{current:remote},{}),(future,{future:remote},{}),
+ (old,{},{}),(old,{}, {old:remote}),
+ (old,{old:{'sha256':'bad','size':100}},{}),
+ (old,{old:{'sha256':'a'*64,'size':limit+1}},{}),
+ ('odds-history/tennis/2026-11-99.json.gz',{'odds-history/tennis/2026-11-99.json.gz':remote},{}),
+ ('unrelated.json',{'unrelated.json':remote},{}),
+]:
+ rejected=[]
+ try:plan(baseline,manifest,{path:new},today=today,deferred=rejected);raise AssertionError('Unsafe deferral: '+path)
+ except RuntimeError as e:assert 'safe batch size' in str(e)
+ assert not rejected
+pending=[]
+changed,_=plan({}, {old:remote}, {old:('a'*64,limit-1,None)},today=today,deferred=pending)
+assert not changed and not pending
+print('Historical deferral: existing remote checksum required; current, future, missing, corrupt and unrelated assets fail closed.')
