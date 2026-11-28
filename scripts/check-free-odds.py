@@ -203,6 +203,26 @@ assert metrics['sourceSameDayMappingPct']==50 and metrics['eligibleCanonicalMapp
 assert M['board_day_metrics']([],{}, {},day)['sourceSameDayMappingPct'] is None
 assert M['review_order'](match,stamp)<M['review_order'](other_day,stamp)
 assert M['review_order'](other_day,stamp)<M['review_order']({**match,'kickoff_utc':None},stamp)
+# Exact current-day examples from retained November 28 review records.
+for sport,source_name,target_name,home,away in [
+ ('football','Japan J-League','Japanese J1 League','Shimizu S-Pulse','Urawa Red Diamonds'),
+ ('football','Sweden Allsvenskan Qualification','Swedish Allsvenskan Pro/Rel','Varbergs BoIS FC','Ostersunds FK'),
+ ('football','England League 1','EFL League One','Milton Keynes Dons','Notts County'),
+ ('volleyball','Estonia Meeste Liiga','Estonia. League 1','Rakvere','EstNor/Kiili'),
+ ('tennis','WTA Buenos Aires','Buenos Aires WTA','Player Alpha','Player Beta')]:
+ canonical={'id':'v7','a':away,'b':home,'competition':target_name,'start':'2026-11-28T12:00:00Z'}
+ source={'id':'v7-source','home':home,'away':away,'league':source_name,'kickoff_utc':canonical['start']}
+ idx=M['mapping_index']([canonical],sport)
+ assert M['smart_bind'](source,idx,sport)['_movioddsReversed']
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-11-28T12:01:00Z'},idx,sport) is None
+ assert M['smart_bind']({**source,'home':'Unrelated participant'},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'ambiguous'}],sport),sport) is None
+assert M['league_key']('Japan J-League 2','football')!=M['league_key']('Japanese J1 League','football')
+assert M['league_key']('Swedish Allsvenskan','football')!=M['league_key']('Swedish Allsvenskan Pro/Rel','football')
+assert M['league_key']('England League 2','football')!=M['league_key']('EFL League One','football')
+assert M['league_key']('Estonia. League 1 Women','volleyball')!=M['league_key']('Estonia Meeste Liiga','volleyball')
+assert M['league_key']('Buenos Aires challenger','tennis')!=M['league_key']('WTA Buenos Aires','tennis')
+assert M['league_key']('Poland Plus Liga','volleyball')!=M['league_key']('Poland. Tauron Liga','volleyball')
 # Actual review-queue examples: scope aliases to the observed sport.
 examples=[
  ('basketball','Japan B League One','B.League One','Yokohama Excellence','Gifu Swoops','Yokohama Excellence','Gifu Swoops'),
