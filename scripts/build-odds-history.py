@@ -20,6 +20,7 @@ def build():
     if evidence is not None:
      if isinstance(evidence.get('stage'),str) and evidence['stage'].strip():r['stage']=evidence['stage']
      if type(evidence.get('inPlay')) is bool:r['inPlay']=evidence['inPlay']
+     if isinstance(evidence.get('observationBasis'),str) and evidence['observationBasis'].strip():r['observationBasis']=evidence['observationBasis']
     key=json.dumps(r,sort_keys=True)
     if key not in seen:old['records'].append(r);seen.add(key);count+=1
    if sport=='tennis':
