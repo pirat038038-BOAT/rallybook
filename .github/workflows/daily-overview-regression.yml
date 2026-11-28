@@ -45,7 +45,8 @@ jobs:
       - name: Run daily dashboard regression checks
         run: node tests/daily-overview-regression.cjs
   browser:
-    runs-on: ubuntu-latest
+    # Playwright 1.52 supports Ubuntu 24.04, not the new ubuntu-latest 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
