@@ -595,3 +595,24 @@ checkTournamentHistoryAnalysis();
  assert.equal(H.coverageTargetModel({...doc,recoveryPlanning:null},now).markets[0].ceilingPct,null);
  console.log('PASS: 80% complete-set target, integer gaps, missing markets, fresh coverage, active recovery ceiling, provider overlap and filtered Excel data.');
 }
+
+
+async function checkExplicitQuoteEvidence(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),r={...base,market:'moneyline',unit:'winner',line:'',selection:'A',checkedAt:'2026-11-27T03:55:00Z',phase:'source_display'};
+ for(const sport of ['football','tennis','basketball','volleyball','badminton']){
+  const live=[{...r,sport,stage:'in-play'},{...r,sport,inPlay:true},{...r,sport,phase:' LIVE '}];
+  const rejected=[{...r,sport,stage:'live',inPlay:false},{...r,sport,phase:'prematch',stage:'live'},{...r,sport,phase:'opening',inPlay:true},{...r,sport,phase:'live',stage:'final'},{...r,sport,status:'live'}];
+  assert.equal(H.inplayRows([...live,...rejected],'m1',now).rows.length,3);
+  assert.equal(H.inplayRows([...live,...rejected],'m1',now).rejected.phase,5);
+  const q={price:1.8,stage:'in-play',inPlay:true,observationBasis:'market_polled_at',opening:{price:1.7}};
+  const fallback=sport==='tennis'?H.tennisMatchRows({checkedAt:r.checkedAt,markets:{moneyline:[{period:'match',unit:'winner',line:'',bookmakers:[{name:'Book A',selections:{A:q}}]}]}},'m1'):H.sportsMatchRows({id:'m1',priceQuotes:[{...q,market:'match_winner',checkedAt:r.checkedAt,sides:[{price:1.8,bookmaker:'Book A'}]}]},'m1');
+  assert.equal(H.explicitQuoteStage(fallback[0]),'live');
+  assert.equal(fallback[0].observationBasis,'market_polled_at');
+  if(sport==='tennis')assert.equal(H.explicitQuoteStage(fallback[1]),'unknown');
+  const merged=await H.matchHistory(async()=>({records:[r,{...r,stage:'live'}]}),sport,'2026-11-27','m1',[]);
+  assert.equal(merged.rows.length,2);
+  assert.equal(H.inplayRows(merged.rows,'m1',now).rows.length,1);
+ }
+ console.log('PASS: explicit quote stage, conflicting evidence, fallback and archive separation for five sports.');
+}
+checkExplicitQuoteEvidence().catch(e=>{console.error(e);process.exitCode=1});
