@@ -1,0 +1,106 @@
+// Offline Chromium smoke test: all HTTP is restricted to a local fixture server.
+// Run with Playwright installed: node tests/daily-overview-browser.cjs
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const http=require('node:http');
+const zlib=require('node:zlib');
+const root=path.resolve(__dirname,'../dist');
+const day='2026-11-28',stamp=day+'T03:00:00Z';
+const fixture={id:'f1',time:'12:00',a:'Alpha FC',b:'Beta FC',competition:'Thai Test League',country:'TH',level:'Premier',gender:'men',status:'completed',score:[0,0],prices:[1.8,2.1],priceInfo:{source:'fixture'}};
+const health={generatedAt:stamp,sourceUpdatedAt:stamp,automation:{cadence:'hourly',cron:'17 * * * *',runId:'1234',lastReadbackAt:stamp,lastVerifiedVersion:'GitHub 1233'},sportsDaily:{football:{matches:1,connectionStatus:'partial',attemptedAt:stamp}}};
+const monitoring={schema:1,generatedAt:stamp,points:[{observedAt:day+'T02:35:00Z',recordedAt:stamp,sports:{}}],quotas:[],efficiency:[]};
+const docs={
+ 'daily/index.json':{dates:{[day]:{matches:0,checkedAt:stamp}},lastSuccessAt:stamp},
+ 'sports-daily/index.json':{sports:{football:{dates:{[day]:{matches:1,tournaments:1,checkedAt:stamp}}}}},
+ 'sports-extra/index.json':{sports:{}},
+ ['sports-daily/football/'+day+'.json.gz']:{matches:[fixture]},
+ ['odds-history/football/'+day+'.json.gz']:{records:[]},
+ 'daily/update-health.json':health,
+ 'odds-history/monitoring.json':monitoring
+};
+const allowed=new Set(['daily-overview.html','runtime-data.js','excel-export.js','odds-history.js','style.css']);
+const requested=[];
+const server=http.createServer((req,res)=>{
+ const u=new URL(req.url,'http://localhost'),p=u.pathname.replace(/^\/api\/data\//,'').replace(/^\//,'');
+ requested.push(u.pathname);
+ if(Object.hasOwn(docs,p)){
+  const bytes=Buffer.from(JSON.stringify(docs[p]));
+  res.setHeader('Content-Type','application/json');
+  // Serve raw gzip bytes without Content-Encoding; the page decodes these.
+  res.end(p.endsWith('.gz')?zlib.gzipSync(bytes):bytes);return;
+ }
+ if(allowed.has(p)&&fs.existsSync(path.join(root,p))){
+  res.setHeader('Content-Type',p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':'text/html; charset=utf-8');
+  res.end(fs.readFileSync(path.join(root,p)));return;
+ }
+ res.writeHead(404);res.end('offline fixture unavailable');
+});
+(async()=>{
+ let browser;const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'rallybook-smoke-'));
+ try{
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const origin='http://127.0.0.1:'+server.address().port;
+  browser=await chromium.launch({headless:true});
+  const context=await browser.newContext({acceptDownloads:true});
+  await context.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('dialog',d=>d.accept());
+  await page.clock.install({time:new Date(day+'T03:10:00Z')});
+  const text=async(selector,needle)=>{await page.locator(selector).filter({hasText:needle}).waitFor({state:'visible'})};
+  async function openDetails(selector){await page.locator(selector).evaluate(e=>{const d=e.closest('details');if(d)d.open=true})}
+  async function download(selector,ext){
+   await openDetails(selector);
+   const promise=page.waitForEvent('download');await page.locator(selector).click();const d=await promise;
+   assert.ok(d.suggestedFilename().endsWith(ext),d.suggestedFilename());
+   const file=path.join(tmp,d.suggestedFilename());await d.saveAs(file);
+   const bytes=fs.readFileSync(file);assert.ok(bytes.length>20);
+   if(ext==='.xlsx'){assert.equal(bytes.readUInt32LE(0),0x04034b50);assert.ok(bytes.includes(Buffer.from('xl/workbook.xml')))}
+   return bytes;
+  }
+  await page.goto(origin+'/daily-overview.html?date='+day+'&sports=football');
+  await text('#overview-status','โหลดดัชนีสำเร็จ');
+  await text('#overview-rows','ฟุตบอล');
+  assert.equal(await page.locator('#overview-rows tr').count(),1);
+  await page.locator('#directory-load').click();
+  await text('#directory-rows','Thai Test League');
+  await text('#match-rows','Alpha FC');
+  assert.ok(requested.includes('/api/data/sports-daily/football/'+day+'.json.gz'));
+  await page.locator('#match-all').click();
+  await page.locator('#match-save').click();
+  await text('#watch-rows','Alpha FC');
+  const backup=JSON.parse((await download('#watch-backup','.json')).toString('utf8'));
+  assert.equal(backup.format,'rallybook-watchlist');assert.equal(backup.items.length,1);
+  await openDetails('#overview-preset-name');
+  await page.locator('#overview-preset-name').fill('Offline test');
+  await page.locator('#overview-preset-save').click();
+  await text('#overview-preset-status','บันทึกชุดแล้ว');
+  const presets=JSON.parse((await download('#overview-preset-export','.json')).toString('utf8'));
+  assert.equal(presets.items[0].name,'Offline test');
+  const csv=(await download('#match-csv','.csv')).toString('utf8');assert.ok(csv.includes('Alpha FC'));
+  const xlsx=await download('#match-export','.xlsx');assert.ok(xlsx.includes(Buffer.from('Alpha FC')));
+  await openDetails('#quality-market-load');
+  await page.locator('#quality-market-load').click();
+  await text('#quality-market-result','Odds Coverage');
+  assert.ok(requested.includes('/api/data/odds-history.js'));
+  await openDetails('#quality-health-load');
+  await page.locator('#quality-health-load').click();
+  await text('#quality-health-result','1234');
+  const healthXlsx=await download('#quality-health-export','.xlsx');assert.ok(healthXlsx.includes(Buffer.from('Sport source status')));
+  await openDetails('#quality-history-load');
+  await page.locator('#quality-history-load').click();
+  await text('#quality-history-result','Coverage');
+  await page.locator('#quality-history-period').selectOption('week');
+  await page.locator('#quality-history-graph svg').waitFor({state:'visible'});
+  const historyXlsx=await download('#quality-history-export','.xlsx');assert.ok(historyXlsx.includes(Buffer.from('Period summary')));
+  await page.reload();await text('#overview-status','โหลดดัชนีสำเร็จ');await text('#watch-rows','Alpha FC');
+  await openDetails('#overview-preset-list');assert.ok(await page.locator('#overview-preset-list option').filter({hasText:'Offline test'}).count());
+  await page.locator('#overview-next').click();
+  assert.equal(await page.locator('#overview-date').inputValue(),'2026-11-29');
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS: offline Chromium navigation, gzip fixtures, watchlist and presets persistence, CSV/XLSX downloads, market module routing, health/history charts and date reset.');
+ }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));fs.rmSync(tmp,{recursive:true,force:true})}
+})().catch(e=>{console.error(e);process.exitCode=1});
