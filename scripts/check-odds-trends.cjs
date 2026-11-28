@@ -567,3 +567,31 @@ function checkTournamentHistoryAnalysis(){
  console.log('PASS: annual selected-range aggregation, tournament ranking, multi-series comparison, heatmap, evidence-overrides-market-guidance and editable analysis workbook.');
 }
 checkTournamentHistoryAnalysis();
+
+
+{
+ const now=Date.parse('2026-11-28T03:00:00Z');
+ const doc={generatedAt:'2026-11-28T02:00:00Z',targetPctEachMarket:80,coverage:{
+  football:{matches:11,marketCoverage:{'1x2':{recordedFullMatchCount:8,freshFullMatchCount:4},correctScore:{recordedFullMatchCount:9,freshFullMatchCount:2}},providerFullMatchContributions:{'<Example>':{'1x2':{completeOrPresenceMatches:5,freshCompleteOrPresenceMatches:2,exclusiveMatchesAmongNamedProviders:3}}}},
+  tennis:{matches:10,marketCoverage:{moneyline:{recordedFullMatchCount:9,freshFullMatchCount:9}}},
+  basketball:{matches:0,marketCoverage:{moneyline:{recordedFullMatchCount:0,freshFullMatchCount:0}}},
+  volleyball:{matches:10,marketCoverage:{moneyline:{recordedFullMatchCount:11,freshFullMatchCount:12}}}
+ },recoveryPlanning:{status:'ok',sports:{football:{marketGaps:{'1x2':{missing:3,recoverableMissing:1,terminalMissing:1,unconfirmedStatusMissing:1,maxIfActiveGapsRecovered:9}}}}}};
+ const m=H.coverageTargetModel(doc,now);
+ assert.equal(m.summary.length,5);assert.equal(m.ageMinutes,60);
+ const football=m.summary.find(x=>x.sport==='football');assert.equal(football.mainPct,72.73);assert.equal(football.mainGap,1);assert.equal(football.allMet,false);assert.equal(football.known,2);assert.equal(football.total,7);
+ const r=m.markets.find(x=>x.sport==='football'&&x.market==='1x2');assert.equal(r.target,9);assert.equal(r.freshPct,36.36);assert.equal(r.freshGap,5);assert.equal(r.ceilingPct,81.82);assert.equal(r.afterRecovery,0);
+ assert.equal(m.summary.find(x=>x.sport==='tennis').allMet,null);
+ assert.equal(m.summary.find(x=>x.sport==='basketball').mainPct,null);
+ assert.equal(m.summary.find(x=>x.sport==='volleyball').mainPct,null);
+ assert.equal(m.summary.find(x=>x.sport==='badminton').n,null);
+ assert.equal(m.markets.find(x=>x.sport==='football'&&x.market==='correctScore').measurement,'พบราคาเท่านั้น');
+ assert.equal(m.providers[0].exclusive,3);assert.equal(m.providers[0].pct,45.45);
+ assert.equal(H.coverageTargetSheets(m,'football','1x2')[1].rows.length,2);
+ assert.equal(H.coverageTargetSheets(m,'tennis','all')[1].rows.length,7);
+ assert.equal(H.coverageTargetSheets(m,'football','1x2').length,4);
+ assert.throws(()=>H.coverageTargetModel({...doc,generatedAt:'2026-11-28T04:00:00Z'},now));
+ assert.throws(()=>H.coverageTargetModel({...doc,targetPctEachMarket:70},now));
+ assert.equal(H.coverageTargetModel({...doc,recoveryPlanning:null},now).markets[0].ceilingPct,null);
+ console.log('PASS: 80% complete-set target, integer gaps, missing markets, fresh coverage, active recovery ceiling, provider overlap and filtered Excel data.');
+}
