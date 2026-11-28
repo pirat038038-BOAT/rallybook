@@ -780,24 +780,17 @@ def recovery_queue(fixtures,records,markets,stamp):
   t=instant(r.get('checkedAt'));p=number(r.get('price'))
   if r.get('matchId') in ids and t and t<=stamp and p and p>1 and r.get('phase') not in ('opening','previous','open','close'):
    eligible.append(r)
+ eligible=[r for r in eligible if r.get('period') in ('match','match-inplay')]
  fresh=[r for r in eligible if (stamp-instant(r['checkedAt'])).total_seconds()<=3600]
  complete=complete_market_ids(eligible,ids);recent=complete_market_ids(fresh,ids)
  complete['correctScore']={r['matchId'] for r in eligible if r.get('market')=='correctScore'}
  recent['correctScore']={r['matchId'] for r in fresh if r.get('market')=='correctScore'}
  terminal={'finished','completed','final','retired','walkover','cancelled','canceled','abandoned','postponed','withdrawn','awarded','forfeit'}
- plan=[];summary={m:{'missing':0,'staleComplete':0,'freshComplete':0,'terminalMissing':0} for m in markets}
+ plan=[];summary={m:{'missing':0,'staleComplete':0,'freshComplete':0,'terminalMissing':0,'recoverableMissing':0,'unconfirmedStatusMissing':0,'terminalStale':0} for m in markets}
  for f in fixtures:
   mid=f['id'];status=str(f.get('status') or '').casefold();start=instant(f.get('start'))
   missing=[m for m in markets if mid not in complete.get(m,set())]
   stale=[m for m in markets if mid in complete.get(m,set()) and mid not in recent.get(m,set())]
-  for m in markets:
-   if m in missing:
-    summary[m]['missing']+=1
-    if status in terminal:summary[m]['terminalMissing']+=1
-   elif m in stale:summary[m]['staleComplete']+=1
-   else:summary[m]['freshComplete']+=1
-  if not missing and not stale:continue
-  # Retain terminal gaps in denominator; never schedule them as live recovery.
   minutes=(start-stamp).total_seconds()/60 if start else None
   if status in terminal:priority=5;action='historical_source_only'
   elif status in ('live','inplay','in_play','in-progress','inprogress'):priority=0;action='live'
@@ -805,10 +798,28 @@ def recovery_queue(fixtures,records,markets,stamp):
   elif minutes is not None and 120<minutes<=360:priority=2;action='upcoming_6h'
   elif minutes is not None and minutes>360:priority=3;action='upcoming_later'
   else:priority=4;action='verify_fixture_status'
+  for m in markets:
+   if m in missing:
+    summary[m]['missing']+=1
+    if priority==5:summary[m]['terminalMissing']+=1
+    elif priority<=3:summary[m]['recoverableMissing']+=1
+    else:summary[m]['unconfirmedStatusMissing']+=1
+   elif m in stale:
+    summary[m]['staleComplete']+=1
+    if priority==5:summary[m]['terminalStale']+=1
+   else:summary[m]['freshComplete']+=1
+  if not missing and not stale:continue
   plan.append({'matchId':mid,'competition':f.get('competition'),'start':f.get('start'),'status':status,
    'missingMarkets':missing,'staleMarkets':stale,'priority':priority,'action':action})
  plan.sort(key=lambda r:(r['priority'],not bool(r['missingMarkets']),-len(r['missingMarkets']),-len(r['staleMarkets']),r.get('start') or '',r['matchId']))
- return {'marketGaps':summary,'queuedFixtures':len(plan),'activeRecoveryCandidates':sum(r['priority']<=3 for r in plan),'fixtures':plan}
+ # This is a planning bound, not a prediction of source availability.
+ n=len(ids);target=(80*n+99)//100
+ for m,v in summary.items():
+  covered=n-v['missing'];potential=covered+v['recoverableMissing']
+  v.update(targetCount=target if n else None,gapTo80=max(0,target-covered) if n else None,
+   maxIfActiveGapsRecovered=potential,activeOnlyCeilingPct=round(100*potential/n,2) if n else None,
+   gapAfterAllActiveRecovery=max(0,target-potential) if n else None)
+ return {'measurementScope':'full_match_only; canonical fixtures; correct score presence only','marketGaps':summary,'queuedFixtures':len(plan),'activeRecoveryCandidates':sum(r['priority']<=3 for r in plan),'fixtures':plan}
 def recovery_report(coverage_report,day,stamp,dist=D):
  out={}
  if not day:return out
