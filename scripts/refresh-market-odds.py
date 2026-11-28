@@ -68,7 +68,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      # New matches do not starve already checked matches indefinitely.
      missing=sum(not (old or {}).get('markets',{}).get(k) for k in CORE+['oddEven'])
      # Terminal fixtures remain in regular rotation; no historical gap is removed.
-     gap=missing if row[5] not in ['completed','retired','walkover','cancelled','postponed'] else 0
+     gap=(missing + (len(CORE)+2 if not (old or {}).get('markets',{}).get('moneyline') else 0)) if row[5] not in ['completed','retired','walkover','cancelled','postponed'] else 0
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
