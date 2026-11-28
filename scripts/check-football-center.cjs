@@ -53,6 +53,12 @@ assert.equal(entry('England','Reserve League').category,'reserve');
 assert(footballDirectoryHtml(directory,s=>String(s).replace(/</g,'&lt;')).includes('&lt;unsafe>'));
 assert(footballDirectoryHtml(directory,String).includes('ยังไม่พบข้อมูลในคลัง / เป้าหมาย'));
 assert(footballDirectoryHtml(directory,String).indexOf('Division 1 · Premier League')<footballDirectoryHtml(directory,String).indexOf('Division 2 · Championship'));
+const divisions=footballLeagueDirectory([{country:'Spain',competition:'Spanish Segunda División RFEF'},{country:'England',competition:'Premier League',gender:'women'}],[{key:'ESPN|soccer/esp.2|2026',leagueName:'Spanish LALIGA 2',rows:[]},{key:'ESPN|soccer/ger.2|2026',leagueName:'German 2. Bundesliga',rows:[]}]);
+assert.equal(divisions.find(r=>r.name==='La Liga 2').tier,2);
+assert.equal(divisions.find(r=>r.name==='Segunda RFEF').tier,4);
+assert.equal(divisions.find(r=>r.name==='2. Bundesliga').tier,2);
+assert.equal(divisions.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='women').matches,1);
+assert.equal(divisions.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='senior').matches,0);
 async function run(failed){
  const elements=new Map();
  const el=id=>{if(!elements.has(id))elements.set(id,{value:'',innerHTML:'',textContent:''});return elements.get(id)};
