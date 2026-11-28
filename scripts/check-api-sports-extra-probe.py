@@ -32,3 +32,51 @@ with patch.dict(g,{'fetch':fake_fetch}):
 for name in ('api-sports-extra-probe.py','run-github-refresh.py'):
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: daily quota, explicit opt-in, upcoming-game selection, sanitized private metadata, no real network calls.')
+
+
+# Shared quota cap, no automatic activation and deterministic rotation.
+l={'days':{'2026-11-28':{'basketball':2}}}
+for hour in range(24):
+ t=stamp.replace(hour=hour)
+ M['reserve_import_slots'](l,t,['basketball','volleyball'])
+ assert M['reserve_import_slots'](l,t,['basketball','volleyball'])==[]
+assert sum(v.get('basketball',0) for v in l['importSlots'].values())==46
+assert sum(v.get('volleyball',0) for v in l['importSlots'].values())==48
+assert M['plan'](l,stamp,['volleyball'])==[]
+with patch.dict(os.environ,{'API_SPORTS_FREE_KEY':'offline-test','API_BASKETBALL_FREE_PROBE_APPROVED':'yes'},clear=True):
+ assert M['public_sports']()==[]
+with patch.dict(os.environ,{'API_SPORTS_FREE_KEY':'offline-test','API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED':'yes'},clear=True):
+ assert M['public_sports']()==['basketball']
+links={'1':({'leagueId':'8','season':'2026'},{}),'2':({'leagueId':'8','season':'2026'},{}),'3':({'leagueId':'9','season':'2026'}, {})}
+day='2026-11-28'
+key,params,seen=M['choose_target'](links,'basketball',{},day)
+assert key==('8','2026') and params=={'league':'8','season':'2026'}
+assert M['choose_target'](links,'basketball',{'date':day,'keys':['8|2026']},day)[0]==('9','2026')
+assert M['choose_target'](links,'volleyball',{},day)[1]=={'game':'1'}
+# Synthetic contract tests; no claim about real account or source shape.
+import tempfile
+I=runpy.run_path(str(ROOT/'scripts/api-sports-extra-import.py'))
+game={'id':1,'date':'2026-11-28T12:00:00Z','league':{'id':8,'name':'Test League','season':'2026'},'teams':{'home':{'name':'Team A'},'away':{'name':'Team B'}},'status':{'short':'NS'}}
+row={'id':'m1','a':'Team B','b':'Team A','start':game['date'],'competition':'Test League','date':day,'status':'scheduled'}
+odds={'game':{'id':1},'league':{'id':8,'season':'2026'},'update':'2026-11-28T00:30:00Z','bookmakers':[{'name':'Example','bets':[{'id':1,'name':'Home/Away','values':[{'value':'Home','odd':'1.8'},{'value':'Away','odd':'2.0'}]},{'id':2,'name':'Total Points','values':[{'value':'Over 155.5','odd':'1.9'},{'value':'Under 155.5','odd':'1.9'}]}]}]}
+for sport in ('basketball','volleyball'):
+ link=I['eligible_links']([game],[row],sport)
+ assert list(link)==['1'] and link['1'][1]['_movioddsReversed']
+ assert I['eligible_links']([game,game],[row],sport)=={}
+ assert I['eligible_links']([game],[{**row,'status':'completed'}],sport)=={}
+ assert I['eligible_links']([game],[{**row,'competition':'Other'}],sport)=={}
+ with tempfile.TemporaryDirectory() as tmp:
+  d=pathlib.Path(tmp)
+  assert I['import_rows']([{**odds,'update':None}],link,sport,stamp,d)['unconfirmedUpdate']==1
+  assert I['import_rows']([{**odds,'league':{'id':99}}],link,sport,stamp,d)['identityConflict']==1
+  assert I['import_rows']([odds],link,sport,stamp,d)['newRecords']==4
+  p=d/'odds-history'/sport/(day+'.json.gz');saved=I['read'](p,{})['records']
+  assert all(r['checkedAt']=='2026-11-28T00:30:00+00:00' and r['provider']==I['SPORTS'][sport] and r['quotedAt'] is None for r in saved)
+  assert next(r for r in saved if r['market']=='moneyline' and r['selection']=='B')['price']==1.8
+  assert I['import_rows']([odds],link,sport,stamp,d).get('newRecords',0)==0
+  assert I['import_rows']([odds],link,sport,stamp.replace(hour=13),d)['unconfirmedUpdate']==1
+  assert len(I['read'](p,{})['records'])==4
+ source,bound=link['1']
+ assert I['quote']({'name':'1st Quarter Winner'},{'value':'Home','odd':'1.8'},source,bound,'Example',sport,stamp,stamp) is None
+ assert I['quote']({'name':'Home/Away'},{'value':'Home','odd':'1.8','suspended':True},source,bound,'Example',sport,stamp,stamp) is None
+print('PASS: opt-in public adapter quota, basketball league batching, volleyball game rotation, strict matching, timestamp rejection, A/B reversal and archive idempotence.')

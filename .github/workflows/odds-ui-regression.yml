@@ -21,6 +21,7 @@ on:
       - "scripts/check-scores24-markets.py"
       - "scripts/refresh-sports-context.py"
       - "scripts/api-sports-extra-probe.py"
+      - "scripts/api-sports-extra-import.py"
       - "scripts/check-api-sports-extra-probe.py"
       - "scripts/run-github-refresh.py"
       - "scripts/refresh-sports-odds-fallback.py"
