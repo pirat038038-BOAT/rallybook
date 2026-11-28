@@ -400,3 +400,29 @@ assert 'python scripts/api-football-supplement.py --reserve' not in workflow
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')
+
+
+# Narrow source-observed aliases; do not accept time shifts or ambiguous fixtures.
+for sport,league,source_league,a,b,home,away in [
+ ('football','Japanese J1 League','Japan J-League','Kyoto Sanga','Cerezo Osaka','Kyoto Sanga FC','Cerezo Osaka'),
+ ('football','Japanese J1 League','Japan J-League','Vissel Kobe','JEF United Ichihara-Chiba','Vissel Kobe','JEF Utd Chiba'),
+ ('basketball','Japan. B League One','Japan B League One','Saitama Broncos','Tokyo United','Saitama Broncos','Tokyo United BC'),
+ ('basketball','Japan. B League One','Japan B League One','Tokushima Gambarous','Niigata Albirex BB','Tokushima Gambarous','Niigata Albirex'),
+ ('basketball','Japan. B League One','Japan B League One','Tokyo Hachioji Bee Trains','Earthfriends Tokyo Z','Tokyo Hachioji Trains','Earth Friends Tokyo Z'),
+ ('volleyball','Turkey. Efe League','Türkiye Efeler League','Spor Toto','Ziraat Bankası Ankara','Spor Toto SK','Ziraat Bankasi')]:
+ row={'id':'scoped-1','a':a,'b':b,'competition':league,'start':'2026-11-28T12:00:00Z','gender':'men'}
+ source={'home':home,'away':away,'league':source_league,'kickoff_utc':row['start'],'gender':'men'}
+ idx=M['mapping_index']([row],sport)
+ assert M['smart_bind'](source,idx,sport)['id']=='scoped-1'
+ shifted={**source,'kickoff_utc':'2026-11-28T12:10:00Z'}
+ assert M['smart_bind'](shifted,idx,sport) is None
+ assert M['mapping_rejection'](shifted,idx,{},sport)=='kickoff_review_required'
+ assert M['mapping_rejection']({**source,'gender':'women'},idx,{},sport)=='context_conflict'
+ dup=M['mapping_index']([row,{**row,'id':'scoped-2'}],sport)
+ assert M['mapping_rejection'](source,dup,{},sport)=='ambiguous_scoped_identity'
+ assert M['smart_bind'](source,dup,sport) is None
+ exact={**source,'home':a,'away':b,'league':'Unrelated competition'}
+ ei={M['identity'](a,b,row['start']):[row]}
+ assert M['mapping_rejection'](exact,idx,ei,sport)=='competition_or_context_mismatch'
+ assert M['smart_bind'](exact,idx,sport) is None
+print('PASS: observed scoped team aliases and conservative mapping rejection diagnostics.')

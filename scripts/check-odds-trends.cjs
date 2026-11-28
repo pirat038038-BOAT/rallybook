@@ -649,3 +649,21 @@ function checkHourlyRecoveryHistory(){
  console.log('PASS: hourly recovery history, legacy unknown points, no duplicated recovery attempt, no future points and Excel rows.');
 }
 checkHourlyRecoveryHistory();
+
+
+function checkMappingDiagnosticSheets(){
+ const doc={lastAttempt:{attemptedAt:'2026-11-28T09:00:00Z',sports:{
+ football:{status:'ok',todayMapping:{date:'2026-11-28',distinctSourceIds:100,sameDayMatchedSourceIds:10,eligibleCanonicalMatches:40,matchedCanonicalMatches:10},mappingDiagnostics:{kickoff_review_required:7},todayMappingDiagnostics:{kickoff_review_required:2}},
+ tennis:{status:'ok',todayMapping:{date:'2026-11-28',distinctSourceIds:0,sameDayMatchedSourceIds:0,eligibleCanonicalMatches:0,matchedCanonicalMatches:0}},
+ basketball:{status:'failed',todayMapping:{distinctSourceIds:100,sameDayMatchedSourceIds:50}}}}};
+ const sheets=H.mappingDiagnosticSheets(doc,'all');
+ assert.equal(sheets.length,3);assert.equal(sheets[0].rows.length,6);
+ const f=sheets[0].rows[1];assert.equal(f[4],10);assert.equal(f[7],25);
+ assert.equal(sheets[0].rows[2][4],'');assert.equal(sheets[0].rows[3][2],'');
+ assert(sheets[1].rows.some(r=>r[2]===2&&r[3]===7));
+ assert.equal(H.mappingDiagnosticSheets(doc,'tennis')[0].rows.length,2);
+ assert(H.mappingDiagnosticSheets(doc,'tennis')[1].rows.slice(1).every(r=>r[2]===''&&r[3]===''));
+ assert(H.mappingDiagnosticSheets({},'all')[0].rows.slice(1).every(r=>r[4]===''));
+ console.log('PASS: mapping diagnostics dashboard, old reports, failed boards, zero denominator and filtered Excel sheets.');
+}
+checkMappingDiagnosticSheets();
