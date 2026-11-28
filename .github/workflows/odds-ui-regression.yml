@@ -6,6 +6,7 @@ on:
       - "dist/odds-history.js"
       - "dist/hub-core.js"
       - "scripts/check-odds-archive-browser.cjs"
+      - "scripts/check-odds-archive-e2e.cjs"
       - "dist/daily.js"
       - "dist/sports-daily.js"
       - "scripts/check-daily-tournaments.cjs"
@@ -75,4 +76,6 @@ jobs:
       - run: python scripts/check-hourly-odds.py
       - run: python scripts/check-public-readback.py
       - run: python scripts/check-odds-archive-parts.py
+      - name: Verify Python archive parts with browser reader on real history
+        run: node scripts/check-odds-archive-e2e.cjs
       - run: python scripts/check-scores24-markets.py
