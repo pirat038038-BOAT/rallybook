@@ -595,3 +595,57 @@ checkTournamentHistoryAnalysis();
  assert.equal(H.coverageTargetModel({...doc,recoveryPlanning:null},now).markets[0].ceilingPct,null);
  console.log('PASS: 80% complete-set target, integer gaps, missing markets, fresh coverage, active recovery ceiling, provider overlap and filtered Excel data.');
 }
+
+
+async function checkExplicitQuoteEvidence(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),r={...base,market:'moneyline',unit:'winner',line:'',selection:'A',checkedAt:'2026-11-27T03:55:00Z',phase:'source_display'};
+ for(const sport of ['football','tennis','basketball','volleyball','badminton']){
+  const live=[{...r,sport,stage:'in-play'},{...r,sport,inPlay:true},{...r,sport,phase:' LIVE '}];
+  const rejected=[{...r,sport,stage:'live',inPlay:false},{...r,sport,phase:'prematch',stage:'live'},{...r,sport,phase:'opening',inPlay:true},{...r,sport,phase:'live',stage:'final'},{...r,sport,status:'live'}];
+  assert.equal(H.inplayRows([...live,...rejected],'m1',now).rows.length,3);
+  assert.equal(H.inplayRows([...live,...rejected],'m1',now).rejected.phase,5);
+  const q={price:1.8,stage:'in-play',inPlay:true,observationBasis:'market_polled_at',opening:{price:1.7}};
+  const fallback=sport==='tennis'?H.tennisMatchRows({checkedAt:r.checkedAt,markets:{moneyline:[{period:'match',unit:'winner',line:'',bookmakers:[{name:'Book A',selections:{A:q}}]}]}},'m1'):H.sportsMatchRows({id:'m1',priceQuotes:[{...q,market:'match_winner',checkedAt:r.checkedAt,sides:[{price:1.8,bookmaker:'Book A'}]}]},'m1');
+  assert.equal(H.explicitQuoteStage(fallback[0]),'live');
+  assert.equal(fallback[0].observationBasis,'market_polled_at');
+  if(sport==='tennis')assert.equal(H.explicitQuoteStage(fallback[1]),'unknown');
+  const merged=await H.matchHistory(async()=>({records:[r,{...r,stage:'live'}]}),sport,'2026-11-27','m1',[]);
+  assert.equal(merged.rows.length,2);
+  assert.equal(H.inplayRows(merged.rows,'m1',now).rows.length,1);
+ }
+ console.log('PASS: explicit quote stage, conflicting evidence, fallback and archive separation for five sports.');
+}
+checkExplicitQuoteEvidence().catch(e=>{console.error(e);process.exitCode=1});
+
+
+function checkHourlyInplayCoverage(){
+ const now=Date.parse('2026-11-28T05:00:00Z'),entry=(n,covered,archivePresent=true)=>({inplay:{freshLiveFixtureMatches:n,freshLiveFixturesWithInplayOdds:covered,archivePresent}});
+ const doc={generatedAt:'2026-11-28T04:00:00Z',targetIntervalMinutes:60,sports:{football:entry(11,8),tennis:entry(10,8),basketball:entry(0,0),volleyball:entry(5,0,false),badminton:entry(4,5)}};
+ const model=H.hourlyInplayCoverage(doc,now),rows=Object.fromEntries(model.rows.map(r=>[r.sport,r]));
+ assert.equal(model.rows.length,5);assert.equal(model.stale,false);
+ assert.equal(rows.football.pct,72.73);assert.equal(rows.football.target,9);assert.equal(rows.football.gap,1);assert.equal(rows.football.status,'below_target');
+ assert.equal(rows.tennis.pct,80);assert.equal(rows.tennis.status,'met');assert.equal(rows.tennis.gap,0);
+ assert.equal(rows.basketball.pct,null);assert.equal(rows.basketball.status,'no_live_fixtures');
+ assert.equal(rows.volleyball.covered,null);assert.equal(rows.volleyball.pct,null);assert.equal(rows.volleyball.status,'archive_unavailable');
+ assert.equal(rows.badminton.status,'invalid_counts');assert.equal(rows.badminton.pct,null);
+ assert.equal(H.hourlyInplayCoverage(doc,now+1).stale,true);
+ const old=H.hourlyInplayCoverage({...doc,sports:{football:{matches:100}}},now);assert(old.rows.every(r=>r.pct===null&&r.status==='not_reported'));
+ assert.throws(()=>H.hourlyInplayCoverage({...doc,generatedAt:'2026-11-28T05:00:01Z'},now));
+ assert.throws(()=>H.hourlyInplayCoverage({...doc,targetIntervalMinutes:120},now));
+ const sheets=H.hourlyInplaySheets(model);assert.equal(sheets.length,2);assert.equal(sheets[0].rows.length,6);assert.equal(sheets[0].rows[3][3],'');
+ console.log('PASS: hourly In-Play coverage, exact 80% gap, stale report, missing archive, invalid counts and Excel rows.');
+}
+checkHourlyInplayCoverage();
+
+
+function checkHourlyRecoveryHistory(){
+ const now=Date.parse('2026-11-28T05:30:00Z'),ip={archivePresent:true,freshLiveFixtureMatches:10,freshLiveFixturesWithInplayOdds:8},r={observedAt:'2026-11-28T04:55:00Z',sports:{football:{missingToFresh:3,staleToFresh:2,freshToGap:1}}};
+ const points=[{observedAt:'2026-11-28T03:00:00Z',sports:{}},{observedAt:'2026-11-28T05:00:00Z',sports:{football:{inplay:ip}},fallbackRecovery:r},{observedAt:'2026-11-28T05:20:00Z',sports:{football:{inplay:{...ip,archivePresent:false}}},fallbackRecovery:r},{observedAt:'2026-11-28T06:00:00Z',sports:{football:{inplay:ip}}}];
+ const rows=H.hourlyRecoveryRows({points},'football',now);
+ assert.equal(rows.length,3);assert.equal(rows[0].coverage,null);assert.equal(rows[1].coverage,80);assert.equal(rows[1].missingRecovered,3);assert.equal(rows[1].staleRecovered,2);assert.equal(rows[2].coverage,null);assert.equal(rows[2].missingRecovered,null);
+ assert(H.hourlyRecoveryRows({points},'tennis',now).every(r=>r.coverage===null&&r.missingRecovered===null));
+ assert.equal(H.hourlyRecoverySheets(rows,'football')[0].rows[1][4],'');
+ assert.equal(H.hourlyRecoverySheets(rows,'football')[0].rows[2][5],3);
+ console.log('PASS: hourly recovery history, legacy unknown points, no duplicated recovery attempt, no future points and Excel rows.');
+}
+checkHourlyRecoveryHistory();

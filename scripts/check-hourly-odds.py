@@ -23,11 +23,115 @@ for sport in R['SPORTS']:
  assert report['oddEven']['status']=='no_verified_current_prices'
  assert report['doubleChance']['latestObservedAt'] is None
 
+# In-play coverage is measured only against fresh explicitly live fixtures.
+fresh_stamp='2026-11-27T11:55:00+07:00'
+old_stamp='2026-11-27T11:16:59+07:00'
+future_stamp='2026-11-27T13:00:00+07:00'
+fixtures=[{'id':'a','status':'live','checkedAt':fresh_stamp},{'id':'b','status':'live','checkedAt':fresh_stamp},{'id':'c','status':'live','checkedAt':old_stamp},{'id':'d','status':'completed','checkedAt':fresh_stamp},{'id':'e','status':'live','checkedAt':future_stamp},{'id':'f','status':'live'},{'id':'g','status':'live','checkedAt':'2026-11-27T11:55:00'}]
+for sport in R['SPORTS']:
+ if sport=='tennis':
+  matches=[]
+  for f in fixtures:
+   x=[None]*17;x[0]=f['id'];x[5]=f['status'];x[16]={'checkedAt':f.get('checkedAt')};matches.append(x)
+ else:matches=fixtures
+ assert R['fresh_live_ids']({'matches':matches},sport,now)=={'a','b'}
+live={**base,'phase':'live'}
+quotes=[live,live,{**live,'market':'totals','bookmaker':' book a '},{**live,'market':'totals','bookmaker':'BOOK A'},{**live,'matchId':'c'},{**live,'matchId':'external'},{**live,'matchId':'b','checkedAt':old_stamp},{**live,'matchId':'b','checkedAt':future_stamp},{**live,'matchId':'b','inPlay':False},{**base,'matchId':'b','phase':'opening','stage':'inplay'},{**base,'matchId':'b','stage':'prematch'},{**base,'matchId':'b','status':'live'}, {**live,'price':True}]
+ip=R['inplay_summary'](quotes,{'a','b','c'},{'a','b'},now,True)
+assert ip['freshLiveFixtureMatches']==2 and ip['freshLiveFixturesWithInplayOdds']==1
+assert ip['freshLiveFixtureCoveragePct']==50.0 and ip['coverageTargetPct']==80
+assert ip['freshQuotes']==5 and ip['freshMatches']==3
+assert ip['freshPrimaryMatches']==2 and ip['freshNonPrimaryMatches']==1
+assert ip['markets']['totals']['freshNamedBookmakers']==1
+assert ip['stageRecords']=={'inplay':7,'prematch':1,'unknown':2}
+assert R['quote_stage']({'phase':'live','stage':'prematch'})=='unknown'
+assert R['quote_stage']({'status':'live'})=='unknown'
+assert R['quote_stage']({'stage':'in-play'})=='inplay'
+assert R['inplay_summary']([],{'a'},{'a'},now,False)['freshLiveFixtureCoveragePct'] is None
+assert R['inplay_summary']([],{'a'},set(),now,True)['freshLiveFixtureCoveragePct'] is None
+assert R['inplay_summary']([],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==0
+assert R['inplay_summary']([{**live,'checkedAt':'2026-11-27T11:17:00+07:00'}],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+
+# Latest fresh fixture evidence wins; tied conflicting statuses are unknown.
+conflicting=[
+ {'id':'finished','status':'live','checkedAt':'2026-11-27T11:50:00+07:00'},
+ {'id':'finished','status':'completed','checkedAt':fresh_stamp},
+ {'id':'started','status':'scheduled','checkedAt':'2026-11-27T11:50:00+07:00'},
+ {'id':'started','status':'live','checkedAt':fresh_stamp},
+ {'id':'tie','status':'live','checkedAt':fresh_stamp},
+ {'id':'tie','status':'completed','checkedAt':fresh_stamp},
+ {'id':[],'status':'live','checkedAt':fresh_stamp},
+ {'id':'  ','status':'live','checkedAt':fresh_stamp}]
+for sport in R['SPORTS']:
+ matches=conflicting
+ if sport=='tennis':
+  matches=[]
+  for f in conflicting:
+   x=[None]*17;x[0]=f['id'];x[5]=f['status'];x[16]={'checkedAt':f['checkedAt']};matches.append(x)
+ assert R['fresh_live_ids']({'matches':matches},sport,now)=={'started'}
+ assert R['fresh_live_ids']({'matches':list(reversed(matches))},sport,now)=={'started'}
+historical_quotes=[{**live,'stage':stage} for stage in (' opening ','FINAL','closing','previous','open','close')]
+historical_quotes+=[{**base,'phase':' FINAL ','stage':'live'},None,42,{**live,'matchId':[]},{**live,'market':[]}]
+assert R['inplay_summary'](historical_quotes,{'a'},{'a'},now,True)['freshQuotes']==0
+assert R['summarize'](historical_quotes,{'a'},now)['moneyline']['freshQuoteRecords']==0
+unnamed=[{**live,'bookmaker':book} for book in ('  ',' ไม่ระบุ BOOKMAKER ',123,None)]
+assert R['inplay_summary'](unnamed,{'a'},{'a'},now,True)['markets']['moneyline']['freshNamedBookmakers']==0
+assert R['summarize'](unnamed,{'a'},now)['moneyline']['matchesWithFreshNamedBookmaker']==0
+assert R['inplay_summary']([live],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+
+# Recent price-change time alone is not a verified recent observation.
+change_only={**live,'observationBasis':'last_price_change'}
+assert R['inplay_summary']([change_only],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==0
+assert R['summarize']([change_only],{'a'},now)['moneyline']['freshQuoteRecords']==0
+polled={**live,'observationBasis':'market_polled_at'}
+assert R['inplay_summary']([polled],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+
+# End-to-end archive evidence tests using only temporary synthetic source files.
+import gzip,json,tempfile
+B=runpy.run_path(str(ROOT/'scripts/build-odds-history.py'))
+with tempfile.TemporaryDirectory() as tmp:
+ d=pathlib.Path(tmp);B['build'].__globals__['D']=d
+ date=dt.datetime.now(TZ).date().isoformat()
+ def write_gz(p,doc):
+  p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(gzip.compress(json.dumps(doc).encode()))
+ def read_gz(p):return json.loads(gzip.decompress(p.read_bytes()))
+ selection={'price':1.8,'stage':'in-play','inPlay':True,'observationBasis':'market_polled_at','opening':{'price':1.7}}
+ tennis={'matches':{'t':{'participantProof':[['A'],['B']],'checkedAt':fresh_stamp,
+  'stage':'live','retainedMarkets':{'moneyline':{'checkedAt':old_stamp}},
+  'markets':{'moneyline':[{'period':'match','unit':'winner','line':'','bookmakers':[{'name':'Book A','selections':{'A':selection,'B':{'price':2.1}}}]}]}}}}
+ write_gz(d/'markets/dates'/(date+'.json.gz'),tennis)
+ for sport in R['SPORTS']:
+  if sport=='tennis':continue
+  q={'market':'match_winner','checkedAt':fresh_stamp,'stage':'in-play','inPlay':True,'sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'Book A'}]}
+  plain={**q};plain.pop('stage');plain.pop('inPlay')
+  clash={**q,'phase':'prematch'}
+  totals={**q,'market':'totals','period':'match','unit':'points','line':2.5,'inPlay':False}
+  write_gz(d/'sports-daily'/sport/(date+'.json.gz'),{'matches':[{'id':'a','a':'A','b':'B','status':'live','priceQuotes':[q,plain,clash,totals]}]})
+ B['build']()
+ snapshots={}
+ for sport in R['SPORTS']:
+  p=d/'odds-history'/sport/(date+'.json.gz');rows=read_gz(p)['records'];snapshots[sport]=p.read_bytes()
+  if sport=='tennis':
+   assert len(rows)==3
+   assert all(r['checkedAt']==old_stamp for r in rows)
+   assert sum(R['quote_stage'](r)=='inplay' for r in rows)==1
+   assert next(r for r in rows if R['quote_stage'](r)=='inplay')['observationBasis']=='market_polled_at'
+   assert next(r for r in rows if r['phase']=='opening').get('inPlay') is None
+   assert R['quote_stage'](next(r for r in rows if r['selection']=='B'))=='unknown'
+  else:
+   assert len(rows)==8
+   assert sum(R['quote_stage'](r)=='inplay' for r in rows)==2
+   assert sum(R['quote_stage'](r)=='unknown' for r in rows)==6
+   assert R['inplay_summary'](rows,{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+ B['build']()
+ for sport,blob in snapshots.items():
+  assert (d/'odds-history'/sport/(date+'.json.gz')).read_bytes()==blob
+
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
-funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs')]
-ns={};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
+funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','winner_gap','recovery_metrics')]
+ns={'dt':dt};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
 sports=['football','basketball','volleyball','badminton']
 league=[(sport,f'{sport}-{i}') for sport in sports for i in range(20 if sport=='football' else 3)]
 event=[(sport,f'{sport}-detail') for sport in sports]
@@ -41,6 +145,38 @@ assert ns['select_jobs'](league,event,set(),0,age,relevance)==[]
 assert len(ns['select_jobs']([],event,set(event),10,age,relevance))==4
 assert len(ns['select_jobs'](league,[],set(),7,age,relevance))==7
 assert len(set(ns['select_jobs'](league+event,event,set(event),40,age,relevance)))==len(league)+len(event)
+# A stale or incomplete priceInfo is not evidence of a healthy current market.
+winner=ns['winner_gap']
+offer={'market':'match_winner','sides':[{'price':1.8},{'price':2.1}],'draw':3.4,'checkedAt':fresh_stamp}
+for sport in sports:
+ for status in ('scheduled','live'):
+  fixture={'status':status,'priceInfo':offer}
+  assert winner(fixture,sport,now)==0
+  assert winner({'status':status},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp}},sport,now)==1
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':future_stamp}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':'2026-11-27T11:55:00'}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'phase':'closing'}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'observationBasis':'last_price_change'}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'draw':None}},sport,now)==(2 if sport=='football' else 0)
+  assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':True},{'price':2}]}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp},'priceQuotes':[offer]},sport,now)==0
+ for status in ('completed','cancelled','unknown',''):
+  assert winner({'status':status},sport,now)==0
+# Gap-weighted detail requests retain sport rotation and the original hard slot limit.
+details=[('football','healthy'),('football','missing'),('basketball','stale'),('basketball','healthy')]
+weights={details[1]:2,details[2]:1}
+assert ns['select_jobs']([],details,set(details),2,age,lambda j:weights.get(j,0))==[details[1],details[2]]
+
+# Recovery reports compare only the same active fixture IDs.
+metrics=ns['recovery_metrics']({'a':2,'b':1,'c':0,'d':2,'gone':1},{'a':0,'b':0,'c':1,'d':1,'new':2})
+assert metrics=={'comparableMatches':4,'missingBefore':2,'staleBefore':1,'missingAfter':0,'staleAfter':2,'missingToFresh':1,'staleToFresh':1,'freshToGap':1,'notComparableBefore':1,'notComparableAfter':1}
+assert all(v==0 for v in ns['recovery_metrics']({},{}).values())
+seeds=[(sport,sport+'-home') for sport in sports]+[('football','football-league')]*5
+assert ns['fair_jobs'](seeds,0,age)==[]
+assert len(ns['fair_jobs'](seeds,2,age))==2
+assert {j[0] for j in ns['fair_jobs'](seeds,4,age)}==set(sports)
+
 def candidate(mid,gap,stamp='',d=day.isoformat()):
  return (0 if d==day.isoformat() else 1,stamp,mid,d,[],{}, {},'category',gap)
 candidates=[candidate('old-complete',0),candidate('missing-1',4,'2026-11-27T11:00:00'),candidate('missing-2',3),candidate('tomorrow',5,d=(day+dt.timedelta(days=1)).isoformat())]

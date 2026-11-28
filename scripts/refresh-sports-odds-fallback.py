@@ -28,9 +28,9 @@ def select_jobs(league_jobs,event_jobs,current_known,slots,age,relevance):
  priority=fair_jobs(target,league_slots//2,lambda j:(-relevance(j),age(j)))
  chosen=set(priority)
  rotation=fair_jobs([j for j in league_jobs if j not in chosen],league_slots-len(priority),age)
- events=fair_jobs(event_jobs,event_slots,lambda j:(j not in current_known,age(j)))
+ events=fair_jobs(event_jobs,event_slots,lambda j:(-relevance(j),j not in current_known,age(j)))
  remaining=max(0,slots)-len(events)-len(priority)-len(rotation)
- extra=fair_jobs([j for j in event_jobs if j not in set(events)],remaining,lambda j:(j not in current_known,age(j)))
+ extra=fair_jobs([j for j in event_jobs if j not in set(events)],remaining,lambda j:(-relevance(j),j not in current_known,age(j)))
  # Interleave discovery and detail lanes so a time cutoff cannot consume only detail pages.
  lanes=[priority,events,rotation,extra];out=[]
  while any(lanes):
@@ -38,12 +38,47 @@ def select_jobs(league_jobs,event_jobs,current_known,slots,age,relevance):
    if lane:out.append(lane.pop(0))
  return out
 
+def winner_gap(row,sport,now):
+ # The priority is a recovery hint, not an assertion that a provider offers odds.
+ # Only explicitly active fixtures consume the gap-priority lane.
+ if str(row.get('status') or '').strip().lower() not in ('scheduled','live'):return 0
+ offers=list(row.get('priceQuotes') or [])
+ if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
+ def valid_price(v):return type(v) in (int,float) and 1<v<100000
+ has_old=False
+ for q in offers:
+  if not isinstance(q,dict) or q.get('market')!='match_winner':continue
+  if any(str(q.get(k) or '').strip().lower() in ('open','opening','previous','close','closing','final') for k in ('phase','stage')):continue
+  sides=q.get('sides') or []
+  if len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price')) for x in sides):continue
+  if sport=='football' and not valid_price(q.get('draw')):continue
+  if str(q.get('observationBasis') or '').strip().lower()=='last_price_change':continue
+  try:
+   t=dt.datetime.fromisoformat(q.get('checkedAt','').replace('Z','+00:00'))
+   if t.tzinfo is None or t>now:continue
+  except (AttributeError,TypeError,ValueError):continue
+  has_old=True
+  if (now-t).total_seconds()<=3600:return 0
+ # Both missing and stale fixtures need another look; missing gets first priority.
+ return 1 if has_old else 2
+
+def recovery_metrics(before,after):
+ # Only comparable IDs are counted; missing/stale are distinct from fresh.
+ ids=set(before)&set(after)
+ return {'comparableMatches':len(ids),
+  'missingBefore':sum(before[i]==2 for i in ids),'staleBefore':sum(before[i]==1 for i in ids),
+  'missingAfter':sum(after[i]==2 for i in ids),'staleAfter':sum(after[i]==1 for i in ids),
+  'missingToFresh':sum(before[i]==2 and after[i]==0 for i in ids),
+  'staleToFresh':sum(before[i]==1 and after[i]==0 for i in ids),
+  'freshToGap':sum(before[i]==0 and after[i]>0 for i in ids),
+  'notComparableBefore':len(set(before)-ids),'notComparableAfter':len(set(after)-ids)}
+
 def refresh(seconds=80,pages=128):
  started=time.monotonic();today=dt.datetime.now(TZ).date().isoformat();state=C['C']['read_state']();source=state.setdefault('goldedge',{'pages':{},'leagues':[]});docs={};rows={s:[]for s in G['SPORTS']};events={};errors=[]
  for key,saved in source.get('events',{}).items():
   sport=saved['event'].get('sport')
   if sport in rows:events[(sport,saved['event']['id'])]=(saved['event'],saved['checkedAt'])
- attempted=0
+ attempted=0;attempted_by_sport={s:0 for s in rows};successful_by_sport={s:0 for s in rows}
  for sport in rows:
   for path in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
    doc=C['read'](path);docs[(sport,doc['date'])]=(path,doc);rows[sport].extend(doc['matches'])
@@ -51,9 +86,14 @@ def refresh(seconds=80,pages=128):
  for url in C['read'](ROOT/'data/sports-odds-priority-leagues.json'):
   sport=url.split('/odds/',1)[-1].split('/',1)[0]
   if sport in rows and re.fullmatch(r'https://www\.goldedge\.net/odds/'+sport+r'/[a-z0-9-]+/[a-z0-9-]+',url):seed.append((sport,url))
+ # Bound board/detail page jobs including seeds. Catalogue checks are tracked separately.
+ seed=fair_jobs(seed,max(0,pages),lambda j:(j[1]!=G['BASE']+'/odds/'+j[0],j[1]))
+ catalogue_attempts=0
  # Complete public competition directories, rather than only the few leagues on the home page.
  for sport in rows:
   url=G['BASE']+'/sitemaps/'+sport+'-competitions.xml'
+  if time.monotonic()-started>seconds or pages<=0:continue
+  catalogue_attempts+=1
   try:
    body,stamp=C['fetch'](url,86400);tree=etree.fromstring(body,etree.XMLParser(resolve_entities=False,no_network=True,load_dtd=False));links=[]
    for value in tree.xpath('//*[local-name()="loc"]/text()'):
@@ -73,9 +113,9 @@ def refresh(seconds=80,pages=128):
   nonlocal attempted
   for (sport,url),found,leagues,stamp,error in results:
    if error and 'budget' in error.lower():errors.append({'source':url,'error':error});continue
-   attempted+=1;record=source['pages'].setdefault(url,{});record['lastAttemptAt']=dt.datetime.now(TZ).isoformat();record['status']='failed'if error else 'ok'
+   attempted+=1;attempted_by_sport[sport]+=1;record=source['pages'].setdefault(url,{});record['lastAttemptAt']=dt.datetime.now(TZ).isoformat();record['status']='failed'if error else 'ok'
    if error:errors.append({'source':url,'error':error});record['error']=error;continue
-   record.update(checkedAt=stamp,events=len(found));record.pop('error',None)
+   successful_by_sport[sport]+=1;record.update(checkedAt=stamp,events=len(found));record.pop('error',None)
    for link in leagues:
     if link not in source['leagues']:source['leagues'].append(link)
    for event in found:
@@ -90,13 +130,15 @@ def refresh(seconds=80,pages=128):
  age=lambda j:source['pages'].get(j[1],{}).get('lastAttemptAt')or source['pages'].get(j[1],{}).get('checkedAt','')
  # Only today's fixtures guide the gap priority. Historical catalogue rotation remains.
  current={sport:[r for r in rs if r.get('date')==today] for sport,rs in rows.items()}
- terminal={'completed','finished','final','cancelled','canceled','abandoned','postponed','retired','walkover','withdrawn','awarded','forfeit'}
+ priority_now=dt.datetime.now(TZ)
+ gaps={sport:{r['id']:winner_gap(r,sport,priority_now) for r in rs if str(r.get('status') or '').strip().lower() in ('scheduled','live')} for sport,rs in current.items()}
  def relevance(job):
   sport,url=job;parts=url.split('/');country=G['country'](parts[-2]);league=G['C']['league'](parts[-1]);score=0
   for row in current[sport]:
-   if row.get('priceInfo') or str(row.get('status') or '').casefold() in terminal or G['country'](row.get('country',''))!=country:continue
+   gap=gaps[sport].get(row['id'],0)
+   if not gap or G['country'](row.get('country',''))!=country:continue
    target=G['C']['league'](row.get('competition',''))
-   if league and target and (league in target or target in league):score+=1
+   if league and target and (league in target or target in league):score+=gap
   return score
  scores={j:relevance(j) for j in jobs}
  known=set();current_known=set()
@@ -105,7 +147,8 @@ def refresh(seconds=80,pages=128):
    for q in row.get('priceQuotes',[]):
     if q.get('provider')=='GoldEdge'and q.get('source'):
      job=(sport,q['source']);known.add(job)
-     if row.get('date')==today:current_known.add(job)
+     if row.get('date')==today:
+      current_known.add(job);scores[job]=max(scores.get(job,0),gaps[sport].get(row['id'],0))
  slots=max(0,pages-len(seed))
  jobs=select_jobs(jobs,known-set(seed),current_known,slots,age,lambda j:scores.get(j,0))
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,jobs))
@@ -131,7 +174,10 @@ def refresh(seconds=80,pages=128):
   total=coverage.setdefault(sport,{k:0 for k in counts})
   for key in counts:total[key]+=counts[key]
   daily.setdefault(sport,{})[day]={**counts,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc.get('enrichedAt')}
- report={'checkedAt':dt.datetime.now(TZ).isoformat(),'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_missing_winner_fair_sport_rotation','archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
+ measured_at=dt.datetime.now(TZ)
+ after={sport:{r['id']:winner_gap(r,sport,measured_at) for r in rs if str(r.get('status') or '').strip().lower() in ('scheduled','live')} for sport,rs in current.items()}
+ recovery={sport:recovery_metrics(gaps[sport],after[sport]) for sport in rows}
+ report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_missing_or_stale_winner_fair_sport_rotation','activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
  if healthpath.exists():
   health=C['read'](healthpath);health['coverage'].update(coverage);health.setdefault('dates',{}).update(daily);health['fallbackOdds']={k:report[k]for k in ['checkedAt','matched','bookmakerQuotes']};C['save'](healthpath,health)

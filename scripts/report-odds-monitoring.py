@@ -117,6 +117,33 @@ def efficiency_reports(movi, football, stamp):
         r['newRecordsPerRequest'] = round(new/n, 2) if n and new is not None else None
     return out
 
+def inplay_snapshot(raw):
+    if not isinstance(raw,dict): return None
+    n=safe_count(raw.get('freshLiveFixtureMatches'))
+    available=raw.get('archivePresent') is True
+    covered=safe_count(raw.get('freshLiveFixturesWithInplayOdds')) if available else None
+    if n is None or covered is not None and covered>n: covered=None
+    return {'archivePresent':available,'freshLiveFixtureMatches':n,'freshLiveFixturesWithInplayOdds':covered}
+
+def recovery_snapshot(report,stamp):
+    # Only the same-hour, explicitly measured aggregate is published. No source URLs or errors.
+    if not isinstance(report,dict): return None
+    at=attempt_time({'attemptedAt':report.get('recoveryMeasuredAt')},stamp)
+    if at is None or (stamp-at).total_seconds()>3600 or at.astimezone(TZ).date()!=stamp.astimezone(TZ).date(): return None
+    raw=report.get('activeWinnerRecovery')
+    if not isinstance(raw,dict): return None
+    fields=('comparableMatches','missingBefore','staleBefore','missingAfter','staleAfter','missingToFresh','staleToFresh','freshToGap')
+    sports={}
+    for sport in SPORTS:
+        v=raw.get(sport)
+        if not isinstance(v,dict): continue
+        r={k:safe_count(v.get(k)) for k in fields}
+        if any(x is None for x in r.values()): continue
+        n=r['comparableMatches']
+        if r['missingBefore']+r['staleBefore']>n or r['missingAfter']+r['staleAfter']>n or r['missingToFresh']>r['missingBefore'] or r['staleToFresh']>r['staleBefore'] or r['freshToGap']>n-r['missingBefore']-r['staleBefore'] or r['missingToFresh']+r['staleToFresh']>n-r['missingAfter']-r['staleAfter']: continue
+        sports[sport]=r
+    return {'observedAt':at.isoformat(),'sports':sports} if sports else None
+
 def snapshot(health, quotas, stamp):
     # An audit is a dated observation; do not create a point for a stale file.
     if not isinstance(health, dict) or health.get('date') != stamp.astimezone(TZ).date().isoformat():
@@ -143,6 +170,8 @@ def snapshot(health, quotas, stamp):
                 fresh = recorded = named = None
             markets[market] = {'recorded':recorded,'fresh':fresh,'namedFresh':named}
         sports[sport] = {'matches':total,'markets':markets}
+        ip=inplay_snapshot(raw.get('inplay'))
+        if ip is not None: sports[sport]['inplay']=ip
     return {'observedAt':observed.isoformat(),'recordedAt':stamp.isoformat(),'sports':sports,'quotas':quotas}
 
 def retain(existing, point, stamp):
@@ -173,6 +202,9 @@ def build(root=ROOT, stamp=None):
             if not fixture.is_file() or not archive.is_file():
                 health['sports'][sport] = {}
     point = snapshot(health, quotas, stamp)
+    if point is not None:
+        recovery=recovery_snapshot(load(d/'sports-daily'/'fallback-odds-health.json'),stamp)
+        if recovery is not None: point['fallbackRecovery']=recovery
     existing = load(out) or {}
     points = retain(existing,point,stamp)
     result = {'schema':1,'generatedAt':stamp.isoformat(),'dateUtc':stamp.astimezone(UTC).date().isoformat(),
