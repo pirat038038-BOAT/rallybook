@@ -3,6 +3,8 @@ name: Rallybook odds UI regression
 on:
   pull_request:
     paths:
+      - "dist/football.js"
+      - "scripts/check-football-center.cjs"
       - "dist/odds-history.js"
       - "dist/daily.js"
       - "dist/sports-daily.js"
@@ -56,6 +58,7 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           node scripts/audit-publication-freshness.cjs >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - run: node scripts/check-football-center.cjs
       - run: node scripts/check-odds-trends.cjs
       - run: node scripts/check-daily-ui.cjs
       - run: node scripts/check-sports-daily.cjs
