@@ -56,6 +56,15 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   if day not in bundles:
    path=OUT/'dates'/(day+'.json.gz');bundles[day]=read(path) if path.exists() else {'date':day,'matches':{}}
   return bundles[day]
+ # Use the previous audit only for the same Bangkok fixture date.
+ recovery=set()
+ health=D/'odds-history/update-health.json'
+ if hourly and health.exists():
+  try:
+   report=read(health)
+   if report.get('date')==today.isoformat():
+    recovery=set(report.get('sports',{}).get('tennis',{}).get('winnerAudit',{}).get('recoveryMatchIds',[]))
+  except (ValueError,TypeError,OSError):pass
  # Migrate existing per-match records losslessly before removing redundant public files.
  legacy=OUT/'matches'
  if legacy.exists():
@@ -83,6 +92,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      try:winner_stale=not winner_stamp or not 0<=(now-dt.datetime.fromisoformat(winner_stamp)).total_seconds()<3600
      except (ValueError,TypeError):winner_stale=True
      gap=(missing + (2*(len(CORE)+2) if winner_missing else len(CORE)+2 if winner_stale else 0)) if row[5] not in ['completed','retired','walkover','cancelled','postponed'] else 0
+     if gap and mid in recovery:gap+=len(CORE)+2
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
@@ -135,7 +145,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   # Persist after each batch so external job limits never discard backfill progress.
   for f in legacy.glob('*.json.gz') if legacy.exists() else []:f.unlink()
   if legacy.exists() and not any(legacy.iterdir()):legacy.rmdir()
-  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days}
+  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days,'auditRecoveryCandidates':sum(x[2] in recovery for x in hourly_candidates)}
   save(OUT/'index.json',summary)
  flush()
  for offset in range(0,len(candidates),36):
