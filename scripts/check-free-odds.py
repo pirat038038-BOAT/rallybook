@@ -36,6 +36,17 @@ assert q('Full Time Result',label='Team A',fixture_id='wrong') is None
 assert q('Full Time Result',label='Team A',ts='12:00') is None
 assert q('1st Half Asian Handicap',side='H',handicap='-0.5') is None
 assert q('Asian Handicap',side='H',handicap=None,line='To Win') is None
+assert q('Alternative Asian Handicap',side='H',handicap='-1.5')['line']==h['line']
+assert q('Alternative Goal Line',side='O',line='2.5')['unit']=='goals'
+assert q('Alternative Goal Line',side='O',line='2.5',period='half-1') is None
+assert q('Alternative Asian Handicap',side='H',handicap='-1.5',suspended=True) is None
+def tq(name,**extra):return M['market_row']({**base,'group_name':name,**extra},match,row,'tennis',stamp)
+assert tq('Match Handicap (Games)',side='H',handicap='-2.5')['market']=='gameHandicap'
+assert tq('Total Games 2-Way',side='U',line='22.5')['unit']=='games'
+assert tq('Total Games 2-Way',side='U',line='22.5',period='set-1') is None
+assert tq('Correct Set Score',label='2-0') is None
+assert tq('Total Games 2-Way',side='U',line='unknown') is None
+
 # Actual documented optional phase and market confirmation shape.
 prematch={**match,'in_play':False,'group_status':{'40':{'polled_at':'2026-12-01T00:01:00Z','stale':False}}}
 implicit={**base,'group_id':'40','group_name':'Full Time Result','label':'Team A'}
@@ -248,6 +259,59 @@ r=M['valid_supplemental'](src,'football',stamp)
 assert M['possible_duplicate'](r,M['duplicate_guard']([{**r,'id':'primary','competition':'Different league'}],'football'),'football')
 assert M['supplemental_id']('football',src)!=M['supplemental_id']('football',{**src,'away':'Different Town'})
 assert M['valid_supplemental']({**src,'home':'TBD'},'football',stamp) is None
+
+# Reviewed league spelling variants are narrowly scoped. Exact sides and
+# minute-level kickoff, gender and ambiguity checks remain mandatory.
+for sport,source_league,canonical_league in [
+ ('football','Ukraine Vyscha Liga','Ukrainian Premier League'),
+ ('football','Vietnam V-League 2','Vietnam National First Class League'),
+ ('football','Malaysia Super League','Malaysian Super League'),
+ ('football','Egypt Division 2','Egyptian Division 2'),
+ ('football','Israel Leumit Liga','Israel. Liga Leumit'),
+ ('badminton','Welsh Int Women','Welsh International, Women, Singles'),
+ ('volleyball','Czechia 1. Liga','Czech Republic. League 1')]:
+ canonical={**row,'competition':canonical_league}
+ source={**match,'league':source_league}
+ index=M['mapping_index']([canonical],sport)
+ assert M['smart_bind'](source,index,sport)['id']=='m1'
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-12-01T12:01:00Z'},index,sport) is None
+ assert M['smart_bind']({**source,'away':'Unrelated participant'},index,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'duplicate'}],sport),sport) is None
+assert M['league_key']('Welsh Int Women','badminton')!=M['league_key']('Welsh Int','badminton')
+assert M['league_key']('Vietnam V-League 1','football')!=M['league_key']('Vietnam V-League 2','football')
+# Full-match / fresh set coverage must not count different scopes, books,
+# timestamps, future or opening observations as complete current evidence.
+metric=M['strict_market_metrics']
+market=['handicap','correctScore']
+stale_stamp=stamp+dt.timedelta(hours=2)
+strict=metric([h,a],{'m1'},market,stamp)
+assert strict['handicap']['recordedFullMatchCount']==1
+assert strict['handicap']['freshFullMatchCount']==1
+assert strict['handicap']['fullMatchGapTo80']==0
+assert metric([h,a],{'m1'},market,stale_stamp)['handicap']['freshFullMatchCount']==0
+assert metric([{**h,'period':'half-1-inplay'},{**a,'period':'half-1-inplay'}],{'m1'},market,stamp)['handicap']['recordedFullMatchCount']==0
+assert metric([h,{**a,'bookmaker':'Other'}],{'m1'},market,stamp)['handicap']['recordedFullMatchCount']==0
+assert metric([h,{**a,'checkedAt':(stamp+dt.timedelta(seconds=1)).isoformat()}],{'m1'},market,stamp)['handicap']['recordedFullMatchCount']==0
+assert metric([{**h,'phase':'opening'},{**a,'phase':'opening'}],{'m1'},market,stamp)['handicap']['recordedFullMatchCount']==0
+assert metric([h,a],set(),market,stamp)['handicap']['fullMatchCoveragePct'] is None
+assert metric([h,a],{'m1'},market,None)=={}
+cs=metric([q('Correct Score',label='1-0')],{'m1'},market,stamp)['correctScore']
+assert cs['recordedFullMatchCount']==1 and cs['measurement']=='presence_only'
+# Tennis compact tuples preserve their known context in the matcher.
+tennis_doc={'events':{'e':{'title':'Example ITF','gender':'women'}},'players':{'a':{'name':'Player A'},'b':{'name':'Player B'}},'matches':[['te-1','12:00','e','a','b','scheduled',None,'',[],None,'singles',None,None,[],[],None]]}
+tr=list(M['tennis_rows'](tennis_doc,'2026-12-01'))[0]
+assert tr['gender']=='women' and tr['discipline']=='singles'
+assert not M['compatible_context']({'gender':'men'},tr)
+assert not M['compatible_context']({'discipline':'doubles'},tr)
+# The main runner must reserve at collection time, not at workflow startup.
+runner=(ROOT/'scripts/run-github-refresh.py').read_text()
+for name in ('free-odds-supplement.py','api-football-supplement.py'):
+ assert runner.index("'scripts/"+name+"','--reserve'")<runner.index("'scripts/"+name+"','--collect'")
+ assert runner.index("'scripts/build-odds-history.py'")<runner.index("'scripts/"+name+"','--reserve'")
+workflow=(ROOT/'.github/workflows/hourly-tennis-data.yml').read_text()
+assert 'python scripts/free-odds-supplement.py --reserve' not in workflow
+assert 'python scripts/api-football-supplement.py --reserve' not in workflow
+
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')

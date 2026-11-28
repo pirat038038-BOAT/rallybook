@@ -83,6 +83,20 @@ SPORT_LEAGUE_ALIASES={
  'badminton':{'welshint':'welshinternationalsingles','welshinternational':'welshinternationalsingles','welshinternationalsingles':'welshinternationalsingles',
  'syedmodiintwomen':'syedmodiinternationalwomensingles','syedmodiinternationalwomensingles':'syedmodiinternationalwomensingles','syedmodiinternationalchampionshipswomen':'syedmodiinternationalwomensingles'},
  'tennis':{'challengerankara':'ankarachallenger','ankarachallenger':'ankarachallenger'}}
+# Explicit same-competition spelling variants from the 2026-11-27 mapping review.
+# No generic country/league stripping, tier changes, fuzzy or shifted-time binding.
+SPORT_LEAGUE_ALIASES.setdefault('football',{}).update({
+ 'ukrainevyschaliga':'ukrainianpremierleague','ukrainianpremierleague':'ukrainianpremierleague',
+ 'vietnamvleague2':'vietnamvleague2','vietnamnationalfirstclassleague':'vietnamvleague2',
+ 'vietnamvleaguedivision2':'vietnamvleague2',
+ 'malaysiasuperleague':'malaysiasuperleague','malaysiansuperleague':'malaysiasuperleague',
+ 'egyptdivision2':'egyptdivision2','egyptiandivision2':'egyptdivision2',
+ 'israelleumitliga':'israelligaleumit','israelligaleumit':'israelligaleumit'})
+SPORT_LEAGUE_ALIASES['badminton'].update({
+ 'welshintwomen':'welshinternationalwomensingles',
+ 'welshinternationalwomensingles':'welshinternationalwomensingles'})
+SPORT_LEAGUE_ALIASES['volleyball'].update({
+ 'czechia1liga':'czechrepublicleague1','czechrepublicleague1':'czechrepublicleague1'})
 TEAM_ALIASES.setdefault('volleyball',{}).update({
  'japansvleague':[('Osaka Sakai Blazers','Osaka Blazers Sakai')],
  'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe')],
@@ -258,6 +272,12 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   explicit=live_subperiod(sport,q.get('period'),name)
   if not explicit:return reject('period_not_match')
   scope,name=explicit;group='' # match-level group IDs do not establish subperiod scope
+ else:
+  # Explicit match-market labels observed in the provider's rejection audit.
+  # No generic Line/Total or Correct Set Score guesses: their units/scope can differ.
+  aliases={'football':{'alternative asian handicap':'asian handicap','alternative goal line':'goal line'},
+   'tennis':{'match handicap (games)':'game handicap','total games 2-way':'total games'}}
+  name=aliases.get(sport,{}).get(name,name)
  rev=row.get('_movioddsReversed',textkey(m['home'])!=textkey(row['a']))
  def team(v):
   k=textkey(v)
@@ -314,7 +334,9 @@ def tennis_rows(doc,date):
   competition=event.get('name') or event.get('title')
   if not competition:continue
   yield {'id':r[0],'a':a['name'],'b':b['name'],'start':start.isoformat(),'competition':competition,
-   'archiveA':a.get('url') or a['name'],'archiveB':b.get('url') or b['name']}
+   'archiveA':a.get('url') or a['name'],'archiveB':b.get('url') or b['name'],
+   'gender':(r[15] if len(r)>15 and r[15] else event.get('gender')) or '',
+   'discipline':r[10] if isinstance(r[10],str) else ''}
 
 # Supplemental fixtures live in a separate public overlay. They never enter
 # the primary sports/tennis files or the canonical history builder.
@@ -579,12 +601,16 @@ def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
  report={'enabled':enabled(),'attemptedAt':now().isoformat(),'sports':{},'status':'disabled_or_no_reserved_slot'}
- if not enabled() or ticket.get('run')!=os.environ.get('GITHUB_RUN_ID') or ticket.get('attempt')!=os.environ.get('GITHUB_RUN_ATTEMPT') or not ticket.get('sports'):return report
+ if not enabled():return {**report,'status':'disabled_missing_key_or_approval'}
+ if not ticket.get('sports'):return {**report,'status':'no_reserved_slot'}
+ if ticket.get('run')!=os.environ.get('GITHUB_RUN_ID') or ticket.get('attempt')!=os.environ.get('GITHUB_RUN_ATTEMPT'):return {**report,'status':'reservation_run_mismatch'}
  # Do not spend slots allocated to another UTC hour/month after a long job.
  if slot(now())!=ticket['slot']:return {**report,'status':'expired_reservation'}
  report['status']='attempted'
+ report['reservedSports']=list(ticket['sports']);report['deferredSports']=[]
  for sport in ticket['sports']:
-  if slot(now())!=ticket['slot']:break
+  if slot(now())!=ticket['slot']:
+   report['deferredSports']=[s for s in ticket['sports'] if s not in report['sports']];report['deferReason']='hour_boundary';break
   if sport not in SPORTS:continue
   try:
    url='https://moviodds.com/odds?sport='+SPORTS[sport]
@@ -603,7 +629,8 @@ def collect():
   except urllib.error.HTTPError as e:
    report['sports'][sport]={'status':'failed','httpStatus':e.code}
    if e.code==429:report['blockedMonth']=slot(now())[:7]
-   if e.code in (401,403,429):break
+   if e.code in (401,403,429):
+    report['deferredSports']=[s for s in ticket['sports'] if s not in report['sports']];report['deferReason']='provider_http_'+str(e.code);break
   except (ValueError,TypeError,KeyError,OSError,EOFError) as e:report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request','detail':str(e) if str(e) in ('wire_limit','decoded_limit','Unexpected board schema') else 'inspect_source_shape'}
   except Exception as e:
    # A supplemental provider/schema failure must not stop the other sports.
@@ -633,6 +660,30 @@ def complete_market_ids(records,ids):
  return dict(covered)
 def complete_market_counts(records,ids):
  return {k:len(v) for k,v in complete_market_ids(records,ids).items()}
+def strict_market_metrics(records,ids,markets,stamp):
+ # Full-match and fresh-complete are separate from the existing any-period KPI.
+ # Correct Score can only be measured by presence, not universal outcome completeness.
+ if stamp is None:return {}
+ eligible=[]
+ for r in records:
+  t=instant(r.get('checkedAt'));p=number(r.get('price'))
+  if r.get('matchId') in ids and t and t<=stamp and p and p>1 and r.get('phase') not in ('opening','previous','open','close'):
+   eligible.append(r)
+ full=[r for r in eligible if r.get('period') in ('match','match-inplay')]
+ fresh=[r for r in full if (stamp-instant(r['checkedAt'])).total_seconds()<=3600]
+ full_ids=complete_market_ids(full,ids);fresh_ids=complete_market_ids(fresh,ids)
+ full_ids['correctScore']={r['matchId'] for r in full if r.get('market')=='correctScore'}
+ fresh_ids['correctScore']={r['matchId'] for r in fresh if r.get('market')=='correctScore'}
+ out={};n=len(ids);needed=(80*n+99)//100
+ for market in markets:
+  a=len(full_ids.get(market,set()));b=len(fresh_ids.get(market,set()))
+  out[market]={'recordedFullMatchCount':a,'freshFullMatchCount':b,
+   'fullMatchCoveragePct':round(100*a/n,2) if n else None,
+   'freshFullMatchCoveragePct':round(100*b/n,2) if n else None,
+   'fullMatchGapTo80':max(0,needed-a) if n else None,
+   'freshFullMatchGapTo80':max(0,needed-b) if n else None,
+   'measurement':'presence_only' if market=='correctScore' else 'complete_named_bookmaker_set'}
+ return out
 def coverage(report,dist=D):
  # Strict denominator: every today's fixture and each applicable existing market.
  # No omitted missing markets; distinct from 60-minute freshness.
@@ -651,9 +702,12 @@ def coverage(report,dist=D):
   else:
    fixture=read(dist/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]}) if day else {'matches':[]};ids={r['id'] for r in fixture['matches']}
   history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]}) if day else {'records':[]}
-  complete=complete_market_counts(history['records'],ids)
-  supplement=[r for r in history['records'] if r.get('provider')=='MoviOdds' and r.get('matchId') in ids]
-  primary=[r for r in history['records'] if r.get('provider')!='MoviOdds']
+  stamp=instant(report.get('generatedAt'))
+  records=[r for r in history['records'] if stamp is None or ((t:=instant(r.get('checkedAt'))) and t<=stamp)]
+  strict=strict_market_metrics(records,ids,markets,stamp)
+  complete=complete_market_counts(records,ids)
+  supplement=[r for r in records if r.get('provider')=='MoviOdds' and r.get('matchId') in ids]
+  primary=[r for r in records if r.get('provider')!='MoviOdds']
   supplemental_complete=complete_market_counts(supplement,ids)
   primary_complete=complete_market_counts(primary,ids)
   required_count=(80*n+99)//100
@@ -668,7 +722,8 @@ def coverage(report,dist=D):
    v['additionalMatchesNeeded']=max(0,required_count-achieved) if n else None
    v['movioddsCompleteMatches']=supplemental_complete.get(k,0) if k!='correctScore' else None
    v['incrementalCompleteMatchesFromMoviOdds']=max(0,complete.get(k,0)-primary_complete.get(k,0)) if k!='correctScore' else None
-  out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all((v['completeCoveragePct'] if v['completeCoveragePct'] is not None else v['coveragePct'])>=80 for v in items.values()) if n else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
+   v.update(strict.get(k,{}))
+  out[sport]={'matches':n,'marketCoverage':items,'coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all(v['additionalMatchesNeeded']==0 for v in items.values()) if n else None,'targetMetFullMatch':all(v['fullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'targetMetFreshFullMatch':all(v['freshFullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
  return out
 def recovery_queue(fixtures,records,markets,stamp):
  # Read-only planning: complete named-bookmaker snapshots, not isolated

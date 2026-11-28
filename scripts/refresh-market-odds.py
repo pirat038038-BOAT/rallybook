@@ -23,6 +23,23 @@ def hourly_eligible(old,day,today,now):
  try:return dt.datetime.fromisoformat(stamp).astimezone(TZ).replace(minute=0,second=0,microsecond=0)<now.replace(minute=0,second=0,microsecond=0)
  except (ValueError,TypeError):return True
 
+def hourly_order(candidates,today,limit):
+ # Reserve at most half today's slots for matches with missing market evidence.
+ # Retain oldest-attempt rotation and nearby-date ordering for the other half.
+ ordered=sorted(candidates,key=lambda x:x[:3])
+ current=[x for x in ordered if x[3]==today.isoformat()]
+ urgent=sorted([x for x in current if x[-1]>0],key=lambda x:(-x[-1],x[1],x[2]))[:limit//2]
+ picked={x[2] for x in urgent}
+ rotation=[x for x in ordered if x[2] not in picked]
+ # Interleave rather than draining the urgent lane before the time budget expires.
+ out=[]
+ for i in range(limit):
+  if i%2==0 and urgent:out.append(urgent.pop(0))
+  elif rotation:out.append(rotation.pop(0))
+  elif urgent:out.append(urgent.pop(0))
+  else:break
+ return [x[2:-1] for x in out]
+
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;hourly_candidates=[];attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
  def bundle(day):
@@ -49,7 +66,10 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category))
+     missing=sum(not (old or {}).get('markets',{}).get(k) for k in CORE+['oddEven'])
+     # Terminal fixtures remain in regular rotation; no historical gap is removed.
+     gap=missing if row[5] not in ['completed','retired','walkover','cancelled','postponed'] else 0
+     hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
    lane=0 if today<=day<=today+dt.timedelta(days=3) else 1 if today-dt.timedelta(days=14)<=day<=today else 2
@@ -67,7 +87,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      except StopIteration:pass
      if len(candidates)>=limit:break
     lists=next_lists
- if hourly:candidates=[x[2:] for x in sorted(hourly_candidates,key=lambda x:x[:3])[:limit]]
+ if hourly:candidates=hourly_order(hourly_candidates,today,limit)
  def fetch(item):
   nonlocal backoff
   mid,day,row,a,b,category=item;url='https://www.tennisexplorer.com/match-detail/?id='+mid.removeprefix('te-');cache=CACHE/(mid+'.html.gz');oldcache=CACHE/(mid+'.html')

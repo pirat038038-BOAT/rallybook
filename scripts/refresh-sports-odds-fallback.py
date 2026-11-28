@@ -3,6 +3,41 @@ import argparse,concurrent.futures,datetime as dt,pathlib,runpy,time,json,re,url
 from lxml import etree
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'));G=runpy.run_path(str(ROOT/'scripts/goldedge-sports.py'));TZ=ZoneInfo('Asia/Bangkok')
+def fair_jobs(jobs,limit,key):
+ # Round-robin sport lanes; a large football catalogue cannot consume every slot.
+ lanes={}
+ for job in sorted(set(jobs),key=lambda j:(key(j),j)):
+  lanes.setdefault(job[0],[]).append(job)
+ order=sorted(lanes,key=lambda sport:(key(lanes[sport][0]),sport))
+ out=[]
+ while order and len(out)<limit:
+  remaining=[]
+  for sport in order:
+   if len(out)>=limit:break
+   out.append(lanes[sport].pop(0))
+   if lanes[sport]:remaining.append(sport)
+  order=remaining
+ return out
+
+def select_jobs(league_jobs,event_jobs,current_known,slots,age,relevance):
+ event_jobs=set(event_jobs);league_jobs=set(league_jobs)-event_jobs
+ event_slots=min(len(event_jobs),max(0,slots)//2)
+ league_slots=max(0,slots)-event_slots
+ # A bounded priority lane and oldest-attempt lane protect both recovery and rotation.
+ target=[j for j in league_jobs if relevance(j)>0]
+ priority=fair_jobs(target,league_slots//2,lambda j:(-relevance(j),age(j)))
+ chosen=set(priority)
+ rotation=fair_jobs([j for j in league_jobs if j not in chosen],league_slots-len(priority),age)
+ events=fair_jobs(event_jobs,event_slots,lambda j:(j not in current_known,age(j)))
+ remaining=max(0,slots)-len(events)-len(priority)-len(rotation)
+ extra=fair_jobs([j for j in event_jobs if j not in set(events)],remaining,lambda j:(j not in current_known,age(j)))
+ # Interleave discovery and detail lanes so a time cutoff cannot consume only detail pages.
+ lanes=[priority,events,rotation,extra];out=[]
+ while any(lanes):
+  for lane in lanes:
+   if lane:out.append(lane.pop(0))
+ return out
+
 def refresh(seconds=80,pages=128):
  started=time.monotonic();today=dt.datetime.now(TZ).date().isoformat();state=C['C']['read_state']();source=state.setdefault('goldedge',{'pages':{},'leagues':[]});docs={};rows={s:[]for s in G['SPORTS']};events={};errors=[]
  for key,saved in source.get('events',{}).items():
@@ -53,14 +88,17 @@ def refresh(seconds=80,pages=128):
   sport=url.split('/odds/',1)[-1].split('/',1)[0]
   if sport in rows and (sport,url)not in seed:jobs.append((sport,url))
  age=lambda j:source['pages'].get(j[1],{}).get('lastAttemptAt')or source['pages'].get(j[1],{}).get('checkedAt','')
- # Target missing-price leagues while reserving most league slots for fair oldest-first rotation.
+ # Only today's fixtures guide the gap priority. Historical catalogue rotation remains.
+ current={sport:[r for r in rs if r.get('date')==today] for sport,rs in rows.items()}
+ terminal={'completed','finished','final','cancelled','canceled','abandoned','postponed','retired','walkover','withdrawn','awarded','forfeit'}
  def relevance(job):
   sport,url=job;parts=url.split('/');country=G['country'](parts[-2]);league=G['C']['league'](parts[-1]);score=0
-  for row in rows[sport]:
-   if row.get('priceInfo') or G['country'](row.get('country',''))!=country:continue
+  for row in current[sport]:
+   if row.get('priceInfo') or str(row.get('status') or '').casefold() in terminal or G['country'](row.get('country',''))!=country:continue
    target=G['C']['league'](row.get('competition',''))
    if league and target and (league in target or target in league):score+=1
   return score
+ scores={j:relevance(j) for j in jobs}
  known=set();current_known=set()
  for sport in rows:
   for row in rows[sport]:
@@ -68,11 +106,8 @@ def refresh(seconds=80,pages=128):
     if q.get('provider')=='GoldEdge'and q.get('source'):
      job=(sport,q['source']);known.add(job)
      if row.get('date')==today:current_known.add(job)
- slots=max(0,pages-len(seed));event_slots=min(len(known),slots//2);league_slots=slots-event_slots
- priority=sorted(jobs,key=lambda j:(relevance(j)==0,age(j),-relevance(j)))[:league_slots//3];chosen={j[1]for j in priority}
- jobs=(priority+[j for j in sorted(jobs,key=age)if j[1]not in chosen])[:league_slots]
- # Reserve actual slots for archived match pages; previous code always spent the entire budget on leagues.
- jobs=sorted(known,key=lambda j:(j not in current_known,age(j)))[:event_slots]+jobs
+ slots=max(0,pages-len(seed))
+ jobs=select_jobs(jobs,known-set(seed),current_known,slots,age,lambda j:scores.get(j,0))
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,jobs))
  indices={s:G['index_rows'](rs)for s,rs in rows.items()};matched={s:0 for s in rows};quotes=0;corrections=0
  for (sport,event_id),(event,stamp)in events.items():
@@ -96,7 +131,7 @@ def refresh(seconds=80,pages=128):
   total=coverage.setdefault(sport,{k:0 for k in counts})
   for key in counts:total[key]+=counts[key]
   daily.setdefault(sport,{})[day]={**counts,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc.get('enrichedAt')}
- report={'checkedAt':dt.datetime.now(TZ).isoformat(),'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
+ report={'checkedAt':dt.datetime.now(TZ).isoformat(),'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_missing_winner_fair_sport_rotation','archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
  if healthpath.exists():
   health=C['read'](healthpath);health['coverage'].update(coverage);health.setdefault('dates',{}).update(daily);health['fallbackOdds']={k:report[k]for k in ['checkedAt','matched','bookmakerQuotes']};C['save'](healthpath,health)

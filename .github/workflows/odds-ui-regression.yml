@@ -18,6 +18,10 @@ on:
       - "scripts/free-odds-supplement.py"
       - "scripts/check-free-odds.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/refresh-sports-odds-fallback.py"
+      - "scripts/refresh-market-odds.py"
+      - "scripts/check-hourly-odds.py"
+      - ".github/workflows/hourly-tennis-data.yml"
       - ".github/workflows/odds-ui-regression.yml"
   workflow_dispatch:
 
@@ -43,3 +47,5 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-odds-monitoring.py
       - run: python scripts/check-free-odds.py
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python scripts/check-hourly-odds.py
