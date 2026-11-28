@@ -97,6 +97,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quality-history-period').selectOption('week');
   await page.locator('#quality-history-graph svg').waitFor({state:'visible'});
   const historyXlsx=await download('#quality-history-export','.xlsx');assert.ok(historyXlsx.includes(Buffer.from('Period summary')));
+  assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart5.xml')));assert.ok(historyXlsx.includes(Buffer.from('Coverage chart')));assert.ok(historyXlsx.includes(Buffer.from('<c:scatterChart>')));
   await page.reload();await text('#overview-status','โหลดดัชนีสำเร็จ');await text('#watch-rows','Alpha FC');
   await openDetails('#overview-preset-list');assert.ok(await page.locator('#overview-preset-list option').filter({hasText:'Offline test'}).count());
   // Round-trip imports: remove the original, restore from the actual downloaded file.
