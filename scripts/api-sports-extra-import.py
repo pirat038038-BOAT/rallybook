@@ -21,7 +21,7 @@ def eligible_links(games,primary,sport):
  # Keep the original exact scoped identity, minute rounding and many-to-one rejection.
  sources=[f for raw in games if (f:=fixture(raw))]
  valid,links,_=M['resolve_board']([{**f,'sport':M['SPORTS'][sport]} for f in sources],primary,sport,{})
- return {f['id']:(f,links[f['id']]) for f in valid if f['id'] in links and f['status']=='NS'}
+ return {f['id']:(f,links[f['id']]) for f in valid if f['id'] in links and f['status']=='NS' and str(links[f['id']].get('status') or '').casefold() in ('scheduled','not_started','upcoming')}
 def quote(bet,value,source,row,book,sport,stamp,updated):
  name=str(bet.get('name') or '').strip().casefold();label=str(value.get('value') or '').strip()
  if value.get('suspended') not in (None,False):return None
@@ -64,7 +64,7 @@ def import_rows(odds,links,sport,stamp,dist=D):
   # Provider may omit update altogether: no price is imported in that case.
   updated=instant(item.get('update') or item.get('updatedAt'))
   kickoff=instant(source['kickoff_utc'])
-  if not updated or updated>stamp or updated>=kickoff:counts['unconfirmedUpdate']+=1;continue
+  if not updated or updated>stamp or updated>=kickoff or kickoff<=stamp:counts['unconfirmedUpdate']+=1;continue
   date=row.get('date')
   if not isinstance(date,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',date):counts['invalidDate']+=1;continue
   counts['matched']+=1
