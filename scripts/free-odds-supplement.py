@@ -107,6 +107,17 @@ SPORT_LEAGUE_ALIASES['basketball'].update({
  'poland1stdivision':'poland1liga','poland1liga':'poland1liga'})
 SPORT_LEAGUE_ALIASES['volleyball'].update({
  'turkiyeefelerleague':'turkeyefelerleague','turkeyefeleague':'turkeyefelerleague'})
+# Exact, country-specific naming variants evidenced in the current-day review
+# on 2026-11-28. Keep tier, gender and phase qualifiers; generic league names
+# (e.g. National League, League A1, MLS) remain review-only.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'japanjleague':'japanesej1league','japanesej1league':'japanesej1league',
+ 'swedenallsvenskanqualification':'swedishallsvenskanprorel','swedishallsvenskanprorel':'swedishallsvenskanprorel',
+ 'englandleague1':'eflleagueone','eflleagueone':'eflleagueone'})
+SPORT_LEAGUE_ALIASES['volleyball'].update({
+ 'estoniameesteliiga':'estonialeague1','estonialeague1':'estonialeague1'})
+SPORT_LEAGUE_ALIASES['tennis'].update({
+ 'wtabuenosaires':'buenosaireswta','buenosaireswta':'buenosaireswta'})
 TEAM_ALIASES.setdefault('volleyball',{}).update({
  'japansvleague':[('Osaka Sakai Blazers','Osaka Blazers Sakai')],
  'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe')],
