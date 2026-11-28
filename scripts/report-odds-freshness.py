@@ -98,6 +98,12 @@ def tennis_winner_audit(records,ids,now):
  recorded_ids={k[0] for k in complete};fresh_ids={k[0] for k in fresh}
  providers={p:{k[0] for k in fresh if k[1]==p} for p in sorted({k[1] for k in pairs})}
  return {'fixtureCount':len(ids),'completeFreshMatches':len(fresh_ids),'completeStaleMatches':len(recorded_ids-fresh_ids),'missingCompleteMatches':len(ids-recorded_ids),'coveragePct':round(100*len(fresh_ids)/len(ids),2) if ids else None,'targetPct':91.2,'providers':{p:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=p)))} for p,v in providers.items()},'recoveryMatchIds':sorted(ids-fresh_ids,key=str)}
+def recovery_comparison(previous,current):
+ old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
+ common=old&new
+ before=set(previous.get('recoveryMatchIds',[]))&common
+ after=set(current.get('recoveryMatchIds',[]))&common
+ return {'comparableMatches':len(common),'recovered':len(before-after),'regressed':len(after-before),'stillMissing':len(before&after),'newFixtures':len(new-old),'removedFixtures':len(old-new)}
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
@@ -122,6 +128,14 @@ def build():
    missing=set(audit['recoveryMatchIds'])
    audit['byDiscipline']={k:{'matches':len(v),'completeFreshMatches':len(v-missing),'coveragePct':round(100*len(v-missing)/len(v),2)} for k,v in sorted(categories.items())}
    audit['targetMet']=audit['coveragePct']>=audit['targetPct'] if audit['coveragePct'] is not None else None
+   audit['fixtureIds']=sorted(ids,key=str)
+   previous_path=D/'odds-history/update-health.json'
+   try:previous=read(previous_path,{})
+   except (ValueError,OSError):previous={}
+   old=previous.get('sports',{}).get('tennis',{}).get('winnerAudit',{})
+   if previous.get('date')==day and 'fixtureIds' in old:
+    audit['recoveryComparison']=recovery_comparison(old,audit)
+    audit['comparisonGeneratedAt']=previous.get('generatedAt')
    report['sports'][sport]['winnerAudit']=audit
  tennis=read(D/'markets/index.json',{})
  report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','auditRecoveryCandidates']}
