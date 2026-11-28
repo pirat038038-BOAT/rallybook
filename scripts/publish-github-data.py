@@ -1,7 +1,7 @@
 """Send verified data from private main to the SAME Site using GitHub OIDC.
 No Work, GitHub PAT, browser token, or per-hour Site deployment is required.
 """
-import base64,concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,subprocess,time,urllib.request,urllib.parse,urllib.error
+import base64,concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,subprocess,time,urllib.request,urllib.parse,urllib.error
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site'
@@ -56,7 +56,7 @@ def inventory():
   raw=path.read_bytes();files[p.removeprefix('dist/')]=(hashlib.sha256(raw).hexdigest(),len(raw),path)
  return baseline,files
 
-def publication_plan(baseline,remote_files,files):
+def publication_plan(baseline,remote_files,files,*,today=None,deferred=None):
  # Never send HTML through the data uploader or mark it natively published.
  # An unshipped page must not freeze independently verified data/JS on existing pages.
  changed=[];pending_html=[]
@@ -65,7 +65,19 @@ def publication_plan(baseline,remote_files,files):
   if not old or old['sha256']!=sha:
    if path.endswith('.html'):
     pending_html.append(path);continue
-   if size>6*1024*1024:raise RuntimeError('Asset exceeds safe batch size; compress losslessly before publishing: '+path)
+   if size>6*1024*1024:
+    # Only an older odds archive with an existing remote revision may be deferred.
+    # Current-day assets, missing historical copies and unrelated assets fail closed.
+    match=re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/(\d{4}-\d{2}-\d{2})\.json\.gz',path)
+    remote=remote_files.get(path)
+    older=False
+    if today is not None and match:
+     try:older=dt.date.fromisoformat(match.group(2))<dt.date.fromisoformat(today)
+     except ValueError:pass
+    if deferred is not None and older and isinstance(remote,dict) and re.fullmatch(r'[a-f0-9]{64}',str(remote.get('sha256',''))) and type(remote.get('size')) is int and 0<remote['size']<=6*1024*1024:
+     deferred.append({'path':path,'localSha256':sha,'localBytes':size,'retainedSha256':remote['sha256'],'retainedBytes':remote['size']})
+     continue
+    raise RuntimeError('Asset exceeds safe batch size; compress losslessly before publishing: '+path)
    changed.append((path,sha,size,file))
  return changed,sorted(pending_html)
 
@@ -95,7 +107,12 @@ def main():
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
  if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
- changed,pending_html=publication_plan(baseline,remote['files'],files)
+ pending_history=[]
+ changed,pending_html=publication_plan(baseline,remote['files'],files,today=today,deferred=pending_history)
+ # Confirm retained public bytes BEFORE activation; no silent loss of archives.
+ for item in pending_history:
+  verify_asset(item['path'],item['retainedSha256'],remote['revision'])
+  print('Historical update deferred (full archive remains in GitHub): '+item['path'],flush=True)
  if pending_html:print('Native HTML publication still required (not uploaded by data workflow): '+', '.join(pending_html),flush=True)
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
  start=request('/api/updates/start',{'parent':remote['revision'],'commit':commit},True)
@@ -118,12 +135,14 @@ def main():
  baseline_verified=bootstrap.get('allHashesMatch') is True and bootstrap.get('site')==ORIGIN and bootstrap.get('revision')==remote['revision']
  if not (ROOT/'data/github-readback.json').exists() and not baseline_verified:paths.update(remote['files'])
  paths={p for p in paths if p in files and not p.endswith('.html')}
- def verify(path):return verify_asset(path,files[path][0],active['revision'])
+ retained={item['path']:item['retainedSha256'] for item in pending_history}
+ paths.update(retained)
+ def verify(path):return verify_asset(path,retained.get(path,files[path][0]),active['revision'])
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
   for _ in pool.map(verify,sorted(paths)):pass
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
- summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':True,'pendingNativeHtml':pending_html}
+ summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not pending_history,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
  # These hashes were read through the existing Site, not merely from GitHub.
  board=json.loads((ROOT/'dist/sports-daily/index.json').read_text())
  summary['sportsDaily']={}
@@ -134,7 +153,8 @@ def main():
    'sha256':files[f'sports-daily/{sport}/{today}.json.gz'][0],'readbackVerified':True}
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
- summary['oddsReadbackVerified']=True
+ summary['oddsReadbackVerified']=not pending_history
+ summary['currentDayOddsReadbackVerified']=True
  summary['readbackAt']=dt.datetime.now(dt.timezone.utc).isoformat()
  summary['runId']=os.environ['GITHUB_RUN_ID']
  record=ROOT/'data/github-readback.json';record.write_text(json.dumps(summary,indent=2)+'\n')
@@ -144,5 +164,5 @@ def main():
  subprocess.run(['git','push','origin','HEAD:main'],cwd=ROOT,check=True)
  print(json.dumps(summary,indent=2))
  if os.environ.get('GITHUB_STEP_SUMMARY'):
-  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Existing Rallybook data assets updated and read back (native HTML tracked separately)\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
+  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Current Rallybook data updated and read back (pending historical assets and native HTML tracked separately)\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
 if __name__=='__main__':main()
