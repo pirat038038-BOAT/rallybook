@@ -206,3 +206,18 @@ assert "refresh_hourly_sports(fixtures=not full)" in runner
 assert "'scripts/refresh-market-odds.py','--hourly'" in runner
 assert runner.index("'scripts/refresh-market-odds.py','--hourly'")<runner.index("'scripts/build-odds-history.py'")<runner.index("'scripts/report-odds-freshness.py'")
 print('PASS: hourly tennis queue, per-market real freshness for all five sports, no stale/opening/future quote masquerading as new, Python syntax and ordered hourly history generation.')
+
+
+# Tennis A/B completeness requires one full-match bookmaker pair.
+complete=M['complete_winner']
+def winner_market(books,period='match'):
+ return {'moneyline':[{'period':period,'bookmakers':[{'selections':{k:{'price':v} for k,v in b.items()}} for b in books]}]}
+assert complete(winner_market([{'A':1.8,'B':2.1}]))
+assert not complete(winner_market([{'A':1.8}]))
+assert not complete(winner_market([{'B':2.1}]))
+assert not complete(winner_market([{'A':1.8},{'B':2.1}]))
+assert not complete(winner_market([{'A':1.8,'B':2.1}],'set-1'))
+assert not complete(winner_market([{'A':True,'B':2.1}]))
+assert not complete(winner_market([{'A':1,'B':2.1}]))
+assert not complete({})
+print('PASS: complete tennis A/B winner pair validation.')
