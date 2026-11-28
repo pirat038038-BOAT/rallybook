@@ -123,6 +123,16 @@ TEAM_ALIASES.setdefault('volleyball',{}).update({
  'kazakhstannationalleague':[('VC Atyrau','Atyrau'),('VC Aktobe','Aktobe')],
  'bulgariasuperliga':[('Neftohimic 2010','Neftohimic 2010 Burgas'),('Dunav Ruse','Dunav'),('Pirin Razlog','Pirin')]})
 TEAM_ALIASES.setdefault('basketball',{}).update({'japanbleagueone':[('Rising Zephyr Fukuoka','Rizing Zephyr Fukuoka')]})
+# Current-day source review: narrow, same-league spelling/club-name variants.
+# Do not alias the disputed Poland Plus Liga/Tauron Liga, generic tennis ITF
+# events, shifted kickoff times, or abbreviated doubles partners.
+TEAM_ALIASES['football'].setdefault('japanesej1league',[]).extend([
+ ('Kyoto Sanga','Kyoto Sanga FC'),('JEF United Ichihara-Chiba','JEF Utd Chiba')])
+TEAM_ALIASES['basketball']['japanbleagueone'].extend([
+ ('Tokyo United','Tokyo United BC'),('Niigata Albirex BB','Niigata Albirex'),
+ ('Tokyo Hachioji Bee Trains','Tokyo Hachioji Trains')])
+TEAM_ALIASES['volleyball'].setdefault('turkeyefelerleague',[]).extend([
+ ('Spor Toto','Spor Toto SK'),('Ziraat Bankası Ankara','Ziraat Bankasi')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 def league_keys(row,sport=None):
@@ -189,6 +199,23 @@ def smart_bind(m,index,sport):
  if (h,a) not in ((ak,bk),(bk,ak)):return None
  mode='exact' if delta==0 and textkey(m['home']) in (textkey(r['a']),textkey(r['b'])) and textkey(m['away']) in (textkey(r['a']),textkey(r['b'])) else 'scoped_alias_or_minute_rounding'
  return {**r,'_movioddsReversed':h==bk,'_movioddsMappingMode':mode}
+def mapping_rejection(m,scoped_index,exact_index,sport):
+ # Explain failed identity checks without relaxing the actual binding policy.
+ league=league_key(m.get('league'),sport);start=instant(m.get('kickoff_utc'))
+ h,a=(team_key(m.get(k),sport,league) for k in ('home','away'))
+ if not league or not start or not h or not a or h==a:return 'missing_identity'
+ scoped=scoped_index.get((league,tuple(sorted((h,a)))),[])
+ nearby=[r for r in scoped if instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
+ compatible=[r for r in nearby if compatible_context(m,r)]
+ if len(compatible)>1:return 'ambiguous_scoped_identity'
+ if nearby and not compatible:return 'context_conflict'
+ if len(compatible)==1:
+  delta=abs((instant(compatible[0]['start'])-start).total_seconds())
+  return 'kickoff_review_required' if delta>=60 else 'identity_review_required'
+ exact=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
+ if exact_index.get(exact):return 'competition_or_context_mismatch'
+ if scoped:return 'kickoff_outside_window'
+ return 'participant_or_competition_unresolved'
 def review_candidates(m,rows,sport):
  # Suggestions only. Limit output and do not publish provider raw payloads.
  start=instant(m.get('kickoff_utc'))
@@ -540,6 +567,7 @@ def import_board(payload,sport,stamp,dist=D):
   try:approvals=read(ROOT/'data'/'moviodds-verified-links.json',{}).get(sport,{})
   except (OSError,ValueError,TypeError,AttributeError):approvals={}
  valid,links,link_errors=resolve_board(payload['matches'],all_rows,sport,approvals)
+ scoped_index=mapping_index(all_rows,sport);mapping_diagnostics=Counter();today_diagnostics=Counter()
  day_mapping=board_day_metrics(valid,links,rows_by_id,day)
  # Spend the bounded manual-review budget on today's nearest fixtures first.
  valid=sorted(valid,key=lambda m:review_order(m,stamp))
@@ -565,7 +593,9 @@ def import_board(payload,sport,stamp,dist=D):
    key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
    reason='missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch'
    unmatched[reason]+=1;entry['reason']=reason
+   diagnostic=mapping_rejection(m,scoped_index,index,sport);mapping_diagnostics[diagnostic]+=1;entry['mappingDiagnostic']=diagnostic
    start=instant(m.get('kickoff_utc'))
+   if start and start.astimezone(TZ).date()==day:today_diagnostics[diagnostic]+=1
    if start and review_scans<300 and len(review)<200:
     bucket=int(start.timestamp()//3600)
     nearby=[r for h in (bucket-1,bucket,bucket+1) for r in time_buckets[h]]
@@ -646,7 +676,7 @@ def import_board(payload,sport,stamp,dist=D):
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog})
- return {**counts,'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
+ return {**counts,'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
