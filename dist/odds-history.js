@@ -1007,13 +1007,14 @@ function coverageTargetModel(doc,now=Date.now()){
  const markets=[],providers=[],summary=[];
  for(const [sport,label] of Object.entries(coverageSportLabels)){
   const src=doc.coverage[sport],n=count(src?.matches),rows=[];
-  for(const [market,v] of Object.entries(src?.marketCoverage||{})){
-   if(!Object.hasOwn(types,market)||!v||typeof v!=='object')continue;
+  const required={football:['1x2','doubleChance','moneyline','handicap','totals','correctScore','oddEven'],basketball:['moneyline','handicap','totals','correctScore','oddEven'],volleyball:['moneyline','handicap','totals','setHandicap','correctScore','oddEven'],badminton:['moneyline','handicap','totals','setHandicap','gameHandicap','correctScore','oddEven'],tennis:['moneyline','totals','setHandicap','gameHandicap','correctScore','oddEven']};
+  for(const market of required[sport]){
+   const v=src?.marketCoverage?.[market]||{};
    const full=n===null?null:count(v.recordedFullMatchCount,n),fresh=n===null?null:count(v.freshFullMatchCount,full??n);
    const target=n>0?Math.ceil(n*80/100):null;
    const gap=target!==null&&full!==null?Math.max(0,target-full):null;
    const recovery=doc.recoveryPlanning?.status==='ok'?doc.recoveryPlanning?.sports?.[sport]?.marketGaps?.[market]:null;
-   const ceiling=n===null?null:count(recovery?.maxIfActiveGapsRecovered,n);
+   const ceiling=n===null||full===null||recovery?.missing!==n-full?null:count(recovery?.maxIfActiveGapsRecovered,n);
    const row={sport,label,market,n,full,fresh,target,gap,fullPct:pct(full,n),freshPct:pct(fresh,n),freshGap:target!==null&&fresh!==null?Math.max(0,target-fresh):null,
     active:n===null?null:count(recovery?.recoverableMissing,n),terminal:n===null?null:count(recovery?.terminalMissing,n),unknown:n===null?null:count(recovery?.unconfirmedStatusMissing,n),
     ceilingPct:pct(ceiling,n),afterRecovery:target!==null&&ceiling!==null?Math.max(0,target-ceiling):null,measurement:market==='correctScore'?'พบราคาเท่านั้น':'ชุดครบ'};
@@ -1021,7 +1022,7 @@ function coverageTargetModel(doc,now=Date.now()){
   }
   const known=rows.filter(r=>r.gap!==null),main=rows.find(r=>r.market===(sport==='football'?'1x2':'moneyline'));
   summary.push({sport,label,n,mainPct:main?.fullPct??null,freshPct:main?.freshPct??null,mainGap:main?.gap??null,passed:known.filter(r=>r.gap===0).length,known:known.length,total:rows.length,
-   allMet:known.length&&known.length===rows.length?known.every(r=>r.gap===0):null});
+   allMet:known.some(r=>r.gap>0)?false:known.length===rows.length?true:null});
   for(const [provider,values] of Object.entries(src?.providerFullMatchContributions||{})){
    for(const [market,v] of Object.entries(values||{})){
     if(!Object.hasOwn(types,market)||!v||n===null)continue;
