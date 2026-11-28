@@ -14,8 +14,8 @@ function run(html,odds){
   for(const m of script.matchAll(new RegExp(alias+"\\('([^']+)'\\)",'g')))assert.ok(ids.includes(prefix+m[1]),'missing '+prefix+m[1]);
  }
  const cut=(a,b)=>{const i=script.indexOf(a),j=script.indexOf(b,i);assert.ok(i>=0&&j>i,'missing section '+a);return script.slice(i,j)};
- const code=cut('const SPORTS=','const $=id')+cut('const WATCH_LIMIT','const matchStates')+cut('function snapshotPriceState','function matchFilter')+cut('function directoryGroups','function directoryFilter')+cut('const PRESET_STORAGE','let presets=[];')+cut('function inspectFixtureQuality','function qualityDraw')+cut('function hourlyHealthModel','let lastHourlyHealth=null;');
- const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,hourlyHealthModel,hourlyHealthSheets};')();
+ const code=cut('const SPORTS=','const $=id')+cut('const WATCH_LIMIT','const matchStates')+cut('function snapshotPriceState','function matchFilter')+cut('function directoryGroups','function directoryFilter')+cut('const PRESET_STORAGE','let presets=[];')+cut('function inspectFixtureQuality','function qualityDraw')+cut('function hourlyHealthModel','let lastHourlyHealth=null;')+cut('function hourlyObservationHistory','let lastObservationHistory=null;');
+ const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets};')();
  let passed=0;
  const check=(name,fn)=>{fn();passed++;console.log('PASS '+name)};
  const date='2026-11-28',now=Date.parse(date+'T01:00:00Z');
@@ -55,6 +55,15 @@ function run(html,odds){
  check('health export has three sheets',()=>assert.equal(H.hourlyHealthSheets(H.hourlyHealthModel(health,now)).length,3));
  check('health export preserves zero count',()=>assert.equal(H.hourlyHealthSheets(H.hourlyHealthModel(health,now))[1].rows[1][1],0));
  check('health export unknown readback blank',()=>{const a=H.hourlyHealthSheets(H.hourlyHealthModel({...health,automation:{}},now));assert.equal(a[0].rows.find(r=>r[0]==='Readback age minutes')[1],'')});
+ const obs={schema:1,points:[{observedAt:date+'T00:10:00Z'},{observedAt:date+'T00:40:00Z'},{observedAt:date+'T02:00:00Z'},{observedAt:'invalid'}]};
+ check('observation 24 slots and current excluded',()=>{const h=H.hourlyObservationHistory(obs,24,now);assert.equal(h.rows.length,24);assert.equal(h.closed,23);assert.equal(h.found,1);assert.equal(h.missing,22)});
+ check('observation duplicate hour latest retained',()=>assert.equal(H.hourlyObservationHistory(obs,24,now).rows.at(-2).observed,date+'T00:40:00.000Z'));
+ check('observation future and invalid ignored',()=>assert.equal(H.hourlyObservationHistory(obs,24,now).current,'current_open'));
+ check('observation current does not inflate coverage',()=>{const h=H.hourlyObservationHistory({schema:1,points:[{observedAt:date+'T01:00:00Z'}]},24,now);assert.equal(h.found,0);assert.equal(h.current,'observed')});
+ check('observation invalid schema rejected',()=>assert.throws(()=>H.hourlyObservationHistory({},24,now)));
+ check('observation invalid range rejected',()=>assert.throws(()=>H.hourlyObservationHistory(obs,0,now)));
+ check('observation 31 day bounded history',()=>assert.equal(H.hourlyObservationHistory(obs,744,now).rows.length,744));
+ check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,3);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
  const w={};new Function('window',odds)(w);
  const O=w.RallybookOddsHistory;
  check('coverage and monitoring exports',()=>{assert.equal(typeof O.mountTournamentMarketCoverage,'function');assert.equal(typeof O.mountMonitoring,'function')});
