@@ -46,6 +46,30 @@ assert tq('Total Games 2-Way',side='U',line='22.5')['unit']=='games'
 assert tq('Total Games 2-Way',side='U',line='22.5',period='set-1') is None
 assert tq('Correct Set Score',label='2-0') is None
 assert tq('Total Games 2-Way',side='U',line='unknown') is None
+for sport in ('badminton','volleyball'):
+ def mq(name,**extra):return M['market_row']({**base,'group_name':name,**extra},match,row,sport,stamp)
+ r=mq('Match Handicap (Points)',side='H',handicap='-3.5')
+ assert r and r['market']=='handicap' and r['unit']=='points' and r['selection']=='B' and r['line']==3.5
+ assert mq('Match Handicap (Points)',side='H',handicap='-3.5',period='1') is None
+ assert mq('Match Handicap (Points)',side='H',handicap='unknown') is None
+ assert mq('Match Correct Score',label='2-0')['selection']=='0:2'
+ assert mq('Match Correct Score',label='2-0',suspended=True) is None
+ assert mq('Correct Set Score',label='25-21') is None
+for sport,source_league,target_league in [
+ ('football','Colombia Primera A','Colombian Primera A'),
+ ('football','Mexico Liga Premier A','Mexico. Liga Premier. Serie A'),
+ ('basketball','Austria 2 Liga','Austria. Second League'),
+ ('basketball','Poland 1st Division','Poland. 1 Liga'),
+ ('volleyball','Türkiye Efeler League','Turkey. Efe League')]:
+ canonical={**row,'competition':target_league}
+ source={**match,'league':source_league}
+ idx=M['mapping_index']([canonical],sport)
+ assert M['smart_bind'](source,idx,sport)['id']=='m1'
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-12-01T12:01:00Z'},idx,sport) is None
+ assert M['smart_bind']({**source,'away':'Different participant'},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'duplicate'}],sport),sport) is None
+assert M['league_key']('Austria 1 Liga','basketball')!=M['league_key']('Austria 2 Liga','basketball')
+assert M['league_key']('Mexico Liga Premier B','football')!=M['league_key']('Mexico Liga Premier A','football')
 
 # Actual documented optional phase and market confirmation shape.
 prematch={**match,'in_play':False,'group_status':{'40':{'polled_at':'2026-12-01T00:01:00Z','stale':False}}}
