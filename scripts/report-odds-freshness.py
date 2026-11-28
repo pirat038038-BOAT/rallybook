@@ -12,6 +12,48 @@ def instant(v):
   t=dt.datetime.fromisoformat(v)
   return t if t.tzinfo is not None else None
  except (ValueError,TypeError):return None
+def quote_stage(r):
+ def norm(v):return str(v or '').strip().lower().replace('-','_').replace(' ','_')
+ phase,stage=norm(r.get('phase')),norm(r.get('stage'))
+ live={'live','inplay','in_play'};pre={'prematch','pre_match','pre_game','pregame'}
+ l=phase in live or stage in live or r.get('inPlay') is True
+ p=phase in pre or stage in pre or r.get('inPlay') is False
+ return 'unknown' if l==p else 'inplay' if l else 'prematch'
+def fresh_live_ids(fixture,sport,now):
+ ids=set()
+ for r in fixture.get('matches',[]):
+  if sport=='tennis':
+   if not isinstance(r,list) or len(r)<=16 or not isinstance(r[16],dict):continue
+   mid,status,stamp=r[0],r[5],r[16].get('checkedAt')
+  else:
+   if not isinstance(r,dict):continue
+   mid,status,stamp=r.get('id'),r.get('status'),r.get('checkedAt')
+  t=instant(stamp)
+  if mid and status=='live' and t and 0<=(now-t).total_seconds()<=3600:ids.add(mid)
+ return ids
+def inplay_summary(records,ids,live_ids,now,archive_present):
+ stages={k:0 for k in ('inplay','prematch','unknown')}
+ live=[];seen=set()
+ for r in records:
+  if not isinstance(r,dict):continue
+  t=instant(r.get('checkedAt'));price=r.get('price')
+  if type(price) not in (int,float) or not 1<price<100000 or not t or t>now or not r.get('matchId') or r.get('market') not in MARKETS:continue
+  key=json.dumps(r,sort_keys=True,ensure_ascii=False,separators=(',',':'))
+  if key in seen:continue
+  seen.add(key)
+  stage=quote_stage(r);stages[stage]+=1
+  phase=str(r.get('phase') or '').strip().lower().replace('-','_').replace(' ','_')
+  if stage=='inplay' and phase not in ('opening','previous','open','close','closing','final'):live.append((r,t))
+ fresh=[(r,t) for r,t in live if (now-t).total_seconds()<=3600]
+ fresh_ids={r['matchId'] for r,t in fresh}
+ covered=fresh_ids & live_ids
+ markets={}
+ for market in MARKETS:
+  rows=[(r,t) for r,t in live if r['market']==market]
+  recent=[(r,t) for r,t in fresh if r['market']==market]
+  books={str(r['bookmaker']).strip().casefold() for r,t in recent if r.get('bookmaker') and str(r['bookmaker']).strip().casefold() not in ('','ไม่ระบุ bookmaker')}
+  markets[market]={'recordedQuotes':len(rows),'freshQuotes':len(recent),'freshMatches':len({r['matchId'] for r,t in recent}),'freshNamedBookmakers':len(books)}
+ return {'archivePresent':archive_present,'stageRecords':stages,'inplayCurrentObservations':len(live),'freshQuotes':len(fresh),'freshMatches':len(fresh_ids),'freshPrimaryMatches':len(fresh_ids & ids),'freshNonPrimaryMatches':len(fresh_ids-ids),'freshLiveFixtureMatches':len(live_ids),'freshLiveFixturesWithInplayOdds':len(covered),'freshLiveFixtureCoveragePct':round(100*len(covered)/len(live_ids),2) if archive_present and live_ids else None,'coverageTargetPct':80,'markets':markets}
 def summarize(records,ids,now):
  rows={m:[] for m in MARKETS}
  for r in records:
@@ -35,7 +77,7 @@ def summarize(records,ids,now):
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
-  'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes are not counted as current. Missing markets stay unknown.'}
+  'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes are not counted as current. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.'}
  for sport in SPORTS:
   if sport=='tennis':
    fixture=read(D/'daily/dates'/(day+'.json.gz'),{'matches':[]})
@@ -43,9 +85,10 @@ def build():
   else:
    fixture=read(D/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]})
    ids={r['id'] for r in fixture['matches']}
-  history=read(D/'odds-history'/sport/(day+'.json.gz'),{'records':[]})
+  archive=D/'odds-history'/sport/(day+'.json.gz')
+  history=read(archive,{'records':[]})
   markets=summarize(history['records'],ids,now)
-  report['sports'][sport]={'matches':len(ids),'markets':markets}
+  report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
  tennis=read(D/'markets/index.json',{})
  report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate']}
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
