@@ -321,6 +321,25 @@ assert metric([h,a],set(),market,stamp)['handicap']['fullMatchCoveragePct'] is N
 assert metric([h,a],{'m1'},market,None)=={}
 cs=metric([q('Correct Score',label='1-0')],{'m1'},market,stamp)['correctScore']
 assert cs['recordedFullMatchCount']==1 and cs['measurement']=='presence_only'
+# Provider contribution must count distinct canonical matches, not raw
+# quote counts, supplemental IDs, or one-sided/cross-provider price pairs.
+contrib=M['provider_contributions']
+p1=[{**h,'provider':'Provider1'},{**a,'provider':'Provider1'}]
+p2=[{**h,'provider':'Provider2'},{**a,'provider':'Provider2'}]
+extra=[{**r,'matchId':'m2'} for r in p1]
+result=contrib(p1+p1+p2+extra,{'m1','m2'},['handicap'],stamp)
+assert result['Provider1']['handicap']['completeOrPresenceMatches']==2
+assert result['Provider1']['handicap']['exclusiveMatchesAmongNamedProviders']==1
+assert result['Provider1']['handicap']['coveragePct']==100
+assert result['Provider2']['handicap']['exclusiveMatchesAmongNamedProviders']==0
+assert result['Provider2']['handicap']['coveragePct']==50
+assert contrib([p1[0],p2[1]],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'matchId':'source-only'} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'period':'half-1-inplay'} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'checkedAt':(stamp+dt.timedelta(seconds=1)).isoformat()} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib(p1,{'m1'},['handicap'],stamp+dt.timedelta(hours=2))['Provider1']['handicap']['freshCompleteOrPresenceMatches']==0
+assert contrib([{**r,'provider':None} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**q('Correct Score',label='1-0'),'provider':'Provider1'}],{'m1'},['correctScore'],stamp)['Provider1']['correctScore']['measurement']=='presence_only'
 # Tennis compact tuples preserve their known context in the matcher.
 tennis_doc={'events':{'e':{'title':'Example ITF','gender':'women'}},'players':{'a':{'name':'Player A'},'b':{'name':'Player B'}},'matches':[['te-1','12:00','e','a','b','scheduled',None,'',[],None,'singles',None,None,[],[],None]]}
 tr=list(M['tennis_rows'](tennis_doc,'2026-12-01'))[0]
