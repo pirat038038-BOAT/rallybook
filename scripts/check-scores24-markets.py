@@ -42,3 +42,7 @@ assert priority([({**row,'id':'never-checked'},ctx)],today,state)<unpriced
 for name in ('scores24-markets.py','refresh-sports-context.py'):
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: missing response is not success; exact identity, duplicate/conflicting markets, bookmaker evidence, priority and Python syntax.')
+
+assert conflicts({slug:[(row,ctx)],'different-slug':[(row,{**ctx,'providerMatchId':'different'})]})=={slug,'different-slug'}
+queue={'gap-a':[(row,ctx)],'gap-b':[(dict(row,id='gap-b'),ctx)],'priced-a':[(dict(row,id='priced-a',priceInfo={'checkedAt':stamp}),ctx)],'priced-b':[(dict(row,id='priced-b',priceInfo={'checkedAt':stamp}),ctx)],'next-day':[(dict(row,id='next-day',date='2026-11-18'),ctx)]}
+assert P['ordered_slugs'](queue,today,state)==['gap-b','priced-a','gap-a','priced-b','next-day']
