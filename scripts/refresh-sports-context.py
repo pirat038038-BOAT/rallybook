@@ -122,11 +122,11 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    if not isinstance(data,list):raise ValueError('Invalid public market response')
    return job,data,stamp,None
   except Exception as e:return job,[],None,{'source':P['BASE'],'error':str(e)}
- market_health={sport:{'requestedSlugs':0,'verifiedQuotes':0,'statuses':{}} for sport in index['sports']}
+ market_health={sport:{'plannedSlugs':0,'responseSlugs':0,'verifiedQuotes':0,'statuses':{}} for sport in index['sports']}
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
   for job,data,stamp,error in pool.map(market_fetch,market_jobs):
    sport,slugs,targets,conflicts=job;health=market_health[sport]
-   health['requestedSlugs']+=len(slugs)
+   health['plannedSlugs']+=len(slugs)
    if error:
     errors.append(error)
     at=dt.datetime.now(TZ).isoformat()
@@ -136,6 +136,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
       state.setdefault('marketChecks',{})[row['id']]={'status':status,'source':ctx['source'],'checkedAt':at,'attemptedAt':at}
       health['statuses'][status]=health['statuses'].get(status,0)+1
     continue
+   health['responseSlugs']+=len({raw['slug'] for raw in data if isinstance(raw,dict) and isinstance(raw.get('slug'),str) and raw['slug'] in slugs})
    for row,ctx,q,check in P['resolve_batch'](data,sport,slugs,targets,stamp,conflicts):
     state.setdefault('marketChecks',{})[row['id']]=check
     status=check['status'];health['statuses'][status]=health['statuses'].get(status,0)+1
