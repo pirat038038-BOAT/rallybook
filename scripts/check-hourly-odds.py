@@ -52,6 +52,33 @@ assert R['inplay_summary']([],{'a'},set(),now,True)['freshLiveFixtureCoveragePct
 assert R['inplay_summary']([],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==0
 assert R['inplay_summary']([{**live,'checkedAt':'2026-11-27T11:17:00+07:00'}],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
 
+# Latest fresh fixture evidence wins; tied conflicting statuses are unknown.
+conflicting=[
+ {'id':'finished','status':'live','checkedAt':'2026-11-27T11:50:00+07:00'},
+ {'id':'finished','status':'completed','checkedAt':fresh_stamp},
+ {'id':'started','status':'scheduled','checkedAt':'2026-11-27T11:50:00+07:00'},
+ {'id':'started','status':'live','checkedAt':fresh_stamp},
+ {'id':'tie','status':'live','checkedAt':fresh_stamp},
+ {'id':'tie','status':'completed','checkedAt':fresh_stamp},
+ {'id':[],'status':'live','checkedAt':fresh_stamp},
+ {'id':'  ','status':'live','checkedAt':fresh_stamp}]
+for sport in R['SPORTS']:
+ matches=conflicting
+ if sport=='tennis':
+  matches=[]
+  for f in conflicting:
+   x=[None]*17;x[0]=f['id'];x[5]=f['status'];x[16]={'checkedAt':f['checkedAt']};matches.append(x)
+ assert R['fresh_live_ids']({'matches':matches},sport,now)=={'started'}
+ assert R['fresh_live_ids']({'matches':list(reversed(matches))},sport,now)=={'started'}
+historical_quotes=[{**live,'stage':stage} for stage in (' opening ','FINAL','closing','previous','open','close')]
+historical_quotes+=[{**base,'phase':' FINAL ','stage':'live'},None,42,{**live,'matchId':[]},{**live,'market':[]}]
+assert R['inplay_summary'](historical_quotes,{'a'},{'a'},now,True)['freshQuotes']==0
+assert R['summarize'](historical_quotes,{'a'},now)['moneyline']['freshQuoteRecords']==0
+unnamed=[{**live,'bookmaker':book} for book in ('  ',' ไม่ระบุ BOOKMAKER ',123,None)]
+assert R['inplay_summary'](unnamed,{'a'},{'a'},now,True)['markets']['moneyline']['freshNamedBookmakers']==0
+assert R['summarize'](unnamed,{'a'},now)['moneyline']['matchesWithFreshNamedBookmaker']==0
+assert R['inplay_summary']([live],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
