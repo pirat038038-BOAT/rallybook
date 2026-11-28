@@ -221,3 +221,18 @@ assert not complete(winner_market([{'A':True,'B':2.1}]))
 assert not complete(winner_market([{'A':1,'B':2.1}]))
 assert not complete({})
 print('PASS: complete tennis A/B winner pair validation.')
+
+
+# Provider audit never combines partial quotes across sources or observations.
+audit=R['tennis_winner_audit']
+def aq(mid,side,provider='TennisExplorer',stamp=fresh_stamp,**kw):
+ return {**base,'matchId':mid,'selection':side,'period':'match','provider':provider,'checkedAt':stamp,**kw}
+ar=[aq('a','A'),aq('a','B'),aq('b','A'),aq('b','B','MoviOdds'),aq('c','A','MoviOdds'),aq('c','B','MoviOdds'),aq('d','A',stamp=old_stamp),aq('d','B',stamp=old_stamp),aq('e','A'),aq('e','B',stamp='2026-11-27T11:56:00+07:00'),aq('f','A',phase='opening'),aq('f','B'),aq('outside','A'),aq('outside','B')]
+report=audit(ar,set('abcdef'),now)
+assert report['fixtureCount']==6 and report['completeFreshMatches']==2
+assert report['completeStaleMatches']==1 and report['missingCompleteMatches']==3
+assert report['recoveryMatchIds']==['b','d','e','f']
+assert report['providers']['tennisexplorer']['exclusiveFreshMatches']==1
+assert report['providers']['moviodds']['exclusiveFreshMatches']==1
+assert audit([],set(),now)['coveragePct'] is None
+print('PASS: provider-separated complete A/B freshness audit.')
