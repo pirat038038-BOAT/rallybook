@@ -50,7 +50,8 @@ const server=http.createServer((req,res)=>{
   const page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());
-  await page.clock.install({time:new Date(day+'T03:10:00Z')});
+  // Freeze Date only; browser timers and download cleanup must continue running.
+  await page.clock.setFixedTime(new Date(day+'T03:10:00Z'));
   const text=async(selector,needle)=>{await page.locator(selector).filter({hasText:needle}).waitFor({state:'visible'})};
   async function openDetails(selector){await page.locator(selector).evaluate(e=>{const d=e.closest('details');if(d)d.open=true})}
   async function download(selector,ext){
