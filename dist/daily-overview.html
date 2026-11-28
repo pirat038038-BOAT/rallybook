@@ -625,9 +625,20 @@ function providerEvidence(doc,now=Date.now()){
 function providerEvidenceRows(rows){
  return [['Provider','Sport','Observed UTC','Latest status','Report age minutes','Freshness','Requests','Matched occurrences','New records','Matched / request','Records / request'],...rows.map(r=>[r.provider,r.sport,r.t===null?'':new Date(r.t).toISOString(),r.status,r.age===null?'':Number(r.age.toFixed(2)),r.freshness,r.requests??'',r.matched??'',r.records??'',r.matchedPerRequest===null?'':Number(r.matchedPerRequest.toFixed(2)),r.recordsPerRequest===null?'':Number(r.recordsPerRequest.toFixed(2))])];
 }
+function providerEfficiencyGraph(rows){
+ const metrics=[['matchedPerRequest','Matched / request','#176a91'],['recordsPerRequest','Records / request','#287d62']];
+ // Separate scales: matched occurrences and price records are different units.
+ return metrics.map(([key,label,color])=>{
+  const max=Math.max(1,...rows.map(r=>r[key]??0)),w=790;
+  return '<p>'+esc(label)+' · รายงานล่าสุดที่มีหลักฐาน · เก่ากว่า 60 นาทีใช้เส้นประ · — = ไม่ทราบ</p><div style="overflow:auto"><svg role="img" aria-label="'+esc(label)+'" width="'+w+'" height="'+(rows.length*34+20)+'" viewBox="0 0 '+w+' '+(rows.length*34+20)+'">'+rows.map((r,i)=>{
+   const v=r[key],y=i*34+10,b=v===null?0:440*v/max;
+   return '<text x="8" y="'+(y+15)+'" fill="currentColor" font-size="12">'+esc(r.provider+' / '+r.sport)+'</text>'+(v===null?'':'<rect x="230" y="'+y+'" width="'+b+'" height="18" fill="'+color+'" opacity="'+(r.freshness==='older'?'0.45':'1')+'" stroke="'+color+'" '+(r.freshness==='older'?'stroke-dasharray="3 3"':'')+'><title>'+esc(r.provider+' · '+r.sport+' · '+r.freshness)+'</title></rect>')+'<text x="'+(236+b)+'" y="'+(y+15)+'" fill="currentColor" font-size="12">'+(v===null?'—':v.toFixed(2))+'</text>';
+  }).join('')+'</svg></div>';
+ }).join('');
+}
 function providerEvidenceMarkup(rows){
  const data=providerEvidenceRows(rows);
- return '<details><summary>Provider evidence · สถานะและประสิทธิภาพแหล่งข้อมูลล่าสุด</summary><p>รายงานล่าสุดแยก Provider/กีฬา · ภายใน 60 นาที / เก่ากว่า 60 นาที · ไม่ใช่อัตราสำเร็จย้อนหลังหรือจำนวน Match ไม่ซ้ำ · API-Football เฉพาะฟุตบอล · ไม่รวม private probe</p><div style="overflow:auto"><table><thead><tr>'+data[0].map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+data.slice(1).map(r=>'<tr>'+r.map(v=>'<td>'+esc(v===''?'—':v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
+ return '<details><summary>Provider evidence · สถานะและประสิทธิภาพแหล่งข้อมูลล่าสุด</summary><p>รายงานล่าสุดแยก Provider/กีฬา · ภายใน 60 นาที / เก่ากว่า 60 นาที · ไม่ใช่อัตราสำเร็จย้อนหลังหรือจำนวน Match ไม่ซ้ำ · API-Football เฉพาะฟุตบอล · ไม่รวม private probe</p><div style="overflow:auto"><table><thead><tr>'+data[0].map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+data.slice(1).map(r=>'<tr>'+r.map(v=>'<td>'+esc(v===''?'—':v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+providerEfficiencyGraph(rows)+'</details>';
 }
 
 function observationPeriods(h,period='day'){
