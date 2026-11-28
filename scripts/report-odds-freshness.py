@@ -113,9 +113,18 @@ def build():
   history=read(archive,{'records':[]})
   markets=summarize(history['records'],ids,now)
   report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
-  if sport=='tennis':report['sports'][sport]['winnerAudit']=tennis_winner_audit(history['records'],ids,now)
+  if sport=='tennis':
+   audit=tennis_winner_audit(history['records'],ids,now)
+   categories={}
+   for row in fixture['matches']:
+    category=str(row[10] or 'unknown') if len(row)>10 else 'unknown'
+    categories.setdefault(category,set()).add(row[0])
+   missing=set(audit['recoveryMatchIds'])
+   audit['byDiscipline']={k:{'matches':len(v),'completeFreshMatches':len(v-missing),'coveragePct':round(100*len(v-missing)/len(v),2)} for k,v in sorted(categories.items())}
+   audit['targetMet']=audit['coveragePct']>=audit['targetPct'] if audit['coveragePct'] is not None else None
+   report['sports'][sport]['winnerAudit']=audit
  tennis=read(D/'markets/index.json',{})
- report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate']}
+ report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','auditRecoveryCandidates']}
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
