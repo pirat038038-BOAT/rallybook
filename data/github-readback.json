@@ -1,12 +1,12 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "46128233715-1-fad480649ce94dc8",
-  "commit": "a5be7523da1ad4aa2cedacd55399bb4c4f96188f",
-  "changedFiles": 160,
-  "readbackFiles": 161,
+  "revision": "46130059223-1-f162541b4ce94f18",
+  "commit": "808e9961a0f5ef75a25b4ac103a72e91b6c0878e",
+  "changedFiles": 135,
+  "readbackFiles": 137,
   "verifiedThrough": "2026-11-28",
-  "sourceUpdatedAt": "2026-11-28T15:58:23.797248+07:00",
-  "activatedAt": "2026-11-28T09:04:16.945Z",
+  "sourceUpdatedAt": "2026-11-28T16:21:19.530900+07:00",
+  "activatedAt": "2026-11-28T09:25:30.329Z",
   "workRequired": true,
   "dataPublicationVerified": true,
   "pendingNativeHtml": [
@@ -18,44 +18,44 @@
     "football": {
       "date": "2026-11-28",
       "matches": 352,
-      "attemptedAt": "2026-11-28T15:59:15.479257+07:00",
+      "attemptedAt": "2026-11-28T16:22:18.556127+07:00",
       "connectionStatus": "partial",
-      "sha256": "f42d26af9a121159cec5f64692d0cc3fdeb074105a383b8f0f26cd178fdd98f4",
+      "sha256": "450ffe9be205a9a69900d0b7648b102435705469d49840e94d04c3f7e7d6ae2d",
       "readbackVerified": true
     },
     "basketball": {
       "date": "2026-11-28",
       "matches": 179,
-      "attemptedAt": "2026-11-28T15:59:15.479257+07:00",
+      "attemptedAt": "2026-11-28T16:22:18.556127+07:00",
       "connectionStatus": "partial",
-      "sha256": "35df769e7e5ebca7815096b513b73a55bc5aae359c7c6f2ab43836d759a6254f",
+      "sha256": "e159b140adb6d0d7b4ebf49a036b16cb4c404c759c87473d7454b2c84dd65d5d",
       "readbackVerified": true
     },
     "volleyball": {
       "date": "2026-11-28",
       "matches": 126,
-      "attemptedAt": "2026-11-28T15:59:15.479257+07:00",
+      "attemptedAt": "2026-11-28T16:22:18.556127+07:00",
       "connectionStatus": "partial",
-      "sha256": "d0371fc188e48422f26508c991b3aed9e7fd036990d252d430a704890ee2cce9",
+      "sha256": "b3278d305155c45c598760e36c6619d5b459df5de3f8377d85a7df6f547004c5",
       "readbackVerified": true
     },
     "badminton": {
       "date": "2026-11-28",
       "matches": 27,
-      "attemptedAt": "2026-11-28T15:59:15.479257+07:00",
+      "attemptedAt": "2026-11-28T16:22:18.556127+07:00",
       "connectionStatus": "partial",
-      "sha256": "a5d9893cfa9b6bcf84f684d78d914c10229760b7a899c11bac2eed604e4cc07e",
+      "sha256": "4a7084d103c0c01746832509382a513c5659e5c764b51482766d4428e5bf6273",
       "readbackVerified": true
     }
   },
-  "sportsIndexUpdatedAt": "2026-11-28T15:59:15.479257+07:00",
+  "sportsIndexUpdatedAt": "2026-11-28T16:22:18.556127+07:00",
   "oddsFreshness": {
     "date": "2026-11-28",
-    "generatedAt": "2026-11-28T16:02:37.509413+07:00",
+    "generatedAt": "2026-11-28T16:23:58.920034+07:00",
     "targetIntervalMinutes": 60,
     "sports": {
       "tennis": {
-        "matches": 163,
+        "matches": 166,
         "markets": {
           "1x2": {
             "matchesWithRecordedPrices": 0,
@@ -74,7 +74,7 @@
             "status": "no_verified_current_prices"
           },
           "moneyline": {
-            "matchesWithRecordedPrices": 151,
+            "matchesWithRecordedPrices": 154,
             "matchesWithFreshPrices": 150,
             "matchesWithFreshNamedBookmaker": 150,
             "freshQuoteRecords": 2094,
@@ -211,8 +211,8 @@
             "matchesWithRecordedPrices": 90,
             "matchesWithFreshPrices": 7,
             "matchesWithFreshNamedBookmaker": 7,
-            "freshQuoteRecords": 21,
-            "latestObservedAt": "2026-11-28T09:01:45.169980+00:00",
+            "freshQuoteRecords": 24,
+            "latestObservedAt": "2026-11-28T16:22:18.556127+07:00",
             "status": "fresh"
           },
           "doubleChance": {
@@ -235,8 +235,8 @@
             "matchesWithRecordedPrices": 48,
             "matchesWithFreshPrices": 7,
             "matchesWithFreshNamedBookmaker": 7,
-            "freshQuoteRecords": 66,
-            "latestObservedAt": "2026-11-28T09:01:54.582707+00:00",
+            "freshQuoteRecords": 68,
+            "latestObservedAt": "2026-11-28T16:22:18.556127+07:00",
             "status": "fresh"
           },
           "totals": {
@@ -285,7 +285,7 @@
           "stageRecords": {
             "inplay": 2379,
             "prematch": 0,
-            "unknown": 481092
+            "unknown": 481802
           },
           "inplayCurrentObservations": 2379,
           "freshQuotes": 290,
@@ -742,7 +742,7 @@
           "freshMatches": 0,
           "freshPrimaryMatches": 0,
           "freshNonPrimaryMatches": 0,
-          "freshLiveFixtureMatches": 2,
+          "freshLiveFixtureMatches": 1,
           "freshLiveFixturesWithInplayOdds": 0,
           "freshLiveFixtureCoveragePct": 0.0,
           "coverageTargetPct": 80,
@@ -807,32 +807,16 @@
     },
     "note": "Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.",
     "tennisAttempt": {
-      "lastAttemptAt": "2026-11-28T16:00:01.803561+07:00",
-      "finishedAt": "2026-11-28T16:01:04.695347+07:00",
+      "lastAttemptAt": "2026-11-28T16:23:07.777693+07:00",
+      "finishedAt": "2026-11-28T16:23:11.724297+07:00",
       "refreshMode": "hourly",
-      "eligibleThisRun": 415,
-      "attemptedThisRun": 415,
-      "failedThisRun": 3,
-      "attemptedByDate": {
-        "2026-11-28": {
-          "attempted": 163,
-          "failed": 1,
-          "withPrices": 150
-        },
-        "2026-11-29": {
-          "attempted": 26,
-          "failed": 0,
-          "withPrices": 24
-        },
-        "2026-11-27": {
-          "attempted": 226,
-          "failed": 2,
-          "withPrices": 200
-        }
-      }
+      "eligibleThisRun": 0,
+      "attemptedThisRun": 0,
+      "failedThisRun": 0,
+      "attemptedByDate": {}
     }
   },
   "oddsReadbackVerified": true,
-  "readbackAt": "2026-11-28T09:05:04.361703+00:00",
-  "runId": "46128233715"
+  "readbackAt": "2026-11-28T09:26:11.831397+00:00",
+  "runId": "46130059223"
 }
