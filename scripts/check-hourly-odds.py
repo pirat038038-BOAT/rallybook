@@ -249,3 +249,9 @@ gaps=audit(ar,set('abcdef'),now)['gapReasons']
 assert gaps=={'noValidCurrentObservation':0,'partialOrUnpairedOnly':3,'completeButStale':1}
 assert audit([],{'missing'},now)['gapReasons']['noValidCurrentObservation']==1
 print('PASS: mutually exclusive winner gap reasons.')
+
+# Duplicate candidates are advisory and do not merge different events.
+dup=R['fixture_duplicate_audit']
+assert dup({'matches':[['a',0,1,2,3],['a',0,1,2,3],['b',0,1,3,2],['c',0,2,2,3]]})=={'repeatedFixtureIds':['a'],'candidateGroups':[['a','b']],'candidateGroupCount':1,'candidateMatchCount':2}
+assert dup({'matches':[]})['candidateMatchCount']==0
+print('PASS: tennis duplicate fixture diagnostics.')
