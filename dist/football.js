@@ -32,6 +32,25 @@ const FOOTBALL_ENGLAND=[
  ['FA Youth Cup',null,'youth',['FA Youth Cup'],[]],
  ['Reserve League',null,'reserve',['Reserve League'],[]]
 ];
+// Explicitly reviewed division labels from the current standings inventory.
+// Do not infer the division of an unfamiliar competition from a number in its name.
+const FOOTBALL_DIVISIONS={
+ Spain:[['La Liga',1,'Spanish LALIGA','LALIGA'],['La Liga 2',2,'Spanish LALIGA 2','Spanish Segunda Division','Segunda Division'],['Primera RFEF',3,'Spanish Primera División RFEF'],['Segunda RFEF',4,'Spanish Segunda División RFEF'],['Tercera RFEF',5,'Spanish Tercera División RFEF']],
+ Germany:[['Bundesliga',1,'German Bundesliga'],['2. Bundesliga',2,'German 2. Bundesliga']],
+ Italy:[['Serie A',1,'Italian Serie A'],['Serie B',2,'Italian Serie B'],['Serie C',3,'Italian Serie C']],
+ France:[['Ligue 1',1,'French Ligue 1'],['Ligue 2',2,'French Ligue 2']],
+ Portugal:[['Primeira Liga',1,'Portuguese Primeira Liga','Liga Portugal'],['Liga Portugal 2',2]],
+ Netherlands:[['Eredivisie',1,'Dutch Eredivisie'],['Eerste Divisie',2,'Dutch Keuken Kampioen Divisie','Keuken Kampioen Divisie']],
+ Scotland:[['Premiership',1,'Scottish Premiership'],['Championship',2,'Scottish Championship']],
+ Denmark:[['Superliga',1,'Danish Superliga'],['1st Division',2,'Danish 1st Division']],
+ Thailand:[['Thai League 1',1,'Thai League','Thai League 1'],['Thai League 2',2],['Thai League 3',3]],
+ Brazil:[['Serie A',1,'Brazilian Serie A'],['Serie B',2,'Brazilian Serie B']],
+ Argentina:[['Liga Profesional',1,'Argentine Liga Profesional de Fútbol'],['Primera Nacional',2,'Argentine Nacional B']],
+ Mexico:[['Liga MX',1,'Mexican Liga BBVA MX'],['Liga de Expansión MX',2,'Mexican Liga de Expansión MX']],
+ Japan:[['J1 League',1,'Japanese J.League'],['J2 League',2],['J3 League',3]],
+ Vietnam:[['V.League 1',1,'Vietnam National Champion League'],['V.League 2',2,'Vietnam National First Class League']],
+ Turkey:[['Süper Lig',1,'Turkish Super Lig','Super Lig'],['TFF First League',2,'Turkish First League']]
+};
 function footballLeagueDirectory(matches,tables){
  const normalize=s=>String(s??'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
  const countryName=s=>{const k=normalize(s);if(!k)return 'ไม่ระบุประเทศ';return FOOTBALL_COUNTRIES[k]||Object.values(FOOTBALL_COUNTRIES).find(x=>normalize(x)===k)||String(s).trim()};
@@ -48,7 +67,7 @@ function footballLeagueDirectory(matches,tables){
   if(!name)return;
   let cat=category(name,gender),tier=null;
   const known=country==='England'&&FOOTBALL_ENGLAND.find(x=>(x[4].some(k=>tableKey&&tableKey.startsWith(k))||x[3].some(a=>normalize(a)===normalize(name)))&&(!['women','womenYouth'].includes(cat)||['women','womenYouth'].includes(x[2])));
-  if(known){name=known[0];tier=known[1];cat=known[2]}
+  if(known){name=known[0];tier=known[1];cat=known[2]}else if(cat==='senior'){const division=(FOOTBALL_DIVISIONS[country]||[]).find(d=>[d[0],...d.slice(2)].some(a=>normalize(a)===normalize(name)));if(division){name=division[0];tier=division[1]}}
   const key=JSON.stringify([country,cat,normalize(name)]);
   if(!map.has(key))map.set(key,{country,name,category:cat,tier,matches:0,tables:0,seasons:new Set(),providers:new Set()});
   const r=map.get(key);if(match){r.matches++;if(match.provider)r.providers.add(match.provider)}if(table){r.tables++;if(table.provider)r.providers.add(table.provider);for(const row of table.rows||[])if(row.season)r.seasons.add(String(row.season))}
