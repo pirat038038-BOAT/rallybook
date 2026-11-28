@@ -22,10 +22,11 @@ const docs={
  'odds-history/monitoring.json':monitoring
 };
 const allowed=new Set(['daily-overview.html','runtime-data.js','excel-export.js','odds-history.js','style.css']);
-const requested=[];
+const requested=[],failedPaths=new Set();
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost'),p=u.pathname.replace(/^\/api\/data\//,'').replace(/^\//,'');
  requested.push(u.pathname);
+ if(failedPaths.has(p)){res.writeHead(503);res.end('simulated outage');return;}
  if(Object.hasOwn(docs,p)){
   const bytes=Buffer.from(JSON.stringify(docs[p]));
   res.setHeader('Content-Type','application/json');
@@ -98,9 +99,52 @@ const server=http.createServer((req,res)=>{
   const historyXlsx=await download('#quality-history-export','.xlsx');assert.ok(historyXlsx.includes(Buffer.from('Period summary')));
   await page.reload();await text('#overview-status','โหลดดัชนีสำเร็จ');await text('#watch-rows','Alpha FC');
   await openDetails('#overview-preset-list');assert.ok(await page.locator('#overview-preset-list option').filter({hasText:'Offline test'}).count());
+  // Round-trip imports: remove the original, restore from the actual downloaded file.
+  await page.locator('#watch-rows [data-watch-remove]').click();
+  await page.locator('#watch-file').setInputFiles({name:'watch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await text('#watch-rows','Alpha FC');
+  await page.locator('#watch-file').setInputFiles({name:'duplicate.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await text('#watch-storage','ซ้ำ 1 รายการ');
+  await page.locator('#watch-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+  await text('#watch-storage','นำเข้าไม่สำเร็จ');
+  await text('#watch-rows','Alpha FC');
+  await page.locator('#overview-preset-list').selectOption('Offline test');
+  await page.locator('#overview-preset-delete').click();
+  assert.equal(await page.locator('#overview-preset-list option').filter({hasText:'Offline test'}).count(),0);
+  await page.locator('#overview-preset-file').setInputFiles({name:'presets.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(presets))});
+  await text('#overview-preset-status','นำเข้าแล้ว 1 ชุด');
+  await page.locator('#overview-preset-file').setInputFiles({name:'duplicate.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(presets))});
+  await text('#overview-preset-status','ข้ามชื่อซ้ำ 1 ชุด');
+  await page.locator('#overview-preset-file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+  await text('#overview-preset-status','นำเข้าไม่สำเร็จ');
+  await page.locator('#overview-preset-list').selectOption('Offline test');
+  await page.locator('#overview-preset-apply').click();
+  assert.equal(await page.locator('#overview-date').inputValue(),day);
+  // Simulate a failed refresh with cached index retained, then recovery.
+  failedPaths.add('sports-daily/index.json');
+  await page.locator('#overview-refresh').click();
+  await text('#overview-status','บางชุดโหลดไม่สำเร็จ');
+  await text('#overview-rows','ใช้ดัชนีเดิม');
+  failedPaths.delete('sports-daily/index.json');
+  await page.locator('#overview-refresh').click();
+  await text('#overview-status','โหลดดัชนีสำเร็จ');
+  // Failed snapshot must report an error, not claim zero matches.
+  failedPaths.add('sports-daily/football/'+day+'.json.gz');
+  await page.locator('#directory-load').click();
+  await text('#directory-message','โหลดไม่สำเร็จ');
+  await text('#quality-rows','โหลดรายละเอียดไม่สำเร็จ');
+  failedPaths.delete('sports-daily/football/'+day+'.json.gz');
+  await page.locator('#directory-load').click();
+  await text('#match-rows','Alpha FC');
+  // Mobile viewport: key controls and scrollable report remain operable.
+  await page.setViewportSize({width:390,height:844});
+  await openDetails('#quality-history-load');
+  await page.locator('#quality-history-load').click();
+  await text('#quality-history-result','Coverage');
+  await page.locator('#quality-history-graph svg').waitFor({state:'visible'});
   await page.locator('#overview-next').click();
   assert.equal(await page.locator('#overview-date').inputValue(),'2026-11-29');
   assert.equal(errors.length,0,errors.join('\n'));
-  console.log('PASS: offline Chromium navigation, gzip fixtures, watchlist and presets persistence, CSV/XLSX downloads, market module routing, health/history charts and date reset.');
+  console.log('PASS: offline Chromium navigation, gzip fixtures, watchlist and presets persistence and restore, duplicate/invalid imports, CSV/XLSX downloads, market module routing, health/history charts, source failure/recovery, mobile controls and date reset.');
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));fs.rmSync(tmp,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});
