@@ -34,7 +34,7 @@ function filterRows(rows,selected,query,mode,order){
 function totals(rows){return {matches:rows.reduce((n,r)=>n+(r.matches??0),0),known:rows.filter(r=>r.matches!==null).length,unknown:rows.filter(r=>r.matches===null).length,attention:rows.filter(r=>r.state!=='available'||r.stale||r.cached).length}}
 const statusLabels={error:'โหลดดัชนีไม่สำเร็จ',unavailable:'แหล่งข้อมูลไม่พร้อม',missing:'ยังไม่มี snapshot',invalid:'จำนวนยังไม่ยืนยัน',partial:'ข้อมูลบางส่วน',zero:'ดัชนีรายงาน 0',available:'มีข้อมูลในดัชนี'};
 function csv(rows,date){
- const cell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+ const cell=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
  return '\uFEFF'+[['date_thailand','sport','matches_base_index','tournaments_if_reported','status','checked_at','cached'],...rows.map(r=>[date,r.name,r.matches,r.tournaments,statusLabels[r.state],r.stamp,r.cached?'yes':'no'])].map(r=>r.map(cell).join(',')).join('\r\n');
 }
 
@@ -146,11 +146,11 @@ function matchExportRows(rows,date){return [['วันที่ (ไทย)','�
 function directoryGroups(sport,doc,registry={}){
  if(!Array.isArray(doc?.matches))throw Error('invalid match snapshot');
  const groups=new Map();
- const names=sport==='tennis'?{players:{...registry.players,...doc.players},events:{...registry.events,...doc.events}}:registry;
+ const names=sport==='tennis'?{players:{...registry?.players,...doc.players},events:{...registry?.events,...doc.events}}:registry;
  for(const m of doc.matches){
   const tennis=sport==='tennis';
   if(tennis?(!Array.isArray(m)||m.length<6):(!m||typeof m!=='object'||Array.isArray(m)))throw Error('invalid match row');
-  const e=tennis?(doc.events?.[m[2]]||registry.events?.[m[2]]||{}):m;
+  const e=tennis?(names.events?.[m[2]]||{}):m;
   const title=String((tennis?e.title:e.competition)||'ไม่ระบุรายการ');
   const country=String((tennis?(e.country||e.hostName):e.country)||'');
   const level=String(e.level||'');
@@ -223,7 +223,7 @@ async function loadDirectory(){
   while(cursor<pending.length&&n===directoryEpoch){
    const id=pending[cursor++],kind=SPORTS.find(s=>s[0]===id)[2];
    try{
-    const docs=await (kind==='tennis'?Promise.all([directoryJSON('daily/dates/'+date+'.json.gz'),directoryJSON('daily/upcoming-registry.json')]):Promise.all([directoryJSON((kind==='extra'?'sports-extra':'sports-daily')+'/'+id+'/'+date+'.json.gz')]));
+    const docs=await (kind==='tennis'?Promise.all([directoryJSON('daily/dates/'+date+'.json.gz'),directoryJSON('daily/upcoming-registry.json').catch(()=>({}))]):Promise.all([directoryJSON((kind==='extra'?'sports-extra':'sports-daily')+'/'+id+'/'+date+'.json.gz')]));
     const groups=directoryGroups(id,docs[0],docs[1]);
     if(n===directoryEpoch){const prior=directoryData.get(id);directoryData.set(id,{groups});refreshWatchedMatches(groups,date);if(!prior||!prior.groups.length)for(const g of groups)directorySelected.add(g.identity)}
    }catch(e){if(n===directoryEpoch){const prior=directoryData.get(id);directoryData.set(id,{groups:prior?.groups||[],error:true})}}
@@ -504,7 +504,7 @@ document.getElementById('quality-excel').onclick=()=>{
 };
 document.getElementById('quality-export').onclick=()=>{
  const rows=qualityDraw(),date=$('date').value;
- const cell=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+ const cell=v=>'"'+(typeof v==='number'&&Number.isFinite(v)?String(v):String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';
  const bytes='\uFEFF'+qualityExportRows(rows,date).map(row=>row.map(cell).join(',')).join('\r\n');
  const url=URL.createObjectURL(new Blob([bytes],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='Rallybook-data-quality-'+date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
@@ -517,7 +517,7 @@ function qualityMarketGroups(groups){
 function qualityMarketModule(){
  if(window.RallybookOddsHistory?.mountTournamentMarketCoverage&&window.RallybookOddsHistory?.mountMonitoring)return Promise.resolve(window.RallybookOddsHistory);
  if(!qualityMarketModulePromise)qualityMarketModulePromise=new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.src='odds-history.js';script.onload=()=>window.RallybookOddsHistory?.mountTournamentMarketCoverage&&window.RallybookOddsHistory?.mountMonitoring?resolve(window.RallybookOddsHistory):reject(Error('ไม่พบโมดูล Coverage / Monitoring'));script.onerror=()=>reject(Error('โหลดโมดูล Coverage ไม่สำเร็จ'));document.head.appendChild(script);
+  const script=document.createElement('script');script.src='/api/data/odds-history.js';script.onload=()=>window.RallybookOddsHistory?.mountTournamentMarketCoverage&&window.RallybookOddsHistory?.mountMonitoring?resolve(window.RallybookOddsHistory):reject(Error('ไม่พบโมดูล Coverage / Monitoring'));script.onerror=()=>reject(Error('โหลดโมดูล Coverage ไม่สำเร็จ'));document.head.appendChild(script);
  }).catch(e=>{qualityMarketModulePromise=null;throw e});
  return qualityMarketModulePromise;
 }
