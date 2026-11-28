@@ -23,6 +23,35 @@ for sport in R['SPORTS']:
  assert report['oddEven']['status']=='no_verified_current_prices'
  assert report['doubleChance']['latestObservedAt'] is None
 
+# In-play coverage is measured only against fresh explicitly live fixtures.
+fresh_stamp='2026-11-27T11:55:00+07:00'
+old_stamp='2026-11-27T11:16:59+07:00'
+future_stamp='2026-11-27T13:00:00+07:00'
+fixtures=[{'id':'a','status':'live','checkedAt':fresh_stamp},{'id':'b','status':'live','checkedAt':fresh_stamp},{'id':'c','status':'live','checkedAt':old_stamp},{'id':'d','status':'completed','checkedAt':fresh_stamp},{'id':'e','status':'live','checkedAt':future_stamp},{'id':'f','status':'live'},{'id':'g','status':'live','checkedAt':'2026-11-27T11:55:00'}]
+for sport in R['SPORTS']:
+ if sport=='tennis':
+  matches=[]
+  for f in fixtures:
+   x=[None]*17;x[0]=f['id'];x[5]=f['status'];x[16]={'checkedAt':f.get('checkedAt')};matches.append(x)
+ else:matches=fixtures
+ assert R['fresh_live_ids']({'matches':matches},sport,now)=={'a','b'}
+live={**base,'phase':'live'}
+quotes=[live,live,{**live,'market':'totals','bookmaker':' book a '},{**live,'market':'totals','bookmaker':'BOOK A'},{**live,'matchId':'c'},{**live,'matchId':'external'},{**live,'matchId':'b','checkedAt':old_stamp},{**live,'matchId':'b','checkedAt':future_stamp},{**live,'matchId':'b','inPlay':False},{**base,'matchId':'b','phase':'opening','stage':'inplay'},{**base,'matchId':'b','stage':'prematch'},{**base,'matchId':'b','status':'live'}, {**live,'price':True}]
+ip=R['inplay_summary'](quotes,{'a','b','c'},{'a','b'},now,True)
+assert ip['freshLiveFixtureMatches']==2 and ip['freshLiveFixturesWithInplayOdds']==1
+assert ip['freshLiveFixtureCoveragePct']==50.0 and ip['coverageTargetPct']==80
+assert ip['freshQuotes']==5 and ip['freshMatches']==3
+assert ip['freshPrimaryMatches']==2 and ip['freshNonPrimaryMatches']==1
+assert ip['markets']['totals']['freshNamedBookmakers']==1
+assert ip['stageRecords']=={'inplay':7,'prematch':1,'unknown':2}
+assert R['quote_stage']({'phase':'live','stage':'prematch'})=='unknown'
+assert R['quote_stage']({'status':'live'})=='unknown'
+assert R['quote_stage']({'stage':'in-play'})=='inplay'
+assert R['inplay_summary']([],{'a'},{'a'},now,False)['freshLiveFixtureCoveragePct'] is None
+assert R['inplay_summary']([],{'a'},set(),now,True)['freshLiveFixtureCoveragePct'] is None
+assert R['inplay_summary']([],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==0
+assert R['inplay_summary']([{**live,'checkedAt':'2026-11-27T11:17:00+07:00'}],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
