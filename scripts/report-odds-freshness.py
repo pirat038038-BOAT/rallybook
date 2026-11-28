@@ -107,6 +107,19 @@ def recovery_comparison(previous,current):
  before=set(previous.get('recoveryMatchIds',[]))&common
  after=set(current.get('recoveryMatchIds',[]))&common
  return {'comparableMatches':len(common),'recovered':len(before-after),'regressed':len(after-before),'stillMissing':len(before&after),'newFixtures':len(new-old),'removedFixtures':len(old-new)}
+def fixture_duplicate_audit(fixture):
+ # Same event and unordered participant IDs are candidates, not proven duplicates.
+ groups={};seen=set();repeated=set()
+ for row in fixture.get('matches',[]):
+  if not isinstance(row,list) or len(row)<5:continue
+  mid,event,a,b=row[0],row[2],row[3],row[4]
+  if mid in seen:repeated.add(mid)
+  seen.add(mid)
+  if a==b or a is None or b is None or event is None:continue
+  key=(event,tuple(sorted((a,b),key=str)))
+  groups.setdefault(key,set()).add(mid)
+ candidates=[sorted(v,key=str) for v in groups.values() if len(v)>1]
+ return {'repeatedFixtureIds':sorted(repeated,key=str),'candidateGroups':sorted(candidates,key=str),'candidateGroupCount':len(candidates),'candidateMatchCount':len(set().union(*(set(v) for v in candidates)))}
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
@@ -133,6 +146,7 @@ def build():
    audit['targetMet']=audit['coveragePct']>=audit['targetPct'] if audit['coveragePct'] is not None else None
    audit['requiredFreshMatches']=(912*len(ids)+999)//1000
    audit['targetShortfallMatches']=max(0,audit['requiredFreshMatches']-audit['completeFreshMatches'])
+   audit['duplicateAudit']=fixture_duplicate_audit(fixture)
    audit['fixtureIds']=sorted(ids,key=str)
    previous_path=D/'odds-history/update-health.json'
    try:previous=read(previous_path,{})
