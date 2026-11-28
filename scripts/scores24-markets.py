@@ -40,17 +40,30 @@ def market_priority(entries,today,state):
   return (lane,abs((day-today).days),check.get('attemptedAt') or check.get('checkedAt') or '')
  return min(map(key,entries))
 
+def ordered_slugs(targets,today,state):
+ # Interleave current-day recovery with normal refresh so a large missing
+ # market backlog cannot starve matches that already have prices.
+ ranked=sorted(targets,key=lambda slug:(market_priority(targets[slug],today,state),slug))
+ recovery=[slug for slug in ranked if market_priority(targets[slug],today,state)[0]==0]
+ regular=[slug for slug in ranked if market_priority(targets[slug],today,state)[0]==1]
+ other=[slug for slug in ranked if market_priority(targets[slug],today,state)[0]>=2]
+ out=[]
+ for i in range(max(len(recovery),len(regular))):
+  if i<len(recovery):out.append(recovery[i])
+  if i<len(regular):out.append(regular[i])
+ return out+other
+
 def target_conflicts(targets):
  # A source event may have repeated identical contexts, but never attach
  # to two canonical rows or conflicting orientations in the same sport.
- ids=defaultdict(set);slugs=defaultdict(set)
+ ids=defaultdict(set);slugs=defaultdict(set);canonical=defaultdict(set)
  for slug,entries in targets.items():
   for row,ctx in entries:
    sid=ctx.get('providerMatchId')
    if sid:
     identity=(row['id'],row.get('start'),tuple(ctx.get('teamIds') or []),tuple(ctx.get('sourceTeamIds') or []))
-    ids[sid].add((slug,identity));slugs[slug].add((sid,identity))
- return {slug for slug,values in slugs.items() if len(values)!=1 or any(len(ids[sid])!=1 for sid,_ in values)}
+    ids[sid].add((slug,identity));slugs[slug].add((sid,identity));canonical[row['id']].add((sid,slug))
+ return {slug for slug,values in slugs.items() if len(values)!=1 or any(len(ids[sid])!=1 or len(canonical[identity[0]])!=1 for sid,identity in values)}
 
 def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
  # Report an attempted response separately from a verified quote. Missing
