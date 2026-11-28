@@ -15,7 +15,7 @@ function run(html,odds){
  }
  const cut=(a,b)=>{const i=script.indexOf(a),j=script.indexOf(b,i);assert.ok(i>=0&&j>i,'missing section '+a);return script.slice(i,j)};
  const code=cut('const SPORTS=','const $=id')+cut('const WATCH_LIMIT','const matchStates')+cut('function snapshotPriceState','function matchFilter')+cut('function directoryGroups','function directoryFilter')+cut('const PRESET_STORAGE','let presets=[];')+cut('function inspectFixtureQuality','function qualityDraw')+cut('function hourlyHealthModel','let lastHourlyHealth=null;')+cut('function hourlyObservationHistory','let lastObservationHistory=null;');
- const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets,observationPeriods,observationGraph,sportObservationComparison,sportObservationGraph,sportObservationTrend,sportTrendGraph};')();
+ const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets,observationPeriods,observationGraph,sportObservationComparison,sportObservationGraph,sportObservationTrend,sportTrendGraph,providerEvidence};')();
  let passed=0;
  const check=(name,fn)=>{fn();passed++;console.log('PASS '+name)};
  const date='2026-11-28',now=Date.parse(date+'T01:00:00Z');
@@ -63,7 +63,7 @@ function run(html,odds){
  check('observation invalid schema rejected',()=>assert.throws(()=>H.hourlyObservationHistory({},24,now)));
  check('observation invalid range rejected',()=>assert.throws(()=>H.hourlyObservationHistory(obs,0,now)));
  check('observation 31 day bounded history',()=>assert.equal(H.hourlyObservationHistory(obs,744,now).rows.length,744));
- check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,9);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
+ check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,10);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
  const oh=H.hourlyObservationHistory(obs,24,now);
  check('period totals reconcile',()=>{const p=H.observationPeriods(oh,'day');assert.equal(p.reduce((n,r)=>n+r.total,0),oh.closed);assert.equal(p.reduce((n,r)=>n+r.found,0),oh.found)});
  check('weekly grouping begins Monday',()=>assert.equal(H.observationPeriods(oh,'week').at(-1).key,'2026-11-23'));
@@ -87,6 +87,10 @@ function run(html,odds){
  check('sport trend chart contains five series and full data',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,744,now),'hour');assert.equal(a[7].rows.length,1+743*5);assert.equal(a[8].chart.series.length,5);assert.equal(a[8].chart.series[0].count,24);assert.equal(a[8].rows[1][1],'')});
  check('sport trend rejects unsupported metric',()=>assert.throws(()=>H.sportObservationTrend(oh,'day','moneyline','bad')));
  check('sport trend graph accessible label',()=>assert.ok(H.sportTrendGraph(oh,'day','moneyline','fresh').includes('แนวโน้มความครบถ้วนห้ากีฬาหลัก')));
+ check('provider evidence expected six scopes and unknowns',()=>{const a=H.providerEvidence({},now);assert.equal(a.length,6);assert.equal(a[0].status,'unknown');assert.equal(a[0].matchedPerRequest,null)});
+ check('provider evidence latest report and computed efficiency',()=>{const a=H.providerEvidence({efficiency:[{provider:'MoviOdds',sport:'football',observedAt:date+'T00:00:00Z',status:'ok',requests:2,matched:12,newRecords:8},{provider:'MoviOdds',sport:'football',observedAt:date+'T00:30:00Z',status:'ok',requests:2,matched:10,newRecords:6},{provider:'MoviOdds',sport:'football',observedAt:date+'T02:00:00Z',status:'failed'}]},now);assert.equal(a[0].matchedPerRequest,5);assert.equal(a[0].recordsPerRequest,3);assert.equal(a[0].age,30)});
+ check('provider failure preserves unknown outcomes',()=>{const a=H.providerEvidence({efficiency:[{provider:'API-Football',sport:'football',observedAt:'2026-11-27T23:00:00Z',status:'stopped',requests:3,matched:10,newRecords:8}]},now).at(-1);assert.equal(a.status,'stopped');assert.equal(a.freshness,'older');assert.equal(a.matched,null);assert.equal(a.requests,3)});
+ check('provider evidence export preserves absent data',()=>{const a=H.hourlyObservationSheets(oh)[9];assert.equal(a.rows.length,7);assert.equal(a.rows[1][6],'')});
  const w={};new Function('window',odds)(w);
  const O=w.RallybookOddsHistory;
  check('coverage and monitoring exports',()=>{assert.equal(typeof O.mountTournamentMarketCoverage,'function');assert.equal(typeof O.mountMonitoring,'function')});
