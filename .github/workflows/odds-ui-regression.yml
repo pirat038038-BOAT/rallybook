@@ -30,6 +30,7 @@ on:
       - ".github/workflows/hourly-tennis-data.yml"
       - "scripts/publish-github-data.py"
       - "scripts/check-public-readback.py"
+      - "scripts/audit-publication-freshness.cjs"
       - ".github/workflows/odds-ui-regression.yml"
   workflow_dispatch:
 
@@ -45,6 +46,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Test publication freshness and historical deferral logic
+        run: node scripts/audit-publication-freshness.cjs --self-test
+      - name: Report checked-out snapshot freshness (informational)
+        run: |
+          echo "### Publication freshness of checked-out snapshot (not live readback)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          node scripts/audit-publication-freshness.cjs >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
       - run: node scripts/check-odds-trends.cjs
       - run: node scripts/check-daily-ui.cjs
       - run: node scripts/check-sports-daily.cjs
