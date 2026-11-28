@@ -15,6 +15,7 @@ def instant(v):
 def norm(v):return str(v or '').strip().lower().replace('-','_').replace(' ','_')
 HISTORICAL={'opening','previous','open','close','closing','final'}
 def historical(r):return any(norm(r.get(k)) in HISTORICAL for k in ('phase','stage'))
+def observation_is_current(r):return norm(r.get('observationBasis'))!='last_price_change'
 def named_book(r):
  v=r.get('bookmaker')
  return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','ไม่ระบุ bookmaker') else None
@@ -52,7 +53,7 @@ def inplay_summary(records,ids,live_ids,now,archive_present):
   seen.add(key)
   stage=quote_stage(r);stages[stage]+=1
   if stage=='inplay' and not historical(r):live.append((r,t))
- fresh=[(r,t) for r,t in live if (now-t).total_seconds()<=3600]
+ fresh=[(r,t) for r,t in live if observation_is_current(r) and (now-t).total_seconds()<=3600]
  fresh_ids={r['matchId'] for r,t in fresh}
  covered=fresh_ids & live_ids
  markets={}
@@ -69,7 +70,7 @@ def summarize(records,ids,now):
   price=r.get('price');t=instant(r.get('checkedAt'))
   if not isinstance(price,(int,float)) or not 1<price<100000 or not t or t>now:continue
   # Historical opening and previous prices are not new current observations.
-  if historical(r):continue
+  if historical(r) or not observation_is_current(r):continue
   rows[r['market']].append((r,t))
  result={}
  for m,values in rows.items():
@@ -85,7 +86,7 @@ def summarize(records,ids,now):
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
-  'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes are not counted as current. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.'}
+  'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.'}
  for sport in SPORTS:
   if sport=='tennis':
    fixture=read(D/'daily/dates'/(day+'.json.gz'),{'matches':[]})
