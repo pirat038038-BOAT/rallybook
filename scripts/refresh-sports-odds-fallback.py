@@ -73,11 +73,30 @@ def recovery_metrics(before,after):
   'freshToGap':sum(before[i]==0 and after[i]>0 for i in ids),
   'notComparableBefore':len(set(before)-ids),'notComparableAfter':len(set(after)-ids)}
 
+def blocked_status(error):
+ # Respect access denial and rate limiting; never try another URL on the same host.
+ m=re.search(r'HTTP Error (403|429)\b',str(error))
+ return int(m.group(1)) if m else 429 if 'Retry-After is active' in str(error) else None
+
+def cooldown_active(state,now):
+ try:
+  until=dt.datetime.fromisoformat(state.get('until',''))
+  return until.tzinfo is not None and until>now
+ except (AttributeError,TypeError,ValueError):return False
+
+def set_cooldown(state,code,now):
+ if code not in (403,429):return
+ # Access denial requires a longer pause; existing Retry-After handling also remains.
+ until=now+dt.timedelta(hours=24 if code==403 else 1)
+ if cooldown_active(state,now) and dt.datetime.fromisoformat(state['until'])>=until:return
+ state.update(status='cooldown',httpStatus=code,until=until.isoformat())
+
 def refresh(seconds=80,pages=128):
  started=time.monotonic();today=dt.datetime.now(TZ).date().isoformat();state=C['C']['read_state']();source=state.setdefault('goldedge',{'pages':{},'leagues':[]});docs={};rows={s:[]for s in G['SPORTS']};events={};errors=[]
  for key,saved in source.get('events',{}).items():
   sport=saved['event'].get('sport')
   if sport in rows:events[(sport,saved['event']['id'])]=(saved['event'],saved['checkedAt'])
+ cooldown=source.setdefault('cooldown',{});deferred=0
  attempted=0;attempted_by_sport={s:0 for s in rows};successful_by_sport={s:0 for s in rows}
  for sport in rows:
   for path in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
@@ -92,7 +111,7 @@ def refresh(seconds=80,pages=128):
  # Complete public competition directories, rather than only the few leagues on the home page.
  for sport in rows:
   url=G['BASE']+'/sitemaps/'+sport+'-competitions.xml'
-  if time.monotonic()-started>seconds or pages<=0:continue
+  if cooldown_active(cooldown,dt.datetime.now(TZ)) or time.monotonic()-started>seconds or pages<=0:continue
   catalogue_attempts+=1
   try:
    body,stamp=C['fetch'](url,86400);tree=etree.fromstring(body,etree.XMLParser(resolve_entities=False,no_network=True,load_dtd=False));links=[]
@@ -102,7 +121,8 @@ def refresh(seconds=80,pages=128):
    for link in links:
     if link not in source['leagues']:source['leagues'].append(link)
    source.setdefault('catalogues',{})[sport]={'source':url,'checkedAt':stamp,'leagues':len(links)}
-  except Exception as e:errors.append({'source':url,'error':str(e)})
+  except Exception as e:
+   errors.append({'source':url,'error':str(e)});set_cooldown(cooldown,blocked_status(e),dt.datetime.now(TZ))
  def get(job):
   sport,url=job
   try:
@@ -114,7 +134,8 @@ def refresh(seconds=80,pages=128):
   for (sport,url),found,leagues,stamp,error in results:
    if error and 'budget' in error.lower():errors.append({'source':url,'error':error});continue
    attempted+=1;attempted_by_sport[sport]+=1;record=source['pages'].setdefault(url,{});record['lastAttemptAt']=dt.datetime.now(TZ).isoformat();record['status']='failed'if error else 'ok'
-   if error:errors.append({'source':url,'error':error});record['error']=error;continue
+   if error:
+    errors.append({'source':url,'error':error});record['error']=error;set_cooldown(cooldown,blocked_status(error),dt.datetime.now(TZ));continue
    successful_by_sport[sport]+=1;record.update(checkedAt=stamp,events=len(found));record.pop('error',None)
    for link in leagues:
     if link not in source['leagues']:source['leagues'].append(link)
@@ -122,7 +143,15 @@ def refresh(seconds=80,pages=128):
     key=(sport,event['id']);old=events.get(key)
     if old and dt.datetime.fromisoformat(old[1])>dt.datetime.fromisoformat(stamp):continue
     events[key]=(event,stamp);source.setdefault('events',{})[sport+'|'+str(event['id'])]={'event':event,'checkedAt':stamp}
- with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,seed))
+ def dispatch(queue):
+  nonlocal deferred
+  # Submit bounded batches instead of queuing the entire catalogue before detecting denial.
+  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
+   for i in range(0,len(queue),4):
+    if cooldown_active(cooldown,dt.datetime.now(TZ)) or time.monotonic()-started>seconds:
+     deferred+=len(queue)-i;break
+    process(pool.map(get,queue[i:i+4]))
+ dispatch(seed)
  jobs=[]
  for url in source['leagues']:
   sport=url.split('/odds/',1)[-1].split('/',1)[0]
@@ -151,7 +180,7 @@ def refresh(seconds=80,pages=128):
       current_known.add(job);scores[job]=max(scores.get(job,0),gaps[sport].get(row['id'],0))
  slots=max(0,pages-len(seed))
  jobs=select_jobs(jobs,known-set(seed),current_known,slots,age,lambda j:scores.get(j,0))
- with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:process(pool.map(get,jobs))
+ dispatch(jobs)
  indices={s:G['index_rows'](rs)for s,rs in rows.items()};matched={s:0 for s in rows};quotes=0;corrections=0
  for (sport,event_id),(event,stamp)in events.items():
   try:match=G['associate'](event,rows[sport],indices[sport])
@@ -177,7 +206,7 @@ def refresh(seconds=80,pages=128):
  measured_at=dt.datetime.now(TZ)
  after={sport:{r['id']:winner_gap(r,sport,measured_at) for r in rs if str(r.get('status') or '').strip().lower() in ('scheduled','live')} for sport,rs in current.items()}
  recovery={sport:recovery_metrics(gaps[sport],after[sport]) for sport in rows}
- report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_missing_or_stale_winner_fair_sport_rotation','activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
+ report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_missing_or_stale_winner_fair_sport_rotation','activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
  if healthpath.exists():
   health=C['read'](healthpath);health['coverage'].update(coverage);health.setdefault('dates',{}).update(daily);health['fallbackOdds']={k:report[k]for k in ['checkedAt','matched','bookmakerQuotes']};C['save'](healthpath,health)
