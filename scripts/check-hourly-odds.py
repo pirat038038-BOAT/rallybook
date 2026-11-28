@@ -79,6 +79,46 @@ assert R['inplay_summary'](unnamed,{'a'},{'a'},now,True)['markets']['moneyline']
 assert R['summarize'](unnamed,{'a'},now)['moneyline']['matchesWithFreshNamedBookmaker']==0
 assert R['inplay_summary']([live],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
 
+# End-to-end archive evidence tests using only temporary synthetic source files.
+import gzip,json,tempfile
+B=runpy.run_path(str(ROOT/'scripts/build-odds-history.py'))
+with tempfile.TemporaryDirectory() as tmp:
+ d=pathlib.Path(tmp);B['build'].__globals__['D']=d
+ date=dt.datetime.now(TZ).date().isoformat()
+ def write_gz(p,doc):
+  p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(gzip.compress(json.dumps(doc).encode()))
+ def read_gz(p):return json.loads(gzip.decompress(p.read_bytes()))
+ selection={'price':1.8,'stage':'in-play','inPlay':True,'opening':{'price':1.7}}
+ tennis={'matches':{'t':{'participantProof':[['A'],['B']],'checkedAt':fresh_stamp,
+  'stage':'live','retainedMarkets':{'moneyline':{'checkedAt':old_stamp}},
+  'markets':{'moneyline':[{'period':'match','unit':'winner','line':'','bookmakers':[{'name':'Book A','selections':{'A':selection,'B':{'price':2.1}}}]}]}}}}
+ write_gz(d/'markets/dates'/(date+'.json.gz'),tennis)
+ for sport in R['SPORTS']:
+  if sport=='tennis':continue
+  q={'market':'match_winner','checkedAt':fresh_stamp,'stage':'in-play','inPlay':True,'sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'Book A'}]}
+  plain={**q};plain.pop('stage');plain.pop('inPlay')
+  clash={**q,'phase':'prematch'}
+  totals={**q,'market':'totals','period':'match','unit':'points','line':2.5,'inPlay':False}
+  write_gz(d/'sports-daily'/sport/(date+'.json.gz'),{'matches':[{'id':'a','a':'A','b':'B','status':'live','priceQuotes':[q,plain,clash,totals]}]})
+ B['build']()
+ snapshots={}
+ for sport in R['SPORTS']:
+  p=d/'odds-history'/sport/(date+'.json.gz');rows=read_gz(p)['records'];snapshots[sport]=p.read_bytes()
+  if sport=='tennis':
+   assert len(rows)==3
+   assert all(r['checkedAt']==old_stamp for r in rows)
+   assert sum(R['quote_stage'](r)=='inplay' for r in rows)==1
+   assert next(r for r in rows if r['phase']=='opening').get('inPlay') is None
+   assert R['quote_stage'](next(r for r in rows if r['selection']=='B'))=='unknown'
+  else:
+   assert len(rows)==8
+   assert sum(R['quote_stage'](r)=='inplay' for r in rows)==2
+   assert sum(R['quote_stage'](r)=='unknown' for r in rows)==6
+   assert R['inplay_summary'](rows,{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+ B['build']()
+ for sport,blob in snapshots.items():
+  assert (d/'odds-history'/sport/(date+'.json.gz')).read_bytes()==blob
+
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
