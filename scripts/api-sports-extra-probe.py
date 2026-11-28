@@ -1,6 +1,6 @@
 """Opt-in private capability probes for additional API-Sports sports.
-No quote imports or public output; inspect documented endpoints and actual
-account access before enabling a separate publisher with confirmed rights.
+Private probes are default-off. Separate explicit free-tier/publication approval
+allows strict, timestamped pre-match imports; never publish raw probe output.
 """
 import datetime as dt
 import json
@@ -38,7 +38,8 @@ def plan(ledger,stamp,approved):
  day=slots.setdefault(utc_day(stamp),{})
  selected=[]
  for sport in SPORTS:
-  if sport in approved and sport not in day:
+  used=sum(v.get(sport,0) for k,v in ledger.get('importSlots',{}).items() if k.startswith(utc_day(stamp)))
+  if sport in approved and sport not in day and used+CAP<=PUBLIC_DAY_CAP:
    day[sport]=CAP;selected.append(sport)
  return selected
 def public_sports():
@@ -108,7 +109,7 @@ def collect_one(sport,stamp):
   games=fetch(sport,'/games',{'date':stamp.astimezone(TZ).date().isoformat(),'timezone':'Asia/Bangkok'},report,day)
   report['gameCount']=len(games)
   gid=upcoming_game(games)
-  if gid is None:report['status']='no_upcoming_game';return report
+  if gid is None:report['status']='no_upcoming_game';report.pop('_last',None);return report
   odds=fetch(sport,'/odds',{'game':gid},report,day)
   report.update(odds_shape(odds),status='ok')
  except Stop as e:report.update(status='stopped',reason=str(e))
