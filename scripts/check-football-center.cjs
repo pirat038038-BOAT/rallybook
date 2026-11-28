@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -59,6 +59,40 @@ assert.equal(divisions.find(r=>r.name==='Segunda RFEF').tier,4);
 assert.equal(divisions.find(r=>r.name==='2. Bundesliga').tier,2);
 assert.equal(divisions.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='women').matches,1);
 assert.equal(divisions.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='senior').matches,0);
+// Season views use explicit source keys, never the calendar year of kickoff.
+const seasonKey='ESPN|soccer/eng.1|2026';
+const seasonTable={key:seasonKey,leagueName:'English Premier League',provider:'ESPN',rows:[{name:'Alpha',season:'2026-27',views:{overall:{points:3},home:{points:3}}}]};
+const seasonRows=[
+ {...rows[0],country:'England',competition:'Premier League',tableKeys:[seasonKey],aKey:'A',bKey:'B'},
+ {...rows[1],country:'England',competition:'Premier League',tableKeys:['ESPN|soccer/eng.1|2025'],aKey:'B',bKey:'A'},
+ {...rows[3],country:'England',competition:'Premier League',tableKeys:[seasonKey]},
+ {...rows[0],id:'bad-score',country:'England',competition:'Premier League',tableKeys:[seasonKey],score:[null,1]},
+ {...rows[0],id:'other-season',country:'England',competition:'Premier League',tableKeys:[],date:'2026-11-29'}
+];
+const leagueEntry=footballLeagueDirectory(seasonRows,[seasonTable,{key:'Scores24|football|england-premier-league',leagueName:'Premier League',rows:[{name:'Alpha',season:'2026-27'}]}]).find(r=>r.country==='England'&&r.name==='Premier League');
+const overview=footballLeagueOverview(leagueEntry,0,'away');
+assert(overview.bound);
+assert.equal(overview.total,3);
+assert.equal(overview.confirmed,2);
+assert.equal(overview.scored,1);
+assert.equal(overview.goals,3);
+assert.equal(overview.unconfirmed,1);
+assert.equal(overview.standings[0].values,null);
+assert.equal(footballLeagueOverview(leagueEntry).total,5);
+assert.equal(footballLeagueOverview(leagueEntry,1).total,0);
+assert(!footballLeagueOverview(leagueEntry,1).bound);
+assert(footballLeagueOverviewHtml(leagueEntry,overview,String).includes('3.00'));
+assert(footballLeagueOverviewHtml(leagueEntry,footballLeagueOverview(leagueEntry,1),String).includes('ไม่จับคู่แมตช์ย้อนหลังโดยการคาดเดา'));
+assert.equal(footballLeagueOverview(null).total,0);
+const zlib=require('node:zlib');
+const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
+const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
+const realDir=footballLeagueDirectory(realHistory.matches,realTables.tables);
+assert.equal(realDir.reduce((n,r)=>n+r.matches,0),realHistory.matches.filter(r=>r.competition).length);
+assert.equal(realDir.reduce((n,r)=>n+r.tables,0),realTables.tables.filter(t=>t.leagueName).length);
+assert(realDir.some(r=>r.country==='England'&&r.tier===1&&r.tables>0));
+let boundCount=0;for(const e of realDir){for(let i=0;i<e.tableSnapshots.length;i++){const m=footballLeagueOverview(e,i);if(m.bound){boundCount++;assert(m.matches.every(r=>(r.tableKeys||[]).includes(m.snapshot.key)));}else assert.equal(m.total,0);}}
+console.log('League directory real data: '+realHistory.matches.length+' archive matches, '+realTables.tables.length+' standings snapshots, '+boundCount+' season-keyed snapshots; all counted without dropping named entries');
 async function run(failed){
  const elements=new Map();
  const el=id=>{if(!elements.has(id))elements.set(id,{value:'',innerHTML:'',textContent:''});return elements.get(id)};
