@@ -79,6 +79,13 @@ assert R['inplay_summary'](unnamed,{'a'},{'a'},now,True)['markets']['moneyline']
 assert R['summarize'](unnamed,{'a'},now)['moneyline']['matchesWithFreshNamedBookmaker']==0
 assert R['inplay_summary']([live],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
 
+# Recent price-change time alone is not a verified recent observation.
+change_only={**live,'observationBasis':'last_price_change'}
+assert R['inplay_summary']([change_only],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==0
+assert R['summarize']([change_only],{'a'},now)['moneyline']['freshQuoteRecords']==0
+polled={**live,'observationBasis':'market_polled_at'}
+assert R['inplay_summary']([polled],{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+
 # End-to-end archive evidence tests using only temporary synthetic source files.
 import gzip,json,tempfile
 B=runpy.run_path(str(ROOT/'scripts/build-odds-history.py'))
@@ -88,7 +95,7 @@ with tempfile.TemporaryDirectory() as tmp:
  def write_gz(p,doc):
   p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(gzip.compress(json.dumps(doc).encode()))
  def read_gz(p):return json.loads(gzip.decompress(p.read_bytes()))
- selection={'price':1.8,'stage':'in-play','inPlay':True,'opening':{'price':1.7}}
+ selection={'price':1.8,'stage':'in-play','inPlay':True,'observationBasis':'market_polled_at','opening':{'price':1.7}}
  tennis={'matches':{'t':{'participantProof':[['A'],['B']],'checkedAt':fresh_stamp,
   'stage':'live','retainedMarkets':{'moneyline':{'checkedAt':old_stamp}},
   'markets':{'moneyline':[{'period':'match','unit':'winner','line':'','bookmakers':[{'name':'Book A','selections':{'A':selection,'B':{'price':2.1}}}]}]}}}}
@@ -108,6 +115,7 @@ with tempfile.TemporaryDirectory() as tmp:
    assert len(rows)==3
    assert all(r['checkedAt']==old_stamp for r in rows)
    assert sum(R['quote_stage'](r)=='inplay' for r in rows)==1
+   assert next(r for r in rows if R['quote_stage'](r)=='inplay')['observationBasis']=='market_polled_at'
    assert next(r for r in rows if r['phase']=='opening').get('inPlay') is None
    assert R['quote_stage'](next(r for r in rows if r['selection']=='B'))=='unknown'
   else:
