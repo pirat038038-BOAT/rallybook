@@ -22,6 +22,8 @@ on:
       - "scripts/refresh-market-odds.py"
       - "scripts/check-hourly-odds.py"
       - ".github/workflows/hourly-tennis-data.yml"
+      - "scripts/publish-github-data.py"
+      - "scripts/check-public-readback.py"
       - ".github/workflows/odds-ui-regression.yml"
   workflow_dispatch:
 
@@ -49,3 +51,4 @@ jobs:
       - run: python scripts/check-free-odds.py
       - run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-hourly-odds.py
+      - run: python scripts/check-public-readback.py
