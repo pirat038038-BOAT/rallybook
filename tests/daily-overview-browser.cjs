@@ -11,7 +11,7 @@ const root=path.resolve(__dirname,'../dist');
 const day='2026-11-28',stamp=day+'T03:00:00Z';
 const fixture={id:'f1',time:'12:00',a:'Alpha FC',b:'Beta FC',competition:'Thai Test League',country:'TH',level:'Premier',gender:'men',status:'completed',score:[0,0],prices:[1.8,2.1],priceInfo:{source:'fixture'}};
 const health={generatedAt:stamp,sourceUpdatedAt:stamp,automation:{cadence:'hourly',cron:'17 * * * *',runId:'1234',lastReadbackAt:stamp,lastVerifiedVersion:'GitHub 1233'},sportsDaily:{football:{matches:1,connectionStatus:'partial',attemptedAt:stamp}}};
-const monitoring={schema:1,generatedAt:stamp,points:[{observedAt:day+'T02:35:00Z',recordedAt:stamp,sports:{}}],quotas:[],efficiency:[]};
+const monitoring={schema:1,generatedAt:stamp,points:[{observedAt:day+'T00:35:00Z',recordedAt:stamp,sports:{football:{matches:20,markets:{moneyline:{fresh:10,recorded:15,namedFresh:8}}}}},{observedAt:day+'T02:35:00Z',recordedAt:stamp,sports:{football:{matches:10,markets:{moneyline:{fresh:4,recorded:8,namedFresh:2},totals:{fresh:6,recorded:9,namedFresh:3}}},tennis:{matches:5,markets:{moneyline:{fresh:0,recorded:2,namedFresh:0}}},basketball:{matches:0,markets:{moneyline:{fresh:0}}}}}],quotas:[],efficiency:[]};
 const docs={
  'daily/index.json':{dates:{[day]:{matches:0,checkedAt:stamp}},lastSuccessAt:stamp},
  'sports-daily/index.json':{sports:{football:{dates:{[day]:{matches:1,tournaments:1,checkedAt:stamp}}}}},
@@ -98,9 +98,24 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quality-history-graph svg[aria-label="กราฟความครบถ้วนของจุดตรวจ"]').waitFor({state:'visible'});
   await page.locator('#quality-history-graph svg[aria-label="จำนวนชั่วโมงที่พบและไม่พบจุดตรวจ"]').waitFor({state:'visible'});
   assert.equal(await page.locator('#quality-history-graph svg').count(),2);
+  const trend=page.locator('#quality-history-sports svg[aria-label="แนวโน้มความครบถ้วนห้ากีฬาหลัก"]');
+  await trend.waitFor({state:'visible'});
+  await text('#quality-history-sports','46.67%');
+  await page.locator('#quality-history-period').selectOption('hour');
+  assert.equal(await trend.locator('circle').count(),3);
+  assert.ok((await trend.locator('circle title').allTextContents()).some(t=>t.includes('0.00%')));
+  await page.locator('#quality-history-metric').selectOption('recorded');
+  assert.ok((await trend.locator('circle title').allTextContents()).some(t=>t.includes('75.00%')));
+  await page.locator('#quality-history-market').selectOption('totals');
+  assert.equal(await trend.locator('circle').count(),1);
+  assert.ok((await trend.locator('circle title').allTextContents()).some(t=>t.includes('90.00%')));
+  await page.locator('#quality-history-market').selectOption('moneyline');
+  await page.locator('#quality-history-metric').selectOption('fresh');
+  await page.locator('#quality-history-period').selectOption('week');
   const historyXlsx=await download('#quality-history-export','.xlsx');assert.ok(historyXlsx.includes(Buffer.from('Period summary')));
   assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart5.xml')));
-  assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart6.xml')));assert.ok(historyXlsx.includes(Buffer.from('Count chart')));assert.ok(historyXlsx.includes(Buffer.from('Coverage chart')));assert.ok(historyXlsx.includes(Buffer.from('<c:scatterChart>')));
+  assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart6.xml')));
+  assert.ok(historyXlsx.includes(Buffer.from('xl/charts/chart9.xml')));assert.ok(historyXlsx.includes(Buffer.from('Sport trend chart')));assert.ok(historyXlsx.includes(Buffer.from('Sport trend data')));assert.ok(historyXlsx.includes(Buffer.from('Count chart')));assert.ok(historyXlsx.includes(Buffer.from('Coverage chart')));assert.ok(historyXlsx.includes(Buffer.from('<c:scatterChart>')));
   await page.reload();await text('#overview-status','โหลดดัชนีสำเร็จ');await text('#watch-rows','Alpha FC');
   await openDetails('#overview-preset-list');assert.ok(await page.locator('#overview-preset-list option').filter({hasText:'Offline test'}).count());
   // Round-trip imports: remove the original, restore from the actual downloaded file.
