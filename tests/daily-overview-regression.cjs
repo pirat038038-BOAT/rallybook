@@ -63,7 +63,7 @@ function run(html,odds){
  check('observation invalid schema rejected',()=>assert.throws(()=>H.hourlyObservationHistory({},24,now)));
  check('observation invalid range rejected',()=>assert.throws(()=>H.hourlyObservationHistory(obs,0,now)));
  check('observation 31 day bounded history',()=>assert.equal(H.hourlyObservationHistory(obs,744,now).rows.length,744));
- check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,5);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
+ check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,6);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
  const oh=H.hourlyObservationHistory(obs,24,now);
  check('period totals reconcile',()=>{const p=H.observationPeriods(oh,'day');assert.equal(p.reduce((n,r)=>n+r.total,0),oh.closed);assert.equal(p.reduce((n,r)=>n+r.found,0),oh.found)});
  check('weekly grouping begins Monday',()=>assert.equal(H.observationPeriods(oh,'week').at(-1).key,'2026-11-23'));
@@ -74,6 +74,10 @@ function run(html,odds){
  check('graph includes indicator and SVG',()=>assert.ok(H.observationGraph(oh,'day').includes('<svg')&&H.observationGraph(oh,'day').includes('%')));
  check('native chart data matches daily coverage',()=>{const sheets=H.hourlyObservationSheets(oh,'day'),chart=sheets[4],periods=H.observationPeriods(oh,'day');assert.equal(chart.chart.series[0].count,periods.length);assert.equal(chart.rows[1][1],periods[0].coverage);assert.equal(chart.rows[1][0].style,10)});
  check('native hourly chart limits 24 points without truncating detail',()=>{const sheets=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,744,now),'hour');assert.equal(sheets[4].chart.series[0].count,24);assert.equal(sheets[3].rows.length,744)});
+ check('longest missing gap includes window boundary',()=>assert.equal(oh.longestGap,22));
+ check('single observation has unknown interval',()=>assert.equal(oh.avgIntervalMinutes,null));
+ check('interval and longest gap use closed slots only',()=>{const h=H.hourlyObservationHistory({schema:1,points:[{observedAt:date+'T00:00:00Z'},{observedAt:'2026-11-27T22:30:00Z'},{observedAt:date+'T01:00:00Z'}]},24,now);assert.equal(h.avgIntervalMinutes,90);assert.equal(h.longestGap,20)});
+ check('count chart reconciles with period totals',()=>{const a=H.hourlyObservationSheets(oh,'week')[5];assert.equal(a.rows[1][1],1);assert.equal(a.rows[1][3],22);assert.equal(a.chart.series.length,2)});
  const w={};new Function('window',odds)(w);
  const O=w.RallybookOddsHistory;
  check('coverage and monitoring exports',()=>{assert.equal(typeof O.mountTournamentMarketCoverage,'function');assert.equal(typeof O.mountMonitoring,'function')});
