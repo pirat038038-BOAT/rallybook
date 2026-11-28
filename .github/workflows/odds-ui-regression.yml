@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "dist/odds-history.js"
+      - "dist/hub-core.js"
+      - "scripts/check-odds-archive-browser.cjs"
       - "dist/daily.js"
       - "dist/sports-daily.js"
       - "scripts/check-daily-tournaments.cjs"
@@ -57,6 +59,8 @@ jobs:
           node scripts/audit-publication-freshness.cjs >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - run: node scripts/check-odds-trends.cjs
+      - run: node scripts/check-hub.cjs
+      - run: node scripts/check-odds-archive-browser.cjs
       - run: node scripts/check-daily-ui.cjs
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
