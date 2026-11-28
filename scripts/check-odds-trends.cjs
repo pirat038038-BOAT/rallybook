@@ -616,3 +616,23 @@ async function checkExplicitQuoteEvidence(){
  console.log('PASS: explicit quote stage, conflicting evidence, fallback and archive separation for five sports.');
 }
 checkExplicitQuoteEvidence().catch(e=>{console.error(e);process.exitCode=1});
+
+
+function checkHourlyInplayCoverage(){
+ const now=Date.parse('2026-11-28T05:00:00Z'),entry=(n,covered,archivePresent=true)=>({inplay:{freshLiveFixtureMatches:n,freshLiveFixturesWithInplayOdds:covered,archivePresent}});
+ const doc={generatedAt:'2026-11-28T04:00:00Z',targetIntervalMinutes:60,sports:{football:entry(11,8),tennis:entry(10,8),basketball:entry(0,0),volleyball:entry(5,0,false),badminton:entry(4,5)}};
+ const model=H.hourlyInplayCoverage(doc,now),rows=Object.fromEntries(model.rows.map(r=>[r.sport,r]));
+ assert.equal(model.rows.length,5);assert.equal(model.stale,false);
+ assert.equal(rows.football.pct,72.73);assert.equal(rows.football.target,9);assert.equal(rows.football.gap,1);assert.equal(rows.football.status,'below_target');
+ assert.equal(rows.tennis.pct,80);assert.equal(rows.tennis.status,'met');assert.equal(rows.tennis.gap,0);
+ assert.equal(rows.basketball.pct,null);assert.equal(rows.basketball.status,'no_live_fixtures');
+ assert.equal(rows.volleyball.covered,null);assert.equal(rows.volleyball.pct,null);assert.equal(rows.volleyball.status,'archive_unavailable');
+ assert.equal(rows.badminton.status,'invalid_counts');assert.equal(rows.badminton.pct,null);
+ assert.equal(H.hourlyInplayCoverage(doc,now+1).stale,true);
+ const old=H.hourlyInplayCoverage({...doc,sports:{football:{matches:100}}},now);assert(old.rows.every(r=>r.pct===null&&r.status==='not_reported'));
+ assert.throws(()=>H.hourlyInplayCoverage({...doc,generatedAt:'2026-11-28T05:00:01Z'},now));
+ assert.throws(()=>H.hourlyInplayCoverage({...doc,targetIntervalMinutes:120},now));
+ const sheets=H.hourlyInplaySheets(model);assert.equal(sheets.length,2);assert.equal(sheets[0].rows.length,6);assert.equal(sheets[0].rows[3][3],'');
+ console.log('PASS: hourly In-Play coverage, exact 80% gap, stale report, missing archive, invalid counts and Excel rows.');
+}
+checkHourlyInplayCoverage();
