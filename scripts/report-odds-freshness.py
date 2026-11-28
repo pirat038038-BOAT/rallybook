@@ -12,15 +12,21 @@ def instant(v):
   t=dt.datetime.fromisoformat(v)
   return t if t.tzinfo is not None else None
  except (ValueError,TypeError):return None
+def norm(v):return str(v or '').strip().lower().replace('-','_').replace(' ','_')
+HISTORICAL={'opening','previous','open','close','closing','final'}
+def historical(r):return any(norm(r.get(k)) in HISTORICAL for k in ('phase','stage'))
+def named_book(r):
+ v=r.get('bookmaker')
+ return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','ไม่ระบุ bookmaker') else None
+def valid_id(v):return isinstance(v,str) and bool(v.strip()) or type(v) is int
 def quote_stage(r):
- def norm(v):return str(v or '').strip().lower().replace('-','_').replace(' ','_')
  phase,stage=norm(r.get('phase')),norm(r.get('stage'))
  live={'live','inplay','in_play'};pre={'prematch','pre_match','pre_game','pregame'}
  l=phase in live or stage in live or r.get('inPlay') is True
  p=phase in pre or stage in pre or r.get('inPlay') is False
  return 'unknown' if l==p else 'inplay' if l else 'prematch'
 def fresh_live_ids(fixture,sport,now):
- ids=set()
+ latest={}
  for r in fixture.get('matches',[]):
   if sport=='tennis':
    if not isinstance(r,list) or len(r)<=16 or not isinstance(r[16],dict):continue
@@ -29,21 +35,23 @@ def fresh_live_ids(fixture,sport,now):
    if not isinstance(r,dict):continue
    mid,status,stamp=r.get('id'),r.get('status'),r.get('checkedAt')
   t=instant(stamp)
-  if mid and status=='live' and t and 0<=(now-t).total_seconds()<=3600:ids.add(mid)
- return ids
+  if not valid_id(mid) or not t or not 0<=(now-t).total_seconds()<=3600:continue
+  previous=latest.get(mid)
+  if previous is None or t>previous[0]:latest[mid]=(t,{status=='live'})
+  elif t==previous[0]:previous[1].add(status=='live')
+ return {mid for mid,(_,states) in latest.items() if states=={True}}
 def inplay_summary(records,ids,live_ids,now,archive_present):
  stages={k:0 for k in ('inplay','prematch','unknown')}
  live=[];seen=set()
  for r in records:
   if not isinstance(r,dict):continue
   t=instant(r.get('checkedAt'));price=r.get('price')
-  if type(price) not in (int,float) or not 1<price<100000 or not t or t>now or not r.get('matchId') or r.get('market') not in MARKETS:continue
+  if type(price) not in (int,float) or not 1<price<100000 or not t or t>now or not valid_id(r.get('matchId')) or r.get('market') not in MARKETS:continue
   key=json.dumps(r,sort_keys=True,ensure_ascii=False,separators=(',',':'))
   if key in seen:continue
   seen.add(key)
   stage=quote_stage(r);stages[stage]+=1
-  phase=str(r.get('phase') or '').strip().lower().replace('-','_').replace(' ','_')
-  if stage=='inplay' and phase not in ('opening','previous','open','close','closing','final'):live.append((r,t))
+  if stage=='inplay' and not historical(r):live.append((r,t))
  fresh=[(r,t) for r,t in live if (now-t).total_seconds()<=3600]
  fresh_ids={r['matchId'] for r,t in fresh}
  covered=fresh_ids & live_ids
@@ -51,22 +59,22 @@ def inplay_summary(records,ids,live_ids,now,archive_present):
  for market in MARKETS:
   rows=[(r,t) for r,t in live if r['market']==market]
   recent=[(r,t) for r,t in fresh if r['market']==market]
-  books={str(r['bookmaker']).strip().casefold() for r,t in recent if r.get('bookmaker') and str(r['bookmaker']).strip().casefold() not in ('','ไม่ระบุ bookmaker')}
+  books={named_book(r) for r,t in recent if named_book(r)}
   markets[market]={'recordedQuotes':len(rows),'freshQuotes':len(recent),'freshMatches':len({r['matchId'] for r,t in recent}),'freshNamedBookmakers':len(books)}
  return {'archivePresent':archive_present,'stageRecords':stages,'inplayCurrentObservations':len(live),'freshQuotes':len(fresh),'freshMatches':len(fresh_ids),'freshPrimaryMatches':len(fresh_ids & ids),'freshNonPrimaryMatches':len(fresh_ids-ids),'freshLiveFixtureMatches':len(live_ids),'freshLiveFixturesWithInplayOdds':len(covered),'freshLiveFixtureCoveragePct':round(100*len(covered)/len(live_ids),2) if archive_present and live_ids else None,'coverageTargetPct':80,'markets':markets}
 def summarize(records,ids,now):
  rows={m:[] for m in MARKETS}
  for r in records:
-  if r.get('matchId') not in ids or r.get('market') not in rows:continue
+  if not isinstance(r,dict) or not valid_id(r.get('matchId')) or r.get('matchId') not in ids or r.get('market') not in MARKETS:continue
   price=r.get('price');t=instant(r.get('checkedAt'))
   if not isinstance(price,(int,float)) or not 1<price<100000 or not t or t>now:continue
   # Historical opening and previous prices are not new current observations.
-  if r.get('phase') in ('opening','previous','open','close'):continue
+  if historical(r):continue
   rows[r['market']].append((r,t))
  result={}
  for m,values in rows.items():
   fresh=[(r,t) for r,t in values if (now-t).total_seconds()<=3600]
-  known=lambda r:bool(r.get('bookmaker') and r['bookmaker']!='ไม่ระบุ Bookmaker')
+  known=lambda r:bool(named_book(r))
   result[m]={'matchesWithRecordedPrices':len({r['matchId'] for r,t in values}),
    'matchesWithFreshPrices':len({r['matchId'] for r,t in fresh}),
    'matchesWithFreshNamedBookmaker':len({r['matchId'] for r,t in fresh if known(r)}),
