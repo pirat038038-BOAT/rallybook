@@ -130,8 +130,8 @@ with tempfile.TemporaryDirectory() as tmp:
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
-funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','winner_gap','recovery_metrics')]
-ns={'dt':dt};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
+funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','winner_gap','recovery_metrics','blocked_status','cooldown_active','set_cooldown')]
+ns={'dt':dt,'re':__import__('re')};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
 sports=['football','basketball','volleyball','badminton']
 league=[(sport,f'{sport}-{i}') for sport in sports for i in range(20 if sport=='football' else 3)]
 event=[(sport,f'{sport}-detail') for sport in sports]
@@ -177,6 +177,20 @@ assert ns['fair_jobs'](seeds,0,age)==[]
 assert len(ns['fair_jobs'](seeds,2,age))==2
 assert {j[0] for j in ns['fair_jobs'](seeds,4,age)}==set(sports)
 
+# HTTP denial is respected without changing URLs or retrying the blocked host.
+blocked=ns['blocked_status'];active=ns['cooldown_active'];pause=ns['set_cooldown']
+assert blocked('HTTP Error 403: Forbidden')==403
+assert blocked('HTTP Error 429: Too Many Requests')==429
+assert blocked('Source Retry-After is active; retaining previous evidence')==429
+assert blocked('HTTP Error 503: Service Unavailable') is None
+state={};assert not active(state,now)
+pause(state,403,now);assert active(state,now+dt.timedelta(hours=23))
+assert not active(state,now+dt.timedelta(hours=24))
+old=state.copy();pause(state,429,now+dt.timedelta(minutes=1));assert state==old
+pause(state,429,now+dt.timedelta(hours=24));assert active(state,now+dt.timedelta(hours=24,minutes=59))
+assert not active(state,now+dt.timedelta(hours=25))
+assert not active({'until':'invalid'},now)
+assert not active({'until':'2026-11-28T23:00:00'},now)
 def candidate(mid,gap,stamp='',d=day.isoformat()):
  return (0 if d==day.isoformat() else 1,stamp,mid,d,[],{}, {},'category',gap)
 candidates=[candidate('old-complete',0),candidate('missing-1',4,'2026-11-27T11:00:00'),candidate('missing-2',3),candidate('tomorrow',5,d=(day+dt.timedelta(days=1)).isoformat())]
