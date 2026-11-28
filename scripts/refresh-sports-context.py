@@ -104,8 +104,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     for ctx in row.get('sourceContexts',[]):
      if ctx.get('provider')!='Scores24' or not ctx.get('providerMatchId') or not ctx.get('sourceTeamIds'):continue
      slug=ctx['source'].rstrip('/').split('/m-',1)[-1];targets.setdefault(slug,[]).append((row,ctx))
-  slugs=sorted(targets,key=lambda slug:(min(abs((dt.date.fromisoformat(row['date'])-today).days) for row,ctx in targets[slug]),slug))
-  for offset in range(0,len(slugs),40):market_jobs.append((sport,slugs[offset:offset+40],targets))
+  conflicts=P['target_conflicts'](targets)
+  slugs=P['ordered_slugs'](targets,today,state)
+  for offset in range(0,len(slugs),40):market_jobs.append((sport,slugs[offset:offset+40],targets,conflicts))
  if hourly_odds:
   # Reserve a separate time budget for exact-match market batches; daily list
   # requests must not exhaust it. Interleave the four sports to avoid starvation.
@@ -113,7 +114,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   market_jobs=[queue[i] for i in range(max((len(q) for q in queues.values()),default=0)) for queue in queues.values() if i<len(queue)]
   market_start=time.monotonic()
  def market_fetch(job):
-  sport,slugs,targets=job;url=P['BASE']
+  sport,slugs,targets,conflicts=job;url=P['BASE']
   try:
    url=P['request_url'](sport,slugs)
    if time.monotonic()-(market_start if hourly_odds else start)>=(120 if hourly_odds else seconds):raise TimeoutError('Public markets deferred by time budget')
@@ -121,24 +122,27 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    if not isinstance(data,list):raise ValueError('Invalid public market response')
    return job,data,stamp,None
   except Exception as e:return job,[],None,{'source':P['BASE'],'error':str(e)}
+ market_health={sport:{'plannedSlugs':0,'responseSlugs':0,'verifiedQuotes':0,'statuses':{}} for sport in index['sports']}
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
   for job,data,stamp,error in pool.map(market_fetch,market_jobs):
-   sport,slugs,targets=job
+   sport,slugs,targets,conflicts=job;health=market_health[sport]
+   health['plannedSlugs']+=len(slugs)
    if error:
     errors.append(error)
+    at=dt.datetime.now(TZ).isoformat()
+    status='deferred' if 'budget' in str(error.get('error','')).lower() else 'failed'
     for slug in slugs:
-     for row,ctx in targets[slug]:state.setdefault('marketChecks',{})[row['id']]={'status':'failed','source':ctx['source'],'checkedAt':dt.datetime.now(TZ).isoformat()}
+     for row,ctx in targets[slug]:
+      state.setdefault('marketChecks',{})[row['id']]={'status':status,'source':ctx['source'],'checkedAt':at,'attemptedAt':at}
+      health['statuses'][status]=health['statuses'].get(status,0)+1
     continue
-   for slug in slugs:
-    for row,ctx in targets[slug]:state.setdefault('marketChecks',{})[row['id']]={'status':'ok','source':ctx['source'],'checkedAt':stamp}
-   for raw in data:
-    if not isinstance(raw,dict):errors.append({'source':P['BASE'],'error':'Malformed public market record'});continue
-    for row,ctx in targets.get(raw.get('slug'),[]):
-     try:q=P['quote'](raw,sport,ctx,stamp)
-     except (KeyError,TypeError,ValueError)as e:errors.append({'source':ctx['source'],'error':str(e)});continue
-     state.setdefault('marketChecks',{})[row['id']]={'status':'ok','source':ctx['source'],'checkedAt':stamp}
-     if q:
-      row['priceQuotes']=row.get('priceQuotes',[])+[q];C['merge_offers'](state,row['id'],[q])
+   health['responseSlugs']+=len({raw['slug'] for raw in data if isinstance(raw,dict) and isinstance(raw.get('slug'),str) and raw['slug'] in slugs})
+   for row,ctx,q,check in P['resolve_batch'](data,sport,slugs,targets,stamp,conflicts):
+    state.setdefault('marketChecks',{})[row['id']]=check
+    status=check['status'];health['statuses'][status]=health['statuses'].get(status,0)+1
+    if q:
+     health['verifiedQuotes']+=1
+     row['priceQuotes']=row.get('priceQuotes',[])+[q];C['merge_offers'](state,row['id'],[q])
  save(C['STATE'],state);print('Public exact-event market batches checked',len(market_jobs),flush=True)
  if hourly_odds:start=time.monotonic()
  # Explicit current NCAA/NBA tables also serve unique official school aliases across providers.
@@ -182,7 +186,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     if check.get('status')=='ok':actual.append(check['checkedAt'])
   doc['enrichmentAttemptedAt']=dt.datetime.now(TZ).isoformat();doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()) if actual else None;save(path,doc);c=counts.setdefault(sport,{'matches':0,'rankedSides':0,'pricedMatches':0});c['matches']+=len(doc['matches']);c['rankedSides']+=sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']);c['pricedMatches']+=sum(all(p is not None for p in m.get('prices',[]))for m in doc['matches'])
   daily.setdefault(sport,{})[day]={'matches':len(doc['matches']),'rankedSides':sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']),'pricedMatches':sum(bool(m.get('priceInfo'))for m in doc['matches']),'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt']}
- report={'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ report={'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
