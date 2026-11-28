@@ -485,6 +485,28 @@ def reconcile_overlays(dist,stamp):
   out[sport]=counts
  return out
 
+def board_day_metrics(valid,links,rows_by_id,day):
+ # The board can contain many days outside the canonical fixture window.
+ # Report same-day matching separately; this is not odds coverage.
+ target=day.isoformat();source_ids=set();matched_source=set()
+ for m in valid:
+  t=instant(m.get('kickoff_utc'))
+  if not t or t.astimezone(TZ).date()!=day:continue
+  sid=str(m['id']);source_ids.add(sid)
+  if sid in links and rows_by_id.get(links[sid]['id'])==target:matched_source.add(sid)
+ canonical={mid for mid,date in rows_by_id.items() if date==target}
+ matched={r['id'] for r in links.values() if r['id'] in canonical}
+ return {'date':target,'distinctSourceIds':len(source_ids),'sameDayMatchedSourceIds':len(matched_source),
+  'eligibleCanonicalMatches':len(canonical),'matchedCanonicalMatches':len(matched),
+  'sourceSameDayMappingPct':round(100*len(matched_source)/len(source_ids),2) if source_ids else None,
+  'eligibleCanonicalMappingPct':round(100*len(matched)/len(canonical),2) if canonical else None}
+
+def review_order(m,stamp):
+ t=instant(m.get('kickoff_utc'))
+ if not t:return (2,float('inf'),str(m['id']))
+ today=stamp.astimezone(TZ).date()
+ return (0 if t.astimezone(TZ).date()==today else 1,abs((t-stamp).total_seconds()),str(m['id']))
+
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
@@ -499,13 +521,17 @@ def import_board(payload,sport,stamp,dist=D):
    if key:index[key].append(r);rows_by_id[r['id']]=date;all_rows.append(r)
  review=[];verified=[];catalog=[];modes=Counter();time_buckets=defaultdict(list)
  for r in all_rows:
-  t=instant(r['start']);time_buckets[int(t.timestamp()//3600)].append(r)
+  t=instant(r.get('start'))
+  if t:time_buckets[int(t.timestamp()//3600)].append(r)
  # Approval records are private, optional, and never affect primary fixtures.
  approvals={}
  if dist==D:
   try:approvals=read(ROOT/'data'/'moviodds-verified-links.json',{}).get(sport,{})
   except (OSError,ValueError,TypeError,AttributeError):approvals={}
  valid,links,link_errors=resolve_board(payload['matches'],all_rows,sport,approvals)
+ day_mapping=board_day_metrics(valid,links,rows_by_id,day)
+ # Spend the bounded manual-review budget on today's nearest fixtures first.
+ valid=sorted(valid,key=lambda m:review_order(m,stamp))
  review_scans=0
  history_cache={}
  primary_guard=duplicate_guard(all_rows,sport);overlay_candidates={};overlay_dates=defaultdict(list)
@@ -530,9 +556,10 @@ def import_board(payload,sport,stamp,dist=D):
    unmatched[reason]+=1;entry['reason']=reason
    start=instant(m.get('kickoff_utc'))
    if start and review_scans<300 and len(review)<200:
-    review_scans+=1;bucket=int(start.timestamp()//3600)
+    bucket=int(start.timestamp()//3600)
     nearby=[r for h in (bucket-1,bucket,bucket+1) for r in time_buckets[h]]
-    suggestions=review_candidates(m,nearby,sport)
+    if nearby:review_scans+=1
+    suggestions=review_candidates(m,nearby,sport) if nearby else []
     if suggestions:entry['state']='review_only';review.append({'sourceMatchId':str(m['id']),'home':str(m.get('home',''))[:160],'away':str(m.get('away',''))[:160],'league':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50],'candidates':suggestions,'status':'review_only'})
    candidate=overlay_candidates.get(sid)
    if candidate and entry['state']!='review_only' and not possible_duplicate(candidate,primary_guard,sport) and not possible_duplicate(candidate,board_guard,sport):
@@ -608,7 +635,7 @@ def import_board(payload,sport,stamp,dist=D):
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog})
- return {**counts,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
+ return {**counts,'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
@@ -780,24 +807,17 @@ def recovery_queue(fixtures,records,markets,stamp):
   t=instant(r.get('checkedAt'));p=number(r.get('price'))
   if r.get('matchId') in ids and t and t<=stamp and p and p>1 and r.get('phase') not in ('opening','previous','open','close'):
    eligible.append(r)
+ eligible=[r for r in eligible if r.get('period') in ('match','match-inplay')]
  fresh=[r for r in eligible if (stamp-instant(r['checkedAt'])).total_seconds()<=3600]
  complete=complete_market_ids(eligible,ids);recent=complete_market_ids(fresh,ids)
  complete['correctScore']={r['matchId'] for r in eligible if r.get('market')=='correctScore'}
  recent['correctScore']={r['matchId'] for r in fresh if r.get('market')=='correctScore'}
  terminal={'finished','completed','final','retired','walkover','cancelled','canceled','abandoned','postponed','withdrawn','awarded','forfeit'}
- plan=[];summary={m:{'missing':0,'staleComplete':0,'freshComplete':0,'terminalMissing':0} for m in markets}
+ plan=[];summary={m:{'missing':0,'staleComplete':0,'freshComplete':0,'terminalMissing':0,'recoverableMissing':0,'unconfirmedStatusMissing':0,'terminalStale':0} for m in markets}
  for f in fixtures:
   mid=f['id'];status=str(f.get('status') or '').casefold();start=instant(f.get('start'))
   missing=[m for m in markets if mid not in complete.get(m,set())]
   stale=[m for m in markets if mid in complete.get(m,set()) and mid not in recent.get(m,set())]
-  for m in markets:
-   if m in missing:
-    summary[m]['missing']+=1
-    if status in terminal:summary[m]['terminalMissing']+=1
-   elif m in stale:summary[m]['staleComplete']+=1
-   else:summary[m]['freshComplete']+=1
-  if not missing and not stale:continue
-  # Retain terminal gaps in denominator; never schedule them as live recovery.
   minutes=(start-stamp).total_seconds()/60 if start else None
   if status in terminal:priority=5;action='historical_source_only'
   elif status in ('live','inplay','in_play','in-progress','inprogress'):priority=0;action='live'
@@ -805,10 +825,28 @@ def recovery_queue(fixtures,records,markets,stamp):
   elif minutes is not None and 120<minutes<=360:priority=2;action='upcoming_6h'
   elif minutes is not None and minutes>360:priority=3;action='upcoming_later'
   else:priority=4;action='verify_fixture_status'
+  for m in markets:
+   if m in missing:
+    summary[m]['missing']+=1
+    if priority==5:summary[m]['terminalMissing']+=1
+    elif priority<=3:summary[m]['recoverableMissing']+=1
+    else:summary[m]['unconfirmedStatusMissing']+=1
+   elif m in stale:
+    summary[m]['staleComplete']+=1
+    if priority==5:summary[m]['terminalStale']+=1
+   else:summary[m]['freshComplete']+=1
+  if not missing and not stale:continue
   plan.append({'matchId':mid,'competition':f.get('competition'),'start':f.get('start'),'status':status,
    'missingMarkets':missing,'staleMarkets':stale,'priority':priority,'action':action})
  plan.sort(key=lambda r:(r['priority'],not bool(r['missingMarkets']),-len(r['missingMarkets']),-len(r['staleMarkets']),r.get('start') or '',r['matchId']))
- return {'marketGaps':summary,'queuedFixtures':len(plan),'activeRecoveryCandidates':sum(r['priority']<=3 for r in plan),'fixtures':plan}
+ # This is a planning bound, not a prediction of source availability.
+ n=len(ids);target=(80*n+99)//100
+ for m,v in summary.items():
+  covered=n-v['missing'];potential=covered+v['recoverableMissing']
+  v.update(targetCount=target if n else None,gapTo80=max(0,target-covered) if n else None,
+   maxIfActiveGapsRecovered=potential,activeOnlyCeilingPct=round(100*potential/n,2) if n else None,
+   gapAfterAllActiveRecovery=max(0,target-potential) if n else None)
+ return {'measurementScope':'full_match_only; canonical fixtures; correct score presence only','marketGaps':summary,'queuedFixtures':len(plan),'activeRecoveryCandidates':sum(r['priority']<=3 for r in plan),'fixtures':plan}
 def recovery_report(coverage_report,day,stamp,dist=D):
  out={}
  if not day:return out
