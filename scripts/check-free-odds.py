@@ -192,6 +192,17 @@ assert empty['activeOnlyCeilingPct'] is None and empty['targetCount'] is None
 assert plan['fixtures'][0]['matchId']=='m2' and plan['fixtures'][-1]['action']=='historical_source_only'
 assert plan['activeRecoveryCandidates']==3 and plan['queuedFixtures']==4
 assert (fixtures,history)==before
+# Compare today's mapping separately from multi-day board volume.
+day=stamp.astimezone(M['TZ']).date()
+other_day={**match,'id':'future','kickoff_utc':'2026-12-02T12:00:00Z'}
+same_day={**match,'id':'unmatched'}
+metrics=M['board_day_metrics']([match,match,same_day,other_day],{'source-id':row},{'m1':day.isoformat(),'m2':day.isoformat(),'other':'2026-12-02'},day)
+assert metrics['distinctSourceIds']==2 and metrics['sameDayMatchedSourceIds']==1
+assert metrics['eligibleCanonicalMatches']==2 and metrics['matchedCanonicalMatches']==1
+assert metrics['sourceSameDayMappingPct']==50 and metrics['eligibleCanonicalMappingPct']==50
+assert M['board_day_metrics']([],{}, {},day)['sourceSameDayMappingPct'] is None
+assert M['review_order'](match,stamp)<M['review_order'](other_day,stamp)
+assert M['review_order'](other_day,stamp)<M['review_order']({**match,'kickoff_utc':None},stamp)
 # Actual review-queue examples: scope aliases to the observed sport.
 examples=[
  ('basketball','Japan B League One','B.League One','Yokohama Excellence','Gifu Swoops','Yokohama Excellence','Gifu Swoops'),
