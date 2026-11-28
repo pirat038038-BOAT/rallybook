@@ -236,3 +236,10 @@ assert report['providers']['tennisexplorer']['exclusiveFreshMatches']==1
 assert report['providers']['moviodds']['exclusiveFreshMatches']==1
 assert audit([],set(),now)['coveragePct'] is None
 print('PASS: provider-separated complete A/B freshness audit.')
+
+
+# Compare only identical fixture IDs; additions/removals are not recovery.
+compare=R['recovery_comparison']
+assert compare({'fixtureIds':['a','b','c','gone'],'recoveryMatchIds':['a','b','gone']},{'fixtureIds':['a','b','c','new'],'recoveryMatchIds':['b','c','new']})=={'comparableMatches':3,'recovered':1,'regressed':1,'stillMissing':1,'newFixtures':1,'removedFixtures':1}
+assert all(v==0 for v in compare({},{}).values())
+print('PASS: same-fixture hourly recovery comparison.')
