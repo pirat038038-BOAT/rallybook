@@ -63,7 +63,7 @@ function run(html,odds){
  check('observation invalid schema rejected',()=>assert.throws(()=>H.hourlyObservationHistory({},24,now)));
  check('observation invalid range rejected',()=>assert.throws(()=>H.hourlyObservationHistory(obs,0,now)));
  check('observation 31 day bounded history',()=>assert.equal(H.hourlyObservationHistory(obs,744,now).rows.length,744));
- check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,4);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
+ check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,5);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
  const oh=H.hourlyObservationHistory(obs,24,now);
  check('period totals reconcile',()=>{const p=H.observationPeriods(oh,'day');assert.equal(p.reduce((n,r)=>n+r.total,0),oh.closed);assert.equal(p.reduce((n,r)=>n+r.found,0),oh.found)});
  check('weekly grouping begins Monday',()=>assert.equal(H.observationPeriods(oh,'week').at(-1).key,'2026-11-23'));
@@ -72,6 +72,8 @@ function run(html,odds){
  check('period invalid rejected',()=>assert.throws(()=>H.observationPeriods(oh,'year')));
  check('period export reconciles',()=>assert.equal(H.hourlyObservationSheets(oh,'week')[3].rows[1][3],23));
  check('graph includes indicator and SVG',()=>assert.ok(H.observationGraph(oh,'day').includes('<svg')&&H.observationGraph(oh,'day').includes('%')));
+ check('native chart data matches daily coverage',()=>{const sheets=H.hourlyObservationSheets(oh,'day'),chart=sheets[4],periods=H.observationPeriods(oh,'day');assert.equal(chart.chart.series[0].count,periods.length);assert.equal(chart.rows[1][1],periods[0].coverage);assert.equal(chart.rows[1][0].style,10)});
+ check('native hourly chart limits 24 points without truncating detail',()=>{const sheets=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,744,now),'hour');assert.equal(sheets[4].chart.series[0].count,24);assert.equal(sheets[3].rows.length,744)});
  const w={};new Function('window',odds)(w);
  const O=w.RallybookOddsHistory;
  check('coverage and monitoring exports',()=>{assert.equal(typeof O.mountTournamentMarketCoverage,'function');assert.equal(typeof O.mountMonitoring,'function')});
