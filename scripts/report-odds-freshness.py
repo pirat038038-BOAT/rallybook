@@ -83,6 +83,21 @@ def summarize(records,ids,now):
    'latestObservedAt':max((t for r,t in values),default=now).isoformat() if values else None,
    'status':'fresh' if fresh else 'stale' if values else 'no_verified_current_prices'}
  return result
+def tennis_winner_audit(records,ids,now):
+ pairs={}
+ for r in records:
+  if not isinstance(r,dict) or not valid_id(r.get('matchId')) or r['matchId'] not in ids:continue
+  if r.get('market')!='moneyline' or r.get('period')!='match' or r.get('selection') not in ('A','B'):continue
+  t=instant(r.get('checkedAt'));p=r.get('price');book=named_book(r)
+  if not t or t>now or not book or type(p) not in (int,float) or not 1<p<100000 or historical(r) or not observation_is_current(r):continue
+  provider=norm(r.get('provider')) or 'unknown'
+  key=(r['matchId'],provider,book,t)
+  pairs.setdefault(key,set()).add(r['selection'])
+ complete={k for k,v in pairs.items() if v=={'A','B'}}
+ fresh={k for k in complete if (now-k[3]).total_seconds()<=3600}
+ recorded_ids={k[0] for k in complete};fresh_ids={k[0] for k in fresh}
+ providers={p:{k[0] for k in fresh if k[1]==p} for p in sorted({k[1] for k in pairs})}
+ return {'fixtureCount':len(ids),'completeFreshMatches':len(fresh_ids),'completeStaleMatches':len(recorded_ids-fresh_ids),'missingCompleteMatches':len(ids-recorded_ids),'coveragePct':round(100*len(fresh_ids)/len(ids),2) if ids else None,'targetPct':91.2,'providers':{p:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=p)))} for p,v in providers.items()},'recoveryMatchIds':sorted(ids-fresh_ids,key=str)}
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
@@ -98,6 +113,7 @@ def build():
   history=read(archive,{'records':[]})
   markets=summarize(history['records'],ids,now)
   report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
+  if sport=='tennis':report['sports'][sport]['winnerAudit']=tennis_winner_audit(history['records'],ids,now)
  tennis=read(D/'markets/index.json',{})
  report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate']}
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
