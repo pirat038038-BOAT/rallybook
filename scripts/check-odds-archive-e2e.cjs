@@ -21,21 +21,47 @@ async function check(source,sport,date,label){
  const legacy='odds-history/'+sport+'/'+date+'.json.gz';
  const folder='odds-history/'+sport+'/'+date+'.parts/';
  const calls=[];
- const context={window:{},Intl,Date,TextEncoder,TextDecoder,Uint8Array,Response,Blob,DecompressionStream,atob,crypto:webcrypto,
-  fetch:async key=>{
-   calls.push(key);
-   if(!key.startsWith(folder))return new Response(null,{status:404});
-   const name=key.slice(folder.length);
-   assert(/^(manifest\.json|part-\d{6}-[a-f0-9]{64}\.json)$/.test(name));
-   const f=path.join(target,name);
-   return fs.existsSync(f)?new Response(fs.readFileSync(f)):new Response(null,{status:404});
-  }};
+ const origin='https://rallybook-wta-th.primebead25.chatgpt.site';
+ const {default:worker}=await import('../worker/index.mjs');
+ const files={},objects=new Map();
+ function put(key,raw){const digest=sha(raw);files[key]={sha256:digest,size:raw.length};objects.set('rallybook-v1/blobs/'+digest,raw)}
+ for(const name of ['manifest.json',...manifest.parts.map(p=>p.file)]){
+  assert(/^(manifest\.json|part-\d{6}-[a-f0-9]{64}\.json)$/.test(name));
+  put(folder+name,fs.readFileSync(path.join(target,name)));
+ }
+ const env={BUCKET:{get:async key=>{
+  if(key==='rallybook-v1/current.json')return {json:async()=>({revision:'offline-test'})};
+  if(key==='rallybook-v1/manifests/offline-test.json')return {json:async()=>({files})};
+  const raw=objects.get(key);
+  return raw===undefined?null:{body:new Uint8Array(raw)};
+ }},ASSETS:{fetch:async request=>new URL(request.url).pathname==='/'+legacy?new Response(original):new Response(null,{status:404})}};
+ const window={location:{href:origin+'/odds-history.html',origin},fetch:async input=>{
+  const request=input instanceof Request?input:new Request(input);
+  const url=new URL(request.url);assert.equal(url.origin,origin);
+  assert(url.pathname.startsWith('/api/data/'),'runtime bridge did not rewrite the route');
+  calls.push(url.pathname);
+  return worker.fetch(request,env);
+ }};
+ const context={window,Intl,Date,TextEncoder,TextDecoder,Uint8Array,Response,Request,URL,Blob,DecompressionStream,atob,crypto:webcrypto,fetch:(...args)=>window.fetch(...args)};
+ vm.runInNewContext(fs.readFileSync('dist/runtime-data.js','utf8'),context);
  vm.runInNewContext(fs.readFileSync('dist/hub-core.js','utf8'),context);
- const result=await context.window.RallybookHubCore.get(legacy);
+ const get=context.window.RallybookHubCore.get;
+ const result=await get(legacy);
  assert.equal(result.sport,sport);assert.equal(result.date,date);
  assert.equal(result.records.length,manifest.recordCount);
  assert.equal(calls.length,manifest.parts.length+1);
- assert(!calls.includes(legacy),'unexpected legacy fallback');
+ assert(!calls.includes('/api/data/'+legacy),'unexpected legacy fallback');
+ if(label==='synthetic'){
+  const manifestKey=folder+'manifest.json',saved=files[manifestKey];
+  delete files[manifestKey];calls.length=0;
+  assert.equal((await get(legacy)).records.length,manifest.recordCount);
+  assert.deepEqual(calls,['/api/data/'+manifestKey,'/api/data/'+legacy]);
+  files[manifestKey]=saved;calls.length=0;
+  objects.delete('rallybook-v1/blobs/'+files[folder+manifest.parts[0].file].sha256);
+  await assert.rejects(()=>get(legacy));
+  assert(!calls.includes('/api/data/'+legacy),'missing published part must not silently fall back');
+  console.log('PASS runtime bridge + Worker: missing manifest 404 fallback; missing published blob 503 fails closed');
+ }
  assert.equal(sha(fs.readFileSync(source)),before,'original archive was altered');
  console.log('PASS '+label+': '+manifest.parts.length+' parts, '+manifest.recordCount+' records, original SHA-256 unchanged');
 }
