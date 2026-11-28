@@ -23,7 +23,14 @@ const FOOTBALL_ENGLAND=[
  ['EFL Cup',null,'cup',['EFL Cup','English League Cup','Carabao Cup'],['ESPN|soccer/eng.league_cup|']],
  ['EFL Trophy',null,'cup',['EFL Trophy','English EFL Trophy'],['ESPN|soccer/eng.trophy|']],
  ["Women's Super League",1,'women',["Women's Super League","English Women's Super League","English FA Women's Super League"],['ESPN|soccer/eng.w.1|']],
- ['U21 League Cup',null,'youth',['English U21 League Cup','U21 League Cup'],[]]
+ ['U21 League Cup',null,'youth',['English U21 League Cup','U21 League Cup'],[]],
+ ['WSL 2',2,'women',['WSL 2',"Women's Super League 2","Women's Championship"],[]],
+ ["Women's National League",null,'women',["Women's National League"],[]],
+ ["Women's FA Cup",null,'women',["Women's FA Cup","FA Women's Cup"],[]],
+ ['Premier League 2',null,'youth',['Premier League 2'],[]],
+ ['U18 Premier League',null,'youth',['U18 Premier League','English U18 Premier League'],[]],
+ ['FA Youth Cup',null,'youth',['FA Youth Cup'],[]],
+ ['Reserve League',null,'reserve',['Reserve League'],[]]
 ];
 function footballLeagueDirectory(matches,tables){
  const normalize=s=>String(s??'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
@@ -40,7 +47,7 @@ function footballLeagueDirectory(matches,tables){
  function add(country,name,gender,tableKey,match,table){
   if(!name)return;
   let cat=category(name,gender),tier=null;
-  const known=country==='England'&&FOOTBALL_ENGLAND.find(x=>x[3].some(a=>normalize(a)===normalize(name))||x[4].some(k=>tableKey&&tableKey.startsWith(k)));
+  const known=country==='England'&&FOOTBALL_ENGLAND.find(x=>(x[4].some(k=>tableKey&&tableKey.startsWith(k))||x[3].some(a=>normalize(a)===normalize(name)))&&(!['women','womenYouth'].includes(cat)||['women','womenYouth'].includes(x[2])));
   if(known){name=known[0];tier=known[1];cat=known[2]}
   const key=JSON.stringify([country,cat,normalize(name)]);
   if(!map.has(key))map.set(key,{country,name,category:cat,tier,matches:0,tables:0,seasons:new Set(),providers:new Set()});
