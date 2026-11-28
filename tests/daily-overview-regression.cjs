@@ -15,7 +15,7 @@ function run(html,odds){
  }
  const cut=(a,b)=>{const i=script.indexOf(a),j=script.indexOf(b,i);assert.ok(i>=0&&j>i,'missing section '+a);return script.slice(i,j)};
  const code=cut('const SPORTS=','const $=id')+cut('const WATCH_LIMIT','const matchStates')+cut('function snapshotPriceState','function matchFilter')+cut('function directoryGroups','function directoryFilter')+cut('const PRESET_STORAGE','let presets=[];')+cut('function inspectFixtureQuality','function qualityDraw')+cut('function hourlyHealthModel','let lastHourlyHealth=null;')+cut('function hourlyObservationHistory','let lastObservationHistory=null;');
- const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets};')();
+ const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets,observationPeriods,observationGraph};')();
  let passed=0;
  const check=(name,fn)=>{fn();passed++;console.log('PASS '+name)};
  const date='2026-11-28',now=Date.parse(date+'T01:00:00Z');
@@ -63,7 +63,15 @@ function run(html,odds){
  check('observation invalid schema rejected',()=>assert.throws(()=>H.hourlyObservationHistory({},24,now)));
  check('observation invalid range rejected',()=>assert.throws(()=>H.hourlyObservationHistory(obs,0,now)));
  check('observation 31 day bounded history',()=>assert.equal(H.hourlyObservationHistory(obs,744,now).rows.length,744));
- check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,3);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
+ check('observation export retains unknown slots',()=>{const a=H.hourlyObservationSheets(H.hourlyObservationHistory(obs,24,now));assert.equal(a.length,4);assert.equal(a[1].rows.length,25);assert.equal(a[1].rows[1][1],'')});
+ const oh=H.hourlyObservationHistory(obs,24,now);
+ check('period totals reconcile',()=>{const p=H.observationPeriods(oh,'day');assert.equal(p.reduce((n,r)=>n+r.total,0),oh.closed);assert.equal(p.reduce((n,r)=>n+r.found,0),oh.found)});
+ check('weekly grouping begins Monday',()=>assert.equal(H.observationPeriods(oh,'week').at(-1).key,'2026-11-23'));
+ check('monthly grouping uses Thai date',()=>assert.equal(H.observationPeriods(oh,'month').at(-1).key,'2026-11'));
+ check('hour grouping excludes current',()=>assert.equal(H.observationPeriods(oh,'hour').length,23));
+ check('period invalid rejected',()=>assert.throws(()=>H.observationPeriods(oh,'year')));
+ check('period export reconciles',()=>assert.equal(H.hourlyObservationSheets(oh,'week')[3].rows[1][3],23));
+ check('graph includes indicator and SVG',()=>assert.ok(H.observationGraph(oh,'day').includes('<svg')&&H.observationGraph(oh,'day').includes('%')));
  const w={};new Function('window',odds)(w);
  const O=w.RallybookOddsHistory;
  check('coverage and monitoring exports',()=>{assert.equal(typeof O.mountTournamentMarketCoverage,'function');assert.equal(typeof O.mountMonitoring,'function')});
