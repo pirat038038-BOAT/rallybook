@@ -27,6 +27,7 @@ for f in pathlib.Path('/tmp/rally-explorer-meta').glob('*.json'):
  else:eventmeta[r['url']]=r
 
 def resolve(short,g,url):
+ if g not in name_rows:return None
  key=(short,g,url)
  if key in resolved:return resolved[key]
  tokens=short.split();split=next((i for i,t in enumerate(tokens) if '.' in t),None);surname=norm(' '.join(tokens[:split])) if split else norm(short)
@@ -55,7 +56,9 @@ def day(s):return dt.date.fromisoformat(s[:10])
 def player_key(p):return p['url'].removeprefix(BASE).strip('/')
 def event_key(e):return e['url'].removeprefix(BASE).strip('/')
 def upgrade_event(e):
- e=dict(e);meta=eventmeta.get(e['url'],{});e['url']=e['url'].split('?')[0]
+ e=dict(e)
+ if e.get('eventIdentity')=='unlinked_source_group':return e
+ meta=eventmeta.get(e['url'],{});e['url']=e['url'].split('?')[0]
  if e['title'].lower() in ['australian open','french open','wimbledon','us open']:e['level']='Grand Slam'
  for k in ['surface','prize','currency','venue','hostName']:
   if meta.get(k) is not None:e[k]=meta[k]
@@ -81,7 +84,7 @@ for r in records.values():
  g=r['tournament']['gender'];events[event_key(r['tournament'])]=r['tournament'];r['ranks']=[None,None];r['ages']=[None,None]
  for side,p in enumerate(r['players']):
   key=player_key(p);pid=resolve(p['name'],g,p['url']) if r['discipline']=='singles' else None;p['id']=int(pid) if pid else None
-  known=byid[g].get(pid,{});profile=profiles.get(p['url'],{})
+  known=byid.get(g,{}).get(pid,{});profile=profiles.get(p['url'],{})
   if key not in players:
    players[key]={'name':known.get('name') or profile.get('name') or p['name'],'sourceName':p['name'],'url':p['url'],'id':p['id'],'gender':g,'country':known.get('country') or profile.get('countryName'),'birthDate':profile.get('birthDate'),'snapshotAge':known.get('age'),'ageDate':'2026-11-01','rank':profile.get('rank') or known.get('rank'),'rankDate':TODAY if profile.get('rank') else '2026-10-26'}
   if pid and r['discipline']=='singles':byplayer[(g,pid)].append((r,side))

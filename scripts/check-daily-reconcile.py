@@ -67,3 +67,69 @@ assert status(['',''],[],3,'POSTPONED')==('postponed',None)
 assert status(['',''],[],3,'rescheduled')==('postponed',None)
 assert status(['2','0'],[[6,4],[6,2]],3,'POSTPONED')==('completed',1)
 print('Explicit postponement without guessing a winner passed')
+
+# Source-observed unlinked Futures headings must not inherit a Challenger.
+# Synthetic rows exercise the actual HTML parser; no actual fixtures are changed.
+original=body[body.index('<tr id="r1">'):body.index('</tbody>')]
+second=original.replace('id="r1"','id="r2"').replace('id="r1b"','id="r2b"').replace('id=123','id=124')
+third=original.replace('id="r1"','id="r3"').replace('id="r1b"','id="r3b"').replace('id=123','id=125')
+mixed_body=body.replace('</tbody>', '<tr class="head"><td>Futures 2026</td></tr>'+second+'<tr class="head"><td><a href="/trnava/2026/atp-men/">Trnava challenger</a></td></tr>'+third+'</tbody>')
+records=S['parse_page'](mixed_body,'2026-11-02')
+assert [x['id'] for x in records]==['te-123','te-124','te-125']
+assert records[0]['tournament']['title']=='Paris'
+group=records[1]['tournament']
+assert group['title']=='Futures 2026' and group['eventIdentity']=='unlinked_source_group'
+assert group['gender']=='unconfirmed' and group['country'] is None and group['level']=='unconfirmed'
+assert group['url'].endswith('#unlinked-futures-2026') and 'day=2' in group['url']
+assert records[2]['tournament']['title']=='Trnava challenger'
+assert records[0]['prices']==records[1]['prices']==records[2]['prices']
+assert records[0]['score']==records[1]['score']==records[2]['score']
+assert records[1]['players']==records[0]['players']
+# A generic heading at the start of a table is not lost either.
+first=body.replace('<a href="/paris/2026/atp-men/">Paris</a>','Futures 2026')
+assert S['parse_page'](first,'2026-11-02')[0]['tournament']['eventIdentity']=='unlinked_source_group'
+print('PASS: unlinked source groups preserve match IDs, prices and scores without inheriting tournament identity.')
+
+# Coverage diagnostics retain every fixture, distinguish absent evidence from
+# explicit missing prices, and never substitute retained historical A/B.
+def listing_row(start,proof,retained=(1.8,2.1)):
+ row=[None]*17;row[1]=start;row[8]=list(retained);row[16]=proof;return row
+partition=R['listing_time_coverage']({'matches':[
+ listing_row('12:00',{'freshPrices':[1.8,2.1]}),
+ listing_row('12:01',{'freshPrices':[None,None]}),
+ listing_row(None,{'freshPrices':[None,None]}),
+ listing_row('--:--',{}),
+ listing_row('25:00',{'freshPrices':[True,2.1]})]})
+assert partition['totalMatches']==5
+assert partition['groups']['knownStart']=={'matches':2,'listingAB':1,'missingListingAB':1,'unknownEvidence':0,'listingCoveragePct':50.0}
+assert partition['groups']['unknownStart']=={'matches':3,'listingAB':0,'missingListingAB':2,'unknownEvidence':1,'listingCoveragePct':0.0}
+assert R['listing_time_coverage']({'matches':[]})['groups']['knownStart']['listingCoveragePct'] is None
+print('PASS: known/unknown start source listing evidence partitions; denominator and retained A/B safeguards.')
+
+# Monitor genuine changes on re-observed fixtures, excluding missing and
+# conflicting IDs. A/B from a retained archive is not listing evidence.
+def transition_row(mid,start,prices,proof=True):
+ row=[None]*17;row[0]=mid;row[1]=start;row[3:5]=['player/alpha','player/beta'];row[8]=[1.8,2.1];row[10]='singles'
+ row[16]={'freshPrices':prices} if proof else {}
+ return row
+def transition_record(mid,start,prices,reverse=False):
+ keys=['alpha','beta'][::-1] if reverse else ['alpha','beta']
+ return {'id':mid,'date':'2026-11-29','time':start,'discipline':'singles','players':[{'url':S['BASE']+'/player/'+k+'/'} for k in keys],'prices':prices}
+old={'a':('2026-11-29',transition_row('a',None,[None,None])),
+ 'b':('2026-11-29',transition_row('b','12:00',[1.8,2.1])),
+ 'c':('2026-11-28',transition_row('c','12:00',[1.8,2.1])),
+ 'd':('2026-11-29',transition_row('d',None,None,False)),
+ 'e':('2026-11-29',transition_row('e',None,[None,None])),
+ 'not-seen':('2026-11-29',transition_row('not-seen',None,[None,None]))}
+fresh={'a':transition_record('a','13:00',[1.8,2.1],True),
+ 'b':transition_record('b',None,[None,None]),
+ 'c':transition_record('c','12:00',[1.8,2.1]),
+ 'd':transition_record('d',None,[1.8,2.1]),
+ 'e':{**transition_record('e','13:00',[1.8,2.1]),'discipline':'doubles'},
+ 'f':transition_record('f','15:00',[1.8,2.1])}
+changes=R['listing_transitions'](old,fresh)['dates']['2026-11-29']
+assert changes['observed']==6 and changes['comparable']==4 and changes['newMatch']==1 and changes['identityConflict']==1
+assert changes['startAnnounced']==['a'] and changes['startWithdrawn']==['b'] and changes['startChanged']==['c']
+assert changes['listingABAppeared']==['a'] and changes['listingABDisappeared']==['b'] and changes['listingABPreviouslyUnknown']==['d']
+assert R['listing_transitions'](old,{})['dates']=={}
+print('PASS: listing start/price transition monitoring; reversed participant order, missing evidence and identity conflict safeguards.')
