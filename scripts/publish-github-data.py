@@ -1,7 +1,7 @@
 """Send verified data from private main to the SAME Site using GitHub OIDC.
 No Work, GitHub PAT, browser token, or per-hour Site deployment is required.
 """
-import base64,concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,subprocess,time,urllib.request,urllib.parse,urllib.error
+import base64,concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,subprocess,tempfile,time,urllib.request,urllib.parse,urllib.error
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site'
@@ -85,8 +85,8 @@ def publication_plan(baseline,remote_files,files,*,today=None,deferred=None):
 def multipart_publication_plan(baseline, remote_files, files, staging, *, today):
  """Offline integration of the existing publisher and lossless packager.
 
- This is deliberately NOT called by main until the live reader rollout is
- verified. No network, activation, deletion or changes to tracked dist.
+ Planning itself has no network, activation, deletion or changes to dist.
+ The caller must gate use on verified live reader rollout.
  Every generated asset is required for readback, even if reused remotely.
  Once a manifest exists, keep using it even if a later gzip becomes smaller.
  """
@@ -126,7 +126,43 @@ def multipart_publication_plan(baseline, remote_files, files, staging, *, today)
          'multipartArchives':packed,'multipartReadback':expected}
 
 
+def select_publication_plan(baseline, remote, files, staging, *, today, approved, verify):
+ """Default to the existing publisher. Opt-in requires a verified live reader."""
+ remote_files=remote['files']
+ has_parts=any(re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/\d{4}-\d{2}-\d{2}\.parts/manifest\.json',p) for p in set(remote_files)|set(baseline))
+ if not approved:
+  if has_parts:
+   raise RuntimeError('Multipart archives already published; cannot revert to legacy uploader without a verified migration')
+  deferred=[]
+  changed,html=publication_plan(baseline,remote_files,files,today=today,deferred=deferred)
+  return {'changed':changed,'pendingNativeHtml':html,'pendingHistoricalAssets':deferred,'multipartArchives':{},'multipartReadback':{}}
+ reader=files.get('hub-core.js')
+ if not reader or not remote.get('revision'):
+  raise RuntimeError('Multipart rollout requires an existing verified browser reader')
+ # Require the exact checked-out reader to be publicly readable BEFORE upload.
+ verify('hub-core.js',reader[0],remote['revision'])
+ plan=multipart_publication_plan(baseline,remote_files,files,staging,today=today)
+ # Reuse only publicly readable bytes, not just remote manifest claims.
+ changed_paths={x[0] for x in plan['changed']}
+ for key,(sha,_,_) in plan['multipartReadback'].items():
+  if key not in changed_paths:
+   verify(key,sha,remote['revision'])
+ return plan
+
+def publication_readback_hashes(files, paths, plan):
+ """Use generated parts instead of a stale logical gzip for multipart archives."""
+ packed=plan['multipartArchives']
+ retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']}
+ result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and not p.endswith('.html')}
+ result.update(retained)
+ result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
+ return result
+
 def main():
+ with tempfile.TemporaryDirectory(prefix='rallybook-publish-') as staging:
+  publish(pathlib.Path(staging))
+
+def publish(staging):
  if os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise SystemExit('Only the authorized main-branch GitHub runner can publish')
  index=json.loads((ROOT/'dist/daily/index.json').read_text());report=json.loads((ROOT/'dist/daily/reconciliation-report.json').read_text())
  today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
@@ -152,8 +188,8 @@ def main():
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
  if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
- pending_history=[]
- changed,pending_html=publication_plan(baseline,remote['files'],files,today=today,deferred=pending_history)
+ plan=select_publication_plan(baseline,remote,files,staging,today=today,approved=os.environ.get('RALLYBOOK_MULTIPART_PUBLICATION_APPROVED')=='true',verify=verify_asset)
+ changed,pending_html,pending_history=plan['changed'],plan['pendingNativeHtml'],plan['pendingHistoricalAssets']
  # Confirm retained public bytes BEFORE activation; no silent loss of archives.
  for item in pending_history:
   verify_asset(item['path'],item['retainedSha256'],remote['revision'])
@@ -179,15 +215,15 @@ def main():
  bootstrap=json.loads(bootstrap_path.read_text()) if bootstrap_path.exists() else {}
  baseline_verified=bootstrap.get('allHashesMatch') is True and bootstrap.get('site')==ORIGIN and bootstrap.get('revision')==remote['revision']
  if not (ROOT/'data/github-readback.json').exists() and not baseline_verified:paths.update(remote['files'])
- paths={p for p in paths if p in files and not p.endswith('.html')}
- retained={item['path']:item['retainedSha256'] for item in pending_history}
- paths.update(retained)
- def verify(path):return verify_asset(path,retained.get(path,files[path][0]),active['revision'])
+ hashes=publication_readback_hashes(files,paths,plan)
+ paths=set(hashes)
+ def verify(path):return verify_asset(path,hashes[path],active['revision'])
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
   for _ in pool.map(verify,sorted(paths)):pass
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
  summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not pending_history,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
+ summary['multipartArchives']=plan['multipartArchives']
  # These hashes were read through the existing Site, not merely from GitHub.
  board=json.loads((ROOT/'dist/sports-daily/index.json').read_text())
  summary['sportsDaily']={}
