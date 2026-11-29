@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -166,6 +166,18 @@ assert.equal(footballPlayerProfile(null,'1'),null);
 assert.equal(footballPlayerProfile({...club,roster:{...roster,players:[...roster.players,...roster.players]}},'1'),null);
 assert.equal(footballPlayerProfile({...club,roster:{...roster,players:[{id:'1',displayName:''}]}},'1'),null);
 assert(footballPlayerProfileHtml(null,String).includes('คลิกชื่อ'));
+// Global search keeps each verified roster context separate.
+const rosterCache={teams:{'soccer/eng.1|123':{...roster,name:'Alpha',players:[{id:'1',displayName:'Test Player',position:'Forward',nationality:'Thai'},{id:'2',displayName:'Same Name'},{id:'3',displayName:'Same Name'}]}}};
+const players=footballPlayerDirectory([clubTable],rosterCache);
+assert.equal(players.length,3);
+assert.equal(footballPlayerSearch(players,' same name ').length,2);
+assert.equal(footballPlayerSearch(players,'thai','soccer/eng.1','Forward').length,1);
+assert.equal(footballPlayerSearch(players,'','soccer/eng.2').length,0);
+assert.equal(footballPlayerDirectory([ambiguousTable],rosterCache).length,0);
+assert.equal(footballPlayerDirectory([],rosterCache).length,0);
+assert.equal(footballPlayerDirectory([clubTable],{teams:{'soccer/eng.1|123':{...roster,players:[...roster.players,...roster.players]}}}).length,0);
+assert(footballPlayerDirectoryHtml(players,String).includes('data-directory-index="0"'));
+assert(footballPlayerDirectoryHtml(Array(51).fill(players[0]),String,1).includes('data-directory-index="50"'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
@@ -194,6 +206,8 @@ async function run(failed){
  assert(el('league-form-body').innerHTML.includes('เลือกทีม'));
  assert(el('league-club-body').innerHTML.includes('เลือกทีม'));
  assert(el('league-player-body').innerHTML.includes('คลิกชื่อ'));
+ assert(el('player-directory-body').innerHTML.includes('ข้อมูลต้นทางบางส่วนโหลดไม่สำเร็จ'));
+ assert(el('player-directory-next').disabled);
  assert(el('league-center-prev').disabled);
  assert(el('league-center-next').disabled);
  el('league-center-size').value='25';el('league-center-size').onchange();
