@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "dist/monitor-charts.js"
+      - "dist/rank-history-charts.js"
       - "dist/daily.js"
       - "dist/sports-daily.js"
       - "dist/sports-match.js"
@@ -24,6 +25,7 @@ jobs:
       - run: node --check dist/sports-daily.js
       - run: node --check dist/sports-match.js
       - run: node --check dist/coverage.js
+      - run: node --check dist/rank-history-charts.js
       - run: node scripts/check-sports-match.cjs
       - run: node scripts/check-monitor-charts.cjs
       - run: node scripts/check-daily-ui.cjs
