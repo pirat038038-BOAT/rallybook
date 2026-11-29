@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -136,6 +136,21 @@ assert.equal(footballTeamForm(formRows,'provider|0').rows.length,0);
 assert.equal(footballTeamForm(formRows,'A',5,'home').rows.length,0);
 assert(footballTeamFormHtml(footballTeamForm(formRows,'A',25,'b'),String).includes('ข้อมูลยังไม่ครบ'));
 assert(footballTeamFormHtml(form,String).includes('60.00%'));
+// Club profile: direct scoped ESPN identity; no name matching or historical roster inference.
+const clubKey='ESPN|football|men||123',otherKey='ESPN|football|women||123',clubTable={key:'ESPN|soccer/eng.1|2026',provider:'ESPN',leagueName:'Premier League',rows:[{teamKey:clubKey,teamId:'123',name:'Alpha',season:'2026-27',rank:2,points:12},{teamKey:'ESPN|football|men||456',teamId:'456',name:'Other Alpha',season:'2026-27'}]};
+const clubEntry={tableSnapshots:[clubTable]},clubModel={teams:[],snapshot:clubTable};
+const roster={feed:'soccer/eng.1',teamId:'123',checkedAt:'2026-11-29T00:00:00Z',players:[{id:'1',displayName:'Test Player'}]};
+assert.equal(footballClubOptions(clubEntry,clubModel).length,2);
+const club=footballClubProfile(clubEntry,clubModel,clubKey,{teams:{'soccer/eng.1|123':roster}});
+assert.equal(club.roster.players[0].displayName,'Test Player');
+assert.equal(club.memberships[0].rank,2);
+const ambiguousTable={...clubTable,rows:[...clubTable.rows,{teamKey:otherKey,teamId:'123',name:'Alpha Women'}]};
+assert.equal(footballClubProfile({tableSnapshots:[ambiguousTable]},{teams:[],snapshot:ambiguousTable},clubKey,{teams:{'soccer/eng.1|123':roster}}).roster,null);
+assert(footballClubProfileHtml(club,String).includes('ไม่ใช่รายชื่อย้อนหลัง'));
+assert.equal(footballClubProfile(clubEntry,clubModel,'unknown',{}),null);
+assert.equal(footballClubProfile(clubEntry,clubModel,clubKey,{teams:{'soccer/eng.2|123':roster}}).roster,null);
+assert.equal(footballClubProfile(clubEntry,clubModel,clubKey,{teams:{'soccer/eng.1|123':{...roster,teamId:'456'}}}).roster,null);
+assert(footballClubProfileHtml(footballClubProfile(clubEntry,clubModel,clubKey,{unavailable:true}),String).includes('โหลดคลังรายชื่อผู้เล่นไม่สำเร็จ'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
@@ -162,6 +177,7 @@ async function run(failed){
  el('football-from').value='2026-11-30';el('football-to').value='2026-11-28';el('football-to').oninput();assert.equal(el('summary').textContent,'ช่วงวันที่ไม่ถูกต้อง');
  el('football-reset').onclick();assert.equal(el('football-from').value,'');assert(el('summary').textContent.includes('4 แมตช์'));
  assert(el('league-form-body').innerHTML.includes('เลือกทีม'));
+ assert(el('league-club-body').innerHTML.includes('เลือกทีม'));
  assert(el('league-center-prev').disabled);
  assert(el('league-center-next').disabled);
  el('league-center-size').value='25';el('league-center-size').onchange();
