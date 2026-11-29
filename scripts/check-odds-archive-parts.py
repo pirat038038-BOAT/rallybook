@@ -94,3 +94,58 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not target.exists()
     assert restore(root/'first') == raw
 print('PASS: staged publication paths, manifest last, remote reuse, mandatory full readback inventory, missing parts, invalid archive identity and no overwrite.')
+
+
+# Exercise the actual publisher's offline multipart integration.
+import hashlib
+publisher = runpy.run_path('scripts/publish-github-data.py')
+integrate = publisher['multipart_publication_plan']
+def item(source, raw):
+    source.write_bytes(raw)
+    return (hashlib.sha256(raw).hexdigest(), len(raw), source)
+with tempfile.TemporaryDirectory() as tmp:
+    root = pathlib.Path(tmp)
+    original = root/'archive.gz'
+    logical = 'odds-history/tennis/2026-11-27.json.gz'
+    original_item = item(original,large)
+    base = {'index.html':{'sha256':'old'},logical:{'sha256':'old'}}
+    inventory = {logical:original_item,'index.html':('new',100,None),'daily/index.json':('data',100,None)}
+    result = integrate(base,{},inventory,root/'stage1',today='2026-11-29')
+    assert not result['pendingHistoricalAssets']
+    assert result['pendingNativeHtml'] == ['index.html']
+    assert logical not in [x[0] for x in result['changed']]
+    assert 'daily/index.json' in [x[0] for x in result['changed']]
+    packed=result['multipartArchives'][logical]
+    assert packed['archiveSha256'] == original_item[0]
+    assert packed['archiveBytes'] == len(large)
+    assert packed['recordCount'] == 1
+    assert set(packed['readbackPaths']) == set(result['multipartReadback'])
+    assert restore(root/'stage1'/'tennis'/'2026-11-27') == original.read_bytes() == large
+    remote={k:{'sha256':sha,'size':n} for k,(sha,n,_) in result['multipartReadback'].items()}
+    reused=integrate(base,remote,inventory,root/'stage2',today='2026-11-29')
+    assert [x[0] for x in reused['changed']] == ['daily/index.json']
+    assert set(reused['multipartReadback']) == set(remote)
+    missing=next(k for k in remote if '/part-' in k)
+    del remote[missing]
+    retry=integrate(base,remote,inventory,root/'stage3',today='2026-11-29')
+    assert {x[0] for x in retry['changed']} == {'daily/index.json',missing}
+    # After rollout, a smaller archive must update the manifest, not silently
+    # switch back to a legacy gzip hidden by the existing manifest.
+    smaller=item(root/'small.gz',archive([{'a':'new'}]))
+    shrunk=integrate(base,remote,{logical:smaller},root/'stage4',today='2026-11-29')
+    assert logical in shrunk['multipartArchives']
+    assert packed['manifestPath'] in [x[0] for x in shrunk['changed']]
+    assert logical not in [x[0] for x in shrunk['changed']]
+    assert restore(root/'stage4'/'tennis'/'2026-11-27') == (root/'small.gz').read_bytes()
+    plain=integrate({}, {}, {logical:smaller}, root/'stage5',today='2026-11-29')
+    assert not plain['multipartArchives'] and [x[0] for x in plain['changed']]==[logical]
+    # Original tracked inventory cannot be silently replaced after hashing.
+    reject(lambda: integrate(base,{}, {logical:('0'*64,len(large),original)},root/'bad',today='2026-11-29'))
+    assert original.read_bytes()==large
+    assert not (root/'bad').exists()
+    try:
+        integrate({}, {}, {'unrelated.json':original_item}, root/'unrelated',today='2026-11-29')
+        raise AssertionError('Unrelated oversized file accepted')
+    except RuntimeError as exc:
+        assert 'safe batch size' in str(exc)
+print('PASS: offline publisher multipart integration, full readback inventory, remote recovery, sticky manifest after shrink, unchanged original and existing guards.')
