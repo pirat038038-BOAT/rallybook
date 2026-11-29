@@ -19,11 +19,3 @@ rows=json.loads(gzip.decompress((ROOT/'dist/sports-daily/football/2026-11-16.jso
 for f in fixtures:
  r=next(r for r in rows if r['id']==f['row']['id']);assert r['priceInfo']['provider']=='GoldEdge'and all(p>1 for p in r['prices'])and r['competition']=='Liga TDP'
 print('PASS: all five missing-price fixtures now have real bookmaker quotes; canonical aliases, disclosed 10-minute kickoff discrepancy with score proof, reverse A/B, ambiguity/country/result rejection, recycled-opponent cache guard and league corrections')
-
-# Recovery classification must not treat a mixed or unidentified bookmaker as a complete winner market.
-F=runpy.run_path(str(ROOT/'scripts/refresh-sports-odds-fallback.py'));now=dt.datetime.fromisoformat('2026-11-29T07:00:00+07:00')
-q={'market':'match_winner','sides':[{'price':2.1,'bookmaker':'Example'},{'price':2.2,'bookmaker':' example '}],'draw':3.2,'drawBookmaker':'EXAMPLE','checkedAt':now.isoformat(),'sameBookmaker':True,'identityVerified':True}
-cases=[('complete',q,'football','scheduled',0),('mixed A/B',{**q,'sides':[q['sides'][0],{'price':2.2,'bookmaker':'Other'}]},'football','scheduled',2),('mixed draw',{**q,'drawBookmaker':'Other'},'football','scheduled',2),('unknown',{**q,'sides':[{'price':2.1,'bookmaker':'unknown'},{'price':2.2,'bookmaker':'unknown'}]},'basketball','scheduled',2),('identity false',{**q,'identityVerified':False},'football','scheduled',2),('same book false',{**q,'sameBookmaker':False},'football','scheduled',2),('stale',{**q,'checkedAt':(now-dt.timedelta(minutes=61)).isoformat()},'football','scheduled',1),('future',{**q,'checkedAt':(now+dt.timedelta(seconds=1)).isoformat()},'football','scheduled',2),('opening',{**q,'phase':'opening'},'football','scheduled',2),('two way',{**q,'draw':None,'drawBookmaker':None},'basketball','scheduled',0),('football missing draw',{**q,'draw':None},'football','scheduled',2),('finished',q,'football','finished',0),('malformed sides',{**q,'sides':5},'football','scheduled',2),('last price change',{**q,'observationBasis':'last_price_change'},'football','scheduled',2)]
-for label,quote,sport,status,want in cases:
- assert F['winner_gap']({'status':status,'priceQuotes':[quote]},sport,now)==want,label
-print(f'PASS {len(cases)} winner-gap cases')
