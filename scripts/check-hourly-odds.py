@@ -337,6 +337,7 @@ def aq(mid,side,provider='TennisExplorer',stamp=fresh_stamp,**kw):
 ar=[aq('a','A'),aq('a','B'),aq('b','A'),aq('b','B','MoviOdds'),aq('c','A','MoviOdds'),aq('c','B','MoviOdds'),aq('d','A',stamp=old_stamp),aq('d','B',stamp=old_stamp),aq('e','A'),aq('e','B',stamp='2026-11-27T11:56:00+07:00'),aq('f','A',phase='opening'),aq('f','B'),aq('outside','A'),aq('outside','B')]
 report=audit(ar,set('abcdef'),now)
 assert report['fixtureCount']==6 and report['completeFreshMatches']==2
+assert report['targetPct']==80 and report['stretchTargetPct']==91.2
 assert report['completeStaleMatches']==1 and report['missingCompleteMatches']==3
 assert report['recoveryMatchIds']==['b','d','e','f']
 assert report['providers']['tennisexplorer']['exclusiveFreshMatches']==1
