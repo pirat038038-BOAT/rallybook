@@ -196,3 +196,20 @@ assert(M.venueFormHtml(M.venueFormModel([{outcome:'win'}],'ประตู')).in
 assert(M.historyHtml(venueHistory).includes('เปรียบเทียบฟอร์มเหย้า / เยือน / สนามกลาง'));
 assert(!M.historyHtml(M.historyModel(venueRows,'A','basketball')).includes('เปรียบเทียบฟอร์มเหย้า / เยือน / สนามกลาง'));
 console.log('PASS: verified home/away/neutral evidence, reverse sides, unknown and mismatched metadata, zero vs missing, score orientation and sport gating');
+
+const rankSandbox={window:{}};
+require('node:vm').runInNewContext(fs.readFileSync('dist/rank-history-charts.js','utf8'),rankSandbox);
+const RH=rankSandbox.window.RallybookRankHistory;
+const rankPoint=(i,value,publication,status='ranked')=>({start:'2026-01-'+String(i).padStart(2,'0'),end:'2026-01-'+String(i).padStart(2,'0'),label:String(i),value,publication,status});
+const rankRows=[rankPoint(1,25,'2026-01-01'),rankPoint(2,20,'2026-01-02'),rankPoint(3,20,'2026-01-02'),rankPoint(4,24,'2026-01-04'),rankPoint(5,24,'2026-01-05'),rankPoint(6,null,null,'unknown'),rankPoint(7,10,'2026-01-07'),rankPoint(8,0,'2026-01-08','unranked'),rankPoint(9,9,'2026-01-09'),rankPoint(10,8,'2026-01-09')];
+const rm=RH.movementSeries(rankRows);
+assert.deepEqual(Array.from(rm,p=>p.delta),[null,5,null,-4,0,null,null,null,null,null]);
+assert.deepEqual(Array.from(rm,p=>p.kind),['unknown','up','held','down','same','unknown','unknown','unknown','unknown','unknown']);
+const aligned=RH.alignSeries([rankRows.slice(0,2),[rankRows[0],rankRows[2]]]);
+assert.equal(aligned[0].length,3);assert.equal(aligned[1][1].status,'unknown');
+assert.equal(aligned[0][2].value,null);assert.equal(aligned[1][2].value,20);
+const moveHTML=RH.movementHtml([{name:'<Player A>'}],[rankRows]);
+assert(moveHTML.includes('&lt;Player A&gt;')&&moveHTML.includes('+5')&&moveHTML.includes('-4')&&moveHTML.includes('คงประกาศเดิม')&&moveHTML.includes('3 / 9'));
+assert(RH.movementHtml([{name:'A'}],[[rankRows[0]]]).includes('ยังไม่มีคู่ประกาศใหม่'));
+assert(fs.readFileSync('dist/rank-history-charts.js','utf8').includes('movementHtml(config.players,rows)'));
+console.log('PASS: tennis rank movement, held publication, unknown and unranked gaps, same-date conflict, calendar alignment and escaping');
