@@ -251,3 +251,22 @@ assert.equal(opponentConflict.total,0);assert.equal(opponentConflict.ambiguous,1
 assert(M.historyHtml(opponentConflict).includes('ตัดรหัสแมตช์ที่มีข้อมูลขัดแย้ง 1 รายการ'));
 assert.equal(M.historyModel([hrows[0],{...hrows[0],b:'Alternative label'}],'A','football').total,1);
 console.log('PASS: conflicting history IDs excluded independent of input order; normalized duplicate score, opponent identity, explicit conflict and visible warning');
+
+
+const tennisNow=Date.parse('2026-11-30T00:00:00Z');
+const tennisRows=[
+ {status:'scheduled',verification:{checkedAt:'2026-11-29T23:00:00Z'},prices:[1.8,2]},
+ {status:'scheduled',verification:{checkedAt:'2026-11-29T22:59:59Z'},prices:[1.8,2],priceInfo:{checkedAt:'2026-11-29T23:30:00Z'},supplemental:true},
+ {status:'live',verification:{checkedAt:'2026-11-30T00:01:00Z'},prices:[1.9,null]},
+ {status:'scheduled',checkedAt:'2026-11-29T23:59:00Z',updatedAt:'2026-11-29T23:59:00Z',prices:[2,2]},
+ {status:'completed',verification:{checkedAt:'2026-11-29T23:55:00Z'},prices:[2,2]},
+ {status:'unconfirmed',verification:{checkedAt:'2026-11-29T23:55:00Z'},prices:[2,2]}
+];
+const tennisFresh=M.dailyModel(tennisRows,{freshness:true,now:tennisNow,fixtureCheckedAt:r=>r.verification?.checkedAt}).freshness;
+assert.equal(tennisFresh.total,4);
+assert.equal(tennisFresh.excluded,2);
+assert.deepEqual(tennisFresh.fixtures,{fresh:1,stale:1,unknown:2});
+assert.deepEqual(tennisFresh.prices,{fresh:1,stale:0,unknown:2,incomplete:1});
+assert(M.freshnessHtml(tennisFresh).includes('25.0%'));
+assert(fs.readFileSync('dist/daily.js','utf8').includes('freshness:true,fixtureCheckedAt:r=>r.verification?.checkedAt'));
+console.log('PASS: tennis fixture verification schema, separate price evidence, no document timestamp substitution, exact hour and filtered active scope');
