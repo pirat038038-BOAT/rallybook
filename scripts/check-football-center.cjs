@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml,footballTransferRows,footballTransferFilter,footballTransferExportRows,footballTransferCSV,footballTransferTable,footballMarketSeries,footballMarketChart,footballMarketFreshness,footballMarketFreshnessHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -228,10 +228,59 @@ assert(controls.results.innerHTML.includes('พบ 3 นัด'));
 controls.role.value='bench';controls.role.onchange();
 assert(controls.results.innerHTML.includes('พบ 1 นัด'));
 assert(controls.prev.disabled&&controls.next.disabled);
+const aff=footballPlayerAffiliations(player,[player,{...player,club:'Other club',clubKey:'ESPN|football|men||456'},{...player,club:'Wrong gender',clubKey:'ESPN|football|women||456'},{...player,id:'2'}],[statsA,statsB,statsC]);
+assert.equal(aff.length,2);
+assert.equal(aff.find(r=>r.clubKey===player.clubKey).listed,3);
+assert.equal(aff.find(r=>r.club==='Other club').listed,0);
+assert(footballPlayerAffiliationsHtml(aff,String).includes('ไม่ใช่ประวัติการย้ายทีม'));
+const mc=footballMetadataCoverage([statsA,statsB,statsC,matchForPlayer(11,true,{matchMetadata:null}),matchForPlayer(12,true,{status:'scheduled'}),matchForPlayer(13,true,{provider:'Other'})]);
+assert.deepEqual(mc,{completed:5,espn:4,metadata:3,venue:0,events:0,lineup:3,bothLineups:0,playerStats:2});
+assert(footballMetadataCoverageHtml(mc,String).includes('75.00%'));
+assert(footballMetadataCoverageHtml(footballMetadataCoverage([]),String).includes('—'));
+const marketDoc={schema:1,players:{'ESPN|football|men||1':{currentClub:{name:'<Club>',asOf:'2026-11-29',provider:'Test'},marketValues:[{date:'2026-11-01',amount:50000000,currency:'EUR'}],transfers:[{date:'2026-07-01',from:{name:'A'},to:{name:'B'},fee:{kind:'fee',raw:'€45M',amount:45000000,currency:'EUR'}}]}}};
+const marketRecord=footballMarketRecord(player,marketDoc);
+assert(marketRecord);
+assert.equal(footballMarketRecord({...player,id:'999'},marketDoc),null);
+assert.equal(footballMarketRecord({...player,clubKey:'ESPN|football|women||123'},marketDoc),null);
+const marketHtml=footballPlayerMarketHtml(marketRecord,String);
+assert(marketHtml.includes('50,000,000 EUR')&&marketHtml.includes('45,000,000 EUR')&&marketHtml.includes('2026-07-01'));
+assert(footballPlayerMarketHtml(null,String).includes('ยังไม่มีรายการซื้อขาย'));
+assert(footballPlayerProfileHtml(player,String,perfHist,[],marketRecord).includes('มูลค่าตลาดนักฟุตบอล'));
+const transferFixture={schema:1,players:{'ESPN|football|men||1':{transfers:[{date:'2026-07-01',from:{id:'1',name:'A'},to:{id:'2',name:'B'},fee:{kind:'fee',amount:45000000,currency:'EUR',raw:'€45M'},provider:'API-Football',source:'https://example.test',checkedAt:'2026-11-29T00:00:00Z'},{date:'2025-07-01',from:{id:'2',name:'B'},to:{id:'3',name:'C'},fee:{kind:'loan',amount:null,raw:'Loan'},provider:'API-Football',source:'https://example.test',checkedAt:'2026-11-29T00:00:00Z'}]}}};
+const transferRows=footballTransferRows(transferFixture,[player]);
+assert.equal(transferRows.length,2);
+assert.equal(transferRows[0].name,player.name);
+assert.equal(footballTransferFilter(transferRows,{currency:'EUR',min:'10000000',max:'50000000',club:'B',query:player.name}).rows.length,1);
+assert(footballTransferFilter(transferRows,{min:'0'}).invalid);
+assert(footballTransferFilter(transferRows,{from:'2026-01-01',to:'2025-01-01'}).invalid);
+assert.equal(footballTransferFilter(transferRows,{kind:'loan'}).rows[0].amount,null);
+assert.equal(footballTransferExportRows(transferRows).length,3);
+assert(footballTransferCSV([{...transferRows[0],name:'=1+1'}]).includes("'=1+1"));
+assert(footballTransferTable(transferRows,String).html.includes('45000000'));
+assert.equal(footballTransferTable(Array(51).fill(transferRows[0]),String,1).index,1);
+assert.equal(footballTransferRows(null,[]).length,0);
+const valuations=[{date:'2025-01-01',amount:10,currency:'EUR'},{date:'2026-01-01',amount:15,currency:'EUR'},{date:'2026-01-01',amount:15,currency:'EUR'},{date:'2026-02-01',amount:20,currency:'GBP'},{date:'2026-02-30',amount:999,currency:'EUR'}];
+const marketSeries=footballMarketSeries(valuations);
+assert.equal(marketSeries.length,2);
+assert.deepEqual([marketSeries[0].points.length,marketSeries[0].change,marketSeries[0].percent],[2,5,50]);
+assert.equal(marketSeries[1].change,null);
+const conflictSeries=footballMarketSeries([...valuations,{date:'2026-01-01',amount:99,currency:'EUR'}]);
+assert.equal(conflictSeries[0].latest.amount,null);
+assert.equal(conflictSeries[0].change,null);
+assert.equal(conflictSeries[0].conflicts,1);
+assert(footballMarketChart(valuations,String).includes('<svg'));
+assert(footballMarketChart(valuations,String).includes('+50.00%'));
+assert(footballMarketChart([],String).includes('ยังไม่มีข้อมูล'));
+assert.equal(footballMarketSeries([{date:'2025-01-01',amount:0,currency:'EUR'},{date:'2026-01-01',amount:10,currency:'EUR'}])[0].percent,null);
+const asOf=Date.parse('2026-11-29T00:00:00Z');
+const fresh=footballMarketFreshness({currentClub:{checkedAt:'2026-11-28T00:00:00Z'},transfers:[{checkedAt:'2026-11-20T00:00:00Z'}],marketValues:[{checkedAt:'2026-11-30T00:00:00Z'}]},asOf);
+assert.deepEqual([fresh.club.status,fresh.transfers.status,fresh.values.status],['recent','stale','unknown']);
+assert(footballMarketFreshnessHtml(null,String,asOf).includes('ยังไม่ทราบเวลาตรวจ'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
 const realDir=footballLeagueDirectory(realHistory.matches,realTables.tables);
+const realCoverage=footballMetadataCoverage(realHistory.matches);console.log('Actual checked-out football metadata coverage: '+JSON.stringify(realCoverage));assert(realCoverage.playerStats<=realCoverage.lineup&&realCoverage.bothLineups<=realCoverage.lineup&&realCoverage.lineup<=realCoverage.metadata&&realCoverage.metadata<=realCoverage.espn&&realCoverage.espn<=realCoverage.completed);
 assert.equal(realDir.reduce((n,r)=>n+r.matches,0),realHistory.matches.filter(r=>r.competition).length);
 assert.equal(realDir.reduce((n,r)=>n+r.tables,0),realTables.tables.filter(t=>t.leagueName).length);
 assert(realDir.some(r=>r.country==='England'&&r.tier===1&&r.tables>0));
@@ -257,7 +306,7 @@ async function run(failed){
  assert(el('league-club-body').innerHTML.includes('เลือกทีม'));
  assert(el('league-player-body').innerHTML.includes('คลิกชื่อ'));
  assert(el('player-directory-body').innerHTML.includes('ข้อมูลต้นทางบางส่วนโหลดไม่สำเร็จ'));
- assert(el('player-directory-next').disabled);
+ assert(el('player-directory-next').disabled);assert(el('transfer-csv').disabled&&el('transfer-xlsx').disabled);assert(el('transfer-body').innerHTML.includes('ยังโหลดฐานข้อมูลซื้อขายไม่ได้'));
  assert(el('league-center-prev').disabled);
  assert(el('league-center-next').disabled);
  el('league-center-size').value='25';el('league-center-size').onchange();
@@ -268,3 +317,128 @@ async function run(failed){
  const noRoster=await run('football-rosters.json.gz');assert(noRoster('squad').textContent.includes('โหลดรายชื่อผู้เล่นไม่สำเร็จ'));
  console.log('PASS: football combined filters, Bangkok date range, timezone ordering, unknown gender, A/B search, disputed results and independent panel failures');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+const {footballPlayerMonthlyModel,footballPlayerMonthlyHtml}=require('../dist/football.js');
+const monthlyRows=[
+ {date:'2026-01-03',stats:{goals:0,minutesPlayed:0,played:false}},
+ {date:'2026-01-10',stats:{goals:2,assists:1,minutesPlayed:90,played:true}},
+ {date:'2026-03-01',stats:{}},
+ {date:'2026-02-30',stats:{goals:99}},
+ {date:'bad',stats:{played:true}}
+];
+const monthlyPlayer=footballPlayerMonthlyModel(monthlyRows);
+assert.equal(monthlyPlayer.undated,2);
+assert.deepEqual(monthlyPlayer.months.map(r=>r.month),['2026-01','2026-03']);
+assert.deepEqual(monthlyPlayer.months[0].metrics.goals,{known:2,total:2});
+assert.deepEqual(monthlyPlayer.months[0].appearances,{known:2,total:1});
+assert.deepEqual(monthlyPlayer.months[1].metrics.goals,{known:0,total:null});
+const playerChart=footballPlayerMonthlyHtml(monthlyRows,String);
+assert(playerChart.includes('aria-label="ประตู รายเดือน"')&&playerChart.includes('2/2')&&playerChart.includes('0/1')&&playerChart.includes('—'));
+assert(!playerChart.includes('2026-02'));
+assert(footballPlayerMonthlyHtml([{date:'2026-01-01',stats:{goals:0}}],String).includes('>0</text>'));
+assert(footballPlayerMonthlyHtml([],String).includes('ไม่มีข้อมูลวันที่'));
+assert(controls.results.innerHTML.includes('Monitoring สถิตินักฟุตบอลรายเดือน')&&controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
+controls.role.value='';controls.role.onchange();
+assert(controls.results.innerHTML.includes('3 นัดที่พบชื่อ'));
+console.log('PASS: filtered football player monthly charts, explicit counts, missing vs zero, valid dates and live filter wiring');
+
+const {footballPlayerPer90,footballPlayerRecentRows,footballPlayerRecentHtml}=require('../dist/football.js');
+const per90Rows=[
+ {id:'a',date:'2026-01-01',start:'2026-01-01T12:00:00Z',opponent:'<A>',stats:{played:true,minutesPlayed:30,goals:1,assists:0}},
+ {id:'b',date:'2026-01-02',start:'2026-01-02T12:00:00Z',stats:{minutesPlayed:90,goals:0}},
+ {id:'c',date:'2026-01-03',start:'2026-01-03T12:00:00Z',stats:{minutesPlayed:60,assists:2}},
+ {id:'d',date:'2026-01-04',start:'2026-01-04T12:00:00Z',stats:{minutesPlayed:0,goals:5}},
+ {id:'e',date:'2026-01-05',start:'2026-01-05T12:00:00Z',stats:{played:false,minutesPlayed:90,goals:3}},
+ {id:'f',date:'2026-01-06',start:'2026-01-06T12:00:00',stats:{goals:7}}
+];
+const p90=footballPlayerPer90(per90Rows);
+assert.deepEqual(p90.metrics.goals,{known:2,minutes:120,events:1,rate:0.75});
+assert.deepEqual(p90.metrics.assists,{known:2,minutes:90,events:2,rate:2});
+assert.deepEqual(p90.metrics.redCards,{known:0,minutes:0,events:0,rate:null});
+assert.equal(footballPlayerPer90([per90Rows[1]]).metrics.goals.rate,0);
+assert.deepEqual(footballPlayerRecentRows(per90Rows).map(r=>r.id),['e','d','c','b','a']);
+const recentPlayer=footballPlayerRecentHtml(per90Rows,escapeHtmlForPlayerTest);
+function escapeHtmlForPlayerTest(v){return String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+assert(recentPlayer.includes('0.75')&&recentPlayer.includes('2.00')&&recentPlayer.includes('120 นาที')&&recentPlayer.includes('ไม่รวม 1 นัด'));
+assert(recentPlayer.includes('&lt;A&gt;')&&recentPlayer.includes('aria-label="ประตู รายแมตช์"'));
+assert(footballPlayerRecentHtml([],String).includes('ไม่พบแมตช์'));
+assert(controls.results.innerHTML.includes('ผลงานรายนัดและสถิติต่อ 90 นาที'));
+controls.role.value='bench';controls.role.onchange();
+assert(controls.results.innerHTML.includes('ผลงานรายนัดและสถิติต่อ 90 นาที'));
+assert(controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
+controls.role.value='';controls.role.onchange();
+console.log('PASS: player per-90 paired denominators, weighted rates, zero and missing, timezone ordering, escaped chart labels and filter integration');
+
+const {footballPlayerCalendarModel,footballPlayerCalendarHtml,footballPlayerAllCalendarHtml}=require('../dist/football.js');
+const calendarPlayer=[
+ {date:'2025-12-28',stats:{goals:0,played:true,minutesPlayed:90}},
+ {date:'2025-12-29',stats:{goals:2,played:true,minutesPlayed:90}},
+ {date:'2026-01-04',stats:{goals:1,minutesPlayed:30}},
+ {date:'2026-01-05',stats:{}},
+ {date:'2026-12-31',stats:{assists:1}},
+ {date:'2027-01-01',stats:{assists:0}},
+ {date:'2026-02-30',stats:{goals:99}}
+];
+const playerWeeks=footballPlayerCalendarModel(calendarPlayer,'week');
+assert.deepEqual(playerWeeks.periods.map(r=>[r.key,r.matches]),[['2025-W52',1],['2026-W01',2],['2026-W02',1],['2026-W53',2]]);
+assert.equal(playerWeeks.undated,1);
+assert.equal(playerWeeks.periods[1].metrics.goals.total,3);
+assert.equal(playerWeeks.periods[1].per90.metrics.goals.rate,2.25);
+assert.equal(playerWeeks.periods[2].metrics.goals.total,null);
+assert.deepEqual(footballPlayerCalendarModel(calendarPlayer,'year').periods.map(r=>[r.key,r.matches]),[['2025',2],['2026',3],['2027',1]]);
+assert.equal(footballPlayerCalendarModel(calendarPlayer,'day').periods.length,6);
+assert.equal(footballPlayerCalendarModel(calendarPlayer,'invalid').scope,'month');
+const playerWeekHtml=footballPlayerCalendarHtml(calendarPlayer,String,'week');
+assert(playerWeekHtml.includes('2026-W53')&&playerWeekHtml.includes('aria-label="ประตู รายสัปดาห์"')&&playerWeekHtml.includes('0/1')&&playerWeekHtml.includes('—'));
+const playerAllCalendar=footballPlayerAllCalendarHtml(calendarPlayer,String);
+for(const period of ['วัน','สัปดาห์','เดือน','ปี'])assert(playerAllCalendar.includes('Monitoring สถิตินักฟุตบอลราย'+period));
+assert(controls.results.innerHTML.includes('Monitoring สถิตินักฟุตบอลรายสัปดาห์'));
+controls.role.value='bench';controls.role.onchange();
+assert(controls.results.innerHTML.includes('Monitoring สถิตินักฟุตบอลรายปี')&&controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
+controls.role.value='';controls.role.onchange();
+console.log('PASS: player calendar periods, ISO week-year boundaries, missing dates, per-90 samples and shared filters');
+
+const {footballPlayerCalendarPer90Html}=require('../dist/football.js');
+const weekRates=footballPlayerCalendarPer90Html(playerWeeks,String);
+assert(weekRates.includes('aria-label="ประตู / 90 นาที รายสัปดาห์"'));
+assert(weekRates.includes('2.25')&&weekRates.includes('120 นาที')&&weekRates.includes('2/2')&&weekRates.includes('0.00'));
+assert(weekRates.includes('2026-W53')&&weekRates.includes('—'));
+assert(weekRates.includes('3 เหตุการณ์')&&weekRates.includes('ตารางต่อ 90 นาทีทุกช่วง'));
+assert(footballPlayerCalendarPer90Html(footballPlayerCalendarModel([], 'day'),String).includes('ไม่มีข้อมูลช่วงเวลา'));
+for(const [scope,label] of [['day','วัน'],['week','สัปดาห์'],['month','เดือน'],['year','ปี']]){
+ assert(footballPlayerCalendarHtml(calendarPlayer,String,scope).includes('ประสิทธิภาพต่อ 90 นาที ราย'+label));
+}
+assert(controls.results.innerHTML.includes('ประสิทธิภาพต่อ 90 นาที รายเดือน'));
+controls.role.value='bench';controls.role.onchange();
+assert(controls.results.innerHTML.includes('ประสิทธิภาพต่อ 90 นาที รายปี')&&controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
+controls.role.value='';controls.role.onchange();
+console.log('PASS: calendar per-90 charts, weighted paired rates, true zero, missing sample, minute labels and filter integration');
+
+const {footballPlayerComparison,footballPlayerComparisonHtml,footballMountPlayerComparison}=require('../dist/football.js');
+const compareB={...player,id:'2',name:'<Player B>',club:'Opponent',clubKey:'ESPN|football|men||456'};
+const compareMatch=JSON.parse(JSON.stringify(statsA));
+compareMatch.matchMetadata.lineups.push({teamId:'456',players:[{id:'2',name:'Player B',starter:true,matchStats:{played:true,minutesPlayed:45,goals:2}}]});
+const compared=footballPlayerComparison(player,compareB,[compareMatch,statsB,statsC],{from:'2026-11-29',to:'2026-11-29'});
+assert.equal(compared.a.rows.length,3);
+assert.equal(compared.b.rows.length,1);
+assert.equal(compared.a.per90.metrics.goals.rate,0);
+assert.equal(compared.b.per90.metrics.goals.rate,4);
+assert.equal(compared.b.per90.metrics.assists.rate,null);
+assert.equal(footballPlayerComparison(player,compareB,[compareMatch],{to:'2026-11-28'}).a.rows.length,0);
+assert(footballPlayerComparison(player,compareB,[],{from:'2026-02-30'}).error);
+assert(footballPlayerComparison(player,compareB,[],{from:'2026-12-01',to:'2026-11-01'}).error);
+assert(footballPlayerComparison(player,player,[]).error);
+assert(footballPlayerComparison(null,compareB,[]).error);
+const comparisonHtml=footballPlayerComparisonHtml(compared,escapeHtmlForPlayerTest);
+assert(comparisonHtml.includes('&lt;Player B&gt;')&&comparisonHtml.includes('4.00')&&comparisonHtml.includes('0.00')&&comparisonHtml.includes('45 นาที')&&comparisonHtml.includes('—'));
+assert(footballPlayerComparisonHtml(footballPlayerComparison(null,compareB,[]),String).includes('เลือกนักฟุตบอล'));
+const cmpControls=Object.fromEntries(['qa','qb','a','b','from','to','go','out'].map(k=>[k,{value:'',innerHTML:''}]));
+footballMountPlayerComparison({querySelector:q=>cmpControls[q.slice(21,-1)]},[player,compareB],[compareMatch],escapeHtmlForPlayerTest);
+cmpControls.qa.value=player.name;cmpControls.qa.oninput();cmpControls.qb.value='Player B';cmpControls.qb.oninput();
+assert(cmpControls.a.innerHTML.includes('value="0"')&&cmpControls.b.innerHTML.includes('value="1"'));
+cmpControls.a.value='0';cmpControls.b.value='1';cmpControls.go.onclick();
+assert(cmpControls.out.innerHTML.includes('4.00'));
+cmpControls.from.value='2026-12-01';cmpControls.from.onchange();
+assert(!cmpControls.out.innerHTML.includes('4.00'));
+cmpControls.go.onclick();assert(cmpControls.out.innerHTML.includes('พบชื่อ 0 นัด'));
+console.log('PASS: football player A/B comparison, date bounds, same-ID rejection, paired denominators, missing values, safe labels and search wiring');
