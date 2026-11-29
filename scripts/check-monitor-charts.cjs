@@ -29,7 +29,7 @@ assert.equal(M.historyModel(hrows,'A','volleyball').unit,'เซต');
 assert.equal(M.historyModel(hrows,'A','badminton').unit,'เกม');
 assert.equal(M.historyModel(hrows,'A','chess').scoredMatches,0);
 assert(M.historyHtml(M.historyModel([], 'A','football')).includes('ยังไม่มีผล'));
-assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawHistoryCharts($('summary'),rows,key,sport)"));
+assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawHistoryCharts($('summary'),rows,key,sport,mode==='h2h'?match:null)"));
 console.log('PASS: shared historical charts, selected-side orientation, missing scores, per-sport units and same-filter wiring');
 
 const st={leagueName:'Test',checkedAt:'2026-11-29',rows:[{name:'<A>',scope:'Group A',season:'2026',views:{overall:{rank:1,points:10,difference:4},home:{rank:2,points:0}}},{name:'B',scope:'Group A',season:'2026',views:{overall:{rank:2,points:5,difference:-2}}},{name:'C',scope:'Group B',season:'2026',views:{overall:{rank:1,points:9}}}]};
@@ -144,3 +144,29 @@ assert(M.rollingFormHtml(manyForm.slice(0,5)).includes('<td>—</td>'));
 assert(M.rollingFormHtml(manyForm.map(p=>({...p,opponent:'<unsafe>'}))).includes('&lt;unsafe&gt;'));
 assert(M.historyHtml(h).includes('แนวโน้ม Win Rate ต่อเนื่อง'));
 console.log('PASS: rolling form full windows, chronology, missing time, draws, labels and history integration');
+
+const directH2H=[
+ {id:'a',status:'completed',winner:1,aKey:'A',bKey:'B',score:[2,0],start:'2026-11-01T12:00:00Z'},
+ {id:'b',status:'completed',winner:1,aKey:'B',bKey:'A',score:[3,1],start:'2026-11-02T12:00:00Z'},
+ {id:'c',status:'completed',winner:'draw',aKey:'B',bKey:'A',score:[0,0],start:'2026-11-03T12:00:00Z'},
+ {id:'d',status:'completed',winner:2,aKey:'B',bKey:'A',score:[null,2],start:'2026-11-04'},
+ {id:'other',status:'completed',winner:1,aKey:'A',bKey:'C',score:[10,0]},
+ {id:'conflict',status:'completed',winner:1,aKey:'A',bKey:'B',sourceConflicts:[{}],score:[10,0]},
+ {id:'future',status:'scheduled',winner:1,aKey:'A',bKey:'B',score:[10,0]},
+ {id:'ambiguous',status:'completed',winner:1,aKey:'A',bKey:'B',score:[1,0],start:'2026-11-05T12:00:00Z'},
+ {id:'ambiguous',status:'completed',winner:2,aKey:'A',bKey:'B',score:[0,1],start:'2026-11-05T12:00:00Z'}
+];
+const h2h=M.h2hModel([...directH2H,directH2H[0]],'A','B','football');
+assert.equal(h2h.total,4);assert.equal(h2h.undated,1);assert.equal(h2h.ambiguous,1);
+assert.deepEqual(h2h.windows.map(r=>r.total),[3,3,3,3,3,4]);
+assert.deepEqual([h2h.windows[5].a,h2h.windows[5].draw,h2h.windows[5].b],[2,1,1]);
+assert.equal(h2h.windows[5].scored,3);assert.equal(h2h.windows[5].avgA,1);assert.equal(h2h.windows[5].avgB,1);
+const h2hReverse=M.h2hModel(directH2H,'B','A','basketball');
+assert.equal(h2hReverse.windows[5].a,1);assert.equal(h2hReverse.windows[5].b,2);assert.equal(h2hReverse.unit,'คะแนน');
+assert.equal(M.h2hModel(directH2H,'A','A','football').total,0);
+assert.equal(M.h2hModel(directH2H,null,'B','football').total,0);
+const h2hOut=M.h2hHtml(h2h,'<Team A>','Team B');
+assert(h2hOut.includes('&lt;Team A&gt;')&&h2hOut.includes('50.00%')&&h2hOut.includes('3/5')&&h2hOut.includes('ตัดรหัสขัดแย้ง 1'));
+assert(M.h2hHtml(M.h2hModel([],'A','B','football'),'A','B').includes('ยังไม่มีผล'));
+assert(fs.readFileSync('dist/sports-match.js','utf8').includes('api.h2hModel(rows,h2h.aKey,h2h.bKey,sport)'));
+console.log('PASS: H2H exact identity, reverse sides, deduplication, conflicting IDs, undated data, partial scores, sample counts and filter wiring');
