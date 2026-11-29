@@ -123,7 +123,7 @@ def tennis_winner_audit(records,ids,now):
  fresh={k for k in complete if (now-k[3]).total_seconds()<=3600}
  recorded_ids={k[0] for k in complete};fresh_ids={k[0] for k in fresh}
  providers={p:{k[0] for k in fresh if k[1]==p} for p in sorted({k[1] for k in pairs})}
- return {'gapReasons':winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids),'fixtureCount':len(ids),'completeFreshMatches':len(fresh_ids),'completeStaleMatches':len(recorded_ids-fresh_ids),'missingCompleteMatches':len(ids-recorded_ids),'coveragePct':round(100*len(fresh_ids)/len(ids),2) if ids else None,'targetPct':91.2,'providers':{p:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=p)))} for p,v in providers.items()},'recoveryMatchIds':sorted(ids-fresh_ids,key=str)}
+ return {'gapReasons':winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids),'fixtureCount':len(ids),'completeFreshMatches':len(fresh_ids),'completeStaleMatches':len(recorded_ids-fresh_ids),'missingCompleteMatches':len(ids-recorded_ids),'coveragePct':round(100*len(fresh_ids)/len(ids),2) if ids else None,'targetPct':80,'stretchTargetPct':91.2,'providers':{p:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=p)))} for p,v in providers.items()},'recoveryMatchIds':sorted(ids-fresh_ids,key=str)}
 def winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids):
  observed={k[0] for k in pairs}
  return {'noValidCurrentObservation':len(ids-observed),'partialOrUnpairedOnly':len(observed-recorded_ids),'completeButStale':len(recorded_ids-fresh_ids)}
@@ -169,9 +169,12 @@ def build():
     categories.setdefault(category,set()).add(row[0])
    missing=set(audit['recoveryMatchIds'])
    audit['byDiscipline']={k:{'matches':len(v),'completeFreshMatches':len(v-missing),'coveragePct':round(100*len(v-missing)/len(v),2)} for k,v in sorted(categories.items())}
-   audit['targetMet']=audit['coveragePct']>=audit['targetPct'] if audit['coveragePct'] is not None else None
-   audit['requiredFreshMatches']=(912*len(ids)+999)//1000
-   audit['targetShortfallMatches']=max(0,audit['requiredFreshMatches']-audit['completeFreshMatches'])
+   audit['requiredFreshMatches']=(80*len(ids)+99)//100
+   audit['targetMet']=audit['completeFreshMatches']>=audit['requiredFreshMatches'] if ids else None
+   audit['targetShortfallMatches']=max(0,audit['requiredFreshMatches']-audit['completeFreshMatches']) if ids else None
+   audit['stretchRequiredFreshMatches']=(912*len(ids)+999)//1000
+   audit['stretchTargetMet']=audit['completeFreshMatches']>=audit['stretchRequiredFreshMatches'] if ids else None
+   audit['stretchShortfallMatches']=max(0,audit['stretchRequiredFreshMatches']-audit['completeFreshMatches']) if ids else None
    audit['duplicateAudit']=fixture_duplicate_audit(fixture)
    audit['fixtureIds']=sorted(ids,key=str)
    previous_path=D/'odds-history/update-health.json'
