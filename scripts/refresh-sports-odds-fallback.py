@@ -45,13 +45,16 @@ def winner_gap(row,sport,now):
  offers=list(row.get('priceQuotes') or [])
  if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
  def valid_price(v):return type(v) in (int,float) and 1<v<100000
+ def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed','not_disclosed','n/a','-') else None
  has_old=False
  for q in offers:
-  if not isinstance(q,dict) or q.get('market')!='match_winner':continue
+  if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:continue
   if any(str(q.get(k) or '').strip().lower() in ('open','opening','previous','close','closing','final') for k in ('phase','stage')):continue
   sides=q.get('sides') or []
-  if len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price')) for x in sides):continue
-  if sport=='football' and not valid_price(q.get('draw')):continue
+  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price')) for x in sides):continue
+  name=book(sides[0].get('bookmaker'))
+  if not name or book(sides[1].get('bookmaker'))!=name:continue
+  if sport=='football' and (not valid_price(q.get('draw')) or book(q.get('drawBookmaker'))!=name):continue
   if str(q.get('observationBasis') or '').strip().lower()=='last_price_change':continue
   try:
    t=dt.datetime.fromisoformat(q.get('checkedAt','').replace('Z','+00:00'))
