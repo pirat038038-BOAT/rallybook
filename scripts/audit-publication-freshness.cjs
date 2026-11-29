@@ -3,6 +3,33 @@
 // --strict exits 2 unless the full publication is fresh; --strict-current checks current-day data only.
 // Pending historical archives and native HTML are reported separately.
 'use strict';
+// Validate evidence structure, not live bytes. The publisher verifies bytes.
+function multipartEvidence(receipt){
+ if(!receipt||!Object.hasOwn(receipt,'multipartArchives'))return {status:'legacy_or_not_reported',archives:0,readbackPaths:0};
+ const entries=receipt.multipartArchives;
+ const invalid={status:'invalid',archives:0,readbackPaths:0};
+ if(!entries||typeof entries!=='object'||Array.isArray(entries))return invalid;
+ const keys=Object.keys(entries);
+ if(!keys.length)return {status:'not_used',archives:0,readbackPaths:0};
+ const deferred=new Set((Array.isArray(receipt.pendingHistoricalAssets)?receipt.pendingHistoricalAssets:[]).map(x=>x?.path));
+ const allPaths=new Set();
+ for(const logical of keys){
+  const row=entries[logical],m=/^odds-history\/(tennis|football|basketball|volleyball|badminton)\/(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(logical);
+  if(!m||!Number.isFinite(Date.parse(m[2]))||new Date(m[2]).toISOString().slice(0,10)!==m[2]||deferred.has(logical)||!row||typeof row!=='object'||Array.isArray(row))return invalid;
+  if(typeof row.archiveSha256!=='string'||! /^[a-f0-9]{64}$/.test(row.archiveSha256)||!Number.isSafeInteger(row.archiveBytes)||row.archiveBytes<=0||row.archiveBytes>128*1024*1024||!Number.isSafeInteger(row.recordCount)||row.recordCount<0)return invalid;
+  const folder=logical.slice(0,-8)+'.parts/',count=Math.ceil(row.archiveBytes/(3*1024*1024-1024));
+  if(count>64||row.manifestPath!==folder+'manifest.json'||!Array.isArray(row.readbackPaths)||row.readbackPaths.length!==count+1)return invalid;
+  for(let i=0;i<count;i++){
+   const p=row.readbackPaths[i],prefix=folder+'part-'+String(i).padStart(6,'0')+'-';
+   if(typeof p!=='string'||!p.startsWith(prefix)||! /^[a-f0-9]{64}\.json$/.test(p.slice(prefix.length))||allPaths.has(p))return invalid;
+   allPaths.add(p);
+  }
+  if(row.readbackPaths[count]!==row.manifestPath||allPaths.has(row.manifestPath))return invalid;
+  allPaths.add(row.manifestPath);
+ }
+ if(!Number.isSafeInteger(receipt.readbackFiles)||receipt.readbackFiles<allPaths.size)return invalid;
+ return {status:'receipt_valid',archives:keys.length,readbackPaths:allPaths.size};
+}
 function audit(health,receipt,now,limit=60){
  const stamp=x=>typeof x==="string"&&/(Z|[+-]\d\d:\d\d)$/.test(x)&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
  const minutes=(a,b)=>a===null||b===null?null:Math.round((a-b)/60000*100)/100;
@@ -27,9 +54,11 @@ function audit(health,receipt,now,limit=60){
  if(published!==null&&clock-published>limit*60000)problems.push("published_source_stale");
  if(verified!==null&&clock-verified>limit*60000)problems.push("readback_stale");
  if(source!==null&&published!==null&&source>published)problems.push("newer_source_not_verified");
+ const multipart=multipartEvidence(receipt);
+ if(multipart.status==="invalid")problems.push("invalid_multipart_receipt");
  const currentDayStatus=problems.length?"attention":"verified_fresh";
  if(partialVerified)problems.push("historical_assets_pending");
- return {checkedAt:now,limitMinutes:limit,sourceAgeMinutes:sourceAge,publishedSourceAgeMinutes:publishedAge,readbackAgeMinutes:readbackAge,sourceToPublishedLagMinutes:lag,dataStatus:problems.length?"attention":"verified_fresh",currentDayStatus,historicalStatus:historyStatus,pendingHistoricalAssets:validHistory?historical:[],nativeHtmlStatus:!Array.isArray(pending)||problems.includes("invalid_native_html_status")?"unknown":pending.length?"pending":"clear",pendingNativeHtml:Array.isArray(pending)?pending:[],problems};
+ return {checkedAt:now,limitMinutes:limit,sourceAgeMinutes:sourceAge,publishedSourceAgeMinutes:publishedAge,readbackAgeMinutes:readbackAge,sourceToPublishedLagMinutes:lag,dataStatus:problems.length?"attention":"verified_fresh",currentDayStatus,historicalStatus:historyStatus,multipartStatus:multipart.status,multipartArchiveCount:multipart.archives,multipartReadbackPathCount:multipart.readbackPaths,pendingHistoricalAssets:validHistory?historical:[],nativeHtmlStatus:!Array.isArray(pending)||problems.includes("invalid_native_html_status")?"unknown":pending.length?"pending":"clear",pendingNativeHtml:Array.isArray(pending)?pending:[],problems};
 }
 function selfTest(){
  const now="2026-11-28T15:40:00Z",h={sourceUpdatedAt:"2026-11-28T15:00:00Z"},r={sourceUpdatedAt:h.sourceUpdatedAt,readbackAt:"2026-11-28T15:05:00Z",revision:"test",dataPublicationVerified:true,pendingNativeHtml:[]};
@@ -62,6 +91,21 @@ function selfTest(){
  check(audit(h,{...partial,sourceUpdatedAt:"2026-11-28T13:00:00Z"},now).currentDayStatus==="attention","partial still subject to freshness");
  check(audit(h,{...r,currentDayPublicationVerified:true,pendingHistoricalAssets:[]},now).dataStatus==="verified_fresh","new full receipt");
  check(audit(h,r,now).historicalStatus==="legacy_full","legacy compatibility");
+ const logical=item.path,folder=logical.slice(0,-8)+'.parts/',manifestPath=folder+'manifest.json';
+ const row={archiveSha256:'a'.repeat(64),archiveBytes:7000000,recordCount:42,manifestPath,readbackPaths:[0,1,2].map(i=>folder+'part-'+String(i).padStart(6,'0')+'-'+'b'.repeat(64)+'.json').concat(manifestPath)};
+ const mp={...r,currentDayPublicationVerified:true,pendingHistoricalAssets:[],readbackFiles:4,multipartArchives:{[logical]:row}};
+ check(audit(h,mp,now).multipartStatus==='receipt_valid','multipart receipt valid');
+ check(audit(h,mp,now).dataStatus==='verified_fresh','multipart valid freshness');
+ check(audit(h,mp,now).multipartReadbackPathCount===4,'multipart readback count');
+ check(audit(h,{...mp,multipartArchives:{}},now).multipartStatus==='not_used','multipart not used');
+ check(audit(h,r,now).multipartStatus==='legacy_or_not_reported','legacy receipt preserved');
+ for(const broken of [{...row,archiveSha256:'bad'},{...row,recordCount:-1},{...row,archiveBytes:0},{...row,manifestPath:'other.json'},{...row,readbackPaths:row.readbackPaths.slice(1)},{...row,readbackPaths:[row.readbackPaths[0],row.readbackPaths[0],...row.readbackPaths.slice(2)]},{...row,readbackPaths:[...row.readbackPaths].reverse()}]){
+  check(audit(h,{...mp,multipartArchives:{[logical]:broken}},now).problems.includes('invalid_multipart_receipt'),'reject broken multipart evidence');
+ }
+ check(audit(h,{...mp,readbackFiles:3},now).dataStatus==='attention','insufficient readback count');
+ check(audit(h,{...mp,multipartArchives:null},now).dataStatus==='attention','invalid multipart container');
+ check(audit(h,{...partial,multipartArchives:mp.multipartArchives,readbackFiles:4},now).dataStatus==='attention'&&audit(h,{...partial,multipartArchives:mp.multipartArchives,readbackFiles:4},now).problems.includes('invalid_multipart_receipt'),'deferred archive cannot also be verified');
+ check(audit(h,{...mp,multipartArchives:{'odds-history/tennis/2026-11-99.json.gz':row}},now).dataStatus==='attention','invalid logical date');
  return count;
 }
 if (require.main === module) {
