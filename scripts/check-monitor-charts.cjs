@@ -117,3 +117,14 @@ assert.equal(M.formWindows([{outcome:'win',start:'2026-01-01'}])[0].winRate,null
 assert(M.formWindowsHtml(manyForm,'ประตู').includes('25/25'));
 assert.equal(M.formWindows(manyForm.slice(0,3))[4].available,3);
 console.log('PASS: ISO week-year, daily aggregation, recent form and partial coverage');
+
+const avgHtml=M.scoreAverageHtml(monthly.rows,'ประตู');
+assert(avgHtml.includes('สกอร์เฉลี่ยได้ / เสีย')&&avgHtml.includes('1.00')&&avgHtml.includes('0/1')&&avgHtml.includes('2/3')&&avgHtml.includes('—'));
+const zeroAvg=M.scoreAverageHtml([{key:'<zero>',played:1,scored:1,avgFor:0,avgAgainst:0}], 'ประตู');
+assert(zeroAvg.includes('&lt;zero&gt;')&&zeroAvg.includes('0.00')&&zeroAvg.includes('1/1'));
+assert(M.scoreAverageHtml([{key:'gap',played:1,scored:0,avgFor:null,avgAgainst:null}],'ประตู').includes('ไม่มีคู่สกอร์'));
+assert.equal(M.scoreAverageHtml(monthly.rows,null),'');
+assert(M.performancePeriodHtml(monthly,'ประตู').includes('aria-label="สกอร์เฉลี่ยได้และเสีย"'));
+assert(M.formWindowsHtml(manyForm,'ประตู').includes('aria-label="สกอร์เฉลี่ยได้และเสีย"'));
+assert(!M.scoreAverageHtml([{key:'bad',played:1,scored:1,avgFor:NaN,avgAgainst:0}],'ประตู').includes('<svg'));
+console.log('PASS: paired average charts, zero vs missing, sample denominator, escaping, invalid score and period/form integration');
