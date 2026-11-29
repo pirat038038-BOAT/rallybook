@@ -232,3 +232,18 @@ assert complete_report(totals,'totals')['matchesWithCompleteFreshPrices']==0
 assert complete_report([totals[0],{**totals[1],'line':20.5}],'totals')['matchesWithCompleteFreshPrices']==1
 assert complete_report([],ids=set())['completeFreshCoveragePct'] is None
 assert complete_report([],'correctScore')['matchesWithCompleteFreshPrices'] is None
+
+# Tennis source access denial and Retry-After must not be bypassed or shortened.
+pause_until=M['source_pause_until']
+epoch=now.timestamp()
+assert pause_until(403,None,epoch)==epoch+86400
+assert pause_until(429,None,epoch)==epoch+3600
+assert pause_until(429,'60',epoch)==epoch+3600
+assert pause_until(429,'7200',epoch)==epoch+7200
+assert pause_until(403,'invalid',epoch)==epoch+86400
+assert pause_until(429,'inf',epoch)==epoch+3600
+assert pause_until(429,'nan',epoch)==epoch+3600
+assert pause_until(500,None,epoch) is None
+from email.utils import format_datetime
+assert pause_until(429,format_datetime(now+dt.timedelta(hours=2)),epoch)==epoch+7200
+print('PASS: TennisExplorer access-denial and Retry-After pause policy.')
