@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -228,10 +228,20 @@ assert(controls.results.innerHTML.includes('พบ 3 นัด'));
 controls.role.value='bench';controls.role.onchange();
 assert(controls.results.innerHTML.includes('พบ 1 นัด'));
 assert(controls.prev.disabled&&controls.next.disabled);
+const aff=footballPlayerAffiliations(player,[player,{...player,club:'Other club',clubKey:'ESPN|football|men||456'},{...player,club:'Wrong gender',clubKey:'ESPN|football|women||456'},{...player,id:'2'}],[statsA,statsB,statsC]);
+assert.equal(aff.length,2);
+assert.equal(aff.find(r=>r.clubKey===player.clubKey).listed,3);
+assert.equal(aff.find(r=>r.club==='Other club').listed,0);
+assert(footballPlayerAffiliationsHtml(aff,String).includes('ไม่ใช่ประวัติการย้ายทีม'));
+const mc=footballMetadataCoverage([statsA,statsB,statsC,matchForPlayer(11,true,{matchMetadata:null}),matchForPlayer(12,true,{status:'scheduled'}),matchForPlayer(13,true,{provider:'Other'})]);
+assert.deepEqual(mc,{completed:5,espn:4,metadata:3,venue:0,events:0,lineup:3,bothLineups:0,playerStats:2});
+assert(footballMetadataCoverageHtml(mc,String).includes('75.00%'));
+assert(footballMetadataCoverageHtml(footballMetadataCoverage([]),String).includes('—'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
 const realDir=footballLeagueDirectory(realHistory.matches,realTables.tables);
+const realCoverage=footballMetadataCoverage(realHistory.matches);console.log('Actual checked-out football metadata coverage: '+JSON.stringify(realCoverage));assert(realCoverage.playerStats<=realCoverage.lineup&&realCoverage.bothLineups<=realCoverage.lineup&&realCoverage.lineup<=realCoverage.metadata&&realCoverage.metadata<=realCoverage.espn&&realCoverage.espn<=realCoverage.completed);
 assert.equal(realDir.reduce((n,r)=>n+r.matches,0),realHistory.matches.filter(r=>r.competition).length);
 assert.equal(realDir.reduce((n,r)=>n+r.tables,0),realTables.tables.filter(t=>t.leagueName).length);
 assert(realDir.some(r=>r.country==='England'&&r.tier===1&&r.tables>0));
