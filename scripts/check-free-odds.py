@@ -36,6 +36,41 @@ assert q('Full Time Result',label='Team A',fixture_id='wrong') is None
 assert q('Full Time Result',label='Team A',ts='12:00') is None
 assert q('1st Half Asian Handicap',side='H',handicap='-0.5') is None
 assert q('Asian Handicap',side='H',handicap=None,line='To Win') is None
+assert q('Alternative Asian Handicap',side='H',handicap='-1.5')['line']==h['line']
+assert q('Alternative Goal Line',side='O',line='2.5')['unit']=='goals'
+assert q('Alternative Goal Line',side='O',line='2.5',period='half-1') is None
+assert q('Alternative Asian Handicap',side='H',handicap='-1.5',suspended=True) is None
+def tq(name,**extra):return M['market_row']({**base,'group_name':name,**extra},match,row,'tennis',stamp)
+assert tq('Match Handicap (Games)',side='H',handicap='-2.5')['market']=='gameHandicap'
+assert tq('Total Games 2-Way',side='U',line='22.5')['unit']=='games'
+assert tq('Total Games 2-Way',side='U',line='22.5',period='set-1') is None
+assert tq('Correct Set Score',label='2-0') is None
+assert tq('Total Games 2-Way',side='U',line='unknown') is None
+for sport in ('badminton','volleyball'):
+ def mq(name,**extra):return M['market_row']({**base,'group_name':name,**extra},match,row,sport,stamp)
+ r=mq('Match Handicap (Points)',side='H',handicap='-3.5')
+ assert r and r['market']=='handicap' and r['unit']=='points' and r['selection']=='B' and r['line']==3.5
+ assert mq('Match Handicap (Points)',side='H',handicap='-3.5',period='1') is None
+ assert mq('Match Handicap (Points)',side='H',handicap='unknown') is None
+ assert mq('Match Correct Score',label='2-0')['selection']=='0:2'
+ assert mq('Match Correct Score',label='2-0',suspended=True) is None
+ assert mq('Correct Set Score',label='25-21') is None
+for sport,source_league,target_league in [
+ ('football','Colombia Primera A','Colombian Primera A'),
+ ('football','Mexico Liga Premier A','Mexico. Liga Premier. Serie A'),
+ ('basketball','Austria 2 Liga','Austria. Second League'),
+ ('basketball','Poland 1st Division','Poland. 1 Liga'),
+ ('volleyball','Türkiye Efeler League','Turkey. Efe League')]:
+ canonical={**row,'competition':target_league}
+ source={**match,'league':source_league}
+ idx=M['mapping_index']([canonical],sport)
+ assert M['smart_bind'](source,idx,sport)['id']=='m1'
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-12-01T12:01:00Z'},idx,sport) is None
+ assert M['smart_bind']({**source,'away':'Different participant'},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'duplicate'}],sport),sport) is None
+assert M['league_key']('Austria 1 Liga','basketball')!=M['league_key']('Austria 2 Liga','basketball')
+assert M['league_key']('Mexico Liga Premier B','football')!=M['league_key']('Mexico Liga Premier A','football')
+
 # Actual documented optional phase and market confirmation shape.
 prematch={**match,'in_play':False,'group_status':{'40':{'polled_at':'2026-12-01T00:01:00Z','stale':False}}}
 implicit={**base,'group_id':'40','group_name':'Full Time Result','label':'Team A'}
@@ -142,10 +177,52 @@ history=[h,a,{**h,'matchId':'m2'}, {**h,'matchId':'m4','checkedAt':'2026-11-30T2
  {**h,'matchId':'m3','checkedAt':'2026-12-01T00:03:00Z'},{**a,'matchId':'m3','checkedAt':'2026-12-01T00:03:00Z'}]
 before=copy.deepcopy((fixtures,history))
 plan=M['recovery_queue'](fixtures,history,['handicap','totals'],stamp)
-assert plan['marketGaps']['handicap']=={'missing':2,'staleComplete':1,'freshComplete':1,'terminalMissing':1}
+gap=plan['marketGaps']['handicap']
+assert {k:gap[k] for k in ('missing','staleComplete','freshComplete','terminalMissing')}=={'missing':2,'staleComplete':1,'freshComplete':1,'terminalMissing':1}
+assert gap['recoverableMissing']==1 and gap['unconfirmedStatusMissing']==0 and gap['targetCount']==4
+assert gap['gapTo80']==2 and gap['maxIfActiveGapsRecovered']==3 and gap['activeOnlyCeilingPct']==75 and gap['gapAfterAllActiveRecovery']==1
+# Partial-period quotes cannot satisfy the full-match target.
+partial=[{**h,'period':'half-1-inplay'},{**a,'period':'half-1-inplay'}]
+assert M['recovery_queue'](fixtures,partial,['handicap'],stamp)['marketGaps']['handicap']['missing']==4
+unknown=[{'id':'m1','status':'scheduled','start':'2026-12-01T00:00:00Z'}]
+g=M['recovery_queue'](unknown,[],['handicap'],stamp)['marketGaps']['handicap']
+assert g['unconfirmedStatusMissing']==1 and g['recoverableMissing']==0 and g['gapAfterAllActiveRecovery']==1
+empty=M['recovery_queue']([],[],['handicap'],stamp)['marketGaps']['handicap']
+assert empty['activeOnlyCeilingPct'] is None and empty['targetCount'] is None
 assert plan['fixtures'][0]['matchId']=='m2' and plan['fixtures'][-1]['action']=='historical_source_only'
 assert plan['activeRecoveryCandidates']==3 and plan['queuedFixtures']==4
 assert (fixtures,history)==before
+# Compare today's mapping separately from multi-day board volume.
+day=stamp.astimezone(M['TZ']).date()
+other_day={**match,'id':'future','kickoff_utc':'2026-12-02T12:00:00Z'}
+same_day={**match,'id':'unmatched'}
+metrics=M['board_day_metrics']([match,match,same_day,other_day],{'source-id':row},{'m1':day.isoformat(),'m2':day.isoformat(),'other':'2026-12-02'},day)
+assert metrics['distinctSourceIds']==2 and metrics['sameDayMatchedSourceIds']==1
+assert metrics['eligibleCanonicalMatches']==2 and metrics['matchedCanonicalMatches']==1
+assert metrics['sourceSameDayMappingPct']==50 and metrics['eligibleCanonicalMappingPct']==50
+assert M['board_day_metrics']([],{}, {},day)['sourceSameDayMappingPct'] is None
+assert M['review_order'](match,stamp)<M['review_order'](other_day,stamp)
+assert M['review_order'](other_day,stamp)<M['review_order']({**match,'kickoff_utc':None},stamp)
+# Exact current-day examples from retained November 28 review records.
+for sport,source_name,target_name,home,away in [
+ ('football','Japan J-League','Japanese J1 League','Shimizu S-Pulse','Urawa Red Diamonds'),
+ ('football','Sweden Allsvenskan Qualification','Swedish Allsvenskan Pro/Rel','Varbergs BoIS FC','Ostersunds FK'),
+ ('football','England League 1','EFL League One','Milton Keynes Dons','Notts County'),
+ ('volleyball','Estonia Meeste Liiga','Estonia. League 1','Rakvere','EstNor/Kiili'),
+ ('tennis','WTA Buenos Aires','Buenos Aires WTA','Player Alpha','Player Beta')]:
+ canonical={'id':'v7','a':away,'b':home,'competition':target_name,'start':'2026-11-28T12:00:00Z'}
+ source={'id':'v7-source','home':home,'away':away,'league':source_name,'kickoff_utc':canonical['start']}
+ idx=M['mapping_index']([canonical],sport)
+ assert M['smart_bind'](source,idx,sport)['_movioddsReversed']
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-11-28T12:01:00Z'},idx,sport) is None
+ assert M['smart_bind']({**source,'home':'Unrelated participant'},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'ambiguous'}],sport),sport) is None
+assert M['league_key']('Japan J-League 2','football')!=M['league_key']('Japanese J1 League','football')
+assert M['league_key']('Swedish Allsvenskan','football')!=M['league_key']('Swedish Allsvenskan Pro/Rel','football')
+assert M['league_key']('England League 2','football')!=M['league_key']('EFL League One','football')
+assert M['league_key']('Estonia. League 1 Women','volleyball')!=M['league_key']('Estonia Meeste Liiga','volleyball')
+assert M['league_key']('Buenos Aires challenger','tennis')!=M['league_key']('WTA Buenos Aires','tennis')
+assert M['league_key']('Poland Plus Liga','volleyball')!=M['league_key']('Poland. Tauron Liga','volleyball')
 # Actual review-queue examples: scope aliases to the observed sport.
 examples=[
  ('basketball','Japan B League One','B.League One','Yokohama Excellence','Gifu Swoops','Yokohama Excellence','Gifu Swoops'),
@@ -248,6 +325,178 @@ r=M['valid_supplemental'](src,'football',stamp)
 assert M['possible_duplicate'](r,M['duplicate_guard']([{**r,'id':'primary','competition':'Different league'}],'football'),'football')
 assert M['supplemental_id']('football',src)!=M['supplemental_id']('football',{**src,'away':'Different Town'})
 assert M['valid_supplemental']({**src,'home':'TBD'},'football',stamp) is None
+
+# Reviewed league spelling variants are narrowly scoped. Exact sides and
+# minute-level kickoff, gender and ambiguity checks remain mandatory.
+for sport,source_league,canonical_league in [
+ ('football','Ukraine Vyscha Liga','Ukrainian Premier League'),
+ ('football','Vietnam V-League 2','Vietnam National First Class League'),
+ ('football','Malaysia Super League','Malaysian Super League'),
+ ('football','Egypt Division 2','Egyptian Division 2'),
+ ('football','Israel Leumit Liga','Israel. Liga Leumit'),
+ ('badminton','Welsh Int Women','Welsh International, Women, Singles'),
+ ('volleyball','Czechia 1. Liga','Czech Republic. League 1')]:
+ canonical={**row,'competition':canonical_league}
+ source={**match,'league':source_league}
+ index=M['mapping_index']([canonical],sport)
+ assert M['smart_bind'](source,index,sport)['id']=='m1'
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-12-01T12:01:00Z'},index,sport) is None
+ assert M['smart_bind']({**source,'away':'Unrelated participant'},index,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'duplicate'}],sport),sport) is None
+assert M['league_key']('Welsh Int Women','badminton')!=M['league_key']('Welsh Int','badminton')
+assert M['league_key']('Vietnam V-League 1','football')!=M['league_key']('Vietnam V-League 2','football')
+# Full-match / fresh set coverage must not count different scopes, books,
+# timestamps, future or opening observations as complete current evidence.
+metric=M['strict_market_metrics']
+market=['handicap','correctScore']
+stale_stamp=stamp+dt.timedelta(hours=2)
+strict=metric([h,a],{'m1'},market,stamp)
+assert strict['handicap']['recordedFullMatchCount']==1
+assert strict['handicap']['freshFullMatchCount']==1
+assert strict['handicap']['fullMatchGapTo80']==0
+assert metric([h,a],{'m1'},market,stale_stamp)['handicap']['freshFullMatchCount']==0
+assert metric([{**h,'period':'half-1-inplay'},{**a,'period':'half-1-inplay'}],{'m1'},market,stamp)['handicap']['recordedFullMatchCount']==0
+assert metric([h,{**a,'bookmaker':'Other'}],{'m1'},market,stamp)['handicap']['recordedFullMatchCount']==0
+assert metric([h,{**a,'checkedAt':(stamp+dt.timedelta(seconds=1)).isoformat()}],{'m1'},market,stamp)['handicap']['recordedFullMatchCount']==0
+assert metric([{**h,'phase':'opening'},{**a,'phase':'opening'}],{'m1'},market,stamp)['handicap']['recordedFullMatchCount']==0
+assert metric([h,a],set(),market,stamp)['handicap']['fullMatchCoveragePct'] is None
+assert metric([h,a],{'m1'},market,None)=={}
+cs=metric([q('Correct Score',label='1-0')],{'m1'},market,stamp)['correctScore']
+assert cs['recordedFullMatchCount']==1 and cs['measurement']=='presence_only'
+# Provider contribution must count distinct canonical matches, not raw
+# quote counts, supplemental IDs, or one-sided/cross-provider price pairs.
+contrib=M['provider_contributions']
+p1=[{**h,'provider':'Provider1'},{**a,'provider':'Provider1'}]
+p2=[{**h,'provider':'Provider2'},{**a,'provider':'Provider2'}]
+extra=[{**r,'matchId':'m2'} for r in p1]
+result=contrib(p1+p1+p2+extra,{'m1','m2'},['handicap'],stamp)
+assert result['Provider1']['handicap']['completeOrPresenceMatches']==2
+assert result['Provider1']['handicap']['exclusiveMatchesAmongNamedProviders']==1
+assert result['Provider1']['handicap']['coveragePct']==100
+assert result['Provider2']['handicap']['exclusiveMatchesAmongNamedProviders']==0
+assert result['Provider2']['handicap']['coveragePct']==50
+assert contrib([p1[0],p2[1]],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'matchId':'source-only'} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'period':'half-1-inplay'} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**r,'checkedAt':(stamp+dt.timedelta(seconds=1)).isoformat()} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib(p1,{'m1'},['handicap'],stamp+dt.timedelta(hours=2))['Provider1']['handicap']['freshCompleteOrPresenceMatches']==0
+assert contrib([{**r,'provider':None} for r in p1],{'m1'},['handicap'],stamp)=={}
+assert contrib([{**q('Correct Score',label='1-0'),'provider':'Provider1'}],{'m1'},['correctScore'],stamp)['Provider1']['correctScore']['measurement']=='presence_only'
+# Tennis compact tuples preserve their known context in the matcher.
+tennis_doc={'events':{'e':{'title':'Example ITF','gender':'women'}},'players':{'a':{'name':'Player A'},'b':{'name':'Player B'}},'matches':[['te-1','12:00','e','a','b','scheduled',None,'',[],None,'singles',None,None,[],[],None]]}
+tr=list(M['tennis_rows'](tennis_doc,'2026-12-01'))[0]
+assert tr['gender']=='women' and tr['discipline']=='singles'
+assert not M['compatible_context']({'gender':'men'},tr)
+assert not M['compatible_context']({'discipline':'doubles'},tr)
+# The main runner must reserve at collection time, not at workflow startup.
+runner=(ROOT/'scripts/run-github-refresh.py').read_text()
+for name in ('free-odds-supplement.py','api-football-supplement.py'):
+ assert runner.index("'scripts/"+name+"','--reserve'")<runner.index("'scripts/"+name+"','--collect'")
+ assert runner.index("'scripts/build-odds-history.py'")<runner.index("'scripts/"+name+"','--reserve'")
+workflow=(ROOT/'.github/workflows/hourly-tennis-data.yml').read_text()
+assert 'python scripts/free-odds-supplement.py --reserve' not in workflow
+assert 'python scripts/api-football-supplement.py --reserve' not in workflow
+
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 print('PASS: 31-day free quota, duplicate hour, caps, exact event binding, signed handicap, separate phases, archive idempotence and strict market coverage.')
+
+
+# Narrow source-observed aliases; do not accept time shifts or ambiguous fixtures.
+for sport,league,source_league,a,b,home,away in [
+ ('football','Japanese J1 League','Japan J-League','Kyoto Sanga','Cerezo Osaka','Kyoto Sanga FC','Cerezo Osaka'),
+ ('football','Japanese J1 League','Japan J-League','Vissel Kobe','JEF United Ichihara-Chiba','Vissel Kobe','JEF Utd Chiba'),
+ ('basketball','Japan. B League One','Japan B League One','Saitama Broncos','Tokyo United','Saitama Broncos','Tokyo United BC'),
+ ('basketball','Japan. B League One','Japan B League One','Tokushima Gambarous','Niigata Albirex BB','Tokushima Gambarous','Niigata Albirex'),
+ ('basketball','Japan. B League One','Japan B League One','Tokyo Hachioji Bee Trains','Earthfriends Tokyo Z','Tokyo Hachioji Trains','Earth Friends Tokyo Z'),
+ ('volleyball','Turkey. Efe League','Türkiye Efeler League','Spor Toto','Ziraat Bankası Ankara','Spor Toto SK','Ziraat Bankasi')]:
+ row={'id':'scoped-1','a':a,'b':b,'competition':league,'start':'2026-11-28T12:00:00Z','gender':'men'}
+ source={'home':home,'away':away,'league':source_league,'kickoff_utc':row['start'],'gender':'men'}
+ idx=M['mapping_index']([row],sport)
+ assert M['smart_bind'](source,idx,sport)['id']=='scoped-1'
+ shifted={**source,'kickoff_utc':'2026-11-28T12:10:00Z'}
+ assert M['smart_bind'](shifted,idx,sport) is None
+ assert M['mapping_rejection'](shifted,idx,{},sport)=='kickoff_review_required'
+ assert M['mapping_rejection']({**source,'gender':'women'},idx,{},sport)=='context_conflict'
+ dup=M['mapping_index']([row,{**row,'id':'scoped-2'}],sport)
+ assert M['mapping_rejection'](source,dup,{},sport)=='ambiguous_scoped_identity'
+ assert M['smart_bind'](source,dup,sport) is None
+ exact={**source,'home':a,'away':b,'league':'Unrelated competition'}
+ ei={M['identity'](a,b,row['start']):[row]}
+ assert M['mapping_rejection'](exact,idx,ei,sport)=='competition_or_context_mismatch'
+ assert M['smart_bind'](exact,idx,sport) is None
+print('PASS: observed scoped team aliases and conservative mapping rejection diagnostics.')
+
+# November 29 same-kickoff examples from the private mapping review.
+# These are binding regressions, not proof of current provider price availability.
+for sport,league,source_league,a,b,home,away,country,gender,kickoff in [
+ ('football','Czech Republic. Chance Liga','Czechia First League','Slavia Prague','Banik Ostrava','Slavia Prague','Banik Ostrava','CZ','men','2026-11-29T12:00:00Z'),
+ ('football','Belgium. Jupiler League','Belgium First Division A','Sint-Truidense','Genk','Sint-Truidense','Genk','BE','men','2026-11-29T12:30:00Z'),
+ ('volleyball','Austria. Bundesliga 2','Austria 2.Bundesliga','Union VV Dobling','Raiffeisen Wolfurt','Union VV Dobling','Raiffeisen VC Wolfurt','AT','men','2026-11-29T10:30:00Z'),
+ ('volleyball','Austria. Bundesliga 2','Austria 2.Bundesliga','Union Leibnitz','HIB Volley','Union Leibnitz','HIB Volley Graz','AT','men','2026-11-29T13:30:00Z'),
+ ('basketball','Finland. Division 1. Women','Finland Div.1 Women','Pantterit (Women)','Tapiolan Honka II (Women)','Pantterit (W)','Tapiolan Honka II (W)','FI','women','2026-11-29T12:00:00Z')]:
+ row={'id':'review-fixture','a':a,'b':b,'competition':league,'start':kickoff,'country':country,'gender':gender}
+ source={'home':home,'away':away,'league':source_league,'kickoff_utc':kickoff,'country':country,'gender':gender}
+ idx=M['mapping_index']([row],sport)
+ assert M['smart_bind'](source,idx,sport)['id']==row['id']
+ assert M['smart_bind']({**source,'home':away,'away':home},idx,sport)['_movioddsReversed']
+ assert M['smart_bind']({**source,'country':'unrelated'},idx,sport) is None
+ assert M['smart_bind']({**source,'gender':'women' if gender=='men' else 'men'},idx,sport) is None
+ assert M['smart_bind']({**source,'league':'Unrelated competition'},idx,sport) is None
+ shifted=(M['instant'](kickoff)+dt.timedelta(minutes=10)).isoformat()
+ assert M['smart_bind']({**source,'kickoff_utc':shifted},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],sport),sport) is None
+print('PASS: five observed fixture spelling variants, orientation and ambiguity/context/time rejection.')
+
+# ISO codes and equivalent country names should not prevent an otherwise
+# exact fixture match; sporting associations and different territories stay distinct.
+for code,name,wrong in [('CZ','Czech Republic','Slovakia'),('BE','Belgium','Netherlands'),
+ ('AT','Austria','Australia'),('FI','Finland','Sweden'),('TR','Turkey','Turkmenistan')]:
+ row={'id':'country-test','a':'Team A','b':'Team B','competition':'Scoped League','start':'2026-11-29T12:00:00Z','country':code,'gender':'men','discipline':'singles'}
+ source={'home':'Team A','away':'Team B','league':'Scoped League','kickoff_utc':row['start'],'country':name,'gender':'men','discipline':'singles'}
+ idx=M['mapping_index']([row],'football')
+ assert M['smart_bind'](source,idx,'football')['id']==row['id']
+ assert M['smart_bind']({**source,'country':wrong},idx,'football') is None
+ assert M['smart_bind']({**source,'gender':'women'},idx,'football') is None
+ assert M['smart_bind']({**source,'discipline':'doubles'},idx,'football') is None
+ assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],'football'),'football') is None
+for a,b in [('England','United Kingdom'),('Scotland','England'),('China','Hong Kong'),('China','Taiwan'),('unknown-a','unknown-b'),('International','World')]:
+ assert not M['compatible_context']({'country':a},{'country':b})
+assert M['compatible_context']({'country':'unknown-a'},{'country':'unknown-a'})
+assert M['compatible_context']({'country':'Belgium'},{})
+print('PASS: exact country-code equivalence; preserve country, gender, discipline and duplicate safeguards.')
+
+# Review-derived names; a fixed synthetic kickoff tests binding, not a live fixture time.
+for sport,league,source_league,a,b,home,away,gender in [["football","Danish Superliga","Denmark Superligaen","Randers FC","AC Horsens","Randers FC","AC Horsens","men"],["football","Norwegian Eliteserien","Norway Eliteserien","Fredrikstad","Aalesund","Fredrikstad","Aalesund","men"],["football","South African Premiership","South Africa Premier","Marumo Gallants","Richards Bay FC","Marumo Gallants","Richards Bay FC","men"],["football","Indian Super League","India Super League","FC GOA","Kerala Blasters FC","FC Goa","Kerala Blasters","men"],["basketball","Albania. Superliga","Albania Superleague","Apollonia","Vllaznia Shkodra","Apolonia","Vllaznia Shkodra","men"],["basketball","International CEWL. Women","CEWL Women","Sokol Hradec Kralove (Women)","Polonia Warszawa (Women)","Sokol Hradec Kralove (W)","Polonia Warszawa (W)","women"],["tennis","Trnava challenger","Challenger Trnava","Botond Kisantal","Dominik Recek","Botond Kisantal","Dominik Recek","men"],["tennis","Trnava challenger","Challenger Trnava","John Sperle","Edison Ambarzumjan","John Sperle","Edison Ambarzumjan","men"],["tennis","Bogotá challenger","Challenger Bogota","Brandon Perez","Frazier Rengifo","Brandon Perez","Frazier Rengifo","men"],["tennis","Bogotá challenger","Challenger Bogota","Adhithya Ganesan","Andres Urrea","Adhithya Ganesan","Andres Urrea","men"],["tennis","Temuco challenger","Challenger Temuco","Ignacio Carou","Diego Fernandez Flores","Ignacio Carou","Diego Fernandez Flores","men"],["tennis","San Salvador challenger","Challenger San Salvador","Timo Legout","Luis Carlos Alvarez Valdes","Timo Legout","Luis Carlos Alvarez Valdes","men"]]:
+ kickoff='2026-11-29T12:00:00Z'
+ row={'id':'review-additional','a':a,'b':b,'competition':league,'start':kickoff,'gender':gender}
+ source={'home':home,'away':away,'league':source_league,'kickoff_utc':kickoff,'gender':gender}
+ idx=M['mapping_index']([row],sport)
+ assert M['smart_bind'](source,idx,sport)['id']==row['id']
+ assert M['smart_bind']({**source,'home':away,'away':home},idx,sport)['_movioddsReversed']
+ assert M['smart_bind']({**source,'gender':'women' if gender=='men' else 'men'},idx,sport) is None
+ assert M['smart_bind']({**source,'league':source_league+' Qual'},idx,sport) is None
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-11-29T12:10:00Z'},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],sport),sport) is None
+print('PASS: 12 additional scoped fixture examples and 72 binding assertions.')
+
+# Explicit canonical country disambiguates a short league name without global aliases.
+for code,country,league,source_league,a,b in [
+ ('NL','Netherlands','Eredivisie','Netherlands Eredivisie','Fortuna Sittard','Heerenveen'),
+ ('IT','Italy','Serie A','Italy Serie A','Udinese','Fiorentina'),
+ ('ES','Spain','LALIGA','Spain La Liga','Valencia','Osasuna'),
+ ('DE','Germany','2. Bundesliga','Germany Bundesliga II','Greuther Furth','Arminia Bielefeld')]:
+ row={'id':'country-league','a':a,'b':b,'competition':league,'country':code,'gender':'men','start':'2026-11-29T12:00:00Z'}
+ source={'home':a,'away':b,'league':source_league,'kickoff_utc':row['start'],'country':country,'gender':'men'}
+ idx=M['mapping_index']([row],'football')
+ assert M['smart_bind'](source,idx,'football')['id']==row['id']
+ assert M['smart_bind']({**source,'country':''},idx,'football')['id']==row['id']
+ assert M['smart_bind']({**source,'country':'Brazil'},idx,'football') is None
+ assert M['smart_bind']({**source,'gender':'women'},idx,'football') is None
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-11-29T12:10:00Z'},idx,'football') is None
+ for wrong in ('','BR','unknown'):
+  assert M['smart_bind'](source,M['mapping_index']([{**row,'country':wrong}],'football'),'football') is None
+ assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],'football'),'football') is None
+ assert M['smart_bind'](source,M['mapping_index']([{**row,'competition':league+' Women'}],'football'),'football') is None
+ assert M['smart_bind'](source,M['mapping_index']([row],'basketball'),'basketball') is None
+print('PASS: four country-bound short league labels, no cross-country or ambiguous binding.')

@@ -12,30 +12,144 @@ def instant(v):
   t=dt.datetime.fromisoformat(v)
   return t if t.tzinfo is not None else None
  except (ValueError,TypeError):return None
+def norm(v):return str(v or '').strip().lower().replace('-','_').replace(' ','_')
+HISTORICAL={'opening','previous','open','close','closing','final'}
+def historical(r):return any(norm(r.get(k)) in HISTORICAL for k in ('phase','stage'))
+def observation_is_current(r):return norm(r.get('observationBasis'))!='last_price_change'
+def named_book(r):
+ v=r.get('bookmaker')
+ return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','ไม่ระบุ bookmaker') else None
+def valid_id(v):return isinstance(v,str) and bool(v.strip()) or type(v) is int
+def quote_stage(r):
+ phase,stage=norm(r.get('phase')),norm(r.get('stage'))
+ live={'live','inplay','in_play'};pre={'prematch','pre_match','pre_game','pregame'}
+ l=phase in live or stage in live or r.get('inPlay') is True
+ p=phase in pre or stage in pre or r.get('inPlay') is False
+ return 'unknown' if l==p else 'inplay' if l else 'prematch'
+def fresh_live_ids(fixture,sport,now):
+ latest={}
+ for r in fixture.get('matches',[]):
+  if sport=='tennis':
+   if not isinstance(r,list) or len(r)<=16 or not isinstance(r[16],dict):continue
+   mid,status,stamp=r[0],r[5],r[16].get('checkedAt')
+  else:
+   if not isinstance(r,dict):continue
+   mid,status,stamp=r.get('id'),r.get('status'),r.get('checkedAt')
+  t=instant(stamp)
+  if not valid_id(mid) or not t or not 0<=(now-t).total_seconds()<=3600:continue
+  previous=latest.get(mid)
+  if previous is None or t>previous[0]:latest[mid]=(t,{status=='live'})
+  elif t==previous[0]:previous[1].add(status=='live')
+ return {mid for mid,(_,states) in latest.items() if states=={True}}
+def inplay_summary(records,ids,live_ids,now,archive_present):
+ stages={k:0 for k in ('inplay','prematch','unknown')}
+ live=[];seen=set()
+ for r in records:
+  if not isinstance(r,dict):continue
+  t=instant(r.get('checkedAt'));price=r.get('price')
+  if type(price) not in (int,float) or not 1<price<100000 or not t or t>now or not valid_id(r.get('matchId')) or r.get('market') not in MARKETS:continue
+  key=json.dumps(r,sort_keys=True,ensure_ascii=False,separators=(',',':'))
+  if key in seen:continue
+  seen.add(key)
+  stage=quote_stage(r);stages[stage]+=1
+  if stage=='inplay' and not historical(r):live.append((r,t))
+ fresh=[(r,t) for r,t in live if observation_is_current(r) and (now-t).total_seconds()<=3600]
+ fresh_ids={r['matchId'] for r,t in fresh}
+ covered=fresh_ids & live_ids
+ markets={}
+ for market in MARKETS:
+  rows=[(r,t) for r,t in live if r['market']==market]
+  recent=[(r,t) for r,t in fresh if r['market']==market]
+  books={named_book(r) for r,t in recent if named_book(r)}
+  markets[market]={'recordedQuotes':len(rows),'freshQuotes':len(recent),'freshMatches':len({r['matchId'] for r,t in recent}),'freshNamedBookmakers':len(books)}
+ return {'archivePresent':archive_present,'stageRecords':stages,'inplayCurrentObservations':len(live),'freshQuotes':len(fresh),'freshMatches':len(fresh_ids),'freshPrimaryMatches':len(fresh_ids & ids),'freshNonPrimaryMatches':len(fresh_ids-ids),'freshLiveFixtureMatches':len(live_ids),'freshLiveFixturesWithInplayOdds':len(covered),'freshLiveFixtureCoveragePct':round(100*len(covered)/len(live_ids),2) if archive_present and live_ids else None,'coverageTargetPct':80,'markets':markets}
+# Complete, comparable prices must be observed together at one named bookmaker.
+# Do not combine opening/closing, different lines, periods, sources or snapshots.
+REQUIRED_SELECTIONS={'moneyline':{'a','b'},'1x2':{'a','x','b'},'doubleChance':{'1x','12','x2'},'handicap':{'a','b'},'totals':{'over','under'},'setHandicap':{'a','b'},'gameHandicap':{'a','b'},'oddEven':{'odd','even'}}
+def complete_fresh_matches(values,market,now):
+ required=REQUIRED_SELECTIONS.get(market)
+ if required is None:return None
+ groups={}
+ for r,t in values:
+  if not 0<=(now-t).total_seconds()<=3600:continue
+  book=named_book(r)
+  if not book or not isinstance(r.get('selection'),str):continue
+  sel=r['selection'].strip().casefold()
+  if sel not in required:continue
+  dimensions=(r.get('period'),r.get('unit'),r.get('line'),r.get('source'),r.get('provider'))
+  if not dimensions[0] or not dimensions[1]:continue
+  if market in ('handicap','totals','setHandicap','gameHandicap') and dimensions[2] in (None,''):continue
+  key=(r['matchId'],book,t,quote_stage(r),json.dumps(dimensions,sort_keys=True,ensure_ascii=False))
+  groups.setdefault(key,set()).add(sel)
+ return {key[0] for key,sides in groups.items() if required<=sides}
 def summarize(records,ids,now):
  rows={m:[] for m in MARKETS}
  for r in records:
-  if r.get('matchId') not in ids or r.get('market') not in rows:continue
+  if not isinstance(r,dict) or not valid_id(r.get('matchId')) or r.get('matchId') not in ids or r.get('market') not in MARKETS:continue
   price=r.get('price');t=instant(r.get('checkedAt'))
   if not isinstance(price,(int,float)) or not 1<price<100000 or not t or t>now:continue
   # Historical opening and previous prices are not new current observations.
-  if r.get('phase') in ('opening','previous','open','close'):continue
+  if historical(r) or not observation_is_current(r):continue
   rows[r['market']].append((r,t))
  result={}
  for m,values in rows.items():
   fresh=[(r,t) for r,t in values if (now-t).total_seconds()<=3600]
-  known=lambda r:bool(r.get('bookmaker') and r['bookmaker']!='ไม่ระบุ Bookmaker')
+  known=lambda r:bool(named_book(r))
+  complete=complete_fresh_matches(fresh,m,now)
+  coverage=round(100*len(complete)/len(ids),2) if complete is not None and ids else None
   result[m]={'matchesWithRecordedPrices':len({r['matchId'] for r,t in values}),
    'matchesWithFreshPrices':len({r['matchId'] for r,t in fresh}),
    'matchesWithFreshNamedBookmaker':len({r['matchId'] for r,t in fresh if known(r)}),
    'freshQuoteRecords':len(fresh),
+   'matchesWithCompleteFreshPrices':len(complete) if complete is not None else None,
+   'completeFreshCoveragePct':coverage,
+   'completeFreshCoverageTargetPct':80,
+   'completeFreshCoverageStatus':'not_measured' if coverage is None else 'meets_target' if coverage>=80 else 'below_target',
    'latestObservedAt':max((t for r,t in values),default=now).isoformat() if values else None,
    'status':'fresh' if fresh else 'stale' if values else 'no_verified_current_prices'}
  return result
+def tennis_winner_audit(records,ids,now):
+ pairs={}
+ for r in records:
+  if not isinstance(r,dict) or not valid_id(r.get('matchId')) or r['matchId'] not in ids:continue
+  if r.get('market')!='moneyline' or r.get('period')!='match' or r.get('selection') not in ('A','B'):continue
+  t=instant(r.get('checkedAt'));p=r.get('price');book=named_book(r)
+  if not t or t>now or not book or type(p) not in (int,float) or not 1<p<100000 or historical(r) or not observation_is_current(r):continue
+  provider=norm(r.get('provider')) or 'unknown'
+  if not r.get('unit'):continue
+  key=(r['matchId'],provider,book,t,r.get('source'),r.get('unit'),r.get('line'),quote_stage(r))
+  pairs.setdefault(key,set()).add(r['selection'])
+ complete={k for k,v in pairs.items() if v=={'A','B'}}
+ fresh={k for k in complete if (now-k[3]).total_seconds()<=3600}
+ recorded_ids={k[0] for k in complete};fresh_ids={k[0] for k in fresh}
+ providers={p:{k[0] for k in fresh if k[1]==p} for p in sorted({k[1] for k in pairs})}
+ return {'gapReasons':winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids),'fixtureCount':len(ids),'completeFreshMatches':len(fresh_ids),'completeStaleMatches':len(recorded_ids-fresh_ids),'missingCompleteMatches':len(ids-recorded_ids),'coveragePct':round(100*len(fresh_ids)/len(ids),2) if ids else None,'targetPct':80,'stretchTargetPct':91.2,'providers':{p:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=p)))} for p,v in providers.items()},'recoveryMatchIds':sorted(ids-fresh_ids,key=str)}
+def winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids):
+ observed={k[0] for k in pairs}
+ return {'noValidCurrentObservation':len(ids-observed),'partialOrUnpairedOnly':len(observed-recorded_ids),'completeButStale':len(recorded_ids-fresh_ids)}
+def recovery_comparison(previous,current):
+ old=set(previous.get('fixtureIds',[]));new=set(current.get('fixtureIds',[]))
+ common=old&new
+ before=set(previous.get('recoveryMatchIds',[]))&common
+ after=set(current.get('recoveryMatchIds',[]))&common
+ return {'comparableMatches':len(common),'recovered':len(before-after),'regressed':len(after-before),'stillMissing':len(before&after),'newFixtures':len(new-old),'removedFixtures':len(old-new)}
+def fixture_duplicate_audit(fixture):
+ # Same event and unordered participant IDs are candidates, not proven duplicates.
+ groups={};seen=set();repeated=set()
+ for row in fixture.get('matches',[]):
+  if not isinstance(row,list) or len(row)<5:continue
+  mid,event,a,b=row[0],row[2],row[3],row[4]
+  if mid in seen:repeated.add(mid)
+  seen.add(mid)
+  if a==b or a is None or b is None or event is None:continue
+  key=(event,tuple(sorted((a,b),key=str)))
+  groups.setdefault(key,set()).add(mid)
+ candidates=[sorted(v,key=str) for v in groups.values() if len(v)>1]
+ return {'repeatedFixtureIds':sorted(repeated,key=str),'candidateGroups':sorted(candidates,key=str),'candidateGroupCount':len(candidates),'candidateMatchCount':len(set().union(*(set(v) for v in candidates)))}
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
-  'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes are not counted as current. Missing markets stay unknown.'}
+  'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Complete fresh coverage requires all expected selections at one named bookmaker, same observation time, period, unit, line and source; denominator is all distinct daily fixture IDs, not worldwide fixtures or only active matches. Correct score completeness is not measured. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.'}
  for sport in SPORTS:
   if sport=='tennis':
    fixture=read(D/'daily/dates'/(day+'.json.gz'),{'matches':[]})
@@ -43,11 +157,36 @@ def build():
   else:
    fixture=read(D/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]})
    ids={r['id'] for r in fixture['matches']}
-  history=read(D/'odds-history'/sport/(day+'.json.gz'),{'records':[]})
+  archive=D/'odds-history'/sport/(day+'.json.gz')
+  history=read(archive,{'records':[]})
   markets=summarize(history['records'],ids,now)
-  report['sports'][sport]={'matches':len(ids),'markets':markets}
+  report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
+  if sport=='tennis':
+   audit=tennis_winner_audit(history['records'],ids,now)
+   categories={}
+   for row in fixture['matches']:
+    category=str(row[10] or 'unknown') if len(row)>10 else 'unknown'
+    categories.setdefault(category,set()).add(row[0])
+   missing=set(audit['recoveryMatchIds'])
+   audit['byDiscipline']={k:{'matches':len(v),'completeFreshMatches':len(v-missing),'coveragePct':round(100*len(v-missing)/len(v),2)} for k,v in sorted(categories.items())}
+   audit['requiredFreshMatches']=(80*len(ids)+99)//100
+   audit['targetMet']=audit['completeFreshMatches']>=audit['requiredFreshMatches'] if ids else None
+   audit['targetShortfallMatches']=max(0,audit['requiredFreshMatches']-audit['completeFreshMatches']) if ids else None
+   audit['stretchRequiredFreshMatches']=(912*len(ids)+999)//1000
+   audit['stretchTargetMet']=audit['completeFreshMatches']>=audit['stretchRequiredFreshMatches'] if ids else None
+   audit['stretchShortfallMatches']=max(0,audit['stretchRequiredFreshMatches']-audit['completeFreshMatches']) if ids else None
+   audit['duplicateAudit']=fixture_duplicate_audit(fixture)
+   audit['fixtureIds']=sorted(ids,key=str)
+   previous_path=D/'odds-history/update-health.json'
+   try:previous=read(previous_path,{})
+   except (ValueError,OSError):previous={}
+   old=previous.get('sports',{}).get('tennis',{}).get('winnerAudit',{})
+   if previous.get('date')==day and 'fixtureIds' in old:
+    audit['recoveryComparison']=recovery_comparison(old,audit)
+    audit['comparisonGeneratedAt']=previous.get('generatedAt')
+   report['sports'][sport]['winnerAudit']=audit
  tennis=read(D/'markets/index.json',{})
- report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate']}
+ report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','plannedThisRun','deferredThisRun','sourceBackoffUntil','hourlyEligibilityPolicy','sourceBackoffActive']}
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report

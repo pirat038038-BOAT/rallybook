@@ -64,6 +64,9 @@ refresh_hourly_sports(fixtures=not full)
 subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
 subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=180)
 try:
+ # Reserve in the actual collection hour, after the primary fixture/market pass.
+ # Reservation remains committed before any network request; failed push means no call.
+ subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--reserve'],cwd=ROOT,check=True,timeout=90)
  subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--collect'],cwd=ROOT,check=True,timeout=240)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  # Optional source must not block the already verified primary sports.
@@ -75,9 +78,16 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  prior.update(latestSkippedAt=dt.datetime.now(dt.timezone.utc).isoformat(),latestSkipReason='collector_'+type(e).__name__)
  tmp=failure_path.with_suffix('.tmp');tmp.write_text(json.dumps(prior,ensure_ascii=False));tmp.replace(failure_path)
 try:
+ # Private diagnostics and approved collection share the existing persisted budget.
+ subprocess.run([sys.executable,'scripts/api-football-supplement.py','--reserve'],cwd=ROOT,check=True,timeout=90)
  subprocess.run([sys.executable,'scripts/api-football-supplement.py','--collect'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Football collector failed safely:',type(e).__name__,flush=True)
+try:
+ # Private, disabled by default, and independent of existing odds imports.
+ subprocess.run([sys.executable,'scripts/api-sports-extra-probe.py'],cwd=ROOT,check=True,timeout=100)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional API-Sports capability probe failed safely:',type(e).__name__,flush=True)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:

@@ -34,6 +34,9 @@ on:
       - "scripts/check-free-odds.py"
       - "scripts/api-football-supplement.py"
       - "scripts/check-api-football.py"
+      - "scripts/api-sports-extra-probe.py"
+      - "scripts/api-sports-extra-import.py"
+      - "scripts/check-api-sports-extra-probe.py"
       - "scripts/publish-github-data.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
@@ -73,23 +76,18 @@ jobs:
           python-version: '3.11'
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
-      - name: Reserve approved free odds quota before network access
-        env:
-          MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
-          MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
-        run: python scripts/free-odds-supplement.py --reserve
-      - name: Reserve optional API-Football free quota
-        env:
-          API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
-          API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED }}
-        run: |
-          python scripts/api-football-supplement.py --reserve || echo "Optional reservation failed; no API-Football requests"
+      # API quota is now reserved immediately before each optional collector
+      # inside run-github-refresh.py, with the same authorized main-only checks.
       - name: Refresh all five sports (full historical enrichment once per Bangkok day)
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
           API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
           API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED }}
+          API_BASKETBALL_FREE_PROBE_APPROVED: ${{ vars.API_BASKETBALL_FREE_PROBE_APPROVED }}
+          API_VOLLEYBALL_FREE_PROBE_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_PROBE_APPROVED }}
+          API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED }}
+          API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED }}
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
@@ -107,6 +105,7 @@ jobs:
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
           python scripts/check-api-football.py
+          python scripts/check-api-sports-extra-probe.py
           python scripts/check-extra-sports.py
           python scripts/check-scores24-markets.py
           node scripts/check-sports-match.cjs
@@ -139,4 +138,5 @@ jobs:
       - name: Atomically update the existing Rallybook Site and verify public bytes
         env:
           PYTHONDONTWRITEBYTECODE: "1"
+          RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED }}
         run: python scripts/publish-github-data.py

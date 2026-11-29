@@ -1,7 +1,7 @@
 """Send verified data from private main to the SAME Site using GitHub OIDC.
 No Work, GitHub PAT, browser token, or per-hour Site deployment is required.
 """
-import base64,concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,subprocess,time,urllib.request,urllib.parse,urllib.error
+import base64,concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,subprocess,tempfile,time,urllib.request,urllib.parse,urllib.error
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site'
@@ -56,7 +56,119 @@ def inventory():
   raw=path.read_bytes();files[p.removeprefix('dist/')]=(hashlib.sha256(raw).hexdigest(),len(raw),path)
  return baseline,files
 
+def publication_plan(baseline,remote_files,files,*,today=None,deferred=None):
+ # Never send HTML through the data uploader or mark it natively published.
+ # An unshipped page must not freeze independently verified data/JS on existing pages.
+ changed=[];pending_html=[]
+ for path,(sha,size,file) in files.items():
+  old=remote_files.get(path) or baseline.get(path)
+  if not old or old['sha256']!=sha:
+   if path.endswith('.html'):
+    pending_html.append(path);continue
+   if size>6*1024*1024:
+    # Only an older odds archive with an existing remote revision may be deferred.
+    # Current-day assets, missing historical copies and unrelated assets fail closed.
+    match=re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/(\d{4}-\d{2}-\d{2})\.json\.gz',path)
+    remote=remote_files.get(path)
+    older=False
+    if today is not None and match:
+     try:older=dt.date.fromisoformat(match.group(2))<dt.date.fromisoformat(today)
+     except ValueError:pass
+    if deferred is not None and older and isinstance(remote,dict) and re.fullmatch(r'[a-f0-9]{64}',str(remote.get('sha256',''))) and type(remote.get('size')) is int and 0<remote['size']<=6*1024*1024:
+     deferred.append({'path':path,'localSha256':sha,'localBytes':size,'retainedSha256':remote['sha256'],'retainedBytes':remote['size']})
+     continue
+    raise RuntimeError('Asset exceeds safe batch size; compress losslessly before publishing: '+path)
+   changed.append((path,sha,size,file))
+ return changed,sorted(pending_html)
+
+
+def multipart_publication_plan(baseline, remote_files, files, staging, *, today):
+ """Offline integration of the existing publisher and lossless packager.
+
+ Planning itself has no network, activation, deletion or changes to dist.
+ The caller must gate use on verified live reader rollout.
+ Every generated asset is required for readback, even if reused remotely.
+ Once a manifest exists, keep using it even if a later gzip becomes smaller.
+ """
+ import runpy
+ stage = runpy.run_path(str(ROOT/'scripts/prepare-odds-archive-parts.py'))['stage_publication']
+ staging = pathlib.Path(staging)
+ if staging.resolve().is_relative_to((ROOT/'dist').resolve()):
+  raise ValueError('Staging must be outside dist')
+ # A previously published manifest may outlive the original static baseline.
+ # Never report full archive readback if its logical source disappeared.
+ for key in set(remote_files)|set(baseline):
+  match = re.fullmatch(r'(odds-history/(?:tennis|football|basketball|volleyball|badminton)/\d{4}-\d{2}-\d{2})\.parts/manifest\.json',key)
+  if match and match.group(1)+'.json.gz' not in files:
+   raise RuntimeError('Published multipart archive source missing: '+match.group(1)+'.json.gz')
+ ordinary = dict(files)
+ packed = {}
+ expected = {}
+ uploads = []
+ for logical,(sha,size,source) in sorted(files.items()):
+  match = re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/(\d{4}-\d{2}-\d{2})\.json\.gz', logical)
+  if not match:
+   continue
+  manifest_path = logical[:-8]+'.parts/manifest.json'
+  if size <= 6*1024*1024 and manifest_path not in remote_files and manifest_path not in baseline:
+   continue
+  if source is None or source.is_symlink() or not source.is_file():
+   raise ValueError('Missing or unsafe archive: '+logical)
+  raw = source.read_bytes()
+  if len(raw)!=size or hashlib.sha256(raw).hexdigest()!=sha:
+   raise ValueError('Archive inventory changed: '+logical)
+  plan = stage(raw, logical, staging/match.group(1)/match.group(2), remote_files)
+  for key,digest,n,local in plan['expected']:
+   if key in files or key in expected:
+    raise ValueError('Generated publication path collision: '+key)
+   expected[key]=(digest,n,local)
+  uploads.extend(plan['changed'])
+  packed[logical]={'archiveSha256':sha,'archiveBytes':size,'recordCount':plan['recordCount'],'manifestPath':manifest_path,'readbackPaths':[item[0] for item in plan['expected']]}
+  del ordinary[logical]
+ deferred=[]
+ changed,html=publication_plan(baseline,remote_files,ordinary,today=today,deferred=deferred)
+ # Unrelated oversized assets still fail closed under the existing plan.
+ return {'changed':changed+uploads,'pendingNativeHtml':html,'pendingHistoricalAssets':deferred,
+         'multipartArchives':packed,'multipartReadback':expected}
+
+
+def select_publication_plan(baseline, remote, files, staging, *, today, approved, verify):
+ """Default to the existing publisher. Opt-in requires a verified live reader."""
+ remote_files=remote['files']
+ has_parts=any(re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/\d{4}-\d{2}-\d{2}\.parts/manifest\.json',p) for p in set(remote_files)|set(baseline))
+ if not approved:
+  if has_parts:
+   raise RuntimeError('Multipart archives already published; cannot revert to legacy uploader without a verified migration')
+  deferred=[]
+  changed,html=publication_plan(baseline,remote_files,files,today=today,deferred=deferred)
+  return {'changed':changed,'pendingNativeHtml':html,'pendingHistoricalAssets':deferred,'multipartArchives':{},'multipartReadback':{}}
+ reader=files.get('hub-core.js')
+ if not reader or not remote.get('revision'):
+  raise RuntimeError('Multipart rollout requires an existing verified browser reader')
+ # Require the exact checked-out reader to be publicly readable BEFORE upload.
+ verify('hub-core.js',reader[0],remote['revision'])
+ plan=multipart_publication_plan(baseline,remote_files,files,staging,today=today)
+ # Reuse only publicly readable bytes, not just remote manifest claims.
+ changed_paths={x[0] for x in plan['changed']}
+ for key,(sha,_,_) in plan['multipartReadback'].items():
+  if key not in changed_paths:
+   verify(key,sha,remote['revision'])
+ return plan
+
+def publication_readback_hashes(files, paths, plan):
+ """Use generated parts instead of a stale logical gzip for multipart archives."""
+ packed=plan['multipartArchives']
+ retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']}
+ result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and not p.endswith('.html')}
+ result.update(retained)
+ result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
+ return result
+
 def main():
+ with tempfile.TemporaryDirectory(prefix='rallybook-publish-') as staging:
+  publish(pathlib.Path(staging))
+
+def publish(staging):
  if os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise SystemExit('Only the authorized main-branch GitHub runner can publish')
  index=json.loads((ROOT/'dist/daily/index.json').read_text());report=json.loads((ROOT/'dist/daily/reconciliation-report.json').read_text())
  today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
@@ -82,13 +194,13 @@ def main():
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
  if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
- changed=[]
- for path,(sha,size,file) in files.items():
-  old=remote['files'].get(path) or baseline.get(path)
-  if not old or old['sha256']!=sha:
-   if path.endswith('.html'):raise RuntimeError('HTML requires native publication on the existing Site before updating its static baseline: '+path)
-   if size>6*1024*1024:raise RuntimeError('Asset exceeds safe batch size; compress losslessly before publishing: '+path)
-   changed.append((path,sha,size,file))
+ plan=select_publication_plan(baseline,remote,files,staging,today=today,approved=os.environ.get('RALLYBOOK_MULTIPART_PUBLICATION_APPROVED')=='true',verify=verify_asset)
+ changed,pending_html,pending_history=plan['changed'],plan['pendingNativeHtml'],plan['pendingHistoricalAssets']
+ # Confirm retained public bytes BEFORE activation; no silent loss of archives.
+ for item in pending_history:
+  verify_asset(item['path'],item['retainedSha256'],remote['revision'])
+  print('Historical update deferred (full archive remains in GitHub): '+item['path'],flush=True)
+ if pending_html:print('Native HTML publication still required (not uploaded by data workflow): '+', '.join(pending_html),flush=True)
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
  start=request('/api/updates/start',{'parent':remote['revision'],'commit':commit},True)
  batches=[];batch=[];size=0
@@ -109,13 +221,15 @@ def main():
  bootstrap=json.loads(bootstrap_path.read_text()) if bootstrap_path.exists() else {}
  baseline_verified=bootstrap.get('allHashesMatch') is True and bootstrap.get('site')==ORIGIN and bootstrap.get('revision')==remote['revision']
  if not (ROOT/'data/github-readback.json').exists() and not baseline_verified:paths.update(remote['files'])
- paths={p for p in paths if p in files}
- def verify(path):return verify_asset(path,files[path][0],active['revision'])
+ hashes=publication_readback_hashes(files,paths,plan)
+ paths=set(hashes)
+ def verify(path):return verify_asset(path,hashes[path],active['revision'])
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
   for _ in pool.map(verify,sorted(paths)):pass
  status=request('/api/updates/status')
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
- summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':False}
+ summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not pending_history,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
+ summary['multipartArchives']=plan['multipartArchives']
  # These hashes were read through the existing Site, not merely from GitHub.
  board=json.loads((ROOT/'dist/sports-daily/index.json').read_text())
  summary['sportsDaily']={}
@@ -126,7 +240,8 @@ def main():
    'sha256':files[f'sports-daily/{sport}/{today}.json.gz'][0],'readbackVerified':True}
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
- summary['oddsReadbackVerified']=True
+ summary['oddsReadbackVerified']=not pending_history
+ summary['currentDayOddsReadbackVerified']=True
  summary['readbackAt']=dt.datetime.now(dt.timezone.utc).isoformat()
  summary['runId']=os.environ['GITHUB_RUN_ID']
  record=ROOT/'data/github-readback.json';record.write_text(json.dumps(summary,indent=2)+'\n')
@@ -136,5 +251,5 @@ def main():
  subprocess.run(['git','push','origin','HEAD:main'],cwd=ROOT,check=True)
  print(json.dumps(summary,indent=2))
  if os.environ.get('GITHUB_STEP_SUMMARY'):
-  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Existing Rallybook Site updated and read back\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
+  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Current Rallybook data updated and read back (pending historical assets and native HTML tracked separately)\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
 if __name__=='__main__':main()
