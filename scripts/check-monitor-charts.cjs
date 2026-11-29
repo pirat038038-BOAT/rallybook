@@ -9,3 +9,25 @@ assert(M.dailyHtml(M.dailyModel([]),'').includes('ยังไม่มีรา
 const many=M.dailyModel(Array.from({length:15},(_,i)=>({competition:String(i)})),{groupLabel:r=>r.competition});assert.equal(many.tournaments.length,13);assert.equal(many.tournaments.reduce((n,r)=>n+r.value,0),15);
 for(const path of ['dist/daily.js','dist/sports-daily.js']){const s=fs.readFileSync(path,'utf8');assert(s.includes('/api/data/monitor-charts.js'));assert(s.includes('shown,{date:'));assert(s.includes('dailyMonitor('))}
 console.log('PASS: shared filtered daily charts, confirmed results, unknown coverage, extra sports, escaping and grouped totals');
+
+const hrows=[
+ {id:'1',status:'completed',winner:1,aKey:'A',bKey:'B',score:['2','0'],date:'2026-11-26',start:'2026-11-26T12:00:00Z'},
+ {id:'2',status:'completed',winner:1,aKey:'B',bKey:'A',score:['3','1'],date:'2026-11-27',start:'2026-11-27T12:00:00Z'},
+ {id:'3',status:'completed',winner:'draw',aKey:'A',bKey:'B',score:[null,null],date:'2026-11-28',start:'2026-11-28T12:00:00Z'},
+ {id:'4',status:'completed',winner:1,aKey:'A',bKey:'B',sourceConflicts:true,score:[4,0]},
+ {id:'5',status:'scheduled',winner:1,aKey:'A',bKey:'B',score:[4,0]},
+ {id:'6',status:'completed',winner:1,aKey:'C',bKey:'B',score:[4,0]}];
+const h=M.historyModel([...hrows,hrows[0]],'A','football');
+assert.deepEqual(h.counts,{win:1,draw:1,loss:1});
+assert.equal(h.total,3);assert.equal(h.scoredMatches,2);
+assert.equal(h.avgFor,1.5);assert.equal(h.avgAgainst,1.5);
+assert.equal(h.points[1].scored,1);assert.equal(h.points[1].allowed,3);
+assert.equal(h.points[2].scored,null);
+assert(M.historyHtml(h).includes('2 / 3 นัด'));assert(M.historyHtml(h).includes('—'));
+assert.equal(M.historyModel(hrows,'A','basketball').unit,'คะแนน');
+assert.equal(M.historyModel(hrows,'A','volleyball').unit,'เซต');
+assert.equal(M.historyModel(hrows,'A','badminton').unit,'เกม');
+assert.equal(M.historyModel(hrows,'A','chess').scoredMatches,0);
+assert(M.historyHtml(M.historyModel([], 'A','football')).includes('ยังไม่มีผล'));
+assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawHistoryCharts($('summary'),rows,key,sport)"));
+console.log('PASS: shared historical charts, selected-side orientation, missing scores, per-sport units and same-filter wiring');
