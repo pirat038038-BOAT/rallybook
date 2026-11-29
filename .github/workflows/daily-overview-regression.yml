@@ -1,0 +1,63 @@
+name: Daily Overview Regression
+on:
+  push:
+    branches:
+      - feature/watchlist-backup-restore-20261127
+      - main
+    paths:
+      - 'dist/daily-overview.html'
+      - 'dist/odds-history.js'
+      - 'tests/daily-overview-regression.cjs'
+      - 'tests/daily-overview-browser.cjs'
+      - 'dist/excel-export.js'
+      - 'dist/runtime-data.js'
+      - '.github/workflows/daily-overview-regression.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dist/daily-overview.html'
+      - 'dist/odds-history.js'
+      - 'tests/daily-overview-regression.cjs'
+      - 'tests/daily-overview-browser.cjs'
+      - 'dist/excel-export.js'
+      - 'dist/runtime-data.js'
+      - '.github/workflows/daily-overview-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-overview-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run daily dashboard regression checks
+        run: node tests/daily-overview-regression.cjs
+  browser:
+    # Playwright 1.52 supports Ubuntu 24.04, not the new ubuntu-latest 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser test dependency
+        run: npm install --no-save --no-package-lock playwright@1.52.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test dashboard with local fixtures and downloads
+        run: node tests/daily-overview-browser.cjs
