@@ -15,13 +15,19 @@ def eligible(old,row,day,today,now):
  return age>=wait
 
 def hourly_eligible(old,day,today,now):
- # Today's matches (including completed matches) and nearby fixtures are revisited
- # every Bangkok clock hour. Failed checks are retried next hour, never relabelled.
+ # Use elapsed time, not a wall-clock bucket: delayed consecutive hourly
+ # workflows can start in the same Bangkok hour. Allow five minutes of
+ # scheduling jitter for successful checks, but give failures a full hour.
+ # The provider Retry-After gate remains independent and authoritative.
  if not today-dt.timedelta(days=1)<=day<=today+dt.timedelta(days=3):return False
  stamp=(old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt')
  if not stamp:return True
- try:return dt.datetime.fromisoformat(stamp).astimezone(TZ).replace(minute=0,second=0,microsecond=0)<now.replace(minute=0,second=0,microsecond=0)
- except (ValueError,TypeError):return True
+ try:
+  previous=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+  if previous.tzinfo is None or now.tzinfo is None:return False
+  age=(now-previous).total_seconds()
+  return age>=(3600 if (old or {}).get('lastError') else 3300)
+ except (ValueError,TypeError,AttributeError):return False
 
 def complete_winner(markets):
  # Both valid prices must belong to the same bookmaker and full match.
@@ -145,7 +151,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   # Persist after each batch so external job limits never discard backfill progress.
   for f in legacy.glob('*.json.gz') if legacy.exists() else []:f.unlink()
   if legacy.exists() and not any(legacy.iterdir()):legacy.rmdir()
-  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days,'auditRecoveryCandidates':sum(x[2] in recovery for x in hourly_candidates)}
+  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'hourlyEligibilityPolicy':'elapsed_55m_success_60m_failure' if hourly else None,'sourceBackoffActive':backoff>time.time(),'attemptedByDate':attempted_days,'auditRecoveryCandidates':sum(x[2] in recovery for x in hourly_candidates)}
   save(OUT/'index.json',summary)
  flush()
  for offset in range(0,len(candidates),36):
