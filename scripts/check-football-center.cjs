@@ -78,7 +78,15 @@ assert.equal(overview.scored,1);
 assert.equal(overview.goals,3);
 assert.equal(overview.unconfirmed,1);
 assert.equal(overview.standings[0].values,null);
-assert.equal(footballLeagueOverview(leagueEntry).total,5);
+// The fifth fixture is a women's match; never merge it into the senior league.
+const combinedDirectory=footballLeagueDirectory(seasonRows,[seasonTable,{key:'Scores24|football|england-premier-league',leagueName:'Premier League',rows:[{name:'Alpha',season:'2026-27'}]}]);
+const seniorEntry=combinedDirectory.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='senior');
+const womenEntry=combinedDirectory.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='women');
+assert.equal(footballLeagueOverview(seniorEntry).total,4);
+assert.equal(footballLeagueOverview(womenEntry).total,1);
+assert.equal(footballLeagueOverview(womenEntry).matches[0].id,'b');
+assert(!footballLeagueOverview(seniorEntry).matches.some(r=>r.id==='b'));
+assert.equal(seniorEntry.matches+womenEntry.matches,seasonRows.length);
 assert.equal(footballLeagueOverview(leagueEntry,1).total,0);
 assert(!footballLeagueOverview(leagueEntry,1).bound);
 assert(footballLeagueOverviewHtml(leagueEntry,overview,String).includes('3.00'));
