@@ -170,3 +170,29 @@ assert(h2hOut.includes('&lt;Team A&gt;')&&h2hOut.includes('50.00%')&&h2hOut.incl
 assert(M.h2hHtml(M.h2hModel([],'A','B','football'),'A','B').includes('ยังไม่มีผล'));
 assert(fs.readFileSync('dist/sports-match.js','utf8').includes('api.h2hModel(rows,h2h.aKey,h2h.bKey,sport)'));
 console.log('PASS: H2H exact identity, reverse sides, deduplication, conflicting IDs, undated data, partial scores, sample counts and filter wiring');
+
+const venueFixture=(n,home,neutral,winner,score)=>{
+ const start=new Date(Date.UTC(2026,10,n,12)).toISOString(),aId=home?'123':'456',bId=home?'456':'123';
+ return {id:'espn-football-'+n,provider:'ESPN',start,date:start.slice(0,10),status:'completed',winner,score,aId,bId,aKey:home?'A':'B',bKey:home?'B':'A',matchMetadata:{provider:'ESPN',eventId:String(n),teamIds:[aId,bId],start,homeAwayVerified:true,neutralSite:neutral}};
+};
+const venueRows=[venueFixture(1,true,false,1,[2,0]),venueFixture(2,false,false,1,[3,1]),venueFixture(3,false,true,'draw',[0,0]),venueFixture(4,true,undefined,1,[1,0]),venueFixture(5,false,false,2,[1,2])];
+const wrongBinding=venueFixture(6,true,false,1,[2,0]);wrongBinding.matchMetadata.teamIds.reverse();
+venueRows.push(wrongBinding);
+const venueHistory=M.historyModel(venueRows,'A','football');
+assert.deepEqual(venueHistory.points.map(p=>p.venue),['home','away','neutral','unknown','away','unknown']);
+const venue=M.venueFormModel(venueHistory.points,venueHistory.unit);
+assert.equal(venue.total,6);assert.equal(venue.verified,4);assert.equal(venue.unknown,2);
+assert.deepEqual(venue.groups.map(g=>g.played),[1,2,1,2]);
+assert.deepEqual(venue.groups.map(g=>g.winRate),[100,50,0,100]);
+assert.equal(venue.groups[1].avgFor,1.5);assert.equal(venue.groups[1].avgAgainst,2);
+assert.equal(M.verifiedVenue(venueRows[0],0,'basketball'),'unknown');
+assert.equal(M.verifiedVenue({...venueRows[0],provider:'Other'},0,'football'),'unknown');
+assert.equal(M.verifiedVenue({...venueRows[0],start:'wrong'},0,'football'),'unknown');
+assert.equal(M.verifiedVenue({...venueRows[0],matchMetadata:{...venueRows[0].matchMetadata,homeAwayVerified:false}},0,'football'),'unknown');
+assert.equal(M.venueFormModel([], 'ประตู').groups[0].winRate,null);
+assert(M.venueFormHtml(venue).includes('66.67%'));
+assert(M.venueFormHtml(venue).includes('สนามกลาง Win Rate 0.00%'));
+assert(M.venueFormHtml(M.venueFormModel([{outcome:'win'}],'ประตู')).includes('ยังไม่มีหลักฐานสนามเพียงพอ'));
+assert(M.historyHtml(venueHistory).includes('เปรียบเทียบฟอร์มเหย้า / เยือน / สนามกลาง'));
+assert(!M.historyHtml(M.historyModel(venueRows,'A','basketball')).includes('เปรียบเทียบฟอร์มเหย้า / เยือน / สนามกลาง'));
+console.log('PASS: verified home/away/neutral evidence, reverse sides, unknown and mismatched metadata, zero vs missing, score orientation and sport gating');
