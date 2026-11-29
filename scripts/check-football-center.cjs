@@ -397,3 +397,19 @@ controls.role.value='bench';controls.role.onchange();
 assert(controls.results.innerHTML.includes('Monitoring สถิตินักฟุตบอลรายปี')&&controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
 controls.role.value='';controls.role.onchange();
 console.log('PASS: player calendar periods, ISO week-year boundaries, missing dates, per-90 samples and shared filters');
+
+const {footballPlayerCalendarPer90Html}=require('../dist/football.js');
+const weekRates=footballPlayerCalendarPer90Html(playerWeeks,String);
+assert(weekRates.includes('aria-label="ประตู / 90 นาที รายสัปดาห์"'));
+assert(weekRates.includes('2.25')&&weekRates.includes('120 นาที')&&weekRates.includes('2/2')&&weekRates.includes('0.00'));
+assert(weekRates.includes('2026-W53')&&weekRates.includes('—'));
+assert(weekRates.includes('3 เหตุการณ์')&&weekRates.includes('ตารางต่อ 90 นาทีทุกช่วง'));
+assert(footballPlayerCalendarPer90Html(footballPlayerCalendarModel([], 'day'),String).includes('ไม่มีข้อมูลช่วงเวลา'));
+for(const [scope,label] of [['day','วัน'],['week','สัปดาห์'],['month','เดือน'],['year','ปี']]){
+ assert(footballPlayerCalendarHtml(calendarPlayer,String,scope).includes('ประสิทธิภาพต่อ 90 นาที ราย'+label));
+}
+assert(controls.results.innerHTML.includes('ประสิทธิภาพต่อ 90 นาที รายเดือน'));
+controls.role.value='bench';controls.role.onchange();
+assert(controls.results.innerHTML.includes('ประสิทธิภาพต่อ 90 นาที รายปี')&&controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
+controls.role.value='';controls.role.onchange();
+console.log('PASS: calendar per-90 charts, weighted paired rates, true zero, missing sample, minute labels and filter integration');
