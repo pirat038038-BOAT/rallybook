@@ -98,6 +98,7 @@ def build():
    batches=[[r]for r in candidates]if len(providers)!=len(set(providers))else [candidates]
    for batch in batches:
     best=sorted(batch,key=lambda r:(r['status']!='completed',r['provider']!='ESPN',r['id']))[0];record={k:best.get(k)for k in fields};record['aliasIds']=[r['id']for r in batch]
+    if sport=='football' and best.get('matchMetadata'):record['matchMetadata']=best['matchMetadata']
     priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]
     if priced:
      price=max(priced,key=lambda r:dt.datetime.fromisoformat(r['priceInfo']['checkedAt'].replace('Z','+00:00')).timestamp());record['prices']=list(price['prices']);record['priceInfo']=json.loads(json.dumps(price['priceInfo']))
