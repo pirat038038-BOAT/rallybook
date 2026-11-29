@@ -11,6 +11,36 @@ def save(p,d):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(d,ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);tmp.replace(p)
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)
+def football_match_events(competition,team_ids):
+ # Scoreboard details are event observations, not a complete play-by-play.
+ details=competition.get('details')
+ if not isinstance(details,list):return None
+ def txt(v):return v.strip() if isinstance(v,str) and v.strip() else None
+ events=[];seen=set()
+ for raw in details:
+  if not isinstance(raw,dict):continue
+  typ=raw.get('type');clock=raw.get('clock');team=raw.get('team')
+  label=txt(typ.get('text')) if isinstance(typ,dict) else None
+  minute=txt(clock.get('displayValue')) if isinstance(clock,dict) else None
+  tid=str(team.get('id')) if isinstance(team,dict) else None
+  if not label or not minute or tid not in team_ids:continue
+  athletes=[]
+  for athlete in raw.get('athletesInvolved') or []:
+   if not isinstance(athlete,dict):continue
+   pid=str(athlete.get('id'));name=txt(athlete.get('displayName')) or txt(athlete.get('fullName'))
+   if re.fullmatch(r'[0-9]+',pid) and int(pid)>0 and name and not any(p['id']==pid for p in athletes):athletes.append({'id':pid,'name':name})
+  event={'teamId':tid,'clock':minute,'type':label,'athletes':athletes}
+  # Preserve source type verbatim; do not infer scorer/assist/substitution roles.
+  for key in ('scoringPlay','redCard','yellowCard','ownGoal','penaltyKick'):
+   if type(raw.get(key)) is bool:event[key]=raw[key]
+  eid=raw.get('id')
+  if isinstance(eid,(str,int)) and not isinstance(eid,bool) and str(eid).strip():
+   eid=str(eid)
+   if eid in seen:continue
+   seen.add(eid);event['id']=eid
+  events.append(event)
+ return events
+
 def football_match_metadata(event,competition,home,away,source,checked):
  # Only fields explicitly present in the existing ESPN scoreboard response.
  def text(value):return value.strip() if isinstance(value,str) and value.strip() else None
@@ -34,7 +64,7 @@ def football_match_metadata(event,competition,home,away,source,checked):
  'source':source,'checkedAt':checked,'start':event.get('date'),'homeAwayVerified':True,
  'venue':{'name':text(venue.get('fullName')),'city':text(address.get('city')),'country':text(address.get('country')),'capacity':count(venue.get('capacity'))},
  'attendance':count(competition.get('attendance')) if (competition.get('status',event.get('status',{})).get('type',{}).get('state') in ('in','post')) else None,
- 'neutralSite':neutral if type(neutral) is bool else None,'officials':officials}
+ 'neutralSite':neutral if type(neutral) is bool else None,'officials':officials,'events':football_match_events(competition,[str(home['id']),str(away['id'])])}
 
 def normalize(event,sport,label,checked,feed=None,league_meta=None):
  competition=event['competitions'][0];people=competition.get('competitors',[]);home=next((p for p in people if p.get('homeAway')=='home'),None);away=next((p for p in people if p.get('homeAway')=='away'),None)

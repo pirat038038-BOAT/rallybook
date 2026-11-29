@@ -14,4 +14,16 @@ bad=event('post');bad['competitions'][0]['venue']={'capacity':-1};bad['competiti
 m=M['normalize'](bad,'football','League','stamp')['matchMetadata']
 assert m['venue']['capacity'] is None and m['attendance'] is None
 assert 'matchMetadata' not in M['normalize'](event('post'),'basketball','League','stamp')
-print('PASS: football scoreboard metadata, exact orientation, missing values, zero attendance and sport isolation')
+details=event('post')
+details['competitions'][0]['details']=[
+ {'id':'1','type':{'text':'Goal'},'clock':{'displayValue':"45'+2"},'team':{'id':'11'},'scoringPlay':True,'athletesInvolved':[{'id':'7','displayName':'Player'},{'id':'7','displayName':'Player'}]},
+ {'id':'1','type':{'text':'Goal'},'clock':{'displayValue':"45'+2"},'team':{'id':'11'}},
+ {'type':{'text':'Yellow Card'},'clock':{'displayValue':"50'"},'team':{'id':'12'},'yellowCard':True},
+ {'type':{'text':'Goal'},'clock':{'displayValue':"60'"},'team':{'id':'99'}},
+ {'type':{'text':'Goal'},'team':{'id':'11'}}
+]
+events=M['normalize'](details,'football','League','stamp')['matchMetadata']['events']
+assert len(events)==2 and events[0]['clock']=="45'+2" and events[0]['scoringPlay'] is True
+assert events[0]['athletes']==[{'id':'7','name':'Player'}] and events[1]['yellowCard'] is True
+assert M['normalize'](event('post'),'football','League','stamp')['matchMetadata']['events'] is None
+print('PASS: football scoreboard metadata and scoped event observations, missing values, exact orientation and sport isolation')

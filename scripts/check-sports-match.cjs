@@ -12,6 +12,11 @@ assert(M.footballMatchMetadataHtml({...detail,bId:'13'}).includes('ยังไ�
 assert(M.footballMatchMetadataHtml({...detail,start:'other'}).includes('ยังไม่มีรายละเอียดสนาม'));
 assert(M.footballMatchMetadataHtml({...detail,provider:'Scores24'}).includes('ยังไม่มีรายละเอียดสนาม'));
 assert(!M.footballMatchMetadataHtml({...detail,matchMetadata:{...detail.matchMetadata,attendance:null}}).includes('<dd>0</dd>'));
+const withEvents={...detail,matchMetadata:{...detail.matchMetadata,events:[{teamId:'11',clock:"45'+2",type:'<Goal>',athletes:[{id:'7',name:'<Player>'}]},{teamId:'12',clock:"50'",type:'Yellow Card',athletes:[]},{teamId:'99',clock:'60',type:'Wrong team'}]}};
+const eventsHtml=M.footballMatchMetadataHtml(withEvents);
+assert(eventsHtml.includes('&lt;Goal&gt;')&&eventsHtml.includes('&lt;Player&gt;')&&eventsHtml.includes('Yellow Card'));
+assert(!eventsHtml.includes('Wrong team'));
+assert(M.footballMatchMetadataHtml(detail).includes('ยังไม่มีเหตุการณ์'));
 const page=fs.readFileSync('dist/sports-match.html','utf8'),code=fs.readFileSync('dist/sports-match.js','utf8');for(const m of code.matchAll(/\$\('([^']+)'\)/g))assert(page.includes('id="match-'+m[1]+'"'),'Missing detail control '+m[1]);
 for(const sport of ['football','basketball','volleyball','badminton']){const data=JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/sports-detail/'+sport+'/history.json.gz')));assert(data.matches.length);assert(data.coverage.records===data.matches.length);const daily=JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/sports-daily/'+sport+'/2026-11-16.json.gz')));for(const row of daily.matches)assert(data.lookup[row.id]);}
 console.log('PASS: all-sport detail routes, W/D/L and reversed A/B, pending/conflict exclusion, match cutoff, true timestamp sorting, honest home/away gaps, league form, source escaping and all daily links');
