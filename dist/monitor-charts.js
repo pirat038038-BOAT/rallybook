@@ -133,6 +133,46 @@ function formWindows(points){
 }
 
 /* Rolling rates end at each match. Require a full window and a known kickoff. */
+
+/* Direct encounters only: canonical identity, side orientation and confirmed outcomes. */
+function h2hModel(rows,aKey,bKey,sport){
+ const units={football:'ประตู',basketball:'คะแนน',volleyball:'เซต',badminton:'เกม',tennis:'เซต'};
+ const unit=units[sport]||null,byId=new Map(),ambiguous=new Set();
+ const score=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:typeof v==='string'&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;
+ if(aKey&&bKey&&aKey!==bKey)for(const r of rows||[]){
+  if(!r||!r.id||r.status!=='completed'||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)||![1,2,'draw'].includes(r.winner))continue;
+  const direct=r.aKey===aKey&&r.bKey===bKey,reverse=r.aKey===bKey&&r.bKey===aKey;
+  if(!direct&&!reverse)continue;
+  const aSide=direct?1:2,win=r.winner==='draw'?'draw':r.winner===aSide?'a':'b';
+  const scores=Array.isArray(r.score)&&r.score.length===2?r.score.map(score):[null,null],paired=unit&&scores.every(v=>v!==null);
+  const p={id:r.id,start:r.start,win,a:paired?scores[aSide-1]:null,b:paired?scores[2-aSide]:null};
+  const prev=byId.get(r.id);
+  if(prev&&JSON.stringify(prev)!==JSON.stringify(p))ambiguous.add(r.id);
+  else if(!prev)byId.set(r.id,p);
+ }
+ const all=[...byId.values()].filter(p=>!ambiguous.has(p.id));
+ const dated=all.filter(p=>typeof p.start==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(p.start)&&Number.isFinite(Date.parse(p.start))).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)||String(a.id).localeCompare(String(b.id)));
+ const summarize=(key,requested,ps)=>{
+  const counts={a:0,b:0,draw:0};ps.forEach(p=>counts[p.win]++);
+  const scored=ps.filter(p=>p.a!==null&&p.b!==null);
+  return {key,requested,total:ps.length,...counts,scored:scored.length,avgA:scored.length?scored.reduce((n,p)=>n+p.a,0)/scored.length:null,avgB:scored.length?scored.reduce((n,p)=>n+p.b,0)/scored.length:null};
+ };
+ return {unit,total:all.length,undated:all.length-dated.length,ambiguous:ambiguous.size,windows:[...[5,10,15,20,25].map(n=>summarize(String(n)+' นัด',n,dated.slice(0,n))),summarize('ทั้งหมด',null,all)]};
+}
+function h2hHtml(m,aName,bName){
+ const head='<h3>H2H · เปรียบเทียบผลการพบกันโดยตรง</h3>';
+ if(!m.total)return head+'<p>ยังไม่มีผลพบกันโดยตรงที่ยืนยันได้ตามตัวกรอง ไม่ได้หมายความว่าไม่เคยพบกัน'+(m.ambiguous?' · รหัสผลขัดแย้ง '+m.ambiguous+' นัด':'')+'</p>';
+ const a=String(aName||'ฝ่าย A'),b=String(bName||'ฝ่าย B'),fmt=v=>v===null?'—':v.toFixed(2);
+ const rows=m.windows,headers=['ช่วง','จำนวนจริง',a+' ชนะ','เสมอ',b+' ชนะ',a+' Win %',b+' Win %',...(m.unit?['มีคู่สกอร์',a+' เฉลี่ย',b+' เฉลี่ย']:[])];
+ const table='<div class="scroll"><table><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+[r.key,r.requested===null?r.total:r.total+'/'+r.requested,r.a,r.draw,r.b,r.total?fmt(100*r.a/r.total)+'%':'—',r.total?fmt(100*r.b/r.total)+'%':'—',...(m.unit?[r.scored,fmt(r.avgA),fmt(r.avgB)]:[])].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ const charts=rows.map(r=>{
+  if(!r.total)return '<p>'+esc(r.key)+' · ยังไม่มีผลพร้อมเวลา</p>';
+  let pos=0;const segments=[[r.a,'#1767c5',a],[r.draw,'#8b9199','เสมอ'],[r.b,'#c53030',b]].map(([v,color,label])=>{const width=300*v/r.total,rect='<rect x="'+pos+'" width="'+width+'" height="14" fill="'+color+'"><title>'+esc(label+' '+v+' / '+r.total)+'</title></rect>';pos+=width;return rect}).join('');
+  return '<div style="margin:12px 0"><strong>'+esc(r.key)+' · '+r.total+(r.requested===null?'':'/'+r.requested)+' นัด</strong><div>'+esc(a)+' '+fmt(100*r.a/r.total)+'% · เสมอ '+fmt(100*r.draw/r.total)+'% · '+esc(b)+' '+fmt(100*r.b/r.total)+'%</div><svg role="img" aria-label="'+esc(r.key+' H2H')+'" viewBox="0 0 300 14" preserveAspectRatio="none" style="width:100%;height:14px">'+segments+'</svg></div>';
+ }).join('');
+ return head+'<p>น้ำเงิน = '+esc(a)+' · เทา = เสมอ · แดง = '+esc(b)+' · อัตราชนะหารด้วยผลยืนยันทั้งหมดในแต่ละช่วง (รวมเสมอ) · เฉพาะคู่เดิมตามตัวกรอง ไม่ใช่ฟอร์มกับคู่แข่งอื่น'+(m.undated?' · '+m.undated+' นัดไม่ทราบเวลา ใช้เฉพาะยอดทั้งหมด':'')+(m.ambiguous?' · ตัดรหัสขัดแย้ง '+m.ambiguous+' นัด':'')+'</p>'+charts+(m.unit?'<p>สกอร์เฉลี่ย '+esc(m.unit)+' · น้ำเงิน = '+esc(a)+' · แดง = '+esc(b)+'</p>'+scoreAverageHtml(rows.map(r=>({key:r.key,played:r.total,scored:r.scored,avgFor:r.avgA,avgAgainst:r.avgB})),m.unit):'')+table;
+}
+
 function rollingForm(points){
  const valid=(points||[]).filter(p=>['win','draw','loss'].includes(p?.outcome)&&typeof p.start==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(p.start)&&Number.isFinite(Date.parse(p.start)));
  const ordered=[...valid].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||String(a.id).localeCompare(String(b.id)));
@@ -315,6 +355,6 @@ function periodHtml(m){
  const table='<div class="scroll"><table><thead><tr><th>ลำดับข้อมูลต้นทาง</th><th>'+esc(m.a)+'</th><th>'+esc(m.b)+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+esc(r.a??'—')+'</td><td>'+esc(r.b??'—')+'</td></tr>').join('')+'</tbody></table></div>';
  return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table+periodMomentumHtml(m);
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml});
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);
