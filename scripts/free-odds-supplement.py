@@ -133,16 +133,54 @@ TEAM_ALIASES['basketball']['japanbleagueone'].extend([
  ('Tokyo Hachioji Bee Trains','Tokyo Hachioji Trains')])
 TEAM_ALIASES['volleyball'].setdefault('turkeyefelerleague',[]).extend([
  ('Spor Toto','Spor Toto SK'),('Ziraat Bankası Ankara','Ziraat Bankasi')])
+# Same-time fixture candidates in the 2026-11-29 MoviOdds review.
+# Scope explicit spelling variants to the exact sport and competition.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'czechiafirstleague':'czechchancefirstleague','czechrepublicchanceliga':'czechchancefirstleague',
+ 'belgiumfirstdivisiona':'belgiumfirstdivisiona','belgiumjupilerleague':'belgiumfirstdivisiona'})
+SPORT_LEAGUE_ALIASES['volleyball'].update({
+ 'austria2bundesliga':'austriabundesliga2','austriabundesliga2':'austriabundesliga2'})
+SPORT_LEAGUE_ALIASES['basketball'].update({
+ 'finlanddiv1women':'finlanddivision1women','finlanddivision1women':'finlanddivision1women'})
+TEAM_ALIASES.setdefault('volleyball',{}).update({
+ 'austriabundesliga2':[('Raiffeisen VC Wolfurt','Raiffeisen Wolfurt'),('HIB Volley Graz','HIB Volley')]})
+# Further exact competition spelling variants from the November 29 review.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'denmarksuperligaen':'danishsuperliga','danishsuperliga':'danishsuperliga',
+ 'norwayeliteserien':'norwegianeliteserien','norwegianeliteserien':'norwegianeliteserien',
+ 'southafricapremier':'southafricanpremiership','southafricanpremiership':'southafricanpremiership',
+ 'indiasuperleague':'indiansuperleague','indiansuperleague':'indiansuperleague'})
+SPORT_LEAGUE_ALIASES['basketball'].update({
+ 'albaniasuperleague':'albaniasuperliga','albaniasuperliga':'albaniasuperliga',
+ 'cewlwomen':'internationalcewlwomen','internationalcewlwomen':'internationalcewlwomen'})
+SPORT_LEAGUE_ALIASES['tennis'].update({
+ 'challengertrnava':'trnavachallenger','trnavachallenger':'trnavachallenger',
+ 'challengerbogota':'bogotachallenger','bogotachallenger':'bogotachallenger',
+ 'challengertemuco':'temucochallenger','temucochallenger':'temucochallenger',
+ 'challengersansalvador':'sansalvadorchallenger','sansalvadorchallenger':'sansalvadorchallenger'})
+TEAM_ALIASES['football'].setdefault('indiansuperleague',[]).append(('Kerala Blasters FC','Kerala Blasters'))
+TEAM_ALIASES['basketball'].setdefault('albaniasuperliga',[]).append(('Apollonia','Apolonia'))
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
+# Short competition labels may be qualified only by explicit fixture country.
+# These exact pairs were observed in the Nov 29 review, not inferred from names.
+COUNTRY_LEAGUES={'football':{
+ 'NL':{'eredivisie':'netherlandseredivisie'},
+ 'IT':{'seriea':'italyseriea'},
+ 'ES':{'laliga':'spainlaliga'},
+ 'DE':{'2bundesliga':'germanybundesligaii'}}}
 def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
  names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
- return {league_key(n,sport) for n in names if n}
+ keys={league_key(n,sport) for n in names if n}
+ # Never qualify using a source country or a country inferred from the league.
+ scoped=COUNTRY_LEAGUES.get(sport,{}).get(country_key(row.get('country')),{})
+ keys.update(scoped[k] for k in list(keys) if k in scoped)
+ return keys
 def team_key(name,sport,league):
  key=textkey(name)
  # Only equivalent terminal women markers in an explicitly women's league.
- if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles'):
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen'):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])
@@ -174,10 +212,21 @@ def mapping_index(rows,sport):
    a,b=(team_key(r.get(k),sport,league) for k in ('a','b'))
    if a and b and a!=b:out[(league,tuple(sorted((a,b))))].append(r)
  return out
+# Reuse the existing repository's country names and ISO codes. Do not infer
+# a country from a league or conflate football associations (e.g. England/GB).
+try:
+ COUNTRY_CODES=json.loads((D/'sports-country-codes.js').read_text(encoding='utf-8').split('=',1)[1].strip().rstrip(';'))
+ if not isinstance(COUNTRY_CODES,dict):COUNTRY_CODES={}
+except (OSError,ValueError,IndexError):COUNTRY_CODES={}
+def country_key(value):
+ key=textkey(value)
+ # Unrecognized labels remain distinct; no fuzzy matching or country removal.
+ return COUNTRY_CODES.get(key,key)
 def compatible_context(m,r):
  # If both sources state a context, it must agree. No stripping of qualifiers.
  for mk,rk in [('country','country'),('gender','gender'),('discipline','discipline')]:
-  a,b=textkey(m.get(mk)),textkey(r.get(rk))
+  normalize=country_key if mk=='country' else textkey
+  a,b=normalize(m.get(mk)),normalize(r.get(rk))
   if a and b and a!=b:return False
  return True
 def smart_bind(m,index,sport):
