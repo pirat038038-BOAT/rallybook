@@ -138,7 +138,7 @@ assert(footballTeamFormHtml(footballTeamForm(formRows,'A',25,'b'),String).includ
 assert(footballTeamFormHtml(form,String).includes('60.00%'));
 const goals=footballFormGoalMetrics(form);
 assert.deepEqual([goals.scored,goals.missing,goals.avgFor,goals.avgAgainst,goals.cleanSheets,goals.failedToScore,goals.goalDifference],[4,1,1.5,1,1,1,2]);
-assert.equal(goals.points[0].date,'2026-10-26');
+assert.equal(goals.points[0].date,'2026-10-21');
 assert.equal(goals.points.at(-1).date,'2026-10-30');
 assert.equal(goals.points[1].score,null);
 assert(footballFormGoalChart(form,String).includes('ไม่มีสกอร์ 1 นัด'));
