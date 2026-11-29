@@ -235,3 +235,19 @@ assert(M.dailyHtml(M.dailyModel(freshRows,{freshness:true,now:freshnessNow}),'20
 assert.equal(M.dailyModel(freshRows).freshness,null);
 assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('freshness:true,priceSupported'));
 console.log('PASS: active-only hourly freshness, one-hour boundary, future/missing/naive timestamps, incomplete A/B, unsupported prices and same-filter integration');
+
+
+const conflictingHistory=[hrows[0],{...hrows[0],winner:2,score:['0','2']},hrows[1],{...hrows[1],score:[3,1]},hrows[2],{...hrows[2],sourceConflicts:[{}]}];
+for(const input of [conflictingHistory,[...conflictingHistory].reverse()]){
+ const model=M.historyModel(input,'A','football');
+ assert.equal(model.total,1);
+ assert.equal(model.ambiguous,2);
+ assert.deepEqual(model.counts,{win:0,draw:0,loss:1});
+ assert.equal(model.avgFor,1);assert.equal(model.avgAgainst,3);
+ assert(M.historyHtml(model).includes('ตัดรหัสแมตช์ที่มีข้อมูลขัดแย้ง 2 รายการ'));
+}
+const opponentConflict=M.historyModel([hrows[0],{...hrows[0],bKey:'C'}],'A','football');
+assert.equal(opponentConflict.total,0);assert.equal(opponentConflict.ambiguous,1);
+assert(M.historyHtml(opponentConflict).includes('ตัดรหัสแมตช์ที่มีข้อมูลขัดแย้ง 1 รายการ'));
+assert.equal(M.historyModel([hrows[0],{...hrows[0],b:'Alternative label'}],'A','football').total,1);
+console.log('PASS: conflicting history IDs excluded independent of input order; normalized duplicate score, opponent identity, explicit conflict and visible warning');
