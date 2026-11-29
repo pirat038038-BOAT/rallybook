@@ -12,6 +12,11 @@ on:
       - "scripts/check-football-metadata.py"
       - "scripts/check-sports-match.cjs"
       - "dist/odds-history.js"
+      - "dist/hub-core.js"
+      - "scripts/check-odds-archive-browser.cjs"
+      - "scripts/check-odds-archive-e2e.cjs"
+      - "scripts/check-runtime.mjs"
+      - "worker/index.mjs"
       - "dist/daily.js"
       - "dist/sports-daily.js"
       - "scripts/check-daily-tournaments.cjs"
@@ -72,6 +77,10 @@ jobs:
       - run: node scripts/check-football-center.cjs
       - run: node scripts/check-sports-match.cjs
       - run: node scripts/check-odds-trends.cjs
+      - run: node scripts/check-hub.cjs
+      - run: node scripts/check-odds-archive-browser.cjs
+      - name: Verify authenticated multipart activation in Worker
+        run: node scripts/check-runtime.mjs
       - run: node scripts/check-daily-ui.cjs
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
@@ -90,4 +99,6 @@ jobs:
       - run: python scripts/check-hourly-odds.py
       - run: python scripts/check-public-readback.py
       - run: python scripts/check-odds-archive-parts.py
+      - name: Verify Python archive parts with browser reader on real history
+        run: node scripts/check-odds-archive-e2e.cjs
       - run: python scripts/check-scores24-markets.py
