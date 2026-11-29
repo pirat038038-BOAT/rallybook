@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml,footballTransferRows,footballTransferFilter,footballTransferExportRows,footballTransferCSV,footballTransferTable}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml,footballTransferRows,footballTransferFilter,footballTransferExportRows,footballTransferCSV,footballTransferTable,footballMarketSeries,footballMarketChart,footballMarketFreshness,footballMarketFreshnessHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -259,6 +259,23 @@ assert(footballTransferCSV([{...transferRows[0],name:'=1+1'}]).includes("'=1+1")
 assert(footballTransferTable(transferRows,String).html.includes('45000000'));
 assert.equal(footballTransferTable(Array(51).fill(transferRows[0]),String,1).index,1);
 assert.equal(footballTransferRows(null,[]).length,0);
+const valuations=[{date:'2025-01-01',amount:10,currency:'EUR'},{date:'2026-01-01',amount:15,currency:'EUR'},{date:'2026-01-01',amount:15,currency:'EUR'},{date:'2026-02-01',amount:20,currency:'GBP'},{date:'2026-02-30',amount:999,currency:'EUR'}];
+const marketSeries=footballMarketSeries(valuations);
+assert.equal(marketSeries.length,2);
+assert.deepEqual([marketSeries[0].points.length,marketSeries[0].change,marketSeries[0].percent],[2,5,50]);
+assert.equal(marketSeries[1].change,null);
+const conflictSeries=footballMarketSeries([...valuations,{date:'2026-01-01',amount:99,currency:'EUR'}]);
+assert.equal(conflictSeries[0].latest.amount,null);
+assert.equal(conflictSeries[0].change,null);
+assert.equal(conflictSeries[0].conflicts,1);
+assert(footballMarketChart(valuations,String).includes('<svg'));
+assert(footballMarketChart(valuations,String).includes('+50.00%'));
+assert(footballMarketChart([],String).includes('ยังไม่มีข้อมูล'));
+assert.equal(footballMarketSeries([{date:'2025-01-01',amount:0,currency:'EUR'},{date:'2026-01-01',amount:10,currency:'EUR'}])[0].percent,null);
+const asOf=Date.parse('2026-11-29T00:00:00Z');
+const fresh=footballMarketFreshness({currentClub:{checkedAt:'2026-11-28T00:00:00Z'},transfers:[{checkedAt:'2026-11-20T00:00:00Z'}],marketValues:[{checkedAt:'2026-11-30T00:00:00Z'}]},asOf);
+assert.deepEqual([fresh.club.status,fresh.transfers.status,fresh.values.status],['recent','stale','unknown']);
+assert(footballMarketFreshnessHtml(null,String,asOf).includes('ยังไม่ทราบเวลาตรวจ'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
