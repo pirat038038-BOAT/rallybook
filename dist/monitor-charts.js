@@ -4,7 +4,7 @@
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* Freshness concerns active fixture observations, not historical result age. */
-function freshnessModel(rows,now=Date.now(),priceSupported=true){
+function freshnessModel(rows,now=Date.now(),priceSupported=true,fixtureCheckedAt=r=>r.checkedAt){
  const fixtures={fresh:0,stale:0,unknown:0},prices={fresh:0,stale:0,unknown:0,incomplete:0},active=(rows||[]).filter(r=>r&&['scheduled','live'].includes(r.status));
  const age=t=>{
   if(typeof t!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(t)||!Number.isFinite(now))return 'unknown';
@@ -12,7 +12,7 @@ function freshnessModel(rows,now=Date.now(),priceSupported=true){
   return !Number.isFinite(n)||n>now?'unknown':now-n<=3600000?'fresh':'stale';
  };
  for(const r of active){
-  fixtures[age(r.checkedAt)]++;
+  fixtures[age(fixtureCheckedAt(r))]++;
   if(priceSupported){
    const p=r.prices,complete=Array.isArray(p)&&p.length===2&&p.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>1);
    if(!complete)prices.incomplete++;
@@ -45,7 +45,7 @@ function dailyModel(rows,options={}){
  }
  const sorted=[...groups.values()].sort((a,b)=>b.value-a.value||a.label.localeCompare(b.label));
  const top=sorted.slice(0,12);if(sorted.length>12)top.push({label:'รายการอื่น '+(sorted.length-12)+' รายการ',value:sorted.slice(12).reduce((n,r)=>n+r.value,0)});
- return {total:rows.length,counts,outcomes,prices,tournaments:top,tournamentCount:sorted.length,priceSupported:supported,freshness:options.freshness===true?freshnessModel(rows,options.now??Date.now(),supported):null};
+ return {total:rows.length,counts,outcomes,prices,tournaments:top,tournamentCount:sorted.length,priceSupported:supported,freshness:options.freshness===true?freshnessModel(rows,options.now??Date.now(),supported,options.fixtureCheckedAt):null};
 }
 function bars(title,items,denominator,unit='แมตช์'){
  const max=Math.max(1,Number.isFinite(denominator)?denominator:0,...items.map(r=>r.value));
