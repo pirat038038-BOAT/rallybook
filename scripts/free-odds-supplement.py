@@ -133,6 +133,17 @@ TEAM_ALIASES['basketball']['japanbleagueone'].extend([
  ('Tokyo Hachioji Bee Trains','Tokyo Hachioji Trains')])
 TEAM_ALIASES['volleyball'].setdefault('turkeyefelerleague',[]).extend([
  ('Spor Toto','Spor Toto SK'),('Ziraat Bankası Ankara','Ziraat Bankasi')])
+# Same-time fixture candidates in the 2026-11-29 MoviOdds review.
+# Scope explicit spelling variants to the exact sport and competition.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'czechiafirstleague':'czechchancefirstleague','czechrepublicchanceliga':'czechchancefirstleague',
+ 'belgiumfirstdivisiona':'belgiumfirstdivisiona','belgiumjupilerleague':'belgiumfirstdivisiona'})
+SPORT_LEAGUE_ALIASES['volleyball'].update({
+ 'austria2bundesliga':'austriabundesliga2','austriabundesliga2':'austriabundesliga2'})
+SPORT_LEAGUE_ALIASES['basketball'].update({
+ 'finlanddiv1women':'finlanddivision1women','finlanddivision1women':'finlanddivision1women'})
+TEAM_ALIASES.setdefault('volleyball',{}).update({
+ 'austriabundesliga2':[('Raiffeisen VC Wolfurt','Raiffeisen Wolfurt'),('HIB Volley Graz','HIB Volley')]})
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 def league_keys(row,sport=None):
@@ -142,7 +153,7 @@ def league_keys(row,sport=None):
 def team_key(name,sport,league):
  key=textkey(name)
  # Only equivalent terminal women markers in an explicitly women's league.
- if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles'):
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women'):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])

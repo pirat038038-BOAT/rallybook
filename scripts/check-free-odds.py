@@ -426,3 +426,24 @@ for sport,league,source_league,a,b,home,away in [
  assert M['mapping_rejection'](exact,idx,ei,sport)=='competition_or_context_mismatch'
  assert M['smart_bind'](exact,idx,sport) is None
 print('PASS: observed scoped team aliases and conservative mapping rejection diagnostics.')
+
+# November 29 same-kickoff examples from the private mapping review.
+# These are binding regressions, not proof of current provider price availability.
+for sport,league,source_league,a,b,home,away,country,gender,kickoff in [
+ ('football','Czech Republic. Chance Liga','Czechia First League','Slavia Prague','Banik Ostrava','Slavia Prague','Banik Ostrava','CZ','men','2026-11-29T12:00:00Z'),
+ ('football','Belgium. Jupiler League','Belgium First Division A','Sint-Truidense','Genk','Sint-Truidense','Genk','BE','men','2026-11-29T12:30:00Z'),
+ ('volleyball','Austria. Bundesliga 2','Austria 2.Bundesliga','Union VV Dobling','Raiffeisen Wolfurt','Union VV Dobling','Raiffeisen VC Wolfurt','AT','men','2026-11-29T10:30:00Z'),
+ ('volleyball','Austria. Bundesliga 2','Austria 2.Bundesliga','Union Leibnitz','HIB Volley','Union Leibnitz','HIB Volley Graz','AT','men','2026-11-29T13:30:00Z'),
+ ('basketball','Finland. Division 1. Women','Finland Div.1 Women','Pantterit (Women)','Tapiolan Honka II (Women)','Pantterit (W)','Tapiolan Honka II (W)','FI','women','2026-11-29T12:00:00Z')]:
+ row={'id':'review-fixture','a':a,'b':b,'competition':league,'start':kickoff,'country':country,'gender':gender}
+ source={'home':home,'away':away,'league':source_league,'kickoff_utc':kickoff,'country':country,'gender':gender}
+ idx=M['mapping_index']([row],sport)
+ assert M['smart_bind'](source,idx,sport)['id']==row['id']
+ assert M['smart_bind']({**source,'home':away,'away':home},idx,sport)['_movioddsReversed']
+ assert M['smart_bind']({**source,'country':'unrelated'},idx,sport) is None
+ assert M['smart_bind']({**source,'gender':'women' if gender=='men' else 'men'},idx,sport) is None
+ assert M['smart_bind']({**source,'league':'Unrelated competition'},idx,sport) is None
+ shifted=(M['instant'](kickoff)+dt.timedelta(minutes=10)).isoformat()
+ assert M['smart_bind']({**source,'kickoff_utc':shifted},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],sport),sport) is None
+print('PASS: five observed fixture spelling variants, orientation and ambiguity/context/time rejection.')
