@@ -76,3 +76,10 @@ ordered=P['ordered_recovery_slugs'](strict,today,{'marketChecks':{'gap1':{'attem
 assert ordered==['gap2','gap3','fresh1','gap1','fresh2','terminal','future']
 assert set(ordered)==set(strict) and len(ordered)==len(strict)
 print('PASS: strict same-bookmaker complete fresh winner gap, timestamps, missing draw, unknown books, stale evidence and bounded 2:1 recovery fairness.')
+
+# Keep gap eligibility consistent with GoldEdge for explicit bookmaker rejection.
+assert gap(withq({**valid,'sameBookmaker':False}),'basketball',clock)==2
+assert gap(withq({**valid,'observationBasis':' last_price_change '}),'basketball',clock)==2
+for placeholder in ('not_disclosed','n/a','-',' '):
+ assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}),'basketball',clock)==2
+print('PASS: explicit bookmaker rejection, placeholder names and normalized observation basis.')
