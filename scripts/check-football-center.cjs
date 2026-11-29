@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -136,6 +136,16 @@ assert.equal(footballTeamForm(formRows,'provider|0').rows.length,0);
 assert.equal(footballTeamForm(formRows,'A',5,'home').rows.length,0);
 assert(footballTeamFormHtml(footballTeamForm(formRows,'A',25,'b'),String).includes('ข้อมูลยังไม่ครบ'));
 assert(footballTeamFormHtml(form,String).includes('60.00%'));
+const goals=footballFormGoalMetrics(form);
+assert.deepEqual([goals.scored,goals.missing,goals.avgFor,goals.avgAgainst,goals.cleanSheets,goals.failedToScore,goals.goalDifference],[4,1,1.5,1,1,1,2]);
+assert.equal(goals.points[0].date,'2026-10-26');
+assert.equal(goals.points.at(-1).date,'2026-10-30');
+assert.equal(goals.points[1].score,null);
+assert(footballFormGoalChart(form,String).includes('ไม่มีสกอร์ 1 นัด'));
+assert(footballFormGoalChart(form,String).includes('ประตูได้เฉลี่ย 1.50'));
+assert(footballFormGoalChart({rows:[{score:null}]},String).includes('ยังไม่มีสกอร์'));
+assert.equal(footballFormGoalMetrics({rows:[]}).avgFor,null);
+assert(footballTeamFormHtml(form,String).includes('<svg'));
 // Club profile: direct scoped ESPN identity; no name matching or historical roster inference.
 const clubKey='ESPN|football|men||123',otherKey='ESPN|football|women||123',clubTable={key:'ESPN|soccer/eng.1|2026',provider:'ESPN',leagueName:'Premier League',rows:[{teamKey:clubKey,teamId:'123',name:'Alpha',season:'2026-27',rank:2,points:12},{teamKey:'ESPN|football|men||456',teamId:'456',name:'Other Alpha',season:'2026-27'}]};
 const clubEntry={tableSnapshots:[clubTable]},clubModel={teams:[],snapshot:clubTable};
