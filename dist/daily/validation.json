@@ -1,5 +1,5 @@
 {
-  "verifiedDailyMatches": 287745,
+  "verifiedDailyMatches": 287801,
   "days": 712,
   "pricedHistoryRows": 229133,
   "addedPriceRows": 0,
@@ -29,7 +29,7 @@
       "resultRows": 64715
     }
   },
-  "upcomingPlayers": 360,
+  "upcomingPlayers": 385,
   "allChecks": "passed_structural_checks_with_price_snapshots_to_review",
   "priceSnapshotDifferences": [
     {
@@ -128,6 +128,20 @@
       "daily": [
         2.36,
         1.52
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "206916",
+      "matchId": "te-3390307",
+      "stored": [
+        1.6,
+        6.79
+      ],
+      "daily": [
+        1.37,
+        15.51
       ]
     },
     {
