@@ -89,3 +89,20 @@ assert.equal(M.periodMomentum(M.periodModel({status:'live',periodScores:[[0],[0]
 assert(M.periodHtml(periods).includes('Momentum'));
 assert(M.periodMomentumHtml(periods).includes('ไม่ใช่สกอร์ทางการสะสม'));
 console.log('PASS: observed period sums, differential, ties, lead changes and gap-safe cumulative charts');
+
+const periodHistory=[{date:'2025-11-01',outcome:'win',scored:3,allowed:1},{date:'2026-01-01',outcome:'loss',scored:0,allowed:2},{date:'2026-01-02',outcome:'draw',scored:null,allowed:null},{date:'2026-01-03',outcome:'win',scored:2,allowed:0},{date:'2026-02-30',outcome:'win',scored:1,allowed:0},{date:'2026-03-01',outcome:'loss',scored:null,allowed:null}];
+const monthly=M.performancePeriods(periodHistory);
+assert.deepEqual(monthly.rows.map(r=>r.key),['2025-11','2026-01','2026-03']);
+assert.equal(monthly.undated,1);
+assert.equal(monthly.rows[1].winRate,100/3);
+assert.equal(monthly.rows[1].scored,2);
+assert.equal(monthly.rows[1].avgFor,1);
+assert.equal(monthly.rows[2].avgFor,null);
+assert.equal(monthly.rows[2].winRate,0);
+const yearly=M.performancePeriods(periodHistory,'year');
+assert.deepEqual(yearly.rows.map(r=>[r.key,r.played,r.winRate]),[['2025',1,100],['2026',4,25]]);
+const ph=M.performancePeriodHtml(monthly,'ประตู');
+assert(ph.includes('33.33%')&&ph.includes('0.00%')&&ph.includes('ไม่รวม 1 นัด')&&ph.includes('<td>—</td>'));
+assert(M.performancePeriodHtml(M.performancePeriods([]),'').includes('ยังไม่มีผล'));
+assert(M.historyHtml(h).includes('แนวโน้มผลงานรายเดือน')&&M.historyHtml(h).includes('แนวโน้มผลงานรายปี'));
+console.log('PASS: calendar performance charts, win-rate denominator, real zero, missing dates, missing scores and shared filters');
