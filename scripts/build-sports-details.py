@@ -20,6 +20,7 @@ def valid_id(value):
  return value is not None and str(value) not in ('','-1','-2','0','None')
 def row_keys(row,sport):return [entity(row['provider'],sport,row.get('gender'),row.get(k),row.get('discipline',''))for k in ['aId','bId']]
 def build():
+ summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
  state=C['read_state']();extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
@@ -98,7 +99,10 @@ def build():
    batches=[[r]for r in candidates]if len(providers)!=len(set(providers))else [candidates]
    for batch in batches:
     best=sorted(batch,key=lambda r:(r['status']!='completed',r['provider']!='ESPN',r['id']))[0];record={k:best.get(k)for k in fields};record['aliasIds']=[r['id']for r in batch]
-    if sport=='football' and best.get('matchMetadata'):record['matchMetadata']=best['matchMetadata']
+    if sport=='football':
+     if best.get('matchMetadata'):record['matchMetadata']=best['matchMetadata']
+     enriched=summary['enrich'](record,summary_entries)
+     if enriched:record['matchMetadata']=enriched
     priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]
     if priced:
      price=max(priced,key=lambda r:dt.datetime.fromisoformat(r['priceInfo']['checkedAt'].replace('Z','+00:00')).timestamp());record['prices']=list(price['prices']);record['priceInfo']=json.loads(json.dumps(price['priceInfo']))
