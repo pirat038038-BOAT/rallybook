@@ -40,6 +40,18 @@ def hourly_order(candidates,today,limit):
   else:break
  return [x[2:-1] for x in out]
 
+def source_pause_until(code,retry_after,now):
+ # Respect denied access and rate limits; never shorten the default pause.
+ if code not in (403,429):return None
+ until=now+(86400 if code==403 else 3600)
+ if retry_after:
+  try:requested=now+float(retry_after)
+  except (TypeError,ValueError):
+   try:requested=email.utils.parsedate_to_datetime(retry_after).timestamp()
+   except (TypeError,ValueError,OverflowError,AttributeError):requested=until
+  if requested>until and requested<float('inf'):until=requested
+ return until
+
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;hourly_candidates=[];attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
  def bundle(day):
@@ -98,17 +110,12 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     body=gzip.decompress(sourcefile.read_bytes()) if sourcefile.suffix=='.gz' else sourcefile.read_bytes();checked=dt.datetime.fromtimestamp(sourcefile.stat().st_mtime,TZ).isoformat()
    else:
     with backoff_lock:
-     if backoff>time.time():raise TimeoutError('TennisExplorer Retry-After active; retained earlier prices')
+     if backoff>time.time():return item,None,{'deferred':True}
     try:
      with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=12) as response:body=response.read(10000001)
     except urllib.error.HTTPError as error:
-     if error.code==429:
-      until=time.time()+3600;retry=error.headers.get('Retry-After')
-      if retry:
-       try:until=time.time()+float(retry)
-       except ValueError:
-        try:until=email.utils.parsedate_to_datetime(retry).timestamp()
-        except (ValueError,TypeError):pass
+     until=source_pause_until(error.code,error.headers.get('Retry-After'),time.time())
+     if until is not None:
       with backoff_lock:backoff=max(backoff,until)
      raise
     if len(body)>10000000:raise ValueError('Source response too large')
@@ -121,13 +128,14 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   # Persist after each batch so external job limits never discard backfill progress.
   for f in legacy.glob('*.json.gz') if legacy.exists() else []:f.unlink()
   if legacy.exists() and not any(legacy.iterdir()):legacy.rmdir()
-  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days}
+  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'plannedThisRun':len(candidates),'deferredThisRun':max(0,len(candidates)-attempted),'sourceBackoffUntil':dt.datetime.fromtimestamp(backoff,TZ).isoformat() if backoff>time.time() else None,'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days}
   save(OUT/'index.json',summary)
  flush()
  for offset in range(0,len(candidates),36):
   if time.monotonic()-start>=seconds or backoff>time.time():break
   with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
    for item,result,error in pool.map(fetch,candidates[offset:offset+36]):
+    if error and error.get('deferred'):continue
     mid,day,row,a,b,category=item;attempted+=1;old=prior.get(mid,{});counts=totals[category];day_counts=days[day];audit=attempted_days.setdefault(day,{'attempted':0,'failed':0,'withPrices':0});audit['attempted']+=1
     if error:
      audit['failed']+=1
