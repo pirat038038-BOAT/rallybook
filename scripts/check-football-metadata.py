@@ -40,4 +40,13 @@ lineup['rosters'][1]['roster'].append(athlete(21,False))
 assert len(M['normalize'](lineup,'football','League','stamp')['matchMetadata']['lineups'])==1
 lineup['rosters'][1]['roster']=[athlete(1,True)]
 assert M['normalize'](lineup,'football','League','stamp')['matchMetadata']['lineups']==[]
-print('PASS: football metadata, events, explicit lineup identity, formation, unknown starters and cross-team conflicts')
+# Per-match metrics: absent is not zero; duplicate conflicting values are omitted.
+stats_entry={'played':True,'stats':[{'name':'minutesPlayed','value':'90'},{'name':'goals','value':0},{'name':'assists','value':1},{'name':'assists','value':2},{'name':'yellowCards','value':True},{'name':'redCards','value':-1},{'name':'seasonGoals','value':100}]}
+assert M['football_player_match_stats'](stats_entry)=={'minutesPlayed':90,'goals':0,'played':True}
+assert M['football_player_match_stats']({'played':False,'stats':[{'name':'minutesPlayed','value':30}]})=={}
+assert M['football_player_match_stats']({'stats':[{'name':'goals','value':0},{'name':'goals','value':0}]})=={'goals':0}
+assert M['football_player_match_stats']({'statistics':{'goals':5}})=={}
+explicit=event('post')
+explicit['rosters']=[{'team':{'id':'11'},'roster':[{**athlete(1,True),**stats_entry}]}]
+assert M['normalize'](explicit,'football','League','stamp')['matchMetadata']['lineups'][0]['players'][0]['matchStats']=={'minutesPlayed':90,'goals':0,'played':True}
+print('PASS: football metadata, events, lineup identity, formation and explicit per-match statistics')

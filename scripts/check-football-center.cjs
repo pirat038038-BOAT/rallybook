@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -199,6 +199,21 @@ assert.equal(mh.seasons[0].season,'2026');
 assert(footballPlayerHistoryHtml(mh,String).includes('ไม่ยืนยันลงสนาม'));
 assert(footballPlayerProfileHtml(player,String,mh).includes('ตัวจริงตามต้นทาง 1'));
 assert.equal(footballPlayerMatchHistory({...player,clubKey:otherKey},[matchForPlayer(1,true)]).rows.length,0);
+// Explicit per-match stats retain real zero, missing values and coverage counts.
+const statsA=matchForPlayer(8,true),statsB=matchForPlayer(9,false),statsC=matchForPlayer(10,null);
+statsA.matchMetadata.lineups[0].players[0].matchStats={played:true,minutesPlayed:90,goals:0,assists:1,yellowCards:1};
+statsB.matchMetadata.lineups[0].players[0].matchStats={played:false,minutesPlayed:0,goals:0};
+const perfHist=footballPlayerMatchHistory(player,[statsA,statsB,statsC]);
+const perf=footballPlayerPerformance(perfHist.rows);
+assert.deepEqual(perf.appearances,{known:2,total:1});
+assert.deepEqual(perf.metrics.minutesPlayed,{known:2,total:90});
+assert.deepEqual(perf.metrics.goals,{known:2,total:0});
+assert.deepEqual(perf.metrics.assists,{known:1,total:1});
+assert.deepEqual(perf.metrics.redCards,{known:0,total:null});
+assert.deepEqual(footballExplicitPlayerStats({matchStats:{played:false,minutesPlayed:30,goals:1}}),{});
+assert.deepEqual(footballExplicitPlayerStats({matchStats:{goals:'3',assists:-1,redCards:true}}),{});
+assert(footballPlayerPerformanceHtml(perfHist.rows,String).includes('0 <small>(2 นัด)</small>'));
+assert(footballPlayerProfileHtml(player,String,perfHist).includes('สถิติรายบุคคลตามหลักฐานต้นทาง'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');

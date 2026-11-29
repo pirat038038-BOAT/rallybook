@@ -41,6 +41,30 @@ def football_match_events(competition,team_ids):
   events.append(event)
  return events
 
+def football_player_match_stats(entry):
+ # Accept only explicitly named numeric per-match roster stats. Do not use
+ # season totals, generic scoring events, or the score of the team.
+ keys={'minutesPlayed','goals','assists','yellowCards','redCards'}
+ raw=entry.get('stats')
+ result={}
+ if isinstance(raw,list):
+  candidates={}
+  for stat in raw:
+   if not isinstance(stat,dict) or stat.get('name') not in keys:continue
+   v=stat.get('value')
+   if type(v) is int and 0<=v<=9007199254740991:n=v
+   elif isinstance(v,str) and re.fullmatch(r'[0-9]{1,15}',v):n=int(v)
+   else:n=None
+   candidates.setdefault(stat['name'],[]).append(n)
+  for k,values in candidates.items():
+   if None not in values and len(set(values))==1:result[k]=values[0]
+ # An explicit played flag is separate from being listed in the squad.
+ if type(entry.get('played')) is bool:result['played']=entry['played']
+ if result.get('played') is False and any(result.get(k,0)>0 for k in ('minutesPlayed','goals','assists')):
+  result.pop('played',None)
+  for k in ('minutesPlayed','goals','assists'):result.pop(k,None)
+ return result
+
 def football_match_lineups(event,competition,team_ids):
  # Optional explicit roster objects only. Do not derive lineups from team squads
  # or involved athletes in scoring plays. No additional network requests here.
@@ -72,7 +96,7 @@ def football_match_lineups(event,competition,team_ids):
    seen.add(pid);pos=entry.get('position');jersey=entry.get('jersey')
    players.append({'id':pid,'name':name,'starter':entry.get('starter') if type(entry.get('starter')) is bool else None,
      'position':(txt(pos.get('displayName')) or txt(pos.get('abbreviation'))) if isinstance(pos,dict) else None,
-     'jersey':str(jersey) if isinstance(jersey,(str,int)) and not isinstance(jersey,bool) else None})
+     'jersey':str(jersey) if isinstance(jersey,(str,int)) and not isinstance(jersey,bool) else None,'matchStats':football_player_match_stats(entry)})
   if ambiguous or not players:continue
   formation=txt(group.get('formation'))
   if not formation or not re.fullmatch(r'[1-9](?:-[1-9]){2,4}',formation) or sum(map(int,formation.split('-')))!=10:formation=None
