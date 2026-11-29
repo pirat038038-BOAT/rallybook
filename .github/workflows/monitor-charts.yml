@@ -1,0 +1,25 @@
+name: Rallybook shared monitor charts
+on:
+  pull_request:
+    paths:
+      - "dist/monitor-charts.js"
+      - "dist/daily.js"
+      - "dist/sports-daily.js"
+      - "scripts/check-monitor-charts.cjs"
+      - ".github/workflows/monitor-charts.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --check dist/daily.js
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/check-monitor-charts.cjs
+      - run: node scripts/check-daily-ui.cjs
+      - run: node scripts/check-sports-daily.cjs

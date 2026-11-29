@@ -1,0 +1,7 @@
+# Rallybook shared monitoring chart standard
+
+Every quantitative view should pair its table with a chart when comparable evidence is available. Use the same filters, date range, sport, competition, identity and scope as the table. Show units, exact data labels, denominator, coverage and last checked time where available. Never fill missing observations with zero. Separate distinct units, currencies, ranking namespaces, markets and bookmaker lines; ranking axes should show better ranks higher. W blue, L red, D gray, void yellow; use labels in addition to color. Use native scroll on mobile and accessible names on charts.
+
+Phase 1: daily match status, completed match result A/B/draw/unconfirmed, stored A/B quote completeness, tournament count for tennis and the shared sports daily page (football, basketball, volleyball, badminton and additional supported sports). The A/B chart measures stored pair completeness, not same-bookmaker full-market freshness. For unsupported odds, show unsupported.
+
+Next phases: Match Center historical score/form and standings; football player/transfer/market values; tennis and badminton rank movement and set/game/point data; basketball quarter and player statistics; volleyball set and rally data; other sports according to their actual scoring units; odds per market/line/bookmaker and aggregate separately; AI calibration and source freshness/coverage. Only display real measurements. No claim that all sections are implemented by phase 1.
