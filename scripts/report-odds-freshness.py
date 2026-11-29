@@ -18,7 +18,8 @@ def historical(r):return any(norm(r.get(k)) in HISTORICAL for k in ('phase','sta
 def observation_is_current(r):return norm(r.get('observationBasis'))!='last_price_change'
 def named_book(r):
  v=r.get('bookmaker')
- return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','ไม่ระบุ bookmaker') else None
+ # Keep the audit consistent with the source recovery eligibility policy.
+ return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','ไม่ระบุ bookmaker','unknown','not disclosed','not_disclosed','n/a','-') else None
 def valid_id(v):return isinstance(v,str) and bool(v.strip()) or type(v) is int
 def quote_stage(r):
  phase,stage=norm(r.get('phase')),norm(r.get('stage'))
