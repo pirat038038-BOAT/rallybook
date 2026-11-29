@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -112,6 +112,30 @@ for(const score of [[-1,0],[0.5,1],['bad',0],[true,0],[null,0],['',0],[1,2,3]]){
  assert(footballLeagueOverviewHtml(largeEntry,model,String).includes('ยังไม่ยืนยัน'));
 }
 assert(footballValidScore({score:['0',2]}));
+// Team form must use source-backed identity, orientation and verified kickoff/result.
+const formRows=Array.from({length:30},(_,i)=>({id:'f'+i,date:'2026-10-'+String(i+1).padStart(2,'0'),start:'2026-10-'+String(i+1).padStart(2,'0')+'T12:00:00Z',a:'Alpha',b:'Beta',aKey:'A',bKey:'B',status:'completed',winner:1,score:[2,0]}));
+formRows[29]={...formRows[29],a:'Beta',b:'Alpha',aKey:'B',bKey:'A',winner:2,score:[1,3]};
+formRows[28]={...formRows[28],winner:'draw',score:[1,1]};
+formRows[27]={...formRows[27],winner:2,score:[0,2]};
+formRows[26]={...formRows[26],score:[null,2]};
+formRows[25]={...formRows[25],sourceConflicts:true};
+formRows[24]={...formRows[24],start:'2026-10-25T12:00:00'};
+formRows[23]={...formRows[23],bKey:'provider|0'};
+formRows[22]={...formRows[22],status:'scheduled'};
+formRows[21]={...formRows[21],aKey:'OTHER'};
+const form=footballTeamForm(formRows,'A',5);
+assert.equal(form.available,25);
+assert.equal(form.rows.length,5);
+assert.deepEqual([form.w,form.d,form.l,form.scored,form.gf,form.ga],[3,1,1,4,6,4]);
+assert.deepEqual(form.rows[0].score,[3,1]);
+assert.equal(form.rows[0].side,'B');
+assert.equal(footballTeamForm(formRows,'A',25,'b').rows.length,1);
+assert.equal(footballTeamForm(formRows,'A',25,'a').rows.length,24);
+for(const n of [5,10,15,20,25])assert.equal(footballTeamForm(formRows,'A',n).rows.length,n);
+assert.equal(footballTeamForm(formRows,'provider|0').rows.length,0);
+assert.equal(footballTeamForm(formRows,'A',5,'home').rows.length,0);
+assert(footballTeamFormHtml(footballTeamForm(formRows,'A',25,'b'),String).includes('ข้อมูลยังไม่ครบ'));
+assert(footballTeamFormHtml(form,String).includes('60.00%'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
@@ -137,6 +161,7 @@ async function run(failed){
  assert(el('summary').textContent.includes('ผลจบที่ยังไม่ยืนยัน 1'));
  el('football-from').value='2026-11-30';el('football-to').value='2026-11-28';el('football-to').oninput();assert.equal(el('summary').textContent,'ช่วงวันที่ไม่ถูกต้อง');
  el('football-reset').onclick();assert.equal(el('football-from').value,'');assert(el('summary').textContent.includes('4 แมตช์'));
+ assert(el('league-form-body').innerHTML.includes('เลือกทีม'));
  assert(el('league-center-prev').disabled);
  assert(el('league-center-next').disabled);
  el('league-center-size').value='25';el('league-center-size').onchange();
