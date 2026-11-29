@@ -11,6 +11,31 @@ def save(p,d):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(d,ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);tmp.replace(p)
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)
+def football_match_metadata(event,competition,home,away,source,checked):
+ # Only fields explicitly present in the existing ESPN scoreboard response.
+ def text(value):return value.strip() if isinstance(value,str) and value.strip() else None
+ def count(value):
+  if type(value) is int and value>=0:return value
+  if isinstance(value,str) and re.fullmatch(r'[0-9]+',value):return int(value)
+  return None
+ venue=competition.get('venue') or {}
+ if not isinstance(venue,dict):venue={}
+ address=venue.get('address') or {}
+ if not isinstance(address,dict):address={}
+ officials=[]
+ for official in competition.get('officials') or []:
+  if not isinstance(official,dict):continue
+  name=text(official.get('fullName')) or text(official.get('displayName'))
+  position=official.get('position')
+  role=text(position.get('displayName')) if isinstance(position,dict) else text(position)
+  if name and {'name':name,'role':role} not in officials:officials.append({'name':name,'role':role})
+ neutral=competition.get('neutralSite')
+ return {'provider':'ESPN','eventId':str(event['id']),'teamIds':[str(home['id']),str(away['id'])],
+ 'source':source,'checkedAt':checked,'start':event.get('date'),'homeAwayVerified':True,
+ 'venue':{'name':text(venue.get('fullName')),'city':text(address.get('city')),'country':text(address.get('country')),'capacity':count(venue.get('capacity'))},
+ 'attendance':count(competition.get('attendance')) if (competition.get('status',event.get('status',{})).get('type',{}).get('state') in ('in','post')) else None,
+ 'neutralSite':neutral if type(neutral) is bool else None,'officials':officials}
+
 def normalize(event,sport,label,checked,feed=None,league_meta=None):
  competition=event['competitions'][0];people=competition.get('competitors',[]);home=next((p for p in people if p.get('homeAway')=='home'),None);away=next((p for p in people if p.get('homeAway')=='away'),None)
  if not home or not away:raise ValueError('Missing ordered home/away identity')
@@ -31,6 +56,7 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None):
  year=event.get('season',{}).get('year') or (league_meta or {}).get('season',{}).get('year');kind='soccer' if sport=='football' else sport;key='ESPN|'+kind+'/'+slug+'|'+str(year) if slug and year else None
  contexts=[{'provider':'ESPN','teamIds':[str(home['id']),str(away['id'])],'leagueName':label,'leagueSlug':slug,'seasonYear':year,'feed':kind+'/'+slug if slug else None,'tableKey':key,'source':source}] if key else []
  details={}
+ if sport=='football':details['matchMetadata']=football_match_metadata(event,competition,home,away,source,checked)
  series=competition.get('series') or {}
  if isinstance(series,dict) and isinstance(series.get('title'),str):details['round']=series['title']
  if competition.get('endDateActual'):details['endTime']=competition['endDateActual']
