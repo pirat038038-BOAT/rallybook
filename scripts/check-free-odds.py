@@ -479,3 +479,24 @@ for sport,league,source_league,a,b,home,away,gender in [["football","Danish Supe
  assert M['smart_bind']({**source,'kickoff_utc':'2026-11-29T12:10:00Z'},idx,sport) is None
  assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],sport),sport) is None
 print('PASS: 12 additional scoped fixture examples and 72 binding assertions.')
+
+# Explicit canonical country disambiguates a short league name without global aliases.
+for code,country,league,source_league,a,b in [
+ ('NL','Netherlands','Eredivisie','Netherlands Eredivisie','Fortuna Sittard','Heerenveen'),
+ ('IT','Italy','Serie A','Italy Serie A','Udinese','Fiorentina'),
+ ('ES','Spain','LALIGA','Spain La Liga','Valencia','Osasuna'),
+ ('DE','Germany','2. Bundesliga','Germany Bundesliga II','Greuther Furth','Arminia Bielefeld')]:
+ row={'id':'country-league','a':a,'b':b,'competition':league,'country':code,'gender':'men','start':'2026-11-29T12:00:00Z'}
+ source={'home':a,'away':b,'league':source_league,'kickoff_utc':row['start'],'country':country,'gender':'men'}
+ idx=M['mapping_index']([row],'football')
+ assert M['smart_bind'](source,idx,'football')['id']==row['id']
+ assert M['smart_bind']({**source,'country':''},idx,'football')['id']==row['id']
+ assert M['smart_bind']({**source,'country':'Brazil'},idx,'football') is None
+ assert M['smart_bind']({**source,'gender':'women'},idx,'football') is None
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-11-29T12:10:00Z'},idx,'football') is None
+ for wrong in ('','BR','unknown'):
+  assert M['smart_bind'](source,M['mapping_index']([{**row,'country':wrong}],'football'),'football') is None
+ assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],'football'),'football') is None
+ assert M['smart_bind'](source,M['mapping_index']([{**row,'competition':league+' Women'}],'football'),'football') is None
+ assert M['smart_bind'](source,M['mapping_index']([row],'basketball'),'basketball') is None
+print('PASS: four country-bound short league labels, no cross-country or ambiguous binding.')

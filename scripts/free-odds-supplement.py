@@ -162,10 +162,21 @@ TEAM_ALIASES['football'].setdefault('indiansuperleague',[]).append(('Kerala Blas
 TEAM_ALIASES['basketball'].setdefault('albaniasuperliga',[]).append(('Apollonia','Apolonia'))
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
+# Short competition labels may be qualified only by explicit fixture country.
+# These exact pairs were observed in the Nov 29 review, not inferred from names.
+COUNTRY_LEAGUES={'football':{
+ 'NL':{'eredivisie':'netherlandseredivisie'},
+ 'IT':{'seriea':'italyseriea'},
+ 'ES':{'laliga':'spainlaliga'},
+ 'DE':{'2bundesliga':'germanybundesligaii'}}}
 def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
  names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
- return {league_key(n,sport) for n in names if n}
+ keys={league_key(n,sport) for n in names if n}
+ # Never qualify using a source country or a country inferred from the league.
+ scoped=COUNTRY_LEAGUES.get(sport,{}).get(country_key(row.get('country')),{})
+ keys.update(scoped[k] for k in list(keys) if k in scoped)
+ return keys
 def team_key(name,sport,league):
  key=textkey(name)
  # Only equivalent terminal women markers in an explicitly women's league.
