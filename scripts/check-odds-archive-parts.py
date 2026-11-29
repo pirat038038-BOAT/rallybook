@@ -149,3 +149,51 @@ with tempfile.TemporaryDirectory() as tmp:
     except RuntimeError as exc:
         assert 'safe batch size' in str(exc)
 print('PASS: offline publisher multipart integration, full readback inventory, remote recovery, sticky manifest after shrink, unchanged original and existing guards.')
+
+
+# Rollout gate and verification inventory, exercised without network.
+select = publisher['select_publication_plan']
+readback_hashes = publisher['publication_readback_hashes']
+with tempfile.TemporaryDirectory() as tmp:
+    root=pathlib.Path(tmp)
+    logical='odds-history/tennis/2026-11-27.json.gz'
+    reader=item(root/'reader.js',b'verified reader')
+    source=item(root/'archive.gz',archive([{'a':'one'}]))
+    inventory={logical:source,'hub-core.js':reader,'index.html':('new',100,None)}
+    calls=[]
+    def verify(path,sha,revision):
+        calls.append((path,sha,revision))
+    remote={'revision':'verified-revision','files':{}}
+    legacy=select({},remote,inventory,root/'legacy',today='2026-11-29',approved=False,verify=verify)
+    assert not calls and not legacy['multipartArchives']
+    assert logical in readback_hashes(inventory,{logical},legacy)
+    assert not (root/'legacy').exists()
+    manifest=logical[:-8]+'.parts/manifest.json'
+    remote['files'][manifest]={'sha256':'old','size':100}
+    try:
+        select({},remote,inventory,root/'unsafe',today='2026-11-29',approved=False,verify=verify)
+        raise AssertionError('Silent legacy rollback allowed')
+    except RuntimeError as exc:
+        assert 'verified migration' in str(exc)
+    assert not calls
+    def unavailable(*args):
+        raise RuntimeError('Public reader not ready')
+    try:
+        select({},remote,inventory,root/'blocked',today='2026-11-29',approved=True,verify=unavailable)
+        raise AssertionError('Publication without public reader allowed')
+    except RuntimeError as exc:
+        assert 'Public reader not ready' in str(exc)
+    assert not (root/'blocked').exists()
+    plan=select({},remote,inventory,root/'approved',today='2026-11-29',approved=True,verify=verify)
+    assert calls==[('hub-core.js',reader[0],'verified-revision')]
+    hashes=readback_hashes(inventory,{logical,'hub-core.js','index.html'},plan)
+    assert logical not in hashes and 'index.html' not in hashes
+    assert hashes['hub-core.js']==reader[0]
+    assert set(hashes)=={'hub-core.js'}|set(plan['multipartReadback'])
+    remote['files'].update({k:{'sha256':sha,'size':n} for k,(sha,n,_) in plan['multipartReadback'].items()})
+    calls.clear()
+    reused=select({},remote,inventory,root/'reuse',today='2026-11-29',approved=True,verify=verify)
+    assert not any('.parts/' in x[0] for x in reused['changed'])
+    assert {x[0] for x in calls}=={'hub-core.js'}|set(plan['multipartReadback'])
+    assert readback_hashes(inventory,{logical},reused)=={k:v[0] for k,v in plan['multipartReadback'].items()}
+print('PASS: default legacy plan, explicit opt-in, public reader verification, reused-part readback, no silent rollback, multipart receipt hashes.')
