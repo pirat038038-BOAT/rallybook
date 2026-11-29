@@ -11,6 +11,126 @@ def save(p,d):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(d,ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);tmp.replace(p)
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)
+def football_match_events(competition,team_ids):
+ # Scoreboard details are event observations, not a complete play-by-play.
+ details=competition.get('details')
+ if not isinstance(details,list):return None
+ def txt(v):return v.strip() if isinstance(v,str) and v.strip() else None
+ events=[];seen=set()
+ for raw in details:
+  if not isinstance(raw,dict):continue
+  typ=raw.get('type');clock=raw.get('clock');team=raw.get('team')
+  label=txt(typ.get('text')) if isinstance(typ,dict) else None
+  minute=txt(clock.get('displayValue')) if isinstance(clock,dict) else None
+  tid=str(team.get('id')) if isinstance(team,dict) else None
+  if not label or not minute or tid not in team_ids:continue
+  athletes=[]
+  for athlete in raw.get('athletesInvolved') or []:
+   if not isinstance(athlete,dict):continue
+   pid=str(athlete.get('id'));name=txt(athlete.get('displayName')) or txt(athlete.get('fullName'))
+   if re.fullmatch(r'[0-9]+',pid) and int(pid)>0 and name and not any(p['id']==pid for p in athletes):athletes.append({'id':pid,'name':name})
+  event={'teamId':tid,'clock':minute,'type':label,'athletes':athletes}
+  # Preserve source type verbatim; do not infer scorer/assist/substitution roles.
+  for key in ('scoringPlay','redCard','yellowCard','ownGoal','penaltyKick'):
+   if type(raw.get(key)) is bool:event[key]=raw[key]
+  eid=raw.get('id')
+  if isinstance(eid,(str,int)) and not isinstance(eid,bool) and str(eid).strip():
+   eid=str(eid)
+   if eid in seen:continue
+   seen.add(eid);event['id']=eid
+  events.append(event)
+ return events
+
+def football_player_match_stats(entry):
+ # Accept only explicitly named numeric per-match roster stats. Do not use
+ # season totals, generic scoring events, or the score of the team.
+ keys={'minutesPlayed','goals','assists','yellowCards','redCards'}
+ raw=entry.get('stats')
+ result={}
+ if isinstance(raw,list):
+  candidates={}
+  for stat in raw:
+   if not isinstance(stat,dict) or stat.get('name') not in keys:continue
+   v=stat.get('value')
+   if type(v) is int and 0<=v<=9007199254740991:n=v
+   elif isinstance(v,str) and re.fullmatch(r'[0-9]{1,15}',v):n=int(v)
+   else:n=None
+   candidates.setdefault(stat['name'],[]).append(n)
+  for k,values in candidates.items():
+   if None not in values and len(set(values))==1:result[k]=values[0]
+ # An explicit played flag is separate from being listed in the squad.
+ if type(entry.get('played')) is bool:result['played']=entry['played']
+ if result.get('played') is False and any(result.get(k,0)>0 for k in ('minutesPlayed','goals','assists')):
+  result.pop('played',None)
+  for k in ('minutesPlayed','goals','assists'):result.pop(k,None)
+ return result
+
+def football_match_lineups(event,competition,team_ids):
+ # Optional explicit roster objects only. Do not derive lineups from team squads
+ # or involved athletes in scoring plays. No additional network requests here.
+ lists=[x for x in (competition.get('rosters'),event.get('rosters')) if isinstance(x,list)]
+ if not lists or len(lists)==2 and lists[0]!=lists[1]:return None
+ def txt(v):return v.strip() if isinstance(v,str) and v.strip() else None
+ def ident(v):
+  s=str(v)
+  return s if re.fullmatch(r'[0-9]+',s) and int(s)>0 else None
+ candidates={}
+ for group in lists[0]:
+  if not isinstance(group,dict) or not isinstance(group.get('team'),dict):continue
+  tid=ident(group['team'].get('id'))
+  if tid not in team_ids:continue
+  candidates.setdefault(tid,[]).append(group)
+ result=[]
+ for tid in team_ids:
+  groups=candidates.get(tid,[])
+  if len(groups)!=1:continue
+  group=groups[0];raw=group.get('roster')
+  if not isinstance(raw,list):continue
+  players=[];seen=set();ambiguous=False
+  for entry in raw:
+   if not isinstance(entry,dict) or not isinstance(entry.get('athlete'),dict):continue
+   athlete=entry['athlete'];pid=ident(athlete.get('id'))
+   name=txt(athlete.get('displayName')) or txt(athlete.get('fullName'))
+   if not pid or not name:continue
+   if pid in seen:ambiguous=True;break
+   seen.add(pid);pos=entry.get('position');jersey=entry.get('jersey')
+   players.append({'id':pid,'name':name,'starter':entry.get('starter') if type(entry.get('starter')) is bool else None,
+     'position':(txt(pos.get('displayName')) or txt(pos.get('abbreviation'))) if isinstance(pos,dict) else None,
+     'jersey':str(jersey) if isinstance(jersey,(str,int)) and not isinstance(jersey,bool) else None,'matchStats':football_player_match_stats(entry)})
+  if ambiguous or not players:continue
+  formation=txt(group.get('formation'))
+  if not formation or not re.fullmatch(r'[1-9](?:-[1-9]){2,4}',formation) or sum(map(int,formation.split('-')))!=10:formation=None
+  starters=sum(x['starter'] is True for x in players)
+  # A full XI requires exactly 11 explicitly marked starters, not a list length of 11.
+  result.append({'teamId':tid,'formation':formation,'players':players,'elevenConfirmed':starters==11})
+ if len(result)==2 and {p['id'] for p in result[0]['players']} & {p['id'] for p in result[1]['players']}:return []
+ return result
+
+def football_match_metadata(event,competition,home,away,source,checked):
+ # Only fields explicitly present in the existing ESPN scoreboard response.
+ def text(value):return value.strip() if isinstance(value,str) and value.strip() else None
+ def count(value):
+  if type(value) is int and value>=0:return value
+  if isinstance(value,str) and re.fullmatch(r'[0-9]+',value):return int(value)
+  return None
+ venue=competition.get('venue') or {}
+ if not isinstance(venue,dict):venue={}
+ address=venue.get('address') or {}
+ if not isinstance(address,dict):address={}
+ officials=[]
+ for official in competition.get('officials') or []:
+  if not isinstance(official,dict):continue
+  name=text(official.get('fullName')) or text(official.get('displayName'))
+  position=official.get('position')
+  role=text(position.get('displayName')) if isinstance(position,dict) else text(position)
+  if name and {'name':name,'role':role} not in officials:officials.append({'name':name,'role':role})
+ neutral=competition.get('neutralSite')
+ return {'provider':'ESPN','eventId':str(event['id']),'teamIds':[str(home['id']),str(away['id'])],
+ 'source':source,'checkedAt':checked,'start':event.get('date'),'homeAwayVerified':True,
+ 'venue':{'name':text(venue.get('fullName')),'city':text(address.get('city')),'country':text(address.get('country')),'capacity':count(venue.get('capacity'))},
+ 'attendance':count(competition.get('attendance')) if (competition.get('status',event.get('status',{})).get('type',{}).get('state') in ('in','post')) else None,
+ 'neutralSite':neutral if type(neutral) is bool else None,'officials':officials,'events':football_match_events(competition,[str(home['id']),str(away['id'])]),'lineups':football_match_lineups(event,competition,[str(home['id']),str(away['id'])])}
+
 def normalize(event,sport,label,checked,feed=None,league_meta=None):
  competition=event['competitions'][0];people=competition.get('competitors',[]);home=next((p for p in people if p.get('homeAway')=='home'),None);away=next((p for p in people if p.get('homeAway')=='away'),None)
  if not home or not away:raise ValueError('Missing ordered home/away identity')
@@ -31,6 +151,7 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None):
  year=event.get('season',{}).get('year') or (league_meta or {}).get('season',{}).get('year');kind='soccer' if sport=='football' else sport;key='ESPN|'+kind+'/'+slug+'|'+str(year) if slug and year else None
  contexts=[{'provider':'ESPN','teamIds':[str(home['id']),str(away['id'])],'leagueName':label,'leagueSlug':slug,'seasonYear':year,'feed':kind+'/'+slug if slug else None,'tableKey':key,'source':source}] if key else []
  details={}
+ if sport=='football':details['matchMetadata']=football_match_metadata(event,competition,home,away,source,checked)
  series=competition.get('series') or {}
  if isinstance(series,dict) and isinstance(series.get('title'),str):details['round']=series['title']
  if competition.get('endDateActual'):details['endTime']=competition['endDateActual']

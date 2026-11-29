@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -59,6 +59,184 @@ assert.equal(divisions.find(r=>r.name==='Segunda RFEF').tier,4);
 assert.equal(divisions.find(r=>r.name==='2. Bundesliga').tier,2);
 assert.equal(divisions.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='women').matches,1);
 assert.equal(divisions.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='senior').matches,0);
+// Season views use explicit source keys, never the calendar year of kickoff.
+const seasonKey='ESPN|soccer/eng.1|2026';
+const seasonTable={key:seasonKey,leagueName:'English Premier League',provider:'ESPN',rows:[{name:'Alpha',season:'2026-27',views:{overall:{points:3},home:{points:3}}}]};
+const seasonRows=[
+ {...rows[0],country:'England',competition:'Premier League',tableKeys:[seasonKey],aKey:'A',bKey:'B'},
+ {...rows[1],country:'England',competition:'Premier League',tableKeys:['ESPN|soccer/eng.1|2025'],aKey:'B',bKey:'A'},
+ {...rows[3],country:'England',competition:'Premier League',tableKeys:[seasonKey]},
+ {...rows[0],id:'bad-score',country:'England',competition:'Premier League',tableKeys:[seasonKey],score:[null,1]},
+ {...rows[0],id:'other-season',country:'England',competition:'Premier League',tableKeys:[],date:'2026-11-29'}
+];
+const leagueEntry=footballLeagueDirectory(seasonRows,[seasonTable,{key:'Scores24|football|england-premier-league',leagueName:'Premier League',rows:[{name:'Alpha',season:'2026-27'}]}]).find(r=>r.country==='England'&&r.name==='Premier League');
+const overview=footballLeagueOverview(leagueEntry,0,'away');
+assert(overview.bound);
+assert.equal(overview.total,3);
+assert.equal(overview.confirmed,2);
+assert.equal(overview.scored,1);
+assert.equal(overview.goals,3);
+assert.equal(overview.unconfirmed,1);
+assert.equal(overview.standings[0].values,null);
+// The fifth fixture is a women's match; never merge it into the senior league.
+const combinedDirectory=footballLeagueDirectory(seasonRows,[seasonTable,{key:'Scores24|football|england-premier-league',leagueName:'Premier League',rows:[{name:'Alpha',season:'2026-27'}]}]);
+const seniorEntry=combinedDirectory.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='senior');
+const womenEntry=combinedDirectory.find(r=>r.country==='England'&&r.name==='Premier League'&&r.category==='women');
+assert.equal(footballLeagueOverview(seniorEntry).total,4);
+assert.equal(footballLeagueOverview(womenEntry).total,1);
+assert.equal(footballLeagueOverview(womenEntry).matches[0].id,'b');
+assert(!footballLeagueOverview(seniorEntry).matches.some(r=>r.id==='b'));
+assert.equal(seniorEntry.matches+womenEntry.matches,seasonRows.length);
+assert.equal(footballLeagueOverview(leagueEntry,1).total,0);
+assert(!footballLeagueOverview(leagueEntry,1).bound);
+assert(footballLeagueOverviewHtml(leagueEntry,overview,String).includes('3.00'));
+assert(footballLeagueOverviewHtml(leagueEntry,footballLeagueOverview(leagueEntry,1),String).includes('ไม่จับคู่แมตช์ย้อนหลังโดยการคาดเดา'));
+assert.equal(footballLeagueOverview(null).total,0);
+// Pagination includes all rows, clamps invalid page requests and never fabricates matches.
+const largeRows=Array.from({length:126},(_,i)=>({...rows[0],id:'page-'+i,a:'Team '+i}));
+const largeEntry={country:'Test',name:'Large league',matchRows:largeRows,tableSnapshots:[]};
+const large=footballLeagueOverview(largeEntry);
+const chunks=Array.from({length:6},(_,i)=>footballLeaguePage(large.matches,i,25).rows).flat();
+assert.deepEqual(chunks,large.matches);
+assert.equal(footballLeaguePage(large.matches,99,25).rows.length,1);
+assert.equal(footballLeaguePage(large.matches,-1,25).index,0);
+assert.equal(footballLeaguePage([],9,25).pages,1);
+assert.equal(footballLeaguePage(large.matches,0,99).limit,100);
+assert(footballLeagueOverviewHtml(largeEntry,large,String,5,25).includes('หน้า 6 / 6'));
+assert(footballLeagueOverviewHtml(largeEntry,large,String,5,25).includes('126–126'));
+for(const score of [[-1,0],[0.5,1],['bad',0],[true,0],[null,0],['',0],[1,2,3]]){
+ const bad={...rows[0],score};
+ assert(!footballValidScore(bad));
+ const model=footballLeagueOverview({...largeEntry,matchRows:[bad]});
+ assert.equal(model.scored,0);
+ assert(footballLeagueOverviewHtml(largeEntry,model,String).includes('ยังไม่ยืนยัน'));
+}
+assert(footballValidScore({score:['0',2]}));
+// Team form must use source-backed identity, orientation and verified kickoff/result.
+const formRows=Array.from({length:30},(_,i)=>({id:'f'+i,date:'2026-10-'+String(i+1).padStart(2,'0'),start:'2026-10-'+String(i+1).padStart(2,'0')+'T12:00:00Z',a:'Alpha',b:'Beta',aKey:'A',bKey:'B',status:'completed',winner:1,score:[2,0]}));
+formRows[29]={...formRows[29],a:'Beta',b:'Alpha',aKey:'B',bKey:'A',winner:2,score:[1,3]};
+formRows[28]={...formRows[28],winner:'draw',score:[1,1]};
+formRows[27]={...formRows[27],winner:2,score:[0,2]};
+formRows[26]={...formRows[26],score:[null,2]};
+formRows[25]={...formRows[25],sourceConflicts:true};
+formRows[24]={...formRows[24],start:'2026-10-25T12:00:00'};
+formRows[23]={...formRows[23],bKey:'provider|0'};
+formRows[22]={...formRows[22],status:'scheduled'};
+formRows[21]={...formRows[21],aKey:'OTHER'};
+const form=footballTeamForm(formRows,'A',5);
+assert.equal(form.available,25);
+assert.equal(form.rows.length,5);
+assert.deepEqual([form.w,form.d,form.l,form.scored,form.gf,form.ga],[3,1,1,4,6,4]);
+assert.deepEqual(form.rows[0].score,[3,1]);
+assert.equal(form.rows[0].side,'B');
+assert.equal(footballTeamForm(formRows,'A',25,'b').rows.length,1);
+assert.equal(footballTeamForm(formRows,'A',25,'a').rows.length,24);
+for(const n of [5,10,15,20,25])assert.equal(footballTeamForm(formRows,'A',n).rows.length,n);
+assert.equal(footballTeamForm(formRows,'provider|0').rows.length,0);
+assert.equal(footballTeamForm(formRows,'A',5,'home').rows.length,0);
+assert(footballTeamFormHtml(footballTeamForm(formRows,'A',25,'b'),String).includes('ข้อมูลยังไม่ครบ'));
+assert(footballTeamFormHtml(form,String).includes('60.00%'));
+const goals=footballFormGoalMetrics(form);
+assert.deepEqual([goals.scored,goals.missing,goals.avgFor,goals.avgAgainst,goals.cleanSheets,goals.failedToScore,goals.goalDifference],[4,1,1.5,1,1,1,2]);
+assert.equal(goals.points[0].date,'2026-10-21');
+assert.equal(goals.points.at(-1).date,'2026-10-30');
+assert.equal(goals.points[1].score,null);
+assert(footballFormGoalChart(form,String).includes('ไม่มีสกอร์ 1 นัด'));
+assert(footballFormGoalChart(form,String).includes('ประตูได้เฉลี่ย 1.50'));
+assert(footballFormGoalChart({rows:[{score:null}]},String).includes('ยังไม่มีสกอร์'));
+assert.equal(footballFormGoalMetrics({rows:[]}).avgFor,null);
+assert(footballTeamFormHtml(form,String).includes('<svg'));
+// Club profile: direct scoped ESPN identity; no name matching or historical roster inference.
+const clubKey='ESPN|football|men||123',otherKey='ESPN|football|women||123',clubTable={key:'ESPN|soccer/eng.1|2026',provider:'ESPN',leagueName:'Premier League',rows:[{teamKey:clubKey,teamId:'123',name:'Alpha',season:'2026-27',rank:2,points:12},{teamKey:'ESPN|football|men||456',teamId:'456',name:'Other Alpha',season:'2026-27'}]};
+const clubEntry={tableSnapshots:[clubTable]},clubModel={teams:[],snapshot:clubTable};
+const roster={feed:'soccer/eng.1',teamId:'123',checkedAt:'2026-11-29T00:00:00Z',players:[{id:'1',displayName:'Test Player'}]};
+assert.equal(footballClubOptions(clubEntry,clubModel).length,2);
+const club=footballClubProfile(clubEntry,clubModel,clubKey,{teams:{'soccer/eng.1|123':roster}});
+assert.equal(club.roster.players[0].displayName,'Test Player');
+assert.equal(club.memberships[0].rank,2);
+const ambiguousTable={...clubTable,rows:[...clubTable.rows,{teamKey:otherKey,teamId:'123',name:'Alpha Women'}]};
+assert.equal(footballClubProfile({tableSnapshots:[ambiguousTable]},{teams:[],snapshot:ambiguousTable},clubKey,{teams:{'soccer/eng.1|123':roster}}).roster,null);
+assert(footballClubProfileHtml(club,String).includes('ไม่ใช่รายชื่อย้อนหลัง'));
+assert.equal(footballClubProfile(clubEntry,clubModel,'unknown',{}),null);
+assert.equal(footballClubProfile(clubEntry,clubModel,clubKey,{teams:{'soccer/eng.2|123':roster}}).roster,null);
+assert.equal(footballClubProfile(clubEntry,clubModel,clubKey,{teams:{'soccer/eng.1|123':{...roster,teamId:'456'}}}).roster,null);
+assert(footballClubProfileHtml(footballClubProfile(clubEntry,clubModel,clubKey,{unavailable:true}),String).includes('โหลดคลังรายชื่อผู้เล่นไม่สำเร็จ'));
+// Player records must be unique within the selected verified squad.
+const player=footballPlayerProfile(club,'1');
+assert.equal(player.name,'Test Player');
+assert.equal(player.club,'Alpha');
+assert.equal(player.checkedAt,roster.checkedAt);
+assert(footballPlayerProfileHtml(player,String).includes('ยังไม่มีข้อมูลรายบุคคล'));
+assert(footballPlayerProfileHtml(player,String).includes('ไม่มีข้อมูล'));
+assert(footballClubProfileHtml(club,String).includes('data-player-id="1"'));
+assert.equal(footballPlayerProfile(club,'2'),null);
+assert.equal(footballPlayerProfile(club,'0'),null);
+assert.equal(footballPlayerProfile(club,'x'),null);
+assert.equal(footballPlayerProfile(null,'1'),null);
+assert.equal(footballPlayerProfile({...club,roster:{...roster,players:[...roster.players,...roster.players]}},'1'),null);
+assert.equal(footballPlayerProfile({...club,roster:{...roster,players:[{id:'1',displayName:''}]}},'1'),null);
+assert(footballPlayerProfileHtml(null,String).includes('คลิกชื่อ'));
+// Global search keeps each verified roster context separate.
+const rosterCache={teams:{'soccer/eng.1|123':{...roster,name:'Alpha',players:[{id:'1',displayName:'Test Player',position:'Forward',nationality:'Thai'},{id:'2',displayName:'Same Name'},{id:'3',displayName:'Same Name'}]}}};
+const players=footballPlayerDirectory([clubTable],rosterCache);
+assert.equal(players.length,3);
+assert.equal(footballPlayerSearch(players,' same name ').length,2);
+assert.equal(footballPlayerSearch(players,'thai','soccer/eng.1','Forward').length,1);
+assert.equal(footballPlayerSearch(players,'','soccer/eng.2').length,0);
+assert.equal(footballPlayerDirectory([ambiguousTable],rosterCache).length,0);
+assert.equal(footballPlayerDirectory([],rosterCache).length,0);
+assert.equal(footballPlayerDirectory([clubTable],{teams:{'soccer/eng.1|123':{...roster,players:[...roster.players,...roster.players]}}}).length,0);
+assert(footballPlayerDirectoryHtml(players,String).includes('data-directory-index="0"'));
+assert(footballPlayerDirectoryHtml(Array(51).fill(players[0]),String,1).includes('data-directory-index="50"'));
+assert(footballRosterCoverageHtml({coverage:{eligibleTeams:10,verifiedTeams:8,missingTeams:2,excludedAmbiguous:1,attempted:4,succeeded:3,failed:1,lastAttemptAt:'time'}},String).includes('80.00%'));
+assert(footballRosterCoverageHtml({coverage:{eligibleTeams:0}},String).includes('ยังไม่มีรายงาน'));
+// Explicit club/feed/season identity, not inferred appearances.
+const matchForPlayer=(id,starter,extra={})=>{const start='2026-11-29T12:00:00Z';return {id:'espn-football-'+id,date:'2026-11-29',start,provider:'ESPN',aId:'123',bId:'456',aKey:clubKey,bKey:'ESPN|football|men||456',a:'Alpha',b:'Opponent',status:'completed',winner:1,tableKeys:['ESPN|soccer/eng.1|2026'],matchMetadata:{provider:'ESPN',eventId:String(id),start,teamIds:['123','456'],homeAwayVerified:true,lineups:[{teamId:'123',players:[{id:'1',name:'Test Player',starter}]}]},...extra}};
+const mh=footballPlayerMatchHistory(player,[matchForPlayer(1,true),matchForPlayer(2,false),matchForPlayer(3,null),matchForPlayer(4,true,{sourceConflicts:true}),matchForPlayer(5,true,{tableKeys:['ESPN|soccer/eng.2|2026']}),matchForPlayer(6,true,{status:'scheduled'}),matchForPlayer(7,true,{matchMetadata:null}),matchForPlayer(1,true)]);
+assert.equal(mh.rows.length,3);
+assert.deepEqual([mh.starts,mh.bench,mh.unknown,mh.eligibleMatches,mh.lineupMatches],[1,1,1,4,3]);
+assert.equal(mh.seasons[0].season,'2026');
+assert(footballPlayerHistoryHtml(mh,String).includes('ไม่ยืนยันลงสนาม'));
+assert(footballPlayerProfileHtml(player,String,mh).includes('ตัวจริงตามต้นทาง 1'));
+assert.equal(footballPlayerMatchHistory({...player,clubKey:otherKey},[matchForPlayer(1,true)]).rows.length,0);
+// Explicit per-match stats retain real zero, missing values and coverage counts.
+const statsA=matchForPlayer(8,true),statsB=matchForPlayer(9,false),statsC=matchForPlayer(10,null);
+statsA.matchMetadata.lineups[0].players[0].matchStats={played:true,minutesPlayed:90,goals:0,assists:1,yellowCards:1};
+statsB.matchMetadata.lineups[0].players[0].matchStats={played:false,minutesPlayed:0,goals:0};
+const perfHist=footballPlayerMatchHistory(player,[statsA,statsB,statsC]);
+const perf=footballPlayerPerformance(perfHist.rows);
+assert.deepEqual(perf.appearances,{known:2,total:1});
+assert.deepEqual(perf.metrics.minutesPlayed,{known:2,total:90});
+assert.deepEqual(perf.metrics.goals,{known:2,total:0});
+assert.deepEqual(perf.metrics.assists,{known:1,total:1});
+assert.deepEqual(perf.metrics.redCards,{known:0,total:null});
+assert.deepEqual(footballExplicitPlayerStats({matchStats:{played:false,minutesPlayed:30,goals:1}}),{});
+assert.deepEqual(footballExplicitPlayerStats({matchStats:{goals:'3',assists:-1,redCards:true}}),{});
+assert(footballPlayerPerformanceHtml(perfHist.rows,String).includes('0 <small>(2 นัด)</small>'));
+assert(footballPlayerProfileHtml(player,String,perfHist).includes('สถิติรายบุคคลตามหลักฐานต้นทาง'));
+const seasonChart=footballPlayerSeasonChart(perfHist.rows,String);
+assert(seasonChart.includes('<svg')&&seasonChart.includes('2/3')&&seasonChart.includes('1/3'));
+assert(footballPlayerSeasonChart(mh.rows,String).includes('ยังไม่มีข้อมูลประตู'));
+assert.equal(footballPlayerHistoryFilter(perfHist.rows,{role:'starter',season:'2026',query:' opponent '}).length,1);
+assert.equal(footballPlayerHistoryFilter(perfHist.rows,{season:'2025'}).length,0);
+assert.equal(footballPlayerHistoryPage(Array(51).fill(perfHist.rows[0]),2).rows.length,1);
+assert.equal(footballPlayerHistoryPage([],99).index,0);
+assert(footballPlayerMatchTable(perfHist.rows,String).includes('<td>0</td>'));
+const controls=Object.fromEntries(['query','season','role','prev','next','results'].map(k=>[k,{value:'',innerHTML:''}]));
+footballMountPlayerHistory({querySelector:q=>controls[q.slice(21,-1)]},{rows:perfHist.rows},String);
+assert(controls.results.innerHTML.includes('พบ 3 นัด'));
+controls.role.value='bench';controls.role.onchange();
+assert(controls.results.innerHTML.includes('พบ 1 นัด'));
+assert(controls.prev.disabled&&controls.next.disabled);
+const zlib=require('node:zlib');
+const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
+const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
+const realDir=footballLeagueDirectory(realHistory.matches,realTables.tables);
+assert.equal(realDir.reduce((n,r)=>n+r.matches,0),realHistory.matches.filter(r=>r.competition).length);
+assert.equal(realDir.reduce((n,r)=>n+r.tables,0),realTables.tables.filter(t=>t.leagueName).length);
+assert(realDir.some(r=>r.country==='England'&&r.tier===1&&r.tables>0));
+let boundCount=0;for(const e of realDir){for(let i=0;i<e.tableSnapshots.length;i++){const m=footballLeagueOverview(e,i);if(m.bound){boundCount++;assert(m.matches.every(r=>(r.tableKeys||[]).includes(m.snapshot.key)));}else assert.equal(m.total,0);}}
+console.log('League directory real data: '+realHistory.matches.length+' archive matches, '+realTables.tables.length+' standings snapshots, '+boundCount+' season-keyed snapshots; all counted without dropping named entries');
 async function run(failed){
  const elements=new Map();
  const el=id=>{if(!elements.has(id))elements.set(id,{value:'',innerHTML:'',textContent:''});return elements.get(id)};
@@ -75,6 +253,15 @@ async function run(failed){
  assert(el('summary').textContent.includes('ผลจบที่ยังไม่ยืนยัน 1'));
  el('football-from').value='2026-11-30';el('football-to').value='2026-11-28';el('football-to').oninput();assert.equal(el('summary').textContent,'ช่วงวันที่ไม่ถูกต้อง');
  el('football-reset').onclick();assert.equal(el('football-from').value,'');assert(el('summary').textContent.includes('4 แมตช์'));
+ assert(el('league-form-body').innerHTML.includes('เลือกทีม'));
+ assert(el('league-club-body').innerHTML.includes('เลือกทีม'));
+ assert(el('league-player-body').innerHTML.includes('คลิกชื่อ'));
+ assert(el('player-directory-body').innerHTML.includes('ข้อมูลต้นทางบางส่วนโหลดไม่สำเร็จ'));
+ assert(el('player-directory-next').disabled);
+ assert(el('league-center-prev').disabled);
+ assert(el('league-center-next').disabled);
+ el('league-center-size').value='25';el('league-center-size').onchange();
+ assert(el('league-center-next').disabled);
  const noHistory=await run('sports-detail/football/history.json.gz');
  assert(noHistory('coverage').textContent.includes('คลังแมตช์โหลดไม่สำเร็จ'));
  assert(noHistory('standing').innerHTML.includes('Alpha'));
