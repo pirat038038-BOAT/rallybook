@@ -168,7 +168,15 @@ def snapshot(health, quotas, stamp):
             # files in build() and mark those sports unknown before snapshot().
             if total is None or any(v is not None and v > total for v in (fresh, recorded, named)):
                 fresh = recorded = named = None
-            markets[market] = {'recorded':recorded,'fresh':fresh,'namedFresh':named}
+            complete = safe_count(m.get('matchesWithCompleteFreshPrices'))
+            # Complete prices are a subset of fresh named-bookmaker prices.
+            # Missing, legacy or inconsistent evidence must not become zero.
+            if market == 'correctScore' or total is None or fresh is None or named is None or complete is None or complete > min(total,fresh,named):
+                complete = None
+            pct = round(100*complete/total,2) if complete is not None and total else None
+            markets[market] = {'recorded':recorded,'fresh':fresh,'namedFresh':named,
+                               'completeFresh':complete,'completeFreshCoveragePct':pct,
+                               'completeFreshCoverageStatus':'not_measured' if pct is None else 'meets_target' if pct >= 80 else 'below_target'}
         sports[sport] = {'matches':total,'markets':markets}
         ip=inplay_snapshot(raw.get('inplay'))
         if ip is not None: sports[sport]['inplay']=ip
@@ -210,7 +218,7 @@ def build(root=ROOT, stamp=None):
     result = {'schema':1,'generatedAt':stamp.isoformat(),'dateUtc':stamp.astimezone(UTC).date().isoformat(),
               'retentionDays':31,'quotas':quotas,'points':points,
               'efficiency':efficiency_reports(load(data/'free-odds-last-attempt.json'),load(data/'api-football-last-attempt.json'),stamp),
-              'note':'Reserved slots only, not actual provider usage or remaining quota. Hourly observations only; missing points are not backfilled. Fresh counts use existing 60-minute audit, denominator includes all fixtures, not only live matches.'}
+              'note':'Reserved slots only, not actual provider usage or remaining quota. Hourly observations only; missing points are not backfilled. Fresh counts use existing 60-minute audit, denominator includes all fixtures, not only live matches. Complete fresh counts require comparable complete selections; missing legacy evidence is unknown and never backfilled.'}
     save(out,result)
     print('Odds monitoring: '+str(len(points))+' retained hourly observations; zero provider calls',flush=True)
     return result

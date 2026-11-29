@@ -63,6 +63,25 @@ def inplay_summary(records,ids,live_ids,now,archive_present):
   books={named_book(r) for r,t in recent if named_book(r)}
   markets[market]={'recordedQuotes':len(rows),'freshQuotes':len(recent),'freshMatches':len({r['matchId'] for r,t in recent}),'freshNamedBookmakers':len(books)}
  return {'archivePresent':archive_present,'stageRecords':stages,'inplayCurrentObservations':len(live),'freshQuotes':len(fresh),'freshMatches':len(fresh_ids),'freshPrimaryMatches':len(fresh_ids & ids),'freshNonPrimaryMatches':len(fresh_ids-ids),'freshLiveFixtureMatches':len(live_ids),'freshLiveFixturesWithInplayOdds':len(covered),'freshLiveFixtureCoveragePct':round(100*len(covered)/len(live_ids),2) if archive_present and live_ids else None,'coverageTargetPct':80,'markets':markets}
+# Complete, comparable prices must be observed together at one named bookmaker.
+# Do not combine opening/closing, different lines, periods, sources or snapshots.
+REQUIRED_SELECTIONS={'moneyline':{'a','b'},'1x2':{'a','x','b'},'doubleChance':{'1x','12','x2'},'handicap':{'a','b'},'totals':{'over','under'},'setHandicap':{'a','b'},'gameHandicap':{'a','b'},'oddEven':{'odd','even'}}
+def complete_fresh_matches(values,market,now):
+ required=REQUIRED_SELECTIONS.get(market)
+ if required is None:return None
+ groups={}
+ for r,t in values:
+  if not 0<=(now-t).total_seconds()<=3600:continue
+  book=named_book(r)
+  if not book or not isinstance(r.get('selection'),str):continue
+  sel=r['selection'].strip().casefold()
+  if sel not in required:continue
+  dimensions=(r.get('period'),r.get('unit'),r.get('line'),r.get('source'),r.get('provider'))
+  if not dimensions[0] or not dimensions[1]:continue
+  if market in ('handicap','totals','setHandicap','gameHandicap') and dimensions[2] in (None,''):continue
+  key=(r['matchId'],book,t,quote_stage(r),json.dumps(dimensions,sort_keys=True,ensure_ascii=False))
+  groups.setdefault(key,set()).add(sel)
+ return {key[0] for key,sides in groups.items() if required<=sides}
 def summarize(records,ids,now):
  rows={m:[] for m in MARKETS}
  for r in records:
@@ -76,10 +95,16 @@ def summarize(records,ids,now):
  for m,values in rows.items():
   fresh=[(r,t) for r,t in values if (now-t).total_seconds()<=3600]
   known=lambda r:bool(named_book(r))
+  complete=complete_fresh_matches(fresh,m,now)
+  coverage=round(100*len(complete)/len(ids),2) if complete is not None and ids else None
   result[m]={'matchesWithRecordedPrices':len({r['matchId'] for r,t in values}),
    'matchesWithFreshPrices':len({r['matchId'] for r,t in fresh}),
    'matchesWithFreshNamedBookmaker':len({r['matchId'] for r,t in fresh if known(r)}),
    'freshQuoteRecords':len(fresh),
+   'matchesWithCompleteFreshPrices':len(complete) if complete is not None else None,
+   'completeFreshCoveragePct':coverage,
+   'completeFreshCoverageTargetPct':80,
+   'completeFreshCoverageStatus':'not_measured' if coverage is None else 'meets_target' if coverage>=80 else 'below_target',
    'latestObservedAt':max((t for r,t in values),default=now).isoformat() if values else None,
    'status':'fresh' if fresh else 'stale' if values else 'no_verified_current_prices'}
  return result
@@ -91,7 +116,8 @@ def tennis_winner_audit(records,ids,now):
   t=instant(r.get('checkedAt'));p=r.get('price');book=named_book(r)
   if not t or t>now or not book or type(p) not in (int,float) or not 1<p<100000 or historical(r) or not observation_is_current(r):continue
   provider=norm(r.get('provider')) or 'unknown'
-  key=(r['matchId'],provider,book,t)
+  if not r.get('unit'):continue
+  key=(r['matchId'],provider,book,t,r.get('source'),r.get('unit'),r.get('line'),quote_stage(r))
   pairs.setdefault(key,set()).add(r['selection'])
  complete={k for k,v in pairs.items() if v=={'A','B'}}
  fresh={k for k in complete if (now-k[3]).total_seconds()<=3600}
@@ -123,7 +149,7 @@ def fixture_duplicate_audit(fixture):
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
-  'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.'}
+  'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Complete fresh coverage requires all expected selections at one named bookmaker, same observation time, period, unit, line and source; denominator is all distinct daily fixture IDs, not worldwide fixtures or only active matches. Correct score completeness is not measured. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.'}
  for sport in SPORTS:
   if sport=='tennis':
    fixture=read(D/'daily/dates'/(day+'.json.gz'),{'matches':[]})
@@ -157,7 +183,7 @@ def build():
     audit['comparisonGeneratedAt']=previous.get('generatedAt')
    report['sports'][sport]['winnerAudit']=audit
  tennis=read(D/'markets/index.json',{})
- report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','auditRecoveryCandidates','hourlyEligibilityPolicy','sourceBackoffActive']}
+ report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','plannedThisRun','deferredThisRun','sourceBackoffUntil','hourlyEligibilityPolicy','sourceBackoffActive']}
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
