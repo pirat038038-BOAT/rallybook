@@ -206,3 +206,29 @@ assert "refresh_hourly_sports(fixtures=not full)" in runner
 assert "'scripts/refresh-market-odds.py','--hourly'" in runner
 assert runner.index("'scripts/refresh-market-odds.py','--hourly'")<runner.index("'scripts/build-odds-history.py'")<runner.index("'scripts/report-odds-freshness.py'")
 print('PASS: hourly tennis queue, per-market real freshness for all five sports, no stale/opening/future quote masquerading as new, Python syntax and ordered hourly history generation.')
+
+# Complete coverage must not be inflated by isolated, stale or incomparable selections.
+paired={**base,'period':'match','unit':'winner','line':'','source':'test','provider':'test','selection':'A'}
+def complete_report(records,market='moneyline',ids=None):
+ return R['summarize'](records,{'a','b'} if ids is None else ids,now)[market]
+other={**paired,'selection':'B','price':2.1}
+assert complete_report([paired])['matchesWithCompleteFreshPrices']==0
+assert complete_report([paired,other])['completeFreshCoveragePct']==50.0
+assert complete_report([paired,other])['completeFreshCoverageStatus']=='below_target'
+assert complete_report([paired,other],ids={'a'})['completeFreshCoverageStatus']=='meets_target'
+assert complete_report([paired,{**other,'bookmaker':'Book B'}])['matchesWithCompleteFreshPrices']==0
+assert complete_report([paired,{**other,'checkedAt':'2026-11-27T11:54:00+07:00'}])['matchesWithCompleteFreshPrices']==0
+assert complete_report([paired,{**other,'checkedAt':old_stamp}])['matchesWithCompleteFreshPrices']==0
+assert complete_report([paired,{**other,'provider':'other'}])['matchesWithCompleteFreshPrices']==0
+assert complete_report([paired,{**other,'period':'set1'}])['matchesWithCompleteFreshPrices']==0
+assert complete_report([paired,{**other,'phase':'opening'}])['matchesWithCompleteFreshPrices']==0
+assert complete_report([paired,{**other,'stage':'inplay'}])['matchesWithCompleteFreshPrices']==0
+assert complete_report([{**paired,'bookmaker':None},{**other,'bookmaker':None}])['matchesWithCompleteFreshPrices']==0
+three=[{**paired,'market':'1x2','selection':sel} for sel in ('A','B','X')]
+assert complete_report(three[:2],'1x2')['matchesWithCompleteFreshPrices']==0
+assert complete_report(three,'1x2')['matchesWithCompleteFreshPrices']==1
+totals=[{**paired,'market':'totals','unit':'games','line':20.5,'selection':'Over'},{**other,'market':'totals','unit':'games','line':21.5,'selection':'Under'}]
+assert complete_report(totals,'totals')['matchesWithCompleteFreshPrices']==0
+assert complete_report([totals[0],{**totals[1],'line':20.5}],'totals')['matchesWithCompleteFreshPrices']==1
+assert complete_report([],ids=set())['completeFreshCoveragePct'] is None
+assert complete_report([],'correctScore')['matchesWithCompleteFreshPrices'] is None
