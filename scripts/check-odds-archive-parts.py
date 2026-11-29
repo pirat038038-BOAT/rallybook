@@ -197,3 +197,135 @@ with tempfile.TemporaryDirectory() as tmp:
     assert {x[0] for x in calls}=={'hub-core.js'}|set(plan['multipartReadback'])
     assert readback_hashes(inventory,{logical},reused)=={k:v[0] for k,v in plan['multipartReadback'].items()}
 print('PASS: default legacy plan, explicit opt-in, public reader verification, reused-part readback, no silent rollback, multipart receipt hashes.')
+
+
+# Full publisher transaction with an in-memory public Site, never real network/Git.
+import datetime as dt
+import os
+import shutil
+from zoneinfo import ZoneInfo
+from types import SimpleNamespace
+from unittest.mock import patch
+from contextlib import redirect_stdout
+import io
+
+def simulate_publication(mode):
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        (root/'scripts').mkdir()
+        shutil.copyfile('scripts/prepare-odds-archive-parts.py',root/'scripts/prepare-odds-archive-parts.py')
+        (root/'data').mkdir()
+        today=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
+        now=today+'T00:00:00+07:00'
+        logical='odds-history/tennis/2026-11-27.json.gz'
+        local={}
+        def asset(path,raw):
+            source=root/'dist'/path
+            source.parent.mkdir(parents=True,exist_ok=True)
+            local[path]=item(source,raw)
+        def document(path,obj):
+            asset(path,json.dumps(obj).encode())
+        document('daily/index.json',{'verifiedThrough':today,'lastSuccessAt':now})
+        document('daily/reconciliation-report.json',{'sourcePages':[{'sourceDate':today,'matches':1}],'freshMatches':1})
+        document('daily/update-health.json',{})
+        document('sports-daily/index.json',{'updatedAt':now})
+        asset('daily/dates/'+today+'.json.gz',gzip.compress(b'{}'))
+        for sport in ('football','basketball','volleyball','badminton'):
+            asset('sports-daily/'+sport+'/'+today+'.json.gz',gzip.compress(b'{"matches":[]}'))
+        for path in ('odds-history/update-health.json','markets/index.json','odds-history/free-quota-plan.json'):
+            document(path,{})
+        asset('hub-core.js',b'verified reader')
+        asset('index.html',b'new HTML')
+        asset(logical,large)
+        old_bytes=archive([{'price':1.5}])
+        public={logical:old_bytes,'hub-core.js':b'verified reader'}
+        manifest_path=logical[:-8]+'.parts/manifest.json'
+        if mode=='missing-source':
+            public[manifest_path]=b'old manifest'
+            del local[logical]
+        remote={'revision':'old','files':{k:{'sha256':hashlib.sha256(v).hexdigest(),'size':len(v)} for k,v in public.items()}}
+        calls=[]
+        uploaded={}
+        batches=[]
+        git=[]
+        active=False
+        def request(path,data=None,auth=False):
+            nonlocal active
+            calls.append(path)
+            if path=='/api/updates/manifest':
+                return remote
+            if path=='/api/updates/start':
+                assert auth and data['parent']=='old' and not active
+                return {'revision':'new'}
+            if path=='/api/updates/batch':
+                assert auth and data['revision']=='new' and data['index']==len(batches)
+                if mode=='upload-failure':
+                    raise RuntimeError('Simulated upload failure')
+                for entry in data['files']:
+                    raw=base64.b64decode(entry['base64'],validate=True)
+                    assert hashlib.sha256(raw).hexdigest()==entry['sha256']
+                    assert entry['path'] not in uploaded and entry['path']!=logical
+                    assert not entry['path'].endswith('.html')
+                    uploaded[entry['path']]=raw
+                batches.append(data['index'])
+                return {}
+            if path=='/api/updates/activate':
+                assert auth and data['batches']==len(batches) and data['fileCount']==len(uploaded)
+                assert data['proof']['verifiedThrough']==today
+                public.update(uploaded)
+                active=True
+                return {'revision':'new','activatedAt':now}
+            if path=='/api/updates/status':
+                return {'revision':'new' if active else 'old'}
+            raise AssertionError('Unexpected request: '+path)
+        verified=[]
+        def verify(path,sha,revision):
+            assert revision==('new' if active else 'old')
+            if mode=='reader-failure' and not active and path=='hub-core.js':
+                raise RuntimeError('Simulated reader failure')
+            if mode=='readback-failure' and active and '/part-' in path:
+                raise RuntimeError('Simulated readback failure')
+            assert hashlib.sha256(public[path]).hexdigest()==sha
+            verified.append((revision,path))
+        def git_run(args,**kwargs):
+            git.append(args)
+        fake_git=SimpleNamespace(check_output=lambda *a,**k:'a'*40+'\n',run=git_run)
+        publish=publisher['publish']
+        overrides={'ROOT':root,'inventory':lambda:({},local),'request':request,'verify_asset':verify,'subprocess':fake_git}
+        env={'GITHUB_REPOSITORY':'pirat038038-BOAT/rallybook','GITHUB_REF':'refs/heads/main','GITHUB_RUN_ID':'test','RALLYBOOK_MULTIPART_PUBLICATION_APPROVED':'true'}
+        receipt=root/'data/github-readback.json'
+        with patch.dict(publish.__globals__,overrides),patch.dict(os.environ,env,clear=True),redirect_stdout(io.StringIO()):
+            if mode=='success':
+                publish(root/'stage')
+            else:
+                try:
+                    publish(root/'stage')
+                    raise AssertionError('Expected publication failure: '+mode)
+                except RuntimeError as exc:
+                    assert 'Simulated' in str(exc) or 'source missing' in str(exc)
+        if mode=='success':
+            assert active and receipt.exists() and len(git)==4
+            report=json.loads(receipt.read_text())
+            assert report['dataPublicationVerified'] and report['currentDayPublicationVerified']
+            assert report['pendingNativeHtml']==['index.html']
+            assert not report['pendingHistoricalAssets']
+            packed=report['multipartArchives'][logical]
+            assert packed['archiveSha256']==hashlib.sha256(large).hexdigest()
+            manifest=json.loads(public[manifest_path])
+            restored=b''.join(base64.b64decode(json.loads(public[logical[:-8]+'.parts/'+p['file']])['base64']) for p in manifest['parts'])
+            assert restored==large and public[logical]==old_bytes
+            assert all(('new',path) in verified for path in packed['readbackPaths'])
+            assert report['readbackFiles']==len({path for rev,path in verified if rev=='new'})
+        else:
+            assert not receipt.exists() and not git
+            if mode in ('reader-failure','missing-source'):
+                assert '/api/updates/start' not in calls and not active
+            if mode=='upload-failure':
+                assert not active and '/api/updates/activate' not in calls
+            if mode=='readback-failure':
+                assert active and '/api/updates/status' not in calls
+        assert (root/'dist'/logical).read_bytes()==large
+
+for mode in ('success','reader-failure','missing-source','upload-failure','readback-failure'):
+    simulate_publication(mode)
+print('PASS: full simulated publisher transaction and receipt; failed reader, missing source, failed upload, failed readback never report success.')
