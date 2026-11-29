@@ -447,3 +447,21 @@ for sport,league,source_league,a,b,home,away,country,gender,kickoff in [
  assert M['smart_bind']({**source,'kickoff_utc':shifted},idx,sport) is None
  assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],sport),sport) is None
 print('PASS: five observed fixture spelling variants, orientation and ambiguity/context/time rejection.')
+
+# ISO codes and equivalent country names should not prevent an otherwise
+# exact fixture match; sporting associations and different territories stay distinct.
+for code,name,wrong in [('CZ','Czech Republic','Slovakia'),('BE','Belgium','Netherlands'),
+ ('AT','Austria','Australia'),('FI','Finland','Sweden'),('TR','Turkey','Turkmenistan')]:
+ row={'id':'country-test','a':'Team A','b':'Team B','competition':'Scoped League','start':'2026-11-29T12:00:00Z','country':code,'gender':'men','discipline':'singles'}
+ source={'home':'Team A','away':'Team B','league':'Scoped League','kickoff_utc':row['start'],'country':name,'gender':'men','discipline':'singles'}
+ idx=M['mapping_index']([row],'football')
+ assert M['smart_bind'](source,idx,'football')['id']==row['id']
+ assert M['smart_bind']({**source,'country':wrong},idx,'football') is None
+ assert M['smart_bind']({**source,'gender':'women'},idx,'football') is None
+ assert M['smart_bind']({**source,'discipline':'doubles'},idx,'football') is None
+ assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],'football'),'football') is None
+for a,b in [('England','United Kingdom'),('Scotland','England'),('China','Hong Kong'),('China','Taiwan'),('unknown-a','unknown-b'),('International','World')]:
+ assert not M['compatible_context']({'country':a},{'country':b})
+assert M['compatible_context']({'country':'unknown-a'},{'country':'unknown-a'})
+assert M['compatible_context']({'country':'Belgium'},{})
+print('PASS: exact country-code equivalence; preserve country, gender, discipline and duplicate safeguards.')

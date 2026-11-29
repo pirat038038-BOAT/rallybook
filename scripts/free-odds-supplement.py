@@ -185,10 +185,21 @@ def mapping_index(rows,sport):
    a,b=(team_key(r.get(k),sport,league) for k in ('a','b'))
    if a and b and a!=b:out[(league,tuple(sorted((a,b))))].append(r)
  return out
+# Reuse the existing repository's country names and ISO codes. Do not infer
+# a country from a league or conflate football associations (e.g. England/GB).
+try:
+ COUNTRY_CODES=json.loads((D/'sports-country-codes.js').read_text(encoding='utf-8').split('=',1)[1].strip().rstrip(';'))
+ if not isinstance(COUNTRY_CODES,dict):COUNTRY_CODES={}
+except (OSError,ValueError,IndexError):COUNTRY_CODES={}
+def country_key(value):
+ key=textkey(value)
+ # Unrecognized labels remain distinct; no fuzzy matching or country removal.
+ return COUNTRY_CODES.get(key,key)
 def compatible_context(m,r):
  # If both sources state a context, it must agree. No stripping of qualifiers.
  for mk,rk in [('country','country'),('gender','gender'),('discipline','discipline')]:
-  a,b=textkey(m.get(mk)),textkey(r.get(rk))
+  normalize=country_key if mk=='country' else textkey
+  a,b=normalize(m.get(mk)),normalize(r.get(rk))
   if a and b and a!=b:return False
  return True
 def smart_bind(m,index,sport):
