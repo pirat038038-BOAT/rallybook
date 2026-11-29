@@ -147,7 +147,7 @@ assert len(ns['select_jobs'](league,[],set(),7,age,relevance))==7
 assert len(set(ns['select_jobs'](league+event,event,set(event),40,age,relevance)))==len(league)+len(event)
 # A stale or incomplete priceInfo is not evidence of a healthy current market.
 winner=ns['winner_gap']
-offer={'market':'match_winner','sides':[{'price':1.8},{'price':2.1}],'draw':3.4,'checkedAt':fresh_stamp}
+offer={'market':'match_winner','sides':[{'price':1.8,'bookmaker':'Example'},{'price':2.1,'bookmaker':' example '}],'draw':3.4,'drawBookmaker':'EXAMPLE','sameBookmaker':True,'identityVerified':True,'checkedAt':fresh_stamp}
 for sport in sports:
  for status in ('scheduled','live'):
   fixture={'status':status,'priceInfo':offer}
@@ -161,6 +161,14 @@ for sport in sports:
   assert winner({**fixture,'priceInfo':{**offer,'draw':None}},sport,now)==(2 if sport=='football' else 0)
   assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':True},{'price':2}]}},sport,now)==2
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp},'priceQuotes':[offer]},sport,now)==0
+  assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':1.8},{'price':2.1}]}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'sides':[offer['sides'][0],{'price':2.1,'bookmaker':'Other'}]}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'drawBookmaker':'Other'}},sport,now)==(2 if sport=='football' else 0)
+  assert winner({**fixture,'priceInfo':{**offer,'sameBookmaker':False}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'identityVerified':False}},sport,now)==2
+  assert winner({**fixture,'priceInfo':{**offer,'sides':5}},sport,now)==2
+  for placeholder in ('unknown','not disclosed','not_disclosed','ไม่ระบุ bookmaker','n/a','-',' '):
+   assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}},sport,now)==2
  for status in ('completed','cancelled','unknown',''):
   assert winner({'status':status},sport,now)==0
 # Gap-weighted detail requests retain sport rotation and the original hard slot limit.
