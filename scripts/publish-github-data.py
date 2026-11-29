@@ -95,6 +95,12 @@ def multipart_publication_plan(baseline, remote_files, files, staging, *, today)
  staging = pathlib.Path(staging)
  if staging.resolve().is_relative_to((ROOT/'dist').resolve()):
   raise ValueError('Staging must be outside dist')
+ # A previously published manifest may outlive the original static baseline.
+ # Never report full archive readback if its logical source disappeared.
+ for key in set(remote_files)|set(baseline):
+  match = re.fullmatch(r'(odds-history/(?:tennis|football|basketball|volleyball|badminton)/\d{4}-\d{2}-\d{2})\.parts/manifest\.json',key)
+  if match and match.group(1)+'.json.gz' not in files:
+   raise RuntimeError('Published multipart archive source missing: '+match.group(1)+'.json.gz')
  ordinary = dict(files)
  packed = {}
  expected = {}
