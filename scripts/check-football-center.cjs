@@ -341,3 +341,30 @@ assert(controls.results.innerHTML.includes('Monitoring สถิตินัก�
 controls.role.value='';controls.role.onchange();
 assert(controls.results.innerHTML.includes('3 นัดที่พบชื่อ'));
 console.log('PASS: filtered football player monthly charts, explicit counts, missing vs zero, valid dates and live filter wiring');
+
+const {footballPlayerPer90,footballPlayerRecentRows,footballPlayerRecentHtml}=require('../dist/football.js');
+const per90Rows=[
+ {id:'a',date:'2026-01-01',start:'2026-01-01T12:00:00Z',opponent:'<A>',stats:{played:true,minutesPlayed:30,goals:1,assists:0}},
+ {id:'b',date:'2026-01-02',start:'2026-01-02T12:00:00Z',stats:{minutesPlayed:90,goals:0}},
+ {id:'c',date:'2026-01-03',start:'2026-01-03T12:00:00Z',stats:{minutesPlayed:60,assists:2}},
+ {id:'d',date:'2026-01-04',start:'2026-01-04T12:00:00Z',stats:{minutesPlayed:0,goals:5}},
+ {id:'e',date:'2026-01-05',start:'2026-01-05T12:00:00Z',stats:{played:false,minutesPlayed:90,goals:3}},
+ {id:'f',date:'2026-01-06',start:'2026-01-06T12:00:00',stats:{goals:7}}
+];
+const p90=footballPlayerPer90(per90Rows);
+assert.deepEqual(p90.metrics.goals,{known:2,minutes:120,events:1,rate:0.75});
+assert.deepEqual(p90.metrics.assists,{known:2,minutes:90,events:2,rate:2});
+assert.deepEqual(p90.metrics.redCards,{known:0,minutes:0,events:0,rate:null});
+assert.equal(footballPlayerPer90([per90Rows[1]]).metrics.goals.rate,0);
+assert.deepEqual(footballPlayerRecentRows(per90Rows).map(r=>r.id),['e','d','c','b','a']);
+const recentPlayer=footballPlayerRecentHtml(per90Rows,escapeHtmlForPlayerTest);
+function escapeHtmlForPlayerTest(v){return String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+assert(recentPlayer.includes('0.75')&&recentPlayer.includes('2.00')&&recentPlayer.includes('120 นาที')&&recentPlayer.includes('ไม่รวม 1 นัด'));
+assert(recentPlayer.includes('&lt;A&gt;')&&recentPlayer.includes('aria-label="ประตู รายแมตช์"'));
+assert(footballPlayerRecentHtml([],String).includes('ไม่พบแมตช์'));
+assert(controls.results.innerHTML.includes('ผลงานรายนัดและสถิติต่อ 90 นาที'));
+controls.role.value='bench';controls.role.onchange();
+assert(controls.results.innerHTML.includes('ผลงานรายนัดและสถิติต่อ 90 นาที'));
+assert(controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
+controls.role.value='';controls.role.onchange();
+console.log('PASS: player per-90 paired denominators, weighted rates, zero and missing, timezone ordering, escaped chart labels and filter integration');
