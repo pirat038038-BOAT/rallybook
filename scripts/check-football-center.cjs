@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml,footballTransferRows,footballTransferFilter,footballTransferExportRows,footballTransferCSV,footballTransferTable}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -246,6 +246,19 @@ const marketHtml=footballPlayerMarketHtml(marketRecord,String);
 assert(marketHtml.includes('50,000,000 EUR')&&marketHtml.includes('45,000,000 EUR')&&marketHtml.includes('2026-07-01'));
 assert(footballPlayerMarketHtml(null,String).includes('ยังไม่มีรายการซื้อขาย'));
 assert(footballPlayerProfileHtml(player,String,perfHist,[],marketRecord).includes('มูลค่าตลาดนักฟุตบอล'));
+const transferFixture={schema:1,players:{'ESPN|football|men||1':{transfers:[{date:'2026-07-01',from:{id:'1',name:'A'},to:{id:'2',name:'B'},fee:{kind:'fee',amount:45000000,currency:'EUR',raw:'€45M'},provider:'API-Football',source:'https://example.test',checkedAt:'2026-11-29T00:00:00Z'},{date:'2025-07-01',from:{id:'2',name:'B'},to:{id:'3',name:'C'},fee:{kind:'loan',amount:null,raw:'Loan'},provider:'API-Football',source:'https://example.test',checkedAt:'2026-11-29T00:00:00Z'}]}}};
+const transferRows=footballTransferRows(transferFixture,[player]);
+assert.equal(transferRows.length,2);
+assert.equal(transferRows[0].name,player.name);
+assert.equal(footballTransferFilter(transferRows,{currency:'EUR',min:'10000000',max:'50000000',club:'B',query:player.name}).rows.length,1);
+assert(footballTransferFilter(transferRows,{min:'0'}).invalid);
+assert(footballTransferFilter(transferRows,{from:'2026-01-01',to:'2025-01-01'}).invalid);
+assert.equal(footballTransferFilter(transferRows,{kind:'loan'}).rows[0].amount,null);
+assert.equal(footballTransferExportRows(transferRows).length,3);
+assert(footballTransferCSV([{...transferRows[0],name:'=1+1'}]).includes("'=1+1"));
+assert(footballTransferTable(transferRows,String).html.includes('45000000'));
+assert.equal(footballTransferTable(Array(51).fill(transferRows[0]),String,1).index,1);
+assert.equal(footballTransferRows(null,[]).length,0);
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
@@ -276,7 +289,7 @@ async function run(failed){
  assert(el('league-club-body').innerHTML.includes('เลือกทีม'));
  assert(el('league-player-body').innerHTML.includes('คลิกชื่อ'));
  assert(el('player-directory-body').innerHTML.includes('ข้อมูลต้นทางบางส่วนโหลดไม่สำเร็จ'));
- assert(el('player-directory-next').disabled);
+ assert(el('player-directory-next').disabled);assert(el('transfer-csv').disabled&&el('transfer-xlsx').disabled);assert(el('transfer-body').innerHTML.includes('ยังโหลดฐานข้อมูลซื้อขายไม่ได้'));
  assert(el('league-center-prev').disabled);
  assert(el('league-center-next').disabled);
  el('league-center-size').value='25';el('league-center-size').onchange();
