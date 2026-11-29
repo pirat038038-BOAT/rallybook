@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -237,6 +237,15 @@ const mc=footballMetadataCoverage([statsA,statsB,statsC,matchForPlayer(11,true,{
 assert.deepEqual(mc,{completed:5,espn:4,metadata:3,venue:0,events:0,lineup:3,bothLineups:0,playerStats:2});
 assert(footballMetadataCoverageHtml(mc,String).includes('75.00%'));
 assert(footballMetadataCoverageHtml(footballMetadataCoverage([]),String).includes('—'));
+const marketDoc={schema:1,players:{'ESPN|football|men||1':{currentClub:{name:'<Club>',asOf:'2026-11-29',provider:'Test'},marketValues:[{date:'2026-11-01',amount:50000000,currency:'EUR'}],transfers:[{date:'2026-07-01',from:{name:'A'},to:{name:'B'},fee:{kind:'fee',raw:'€45M',amount:45000000,currency:'EUR'}}]}}};
+const marketRecord=footballMarketRecord(player,marketDoc);
+assert(marketRecord);
+assert.equal(footballMarketRecord({...player,id:'999'},marketDoc),null);
+assert.equal(footballMarketRecord({...player,clubKey:'ESPN|football|women||123'},marketDoc),null);
+const marketHtml=footballPlayerMarketHtml(marketRecord,String);
+assert(marketHtml.includes('50,000,000 EUR')&&marketHtml.includes('45,000,000 EUR')&&marketHtml.includes('2026-07-01'));
+assert(footballPlayerMarketHtml(null,String).includes('ยังไม่มีรายการซื้อขาย'));
+assert(footballPlayerProfileHtml(player,String,perfHist,[],marketRecord).includes('มูลค่าตลาดนักฟุตบอล'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');

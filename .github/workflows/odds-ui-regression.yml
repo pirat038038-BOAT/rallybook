@@ -5,6 +5,9 @@ on:
     paths:
       - "dist/football.js"
       - "scripts/check-football-center.cjs"
+      - "scripts/import-football-player-market.py"
+      - "scripts/check-football-player-market.py"
+      - "dist/football-player-market.json"
       - "scripts/refresh-football-rosters.py"
       - "scripts/check-football-rosters.py"
       - "scripts/refresh-sports-daily.py"
@@ -77,6 +80,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/check-football-rosters.py
+      - run: python scripts/check-football-player-market.py
       - run: python scripts/check-odds-monitoring.py
       - run: python scripts/check-free-odds.py
       - run: python scripts/check-api-sports-extra-probe.py
