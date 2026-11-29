@@ -61,6 +61,7 @@ function freshnessGroupsHtml(m){
 function dailyModel(rows,options={}){
  const counts={scheduled:0,live:0,completed:0,other:0},outcomes={a:0,b:0,draw:0,unconfirmed:0},prices={priced:0,partial:0,missing:0,priceUnknown:0},groups=new Map();
  const supported=options.priceSupported!==false;
+ const now=options.now??Date.now();
  for(const r of rows){
   const state=['scheduled','live','completed'].includes(r.status)?r.status:'other';counts[state]++;
   if(state==='completed'){
@@ -75,7 +76,7 @@ function dailyModel(rows,options={}){
  }
  const sorted=[...groups.values()].sort((a,b)=>b.value-a.value||a.label.localeCompare(b.label));
  const top=sorted.slice(0,12);if(sorted.length>12)top.push({label:'รายการอื่น '+(sorted.length-12)+' รายการ',value:sorted.slice(12).reduce((n,r)=>n+r.value,0)});
- return {total:rows.length,counts,outcomes,prices,tournaments:top,tournamentCount:sorted.length,priceSupported:supported,freshness:options.freshness===true?freshnessModel(rows,options.now??Date.now(),supported,options.fixtureCheckedAt):null,priceTarget:options.freshness===true&&supported?freshnessGroups(rows,options):null};
+ return {total:rows.length,counts,outcomes,prices,tournaments:top,tournamentCount:sorted.length,priceSupported:supported,freshness:options.freshness===true?freshnessModel(rows,now,supported,options.fixtureCheckedAt):null,priceTarget:options.freshness===true&&supported?freshnessGroups(rows,{...options,now}):null};
 }
 function bars(title,items,denominator,unit='แมตช์'){
  const max=Math.max(1,Number.isFinite(denominator)?denominator:0,...items.map(r=>r.value));
