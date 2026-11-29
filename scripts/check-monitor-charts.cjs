@@ -292,3 +292,32 @@ assert.equal(M.freshnessGroups([{...targetRows[0],priceInfo:null}],targetOpts).o
 assert(fs.readFileSync('dist/daily.js','utf8').includes("providerLabel:r=>r.supplemental?'MoviOdds':'TennisExplorer'"));
 assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('providerLabel:r=>r.provider'));
 console.log('PASS: scoped 80% active A/B freshness target, integer gap, partitioned providers and tournaments, no stale/unknown/incomplete credit, unsupported and empty scope');
+
+
+const gapNow=Date.parse('2026-11-30T00:00:00Z');
+const gapRow=(prices,checkedAt,status)=>({status:'scheduled',prices,priceInfo:{checkedAt},priceCheck:status===undefined?undefined:{status}});
+const gapRows=[
+ gapRow([null,null],null,'failed'),gapRow([2,null],null,'no_price'),
+ gapRow([2,2,3],null,'ambiguous_identity'),gapRow([2,2],null),
+ gapRow([2,2],'2026-11-29T23:30:00','deferred'),
+ gapRow([2,2],'2026-11-30T00:01:00Z','conflicting_response'),
+ gapRow([2,2],'2026-11-29T22:59:59Z','missing_response'),
+ gapRow([2,2],'2026-11-29T23:00:00Z','failed'),
+ {...gapRow([2,2],null,'failed'),status:'completed'}
+];
+const gapModel=M.priceGapModel(gapRows,gapNow);
+assert.equal(gapModel.total,8);assert.equal(gapModel.fresh,1);assert.equal(gapModel.gap,7);
+assert.deepEqual(gapModel.reasons,{missing:1,partial:1,invalidPair:1,noTimestamp:1,invalidTimestamp:1,futureTimestamp:1,stale:1});
+assert.equal(Object.values(gapModel.checks).reduce((a,b)=>a+b,0),7);
+assert.equal(gapModel.checks.failed,1);assert.equal(gapModel.checks.unrecorded,1);
+assert.equal(gapModel.fresh,M.freshnessModel(gapRows,gapNow).prices.fresh);
+assert.equal(gapModel.gap,gapModel.total-M.freshnessGroups(gapRows,{now:gapNow}).overall.fresh);
+assert.equal(M.priceGapModel([gapRow([2,2],null,'__proto__')],gapNow).checks.other,1);
+assert.equal(M.priceGapModel([gapRow([2,2],null,'<unsafe>')],gapNow).checks.other,1);
+assert(!M.priceGapHtml(M.priceGapModel([gapRow([2,2],null,'<unsafe>')],gapNow)).includes('<unsafe>'));
+assert(M.priceGapHtml(gapModel).includes('7 / 8')&&M.priceGapHtml(gapModel).includes('ห้ามนำยอดมาบวกกัน'));
+assert(M.priceGapHtml(M.priceGapModel([],gapNow)).includes('ไม่มีแมตช์'));
+assert(M.priceGapHtml(M.priceGapModel([gapRows[7]],gapNow)).includes('ทั้ง 1 นัด'));
+assert.equal(M.dailyModel(gapRows,{freshness:true,priceSupported:false,now:gapNow}).priceGap,null);
+assert(M.dailyHtml(M.dailyModel(gapRows,{freshness:true,now:gapNow}),'2026-11-30').includes('Price Gap Diagnostics'));
+console.log('PASS: mutually exclusive price gap observations, independent check status, freshness parity, active scope, unknown status and unsupported sports');
