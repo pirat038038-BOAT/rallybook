@@ -7,7 +7,8 @@ now=dt.datetime(2026,11,27,12,17,tzinfo=TZ);day=now.date()
 eligible=M['hourly_eligible']
 assert eligible({},day,day,now)
 assert eligible({'checkedAt':'2026-11-27T00:48:05+07:00','status':'completed'},day,day,now)
-assert eligible({'lastAttemptAt':'2026-11-27T11:59:00+07:00','lastError':'temporary'},day,day,now)
+assert not eligible({'lastAttemptAt':'2026-11-27T11:59:00+07:00','lastError':'temporary'},day,day,now)
+assert eligible({'lastAttemptAt':'2026-11-27T11:17:00+07:00','lastError':'temporary'},day,day,now)
 assert not eligible({'checkedAt':'2026-11-27T12:01:00+07:00'},day,day,now)
 assert not eligible({},day-dt.timedelta(days=2),day,now)
 assert not eligible({},day+dt.timedelta(days=4),day,now)
@@ -255,3 +256,111 @@ assert pause_until(500,None,epoch) is None
 from email.utils import format_datetime
 assert pause_until(429,format_datetime(now+dt.timedelta(hours=2)),epoch)==epoch+7200
 print('PASS: TennisExplorer access-denial and Retry-After pause policy.')
+
+jitter=dt.datetime(2026,11,29,17,59,tzinfo=TZ);jday=jitter.date()
+assert eligible({'checkedAt':'2026-11-29T17:00:00+07:00'},jday,jday,jitter)
+assert eligible({'checkedAt':'2026-11-29T10:04:00Z'},jday,jday,jitter)
+assert not eligible({'checkedAt':'2026-11-29T17:04:01+07:00'},jday,jday,jitter)
+assert not eligible({'lastAttemptAt':'2026-11-29T17:00:00+07:00','lastError':'temporary'},jday,jday,jitter)
+assert eligible({'lastAttemptAt':'2026-11-29T16:59:00+07:00','lastError':'temporary'},jday,jday,jitter)
+assert not eligible({'checkedAt':'2026-11-29T18:00:00+07:00'},jday,jday,jitter)
+assert not eligible({'checkedAt':'2026-11-29T17:00:00'},jday,jday,jitter)
+assert not eligible({'checkedAt':'invalid'},jday,jday,jitter)
+assert not eligible({'checkedAt':'2026-11-27T00:00:00+07:00'},jday-dt.timedelta(days=2),jday,jitter)
+assert not eligible({'checkedAt':'2026-11-29T16:59:00+07:00','lastAttemptAt':'2026-11-29T17:30:00+07:00'},jday,jday,jitter)
+
+# Tennis A/B completeness requires one full-match bookmaker pair.
+complete=M['complete_winner']
+def winner_market(books,period='match'):
+ return {'moneyline':[{'period':period,'bookmakers':[{'name':'Book A','selections':{k:{'price':v} for k,v in b.items()}} for b in books]}]}
+assert complete(winner_market([{'A':1.8,'B':2.1}]))
+assert not complete(winner_market([{'A':1.8}]))
+assert not complete(winner_market([{'B':2.1}]))
+assert not complete(winner_market([{'A':1.8},{'B':2.1}]))
+assert not complete(winner_market([{'A':1.8,'B':2.1}],'set-1'))
+assert not complete(winner_market([{'A':True,'B':2.1}]))
+assert not complete(winner_market([{'A':1,'B':2.1}]))
+assert not complete({})
+print('PASS: complete tennis A/B winner pair validation.')
+
+
+
+# Source-response diagnosis must be computed before retaining historical prices.
+outcome=M['winner_source_outcome'];tally=M['tally_source_outcome']
+empty={'markets':{'moneyline':[]}}
+def no_price(offers):
+ return {**empty,'marketStatus':{'moneyline':{'reportedOffers':offers}}}
+cases=[
+ (no_price(0),None,'source_reports_zero'),
+ (no_price(5),None,'advertised_but_unparsed'),
+ (no_price(None),None,'unconfirmed_no_quotes'),
+ (no_price(True),None,'unconfirmed_no_quotes'),
+ ({'markets':winner_market([{'A':1.8,'B':2.1}])},None,'complete_ab'),
+ ({'markets':winner_market([{'A':1.8}])},None,'partial_or_nonmatch_ab'),
+ ({'markets':winner_market([{'A':1.8,'B':2.1}],'set-1')},None,'partial_or_nonmatch_ab'),
+ (None,{'error':'Source participant identity mismatch; quote rows rejected'},'identity_rejected'),
+ (None,{'error':'HTTP Error 429'},'rate_limited'),
+ (None,{'error':'HTTP Error 403'},'access_denied'),
+ (None,{'error':'Timeout'},'request_or_parse_error')]
+diagnosis={}
+for result,error,expected in cases:
+ assert outcome(result,error)==expected
+ tally(diagnosis,'women-singles','scheduled',expected)
+assert sum(diagnosis['winnerSourceOutcomes'].values())==len(cases)
+assert diagnosis['winnerByCategory']['women-singles']==diagnosis['winnerSourceOutcomes']
+assert diagnosis['winnerByFixtureStatus']['scheduled']==diagnosis['winnerSourceOutcomes']
+assert diagnosis['winnerSourceOutcomes']['unconfirmed_no_quotes']==2
+# An earlier retained quote never alters a recorded source-zero observation.
+raw=no_price(0)
+before=outcome(raw)
+raw['markets']={'moneyline':winner_market([{'A':1.8,'B':2.1}])['moneyline']}
+assert before=='source_reports_zero'
+print('PASS: current TennisExplorer winner source outcomes, category/status partitions and retained-price isolation.')
+
+# Known start and newly visible listing prices receive bounded urgent priority.
+priority=M['winner_priority']
+row=[None]*17;row[1]='12:00';row[5]='scheduled';row[16]={'freshPrices':[1.8,2.1],'checkedAt':fresh_stamp}
+unknown=list(row);unknown[1]=None
+assert priority({},row,now)>priority({},unknown,now)>0
+assert priority({'winnerComplete':True,'winnerCheckedAt':fresh_stamp},row,now)<priority({},row,now)
+stale=list(row);stale[16]={**row[16],'checkedAt':old_stamp}
+assert priority({},stale,now)==priority({},unknown,now)
+terminal=list(row);terminal[5]='completed'
+assert priority({},terminal,now)==0
+assert not complete({'moneyline':[{'period':'match','bookmakers':[{'name':'unknown','selections':{'A':{'price':1.8},'B':{'price':2.1}}}]}]})
+print('PASS: bounded known-start winner recovery priority and elapsed scheduler.')
+
+# Provider audit never combines partial quotes across sources or observations.
+audit=R['tennis_winner_audit']
+def aq(mid,side,provider='TennisExplorer',stamp=fresh_stamp,**kw):
+ return {**base,'matchId':mid,'selection':side,'period':'match','unit':'winner','provider':provider,'checkedAt':stamp,**kw}
+ar=[aq('a','A'),aq('a','B'),aq('b','A'),aq('b','B','MoviOdds'),aq('c','A','MoviOdds'),aq('c','B','MoviOdds'),aq('d','A',stamp=old_stamp),aq('d','B',stamp=old_stamp),aq('e','A'),aq('e','B',stamp='2026-11-27T11:56:00+07:00'),aq('f','A',phase='opening'),aq('f','B'),aq('outside','A'),aq('outside','B')]
+report=audit(ar,set('abcdef'),now)
+assert report['fixtureCount']==6 and report['completeFreshMatches']==2
+assert report['targetPct']==80 and report['stretchTargetPct']==91.2
+assert report['completeStaleMatches']==1 and report['missingCompleteMatches']==3
+assert report['recoveryMatchIds']==['b','d','e','f']
+assert report['providers']['tennisexplorer']['exclusiveFreshMatches']==1
+assert report['providers']['moviodds']['exclusiveFreshMatches']==1
+assert audit([],set(),now)['coveragePct'] is None
+print('PASS: provider-separated complete A/B freshness audit.')
+
+
+# Compare only identical fixture IDs; additions/removals are not recovery.
+compare=R['recovery_comparison']
+assert compare({'fixtureIds':['a','b','c','gone'],'recoveryMatchIds':['a','b','gone']},{'fixtureIds':['a','b','c','new'],'recoveryMatchIds':['b','c','new']})=={'comparableMatches':3,'recovered':1,'regressed':1,'stillMissing':1,'newFixtures':1,'removedFixtures':1}
+assert all(v==0 for v in compare({},{}).values())
+print('PASS: same-fixture hourly recovery comparison.')
+
+# Gap categories partition every uncovered fixture.
+gaps=audit(ar,set('abcdef'),now)['gapReasons']
+assert gaps=={'noValidCurrentObservation':0,'partialOrUnpairedOnly':3,'completeButStale':1}
+assert audit([],{'missing'},now)['gapReasons']['noValidCurrentObservation']==1
+print('PASS: mutually exclusive winner gap reasons.')
+
+# Duplicate candidates are advisory and do not merge different events.
+dup=R['fixture_duplicate_audit']
+assert dup({'matches':[['a',0,1,2,3],['a',0,1,2,3],['b',0,1,3,2],['c',0,2,2,3]]})=={'repeatedFixtureIds':['a'],'candidateGroups':[['a','b']],'candidateGroupCount':1,'candidateMatchCount':2}
+assert dup({'matches':[]})['candidateMatchCount']==0
+print('PASS: tennis duplicate fixture diagnostics.')
+
