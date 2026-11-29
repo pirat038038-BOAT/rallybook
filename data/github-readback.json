@@ -1,12 +1,12 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "46271551221-1-460f90850cec4b6c",
-  "commit": "1d6f6bd4d91bba187ae8d41d15dab612240070ce",
-  "changedFiles": 173,
-  "readbackFiles": 175,
+  "revision": "46273522167-1-8fa2ae8f578d48fd",
+  "commit": "82ef4e4fca24b523fb476280c80f9ed3225afb3f",
+  "changedFiles": 143,
+  "readbackFiles": 147,
   "verifiedThrough": "2026-11-29",
-  "sourceUpdatedAt": "2026-11-29T21:12:57.992992+07:00",
-  "activatedAt": "2026-11-29T14:21:58.370Z",
+  "sourceUpdatedAt": "2026-11-29T21:34:18.222422+07:00",
+  "activatedAt": "2026-11-29T14:38:47.219Z",
   "workRequired": true,
   "dataPublicationVerified": false,
   "currentDayPublicationVerified": true,
@@ -34,51 +34,55 @@
   "sportsDaily": {
     "football": {
       "date": "2026-11-29",
-      "matches": 419,
-      "attemptedAt": "2026-11-29T21:13:55.257178+07:00",
+      "matches": 420,
+      "attemptedAt": "2026-11-29T21:35:14.384242+07:00",
       "connectionStatus": "partial",
-      "sha256": "44502a8abed9e498be43a3c5f419a1aa804fd02aa0ba0130428702d18ce3a2f0",
+      "sha256": "7afc5ee07427fb4439c672a79ac0e3403ba742120ec78df93345edd857916427",
       "readbackVerified": true
     },
     "basketball": {
       "date": "2026-11-29",
       "matches": 270,
-      "attemptedAt": "2026-11-29T21:13:55.257178+07:00",
+      "attemptedAt": "2026-11-29T21:35:14.384242+07:00",
       "connectionStatus": "partial",
-      "sha256": "04698673467d600e5e5cb1d132f5d68473f5fbe7b682eff2ff2fd63346b46a42",
+      "sha256": "14ee9474ab6fa872cc30613662705f70fc2c737715a933aa12cae4071aa7934f",
       "readbackVerified": true
     },
     "volleyball": {
       "date": "2026-11-29",
       "matches": 103,
-      "attemptedAt": "2026-11-29T21:13:55.257178+07:00",
+      "attemptedAt": "2026-11-29T21:35:14.384242+07:00",
       "connectionStatus": "partial",
-      "sha256": "18a982891a0de83df73b6f394019715b7b370b8961a1a42acf74b99d71b9c911",
+      "sha256": "0cfc8079a52a51ae4b79fd563c24b2ae15863d6ee4077a3a74d8342fd84a5f68",
       "readbackVerified": true
     },
     "badminton": {
       "date": "2026-11-29",
       "matches": 11,
-      "attemptedAt": "2026-11-29T21:13:55.257178+07:00",
+      "attemptedAt": "2026-11-29T21:35:14.384242+07:00",
       "connectionStatus": "partial",
-      "sha256": "6dcf03d2074e46b573820f88df6c30657e3c8fe0d4b9da7b56b6c7ae86560ed5",
+      "sha256": "a742e17814f3a57007cdde3f2970ac7e21b9ef6e335754a51d19e69312d24abe",
       "readbackVerified": true
     }
   },
-  "sportsIndexUpdatedAt": "2026-11-29T21:13:55.257178+07:00",
+  "sportsIndexUpdatedAt": "2026-11-29T21:35:14.384242+07:00",
   "oddsFreshness": {
     "date": "2026-11-29",
-    "generatedAt": "2026-11-29T21:20:14.538256+07:00",
+    "generatedAt": "2026-11-29T21:37:18.066844+07:00",
     "targetIntervalMinutes": 60,
     "sports": {
       "tennis": {
-        "matches": 587,
+        "matches": 586,
         "markets": {
           "1x2": {
             "matchesWithRecordedPrices": 0,
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -87,14 +91,22 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
           "moneyline": {
-            "matchesWithRecordedPrices": 157,
-            "matchesWithFreshPrices": 157,
-            "matchesWithFreshNamedBookmaker": 157,
-            "freshQuoteRecords": 2424,
+            "matchesWithRecordedPrices": 156,
+            "matchesWithFreshPrices": 156,
+            "matchesWithFreshNamedBookmaker": 156,
+            "freshQuoteRecords": 2398,
+            "matchesWithCompleteFreshPrices": 156,
+            "completeFreshCoveragePct": 26.62,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T14:19:23.892668+00:00",
             "status": "fresh"
           },
@@ -103,38 +115,58 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
           "totals": {
-            "matchesWithRecordedPrices": 81,
-            "matchesWithFreshPrices": 81,
-            "matchesWithFreshNamedBookmaker": 81,
-            "freshQuoteRecords": 2232,
+            "matchesWithRecordedPrices": 80,
+            "matchesWithFreshPrices": 80,
+            "matchesWithFreshNamedBookmaker": 80,
+            "freshQuoteRecords": 2206,
+            "matchesWithCompleteFreshPrices": 80,
+            "completeFreshCoveragePct": 13.65,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T14:19:13.692475+00:00",
             "status": "fresh"
           },
           "setHandicap": {
-            "matchesWithRecordedPrices": 82,
-            "matchesWithFreshPrices": 82,
-            "matchesWithFreshNamedBookmaker": 82,
-            "freshQuoteRecords": 1008,
+            "matchesWithRecordedPrices": 81,
+            "matchesWithFreshPrices": 81,
+            "matchesWithFreshNamedBookmaker": 81,
+            "freshQuoteRecords": 994,
+            "matchesWithCompleteFreshPrices": 81,
+            "completeFreshCoveragePct": 13.82,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T21:18:07.560624+07:00",
             "status": "fresh"
           },
           "gameHandicap": {
-            "matchesWithRecordedPrices": 74,
-            "matchesWithFreshPrices": 74,
-            "matchesWithFreshNamedBookmaker": 74,
-            "freshQuoteRecords": 2254,
+            "matchesWithRecordedPrices": 73,
+            "matchesWithFreshPrices": 73,
+            "matchesWithFreshNamedBookmaker": 73,
+            "freshQuoteRecords": 2238,
+            "matchesWithCompleteFreshPrices": 73,
+            "completeFreshCoveragePct": 12.46,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T14:19:13.692475+00:00",
             "status": "fresh"
           },
           "correctScore": {
-            "matchesWithRecordedPrices": 85,
-            "matchesWithFreshPrices": 85,
-            "matchesWithFreshNamedBookmaker": 85,
-            "freshQuoteRecords": 1288,
+            "matchesWithRecordedPrices": 84,
+            "matchesWithFreshPrices": 84,
+            "matchesWithFreshNamedBookmaker": 84,
+            "freshQuoteRecords": 1276,
+            "matchesWithCompleteFreshPrices": null,
+            "completeFreshCoveragePct": null,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "not_measured",
             "latestObservedAt": "2026-11-29T21:18:07.560624+07:00",
             "status": "fresh"
           },
@@ -143,6 +175,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           }
@@ -222,14 +258,18 @@
         }
       },
       "football": {
-        "matches": 419,
+        "matches": 420,
         "markets": {
           "1x2": {
-            "matchesWithRecordedPrices": 160,
-            "matchesWithFreshPrices": 30,
-            "matchesWithFreshNamedBookmaker": 30,
-            "freshQuoteRecords": 90,
-            "latestObservedAt": "2026-11-29T21:13:55.257178+07:00",
+            "matchesWithRecordedPrices": 161,
+            "matchesWithFreshPrices": 31,
+            "matchesWithFreshNamedBookmaker": 31,
+            "freshQuoteRecords": 165,
+            "matchesWithCompleteFreshPrices": 31,
+            "completeFreshCoveragePct": 7.38,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
+            "latestObservedAt": "2026-11-29T21:35:14.384242+07:00",
             "status": "fresh"
           },
           "doubleChance": {
@@ -237,6 +277,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -245,15 +289,23 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T20:08:09.772203+07:00",
             "status": "stale"
           },
           "handicap": {
-            "matchesWithRecordedPrices": 102,
-            "matchesWithFreshPrices": 29,
-            "matchesWithFreshNamedBookmaker": 29,
-            "freshQuoteRecords": 58,
-            "latestObservedAt": "2026-11-29T21:13:55.257178+07:00",
+            "matchesWithRecordedPrices": 104,
+            "matchesWithFreshPrices": 31,
+            "matchesWithFreshNamedBookmaker": 31,
+            "freshQuoteRecords": 110,
+            "matchesWithCompleteFreshPrices": 31,
+            "completeFreshCoveragePct": 7.38,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
+            "latestObservedAt": "2026-11-29T21:35:14.384242+07:00",
             "status": "fresh"
           },
           "totals": {
@@ -261,6 +313,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T10:03:50.885154+00:00",
             "status": "stale"
           },
@@ -269,6 +325,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -277,6 +337,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -285,6 +349,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": null,
+            "completeFreshCoveragePct": null,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "not_measured",
             "latestObservedAt": "2026-11-29T10:03:50.885154+00:00",
             "status": "stale"
           },
@@ -293,6 +361,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T10:03:25.478529+00:00",
             "status": "stale"
           }
@@ -302,14 +374,14 @@
           "stageRecords": {
             "inplay": 2608,
             "prematch": 0,
-            "unknown": 715883
+            "unknown": 716281
           },
           "inplayCurrentObservations": 2608,
           "freshQuotes": 0,
           "freshMatches": 0,
           "freshPrimaryMatches": 0,
           "freshNonPrimaryMatches": 0,
-          "freshLiveFixtureMatches": 57,
+          "freshLiveFixtureMatches": 51,
           "freshLiveFixturesWithInplayOdds": 0,
           "freshLiveFixtureCoveragePct": 0.0,
           "coverageTargetPct": 80,
@@ -379,6 +451,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -387,6 +463,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -395,6 +475,10 @@
             "matchesWithFreshPrices": 2,
             "matchesWithFreshNamedBookmaker": 2,
             "freshQuoteRecords": 4,
+            "matchesWithCompleteFreshPrices": 2,
+            "completeFreshCoveragePct": 0.74,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T14:19:56.744760+00:00",
             "status": "fresh"
           },
@@ -403,6 +487,10 @@
             "matchesWithFreshPrices": 2,
             "matchesWithFreshNamedBookmaker": 2,
             "freshQuoteRecords": 4,
+            "matchesWithCompleteFreshPrices": 2,
+            "completeFreshCoveragePct": 0.74,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T14:19:56.744760+00:00",
             "status": "fresh"
           },
@@ -411,6 +499,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -419,6 +511,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -427,6 +523,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -435,6 +535,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": null,
+            "completeFreshCoveragePct": null,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "not_measured",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -443,6 +547,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           }
@@ -529,6 +637,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -537,6 +649,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -545,6 +661,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T16:59:39.685432+07:00",
             "status": "stale"
           },
@@ -553,6 +673,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -561,6 +685,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -569,6 +697,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -577,6 +709,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -585,6 +721,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": null,
+            "completeFreshCoveragePct": null,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "not_measured",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -593,6 +733,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           }
@@ -679,6 +823,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -687,6 +835,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -695,6 +847,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T16:59:39.686079+07:00",
             "status": "stale"
           },
@@ -703,6 +859,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-29T07:26:04.601691+00:00",
             "status": "stale"
           },
@@ -711,6 +871,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -719,6 +883,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -727,6 +895,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -735,6 +907,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": null,
+            "completeFreshCoveragePct": null,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "not_measured",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           },
@@ -743,6 +919,10 @@
             "matchesWithFreshPrices": 0,
             "matchesWithFreshNamedBookmaker": 0,
             "freshQuoteRecords": 0,
+            "matchesWithCompleteFreshPrices": 0,
+            "completeFreshCoveragePct": 0.0,
+            "completeFreshCoverageTargetPct": 80,
+            "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": null,
             "status": "no_verified_current_prices"
           }
@@ -822,40 +1002,19 @@
         }
       }
     },
-    "note": "Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.",
+    "note": "Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Complete fresh coverage requires all expected selections at one named bookmaker, same observation time, period, unit, line and source; denominator is all distinct daily fixture IDs, not worldwide fixtures or only active matches. Correct score completeness is not measured. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.",
     "tennisAttempt": {
-      "lastAttemptAt": "2026-11-29T21:14:45.699760+07:00",
-      "finishedAt": "2026-11-29T21:18:16.378591+07:00",
+      "lastAttemptAt": "2026-11-29T21:36:01.803707+07:00",
+      "finishedAt": "2026-11-29T21:36:05.612058+07:00",
       "refreshMode": "hourly",
-      "eligibleThisRun": 934,
-      "attemptedThisRun": 934,
-      "failedThisRun": 5,
-      "attemptedByDate": {
-        "2026-11-29": {
-          "attempted": 587,
-          "failed": 3,
-          "withPrices": 157
-        },
-        "2026-11-30": {
-          "attempted": 102,
-          "failed": 0,
-          "withPrices": 86
-        },
-        "2026-11-28": {
-          "attempted": 168,
-          "failed": 2,
-          "withPrices": 148
-        },
-        "2026-12-01": {
-          "attempted": 77,
-          "failed": 0,
-          "withPrices": 47
-        }
-      }
+      "eligibleThisRun": 0,
+      "attemptedThisRun": 0,
+      "failedThisRun": 0,
+      "attemptedByDate": {}
     }
   },
   "oddsReadbackVerified": false,
   "currentDayOddsReadbackVerified": true,
-  "readbackAt": "2026-11-29T14:22:41.041731+00:00",
-  "runId": "46271551221"
+  "readbackAt": "2026-11-29T14:39:23.458633+00:00",
+  "runId": "46273522167"
 }
