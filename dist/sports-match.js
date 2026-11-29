@@ -5,13 +5,30 @@ function footballMatchEventsHtml(row,m){
  if(!events.length)return head+'<p>ยังไม่มีเหตุการณ์ที่ยืนยันได้ ไม่ได้หมายความว่าไม่มีเหตุการณ์เกิดขึ้น</p>';
  return head+'<p>แสดงตามลำดับข้อมูลต้นทาง · อาจไม่ครบทุกเหตุการณ์ · ผู้เล่นที่เกี่ยวข้องไม่จำเป็นต้องเป็นผู้ทำประตูหรือแอสซิสต์</p><div style="overflow-x:auto"><table><thead><tr><th>นาที</th><th>ทีม</th><th>เหตุการณ์</th><th>ผู้เล่นที่เกี่ยวข้อง</th></tr></thead><tbody>'+events.map(e=>'<tr><td>'+esc(e.clock)+'</td><td>'+esc(e.teamId===m.teamIds[0]?row.a:row.b)+'</td><td>'+esc(e.type)+'</td><td>'+esc((Array.isArray(e.athletes)?e.athletes.filter(p=>p&&typeof p.name==='string').map(p=>p.name):[]).join(' · ')||'ไม่ระบุ')+'</td></tr>').join('')+'</tbody></table></div>';
 }
+function footballMatchLineupsHtml(row,m){
+ const groups=Array.isArray(m.lineups)?m.lineups:[];
+ const out=m.teamIds.map((tid,i)=>{
+  const candidates=groups.filter(g=>g&&g.teamId===tid&&Array.isArray(g.players));
+  const g=candidates.length===1?candidates[0]:null,name=i===0?row.a:row.b;
+  if(!g||!g.players.length)return '<h5>'+esc(name)+'</h5><p>ยังไม่มีรายชื่อผู้เล่นของแมตช์นี้</p>';
+  const valid=g.players.filter(p=>p&&typeof p.id==='string'&&/^\d+$/.test(p.id)&&!/^0+$/.test(p.id)&&typeof p.name==='string'&&p.name.trim());
+  if(new Set(valid.map(p=>p.id)).size!==valid.length)return '<h5>'+esc(name)+'</h5><p>รหัสผู้เล่นกำกวม ไม่แสดงรายชื่อ</p>';
+  const other=groups.filter(x=>x&&x.teamId!==tid&&m.teamIds.includes(x.teamId)&&Array.isArray(x.players)).flatMap(x=>x.players);
+  if(valid.some(p=>other.some(q=>q?.id===p.id)))return '<h5>'+esc(name)+'</h5><p>รหัสผู้เล่นซ้ำข้ามทีม ไม่แสดงรายชื่อ</p>';
+  const starting=valid.filter(p=>p.starter===true),bench=valid.filter(p=>p.starter===false),unknown=valid.filter(p=>p.starter!==true&&p.starter!==false);
+  const formation=typeof g.formation==='string'&&/^[1-9](?:-[1-9]){2,4}$/.test(g.formation)&&g.formation.split('-').reduce((n,x)=>n+Number(x),0)===10?g.formation:'ยังไม่ระบุ';
+  const list=(title,ps)=>'<h6>'+esc(title)+' ('+ps.length+')</h6>'+(ps.length?'<ul>'+ps.map(p=>'<li>'+esc(p.jersey??'—')+' · '+esc(p.name)+' · '+esc(p.position||'ไม่ระบุตำแหน่ง')+'</li>').join('')+'</ul>':'<p>ยังไม่มีข้อมูล</p>');
+  return '<h5>'+esc(name)+'</h5><p>แผนการเล่น: '+esc(formation)+' · '+(starting.length===11&&g.elevenConfirmed===true?'พบผู้เล่นตัวจริง 11 คนตามต้นทาง':'ข้อมูลตัวจริงยังไม่ครบหรือกำกวม')+'</p>'+list('ตัวจริง',starting)+list('ตัวสำรองตามต้นทาง (ไม่ยืนยันว่าลงสนาม)',bench)+list('ไม่ระบุสถานะ',unknown);
+ });
+ return '<h4>Lineup &amp; Formation</h4><p>เฉพาะรายชื่อที่ต้นทางระบุสำหรับแมตช์นี้ ไม่ใช้รายชื่อสโมสรหรือเหตุการณ์ทำประตูแทน</p>'+out.join('');
+}
 function footballMatchMetadataHtml(row){
  const m=row?.matchMetadata,valid=m&&row.provider==='ESPN'&&m.provider==='ESPN'&&row.id==='espn-football-'+m.eventId&&Array.isArray(m.teamIds)&&m.teamIds.length===2&&m.teamIds[0]===String(row.aId)&&m.teamIds[1]===String(row.bId)&&m.teamIds[0]!==m.teamIds[1]&&knownTeam(m.teamIds[0])&&knownTeam(m.teamIds[1])&&m.start===row.start&&m.homeAwayVerified===true;
  const head='<h3>รายละเอียดการแข่งขันฟุตบอล</h3>';
  if(!valid)return head+'<p>ยังไม่มีรายละเอียดสนามและผู้ตัดสินที่ผูกกับรหัสแมตช์นี้ได้</p>';
  const v=m.venue||{},count=x=>Number.isSafeInteger(x)&&x>=0?x:null,fields=[['สนาม',v.name],['เมือง',v.city],['ประเทศที่ตั้งสนาม',v.country],['ความจุสนาม',count(v.capacity)],['ผู้ชมตามต้นทาง',count(m.attendance)],['สนามกลาง',typeof m.neutralSite==='boolean'?(m.neutralSite?'ใช่':'ไม่ใช่'):null],['ทีมเหย้าตามต้นทาง',row.a],['ทีมเยือนตามต้นทาง',row.b]];
  const officials=Array.isArray(m.officials)?m.officials.filter(o=>o&&typeof o.name==='string'&&o.name.trim()):[];
- return head+'<p>แหล่งข้อมูล ESPN · ตรวจ '+esc(m.checkedAt)+'</p><dl>'+fields.map(([k,val])=>'<dt>'+esc(k)+'</dt><dd>'+esc(val==null||val===''?'ยังไม่มีข้อมูล':val)+'</dd>').join('')+'</dl><h4>ผู้ตัดสินและเจ้าหน้าที่</h4>'+(officials.length?'<ul>'+officials.map(o=>'<li>'+esc(o.name)+' · '+esc(o.role||'ไม่ระบุตำแหน่ง')+'</li>').join('')+'</ul>':'<p>ยังไม่มีรายชื่อที่ยืนยันได้</p>') +footballMatchEventsHtml(row,m)+'<p>รายชื่อผู้เล่นตัวจริง ตัวสำรอง และสภาพอากาศยังรอข้อมูลต้นทาง</p>';
+ return head+'<p>แหล่งข้อมูล ESPN · ตรวจ '+esc(m.checkedAt)+'</p><dl>'+fields.map(([k,val])=>'<dt>'+esc(k)+'</dt><dd>'+esc(val==null||val===''?'ยังไม่มีข้อมูล':val)+'</dd>').join('')+'</dl><h4>ผู้ตัดสินและเจ้าหน้าที่</h4>'+(officials.length?'<ul>'+officials.map(o=>'<li>'+esc(o.name)+' · '+esc(o.role||'ไม่ระบุตำแหน่ง')+'</li>').join('')+'</ul>':'<p>ยังไม่มีรายชื่อที่ยืนยันได้</p>') +footballMatchEventsHtml(row,m)+footballMatchLineupsHtml(row,m)+'<p>สภาพอากาศยังรอข้อมูลต้นทาง</p>';
 }
 function knownTeam(id){return id!=null && !['','0','-1','-2','None'].includes(String(id))}
 function validResult(r){return r.status==='completed'&&!r.sourceConflicts&&[1,2,'draw'].includes(r.winner)&&r.score?.every(s=>s!==null&&s!==undefined)}

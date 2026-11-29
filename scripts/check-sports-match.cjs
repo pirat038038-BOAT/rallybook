@@ -17,6 +17,12 @@ const eventsHtml=M.footballMatchMetadataHtml(withEvents);
 assert(eventsHtml.includes('&lt;Goal&gt;')&&eventsHtml.includes('&lt;Player&gt;')&&eventsHtml.includes('Yellow Card'));
 assert(!eventsHtml.includes('Wrong team'));
 assert(M.footballMatchMetadataHtml(detail).includes('ยังไม่มีเหตุการณ์'));
+const lineup={...detail,matchMetadata:{...detail.matchMetadata,lineups:[{teamId:'11',formation:'4-3-3',elevenConfirmed:true,players:[...Array.from({length:11},(_,i)=>({id:String(i+1),name:'Player '+i,starter:true})),{id:'12',name:'<Bench>',starter:false},{id:'13',name:'Unknown',starter:null}]}]}};
+const lineupHtml=M.footballMatchMetadataHtml(lineup);
+assert(lineupHtml.includes('4-3-3')&&lineupHtml.includes('พบผู้เล่นตัวจริง 11 คน')&&lineupHtml.includes('&lt;Bench&gt;'));
+assert(lineupHtml.includes('ไม่ระบุสถานะ (1)')&&lineupHtml.includes('ยังไม่มีรายชื่อผู้เล่นของแมตช์นี้'));
+assert(!M.footballMatchMetadataHtml({...lineup,bId:'99'}).includes('&lt;Bench&gt;'));
+assert(!M.footballMatchMetadataHtml({...lineup,matchMetadata:{...lineup.matchMetadata,lineups:[...lineup.matchMetadata.lineups,{teamId:'12',players:[{id:'1',name:'Duplicate',starter:true}]}]}}).includes('&lt;Bench&gt;'));
 const page=fs.readFileSync('dist/sports-match.html','utf8'),code=fs.readFileSync('dist/sports-match.js','utf8');for(const m of code.matchAll(/\$\('([^']+)'\)/g))assert(page.includes('id="match-'+m[1]+'"'),'Missing detail control '+m[1]);
 for(const sport of ['football','basketball','volleyball','badminton']){const data=JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/sports-detail/'+sport+'/history.json.gz')));assert(data.matches.length);assert(data.coverage.records===data.matches.length);const daily=JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/sports-daily/'+sport+'/2026-11-16.json.gz')));for(const row of daily.matches)assert(data.lookup[row.id]);}
 console.log('PASS: all-sport detail routes, W/D/L and reversed A/B, pending/conflict exclusion, match cutoff, true timestamp sorting, honest home/away gaps, league form, source escaping and all daily links');

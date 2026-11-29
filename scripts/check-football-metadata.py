@@ -26,4 +26,18 @@ events=M['normalize'](details,'football','League','stamp')['matchMetadata']['eve
 assert len(events)==2 and events[0]['clock']=="45'+2" and events[0]['scoringPlay'] is True
 assert events[0]['athletes']==[{'id':'7','name':'Player'}] and events[1]['yellowCard'] is True
 assert M['normalize'](event('post'),'football','League','stamp')['matchMetadata']['events'] is None
-print('PASS: football scoreboard metadata and scoped event observations, missing values, exact orientation and sport isolation')
+def athlete(i,starter):
+    return {'athlete':{'id':str(i),'displayName':f'Player {i}'},'starter':starter,'position':{'abbreviation':'DF'},'jersey':i}
+lineup=event('post')
+lineup['rosters']=[{'team':{'id':'11'},'formation':'4-3-3','roster':[athlete(i,True) for i in range(1,12)]+[athlete(12,False),athlete(13,None)]},
+ {'team':{'id':'12'},'formation':'4-4-4','roster':[athlete(21,True)]},
+ {'team':{'id':'99'},'roster':[athlete(100,True)]}]
+ls=M['normalize'](lineup,'football','League','stamp')['matchMetadata']['lineups']
+assert len(ls)==2 and ls[0]['elevenConfirmed'] and ls[0]['formation']=='4-3-3'
+assert ls[0]['players'][-1]['starter'] is None and not ls[1]['elevenConfirmed'] and ls[1]['formation'] is None
+assert M['normalize'](event('post'),'football','League','stamp')['matchMetadata']['lineups'] is None
+lineup['rosters'][1]['roster'].append(athlete(21,False))
+assert len(M['normalize'](lineup,'football','League','stamp')['matchMetadata']['lineups'])==1
+lineup['rosters'][1]['roster']=[athlete(1,True)]
+assert M['normalize'](lineup,'football','League','stamp')['matchMetadata']['lineups']==[]
+print('PASS: football metadata, events, explicit lineup identity, formation, unknown starters and cross-team conflicts')

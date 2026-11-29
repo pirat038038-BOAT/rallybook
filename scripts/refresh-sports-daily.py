@@ -41,6 +41,47 @@ def football_match_events(competition,team_ids):
   events.append(event)
  return events
 
+def football_match_lineups(event,competition,team_ids):
+ # Optional explicit roster objects only. Do not derive lineups from team squads
+ # or involved athletes in scoring plays. No additional network requests here.
+ lists=[x for x in (competition.get('rosters'),event.get('rosters')) if isinstance(x,list)]
+ if not lists or len(lists)==2 and lists[0]!=lists[1]:return None
+ def txt(v):return v.strip() if isinstance(v,str) and v.strip() else None
+ def ident(v):
+  s=str(v)
+  return s if re.fullmatch(r'[0-9]+',s) and int(s)>0 else None
+ candidates={}
+ for group in lists[0]:
+  if not isinstance(group,dict) or not isinstance(group.get('team'),dict):continue
+  tid=ident(group['team'].get('id'))
+  if tid not in team_ids:continue
+  candidates.setdefault(tid,[]).append(group)
+ result=[]
+ for tid in team_ids:
+  groups=candidates.get(tid,[])
+  if len(groups)!=1:continue
+  group=groups[0];raw=group.get('roster')
+  if not isinstance(raw,list):continue
+  players=[];seen=set();ambiguous=False
+  for entry in raw:
+   if not isinstance(entry,dict) or not isinstance(entry.get('athlete'),dict):continue
+   athlete=entry['athlete'];pid=ident(athlete.get('id'))
+   name=txt(athlete.get('displayName')) or txt(athlete.get('fullName'))
+   if not pid or not name:continue
+   if pid in seen:ambiguous=True;break
+   seen.add(pid);pos=entry.get('position');jersey=entry.get('jersey')
+   players.append({'id':pid,'name':name,'starter':entry.get('starter') if type(entry.get('starter')) is bool else None,
+     'position':(txt(pos.get('displayName')) or txt(pos.get('abbreviation'))) if isinstance(pos,dict) else None,
+     'jersey':str(jersey) if isinstance(jersey,(str,int)) and not isinstance(jersey,bool) else None})
+  if ambiguous or not players:continue
+  formation=txt(group.get('formation'))
+  if not formation or not re.fullmatch(r'[1-9](?:-[1-9]){2,4}',formation) or sum(map(int,formation.split('-')))!=10:formation=None
+  starters=sum(x['starter'] is True for x in players)
+  # A full XI requires exactly 11 explicitly marked starters, not a list length of 11.
+  result.append({'teamId':tid,'formation':formation,'players':players,'elevenConfirmed':starters==11})
+ if len(result)==2 and {p['id'] for p in result[0]['players']} & {p['id'] for p in result[1]['players']}:return []
+ return result
+
 def football_match_metadata(event,competition,home,away,source,checked):
  # Only fields explicitly present in the existing ESPN scoreboard response.
  def text(value):return value.strip() if isinstance(value,str) and value.strip() else None
@@ -64,7 +105,7 @@ def football_match_metadata(event,competition,home,away,source,checked):
  'source':source,'checkedAt':checked,'start':event.get('date'),'homeAwayVerified':True,
  'venue':{'name':text(venue.get('fullName')),'city':text(address.get('city')),'country':text(address.get('country')),'capacity':count(venue.get('capacity'))},
  'attendance':count(competition.get('attendance')) if (competition.get('status',event.get('status',{})).get('type',{}).get('state') in ('in','post')) else None,
- 'neutralSite':neutral if type(neutral) is bool else None,'officials':officials,'events':football_match_events(competition,[str(home['id']),str(away['id'])])}
+ 'neutralSite':neutral if type(neutral) is bool else None,'officials':officials,'events':football_match_events(competition,[str(home['id']),str(away['id'])]),'lineups':football_match_lineups(event,competition,[str(home['id']),str(away['id'])])}
 
 def normalize(event,sport,label,checked,feed=None,league_meta=None):
  competition=event['competitions'][0];people=competition.get('competitors',[]);home=next((p for p in people if p.get('homeAway')=='home'),None);away=next((p for p in people if p.get('homeAway')=='away'),None)
