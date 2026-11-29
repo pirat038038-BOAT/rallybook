@@ -81,6 +81,51 @@ def publication_plan(baseline,remote_files,files,*,today=None,deferred=None):
    changed.append((path,sha,size,file))
  return changed,sorted(pending_html)
 
+
+def multipart_publication_plan(baseline, remote_files, files, staging, *, today):
+ """Offline integration of the existing publisher and lossless packager.
+
+ This is deliberately NOT called by main until the live reader rollout is
+ verified. No network, activation, deletion or changes to tracked dist.
+ Every generated asset is required for readback, even if reused remotely.
+ Once a manifest exists, keep using it even if a later gzip becomes smaller.
+ """
+ import runpy
+ stage = runpy.run_path(str(ROOT/'scripts/prepare-odds-archive-parts.py'))['stage_publication']
+ staging = pathlib.Path(staging)
+ if staging.resolve().is_relative_to((ROOT/'dist').resolve()):
+  raise ValueError('Staging must be outside dist')
+ ordinary = dict(files)
+ packed = {}
+ expected = {}
+ uploads = []
+ for logical,(sha,size,source) in sorted(files.items()):
+  match = re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/(\d{4}-\d{2}-\d{2})\.json\.gz', logical)
+  if not match:
+   continue
+  manifest_path = logical[:-8]+'.parts/manifest.json'
+  if size <= 6*1024*1024 and manifest_path not in remote_files and manifest_path not in baseline:
+   continue
+  if source is None or source.is_symlink() or not source.is_file():
+   raise ValueError('Missing or unsafe archive: '+logical)
+  raw = source.read_bytes()
+  if len(raw)!=size or hashlib.sha256(raw).hexdigest()!=sha:
+   raise ValueError('Archive inventory changed: '+logical)
+  plan = stage(raw, logical, staging/match.group(1)/match.group(2), remote_files)
+  for key,digest,n,local in plan['expected']:
+   if key in files or key in expected:
+    raise ValueError('Generated publication path collision: '+key)
+   expected[key]=(digest,n,local)
+  uploads.extend(plan['changed'])
+  packed[logical]={'archiveSha256':sha,'archiveBytes':size,'recordCount':plan['recordCount'],'manifestPath':manifest_path,'readbackPaths':[item[0] for item in plan['expected']]}
+  del ordinary[logical]
+ deferred=[]
+ changed,html=publication_plan(baseline,remote_files,ordinary,today=today,deferred=deferred)
+ # Unrelated oversized assets still fail closed under the existing plan.
+ return {'changed':changed+uploads,'pendingNativeHtml':html,'pendingHistoricalAssets':deferred,
+         'multipartArchives':packed,'multipartReadback':expected}
+
+
 def main():
  if os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise SystemExit('Only the authorized main-branch GitHub runner can publish')
  index=json.loads((ROOT/'dist/daily/index.json').read_text());report=json.loads((ROOT/'dist/daily/reconciliation-report.json').read_text())
