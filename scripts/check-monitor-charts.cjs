@@ -128,3 +128,19 @@ assert(M.performancePeriodHtml(monthly,'ประตู').includes('aria-label="
 assert(M.formWindowsHtml(manyForm,'ประตู').includes('aria-label="สกอร์เฉลี่ยได้และเสีย"'));
 assert(!M.scoreAverageHtml([{key:'bad',played:1,scored:1,avgFor:NaN,avgAgainst:0}],'ประตู').includes('<svg'));
 console.log('PASS: paired average charts, zero vs missing, sample denominator, escaping, invalid score and period/form integration');
+
+const rollingCheck=M.rollingForm([...manyForm].reverse().concat({id:'bad',outcome:'win',start:'2026-01-01'}));
+assert.equal(rollingCheck.total,30);assert.equal(rollingCheck.excluded,1);
+assert.equal(rollingCheck.rows[3].rate5,null);assert.equal(rollingCheck.rows[4].rate5,0);
+assert.equal(rollingCheck.rows[8].rate10,null);assert.equal(rollingCheck.rows[9].rate10,0);
+assert.equal(rollingCheck.rows[25].rate5,20);assert.equal(rollingCheck.rows[25].rate10,10);
+assert.equal(rollingCheck.rows[29].rate5,100);assert.equal(rollingCheck.rows[29].rate10,50);
+const rollingDraw=M.rollingForm(Array.from({length:5},(_,i)=>({id:String(i),start:new Date(Date.UTC(2026,0,i+1)).toISOString(),outcome:i===0?'win':'draw'})));
+assert.equal(rollingDraw.rows[4].rate5,20);
+assert(M.rollingFormHtml(manyForm).includes('Rolling Win Rate 5 and 10 matches'));
+assert(M.rollingFormHtml(manyForm).includes('25 นัดจาก 30'));
+assert(M.rollingFormHtml(manyForm.slice(0,4)).includes('อย่างน้อย 5'));
+assert(M.rollingFormHtml(manyForm.slice(0,5)).includes('<td>—</td>'));
+assert(M.rollingFormHtml(manyForm.map(p=>({...p,opponent:'<unsafe>'}))).includes('&lt;unsafe&gt;'));
+assert(M.historyHtml(h).includes('แนวโน้ม Win Rate ต่อเนื่อง'));
+console.log('PASS: rolling form full windows, chronology, missing time, draws, labels and history integration');
