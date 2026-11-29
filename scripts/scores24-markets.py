@@ -58,14 +58,14 @@ def winner_coverage_gap(row,sport,now):
  # Recovery priority only: no price is created, counted or timestamped here.
  # A full winner market needs all outcomes from one identified bookmaker.
  def price(v):return type(v) in (int,float) and 1<v<100000
- def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed') else None
+ def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed','not_disclosed','n/a','-') else None
  offers=list(row.get('priceQuotes') or [])
  if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
  stale=False
  for q in offers:
-  if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False:continue
+  if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:continue
   if any(str(q.get(k) or '').strip().casefold() in ('opening','open','previous','closing','close','final') for k in ('phase','stage')):continue
-  if str(q.get('observationBasis') or '').casefold()=='last_price_change':continue
+  if str(q.get('observationBasis') or '').strip().casefold()=='last_price_change':continue
   sides=q.get('sides') or []
   if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) and price(s.get('price')) for s in sides):continue
   name=book(sides[0].get('bookmaker'))
