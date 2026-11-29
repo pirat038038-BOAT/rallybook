@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -151,6 +151,21 @@ assert.equal(footballClubProfile(clubEntry,clubModel,'unknown',{}),null);
 assert.equal(footballClubProfile(clubEntry,clubModel,clubKey,{teams:{'soccer/eng.2|123':roster}}).roster,null);
 assert.equal(footballClubProfile(clubEntry,clubModel,clubKey,{teams:{'soccer/eng.1|123':{...roster,teamId:'456'}}}).roster,null);
 assert(footballClubProfileHtml(footballClubProfile(clubEntry,clubModel,clubKey,{unavailable:true}),String).includes('โหลดคลังรายชื่อผู้เล่นไม่สำเร็จ'));
+// Player records must be unique within the selected verified squad.
+const player=footballPlayerProfile(club,'1');
+assert.equal(player.name,'Test Player');
+assert.equal(player.club,'Alpha');
+assert.equal(player.checkedAt,roster.checkedAt);
+assert(footballPlayerProfileHtml(player,String).includes('ยังไม่มีข้อมูลรายบุคคล'));
+assert(footballPlayerProfileHtml(player,String).includes('ไม่มีข้อมูล'));
+assert(footballClubProfileHtml(club,String).includes('data-player-id="1"'));
+assert.equal(footballPlayerProfile(club,'2'),null);
+assert.equal(footballPlayerProfile(club,'0'),null);
+assert.equal(footballPlayerProfile(club,'x'),null);
+assert.equal(footballPlayerProfile(null,'1'),null);
+assert.equal(footballPlayerProfile({...club,roster:{...roster,players:[...roster.players,...roster.players]}},'1'),null);
+assert.equal(footballPlayerProfile({...club,roster:{...roster,players:[{id:'1',displayName:''}]}},'1'),null);
+assert(footballPlayerProfileHtml(null,String).includes('คลิกชื่อ'));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
@@ -178,6 +193,7 @@ async function run(failed){
  el('football-reset').onclick();assert.equal(el('football-from').value,'');assert(el('summary').textContent.includes('4 แมตช์'));
  assert(el('league-form-body').innerHTML.includes('เลือกทีม'));
  assert(el('league-club-body').innerHTML.includes('เลือกทีม'));
+ assert(el('league-player-body').innerHTML.includes('คลิกชื่อ'));
  assert(el('league-center-prev').disabled);
  assert(el('league-center-next').disabled);
  el('league-center-size').value='25';el('league-center-size').onchange();
