@@ -270,3 +270,25 @@ assert.deepEqual(tennisFresh.prices,{fresh:1,stale:0,unknown:2,incomplete:1});
 assert(M.freshnessHtml(tennisFresh).includes('25.0%'));
 assert(fs.readFileSync('dist/daily.js','utf8').includes('freshness:true,fixtureCheckedAt:r=>r.verification?.checkedAt'));
 console.log('PASS: tennis fixture verification schema, separate price evidence, no document timestamp substitution, exact hour and filtered active scope');
+
+
+const targetNow=Date.parse('2026-11-30T00:00:00Z');
+const targetRows=Array.from({length:6},(_,i)=>({status:'scheduled',competition:i<3?'<League>':'Other',key:i<3?'L1':'L2',provider:i%2?'P2':'P1',prices:i===3?[2,null]:[2,2],priceInfo:i===4?null:{checkedAt:i===5?'2026-11-29T22:59:59Z':'2026-11-29T23:00:00Z'}}));
+targetRows.push({status:'completed',competition:'Excluded',provider:'P3',prices:[2,2],priceInfo:{checkedAt:'2026-11-29T23:59:00Z'}});
+const targetOpts={now:targetNow,freshness:true,groupLabel:r=>r.competition,groupKey:r=>r.key,providerLabel:r=>r.provider};
+const target=M.freshnessGroups(targetRows,targetOpts);
+assert.deepEqual(target.overall,{label:'ทั้งหมด',total:6,fresh:3,stale:1,unknown:1,incomplete:1,target:5,gap:2,rate:50});
+assert.deepEqual(target.tournaments.map(r=>[r.label,r.total,r.fresh,r.gap]),[['Other',3,0,3],['<League>',3,3,0]]);
+assert.equal(target.providers.reduce((n,r)=>n+r.total,0),6);
+assert.equal(target.providers.reduce((n,r)=>n+r.fresh,0),3);
+const targetHtml=M.freshnessGroupsHtml(target);
+assert(targetHtml.includes('50.00%')&&targetHtml.includes('ต้องเพิ่มอีก 2 นัด')&&targetHtml.includes('&lt;League&gt;')&&targetHtml.includes('x1="240"')&&!targetHtml.includes('Excluded'));
+assert.equal(M.freshnessGroups([],targetOpts).overall.rate,null);
+assert(M.freshnessGroupsHtml(M.freshnessGroups([],targetOpts)).includes('ไม่มีแมตช์'));
+assert.equal(M.dailyModel(targetRows,{...targetOpts,priceSupported:false}).priceTarget,null);
+assert(M.dailyHtml(M.dailyModel(targetRows,targetOpts),'2026-11-30').includes('เป้าหมายความครอบคลุมราคา'));
+assert.equal(M.freshnessGroups(targetRows.slice(0,3),targetOpts).overall.gap,0);
+assert.equal(M.freshnessGroups([{...targetRows[0],priceInfo:null}],targetOpts).overall.gap,1);
+assert(fs.readFileSync('dist/daily.js','utf8').includes("providerLabel:r=>r.supplemental?'MoviOdds':'TennisExplorer'"));
+assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('providerLabel:r=>r.provider'));
+console.log('PASS: scoped 80% active A/B freshness target, integer gap, partitioned providers and tournaments, no stale/unknown/incomplete credit, unsupported and empty scope');
