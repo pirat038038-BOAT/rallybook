@@ -22,7 +22,7 @@ function dailyModel(rows,options={}){
  return {total:rows.length,counts,outcomes,prices,tournaments:top,tournamentCount:sorted.length,priceSupported:supported};
 }
 function bars(title,items,denominator,unit='แมตช์'){
- const max=Math.max(1,...items.map(r=>r.value));
+ const max=Math.max(1,Number.isFinite(denominator)?denominator:0,...items.map(r=>r.value));
  return '<section style="margin:12px 0;min-width:0"><h4>'+esc(title)+'</h4>'+items.map(r=>'<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(r.label)+'</span><strong>'+r.value.toLocaleString('th-TH')+' '+esc(unit)+(denominator>0?' · '+(100*r.value/denominator).toFixed(1)+'%':'')+'</strong></div><svg role="img" aria-label="'+esc(r.label+' '+r.value+' '+unit)+'" viewBox="0 0 300 10" preserveAspectRatio="none" style="width:100%;height:10px;display:block"><rect width="300" height="10" fill="currentColor" opacity=".10" rx="2"/><rect width="'+300*r.value/max+'" height="10" fill="'+(r.color||'#3973b6')+'" rx="2"/></svg></div>').join('')+'</section>';
 }
 function dailyHtml(model,date){
@@ -99,6 +99,26 @@ function standingsHtml(model,metric='points'){
   }).join('')+'</div>';
  }).join('');
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml});
+// Count records with each unresolved field, not global coverage percentages.
+// One record may have several missing fields; deduplicate repeated field keys.
+function coverageModel(rows,labels={}){
+ const fields=new Map(),genders={men:0,women:0,mixed:0,unknown:0};
+ let noFieldList=0;
+ for(const r of rows||[]){
+  const gender=['men','women','mixed'].includes(r?.gender)?r.gender:'unknown';genders[gender]++;
+  const keys=Array.isArray(r?.missingFields)?[...new Set(r.missingFields.filter(k=>typeof k==='string'&&k.trim()))]:[];
+  if(!keys.length)noFieldList++;
+  for(const key of keys)fields.set(key,(fields.get(key)||0)+1);
+ }
+ const ranked=[...fields].map(([key,value])=>({key,label:Object.hasOwn(labels,key)?String(labels[key]):key,value,color:'#c53030'})).sort((a,b)=>b.value-a.value||a.key.localeCompare(b.key));
+ return {total:(rows||[]).length,fields:ranked,genders,noFieldList};
+}
+function coverageHtml(m,kind,checkedAt){
+ const head='<h3>กราฟติดตามช่องข้อมูลที่รอตรวจสอบ</h3><p>'+esc(kind||'')+' · ตรวจล่าสุด '+esc(checkedAt||'—')+' · ตามตัวกรองเดียวกับตาราง</p>';
+ if(!m.total)return head+'<p>ไม่พบรายการที่ต้องตรวจสอบในชุดข้อมูลตามตัวกรอง ไม่ใช่หลักฐานว่าฐานข้อมูลทั้งหมดครบถ้วน</p>';
+ const genderItems=[['men','ชาย'],['women','หญิง'],['mixed','คู่ผสม'],['unknown','ไม่ระบุ']].map(([key,label])=>({label,value:m.genders[key]}));
+ return head+'<p>ฐานคำนวณ '+m.total+' รายการที่ต้องตรวจสอบ (ไม่ใช่จำนวนรายการทั้งหมดในฐานข้อมูล) · หนึ่งรายการอาจขาดหลายช่อง จึงไม่รวมเปอร์เซ็นต์เป็น 100%</p>'+(m.fields.length?bars('ช่องข้อมูลที่รอตรวจสอบ แยกตามประเภท',m.fields,m.total,'รายการ'):'<p>ไม่มีรายการช่องข้อมูลที่ระบุไว้</p>')+bars('จำนวนรายการรอตรวจสอบ แยกตามเพศ',genderItems,m.total,'รายการ')+(m.noFieldList?'<p>ไม่ระบุช่องที่ขาด '+m.noFieldList+' รายการ · ต้องตรวจสอบเพิ่มเติม</p>':'');
+}
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);

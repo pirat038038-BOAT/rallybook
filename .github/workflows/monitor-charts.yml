@@ -6,6 +6,7 @@ on:
       - "dist/daily.js"
       - "dist/sports-daily.js"
       - "dist/sports-match.js"
+      - "dist/coverage.js"
       - "scripts/check-monitor-charts.cjs"
       - ".github/workflows/monitor-charts.yml"
   workflow_dispatch:
@@ -22,6 +23,7 @@ jobs:
       - run: node --check dist/daily.js
       - run: node --check dist/sports-daily.js
       - run: node --check dist/sports-match.js
+      - run: node --check dist/coverage.js
       - run: node scripts/check-sports-match.cjs
       - run: node scripts/check-monitor-charts.cjs
       - run: node scripts/check-daily-ui.cjs

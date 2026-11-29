@@ -42,3 +42,18 @@ assert(M.standingsHtml(M.standingsModel(st),'difference').includes('>-2<'));
 assert(M.standingsHtml(M.standingsModel(null)).includes('ยังไม่มีตาราง'));
 assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawStandingsCharts($('standings'),table,split,$('group').value)"));
 console.log('PASS: standings scope, group, season, missing versus zero, signed values and chart controls');
+
+const gaps=[{gender:'men',missingFields:['heightCm','heightCm','birthDate']},{gender:'women',missingFields:['heightCm']},{gender:'mixed',missingFields:['<unknown>']},{gender:'unknown',missingFields:[]}];
+const cv=M.coverageModel(gaps,{heightCm:'Height'});
+assert.equal(cv.total,4);
+assert.equal(cv.fields[0].value,2);
+assert.equal(cv.fields[0].label,'Height');
+assert.equal(cv.noFieldList,1);
+assert.deepEqual(cv.genders,{men:1,women:1,mixed:1,unknown:1});
+const cvHtml=M.coverageHtml(cv,'Profiles','2026-11-29T00:00:00Z');
+assert(cvHtml.includes('50.0%')&&cvHtml.includes('width="150"')&&cvHtml.includes('&lt;unknown&gt;'));
+assert(cvHtml.includes('ไม่ใช่จำนวนรายการทั้งหมดในฐานข้อมูล'));
+assert(M.coverageHtml(M.coverageModel([]),'','').includes('ไม่ใช่หลักฐาน'));
+assert(M.bars('Test',[{label:'A',value:2}],4).includes('width="150"'));
+assert(fs.readFileSync('dist/coverage.js','utf8').includes('drawCoverageMonitor(all,'));
+console.log('PASS: filtered missing-field monitoring, multi-label counts, full-denominator bars and escaped labels');
