@@ -85,6 +85,60 @@ def refresh_sports():
    print('MULTISPORT',script,result.returncode,result.stdout[-600:],result.stderr[-300:] if result.returncode else '',flush=True)
   except subprocess.TimeoutExpired:print('MULTISPORT',script,'timed out; retaining verified snapshots; next stage still runs',flush=True)
 
+def listing_time_coverage(doc):
+ # Diagnostic partitions only. Keep every fixture in the overall denominator.
+ # Use explicit listing evidence, not a retained historical price.
+ result={k:{'matches':0,'listingAB':0,'missingListingAB':0,'unknownEvidence':0} for k in ('knownStart','unknownStart')}
+ for row in doc.get('matches',[]):
+  if len(row)<2:continue
+  key='knownStart' if isinstance(row[1],str) and re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]) else 'unknownStart'
+  counts=result[key];counts['matches']+=1
+  evidence=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+  prices=evidence.get('freshPrices')
+  if not isinstance(prices,list) or len(prices)!=2:counts['unknownEvidence']+=1
+  elif all(type(p) in (int,float) and 1<p<100000 for p in prices):counts['listingAB']+=1
+  else:counts['missingListingAB']+=1
+ for counts in result.values():
+  counts['listingCoveragePct']=round(100*counts['listingAB']/counts['matches'],2) if counts['matches'] else None
+ return {'basis':'Source listing A/B evidence, not guaranteed current bookmaker quotes; unknown start fixtures remain included','totalMatches':sum(c['matches'] for c in result.values()),'groups':result}
+
+def valid_start(value):
+ return isinstance(value,str) and bool(re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',value))
+
+def listing_pair_state(prices):
+ if not isinstance(prices,list) or len(prices)!=2:return None
+ return all(type(p) in (int,float) and 1<p<100000 for p in prices)
+
+def listing_transitions(old,fresh):
+ # Compare only re-observed exact match identities. Absent listings and
+ # historical retained prices are not evidence of a state change.
+ report={}
+ for mid,r in fresh.items():
+  prior=old.get(mid)
+  d=report.setdefault(r['date'],{'observed':0,'comparable':0,'newMatch':0,'identityConflict':0,
+    'startAnnounced':[],'startWithdrawn':[],'startChanged':[],'listingABAppeared':[],
+    'listingABDisappeared':[],'listingABPreviouslyUnknown':[]})
+  d['observed']+=1
+  if prior is None:d['newMatch']+=1;continue
+  previous_day,row=prior
+  keys=[key(p['url']) for p in r['players']]
+  if len(row)<16 or len(keys)!=2 or len(set(keys))!=2 or set(keys)!=set(row[3:5]) or r['discipline']!=row[10]:
+   d['identityConflict']+=1;continue
+  d['comparable']+=1
+  earlier=valid_start(row[1]);current=valid_start(r.get('time'))
+  if not earlier and current:d['startAnnounced'].append(mid)
+  elif earlier and not current:d['startWithdrawn'].append(mid)
+  elif earlier and current and (previous_day,row[1])!=(r['date'],r['time']):d['startChanged'].append(mid)
+  proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+  before=listing_pair_state(proof.get('freshPrices'));after=listing_pair_state(r.get('prices'))
+  if before is False and after is True:d['listingABAppeared'].append(mid)
+  elif before is True and after is False:d['listingABDisappeared'].append(mid)
+  elif before is None and after is True:d['listingABPreviouslyUnknown'].append(mid)
+ for d in report.values():
+  for k,v in d.items():
+   if isinstance(v,list):v.sort()
+ return {'basis':'Compared re-observed exact match IDs and participant sets only; listing A/B is not a verified current bookmaker market','dates':report}
+
 def refresh():
  if '--hourly-core' not in sys.argv:refresh_sports()
  index=json.loads((OUT/'index.json').read_text());original_dates=set(index['dates']);docs={};old={};players={};events={};before={};report={'startedAt':STAMP,'timezone':'Asia/Bangkok','sourceFailures':[],'detailFailures':[],'unresolved':[],'nameIssues':[],'duplicateIds':[],'sourcePages':[],'archiveDaysBefore':len(original_dates)}
@@ -114,6 +168,7 @@ def refresh():
    for r in rows:fresh[r['id']]=r
  print('Fresh listing match IDs',len(fresh),'failed pages',len(report['sourceFailures']),flush=True)
  if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
+ report['listingTransitions']=listing_transitions(old,fresh)
  # Detail recheck for unresolved/overdue records in refreshed source lists.
  jobs=[r for r in fresh.values() if r['status'] in ('scheduled','live','unconfirmed') and overdue(r['date'],r['time'])]
  if '--hourly-core' in sys.argv:jobs=sorted(jobs,key=lambda r:(r['date'],r['time'] or ''))[-20:]
@@ -136,7 +191,8 @@ def refresh():
   date=r['date'];doc=docs.setdefault(date,{'date':date,'matches':[],'events':{},'players':{}});event=r['tournament'];ek=key(event['url']);doc['events'][ek]={**event,**{k:v for k,v in events.get(ek,{}).items() if v is not None}}
   ks=[key(p['url']) for p in r['players']];prior=old.get(r['id'],(None,None))[1];order=[prior[3:5].index(k) for k in ks] if prior and set(prior[3:5])==set(ks) else None
   for k,p in zip(ks,r['players']):
-   saved=dict(players.get(k,{}) or {});saved.update(url=p['url'],gender=event['gender'])
+   saved=dict(players.get(k,{}) or {});saved.update(url=p['url'])
+   if event.get('gender') in ('men','women','mixed') or not saved.get('gender'):saved['gender']=event['gender']
    if not clean_name(saved.get('name')):saved['name']=p['name']
    if not clean_name(saved.get('name')):raise ValueError('Refusing to write match with missing source participant name: '+r['id'])
    doc['players'][k]=saved
@@ -201,7 +257,7 @@ def refresh():
     c['genders'][gender]=c['genders'].get(gender,0)+1
   return totals
  years=sorted({day[:4] for day in docs})
- level_report={'generatedAt':STAMP,'date':TODAY.isoformat(),'basis':'TennisExplorer retained dated match records only; supplemental MoviOdds excluded; no worldwide coverage claim','today':level_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'years':{y:level_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
+ level_report={'generatedAt':STAMP,'date':TODAY.isoformat(),'basis':'TennisExplorer retained dated match records only; supplemental MoviOdds excluded; no worldwide coverage claim','today':level_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'todayListingTimeCoverage':listing_time_coverage(docs.get(TODAY.isoformat(),{})),'years':{y:level_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
  atomic(OUT/'level-coverage.json',encode(level_report))
  assert original_dates<=set(docs)
  update_freshness(index,report['sourcePages'],STAMP,TODAY.isoformat())

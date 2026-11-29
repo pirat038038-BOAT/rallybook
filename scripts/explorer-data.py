@@ -60,6 +60,18 @@ def explicit_independent_level(event):
  if re.search(r'\b(?:Olympics|Olympic Games)\b',title,re.I):return 'Olympics'
  return None
 
+def unlinked_event(row,source_date):
+ # A label without a tournament link is a source grouping, not a verified
+ # edition. Keep its matches and never inherit the preceding tournament.
+ cells=row.xpath('./td|./th')
+ label=text(cells[0]) if cells else text(row)
+ label=label or 'Unidentified source group'
+ slug=re.sub(r'[^a-z0-9]+','-',label.casefold()).strip('-') or 'unknown'
+ source=BASE+f'/matches/?type=all&year={source_date[:4]}&month={int(source_date[5:7])}&day={int(source_date[8:])}'
+ return {'title':label,'url':source+'#unlinked-'+slug,'country':None,'gender':'unconfirmed',
+         'level':'unconfirmed','surface':None,'prize':None,'currency':None,
+         'eventIdentity':'unlinked_source_group','sourceGroupLabel':label,'sourceGroupPage':source}
+
 def parse_page(body,requested):
  doc=html.fromstring(body);out=[];checked=dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat()
  for table in doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," result ")]'):
@@ -71,7 +83,9 @@ def parse_page(body,requested):
   for row in rows:
    if 'head' in (row.get('class') or '').split():
     links=row.xpath('.//a[@href]')
-    if not links:continue
+    if not links:
+     event=unlinked_event(row,source_date)
+     continue
     a=links[0];href=a.get('href');flag=a.xpath('.//span[contains(@class,"fl-")]/@class');cc=re.search(r'fl-([a-z]{2})',flag[0] if flag else '')
     name=text(a);event={'title':name,'url':BASE+href,'country':cc[1].upper() if cc else None,'gender':'mixed' if '/mix/' in href or 'type=mixed' in href else 'women' if 'wta-women' in href else 'men','level':'ITF' if 'ITF' in name.upper() else 'Challenger' if 'challenger' in name.lower() else 'WTA' if 'wta-women' in href else 'ATP','surface':None,'prize':None,'currency':None}
     event['level']=explicit_independent_level(event) or event['level']
