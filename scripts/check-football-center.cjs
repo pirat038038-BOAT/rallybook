@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -214,6 +214,20 @@ assert.deepEqual(footballExplicitPlayerStats({matchStats:{played:false,minutesPl
 assert.deepEqual(footballExplicitPlayerStats({matchStats:{goals:'3',assists:-1,redCards:true}}),{});
 assert(footballPlayerPerformanceHtml(perfHist.rows,String).includes('0 <small>(2 นัด)</small>'));
 assert(footballPlayerProfileHtml(player,String,perfHist).includes('สถิติรายบุคคลตามหลักฐานต้นทาง'));
+const seasonChart=footballPlayerSeasonChart(perfHist.rows,String);
+assert(seasonChart.includes('<svg')&&seasonChart.includes('2/3')&&seasonChart.includes('1/3'));
+assert(footballPlayerSeasonChart(mh.rows,String).includes('ยังไม่มีข้อมูลประตู'));
+assert.equal(footballPlayerHistoryFilter(perfHist.rows,{role:'starter',season:'2026',query:' opponent '}).length,1);
+assert.equal(footballPlayerHistoryFilter(perfHist.rows,{season:'2025'}).length,0);
+assert.equal(footballPlayerHistoryPage(Array(51).fill(perfHist.rows[0]),2).rows.length,1);
+assert.equal(footballPlayerHistoryPage([],99).index,0);
+assert(footballPlayerMatchTable(perfHist.rows,String).includes('<td>0</td>'));
+const controls=Object.fromEntries(['query','season','role','prev','next','results'].map(k=>[k,{value:'',innerHTML:''}]));
+footballMountPlayerHistory({querySelector:q=>controls[q.slice(21,-1)]},{rows:perfHist.rows},String);
+assert(controls.results.innerHTML.includes('พบ 3 นัด'));
+controls.role.value='bench';controls.role.onchange();
+assert(controls.results.innerHTML.includes('พบ 1 นัด'));
+assert(controls.prev.disabled&&controls.next.disabled);
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
