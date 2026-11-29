@@ -84,6 +84,21 @@ def build(doc):
         p['transfers'].sort(key=lambda x:(x['date'],x['from']['id'],x['to']['id']),reverse=True)
         p['marketValues'].sort(key=lambda x:x['date'],reverse=True)
     return {'schema':1,'checkedAt':checked,'players':players}
+def preserve_history(prior,new):
+    # A complete replacement must retain the evidence of existing transactions
+    # and dated valuations. Source check timestamps may be refreshed.
+    for key,old in prior.get('players',{}).items():
+        updated=new['players'].get(key)
+        if not updated:raise ValueError('Export would remove a prior player record')
+        def signature(item):
+            return json.dumps({k:v for k,v in item.items() if k!='checkedAt'},sort_keys=True,ensure_ascii=False)
+        for field in ('transfers','marketValues'):
+            if not {signature(x) for x in old.get(field,[])}<={signature(x) for x in updated.get(field,[])}:
+                raise ValueError('Export would remove prior '+field+' evidence')
+        previous=old.get('currentClub');current=updated.get('currentClub')
+        if previous and (not current or current['asOf']<previous['asOf']):
+            raise ValueError('Export would remove or regress current club observation')
+
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('input',type=pathlib.Path);ap.add_argument('--output',type=pathlib.Path,default=ROOT/'dist/football-player-market.json')
     args=ap.parse_args();out=build(json.loads(args.input.read_text(encoding='utf-8')))
@@ -91,7 +106,7 @@ def main():
     if not out['players']:raise ValueError('No mapped player data; existing output retained')
     if args.output.exists():
         prior=json.loads(args.output.read_text(encoding='utf-8'))
-        if not set(prior.get('players',{}))<=set(out['players']):raise ValueError('Export would remove prior player records; supply complete export')
+        preserve_history(prior,out)
     tmp=args.output.with_suffix('.tmp');tmp.write_text(json.dumps(out,ensure_ascii=False,separators=(',',':')),encoding='utf-8');tmp.replace(args.output)
     print('Imported players:',len(out['players']))
 if __name__=='__main__':main()

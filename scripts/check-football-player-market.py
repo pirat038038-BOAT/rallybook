@@ -13,4 +13,12 @@ for invalid in [{**doc,'publicationApproved':False},{**doc,'mappings':doc['mappi
     try:F['build'](invalid)
     except ValueError:pass
     else:raise AssertionError('unsafe import accepted')
-print('PASS: explicit identity, approval, dated valuations and fee semantics')
+previous=F['build'](doc)
+F['preserve_history'](previous,F['build'](doc))
+for field in ('transfers','marketValues','currentClub'):
+    updated=F['build'](doc)
+    updated['players'][key][field]=None if field=='currentClub' else []
+    try:F['preserve_history'](previous,updated)
+    except ValueError:pass
+    else:raise AssertionError('historical evidence lost: '+field)
+print('PASS: explicit identity, approval, dated valuations, fee semantics and non-destructive import')
