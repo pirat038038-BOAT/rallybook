@@ -19,3 +19,5 @@ Phase 5: period-based momentum monitor uses the same Match Center observations. 
 Phase 6: shared Match Center monthly and annual performance monitoring from the exact filtered and identity-bound history model. Stacked win/draw/loss counts and separate fixed 0–100% win-rate bars (confirmed draws included in denominator), full period tables and score averages with observation counts. Only observed calendar groups; no zero-filling missing months. Chart shows latest 24 observed groups, table retains all. Invalid dates counted separately; separate tennis screens remain follow-ups.
 
 Phase 7: daily and ISO-week performance monitoring, recent 5/10/15/20/25 confirmed-result windows within active history filters. Form windows require timezone-qualified start timestamps, show actual sample counts, and never extend the filtered scope.
+
+Phase 8: paired score-for/against averages with exact two-decimal labels, common zero-based scale within each chart, and scored/confirmed observation counts for calendar groups and 5/10/15/20/25-match windows. Real zero is retained; absent or invalid paired scores remain unavailable. No extra API or archive writes.
