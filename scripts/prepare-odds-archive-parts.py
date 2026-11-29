@@ -89,6 +89,46 @@ def restore(folder):
         raise ValueError('Archive metadata mismatch')
     return archive
 
+
+def stage_publication(raw, archive_path, output, remote_files):
+    """Offline publication plan; never uploads, activates or deletes assets.
+
+    Return all expected paths (for readback) and changed paths (for upload).
+    Stage under a caller-provided temporary directory, outside production dist.
+    The logical gzip remains intact; the manifest is the final planned item.
+    Remote metadata only permits skipping upload, not skipping byte readback.
+    """
+    match = re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/(\d{4}-\d{2}-\d{2})\.json\.gz', archive_path)
+    if not match:
+        raise ValueError('Invalid logical archive path')
+    from datetime import date
+    date.fromisoformat(match.group(2))
+    info = metadata(raw)
+    if (info['sport'], info['date']) != match.groups():
+        raise ValueError('Archive path identity mismatch')
+    if len(raw) > 128 * 1024 * 1024 or (len(raw) + PART_BYTES - 1) // PART_BYTES > 64:
+        raise ValueError('Archive exceeds browser reader limits')
+    output = pathlib.Path(output)
+    dist = pathlib.Path(__file__).resolve().parents[1] / 'dist'
+    if output.resolve().is_relative_to(dist.resolve()):
+        raise ValueError('Publication staging must stay outside dist')
+    manifest = package(raw, output)
+    prefix = archive_path[:-8] + '.parts/'
+    expected = []
+    for name in [p['file'] for p in manifest['parts']] + ['manifest.json']:
+        local = output / name
+        payload = local.read_bytes()
+        expected.append((prefix + name, digest(payload), len(payload), local))
+    def already_present(item):
+        key, sha, size, _ = item
+        remote = remote_files.get(key)
+        return isinstance(remote, dict) and remote.get('sha256') == sha and type(remote.get('size')) is int and remote['size'] == size
+    return {'archiveSha256': manifest['archiveSha256'],
+            'archiveBytes': manifest['archiveBytes'],
+            'recordCount': manifest['recordCount'],
+            'expected': expected,
+            'changed': [item for item in expected if not already_present(item)]}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=pathlib.Path)
