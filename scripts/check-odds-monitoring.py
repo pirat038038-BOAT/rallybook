@@ -80,3 +80,23 @@ with tempfile.TemporaryDirectory() as temp:
  assert r['fallbackRecovery']['sports']['football']['staleToFresh']==2
  assert 'HIDE' not in json.dumps(r)
 print('PASS: hourly In-Play and fallback recovery aggregates, bounded timestamps, legacy compatibility and safe publication.')
+
+# Complete quote coverage survives hourly snapshots without inventing legacy values.
+def complete_snapshot(n, market='moneyline', total=10, fresh=8, named=8):
+    h={**health,'sports':{'football':{'matches':total,'markets':{market:{
+       'matchesWithFreshPrices':fresh,'matchesWithRecordedPrices':total,
+       'matchesWithFreshNamedBookmaker':named,'matchesWithCompleteFreshPrices':n}}}}}
+    return M['snapshot'](h,[],now)['sports']['football']['markets'][market]
+assert point['sports']['football']['markets']['moneyline']['completeFresh'] is None
+assert complete_snapshot(8)['completeFreshCoveragePct']==80.0
+assert complete_snapshot(8)['completeFreshCoverageStatus']=='meets_target'
+assert complete_snapshot(7)['completeFreshCoverageStatus']=='below_target'
+assert complete_snapshot(0)['completeFreshCoveragePct']==0.0
+for invalid in (None,True,-1,9,1.5):
+    assert complete_snapshot(invalid)['completeFreshCoveragePct'] is None
+assert complete_snapshot(8,named=7)['completeFresh'] is None
+assert complete_snapshot(8,fresh=7)['completeFresh'] is None
+assert complete_snapshot(0,total=0,fresh=0,named=0)['completeFreshCoveragePct'] is None
+assert complete_snapshot(8,market='correctScore')['completeFresh'] is None
+assert complete_snapshot(8,named=None)['completeFresh'] is None
+print('PASS: complete quote coverage retention, invalid evidence and legacy unknown values.')
