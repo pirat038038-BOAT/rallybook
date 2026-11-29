@@ -57,3 +57,18 @@ assert(M.coverageHtml(M.coverageModel([]),'','').includes('ไม่ใช่ห
 assert(M.bars('Test',[{label:'A',value:2}],4).includes('width="150"'));
 assert(fs.readFileSync('dist/coverage.js','utf8').includes('drawCoverageMonitor(all,'));
 console.log('PASS: filtered missing-field monitoring, multi-label counts, full-denominator bars and escaped labels');
+
+const periodRow={status:'completed',a:'<A>',b:'B',provider:'Test',periodScores:[['25',0,'bad',10],[21,25,20]],checkedAt:'2026-11-29'};
+const periods=M.periodModel(periodRow,'volleyball');
+assert.equal(periods.period,'เซต');assert.equal(periods.unit,'คะแนน');assert.equal(periods.paired,2);
+assert.deepEqual(periods.rows,[{index:1,a:25,b:21},{index:2,a:0,b:25},{index:3,a:null,b:20},{index:4,a:10,b:null}]);
+assert(M.periodHtml(periods).includes('2 / 4')&&M.periodHtml(periods).includes('&lt;A&gt;')&&M.periodHtml(periods).includes('<td>0</td>')&&M.periodHtml(periods).includes('<td>—</td>'));
+assert.equal(M.periodModel(periodRow,'basketball').period,'ช่วง');
+assert.equal(M.periodModel(periodRow,'badminton').period,'เกม');
+assert.equal(M.periodModel(periodRow,'tennis').unit,'เกม');
+assert.equal(M.periodModel({...periodRow,status:'scheduled'},'football').rows.length,0);
+assert.equal(M.periodModel({...periodRow,sourceConflicts:[{}]},'volleyball').rows.length,0);
+assert(M.periodHtml(M.periodModel({...periodRow,sourceConflicts:[{}]},'volleyball')).includes('ขัดแย้ง'));
+assert(M.periodHtml(M.periodModel({...periodRow,status:'live'},'volleyball')).includes('ระหว่างแข่ง'));
+assert(fs.readFileSync('dist/sports-match.js','utf8').includes('drawPeriodChart(periodRoot,'));
+console.log('PASS: period scores source order, sport units, partial scores, zero, conflicts and match integration');

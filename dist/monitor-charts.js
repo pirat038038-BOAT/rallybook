@@ -119,6 +119,40 @@ function coverageHtml(m,kind,checkedAt){
  const genderItems=[['men','ชาย'],['women','หญิง'],['mixed','คู่ผสม'],['unknown','ไม่ระบุ']].map(([key,label])=>({label,value:m.genders[key]}));
  return head+'<p>ฐานคำนวณ '+m.total+' รายการที่ต้องตรวจสอบ (ไม่ใช่จำนวนรายการทั้งหมดในฐานข้อมูล) · หนึ่งรายการอาจขาดหลายช่อง จึงไม่รวมเปอร์เซ็นต์เป็น 100%</p>'+(m.fields.length?bars('ช่องข้อมูลที่รอตรวจสอบ แยกตามประเภท',m.fields,m.total,'รายการ'):'<p>ไม่มีรายการช่องข้อมูลที่ระบุไว้</p>')+bars('จำนวนรายการรอตรวจสอบ แยกตามเพศ',genderItems,m.total,'รายการ')+(m.noFieldList?'<p>ไม่ระบุช่องที่ขาด '+m.noFieldList+' รายการ · ต้องตรวจสอบเพิ่มเติม</p>':'');
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml});
+// periodScores is two side-aligned arrays in source order. It does not
+// preserve period IDs, so missing indices and quarter/half rules cannot be inferred.
+function periodModel(row,sport){
+ const units={basketball:['ช่วง','คะแนน'],volleyball:['เซต','คะแนน'],badminton:['เกม','คะแนน'],football:['ช่วง','ประตู'],tennis:['เซต','เกม']},rule=units[sport]||null;
+ const data=row?.periodScores,conflict=Array.isArray(row?.sourceConflicts)?row.sourceConflicts.length>0:!!row?.sourceConflicts;
+ const model={sport,unit:rule?.[1]||null,period:rule?.[0]||'ช่วง',a:row?.a||'A',b:row?.b||'B',provider:row?.provider||null,checkedAt:row?.checkedAt||null,status:row?.status||null,rows:[],paired:0,conflict};
+ if(!rule||conflict||!['completed','live'].includes(model.status)||!Array.isArray(data)||data.length!==2||!data.every(Array.isArray))return model;
+ const num=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:typeof v==='string'&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;
+ const n=Math.max(data[0].length,data[1].length);
+ for(let i=0;i<n;i++){
+  const a=num(data[0][i]),b=num(data[1][i]);
+  model.rows.push({index:i+1,a,b});if(a!==null&&b!==null)model.paired++;
+ }
+ return model;
+}
+function periodHtml(m){
+ const head='<h3>กราฟคะแนนแต่ละช่วงการแข่งขัน</h3>';
+ if(m.conflict)return head+'<p>แหล่งข้อมูลขัดแย้ง ยังไม่แสดงกราฟคะแนนรายช่วง</p>';
+ if(!m.rows.some(r=>r.a!==null||r.b!==null))return head+'<p>ยังไม่มีคะแนนรายช่วงที่ใช้สร้างกราฟได้ ไม่ใช่คะแนน 0</p>';
+ const rows=m.rows,w=Math.max(360,rows.length*84+48),left=36,top=32,h=130,max=Math.max(1,...rows.flatMap(r=>[r.a??0,r.b??0])),step=(w-left-12)/rows.length,y=v=>top+h-h*v/max;
+ let svg='<svg role="img" aria-label="คะแนนรายช่วง '+esc(m.a)+' และ '+esc(m.b)+'" viewBox="0 0 '+w+' 200" style="width:100%;min-width:'+w+'px;height:auto">';
+ for(const tick of [...new Set([0,Math.round(max/2),max])])svg+='<line x1="'+left+'" x2="'+(w-8)+'" y1="'+y(tick)+'" y2="'+y(tick)+'" stroke="currentColor" opacity=".15"/><text x="30" y="'+(y(tick)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+tick+'</text>';
+ rows.forEach((r,i)=>{
+  const cx=left+(i+.5)*step;
+  [[r.a,'#1767c5',-24,m.a],[r.b,'#c53030',2,m.b]].forEach(([v,color,offset,name])=>{
+   const x=cx+offset;
+   if(v===null){svg+='<text x="'+(x+11)+'" y="150" text-anchor="middle" fill="currentColor">—</text>';return}
+   svg+='<rect x="'+x+'" y="'+y(v)+'" width="22" height="'+h*v/max+'" fill="'+color+'"><title>'+esc(name+' · '+m.period+' '+r.index+' · '+v+' '+m.unit)+'</title></rect><text x="'+(x+11)+'" y="'+(y(v)-5)+'" font-size="11" text-anchor="middle" fill="currentColor">'+v+'</text>';
+  });
+  svg+='<text x="'+cx+'" y="182" font-size="11" text-anchor="middle" fill="currentColor">'+esc(m.period+' '+r.index)+'</text>';
+ });
+ const table='<div class="scroll"><table><thead><tr><th>ลำดับข้อมูลต้นทาง</th><th>'+esc(m.a)+'</th><th>'+esc(m.b)+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+esc(r.a??'—')+'</td><td>'+esc(r.b??'—')+'</td></tr>').join('')+'</tbody></table></div>';
+ return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table;
+}
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);
