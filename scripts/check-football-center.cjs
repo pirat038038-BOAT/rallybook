@@ -317,3 +317,27 @@ async function run(failed){
  const noRoster=await run('football-rosters.json.gz');assert(noRoster('squad').textContent.includes('โหลดรายชื่อผู้เล่นไม่สำเร็จ'));
  console.log('PASS: football combined filters, Bangkok date range, timezone ordering, unknown gender, A/B search, disputed results and independent panel failures');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+const {footballPlayerMonthlyModel,footballPlayerMonthlyHtml}=require('../dist/football.js');
+const monthlyRows=[
+ {date:'2026-01-03',stats:{goals:0,minutesPlayed:0,played:false}},
+ {date:'2026-01-10',stats:{goals:2,assists:1,minutesPlayed:90,played:true}},
+ {date:'2026-03-01',stats:{}},
+ {date:'2026-02-30',stats:{goals:99}},
+ {date:'bad',stats:{played:true}}
+];
+const monthlyPlayer=footballPlayerMonthlyModel(monthlyRows);
+assert.equal(monthlyPlayer.undated,2);
+assert.deepEqual(monthlyPlayer.months.map(r=>r.month),['2026-01','2026-03']);
+assert.deepEqual(monthlyPlayer.months[0].metrics.goals,{known:2,total:2});
+assert.deepEqual(monthlyPlayer.months[0].appearances,{known:2,total:1});
+assert.deepEqual(monthlyPlayer.months[1].metrics.goals,{known:0,total:null});
+const playerChart=footballPlayerMonthlyHtml(monthlyRows,String);
+assert(playerChart.includes('aria-label="ประตู รายเดือน"')&&playerChart.includes('2/2')&&playerChart.includes('0/1')&&playerChart.includes('—'));
+assert(!playerChart.includes('2026-02'));
+assert(footballPlayerMonthlyHtml([{date:'2026-01-01',stats:{goals:0}}],String).includes('>0</text>'));
+assert(footballPlayerMonthlyHtml([],String).includes('ไม่มีข้อมูลวันที่'));
+assert(controls.results.innerHTML.includes('Monitoring สถิตินักฟุตบอลรายเดือน')&&controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
+controls.role.value='';controls.role.onchange();
+assert(controls.results.innerHTML.includes('3 นัดที่พบชื่อ'));
+console.log('PASS: filtered football player monthly charts, explicit counts, missing vs zero, valid dates and live filter wiring');
