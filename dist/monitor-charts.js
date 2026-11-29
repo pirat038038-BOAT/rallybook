@@ -95,21 +95,27 @@ function historyModel(rows,key,sport){
  const units={football:'ประตู',basketball:'คะแนน',volleyball:'เซต',badminton:'เกม',tennis:'เซต'};
  const unit=units[sport]||null,counts={win:0,draw:0,loss:0},points=[];
  const score=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:typeof v==='string'&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;
- const seen=new Set();
+ const byId=new Map(),ambiguous=new Set();
  for(const r of rows||[]){
-  if(!key||!r||r.status!=='completed'||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)||![1,2,'draw'].includes(r.winner))continue;
+  if(!key||!r||r.status!=='completed'||!r.id)continue;
   const side=r.aKey===key&&r.bKey!==key?0:r.bKey===key&&r.aKey!==key?1:-1;
-  if(side<0||!r.id||seen.has(r.id))continue;
-  seen.add(r.id);
+  if(side<0)continue;
+  if((Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)){ambiguous.add(r.id);continue}
+  if(![1,2,'draw'].includes(r.winner))continue;
   const outcome=r.winner==='draw'?'draw':r.winner===side+1?'win':'loss';
-  counts[outcome]++;
   const scores=Array.isArray(r.score)&&r.score.length===2?r.score.map(score):[null,null];
   const valid=unit&&scores.every(v=>v!==null);
-  points.push({id:r.id,date:r.date,start:r.start,venue:verifiedVenue(r,side,sport),opponent:side===0?r.b:r.a,outcome,scored:valid?scores[side]:null,allowed:valid?scores[1-side]:null});
+  const p={id:r.id,date:r.date,start:r.start,venue:verifiedVenue(r,side,sport),opponent:side===0?r.b:r.a,outcome,scored:valid?scores[side]:null,allowed:valid?scores[1-side]:null};
+  const identity=side===0?r.bKey:r.aKey;
+  const fingerprint=JSON.stringify([identity,p.date,p.start,p.venue,p.outcome,p.scored,p.allowed]);
+  const prev=byId.get(r.id);
+  if(prev&&prev.fingerprint!==fingerprint)ambiguous.add(r.id);
+  else if(!prev)byId.set(r.id,{p,fingerprint});
  }
+ for(const [id,{p}] of byId){if(!ambiguous.has(id)){points.push(p);counts[p.outcome]++}}
  points.sort((a,b)=>(Date.parse(a.start)||0)-(Date.parse(b.start)||0)||String(a.id).localeCompare(String(b.id)));
  const valid=points.filter(p=>p.scored!==null);
- return {sport,unit,counts,total:points.length,scoredMatches:valid.length,avgFor:valid.length?valid.reduce((n,p)=>n+p.scored,0)/valid.length:null,avgAgainst:valid.length?valid.reduce((n,p)=>n+p.allowed,0)/valid.length:null,points};
+ return {sport,unit,counts,total:points.length,ambiguous:ambiguous.size,scoredMatches:valid.length,avgFor:valid.length?valid.reduce((n,p)=>n+p.scored,0)/valid.length:null,avgAgainst:valid.length?valid.reduce((n,p)=>n+p.allowed,0)/valid.length:null,points};
 }
 // Calendar groups use the archived match date, not the browser's local timezone.
 function performancePeriods(points,scope='month'){
@@ -264,7 +270,8 @@ function formWindowsHtml(points,unit){
  return head+'<p>เฉพาะผลที่ผ่านตัวกรองเดิมและมีเวลาเริ่มแข่งพร้อมเขตเวลา · แสดงจำนวนจริง · ชุดย้อนหลังซ้อนกัน ไม่ใช่ตัวอย่างอิสระ</p>'+valid.map(r=>'<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>'+r.requested+' นัด ('+r.available+'/'+r.requested+')</span><strong>'+r.winRate.toFixed(2)+'%</strong></div><svg viewBox="0 0 300 10" role="img" aria-label="Win rate '+r.requested+' matches" preserveAspectRatio="none" style="width:100%;height:10px"><rect width="300" height="10" opacity=".12" fill="currentColor"/><rect width="'+3*r.winRate+'" height="10" fill="#1767c5"/></svg></div>').join('')+scoreAverageHtml(rows,unit)+table;
 }
 function historyHtml(m){
- if(!m.total)return '<h3>กราฟฟอร์มการแข่งขัน</h3><p>ยังไม่มีผลที่ยืนยันได้ตามตัวกรอง</p>';
+ const conflictNote=m.ambiguous>0?'<p>ตัดรหัสแมตช์ที่มีข้อมูลขัดแย้ง '+m.ambiguous+' รายการออกจากสถิติ</p>':'';
+ if(!m.total)return '<h3>กราฟฟอร์มการแข่งขัน</h3><p>ยังไม่มีผลที่ยืนยันได้ตามตัวกรอง</p>'+conflictNote;
  const result=bars('ผลชนะ / เสมอ / แพ้',[{label:'ชนะ',value:m.counts.win,color:'#1767c5'},{label:'เสมอ',value:m.counts.draw,color:'#8b9199'},{label:'แพ้',value:m.counts.loss,color:'#c53030'}],m.total);
  const p=m.points.slice(-25);
  let chart='';
@@ -279,7 +286,7 @@ function historyHtml(m){
   });
   chart+='</svg></div>';
  }else chart='<p>ยังไม่มีสกอร์ที่ยืนยันได้และมีหน่วยสอดคล้องสำหรับสร้างกราฟ</p>';
- return '<h3>กราฟฟอร์มการแข่งขัน · ตามตัวกรองประวัติ</h3>'+result+'<p>สกอร์ที่ใช้คำนวณได้ '+m.scoredMatches+' / '+m.total+' นัด'+(m.scoredMatches?' · เฉลี่ยฝ่ายที่เลือก '+m.avgFor.toFixed(2)+' / คู่แข่ง '+m.avgAgainst.toFixed(2)+' '+esc(m.unit):'')+'</p>'+chart+formWindowsHtml(m.points,m.unit)+rollingFormHtml(m.points)+(m.sport==='football'?venueFormHtml(venueFormModel(m.points,m.unit)):'')+performancePeriodHtml(performancePeriods(m.points,'day'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'week'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'month'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'year'),m.unit)+'<p>ยอดรวมตามผลที่กรองทั้งหมด กราฟรายนัดแสดงล่าสุดไม่เกิน 25 นัด · ไม่ใช่สถิติครบทุกแมตช์ในโลก</p>';
+ return '<h3>กราฟฟอร์มการแข่งขัน · ตามตัวกรองประวัติ</h3>'+conflictNote+result+'<p>สกอร์ที่ใช้คำนวณได้ '+m.scoredMatches+' / '+m.total+' นัด'+(m.scoredMatches?' · เฉลี่ยฝ่ายที่เลือก '+m.avgFor.toFixed(2)+' / คู่แข่ง '+m.avgAgainst.toFixed(2)+' '+esc(m.unit):'')+'</p>'+chart+formWindowsHtml(m.points,m.unit)+rollingFormHtml(m.points)+(m.sport==='football'?venueFormHtml(venueFormModel(m.points,m.unit)):'')+performancePeriodHtml(performancePeriods(m.points,'day'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'week'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'month'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'year'),m.unit)+'<p>ยอดรวมตามผลที่กรองทั้งหมด กราฟรายนัดแสดงล่าสุดไม่เกิน 25 นัด · ไม่ใช่สถิติครบทุกแมตช์ในโลก</p>';
 }
 // Standings are a snapshot, not a ranking history. Keep groups and scopes separate.
 function standingsModel(table,options={}){
