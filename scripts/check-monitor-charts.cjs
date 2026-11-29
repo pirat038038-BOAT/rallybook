@@ -213,3 +213,25 @@ assert(moveHTML.includes('&lt;Player A&gt;')&&moveHTML.includes('+5')&&moveHTML.
 assert(RH.movementHtml([{name:'A'}],[[rankRows[0]]]).includes('ยังไม่มีคู่ประกาศใหม่'));
 assert(fs.readFileSync('dist/rank-history-charts.js','utf8').includes('movementHtml(config.players,rows)'));
 console.log('PASS: tennis rank movement, held publication, unknown and unranked gaps, same-date conflict, calendar alignment and escaping');
+
+const freshnessNow=Date.parse('2026-11-29T13:00:00Z');
+const freshRows=[
+ {status:'scheduled',checkedAt:'2026-11-29T12:00:00Z',prices:[1.8,2],priceInfo:{checkedAt:'2026-11-29T19:00:00+07:00'}},
+ {status:'live',checkedAt:'2026-11-29T11:59:59Z',prices:[2,1.9],priceInfo:{checkedAt:'2026-11-29T11:00:00Z'}},
+ {status:'scheduled',checkedAt:'2026-11-29T13:01:00Z',prices:[2,1.9],priceInfo:{checkedAt:'2026-11-29T13:01:00Z'}},
+ {status:'live',checkedAt:'2026-11-29T12:00:00',prices:[2,null]},
+ {status:'scheduled',checkedAt:null,prices:[2,1.8]},
+ {status:'completed',checkedAt:'2026-11-28T01:00:00Z',prices:[2,2]},
+ {status:'cancelled',checkedAt:null}
+];
+const fm=M.freshnessModel(freshRows,freshnessNow);
+assert.equal(fm.total,5);assert.equal(fm.excluded,2);
+assert.deepEqual(fm.fixtures,{fresh:1,stale:1,unknown:3});
+assert.deepEqual(fm.prices,{fresh:1,stale:1,unknown:2,incomplete:1});
+assert(M.freshnessHtml(fm).includes('20.0%'));
+assert(M.freshnessHtml(M.freshnessModel([],freshnessNow)).includes('ไม่ประเมินความสด'));
+assert(M.freshnessHtml(M.freshnessModel(freshRows,freshnessNow,false)).includes('ยังไม่รองรับการวัดความสดราคา'));
+assert(M.dailyHtml(M.dailyModel(freshRows,{freshness:true,now:freshnessNow}),'2026-11-29').includes('ความสดของข้อมูล 1 ชั่วโมง'));
+assert.equal(M.dailyModel(freshRows).freshness,null);
+assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('freshness:true,priceSupported'));
+console.log('PASS: active-only hourly freshness, one-hour boundary, future/missing/naive timestamps, incomplete A/B, unsupported prices and same-filter integration');
