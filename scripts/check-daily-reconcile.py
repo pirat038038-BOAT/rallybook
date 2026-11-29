@@ -89,3 +89,19 @@ assert records[1]['players']==records[0]['players']
 first=body.replace('<a href="/paris/2026/atp-men/">Paris</a>','Futures 2026')
 assert S['parse_page'](first,'2026-11-02')[0]['tournament']['eventIdentity']=='unlinked_source_group'
 print('PASS: unlinked source groups preserve match IDs, prices and scores without inheriting tournament identity.')
+
+# Coverage diagnostics retain every fixture, distinguish absent evidence from
+# explicit missing prices, and never substitute retained historical A/B.
+def listing_row(start,proof,retained=(1.8,2.1)):
+ row=[None]*17;row[1]=start;row[8]=list(retained);row[16]=proof;return row
+partition=R['listing_time_coverage']({'matches':[
+ listing_row('12:00',{'freshPrices':[1.8,2.1]}),
+ listing_row('12:01',{'freshPrices':[None,None]}),
+ listing_row(None,{'freshPrices':[None,None]}),
+ listing_row('--:--',{}),
+ listing_row('25:00',{'freshPrices':[True,2.1]})]})
+assert partition['totalMatches']==5
+assert partition['groups']['knownStart']=={'matches':2,'listingAB':1,'missingListingAB':1,'unknownEvidence':0,'listingCoveragePct':50.0}
+assert partition['groups']['unknownStart']=={'matches':3,'listingAB':0,'missingListingAB':2,'unknownEvidence':1,'listingCoveragePct':0.0}
+assert R['listing_time_coverage']({'matches':[]})['groups']['knownStart']['listingCoveragePct'] is None
+print('PASS: known/unknown start source listing evidence partitions; denominator and retained A/B safeguards.')

@@ -85,6 +85,23 @@ def refresh_sports():
    print('MULTISPORT',script,result.returncode,result.stdout[-600:],result.stderr[-300:] if result.returncode else '',flush=True)
   except subprocess.TimeoutExpired:print('MULTISPORT',script,'timed out; retaining verified snapshots; next stage still runs',flush=True)
 
+def listing_time_coverage(doc):
+ # Diagnostic partitions only. Keep every fixture in the overall denominator.
+ # Use explicit listing evidence, not a retained historical price.
+ result={k:{'matches':0,'listingAB':0,'missingListingAB':0,'unknownEvidence':0} for k in ('knownStart','unknownStart')}
+ for row in doc.get('matches',[]):
+  if len(row)<2:continue
+  key='knownStart' if isinstance(row[1],str) and re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]) else 'unknownStart'
+  counts=result[key];counts['matches']+=1
+  evidence=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+  prices=evidence.get('freshPrices')
+  if not isinstance(prices,list) or len(prices)!=2:counts['unknownEvidence']+=1
+  elif all(type(p) in (int,float) and 1<p<100000 for p in prices):counts['listingAB']+=1
+  else:counts['missingListingAB']+=1
+ for counts in result.values():
+  counts['listingCoveragePct']=round(100*counts['listingAB']/counts['matches'],2) if counts['matches'] else None
+ return {'basis':'Source listing A/B evidence, not guaranteed current bookmaker quotes; unknown start fixtures remain included','totalMatches':sum(c['matches'] for c in result.values()),'groups':result}
+
 def refresh():
  if '--hourly-core' not in sys.argv:refresh_sports()
  index=json.loads((OUT/'index.json').read_text());original_dates=set(index['dates']);docs={};old={};players={};events={};before={};report={'startedAt':STAMP,'timezone':'Asia/Bangkok','sourceFailures':[],'detailFailures':[],'unresolved':[],'nameIssues':[],'duplicateIds':[],'sourcePages':[],'archiveDaysBefore':len(original_dates)}
@@ -202,7 +219,7 @@ def refresh():
     c['genders'][gender]=c['genders'].get(gender,0)+1
   return totals
  years=sorted({day[:4] for day in docs})
- level_report={'generatedAt':STAMP,'date':TODAY.isoformat(),'basis':'TennisExplorer retained dated match records only; supplemental MoviOdds excluded; no worldwide coverage claim','today':level_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'years':{y:level_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
+ level_report={'generatedAt':STAMP,'date':TODAY.isoformat(),'basis':'TennisExplorer retained dated match records only; supplemental MoviOdds excluded; no worldwide coverage claim','today':level_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'todayListingTimeCoverage':listing_time_coverage(docs.get(TODAY.isoformat(),{})),'years':{y:level_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
  atomic(OUT/'level-coverage.json',encode(level_report))
  assert original_dates<=set(docs)
  update_freshness(index,report['sourcePages'],STAMP,TODAY.isoformat())
