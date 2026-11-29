@@ -134,6 +134,56 @@ function periodModel(row,sport){
  }
  return model;
 }
+// This is the sum of the reported period observations, not a reconstruction
+// of point-by-point play. Do not continue cumulative values across gaps.
+function periodMomentum(m){
+ let a=0,b=0,complete=true,lastLead=null,changes=0;
+ const rows=(m.rows||[]).map(r=>{
+  const paired=Number.isSafeInteger(r.a)&&r.a>=0&&Number.isSafeInteger(r.b)&&r.b>=0;
+  const delta=paired?r.a-r.b:null;
+  if(!paired||!Number.isSafeInteger(a+r.a)||!Number.isSafeInteger(b+r.b))complete=false;
+  if(complete){a+=r.a;b+=r.b}
+  const cumulativeA=complete?a:null,cumulativeB=complete?b:null,gap=complete?a-b:null;
+  const lead=gap===null?null:gap>0?'A':gap<0?'B':'tie';
+  if(lead==='A'||lead==='B'){if(lastLead&&lastLead!==lead)changes++;lastLead=lead}
+  return {...r,delta,cumulativeA,cumulativeB,gap,lead};
+ });
+ return {rows,changes,complete:rows.length>0&&complete,paired:rows.filter(r=>r.delta!==null).length,cumulativeCount:rows.filter(r=>r.gap!==null).length};
+}
+function periodMomentumHtml(m){
+ const model=periodMomentum(m),rows=model.rows;
+ if(!model.paired)return '<p>ยังไม่มีคะแนนคู่สำหรับกราฟผลต่างและคะแนนสะสม</p>';
+ const w=Math.max(360,rows.length*88+52),left=40,step=(w-left-14)/rows.length,x=i=>left+(i+.5)*step,top=30,h=126,base=top+h/2;
+ const fmt=v=>v===null?'—':(v>0?'+':'')+v;
+ const names=[['cumulativeA',m.a,'#1767c5',-12],['cumulativeB',m.b,'#c53030',12]];
+ const max=Math.max(1,...rows.flatMap(r=>[r.cumulativeA??0,r.cumulativeB??0])),y=v=>top+h-h*v/max;
+ let cum='<svg role="img" aria-label="ผลรวมสะสมของคะแนนรายช่วงที่รายงาน" viewBox="0 0 '+w+' 196" style="width:100%;min-width:'+w+'px;height:auto">';
+ for(const tick of [...new Set([0,Math.round(max/2),max])])cum+='<line x1="'+left+'" x2="'+(w-8)+'" y1="'+y(tick)+'" y2="'+y(tick)+'" stroke="currentColor" opacity=".15"/><text x="34" y="'+(y(tick)+4)+'" font-size="10" text-anchor="end" fill="currentColor">'+tick+'</text>';
+ for(const [key,name,color,offset] of names){
+  let prev=null;
+  rows.forEach((r,i)=>{const value=r[key];if(value===null){prev=null;return}const px=x(i),py=y(value);
+   if(prev)cum+='<line x1="'+prev.x+'" y1="'+prev.y+'" x2="'+px+'" y2="'+py+'" stroke="'+color+'" stroke-width="2"/>';
+   cum+='<circle cx="'+px+'" cy="'+py+'" r="4" fill="'+color+'"><title>'+esc(name+' · '+m.period+' '+r.index+' · '+value)+'</title></circle><text x="'+(px+offset)+'" y="'+(py-8)+'" font-size="11" text-anchor="middle" fill="currentColor">'+value+'</text>';prev={x:px,y:py};
+  });
+ }
+ rows.forEach((r,i)=>{if(r.gap===null)cum+='<text x="'+x(i)+'" y="145" text-anchor="middle" fill="currentColor">—</text>';cum+='<text x="'+x(i)+'" y="180" font-size="11" text-anchor="middle" fill="currentColor">'+esc(m.period+' '+r.index)+'</text>'});
+ cum+='</svg>';
+ const abs=Math.max(1,...rows.flatMap(r=>[Math.abs(r.delta??0),Math.abs(r.gap??0)])),dy=v=>base-v*h/2/abs;
+ let diff='<svg role="img" aria-label="ผลต่างคะแนน A ลบ B รายช่วงและสะสม" viewBox="0 0 '+w+' 196" style="width:100%;min-width:'+w+'px;height:auto">';
+ for(const tick of [-abs,0,abs])diff+='<line x1="'+left+'" x2="'+(w-8)+'" y1="'+dy(tick)+'" y2="'+dy(tick)+'" stroke="currentColor" opacity="'+(tick===0?.5:.15)+'"/><text x="34" y="'+(dy(tick)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+fmt(tick)+'</text>';
+ let prev=null;
+ rows.forEach((r,i)=>{
+  const px=x(i);
+  if(r.delta===null)diff+='<text x="'+(px-11)+'" y="'+(base-7)+'" text-anchor="middle" fill="currentColor">—</text>';
+  else{const py=dy(r.delta),bh=Math.abs(py-base);diff+='<rect x="'+(px-22)+'" y="'+Math.min(py,base)+'" width="20" height="'+bh+'" fill="'+(r.delta<0?'#c53030':r.delta>0?'#1767c5':'#8b9199')+'"/><text x="'+(px-12)+'" y="'+(r.delta<0?py+12:py-5)+'" font-size="10" text-anchor="middle" fill="currentColor">'+fmt(r.delta)+'</text>'}
+  if(r.gap===null)prev=null;
+  else{const xx=px+13,yy=dy(r.gap);if(prev)diff+='<line x1="'+prev.x+'" y1="'+prev.y+'" x2="'+xx+'" y2="'+yy+'" stroke="#9467bd" stroke-width="2"/>';diff+='<circle cx="'+xx+'" cy="'+yy+'" r="4" fill="#9467bd"/><text x="'+xx+'" y="'+(yy-6)+'" text-anchor="middle" font-size="10" fill="currentColor">'+fmt(r.gap)+'</text>';prev={x:xx,y:yy}}
+  diff+='<text x="'+px+'" y="180" text-anchor="middle" font-size="11" fill="currentColor">'+esc(m.period+' '+r.index)+'</text>';
+ });
+ diff+='</svg>';
+ const table='<div class="scroll"><table><thead><tr><th>ช่วงตามต้นทาง</th><th>ผลต่าง A−B</th><th>สะสม A</th><th>สะสม B</th><th>ผลต่างสะสม</th><th>ฝ่ายนำสะสม</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+fmt(r.delta)+'</td><td>'+esc(r.cumulativeA??'—')+'</td><td>'+esc(r.cumulativeB??'—')+'</td><td>'+fmt(r.gap)+'</td><td>'+esc(r.lead==='A'?m.a:r.lead==='B'?m.b:r.lead==='tie'?'เสมอ':'—')+'</td></tr>').join('')+'</tbody></table></div>';
+ return '<h3>กราฟคะแนนสะสมและผลต่างรายช่วง (Momentum)</h3><p>ผลรวมจากช่วงที่ต้นทางรายงานตามลำดับเท่านั้น · ไม่ใช่สกอร์ทางการสะสมหรือเหตุการณ์รายแต้ม · อาจมีช่วงที่ต้นทางไม่ส่งมา · '+esc(m.unit)+'</p><p>ข้อมูลคู่ '+model.paired+' / '+rows.length+' ช่วง · คำนวณสะสมต่อเนื่องได้ '+model.cumulativeCount+' ช่วง · เปลี่ยนฝ่ายนำสะสมที่สังเกตได้ '+model.changes+' ครั้ง (ไม่นับเสมอเป็นฝ่ายนำ)</p>'+(!model.complete?'<p>หยุดคำนวณสะสมตั้งแต่ช่วงแรกที่ข้อมูลไม่ครบ โดยยังแสดงผลต่างรายช่วงที่มีข้อมูลคู่</p>':'')+'<h4>ผลรวมคะแนนรายช่วงสะสม</h4><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span></p><div style="overflow-x:auto">'+cum+'</div><h4>ผลต่าง A−B รายช่วงและสะสม</h4><p>แท่ง = ผลต่างรายช่วง · เส้นสีม่วง = ผลต่างสะสม · บวก A นำ / ลบ B นำ</p><div style="overflow-x:auto">'+diff+'</div>'+table;
+}
 function periodHtml(m){
  const head='<h3>กราฟคะแนนแต่ละช่วงการแข่งขัน</h3>';
  if(m.conflict)return head+'<p>แหล่งข้อมูลขัดแย้ง ยังไม่แสดงกราฟคะแนนรายช่วง</p>';
@@ -151,8 +201,8 @@ function periodHtml(m){
   svg+='<text x="'+cx+'" y="182" font-size="11" text-anchor="middle" fill="currentColor">'+esc(m.period+' '+r.index)+'</text>';
  });
  const table='<div class="scroll"><table><thead><tr><th>ลำดับข้อมูลต้นทาง</th><th>'+esc(m.a)+'</th><th>'+esc(m.b)+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+esc(r.a??'—')+'</td><td>'+esc(r.b??'—')+'</td></tr>').join('')+'</tbody></table></div>';
- return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table;
+ return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table+periodMomentumHtml(m);
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml});
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);

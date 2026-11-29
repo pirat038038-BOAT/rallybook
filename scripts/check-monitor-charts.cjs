@@ -72,3 +72,20 @@ assert(M.periodHtml(M.periodModel({...periodRow,sourceConflicts:[{}]},'volleybal
 assert(M.periodHtml(M.periodModel({...periodRow,status:'live'},'volleyball')).includes('ระหว่างแข่ง'));
 assert(fs.readFileSync('dist/sports-match.js','utf8').includes('drawPeriodChart(periodRoot,'));
 console.log('PASS: period scores source order, sport units, partial scores, zero, conflicts and match integration');
+
+const momentum=M.periodMomentum(periods);
+assert.deepEqual(momentum.rows.map(r=>r.delta),[4,-25,null,null]);
+assert.deepEqual(momentum.rows.map(r=>r.gap),[4,-21,null,null]);
+assert.equal(momentum.changes,1);
+assert.equal(momentum.complete,false);
+const gapThenPair=M.periodModel({status:'completed',periodScores:[[2,null,3],[1,2,0]]},'football');
+assert.deepEqual(M.periodMomentum(gapThenPair).rows.map(r=>r.cumulativeA),[2,null,null]);
+assert.deepEqual(M.periodMomentum(gapThenPair).rows.map(r=>r.delta),[1,null,3]);
+assert(M.periodMomentumHtml(gapThenPair).includes('หยุดคำนวณสะสม'));
+const ties=M.periodMomentum(M.periodModel({status:'completed',periodScores:[[2,0,0,1],[1,1,1,0]]},'football'));
+assert.equal(ties.changes,1);
+assert.equal(ties.complete,true);
+assert.equal(M.periodMomentum(M.periodModel({status:'live',periodScores:[[0],[0]]},'basketball')).rows[0].gap,0);
+assert(M.periodHtml(periods).includes('Momentum'));
+assert(M.periodMomentumHtml(periods).includes('ไม่ใช่สกอร์ทางการสะสม'));
+console.log('PASS: observed period sums, differential, ties, lead changes and gap-safe cumulative charts');
