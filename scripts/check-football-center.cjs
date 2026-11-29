@@ -368,3 +368,32 @@ assert(controls.results.innerHTML.includes('ผลงานรายนัดแ
 assert(controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
 controls.role.value='';controls.role.onchange();
 console.log('PASS: player per-90 paired denominators, weighted rates, zero and missing, timezone ordering, escaped chart labels and filter integration');
+
+const {footballPlayerCalendarModel,footballPlayerCalendarHtml,footballPlayerAllCalendarHtml}=require('../dist/football.js');
+const calendarPlayer=[
+ {date:'2025-12-28',stats:{goals:0,played:true,minutesPlayed:90}},
+ {date:'2025-12-29',stats:{goals:2,played:true,minutesPlayed:90}},
+ {date:'2026-01-04',stats:{goals:1,minutesPlayed:30}},
+ {date:'2026-01-05',stats:{}},
+ {date:'2026-12-31',stats:{assists:1}},
+ {date:'2027-01-01',stats:{assists:0}},
+ {date:'2026-02-30',stats:{goals:99}}
+];
+const playerWeeks=footballPlayerCalendarModel(calendarPlayer,'week');
+assert.deepEqual(playerWeeks.periods.map(r=>[r.key,r.matches]),[['2025-W52',1],['2026-W01',2],['2026-W02',1],['2026-W53',2]]);
+assert.equal(playerWeeks.undated,1);
+assert.equal(playerWeeks.periods[1].metrics.goals.total,3);
+assert.equal(playerWeeks.periods[1].per90.metrics.goals.rate,2.25);
+assert.equal(playerWeeks.periods[2].metrics.goals.total,null);
+assert.deepEqual(footballPlayerCalendarModel(calendarPlayer,'year').periods.map(r=>[r.key,r.matches]),[['2025',2],['2026',3],['2027',1]]);
+assert.equal(footballPlayerCalendarModel(calendarPlayer,'day').periods.length,6);
+assert.equal(footballPlayerCalendarModel(calendarPlayer,'invalid').scope,'month');
+const playerWeekHtml=footballPlayerCalendarHtml(calendarPlayer,String,'week');
+assert(playerWeekHtml.includes('2026-W53')&&playerWeekHtml.includes('aria-label="ประตู รายสัปดาห์"')&&playerWeekHtml.includes('0/1')&&playerWeekHtml.includes('—'));
+const playerAllCalendar=footballPlayerAllCalendarHtml(calendarPlayer,String);
+for(const period of ['วัน','สัปดาห์','เดือน','ปี'])assert(playerAllCalendar.includes('Monitoring สถิตินักฟุตบอลราย'+period));
+assert(controls.results.innerHTML.includes('Monitoring สถิตินักฟุตบอลรายสัปดาห์'));
+controls.role.value='bench';controls.role.onchange();
+assert(controls.results.innerHTML.includes('Monitoring สถิตินักฟุตบอลรายปี')&&controls.results.innerHTML.includes('1 นัดที่พบชื่อ'));
+controls.role.value='';controls.role.onchange();
+console.log('PASS: player calendar periods, ISO week-year boundaries, missing dates, per-90 samples and shared filters');
