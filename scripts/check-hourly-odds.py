@@ -233,6 +233,21 @@ assert complete_report([paired,{**other,'period':'set1'}])['matchesWithCompleteF
 assert complete_report([paired,{**other,'phase':'opening'}])['matchesWithCompleteFreshPrices']==0
 assert complete_report([paired,{**other,'stage':'inplay'}])['matchesWithCompleteFreshPrices']==0
 assert complete_report([{**paired,'bookmaker':None},{**other,'bookmaker':None}])['matchesWithCompleteFreshPrices']==0
+
+# Unknown and undisclosed bookmakers cannot make up a verified A/B or 1X2 pair.
+for placeholder in ('unknown',' UNKNOWN ','not disclosed','not_disclosed','N/A','-','ไม่ระบุ Bookmaker',' ',None,123):
+ fake=[{**paired,'bookmaker':placeholder},{**other,'bookmaker':placeholder}]
+ assert complete_report(fake)['matchesWithFreshNamedBookmaker']==0
+ assert complete_report(fake)['matchesWithCompleteFreshPrices']==0
+ assert complete_report(fake)['matchesWithFreshPrices']==1
+ audit=R['tennis_winner_audit'](fake,{'a'},now)
+ assert audit['completeFreshMatches']==0 and audit['missingCompleteMatches']==1
+ livefake=[{**q,'phase':'live'} for q in fake]
+ assert R['inplay_summary'](livefake,{'a'},{'a'},now,True)['markets']['moneyline']['freshNamedBookmakers']==0
+ threefake=[{**paired,'market':'1x2','selection':sel,'bookmaker':placeholder} for sel in ('A','X','B')]
+ assert complete_report(threefake,'1x2')['matchesWithCompleteFreshPrices']==0
+assert complete_report([{**paired,'bookmaker':' Book A '},{**other,'bookmaker':'BOOK A'}])['matchesWithCompleteFreshPrices']==1
+
 three=[{**paired,'market':'1x2','selection':sel} for sel in ('A','B','X')]
 assert complete_report(three[:2],'1x2')['matchesWithCompleteFreshPrices']==0
 assert complete_report(three,'1x2')['matchesWithCompleteFreshPrices']==1
