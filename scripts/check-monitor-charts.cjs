@@ -106,3 +106,14 @@ assert(ph.includes('33.33%')&&ph.includes('0.00%')&&ph.includes('ไม่รว
 assert(M.performancePeriodHtml(M.performancePeriods([]),'').includes('ยังไม่มีผล'));
 assert(M.historyHtml(h).includes('แนวโน้มผลงานรายเดือน')&&M.historyHtml(h).includes('แนวโน้มผลงานรายปี'));
 console.log('PASS: calendar performance charts, win-rate denominator, real zero, missing dates, missing scores and shared filters');
+
+const weekBoundary=[{date:'2025-12-28',outcome:'win'},{date:'2025-12-29',outcome:'draw'},{date:'2026-01-01',outcome:'loss'},{date:'2026-01-04',outcome:'win'},{date:'2026-01-05',outcome:'win'},{date:'2026-12-31',outcome:'win'},{date:'2027-01-01',outcome:'loss'}];
+assert.deepEqual(M.performancePeriods(weekBoundary,'week').rows.map(r=>[r.key,r.played]),[['2025-W52',1],['2026-W01',3],['2026-W02',1],['2026-W53',2]]);
+assert.equal(M.performancePeriods(weekBoundary,'day').rows.length,7);
+assert(M.historyHtml(h).includes('แนวโน้มผลงานรายสัปดาห์'));
+const manyForm=Array.from({length:30},(_,i)=>({id:String(i),start:new Date(Date.UTC(2026,0,i+1)).toISOString(),outcome:i>=25?'win':'loss',scored:2,allowed:1}));
+assert.deepEqual(M.formWindows(manyForm).map(r=>[r.available,r.winRate]),[[5,100],[10,50],[15,100/3],[20,25],[25,20]]);
+assert.equal(M.formWindows([{outcome:'win',start:'2026-01-01'}])[0].winRate,null);
+assert(M.formWindowsHtml(manyForm,'ประตู').includes('25/25'));
+assert.equal(M.formWindows(manyForm.slice(0,3))[4].available,3);
+console.log('PASS: ISO week-year, daily aggregation, recent form and partial coverage');
