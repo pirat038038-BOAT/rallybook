@@ -131,6 +131,36 @@ function formWindows(points){
   return {requested,available:rs.length,...counts,winRate:rs.length?100*counts.win/rs.length:null,scored:scored.length,avgFor:scored.length?scored.reduce((n,p)=>n+p.scored,0)/scored.length:null,avgAgainst:scored.length?scored.reduce((n,p)=>n+p.allowed,0)/scored.length:null};
  });
 }
+
+/* Rolling rates end at each match. Require a full window and a known kickoff. */
+function rollingForm(points){
+ const valid=(points||[]).filter(p=>['win','draw','loss'].includes(p?.outcome)&&typeof p.start==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(p.start)&&Number.isFinite(Date.parse(p.start)));
+ const ordered=[...valid].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||String(a.id).localeCompare(String(b.id)));
+ const prefix=[0];ordered.forEach(p=>prefix.push(prefix[prefix.length-1]+(p.outcome==='win'?1:0)));
+ const rate=(i,n)=>i+1<n?null:100*(prefix[i+1]-prefix[i+1-n])/n;
+ return {total:ordered.length,excluded:(points||[]).length-ordered.length,rows:ordered.map((p,i)=>({id:p.id,start:p.start,date:p.date,opponent:p.opponent,outcome:p.outcome,rate5:rate(i,5),rate10:rate(i,10)}))};
+}
+function rollingFormHtml(points){
+ const m=rollingForm(points),head='<h4>แนวโน้ม Win Rate ต่อเนื่อง 5 / 10 นัด</h4>';
+ if(m.total<5)return head+'<p>ต้องมีอย่างน้อย 5 ผลยืนยันพร้อมเวลาเริ่มแข่งที่ใช้ได้ · มี '+m.total+' นัด</p>';
+ const rows=m.rows.slice(-25),w=Math.max(360,rows.length*72+55),left=40,top=30,h=125,step=(w-left-12)/rows.length,x=i=>left+(i+.5)*step,y=v=>top+h-h*v/100;
+ let svg='<svg role="img" aria-label="Rolling Win Rate 5 and 10 matches" viewBox="0 0 '+w+' 208" style="width:100%;min-width:'+w+'px;height:auto">';
+ for(const tick of [0,25,50,75,100])svg+='<line x1="'+left+'" x2="'+(w-8)+'" y1="'+y(tick)+'" y2="'+y(tick)+'" stroke="currentColor" opacity=".15"/><text x="34" y="'+(y(tick)+4)+'" text-anchor="end" font-size="10" fill="currentColor">'+tick+'%</text>';
+ for(const [key,color,label,offset] of [['rate5','#1767c5','5 นัด',-8],['rate10','#b98219','10 นัด',14]]){
+  let previous=null;
+  rows.forEach((r,i)=>{
+   const v=r[key];if(v===null){previous=null;return}
+   const cx=x(i),cy=y(v);
+   if(previous)svg+='<line x1="'+previous[0]+'" y1="'+previous[1]+'" x2="'+cx+'" y2="'+cy+'" stroke="'+color+'" stroke-width="2"/>';
+   svg+='<circle cx="'+cx+'" cy="'+cy+'" r="3" fill="'+color+'"><title>'+esc(r.start+' · '+(r.opponent||'')+' · '+label+' '+v.toFixed(1)+'%')+'</title></circle><text x="'+cx+'" y="'+(cy+offset)+'" text-anchor="middle" font-size="10" fill="currentColor">'+v.toFixed(0)+'%</text>';
+   previous=[cx,cy];
+  });
+ }
+ rows.forEach((r,i)=>{svg+='<text x="'+x(i)+'" y="181" text-anchor="middle" font-size="10" fill="currentColor">'+esc(String(r.date||r.start).slice(5,10))+'</text><text x="'+x(i)+'" y="196" text-anchor="middle" font-size="10" fill="currentColor">'+esc(({win:'W',draw:'D',loss:'L'})[r.outcome])+'</text>'});
+ const table='<details><summary>ข้อมูลแนวโน้มล่าสุด '+rows.length+' นัด</summary><div class="scroll"><table><thead><tr><th>เวลาเริ่ม</th><th>คู่แข่ง</th><th>ผล</th><th>5 นัด</th><th>10 นัด</th></tr></thead><tbody>'+rows.map(r=>'<tr>'+[r.start,r.opponent||'—',r.outcome,r.rate5===null?'—':r.rate5.toFixed(1)+'%',r.rate10===null?'—':r.rate10.toFixed(1)+'%'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
+ return head+'<p><span style="color:#1767c5">● 5 นัด</span> · <span style="color:#b98219">● 10 นัด</span> · ชนะ / จำนวนผลยืนยันในหน้าต่างเต็ม (รวมเสมอ) · เรียงตามเวลาเริ่มและ ID เมื่อเวลาเท่ากัน · — ข้อมูลไม่พอ · แสดงล่าสุด '+rows.length+' นัดจาก '+m.total+' นัดตามตัวกรอง'+(m.excluded?' · ตัดออก '+m.excluded+' นัดที่เวลา/ผลไม่ยืนยัน':'')+'</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table;
+}
+
 function formWindowsHtml(points,unit){
  const rows=formWindows(points),valid=rows.filter(r=>r.available),head='<h4>เปรียบเทียบฟอร์มล่าสุด 5 / 10 / 15 / 20 / 25 นัด</h4>';
  if(!valid.length)return head+'<p>ยังไม่มีผลที่ยืนยันพร้อมเวลาเริ่มแข่งที่ใช้จัดลำดับได้</p>';
@@ -153,7 +183,7 @@ function historyHtml(m){
   });
   chart+='</svg></div>';
  }else chart='<p>ยังไม่มีสกอร์ที่ยืนยันได้และมีหน่วยสอดคล้องสำหรับสร้างกราฟ</p>';
- return '<h3>กราฟฟอร์มการแข่งขัน · ตามตัวกรองประวัติ</h3>'+result+'<p>สกอร์ที่ใช้คำนวณได้ '+m.scoredMatches+' / '+m.total+' นัด'+(m.scoredMatches?' · เฉลี่ยฝ่ายที่เลือก '+m.avgFor.toFixed(2)+' / คู่แข่ง '+m.avgAgainst.toFixed(2)+' '+esc(m.unit):'')+'</p>'+chart+formWindowsHtml(m.points,m.unit)+performancePeriodHtml(performancePeriods(m.points,'day'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'week'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'month'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'year'),m.unit)+'<p>ยอดรวมตามผลที่กรองทั้งหมด กราฟรายนัดแสดงล่าสุดไม่เกิน 25 นัด · ไม่ใช่สถิติครบทุกแมตช์ในโลก</p>';
+ return '<h3>กราฟฟอร์มการแข่งขัน · ตามตัวกรองประวัติ</h3>'+result+'<p>สกอร์ที่ใช้คำนวณได้ '+m.scoredMatches+' / '+m.total+' นัด'+(m.scoredMatches?' · เฉลี่ยฝ่ายที่เลือก '+m.avgFor.toFixed(2)+' / คู่แข่ง '+m.avgAgainst.toFixed(2)+' '+esc(m.unit):'')+'</p>'+chart+formWindowsHtml(m.points,m.unit)+rollingFormHtml(m.points)+performancePeriodHtml(performancePeriods(m.points,'day'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'week'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'month'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'year'),m.unit)+'<p>ยอดรวมตามผลที่กรองทั้งหมด กราฟรายนัดแสดงล่าสุดไม่เกิน 25 นัด · ไม่ใช่สถิติครบทุกแมตช์ในโลก</p>';
 }
 // Standings are a snapshot, not a ranking history. Keep groups and scopes separate.
 function standingsModel(table,options={}){
@@ -285,6 +315,6 @@ function periodHtml(m){
  const table='<div class="scroll"><table><thead><tr><th>ลำดับข้อมูลต้นทาง</th><th>'+esc(m.a)+'</th><th>'+esc(m.b)+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+esc(r.a??'—')+'</td><td>'+esc(r.b??'—')+'</td></tr>').join('')+'</tbody></table></div>';
  return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table+periodMomentumHtml(m);
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml});
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);
