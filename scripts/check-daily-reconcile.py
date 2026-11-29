@@ -67,3 +67,25 @@ assert status(['',''],[],3,'POSTPONED')==('postponed',None)
 assert status(['',''],[],3,'rescheduled')==('postponed',None)
 assert status(['2','0'],[[6,4],[6,2]],3,'POSTPONED')==('completed',1)
 print('Explicit postponement without guessing a winner passed')
+
+# Source-observed unlinked Futures headings must not inherit a Challenger.
+# Synthetic rows exercise the actual HTML parser; no actual fixtures are changed.
+original=body[body.index('<tr id="r1">'):body.index('</tbody>')]
+second=original.replace('id="r1"','id="r2"').replace('id="r1b"','id="r2b"').replace('id=123','id=124')
+third=original.replace('id="r1"','id="r3"').replace('id="r1b"','id="r3b"').replace('id=123','id=125')
+mixed_body=body.replace('</tbody>', '<tr class="head"><td>Futures 2026</td></tr>'+second+'<tr class="head"><td><a href="/trnava/2026/atp-men/">Trnava challenger</a></td></tr>'+third+'</tbody>')
+records=S['parse_page'](mixed_body,'2026-11-02')
+assert [x['id'] for x in records]==['te-123','te-124','te-125']
+assert records[0]['tournament']['title']=='Paris'
+group=records[1]['tournament']
+assert group['title']=='Futures 2026' and group['eventIdentity']=='unlinked_source_group'
+assert group['gender']=='unconfirmed' and group['country'] is None and group['level']=='unconfirmed'
+assert group['url'].endswith('#unlinked-futures-2026') and 'day=2' in group['url']
+assert records[2]['tournament']['title']=='Trnava challenger'
+assert records[0]['prices']==records[1]['prices']==records[2]['prices']
+assert records[0]['score']==records[1]['score']==records[2]['score']
+assert records[1]['players']==records[0]['players']
+# A generic heading at the start of a table is not lost either.
+first=body.replace('<a href="/paris/2026/atp-men/">Paris</a>','Futures 2026')
+assert S['parse_page'](first,'2026-11-02')[0]['tournament']['eventIdentity']=='unlinked_source_group'
+print('PASS: unlinked source groups preserve match IDs, prices and scores without inheriting tournament identity.')

@@ -14,6 +14,7 @@ def enrich(documents, profiles=False):
     for d in documents:
         events.update(d.get('events',{}))
         for e in d.get('events',{}).values():
+            if e.get('eventIdentity')=='unlinked_source_group':continue
             shared.setdefault(canonical(e['url']),{}).update({k:v for k,v in e.items() if k in FIELDS and v is not None and (k!='level' or v not in ('ATP','WTA','Challenger','ITF'))})
     known_file=ROOT/'dist/men-prizes.js'
     if known_file.exists():
@@ -27,7 +28,7 @@ def enrich(documents, profiles=False):
     if overrides.exists():
         for url,meta in json.loads(overrides.read_text()).items():
             shared.setdefault(canonical(url),{}).update({k:v for k,v in meta.items() if k in FIELDS})
-    urls=sorted({canonical(e['url']) for e in events.values() if 'tennisexplorer.com/' in e['url'] and (not shared.get(canonical(e['url']),{}).get('surface') or not shared.get(canonical(e['url']),{}).get('prize'))})
+    urls=sorted({canonical(e['url']) for e in events.values() if e.get('eventIdentity')!='unlinked_source_group' and 'tennisexplorer.com/' in e['url'] and (not shared.get(canonical(e['url']),{}).get('surface') or not shared.get(canonical(e['url']),{}).get('prize'))})
     failures=[]
     def retrieve(u):
         r=fetch(u,'event')
@@ -42,6 +43,7 @@ def enrich(documents, profiles=False):
     changed=0
     for d in documents:
         for e in d.get('events',{}).values():
+            if e.get('eventIdentity')=='unlinked_source_group':continue
             for k,v in shared.get(canonical(e['url']),{}).items():
                 if e.get(k) is None or (k=='level' and e.get(k) in ('ATP','WTA','Challenger','ITF')):e[k]=v;changed+=1
     print('Metadata fields filled',changed,'fetch errors',len(failures),flush=True)
@@ -50,7 +52,7 @@ def enrich(documents, profiles=False):
 def enrich_rounds(documents):
     events={k:e for d in documents for k,e in d.get('events',{}).items()}
     keys={r[2] for d in documents for r in d.get('matches',[]) if not r[9] or r[9]=='-'}
-    urls={events[k]['url'] for k in keys if k in events and 'tennisexplorer.com/' in events[k]['url']}
+    urls={events[k]['url'] for k in keys if k in events and events[k].get('eventIdentity')!='unlinked_source_group' and 'tennisexplorer.com/' in events[k]['url']}
     rounds={}
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         for r in pool.map(lambda u:fetch(u,'event',True),sorted(urls)):

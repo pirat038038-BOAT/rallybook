@@ -136,7 +136,8 @@ def refresh():
   date=r['date'];doc=docs.setdefault(date,{'date':date,'matches':[],'events':{},'players':{}});event=r['tournament'];ek=key(event['url']);doc['events'][ek]={**event,**{k:v for k,v in events.get(ek,{}).items() if v is not None}}
   ks=[key(p['url']) for p in r['players']];prior=old.get(r['id'],(None,None))[1];order=[prior[3:5].index(k) for k in ks] if prior and set(prior[3:5])==set(ks) else None
   for k,p in zip(ks,r['players']):
-   saved=dict(players.get(k,{}) or {});saved.update(url=p['url'],gender=event['gender'])
+   saved=dict(players.get(k,{}) or {});saved.update(url=p['url'])
+   if event.get('gender') in ('men','women','mixed') or not saved.get('gender'):saved['gender']=event['gender']
    if not clean_name(saved.get('name')):saved['name']=p['name']
    if not clean_name(saved.get('name')):raise ValueError('Refusing to write match with missing source participant name: '+r['id'])
    doc['players'][k]=saved
