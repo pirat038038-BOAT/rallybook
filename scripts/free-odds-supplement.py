@@ -144,6 +144,22 @@ SPORT_LEAGUE_ALIASES['basketball'].update({
  'finlanddiv1women':'finlanddivision1women','finlanddivision1women':'finlanddivision1women'})
 TEAM_ALIASES.setdefault('volleyball',{}).update({
  'austriabundesliga2':[('Raiffeisen VC Wolfurt','Raiffeisen Wolfurt'),('HIB Volley Graz','HIB Volley')]})
+# Further exact competition spelling variants from the November 29 review.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'denmarksuperligaen':'danishsuperliga','danishsuperliga':'danishsuperliga',
+ 'norwayeliteserien':'norwegianeliteserien','norwegianeliteserien':'norwegianeliteserien',
+ 'southafricapremier':'southafricanpremiership','southafricanpremiership':'southafricanpremiership',
+ 'indiasuperleague':'indiansuperleague','indiansuperleague':'indiansuperleague'})
+SPORT_LEAGUE_ALIASES['basketball'].update({
+ 'albaniasuperleague':'albaniasuperliga','albaniasuperliga':'albaniasuperliga',
+ 'cewlwomen':'internationalcewlwomen','internationalcewlwomen':'internationalcewlwomen'})
+SPORT_LEAGUE_ALIASES['tennis'].update({
+ 'challengertrnava':'trnavachallenger','trnavachallenger':'trnavachallenger',
+ 'challengerbogota':'bogotachallenger','bogotachallenger':'bogotachallenger',
+ 'challengertemuco':'temucochallenger','temucochallenger':'temucochallenger',
+ 'challengersansalvador':'sansalvadorchallenger','sansalvadorchallenger':'sansalvadorchallenger'})
+TEAM_ALIASES['football'].setdefault('indiansuperleague',[]).append(('Kerala Blasters FC','Kerala Blasters'))
+TEAM_ALIASES['basketball'].setdefault('albaniasuperliga',[]).append(('Apollonia','Apolonia'))
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 def league_keys(row,sport=None):
@@ -153,7 +169,7 @@ def league_keys(row,sport=None):
 def team_key(name,sport,league):
  key=textkey(name)
  # Only equivalent terminal women markers in an explicitly women's league.
- if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women'):
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen'):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])

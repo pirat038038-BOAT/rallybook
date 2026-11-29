@@ -465,3 +465,17 @@ for a,b in [('England','United Kingdom'),('Scotland','England'),('China','Hong K
 assert M['compatible_context']({'country':'unknown-a'},{'country':'unknown-a'})
 assert M['compatible_context']({'country':'Belgium'},{})
 print('PASS: exact country-code equivalence; preserve country, gender, discipline and duplicate safeguards.')
+
+# Review-derived names; a fixed synthetic kickoff tests binding, not a live fixture time.
+for sport,league,source_league,a,b,home,away,gender in [["football","Danish Superliga","Denmark Superligaen","Randers FC","AC Horsens","Randers FC","AC Horsens","men"],["football","Norwegian Eliteserien","Norway Eliteserien","Fredrikstad","Aalesund","Fredrikstad","Aalesund","men"],["football","South African Premiership","South Africa Premier","Marumo Gallants","Richards Bay FC","Marumo Gallants","Richards Bay FC","men"],["football","Indian Super League","India Super League","FC GOA","Kerala Blasters FC","FC Goa","Kerala Blasters","men"],["basketball","Albania. Superliga","Albania Superleague","Apollonia","Vllaznia Shkodra","Apolonia","Vllaznia Shkodra","men"],["basketball","International CEWL. Women","CEWL Women","Sokol Hradec Kralove (Women)","Polonia Warszawa (Women)","Sokol Hradec Kralove (W)","Polonia Warszawa (W)","women"],["tennis","Trnava challenger","Challenger Trnava","Botond Kisantal","Dominik Recek","Botond Kisantal","Dominik Recek","men"],["tennis","Trnava challenger","Challenger Trnava","John Sperle","Edison Ambarzumjan","John Sperle","Edison Ambarzumjan","men"],["tennis","Bogotá challenger","Challenger Bogota","Brandon Perez","Frazier Rengifo","Brandon Perez","Frazier Rengifo","men"],["tennis","Bogotá challenger","Challenger Bogota","Adhithya Ganesan","Andres Urrea","Adhithya Ganesan","Andres Urrea","men"],["tennis","Temuco challenger","Challenger Temuco","Ignacio Carou","Diego Fernandez Flores","Ignacio Carou","Diego Fernandez Flores","men"],["tennis","San Salvador challenger","Challenger San Salvador","Timo Legout","Luis Carlos Alvarez Valdes","Timo Legout","Luis Carlos Alvarez Valdes","men"]]:
+ kickoff='2026-11-29T12:00:00Z'
+ row={'id':'review-additional','a':a,'b':b,'competition':league,'start':kickoff,'gender':gender}
+ source={'home':home,'away':away,'league':source_league,'kickoff_utc':kickoff,'gender':gender}
+ idx=M['mapping_index']([row],sport)
+ assert M['smart_bind'](source,idx,sport)['id']==row['id']
+ assert M['smart_bind']({**source,'home':away,'away':home},idx,sport)['_movioddsReversed']
+ assert M['smart_bind']({**source,'gender':'women' if gender=='men' else 'men'},idx,sport) is None
+ assert M['smart_bind']({**source,'league':source_league+' Qual'},idx,sport) is None
+ assert M['smart_bind']({**source,'kickoff_utc':'2026-11-29T12:10:00Z'},idx,sport) is None
+ assert M['smart_bind'](source,M['mapping_index']([row,{**row,'id':'duplicate'}],sport),sport) is None
+print('PASS: 12 additional scoped fixture examples and 72 binding assertions.')
