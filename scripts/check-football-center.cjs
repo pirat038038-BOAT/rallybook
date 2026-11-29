@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -92,6 +92,26 @@ assert(!footballLeagueOverview(leagueEntry,1).bound);
 assert(footballLeagueOverviewHtml(leagueEntry,overview,String).includes('3.00'));
 assert(footballLeagueOverviewHtml(leagueEntry,footballLeagueOverview(leagueEntry,1),String).includes('ไม่จับคู่แมตช์ย้อนหลังโดยการคาดเดา'));
 assert.equal(footballLeagueOverview(null).total,0);
+// Pagination includes all rows, clamps invalid page requests and never fabricates matches.
+const largeRows=Array.from({length:126},(_,i)=>({...rows[0],id:'page-'+i,a:'Team '+i}));
+const largeEntry={country:'Test',name:'Large league',matchRows:largeRows,tableSnapshots:[]};
+const large=footballLeagueOverview(largeEntry);
+const chunks=Array.from({length:6},(_,i)=>footballLeaguePage(large.matches,i,25).rows).flat();
+assert.deepEqual(chunks,large.matches);
+assert.equal(footballLeaguePage(large.matches,99,25).rows.length,1);
+assert.equal(footballLeaguePage(large.matches,-1,25).index,0);
+assert.equal(footballLeaguePage([],9,25).pages,1);
+assert.equal(footballLeaguePage(large.matches,0,99).limit,100);
+assert(footballLeagueOverviewHtml(largeEntry,large,String,5,25).includes('หน้า 6 / 6'));
+assert(footballLeagueOverviewHtml(largeEntry,large,String,5,25).includes('126–126'));
+for(const score of [[-1,0],[0.5,1],['bad',0],[true,0],[null,0],['',0],[1,2,3]]){
+ const bad={...rows[0],score};
+ assert(!footballValidScore(bad));
+ const model=footballLeagueOverview({...largeEntry,matchRows:[bad]});
+ assert.equal(model.scored,0);
+ assert(footballLeagueOverviewHtml(largeEntry,model,String).includes('ยังไม่ยืนยัน'));
+}
+assert(footballValidScore({score:['0',2]}));
 const zlib=require('node:zlib');
 const load=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
 const realHistory=load('dist/sports-detail/football/history.json.gz'),realTables=load('dist/sports-detail/football/tables.json.gz');
@@ -117,6 +137,10 @@ async function run(failed){
  assert(el('summary').textContent.includes('ผลจบที่ยังไม่ยืนยัน 1'));
  el('football-from').value='2026-11-30';el('football-to').value='2026-11-28';el('football-to').oninput();assert.equal(el('summary').textContent,'ช่วงวันที่ไม่ถูกต้อง');
  el('football-reset').onclick();assert.equal(el('football-from').value,'');assert(el('summary').textContent.includes('4 แมตช์'));
+ assert(el('league-center-prev').disabled);
+ assert(el('league-center-next').disabled);
+ el('league-center-size').value='25';el('league-center-size').onchange();
+ assert(el('league-center-next').disabled);
  const noHistory=await run('sports-detail/football/history.json.gz');
  assert(noHistory('coverage').textContent.includes('คลังแมตช์โหลดไม่สำเร็จ'));
  assert(noHistory('standing').innerHTML.includes('Alpha'));
