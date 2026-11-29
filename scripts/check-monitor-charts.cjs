@@ -31,3 +31,14 @@ assert.equal(M.historyModel(hrows,'A','chess').scoredMatches,0);
 assert(M.historyHtml(M.historyModel([], 'A','football')).includes('ยังไม่มีผล'));
 assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawHistoryCharts($('summary'),rows,key,sport)"));
 console.log('PASS: shared historical charts, selected-side orientation, missing scores, per-sport units and same-filter wiring');
+
+const st={leagueName:'Test',checkedAt:'2026-11-29',rows:[{name:'<A>',scope:'Group A',season:'2026',views:{overall:{rank:1,points:10,difference:4},home:{rank:2,points:0}}},{name:'B',scope:'Group A',season:'2026',views:{overall:{rank:2,points:5,difference:-2}}},{name:'C',scope:'Group B',season:'2026',views:{overall:{rank:1,points:9}}}]};
+const standings=M.standingsModel(st,{split:'home',group:'Group A'});
+assert.equal(standings.groups.length,1);assert.equal(standings.groups[0].rows.length,2);
+assert.equal(standings.groups[0].rows[0].values.points,0);assert.equal(standings.groups[0].rows[1].values.points,null);
+assert(M.standingsHtml(standings).includes('&lt;A&gt;'));assert(M.standingsHtml(standings).includes('1 / 2 ทีม'));
+assert.equal(M.standingsModel(st).groups.length,2);
+assert(M.standingsHtml(M.standingsModel(st),'difference').includes('>-2<'));
+assert(M.standingsHtml(M.standingsModel(null)).includes('ยังไม่มีตาราง'));
+assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawStandingsCharts($('standings'),table,split,$('group').value)"));
+console.log('PASS: standings scope, group, season, missing versus zero, signed values and chart controls');

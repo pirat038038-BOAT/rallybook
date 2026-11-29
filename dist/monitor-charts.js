@@ -73,6 +73,32 @@ function historyHtml(m){
  }else chart='<p>ยังไม่มีสกอร์ที่ยืนยันได้และมีหน่วยสอดคล้องสำหรับสร้างกราฟ</p>';
  return '<h3>กราฟฟอร์มการแข่งขัน · ตามตัวกรองประวัติ</h3>'+result+'<p>สกอร์ที่ใช้คำนวณได้ '+m.scoredMatches+' / '+m.total+' นัด'+(m.scoredMatches?' · เฉลี่ยฝ่ายที่เลือก '+m.avgFor.toFixed(2)+' / คู่แข่ง '+m.avgAgainst.toFixed(2)+' '+esc(m.unit):'')+'</p>'+chart+'<p>ยอดรวมตามผลที่กรองทั้งหมด กราฟรายนัดแสดงล่าสุดไม่เกิน 25 นัด · ไม่ใช่สถิติครบทุกแมตช์ในโลก</p>';
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml});
+// Standings are a snapshot, not a ranking history. Keep groups and scopes separate.
+function standingsModel(table,options={}){
+ const split=['overall','home','away'].includes(options.split)?options.split:'overall',groups=new Map();
+ const fields=['rank','played','wins','draws','losses','points','for','against','difference'];
+ const num=(v,k)=>{const n=typeof v==='number'?v:typeof v==='string'&&/^-?\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;return Number.isFinite(n)&&(k==='difference'||k==='points'||n>=0)&&(k!=='rank'||Number.isInteger(n)&&n>0)?n:null};
+ for(const r of table?.rows||[]){
+  if(options.group&&r.scope!==options.group)continue;
+  const scope=r.scope||'',season=r.season||'',key=JSON.stringify([scope,season]),view=r.views?.[split]||(split==='overall'?r:{});
+  if(!groups.has(key))groups.set(key,{scope,season,rows:[]});
+  groups.get(key).rows.push({name:r.name||'ไม่ระบุ',key:r.teamKey,values:Object.fromEntries(fields.map(k=>[k,num(view[k],k)]))});
+ }
+ return {split,league:table?.leagueName||'',checkedAt:table?.checkedAt||null,groups:[...groups.values()].map(g=>({...g,rows:g.rows.sort((a,b)=>(a.values.rank??Infinity)-(b.values.rank??Infinity)||a.name.localeCompare(b.name))}))};
+}
+function standingsHtml(model,metric='points'){
+ const names={rank:'อันดับ',played:'แข่ง',wins:'ชนะ',draws:'เสมอ',losses:'แพ้',points:'คะแนนตาราง',for:'ได้',against:'เสีย',difference:'ผลต่าง'};
+ if(!Object.hasOwn(names,metric))metric='points';
+ const head='<h3>กราฟตารางลีก · '+esc(model.league)+'</h3>';
+ if(!model.groups.length)return head+'<p>ยังไม่มีตารางที่ยืนยันได้</p>';
+ return head+'<p>'+esc(model.split)+' · ตรวจ '+esc(model.checkedAt||'—')+' · '+esc(names[metric])+' · แยกกลุ่มและฤดูกาล · — ไม่มีข้อมูล ไม่ใช่ 0'+(metric==='rank'?' · อันดับน้อยดีกว่า (เรียงอันดับ 1 ก่อน)':'')+'</p>'+model.groups.map(g=>{
+  const valid=g.rows.filter(r=>r.values[metric]!==null),max=Math.max(1,...valid.map(r=>Math.abs(r.values[metric]))),signed=valid.some(r=>r.values[metric]<0);
+  return '<h4>'+esc(g.scope||'ไม่ระบุกลุ่ม')+' · '+esc(g.season||'ไม่ระบุฤดูกาล')+'</h4><p>มีค่า '+valid.length+' / '+g.rows.length+' ทีม</p><div style="max-height:520px;overflow:auto">'+g.rows.map(r=>{
+   const v=r.values[metric],width=v===null?0:Math.abs(v)/max*(signed?150:300),x=signed?(v<0?150-width:150):0;
+   return '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(r.name)+'</span><strong>'+esc(v??'—')+'</strong></div>'+(v===null?'':'<svg role="img" aria-label="'+esc(r.name+' '+names[metric]+' '+v)+'" viewBox="0 0 300 10" preserveAspectRatio="none" style="width:100%;height:10px;display:block"><rect width="300" height="10" fill="currentColor" opacity=".10"/>'+(signed?'<line x1="150" x2="150" y1="0" y2="10" stroke="currentColor"/>':'')+'<rect x="'+x+'" width="'+width+'" height="10" fill="'+(v<0?'#c53030':metric==='losses'?'#c53030':metric==='draws'?'#8b9199':'#1767c5')+'"/></svg>')+'</div>';
+  }).join('')+'</div>';
+ }).join('');
+}
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,historyModel,historyHtml,standingsModel,standingsHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);
