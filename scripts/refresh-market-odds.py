@@ -39,6 +39,31 @@ def complete_winner(markets):
    if all(type(p) in (int,float) and 1<p<100000 for p in prices):return True
  return False
 
+def winner_source_outcome(result,error=None):
+ # Classify the current response BEFORE historical groups are retained.
+ # A source count of zero is explicit evidence, not an inferred absence.
+ if error:
+  msg=str(error.get('error','')).lower()
+  if 'participant identity mismatch' in msg:return 'identity_rejected'
+  if 'retry-after' in msg or 'http error 429' in msg:return 'rate_limited'
+  if 'http error 403' in msg:return 'access_denied'
+  return 'request_or_parse_error'
+ markets=result.get('markets',{})
+ if complete_winner(markets):return 'complete_ab'
+ if markets.get('moneyline'):return 'partial_or_nonmatch_ab'
+ status=result.get('marketStatus',{}).get('moneyline',{})
+ offers=status.get('reportedOffers')
+ if type(offers) is int and offers==0:return 'source_reports_zero'
+ if type(offers) is int and offers>0:return 'advertised_but_unparsed'
+ return 'unconfirmed_no_quotes'
+
+def tally_source_outcome(audit,category,status,outcome):
+ # All attempted rows contribute exactly one outcome; no prices are invented.
+ for counts in (audit.setdefault('winnerSourceOutcomes',{}),
+                audit.setdefault('winnerByCategory',{}).setdefault(category,{}),
+                audit.setdefault('winnerByFixtureStatus',{}).setdefault(str(status or 'unknown'),{})):
+  counts[outcome]=counts.get(outcome,0)+1
+
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
  # Retain oldest-attempt rotation and nearby-date ordering for the other half.
@@ -159,6 +184,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
    for item,result,error in pool.map(fetch,candidates[offset:offset+36]):
     mid,day,row,a,b,category=item;attempted+=1;old=prior.get(mid,{});counts=totals[category];day_counts=days[day];audit=attempted_days.setdefault(day,{'attempted':0,'failed':0,'withPrices':0});audit['attempted']+=1
+    tally_source_outcome(audit,category,row[5],winner_source_outcome(result,error))
     if error:
      audit['failed']+=1
      prior[mid]={**old,'day':day,'category':category,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};errors.append(error)

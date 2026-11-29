@@ -268,3 +268,35 @@ dup=R['fixture_duplicate_audit']
 assert dup({'matches':[['a',0,1,2,3],['a',0,1,2,3],['b',0,1,3,2],['c',0,2,2,3]]})=={'repeatedFixtureIds':['a'],'candidateGroups':[['a','b']],'candidateGroupCount':1,'candidateMatchCount':2}
 assert dup({'matches':[]})['candidateMatchCount']==0
 print('PASS: tennis duplicate fixture diagnostics.')
+
+# Source-response diagnosis must be computed before retaining historical prices.
+outcome=M['winner_source_outcome'];tally=M['tally_source_outcome']
+empty={'markets':{'moneyline':[]}}
+def no_price(offers):
+ return {**empty,'marketStatus':{'moneyline':{'reportedOffers':offers}}}
+cases=[
+ (no_price(0),None,'source_reports_zero'),
+ (no_price(5),None,'advertised_but_unparsed'),
+ (no_price(None),None,'unconfirmed_no_quotes'),
+ (no_price(True),None,'unconfirmed_no_quotes'),
+ ({'markets':winner_market([{'A':1.8,'B':2.1}])},None,'complete_ab'),
+ ({'markets':winner_market([{'A':1.8}])},None,'partial_or_nonmatch_ab'),
+ ({'markets':winner_market([{'A':1.8,'B':2.1}],'set-1')},None,'partial_or_nonmatch_ab'),
+ (None,{'error':'Source participant identity mismatch; quote rows rejected'},'identity_rejected'),
+ (None,{'error':'HTTP Error 429'},'rate_limited'),
+ (None,{'error':'HTTP Error 403'},'access_denied'),
+ (None,{'error':'Timeout'},'request_or_parse_error')]
+diagnosis={}
+for result,error,expected in cases:
+ assert outcome(result,error)==expected
+ tally(diagnosis,'women-singles','scheduled',expected)
+assert sum(diagnosis['winnerSourceOutcomes'].values())==len(cases)
+assert diagnosis['winnerByCategory']['women-singles']==diagnosis['winnerSourceOutcomes']
+assert diagnosis['winnerByFixtureStatus']['scheduled']==diagnosis['winnerSourceOutcomes']
+assert diagnosis['winnerSourceOutcomes']['unconfirmed_no_quotes']==2
+# An earlier retained quote never alters a recorded source-zero observation.
+raw=no_price(0)
+before=outcome(raw)
+raw['markets']={'moneyline':winner_market([{'A':1.8,'B':2.1}])['moneyline']}
+assert before=='source_reports_zero'
+print('PASS: current TennisExplorer winner source outcomes, category/status partitions and retained-price isolation.')

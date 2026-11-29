@@ -157,7 +157,7 @@ def build():
     audit['comparisonGeneratedAt']=previous.get('generatedAt')
    report['sports'][sport]['winnerAudit']=audit
  tennis=read(D/'markets/index.json',{})
- report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','auditRecoveryCandidates']}
+ report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','auditRecoveryCandidates','hourlyEligibilityPolicy','sourceBackoffActive']}
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
