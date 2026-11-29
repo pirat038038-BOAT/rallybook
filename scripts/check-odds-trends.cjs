@@ -667,3 +667,16 @@ function checkMappingDiagnosticSheets(){
  console.log('PASS: mapping diagnostics dashboard, old reports, failed boards, zero denominator and filtered Excel sheets.');
 }
 checkMappingDiagnosticSheets();
+
+;{
+ const input=[{...base,phase:'live'},{...base,stage:'prematch'},{...base,phase:'live',inPlay:false},{...base,phase:'opening',stage:'inplay'},{...base,status:'live'},{...base,stage:'in_play'}];
+ assert.deepEqual(json(H.historyStageCounts(input)),{inplay:2,prematch:1,unknown:3});
+ assert.equal(H.historyStageRows(input,'all').length,6);
+ assert.equal(H.historyStageRows(input,'inplay').length,2);
+ assert.equal(H.historyStageRows(input,'prematch').length,1);
+ assert.equal(H.historyStageRows(input,'unknown').length,3);
+ assert(H.historyStageRows(input,'inplay').every(r=>H.explicitQuoteStage(r)==='live'));
+ const code=fs.readFileSync('dist/odds-history.js','utf8');
+ for(const anchor of ['const filtered=stageRecords.filter','mountOverviewDashboard(dashboard,stageRecords','trendPanel(key,stageRecords','attachTrend(root,stageRecords','stage.onchange=draw'])assert(code.includes(anchor),anchor);
+ console.log('PASS: stage filters distinguish explicit evidence and scope all main odds graphs and exports.');
+}
