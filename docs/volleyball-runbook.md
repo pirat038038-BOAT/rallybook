@@ -29,3 +29,13 @@ After review and merge to the default branch, configure repository Actions secre
 - Data source permission, quota, pagination completeness and timezone boundaries verified.
 - No stale or missing prices counted as fresh. Confirm coverage from actual data (goal >=80%, not guaranteed).
 - Confirm provider IDs, official league rules and deployment path before merging or publishing.
+
+## Cross-provider odds mapping
+The normalized feed may include a match_aliases array. Each alias must use globally unique, namespaced IDs and must be reviewed against both teams, competition, start time and discipline. Example schema (illustrative IDs only):
+```json
+{"match_aliases":[{"external_match_id":"odds-provider:42","match_id":"fixture-provider:123","reverse_sides":true}]}
+```
+reverse_sides is true only when the external A corresponds to the canonical B. Handicap lines must already be expressed from the external A perspective; reversing a match reverses the handicap sign, but never the total-points or total-sets line. Do not use name-only fuzzy matching. A mapping conflict aborts the refresh. Unmapped quotes are skipped and counted on the dashboard. Mapping counts refer to quote rows, not fixture counts or coverage.
+
+## Frontend syntax check
+Run `python scripts/check_volleyball_frontend.py` with Node installed. This checks JavaScript syntax, not browser layout or real API behavior.
