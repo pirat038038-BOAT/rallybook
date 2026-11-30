@@ -9,18 +9,22 @@ from pathlib import Path
 from datetime import datetime, timezone
 from volleyball_daily import daily_groups, price_coverage, TH
 from volleyball_catalog import competition_catalog, team_catalog
-from volleyball_freshness import freshness
+from volleyball_freshness import freshness, parse_stamp
+from volleyball_profiles import profiles
+from collections import defaultdict
 
 def build_report(fixtures, odds, now):
     day=now.astimezone(TH).date().isoformat()
-    from volleyball_freshness import parse_stamp
-    dates=sorted({parse_stamp(m["start_at"]).astimezone(TH).date().isoformat() for m in fixtures}|{day})
-    calendar={date:{d:daily_groups(fixtures,date,d) for d in ("indoor","beach")} for date in dates}
+    by_day=defaultdict(list)
+    for m in fixtures:
+        by_day[parse_stamp(m["start_at"]).astimezone(TH).date().isoformat()].append(m)
+    dates=sorted(set(by_day)|{day})
+    calendar={date:{d:daily_groups(by_day[date],date,d) for d in ("indoor","beach")} for date in dates}
     groups=calendar[day]
     upcoming=[m for m in fixtures if m.get("status") in ("scheduled","live")]
     return {"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
             "daily":groups,"calendar":calendar,"competitions":competition_catalog(fixtures),
-            "teams":team_catalog(fixtures),"coverage":price_coverage(upcoming,odds),
+            "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"coverage":price_coverage(upcoming,odds),
             "freshness":freshness(upcoming,now)}
 
 def publish(report, destination):
