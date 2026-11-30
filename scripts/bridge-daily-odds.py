@@ -1,0 +1,80 @@
+"""Publish validated supplemental winner observations to the daily board.
+No new requests. No fixture creation, result changes, or fabricated timestamps.
+"""
+import datetime as dt,gzip,json,pathlib,runpy,collections
+from zoneinfo import ZoneInfo
+ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
+R=runpy.run_path(str(ROOT/'scripts/report-odds-freshness.py'))
+SPORTS=('football','basketball','volleyball','badminton')
+PROVIDERS={'MoviOdds','API-Football'}
+def valid_price(v):return type(v) in (int,float) and 1<v<100000
+def complete_existing(row,sport,now):
+    q=row.get('priceInfo') or {};s=q.get('sides') or []
+    t=R['instant'](q.get('checkedAt'))
+    if not t or t>now or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('market')!='match_winner' or q.get('identityVerified') is False or len(s)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price')) for x in s):return None
+    name=R['named_book'](s[0])
+    if not name or R['named_book'](s[1])!=name or q.get('sameBookmaker') is False:return None
+    if sport=='football' and (not valid_price(q.get('draw')) or R['named_book']({'bookmaker':q.get('drawBookmaker')})!=name):return None
+    return t
+def bridge(doc,archive,sport,day,now):
+    rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
+    result={'fixtures':len(rows),'eligibleScheduled':0,'updated':0,'filledOrCompleted':0,'refreshed':0,'archiveAvailable':False}
+    if doc.get('sport')!=sport or doc.get('date')!=day or not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
+    result['archiveAvailable']=True
+    eligible={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (kick:=R['instant'](r.get('start'))) and kick>now}
+    result['eligibleScheduled']=len(eligible)
+    market='1x2' if sport=='football' else 'moneyline';required={'A','X','B'} if sport=='football' else {'A','B'}
+    groups={}
+    for q in archive['records']:
+        if not isinstance(q,dict) or q.get('matchId') not in eligible or q.get('provider') not in PROVIDERS:continue
+        row=eligible[q['matchId']]
+        # Archive producers already bind fixture IDs and side orientation.
+        # Also require exact ordered published names: no fuzzy or reverse join here.
+        if q.get('a')!=row['a'] or q.get('b')!=row['b'] or q.get('market')!=market or q.get('period')!='match' or q.get('unit')!='winner' or q.get('line') not in (None,'') or q.get('selection') not in required or not valid_price(q.get('price')):continue
+        t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source')
+        if not t or not 0<=(now-t).total_seconds()<=3600 or not book or not isinstance(source,str) or not source.startswith('https://') or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('identityVerified') is False:continue
+        if q.get('observationBasis') not in ('market_polled_at','provider_snapshot_update'):continue
+        key=(q['matchId'],q['provider'],book,source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
+        groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
+    best={}
+    for key,legs in groups.items():
+        if set(legs)!=required or any(len({q['price'] for q in qs})!=1 for qs in legs.values()):continue
+        mid,provider,book,source,t,phase,stage,source_id,basis=key
+        if mid in best and best[mid][0]>= (t,provider,book,source):continue
+        one={k:v[0] for k,v in legs.items()}
+        info={'market':'match_winner','sides':[{'price':one[k]['price'],'bookmaker':one[k]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':phase or 'source_display','observationBasis':basis,'dailyArchiveBridge':True}
+        if stage:info['stage']=stage
+        if sport=='football':info.update(draw=one['X']['price'],drawBookmaker=one['X']['bookmaker'])
+        best[mid]=((t,provider,book,source),info)
+    for mid,(order,info) in best.items():
+        row=eligible[mid];old=complete_existing(row,sport,now);t=order[0]
+        if old and old>=t:continue
+        row['priceInfo']=info;row['prices']=[x['price'] for x in info['sides']]
+        quotes=row.get('priceQuotes') or []
+        row['priceQuotes']=[q for q in quotes if q!=info]+[info]
+        result['updated']+=1;result['refreshed' if old else 'filledOrCompleted']+=1
+    return result
+def read(path):
+    if not path.exists():return None
+    return json.loads(gzip.decompress(path.read_bytes()))
+def save(path,doc):
+    tmp=path.with_suffix('.tmp');tmp.write_bytes(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));tmp.replace(path)
+def main():
+    now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
+    report={'checkedAt':now.isoformat(),'sports':{}}
+    for sport in SPORTS:
+        report['sports'][sport]={}
+        for offset in (0,1,2):
+            day=(today+dt.timedelta(days=offset)).isoformat();path=D/'sports-daily'/sport/(day+'.json.gz')
+            doc=read(path)
+            if doc is None:continue
+            stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
+            if stats['updated']:
+                doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
+            report['sports'][sport][day]=stats
+    p=D/'sports-daily/archive-odds-bridge-health.json';tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')));tmp.replace(p)
+    print(json.dumps(report,ensure_ascii=False),flush=True)
+if __name__=='__main__':
+    with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer') as acquired:
+        if acquired:main()
+        else:print('Skipped: another sports writer is active',flush=True)
