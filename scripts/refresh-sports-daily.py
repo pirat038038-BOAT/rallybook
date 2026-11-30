@@ -229,6 +229,7 @@ def badminton_exact_association(a,b):
  if names(a)!=names(b) or not all(names(a)) or len(set(names(a)))!=2:return False
  if not identity(a.get('competition') or '') or identity(a.get('competition') or '')!=identity(b.get('competition') or ''):return False
  return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
+BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
@@ -252,6 +253,8 @@ def deduplicate(rows):
     if m.get('standings'):m['standings']=m['standings'][::-1]
    if badminton and badminton_exact_association(old,m) and sum(x['provider']!=m['provider'] and badminton_exact_association(x,m) for x in choices)==1:
     badminton_field_fill(old,m);badminton_field_fill(m,old)
+   if '-basketball-' in m['id'] and BASKETBALL_FILL['exact'](old,m) and sum(x['provider']!=m['provider'] and BASKETBALL_FILL['exact'](x,m) for x in choices)==1:
+    BASKETBALL_FILL['fill'](old,m);BASKETBALL_FILL['fill'](m,old)
    contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}
    conflict=old['status']=='completed' and m['status']=='completed' and old['score']!=m['score']
@@ -342,13 +345,17 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
       row[field]=prior.get(field,[])+row.get(field,[])
      if prior.get('standings'):row['standings']=prior['standings']
+     if sport=='basketball':
+      BASKETBALL_FILL['fill'](row,prior)
+      for field,proof in prior.get('fieldEvidence',{}).items():
+       if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      if sport=='badminton':
       badminton_field_fill(row,prior)
       for field,proof in prior.get('fieldEvidence',{}).items():
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      for field in ('round','country','gender','discipline'):
       if not row.get(field) and prior.get(field):row[field]=prior[field]
-     if (row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
+     if (sport!='basketball' and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
          and not any(row.get('periodScores') or []) and any(prior.get('periodScores') or [])):
       row['periodScores']=prior['periodScores']
     matches[row['id']]=row

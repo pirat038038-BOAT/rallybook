@@ -83,3 +83,12 @@ assert gap(withq({**valid,'observationBasis':' last_price_change '}),'basketball
 for placeholder in ('not_disclosed','n/a','-',' '):
  assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}),'basketball',clock)==2
 print('PASS: explicit bookmaker rejection, placeholder names and normalized observation basis.')
+
+# Badminton: new next-day schedules outrank terminal/historical records.
+future_queue={'today-gap':entry('today-gap'),'today-fresh':entry('today-fresh',valid),'tomorrow-gap':entry('tomorrow-gap',date='2026-11-18'),'tomorrow-fresh':entry('tomorrow-fresh',valid,date='2026-11-18'),'day2-gap':entry('day2-gap',date='2026-11-19'),'terminal':entry('terminal',status='completed'),'yesterday':entry('yesterday',date='2026-11-16',status='completed')}
+assert P['ordered_recovery_slugs'](future_queue,today,{},'badminton',clock)==['today-gap','today-fresh','tomorrow-gap','day2-gap','tomorrow-fresh','terminal','yesterday']
+assert gap(withq({k:v for k,v in valid.items() if k!='identityVerified'}),'badminton',clock)==2
+assert gap(dict(withq(valid),status='live'),'badminton',clock)==2
+assert gap(dict(withq(dict(valid,phase='live')),status='live'),'badminton',clock)==0
+assert gap(withq(dict(valid,phase='live')),'badminton',clock)==2
+print('PASS: upcoming badminton priority and strict live/identity coverage gaps')
