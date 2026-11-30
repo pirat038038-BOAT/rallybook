@@ -37,7 +37,7 @@ def reports(matches, players, league, season, interval="weekly", zone="Asia/Bang
     for period,data in sorted(buckets.items()):
         teams=standings(data["matches"],league,season)
         leaders=[dict(row,rank=i) for i,row in enumerate((x for x in teams["table"] if x["played"]>=min_games),1)]
-        stats={metric:leaderboard(data["players"],metric,min_games,min_attempts,season,league)["table"] for metric in ("points","rebounds","assists","steals","blocks","fg_pct","three_pct","ft_pct")}
+        stats={metric:leaderboard(data["players"],metric,min_games,min_attempts,season,league)["table"] for metric in ("points","rebounds","assists","steals","blocks","fg_pct","three_pct","ft_pct","efg_pct","ts_pct","efficiency")}
         results.append({"period":period,"team_leaders":leaders,"player_leaders":stats,"invalid_matches":teams["invalid_matches"]})
     return {"official":False,"interval":interval,"timezone":zone,"league_id":league,"season":season,"min_games":min_games,"min_attempts":min_attempts,"undated":undated,"reports":results}
 
