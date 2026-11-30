@@ -369,3 +369,11 @@ assert(levelHtml.includes('อัตราชนะตามระดับก�
 assert(levelHtml.includes('ผลต่างคะแนนเฉลี่ยตามระดับ'));
 assert(!levelHtml.includes('NaN'));
 console.log('PASS: badminton level monitoring charts');
+
+assert(levelHtml.includes('สเกลคงที่ 0–100%'));
+assert(levelHtml.includes('เส้นกลาง = 0'));
+assert(levelHtml.includes('อัตราชนะรายเกม'));
+assert(levelHtml.includes('อัตราชนะในสถานการณ์เฉพาะ'));
+assert(M.badmintonGameHtml(M.badmintonGameModel([],'A')).includes('ไม่มีตัวอย่าง'));
+assert(M.badmintonGameHtml(M.badmintonGameModel([bdRows[0]],'B')).includes('fill="#c53030"'));
+console.log('PASS: fixed-scale rate charts and signed badminton point differences');
