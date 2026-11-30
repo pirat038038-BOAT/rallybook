@@ -130,3 +130,10 @@ other=fixture_defaults({**fr_source,'competition':'Different league','id':'ai-fo
 merged=M['deduplicate']([fixture_defaults(fr_base),fixture_defaults(fr_source),other])
 assert len(merged)==2
 assert {r['competition'] for r in merged}=={'Premier League','Different league'}
+
+bad_prior=copy.deepcopy(values[0]);bad_prior['fieldEvidence']['country']={'provider':'Scores24','checkedAt':'invalid'}
+row=copy.deepcopy(fr_base);FR['fill_prior'](row,bad_prior)
+assert not row['country']
+bad_prior['time']='18:00'
+FR['clean_evidence'](bad_prior)
+assert 'time' not in bad_prior['fieldEvidence'] and 'country' not in bad_prior['fieldEvidence']
