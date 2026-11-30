@@ -160,6 +160,19 @@ SPORT_LEAGUE_ALIASES['tennis'].update({
  'challengersansalvador':'sansalvadorchallenger','sansalvadorchallenger':'sansalvadorchallenger'})
 TEAM_ALIASES['football'].setdefault('indiansuperleague',[]).append(('Kerala Blasters FC','Kerala Blasters'))
 TEAM_ALIASES['basketball'].setdefault('albaniasuperliga',[]).append(('Apollonia','Apolonia'))
+# Nov 30 review: exact same-time fixture candidates in the Korean and Turkish
+# women's leagues. Official competition/team references:
+# https://www.wkbl.or.kr/m/team/list.asp
+# https://tbf.org.tr/ligler/tkbl-2025-2026/haber/halkbank-turkiye-kadinlar-basketbol-ligi-nde-2026-2027-sezonunun-fiksturu-belli-oldu-2026-08-05
+# Preserve all age, reserve and team-number markers; no generic SK removal.
+SPORT_LEAGUE_ALIASES['basketball'].update({
+ 'southkoreawkblwomen':'koreawkbl',
+ 'turkiyetkblwomen':'turkeytkblwomen','turkeytkblwomen':'turkeytkblwomen'})
+TEAM_ALIASES['basketball'].setdefault('koreawkbl',[]).extend([
+ ('Woori Bank Woori WON women','Woori WON women','Woori Bank Won women'),
+ ('Shinhan Bank S-Birds women',"Shinhan S'Birds women")])
+TEAM_ALIASES['basketball'].setdefault('turkeytkblwomen',[]).append(
+ ('Istanbul Utku women','Istanbul Utku SK women'))
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -180,7 +193,7 @@ def league_keys(row,sport=None):
 def team_key(name,sport,league):
  key=textkey(name)
  # Only equivalent terminal women markers in an explicitly women's league.
- if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen'):
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen'):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])

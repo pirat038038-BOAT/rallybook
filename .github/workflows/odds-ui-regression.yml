@@ -56,6 +56,8 @@ on:
       - "scripts/refresh-market-odds.py"
       - "scripts/market-parser.py"
       - "scripts/check-hourly-odds.py"
+      - "scripts/check-tennis-attempt-retention.py"
+      - "scripts/report-odds-freshness.py"
       - ".github/workflows/hourly-tennis-data.yml"
       - "scripts/publish-github-data.py"
       - "scripts/check-public-readback.py"
@@ -121,6 +123,7 @@ jobs:
       - run: python scripts/check-daily-reconcile.py
       - run: python -m py_compile scripts/explorer-data.py scripts/refresh-daily.py scripts/enrich-daily.py scripts/build-daily-data.py
       - run: python scripts/check-hourly-odds.py
+      - run: python scripts/check-tennis-attempt-retention.py
       - run: python scripts/check-public-readback.py
       - run: python scripts/check-odds-archive-parts.py
       - name: Verify Python archive parts with browser reader on real history

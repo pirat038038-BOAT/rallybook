@@ -188,6 +188,8 @@ def build():
    report['sports'][sport]['winnerAudit']=audit
  tennis=read(D/'markets/index.json',{})
  report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','plannedThisRun','deferredThisRun','sourceBackoffUntil','hourlyEligibilityPolicy','sourceBackoffActive']}
+ # Historical diagnostic only; do not count it as a current price observation.
+ report['tennisAttempt']['lastNonemptyHourlyAttempt']=tennis.get('lastNonemptyHourlyAttempt')
  p=D/'odds-history/update-health.json';p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(p)
  print(json.dumps(report,ensure_ascii=False),flush=True)
  return report
