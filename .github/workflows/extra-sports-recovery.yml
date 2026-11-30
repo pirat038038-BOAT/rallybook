@@ -6,6 +6,7 @@ on:
       - 'scripts/refresh-extra-sports.py'
       - 'scripts/check-extra-sports.py'
       - 'scripts/scores24-sports.py'
+      - 'scripts/fivb-beach-probe.py'
       - '.github/workflows/extra-sports-recovery.yml'
   workflow_dispatch:
 permissions:
@@ -21,4 +22,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python scripts/fivb-beach-probe.py --self-test
       - run: python scripts/check-extra-sports.py
