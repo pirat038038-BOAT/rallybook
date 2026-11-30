@@ -39,6 +39,8 @@ def normalize(payload,feed,year,stamp):
     rows=[];ids=set()
     for item in payload:
         if not isinstance(item,dict):return None
+        # Both identity fields occur in the real endpoint; reject contradictions.
+        if item.get('teamId') is not None and item.get('teamInfoId') is not None and item['teamId']!=item['teamInfoId']:return None
         tid=item.get('teamId') or item.get('teamInfoId')
         label=item.get('teamName')
         if type(tid) is not int or not integer(tid) or tid==0 or tid in ids or not isinstance(label,str) or not name(label):return None
