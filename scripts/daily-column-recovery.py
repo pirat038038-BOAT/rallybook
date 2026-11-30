@@ -32,7 +32,9 @@ def ordered_jobs(jobs,scores,state):
     # missing displayed fields. Interleave sports so one large league cannot starve others.
     lanes=collections.defaultdict(list)
     for key,ctx in jobs:lanes[ctx['sport']].append((key,ctx))
-    def age(job):return (state.get('tableChecks',{}).get(job[0],{}).get('checkedAt') or '',job[0])
+    def age(job):
+        check=state.get('tableChecks',{}).get(job[0],{})
+        return ('' if check.get('status')=='deferred' else check.get('checkedAt') or '',job[0])
     out=[]
     while lanes:
         for sport in sorted(list(lanes)):
