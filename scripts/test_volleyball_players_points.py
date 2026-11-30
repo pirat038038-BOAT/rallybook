@@ -42,3 +42,12 @@ class PlayerPointTests(unittest.TestCase):
     def test_wrong_final(self):
         r,bad=point_views([match(sets=[[25,1]])],[dict(match_id="m",source="x",set=1,scores=[[i,0] for i in range(1,26)])])
         self.assertEqual((r,bad),([],1))
+
+    def test_truncated_snapshot_retains_rallies(self):
+        full=dict(match_id="m",source="x",set=1,scores=[[i,0] for i in range(1,26)])
+        old,_=point_views([match()],[full])
+        short=dict(full,scores=full["scores"][:10])
+        new,bad=point_views([match()],[short],old)
+        self.assertEqual(bad,0)
+        self.assertTrue(new[0]["complete"])
+        self.assertEqual(new[0]["rallies"],25)
