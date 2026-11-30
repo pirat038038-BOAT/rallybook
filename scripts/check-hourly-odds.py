@@ -564,3 +564,10 @@ assert recovered['updatedByProvider']=={'API-Football':1}
 empty,_=bridge_run([])
 assert empty['eligibleScheduled']==1 and empty['eligibleWithoutRecentPrice']==1
 assert empty['candidateMatches']==0 and empty['updatedByProvider']=={}
+
+missing_archive_doc={'sport':'football','date':bridge_day,'matches':[bridge_fixture()]}
+missing_archive=B['bridge'](missing_archive_doc,None,'football',bridge_day,bridge_now)
+assert not missing_archive['archiveAvailable']
+assert missing_archive['eligibleScheduled']==1
+assert missing_archive['completeRecentBefore']==0 and missing_archive['completeRecentAfter']==0
+assert missing_archive['eligibleWithoutRecentPrice']==1
