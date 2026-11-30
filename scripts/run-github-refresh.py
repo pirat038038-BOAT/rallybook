@@ -109,6 +109,7 @@ try:
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional extra daily sports failed safely:',type(e).__name__,flush=True)
 sports_summary=verify_sports_today()
+subprocess.run([sys.executable,'scripts/report-daily-field-coverage.py'],cwd=ROOT,check=True,timeout=60)
 # Refresh the status data without inventing a source refresh for unchanged sports.
 p=ROOT/'dist/daily/index.json';index=json.loads(p.read_text());report=json.loads((p.parent/'reconciliation-report.json').read_text())
 healthpath=p.parent/'update-health.json';health=json.loads(healthpath.read_text()) if healthpath.exists() else {}
