@@ -41,6 +41,19 @@ assert M['column_gaps']([fresh])['finalScore']['eligible']==0
 assert M['column_gaps']([])['country']['eligible']==0
 assert M['column_gaps']([{**fresh,'status':'completed'}])['finalScore']['missing']==1
 assert recovered['prices']==[None,None]
+# Separate fixtures can provide the league country, but never when the
+# league identity differs or sources disagree.
+donor=M['normalize']({**event,'id':124,'type':'singles'},league,'tabletennis',checked)
+target={**prior,'country':''}
+result=M['recover_league_countries']([dict(target)],[donor])[0]
+assert result['country']=='Test Country'
+assert result['recoveredMetadata']['country']['basis']=='same_provider_league'
+assert result['recoveredMetadata']['country']['checkedAt']==checked
+assert M['recover_league_countries']([dict(target)],[donor,{**donor,'country':'Different Country'}])[0]['country']==''
+assert M['recover_league_countries']([dict(target)],[{**donor,'sourceContexts':[]}])[0]['country']==''
+assert M['recover_league_countries']([dict(target)],[{**donor,'countryBasis':'venue'}])[0]['country']==''
+assert M['recover_league_countries']([dict(target)],[{**donor,'sourceConflicts':[{}]}])[0]['country']==''
+assert M['recover_league_countries']([dict(target)],[{**donor,'recoveredMetadata':{'country':{}}}])[0]['country']==''
 with tempfile.TemporaryDirectory() as d:
  p=pathlib.Path(d)/'test.json.gz';M['save'](p,{'matches':[row]});assert M['read'](p,{})=={'matches':[row]}
 print('PASS extra sports: seven categories, source ID, Bangkok rollover, finished scores, discipline, no invented odds, result retention and conflict handling')
