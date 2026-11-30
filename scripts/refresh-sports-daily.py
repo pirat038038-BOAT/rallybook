@@ -237,7 +237,7 @@ def deduplicate(rows):
   key=(m['date'],m.get('time'),*sorted([identity(m['a']),identity(m['b'])]))
   choices=seen.setdefault(key,[])
   badminton='-badminton-' in m['id']
-  if badminton:
+  if badminton and m['provider'] in ('BWF import','SportsAPI'):
    candidates=[x for x in choices if x['provider']!=m['provider'] and badminton_exact_association(x,m)]
    old=candidates[0] if len(candidates)==1 else None
   else:
@@ -249,7 +249,7 @@ def deduplicate(rows):
     for quote in m.get('priceQuotes',[]):
      CONTEXT['reverse_quote'](quote)
     if m.get('standings'):m['standings']=m['standings'][::-1]
-   if badminton:
+   if badminton and badminton_exact_association(old,m) and sum(x['provider']!=m['provider'] and badminton_exact_association(x,m) for x in choices)==1:
     badminton_field_fill(old,m);badminton_field_fill(m,old)
    contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}
@@ -337,7 +337,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
       row[field]=prior.get(field,[])+row.get(field,[])
      if prior.get('standings'):row['standings']=prior['standings']
-     if sport=='badminton':badminton_field_fill(row,prior)
+     if sport=='badminton':
+      badminton_field_fill(row,prior)
+      for field,proof in prior.get('fieldEvidence',{}).items():
+       if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      for field in ('round','country','gender','discipline'):
       if not row.get(field) and prior.get(field):row[field]=prior[field]
      if (row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
