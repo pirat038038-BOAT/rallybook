@@ -115,3 +115,15 @@ weighted_links={'1':({'leagueId':'8','season':'2026'},{'id':'one'}),'2':({'leagu
 assert M['choose_target'](weighted_links,'basketball',{},d,gap_weights={'one':4,'two':6})[0]==('9','2026')
 assert M['choose_target'](weighted_links,'basketball',{'date':d,'keys':['9|2026']},d,gap_weights={'one':4,'two':6})[0]==('8','2026')
 print('PASS: basketball full-match gap priority, today/tomorrow rotation, duplicate exclusion and independent date cursors.')
+
+assert P['choose_date'](boards,t,{d:{'one':0,'two':0},d2:{'three':5}})==d2
+assert P['choose_date'](boards,t,{d:{'one':0,'two':0},d2:{'three':0}}) is None
+assert P['cursor_for'](cursor,d2,d)['keys']==['9|2026']
+assert P['cursor_for'](cursor,d2,d2)=={}
+new_cursor=P['update_cursor'](cursor,d2,[],'9|2026',d2)
+assert P['cursor_for'](new_cursor,d2,d2)['keys']==['9|2026']
+# Do not narrow the candidate index before association: an ineligible nearby
+# fixture must veto the otherwise apparently unique source mapping.
+ambiguous=[row,{**row,'id':'m2','status':'completed','start':'2026-11-28T12:20:00Z'}]
+assert I['eligible_links']([game],ambiguous,'basketball')=={}
+print('PASS: no unnecessary requests, same-day cursor reset, full identity index ambiguity guard.')
