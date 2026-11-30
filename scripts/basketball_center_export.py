@@ -11,6 +11,7 @@ from basketball_catalog import catalog, standings, ranking_history
 from basketball_dashboard_export import build
 from basketball_player_analytics import player_profile, leaderboard, observed_affiliations, COUNT_FIELDS, SHOTS
 from basketball_weekly_reports import reports
+from basketball_efficiency import team_efficiency
 
 def scope(rows, league, season):
     return [r for r in rows if isinstance(r,dict) and r.get("league_id")==league and r.get("season")==season]
@@ -38,6 +39,7 @@ def build_center(matches, players, league, season, team, opponent=None, venue="o
     return {"schema":"basketball-center-v1","official":False,"league_id":league,"season":season,
             "catalog":catalog(m),"team_dashboard":build(m,team,opponent,league,season,venue,limit),
             "standings":standings(m,league,season),
+            "efficiency":team_efficiency(m,team,limit,league,season,venue),
             "ranking_history":{i:ranking_history(m,league,season,i) for i in ("daily","weekly","monthly")},
             "player_profiles":profiles,
             "leaderboards":{k:leaderboard(p,k,season=season,league=league) for k in metrics},
