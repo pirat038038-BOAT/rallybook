@@ -97,3 +97,9 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  const html=S.table([row],'football');assert(html.includes('จากคลังราคาที่ตรวจสอบแล้ว')&&html.includes('3.20'));
  console.log('PASS daily price observation age and archive bridge display');
 }
+
+{
+ const fixture={...rows[0],priceInfo:{provider:'Test'}};
+ const cases=[{...fixture,prices:[]},{...fixture,prices:[2]},{...fixture,prices:[2,Infinity]},{...fixture,prices:[2,3]}];
+ assert(S.coverage(cases,{}).includes('มีราคา A/B 1 / 4 คู่'));
+}
