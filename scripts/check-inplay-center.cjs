@@ -2,6 +2,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=path.resolve(__dirname,'..'),page=fs.readFileSync(path.join(root,'dist/in-play.html'),'utf8');
 const code=[...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
 new vm.Script(code);
+assert(page.includes('/runtime-data.js?v=github-20261127'));
+for(const m of page.matchAll(/<script\b[^>]*src=["']([^"']+)/g))assert(m[1].startsWith('/api/data/')||m[1].startsWith('/runtime-data.js')||m[1].startsWith('https:'),m[1]);
 const mark=code.indexOf('const $=id=>document.getElementById(id)');
 assert(mark>0);
 const api=vm.runInNewContext(code.slice(0,mark)+'\n;({validDay,fresh,stateAt,parseSnapshot,historyPoint,historyAdd,scoreChartData,healthRows,odds,exportRows,csv})');
