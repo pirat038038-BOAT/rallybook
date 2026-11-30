@@ -16,8 +16,21 @@ function days(end,n){
  if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==end)throw Error("Invalid calendar date");
  return Array.from({length:n},(_,i)=>new Date(t-(n-1-i)*86400000).toISOString().slice(0,10));
 }
+function points(v){
+ if(typeof v==="string"&&/^\d{1,6}$/.test(v))v=Number(v);
+ return Number.isSafeInteger(v)&&v>=0?v:null;
+}
 function score(value){
- return Array.isArray(value)&&value.length===2&&value.every(v=>Number.isSafeInteger(v)&&v>=0)&&value[0]!==value[1]?value:null;
+ if(!Array.isArray(value)||value.length!==2)return null;
+ const n=value.map(points);
+ return n.every(v=>v!==null)&&n[0]!==n[1]?n:null;
+}
+function breakdown(value,final){
+ if(!final||!Array.isArray(value)||value.length!==2||!value.every(Array.isArray))return null;
+ const [a,b]=value.map(side=>side.map(points));
+ if(!a.length||a.length!==b.length||a.length>20||[...a,...b].some(v=>v===null))return null;
+ if(a.reduce((s,v)=>s+v,0)!==final[0]||b.reduce((s,v)=>s+v,0)!==final[1])return null;
+ return a.map((v,i)=>[v,b[i]]);
 }
 function normalize(archives){
  const grouped=new Map(),missing=[],loaded=[];let invalid=0;
@@ -26,7 +39,7 @@ function normalize(archives){
   loaded.push(day);
   for(const r of doc.matches){
    if(!r||!["id","a","b","competition"].every(k=>isText(r[k]))||r.a===r.b||dayICT(r.start)!==day){invalid++;continue}
-   const item={id:r.id,a:r.a,b:r.b,competition:r.competition,country:isText(r.country)?r.country:"",gender:isText(r.gender)?r.gender:"",start:new Date(r.start).toISOString(),day,status:isText(r.status)?r.status.toLowerCase():"unconfirmed",score:score(r.score)};
+   const item={id:r.id,a:r.a,b:r.b,competition:r.competition,country:isText(r.country)?r.country:"",gender:isText(r.gender)?r.gender:"",start:new Date(r.start).toISOString(),day,status:isText(r.status)?r.status.toLowerCase():"unconfirmed",score:score(r.score),periods:breakdown(r.periodScores,score(r.score))};
    if(!grouped.has(r.id))grouped.set(r.id,[]);
    grouped.get(r.id).push(item);
   }
@@ -57,11 +70,11 @@ function history(rows,key,team,opponent=null,limit=null){
  const logs=recent.map(r=>{
   const own=r.a===team?0:1;
   const pf=r.score?.[own]??null,pa=r.score?.[1-own]??null;
-  return {...r,opponent:r.a===team?r.b:r.a,pf,pa,margin:pf===null?null:pf-pa,result:pf===null?null:pf>pa?"W":"L"};
+  return {...r,opponent:r.a===team?r.b:r.a,periodLog:r.periods?.map(p=>({for:p[own],against:p[1-own]}))??null,pf,pa,margin:pf===null?null:pf-pa,result:pf===null?null:pf>pa?"W":"L"};
  });
  const valid=logs.filter(r=>r.result!==null),wins=valid.filter(r=>r.result==="W").length;
  const avg=k=>valid.length?valid.reduce((n,r)=>n+r[k],0)/valid.length:null;
- return {observed:all.length,selected:logs.length,valid:valid.length,wins,losses:valid.length-wins,winPct:valid.length?100*wins/valid.length:null,avgFor:avg("pf"),avgAgainst:avg("pa"),avgMargin:avg("margin"),logs,other:all.filter(r=>!finalStates.has(r.status))};
+ return {observed:all.length,selected:logs.length,valid:valid.length,wins,losses:valid.length-wins,winPct:valid.length?100*wins/valid.length:null,avgFor:avg("pf"),avgAgainst:avg("pa"),avgMargin:avg("margin"),verifiedBreakdowns:valid.filter(r=>r.periodLog!==null).length,logs,other:all.filter(r=>!finalStates.has(r.status))};
 }
-const api={days,dayICT,normalize,catalog,history};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.BasketballTeamHistory=api;
+const api={days,dayICT,normalize,catalog,history,score,breakdown};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.BasketballTeamHistory=api;
 })(globalThis);
