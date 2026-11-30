@@ -571,3 +571,40 @@ assert not missing_archive['archiveAvailable']
 assert missing_archive['eligibleScheduled']==1
 assert missing_archive['completeRecentBefore']==0 and missing_archive['completeRecentAfter']==0
 assert missing_archive['eligibleWithoutRecentPrice']==1
+
+# Missing-field standings recovery: rotation and exact historical season evidence.
+CR=runpy.run_path(str(ROOT/'scripts/daily-column-recovery.py'))
+rec_day=dt.date(2026,11,30)
+rec_row={'status':'scheduled','sourceContexts':[{'tableKey':'a'},{'tableKey':'a'},{'tableKey':'ignore','tableEligible':False}]}
+assert CR['missing_table_fields'](rec_row,'football')==10
+assert CR['missing_table_fields'](rec_row,'badminton')==0
+assert CR['table_priority']({('football','2026-11-30'):(None,{'matches':[rec_row]})},rec_day)=={'a':10}
+jobs=[('a',{'sport':'football'}),('b',{'sport':'football'}),('c',{'sport':'basketball'})]
+ordered=CR['ordered_jobs'](jobs,{'a':10},{})
+assert {k for k,c in ordered}=={'a','b','c'}
+assert [k for k,c in ordered if c['sport']=='football']==['a','b']
+ctx={'provider':'ESPN','sport':'football','seasonYear':2026,'feed':'soccer/eng.1'}
+key='ESPN|soccer/eng.1|2026'
+assert CR['previous_job'](key,ctx,{},bridge_now)==(key,ctx,2025)
+assert CR['previous_job'](key,ctx,{key:{}},bridge_now) is None
+assert CR['previous_job']('wrong',ctx,{},bridge_now) is None
+season_doc={'season':{'year':2025,'displayName':'2025-26','endDate':'2026-05-24T00:00:00Z'}}
+prior_rows=[{'teamId':'1','rank':1,'scope':'League','seasonYear':2025},{'teamId':'2','rank':2,'scope':'League','seasonYear':2025}]
+prior=CR['previous_table'](season_doc,ctx,2025,prior_rows,'https://site.api.espn.com/','2026-11-30T12:00:00Z',bridge_now)
+assert prior['teams']=={'1':[[1,'League']],'2':[[2,'League']]}
+assert prior['end']=='2026-05-24' and prior['currentSeason'] is False
+assert CR['previous_table']({'season':{'year':2025,'displayName':'2025-26'}},ctx,2025,prior_rows,'source','stamp',bridge_now) is None
+assert CR['previous_table'](season_doc,ctx,2026,prior_rows,'source','stamp',bridge_now) is None
+print('PASS missing standings recovery priority and verified previous-season evidence')
+
+nba_ctx={'provider':'ESPN','sport':'basketball','seasonYear':2026,'feed':'basketball/nba'}
+vb_ctx={'provider':'ESPN','sport':'volleyball','seasonYear':2026,'feed':'volleyball/womens-college-volleyball'}
+nba_key='ESPN|basketball/nba|2026'
+vb_key='ESPN|volleyball/womens-college-volleyball|2026'
+assert CR['previous_job'](nba_key,nba_ctx,{},bridge_now)==(nba_key,nba_ctx,2025)
+assert CR['previous_job'](vb_key,vb_ctx,{},bridge_now)==(vb_key,vb_ctx,2025)
+assert CR['previous_job'](nba_key,{**nba_ctx,'sport':'football'},{},bridge_now) is None
+prior_jobs=CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {key:{'checkedAt':'2026-11-30T11:00:00Z'}},bridge_now,{},4)
+assert {j[0] for j in prior_jobs}=={nba_key,vb_key}
+assert len(CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {},bridge_now,{},2))==2
+print('PASS previous-season multi-sport scope, retry interval, and shared request cap')
