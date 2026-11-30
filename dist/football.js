@@ -236,11 +236,11 @@ function footballTeamStatsComparisonHtml(left,right,aName,bName,esc){
 // Historical ranks are observed before kickoff, not today's league table.
 function footballPreKickoffRanks(r,key){
  const p=r.preKickoffRanks;
- if(!footballConfirmedResult(r)||r.provider!=='ESPN'||!p||p.basis!=='observed_pre_kickoff'||p.matchId!==r.id||p.start!==r.start||!footballKnownTeamKey(key)||r.aKey===r.bKey||![r.aKey,r.bKey].includes(key)||!Array.isArray(p.teamIds)||p.teamIds.length!==2||p.teamIds[0]!==String(r.aId)||p.teamIds[1]!==String(r.bId)||p.teamIds[0]===p.teamIds[1]||!p.teamIds.every(x=>/^[1-9]\d*$/.test(x))||!Array.isArray(p.ranks)||p.ranks.length!==2||!p.ranks.every(n=>Number.isSafeInteger(n)&&n>0)||!/^ESPN\|soccer\/[^|]+\|\d{4}$/.test(p.tableKey)||!(r.tableKeys||[]).includes(p.tableKey)||!p.scope||!p.season||!p.source)return null;
+ if(!footballConfirmedResult(r)||r.provider!=='ESPN'||!/^espn-football-[1-9]\d*$/.test(r.id)||!p||p.basis!=='observed_pre_kickoff'||p.matchId!==r.id||p.start!==r.start||!footballKnownTeamKey(key)||r.aKey===r.bKey||![r.aKey,r.bKey].includes(key)||!Array.isArray(p.teamIds)||p.teamIds.length!==2||p.teamIds[0]!==String(r.aId)||p.teamIds[1]!==String(r.bId)||p.teamIds[0]===p.teamIds[1]||!p.teamIds.every(x=>/^[1-9]\d*$/.test(x))||!Array.isArray(p.ranks)||p.ranks.length!==2||!p.ranks.every(n=>Number.isSafeInteger(n)&&n>0)||p.ranks[0]===p.ranks[1]||!/^ESPN\|soccer\/[^|]+\|\d{4}$/.test(p.tableKey)||!(r.tableKeys||[]).includes(p.tableKey)||!p.scope||!p.season||!p.source)return null;
  const t=Date.parse(p.checkedAt),start=Date.parse(r.start);
- if(!Number.isFinite(t)||!Number.isFinite(start)||t>=start||start-t>7*86400000)return null;
+ if(![p.checkedAt,r.start].every(v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(v))||!Number.isFinite(t)||!Number.isFinite(start)||t>=start||start-t>7*86400000)return null;
  const i=r.aKey===key?0:1;
- return {own:p.ranks[i],opponent:p.ranks[1-i],checkedAt:p.checkedAt,tableKey:p.tableKey,scope:p.scope,season:p.season};
+ return {own:p.ranks[i],opponent:p.ranks[1-i],checkedAt:p.checkedAt,tableKey:p.tableKey,scope:p.scope,season:p.season,source:p.source,ageHours:(start-t)/3600000};
 }
 function footballRankFormModel(model){
  const rows=model.rows.slice().reverse(),valid=rows.filter(r=>r.ranks);
@@ -249,7 +249,8 @@ function footballRankFormModel(model){
  const g=valid.filter(r=>r.ranks.opponent>=min&&r.ranks.opponent<=max),n=g.length,w=g.filter(r=>r.result==='W').length,d=g.filter(r=>r.result==='D').length;
  return {label,n,w,d,l:n-w-d};
  });
- return {rows,valid:valid.length,total:rows.length,comparable:scopes.length===1,groups};
+ const relative=[['higher','คู่แข่งอันดับดีกว่า'],['lower','คู่แข่งอันดับต่ำกว่า']].map(([key,label])=>{const g=valid.filter(r=>key==='higher'?r.ranks.opponent<r.ranks.own:r.ranks.opponent>r.ranks.own),n=g.length,w=g.filter(r=>r.result==='W').length,d=g.filter(r=>r.result==='D').length;return {label,n,w,d,l:n-w-d}});
+ return {rows,valid:valid.length,total:rows.length,comparable:scopes.length===1,groups,relative};
 }
 function footballRankFormHtml(model,esc){
  const m=footballRankFormModel(model);if(!m.total)return '';
@@ -264,7 +265,7 @@ function footballRankFormHtml(model,esc){
  let prev=null;m.rows.forEach((r,i)=>{if(!r.ranks){prev=null;return}const v=r.ranks[key],px=x(i),py=y(v);if(prev)svg+='<line x1="'+prev[0]+'" y1="'+prev[1]+'" x2="'+px+'" y2="'+py+'" stroke="'+color+'" stroke-width="2"/>';
  svg+='<circle cx="'+px+'" cy="'+py+'" r="4" fill="'+color+'"><title>'+esc(r.date+' · '+r.opponent+' · อันดับ '+v+' · ตรวจ '+r.ranks.checkedAt)+'</title></circle><text x="'+px+'" y="'+(py+offset)+'" font-size="10" text-anchor="middle" fill="'+color+'">'+v+'</text>';prev=[px,py]});
  }
- return head+'<p>อันดับ 1 อยู่ด้านบน · น้ำเงิน ทีม · แดง คู่แข่ง</p><div class="scroll" style="overflow-x:auto">'+svg+'</svg></div><h5>ผลงานตามกลุ่มอันดับคู่แข่ง</h5>'+m.groups.map(g=>'<p>'+esc(g.label)+' · '+g.n+' นัด · W/D/L '+g.w+'/'+g.d+'/'+g.l+' · Win '+(g.n?(100*g.w/g.n).toFixed(2)+'%':'—')+'</p>'+(g.n?'<div style="display:flex;height:12px">'+[['w','#1767c5'],['d','#888'],['l','#c53030']].map(([k,c])=>'<div style="background:'+c+';width:'+(100*g[k]/g.n).toFixed(2)+'%"></div>').join('')+'</div>':'')).join('');
+ return head+'<p>อันดับ 1 อยู่ด้านบน · น้ำเงิน ทีม · แดง คู่แข่ง</p><div class="scroll" style="overflow-x:auto">'+svg+'</svg></div><h5>ผลงานตามกลุ่มอันดับคู่แข่ง</h5>'+m.groups.map(g=>'<p>'+esc(g.label)+' · '+g.n+' นัด · W/D/L '+g.w+'/'+g.d+'/'+g.l+' · Win '+(g.n?(100*g.w/g.n).toFixed(2)+'%':'—')+'</p>'+(g.n?'<div style="display:flex;height:12px">'+[['w','#1767c5'],['d','#888'],['l','#c53030']].map(([k,c])=>'<div style="background:'+c+';width:'+(100*g[k]/g.n).toFixed(2)+'%"></div>').join('')+'</div>':'')).join('')+'<h5>ผลงานเทียบอันดับทีมกับคู่แข่ง</h5>'+m.relative.map(g=>'<p>'+esc(g.label)+' · '+g.n+' นัด · W/D/L '+g.w+'/'+g.d+'/'+g.l+' · Win '+(g.n?(100*g.w/g.n).toFixed(2)+'%':'—')+'</p>').join('');
 }
 function footballTeamForm(matches,key,limit=10,side='all'){
  const requested=limit==='all'?null:[5,10,15,20,25].includes(limit)?limit:10;
@@ -379,7 +380,7 @@ function footballTeamComparison(matches,a,b,limit=10,options={}){
 }
 function footballTeamH2HCsv(model){
  const safe=v=>{const t=String(v??'');return '"'+(/^[\s]*[=+@-]|^[\t\r\n]/.test(t)?"'"+t:t).replace(/"/g,'""')+'"'};
- const rows=[['Date','Match ID','Opponent','Archive side','Verified venue (team A)','Result (team A)','Goals for','Goals against','1H for','1H against','2H for','2H against','Observed team rank','Observed opponent rank','Rank observed at','Rank table','Rank scope','Rank season',...FOOTBALL_TEAM_STATS.flatMap(([key])=>[key+' team A',key+' opponent'])],...(model?.h2h?.rows||[]).map(r=>[r.date,r.id,r.opponent,r.side,r.venue||'unknown',r.result,r.score?.[0],r.score?.[1],r.halves?.[0]?.[0],r.halves?.[0]?.[1],r.halves?.[1]?.[0],r.halves?.[1]?.[1],r.ranks?.own,r.ranks?.opponent,r.ranks?.checkedAt,r.ranks?.tableKey,r.ranks?.scope,r.ranks?.season,...FOOTBALL_TEAM_STATS.flatMap(([key])=>[r.teamStats?.[0]?.[key],r.teamStats?.[1]?.[key]])])];
+ const rows=[['Date','Match ID','Opponent','Archive side','Verified venue (team A)','Result (team A)','Goals for','Goals against','1H for','1H against','2H for','2H against','Observed team rank','Observed opponent rank','Rank observed at','Rank table','Rank scope','Rank season','Rank source','Rank age hours',...FOOTBALL_TEAM_STATS.flatMap(([key])=>[key+' team A',key+' opponent'])],...(model?.h2h?.rows||[]).map(r=>[r.date,r.id,r.opponent,r.side,r.venue||'unknown',r.result,r.score?.[0],r.score?.[1],r.halves?.[0]?.[0],r.halves?.[0]?.[1],r.halves?.[1]?.[0],r.halves?.[1]?.[1],r.ranks?.own,r.ranks?.opponent,r.ranks?.checkedAt,r.ranks?.tableKey,r.ranks?.scope,r.ranks?.season,r.ranks?.source,r.ranks?.ageHours?.toFixed(2),...FOOTBALL_TEAM_STATS.flatMap(([key])=>[r.teamStats?.[0]?.[key],r.teamStats?.[1]?.[key]])])];
  return '\uFEFF'+rows.map(r=>r.map(safe).join(',')).join('\r\n');
 }
 function footballTeamComparisonHtml(model,aName,bName,esc){
