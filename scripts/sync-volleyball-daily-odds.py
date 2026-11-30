@@ -6,6 +6,7 @@ import datetime as dt
 import gzip
 import json
 import pathlib
+import runpy
 import tempfile
 from collections import defaultdict
 from urllib.parse import urlsplit
@@ -113,6 +114,9 @@ def main():
         doc=read(daily)
         archive_present=archive.exists()
         result=apply(doc,read(archive) if archive_present else {"sport":"volleyball","date":date,"records":[]},now)
+        form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
+        audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]
+        doc["volleyballColumnAudit"]=audit(doc,read(form) if form.exists() else {})
         doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"measuredAt":now.isoformat()}
         data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
         with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
