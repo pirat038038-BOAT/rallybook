@@ -188,6 +188,13 @@ TEAM_ALIASES['basketball'].setdefault('koreawkbl',[]).extend([
  ('Shinhan Bank S-Birds women',"Shinhan S'Birds women")])
 TEAM_ALIASES['basketball'].setdefault('turkeytkblwomen',[]).append(
  ('Istanbul Utku women','Istanbul Utku SK women'))
+# Same-time review candidates recorded at 20:13 Bangkok on Nov 30.
+# Translate only the exact national division label; keep gender, tier and country.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'algeriadivision1':'algerialigue1','algerialigue1':'algerialigue1',
+ 'tunisialeague2':'tunisialigue2','tunisialigue2':'tunisialigue2'})
+# Scoped equivalent women's suffixes and one explicit club name variant.
+TEAM_ALIASES['volleyball'].setdefault('denmarkvolleyligaen',[]).append(('Odense Volley','Odense'))
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -208,7 +215,7 @@ def league_keys(row,sport=None):
 def team_key(name,sport,league):
  key=textkey(name)
  # Only equivalent terminal women markers in an explicitly women's league.
- if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen'):
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen') or (sport=='volleyball' and league=='brazilsuperligawomen'):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])
