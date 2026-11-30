@@ -54,6 +54,7 @@ on:
       - "scripts/run-github-refresh.py"
       - "scripts/refresh-sports-odds-fallback.py"
       - "scripts/refresh-market-odds.py"
+      - "scripts/market-parser.py"
       - "scripts/check-hourly-odds.py"
       - ".github/workflows/hourly-tennis-data.yml"
       - "scripts/publish-github-data.py"

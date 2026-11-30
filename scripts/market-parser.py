@@ -8,18 +8,36 @@ def expected_members(p):
  if p.get('members'):return {canon(m['url']) for m in p['members']}
  u=canon(p['url']);m=re.fullmatch(re.escape(BASE)+r'/doubles-team/([^/]+)/([^/]+)/',u)
  return {BASE+'/player/'+s+'/' for s in m.groups()} if m else {u}
+class ParticipantIdentityError(ValueError):
+ def __init__(self,reason,expected,observed,scoreboards):
+  super().__init__('Source participant identity mismatch; quote rows rejected')
+  self.identity_evidence={'reason':reason,'expected':[sorted(x) for x in expected],
+   'observed':[sorted(x) for x in observed],'scoreboardCount':len(scoreboards),
+   'scoreboards':[[sorted({p['url'] for p in side}) for side in board] for board in scoreboards]}
+
 def sides(doc,players):
- groups=[[],[]]
+ groups=[[],[]];scoreboards=[]
  for t in doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]'):
   heads=t.xpath('./thead/tr/th[contains(@class,"plName")]')
   if len(heads)!=2:continue
+  current=[[],[]]
   for i,h in enumerate(heads):
    links=h.xpath('.//a[contains(@href,"/player/")]')
-   for a in links:groups[i].append({'url':canon(a.get('href')),'name':text(a)})
+   for a in links:current[i].append({'url':canon(a.get('href')),'name':text(a)})
+  scoreboards.append(current)
+  for i in range(2):groups[i].extend(current[i])
  source=[{p['url'] for p in group} for group in groups];expected=[expected_members(p) for p in players]
- if source==expected:return [0,1],groups
- if source==expected[::-1]:return [1,0],groups
- raise ValueError('Source participant identity mismatch; quote rows rejected')
+ # Each scoreboard must independently identify the same ordered participants.
+ # Never combine incomplete or conflicting scoreboards into a synthetic match.
+ if not scoreboards:reason='scoreboard_missing'
+ elif not all(expected) or expected[0]&expected[1]:reason='invalid_expected_identity'
+ elif not all(source):reason='source_participant_missing'
+ else:
+  candidates=[[{p['url'] for p in group} for group in board] for board in scoreboards]
+  if all(pair==expected for pair in candidates):return [0,1],scoreboards[0]
+  if all(pair==expected[::-1] for pair in candidates):return [1,0],scoreboards[0]
+  reason='conflicting_or_incomplete_scoreboards' if len(scoreboards)>1 else 'participant_set_mismatch'
+ raise ParticipantIdentityError(reason,expected,source,scoreboards)
 def value(cell):
  boxes=cell.xpath('./div[contains(concat(" ",normalize-space(@class)," ")," odds-in ")]')
  if not boxes:return None
