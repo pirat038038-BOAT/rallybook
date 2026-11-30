@@ -13,3 +13,14 @@ with tempfile.TemporaryDirectory() as d:
  assert not (out/'MS/2026-12-01.json.gz').exists()
  assert json.loads((out/'index.json').read_text())==index
 print('PASS: ranking center category, date, movement and future cutoff')
+
+with tempfile.TemporaryDirectory() as d:
+ out=pathlib.Path(d)
+ index=B['build'](rows,out,dt.date(2026,11,30))
+ h=json.loads(gzip.decompress((out/'MS/history.json.gz').read_bytes()))
+ assert h['dates']==['2026-10-27','2026-11-17','2026-11-24']
+ assert h['participants']['1']==[['2026-10-27',30,100],['2026-11-17',20,200],['2026-11-24',10,300]]
+ assert h['participants']['2']==[['2026-11-24',15,250]]
+ assert index['categories']['MS']['participants']==2 and index['categories']['MS']['observations']==4
+ assert json.loads(gzip.decompress((out/'WS/history.json.gz').read_bytes()))['participants']=={}
+print('PASS: historical snapshots, future exclusion, coverage and empty categories')
