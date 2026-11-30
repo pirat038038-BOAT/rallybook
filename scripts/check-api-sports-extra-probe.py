@@ -95,13 +95,13 @@ b=[bb('one',d),bb('two',d)]
 def bq(sel,**kw):
  return dict({'matchId':'one','a':'A','b':'B','market':'moneyline','period':'match','unit':'winner','line':'','selection':sel,'price':1.9,'provider':'MoviOdds','bookmaker':'Book','source':'https://moviodds.com/','phase':'source_display','checkedAt':d+'T09:45:00+07:00','observationBasis':'market_polled_at'},**kw)
 pair=[bq('A'),bq('B')]
-assert P['weights'](b,[],d,t)=={'one':6,'two':6}
-assert P['weights'](b,pair,d,t)=={'one':4,'two':6}
-assert P['weights'](b,pair+[bq('A',price=2.1)],d,t)['one']==6
-assert P['weights'](b,[dict(x,observationBasis='last_price_change') for x in pair],d,t)['one']==5
-assert P['weights'](b,[dict(x,period='quarter-1') for x in pair],d,t)['one']==6
-assert P['weights'](b,[dict(x,inPlay=True) for x in pair],d,t)['one']==6
-assert P['weights'](b+[b[0]],pair,d,t)=={'two':6}
+assert P['weights'](b,[],d,t)=={'one':8,'two':8}
+assert P['weights'](b,pair,d,t)=={'one':6,'two':8}
+assert P['weights'](b,pair+[bq('A',price=2.1)],d,t)['one']==8
+assert P['weights'](b,[dict(x,observationBasis='last_price_change') for x in pair],d,t)['one']==7
+assert P['weights'](b,[dict(x,period='quarter-1') for x in pair],d,t)['one']==8
+assert P['weights'](b,[dict(x,inPlay=True) for x in pair],d,t)['one']==8
+assert P['weights'](b+[b[0]],pair,d,t)=={'two':8}
 boards={d:b,d2:[bb('three',d2)]}
 assert P['choose_date'](boards,t)==d
 assert P['choose_date'](boards,t.replace(hour=11))==d2
@@ -127,3 +127,16 @@ assert P['cursor_for'](new_cursor,d2,d2)['keys']==['9|2026']
 ambiguous=[row,{**row,'id':'m2','status':'completed','start':'2026-11-28T12:20:00Z'}]
 assert I['eligible_links']([game],ambiguous,'basketball')=={}
 print('PASS: no unnecessary requests, same-day cursor reset, full identity index ambiguity guard.')
+
+# Odd/even is a separate explicit full-match pair, not a winner or a quarter.
+odd=[bq(k,market='oddEven',unit='winner') for k in ('Odd','Even')]
+assert P['weights'](b,pair+odd,d,t)=={'one':4,'two':8}
+assert P['weights'](b,pair+odd[:1],d,t)['one']==6
+assert P['weights'](b,pair+[dict(q,unit='points') for q in odd],d,t)['one']==4
+assert P['weights'](b,pair+[dict(q,period='quarter-1') for q in odd],d,t)['one']==6
+assert P['weights'](b,pair+[dict(q,line=1) for q in odd],d,t)['one']==6
+summary=P['summarize'](P['grades'](b,pair+odd,d,t))
+assert summary['moneyline']==summary['oddEven']=={'missing':1,'stale':0,'fresh':1}
+assert summary['totals']==summary['handicap']=={'missing':2,'stale':0,'fresh':0}
+assert P['summarize'](P['grades'](b,[dict(q,observationBasis='last_price_change') for q in odd],d,t))['oddEven']=={'missing':1,'stale':1,'fresh':0}
+print('PASS: explicit full-match odd/even priority and per-market missing/stale/fresh report.')
