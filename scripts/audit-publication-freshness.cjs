@@ -1,7 +1,8 @@
 // Read-only publication freshness audit. No network requests or writes.
 // Usage: node scripts/audit-publication-freshness.cjs [--strict|--self-test]
 // --strict exits 2 unless the full publication is fresh; --strict-current checks current-day data only.
-// Pending historical archives and native HTML are reported separately.
+// Pending historical archives, native HTML and odds report freshness are reported separately.
+// --strict-odds requires a current-day, recent, verified odds report; it is not a coverage target gate.
 'use strict';
 // Validate evidence structure, not live bytes. The publisher verifies bytes.
 function multipartEvidence(receipt){
@@ -60,6 +61,32 @@ function audit(health,receipt,now,limit=60){
  if(partialVerified)problems.push("historical_assets_pending");
  return {checkedAt:now,limitMinutes:limit,sourceAgeMinutes:sourceAge,publishedSourceAgeMinutes:publishedAge,readbackAgeMinutes:readbackAge,sourceToPublishedLagMinutes:lag,dataStatus:problems.length?"attention":"verified_fresh",currentDayStatus,historicalStatus:historyStatus,multipartStatus:multipart.status,multipartArchiveCount:multipart.archives,multipartReadbackPathCount:multipart.readbackPaths,pendingHistoricalAssets:validHistory?historical:[],nativeHtmlStatus:!Array.isArray(pending)||problems.includes("invalid_native_html_status")?"unknown":pending.length?"pending":"clear",pendingNativeHtml:Array.isArray(pending)?pending:[],problems};
 }
+// Coverage counts are frozen at report generation, not a live recomputation.
+function auditOdds(local,receipt,now,limit=60){
+ const stamp=x=>typeof x==='string'&&/(Z|[+-]\d\d:\d\d)$/.test(x)&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
+ const clock=stamp(now);if(clock===null||!Number.isFinite(limit)||limit<=0)throw Error('Invalid odds audit clock');
+ const day=new Date(clock+7*3600000).toISOString().slice(0,10),report=receipt?.oddsFreshness,generated=stamp(report?.generatedAt),verified=stamp(receipt?.readbackAt),localTime=stamp(local?.generatedAt);
+ const age=t=>t===null?null:Math.round((clock-t)/60000*100)/100;
+ const problems=[];
+ if(receipt?.currentDayOddsReadbackVerified!==true)problems.push('odds_readback_not_verified');
+ if(!report||generated===null||verified===null||localTime===null)problems.push('missing_odds_timestamp');
+ if(report?.date!==day||local?.date!==day)problems.push('odds_report_not_today');
+ if([generated,verified,localTime].some(t=>t!==null&&t>clock))problems.push('future_odds_timestamp');
+ if(generated!==null&&verified!==null&&generated>verified)problems.push('odds_readback_before_report');
+ if(generated!==null&&clock-generated>limit*60000)problems.push('odds_report_stale');
+ if(verified!==null&&clock-verified>limit*60000)problems.push('odds_readback_stale');
+ if(generated!==null&&localTime!==null&&localTime!==generated)problems.push(localTime>generated?'newer_odds_report_not_verified':'local_odds_report_older');
+ const sports={};const int=n=>Number.isSafeInteger(n)&&n>=0;
+ for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+  const market=sport==='football'?'1x2':'moneyline',row=report?.sports?.[sport],m=row?.markets?.[market],n=row?.matches,c=m?.matchesWithCompleteFreshPrices;
+  const target=sport==='tennis'?90:80,valid=int(n)&&int(c)&&c<=n;
+  const observed=stamp(m?.latestObservedAt);
+  if(!valid)problems.push('invalid_odds_counts:'+sport);
+  if(valid&&c>0&&(observed===null||generated===null||observed>generated||generated-observed>limit*60000))problems.push('invalid_fresh_quote_evidence:'+sport);
+  sports[sport]={market,fixtureCount:valid?n:null,completeAtReport:valid?c:null,coverageAtReportPct:valid&&n>0?Math.round(c/n*10000)/100:null,targetPct:target,shortfallAtReport:valid&&n>0?Math.max(0,Math.ceil(n*target/100)-c):null,latestObservedAt:m?.latestObservedAt??null,latestObservationAgeMinutes:age(observed),observationStatus:observed===null?'not_verified':observed>clock?'invalid':clock-observed>limit*60000?'stale':'recent'};
+ }
+ return {status:problems.length?'attention':'verified_recent_report',date:report?.date??null,generatedAt:report?.generatedAt??null,reportAgeMinutes:age(generated),readbackAgeMinutes:age(verified),coverageBasis:'Snapshot counts at generation only; not recalculated at audit time',sports,problems};
+}
 function selfTest(){
  const now="2026-11-28T15:40:00Z",h={sourceUpdatedAt:"2026-11-28T15:00:00Z"},r={sourceUpdatedAt:h.sourceUpdatedAt,readbackAt:"2026-11-28T15:05:00Z",revision:"test",dataPublicationVerified:true,pendingNativeHtml:[]};
  let count=0;const check=(ok,msg)=>{if(!ok)throw Error(msg);count++};
@@ -106,6 +133,18 @@ function selfTest(){
  check(audit(h,{...mp,multipartArchives:null},now).dataStatus==='attention','invalid multipart container');
  check(audit(h,{...partial,multipartArchives:mp.multipartArchives,readbackFiles:4},now).dataStatus==='attention'&&audit(h,{...partial,multipartArchives:mp.multipartArchives,readbackFiles:4},now).problems.includes('invalid_multipart_receipt'),'deferred archive cannot also be verified');
  check(audit(h,{...mp,multipartArchives:{'odds-history/tennis/2026-11-99.json.gz':row}},now).dataStatus==='attention','invalid logical date');
+ const o={date:'2026-11-28',generatedAt:'2026-11-28T15:02:00Z',sports:Object.fromEntries(['tennis','football','basketball','volleyball','badminton'].map(s=>[s,{matches:s==='badminton'?0:10,markets:{[s==='football'?'1x2':'moneyline']:{matchesWithCompleteFreshPrices:s==='badminton'?0:8,latestObservedAt:s==='badminton'?null:'2026-11-28T15:01:00Z'}}}]))};
+ const or={...r,currentDayOddsReadbackVerified:true,oddsFreshness:o};
+ check(auditOdds(o,or,now).status==='verified_recent_report','recent verified odds');
+ check(auditOdds(o,or,now).sports.tennis.shortfallAtReport===1,'tennis target 90');
+ check(auditOdds(o,or,now).sports.badminton.coverageAtReportPct===null,'zero fixtures not measured');
+ check(auditOdds(o,or,'2026-11-28T16:03:00Z').problems.includes('odds_report_stale'),'old odds report');
+ check(auditOdds(o,{...or,currentDayOddsReadbackVerified:false},now).problems.includes('odds_readback_not_verified'),'unverified odds');
+ check(auditOdds({...o,generatedAt:'2026-11-28T15:03:00Z'},or,now).problems.includes('newer_odds_report_not_verified'),'newer local report');
+ check(auditOdds(o,{...or,readbackAt:'2026-11-28T15:01:00Z'},now).problems.includes('odds_readback_before_report'),'readback chronology');
+ check(auditOdds(o,or,'2026-11-28T17:00:00Z').problems.includes('odds_report_not_today'),'Bangkok date rollover');
+ check(auditOdds(o,{...or,oddsFreshness:{...o,sports:{...o.sports,tennis:{matches:1,markets:{moneyline:{matchesWithCompleteFreshPrices:2}}}}}},now).problems.includes('invalid_odds_counts:tennis'),'invalid denominator');
+ check(auditOdds(o,{...or,oddsFreshness:{...o,sports:{...o.sports,tennis:{matches:10,markets:{moneyline:{matchesWithCompleteFreshPrices:8,latestObservedAt:'2026-11-28T13:00:00Z'}}}}}},now).problems.includes('invalid_fresh_quote_evidence:tennis'),'stale quote cannot support positive count');
  return count;
 }
 if (require.main === module) {
@@ -115,10 +154,12 @@ if (require.main === module) {
   try {
    const root=path.resolve(__dirname,'..');
    const load=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
-   const result=audit(load('dist/daily/update-health.json'),load('data/github-readback.json'),new Date().toISOString());
+   const receipt=load('data/github-readback.json'),now=new Date().toISOString();
+   const result=audit(load('dist/daily/update-health.json'),receipt,now);
+   result.odds=auditOdds(load('dist/odds-history/update-health.json'),receipt,now);
    console.log(JSON.stringify(result,null,2));
-   if((process.argv.includes('--strict')&&result.dataStatus!=='verified_fresh')||(process.argv.includes('--strict-current')&&result.currentDayStatus!=='verified_fresh'))process.exitCode=2;
+   if((process.argv.includes('--strict')&&result.dataStatus!=='verified_fresh')||(process.argv.includes('--strict-current')&&result.currentDayStatus!=='verified_fresh')||(process.argv.includes('--strict-odds')&&result.odds.status!=='verified_recent_report'))process.exitCode=2;
   } catch(error) { console.error('Publication audit failed: '+error.message);process.exitCode=2; }
  }
 }
-module.exports={audit,selfTest};
+module.exports={audit,auditOdds,selfTest};
