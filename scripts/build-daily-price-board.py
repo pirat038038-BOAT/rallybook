@@ -55,26 +55,27 @@ def select(records,fixtures,sport,now):
  required={'a','x','b'} if sport=='football' else {'a','b'}
  groups={}
  for r in records:
-  if not isinstance(r,dict) or not R['valid_id'](r.get('matchId')) or r['matchId'] not in fixtures or r.get('market')!=market or r.get('period')!='match':continue
+  if not isinstance(r,dict) or not R['valid_id'](r.get('matchId')) or r['matchId'] not in fixtures or r.get('market')!=market or r.get('period') not in ('match','match-inplay'):continue
   mid=r['matchId'];t=R['instant'](r.get('checkedAt'));p=r.get('price');book=R['named_book'](r)
   if not t or not 0<=(now-t).total_seconds()<=3600 or type(p) not in (int,float) or not 1<p<100000 or not book or R['historical'](r) or not R['observation_is_current'](r):continue
   stage=R['quote_stage'](r)
   status,aa,bb=fixtures[mid]
   if r.get('a') not in aa or r.get('b') not in bb:continue
+  if r.get('period')=='match-inplay' and (status!='live' or stage!='inplay'):continue
   if status=='live' and stage!='inplay' or status=='scheduled' and stage=='inplay' or status not in ('live','scheduled'):continue
   # Unknown phase is not evidence of prematch; retain its uncertainty.
   if stage=='unknown' and any(R['norm'](r.get(k)) in ('live','inplay','in_play','prematch','pre_match','pre_game','pregame') for k in ('phase','stage')):continue
   sel=str(r.get('selection','')).strip().casefold()
   provider=r.get('provider');source=r.get('source');unit=r.get('unit')
   if sel not in required or not isinstance(provider,str) or not provider.strip() or not safe_source(source) or unit!='winner' or r.get('line') not in (None,''):continue
-  key=(mid,t,book,provider,source,unit,stage)
+  key=(mid,t,book,provider,source,unit,stage,r['period'],str(r.get('sourceMatchId') or ''))
   g=groups.setdefault(key,{})
   if sel in g and g[sel]!=p:g[sel]=None
   else:g[sel]=p
  out={};keys={}
- for (mid,t,book,provider,source,unit,stage),g in groups.items():
+ for (mid,t,book,provider,source,unit,stage,period,source_id),g in groups.items():
   if any(g.get(s) is None for s in required):continue
-  rank=(t,provider,book,source,unit,stage)
+  rank=(t,provider,book,source,unit,stage,period,source_id)
   if mid in keys and rank<=keys[mid]:continue
   keys[mid]=rank
   q={'market':'match_winner','provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':'live' if stage=='inplay' else 'source_display','stage':stage,'sameBookmaker':True,'sides':[{'price':g[s],'bookmaker':book} for s in ('a','b')]}
