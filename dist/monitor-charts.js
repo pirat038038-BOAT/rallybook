@@ -168,14 +168,14 @@ function badmintonGameModel(rows,key){
  const n=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:typeof v==='string'&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;
  for(const r of rows||[]){
   if(!key||!r?.id||!(r.aKey===key||r.bKey===key))continue;
-  const fingerprint=JSON.stringify([r.aKey,r.bKey,r.status,r.statusDetail,r.winner,r.score,r.periodScores,r.sourceConflicts]);
+  const fingerprint=JSON.stringify([r.aKey,r.bKey,r.status,r.statusDetail,r.winner,r.score,r.periodScores,r.sourceConflicts,r.periodScoreConflict]);
   if(seen.has(r.id)&&seen.get(r.id).fingerprint!==fingerprint)conflicts.add(r.id);
   else seen.set(r.id,{r,fingerprint});
  }
  for(const [id,{r}] of seen){
   if(r.status!=='completed')continue;
   eligible++;
-  if(conflicts.has(id)||r.aKey===r.bKey||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)){excluded.conflict++;continue} if(/retir|walkover|walk.over|withdraw|abandon|cancel/i.test(r.statusDetail||'')){excluded.nonRegular++;continue}
+  if(conflicts.has(id)||r.periodScoreConflict||r.aKey===r.bKey||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)){excluded.conflict++;continue} if(/retir|walkover|walk.over|withdraw|abandon|cancel/i.test(r.statusDetail||'')){excluded.nonRegular++;continue}
   const side=r.aKey===key?0:1,p=r.periodScores;
   if(!Array.isArray(p)||p.length!==2||!p.every(Array.isArray)||p[0].length!==p[1].length||![2,3].includes(p[0].length)){excluded.missing++;continue}
   const pairs=p[side].map((v,i)=>[n(v),n(p[1-side][i])]);
