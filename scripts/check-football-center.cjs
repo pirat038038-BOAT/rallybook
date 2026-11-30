@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballFormResultChart,footballFormCumulative,footballFormCumulativeHtml,footballTeamComparison,footballTeamComparisonHtml,footballTeamH2HCsv,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml,footballTransferRows,footballTransferFilter,footballTransferExportRows,footballTransferCSV,footballTransferTable,footballMarketSeries,footballMarketChart,footballMarketFreshness,footballMarketFreshnessHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballVerifiedVenue,footballVenueMetrics,footballVenueHtml,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballFormGoalChart,footballFormResultChart,footballFormCumulative,footballFormCumulativeHtml,footballTeamComparison,footballTeamComparisonHtml,footballTeamH2HCsv,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml,footballTransferRows,footballTransferFilter,footballTransferExportRows,footballTransferCSV,footballTransferTable,footballMarketSeries,footballMarketChart,footballMarketFreshness,footballMarketFreshnessHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -500,3 +500,24 @@ assert(footballTeamComparison(h2hArchive,'A','B',5,{from:'2026-02-30'}).invalidR
 assert(footballTeamComparisonHtml({invalidRange:true},'A','B',String).includes('ช่วงวันที่ไม่ถูกต้อง'));
 assert(footballTeamH2HCsv({h2h:{rows:[{id:'=1+1',opponent:'  +1',score:null}]}}).includes("\"'=1+1\""));
 assert(footballTeamH2HCsv({h2h:{rows:[{id:'=1+1',opponent:'  +1',score:null}]}}).includes("\"'  +1\""));
+
+const venueBase={...compareSample[0],id:'espn-football-42',provider:'ESPN',aId:101,bId:102,matchMetadata:{provider:'ESPN',eventId:'42',teamIds:['101','102'],start:compareSample[0].start,homeAwayVerified:true,neutralSite:false}};
+assert.equal(footballVerifiedVenue(venueBase,'A'),'home');
+assert.equal(footballVerifiedVenue(venueBase,'B'),'away');
+assert.equal(footballVerifiedVenue({...venueBase,matchMetadata:{...venueBase.matchMetadata,neutralSite:true}},'A'),'neutral');
+for(const patch of [{neutralSite:null},{homeAwayVerified:false},{teamIds:['102','101']},{start:'wrong'},{eventId:'43'}])assert.equal(footballVerifiedVenue({...venueBase,matchMetadata:{...venueBase.matchMetadata,...patch}},'A'),'unknown');
+assert.equal(footballVerifiedVenue(venueBase,'C'),'unknown');
+const venueSample=[venueBase,compareSample[1]];
+assert.equal(footballTeamForm(venueSample,'A',5,'home').rows.length,1);
+assert.equal(footballTeamForm(venueSample,'A',5,'away').rows.length,0);
+assert.equal(footballTeamForm(venueSample,'B',5,'away').rows.length,1);
+assert.equal(footballTeamForm(venueSample,'A',5,'unknown').rows.length,1);
+const venueModel=footballTeamForm(venueSample,'A',5);
+assert.deepEqual(footballVenueMetrics(venueModel).map(v=>v.n),[1,0,0,1]);
+assert(footballVenueHtml(venueModel,String).includes('50.00%'));
+assert.equal(footballVenueHtml({rows:[]},String),'');
+const venueCompare=footballTeamComparison(venueSample,'A','B',5,{venue:'home',h2hVenue:'home'});
+assert.equal(venueCompare.left.rows.length,1);
+assert.equal(venueCompare.right.rows.length,0);
+assert.equal(venueCompare.h2h.rows.length,1);
+assert(footballTeamH2HCsv(venueCompare).includes('"home"'));
