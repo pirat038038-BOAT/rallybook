@@ -38,3 +38,22 @@ targets=[dict(S['normalize'](raw,day,checked),id='m'+str(i)) for i in range(5)]
 assert len({S['detail_targets'](targets,[day],h)[0]['id'] for h in range(5)})==5
 assert len(S['detail_targets'](targets,[day],0))==2
 print('PASS: final-only completed game recovery, stale evidence rejection and rotating detail budget')
+
+# A detail success or yesterday's board cannot mark today's schedule available.
+import ast
+tree=ast.parse(pathlib.Path(__file__).with_name('refresh-sports-daily.py').read_text())
+scope={}
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='badminton_day_health'],type_ignores=[]),'health','exec'),scope)
+H=scope['badminton_day_health'];day='2026-12-01'
+yesterday={'provider':'Scores24','date':'2026-11-30','status':'ok'}
+detail={'provider':'SportsAPI','date':None,'scope':'exact_fixture_detail','status':'ok'}
+deferred={'provider':'SportsAPI','date':day,'status':'deferred'}
+assert H(day,[yesterday,detail,deferred],[])[0]=='unavailable'
+assert H(day,[yesterday,detail,deferred],[])[1]==[deferred]
+today={'provider':'Scores24','date':day,'status':'ok'}
+assert H(day,[today,deferred],[])[0]=='partial'
+assert H(day,[today,yesterday],[])[0]=='ok'
+bwf={'provider':'BWF import','date':None,'status':'ok'}
+assert H(day,[bwf],[])[0]=='unavailable'
+assert H(day,[bwf],[{'provider':'BWF import','date':day}])[0]=='ok'
+print('PASS: day-specific source coverage, deferrals and detail-only checks')
