@@ -5,6 +5,35 @@ def valid_price(v):
 def priced(r):
  p=r.get('prices');info=r.get('priceInfo')
  return isinstance(p,list) and len(p)==2 and all(valid_price(v)for v in p) and isinstance(info,dict) and bool(info.get('source')) and bool(info.get('checkedAt')) and not r.get('sourceConflicts')
+def timestamp(value):
+ try:
+  t=dt.datetime.fromisoformat(str(value).replace('Z','+00:00'))
+  return t if t.tzinfo is not None else None
+ except (TypeError,ValueError):return None
+def fresh_state(r,now):
+ # Match-winner quote must be same bookmaker and verified in the last hour.
+ q=r.get('priceInfo')
+ if not isinstance(q,dict) or not priced(r):return 'missing'
+ sides=q.get('sides')
+ def book(v):
+  return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
+ if q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:return 'unverified'
+ if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'unverified'
+ if not book(sides[0].get('bookmaker')) or book(sides[0].get('bookmaker'))!=book(sides[1].get('bookmaker')):return 'unverified'
+ if any(str(q.get(k)or '').strip().lower() in ('open','opening','previous','close','closing','final')for k in ('phase','stage')) or str(q.get('observationBasis')or '').lower()=='last_price_change':return 'unverified'
+ checked=timestamp(q.get('checkedAt'))
+ if not checked or not now or checked>now:return 'unverified'
+ return 'fresh' if (now-checked).total_seconds()<=3600 else 'stale'
+def freshness(rows,generated_at,today):
+ now=timestamp(generated_at)
+ active=[r for r in rows if r.get('date','')>=today and r.get('status')in ('scheduled','live') and not r.get('sourceConflicts')]
+ totals=collections.Counter();providers=collections.defaultdict(collections.Counter);gaps=[]
+ for r in active:
+  state=fresh_state(r,now);totals[state]+=1;providers[r.get('provider')or 'unknown'][state]+=1
+  if state!='fresh':gaps.append({k:r.get(k)for k in ('id','date','time','a','b','competition','provider')}|{'reason':state})
+ fields=('fresh','stale','missing','unverified')
+ def counts(c):return {k:c[k]for k in fields}
+ return {'eligible':len(active),**counts(totals),'providers':[{'provider':p,'eligible':sum(c.values()),**counts(c)}for p,c in sorted(providers.items())],'gaps':sorted(gaps,key=lambda r:(r['date']or '',r['time']or '',r['id']or ''))}
 def valid_games(r):
  if r.get('status')!='completed' or r.get('winner')not in (1,2) or r.get('sourceConflicts') or r.get('periodScoreConflict') or re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel',str(r.get('statusDetail')or ''),re.I):return False
  p=r.get('periodScores')
@@ -43,4 +72,4 @@ def build(matches,daily_ids,lookup,today,generated_at):
   for r in rows:dates[r['date']][r['status']]+=1
   events.append(dict(name=name,country=country,dates=[dict(date=day,counts=dict(c))for day,c in sorted(dates.items())],providers=sorted({str(r['provider'])for r in rows if r.get('provider')})))
  events.sort(key=lambda r:(r['dates'][0]['date'],r['name'],r['country']))
- return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),days=[dict(date=d,**stats(rs))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
+ return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),freshness=freshness(daily,generated_at,today),days=[dict(date=d,**stats(rs))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
