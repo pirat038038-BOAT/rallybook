@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/basketball-daily-gaps.py'
+      - 'scripts/basketball-previous-rank-recovery.py'
+      - 'scripts/team-match-form.py'
       - 'scripts/test-basketball-daily-gaps.py'
       - 'scripts/refresh-sports-context.py'
       - 'scripts/build-sports-details.py'
@@ -23,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/test-basketball-daily-gaps.py
-      - run: python -m py_compile scripts/refresh-sports-context.py scripts/build-sports-details.py
+      - run: python -m py_compile scripts/refresh-sports-context.py scripts/build-sports-details.py scripts/team-match-form.py scripts/basketball-previous-rank-recovery.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
