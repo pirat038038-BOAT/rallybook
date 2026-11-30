@@ -13,10 +13,13 @@ from volleyball_freshness import freshness
 
 def build_report(fixtures, odds, now):
     day=now.astimezone(TH).date().isoformat()
-    groups={d:daily_groups(fixtures,day,d) for d in ("indoor","beach")}
+    from volleyball_freshness import parse_stamp
+    dates=sorted({parse_stamp(m["start_at"]).astimezone(TH).date().isoformat() for m in fixtures}|{day})
+    calendar={date:{d:daily_groups(fixtures,date,d) for d in ("indoor","beach")} for date in dates}
+    groups=calendar[day]
     upcoming=[m for m in fixtures if m.get("status") in ("scheduled","live")]
     return {"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
-            "daily":groups,"competitions":competition_catalog(fixtures),
+            "daily":groups,"calendar":calendar,"competitions":competition_catalog(fixtures),
             "teams":team_catalog(fixtures),"coverage":price_coverage(upcoming,odds),
             "freshness":freshness(upcoming,now)}
 
