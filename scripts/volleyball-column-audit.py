@@ -56,7 +56,10 @@ def audit(doc,form_doc,now=None):
         score=row.get("score") or []
         mark("score",len(score)==2 and all(score_value(v) for v in score),row.get("status") in ("live","completed"))
         parts=row.get("periodScores") or []
-        mark("periodScores",len(parts)==2 and all(isinstance(p,list) and p for p in parts) and len(parts[0])==len(parts[1]) and all(score_value(v) for p in parts for v in p),row.get("status") in ("live","completed"))
+        parts_known=len(parts)==2 and all(isinstance(p,list) and p for p in parts) and len(parts[0])==len(parts[1]) and all(score_value(v) for p in parts for v in p)
+        if row.get("status")=="completed":
+            parts_known=parts_known and len(score)==2 and all(score_value(v) for v in score) and len(parts[0])==sum(int(v) for v in score)
+        mark("periodScores",parts_known,row.get("status") in ("live","completed"))
         for i,side in enumerate(("A","B")):
             s=((row.get("standings") or [])+[None,None])[i] or {}
             p=((f.get("previous") or [])+[None,None])[i] or {}
