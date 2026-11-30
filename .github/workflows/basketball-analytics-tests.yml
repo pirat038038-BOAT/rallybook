@@ -34,6 +34,11 @@ jobs:
       - run: python scripts/basketball_weekly_reports.py
       - run: python scripts/basketball_efficiency.py
       - run: python -m unittest discover -s scripts -p 'test_basketball*.py' -v
+      - name: Validate private basketball mapping report if available
+        run: |
+          if [ -f data/moviodds-mapping/basketball.json ]; then
+            python scripts/basketball_mapping_review.py data/moviodds-mapping/basketball.json --summary-only
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
