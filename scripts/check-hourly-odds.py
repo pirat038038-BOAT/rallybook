@@ -608,3 +608,17 @@ prior_jobs=CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {
 assert {j[0] for j in prior_jobs}=={nba_key,vb_key}
 assert len(CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {},bridge_now,{},2))==2
 print('PASS previous-season multi-sport scope, retry interval, and shared request cap')
+
+# Separate OpenLigaDB cache: no inferred ranks or third-party images.
+OL=runpy.run_path(str(ROOT/'scripts/openligadb-recovery.py'))
+ol_payload=[{'teamInfoId':i,'teamName':'Club '+str(i),'shortName':'C'+str(i),'points':4,'matches':3,'won':1,'draw':1,'lost':1,'teamIconUrl':'https://example.com/logo'} for i in range(1,19)]
+ol_table=OL['normalize'](ol_payload,'soccer/ger.1',2026,'2026-11-30T12:00:00Z')
+assert len(ol_table['rows'])==18 and ol_table['rows'][0]['points']==4
+assert 'rank' not in ol_table['rows'][0] and 'teamIconUrl' not in ol_table['rows'][0]
+assert OL['normalize'](ol_payload+[ol_payload[0]],'soccer/ger.1',2026,'stamp') is None
+assert OL['normalize']([{**ol_payload[0],'matches':4},*ol_payload[1:]],'soccer/ger.1',2026,'stamp') is None
+ol_row={'sourceContexts':[{'provider':'ESPN','feed':'soccer/ger.1','seasonYear':2026,'tableKey':'ESPN|soccer/ger.1|2026'}]}
+assert OL['target'](ol_row,dt.date(2026,11,30))==('soccer/ger.1',2026)
+assert OL['target']({**ol_row,'gender':'women'},dt.date(2026,11,30)) is None
+assert OL['target'](ol_row,dt.date(2025,11,30)) is None
+print('PASS OpenLigaDB table schema, scope, record reconciliation and no inferred rank')
