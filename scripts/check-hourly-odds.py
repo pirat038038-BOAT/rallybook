@@ -495,6 +495,12 @@ assert sum(v['matches'] for v in result['byStatus'].values())==4
 assert sum(v['completeFreshMatches'] for v in result['byStatus'].values())==2
 assert status_audit({'matches':[]},'badminton',[],set(),now)['allFixtures']['coveragePct'] is None
 tennis=status_audit({'matches':[['a',0,0,1,2,'scheduled']]},'tennis',[aq('a','A'),aq('a','B')],{'a'},now)
-assert tennis['allFixtures']['targetPct']==90 and tennis['allFixtures']['completeFreshMatches']==1
+assert tennis['allFixtures']['targetPct']==80 and tennis['allFixtures']['completeFreshMatches']==1
+assert tennis['activeFixtures']['targetPct']==80
+# Confirm status grouping does not alter headline counts or the target.
+headline=R['summarize'](quotes,set('abcd'),now)['1x2']
+assert result['allFixtures']['completeFreshMatches']==headline['matchesWithCompleteFreshPrices']
+assert result['allFixtures']['coveragePct']==headline['completeFreshCoveragePct']
+assert result['allFixtures']['targetPct']==headline['completeFreshCoverageTargetPct']
 assert status_audit({'matches':status_rows},'football',[q for q in quotes if q['selection']!='X'],set('abcd'),now)['allFixtures']['completeFreshMatches']==0
 print('PASS: five-sport primary coverage by fixture status, duplicate conflicts, official denominator and target shortfall.')
