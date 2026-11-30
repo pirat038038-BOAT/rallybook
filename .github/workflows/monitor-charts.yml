@@ -9,6 +9,8 @@ on:
       - "dist/sports-match.js"
       - "dist/coverage.js"
       - "scripts/check-monitor-charts.cjs"
+      - "scripts/build-sports-details.py"
+      - "scripts/check-badminton-evidence.py"
       - ".github/workflows/monitor-charts.yml"
   workflow_dispatch:
 permissions:
@@ -21,6 +23,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check-badminton-evidence.py
       - run: node --check dist/daily.js
       - run: node --check dist/sports-daily.js
       - run: node --check dist/sports-match.js
