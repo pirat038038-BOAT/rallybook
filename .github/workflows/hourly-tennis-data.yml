@@ -32,6 +32,7 @@ on:
       - "scripts/check-hourly-odds.py"
       - "scripts/sports-context.py"
       - "scripts/refresh-sports-daily.py"
+      - "scripts/badminton-sportsapi.py"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
       - "scripts/scores24-markets.py"
@@ -98,6 +99,8 @@ jobs:
           API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED }}
           API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED }}
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
+          SPORTSAPI_BADMINTON_KEY: ${{ secrets.SPORTSAPI_BADMINTON_KEY }}
+          SPORTSAPI_BADMINTON_PUBLICATION_APPROVED: ${{ vars.SPORTSAPI_BADMINTON_PUBLICATION_APPROVED }}
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
         run: python scripts/run-github-refresh.py
