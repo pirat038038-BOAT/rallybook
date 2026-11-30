@@ -1,0 +1,23 @@
+name: Basketball daily archive integration
+on:
+  pull_request:
+    paths:
+      - 'dist/sports-daily.js'
+      - 'scripts/test-basketball-daily-archive.js'
+      - '.github/workflows/basketball-daily-archive.yml'
+  push:
+    branches:
+      - 'fix/basketball-daily-archive-prices-20261130'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/test-basketball-daily-archive.js
