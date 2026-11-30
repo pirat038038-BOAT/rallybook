@@ -119,3 +119,19 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  assert(!S.dailyMissingColumns([base],'badminton').some(f=>f.name==='อันดับลีก A'));
  assert(S.dailyMissingColumnsHtml([base],'football').includes('ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ'));
 }
+
+{
+ const q={recordedOnly:true,sameBookmaker:true,provider:'Scores24',source:'https://scores24.live/',checkedAt:'2026-11-30T10:00:00Z',sides:[{price:1.8,bookmaker:'Book'},{price:2.1,bookmaker:'Book'}]};
+ const m={id:'basketball-archive',a:'A',b:'B',date:'2026-11-30',start:'2026-11-30T14:00:00Z',status:'completed',prices:[null,null],archivedWinnerInfo:q};
+ assert(S.priceCell(m,0).includes('1.80')&&S.priceCell(m,0).includes('ไม่ใช่ราคาปัจจุบัน'));
+ assert(S.teamPrice(m,1).includes('2.10'));
+ const fields=S.dailyMissingColumns([m],'basketball');
+ assert.equal(fields.find(f=>f.name==='ราคา A').missing,1);
+ assert.equal(fields.find(f=>f.name==='ราคา A (รวมราคาบันทึก)').missing,0);
+ assert(S.coverage([m],{}).includes('มีราคา A/B 0 / 1'));
+ assert.equal(S.recordedWinner({...m,start:q.checkedAt}),null);
+ assert.equal(S.recordedWinner({...m,archivedWinnerInfo:{...q,sides:[q.sides[0],{...q.sides[1],bookmaker:'Other'}]}}),null);
+ assert.equal(S.recordedWinner({...m,sourceConflicts:true}),null);
+ assert.equal(S.recordedWinner(m,Date.parse('2026-11-30T09:00:00Z')),null);
+ console.log('PASS recorded basketball daily prices and separate display versus primary coverage');
+}
