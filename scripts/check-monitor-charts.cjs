@@ -29,7 +29,7 @@ assert.equal(M.historyModel(hrows,'A','volleyball').unit,'เซต');
 assert.equal(M.historyModel(hrows,'A','badminton').unit,'เกม');
 assert.equal(M.historyModel(hrows,'A','chess').scoredMatches,0);
 assert(M.historyHtml(M.historyModel([], 'A','football')).includes('ยังไม่มีผล'));
-assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawHistoryCharts($('summary'),rows,key,sport,mode==='h2h'?match:null)"));
+assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawHistoryCharts($('summary'),rows,key,sport,mode==='h2h'?match:null,sport==='badminton'?{records,match}:null)"));
 console.log('PASS: shared historical charts, selected-side orientation, missing scores, per-sport units and same-filter wiring');
 
 const st={leagueName:'Test',checkedAt:'2026-11-29',rows:[{name:'<A>',scope:'Group A',season:'2026',views:{overall:{rank:1,points:10,difference:4},home:{rank:2,points:0}}},{name:'B',scope:'Group A',season:'2026',views:{overall:{rank:2,points:5,difference:-2}}},{name:'C',scope:'Group B',season:'2026',views:{overall:{rank:1,points:9}}}]};
