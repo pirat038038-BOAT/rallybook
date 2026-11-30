@@ -236,8 +236,9 @@ def deduplicate(rows):
  # League title translations cannot create an extra fixture for the same two teams.
  # First recover fields from strict same-league, exact-kickoff associations.
  # Work on copies; neither the input archive nor the provider record is mutated.
- rows=copy.deepcopy(rows)
- FOOTBALL_FILL['recover'](rows)
+ if any('-football-' in str(r.get('id','')) for r in rows):
+  rows=copy.deepcopy(rows)
+  FOOTBALL_FILL['recover'](rows)
  result=[];seen={}
  for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI','Badminton API'),m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
@@ -246,6 +247,10 @@ def deduplicate(rows):
   badminton='-badminton-' in m['id']
   if badminton and m['provider'] in ('BWF import','SportsAPI','Badminton API'):
    candidates=[x for x in choices if x['provider']!=m['provider'] and badminton_exact_association(x,m)]
+   old=candidates[0] if len(candidates)==1 else None
+  elif '-football-' in m['id'] and ('time' in m.get('fieldEvidence',{}) or any('time' in x.get('fieldEvidence',{}) for x in choices)):
+   # A recovered kickoff must not cause a new association with another league.
+   candidates=[x for x in choices if x['provider']!=m['provider'] and FOOTBALL_FILL['key'](m) is not None and FOOTBALL_FILL['key'](m)==FOOTBALL_FILL['key'](x) and FOOTBALL_FILL['compatible'](m,x)]
    old=candidates[0] if len(candidates)==1 else None
   else:
    old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender'])),None)
@@ -369,6 +374,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    clean=[CONTEXT['apply'](r,context_state,sport) for r in deduplicate(list(matches.values()))]
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) for r in reports[sport]):doc['connectionStatus']='unavailable'
+   if sport=='football':
+    doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
    if sport=='badminton':doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
