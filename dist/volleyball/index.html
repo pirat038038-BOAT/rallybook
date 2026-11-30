@@ -14,8 +14,8 @@ body{font:16px system-ui,sans-serif;background:#f3f6fa;color:#15263a;margin:0}ma
 const el=id=>document.getElementById(id);
 let report;let selected=new Set(), visible=[];
 function currentGroups(){return (report.calendar?.[el("day").value]||report.daily)[el("discipline").value]||[];}
-function key(g){return JSON.stringify([g.country,g.league_id]);}
-function filters(){selected=new Set();el("filters").replaceChildren();for(const g of currentGroups()){const k=key(g);selected.add(k);const l=node("label","",el("filters"));const i=document.createElement("input");i.type="checkbox";i.checked=true;l.append(i,document.createTextNode(g.country+" / "+g.league_name));i.onchange=()=>{if(i.checked)selected.add(k);else selected.delete(k);render();};l.append(document.createElement("br"));}}
+function key(g){return JSON.stringify([g.country,g.league_id,g.source]);}
+function filters(){selected=new Set();el("filters").replaceChildren();for(const g of currentGroups()){const k=key(g);selected.add(k);const l=node("label","",el("filters"));const i=document.createElement("input");i.type="checkbox";i.checked=true;l.append(i,document.createTextNode(g.country+" / "+g.league_name+" / "+(g.source||"Unknown")));i.onchange=()=>{if(i.checked)selected.add(k);else selected.delete(k);render();};l.append(document.createElement("br"));}}
 function node(tag,text,parent){const n=document.createElement(tag);n.textContent=text??"—";parent.append(n);return n;}
 function metric(label,value){const d=node("div","",el("metrics"));d.className="metric";node("span",label,d);node("strong",value,d);}
 function pct(v){return typeof v==="number"&&Number.isFinite(v)?v.toFixed(2)+"%":"—";}
@@ -29,7 +29,7 @@ function render(){
   const matches=g.matches.filter(m=>(!el("matchstatus").value||m.status===el("matchstatus").value)&&[g.country,g.league_name,m.home_name,m.away_name,m.home_id,m.away_id].some(v=>String(v??"").toLowerCase().includes(q)));
   if(!matches.length)continue;
   count+=matches.length;visible.push(...matches.map(m=>({m,g})));
-  const d=node("details","",root);node("summary",g.country+" | "+g.league_name+" ("+matches.length+" Match)",d);
+  const d=node("details","",root);node("summary",g.country+" | "+g.league_name+" | "+(g.source||"Unknown")+" ("+matches.length+" Match)",d);
   const wrap=node("div","",d);wrap.className="scroll";const t=node("table","",wrap);
   const h=node("tr","",node("thead","",t));for(const v of ["เวลา (ไทย)","Team A","Team B","สถานะ","รายเซต"])node("th",v,h);
   const b=node("tbody","",t);
@@ -49,6 +49,6 @@ fetch("./volleyball-report.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Err
  if(r.schema_version!==1||!r.daily||!r.coverage||!r.freshness)throw Error("Unsupported report");
  report=r;for(const day of Object.keys(r.calendar||{[r.local_date]:r.daily}).sort()){const opt=node("option",day,el("day"));opt.value=day;}el("day").value=r.local_date;filters();el("status").textContent="วันที่ข้อมูล: "+r.local_date+" | สร้างรายงาน: "+r.generated_at;
  const age=Date.now()-Date.parse(r.generated_at);if(!Number.isFinite(age)||age>3600000||age<0){el("status").className="warn";el("status").textContent+=" | รายงานเก่าหรือเวลาไม่ถูกต้อง";}
- metric("Coverage A/B (ทั้งชุดข้อมูล)",pct(r.coverage.coverage_pct));metric("Freshness",pct(r.freshness.fresh_pct));metric("ขาดราคา",r.coverage.missing_ids?.length??"—");render();
+ metric("Coverage A/B ภายใน 60 นาที",pct(r.coverage.coverage_pct));if(r.coverage_by_discipline){metric("ในร่ม",pct(r.coverage_by_discipline.indoor.coverage_pct));metric("ชายหาด",pct(r.coverage_by_discipline.beach.coverage_pct));}metric("Freshness",pct(r.freshness.fresh_pct));metric("ขาดราคา",r.coverage.missing_ids?.length??"—");render();
 }).catch(()=>{el("status").className="warn";el("status").textContent="ยังไม่มีรายงานหรือโหลดข้อมูลไม่สำเร็จ — ไม่แสดงข้อมูลสมมติ";});
 </script></html>
