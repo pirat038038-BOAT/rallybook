@@ -1,0 +1,66 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Basketball Team History | Rallybook</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f8;color:#142c45;font:15px system-ui,sans-serif}header{background:#142c45;color:white;padding:22px}header a{color:white}main{max-width:1200px;margin:auto;padding:16px}section{background:white;border-radius:10px;padding:18px;margin:12px 0}h1,h2{margin:0 0 12px}label{display:inline-flex;align-items:center;gap:7px;margin:6px 12px 6px 0}select,input,button{padding:8px;max-width:100%}select{max-width:min(500px,90vw)}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:8px;text-align:left;border-bottom:1px solid #dce5ef}th{background:#eaf1f8}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.card{background:#eaf1f8;padding:14px;border-radius:8px}.card b{display:block;font-size:24px}.win{color:#175db0}.loss{color:#b43535}.muted{color:#536779}.warn{color:#a52121}svg text{font-size:11px;fill:#142c45}
+</style></head><body><header><h1>Basketball Team History</h1><a href="./">Basketball Center</a> • <a href="./archive.html">Daily Matches</a></header><main>
+<section><h2>อ่านประวัติจากฐานข้อมูลเดิม</h2><label>ถึงวันที่ (ICT) <input type="date" id="end"></label><label>ย้อนหลัง <select id="days"><option>7</option><option selected>14</option><option>30</option><option>31</option></select> วัน</label><button id="load">Load archives</button><p id="status" role="status">ยังไม่มีข้อมูล</p><p class="muted">อ่านไฟล์เดิมสูงสุด 31 วันต่อรอบ ไม่เรียก API ผู้ให้บริการเพิ่ม วันที่ไม่มีไฟล์ไม่ใช่วันที่ไม่มีการแข่งขัน</p><details><summary>วันที่ไม่สามารถอ่านได้</summary><p id="missing"></p></details></section>
+<section><h2>เลือกลีกและทีม</h2><label>ค้นหาลีก <input id="search" type="search"></label><label>การแข่งขัน <select id="league"></select></label><label>ทีม <select id="team"></select></label><label>คู่แข่ง / H2H <select id="opponent"></select></label><label>จำนวนเกมจบล่าสุด <select id="limit"><option value="all">All</option><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>50</option></select></label><p class="muted">ใช้ชื่อทีมตรงกันในกลุ่มประเทศ/ลีก/เพศที่บันทึกไว้ ไม่อนุมาน Home/Away จาก A/B ไม่ยืนยันชื่อทีมที่เปลี่ยนไปว่าเป็นทีมเดียวกัน</p><div id="cards" class="cards"></div></section>
+<section><h2>ฟอร์มและอันดับจากผลการแข่งขันที่พบ</h2><p class="muted">อันดับสะสมเฉพาะไฟล์ที่โหลด ไม่ใช่ตารางอันดับทางการหรือทั้งฤดูกาล เรียงจากอัตราชนะ ผลต่างคะแนนรวม และชื่อทีม ตามลำดับ</p><div id="form" class="cards"></div><div class="scroll" id="standings"></div><label>ช่วงอันดับ <select id="rankInterval"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label><div class="scroll" id="rankChart"></div><div class="scroll" id="rankTable"></div></section>
+<section><h2>กราฟคะแนนย้อนหลัง</h2><p><span class="win">● คะแนนทีม</span>　<span class="loss">● คะแนนคู่แข่ง</span></p><div class="scroll" id="chart"></div></section>
+<section><h2>ผลการแข่งขันและสถิติ H2H</h2><div class="scroll" id="results"></div></section>
+<section><h2>สถิติรายช่วงที่ตรวจสอบผลรวมแล้ว</h2><p class="muted">แยกตามจำนวนช่วงที่ต้นทางรายงาน ไม่ระบุ Q1/Q2 หรือ H1/H2 โดยไม่มีหลักฐานรูปแบบการแข่งขัน และไม่รวมเกมต่างจำนวนช่วงเข้าด้วยกัน</p><div id="periodSummary" class="scroll"></div></section>
+<section><h2>รายการที่ยังไม่ยืนยันว่าจบ</h2><div class="scroll" id="other"></div></section>
+</main><script src="./team-history.js"></script><script>
+"use strict";
+const $=id=>document.getElementById(id),H=BasketballTeamHistory;
+let data=null,catalog=[],generation=0;
+$("end").value=H.dayICT(new Date().toISOString());
+const dt=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Bangkok",dateStyle:"short",timeStyle:"short"});
+function el(t,v){const n=document.createElement(t);if(v!==undefined)n.textContent=String(v);return n}
+function fmt(v){return v==null?"—":typeof v==="number"?v.toLocaleString("en-US",{maximumFractionDigits:2}):String(v)}
+function opts(id,items,blank=false){const s=$(id),old=s.value;s.replaceChildren();if(blank){const o=el("option","All opponents");o.value="";s.append(o)}for(const [v,l] of items){const o=el("option",l);o.value=v;s.append(o)}if([...s.options].some(o=>o.value===old))s.value=old}
+async function read(day){try{const r=await fetch("../sports-daily/basketball/"+day+".json.gz",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);let bytes=new Uint8Array(await r.arrayBuffer()),txt;if(bytes[0]===31&&bytes[1]===139){if(!globalThis.DecompressionStream)throw Error("gzip unsupported");txt=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()}else txt=new TextDecoder().decode(bytes);return {day,doc:JSON.parse(txt)}}catch(e){return {day,doc:null}}}
+async function load(){const token=++generation;$("load").disabled=true;data=null;catalog=[];for(const id of ["cards","form","standings","rankChart","rankTable","chart","results","other","periodSummary","missing","league","team","opponent"])$(id).replaceChildren();try{const dates=H.days($("end").value,Number($("days").value)),archives=[];for(let i=0;i<dates.length;i+=4){$("status").textContent="อ่านไฟล์ "+Math.min(i+4,dates.length)+" / "+dates.length;archives.push(...await Promise.all(dates.slice(i,i+4).map(read)));if(token!==generation)return}data=H.normalize(archives);catalog=H.catalog(data.rows);$("status").textContent="Loaded "+data.loaded.length+"/"+dates.length+" days | "+data.rows.length+" matches | "+catalog.length+" competition groups | Invalid "+data.invalid+" | Conflicts "+data.conflicts;$("missing").textContent=data.missing.join(", ")||"—";filterLeagues()}catch(e){$("status").textContent=e.message}finally{if(token===generation)$("load").disabled=false}}
+function filterLeagues(){const q=$("search").value.trim().toLowerCase();opts("league",catalog.filter(g=>[g.country,g.competition,g.gender].join(" ").toLowerCase().includes(q)).map(g=>[g.key,[g.country||"Unknown",g.competition,g.gender||"Unknown","("+g.matches+")"].join(" / ")]));pickLeague()}
+function pickLeague(){const g=catalog.find(g=>g.key===$("league").value);opts("team",(g?.teams||[]).map(t=>[t,t]));pickTeam()}
+function pickTeam(){const g=catalog.find(g=>g.key===$("league").value);opts("opponent",(g?.teams||[]).filter(t=>t!==$("team").value).map(t=>[t,t]),true);render()}
+function table(id,cols,rows){const root=$(id);root.replaceChildren();if(!rows.length){root.append(el("p","ไม่มีข้อมูล"));return}const t=el("table"),head=el("thead"),hr=el("tr");cols.forEach(c=>hr.append(el("th",c[0])));head.append(hr);t.append(head);const b=el("tbody");for(const r of [...rows].reverse()){const tr=el("tr");cols.forEach(c=>{const td=el("td",fmt(c[1](r)));if(c[0]==="W/L")td.className=r.result==="W"?"win":r.result==="L"?"loss":"";tr.append(td)});b.append(tr)}t.append(b);root.append(t)}
+function draw(rows){const root=$("chart");root.replaceChildren();const points=rows.flatMap(r=>[r.pf,r.pa]).filter(v=>v!==null);if(!points.length){root.append(el("p","ไม่มีผลคะแนนที่ยืนยันได้"));return}const w=Math.max(700,rows.length*90+100),h=290,top=28,max=Math.max(10,Math.ceil(Math.max(...points)/10)*10),ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("width",w);svg.setAttribute("height",h);svg.setAttribute("role","img");svg.setAttribute("aria-label","Team and opponent scores");function node(t,a,txt){const n=document.createElementNS(ns,t);for(const [k,v] of Object.entries(a))n.setAttribute(k,v);if(txt!==undefined)n.textContent=txt;svg.append(n)}const x=i=>55+(w-95)*(i+.5)/rows.length,y=v=>top+180*(1-v/max);for(let i=0;i<=5;i++){const v=i*max/5;node("line",{x1:55,x2:w-40,y1:y(v),y2:y(v),stroke:"#dce5ef"});node("text",{x:48,y:y(v)+4,"text-anchor":"end"},fmt(v))}for(const [k,color,offset] of [["pf","#175db0",-9],["pa","#b43535",15]]){let prev=null;rows.forEach((r,i)=>{if(r[k]===null){prev=null;return}const p=[x(i),y(r[k])];if(prev)node("line",{x1:prev[0],y1:prev[1],x2:p[0],y2:p[1],stroke:color,"stroke-width":2});node("circle",{cx:p[0],cy:p[1],r:4,fill:color});node("text",{x:p[0],y:p[1]+offset,"text-anchor":"middle"},r[k]);prev=p})}rows.forEach((r,i)=>{node("text",{x:x(i),y:242,"text-anchor":"middle"},r.day.slice(5));node("text",{x:x(i),y:258,"text-anchor":"middle"},r.opponent.slice(0,12))});root.append(svg)}
+function periodSummary(logs){
+ const groups=new Map();
+ for(const r of logs){
+  if(!r.result||!r.periodLog)continue;
+  const n=r.periodLog.length;
+  r.periodLog.forEach((p,i)=>{
+   const key=n+":"+i;
+   if(!groups.has(key))groups.set(key,{length:n,index:i+1,n:0,pf:0,pa:0,w:0,d:0,l:0});
+   const g=groups.get(key);g.n++;g.pf+=p.for;g.pa+=p.against;g.w+=Number(p.for>p.against);g.d+=Number(p.for===p.against);g.l+=Number(p.for<p.against)
+  })
+ }
+ const rows=[...groups.values()].sort((a,b)=>b.length-a.length||b.index-a.index);
+ table("periodSummary",[["Reported periods",r=>r.length],["Period",r=>"P"+r.index],["N",r=>r.n],["PF avg",r=>r.pf/r.n],["PA avg",r=>r.pa/r.n],["Win %",r=>100*r.w/r.n],["Draw %",r=>100*r.d/r.n],["Loss %",r=>100*r.l/r.n]],rows)
+}
+function renderRank(){
+ if(!data)return;
+ const key=$("league").value,team=$("team").value;
+ const ranked=H.rankHistory(data.rows,key,team,$("rankInterval").value).series;
+ table("rankTable",[["Period",r=>r.period],["Rank",r=>r.rank],["Played",r=>r.played],["Win %",r=>r.winPct],["Ranked teams",r=>r.teams],["Invalid scores",r=>r.invalid]],ranked);
+ const root=$("rankChart");root.replaceChildren();
+ if(!ranked.some(r=>r.rank!==null)){root.append(el("p","ไม่มีอันดับจากผลที่ตรวจสอบได้"));return}
+ const w=Math.max(680,ranked.length*85+100),h=260,max=Math.max(2,...ranked.map(r=>r.teams)),ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
+ svg.setAttribute("width",w);svg.setAttribute("height",h);svg.setAttribute("role","img");svg.setAttribute("aria-label","Observed cumulative ranking");
+ function node(t,a,txt){const n=document.createElementNS(ns,t);for(const [k,v] of Object.entries(a))n.setAttribute(k,v);if(txt!==undefined)n.textContent=txt;svg.append(n)}
+ const x=i=>55+(w-95)*(i+.5)/ranked.length,y=v=>30+170*(v-1)/(max-1);
+ const ticks=[...new Set([1,...Array.from({length:4},(_,i)=>Math.round(1+(max-1)*(i+1)/4))])];
+ for(const v of ticks){node("line",{x1:55,x2:w-40,y1:y(v),y2:y(v),stroke:"#dce5ef"});node("text",{x:48,y:y(v)+4,"text-anchor":"end"},v)}
+ let prev=null;ranked.forEach((r,i)=>{const xx=x(i);node("text",{x:xx,y:240,"text-anchor":"middle"},r.period);if(r.rank===null){prev=null;return}const yy=y(r.rank);if(prev)node("line",{x1:prev[0],y1:prev[1],x2:xx,y2:yy,stroke:"#175db0","stroke-width":2});node("circle",{cx:xx,cy:yy,r:4,fill:"#175db0"});node("text",{x:xx,y:yy-9,"text-anchor":"middle"},r.rank);prev=[xx,yy]});root.append(svg);
+}
+function renderForm(limit){
+ const key=$("league").value,team=$("team").value,opp=$("opponent").value||null;
+ const f=H.form(data.rows,key,team,opp,limit),box=$("form");box.replaceChildren();
+ for(const [label,value] of [["Current streak",f.current?f.current+f.length:null],["Longest W",f.longestWin],["Longest L",f.longestLoss],["Recent form",f.sequence||null]]){const c=el("div");c.className="card";c.append(el("span",label),el("b",fmt(value)));box.append(c)}
+ const standings=H.standings(data.rows,key);
+ table("standings",[["Rank",r=>r.rank],["Team",r=>r.team],["Played",r=>r.played],["W",r=>r.wins],["L",r=>r.losses],["Win %",r=>r.winPct],["PF",r=>r.pf],["PA",r=>r.pa],["Margin",r=>r.margin],["PF avg",r=>r.avgFor],["PA avg",r=>r.avgAgainst]],[...standings.table].reverse());
+ renderRank();
+}
+function render(){if(!data)return;const n=$("limit").value;const result=H.history(data.rows,$("league").value,$("team").value,$("opponent").value||null,n==="all"?null:Number(n));const cards=$("cards");cards.replaceChildren();for(const [label,value] of [["Observed matches",result.observed],["Final status",result.selected],["Valid scores",result.valid],["Verified breakdowns",result.verifiedBreakdowns],["Wins",result.wins],["Losses",result.losses],["Win %",result.winPct],["PF avg",result.avgFor],["PA avg",result.avgAgainst],["Margin",result.avgMargin]]){const c=el("div");c.className="card";c.append(el("span",label),el("b",fmt(value)));cards.append(c)}renderForm(n==="all"?null:Number(n));draw(result.logs);table("results",[["Start ICT",r=>dt.format(new Date(r.start))],["Opponent",r=>r.opponent],["PF",r=>r.pf],["PA",r=>r.pa],["Margin",r=>r.margin],["W/L",r=>r.result],["Verified periods",r=>r.periodLog?.map(p=>p.for+":"+p.against).join(" | ")]],result.logs);periodSummary(result.logs);table("other",[["Start ICT",r=>dt.format(new Date(r.start))],["A",r=>r.a],["B",r=>r.b],["Status",r=>r.status]],result.other)}
+$("rankInterval").addEventListener("change",renderRank);$("load").addEventListener("click",load);$("search").addEventListener("input",filterLeagues);$("league").addEventListener("change",pickLeague);$("team").addEventListener("change",pickTeam);for(const id of ["opponent","limit"])$(id).addEventListener("change",render);
+</script></body></html>

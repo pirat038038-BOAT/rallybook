@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="th">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rallybook | Basketball Analytics</title>
+<style>
+:root{color-scheme:light;--navy:#142c45;--blue:#175db0;--red:#b43535}
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;font:15px system-ui,sans-serif;color:var(--navy)}
+header{background:var(--navy);color:white;padding:24px}main{max-width:1200px;margin:auto;padding:20px}
+section{background:white;padding:20px;margin:16px 0;border-radius:12px;box-shadow:0 2px 8px #142c4512}
+.controls{display:flex;flex-wrap:wrap;gap:16px;align-items:center}label{display:flex;gap:8px;align-items:center}
+select,input{max-width:100%;padding:8px;border:1px solid #8294a7;border-radius:5px}h1,h2{margin:0 0 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.card{background:#eaf1f8;padding:14px;border-radius:8px}.card b{display:block;font-size:25px}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:9px;text-align:right;border-bottom:1px solid #dde5ee}th:first-child,td:first-child{text-align:left}th{background:#eaf1f8}
+svg{display:block;min-width:640px}svg text{font-size:11px;fill:#142c45}.muted{color:#526578}.error{color:#a21e1e}.legend{display:flex;gap:18px}.for{color:var(--blue)}.against{color:var(--red)}
+</style></head>
+<body><header><h1>Rallybook Basketball</h1>Quarter • Half • Overtime • H2H<br><a style="color:white" href="../basketball-center/">Basketball Center</a></header>
+<main><section><h2>นำเข้าข้อมูลวิเคราะห์</h2><p class="muted">หน้าทดสอบแยกส่วน: เปิดไฟล์ JSON จาก basketball_dashboard_export.py เท่านั้น ไม่ใช่ข้อมูลสด</p>
+<div class="controls"><label>JSON <input id="file" type="file" accept=".json,application/json"></label><label>ช่วงแข่งขัน <select id="period"></select></label><label>กราฟ <select id="window"><option value="all">All</option><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>50</option></select></label></div><p id="status" role="status">ยังไม่มีข้อมูล</p></section>
+<section><h2 id="team">ภาพรวมทีม</h2><div id="cards" class="cards"></div></section>
+<section><h2>คะแนนย้อนหลัง</h2><p class="legend"><span class="for">● Points For</span><span class="against">● Points Against</span></p><p class="muted">กราฟแสดงเฉพาะข้อมูลในไฟล์ที่นำเข้า ช่องว่างหมายถึงข้อมูลไม่มีหรือช่วงนั้นไม่เกิดขึ้น คะแนน FT อาจมาจากผลรวมที่รายงานโดยตรงแม้รายละเอียด Quarter ยังไม่ครบ</p><div class="scroll" id="chart"></div></section>
+<section><h2>สถิติตามช่วงแข่งขัน (ขอบเขตไฟล์)</h2><div class="scroll" id="summary"></div></section>
+<section><h2>H2H (ขอบเขตไฟล์)</h2><div class="scroll" id="h2h"></div></section>
+<section><h2>Data Quality</h2><div id="quality" class="cards"></div></section></main>
+<script>
+"use strict";
+const periods=["Q1","Q2","Q3","Q4","H1","H2","OT","FT"];
+const $=id=>document.getElementById(id);
+let data=null;
+function el(tag,value){const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);return n}
+function valid(v){return typeof v==="number"&&Number.isFinite(v)}
+function display(v){return valid(v)?v.toLocaleString("en-US",{maximumFractionDigits:2}):"—"}
+for(const p of periods){const o=el("option",p);o.value=p;$("period").append(o)}$("period").value="FT";
+function card(parent,label,value){const box=el("div");box.className="card";box.append(el("span",label),el("b",display(value)));parent.append(box)}
+function table(parent,summary){parent.replaceChildren();if(!summary||!summary.periods){parent.append(el("p","ไม่มีข้อมูล"));return}
+const t=el("table"),head=el("thead"),hr=el("tr");for(const h of ["Period","N","PF avg","PA avg","Win %","Draw %","Loss %","Margin"])hr.append(el("th",h));head.append(hr);t.append(head);const body=el("tbody");
+for(const p of periods){const row=el("tr"),s=summary.periods[p]||{};row.append(el("td",p));for(const key of ["sample","points_for","points_against","win_pct","draw_pct","loss_pct","margin"])row.append(el("td",display(s[key])));body.append(row)}t.append(body);parent.append(t)}
+function chart(){const root=$("chart");root.replaceChildren();if(!data)return;const p=$("period").value;let rows=data.series;if($("window").value!=="all")rows=rows.slice(-Number($("window").value));const series=rows.map(r=>({start:r.start,opponent:r.opponent,p:r.periods&&r.periods[p]}));const points=series.flatMap(r=>r.p?[r.p.for,r.p.against].filter(valid):[]);if(!points.length){root.append(el("p","ไม่มีคะแนนสำหรับช่วงที่เลือก"));return}
+const w=Math.max(700,series.length*75+90),h=300,left=50,right=30,top=30,bottom=65,max=Math.max(10,Math.ceil(Math.max(...points)/10)*10);
+const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("width",w);svg.setAttribute("height",h);svg.setAttribute("role","img");svg.setAttribute("aria-label","คะแนนย้อนหลัง "+p);
+function node(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n}
+const x=i=>left+(w-left-right)*(i+.5)/series.length,y=v=>top+(h-top-bottom)*(1-v/max);
+for(let i=0;i<=5;i++){const v=max*i/5;node("line",{x1:left,x2:w-right,y1:y(v),y2:y(v),stroke:"#dce5ef"});node("text",{x:left-8,y:y(v)+4,"text-anchor":"end"},String(Math.round(v)))}
+for(const [key,color,offset] of [["for","#175db0",-8],["against","#b43535",14]]){let prev=null;series.forEach((r,i)=>{const v=r.p&&r.p[key];if(!valid(v)){prev=null;return}const pt=[x(i),y(v)];if(prev)node("line",{x1:prev[0],y1:prev[1],x2:pt[0],y2:pt[1],stroke:color,"stroke-width":2});node("circle",{cx:pt[0],cy:pt[1],r:4,fill:color});node("text",{x:pt[0],y:pt[1]+offset,"text-anchor":"middle"},String(v));prev=pt})}
+series.forEach((r,i)=>{const date=new Date(r.start);const label=Number.isNaN(date.getTime())?"—":new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Bangkok",day:"2-digit",month:"2-digit"}).format(date);node("text",{x:x(i),y:h-40,"text-anchor":"middle"},label);node("text",{x:x(i),y:h-24,"text-anchor":"middle"},String(r.opponent??"").slice(0,10))});root.append(svg)}
+function render(){if(!data)return;$("team").textContent="Team: "+String(data.team);$("cards").replaceChildren();for(const [label,key] of [["Matches","selected"],["Verified breakdowns","valid"],["Reported finals","final_sample"],["Breakdown coverage %","coverage_pct"]])card($("cards"),label,data.summary[key]);table($("summary"),data.summary);table($("h2h"),data.h2h);$("quality").replaceChildren();for(const [k,v] of Object.entries(data.quality||{}))if(valid(v))card($("quality"),k,v);chart()}
+$("file").addEventListener("change",async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>20*1024*1024)throw Error("ไฟล์ใหญ่เกิน 20 MB");const parsed=JSON.parse(await f.text());if(!parsed||parsed.schema_version!==1||!parsed.summary||!parsed.summary.periods||!Array.isArray(parsed.series)||parsed.series.some(r=>!r||typeof r!=="object"))throw Error("รูปแบบ JSON ไม่ตรงกับ Dashboard schema v1");data=parsed;render();$("status").className="";$("status").textContent="นำเข้าแล้ว: "+f.name}catch(err){data=null;for(const id of ["cards","chart","summary","h2h","quality"])$(id).replaceChildren();$("team").textContent="ภาพรวมทีม";$("status").className="error";$("status").textContent=String(err.message||err)}});
+$("period").addEventListener("change",chart);$("window").addEventListener("change",chart);
+</script></body></html>
