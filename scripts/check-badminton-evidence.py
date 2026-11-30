@@ -16,3 +16,27 @@ assert merge([a,dict(b,status='scheduled',periodScores=[[16,20],[21,22]])],a)['p
 assert merge([dict(a,periodScores=[[True,22],[15,20]])],a)=={}
 assert merge([a,dict(b,periodScoreConflict=True)],a)['periodScoreConflict']
 print('PASS: badminton archive evidence reconciliation')
+
+# Same-bookmaker inline data and exact fixture recovery from existing odds-board reads.
+import runpy,datetime as dt,collections,json
+S=runpy.run_path(str(root/'scripts/scores24-sports.py'))
+raw={'id':42,'teams':[{'id':'a'},{'id':'b'}],'markets':[{'name':'w1','value':1.8,'bookmaker':{'name':'Book A'}},{'name':'w2','value':2.1,'bookmaker':{'name':'Book A'}}]}
+row={'id':'scores24-badminton-42','aId':'a','bId':'b','status':'scheduled'}
+quotes=S['badminton_board_quotes'](raw,row,'https://example.invalid','2026-11-30T10:00:00Z')
+assert len(quotes)==1 and quotes[0]['identityVerified'] and [x['price']for x in quotes[0]['sides']]==[1.8,2.1]
+assert not S['badminton_board_quotes'](raw,dict(row,aId='b',bId='a'),'s','t')
+assert not S['badminton_board_quotes'](dict(raw,markets=raw['markets']+[dict(raw['markets'][0],value=1.9)]),row,'s','t')
+assert not S['badminton_board_quotes'](dict(raw,markets=[raw['markets'][0],dict(raw['markets'][1],bookmaker={'name':'Other'})]),row,'s','t')
+assert not S['badminton_board_quotes'](dict(raw,markets=[dict(raw['markets'][0],phase='opening'),raw['markets'][1]]),row,'s','t')
+tree=ast.parse((root/'scripts/refresh-sports-context.py').read_text())
+node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='merge_badminton_board')
+scope={'json':json,'signature':lambda r:(r['start'],*sorted([r['a'],r['b']])), 'C':{'identity':lambda x:x,'merge_offers':lambda *args:None}}
+exec(compile(ast.Module(body=[node],type_ignores=[]),str(root),'exec'),scope)
+recover=scope[node.name]
+m=dict(row,provider='Scores24',date='2026-11-30',start='2026-11-30T12:00:00Z',a='A',b='B',sourceContexts=[{'provider':'Scores24','providerMatchId':'42','teamIds':['a','b']}],priceQuotes=quotes)
+doc={'sport':'badminton','matches':[]};docs={('badminton',m['date']):(None,doc)};idx={}
+assert recover(m,docs,idx,{})=='fixture_recovered' and len(doc['matches'])==1
+assert recover(m,docs,idx,{})=='quotes_recovered' and len(doc['matches'])==1
+assert recover(dict(m,start='2026-11-30T13:00:00Z'),docs,idx,{})=='identity_conflict'
+assert recover(dict(m,id='scores24-badminton-43',sourceContexts=[{'provider':'Scores24','providerMatchId':'43','teamIds':['a','b']}]),docs,idx,{})=='unbound_alias'
+print('PASS: daily badminton same-bookmaker quotes and odds-board fixture recovery')
