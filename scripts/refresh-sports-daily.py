@@ -270,7 +270,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  bwf_report['matches']=sum(r.get('provider')=='BWF import' for r in results['badminton'])
  reports['badminton'].append(bwf_report)
  # Bounded independent source for missing fixtures/score/category; default disabled.
- fallback,checks=SPORTSAPI['collect']([(today+dt.timedelta(days=n)).isoformat() for n in (0,-1,1,2) if today+dt.timedelta(days=n) in days])
+ fallback,checks=SPORTSAPI['collect']([(today+dt.timedelta(days=n)).isoformat() for n in (0,-1,1,2) if today+dt.timedelta(days=n) in days],deadline=deadline+24)
  results['badminton'].extend(fallback);reports['badminton'].extend(checks)
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
