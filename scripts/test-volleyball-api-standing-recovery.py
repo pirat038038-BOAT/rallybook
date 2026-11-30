@@ -73,4 +73,18 @@ class Tests(unittest.TestCase):
         r=row(status="completed",score=["3","0"],winner=1,periodScores=[["25"],["19"]])
         self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),0)
 
+    def test_pagination_progress(self):
+        self.assertEqual(M["next_page"]({"next_page":2},1),2)
+        self.assertEqual(M["next_page"]({"next_page":3},2),3)
+        for meta in ({"next_page":None},{"next_page":1},{"next_page":5},{"next_page":"2"},None):
+            self.assertEqual(M["next_page"](meta,1),1)
+        self.assertEqual(M["next_page"]({"next_page":101},100),1)
+    def test_provider_retry_after(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        self.assertEqual(M["retry_deadline"]("7200",now),now+timedelta(hours=2))
+        self.assertEqual(M["retry_deadline"]("Mon, 30 Nov 2026 15:00:00 GMT",now),now+timedelta(hours=3))
+        for value in (None,"0","bad","-10","Sun, 29 Nov 2026 12:00:00 GMT"):
+            self.assertEqual(M["retry_deadline"](value,now),now+timedelta(hours=1))
+
 if __name__=="__main__":unittest.main()
