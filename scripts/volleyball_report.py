@@ -13,7 +13,7 @@ from volleyball_freshness import freshness, parse_stamp
 from volleyball_profiles import profiles
 from volleyball_competition_views import competition_views,h2h_views
 from collections import defaultdict
-from volleyball_odds import merge_quotes,latest_pairs
+from volleyball_odds import merge_quotes,latest_pairs,eligible_match_prices,daily_prices
 from volleyball_odds_overview import aggregate_history
 
 def build_report(fixtures, odds, now, previous_odds=()):
@@ -28,11 +28,12 @@ def build_report(fixtures, odds, now, previous_odds=()):
     current=merge_quotes([],odds,fixtures,now)
     history=merge_quotes(previous_odds,current,fixtures,now)
     pairs=latest_pairs(current,now)
-    coverage_quotes=[dict(p,side=side,decimal=price) for p in pairs if p["market"]=="match_winner" and p["period"]=="match" for side,price in p["prices"].items()]
+    eligible_pairs=eligible_match_prices(upcoming,pairs)
+    coverage_quotes=[dict(p,side=side,decimal=price) for p in eligible_pairs for side,price in p["prices"].items()]
     return {"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
             "daily":groups,"calendar":calendar,"competitions":competition_catalog(fixtures),
             "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"standings":competition_views(fixtures),"h2h":h2h_views(fixtures),"coverage":price_coverage(upcoming,coverage_quotes,now=now),"coverage_by_discipline":{d:price_coverage([m for m in upcoming if m.get("discipline","indoor")==d],coverage_quotes,now=now) for d in ("indoor","beach")},
-            "odds_history":history,"odds_overview":aggregate_history(history),"latest_odds":pairs,"odds_retention_days":30,"freshness":freshness(upcoming,now)}
+            "odds_history":history,"odds_overview":aggregate_history(history),"latest_odds":pairs,"daily_prices":daily_prices(eligible_pairs),"odds_retention_days":30,"freshness":freshness(upcoming,now)}
 
 def publish(report, destination):
     path=Path(destination)
