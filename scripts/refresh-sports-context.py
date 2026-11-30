@@ -155,7 +155,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
      if error.get('status') in ('failed','partial'):errors.append(error)
     for m in fresh:
      for ctx in m['sourceContexts']:
-      if ctx.get('tableKey'):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
+      if ctx.get('tableKey') and (sport!='badminton' or ctx.get('tableEligible') is True):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
      if sport=='badminton':
       outcome=merge_badminton_board(m,docs,rows_by_sport[sport],state)
       badminton_board_health[outcome]=badminton_board_health.get(outcome,0)+1
