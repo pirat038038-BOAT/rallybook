@@ -1,0 +1,24 @@
+"use strict";
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const {parse}=require("../dist/basketball-center/coverage.js");
+const now=Date.parse("2026-11-30T14:30:00Z");
+const doc={generatedAt:"2026-11-30T14:00:00Z",targetPctEachMarket:80,coverage:{basketball:{matches:194,marketCoverage:{moneyline:{recordedFullMatchCount:21,freshFullMatchCount:6},handicap:{recordedFullMatchCount:5,freshFullMatchCount:3},totals:{recordedFullMatchCount:0,freshFullMatchCount:0},correctScore:{recordedFullMatchCount:0,freshFullMatchCount:0}}}},recoveryPlanning:{sports:{basketball:{marketGaps:{moneyline:{recoverableMissing:14,terminalMissing:44,unconfirmedStatusMissing:115,activeOnlyCeilingPct:18.04,gapAfterAllActiveRecovery:121}}}}}};
+const x=parse(doc,now);
+assert.equal(x.freshness,"recent");
+assert.equal(x.rows[0].gap,135);
+assert.equal(x.rows[0].freshGap,150);
+assert.equal(x.rows[0].unconfirmed,115);
+assert.equal(x.rows[2].coverage,0);
+assert.equal(x.rows[3].measurement,"presence_only");
+assert.equal(x.rows[4].coverage,null);
+assert.equal(parse(doc,now+3600000).freshness,"stale");
+assert.equal(parse(doc,now-3600000).freshness,"future");
+const invalid=structuredClone(doc);invalid.coverage.basketball.marketCoverage.moneyline.freshFullMatchCount=25;
+assert.equal(parse(invalid,now).rows[0].coverage,null);
+assert.throws(()=>parse({},now));
+const empty=structuredClone(doc);empty.coverage.basketball.matches=0;
+assert.equal(parse(empty,now).rows[2].coverage,null);
+const report="dist/odds-history/free-quota-plan.json";
+if(fs.existsSync(report)){const real=parse(JSON.parse(fs.readFileSync(report,"utf8")));assert.equal(real.rows.length,5);console.log("Repository report parsed; canonical fixtures:",real.matches);}
+console.log("PASS: basketball coverage parser tests");
