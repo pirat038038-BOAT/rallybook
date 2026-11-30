@@ -47,7 +47,7 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import re, subprocess
-          for p in (Path("dist/basketball-analytics/index.html"), Path("dist/basketball-center/index.html"), Path("dist/basketball-center/coverage.html"), Path("dist/basketball-center/archive.html")):
+          for p in (Path("dist/basketball-analytics/index.html"), Path("dist/basketball-center/index.html"), Path("dist/basketball-center/coverage.html"), Path("dist/basketball-center/archive.html"), Path("dist/basketball-center/catalog.html")):
               scripts = re.findall(r"<script>(.*?)</script>", p.read_text(encoding="utf-8"), re.S)
               assert scripts, p
               for js in scripts:
