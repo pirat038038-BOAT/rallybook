@@ -25,6 +25,38 @@ def request_xml(first, last):
     ET.SubElement(root, 'Filter', FirstDate=first.isoformat(), LastDate=last.isoformat())
     return ET.tostring(root, encoding='unicode')
 
+# Status 13-15 = official/corrected/closed; ResultType 0 = normal.
+# Reference: FIVB VIS Model BeachMatchStatus and BeachMatchResultType.
+def final_score_gaps(rows):
+    final=missing=eligible_sets=missing_sets=unresolved_format=0
+    for a in rows:
+        if a.get('Status') not in ('13','14','15') or a.get('ResultType')!='0':
+            continue
+        final+=1
+        try:
+            x,y=(int(a[k]) for k in ('MatchPointsA','MatchPointsB'))
+            if min(x,y)<0 or x==y or max(x,y)>3:
+                raise ValueError('invalid final totals')
+        except (KeyError,ValueError,TypeError):
+            missing+=1
+            continue
+        # Only assess played sets that can be inferred from a normal final.
+        # This probe requests the first three sets, not five-set formats.
+        if max(x,y)!=2 or min(x,y)>1:
+            unresolved_format+=1
+            continue
+        for i in range(1,x+y+1):
+            eligible_sets+=1
+            try:
+                scores=[int(a[k+str(i)]) for k in ('PointsTeamASet','PointsTeamBSet')]
+                if min(scores)<0 or scores[0]==scores[1]:
+                    raise ValueError('invalid set')
+            except (KeyError,ValueError,TypeError):
+                missing_sets+=1
+    return {'officialNormalMatches':final,'missingOrInvalidFinalTotals':missing,
+            'eligiblePlayedSets':eligible_sets,'missingOrInvalidPlayedSets':missing_sets,
+            'otherFormatsNotAssessed':unresolved_format}
+
 def summarize(raw, first, last):
     if len(raw)>4000000 or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
         raise ValueError('unexpected response')
@@ -33,6 +65,7 @@ def summarize(raw, first, last):
         raise ValueError('unexpected response schema')
     counts=dict.fromkeys(FIELDS,0)
     valid=0
+    accepted=[]
     # A duplicate provider ID is ambiguous even when one copy looks valid.
     ids=collections.Counter()
     for node in root:
@@ -50,11 +83,13 @@ def summarize(raw, first, last):
         except (KeyError,ValueError):
             continue
         valid+=1
+        accepted.append(a)
         for k in counts:
             counts[k]+=bool(a.get(k,'').strip())
     return {'rows':len(root),'validIdentities':valid,'rejected':len(root)-valid,
             'fieldsPresent':counts,'fieldsMissing':{k:valid-v for k,v in counts.items()},
-            'fieldCoveragePct':{k:round(100*v/valid,2) if valid else None for k,v in counts.items()},'dateBasis':'venue-local','publicationReady':False}
+            'fieldCoveragePct':{k:round(100*v/valid,2) if valid else None for k,v in counts.items()},
+            'rawPresenceOnly':True,'resultGaps':final_score_gaps(accepted),'dateBasis':'venue-local','publicationReady':False}
 
 def main():
     if os.environ.get('FIVB_VIS_PROBE_APPROVED')!='true' or not os.environ.get('FIVB_VIS_APP_ID'):
@@ -100,6 +135,15 @@ def self_test():
         else:
             raise AssertionError('rejected invalid response expected')
     assert summarize(b'<BeachMatches/>',day,day)['validIdentities']==0
+    finished={'Status':'13','ResultType':'0','MatchPointsA':'2','MatchPointsB':'0',
+              'PointsTeamASet1':'21','PointsTeamBSet1':'18','PointsTeamASet2':'21','PointsTeamBSet2':'15'}
+    assert final_score_gaps([finished])=={'officialNormalMatches':1,'missingOrInvalidFinalTotals':0,
+        'eligiblePlayedSets':2,'missingOrInvalidPlayedSets':0,'otherFormatsNotAssessed':0}
+    assert final_score_gaps([{**finished,'Status':'1'}])['officialNormalMatches']==0
+    assert final_score_gaps([{**finished,'ResultType':'1'}])['officialNormalMatches']==0
+    assert final_score_gaps([{**finished,'MatchPointsB':'1'}])['missingOrInvalidPlayedSets']==1
+    assert final_score_gaps([{**finished,'MatchPointsA':''}])['missingOrInvalidFinalTotals']==1
+    assert final_score_gaps([{**finished,'MatchPointsA':'3'}])['otherFormatsNotAssessed']==1
     print('PASS FIVB beach probe offline fixtures')
 
 if __name__=='__main__':
