@@ -3,6 +3,34 @@ Missing and not applicable are intentionally separate. No prediction or fake ran
 """
 from collections import Counter
 import re
+from datetime import datetime, timezone
+
+SOURCE_ROUTES={
+    'date':['Scores24','ESPN','Betapilive'], 'time':['Scores24','ESPN','Betapilive'],
+    'country':['Scores24','API-Sports'], 'competition':['Scores24','ESPN','API-Sports'],
+    'gender':['Scores24','ESPN','VolleyballAPI'], 'discipline':['Scores24','VolleyballAPI'],
+    'a':['Scores24','ESPN','Betapilive'], 'b':['Scores24','ESPN','Betapilive'],
+    'status':['Scores24','ESPN','Betapilive','VolleyballAPI'],
+    'score':['Scores24','ESPN','VolleyballAPI'], 'periodScores':['Scores24','VolleyballAPI'],
+    'rank':['Scores24','ESPN','AiScore','VolleyballAPI'], 'previousRank':['ESPN','previous league table archive'],
+    'points':['Scores24','ESPN','AiScore','VolleyballAPI'], 'wins':['league table','verified match archive'],
+    'losses':['league table','verified match archive'], 'price':['Scores24','MoviOdds','API-Sports'],
+    'freshPrice':['Scores24','MoviOdds','API-Sports'], 'source':['original fixture provider']}
+
+def fresh_pair(row, now):
+    q=row.get('priceInfo') or {}; prices=row.get('prices') or []; sides=q.get('sides') or []
+    if len(prices)!=2 or not all(numeric(v) and v>1 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return False
+    book=sides[0].get('bookmaker')
+    if not isinstance(book,str) or book.strip().casefold() in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') or book!=sides[1].get('bookmaker') or q.get('sameBookmaker') is False:return False
+    if q.get('identityVerified') is False or [s.get('price') for s in sides]!=prices:return False
+    try:t=datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+    except (KeyError,TypeError,ValueError,AttributeError):return False
+    if not t.tzinfo or not 0<=(now-t).total_seconds()<=3600:return False
+    phase=str(q.get('phase') or '').lower().replace('-','_'); stage=str(q.get('stage') or '').lower().replace('-','_')
+    if {phase,stage}&{'open','opening','close','closing','previous','final','historical','history'} or q.get('observationBasis')=='last_price_change':return False
+    live=bool({phase,stage}&{'live','inplay','in_play'}) or q.get('inPlay') is True
+    pre=bool({phase,stage}&{'prematch','pre_match','pregame','pre_game'}) or q.get('inPlay') is False
+    return not (live and pre) and ((row.get('status')=='live' and live) or (row.get('status')=='scheduled' and not live))
 
 def numeric(v):
     return type(v) in (int,float) and 0<=v<float("inf")
@@ -10,7 +38,8 @@ def numeric(v):
 def score_value(v):
     return (type(v) is int and v>=0) or (isinstance(v,str) and re.fullmatch(r"[0-9]{1,3}",v) is not None)
 
-def audit(doc,form_doc):
+def audit(doc,form_doc,now=None):
+    now=now or datetime.now(timezone.utc)
     counts=Counter()
     gaps=[]
     for row in doc["matches"]:
@@ -44,9 +73,13 @@ def audit(doc,form_doc):
             mark("draws"+side,False,False)
             prices=row.get("prices") or []
             mark("price"+side,bool(row.get("priceInfo")) and len(prices)>i and numeric(prices[i]) and prices[i]>1)
+        active=row.get("status") in ("scheduled","live")
+        mark("freshPrice",active and fresh_pair(row,now),active)
         mark("source",bool(row.get("provider") and row.get("source") and row.get("checkedAt")))
         mark("prediction",False,False) # Not an upstream fact; requires a validated model.
         if missing:gaps.append({"matchId":row["id"],"competition":row.get("competition"),"missing":missing})
     keys=sorted({k for k,_ in counts})
     return {"columns":{k:{s:counts[k,s] for s in ("available","missing","notApplicable")} for k in keys},
-            "gaps":gaps,"matches":len(doc["matches"])}
+            "gaps":gaps,"matches":len(doc["matches"]),
+            "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
+            "checkedAt":now.isoformat()}
