@@ -13,3 +13,6 @@ Separate from historical A/B availability, active scheduled/live canonical fixtu
 
 ## Multi-quote coverage (v2)
 The freshness report considers the selected archive quote plus independently complete match-winner observations on raw daily rows that resolve to the same canonical ID, date and start timestamp. It never combines individual sides across quotes. Conflicting or unmatched rows are excluded; a stale selected quote does not mask another fresh eligible offer. The selected display price is not changed. The dashboard offers today-only and today-forward scopes, measured at report generation. This is not a claim of market-wide coverage and makes no additional API requests.
+
+## Verification and export
+All offers must have explicit identityVerified=true. Selected offers also require exact ordered equality to the displayed A/B pair (including raw selected alias observations). Existing A/B without evidence is unverified, not missing. CSV exports the entire filtered scope, protects spreadsheet formula-like strings, and uses UTF-8 BOM for Thai Excel compatibility. A stale report or report from a different Bangkok date is clearly warned; its figures remain as-of generation, not live. No extra provider calls.
