@@ -18,11 +18,15 @@ def complete_existing(row,sport,now):
     return t
 def bridge(doc,archive,sport,day,now):
     rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
-    result={'fixtures':len(rows),'eligibleScheduled':0,'updated':0,'filledOrCompleted':0,'refreshed':0,'archiveAvailable':False}
+    result={'fixtures':len(rows),'eligibleScheduled':0,'updated':0,'filledOrCompleted':0,'refreshed':0,'archiveAvailable':False,'completeRecentBefore':0,'completeRecentAfter':0,'eligibleWithoutRecentPrice':0,'candidateMatches':0,'updatedByProvider':{}}
     if doc.get('sport')!=sport or doc.get('date')!=day or not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
     result['archiveAvailable']=True
     eligible={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (kick:=R['instant'](r.get('start'))) and kick>now}
     result['eligibleScheduled']=len(eligible)
+    def recent(row):
+        t=complete_existing(row,sport,now)
+        return bool(t and (now-t).total_seconds()<=3600)
+    result['completeRecentBefore']=sum(recent(r) for r in eligible.values())
     market='1x2' if sport=='football' else 'moneyline';required={'A','X','B'} if sport=='football' else {'A','B'}
     groups={}
     for q in archive['records']:
@@ -46,6 +50,7 @@ def bridge(doc,archive,sport,day,now):
         if stage:info['stage']=stage
         if sport=='football':info.update(draw=one['X']['price'],drawBookmaker=one['X']['bookmaker'])
         best[mid]=((t,provider,book,source),info)
+    result['candidateMatches']=len(best)
     for mid,(order,info) in best.items():
         row=eligible[mid];old=complete_existing(row,sport,now);t=order[0]
         if old and old>=t:continue
@@ -55,6 +60,9 @@ def bridge(doc,archive,sport,day,now):
         row['priceQuotes']=[q for q in quotes if not (q.get('dailyArchiveBridge') is True and q.get('provider')==info['provider'] and (q.get('sides') or [{}])[0].get('bookmaker')==info['sides'][0]['bookmaker'])]+[info]
         row['priceCheck']={'status':'ok','source':info['source'],'checkedAt':info['checkedAt']}
         result['updated']+=1;result['refreshed' if old else 'filledOrCompleted']+=1
+        provider=info['provider'];result['updatedByProvider'][provider]=result['updatedByProvider'].get(provider,0)+1
+    result['completeRecentAfter']=sum(recent(r) for r in eligible.values())
+    result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentAfter']
     return result
 def read(path):
     if not path.exists():return None
