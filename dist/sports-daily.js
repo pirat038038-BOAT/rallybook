@@ -298,14 +298,15 @@ function sourceEvidence(m,now=Date.now()){
   const warning=[old?('เก่า '+old):'',unknown?('ไม่ทราบ '+unknown):''].filter(Boolean).join(' · ');
   return '<details class="source-evidence-compact"><summary style="cursor:pointer;line-height:1.45"><b>ยืนยันข้อมูล ('+entries.length+')</b><br><small style="margin:0;white-space:nowrap">ล่าสุด '+esc(compact)+'</small>'+(warning?'<small class="sports-price-note" style="margin:0">'+esc(warning)+'</small>':'')+'</summary><div style="margin-top:6px">'+entries.map(({p,t,valid,old})=>'<div style="margin:6px 0;padding-top:4px;border-top:1px solid #d9e1e8"><small>'+(sourceLink(p.source,p.provider||'แหล่งข้อมูล')||esc(p.provider||'แหล่งข้อมูล'))+'</small><small>ยืนยันข้อมูลแมตช์: '+(valid?esc(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย':'ยังไม่ยืนยันเวลา')+'</small>'+(old?'<small class="sports-price-note">ข้อมูลเดิม · เกิน 1 ชม. · ยังไม่ยืนยันรอบใหม่</small>':'')+'</div>').join('')+'</div></details>';
 }
-function verifiedDailyRanks(m,doc,date){
+function verifiedDailyRanks(m,doc,date,now=new Date()){
+ const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
  if(doc?.sport!=='badminton'||doc.date!==date||m.date!==date||m.supplemental||m.sourceConflicts)return [null,null];
  const f=doc.matches?.[m.id];if(!f||!Array.isArray(f.ranks)||f.ranks.length!==2)return [null,null];
  if(!['provider','aId','bId','start','gender','discipline'].every(k=>f.binding?.[k]===m[k]))return [null,null];
  return f.ranks.map(q=>{
   if(!q||!Number.isSafeInteger(q.rank)||q.rank<1||!Number.isSafeInteger(q.points)||q.points<0||typeof q.publishedDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(q.publishedDate)||!/^https:\/\//.test(q.source||''))return null;
   const age=(Date.parse(date)-Date.parse(q.publishedDate))/86400000;
-  if(!Number.isFinite(age)||age<=0||age>14||q.publishedDate>new Date().toISOString().slice(0,10))return null;
+  if(!Number.isFinite(age)||age<=0||age>14||q.publishedDate>localDate)return null;
   return q;
  });
 }
