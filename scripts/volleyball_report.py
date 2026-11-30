@@ -1,0 +1,49 @@
+"""Publish a read-only volleyball report from normalized fixture JSON.
+Writes atomically; failures leave the previous report intact.
+"""
+import argparse
+import json
+import os
+import tempfile
+from pathlib import Path
+from datetime import datetime, timezone
+from volleyball_daily import daily_groups, price_coverage, TH
+from volleyball_catalog import competition_catalog, team_catalog
+from volleyball_freshness import freshness
+
+def build_report(fixtures, odds, now):
+    day=now.astimezone(TH).date().isoformat()
+    groups={d:daily_groups(fixtures,day,d) for d in ("indoor","beach")}
+    upcoming=[m for m in fixtures if m.get("status") in ("scheduled","live")]
+    return {"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
+            "daily":groups,"competitions":competition_catalog(fixtures),
+            "teams":team_catalog(fixtures),"coverage":price_coverage(upcoming,odds),
+            "freshness":freshness(upcoming,now)}
+
+def publish(report, destination):
+    path=Path(destination)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fd,tmp=tempfile.mkstemp(dir=path.parent,prefix=".volleyball-",suffix=".tmp")
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as f:
+            json.dump(report,f,ensure_ascii=False,allow_nan=False)
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--input",required=True)
+    p.add_argument("--output",required=True)
+    a=p.parse_args()
+    data=json.loads(Path(a.input).read_text(encoding="utf-8"))
+    fixtures=data["fixtures"]
+    odds=data.get("odds",[])
+    if not isinstance(fixtures,list) or not isinstance(odds,list):
+        raise ValueError("Expected fixture and odds arrays")
+    if not fixtures:
+        raise ValueError("Empty fixture feed; refusing to overwrite prior report")
+    publish(build_report(fixtures,odds,datetime.now(timezone.utc)),a.output)
+
+if __name__=="__main__":
+    main()
