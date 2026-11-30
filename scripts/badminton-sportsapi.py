@@ -18,6 +18,8 @@ def normalize(x,day,checked):
  if start.date().isoformat()!=day:raise ValueError('Wrong Bangkok date')
  name=league['name'];gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[SD]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[SD]\b',name,re.I) else ''
  kind=[a.get('kind'),b.get('kind')]
+ members=[x.get('homeMembers'),x.get('awayMembers')]
+ if all(isinstance(v,list) and len(v)==2 and all(isinstance(p,dict) and integer(p.get('id')) and p['id']>0 for p in v) for v in members):kind=['pair','pair']
  disc='doubles' if kind==['pair','pair'] or re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if kind==['individual','individual'] or re.search(r'singles|\b[MW]S\b',name,re.I) else ''
  status=x['status'];raw=status.get('type');finish=status.get('finish');state={'notstarted':'scheduled','inprogress':'live','finished':'completed','postponed':'postponed','canceled':'cancelled'}.get(raw,'unconfirmed')
  if x.get('stale') is True:state='unconfirmed'
@@ -34,10 +36,11 @@ def normalize(x,day,checked):
    win={'home':1,'away':2}.get(x.get('winner'))
    if finish=='regular' and win and scores[win-1]==2 and scores[2-win] in (0,1):winner=win
    else:state='unconfirmed'
- venue=x.get('venue') or {};country=venue.get('country') or {}
+ venue=x.get('venue') or {};country=venue.get('country') or {};basis='venue'
+ if not isinstance(country,dict) or not country.get('name'):country=league.get('country') or {};basis='league'
  country=country.get('name','') if isinstance(country,dict) else ''
  rnd=x.get('round') or {};rnd=rnd.get('name') or '' if isinstance(rnd,dict) else ''
- return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis='venue',gender=gender,discipline=disc,round=rnd,status=state,statusDetail=str(finish or raw or ''),score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
+ return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail=str(finish or raw or ''),score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
 def collect(days,fetch=None,enabled=None,deadline=None):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
  if enabled is None:enabled=bool(key) and os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
