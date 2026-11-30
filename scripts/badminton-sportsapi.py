@@ -22,7 +22,7 @@ def normalize(x,day,checked):
  if all(isinstance(v,list) and len(v)==2 and all(isinstance(p,dict) and integer(p.get('id')) and p['id']>0 for p in v) for v in members):kind=['pair','pair']
  disc='doubles' if kind==['pair','pair'] or re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if kind==['individual','individual'] or re.search(r'singles|\b[MW]S\b',name,re.I) else ''
  status=x['status'];raw=status.get('type');finish=status.get('finish');state={'notstarted':'scheduled','inprogress':'live','finished':'completed','postponed':'postponed','canceled':'cancelled'}.get(raw,'unconfirmed')
- if x.get('stale') is True:state='unconfirmed'
+ if x.get('stale') is True or x.get('awarded') is True:state='unconfirmed'
  scores=[None,None];periods=[[],[]];winner=None
  if state in ('live','completed'):
   sides=[x.get('homeScore') or {},x.get('awayScore') or {}]
@@ -40,7 +40,40 @@ def normalize(x,day,checked):
  if not isinstance(country,dict) or not country.get('name'):country=league.get('country') or {};basis='league'
  country=country.get('name','') if isinstance(country,dict) else ''
  rnd=x.get('round') or {};rnd=rnd.get('name') or '' if isinstance(rnd,dict) else ''
- return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail=str(finish or raw or ''),score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
+ return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail='awarded' if x.get('awarded') is True else str(finish or raw or ''),sourceLeagueId=str(league['id']),sourceResultOnly=x.get('finalResultOnly') is True,score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
+def valid_games(row):
+ p=row.get('periodScores')
+ if row.get('status')!='completed' or row.get('winner') not in (1,2) or not isinstance(p,list) or len(p)!=2 or not all(isinstance(s,list) for s in p) or len(p[0])!=len(p[1]) or len(p[0]) not in (2,3):return False
+ wins=[0,0]
+ for a,b in zip(*p):
+  if not all(re.fullmatch(r'[0-9]+',str(v)) for v in (a,b)) or max(wins)==2:return False
+  a,b=int(a),int(b);hi,lo=max(a,b),min(a,b)
+  if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return False
+  wins[int(b>a)]+=1
+ return list(map(str,wins))==row.get('score') and wins[row['winner']-1]==2
+
+def detail_gaps(row):
+ return sum(not row.get(k) for k in ('country','round','gender','discipline'))+int(row.get('status')=='completed' and not row.get('sourceResultOnly') and not valid_games(row))
+
+def recover_detail(row,raw,checked):
+ # Same SportsAPI ID, ordered participants, competition ID and kickoff.
+ # No name matching, no rank or bookmaker inference.
+ detail=normalize(raw,row['date'],checked)
+ if any(detail.get(k)!=row.get(k) for k in ('id','aId','bId','sourceLeagueId','start')):raise ValueError('Detail identity mismatch')
+ if any(row.get(k) and detail.get(k) and row[k]!=detail[k] for k in ('gender','discipline')):raise ValueError('Detail category mismatch')
+ if raw.get('stale') is True or raw.get('awarded') is True:return 0
+ proof={k:detail[k] for k in ('provider','source','checkedAt')}
+ proof['sourceMatchId']=detail['id'];filled=0
+ for k in ('country','round','gender','discipline'):
+  if not row.get(k) and detail.get(k):
+   row[k]=detail[k];row.setdefault('fieldEvidence',{})[k]=dict(proof);filled+=1
+   if k=='country':row['countryBasis']=detail['countryBasis']
+ if row.get('status')==detail.get('status')=='completed' and row.get('winner')==detail.get('winner') and row.get('score')==detail.get('score') and not row.get('sourceResultOnly') and not detail.get('sourceResultOnly') and not valid_games(row) and valid_games(detail):
+  old=row.get('periodScores') or [[],[]];new=detail['periodScores']
+  if len(old)==2 and all(isinstance(x,list) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,new)):
+   row['periodScores']=new;row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);filled+=1
+ return filled
+
 def collect(days,fetch=None,enabled=None,deadline=None):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
  if enabled is None:enabled=bool(key) and os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
@@ -51,7 +84,7 @@ def collect(days,fetch=None,enabled=None,deadline=None):
    body=res.read(5000001)
   if len(body)>5000000:raise ValueError('Response too large')
   return json.loads(body)
- fetch=fetch or network;rows=[];reports=[];budget=6
+ fetch=fetch or network;rows=[];reports=[];budget=6;blocked=False
  for day in days:
   cursor=None;seen=set();accepted={};conflicts=set();rejected=0;complete=False;reason=''
   while budget>0:
@@ -80,10 +113,27 @@ def collect(days,fetch=None,enabled=None,deadline=None):
     seen.add(cursor)
    except urllib.error.HTTPError as e:
     reason='HTTP '+str(e.code)
-    if e.code in (401,403,429):budget=0
+    if e.code in (401,403,429):budget=0;blocked=True
     break
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
   reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
   if budget<=0:break
+ # Use at most two extra detail calls, only for actual missing fields.
+ # The dated board is always attempted first; never retry a rate-limited source.
+ targets=sorted((r for r in rows if detail_gaps(r)),key=lambda r:(days.index(r['date']),-detail_gaps(r),r['id']))
+ summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'candidateMatches':len(targets),'source':BASE}
+ if not blocked:
+  for row in targets[:2]:
+   if deadline is not None and time.monotonic()+8>deadline:break
+   summary['requested']+=1
+   try:
+    raw=fetch(row['source'])['data'];count=recover_detail(row,raw,dt.datetime.now(TZ).isoformat())
+    summary['matches']+=int(count>0);summary['filledFields']+=count
+   except urllib.error.HTTPError as e:
+    summary['error']='HTTP '+str(e.code)
+    if e.code in (401,403,429):break
+   except (ValueError,TypeError,KeyError,AttributeError,OSError) as e:summary['error']=type(e).__name__
+ if summary['requested']:summary['status']='partial' if summary.get('error') else 'ok'
+ if targets:reports.append(summary)
  return rows,reports
