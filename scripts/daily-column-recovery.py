@@ -13,7 +13,8 @@ def missing_table_fields(row,sport):
         overall=(s.get('views') or {}).get('overall') or {}
         n+=not (count(s.get('rank')) and s['rank']>0)
         if sport in ('football','volleyball'):n+=not count(s.get('points'))
-        n+=sum(not count(overall.get(k,s.get(k))) for k in ('wins','draws','losses'))
+        keys=('wins','losses') if sport=='basketball' and overall.get('draws',s.get('draws')) is None and all(count(overall.get(k,s.get(k))) for k in ('wins','losses')) else ('wins','draws','losses')
+        n+=sum(not count(overall.get(k,s.get(k))) for k in keys)
     return n
 
 def table_priority(docs,today):
