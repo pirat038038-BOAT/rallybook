@@ -343,3 +343,11 @@ assert.equal(bm.points.find(p=>p.id==='comeback').against,65);
 assert(M.badmintonGameHtml(bm).includes('คะแนนรวมต่อแมตช์'));
 assert(!M.badmintonGameHtml(M.badmintonGameModel([],'A')).includes('NaN'));
 console.log('PASS: badminton point totals and exclusion accounting');
+
+const grouped=M.badmintonGameModel(bdRows.map((r,i)=>({...r,competition:i===0?'<Open>':'Tour',discipline:'MS'})),'A');
+assert.equal(M.badmintonGroups(grouped,'competition').reduce((s,g)=>s+g.played,0),grouped.valid);
+assert.equal(M.badmintonGroups(grouped,'discipline')[0].win,2);
+assert(M.badmintonGameHtml(grouped).includes('&lt;Open&gt;'));
+assert(M.badmintonGameHtml(grouped).includes('ฟอร์มย้อนหลัง'));
+assert(!M.badmintonGameHtml(M.badmintonGameModel([],'A')).includes('NaN'));
+console.log('PASS: badminton tournament and discipline summaries, safe labels and rolling windows');
