@@ -25,6 +25,7 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/build-daily-price-board.py"
       - "scripts/refresh-market-odds.py"
       - "scripts/refresh-sports-context.py"
       - "scripts/refresh-sports-odds-fallback.py"
