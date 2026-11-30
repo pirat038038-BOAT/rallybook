@@ -521,3 +521,38 @@ assert g['allFixtures']['requiredFreshMatches']==439 and g['allFixtures']['short
 assert g['activeFixtures']['requiredFreshMatches']==275 and g['activeFixtures']['shortfallMatches']==172
 assert G('badminton',status_audit({'matches':[]},'badminton',[],set(),now),True,True)['allFixtures']['status']=='not_measured'
 print('PASS: operational goals, exact integer thresholds, missing archives and empty denominator.')
+
+# Daily archive bridge: publish only complete, current and exact ordered identity.
+B=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
+bridge_now=dt.datetime(2026,11,30,12,tzinfo=dt.timezone.utc)
+bridge_day='2026-11-30'
+def bridge_fixture(mid='event'):
+ return {'id':mid,'date':bridge_day,'status':'scheduled','start':'2026-11-30T14:00:00Z','a':'Alpha','b':'Beta','prices':[None,None]}
+def bridge_quote(sel,**extra):
+ return {**{'matchId':'event','a':'Alpha','b':'Beta','market':'1x2','period':'match','unit':'winner','line':'','selection':sel,'price':{'A':2.1,'X':3.2,'B':3.0}[sel],'provider':'API-Football','bookmaker':'Book','source':'https://www.api-football.com/','checkedAt':'2026-11-30T11:45:00Z','phase':'source_display','observationBasis':'provider_snapshot_update','sourceMatchId':'101'},**extra}
+def bridge_run(quotes,row=None,sport='football'):
+ doc={'sport':sport,'date':bridge_day,'matches':[row if row is not None else bridge_fixture()]}
+ archive={'sport':sport,'date':bridge_day,'records':quotes}
+ return B['bridge'](doc,archive,sport,bridge_day,bridge_now),doc['matches'][0]
+qs=[bridge_quote(sel) for sel in ('A','X','B')]
+stats,row=bridge_run(qs)
+assert stats['updated']==1 and stats['filledOrCompleted']==1
+assert row['prices']==[2.1,3.0] and row['priceInfo']['draw']==3.2
+assert row['priceInfo']['checkedAt']=='2026-11-30T11:45:00+00:00'
+assert bridge_run(qs,row)[0]['updated']==0
+for invalid in [qs[:2],qs+[bridge_quote('A',price=2.2)], [*qs[:2],bridge_quote('B',bookmaker='Other')],[*qs[:2],bridge_quote('B',a='Beta',b='Alpha')],[*qs[:2],bridge_quote('B',checkedAt='2026-11-30T11:46:00Z')],[*qs[:2],bridge_quote('B',observationBasis='last_price_change')],[bridge_quote(k,checkedAt='2026-11-30T10:00:00Z') for k in ('A','X','B')],[bridge_quote(k,phase='live') for k in ('A','X','B')]]:
+ assert bridge_run(invalid)[0]['updated']==0
+for status in ('completed','live','cancelled'):
+ assert bridge_run(qs,{**bridge_fixture(),'status':status})[0]['updated']==0
+assert bridge_run(qs,{**bridge_fixture(),'start':'2026-11-30T11:00:00Z'})[0]['updated']==0
+assert bridge_run(qs,{**bridge_fixture(),'sourceConflicts':True})[0]['updated']==0
+assert bridge_run([bridge_quote(k,market='moneyline',provider='MoviOdds',observationBasis='market_polled_at') for k in ('A','B')],sport='volleyball')[0]['updated']==1
+print('PASS: exact archive-to-daily odds bridge, full 1X2, paired moneyline, freshness and no terminal edits.')
+
+assert row['priceCheck']['status']=='ok'
+assert row['priceCheck']['checkedAt']==row['priceInfo']['checkedAt']
+new_qs=[bridge_quote(k,checkedAt='2026-11-30T11:55:00Z') for k in ('A','X','B')]
+assert bridge_run(new_qs,row)[0]['refreshed']==1
+assert len(row['priceQuotes'])==1
+assert row['priceInfo']['checkedAt']=='2026-11-30T11:55:00+00:00'
+assert bridge_run(qs,row)[0]['updated']==0
