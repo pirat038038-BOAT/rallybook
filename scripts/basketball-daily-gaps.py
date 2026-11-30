@@ -9,7 +9,7 @@ def text(v):
     return isinstance(v,str) and bool(v.strip())
 
 def integer(v):
-    return type(v) is int and v>=0
+    return type(v) in (int,float) and math.isfinite(v) and v>=0 and int(v)==v
 
 def decimal(v):
     return type(v) in (int,float) and math.isfinite(v) and v>1
@@ -101,3 +101,80 @@ def table_priority(docs,jobs,state,today):
         if i<len(urgent):out.append(urgent[i])
         if i<len(rest):out.append(rest[i])
     return [(k,jobs[k]) for k in out]
+
+def point(v):
+    if integer(v):return int(v)
+    if text(v) and v.isascii() and v.isdigit():return int(v)
+    return None
+
+def pair(v):
+    if not isinstance(v,list) or len(v)!=2:return None
+    p=[point(x) for x in v]
+    return p if all(x is not None for x in p) else None
+
+def period_pair(v,final):
+    if not isinstance(v,list) or len(v)!=2 or not all(isinstance(x,list) and x for x in v) or len(v[0])!=len(v[1]):return None
+    p=[[point(x) for x in side] for side in v]
+    if any(x is None for side in p for x in side) or [sum(side) for side in p]!=final:return None
+    return p
+
+def recover_fixture(row,source,identity):
+    """Fill missing factual cells using an already fetched, exactly linked Scores24 event.
+    Never create fixtures, change an established final, or transfer price/standing evidence.
+    """
+    if row.get('sourceConflicts') or source.get('sourceConflicts'):return []
+    if source.get('provider')!='Scores24' or not text(source.get('checkedAt')) or not text(source.get('source')):return []
+    if not identity(row.get('competition')) or identity(row.get('competition'))!=identity(source.get('competition')):return []
+    try:
+        a=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+        b=dt.datetime.fromisoformat(source['start'].replace('Z','+00:00'))
+        if a.tzinfo is None or b.tzinfo is None or a!=b:return []
+    except (KeyError,AttributeError,ValueError,TypeError):return []
+    names=[identity(row.get(k)) for k in ('a','b')]
+    snames=[identity(source.get(k)) for k in ('a','b')]
+    if not all(names) or names[0]==names[1] or sorted(names)!=sorted(snames):return []
+    if row.get('gender') and source.get('gender') and row['gender']!=source['gender']:return []
+    # Require an existing exact provider event binding; no name-only fallback.
+    src_ctx=[c for c in source.get('sourceContexts',[]) if c.get('provider')=='Scores24' and c.get('providerMatchId')]
+    if len(src_ctx)!=1:return []
+    ctx=src_ctx[0];ids=ctx.get('teamIds') or []
+    if len(ids)!=2 or ids[0]==ids[1] or not all(text(x) for x in ids):return []
+    rev=names!=snames
+    ordered=ids[::-1] if rev else ids
+    direct=row.get('id')==source.get('id') and row.get('provider')=='Scores24' and [str(row.get('aId')),str(row.get('bId'))]==ordered
+    linked=[c for c in row.get('sourceContexts',[]) if c.get('provider')=='Scores24' and str(c.get('providerMatchId'))==str(ctx['providerMatchId'])]
+    if not direct and not (linked and all(c.get('teamIds')==ordered for c in linked)):return []
+    if linked and any(c.get('teamIds')!=ordered for c in linked):return []
+    updates={}
+    for k in ('time','country','gender','discipline'):
+        if not text(row.get(k)) and text(source.get(k)):updates[k]=source[k]
+    if 'country' in updates:updates['countryBasis']=source.get('countryBasis') or 'source_reported'
+    status=source.get('status')
+    original=row.get('status')
+    if status=='completed':
+        final=pair(source.get('score'))
+        winner=source.get('winner')
+        if final and final[0]!=final[1] and type(winner) is int and winner in (1,2) and final[winner-1]>final[2-winner]:
+            if rev:final=final[::-1];winner=3-winner
+            old=pair(row.get('score'))
+            # An already final result must agree; a live snapshot can be superseded.
+            if original in ('scheduled','live','unconfirmed',None,'','completed') and (original!='completed' or old is None or old==final) and (original!='completed' or row.get('winner') in (None,winner)):
+                if original!='completed' or old is None or row.get('winner') is None:
+                    updates.update(status='completed',score=[str(v) for v in final],winner=winner,statusDetail=source.get('statusDetail') or 'completed')
+                periods=source.get('periodScores')
+                if rev and isinstance(periods,list):periods=periods[::-1]
+                valid=period_pair(periods,final)
+                if valid and not period_pair(row.get('periodScores'),final):
+                    # Only replace empty/incomplete periods, not a conflicting complete split.
+                    old_periods=row.get('periodScores')
+                    if not old_periods or old_periods==[[],[]] or all(not x for x in old_periods):
+                        updates['periodScores']=[[str(v) for v in side] for side in valid]
+    elif original in (None,'','unconfirmed') and status in ('scheduled','postponed','cancelled'):
+        updates['status']=status
+        updates['statusDetail']=source.get('statusDetail') or status
+    if updates:
+        evidence=row.setdefault('fieldRecovery',{})
+        for k in updates:
+            evidence[k]={'provider':'Scores24','source':source['source'],'checkedAt':source['checkedAt'],'providerMatchId':ctx['providerMatchId']}
+        row.update(updates)
+    return sorted(updates)
