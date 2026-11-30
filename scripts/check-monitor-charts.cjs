@@ -362,3 +362,10 @@ assert.equal(M.badmintonLevel('Super 10000'),'ไม่ยืนยันระ�
 assert.equal(M.badmintonGroups(grouped,'level').reduce((s,g)=>s+g.played,0),grouped.valid);
 assert(M.badmintonGameHtml(grouped).includes('ผลงานแยกตามระดับที่ระบุชัดเจน'));
 console.log('PASS: explicit badminton tournament levels and unknown classification');
+
+const levelHtml=M.badmintonGameHtml(grouped);
+assert(levelHtml.includes('จำนวนแมตช์ตามระดับการแข่งขัน'));
+assert(levelHtml.includes('อัตราชนะตามระดับการแข่งขัน'));
+assert(levelHtml.includes('ผลต่างคะแนนเฉลี่ยตามระดับ'));
+assert(!levelHtml.includes('NaN'));
+console.log('PASS: badminton level monitoring charts');
