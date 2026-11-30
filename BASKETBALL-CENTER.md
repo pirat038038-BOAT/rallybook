@@ -44,3 +44,29 @@ CI additionally checks JavaScript syntax. A passing CI run is not an end-to-end 
 or production deployment test. Coverage is measured using the canonical report;
 these pages do not themselves increase it. The normalized league/player box-score
 bundle still needs a verified source integration.
+
+
+## Observed league catalog and Excel export
+
+Generate a catalog from the existing canonical archive for a chosen Bangkok date range:
+
+```sh
+python scripts/basketball_observed_catalog.py dist/sports-daily/basketball /tmp/basketball-catalog.json --start 2026-11-01 --end 2026-11-30
+```
+
+Import the result at `/basketball-center/catalog.html`. Country and gender are kept
+as recorded; blank values are unknown. Counts are deduplicated by fixture ID.
+Conflicting IDs are withheld. Teams are observed names rather than stable IDs,
+and the catalog does not certify league tiers, seasons or worldwide completeness.
+
+To convert a previously generated `basketball-center-v1` bundle to Excel:
+
+```sh
+python -m pip install openpyxl==3.1.5
+python scripts/basketball_excel_export.py /tmp/center.json /tmp/center.xlsx
+```
+
+Eight worksheets include scope, standings, historical ranks, player summary,
+game logs, leaders, team efficiency and observed affiliations. The workbook
+has literal text cells, numeric data, filters and frozen headers. Missing
+values remain blank. This CLI is not yet a website download endpoint.
