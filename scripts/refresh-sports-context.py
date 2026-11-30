@@ -240,7 +240,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    if not rows and sport!='badminton':raise ValueError('No verified league-table rows')
    return key,{'sport':sport,'provider':ctx['provider'],'leagueName':(ctx['leagueName'] if 'college' in ctx.get('feed','') else json.loads(b).get('name',ctx['leagueName'])) if ctx['provider']=='ESPN' else ctx['leagueName'],'gender':'women' if 'womens-' in ctx.get('feed','') or '/wnba' in ctx.get('feed','') else 'men' if 'mens-' in ctx.get('feed','') or '/nba' in ctx.get('feed','') else None,'notApplicable':not rows,'rows':rows,'checkedAt':stamp,'source':url},None
   except Exception as e:return key,None,{'source':url,'error':str(e)}
- jobs=sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
+ priority=runpy.run_path(str(ROOT/'scripts/standing-gap-priority.py'))
+ scores=priority['priorities']([row for (sport,day),(path,doc) in docs.items() for row in doc['matches']],today.isoformat())
+ jobs=priority['order_jobs'](table_jobs.items(),scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
