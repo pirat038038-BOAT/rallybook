@@ -47,7 +47,8 @@ def ordered_jobs(jobs,scores,state):
 
 def previous_job(key,ctx,cache,now):
     year=ctx.get('seasonYear');feed=ctx.get('feed')
-    if ctx.get('provider')!='ESPN' or ctx.get('sport')!='football' or type(year) is not int or not isinstance(feed,str) or not re.fullmatch(r'soccer/[a-zA-Z0-9._-]+',feed) or key!=f'ESPN|{feed}|{year}':return None
+    prefix={'football':'soccer','basketball':'basketball','volleyball':'volleyball'}.get(ctx.get('sport'))
+    if ctx.get('provider')!='ESPN' or not prefix or type(year) is not int or year<1901 or not isinstance(feed,str) or not re.fullmatch(prefix+r'/[a-zA-Z0-9._-]+',feed) or key!=f'ESPN|{feed}|{year}':return None
     if key in cache:return None
     return (key,ctx,year-1)
 
@@ -67,3 +68,24 @@ def previous_table(doc,ctx,year,rows,url,stamp,now):
         if pair not in teams[str(r['teamId'])]:teams[str(r['teamId'])].append(pair)
     if not teams:return None
     return {'season':label,'end':end_day.isoformat(),'source':url,'checkedAt':stamp,'teams':dict(teams),'currentSeason':False}
+
+def prior_queue(jobs,cache,checks,now,scores,limit=4):
+    lanes=collections.defaultdict(list)
+    for key,ctx in jobs:
+        job=previous_job(key,ctx,cache,now)
+        if not job:continue
+        check=checks.get(key,{})
+        try:
+            t=dt.datetime.fromisoformat(check.get('checkedAt',''))
+            if t.tzinfo and 0<=(now-t).total_seconds()<21600:continue
+        except (ValueError,TypeError):pass
+        lanes[ctx['sport']].append(job)
+    for lane in lanes.values():
+        lane.sort(key=lambda j:(checks.get(j[0],{}).get('checkedAt') or '',-scores.get(j[0],0),j[0]))
+    out=[]
+    while lanes and len(out)<limit:
+        for sport in sorted(lanes,key=lambda k:(checks.get(lanes[k][0][0],{}).get('checkedAt') or '',k)):
+            out.append(lanes[sport].pop(0))
+            if not lanes[sport]:del lanes[sport]
+            if len(out)>=limit:break
+    return out
