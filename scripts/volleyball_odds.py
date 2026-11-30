@@ -63,3 +63,17 @@ def latest_pairs(quotes,now,max_minutes=60):
         if group not in latest or key[-1]>latest[group]["observed_at"]:
             latest[group]=dict(zip(("match_id","market","bookmaker","phase","period","line","observed_at"),key),prices=sides)
     return list(latest.values())
+
+def eligible_match_prices(fixtures,pairs):
+    """Use live pairs for live matches; scheduled matches may have unknown phase."""
+    statuses={m["id"]:m.get("status") for m in fixtures}
+    return [p for p in pairs if p["market"]=="match_winner" and p["period"]=="match"
+            and ((statuses.get(p["match_id"])=="live" and p["phase"]=="live")
+                 or (statuses.get(p["match_id"])=="scheduled" and p["phase"] in ("prematch","unknown")))]
+
+def daily_prices(pairs):
+    """One coherent pair per match; most recent first, deterministic bookmaker tie."""
+    selected={}
+    for p in sorted(pairs,key=lambda p:(p["observed_at"],p["bookmaker"])):
+        selected[p["match_id"]]=p
+    return selected
