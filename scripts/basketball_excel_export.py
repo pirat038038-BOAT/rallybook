@@ -55,6 +55,22 @@ def make_workbook(data):
     sheet("Team Affiliations",["Player ID","Team ID","First observed UTC","Last observed UTC","Games"],
           ([p["player_id"],r["team_id"],r["first_observed"],r["last_observed"],r["games"]]
            for p in data["player_profiles"] for r in p.get("affiliations",{}).get("observed_teams",[])))
+    dashboard=data["team_dashboard"]
+    sheet("Team Period Logs",["Match ID","Start ISO","Opponent","Venue","Breakdown verified","Period","Points For","Points Against","Margin"],
+          ([r["id"],r["start"],r["opponent"],r["venue"],r.get("breakdown_verified"),k,
+            (p:=r["periods"].get(k) or {}).get("for"),p.get("against"),
+            p["for"]-p["against"] if p else None]
+           for r in dashboard["series"] for k in ("Q1","Q2","Q3","Q4","H1","H2","OT","FT")))
+    sheet("Period Summary",["Scope","Period","Sample","PF Average","PA Average","Win %","Draw %","Loss %","Margin"],
+          ([name,k,*[v.get(f) for f in ("sample","points_for","points_against","win_pct","draw_pct","loss_pct","margin")]]
+           for name,summary in (("Team",dashboard["summary"]),("H2H",dashboard.get("h2h")))
+           if summary for k,v in summary["periods"].items()))
+    sheet("Periodic Team Leaders",["Interval","Period","Rank",*fields],
+          ([i,report["period"],r["rank"],*[r.get(k) for k in fields]]
+           for i,group in data["reports"].items() for report in group["reports"] for r in report["team_leaders"]))
+    sheet("Periodic Player Leaders",["Interval","Period","Metric","Rank","Player ID","Value","Sample","Games"],
+          ([i,report["period"],k,r["rank"],r["player_id"],r["value"],r["sample"],r["games"]]
+           for i,group in data["reports"].items() for report in group["reports"] for k,rows in report["player_leaders"].items() for r in rows))
     return wb
 
 def export(data,output):
