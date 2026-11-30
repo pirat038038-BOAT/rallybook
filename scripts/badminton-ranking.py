@@ -70,9 +70,9 @@ def ingest_exports(today,folder=EXPORTS,store=STORE):
    for raw in payload['rows']:
     r=normalize(raw)
     u=urlparse(r['source'])
-    if u.hostname not in OFFICIAL_HOSTS or u.username or u.password or u.query and re.search(r'api[_-]?key|token|secret|password|auth',u.query,re.I):raise ValueError('Unapproved or credential-bearing source link')
+    if u.hostname not in OFFICIAL_HOSTS or u.username or u.password or u.query or u.fragment:raise ValueError('Unapproved or credential-bearing source link')
     if date(r['publishedDate'])>today:raise ValueError('Future ranking publication')
-    if not re.fullmatch(r'[0-9]+(?:\+[0-9]+)?',r['bwfId']) or r['bwfId']=='0':raise ValueError('Stable BWF ID required')
+    if not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',r['bwfId']):raise ValueError('Stable BWF ID required')
     if r['discipline'] in ('MD','WD','XD'):
      pair=r['bwfId'].split('+')
      if len(pair)!=2 or len(set(pair))!=2 or '0' in pair:raise ValueError('Two actual BWF member IDs required for doubles')
@@ -86,13 +86,25 @@ def ingest_exports(today,folder=EXPORTS,store=STORE):
    # Conflicts reject the entire export: never rewrite an older verified snapshot.
    rows=combine(rows+incoming);report['acceptedFiles']+=1
   except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
-   report['rejected'].append({'file':p.name,'reason':str(e)[:200]})
+   report['rejected'].append({'file':p.name,'reason':type(e).__name__})
  if len(files)>100:report['rejected'].append({'file':'inbox','reason':'Export count limit exceeded'})
  report.update(status='partial' if report['rejected'] and report['acceptedFiles'] else 'failed' if report['rejected'] else 'ok' if files else 'not_configured',newObservations=len(rows)-before,storedObservations=len(rows))
  if rows!=read(store):
   store.parent.mkdir(parents=True,exist_ok=True);tmp=store.with_suffix('.tmp')
   tmp.write_text(json.dumps({'rows':rows},ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(store)
  return rows,report
+
+def ranking_health(rows,today):
+ # Distinguish no publication, stale publication and unbound participants.
+ # Counts are observations, not claims about complete world ranking lists.
+ result={}
+ for d in sorted(DISCIPLINES):
+  dated=[r for r in rows if r['discipline']==d and date(r['publishedDate'])<=today]
+  latest=max((r['publishedDate'] for r in dated),default=None)
+  entries=[r for r in dated if r['publishedDate']==latest]
+  age=(today-date(latest)).days if latest else None
+  result[d]={'latest':latest,'ageDays':age,'participants':len(entries),'boundParticipants':sum(bool(r.get('participantKey')) for r in entries),'status':'missing' if not latest else 'stale' if age>14 else 'observed'}
+ return result
 
 def canonical_rank_index(rows,canonical):
  # A verified identity binding may be on an alias, rather than the graph root.
