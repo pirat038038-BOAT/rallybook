@@ -14,6 +14,10 @@ on:
       - "scripts/build-sports-details.py"
       - "scripts/badminton-ranking.py"
       - "scripts/check-badminton-ranking.py"
+      - "scripts/check-badminton-evidence.py"
+      - "scripts/badminton-order-of-play.py"
+      - "scripts/badminton-yesterday-results.py"
+      - "scripts/badminton-sportsapi.py"
       - "scripts/badminton-data-quality.py"
       - "scripts/check-football-metadata.py"
       - "scripts/refresh-football-summaries.py"
@@ -125,6 +129,7 @@ jobs:
       - run: python scripts/test-volleyball-daily-odds-sync.py
       - run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-badminton-ranking.py
+      - run: python scripts/check-badminton-evidence.py
       - run: python scripts/check-football-metadata.py
       - run: python scripts/check-football-summaries.py
       - run: python scripts/check-daily-reconcile.py
