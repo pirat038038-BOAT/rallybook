@@ -51,11 +51,13 @@ def fetch(url, token=None, attempts=3, opener=urlopen, sleep=time.sleep):
 
 def main():
     from datetime import datetime, timezone
+    from pathlib import Path
     from volleyball_report import build_report,publish
     from volleyball_history import merge_history,previous_fixtures
     data=fetch(os.environ["VOLLEYBALL_FEED_URL"],os.environ.get("VOLLEYBALL_FEED_TOKEN"))
     path="dist/volleyball/volleyball-report.json"
     fixtures=merge_history(previous_fixtures(path),data["fixtures"])
-    publish(build_report(fixtures,data.get("odds",[]),datetime.now(timezone.utc)),path)
+    previous_odds=json.loads(Path(path).read_text(encoding="utf-8")).get("odds_history",[]) if Path(path).exists() else []
+    publish(build_report(fixtures,data.get("odds",[]),datetime.now(timezone.utc),previous_odds=previous_odds),path)
 
 if __name__=="__main__": main()
