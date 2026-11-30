@@ -6,6 +6,7 @@ import datetime as dt
 import gzip
 import json
 import pathlib
+import runpy
 import tempfile
 from collections import defaultdict
 from urllib.parse import urlsplit
@@ -29,13 +30,13 @@ def stage(r):
     p,s=norm(r.get("phase")),norm(r.get("stage"))
     live=p in ("live","inplay","in_play") or s in ("live","inplay","in_play") or r.get("inPlay") is True
     pre=p in ("prematch","pre_match","pre_game","pregame") or s in ("prematch","pre_match","pre_game","pregame") or r.get("inPlay") is False
-    return "unknown" if live==pre else "live" if live else "prematch"
+    return "conflict" if live and pre else "live" if live else "prematch" if pre else "unknown"
 
 def pairs(matches,records,now):
     index={m["id"]:m for m in matches if m.get("status") in ("scheduled","live")}
     groups=defaultdict(lambda:defaultdict(set))
     for r in records:
-        if not isinstance(r,dict) or r.get("market")!="moneyline" or r.get("period")!="match" or r.get("unit")!="winner" or r.get("line") not in ("",None):
+        if not isinstance(r,dict) or r.get("market")!="moneyline" or r.get("period") not in ("match","match-inplay") or r.get("unit")!="winner" or r.get("line") not in ("",None):
             continue
         m=index.get(r.get("matchId"))
         if not m or (r.get("a"),r.get("b"))!=(m.get("a"),m.get("b")):
@@ -43,7 +44,7 @@ def pairs(matches,records,now):
         if any(norm(r.get(k)) in HISTORICAL for k in ("phase","stage")) or norm(r.get("observationBasis"))=="last_price_change":
             continue
         st=stage(r)
-        if (m["status"]=="live" and st!="live") or (m["status"]=="scheduled" and st=="live"):
+        if st=="conflict" or (r.get("period")=="match-inplay" and st!="live") or (m["status"]=="live" and st!="live") or (m["status"]=="scheduled" and st not in ("prematch","unknown")):
             continue
         t=instant(r.get("checkedAt"))
         if not t or not 0<=(now-t).total_seconds()<=3600:
@@ -51,19 +52,24 @@ def pairs(matches,records,now):
         if m["status"]=="scheduled":
             start=instant(m.get("start"))
             if start and now>=start: continue
+        elif (start:=instant(m.get("start"))) and t<start:
+            continue
         book=r.get("bookmaker")
         if not isinstance(book,str) or norm(book) in ("","unknown","ไม่ระบุ_bookmaker","not_disclosed","n/a","-"):
             continue
         source,provider=r.get("source"),r.get("provider")
         if not isinstance(source,str) or not isinstance(provider,str) or not provider.strip(): continue
-        u=urlsplit(source)
-        if u.scheme!="https" or not u.hostname or u.username or u.password: continue
+        try:
+            u=urlsplit(source)
+            if u.scheme!="https" or not u.hostname or u.username or u.password: continue
+        except ValueError:
+            continue
         p,side=r.get("price"),r.get("selection")
         if type(p) not in (int,float) or not 1<p<100000 or side not in ("A","B"): continue
-        key=(m["id"],t,provider,source,book.strip(),st)
+        key=(m["id"],t,provider,source,book.strip(),st,r["period"])
         groups[key][side].add(p)
     best={}
-    for (mid,t,provider,source,book,st),sides in sorted(groups.items()):
+    for (mid,t,provider,source,book,st,period),sides in sorted(groups.items()):
         if set(sides)!={"A","B"} or any(len(v)!=1 for v in sides.values()): continue
         q=dict(market="match_winner",phase=st,checkedAt=t.isoformat(),provider=provider,source=source,
                sameBookmaker=True,sides=[dict(bookmaker=book,price=next(iter(sides[s]))) for s in ("A","B")],
@@ -83,12 +89,16 @@ def apply(doc,archive,now):
         old_time=instant(old.get("checkedAt"))
         valid_old=old.get("sameBookmaker") is True and len(m.get("prices") or [])==2 and all(type(p) in (int,float) and 1<p<100000 for p in m["prices"])
         old_stage=stage(old)
-        phase_ok=(m["status"]=="live" and old_stage=="live") or (m["status"]=="scheduled" and old_stage!="live")
-        if valid_old and phase_ok and old_time and old_time>=instant(q["checkedAt"]) and old_time<=now and not any(norm(old.get(k)) in HISTORICAL for k in ("phase","stage")): continue
+        phase_ok=(m["status"]=="live" and old_stage=="live") or (m["status"]=="scheduled" and old_stage in ("prematch","unknown"))
+        if valid_old and phase_ok and old_time and old_time>=instant(q["checkedAt"]) and old_time<=now and norm(old.get("observationBasis"))!="last_price_change" and not any(norm(old.get(k)) in HISTORICAL for k in ("phase","stage")): continue
         m["prices"]=[s["price"] for s in q["sides"]]
         m["priceInfo"]=q
         changed+=1
-    return {"eligiblePairs":len(found),"changed":changed}
+    active={m["id"] for m in doc["matches"] if m.get("status") in ("scheduled","live")}
+    live={m["id"] for m in doc["matches"] if m.get("status")=="live"}
+    return {"eligiblePairs":len(found),"changed":changed,"activeFixtures":len(active),
+            "activeWithArchivePair":len(active.intersection(found)),
+            "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found))}
 
 def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
@@ -100,16 +110,20 @@ def main():
         date=day.isoformat()
         daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
         archive=ROOT/"dist/odds-history/volleyball"/(date+".json.gz")
-        if not daily.exists() or not archive.exists(): continue
+        if not daily.exists(): continue
         doc=read(daily)
-        result=apply(doc,read(archive),now)
-        if result["changed"]:
-            data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
-            with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
-                tmp=pathlib.Path(f.name)
-                f.write(data)
-            try: tmp.replace(daily)
-            finally: tmp.unlink(missing_ok=True)
+        archive_present=archive.exists()
+        result=apply(doc,read(archive) if archive_present else {"sport":"volleyball","date":date,"records":[]},now)
+        form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
+        audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]
+        doc["volleyballColumnAudit"]=audit(doc,read(form) if form.exists() else {})
+        doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"measuredAt":now.isoformat()}
+        data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
+        with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
+            tmp=pathlib.Path(f.name)
+            f.write(data)
+        try: tmp.replace(daily)
+        finally: tmp.unlink(missing_ok=True)
         print(json.dumps({"date":date,**result}),flush=True)
 
 if __name__=="__main__":
