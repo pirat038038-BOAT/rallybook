@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballVerifiedVenue,footballVenueMetrics,footballVenueHtml,footballGoalBucket,footballGoalEvents,footballGoalTiming,footballGoalTimingHtml,footballVerifiedHalves,footballHalfMetrics,footballHalfGoalChart,footballHalfHtml,footballVerifiedTeamStats,footballTeamStatsModel,footballTeamStatsHtml,footballTeamStatsComparisonHtml,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballScoreDistribution,footballScoreDistributionHtml,footballScoreComparisonHtml,footballFormGoalChart,footballFormResultChart,footballFormCumulative,footballFormCumulativeHtml,footballTeamComparison,footballTeamComparisonHtml,footballTeamH2HCsv,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml,footballTransferRows,footballTransferFilter,footballTransferExportRows,footballTransferCSV,footballTransferTable,footballMarketSeries,footballMarketChart,footballMarketFreshness,footballMarketFreshnessHtml}=require('../dist/football.js');
+const {selectFootballMatches:select,footballLeagueDirectory,footballDirectoryHtml,footballLeagueOverview,footballLeagueOverviewHtml,footballLeaguePage,footballValidScore,footballVerifiedVenue,footballVenueMetrics,footballVenueHtml,footballGoalBucket,footballGoalEvents,footballGoalTiming,footballGoalTimingHtml,footballVerifiedHalves,footballHalfMetrics,footballHalfGoalChart,footballHalfHtml,footballVerifiedTeamStats,footballTeamStatsModel,footballTeamStatsTrend,footballTeamStatsTrendHtml,footballTeamStatsHtml,footballTeamStatsComparisonHtml,footballTeamForm,footballTeamFormHtml,footballClubOptions,footballClubProfile,footballClubProfileHtml,footballPlayerProfile,footballPlayerProfileHtml,footballPlayerDirectory,footballPlayerSearch,footballPlayerDirectoryHtml,footballRosterCoverageHtml,footballFormGoalMetrics,footballScoreDistribution,footballScoreDistributionHtml,footballScoreComparisonHtml,footballFormGoalChart,footballFormResultChart,footballFormCumulative,footballFormCumulativeHtml,footballTeamComparison,footballTeamComparisonHtml,footballTeamH2HCsv,footballPlayerMatchHistory,footballPlayerHistoryHtml,footballExplicitPlayerStats,footballPlayerPerformance,footballPlayerPerformanceHtml,footballPlayerSeasonChart,footballPlayerHistoryFilter,footballPlayerHistoryPage,footballPlayerMatchTable,footballMountPlayerHistory,footballPlayerAffiliations,footballPlayerAffiliationsHtml,footballMetadataCoverage,footballMetadataCoverageHtml,footballMarketRecord,footballPlayerMarketHtml,footballTransferRows,footballTransferFilter,footballTransferExportRows,footballTransferCSV,footballTransferTable,footballMarketSeries,footballMarketChart,footballMarketFreshness,footballMarketFreshnessHtml}=require('../dist/football.js');
 const rows=[
 {id:'a',date:'2026-11-28',start:'2026-11-28T18:00:00+07:00',country:'TH',competition:'League',gender:'men',a:'Alpha',b:'Beta',status:'completed',winner:1,score:[2,1]},
 {id:'b',date:'2026-11-28',start:'2026-11-28T12:00:00Z',country:'TH',competition:'League',gender:'women',a:'Beta',b:'Alpha',status:'scheduled'},
@@ -605,3 +605,18 @@ assert.equal(statMetrics.find(x=>x.key==='possessionPct').own,55.5);
 assert(footballTeamStatsHtml(statModel,String).includes('55.50'));
 assert(footballTeamStatsHtml(statModel,String).includes('1 / 2'));
 assert(footballTeamStatsComparisonHtml(statModel,{rows:[]},'A','B',String).includes('—'));
+
+const trendSample={rows:[{date:'2026-11-03',opponent:'New',teamStats:[{totalShots:12},{totalShots:7}]},{date:'2026-11-02',opponent:'Gap',teamStats:null},{date:'2026-11-01',opponent:'Old',teamStats:[{totalShots:0},{totalShots:4}]}]};
+const trend=footballTeamStatsTrend(trendSample,'totalShots');
+assert.deepEqual(trend.map(r=>r.own),[0,null,12]);
+assert.deepEqual(trend.map(r=>r.against),[4,null,7]);
+assert.deepEqual(footballTeamStatsTrend(trendSample,'invalid'),[]);
+const trendHtml=footballTeamStatsTrendHtml(trendSample,'totalShots',String);
+assert(trendHtml.includes('11-01')&&trendHtml.includes('11-03'));
+assert.equal((trendHtml.match(/<circle /g)||[]).length,4);
+assert(!trendHtml.includes('stroke-width="2"'));
+assert(footballTeamStatsTrendHtml(trendSample,'expectedGoals',String).includes('ยังไม่มีข้อมูล'));
+assert.equal((footballTeamStatsHtml(statModel,String).match(/<details>/g)||[]).length,9);
+const statsCsv=footballTeamH2HCsv(footballTeamComparison([statBase],'A','B',5));
+assert(statsCsv.includes('"totalShots team A","totalShots opponent"'));
+assert(statsCsv.includes('"55.5","44.5","10","5"'));
