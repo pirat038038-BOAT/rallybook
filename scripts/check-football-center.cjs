@@ -631,3 +631,8 @@ assert.equal(footballRankFormModel(rankModel).groups[1].n,1);
 assert(footballRankFormHtml(rankModel,String).includes('1 / 2'));
 assert(!footballRankFormModel({rows:[{ranks:rankModel.rows.find(r=>r.ranks).ranks},{ranks:{...rankModel.rows.find(r=>r.ranks).ranks,season:'2025'}}]}).comparable);
 assert(footballTeamH2HCsv(footballTeamComparison([rankedMatch],'A','B',5)).includes('Observed opponent rank'));
+
+assert.equal(footballPreKickoffRanks(rankedMatch,'A').ageHours,1);
+assert.equal(footballRankFormModel(rankModel).relative[1].n,1);
+assert.equal(footballPreKickoffRanks({...rankedMatch,preKickoffRanks:{...rankedMatch.preKickoffRanks,ranks:[2,2]}},'A'),null);
+assert(footballTeamH2HCsv(footballTeamComparison([rankedMatch],'A','B',5)).includes('Rank age hours'));
