@@ -405,13 +405,13 @@ def doubles_check(body):
  return P['sides'](identity_html.fromstring('<div>'+body+'</div>'),teams)
 assert doubles_check(scoreboard(['beta','alpha'],['delta','gamma']))[0]==[0,1]
 assert doubles_check(scoreboard(['gamma','delta'],['alpha','beta']))[0]==[1,0]
-for body,reason in [(scoreboard(['alpha'],['gamma','delta']),'participant_set_mismatch'),(scoreboard(['alpha','gamma'],['beta','delta']),'participant_set_mismatch'),(scoreboard(['alpha'],['gamma'])+scoreboard(['beta'],['delta']),'conflicting_or_incomplete_scoreboards')]:
+for body,reason in [(scoreboard(['alpha'],['gamma','delta']),'participant_set_mismatch'),(scoreboard(['alpha','gamma'],['beta','delta']),'participant_set_mismatch'),(scoreboard(['alpha'],['gamma'])+scoreboard(['beta'],['delta'])+scoreboard(['alpha'],['gamma']),'conflicting_or_incomplete_scoreboards')]:
  try:doubles_check(body);raise AssertionError('Unverified doubles accepted')
  except P['ParticipantIdentityError'] as e:
   proof=e.identity_evidence
   assert proof['reason']==reason and proof['scoreboardCount']==len(proof['scoreboards'])
   assert all(len(board)==2 for board in proof['scoreboards'])
-  if proof['scoreboardCount']==2:
+  if proof['scoreboardCount']==3:
    assert proof['observed']==proof['expected'] and proof['scoreboards'][0]!=proof['expected']
 print('PASS: four-member doubles identity, reverse side mapping and scoreboard-specific rejection evidence.')
 
@@ -434,3 +434,50 @@ assert extend(limits,'provider-b',clock+300)==clock+300
 assert extend(limits,'provider-a',clock+86400)==clock+86400
 assert limits['provider-b']['retryAfter']==clock+300
 print('PASS: Retry-After parsing, invalid header fallback, host isolation and monotonic concurrent backoff.')
+
+# Reproduce verified TennisExplorer split-team shape recorded by live collector.
+split=scoreboard(['alpha'],['gamma'])+scoreboard(['beta'],['delta'])
+assert doubles_check(split)[0]==[0,1]
+assert doubles_check(scoreboard(['gamma'],['alpha'])+scoreboard(['delta'],['beta']))[0]==[1,0]
+assert len(doubles_check(split)[1][0])==2 and len(doubles_check(split)[1][1])==2
+for body in [scoreboard(['alpha'],['gamma'])+scoreboard(['delta'],['beta']),scoreboard(['alpha'],['gamma'])+scoreboard(['alpha'],['delta']),scoreboard(['alpha'],[])+scoreboard(['beta'],['gamma','delta']),split+scoreboard(['alpha'],['gamma']),scoreboard(['alpha','beta'],['gamma','delta'])+scoreboard(['alpha'],['gamma'])]:
+ try:doubles_check(body);raise AssertionError('Conflicting or partial split teams accepted')
+ except P['ParticipantIdentityError']:pass
+# Anonymization is unnecessary for publicly listed athlete URLs; use the recorded source evidence.
+recorded=[{"id":"te-3390233","expected":[["https://www.tennisexplorer.com/player/bagnis/","https://www.tennisexplorer.com/player/zeballos-9936c/"],["https://www.tennisexplorer.com/player/inostroza/","https://www.tennisexplorer.com/player/zuniga-d5eff/"]],"boards":[[["https://www.tennisexplorer.com/player/bagnis/"],["https://www.tennisexplorer.com/player/inostroza/"]],[["https://www.tennisexplorer.com/player/zeballos-9936c/"],["https://www.tennisexplorer.com/player/zuniga-d5eff/"]]]},{"id":"te-3390969","expected":[["https://www.tennisexplorer.com/player/brancaccio-a1afd/","https://www.tennisexplorer.com/player/oz-08ffe/"],["https://www.tennisexplorer.com/player/akli-4d6c8/","https://www.tennisexplorer.com/player/rencheli-7a759/"]],"boards":[[["https://www.tennisexplorer.com/player/brancaccio-a1afd/"],["https://www.tennisexplorer.com/player/akli-4d6c8/"]],[["https://www.tennisexplorer.com/player/oz-08ffe/"],["https://www.tennisexplorer.com/player/rencheli-7a759/"]]]},{"id":"te-3389905","expected":[["https://www.tennisexplorer.com/player/candiotto-f4160/","https://www.tennisexplorer.com/player/tran-40ae7/"],["https://www.tennisexplorer.com/player/gomez-pezuela-cano/","https://www.tennisexplorer.com/player/perez-alarcon/"]],"boards":[[["https://www.tennisexplorer.com/player/candiotto-f4160/"],["https://www.tennisexplorer.com/player/gomez-pezuela-cano/"]],[["https://www.tennisexplorer.com/player/tran-40ae7/"],["https://www.tennisexplorer.com/player/perez-alarcon/"]]]},{"id":"te-3389913","expected":[["https://www.tennisexplorer.com/player/alvarez-valdes/","https://www.tennisexplorer.com/player/flores-d3104/"],["https://www.tennisexplorer.com/player/ambrogi/","https://www.tennisexplorer.com/player/gomez-0d12e/"]],"boards":[[["https://www.tennisexplorer.com/player/alvarez-valdes/"],["https://www.tennisexplorer.com/player/ambrogi/"]],[["https://www.tennisexplorer.com/player/flores-d3104/"],["https://www.tennisexplorer.com/player/gomez-0d12e/"]]]},{"id":"te-3390423","expected":[["https://www.tennisexplorer.com/player/alves-4adf9/","https://www.tennisexplorer.com/player/andrade-da-silva/"],["https://www.tennisexplorer.com/player/rodriguez-7e5a8/","https://www.tennisexplorer.com/player/rodriguez-rodriguez-ad3a3/"]],"boards":[[["https://www.tennisexplorer.com/player/alves-4adf9/"],["https://www.tennisexplorer.com/player/rodriguez-7e5a8/"]],[["https://www.tennisexplorer.com/player/andrade-da-silva/"],["https://www.tennisexplorer.com/player/rodriguez-rodriguez-ad3a3/"]]]}]
+for example in recorded:
+ expected=[{'members':[{'url':u} for u in side]} for side in example['expected']]
+ body=''.join(scoreboard(*[[url.rstrip('/').rsplit('/',1)[-1] for url in side] for side in board]) for board in example['boards'])
+ assert P['sides'](identity_html.fromstring('<div>'+body+'</div>'),expected)[0]==[0,1],example['id']
+print('PASS: verified split doubles layout, exact four-member orientation, and malformed split rejection.')
+
+
+# End-to-end parser regression: split scoreboard identity must orient actual
+# bookmaker selections, handicap lines and correct scores, not just sides().
+# Synthetic test prices, not actual provider observations.
+def synthetic_market(tab,line=None,prices=(1.8,2.1)):
+ cells='<td><a><span class="t">SyntheticBook</span></a></td>'
+ if line is not None:cells+='<td>'+line+'</td>'
+ for i,price in enumerate(prices,1):
+  if price is not None:cells+='<td class="k'+str(i)+'"><div class="odds-in">'+str(price)+'</div></td>'
+ return '<div id="oddsMenu-'+str(tab)+'-data"><table><tbody><tr>'+cells+'</tr></tbody></table></div>'
+market_html=synthetic_market(1)+synthetic_market(2,'22.5')+synthetic_market(3,'-2.5')+synthetic_market(4,'2:0',(3.1,None))
+checked='2026-11-30T17:38:00+07:00'
+for board,reverse in [(split,False),(scoreboard(['gamma'],['alpha'])+scoreboard(['delta'],['beta']),True)]:
+ body=('<div>'+board+market_html+'</div>').encode()
+ parsed=P['parse'](body,teams,'te-synthetic-split',checked)
+ assert parsed['sourceOrder']==([1,0] if reverse else [0,1])
+ assert parsed['checkedAt']==checked
+ assert parsed['participantProof']==[[P['BASE']+'/player/'+s+'/' for s in names] for names in (('alpha','beta'),('delta','gamma'))]
+ assert parsed['sourceHash']==__import__('hashlib').sha256(body).hexdigest()
+ def quotes(family):
+  return parsed['markets'][family][0]['bookmakers'][0]['selections']
+ assert (quotes('moneyline')['A']['price'],quotes('moneyline')['B']['price'])==((2.1,1.8) if reverse else (1.8,2.1))
+ assert (quotes('handicap')['A']['price'],quotes('handicap')['B']['price'])==((2.1,1.8) if reverse else (1.8,2.1))
+ assert parsed['markets']['handicap'][0]['line']==('2.5' if reverse else '-2.5')
+ assert (quotes('totals')['Over']['price'],quotes('totals')['Under']['price'])==(1.8,2.1)
+ assert quotes('correctScore')['0:2' if reverse else '2:0']['price']==3.1
+bad=('<div>'+scoreboard(['alpha'],['gamma'])+scoreboard(['delta'],['beta'])+market_html+'</div>').encode()
+try:P['parse'](bad,teams,'te-synthetic-invalid',checked);raise AssertionError('Ambiguous split identity must reject all market rows')
+except P['ParticipantIdentityError']:pass
+print('PASS: end-to-end split doubles market orientation, identity proof, source hash, and rejection before price extraction.')
