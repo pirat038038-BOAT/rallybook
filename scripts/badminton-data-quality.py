@@ -17,18 +17,25 @@ def quote_state(q,now):
   return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
  if q.get('market')!='match_winner':return 'missing'
  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'missing'
- if not q.get('source') or q.get('identityVerified') is False or q.get('sameBookmaker') is False:return 'unverified'
+ if not q.get('source') or q.get('identityVerified') is not True or q.get('sameBookmaker') is False:return 'unverified'
  if not book(sides[0].get('bookmaker')) or book(sides[0].get('bookmaker'))!=book(sides[1].get('bookmaker')):return 'unverified'
  if any(str(q.get(k)or '').strip().lower() in ('open','opening','previous','close','closing','final')for k in ('phase','stage')) or str(q.get('observationBasis')or '').strip().lower()=='last_price_change':return 'unverified'
  checked=timestamp(q.get('checkedAt'))
  if not checked or not now or checked>now:return 'unverified'
  return 'fresh' if (now-checked).total_seconds()<=3600 else 'stale'
+def selected_quote_state(r,now):
+ p=r.get('prices');q=r.get('priceInfo')
+ if not isinstance(p,list) or len(p)!=2 or not all(valid_price(v)for v in p):return 'missing'
+ if not isinstance(q,dict):return 'unverified'
+ sides=q.get('sides')
+ if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'unverified'
+ if [x['price']for x in sides]!=p:return 'unverified'
+ state=quote_state(q,now)
+ return 'unverified' if state=='missing' else state
 def fresh_state(r,now,extra=()):
  if r.get('sourceConflicts'):return 'unverified'
- candidates=[]
- if priced(r):candidates.append(quote_state(r['priceInfo'],now))
+ candidates=[selected_quote_state(r,now)]
  for q in extra:candidates.append(quote_state(q,now))
- if priced(r) and all(v=='missing' for v in candidates):return 'unverified'
  return next((k for k in ('fresh','stale','unverified') if k in candidates),'missing')
 def daily_quote_index(raw_rows,lookup,canonical):
  # Match-level coverage is symmetric, so reversed aliases do not need price swapping.
@@ -40,7 +47,8 @@ def daily_quote_index(raw_rows,lookup,canonical):
   if timestamp(r.get('start')) is None or timestamp(r.get('start'))!=timestamp(match.get('start')):continue
   q=r.get('priceQuotes')
   if isinstance(q,list):by_id[mid].extend(x for x in q if isinstance(x,dict))
-  if priced(r):by_id[mid].append(r['priceInfo'])
+  # A selected observation must match the displayed pair before being reused.
+  if selected_quote_state(r,timestamp((r.get('priceInfo')or {}).get('checkedAt')) if isinstance(r.get('priceInfo'),dict) else None)=='fresh':by_id[mid].append(r['priceInfo'])
  return by_id
 def freshness(rows,generated_at,today,quotes=None):
  quotes=quotes or {}
