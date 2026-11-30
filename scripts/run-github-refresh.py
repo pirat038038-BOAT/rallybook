@@ -22,6 +22,8 @@ def refresh_hourly_sports(fixtures=True):
  ]
  for script,flags,timeout in (steps if fixtures else steps[1:]):
   if script=='build-sports-details.py':
+   try:subprocess.run([sys.executable,'scripts/volleyball-api-standing-recovery.py'],cwd=ROOT,check=True,timeout=40)
+   except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional volleyball standing recovery failed safely:',type(e).__name__,flush=True)
    try:subprocess.run([sys.executable,'scripts/refresh-football-summaries.py'],cwd=ROOT,check=True,timeout=55)
    except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional football summary enrichment failed safely:',type(e).__name__,flush=True)
   print('Hourly multisport:',script,flush=True)
