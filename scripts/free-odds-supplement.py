@@ -420,7 +420,7 @@ def market_row(q,m,row,sport,stamp,reasons=None):
  group=str(q.get('group_id',''));label=str(q.get('label','')).strip();side=str(q.get('side','')).strip();line=q.get('line')
  scope='match'
  if q.get('period') not in (None,'','match'):
-  if phase!='inplay':return reject('period_not_match')
+  if phase!='inplay' and sport!='basketball':return reject('period_not_match')
   explicit=live_subperiod(sport,q.get('period'),name)
   if not explicit:return reject('period_not_match')
   scope,name=explicit;group='' # match-level group IDs do not establish subperiod scope
@@ -428,6 +428,7 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   # Explicit match-market labels observed in the provider's rejection audit.
   # No generic Line/Total or Correct Set Score guesses: their units/scope can differ.
   aliases={'football':{'alternative asian handicap':'asian handicap','alternative goal line':'goal line'},
+   'basketball':{'game total - odd or even':'total points odd/even','match total points':'total points','game total points':'total points'},
    'tennis':{'match handicap (games)':'game handicap','total games 2-way':'total games'},
    'badminton':{'match handicap (points)':'point handicap','match correct score':'correct score'},
    'volleyball':{'match handicap (points)':'point handicap','match correct score':'correct score'}}
@@ -463,7 +464,7 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   if not unit or linevalue is None or not sel:return reject('handicap_unit_line_or_side')
   if sel=='B':linevalue=-linevalue
  elif name in ('goals over/under','goal line','match goals','total points','points over/under','total sets','total games','games over/under','over/under') or grid_total or (grid and side.casefold() in ('o','u','over','under')):
-  market='totals';sel={'o':'Over','over':'Over','u':'Under','under':'Under'}.get(side.casefold());linevalue=number(label if grid_total else line)
+  market='totals';sel={'o':'Over','over':'Over','u':'Under','under':'Under'}.get(side.casefold());linevalue=number(label if grid_total or (sport=='basketball' and name=='total points' and linekind=='total') else line)
   unit='sets' if name=='total sets' else 'games' if name in ('total games','games over/under') else 'points' if name in ('total points','points over/under') else {'football':'goals','basketball':'points'}.get(sport)
   if not unit or linevalue is None or linevalue<0:return reject('total_unit_or_line')
  elif name=='double chance' and sport=='football':
@@ -473,8 +474,9 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   market='correctScore';unit='score';parts=re.split('[-:]',label);sel=':'.join(parts[::-1] if rev else parts)
  elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
+  if sport=='basketball' and name=='total points odd/even':unit='points'
  if not market or not sel:return reject('market_or_selection_unmapped')
- return dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
+ return dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period=scope if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
 def tennis_rows(doc,date):
  # Existing TennisExplorer compact tuples are the canonical fixture registry.
  # No new match IDs, no guesses for missing times, and no overwriting prices.
