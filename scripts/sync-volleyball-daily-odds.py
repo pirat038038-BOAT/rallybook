@@ -8,7 +8,7 @@ import json
 import pathlib
 import runpy
 import tempfile
-from collections import defaultdict
+from collections import defaultdict,Counter
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -33,13 +33,15 @@ def stage(r):
     return "conflict" if live and pre else "live" if live else "prematch" if pre else "unknown"
 
 def pairs(matches,records,now):
-    index={m["id"]:m for m in matches if m.get("status") in ("scheduled","live")}
+    counts=Counter(m["id"] for m in matches)
+    index={m["id"]:m for m in matches if counts[m["id"]]==1 and m.get("status") in ("scheduled","live") and not m.get("sourceConflicts")}
     groups=defaultdict(lambda:defaultdict(set))
     for r in records:
         if not isinstance(r,dict) or r.get("market")!="moneyline" or r.get("period") not in ("match","match-inplay") or r.get("unit")!="winner" or r.get("line") not in ("",None):
             continue
+        if r.get("identityVerified") is False or r.get("sourceConflicts") or r.get("conflict"):continue
         m=index.get(r.get("matchId"))
-        if not m or (r.get("a"),r.get("b"))!=(m.get("a"),m.get("b")):
+        if not m or not m.get("a") or not m.get("b") or m["a"]==m["b"] or (r.get("a"),r.get("b"))!=(m.get("a"),m.get("b")):
             continue
         if any(norm(r.get(k)) in HISTORICAL for k in ("phase","stage")) or norm(r.get("observationBasis"))=="last_price_change":
             continue
@@ -66,14 +68,20 @@ def pairs(matches,records,now):
             continue
         p,side=r.get("price"),r.get("selection")
         if type(p) not in (int,float) or not 1<p<100000 or side not in ("A","B"): continue
-        key=(m["id"],t,provider,source,book.strip(),st,r["period"])
+        sid=r.get("sourceMatchId")
+        if sid is not None and not isinstance(sid,(str,int)):continue
+        basis=r.get("observationBasis")
+        if basis is not None and not isinstance(basis,str):continue
+        key=(m["id"],t,provider,source,book.strip(),st,r["period"],str(sid or ""),basis or "")
         groups[key][side].add(p)
     best={}
-    for (mid,t,provider,source,book,st,period),sides in sorted(groups.items()):
+    for (mid,t,provider,source,book,st,period,sid,basis),sides in sorted(groups.items()):
         if set(sides)!={"A","B"} or any(len(v)!=1 for v in sides.values()): continue
         q=dict(market="match_winner",phase=st,checkedAt=t.isoformat(),provider=provider,source=source,
                sameBookmaker=True,sides=[dict(bookmaker=book,price=next(iter(sides[s]))) for s in ("A","B")],
                observationBasis="archive_verified_pair")
+        if sid:q["sourceMatchId"]=sid
+        if basis:q["archiveObservationBasis"]=basis
         if mid not in best or t>instant(best[mid]["checkedAt"]): best[mid]=q
     return best
 
@@ -116,7 +124,7 @@ def main():
         result=apply(doc,read(archive) if archive_present else {"sport":"volleyball","date":date,"records":[]},now)
         form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
         audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]
-        doc["volleyballColumnAudit"]=audit(doc,read(form) if form.exists() else {})
+        doc["volleyballColumnAudit"]=audit(doc,read(form) if form.exists() else {},now)
         doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"measuredAt":now.isoformat()}
         data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
         with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
