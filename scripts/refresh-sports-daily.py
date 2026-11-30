@@ -184,6 +184,50 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None):
  return {**details,'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked,'sourceContexts':contexts,'priceQuotes':CONTEXT['espn_quotes'](competition,source,checked,sport)}
 
 def identity(name):return ''.join(c for c in unicodedata.normalize('NFKD',name).casefold() if c.isalnum() and not unicodedata.combining(c))
+def badminton_field_fill(target,source):
+ # Called only after an unambiguous exact fixture association. Require
+ # independent evidence for each newly recovered field, not a guessed value.
+ if target.get('sourceConflicts') or source.get('sourceConflicts'):return
+ if not all(source.get(k) for k in ('provider','source','checkedAt')):return
+ evidence={k:source[k] for k in ('provider','source','checkedAt')}
+ evidence['sourceMatchId']=source.get('id')
+ for field in ('country','round','gender','discipline'):
+  if not target.get(field) and isinstance(source.get(field),str) and source[field].strip():
+   target[field]=source[field]
+   if field=='country':target['countryBasis']=source.get('countryBasis')
+   target.setdefault('fieldEvidence',{})[field]=dict(evidence)
+ # Only a completed, agreeing result can supply missing final game scores.
+ # A truncated or contradictory series cannot replace even a partial one.
+ def scores(r):
+  return [str(x) for x in (r.get('score') or [])]
+ def games(r):
+  p=r.get('periodScores')
+  if not isinstance(p,list) or len(p)!=2 or not all(isinstance(v,list) for v in p) or len(p[0])!=len(p[1]) or len(p[0]) not in (2,3):return None
+  wins=[0,0]
+  try:
+   for x,y in zip(*p):
+    if isinstance(x,bool) or isinstance(y,bool) or wins[0]==2 or wins[1]==2:return None
+    x,y=int(x),int(y);hi,lo=max(x,y),min(x,y)
+    if lo<0 or not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return None
+    wins[int(y>x)]+=1
+  except (ValueError,TypeError):return None
+  return p if list(map(str,wins))==scores(r) and max(wins)==2 and r.get('winner')==wins.index(2)+1 else None
+ if target.get('status')==source.get('status')=='completed' and target.get('winner')==source.get('winner') and scores(target)==scores(source) and not target.get('periodScoreConflict') and not source.get('periodScoreConflict') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default',str(target.get('statusDetail') or '')+' '+str(source.get('statusDetail') or ''),re.I):
+  good=games(source);old=target.get('periodScores') or [[],[]]
+  if good and not games(target) and len(old)==2 and all(isinstance(x,list) and len(x)<=len(y) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,good)):
+   target['periodScores']=copy.deepcopy(good);target.setdefault('fieldEvidence',{})['periodScores']=dict(evidence)
+def badminton_exact_association(a,b):
+ # Names, complete kickoff, competition and known category must agree.
+ # No fuzzy matching or name-only binding. Unknown fields may be filled.
+ if a.get('date')!=b.get('date') or not a.get('start') or not b.get('start'):return False
+ try:
+  x,y=[dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')) for r in (a,b)]
+  if x.tzinfo is None or y.tzinfo is None or x!=y:return False
+ except (ValueError,TypeError,AttributeError):return False
+ names=lambda r:sorted(identity(r.get(k) or '') for k in ('a','b'))
+ if names(a)!=names(b) or not all(names(a)) or len(set(names(a)))!=2:return False
+ if not identity(a.get('competition') or '') or identity(a.get('competition') or '')!=identity(b.get('competition') or ''):return False
+ return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
 def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
@@ -191,7 +235,13 @@ def deduplicate(rows):
  for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI'),m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
   key=(m['date'],m.get('time'),*sorted([identity(m['a']),identity(m['b'])]))
-  choices=seen.setdefault(key,[]);old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender']) and (m['provider'] not in ('BWF import','SportsAPI') or (x.get('gender')==m.get('gender') and x.get('discipline')==m.get('discipline') and dt.datetime.fromisoformat(x['start'].replace('Z','+00:00'))==dt.datetime.fromisoformat(m['start'].replace('Z','+00:00'))))),None)
+  choices=seen.setdefault(key,[])
+  badminton='-badminton-' in m['id']
+  if badminton and m['provider'] in ('BWF import','SportsAPI'):
+   candidates=[x for x in choices if x['provider']!=m['provider'] and badminton_exact_association(x,m)]
+   old=candidates[0] if len(candidates)==1 else None
+  else:
+   old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender'])),None)
   if old:
    if identity(m['a'])==identity(old['b']) and identity(m['b'])==identity(old['a']):
     m={**m,'a':old['a'],'b':old['b'],'aId':m.get('bId'),'bId':m.get('aId'),'score':m['score'][::-1],'periodScores':m.get('periodScores',[[],[]])[::-1],'prices':m.get('prices',[None,None])[::-1],'winner':3-m['winner'] if m.get('winner') in (1,2) else m.get('winner')}
@@ -199,6 +249,8 @@ def deduplicate(rows):
     for quote in m.get('priceQuotes',[]):
      CONTEXT['reverse_quote'](quote)
     if m.get('standings'):m['standings']=m['standings'][::-1]
+   if badminton and badminton_exact_association(old,m) and sum(x['provider']!=m['provider'] and badminton_exact_association(x,m) for x in choices)==1:
+    badminton_field_fill(old,m);badminton_field_fill(m,old)
    contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}
    conflict=old['status']=='completed' and m['status']=='completed' and old['score']!=m['score']
@@ -285,6 +337,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
       row[field]=prior.get(field,[])+row.get(field,[])
      if prior.get('standings'):row['standings']=prior['standings']
+     if sport=='badminton':
+      badminton_field_fill(row,prior)
+      for field,proof in prior.get('fieldEvidence',{}).items():
+       if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      for field in ('round','country','gender','discipline'):
       if not row.get(field) and prior.get(field):row[field]=prior[field]
      if (row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
