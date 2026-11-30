@@ -30,6 +30,7 @@ jobs:
       - run: python scripts/basketball_catalog.py
       - run: python scripts/basketball_player_analytics.py
       - run: python scripts/basketball_weekly_reports.py
+      - run: python scripts/basketball_efficiency.py
       - run: python -m unittest discover -s scripts -p 'test_basketball*.py' -v
       - uses: actions/setup-node@v4
         with:
