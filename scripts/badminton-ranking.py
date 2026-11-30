@@ -47,6 +47,15 @@ def rank_index(rows):
  for r in combine(rows):
   if r['participantKey']:by_key.setdefault((r['discipline'],r['participantKey']),[]).append(r)
  return by_key
+def match_discipline(row):
+ raw=str(row.get('discipline')or '').strip()
+ if raw.upper() in DISCIPLINES:return raw.upper()
+ gender=str(row.get('gender')or '').lower()
+ return {('singles','men'):'MS',('singles','women'):'WS',('doubles','men'):'MD',('doubles','women'):'WD',('doubles','mixed'):'XD'}.get((raw.lower(),gender))
+def match_ranks(index,row):
+ discipline=match_discipline(row)
+ if not discipline:return [None,None]
+ return [as_of(index,row.get(k),discipline,row['date'])for k in ('aKey','bKey')]
 def as_of(index,key,discipline,match_date):
  # Publication time is unknown. Never use same-day or future snapshots.
  if not key or discipline not in DISCIPLINES:return None
