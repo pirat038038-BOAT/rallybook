@@ -4,7 +4,7 @@
 <style>
 body{font:16px system-ui,sans-serif;background:#f3f6fa;color:#15263a;margin:0}main{max-width:1100px;margin:auto;padding:24px}header,section,details{background:white;padding:16px;border-radius:12px;margin:12px 0}h1{margin:0}input,select,button{font:inherit;padding:8px;margin:4px}summary{cursor:pointer;font-weight:bold}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px;border-bottom:1px solid #dce4ee}.scroll{overflow:auto}.warn{color:#a13b19}.metrics{display:flex;gap:24px;flex-wrap:wrap}.metric strong{display:block;font-size:26px}
 </style>
-<main><header><h1>Rallybook | Volleyball</h1><p id="status" role="status">กำลังโหลดรายงาน...</p></header>
+<main><header><h1>Rallybook | Volleyball</h1><p><a href="./teams.html">Team Monitoring &amp; สถิติรายเซต</a></p><p id="status" role="status">กำลังโหลดรายงาน...</p></header>
 <section class="metrics" id="metrics"></section>
 <section><label>ประเภท <select id="discipline"><option value="indoor">ในร่ม</option><option value="beach">ชายหาด</option></select></label>
 <label>วันที่ <select id="day"></select></label><label>สถานะ <select id="matchstatus"><option value="">ทั้งหมด</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="finished">Finished</option></select></label><label>ค้นหา <input id="query" placeholder="ประเทศ ลีก ทีม"></label><button id="expand">เปิดทั้งหมด</button><button id="collapse">ย่อทั้งหมด</button></section>
@@ -43,8 +43,8 @@ function render(){
 }
 el("discipline").onchange=el("day").onchange=()=>{if(report){filters();render();}};el("matchstatus").onchange=()=>report&&render();el("reset").onclick=()=>{if(report){filters();render();}};
 el("csv").onclick=()=>{const cell=v=>{let s=String(v??"");if(/^[\s]*[=+\-@]/.test(s))s="\u0027"+s;return "\u0022"+s.replaceAll("\u0022","\u0022\u0022")+"\u0022";};const rows=[["Date","Time","Country","League","Team A","Team B","Status","Sets"],...visible.map(({m,g})=>[el("day").value,new Date(m.start_at).toLocaleTimeString("en-GB",{timeZone:"Asia/Bangkok"}),g.country,g.league_name,m.home_name||m.home_id,m.away_name||m.away_id,m.status,(m.sets||[]).map(s=>s.join(":")).join(" / ")])];const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="volleyball-"+el("day").value+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};el("query").oninput=()=>report&&render();
-el("expand").onclick=()=>document.querySelectorAll("details").forEach(d=>d.open=true);
-el("collapse").onclick=()=>document.querySelectorAll("details").forEach(d=>d.open=false);
+el("expand").onclick=()=>document.querySelectorAll("#groups details").forEach(d=>d.open=true);
+el("collapse").onclick=()=>document.querySelectorAll("#groups details").forEach(d=>d.open=false);
 fetch("./volleyball-report.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json();}).then(r=>{
  if(r.schema_version!==1||!r.daily||!r.coverage||!r.freshness)throw Error("Unsupported report");
  report=r;for(const day of Object.keys(r.calendar||{[r.local_date]:r.daily}).sort()){const opt=node("option",day,el("day"));opt.value=day;}el("day").value=r.local_date;filters();el("status").textContent="วันที่ข้อมูล: "+r.local_date+" | สร้างรายงาน: "+r.generated_at;
