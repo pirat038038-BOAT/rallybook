@@ -9,7 +9,7 @@ from pathlib import Path
 from collections import defaultdict
 from basketball_catalog import catalog, standings, ranking_history
 from basketball_dashboard_export import build
-from basketball_player_analytics import player_profile, leaderboard, observed_affiliations, COUNT_FIELDS, SHOTS
+from basketball_player_analytics import player_profile, leaderboard, observed_affiliations, COUNT_FIELDS, SHOTS, ADVANCED
 from basketball_weekly_reports import reports
 from basketball_efficiency import team_efficiency
 
@@ -28,7 +28,7 @@ def build_center(matches, players, league, season, team, opponent=None, venue="o
     for row in p:
         if row.get("player_id"):
             player_groups[row["player_id"]].append(row)
-    metrics=(*COUNT_FIELDS,"minutes","plus_minus",*(k+"_pct" for k in SHOTS))
+    metrics=(*COUNT_FIELDS,"minutes","plus_minus",*(k+"_pct" for k in SHOTS),*ADVANCED)
     profiles=[]
     for pid,rows in sorted(player_groups.items(),key=lambda x:str(x[0])):
         profile=player_profile(rows,pid,limit=limit)
