@@ -646,3 +646,6 @@ print('PASS OpenLigaDB table schema, scope, record reconciliation and no inferre
 assert OL['missing']({'standings':[{'points':0.0,'views':{'overall':{'wins':0.0,'draws':0.0,'losses':0.0}}},None]})==4
 assert OL['missing']({'standings':[]})==8
 assert OL['missing']({'standings':[{'points':0,'wins':0,'draws':0,'losses':0},{'points':4,'wins':1,'draws':1,'losses':1}]})==0
+
+assert OL['normalize']([{**ol_payload[0],'teamId':999},*ol_payload[1:]],'soccer/ger.1',2026,'stamp') is None
+assert OL['normalize']([{**ol_payload[0],'teamId':1},*ol_payload[1:]],'soccer/ger.1',2026,'stamp') is not None
