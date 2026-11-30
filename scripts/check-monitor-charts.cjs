@@ -351,3 +351,14 @@ assert(M.badmintonGameHtml(grouped).includes('&lt;Open&gt;'));
 assert(M.badmintonGameHtml(grouped).includes('ฟอร์มย้อนหลัง'));
 assert(!M.badmintonGameHtml(M.badmintonGameModel([],'A')).includes('NaN'));
 console.log('PASS: badminton tournament and discipline summaries, safe labels and rolling windows');
+
+for(const level of [100,300,500,750,1000])assert.equal(M.badmintonLevel('BWF Super '+level),'Super '+level);
+assert.equal(M.badmintonLevel('World Junior Championships'),'World Junior Championships');
+assert.equal(M.badmintonLevel('World Championships'),'World Championships');
+assert.equal(M.badmintonLevel('Thomas Cup'),'Thomas Cup');
+assert.equal(M.badmintonLevel('International Challenge'),'International Challenge');
+assert.equal(M.badmintonLevel('Unspecified Open'),'ไม่ยืนยันระดับ');
+assert.equal(M.badmintonLevel('Super 10000'),'ไม่ยืนยันระดับ');
+assert.equal(M.badmintonGroups(grouped,'level').reduce((s,g)=>s+g.played,0),grouped.valid);
+assert(M.badmintonGameHtml(grouped).includes('ผลงานแยกตามระดับที่ระบุชัดเจน'));
+console.log('PASS: explicit badminton tournament levels and unknown classification');
