@@ -1,0 +1,46 @@
+import datetime as dt
+import runpy
+from pathlib import Path
+import unittest
+
+M=runpy.run_path(str(Path(__file__).with_name("sync-volleyball-daily-odds.py")))
+NOW=dt.datetime(2026,11,30,15,0,tzinfo=dt.timezone.utc)
+
+def fixture(**kw):
+    return dict(dict(id="v1",a="Alpha",b="Beta",status="scheduled",start="2026-11-30T16:00:00Z",prices=[None,None]),**kw)
+def quote(side,**kw):
+    return dict(dict(matchId="v1",a="Alpha",b="Beta",market="moneyline",period="match",unit="winner",line="",bookmaker="Book",selection=side,price=1.9,checkedAt="2026-11-30T14:30:00Z",phase="prematch",source="https://example.invalid/odds",provider="Example"),**kw)
+def apply(rows,records):
+    doc=dict(sport="volleyball",date="2026-11-30",matches=rows)
+    return M["apply"](doc,dict(sport="volleyball",date=doc["date"],records=records),NOW)
+
+class SyncTests(unittest.TestCase):
+    def test_archive_pair(self):
+        m=fixture()
+        self.assertEqual(apply([m],[quote("A"),quote("B",price=2.1)])["changed"],1)
+        self.assertEqual(m["prices"],[1.9,2.1])
+        self.assertEqual(m["priceInfo"]["checkedAt"],"2026-11-30T14:30:00+00:00")
+    def test_never_mix(self):
+        for kw in (dict(bookmaker="Other"),dict(checkedAt="2026-11-30T14:31:00Z"),dict(provider="Other"),dict(b="Other"),dict(phase="live")):
+            self.assertEqual(apply([fixture()],[quote("A"),quote("B",**kw)])["changed"],0)
+    def test_stale_and_historical(self):
+        for kw in (dict(checkedAt="2026-11-30T13:59:00Z"),dict(checkedAt="2026-11-30T15:01:00Z"),dict(phase="close"),dict(observationBasis="last_price_change")):
+            self.assertEqual(apply([fixture()],[quote("A",**kw),quote("B",**kw)])["changed"],0)
+    def test_live_only(self):
+        self.assertEqual(apply([fixture(status="live")],[quote("A"),quote("B")])["changed"],0)
+        self.assertEqual(apply([fixture(status="live")],[quote("A",phase="live"),quote("B",phase="live")])["changed"],1)
+    def test_no_overwrite_existing_newer(self):
+        m=fixture(prices=[2.0,1.8],priceInfo=dict(sameBookmaker=True,phase="prematch",checkedAt="2026-11-30T14:45:00Z"))
+        self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],0)
+        self.assertEqual(m["prices"],[2.0,1.8])
+    def test_conflicting_duplicate(self):
+        self.assertEqual(apply([fixture()],[quote("A"),quote("A",price=2.0),quote("B")])["changed"],0)
+    def test_completed_and_overdue(self):
+        for m in (fixture(status="completed"),fixture(start="2026-11-30T14:00:00Z")):
+            self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],0)
+    def test_mismatched_day(self):
+        with self.assertRaises(ValueError):
+            M["apply"](dict(sport="volleyball",date="2026-11-30",matches=[]),dict(sport="volleyball",date="2026-12-01",records=[]),NOW)
+
+if __name__=="__main__":
+    unittest.main()
