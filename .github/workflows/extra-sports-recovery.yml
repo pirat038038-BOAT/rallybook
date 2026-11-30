@@ -9,6 +9,11 @@ on:
       - 'scripts/fivb-beach-probe.py'
       - '.github/workflows/extra-sports-recovery.yml'
   workflow_dispatch:
+    inputs:
+      probe_fivb:
+        description: 'Run one approved FIVB capability check (no publication)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -24,3 +29,21 @@ jobs:
           python-version: '3.11'
       - run: python scripts/fivb-beach-probe.py --self-test
       - run: python scripts/check-extra-sports.py
+
+  fivb-capability:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe_fivb && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check approved public FIVB fields without writing match data
+        env:
+          FIVB_VIS_APP_ID: ${{ secrets.FIVB_VIS_APP_ID }}
+          FIVB_VIS_PROBE_APPROVED: ${{ vars.FIVB_VIS_PROBE_APPROVED }}
+        run: python scripts/fivb-beach-probe.py
