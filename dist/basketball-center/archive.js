@@ -32,5 +32,68 @@ function quotes(doc,id,now=Date.now()){
  return out.sort((a,b)=>Date.parse(a.checkedAt)-Date.parse(b.checkedAt));
 }
 function grouped(rows){const m=new Map();for(const r of rows){const k=JSON.stringify([r.provider,r.bookmaker,r.market,r.period,r.phase,r.unit,r.line,r.selection]);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return [...m.values()]}
-const api={fixtures,quotes,grouped};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.BasketballArchive=api;
+
+// Compare only identical market, scope, unit, phase and line. Keep selections separate.
+function contexts(rows){
+ const m=new Map();
+ for(const r of rows){
+  const key=JSON.stringify([r.market,r.period,r.phase,r.unit,r.line]);
+  if(!m.has(key))m.set(key,[]);
+  m.get(key).push(r);
+ }
+ return [...m.entries()].map(([key,records])=>({key,label:JSON.parse(key).map(x=>x||"—").join(" / "),records}));
+}
+function knownBook(s){return typeof s==="string"&&s.trim()&&!/^(unknown|ไม่ระบุ)/i.test(s.trim())}
+function comparisons(rows,mode="bookmaker"){
+ if(!["bookmaker","overview"].includes(mode))throw Error("Invalid chart mode");
+ if(contexts(rows).length>1)throw Error("Mixed odds contexts");
+ const exact=new Map();
+ for(const r of rows){
+  if(!knownBook(r.bookmaker)||!knownBook(r.provider))continue;
+  const key=JSON.stringify([r.provider,r.bookmaker,r.selection,r.checkedAt]);
+  if(!exact.has(key))exact.set(key,{...r,conflict:false});
+  else if(exact.get(key).price!==r.price)exact.get(key).conflict=true;
+ }
+ const verified=[...exact.values()].filter(r=>!r.conflict);
+ if(mode==="bookmaker"){
+  return grouped(verified).map(g=>({label:[g[0].provider,g[0].bookmaker,g[0].selection].join(" / "),selection:g[0].selection,points:g.map(r=>({at:r.checkedAt,value:r.price,n:1}))}));
+ }
+ // At each exact observation timestamp, count each named bookmaker once.
+ // Conflicting prices from different providers for the same book are withheld.
+ const observations=new Map();
+ for(const r of verified){
+  const key=JSON.stringify([r.selection,r.checkedAt,r.bookmaker.trim().toLowerCase()]);
+  if(!observations.has(key))observations.set(key,{...r,conflict:false});
+  else if(observations.get(key).price!==r.price)observations.get(key).conflict=true;
+ }
+ const buckets=new Map();
+ for(const r of observations.values()){
+  if(r.conflict)continue;
+  const key=JSON.stringify([r.selection,r.checkedAt]);
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push(r.price);
+ }
+ const series=new Map();
+ for(const [key,values] of buckets){
+  const [selection,at]=JSON.parse(key);values.sort((a,b)=>a-b);
+  const i=Math.floor(values.length/2),value=values.length%2?values[i]:(values[i-1]+values[i])/2;
+  if(!series.has(selection))series.set(selection,[]);
+  series.get(selection).push({at,value,n:values.length});
+ }
+ return [...series.entries()].map(([selection,points])=>({label:"Median / "+selection,selection,points:points.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))}));
+}
+function csv(rows,matchId){
+ const escape=v=>{
+  let s=String(v??"");
+  if(typeof v==="string"&&/^[\s]*[=+\-@]/.test(s))s="'"+s;
+  return '"'+s.replaceAll('"','""')+'"';
+ };
+ const fmt=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+ const header=["Match ID","Date ICT","Time ICT","Checked UTC","Provider","Bookmaker","Market","Period","Phase","Unit","Line","Selection","Decimal odds"];
+ return "\uFEFF"+[header,...rows.map(r=>{
+ const p=fmt.formatToParts(new Date(r.checkedAt)),get=k=>p.find(x=>x.type===k)?.value;
+ return [matchId,[get("year"),get("month"),get("day")].join("-"),[get("hour"),get("minute"),get("second")].join(":"),r.checkedAt,r.provider,r.bookmaker,r.market,r.period,r.phase,r.unit,r.line,r.selection,r.price];
+ })].map(row=>row.map(escape).join(",")).join("\r\n");
+}
+const api={fixtures,quotes,grouped,contexts,comparisons,csv};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.BasketballArchive=api;
 })(globalThis);
