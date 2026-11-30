@@ -28,17 +28,17 @@ def pairs(rows,records,now):
   else:
    if phase!='live' or q.get('period')!='match-inplay' or t<start:continue
    stage='live'
-  if q.get('source')!='https://moviodds.com/odds?sport=badminton' or q.get('bookmaker')!='bet365' or not q.get('sourceMatchId') or not q.get('sourceSelectionId'):continue
+  if q.get('source')!='https://moviodds.com/odds?sport=badminton' or q.get('bookmaker')!='bet365' or not q.get('sourceMatchId') or not q.get('sourceSelectionId') or not q.get('sourceMarketGroupId'):continue
   if not valid(q.get('price')) or q.get('selection') not in ('A','B'):continue
-  key=(row['id'],str(q['sourceMatchId']),t,download,stage)
+  key=(row['id'],str(q['sourceMatchId']),str(q['sourceMarketGroupId']),t,download,stage)
   groups[key][q['selection']].add((q['price'],str(q['sourceSelectionId']),quoted))
  out={}
- for (mid,sid,t,download,stage),sides in groups.items():
+ for (mid,sid,group,t,download,stage),sides in groups.items():
   if set(sides)!={'A','B'} or any(len(v)!=1 for v in sides.values()):continue
   a,b=[next(iter(sides[s])) for s in ('A','B')]
   if a[1]==b[1]:continue
-  quote={'market':'match_winner','phase':stage,'stage':stage,'checkedAt':t.isoformat(),'provider':'MoviOdds','source':'https://moviodds.com/odds?sport=badminton','sameBookmaker':True,'identityVerified':True,'sourceMatchId':sid,'rowBinding':binding(active[mid]),'observationBasis':'archive_verified_pair','sides':[{'bookmaker':'bet365','price':v[0]} for v in (a,b)]}
-  if mid not in out or t>instant(out[mid]['checkedAt']):out[mid]=quote
+  quote={'market':'match_winner','phase':stage,'stage':stage,'checkedAt':t.isoformat(),'provider':'MoviOdds','source':'https://moviodds.com/odds?sport=badminton','sameBookmaker':True,'identityVerified':True,'sourceMatchId':sid,'sourceMarketGroupId':group,'rowBinding':binding(active[mid]),'observationBasis':'archive_verified_pair','sides':[{'bookmaker':'bet365','price':v[0]} for v in (a,b)]}
+  if mid not in out or (t,group,sid)>(instant(out[mid]['checkedAt']),out[mid]['sourceMarketGroupId'],out[mid]['sourceMatchId']):out[mid]=quote
  return out
 def apply(doc,archive,now):
  if doc.get('sport')!='badminton' or archive.get('sport')!='badminton' or doc.get('date')!=archive.get('date'):raise ValueError('Snapshot identity mismatch')
