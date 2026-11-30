@@ -48,6 +48,20 @@ class BasketballTests(unittest.TestCase):
             self.assertEqual(len(rows),8)
             self.assertEqual(rows[0]["Time UTC"],"13:00:00")
             self.assertEqual(rows[0]["Points For"],"")
+    def test_final_without_breakdown(self):
+        data=build([fixture(quarters=None)],"A","B")
+        self.assertEqual(data["summary"]["valid"],0)
+        self.assertEqual(data["summary"]["final_sample"],1)
+        self.assertEqual(data["summary"]["periods"]["FT"]["points_for"],103)
+        self.assertEqual(data["series"][0]["periods"]["FT"],{"for":103,"against":101})
+        self.assertFalse(data["series"][0]["breakdown_verified"])
+        self.assertEqual(data["h2h"]["periods"]["Q1"]["sample"],0)
+    def test_conflicting_duplicate(self):
+        data=build([fixture(),fixture(final=[104,101])],"A","B")
+        self.assertEqual(data["quality"]["conflicting_final_ids"],1)
+        self.assertEqual(data["summary"]["selected"],0)
+        self.assertEqual(data["h2h"]["selected"],0)
+        self.assertEqual(data["series"],[])
     def test_invalid_filter(self):
         with self.assertRaises(ValueError):
             build([],"A",venue="invalid")
