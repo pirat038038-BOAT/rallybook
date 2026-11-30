@@ -1,0 +1,72 @@
+"""Offline hourly orchestration checks; no imports of provider code or requests."""
+import pathlib
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+# Daily prices recovered from supplemental providers must also appear in the
+# same refresh's match detail archive, without a second full detail rebuild.
+import ast
+hourly_tree=ast.parse((ROOT/'scripts/run-github-refresh.py').read_text())
+def hourly_calls(nodes):
+    return [n for node in nodes for n in ast.walk(node) if isinstance(n,ast.Call)]
+def script_calls(nodes,name):
+    return [n for n in hourly_calls(nodes) if any(isinstance(a,ast.Constant) and a.value=='scripts/'+name for a in ast.walk(n))]
+body=[n for n in hourly_tree.body if not isinstance(n,ast.FunctionDef)]
+details_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='refresh_sports_details')
+assert len(script_calls(hourly_tree.body,'build-sports-details.py'))==1
+assert len(script_calls(details_fn.body,'build-sports-details.py'))==1
+details_calls=[n for n in hourly_calls(body) if isinstance(n.func,ast.Name) and n.func.id=='refresh_sports_details']
+assert len(details_calls)==1
+detail_line=details_calls[0].lineno
+for script in ('sync-volleyball-daily-odds.py','bridge-daily-odds.py'):
+    assert script_calls(body,script) and all(n.lineno<detail_line for n in script_calls(body,script))
+assert all(n.lineno>detail_line for n in script_calls(body,'report-odds-freshness.py'))
+print('PASS: supplemental daily prices precede the single match detail rebuild and freshness report')
+
+# Exercise the actual orchestration statements with a fake subprocess runner.
+# This is intentionally offline and never calls network/provider scripts.
+import datetime as dt
+import json
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+
+start = next(i for i,n in enumerate(body) if isinstance(n,ast.Expr) and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Name) and n.value.func.id=='refresh_hourly_sports')
+end = next(i for i,n in enumerate(body) if script_calls([n],'report-odds-freshness.py'))
+fixture_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='refresh_hourly_sports')
+plan=compile(ast.Module(body=[fixture_fn,details_fn,*body[start:end+1]],type_ignores=[]),'hourly-offline','exec')
+
+def exercise(full=False,fail=()):
+    calls=[];error=None
+    def fake_run(args,**kwargs):
+        name=pathlib.Path(args[1]).name
+        calls.append((name,*args[2:]))
+        assert kwargs.get('check') is True
+        if name in fail:raise subprocess.CalledProcessError(1,args)
+        return SimpleNamespace(returncode=0)
+    with tempfile.TemporaryDirectory() as folder:
+        root=pathlib.Path(folder);(root/'data').mkdir()
+        fake=SimpleNamespace(run=fake_run,TimeoutExpired=subprocess.TimeoutExpired,CalledProcessError=subprocess.CalledProcessError)
+        try:exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json})
+        except subprocess.CalledProcessError as e:error=pathlib.Path(e.cmd[1]).name
+    return calls,error
+
+def names(calls):return [c[0] for c in calls]
+for full in (False,True):
+    calls,error=exercise(full)
+    order=names(calls)
+    assert error is None
+    assert ('refresh-sports-daily.py' in order)==(not full)
+    assert order.count('build-sports-details.py')==1
+    assert order.index('sync-volleyball-daily-odds.py')<order.index('bridge-daily-odds.py')<order.index('build-sports-details.py')<order.index('report-odds-freshness.py')
+    assert order.index('refresh-football-summaries.py')<order.index('build-sports-details.py')
+    for collector in ('free-odds-supplement.py','api-football-supplement.py'):
+        assert calls.index((collector,'--reserve'))<calls.index((collector,'--collect'))<order.index('bridge-daily-odds.py')
+for optional in ('free-odds-supplement.py','api-football-supplement.py','api-sports-extra-probe.py','sync-volleyball-daily-odds.py','refresh-football-summaries.py'):
+    calls,error=exercise(fail=(optional,))
+    assert error is None and names(calls)[-1]=='report-odds-freshness.py'
+    if optional in ('free-odds-supplement.py','api-football-supplement.py'):assert (optional,'--collect') not in calls
+for required in ('refresh-sports-context.py','build-odds-history.py','bridge-daily-odds.py','build-sports-details.py'):
+    calls,error=exercise(fail=(required,))
+    assert error==required and names(calls)[-1]==required
+    assert 'report-odds-freshness.py' not in names(calls)
+print('PASS: hourly/full plans, optional provider failure isolation, and mandatory-stage fail-closed behavior (mocked subprocesses; no network)')

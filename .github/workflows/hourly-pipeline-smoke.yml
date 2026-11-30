@@ -1,0 +1,33 @@
+name: Rallybook hourly pipeline smoke
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/hourly-pipeline-smoke.yml"
+      - "scripts/run-github-refresh.py"
+      - "scripts/check-hourly-pipeline-order.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-control:
+    name: Runner availability (no repository checkout)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify runner starts
+        run: |
+          echo "GitHub hosted runner started"
+          python3 --version
+  pipeline-order:
+    name: Offline hourly ordering
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Python syntax and execution order (no source requests)
+        run: |
+          python3 -m py_compile scripts/run-github-refresh.py
+          python3 scripts/check-hourly-pipeline-order.py
