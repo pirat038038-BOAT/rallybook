@@ -149,11 +149,14 @@ def collect_import(sport,stamp):
     date=(local_now.date()+dt.timedelta(days=delta)).isoformat()
     board=M['read'](D/'sports-daily'/sport/(date+'.json.gz'),{})
     if board.get('sport')==sport and board.get('date')==date:boards[date]=board.get('matches',[])
-   gaps={}
+   gaps={};market_gaps={}
    for date,rows in boards.items():
     archive=M['read'](D/'odds-history'/sport/(date+'.json.gz'),{})
     records=archive.get('records',[]) if archive.get('sport')==sport and archive.get('date')==date else []
-    gaps[date]=priority['weights'](rows,records,date,local_now)
+    grades=priority['grades'](rows,records,date,local_now)
+    gaps[date]={mid:sum(v.values()) for mid,v in grades.items()}
+    market_gaps[date]=priority['summarize'](grades)
+   report['marketGaps']=market_gaps
    target_date=priority['choose_date'](boards,local_now,gaps)
    if target_date is None:
     report['status']='no_upcoming_canonical_fixture' if not any(gaps.values()) else 'no_missing_or_stale_markets'
