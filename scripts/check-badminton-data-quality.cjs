@@ -13,3 +13,8 @@ assert.equal(Q.gapRows(fresh,'missing','a').length,1);assert.equal(Q.gapRows(fre
 assert(Q.gapHtml(Q.gapRows(fresh,'missing')).includes('&lt;A&gt;'));
 assert(!Q.freshnessHtml({eligible:0,fresh:0,missing:0,stale:0,unverified:0,providers:[]}).includes('NaN'));
 console.log('PASS: freshness dashboard and searchable gaps');
+
+assert(Q.freshnessHtml(fresh,'วันนี้').includes('· วันนี้ ·'));
+assert(Q.freshnessHtml(fresh).includes('ผูกกับแมตช์ได้'));
+assert(!Q.freshnessHtml(null,'วันนี้').includes('NaN'));
+console.log('PASS: freshness scope and legacy missing report');
