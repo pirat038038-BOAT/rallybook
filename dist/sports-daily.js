@@ -212,10 +212,10 @@ function basketballDailyArchive(rows,archive,date,now=Date.now()){
   if(['source_display','current'].includes(q.phase)&&(!Number.isFinite(start)||checked>start||q.inPlay===true))continue;
   if(q.phase==='live'&&(!Number.isFinite(start)||checked<start||!['live','completed'].includes(m.status)))continue;
   if(q.phase==='close'&&m.status!=='completed')continue;
-  const expected=q.market==='moneyline'&&q.unit==='winner'?['A','B']:q.market==='handicap'&&q.unit==='points'?['A','B']:q.market==='totals'&&q.unit==='points'?['Over','Under']:null;
+  const expected=q.market==='moneyline'&&q.unit==='winner'?['A','B']:q.market==='handicap'&&q.unit==='points'?['A','B']:q.market==='totals'&&q.unit==='points'?['Over','Under']:q.market==='oddEven'&&q.unit==='points'?['Odd','Even']:null;
   if(!expected||!expected.includes(q.selection))continue;
-  const line=q.market==='moneyline'?'':typeof q.line==='number'?q.line:typeof q.line==='string'&&q.line.trim()?Number(q.line):NaN;
-  if(q.market!=='moneyline'&&(!Number.isFinite(line)||(q.market==='totals'&&line<0)))continue;
+  const line=['moneyline','oddEven'].includes(q.market)?'':typeof q.line==='number'?q.line:typeof q.line==='string'&&q.line.trim()?Number(q.line):NaN;
+  if(['handicap','totals'].includes(q.market)&&(!Number.isFinite(line)||(q.market==='totals'&&line<0)))continue;
   const key=JSON.stringify([m.id,q.market,line,q.provider,q.bookmaker,q.phase,q.period,q.checkedAt,q.source]);
   if(!groups.has(key))groups.set(key,{m,q,line,expected,values:new Map(),conflict:false});
   const g=groups.get(key);if(g.values.has(q.selection)&&g.values.get(q.selection)!==q.price)g.conflict=true;else g.values.set(q.selection,q.price);
@@ -243,7 +243,7 @@ function basketballDailyArchive(rows,archive,date,now=Date.now()){
 }
 function basketballArchiveMarkets(m){
  const offers=m.basketballArchiveMarkets||[];if(!offers.length)return '';
- return '<details><summary>Handicap / Over Under / In-Play ('+offers.length+' ชุดราคา)</summary>'+offers.slice(0,30).map(q=>'<small>'+esc(q.market==='match_winner'?'Moneyline A/B':q.market==='handicap'?'Handicap A '+q.line:'O/U '+q.line)+' · '+q.sides.map(s=>s.price.toFixed(2)).join(' / ')+' · '+esc(q.sides[0].bookmaker)+' · '+esc(q.provider)+' · '+esc(new Date(q.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' · '+esc(q.period==='match-inplay'?'In-Play ที่บันทึกไว้':q.phase==='close'?'ราคาปิด':'ก่อนแข่งที่บันทึกไว้')+'</small>').join('')+(offers.length>30?'<small>ดูชุดอื่นในประวัติราคา</small>':'')+'</details>';
+ return '<details><summary>Handicap / Over Under / Odd Even / In-Play ('+offers.length+' ชุดราคา)</summary>'+offers.slice(0,30).map(q=>'<small>'+esc(q.market==='match_winner'?'Moneyline A/B':q.market==='handicap'?'Handicap A '+q.line:q.market==='oddEven'?'Odd / Even':'O/U '+q.line)+' · '+q.sides.map(s=>s.price.toFixed(2)).join(' / ')+' · '+esc(q.sides[0].bookmaker)+' · '+esc(q.provider)+' · '+esc(new Date(q.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' · '+esc(q.period==='match-inplay'?'In-Play ที่บันทึกไว้':q.phase==='close'?'ราคาปิด':'ก่อนแข่งที่บันทึกไว้')+'</small>').join('')+(offers.length>30?'<small>ดูชุดอื่นในประวัติราคา</small>':'')+'</details>';
 }
 function value(m,key){const side=key.endsWith('B')?1:0;if(key.startsWith('rank'))return m.standings?.[side]?.rank??null;if(key.startsWith('points'))return m.standings?.[side]?.points??null;if(key.startsWith('wins'))return m.standings?.[side]?.wins??null;if(key.startsWith('price'))return m.prices?.[side]??null;return key==='country'?countryText(m.country):m[key]??null}
 function sort(rows,key='time',direction='asc'){return [...rows].sort((a,b)=>{const av=value(a,key),bv=value(b,key),am=av==null||av==='',bm=bv==null||bv==='';if(am||bm)return am===bm?a.id.localeCompare(b.id):am?1:-1;return (direction==='desc'?-1:1)*(typeof av==='number'&&typeof bv==='number'?av-bv:collator.compare(String(av),String(bv)))||a.id.localeCompare(b.id)})}
