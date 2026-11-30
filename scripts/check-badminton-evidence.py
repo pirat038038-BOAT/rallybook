@@ -64,3 +64,21 @@ row=dict(id='scores24-badminton-42',status='scheduled',priceQuotes=[old,closed])
 assert scope['select_price'](row)['priceInfo']==old
 row['status']='completed';assert scope['select_price'](row)['priceInfo']==closed
 print('PASS: malformed row isolation and verified badminton display prices')
+
+# Authorized order-of-play import, not calendar-derived synthetic fixtures.
+import tempfile
+I=runpy.run_path(str(root/'scripts/badminton-order-of-play.py'))
+now=dt.datetime.fromisoformat('2026-11-30T22:00:00+07:00')
+x={'source':'https://bwf.tournamentsoftware.com/tournament/example','checkedAt':'2026-11-30T20:00:00+07:00','start':'2026-12-01T00:00:00+09:00','eventId':'event','matchId':'m1','category':'MD','a':{'playerIds':['p2','p1'],'names':['Test A2','Test A1']},'b':{'playerIds':['p3','p4'],'names':['Test B1','Test B2']},'competition':'Synthetic regression fixture','country':'Test','status':'scheduled'}
+with tempfile.TemporaryDirectory() as temp:
+ p=pathlib.Path(temp)/'feed.json'
+ assert I['load'](p,now)[1]['status']=='not_configured'
+ p.write_text(json.dumps({'schema':1,'authorized':True,'matches':[x,dict(x,matchId='m2',start='2026-12-01T09:00:00'),dict(x,matchId='m3',source='https://example.invalid/tournament/x')]}))
+ rows,report=I['load'](p,now)
+ assert report['status']=='partial' and len(rows)==1 and len(report['rejected'])==2
+ assert rows[0]['date']=='2026-11-30' and rows[0]['time']=='22:00' and rows[0]['aId']=='p1+p2' and rows[0]['prices']==[None,None]
+ p.write_text(json.dumps({'schema':1,'authorized':True,'matches':[x,dict(x,status='cancelled')]}))
+ assert I['load'](p,now)[0]==[]
+ p.write_text(json.dumps({'schema':1,'authorized':False,'matches':[x]}))
+ assert I['load'](p,now)[1]['status']=='failed'
+print('PASS: authorized schedule input, Bangkok date, duplicates, invalid URLs and unknown prices')
