@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Volleyball | Team Monitoring</title><style>
+body{font:16px system-ui,sans-serif;margin:0;background:#f3f6fa;color:#15263a}main{max-width:1100px;margin:auto;padding:20px}section{background:white;padding:16px;border-radius:12px;margin:12px 0}label{display:inline-block;margin:6px}select{max-width:85vw;padding:8px;font:inherit}table{border-collapse:collapse;width:100%}th,td{padding:8px;text-align:left;border-bottom:1px solid #dce4ee}.scroll{overflow:auto}svg{display:block;min-width:680px;width:100%;height:auto}svg text{font-size:11px;fill:#15263a}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.cards div{background:#edf3f9;padding:12px}.cards strong{display:block;font-size:24px}
+</style></head><body><main><a href="./index.html">← Daily Match</a><h1>Team Monitoring</h1><p id="status" role="status">กำลังโหลดข้อมูล</p>
+<section><label>ทีม <select id="team"></select></label><label>ย้อนหลัง <select id="window"><option>5</option><option>10</option><option>15</option><option>20</option><option selected>25</option><option value="all">ทั้งหมด</option></select></label><label>สนาม <select id="venue"><option value="all">ทั้งหมด</option><option value="home">เจ้าบ้าน</option><option value="away">ทีมเยือน</option><option value="neutral">สนามกลาง</option></select></label></section>
+<section class="cards" id="cards"></section><section><h2>สถิติรายเซต</h2><div class="scroll" id="sets"></div></section>
+<section><h2>แนวโน้มราย Match (สูงสุด 25 นัดล่าสุด)</h2><label><input id="point" type="checkbox" checked> คะแนนได้ / เสีย</label><label><input id="set" type="checkbox" checked> เซตได้ / เสีย</label><div id="charts"></div></section></main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const add=(p,t,v)=>{const n=document.createElement(t);n.textContent=v??"—";p.append(n);return n;};
+const fmt=(v,pct=false)=>typeof v==="number"&&Number.isFinite(v)?(Number.isInteger(v)&&!pct?String(v):v.toFixed(2))+(pct?"%":""):"—";
+let profiles=[];
+function chart(title,data,keys){
+ const root=el("charts"),box=add(root,"div","");box.className="scroll";add(box,"h3",title);
+ if(!data.length){add(box,"p","ไม่มีผลการแข่งขันที่ผ่านการตรวจสอบ");return;}
+ const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
+ const width=Math.max(720,data.length*42+70),height=260;svg.setAttribute("viewBox","0 0 "+width+" "+height);svg.setAttribute("role","img");svg.setAttribute("aria-label",title);box.append(svg);
+ const create=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;svg.append(n);return n;};
+ const max=Math.max(1,...data.flatMap(m=>keys.map(k=>m[k])));const x=i=>50+i*(width-85)/Math.max(1,data.length-1),y=v=>210-v*170/max;
+ create("line",{x1:40,y1:210,x2:width-20,y2:210,stroke:"#aebdcd"});
+ keys.forEach((k,j)=>{const color=j?"#b33939":"#2066b2";create("polyline",{points:data.map((m,i)=>x(i)+","+y(m[k])).join(" "),fill:"none",stroke:color,"stroke-width":2});data.forEach((m,i)=>{create("circle",{cx:x(i),cy:y(m[k]),r:3,fill:color});create("text",{x:x(i)+(j?6:-6),y:y(m[k])-(j?-14:8),"text-anchor":j?"start":"end"},m[k]);});});
+ data.forEach((m,i)=>create("text",{x:x(i),y:232,"text-anchor":"middle"},String(i+1)));
+ add(box,"p","สีน้ำเงิน: ได้ | สีแดง: เสีย | ลำดับจากเก่าไปใหม่");
+}
+function render(){
+ const p=profiles[Number(el("team").value)];if(!p)return;
+ const s=p.windows[el("venue").value][el("window").value];el("cards").replaceChildren();
+ for(const [label,k,percent] of [["Match","matches"],["Win","wins"],["Loss","losses"],["Win rate","win_pct",true],["Set win rate","set_win_pct",true],["Average points / set","avg_points_per_set"],["Comeback win","comeback_win_pct",true],["Deciding set win","deciding_set_win_pct",true]]){const c=add(el("cards"),"div",label);add(c,"strong",fmt(s[k],percent));}
+ const root=el("sets");root.replaceChildren();const t=add(root,"table","");const h=add(t,"tr","");for(const label of ["Set","Played","Win %","Avg for","Avg against"])add(h,"th",label);
+ for(const row of s.by_set){const tr=add(t,"tr","");for(const v of [row.set,row.played,fmt(row.win_pct,true),fmt(row.avg_for),fmt(row.avg_against)])add(tr,"td",v);}
+ el("charts").replaceChildren();if(el("point").checked)chart("คะแนนได้ / เสีย",s.trend,["points_for","points_against"]);if(el("set").checked)chart("เซตได้ / เสีย",s.trend,["sets_for","sets_against"]);
+}
+for(const id of ["team","window","venue","point","set"])el(id).onchange=render;
+fetch("./volleyball-report.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(r=>{profiles=r.profiles||[];profiles.forEach((p,i)=>{const o=add(el("team"),"option",p.name+" | "+p.discipline+" | "+p.source);o.value=i;});const age=Date.now()-Date.parse(r.generated_at);el("status").textContent=profiles.length?"รายงาน: "+r.generated_at+(age>3600000||age<0||!Number.isFinite(age)?" | ข้อมูลเก่า/เวลาไม่ถูกต้อง":"")+" | สถิติจากผลที่มีในระบบ":"ยังไม่มีข้อมูลทีม";render();}).catch(()=>el("status").textContent="ไม่สามารถโหลดรายงานจริงได้");
+</script></body></html>

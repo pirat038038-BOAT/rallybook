@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rallybook Volleyball</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#f3f6fa;color:#15263a;margin:0}main{max-width:1100px;margin:auto;padding:24px}header,section,details{background:white;padding:16px;border-radius:12px;margin:12px 0}h1{margin:0}input,select,button{font:inherit;padding:8px;margin:4px}summary{cursor:pointer;font-weight:bold}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px;border-bottom:1px solid #dce4ee}.scroll{overflow:auto}.warn{color:#a13b19}.metrics{display:flex;gap:24px;flex-wrap:wrap}.metric strong{display:block;font-size:26px}
+</style>
+<main><header><h1>Rallybook | Volleyball</h1><p><a href="./teams.html">Team Monitoring &amp; สถิติรายเซต</a> | <a href="./competitions.html">League Standings &amp; H2H</a> | <a href="./odds.html">Price History</a> | <a href="./players.html">Player Profile</a> | <a href="./points.html">Point-by-Point</a> | <a href="./quality.html">Data Quality Monitoring</a></p><p id="status" role="status">กำลังโหลดรายงาน...</p></header>
+<section class="metrics" id="metrics"></section>
+<section><label>ประเภท <select id="discipline"><option value="indoor">ในร่ม</option><option value="beach">ชายหาด</option></select></label>
+<label>วันที่ <select id="day"></select></label><label>สถานะ <select id="matchstatus"><option value="">ทั้งหมด</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="finished">Finished</option></select></label><label>ค้นหา <input id="query" placeholder="ประเทศ ลีก ทีม"></label><button id="expand">เปิดทั้งหมด</button><button id="collapse">ย่อทั้งหมด</button></section>
+<section><details><summary>เลือกประเทศ / ลีก</summary><div id="filters"></div><button id="reset">เลือกทั้งหมด</button></details><button id="csv">Export CSV</button><span id="count"></span></section><div id="groups"></div></main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+let report;let selected=new Set(), visible=[];
+function currentGroups(){return (report.calendar?.[el("day").value]||report.daily)[el("discipline").value]||[];}
+function key(g){return JSON.stringify([g.country,g.league_id,g.source]);}
+function filters(){selected=new Set();el("filters").replaceChildren();for(const g of currentGroups()){const k=key(g);selected.add(k);const l=node("label","",el("filters"));const i=document.createElement("input");i.type="checkbox";i.checked=true;l.append(i,document.createTextNode(g.country+" / "+g.league_name+" / "+(g.source||"Unknown")));i.onchange=()=>{if(i.checked)selected.add(k);else selected.delete(k);render();};l.append(document.createElement("br"));}}
+function node(tag,text,parent){const n=document.createElement(tag);n.textContent=text??"—";parent.append(n);return n;}
+function metric(label,value){const d=node("div","",el("metrics"));d.className="metric";node("span",label,d);node("strong",value,d);}
+function pct(v){return typeof v==="number"&&Number.isFinite(v)?v.toFixed(2)+"%":"—";}
+function quote(m){const p=report.daily_prices?.[m.id];const age=p?Date.now()-Date.parse(p.observed_at):Infinity;return Number.isFinite(age)&&age>=0&&age<=3600000?p:null;}
+function render(){
+ const root=el("groups");root.replaceChildren();
+ const q=el("query").value.trim().toLowerCase();
+ const groups=currentGroups();visible=[];
+ let count=0;
+ for(const g of groups){
+  if(!selected.has(key(g)))continue;
+  const matches=g.matches.filter(m=>(!el("matchstatus").value||m.status===el("matchstatus").value)&&[g.country,g.league_name,m.home_name,m.away_name,m.home_id,m.away_id].some(v=>String(v??"").toLowerCase().includes(q)));
+  if(!matches.length)continue;
+  count+=matches.length;visible.push(...matches.map(m=>({m,g})));
+  const d=node("details","",root);node("summary",g.country+" | "+g.league_name+" | "+(g.source||"Unknown")+" ("+matches.length+" Match)",d);
+  const wrap=node("div","",d);wrap.className="scroll";const t=node("table","",wrap);
+  const h=node("tr","",node("thead","",t));for(const v of ["เวลา (ไทย)","Team A","Team B","สถานะ","รายเซต","ราคา A","ราคา B","Bookmaker","เวลาราคา (ไทย)"])node("th",v,h);
+  const b=node("tbody","",t);
+  for(const m of matches){const tr=node("tr","",b);const time=new Date(m.start_at);
+   const p=quote(m);const values=[Number.isNaN(time.getTime())?"—":time.toLocaleTimeString("th-TH",{timeZone:"Asia/Bangkok",hour:"2-digit",minute:"2-digit"}),m.home_name||m.home_id,m.away_name||m.away_id,m.status,(m.sets||[]).map(s=>s.join(":")).join(" / ")||"—",p?.prices.A?.toFixed(2),p?.prices.B?.toFixed(2),p?.bookmaker,p?new Date(p.observed_at).toLocaleString("en-GB",{timeZone:"Asia/Bangkok"}):null];
+   for(const v of values)node("td",v,tr);
+  }
+ }
+ el("count").textContent=" "+count+" Match";
+ if(!count)node("p","ไม่พบการแข่งขันตามตัวกรอง",root);
+}
+el("discipline").onchange=el("day").onchange=()=>{if(report){filters();render();}};el("matchstatus").onchange=()=>report&&render();el("reset").onclick=()=>{if(report){filters();render();}};
+el("csv").onclick=()=>{const cell=v=>{let s=String(v??"");if(/^[\s]*[=+\-@]/.test(s))s="\u0027"+s;return "\u0022"+s.replaceAll("\u0022","\u0022\u0022")+"\u0022";};const rows=[["Date","Time","Country","League","Team A","Team B","Status","Sets","Odds A","Odds B","Bookmaker","Odds timestamp UTC"],...visible.map(({m,g})=>[el("day").value,new Date(m.start_at).toLocaleTimeString("en-GB",{timeZone:"Asia/Bangkok"}),g.country,g.league_name,m.home_name||m.home_id,m.away_name||m.away_id,m.status,(m.sets||[]).map(s=>s.join(":")).join(" / "),quote(m)?.prices.A,quote(m)?.prices.B,quote(m)?.bookmaker,quote(m)?.observed_at])];const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="volleyball-"+el("day").value+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};el("query").oninput=()=>report&&render();
+el("expand").onclick=()=>document.querySelectorAll("#groups details").forEach(d=>d.open=true);
+el("collapse").onclick=()=>document.querySelectorAll("#groups details").forEach(d=>d.open=false);
+fetch("./volleyball-report.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json();}).then(r=>{
+ if(r.schema_version!==1||!r.daily||!r.coverage||!r.freshness)throw Error("Unsupported report");
+ report=r;for(const day of Object.keys(r.calendar||{[r.local_date]:r.daily}).sort()){const opt=node("option",day,el("day"));opt.value=day;}el("day").value=r.local_date;filters();el("status").textContent="วันที่ข้อมูล: "+r.local_date+" | สร้างรายงาน: "+r.generated_at;
+ const age=Date.now()-Date.parse(r.generated_at);if(!Number.isFinite(age)||age>3600000||age<0){el("status").className="warn";el("status").textContent+=" | รายงานเก่าหรือเวลาไม่ถูกต้อง";}
+ metric("Coverage A/B ณ เวลาสร้างรายงาน",pct(r.coverage.coverage_pct));if(r.coverage_by_discipline){metric("ในร่ม",pct(r.coverage_by_discipline.indoor.coverage_pct));metric("ชายหาด",pct(r.coverage_by_discipline.beach.coverage_pct));}metric("Freshness",pct(r.freshness.fresh_pct));metric("ขาดราคา",r.coverage.missing_ids?.length??"—");if(r.odds_mapping){metric("ราคา ID ตรง",r.odds_mapping.direct);metric("ราคาจับคู่ข้าม API",r.odds_mapping.mapped);metric("ราคายังจับคู่ไม่ได้",r.odds_mapping.unmapped);metric("ราคาผิดรูปแบบ (Mapping)",r.odds_mapping.invalid);metric("ราคาผ่านการตรวจสอบ (ไม่ซ้ำ)",r.odds_mapping.valid_unique_quotes);}render();
+}).catch(()=>{el("status").className="warn";el("status").textContent="ยังไม่มีรายงานหรือโหลดข้อมูลไม่สำเร็จ — ไม่แสดงข้อมูลสมมติ";});
+</script></html>

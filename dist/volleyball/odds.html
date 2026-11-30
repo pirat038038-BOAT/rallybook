@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Volleyball | Price History</title><style>body{font:16px system-ui,sans-serif;background:#f3f6fa;color:#15263a;margin:0}main{max-width:1100px;margin:auto;padding:20px}section{background:white;padding:16px;border-radius:12px;margin:12px 0}select,input{font:inherit;padding:8px;margin:4px;max-width:90%}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid #dce4ee}.scroll{overflow:auto}svg text{font-size:11px}label{display:inline-block}</style></head><body><main><a href="./index.html">Daily Match</a> | <a href="./teams.html">Team Monitoring</a><h1>Price History</h1><p id="status" role="status">กำลังโหลด</p>
+<section><label>ค้นหา Match <input id="search"></label><label>Match <select id="match"></select></label><label>ตลาด / เซต / ไลน์ / ช่วง <select id="market"></select></label><label>Bookmaker <select id="book"></select></label></section>
+<section><h2>ราคาล่าสุดที่มีในรายงาน</h2><div id="latest" class="scroll"></div></section><section><h2>ประวัติราคา (ไม่เกิน 30 วัน)</h2><div id="chart" class="scroll"></div><div id="history" class="scroll"></div></section></main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const add=(p,t,v)=>{const n=document.createElement(t);n.textContent=v??"—";p.append(n);return n;};
+let rows=[],latest=[],overview=[],fixtures=new Map();
+const marketKey=r=>JSON.stringify([r.market,r.period,r.line,r.phase]);
+const marketLabel=r=>[r.market,r.period,r.line,r.phase].filter(x=>x!==null).join(" | ");
+const name=id=>fixtures.get(id)||id;
+const stamp=t=>new Date(t).toLocaleString("en-GB",{timeZone:"Asia/Bangkok",hour12:false});
+function opts(id,values){el(id).replaceChildren();for(const [v,label] of values){const n=add(el(id),"option",label);n.value=v;}}
+function table(root,heads,values){root.replaceChildren();if(!values.length){add(root,"p","ไม่มีข้อมูลจริงสำหรับตัวเลือกนี้");return;}const t=add(root,"table",""),h=add(t,"tr","");heads.forEach(v=>add(h,"th",v));values.forEach(row=>{const tr=add(t,"tr","");row.forEach(v=>add(tr,"td",v));});}
+function matchOptions(){const q=el("search").value.trim().toLowerCase();opts("match",[...new Set(rows.map(r=>r.match_id))].filter(id=>name(id).toLowerCase().includes(q)||id.toLowerCase().includes(q)).sort((a,b)=>name(a).localeCompare(name(b))).map(id=>[id,name(id)]));markets();}
+function markets(){const r=rows.filter(x=>x.match_id===el("match").value);opts("market",[...new Map(r.map(x=>[marketKey(x),marketLabel(x)]))]);books();}
+function books(){const r=rows.filter(x=>x.match_id===el("match").value&&marketKey(x)===el("market").value);opts("book",[["overview:","ภาพรวม (มัธยฐานรายชั่วโมง)"],["compare:","เปรียบเทียบทุก Bookmaker"],...[...new Set(r.map(x=>x.bookmaker))].sort().map(v=>["book:"+v,v])]);render();}
+function render(){
+ const mode=el("book").value,base=r=>r.match_id===el("match").value&&marketKey(r)===el("market").value;
+ const selected=r=>base(r)&&(mode==="overview:"||mode==="compare:"||"book:"+r.bookmaker===mode);
+ const history=(mode==="overview:"?overview:rows).filter(selected).sort((a,b)=>a.observed_at.localeCompare(b.observed_at));
+ table(el("latest"),["เวลาไทย","Bookmaker","ราคา"],latest.filter(selected).map(r=>[stamp(r.observed_at),r.bookmaker,Object.entries(r.prices).map(([k,v])=>k+": "+v).join(" / ")]));
+ table(el("history"),["เวลาไทย","ตัวเลือก","ราคา","Bookmaker / จำนวนแหล่ง","ต่ำสุด","สูงสุด"],[...history].reverse().slice(0,200).map(r=>[stamp(r.observed_at),r.side,r.decimal,r.bookmaker??r.book_count,r.minimum,r.maximum]));
+ const root=el("chart");root.replaceChildren();if(!history.length){add(root,"p","ไม่มีข้อมูล");return;}
+ const times=[...new Set(history.map(r=>r.observed_at))].slice(-25),data=history.filter(r=>times.includes(r.observed_at));
+ const min=Math.min(...data.map(r=>r.decimal))-.05,max=Math.max(...data.map(r=>r.decimal))+.05;
+ const w=Math.max(700,times.length*60+90),h=260,ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("width",w);svg.setAttribute("height",h);svg.setAttribute("role","img");svg.setAttribute("aria-label","ประวัติราคาแยกตัวเลือก");root.append(svg);
+ const draw=(tag,attrs,v)=>{const n=document.createElementNS(ns,tag);for(const [k,x] of Object.entries(attrs))n.setAttribute(k,x);if(v!==undefined)n.textContent=v;svg.append(n);return n;};
+ const first=Date.parse(times[0]),last=Date.parse(times[times.length-1]);const x=t=>45+(Date.parse(t)-first)*(w-90)/Math.max(1,last-first),y=v=>205-(v-min)*165/(max-min);
+ const seriesKey=r=>JSON.stringify([r.side,mode==="compare:"?r.bookmaker:null]);
+ const series=[...new Set(data.map(seriesKey))].sort();
+ series.forEach((s,i)=>{const [side,book]=JSON.parse(s),color=mode==="compare:"?"hsl("+((i*137.508)%360)+" 65% 38%)":i?"#b33939":"#2066b2",points=data.filter(r=>seriesKey(r)===s);draw("polyline",{points:points.map(r=>x(r.observed_at)+","+y(r.decimal)).join(" "),stroke:color,fill:"none","stroke-width":2});points.forEach(r=>{draw("circle",{cx:x(r.observed_at),cy:y(r.decimal),r:3,fill:color});draw("text",{x:x(r.observed_at),y:y(r.decimal)+(i?14:-8),"text-anchor":"middle",fill:color},r.decimal);});const legend=add(root,"span",(book?book+" / ":"")+side+"  ");legend.style.color=color;legend.style.marginRight="12px";});
+ times.forEach((t,i)=>{if(i===0||i===times.length-1||i%5===0)draw("text",{x:x(t),y:230,"text-anchor":i===0?"start":i===times.length-1?"end":"middle"},stamp(t).slice(0,16));});
+ if(mode==="overview:")add(root,"p","มัธยฐานรายชั่วโมงจากราคาคู่ครบล่าสุดของแต่ละ Bookmaker ในชั่วโมงนั้น ไม่ใช่ราคาเสนอซื้อขายจริง");
+ add(root,"p","กราฟสูงสุด 25 เวลาอัปเดตล่าสุด | ตารางสูงสุด 200 รายการ | ไม่มีการเติมราคาที่ขาดหาย");
+}
+el("search").oninput=matchOptions;el("match").onchange=markets;el("market").onchange=books;el("book").onchange=render;
+fetch("./volleyball-report.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(r=>{rows=r.odds_history||[];latest=r.latest_odds||[];overview=r.odds_overview||[];for(const day of Object.values(r.calendar||{}))for(const groups of Object.values(day))for(const g of groups)for(const m of g.matches)fixtures.set(m.id,(m.home_name||m.home_id)+" vs "+(m.away_name||m.away_id));const age=Date.now()-Date.parse(r.generated_at);el("status").textContent="รายงาน: "+r.generated_at+(!Number.isFinite(age)||age<0||age>3600000?" | ข้อมูลเก่า":"")+" | ราคาในรายงาน ไม่ใช่ราคาสดแบบเรียลไทม์";matchOptions();}).catch(()=>el("status").textContent="ยังไม่มีรายงานจริงหรือโหลดไม่สำเร็จ");
+</script></body></html>
