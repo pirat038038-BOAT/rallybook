@@ -182,7 +182,10 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if len(body)>10000000:raise ValueError('Source response too large')
     cache.write_bytes(gzip.compress(body,compresslevel=1,mtime=0));checked=dt.datetime.now(TZ).isoformat()
    result=M['parse'](body,[a,b],mid,checked);result.update(day=day,discipline=row[10],category=category,status=row[5]);return item,result,None
-  except Exception as e:return item,None,{'id':mid,'source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
+  except Exception as e:
+   error={'id':mid,'source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
+   if isinstance(e,M['ParticipantIdentityError']):error['identityEvidence']=e.identity_evidence
+   return item,None,error
  def flush():
   for day in dirty:save(OUT/'dates'/(day+'.json.gz'),bundle(day))
   dirty.clear();save(STATE,{'lastAttemptAt':now.isoformat(),'matches':prior,'errors':errors[-50:],'sourceBackoffUntil':backoff})
@@ -202,6 +205,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if error:
      audit['failed']+=1
      prior[mid]={**old,'day':day,'category':category,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};errors.append(error)
+     if error.get('identityEvidence'):
+      prior[mid]['identityEvidence']=error['identityEvidence']
      olddata=bundle(day)['matches'].get(mid) or {'id':mid,'day':day,'category':category,'source':error['source'],'checkedAt':None,'markets':{k:[] for k in CORE+['oddEven']}}
      bundle(day)['matches'][mid]={**olddata,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};dirty.add(day);continue
     olddata=bundle(day)['matches'].get(mid)

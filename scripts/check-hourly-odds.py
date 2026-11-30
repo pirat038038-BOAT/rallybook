@@ -379,3 +379,22 @@ assert dup({'matches':[['a',0,1,2,3],['a',0,1,2,3],['b',0,1,3,2],['c',0,2,2,3]]}
 assert dup({'matches':[]})['candidateMatchCount']==0
 print('PASS: tennis duplicate fixture diagnostics.')
 
+
+# Identity evidence is actionable without accepting an ambiguous price.
+P=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
+from lxml import html as identity_html
+players=[{'url':P['BASE']+'/player/alpha/'},{'url':P['BASE']+'/player/beta/'}]
+def scoreboard(a,b):
+ return '<table class="gDetail"><thead><tr>'+''.join('<th class="plName">'+''.join('<a href="/player/'+p+'/">'+p+'</a>' for p in side)+'</th>' for side in (a,b))+'</tr></thead></table>'
+def identity_check(body):
+ return P['sides'](identity_html.fromstring('<div>'+body+'</div>'),players)
+correct=scoreboard(['alpha'],['beta'])
+assert identity_check(correct)[0]==[0,1]
+assert identity_check(correct+correct)[0]==[0,1]
+assert identity_check(scoreboard(['beta'],['alpha']))[0]==[1,0]
+for body,reason in [('', 'scoreboard_missing'),(scoreboard(['alpha'],[]),'source_participant_missing'),(scoreboard(['alpha'],['gamma']),'participant_set_mismatch'),(scoreboard(['alpha'],[])+scoreboard([],['beta']),'conflicting_or_incomplete_scoreboards'),(correct+scoreboard(['beta'],['alpha']),'conflicting_or_incomplete_scoreboards')]:
+ try:identity_check(body);raise AssertionError('Ambiguous scoreboard accepted')
+ except P['ParticipantIdentityError'] as e:
+  assert e.identity_evidence['reason']==reason
+  assert e.identity_evidence['expected']==[[P['BASE']+'/player/alpha/'],[P['BASE']+'/player/beta/']]
+print('PASS: explicit identity evidence, repeated identical scoreboards, reverse orientation and strict rejection of ambiguous participants.')
