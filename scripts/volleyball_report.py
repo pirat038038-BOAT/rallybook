@@ -13,8 +13,9 @@ from volleyball_freshness import freshness, parse_stamp
 from volleyball_profiles import profiles
 from volleyball_competition_views import competition_views,h2h_views
 from collections import defaultdict
+from volleyball_odds import merge_quotes,latest_pairs
 
-def build_report(fixtures, odds, now):
+def build_report(fixtures, odds, now, previous_odds=()):
     day=now.astimezone(TH).date().isoformat()
     by_day=defaultdict(list)
     for m in fixtures:
@@ -23,10 +24,14 @@ def build_report(fixtures, odds, now):
     calendar={date:{d:daily_groups(by_day[date],date,d) for d in ("indoor","beach")} for date in dates}
     groups=calendar[day]
     upcoming=[m for m in fixtures if m.get("status") in ("scheduled","live")]
+    current=merge_quotes([],odds,fixtures,now)
+    history=merge_quotes(previous_odds,current,fixtures,now)
+    pairs=latest_pairs(current,now)
+    coverage_quotes=[dict(p,side=side,decimal=price) for p in pairs if p["market"]=="match_winner" and p["period"]=="match" for side,price in p["prices"].items()]
     return {"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
             "daily":groups,"calendar":calendar,"competitions":competition_catalog(fixtures),
-            "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"standings":competition_views(fixtures),"h2h":h2h_views(fixtures),"coverage":price_coverage(upcoming,odds,now=now),"coverage_by_discipline":{d:price_coverage([m for m in upcoming if m.get("discipline","indoor")==d],odds,now=now) for d in ("indoor","beach")},
-            "freshness":freshness(upcoming,now)}
+            "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"standings":competition_views(fixtures),"h2h":h2h_views(fixtures),"coverage":price_coverage(upcoming,coverage_quotes,now=now),"coverage_by_discipline":{d:price_coverage([m for m in upcoming if m.get("discipline","indoor")==d],coverage_quotes,now=now) for d in ("indoor","beach")},
+            "odds_history":history,"latest_odds":pairs,"odds_retention_days":30,"freshness":freshness(upcoming,now)}
 
 def publish(report, destination):
     path=Path(destination)
