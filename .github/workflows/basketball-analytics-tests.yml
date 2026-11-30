@@ -23,4 +23,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/basketball_period_analytics.py
+      - run: python scripts/basketball_catalog.py
       - run: python -m unittest discover -s scripts -p 'test_basketball_analytics.py' -v
