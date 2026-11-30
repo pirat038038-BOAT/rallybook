@@ -267,6 +267,26 @@ function badmintonGameHtml(m){
  '<p>พลิกชนะหลังแพ้เกมแรก: '+rate(m.comebackWins,m.comeback)+' · ชนะเกมดิวซ์: '+rate(m.deuceWins,m.deuce)+'</p>'+badmintonPointsHtml(m)+badmintonGroupsHtml(m);
 }
 
+
+ // An archive participant can be a singles athlete or a doubles pair.
+function badmintonProfile(rows,key,cutoff){
+ const at=Date.parse(cutoff),names=new Set(),disciplines=new Set(),sources=new Set(),seen=new Set();
+ const scope=(rows||[]).filter(r=>key&&r?.aKey!==r?.bKey&&(r.aKey===key||r.bKey===key)&&Number.isFinite(at)&&Number.isFinite(Date.parse(r.start))&&Date.parse(r.start)<at);
+ for(const r of scope){
+  const side=r.aKey===key?0:1,name=side===0?r.a:r.b;
+  if(name)names.add(String(name));if(r.discipline)disciplines.add(String(r.discipline));if(r.provider)sources.add(String(r.provider));if(r.id)seen.add(r.id);
+ }
+ const h=historyModel(scope,key,'badminton'),g=h.badminton;
+ return {known:!!key,aliases:[...names].sort(),disciplines:[...disciplines].sort(),sources:[...sources].sort(),records:seen.size,played:h.total,wins:h.counts.win,losses:h.counts.loss,gameSamples:g.valid,first:h.points[0]?.date||null,last:h.points.at(-1)?.date||null,winRate:h.total?100*h.counts.win/h.total:null};
+}
+function badmintonProfileHtml(p,name){
+ const cell=(label,v)=>'<tr><th>'+esc(label)+'</th><td>'+esc(v??'—')+'</td></tr>';
+ return '<h4>'+esc(name||'ไม่ระบุ')+'</h4><table><tbody>'+cell('ชื่อที่พบในคลัง',p.aliases.join(' / ')||null)+cell('ประเภทการแข่งขัน',p.disciplines.join(' / ')||null)+cell('แหล่งข้อมูล',p.sources.join(' / ')||null)+cell('รายการในคลังก่อนวันเวลาแข่งขัน',p.records)+cell('ชนะ / แพ้ (ผลยืนยัน)',p.wins+' / '+p.losses)+cell('อัตราชนะ',p.winRate===null?null:p.winRate.toFixed(2)+'%')+cell('แมตช์ที่มีคะแนนรายเกมครบ',p.gameSamples)+cell('ช่วงผลที่พบ',p.first?p.first+' – '+p.last:null)+cell('อันดับ BWF ณ วันแข่ง',null)+cell('วันเกิด / สัญชาติ / ส่วนสูง',null)+'</tbody></table><p>ข้อมูลนี้มาจากคลังแมตช์ ไม่ใช่ประวัติอาชีพทั้งหมด · ประเภทคู่แสดงตามหน่วยคู่แข่งขัน ไม่อนุมานสมาชิกหรืออันดับจากชื่อ</p>';
+}
+function badmintonProfileComparison(rows,aKey,bKey,a,b,cutoff){
+ return '<h3>โปรไฟล์จากคลังการแข่งขัน · A/B</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px"><section>'+badmintonProfileHtml(badmintonProfile(rows,aKey,cutoff),a)+'</section><section>'+badmintonProfileHtml(badmintonProfile(rows,bKey,cutoff),b)+'</section></div>';
+}
+
 function historyModel(rows,key,sport){
  const units={football:'ประตู',basketball:'คะแนน',volleyball:'เซต',badminton:'เกม',tennis:'เซต'};
  const unit=units[sport]||null,counts={win:0,draw:0,loss:0},points=[];
@@ -594,6 +614,6 @@ function periodHtml(m){
  const table='<div class="scroll"><table><thead><tr><th>ลำดับข้อมูลต้นทาง</th><th>'+esc(m.a)+'</th><th>'+esc(m.b)+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+esc(r.a??'—')+'</td><td>'+esc(r.b??'—')+'</td></tr>').join('')+'</tbody></table></div>';
  return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table+periodMomentumHtml(m);
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,badmintonGameModel,badmintonGameHtml,badmintonGroups,badmintonLevel,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml,verifiedVenue,venueFormModel,venueFormHtml,freshnessModel,freshnessHtml,freshnessGroups,freshnessGroupsHtml,priceGapModel,priceGapHtml});
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,badmintonGameModel,badmintonGameHtml,badmintonGroups,badmintonLevel,badmintonProfile,badmintonProfileComparison,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml,verifiedVenue,venueFormModel,venueFormHtml,freshnessModel,freshnessHtml,freshnessGroups,freshnessGroupsHtml,priceGapModel,priceGapHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);
