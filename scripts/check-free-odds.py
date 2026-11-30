@@ -105,7 +105,9 @@ for sport,scope,name,extras,market,unit in [
  live={**base,'phase':'inplay','period':scope,'group_name':name,**extras}
  r=M['market_row'](live,match,row,sport,stamp)
  assert r and r['market']==market and r['unit']==unit and r['period']==scope+'-inplay' and r['phase']=='live', (sport,scope,r)
- assert M['market_row']({**live,'phase':'prematch'},match,row,sport,stamp) is None
+ pre=M['market_row']({**live,'phase':'prematch'},match,row,sport,stamp)
+ if sport=='basketball':assert pre and pre['period']==scope and pre['phase']=='source_display'
+ else:assert pre is None
  assert M['market_row']({**live,'period':'2'},match,row,sport,stamp) is None
  assert M['market_row']({**live,'group_name':'Match Winner'},match,row,sport,stamp) is None
 assert M['market_row']({**base,'phase':'inplay','period':'set-3','group_name':'set winner','side':'H'},match,row,'football',stamp) is None
@@ -567,3 +569,21 @@ assert M['league_key']('Tunisia League 1','football')!=M['league_key']('Tunisia 
 assert M['team_key']('Fluminense (W)','volleyball','brazilsuperliga')!=M['team_key']('Fluminense (Women)','volleyball','brazilsuperliga')
 assert M['team_key']('Odense Volley','volleyball','denmarkleague1')!=M['team_key']('Odense','volleyball','denmarkleague1')
 print('PASS: four observed football/volleyball variants; tier, country/league, gender, reserve, time, orientation and uniqueness guards preserved.')
+
+# Explicit basketball full-match labels; no team-specific or combined-market guesses.
+for name in ('Match Total Points','Game Total Points','Total Points'):
+ for side,expected in [('Over','Over'),('Under','Under')]:
+  q={**base,'group_name':name,'side':side,'line':'Total','label':'180.5'}
+  r=M['market_row'](q,match,row,'basketball',stamp)
+  assert r and r['market']=='totals' and r['unit']=='points' and r['line']==180.5 and r['selection']==expected
+  assert M['market_row']({**q,'group_name':'Team Total Points'},match,row,'basketball',stamp) is None
+for label in ('Odd','Even'):
+ q={**base,'group_name':'Game Total - Odd or Even','label':label}
+ r=M['market_row'](q,match,row,'basketball',stamp)
+ assert r and r['market']=='oddEven' and r['unit']=='points' and r['selection']==label
+ assert M['market_row']({**q,'group_name':'Team Total Odd Or Even'},match,row,'basketball',stamp) is None
+q={**base,'group_name':'Quarter Total Points','period':'quarter-1','side':'Over','line':45.5}
+r=M['market_row'](q,match,row,'basketball',stamp)
+assert r and r['period']=='quarter-1' and r['phase']=='source_display'
+assert M['market_row']({**q,'period':'half-1'},match,row,'basketball',stamp) is None
+print('PASS: explicit basketball full-match points and separate pre-match subperiods.')
