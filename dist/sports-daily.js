@@ -237,11 +237,14 @@ function seasonRecord(m, sport, side, which) {
   const standing = m.standings?.[side];
   const overall = standing?.views?.overall || {};
   const counts = ['wins','draws','losses'].map(k => overall[k] ?? standing?.[k]);
-  const complete = counts.every(v => Number.isInteger(v) && v >= 0);
+  const basketballWL = sport==='basketball' && counts[1]==null && [counts[0],counts[2]].every(v=>Number.isInteger(v)&&v>=0);
+  if(basketballWL&&which===1)return '<small>ไม่ใช้ผลเสมอในตารางชนะ/แพ้</small>'+sourceLink(standing?.source,'ดูตารางลีก');
+  const complete = counts.every(v => Number.isInteger(v) && v >= 0) || basketballWL;
+  const sum = basketballWL ? counts[0]+counts[2] : complete ? totalCount(counts) : null;
   const count = counts[which];
   if (count != null) {
-    const played = overall.played ?? (complete ? totalCount(counts) : null);
-    const rate = played >= count && (!complete || played === totalCount(counts)) ? percentage(count,played) : null;
+    const played = overall.played ?? sum;
+    const rate = played >= count && (!complete || played === sum) ? percentage(count,played) : null;
     return '<b>' + esc(count) + (rate ? ' (' + rate + ')' : '') + '</b><small>' + esc(standing.season || 'ตารางฤดูกาล') +
       (played != null ? ' · แข่ง ' + esc(played) + ' นัด' : ' · ไม่พบยอดแข่ง') + '</small>' + sourceLink(standing.source,'ดูตารางลีก');
   }
@@ -254,9 +257,9 @@ function seasonRecord(m, sport, side, which) {
     formHistoryLink(m,sport,side,'all','ในคลังก่อนวันแข่ง · '+n+' นัด') + '</small>';
 }
 function previousRank(m, side) {
-  const r = m.form?.previous[side];
+  const r = m.form?.previous?.[side];
   if (!r) return '<span class="sports-unknown">ยังไม่พบตารางฤดูกาลก่อนที่ยืนยันทีมได้</span>';
-  return '<b>#' + esc(r.rank) + '</b><small>' + esc(r.season) + ' · ' + esc(r.scope || '') + '</small>' + sourceLink(r.source,'ดูตารางฤดูกาลก่อน');
+  return '<b>#' + esc(r.rank) + '</b><small>' + esc(r.season) + ' · ' + esc(r.scope || '') + '</small>' + sourceLink(r.source,'ดูตารางฤดูกาลก่อน')+(r.checkedAt&&Number.isFinite(Date.parse(r.checkedAt))?'<small>ตรวจ '+esc(new Date(r.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย</small>':'');
 }
 function sourceEvidence(m,now=Date.now()){
   const sources=[m,...(m.alsoReportedBy||[])],seen=new Set(),entries=[];
