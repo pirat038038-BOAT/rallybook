@@ -32,11 +32,11 @@ def index(state):
     result={}
     for key,days in state.get('footballRankHistory',{}).items():
         if not table_key(key):continue
-        pairs=sorted((stamp(v.get('checkedAt')),v) for v in days.values() if stamp(v.get('checkedAt')) is not None)
+        pairs=sorted(((stamp(v.get('checkedAt')),v) for v in days.values() if stamp(v.get('checkedAt')) is not None),key=lambda p:p[0])
         result[key]=([p[0] for p in pairs],[p[1] for p in pairs])
     return result
 def match_ranks(idx,row):
-    if row.get('provider')!='ESPN' or row.get('sourceConflicts'):return None
+    if row.get('provider')!='ESPN' or row.get('sourceConflicts') or not re.fullmatch(r'espn-football-[1-9][0-9]*',str(row.get('id'))):return None
     keys={k for k in row.get('tableKeys',[]) if table_key(k)}
     if len(keys)!=1:return None
     key=next(iter(keys));kick=stamp(row.get('start'))
@@ -46,5 +46,5 @@ def match_ranks(idx,row):
     times,obs=idx[key];i=bisect.bisect_left(times,kick)-1
     if i<0 or kick-times[i]>MAX_AGE:return None
     snap=obs[i];a,b=[snap['ranks'].get(t) for t in ids]
-    if not a or not b or a[:2]!=b[:2]:return None
+    if not a or not b or a[:2]!=b[:2] or a[2]==b[2]:return None
     return {'basis':'observed_pre_kickoff','tableKey':key,'checkedAt':snap['checkedAt'],'source':snap['source'],'scope':a[0],'season':a[1],'teamIds':ids,'ranks':[a[2],b[2]],'start':row['start'],'matchId':row['id']}
