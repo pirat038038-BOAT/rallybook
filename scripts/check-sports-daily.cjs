@@ -84,3 +84,22 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  }
  console.log('PASS explicit source-check status labels and retained previously verified price');
 }
+
+{
+ const t='2026-11-30T12:00:00Z',now=Date.parse(t);
+ const age=info=>S.dailyPriceAge(info,now);
+ assert.equal(age({checkedAt:t}),'recent');
+ assert.equal(age({checkedAt:'2026-11-30T10:59:00Z'}),'old');
+ assert.equal(age({checkedAt:t,phase:'close'}),'historical');
+ assert.equal(age({checkedAt:t,observationBasis:'last_price_change'}),'historical');
+ assert.equal(age({checkedAt:'2026-11-30T13:00:00Z'}),'unknown');
+ const row={...rows[0],prices:[2.1,3],priceInfo:{provider:'API-Football',source:'https://www.api-football.com/',checkedAt:t,dailyArchiveBridge:true,sides:[{bookmaker:'Book'},{bookmaker:'Book'}],draw:3.2}};
+ const html=S.table([row],'football');assert(html.includes('จากคลังราคาที่ตรวจสอบแล้ว')&&html.includes('3.20'));
+ console.log('PASS daily price observation age and archive bridge display');
+}
+
+{
+ const fixture={...rows[0],priceInfo:{provider:'Test'}};
+ const cases=[{...fixture,prices:[]},{...fixture,prices:[2]},{...fixture,prices:[2,Infinity]},{...fixture,prices:[2,3]}];
+ assert(S.coverage(cases,{}).includes('มีราคา A/B 1 / 4 คู่'));
+}
