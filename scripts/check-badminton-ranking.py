@@ -26,3 +26,10 @@ for bad in [dict(base,rank=26),dict(base,bwfId='200',publishedDate='2026-11-17')
  else:raise AssertionError('Conflicting snapshot accepted')
 with tempfile.TemporaryDirectory() as d:assert R['read'](pathlib.Path(d)/'missing.json')==[]
 print('PASS: BWF identity, dated snapshots, stale cutoff and category separation')
+
+assert R['combine']([dict(base,participantKey=''),later])[0]['participantKey']==key
+assert len(R['combine']([dict(base,participantKey=''),base]))==1
+try:R['combine']([base,dict(later,participantKey=other)])
+except ValueError:pass
+else:raise AssertionError('Multiple archive identities for one BWF ID')
+print('PASS: later verified binding and identity collision protection')
