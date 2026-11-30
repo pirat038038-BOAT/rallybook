@@ -3,6 +3,7 @@ import argparse,concurrent.futures,datetime as dt,gzip,hashlib,json,math,pathlib
 from zoneinfo import ZoneInfo
 from lxml import html
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'sports-daily';C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));A=runpy.run_path(str(ROOT/'scripts/aiscore-context.py'));P=runpy.run_path(str(ROOT/'scripts/scores24-markets.py'));TZ=ZoneInfo('Asia/Bangkok');CACHE=pathlib.Path('/tmp/rally-sports-context');CACHE.mkdir(exist_ok=True);FETCH_LOCK=threading.Lock();SOURCE_BACKOFF=ROOT/'data/sports-source-backoff.json'
+RANKS=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'))
 def read(p):
  b=p.read_bytes();return json.loads(gzip.decompress(b) if p.suffix=='.gz' else b)
 def save(p,x):
@@ -194,7 +195,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
    state.setdefault('tableChecks',{})[key]={'status':'ok' if table else 'deferred' if 'budget' in str((error or {}).get('error','')).lower() else 'failed','checkedAt':table['checkedAt'] if table else (error or {}).get('checkedAt') or dt.datetime.now(TZ).isoformat(),'source':table['source'] if table else (error or {}).get('source'),'error':(error or {}).get('error')}
-   if table:state['tables'][key]=table
+   if table:
+    state['tables'][key]=table
+    RANKS['capture'](state,key,table)
    if j%8==0:save(C['STATE'],state);print('Standing tables checked',j,'/',len(jobs),flush=True)
  save(C['STATE'],state);counts={};daily=read(OUT/'enrichment-health.json').get('dates',{}) if recent and (OUT/'enrichment-health.json').exists() else {}
  for (sport,day),(path,doc)in docs.items():
