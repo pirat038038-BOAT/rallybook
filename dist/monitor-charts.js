@@ -289,15 +289,46 @@ function badmintonProfileComparison(rows,aKey,bKey,a,b,cutoff,ranks=[]){
 
 
 function badmintonRankHistory(rows,key){
- const result=[],seen=new Set();
- const valid=(r,day)=>r&&Number.isSafeInteger(r.rank)&&r.rank>0&&Number.isSafeInteger(r.points)&&r.points>=0&&/^\d{4}-\d{2}-\d{2}$/.test(r.publishedDate||'')&&r.publishedDate<day&&Number.isSafeInteger(r.ageDays)&&r.ageDays>0&&r.ageDays<=14;
+ const byId=new Map(),conflicts=new Set();
+ const valid=(r,day)=>{
+  const diff=(Date.parse(day+'T00:00:00Z')-Date.parse(r?.publishedDate+'T00:00:00Z'))/86400000;
+  return r&&Number.isSafeInteger(r.rank)&&r.rank>0&&Number.isSafeInteger(r.points)&&r.points>=0&&Number.isInteger(diff)&&diff>0&&diff<=14&&r.ageDays===diff;
+ };
  for(const row of rows||[]){
-  if(!row?.id||!key||row.aKey===row.bKey||![row.aKey,row.bKey].includes(key)||row.status!=='completed'||(Array.isArray(row.sourceConflicts)?row.sourceConflicts.length:!!row.sourceConflicts)||seen.has(row.id))continue;
-  seen.add(row.id);
-  const side=row.aKey===key?0:1,a=row.bwfRanks?.[side],b=row.bwfRanks?.[1-side];
-  result.push({id:row.id,date:row.date,start:row.start,own:valid(a,row.date)?a.rank:null,opponent:valid(b,row.date)?b.rank:null});
+  if(!row?.id||!key||row.aKey===row.bKey||![row.aKey,row.bKey].includes(key)||row.status!=='completed')continue;
+  if(Array.isArray(row.sourceConflicts)?row.sourceConflicts.length:!!row.sourceConflicts){conflicts.add(row.id);continue}
+  if(![1,2].includes(row.winner))continue;
+  const side=row.aKey===key?0:1,a=row.bwfRanks?.[side],b=row.bwfRanks?.[1-side],av=valid(a,row.date),bv=valid(b,row.date);
+  const p={id:row.id,date:row.date,start:row.start,own:av?a.rank:null,opponent:bv?b.rank:null,ownPoints:av?a.points:null,opponentPoints:bv?b.points:null,outcome:row.winner===side+1?'win':'loss'};
+  const fingerprint=JSON.stringify([p,side===0?row.bKey:row.aKey]);
+  if(byId.has(row.id)&&byId.get(row.id).fingerprint!==fingerprint)conflicts.add(row.id);
+  else byId.set(row.id,{p,fingerprint});
  }
- return result.sort((a,b)=>(Date.parse(a.start)||0)-(Date.parse(b.start)||0)||String(a.id).localeCompare(String(b.id)));
+ return [...byId].filter(([id])=>!conflicts.has(id)).map(([,v])=>v.p).sort((a,b)=>(Date.parse(a.start)||0)-(Date.parse(b.start)||0)||String(a.id).localeCompare(String(b.id)));
+}
+function badmintonRankBuckets(rows,field='opponent'){
+ const ranges=[[1,10],[11,25],[26,50],[51,100],[101,200],[201,500],[501,Infinity]];
+ const groups=ranges.map(([min,max])=>({label:max===Infinity?'501+':min+'–'+max,min,max,played:0,win:0}));
+ const unknown={label:'ไม่ทราบอันดับ',played:0,win:0};
+ for(const p of rows){const g=groups.find(x=>p[field]>=x.min&&p[field]<=x.max)||unknown;g.played++;g.win+=Number(p.outcome==='win')}
+ return [...groups,unknown];
+}
+function badmintonRankPerformanceHtml(rows){
+ const known=rows.filter(r=>r.own!==null&&r.opponent!==null),groups=[{label:'คู่แข่งอันดับดีกว่า',played:0,win:0},{label:'อันดับเท่ากัน',played:0,win:0},{label:'คู่แข่งอันดับต่ำกว่า',played:0,win:0}];
+ for(const r of known){const g=groups[r.opponent<r.own?0:r.opponent===r.own?1:2];g.played++;g.win+=Number(r.outcome==='win')}
+ return badmintonRateChart('อัตราชนะตามช่วงอันดับคู่แข่ง',badmintonRankBuckets(rows))+badmintonRateChart('อัตราชนะตามช่วงอันดับตัวเอง',badmintonRankBuckets(rows,'own'))+badmintonRateChart('ผลงานเทียบอันดับตัวเองกับคู่แข่ง',groups)+'<p>คู่ที่ยืนยันอันดับทั้งสองฝ่าย '+known.length+' / '+rows.length+' นัด</p>';
+}
+function badmintonRankingPointsHtml(rows){
+ const p=rows.slice(-25),head='<h4>คะแนนสะสม BWF ณ วันแข่ง</h4>';
+ if(!p.some(r=>r.ownPoints!==null||r.opponentPoints!==null))return head+'<p>ยังไม่มีคะแนนสะสมที่ยืนยันได้</p>';
+ const w=Math.max(360,p.length*90+55),max=Math.max(1,...p.flatMap(r=>[r.ownPoints??0,r.opponentPoints??0])),y=v=>25+120*(1-v/max),x=i=>40+(i+.5)*(w-50)/p.length;
+ let svg='<svg role="img" aria-label="คะแนนสะสม BWF ย้อนหลัง" viewBox="0 0 '+w+' 190" style="width:100%;min-width:'+w+'px">';
+ for(const [k,color] of [['ownPoints','#1767c5'],['opponentPoints','#c53030']]){
+  let prev=null;
+  p.forEach((r,i)=>{const v=r[k];if(v===null){prev=null;return}const px=x(i),py=y(v);if(prev)svg+='<line x1="'+prev.x+'" y1="'+prev.y+'" x2="'+px+'" y2="'+py+'" stroke="'+color+'"/>';svg+='<circle cx="'+px+'" cy="'+py+'" r="3" fill="'+color+'"/><text x="'+px+'" y="'+(py+(k==='ownPoints'?-6:13))+'" fill="'+color+'" font-size="10" text-anchor="middle">'+v+'</text>';prev={x:px,y:py}});
+ }
+ p.forEach((r,i)=>{svg+='<text x="'+x(i)+'" y="170" font-size="10" fill="currentColor" text-anchor="middle">'+esc(String(r.date||'').slice(5))+'</text>'});
+ return head+'<p>น้ำเงิน = ตัวเอง · แดง = คู่แข่ง · ล่าสุด '+p.length+' นัด · ไม่เชื่อมเส้นข้ามข้อมูลที่ขาด</p><div style="overflow-x:auto">'+svg+'</svg></div>';
 }
 function badmintonRankHistoryHtml(rows){
  const paired=rows.filter(r=>r.own!==null&&r.opponent!==null).length,p=rows.slice(-25);
@@ -508,7 +539,7 @@ function historyHtml(m){
   });
   chart+='</svg></div>';
  }else chart='<p>ยังไม่มีสกอร์ที่ยืนยันได้และมีหน่วยสอดคล้องสำหรับสร้างกราฟ</p>';
- return '<h3>กราฟฟอร์มการแข่งขัน · ตามตัวกรองประวัติ</h3>'+conflictNote+result+'<p>สกอร์ที่ใช้คำนวณได้ '+m.scoredMatches+' / '+m.total+' นัด'+(m.scoredMatches?' · เฉลี่ยฝ่ายที่เลือก '+m.avgFor.toFixed(2)+' / คู่แข่ง '+m.avgAgainst.toFixed(2)+' '+esc(m.unit):'')+'</p>'+chart+(m.badminton?badmintonGameHtml(m.badminton)+badmintonRankHistoryHtml(m.badmintonRanks):'')+formWindowsHtml(m.points,m.unit)+rollingFormHtml(m.points)+(m.sport==='football'?venueFormHtml(venueFormModel(m.points,m.unit)):'')+performancePeriodHtml(performancePeriods(m.points,'day'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'week'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'month'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'year'),m.unit)+'<p>ยอดรวมตามผลที่กรองทั้งหมด กราฟรายนัดแสดงล่าสุดไม่เกิน 25 นัด · ไม่ใช่สถิติครบทุกแมตช์ในโลก</p>';
+ return '<h3>กราฟฟอร์มการแข่งขัน · ตามตัวกรองประวัติ</h3>'+conflictNote+result+'<p>สกอร์ที่ใช้คำนวณได้ '+m.scoredMatches+' / '+m.total+' นัด'+(m.scoredMatches?' · เฉลี่ยฝ่ายที่เลือก '+m.avgFor.toFixed(2)+' / คู่แข่ง '+m.avgAgainst.toFixed(2)+' '+esc(m.unit):'')+'</p>'+chart+(m.badminton?badmintonGameHtml(m.badminton)+badmintonRankHistoryHtml(m.badmintonRanks)+badmintonRankingPointsHtml(m.badmintonRanks)+badmintonRankPerformanceHtml(m.badmintonRanks):'')+formWindowsHtml(m.points,m.unit)+rollingFormHtml(m.points)+(m.sport==='football'?venueFormHtml(venueFormModel(m.points,m.unit)):'')+performancePeriodHtml(performancePeriods(m.points,'day'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'week'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'month'),m.unit)+performancePeriodHtml(performancePeriods(m.points,'year'),m.unit)+'<p>ยอดรวมตามผลที่กรองทั้งหมด กราฟรายนัดแสดงล่าสุดไม่เกิน 25 นัด · ไม่ใช่สถิติครบทุกแมตช์ในโลก</p>';
 }
 // Standings are a snapshot, not a ranking history. Keep groups and scopes separate.
 function standingsModel(table,options={}){
@@ -640,6 +671,6 @@ function periodHtml(m){
  const table='<div class="scroll"><table><thead><tr><th>ลำดับข้อมูลต้นทาง</th><th>'+esc(m.a)+'</th><th>'+esc(m.b)+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+esc(r.a??'—')+'</td><td>'+esc(r.b??'—')+'</td></tr>').join('')+'</tbody></table></div>';
  return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table+periodMomentumHtml(m);
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,badmintonGameModel,badmintonGameHtml,badmintonGroups,badmintonLevel,badmintonProfile,badmintonProfileComparison,badmintonRankHistory,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml,verifiedVenue,venueFormModel,venueFormHtml,freshnessModel,freshnessHtml,freshnessGroups,freshnessGroupsHtml,priceGapModel,priceGapHtml});
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,badmintonGameModel,badmintonGameHtml,badmintonGroups,badmintonLevel,badmintonProfile,badmintonProfileComparison,badmintonRankHistory,badmintonRankBuckets,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml,verifiedVenue,venueFormModel,venueFormHtml,freshnessModel,freshnessHtml,freshnessGroups,freshnessGroupsHtml,priceGapModel,priceGapHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);
