@@ -1,0 +1,28 @@
+name: Basketball daily bridge focused regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/bridge-daily-odds.py'
+      - 'scripts/test-basketball-daily-bridge.py'
+      - 'dist/sports-daily.js'
+      - 'scripts/check-sports-daily.cjs'
+      - '.github/workflows/basketball-daily-bridge.yml'
+  push:
+    branches: ['fix/basketball-approved-api-daily-bridge-20261130']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/test-basketball-daily-bridge.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-sports-daily.cjs
