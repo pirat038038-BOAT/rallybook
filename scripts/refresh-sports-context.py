@@ -138,7 +138,8 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for day in chosen:
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:odds_jobs.append((sport,source_day))
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
- badminton_board_health={}
+ badminton_board_health={};basketball_recovery_health={}
+ recovery=runpy.run_path(str(ROOT/'scripts/basketball-daily-gaps.py'))
  def get_odds(job):
   sport,day=job;url='https://scores24.live/en/'+S['SLUG'][sport]+'/odds?date='+day
   try:
@@ -159,7 +160,10 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
       outcome=merge_badminton_board(m,docs,rows_by_sport[sport],state)
       badminton_board_health[outcome]=badminton_board_health.get(outcome,0)+1
       continue
-     for row in rows_by_sport[sport].get(signature(m),[]):
+     candidates=rows_by_sport[sport].get(signature(m),[])
+     if sport=='basketball' and len(candidates)==1:
+      for field in recovery['recover_fixture'](candidates[0],m,C['identity']):basketball_recovery_health[field]=basketball_recovery_health.get(field,0)+1
+     for row in candidates:
       if row.get('gender') and m.get('gender') and row['gender']!=m['gender']:continue
       quotes=json.loads(json.dumps(m['priceQuotes']));contexts=json.loads(json.dumps(m['sourceContexts']))
       if C['identity'](m['a'])!=C['identity'](row['a']):
@@ -240,7 +244,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    if not rows and sport!='badminton':raise ValueError('No verified league-table rows')
    return key,{'sport':sport,'provider':ctx['provider'],'leagueName':(ctx['leagueName'] if 'college' in ctx.get('feed','') else json.loads(b).get('name',ctx['leagueName'])) if ctx['provider']=='ESPN' else ctx['leagueName'],'gender':'women' if 'womens-' in ctx.get('feed','') or '/wnba' in ctx.get('feed','') else 'men' if 'mens-' in ctx.get('feed','') or '/nba' in ctx.get('feed','') else None,'notApplicable':not rows,'rows':rows,'checkedAt':stamp,'source':url},None
   except Exception as e:return key,None,{'source':url,'error':str(e)}
- jobs=runpy.run_path(str(ROOT/'scripts/basketball-daily-gaps.py'))['table_priority'](docs,table_jobs,state,today) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
+ jobs=recovery['table_priority'](docs,table_jobs,state,today) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
@@ -271,7 +275,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    save(path,doc)
   daily.setdefault(sport,{})[day]={'matches':len(doc['matches']),'rankedSides':sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']),'pricedMatches':sum(bool(m.get('priceInfo'))for m in doc['matches']),'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt']}
  save(OUT/'index.json',index)
- report={'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ report={'basketballFieldRecovery':basketball_recovery_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
