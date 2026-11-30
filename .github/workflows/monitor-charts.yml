@@ -11,6 +11,9 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-sports-details.py"
       - "scripts/check-badminton-evidence.py"
+      - "scripts/badminton-ranking.py"
+      - "scripts/check-badminton-ranking.py"
+      - "data/badminton-ranking-snapshots.json"
       - ".github/workflows/monitor-charts.yml"
   workflow_dispatch:
 permissions:
@@ -27,6 +30,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/check-badminton-evidence.py
+      - run: python scripts/check-badminton-ranking.py
       - run: node --check dist/daily.js
       - run: node --check dist/sports-daily.js
       - run: node --check dist/sports-match.js

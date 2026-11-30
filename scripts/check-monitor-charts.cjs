@@ -29,7 +29,7 @@ assert.equal(M.historyModel(hrows,'A','volleyball').unit,'เซต');
 assert.equal(M.historyModel(hrows,'A','badminton').unit,'เกม');
 assert.equal(M.historyModel(hrows,'A','chess').scoredMatches,0);
 assert(M.historyHtml(M.historyModel([], 'A','football')).includes('ยังไม่มีผล'));
-assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawHistoryCharts($('summary'),rows,key,sport,mode==='h2h'?match:null)"));
+assert(fs.readFileSync('dist/sports-match.js','utf8').includes("drawHistoryCharts($('summary'),rows,key,sport,mode==='h2h'?match:null,sport==='badminton'?{records,match}:null)"));
 console.log('PASS: shared historical charts, selected-side orientation, missing scores, per-sport units and same-filter wiring');
 
 const st={leagueName:'Test',checkedAt:'2026-11-29',rows:[{name:'<A>',scope:'Group A',season:'2026',views:{overall:{rank:1,points:10,difference:4},home:{rank:2,points:0}}},{name:'B',scope:'Group A',season:'2026',views:{overall:{rank:2,points:5,difference:-2}}},{name:'C',scope:'Group B',season:'2026',views:{overall:{rank:1,points:9}}}]};
@@ -377,3 +377,29 @@ assert(levelHtml.includes('อัตราชนะในสถานการ�
 assert(M.badmintonGameHtml(M.badmintonGameModel([],'A')).includes('ไม่มีตัวอย่าง'));
 assert(M.badmintonGameHtml(M.badmintonGameModel([bdRows[0]],'B')).includes('fill="#c53030"'));
 console.log('PASS: fixed-scale rate charts and signed badminton point differences');
+
+const profileRows=bdRows.map((r,i)=>({...r,a:'<A>',b:'B',date:'2026-11-20',start:'2026-11-20T12:00:00Z',discipline:'singles',provider:'test'}));
+const prof=M.badmintonProfile(profileRows,'A','2026-11-21T00:00:00Z');
+assert.equal(prof.gameSamples,3);assert.equal(prof.aliases[0],'<A>');assert.equal(M.badmintonProfile(profileRows,'A','2026-11-20T00:00:00Z').records,0);
+assert(M.badmintonProfileComparison(profileRows,'A','B','<A>','B','2026-11-21T00:00:00Z').includes('&lt;A&gt;'));
+const rank={rank:25,points:40000,publishedDate:'2026-11-17',ageDays:3};
+const ranked={...profileRows[0],bwfRanks:[rank,{...rank,rank:40}]};
+assert.equal(M.badmintonRankHistory([ranked],'A')[0].opponent,40);
+assert.equal(M.badmintonRankHistory([ranked],'B')[0].own,40);
+assert.equal(M.badmintonRankHistory([{...ranked,bwfRanks:[{...rank,publishedDate:'2026-11-20'},null]}],'A')[0].own,null);
+assert(M.historyHtml(M.historyModel([ranked],'A','badminton')).includes('อันดับ BWF ณ วันแข่งขัน'));
+console.log('PASS: badminton archive profiles and historical ranking chart');
+
+{
+const rankRows=M.badmintonRankHistory([ranked],'A');
+assert.equal(rankRows[0].ownPoints,40000);assert.equal(rankRows[0].outcome,'win');
+assert.equal(M.badmintonRankBuckets(rankRows)[2].played,1);
+assert.equal(M.badmintonRankBuckets(rankRows,'own')[1].win,1);
+assert.equal(M.badmintonRankHistory([ranked,{...ranked,winner:2}],'A').length,0);
+assert.equal(M.badmintonRankHistory([{...ranked,bwfRanks:[{...rank,ageDays:4},null]}],'A')[0].own,null);
+assert.equal(M.badmintonRankBuckets(M.badmintonRankHistory([{...ranked,bwfRanks:[null,null]}],'A')).at(-1).played,1);
+const rankingHtml=M.historyHtml(M.historyModel([ranked],'A','badminton'));
+assert(rankingHtml.includes('คะแนนสะสม BWF ณ วันแข่ง'));assert(rankingHtml.includes('อัตราชนะตามช่วงอันดับคู่แข่ง'));assert(!rankingHtml.includes('NaN'));
+console.log('PASS: BWF points chart, rank bands, exact date age and duplicate conflict protection');
+
+}
