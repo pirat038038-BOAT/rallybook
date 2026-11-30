@@ -4,7 +4,7 @@ Free plan: at most two calls per hourly execution, stop on absent quota
 headers or when fewer than five calls remain. No odds endpoint is assumed.
 """
 import datetime as dt
-import gzip,json,os,pathlib,re,tempfile,time,unicodedata,runpy
+import gzip,json,os,pathlib,re,tempfile,time,unicodedata,runpy,email.utils
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 BASE="https://api.volleyballapi.com/v1"
 TH=ZoneInfo("Asia/Bangkok")
+STATE=ROOT/"data/volleyball-api-recovery-state.json"
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 
@@ -167,10 +168,12 @@ def fetch(path,token,params=None):
     with build_opener(NoRedirect()).open(req,timeout=12) as res:
         raw=res.read(8000001)
         if len(raw)>8000000:raise ValueError("Response too large")
-        data=json.loads(raw)["data"]
+        envelope=json.loads(raw)
+        data=envelope["data"]
+        meta=envelope.get("meta") or {}
         remaining=res.headers.get("X-Quota-Remaining")
         limit=res.headers.get("X-Quota-Limit")
-    return data,int(remaining) if remaining and remaining.isdigit() else None,int(limit) if limit and limit.isdigit() else None
+    return data,int(remaining) if remaining and remaining.isdigit() else None,int(limit) if limit and limit.isdigit() else None,meta
 
 def needs_result(row,now):
     if row.get("status") not in ("scheduled","unconfirmed","completed"):return False
@@ -191,11 +194,36 @@ def query_day(now, yesterday_has_gaps):
     utc=now.astimezone(dt.timezone.utc)
     return (utc.date()-dt.timedelta(days=1 if yesterday_has_gaps and utc.hour%3==0 else 0)).isoformat()
 
+def retry_deadline(value,now):
+    try:
+        if isinstance(value,str) and value.isdigit() and int(value)>0:
+            return now+dt.timedelta(seconds=int(value))
+        t=email.utils.parsedate_to_datetime(value)
+        if t.tzinfo and t>now:return t.astimezone(dt.timezone.utc)
+    except (ValueError,TypeError,OverflowError,AttributeError):pass
+    return now+dt.timedelta(hours=1)
+
+def next_page(meta,current):
+    # Follow the documented numbered pagination, with a bounded guard.
+    n=meta.get("next_page") if isinstance(meta,dict) else None
+    return n if type(n) is int and n==current+1 and n<=100 else 1
+
+def save_state(state):
+    STATE.parent.mkdir(parents=True,exist_ok=True)
+    tmp=STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+    tmp.replace(STATE)
+
 def main():
     token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
     if not token or os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED")!="yes":return
     if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main":return
     now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
+    state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+    retry=stamp(state.get("retryAfter"));attempt=stamp(state.get("lastAttempt"))
+    if (retry and now<retry) or (attempt and 0<=(now-attempt).total_seconds()<3300):
+        print("VolleyballAPI recovery deferred by provider backoff or hourly budget",flush=True)
+        return
     docs={}
     for offset in (0,1,2):
         date=(now.astimezone(TH).date()-dt.timedelta(days=offset)).isoformat()
@@ -210,10 +238,20 @@ def main():
     result_gaps=any(needs_result(row,now) for _,snap in docs.values() for row in snap["matches"])
     yesterday_gaps=any(needs_result(row,now) for date,(_,snap) in docs.items() if date!=day for row in snap["matches"])
     if not gaps and not result_gaps:return
+    selected_day=query_day(now,yesterday_gaps)
+    pages=state.get("pages") or {}
+    page=pages.get(selected_day,1)
+    if type(page) is not int or not 1<=page<=100:page=1
+    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page)
+    save_state(state)
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
-        matches,remaining,limit=fetch("/matches",token,{"date":query_day(now,yesterday_gaps),"discipline":"indoor","per_page":50})
-        if not isinstance(matches,list) or limit!=50 or remaining is None:return
+        matches,remaining,limit,meta=fetch("/matches",token,{"date":selected_day,"discipline":"indoor","per_page":50,"page":page})
+        if not isinstance(matches,list) or limit!=50 or remaining is None:
+            state["status"]="invalid_response_or_quota";save_state(state);return
+        # Retain the next page across runs, rather than repeating only the first 50 fixtures.
+        state.update(pages={selected_day:next_page(meta,page),**{k:v for k,v in pages.items() if k!=selected_day and k in (now.date().isoformat(),(now.date()-dt.timedelta(days=1)).isoformat())}},status="matches_checked",remaining=remaining)
+        save_state(state)
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
         recovered=0
         for path,snapshot in docs.values():
@@ -221,6 +259,7 @@ def main():
             if n:save(path,snapshot)
             recovered+=n
         print(json.dumps({"volleyballResultRecovery":recovered,"queryDate":query_day(now,yesterday_gaps)}),flush=True)
+        state["recoveredResults"]=recovered;save_state(state)
         if remaining<=5:return
         # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
         all_links=bind(doc['matches'],matches)
@@ -232,17 +271,22 @@ def main():
         cid=min(counts,key=lambda k:(-counts[k],k))
         if not re.fullmatch(r"cp_[a-zA-Z0-9]+",cid):return
         time.sleep(7)
-        data,_,_=fetch("/competitions/"+cid+"/standings",token)
+        data,remaining,_,_=fetch("/competitions/"+cid+"/standings",token)
         if not isinstance(data,dict) or (data.get("competition") or {}).get("id")!=cid:return
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
         n=fill(doc,links,data,checked)
         if n:
             doc["volleyballApiStandingRecovery"]={"checkedAt":checked,"filledSides":n}
             save(p,doc)
+        state.update(status="standings_checked",recoveredSides=n,remaining=remaining);save_state(state)
         print(json.dumps({"volleyballApiStandingRecovery":n,"matchedFixtures":len(links)}),flush=True)
     except HTTPError as e:
+        state["status"]="http_"+str(e.code)
+        if e.code==429:state["retryAfter"]=retry_deadline(e.headers.get("Retry-After") if e.headers else None,dt.datetime.now(dt.timezone.utc)).isoformat()
+        save_state(state)
         print("VolleyballAPI recovery stopped: HTTP "+str(e.code),flush=True)
     except (ValueError,KeyError,TypeError,TimeoutError,OSError):
+        state["status"]="failed";save_state(state)
         print("VolleyballAPI recovery stopped safely",flush=True)
 
 if __name__=="__main__":main()
