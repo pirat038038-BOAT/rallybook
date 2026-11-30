@@ -39,3 +39,24 @@ reverse_sides is true only when the external A corresponds to the canonical B. H
 
 ## Frontend syntax check
 Run `python scripts/check_volleyball_frontend.py` with Node installed. This checks JavaScript syntax, not browser layout or real API behavior.
+
+## Optional player and rally data
+The authorized normalized feed can supply these optional arrays in addition to fixtures, odds and match_aliases. Example shape only:
+```json
+{
+  "players": [
+    {"source":"provider","player_id":"p1","name":"Example",
+     "nationality":"TH","position":"setter","height_cm":180,
+     "current_team":{"team_id":"t1","name":"Example club","as_of":"2026-11-30T10:00:00Z"},
+     "appearances":[{"match_id":"provider:m1","team_id":"t1","points":0,"assists":20}]}
+  ],
+  "point_history":[
+    {"source":"provider","match_id":"provider:m1","set":1,"scores":[[1,0],[1,1],[2,1]]}
+  ]
+}
+```
+The player source and match source must agree. Appearances must refer to completed matches and a participating team. Metrics are optional nonnegative integer counts: points, attack_points, block_points, aces, digs, assists and receptions. Missing values are excluded from the average, not treated as zero. The current-team field must be explicitly dated; team appearances do not establish transfer dates or current contractual affiliation.
+
+Rally scores are cumulative A/B scores from the beginning of each set; exactly one side must gain a point on each rally. Missing sequences are not fabricated. Only a terminal score matching the provider set result is labeled complete. Rules currently assume standard indoor best-of-five and beach best-of-three; other formats need a separate rules adapter.
+
+Player profiles and rally history are retained in the report for matches still available. Both pages require actual provider data; neither uses demo data in production.
