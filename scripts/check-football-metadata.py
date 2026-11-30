@@ -120,3 +120,13 @@ FR['fill_prior'](row,values[0])
 assert row['time']=='19:00' and row['fieldEvidence']['country']['provider']=='Scores24'
 assert FR['recover']([row,copy.deepcopy(fr_source)])=={}
 print('PASS: exact football missing-field recovery, conflicting sources, time validation, and preserved provenance')
+
+def fixture_defaults(r):
+    return {'aId':'11','bId':'12','winner':None,'periodScores':[[],[]],'prices':[None,None],'sourceContexts':[],'priceQuotes':[],**r}
+merged=M['deduplicate']([fixture_defaults(fr_base),fixture_defaults(fr_source)])
+assert len(merged)==1 and merged[0]['time']=='19:00'
+assert merged[0]['fieldEvidence']['time']['provider']=='Scores24'
+other=fixture_defaults({**fr_source,'competition':'Different league','id':'ai-football-900','provider':'AiScore','source':'https://www.aiscore.com/'})
+merged=M['deduplicate']([fixture_defaults(fr_base),fixture_defaults(fr_source),other])
+assert len(merged)==2
+assert {r['competition'] for r in merged}=={'Premier League','Different league'}
