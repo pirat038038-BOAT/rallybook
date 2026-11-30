@@ -82,3 +82,19 @@ with tempfile.TemporaryDirectory() as temp:
  p.write_text(json.dumps({'schema':1,'authorized':False,'matches':[x]}))
  assert I['load'](p,now)[1]['status']=='failed'
 print('PASS: authorized schedule input, Bangkok date, duplicates, invalid URLs and unknown prices')
+
+# MoviOdds canonical daily projection: independently bound, market-confirmed pairs only.
+M=runpy.run_path(str(root/'scripts/sync-badminton-daily-odds.py'))
+now=dt.datetime.fromisoformat('2026-11-30T15:00:00+00:00')
+row={'id':'scores24-badminton-42','a':'Test A','b':'Test B','aId':'a','bId':'b','start':'2026-11-30T16:00:00Z','status':'scheduled','prices':[None,None]}
+q={'matchId':row['id'],'dailyBinding':M['binding'](row),'a':row['a'],'b':row['b'],'provider':'MoviOdds','market':'moneyline','period':'match','unit':'winner','line':'','phase':'source_display','source':'https://moviodds.com/odds?sport=badminton','bookmaker':'bet365','sourceMatchId':'source-42','observationBasis':'market_polled_at','checkedAt':'2026-11-30T14:50:00Z','downloadedAt':'2026-11-30T14:51:00Z','quotedAt':'2026-11-30T14:40:00Z'}
+a=dict(q,selection='A',price=1.8,sourceSelectionId='a');b=dict(q,selection='B',price=2.1,sourceSelectionId='b')
+assert M['pairs']([row],[a,b],now)[row['id']]['identityVerified'] is True
+for change in ({'dailyBinding':dict(q['dailyBinding'],aId='wrong')},{'observationBasis':'last_price_change'},{'downloadedAt':'2026-11-30T14:52:00Z'},{'sourceMatchId':'wrong'},{'sourceSelectionId':'a'},{'phase':'live'},{'bookmaker':'Other'}):
+ assert M['pairs']([row],[a,dict(b,**change)],now)=={}
+assert M['pairs']([row],[a,b,dict(a,price=1.9)],now)=={}
+daily={'sport':'badminton','date':'2026-11-30','matches':[row]};archive={'sport':'badminton','date':daily['date'],'records':[a,b]}
+assert M['apply'](daily,archive,now)['changes']>0 and row['prices']==[1.8,2.1]
+assert M['apply'](daily,archive,now)['changes']==0
+assert M['pairs']([dict(row,status='completed')],[a,b],now)=={}
+print('PASS: daily badminton archive price projection, identity, timing and no mixed observations')
