@@ -59,6 +59,11 @@ on:
       - "scripts/check-odds-archive-parts.py"
       - "scripts/audit-publication-freshness.cjs"
       - ".github/workflows/odds-ui-regression.yml"
+      - ".github/workflows/deploy-independent.yml"
+      - ".github/actions/deploy-independent/**"
+      - "scripts/*independent*"
+      - "worker/independent.mjs"
+      - "wrangler.independent.json"
   workflow_dispatch:
 
 permissions:
@@ -86,6 +91,7 @@ jobs:
       - run: node scripts/check-odds-trends.cjs
       - run: node scripts/check-inplay-center.cjs
       - run: node scripts/check-hub.cjs
+      - run: node scripts/check-independent.mjs
       - run: node scripts/check-odds-archive-browser.cjs
       - name: Verify authenticated multipart activation in Worker
         run: node scripts/check-runtime.mjs
@@ -97,6 +103,9 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/check-football-rosters.py
+      - run: python scripts/check-independent.py
+      - name: Report current independent staging capacity (no deployment)
+        run: python scripts/prepare-independent.py --check-only
       - run: python scripts/check-football-player-market.py
       - run: python scripts/check-odds-monitoring.py
       - run: python scripts/check-free-odds.py
