@@ -26,3 +26,15 @@ assert len(calls)==2 and reports[-1]['filledFields']==3 and rows[0]['round']=='F
 calls.clear()
 assert S['collect']([day],fetch=fetch,enabled=False)[1][0]['status']=='not_configured' and not calls
 print('PASS: bounded missing-field detail retrieval, exact source identity and consistent game results')
+
+# Result-only is a restriction on live coverage, not final game scores.
+row=S['normalize'](dict(raw,finalResultOnly=True),day,checked)
+assert S['detail_gaps'](row)==3
+assert S['recover_detail'](row,dict(full,finalResultOnly=True),checked)==3
+# Stale upstream rows cannot overwrite a previously recorded result.
+rows,reports=S['collect']([day],fetch=lambda url:{'data':[dict(raw,stale=True)],'meta':{'date':day,'sport':'badminton','nextCursor':None,'complete':True}},enabled=True)
+assert rows==[] and reports[0]['status']=='failed' and reports[0]['rejected']==1
+targets=[dict(S['normalize'](raw,day,checked),id='m'+str(i)) for i in range(5)]
+assert len({S['detail_targets'](targets,[day],h)[0]['id'] for h in range(5)})==5
+assert len(S['detail_targets'](targets,[day],0))==2
+print('PASS: final-only completed game recovery, stale evidence rejection and rotating detail budget')
