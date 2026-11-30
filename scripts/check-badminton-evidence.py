@@ -112,3 +112,19 @@ D['badminton_field_fill'](a,b)
 assert a['country']=='Testland' and a['round']=='Final' and a['discipline']=='singles' and a['periodScores']==b['periodScores'] and a['fieldEvidence']['round']['provider']=='SportsAPI'
 original=dict(a,periodScores=[['20'],['15']]);D['badminton_field_fill'](original,b);assert original['periodScores']==[['20'],['15']]
 print('PASS: exact fixture association and safe missing-column recovery')
+
+# Yesterday-only provider: no date-only starts, no odds, no invented scores.
+Y=runpy.run_path(str(root/'scripts/badminton-yesterday-results.py'))
+now=dt.datetime.fromisoformat('2026-11-30T15:00:00+00:00')
+raw={'id':'ev_test','status':'finished','team_event':False,'discipline':'MS','start':'2026-11-29T20:00:00Z','tournament':{'id':'tr_test','name':'Synthetic test event'},'side1':{'players':[{'id':'pl_a','name':'Test A'}]},'side2':{'players':[{'id':'pl_b','name':'Test B'}]},'sets':[2,0],'games':[[21,15],[21,17]],'winner':1}
+q=Y['normalize'](raw,now)
+assert q['date']=='2026-11-30' and q['time']=='03:00' and q['periodScores']==[['21','21'],['15','17']] and q['prices']==[None,None]
+for bad in (dict(raw,start='2026-11-29'),dict(raw,games=[[21,20],[21,17]]),dict(raw,winner=2)):
+ try:Y['normalize'](bad,now)
+ except ValueError:pass
+ else:raise AssertionError('Invalid result accepted')
+assert Y['collect'](now,{'2026-11-30'},enabled=False)[1]['status']=='not_configured'
+rows,report=Y['collect'](now,{'2026-11-30'},fetch=lambda:{'data':[raw],'meta':{'as_of':'2026-11-30T14:50:00Z'}},enabled=True)
+assert len(rows)==1 and report['status']=='ok'
+assert Y['collect'](now,{'2026-11-30'},fetch=lambda:{'data':[raw],'meta':{'as_of':'2026-11-29T14:50:00Z'}},enabled=True)[1]['status']=='failed'
+print('PASS: yesterday result fallback and actual UTC to Bangkok conversion')
