@@ -53,6 +53,57 @@ def combine(rows):
 def read(path=STORE):
  if not path.exists():return []
  return combine(json.loads(path.read_text(encoding='utf-8'))['rows'])
+# Approved, normalized BWF ranking exports (not scraped or guessed from names).
+EXPORTS=ROOT/'data/badminton-ranking-inbox'
+OFFICIAL_HOSTS={'bwfbadminton.com','www.bwfbadminton.com','system.bwfbadminton.com','bwf.tournamentsoftware.com','extranet-api.bwf.sport','bwf.sport'}
+def ingest_exports(today,folder=EXPORTS,store=STORE):
+ rows=read(store)
+ report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows)}
+ if not folder.exists():return rows,report
+ files=sorted(folder.glob('*.json'));report['files']=len(files);before=len(rows)
+ for p in files[:100]:
+  try:
+   if p.is_symlink() or p.stat().st_size>5*1024*1024:raise ValueError('Invalid export size or path')
+   payload=json.loads(p.read_text(encoding='utf-8-sig'))
+   if payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('rows'),list):raise ValueError('Missing approved ranking export schema')
+   incoming=[]
+   for raw in payload['rows']:
+    r=normalize(raw)
+    u=urlparse(r['source'])
+    if u.hostname not in OFFICIAL_HOSTS or u.username or u.password or u.query and re.search(r'api[_-]?key|token|secret|password|auth',u.query,re.I):raise ValueError('Unapproved or credential-bearing source link')
+    if date(r['publishedDate'])>today:raise ValueError('Future ranking publication')
+    if not re.fullmatch(r'[0-9]+(?:\+[0-9]+)?',r['bwfId']) or r['bwfId']=='0':raise ValueError('Stable BWF ID required')
+    if r['discipline'] in ('MD','WD','XD'):
+     pair=r['bwfId'].split('+')
+     if len(pair)!=2 or len(set(pair))!=2 or '0' in pair:raise ValueError('Two actual BWF member IDs required for doubles')
+     r['bwfId']='+'.join(sorted(pair,key=int))
+    elif '+' in r['bwfId']:raise ValueError('Singles cannot use pair ID')
+    if r['participantKey']:
+     provider,sport,gender,discipline,ident=r['participantKey'].split('|')
+     expected={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[r['discipline']]
+     if not provider or not ident or (gender,discipline)!=expected:raise ValueError('Binding category mismatch')
+    incoming.append(r)
+   # Conflicts reject the entire export: never rewrite an older verified snapshot.
+   rows=combine(rows+incoming);report['acceptedFiles']+=1
+  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
+   report['rejected'].append({'file':p.name,'reason':str(e)[:200]})
+ if len(files)>100:report['rejected'].append({'file':'inbox','reason':'Export count limit exceeded'})
+ report.update(status='partial' if report['rejected'] and report['acceptedFiles'] else 'failed' if report['rejected'] else 'ok' if files else 'not_configured',newObservations=len(rows)-before,storedObservations=len(rows))
+ if rows!=read(store):
+  store.parent.mkdir(parents=True,exist_ok=True);tmp=store.with_suffix('.tmp')
+  tmp.write_text(json.dumps({'rows':rows},ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(store)
+ return rows,report
+
+def canonical_rank_index(rows,canonical):
+ # A verified identity binding may be on an alias, rather than the graph root.
+ # Resolve only existing graph mappings; conflicting BWF IDs fail closed.
+ keys={}
+ for r in combine(rows):
+  key=r['participantKey']
+  if key:
+   root=canonical.get(key,key)
+   keys.setdefault((r['discipline'],root),[]).append(r)
+ return {k:sorted(v,key=lambda r:r['publishedDate']) for k,v in keys.items() if len({r['bwfId'] for r in v})==1}
 def rank_index(rows):
  by_key={}
  for r in combine(rows):
