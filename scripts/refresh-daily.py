@@ -232,6 +232,9 @@ def refresh():
  metadata=runpy.run_path(str(ROOT/'scripts/enrich-daily.py'))
  try:
   if '--fast' not in sys.argv:metadata['enrich'](changed_docs)
+  elif '--hourly-core' in sys.argv or '--skip-supplemental' in sys.argv:
+   recent_docs=[d for d in changed_docs if (TODAY-dt.timedelta(days=1)).isoformat()<=d['date']<=(TODAY+dt.timedelta(days=2)).isoformat()]
+   report['missingFieldRecovery']=runpy.run_path(str(ROOT/'scripts/recover-daily-fields.py'))['run'](recent_docs,TODAY.isoformat())
  except Exception as e:report.setdefault('enrichmentErrors',[]).append(str(e))
  for date,doc in docs.items():
   # Correct independent tour levels on stored event metadata without changing match IDs or results.
