@@ -6,6 +6,7 @@ from basketball_dashboard_export import timestamp
 
 COUNT_FIELDS=("points","rebounds","assists","steals","blocks","turnovers")
 SHOTS=("fg","three","ft")
+ADVANCED=("efg_pct","ts_pct","efficiency")
 
 def number(value):
     return value if type(value) in (int,float) and 0<=value<float("inf") else None
@@ -44,6 +45,16 @@ def player_profile(rows, player_id, team=None, season=None, league=None, limit=1
             stats[k+"_made"]=made if valid else None
             stats[k+"_attempts"]=attempts if valid else None
             stats[k+"_pct"]=round(100*made/attempts,2) if valid and attempts else None
+        fgm,fga=stats["fg_made"],stats["fg_attempts"]
+        threes,threea=stats["three_made"],stats["three_attempts"]
+        ftm,fta=stats["ft_made"],stats["ft_attempts"]
+        points=stats["points"]
+        coherent=all(v is not None for v in (fgm,fga,threes,threea)) and threes<=fgm and threea<=fga and fgm-threes<=fga-threea
+        stats["efg_pct"]=round(100*(fgm+0.5*threes)/fga,2) if coherent and fga else None
+        denominator=2*(fga+0.44*fta) if fga is not None and fta is not None else 0
+        stats["ts_pct"]=round(100*points/denominator,2) if points is not None and denominator>0 else None
+        required=[stats[k] for k in COUNT_FIELDS]+[fgm,fga,ftm,fta]
+        stats["efficiency"]=points+stats["rebounds"]+stats["assists"]+stats["steals"]+stats["blocks"]-(fga-fgm)-(fta-ftm)-stats["turnovers"] if all(v is not None for v in required) else None
         logs.append(dict(match_id=r["match_id"],start=r["start"],team_id=r.get("team_id"),
                          opponent_id=r.get("opponent_id"),stats=stats))
     summary={}
@@ -55,6 +66,17 @@ def player_profile(rows, player_id, team=None, season=None, league=None, limit=1
         made=sum(x for x,y in values)
         attempts=sum(y for x,y in values)
         summary[k+"_pct"]=dict(sample=len(values),made=made,attempts=attempts,percentage=round(100*made/attempts,2) if attempts else None)
+    for k in ADVANCED:
+        valid=[r["stats"] for r in logs if r["stats"][k] is not None]
+        if k=="efg_pct":
+            denominator=sum(v["fg_attempts"] for v in valid)
+            value=100*sum(v["fg_made"]+0.5*v["three_made"] for v in valid)/denominator if denominator else None
+        elif k=="ts_pct":
+            denominator=2*sum(v["fg_attempts"]+0.44*v["ft_attempts"] for v in valid)
+            value=100*sum(v["points"] for v in valid)/denominator if denominator else None
+        else:
+            value=mean(v[k] for v in valid) if valid else None
+        summary[k]=dict(sample=len(valid),average=round(value,2) if value is not None else None)
     return dict(player_id=player_id,games=len(logs),conflicting_matches=conflicts,undated=undated,summary=summary,series=list(reversed(logs)))
 
 def leaderboard(rows, metric="points", min_games=3, min_attempts=10, season=None, league=None, limit=None):
@@ -125,4 +147,10 @@ if __name__=="__main__":
     assert compare_players([a,c],"P","Q")["B"]["games"]==1
     assert observed_affiliations([c,c],"Q")["observed_teams"][0]["games"]==1
     assert observed_affiliations([c],"Q")["confirmed_transfers"] is None
-    print("PASS: player profile, leaderboard, comparison and affiliation smoke tests")
+    x=dict(a,points=24,rebounds=5,assists=4,steals=2,blocks=1,turnovers=3,fg_made=8,fg_attempts=16,three_made=4,three_attempts=8,ft_made=4,ft_attempts=4)
+    stats=player_profile([x],"P")["summary"]
+    assert stats["efg_pct"]["average"]==62.5
+    assert stats["ts_pct"]["average"]==67.57
+    assert stats["efficiency"]["average"]==25
+    assert player_profile([dict(x,three_made=9)],"P")["summary"]["efg_pct"]["average"] is None
+    print("PASS: player profile, leaderboard, comparison, affiliation and advanced metrics smoke tests")
