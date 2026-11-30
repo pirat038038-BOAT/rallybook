@@ -127,6 +127,32 @@ def latest_nonempty_hourly_attempt(previous,current):
   return {k:row.get(k) for k in ('lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','plannedThisRun','deferredThisRun')}
  return snapshot(current) or snapshot(previous.get('lastNonemptyHourlyAttempt')) or snapshot(previous)
 
+def latest_hourly_attempts_by_date(previous,current,today):
+ # Retain only the last actual hourly batch touching each nearby fixture date.
+ # These are batch diagnostics, NOT a cumulative daily tally or current odds.
+ lower=(today-dt.timedelta(days=1)).isoformat();upper=(today+dt.timedelta(days=3)).isoformat()
+ result={}
+ def add(day,row):
+  if not isinstance(day,str) or not lower<=day<=upper:return
+  try:
+   if dt.date.fromisoformat(day).isoformat()!=day:return
+   start=dt.datetime.fromisoformat(row['lastAttemptAt']);end=dt.datetime.fromisoformat(row['finishedAt'])
+   if start.tzinfo is None or end.tzinfo is None or end<start:return
+   audit=row['audit'];n=audit.get('attempted')
+   if type(n) is not int or n<=0:return
+   if day in result and dt.datetime.fromisoformat(result[day]['finishedAt'])>end:return
+  except (AttributeError,KeyError,TypeError,ValueError):return
+  result[day]={'lastAttemptAt':row['lastAttemptAt'],'finishedAt':row['finishedAt'],'audit':audit}
+ saved=previous.get('lastHourlyAttemptByFixtureDate')
+ if isinstance(saved,dict):
+  for day,row in saved.items():add(day,row)
+ # Legacy indexes may seed only from the most recent real hourly batch.
+ for run in (latest_nonempty_hourly_attempt(previous,{}),latest_nonempty_hourly_attempt({},current)):
+  if not run:continue
+  for day,audit in run['attemptedByDate'].items():
+   add(day,{'lastAttemptAt':run['lastAttemptAt'],'finishedAt':run['finishedAt'],'audit':audit})
+ return dict(sorted(result.items()))
+
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  previous_index=read(OUT/'index.json') if (OUT/'index.json').exists() else {}
  now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;hourly_candidates=[];attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
@@ -207,6 +233,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   if legacy.exists() and not any(legacy.iterdir()):legacy.rmdir()
   summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'plannedThisRun':len(candidates),'deferredThisRun':max(0,len(candidates)-attempted),'sourceBackoffUntil':dt.datetime.fromtimestamp(backoff,TZ).isoformat() if backoff>time.time() else None,'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days,'hourlyEligibilityPolicy':'elapsed_55m_success_60m_failure' if hourly else None,'sourceBackoffActive':backoff>time.time()}
   summary['lastNonemptyHourlyAttempt']=latest_nonempty_hourly_attempt(previous_index,summary)
+  summary['lastHourlyAttemptByFixtureDate']=latest_hourly_attempts_by_date(previous_index,summary,today)
   save(OUT/'index.json',summary)
  flush()
  for offset in range(0,len(candidates),36):
