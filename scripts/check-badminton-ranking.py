@@ -83,3 +83,12 @@ assert projection[p_row['date']]['daily-1']['binding']['start']==p_row['start']
 assert R['daily_projection']([dict(p_row,sourceConflicts=True)],idx,mapping,dt.date(2026,11,18))=={}
 assert R['daily_projection']([dict(p_row,date='2026-12-10')],idx,mapping,dt.date(2026,11,18))=={}
 print('PASS: daily ranking identity binding and no future/stale observations')
+
+# Historical detail and daily projection share the same publication cutoff.
+future=dict(later,publishedDate='2026-12-01',rank=1)
+safe_idx=R['canonical_rank_index']([base,later,future],mapping,dt.date(2026,11,30))
+future_match=dict(aKey=key,bKey=other,gender='men',discipline='singles',date='2026-12-02')
+assert R['match_ranks'](safe_idx,future_match,dt.date(2026,11,30))==[None,None]
+assert R['match_ranks'](idx,dict(future_match,date='2026-11-18',sourceConflicts=True))==[None,None]
+assert R['daily_projection']([dict(p_row,aId=1,bId='1')],idx,mapping,dt.date(2026,11,18))=={}
+print('PASS: future publication cutoff and invalid duplicate side ID protection')
