@@ -183,7 +183,7 @@ function badmintonGameModel(rows,key){
   let w=0,l=0,ok=true;
   pairs.forEach(([a,b],i)=>{if(w===2||l===2)ok=false;if(a>b)w++;else l++});
   if(!ok||!(w===2||l===2)||!Array.isArray(r.score)||r.score.length!==2||n(r.score[side])!==w||n(r.score[1-side])!==l||r.winner!==(w===2?side+1:2-side)){excluded.mismatch++;continue}
-  valid++;results[w+':'+l]++;points.push({id,date:r.date,start:r.start,for:pairs.reduce((t,p)=>t+p[0],0),against:pairs.reduce((t,p)=>t+p[1],0),outcome:w===2?'win':'loss'});
+  valid++;results[w+':'+l]++;points.push({id,date:r.date,start:r.start,for:pairs.reduce((t,p)=>t+p[0],0),against:pairs.reduce((t,p)=>t+p[1],0),outcome:w===2?'win':'loss',competition:r.competition||'',discipline:r.discipline||'',games:pairs.length,firstWin:pairs[0][0]>pairs[0][1]});
   if(pairs[0][0]<pairs[0][1]){comeback++;if(w===2)comebackWins++}
   pairs.forEach(([a,b],i)=>{const g=games[i];g.played++;g.win+=Number(a>b);g.for+=a;g.against+=b;if(Math.min(a,b)>=20){deuce++;deuceWins+=Number(a>b)}});
  }
@@ -201,12 +201,30 @@ function badmintonPointsHtml(m){
  return note+'<h5>คะแนนรวมต่อแมตช์ · ล่าสุด '+p.length+' นัด</h5><p>น้ำเงิน = ได้ · แดง = เสีย · เฉลี่ย '+fmt(avg('for'))+' / '+fmt(avg('against'))+' · ผลต่าง '+fmt(avg('for')-avg('against'))+'</p><div style="overflow-x:auto">'+svg+'</svg></div>';
 }
 
+
+function badmintonGroups(m,field){
+ const groups=new Map();
+ for(const p of m.points){
+  const label=String(p[field]||'ไม่ระบุ');
+  if(!groups.has(label))groups.set(label,{label,played:0,win:0,for:0,against:0});
+  const g=groups.get(label);g.played++;g.win+=Number(p.outcome==='win');g.for+=p.for;g.against+=p.against;
+ }
+ return [...groups.values()].sort((a,b)=>b.played-a.played||a.label.localeCompare(b.label));
+}
+function badmintonGroupsHtml(m){
+ if(!m.valid)return '';
+ const table=(field,title)=>'<h5>'+title+'</h5><div style="overflow-x:auto"><table><thead><tr><th>รายการ</th><th>แข่ง</th><th>ชนะ</th><th>ชนะ %</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+badmintonGroups(m,field).map(g=>'<tr><td>'+esc(g.label)+'</td><td>'+g.played+'</td><td>'+g.win+'</td><td>'+(100*g.win/g.played).toFixed(2)+'</td><td>'+(g.for/g.played).toFixed(2)+'</td><td>'+(g.against/g.played).toFixed(2)+'</td></tr>').join('')+'</tbody></table></div>';
+ const windows=[5,10,15,20,25,50].map(n=>({label:String(n),rows:m.points.slice(-n)}));windows.push({label:'ทั้งหมด',rows:m.points});
+ const rows=windows.map(({label,rows})=>{const wins=rows.filter(p=>p.outcome==='win').length;return '<tr><td>'+label+'</td><td>'+rows.length+'</td><td>'+wins+'</td><td>'+(100*wins/rows.length).toFixed(2)+'</td><td>'+(rows.reduce((a,p)=>a+p.for,0)/rows.length).toFixed(2)+'</td><td>'+(rows.reduce((a,p)=>a+p.against,0)/rows.length).toFixed(2)+'</td></tr>'});
+ return '<h5>ฟอร์มย้อนหลัง · เฉพาะแมตช์ที่สกอร์รายเกมครบ</h5><table><thead><tr><th>ย้อนหลัง</th><th>ตัวอย่างจริง</th><th>ชนะ</th><th>ชนะ %</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>'+table('competition','ผลงานแยกตามทัวร์นาเมนต์')+table('discipline','ผลงานแยกตามประเภทการแข่งขัน');
+}
+
 function badmintonGameHtml(m){
  const rate=(w,t)=>t?(100*w/t).toFixed(2)+'% ('+w+'/'+t+')':'—';
  return '<h4>แบดมินตัน · วิเคราะห์รายเกม (21 คะแนน)</h4><p>แมตช์ที่ตรวจสอบสกอร์ครบ '+m.valid+' / '+m.eligible+' · ไม่รวมสกอร์ที่ไม่สอดคล้องกับรูปแบบนี้</p>'+
  (m.valid?bars('ผลการแข่งขันแยกสกอร์',Object.entries(m.results).map(([label,value])=>({label,value,color:label.startsWith('2')?'#1767c5':'#c53030'})),m.valid):'')+
  '<table><thead><tr><th>เกม</th><th>ชนะ</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+m.games.map((g,i)=>'<tr><td>'+(i+1)+'</td><td>'+rate(g.win,g.played)+'</td><td>'+(g.avgFor?.toFixed(2)??'—')+'</td><td>'+(g.avgAgainst?.toFixed(2)??'—')+'</td></tr>').join('')+'</tbody></table>'+
- '<p>พลิกชนะหลังแพ้เกมแรก: '+rate(m.comebackWins,m.comeback)+' · ชนะเกมดิวซ์: '+rate(m.deuceWins,m.deuce)+'</p>'+badmintonPointsHtml(m);
+ '<p>พลิกชนะหลังแพ้เกมแรก: '+rate(m.comebackWins,m.comeback)+' · ชนะเกมดิวซ์: '+rate(m.deuceWins,m.deuce)+'</p>'+badmintonPointsHtml(m)+badmintonGroupsHtml(m);
 }
 
 function historyModel(rows,key,sport){
@@ -536,6 +554,6 @@ function periodHtml(m){
  const table='<div class="scroll"><table><thead><tr><th>ลำดับข้อมูลต้นทาง</th><th>'+esc(m.a)+'</th><th>'+esc(m.b)+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+esc(r.a??'—')+'</td><td>'+esc(r.b??'—')+'</td></tr>').join('')+'</tbody></table></div>';
  return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table+periodMomentumHtml(m);
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,badmintonGameModel,badmintonGameHtml,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml,verifiedVenue,venueFormModel,venueFormHtml,freshnessModel,freshnessHtml,freshnessGroups,freshnessGroupsHtml,priceGapModel,priceGapHtml});
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,badmintonGameModel,badmintonGameHtml,badmintonGroups,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml,verifiedVenue,venueFormModel,venueFormHtml,freshnessModel,freshnessHtml,freshnessGroups,freshnessGroupsHtml,priceGapModel,priceGapHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);
