@@ -72,3 +72,14 @@ ranked=dict(fixture,bwfRanks=[{'rank':1,'points':0}, {'rank':2,'points':None}])
 g2={r['column']:r for r in Q['column_gaps']([ranked],'2026-11-30T22:00:00+07:00')}
 assert g2['rankA']['missing']==0 and g2['rankPointsA']['missing']==0 and g2['rankPointsB']['missing']==1
 print('PASS: ranking age, points coverage and unconfigured categories')
+
+# Daily rank projection binds the exact ordered match and does not fabricate ranks.
+p_row={'id':'daily-1','provider':'Scores24','date':'2026-11-18','start':'2026-11-18T09:00:00+07:00','gender':'men','discipline':'singles','aId':'1','bId':'2'}
+mapping={key:key,other:other}
+projection=R['daily_projection']([p_row],idx,mapping,dt.date(2026,11,18))
+assert projection[p_row['date']]['daily-1']['ranks'][0]['rank']==20
+assert projection[p_row['date']]['daily-1']['ranks'][1] is None
+assert projection[p_row['date']]['daily-1']['binding']['start']==p_row['start']
+assert R['daily_projection']([dict(p_row,sourceConflicts=True)],idx,mapping,dt.date(2026,11,18))=={}
+assert R['daily_projection']([dict(p_row,date='2026-12-10')],idx,mapping,dt.date(2026,11,18))=={}
+print('PASS: daily ranking identity binding and no future/stale observations')
