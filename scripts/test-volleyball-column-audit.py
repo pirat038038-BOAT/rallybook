@@ -31,5 +31,15 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(a["winsA"]["available"],1)
         self.assertEqual(a["lossesB"]["available"],1)
 
+    def test_string_scores_and_sets(self):
+        r=self.row(status="completed",score=["3","0"],periodScores=[["25","25","25"],["10","20","22"]])
+        a=audit({"matches":[r]}, {})["columns"]
+        self.assertEqual(a["score"]["available"],1)
+        self.assertEqual(a["periodScores"]["available"],1)
+    def test_missing_set_scores(self):
+        r=self.row(status="completed",score=["3","1"],periodScores=[["25"],[]])
+        a=audit({"matches":[r]}, {})["columns"]
+        self.assertEqual(a["periodScores"]["missing"],1)
+
 if __name__=="__main__":
     unittest.main()
