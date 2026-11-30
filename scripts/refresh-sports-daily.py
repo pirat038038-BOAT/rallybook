@@ -219,10 +219,15 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
  # Interleave providers and dates, giving today's/tomorrow's coverage first priority.
  source_days=[days[0]-dt.timedelta(days=1),*days];source_days.sort(key=lambda d:(abs((d-today).days),d))
+ # Give each sport's first current-day Betapilive board a worker before
+ # other dates and pagination compete for the shared 8-request/hour budget.
+ # No change to the provider's quota, cache, or Retry-After policy.
+ for sport in FEEDS:jobs.append(('beta',sport,None,None,today))
  for sport in FEEDS:jobs.append(('ai',sport,None,None,None))
  for day in source_days:
   for sport,feeds in FEEDS.items():
-   jobs.append(('beta',sport,None,None,day));jobs.append(('scores24',sport,None,None,day))
+   if day!=today:jobs.append(('beta',sport,None,None,day))
+   jobs.append(('scores24',sport,None,None,day))
    for feed,label in feeds:jobs.append(('espn',sport,feed,label,day))
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
