@@ -6,7 +6,7 @@ every market. Missing full-match markets outrank stale complete observations.
 import datetime as dt
 from collections import Counter,defaultdict
 
-EXPECTED={'moneyline':{'A','B'},'handicap':{'A','B'},'totals':{'Over','Under'}}
+EXPECTED={'moneyline':{'A','B'},'handicap':{'A','B'},'totals':{'Over','Under'},'oddEven':{'Odd','Even'}}
 
 def instant(value):
     try:
@@ -18,7 +18,7 @@ def upcoming(rows,day,now):
     counts=Counter(r.get('id') for r in rows)
     return {r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (t:=instant(r.get('start'))) and t>now}
 
-def weights(rows,records,day,now):
+def grades(rows,records,day,now):
     fixtures=upcoming(rows,day,now)
     groups=defaultdict(lambda:defaultdict(set))
     for q in records:
@@ -29,6 +29,10 @@ def weights(rows,records,day,now):
         line=q.get('line');unit=q.get('unit')
         if market=='moneyline':
             if unit!='winner' or line not in (None,''):continue
+            line=''
+        elif market=='oddEven':
+            # Legacy importer labels the explicit Odd/Even market with unit 'winner'.
+            if unit not in ('points','winner') or line not in (None,''):continue
             line=''
         elif unit!='points' or type(line) not in (int,float) or not -1000<line<1000 or (market=='totals' and line<0):continue
         p=q.get('price');t=instant(q.get('checkedAt'));book=q.get('bookmaker');provider=q.get('provider');source=q.get('source')
@@ -43,7 +47,13 @@ def weights(rows,records,day,now):
         if set(legs)!=EXPECTED[market] or any(len(v)!=1 for v in legs.values()):continue
         grade=0 if basis in ('market_polled_at','provider_snapshot_update') and (now-t).total_seconds()<=3600 else 1
         coverage[(mid,market)]=min(grade,coverage.get((mid,market),2))
-    return {mid:sum(coverage.get((mid,m),2) for m in EXPECTED) for mid in fixtures}
+    return {mid:{m:coverage.get((mid,m),2) for m in EXPECTED} for mid in fixtures}
+
+def weights(rows,records,day,now):
+    return {mid:sum(v.values()) for mid,v in grades(rows,records,day,now).items()}
+
+def summarize(graded):
+    return {m:{'missing':sum(v[m]==2 for v in graded.values()),'stale':sum(v[m]==1 for v in graded.values()),'fresh':sum(v[m]==0 for v in graded.values())} for m in EXPECTED}
 
 def choose_date(boards,now,gaps=None):
     """Today receives two of three hourly slots, tomorrow one, if both active."""
