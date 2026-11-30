@@ -1,0 +1,116 @@
+"""Project verified moneyline archive pairs into the existing daily volleyball board.
+
+No network calls, no synthetic observations, no changes to fixture identity.
+"""
+import datetime as dt
+import gzip
+import json
+import pathlib
+import tempfile
+from collections import defaultdict
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+TH=ZoneInfo("Asia/Bangkok")
+HISTORICAL={"open","opening","previous","close","closing","final","historical","history"}
+
+def instant(value):
+    try:
+        t=dt.datetime.fromisoformat(value.replace("Z","+00:00"))
+        return t.astimezone(dt.timezone.utc) if t.tzinfo else None
+    except (ValueError,TypeError,AttributeError):
+        return None
+
+def norm(value):
+    return str(value or "").strip().casefold().replace("-","_").replace(" ","_")
+
+def stage(r):
+    p,s=norm(r.get("phase")),norm(r.get("stage"))
+    live=p in ("live","inplay","in_play") or s in ("live","inplay","in_play") or r.get("inPlay") is True
+    pre=p in ("prematch","pre_match","pre_game","pregame") or s in ("prematch","pre_match","pre_game","pregame") or r.get("inPlay") is False
+    return "unknown" if live==pre else "live" if live else "prematch"
+
+def pairs(matches,records,now):
+    index={m["id"]:m for m in matches if m.get("status") in ("scheduled","live")}
+    groups=defaultdict(lambda:defaultdict(set))
+    for r in records:
+        if not isinstance(r,dict) or r.get("market")!="moneyline" or r.get("period")!="match" or r.get("unit")!="winner" or r.get("line") not in ("",None):
+            continue
+        m=index.get(r.get("matchId"))
+        if not m or (r.get("a"),r.get("b"))!=(m.get("a"),m.get("b")):
+            continue
+        if any(norm(r.get(k)) in HISTORICAL for k in ("phase","stage")) or norm(r.get("observationBasis"))=="last_price_change":
+            continue
+        st=stage(r)
+        if (m["status"]=="live" and st!="live") or (m["status"]=="scheduled" and st=="live"):
+            continue
+        t=instant(r.get("checkedAt"))
+        if not t or not 0<=(now-t).total_seconds()<=3600:
+            continue
+        if m["status"]=="scheduled":
+            start=instant(m.get("start"))
+            if start and now>=start: continue
+        book=r.get("bookmaker")
+        if not isinstance(book,str) or norm(book) in ("","unknown","ไม่ระบุ_bookmaker","not_disclosed","n/a","-"):
+            continue
+        source,provider=r.get("source"),r.get("provider")
+        if not isinstance(source,str) or not isinstance(provider,str) or not provider.strip(): continue
+        u=urlsplit(source)
+        if u.scheme!="https" or not u.hostname or u.username or u.password: continue
+        p,side=r.get("price"),r.get("selection")
+        if type(p) not in (int,float) or not 1<p<100000 or side not in ("A","B"): continue
+        key=(m["id"],t,provider,source,book.strip(),st)
+        groups[key][side].add(p)
+    best={}
+    for (mid,t,provider,source,book,st),sides in sorted(groups.items()):
+        if set(sides)!={"A","B"} or any(len(v)!=1 for v in sides.values()): continue
+        q=dict(market="match_winner",phase=st,checkedAt=t.isoformat(),provider=provider,source=source,
+               sameBookmaker=True,sides=[dict(bookmaker=book,price=next(iter(sides[s]))) for s in ("A","B")],
+               observationBasis="archive_verified_pair")
+        if mid not in best or t>instant(best[mid]["checkedAt"]): best[mid]=q
+    return best
+
+def apply(doc,archive,now):
+    if doc.get("sport")!="volleyball" or archive.get("sport")!="volleyball" or doc.get("date")!=archive.get("date"):
+        raise ValueError("Snapshot identity mismatch")
+    found=pairs(doc["matches"],archive["records"],now)
+    changed=0
+    for m in doc["matches"]:
+        q=found.get(m["id"])
+        if not q: continue
+        old=m.get("priceInfo") or {}
+        old_time=instant(old.get("checkedAt"))
+        valid_old=old.get("sameBookmaker") is True and len(m.get("prices") or [])==2 and all(type(p) in (int,float) and 1<p<100000 for p in m["prices"])
+        old_stage=stage(old)
+        phase_ok=(m["status"]=="live" and old_stage=="live") or (m["status"]=="scheduled" and old_stage!="live")
+        if valid_old and phase_ok and old_time and old_time>=instant(q["checkedAt"]) and old_time<=now and not any(norm(old.get(k)) in HISTORICAL for k in ("phase","stage")): continue
+        m["prices"]=[s["price"] for s in q["sides"]]
+        m["priceInfo"]=q
+        changed+=1
+    return {"eligiblePairs":len(found),"changed":changed}
+
+def read(path):
+    return json.loads(gzip.decompress(path.read_bytes()))
+
+def main():
+    now=dt.datetime.now(dt.timezone.utc)
+    today=now.astimezone(TH).date()
+    for day in (today,today+dt.timedelta(days=1),today+dt.timedelta(days=2)):
+        date=day.isoformat()
+        daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
+        archive=ROOT/"dist/odds-history/volleyball"/(date+".json.gz")
+        if not daily.exists() or not archive.exists(): continue
+        doc=read(daily)
+        result=apply(doc,read(archive),now)
+        if result["changed"]:
+            data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
+            with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
+                tmp=pathlib.Path(f.name)
+                f.write(data)
+            try: tmp.replace(daily)
+            finally: tmp.unlink(missing_ok=True)
+        print(json.dumps({"date":date,**result}),flush=True)
+
+if __name__=="__main__":
+    main()
