@@ -481,3 +481,26 @@ bad=('<div>'+scoreboard(['alpha'],['gamma'])+scoreboard(['delta'],['beta'])+mark
 try:P['parse'](bad,teams,'te-synthetic-invalid',checked);raise AssertionError('Ambiguous split identity must reject all market rows')
 except P['ParticipantIdentityError']:pass
 print('PASS: end-to-end split doubles market orientation, identity proof, source hash, and rejection before price extraction.')
+
+# Status breakdown uses the identical strict market grouping, never changes
+# the official all-fixture denominator, and cannot count duplicate IDs twice.
+status_audit=R['primary_coverage_audit']
+status_rows=[{'id':'a','status':'scheduled'},{'id':'b','status':'completed'},{'id':'c','status':'live'},{'id':'c','status':'scheduled'},{'id':'d','status':'unknown'},{'id':'a','status':'scheduled'}]
+quotes=[{**base,'matchId':mid,'market':'1x2','selection':sel,'period':'match','unit':'winner','checkedAt':fresh_stamp} for mid in ('a','b') for sel in ('A','X','B')]
+result=status_audit({'matches':status_rows},'football',quotes,set('abcd'),now)
+assert result['allFixtures']=={'matches':4,'completeFreshMatches':2,'coveragePct':50.0,'targetPct':80,'shortfallMatches':2}
+assert result['activeFixtures']['matches']==1 and result['activeFixtures']['completeFreshMatches']==1
+assert result['byStatus']['conflicting']['matches']==1
+assert sum(v['matches'] for v in result['byStatus'].values())==4
+assert sum(v['completeFreshMatches'] for v in result['byStatus'].values())==2
+assert status_audit({'matches':[]},'badminton',[],set(),now)['allFixtures']['coveragePct'] is None
+tennis=status_audit({'matches':[['a',0,0,1,2,'scheduled']]},'tennis',[aq('a','A'),aq('a','B')],{'a'},now)
+assert tennis['allFixtures']['targetPct']==80 and tennis['allFixtures']['completeFreshMatches']==1
+assert tennis['activeFixtures']['targetPct']==80
+# Confirm status grouping does not alter headline counts or the target.
+headline=R['summarize'](quotes,set('abcd'),now)['1x2']
+assert result['allFixtures']['completeFreshMatches']==headline['matchesWithCompleteFreshPrices']
+assert result['allFixtures']['coveragePct']==headline['completeFreshCoveragePct']
+assert result['allFixtures']['targetPct']==headline['completeFreshCoverageTargetPct']
+assert status_audit({'matches':status_rows},'football',[q for q in quotes if q['selection']!='X'],set('abcd'),now)['allFixtures']['completeFreshMatches']==0
+print('PASS: five-sport primary coverage by fixture status, duplicate conflicts, official denominator and target shortfall.')
