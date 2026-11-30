@@ -27,7 +27,7 @@ def normalize(row):
  if key and ('|badminton|' not in key or len(key.split('|'))!=5):raise ValueError('Invalid archive identity')
  source=str(row['source']).strip();url=urlparse(source)
  if url.scheme!='https' or not url.hostname:raise ValueError('Source URL required')
- return dict(publishedDate=publication,discipline=discipline,bwfId=identity,participantKey=key,rank=number(row['rank'],1),points=number(row['points'],0),source=source)
+ return dict(publishedDate=publication,discipline=discipline,bwfId=identity,participantKey=key,rank=number(row['rank'],1),points=number(row['points'],0),source=source,name=str(row.get('name')or '').strip(),country=str(row.get('country')or '').strip())
 def combine(rows):
  entries={};bindings={};reverse={}
  for raw in rows:
@@ -37,6 +37,9 @@ def combine(rows):
    if any(old[k]!=r[k]for k in ('rank','points','source')):raise ValueError('Conflicting ranking observation: '+str(identity))
    if old['participantKey'] and r['participantKey'] and old['participantKey']!=r['participantKey']:raise ValueError('Conflicting observation binding')
    r['participantKey']=r['participantKey'] or old['participantKey']
+   for field in ('name','country'):
+    if old[field] and r[field] and old[field]!=r[field]:raise ValueError('Conflicting ranking metadata: '+field)
+    r[field]=r[field] or old[field]
   entries[identity]=r
   if r['participantKey']:
    k=(r['discipline'],r['participantKey']);bid=(r['discipline'],r['bwfId'])
