@@ -1,7 +1,9 @@
 """Provider-independent indoor volleyball statistics. Missing scores are not zero."""
 from collections import Counter
 
-def summarize(matches, team_id, limit=25, venue="all"):
+def summarize(matches, team_id, limit=25, venue="all", discipline="indoor"):
+    if discipline not in ("indoor", "beach"):
+        raise ValueError("Unsupported discipline")
     if limit not in (5, 10, 15, 20, 25, None):
         raise ValueError("Unsupported window")
     if venue not in ("all", "home", "away", "neutral"):
@@ -9,6 +11,8 @@ def summarize(matches, team_id, limit=25, venue="all"):
     rows = []
     seen = set()
     for m in sorted(matches, key=lambda x: x["start_at"], reverse=True):
+        if m.get("discipline", "indoor") != discipline:
+            continue
         if m["id"] in seen or m.get("status") != "finished":
             continue
         if team_id not in (m["home_id"], m["away_id"]):
@@ -18,7 +22,10 @@ def summarize(matches, team_id, limit=25, venue="all"):
         if venue != "all" and role != venue:
             continue
         sets = m.get("sets") or []
-        if m.get("best_of", 5) != 5 or not 3 <= len(sets) <= 5:
+        beach = m.get("discipline") == "beach"
+        best_of = 3 if beach else 5
+        needed = best_of // 2 + 1
+        if m.get("best_of", best_of) != best_of or not needed <= len(sets) <= best_of:
             continue
         if any(not isinstance(s, (list, tuple)) or len(s) != 2 or any(type(p) is not int or p < 0 for p in s) for s in sets):
             continue
@@ -26,13 +33,13 @@ def summarize(matches, team_id, limit=25, venue="all"):
         a = b = 0
         valid = True
         for i, (x,y) in enumerate(scores):
-            target = 15 if i == 4 else 25
-            if max(x,y) < target or abs(x-y) < 2 or (max(x,y) > target and abs(x-y) != 2) or max(a,b) == 3:
+            target = 15 if i == best_of - 1 else (21 if beach else 25)
+            if max(x,y) < target or abs(x-y) < 2 or (max(x,y) > target and abs(x-y) != 2) or max(a,b) == needed:
                 valid = False
                 break
             a += x > y
             b += y > x
-        if not valid or max(a,b) != 3:
+        if not valid or max(a,b) != needed:
             continue
         seen.add(m["id"])
         rows.append((m["id"], m["start_at"], a,b,scores))
@@ -44,7 +51,7 @@ def summarize(matches, team_id, limit=25, venue="all"):
     sl = sum(b for _,_,a,b,_ in rows)
     pf = sum(x for _,_,_,_,s in rows for x,y in s)
     pa = sum(y for _,_,_,_,s in rows for x,y in s)
-    deciding = [r for r in rows if len(r[4]) == 5]
+    deciding = [r for r in rows if abs(r[2]-r[3]) == 1]
     return {"matches":n,"wins":wins,"losses":n-wins,
             "win_pct":100*wins/n if n else None,
             "sets_won":sw,"sets_lost":sl,
