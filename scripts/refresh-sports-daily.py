@@ -208,6 +208,7 @@ def badminton_field_fill(target,source):
   try:
    for x,y in zip(*p):
     if isinstance(x,bool) or isinstance(y,bool) or wins[0]==2 or wins[1]==2:return None
+    if not all(re.fullmatch(r'[0-9]+',str(v)) for v in (x,y)):return None
     x,y=int(x),int(y);hi,lo=max(x,y),min(x,y)
     if lo<0 or not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return None
     wins[int(y>x)]+=1
@@ -215,7 +216,7 @@ def badminton_field_fill(target,source):
   return p if list(map(str,wins))==scores(r) and max(wins)==2 and r.get('winner')==wins.index(2)+1 else None
  if target.get('status')==source.get('status')=='completed' and target.get('winner')==source.get('winner') and scores(target)==scores(source) and not target.get('periodScoreConflict') and not source.get('periodScoreConflict') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default',str(target.get('statusDetail') or '')+' '+str(source.get('statusDetail') or ''),re.I):
   good=games(source);old=target.get('periodScores') or [[],[]]
-  if good and not games(target) and len(old)==2 and all(isinstance(x,list) and len(x)<=len(y) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,good)):
+  if good and not games(target) and isinstance(old,list) and len(old)==2 and all(isinstance(x,list) and len(x)<=len(y) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,good)):
    target['periodScores']=copy.deepcopy(good);target.setdefault('fieldEvidence',{})['periodScores']=dict(evidence)
 def badminton_exact_association(a,b):
  # Names, complete kickoff, competition and known category must agree.
@@ -272,6 +273,19 @@ def deduplicate(rows):
   if row.get('sourceConflicts'):row['winner']=None
   CONTEXT['select_price'](row)
  return sorted(result,key=lambda m:(m['time'] or '99:99',m['id']))
+
+def badminton_day_health(day,reports,rows):
+ # A successful board for another day or a detail request is not proof
+ # of today's schedule. Date-less sources qualify only with rows on this day.
+ observed={r.get('provider') for r in rows if r.get('date')==day}
+ relevant=[r for r in reports if r.get('date') in (None,day)]
+ def is_board(r):
+  if r.get('scope')=='exact_fixture_detail':return False
+  return r.get('date')==day or r.get('provider') in observed
+ good=any(r.get('status') in ('ok','partial') and is_board(r) for r in relevant)
+ errors=[r for r in relevant if r.get('status') in ('failed','partial','deferred')]
+ status='unavailable' if not good else 'partial' if errors else 'ok'
+ return status,errors,relevant
 
 def refresh(center=None,back=3,ahead=7,seconds=150):
  now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
@@ -363,14 +377,15 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      for field in ('round','country','gender','discipline'):
       if not row.get(field) and prior.get(field):row[field]=prior[field]
-     if (sport!='basketball' and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
+     if (sport not in ('basketball','badminton') and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
          and not any(row.get('periodScores') or []) and any(prior.get('periodScores') or [])):
       row['periodScores']=prior['periodScores']
     matches[row['id']]=row
    clean=[CONTEXT['apply'](r,context_state,sport) for r in deduplicate(list(matches.values()))]
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
-   if sport=='badminton':doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
+   if sport=='badminton':
+    doc['connectionStatus'],doc['errors'],doc['sourceHealth']=badminton_day_health(day.isoformat(),reports[sport],results[sport]);doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
