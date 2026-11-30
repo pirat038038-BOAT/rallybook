@@ -1,0 +1,30 @@
+name: Basketball missing column regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/basketball-daily-gaps.py'
+      - 'scripts/test-basketball-daily-gaps.py'
+      - 'scripts/refresh-sports-context.py'
+      - 'scripts/build-sports-details.py'
+      - 'dist/sports-daily.js'
+      - '.github/workflows/basketball-daily-gaps.yml'
+  push:
+    branches:
+      - 'fix/basketball-missing-columns-recovery-20261130'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test-basketball-daily-gaps.py
+      - run: python -m py_compile scripts/refresh-sports-context.py scripts/build-sports-details.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/sports-daily.js
