@@ -79,11 +79,11 @@ function auditOdds(local,receipt,now,limit=60){
  const sports={};const int=n=>Number.isSafeInteger(n)&&n>=0;
  for(const sport of ['tennis','football','basketball','volleyball','badminton']){
   const market=sport==='football'?'1x2':'moneyline',row=report?.sports?.[sport],m=row?.markets?.[market],n=row?.matches,c=m?.matchesWithCompleteFreshPrices;
-  const target=sport==='tennis'?90:80,valid=int(n)&&int(c)&&c<=n;
+  const target=80,stretch=sport==='tennis'?90:null,valid=int(n)&&int(c)&&c<=n;
   const observed=stamp(m?.latestObservedAt);
   if(!valid)problems.push('invalid_odds_counts:'+sport);
   if(valid&&c>0&&(observed===null||generated===null||observed>generated||generated-observed>limit*60000))problems.push('invalid_fresh_quote_evidence:'+sport);
-  sports[sport]={market,fixtureCount:valid?n:null,completeAtReport:valid?c:null,coverageAtReportPct:valid&&n>0?Math.round(c/n*10000)/100:null,targetPct:target,shortfallAtReport:valid&&n>0?Math.max(0,Math.ceil(n*target/100)-c):null,latestObservedAt:m?.latestObservedAt??null,latestObservationAgeMinutes:age(observed),observationStatus:observed===null?'not_verified':observed>clock?'invalid':clock-observed>limit*60000?'stale':'recent'};
+  sports[sport]={market,fixtureCount:valid?n:null,completeAtReport:valid?c:null,coverageAtReportPct:valid&&n>0?Math.round(c/n*10000)/100:null,targetPct:target,shortfallAtReport:valid&&n>0?Math.max(0,Math.ceil(n*target/100)-c):null,stretchTargetPct:stretch,stretchShortfallAtReport:valid&&n>0&&stretch!==null?Math.max(0,Math.ceil(n*stretch/100)-c):null,latestObservedAt:m?.latestObservedAt??null,latestObservationAgeMinutes:age(observed),observationStatus:observed===null?'not_verified':observed>clock?'invalid':clock-observed>limit*60000?'stale':'recent'};
  }
  return {status:problems.length?'attention':'verified_recent_report',date:report?.date??null,generatedAt:report?.generatedAt??null,reportAgeMinutes:age(generated),readbackAgeMinutes:age(verified),coverageBasis:'Snapshot counts at generation only; not recalculated at audit time',sports,problems};
 }
@@ -136,7 +136,9 @@ function selfTest(){
  const o={date:'2026-11-28',generatedAt:'2026-11-28T15:02:00Z',sports:Object.fromEntries(['tennis','football','basketball','volleyball','badminton'].map(s=>[s,{matches:s==='badminton'?0:10,markets:{[s==='football'?'1x2':'moneyline']:{matchesWithCompleteFreshPrices:s==='badminton'?0:8,latestObservedAt:s==='badminton'?null:'2026-11-28T15:01:00Z'}}}]))};
  const or={...r,currentDayOddsReadbackVerified:true,oddsFreshness:o};
  check(auditOdds(o,or,now).status==='verified_recent_report','recent verified odds');
- check(auditOdds(o,or,now).sports.tennis.shortfallAtReport===1,'tennis target 90');
+ check(auditOdds(o,or,now).sports.tennis.shortfallAtReport===0,'tennis minimum target 80');
+ check(auditOdds(o,or,now).sports.tennis.stretchShortfallAtReport===1,'tennis stretch target 90');
+ check(auditOdds(o,or,now).sports.football.stretchShortfallAtReport===null,'no additional football stretch target');
  check(auditOdds(o,or,now).sports.badminton.coverageAtReportPct===null,'zero fixtures not measured');
  check(auditOdds(o,or,'2026-11-28T16:03:00Z').problems.includes('odds_report_stale'),'old odds report');
  check(auditOdds(o,{...or,currentDayOddsReadbackVerified:false},now).problems.includes('odds_readback_not_verified'),'unverified odds');
