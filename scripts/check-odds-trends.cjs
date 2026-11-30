@@ -694,14 +694,19 @@ function checkPrimaryStatus(){
  assert.equal(m.sports.length,5);assert.equal(m.stale,false);assert(m.sports.every(s=>s.valid));
  for(const s of m.sports){
   const zero=s.sport==='badminton';
-  assert.equal(s.rows[0].pct,zero?null:50);assert.equal(s.rows[0].gap,zero?null:3);
+  const target=s.sport==='tennis'?90:80;
+  assert.equal(s.target,target);assert.equal(s.rows[0].pct,zero?null:50);assert.equal(s.rows[0].gap,zero?null:target/10-5);
   assert.equal(s.rows[1].pct,zero?null:33.33);
   const bars=H.primaryStatusBars(s);
-  assert(bars.includes('left:80%')&&!bars.includes('NaN')&&!bars.includes('undefined'));
+  assert(bars.includes('left:'+target+'%')&&!bars.includes('NaN')&&!bars.includes('undefined'));
   if(zero){assert(!bars.includes('>0.00%<'));assert(bars.includes('>—<'))}
   else assert(bars.includes('50.00%')&&bars.includes('0.00%'));
  }
  assert.equal(H.primaryStatusSheets(m,'tennis')[0].rows.length,6);
+ assert.equal(H.primaryStatusSheets(m,'tennis')[0].rows[1][7],90);
+ assert.equal(H.primaryStatusSheets(m,'tennis')[0].rows[1][8],4);
+ assert.equal(H.primaryStatusSheets(m,'football')[0].rows[1][7],80);
+ assert.equal(H.primaryStatusSheets(m,'badminton')[0].rows[1][8],'');
  assert.equal(H.primaryStatusSheets(m,'badminton')[0].rows[1][6],'');
  assert.equal(H.primaryStatusModel(doc,clock+3600000).stale,true);
  assert.throws(()=>H.primaryStatusModel(doc,Date.parse(stamp)-1));
@@ -718,6 +723,6 @@ function checkPrimaryStatus(){
  }
  const legacy={...doc,sports:{football:{matches:10}}};
  assert(H.primaryStatusModel(legacy,clock).sports.every(s=>!s.valid));
- console.log('PASS: five-sport primary status charts, 80% target, exact aggregate reconciliation, stale reports, zero vs unknown and Excel export.');
+ console.log('PASS: five-sport primary status charts, 90% tennis / 80% other goals, exact aggregate reconciliation, stale reports, zero vs unknown and Excel export.');
 }
 checkPrimaryStatus();

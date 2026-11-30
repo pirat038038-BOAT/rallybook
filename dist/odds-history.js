@@ -1135,39 +1135,41 @@ function primaryStatusModel(doc,now=Date.now()){
  if(observed===null||observed>now||doc?.targetIntervalMinutes!==60||!doc.sports)throw Error('รายงาน Coverage ไม่ถูกต้อง');
  const count=n=>Number.isSafeInteger(n)&&n>=0;
  const valid=r=>r&&count(r.matches)&&count(r.completeFreshMatches)&&r.completeFreshMatches<=r.matches&&r.targetPct===80;
- const row=(key,label,r)=>{const n=r.matches,c=r.completeFreshMatches;return {key,label,n,c,pct:n?Math.round(c*10000/n)/100:null,gap:n?Math.max(0,Math.ceil(n*80/100)-c):null}};
+ const row=(key,label,r,target)=>{const n=r.matches,c=r.completeFreshMatches;return {key,label,n,c,pct:n?Math.round(c*10000/n)/100:null,gap:n?Math.max(0,Math.ceil(n*target/100)-c):null}};
  const sports=Object.entries(coverageSportLabels).map(([sport,label])=>{
   const src=doc.sports[sport],market=sport==='football'?'1x2':'moneyline',a=src?.primaryCoverageAudit,headline=src?.markets?.[market];
-  const bad={sport,label,market,valid:false,rows:[]};
+  const target=sport==='tennis'?90:80; // User goal; upstream audit keeps its legacy 80% baseline.
+  const bad={sport,label,market,target,valid:false,rows:[]};
   if(!a||a.market!==market||!valid(a.allFixtures)||!valid(a.activeFixtures)||!a.byStatus||typeof a.byStatus!=='object'||Array.isArray(a.byStatus))return bad;
   const entries=Object.entries(a.byStatus);
   if(entries.some(([k,v])=>!Object.hasOwn(primaryStatusLabels,k)||!valid(v)))return bad;
   const total=a.allFixtures,active=a.activeFixtures,activeRows=entries.filter(([k])=>k==='scheduled'||k==='live');
   const sum=(items,field)=>items.reduce((n,[,v])=>n+v[field],0);
   if(total.matches!==src.matches||total.completeFreshMatches!==headline?.matchesWithCompleteFreshPrices||sum(entries,'matches')!==total.matches||sum(entries,'completeFreshMatches')!==total.completeFreshMatches||sum(activeRows,'matches')!==active.matches||sum(activeRows,'completeFreshMatches')!==active.completeFreshMatches)return bad;
-  return {sport,label,market,valid:true,rows:[row('all','ทั้งหมด',total),row('active','ยังไม่เริ่ม + Live',active),...entries.map(([k,v])=>row(k,primaryStatusLabels[k],v))]};
+  return {sport,label,market,target,valid:true,rows:[row('all','ทั้งหมด',total,target),row('active','ยังไม่เริ่ม + Live',active,target),...entries.map(([k,v])=>row(k,primaryStatusLabels[k],v,target))]};
  });
  return {observed,stale:now-observed>3600000,ageMinutes:Math.floor((now-observed)/60000),sports};
 }
 function primaryStatusSheets(model,sport='all'){
  const rows=[['เวลาไทย','กีฬา','ตลาด','สถานะ','แมตช์ทั้งหมด','ราคาสดครบ','Coverage %','เป้าหมาย %','ขาดอีก']];
  for(const s of model.sports.filter(s=>sport==='all'||s.sport===sport)){
-  if(!s.valid){rows.push([trendStamp(model.observed),s.label,s.market,'ไม่ทราบ / รายงานไม่ครบ','','','','80','']);continue}
-  for(const r of s.rows)rows.push([trendStamp(model.observed),s.label,s.market,r.label,r.n,r.c,r.pct??'',80,r.gap??'']);
+  if(!s.valid){rows.push([trendStamp(model.observed),s.label,s.market,'ไม่ทราบ / รายงานไม่ครบ','','','',s.target,'']);continue}
+  for(const r of s.rows)rows.push([trendStamp(model.observed),s.label,s.market,r.label,r.n,r.c,r.pct??'',s.target,r.gap??'']);
  }
- return [{name:'Coverage ตามสถานะ',rows},{name:'นิยาม',rows:[['รายการ','คำอธิบาย'],['ฐาน','ทั้งหมดคือทุก Match ID ไม่ซ้ำ; Active และสถานะเป็นกลุ่มวิเคราะห์ ไม่ใช่ยอดที่นำมาบวกกับทั้งหมด'],['สด','ราคาครบชุดใน 60 นาที ณ เวลารายงาน ไม่ใช่การคำนวณสดในเบราว์เซอร์'],['เป้าหมาย','80% ทุกกีฬา'],['ช่องว่าง','ไม่มีแมตช์หรือรายงานไม่ครบ ไม่ใช่ 0%'],['อายุรายงาน',model.ageMinutes]]}];
+ return [{name:'Coverage ตามสถานะ',rows},{name:'นิยาม',rows:[['รายการ','คำอธิบาย'],['ฐาน','ทั้งหมดคือทุก Match ID ไม่ซ้ำ; Active และสถานะเป็นกลุ่มวิเคราะห์ ไม่ใช่ยอดที่นำมาบวกกับทั้งหมด'],['สด','ราคาครบชุดใน 60 นาที ณ เวลารายงาน ไม่ใช่การคำนวณสดในเบราว์เซอร์'],['เป้าหมาย','เทนนิส 90% · กีฬาอื่น 80% (เป้าหมายการติดตามตลาดหลัก; audit เดิมใช้ฐาน 80%)'],['ช่องว่าง','ไม่มีแมตช์หรือรายงานไม่ครบ ไม่ใช่ 0%'],['อายุรายงาน',model.ageMinutes]]}];
 }
 function primaryStatusBars(s){
  if(!s.valid)return '<p>ยังไม่มีข้อมูลสถานะที่ตรวจสอบได้</p>';
- return '<div role="group" aria-label="'+esc(s.label)+' Coverage ตามสถานะ" style="display:grid;gap:8px">'+s.rows.map(r=>'<div style="display:grid;grid-template-columns:minmax(95px,1fr) minmax(120px,3fr) 75px;gap:8px;align-items:center"><span>'+esc(r.label)+'</span><div style="position:relative;background:#e7eeeb;height:18px;border-radius:3px"><div style="position:absolute;left:80%;height:100%;border-left:2px dashed #344d44;z-index:1" title="เป้าหมาย 80%"></div>'+(r.pct===null?'':'<div style="height:100%;width:'+r.pct+'%;background:'+(r.pct>=80?'#27764a':'#176a91')+';border-radius:3px"></div>')+'</div><strong>'+ (r.pct===null?'—':r.pct.toFixed(2)+'%')+'</strong></div>').join('')+'</div><p>เส้นประ = 80% · — = ไม่มีแมตช์ / ไม่ทราบ · ทั้งหมดและ Active ไม่ใช่กลุ่มที่นำมาบวกกัน</p>';
+ return '<div role="group" aria-label="'+esc(s.label)+' Coverage ตามสถานะ" style="display:grid;gap:8px">'+s.rows.map(r=>'<div style="display:grid;grid-template-columns:minmax(95px,1fr) minmax(120px,3fr) 75px;gap:8px;align-items:center"><span>'+esc(r.label)+'</span><div style="position:relative;background:#e7eeeb;height:18px;border-radius:3px"><div style="position:absolute;left:'+s.target+'%;height:100%;border-left:2px dashed #344d44;z-index:1" title="เป้าหมาย '+s.target+'%"></div>'+(r.pct===null?'':'<div style="height:100%;width:'+r.pct+'%;background:'+(r.n>0&&r.gap===0?'#27764a':'#176a91')+';border-radius:3px"></div>')+'</div><strong>'+ (r.pct===null?'—':r.pct.toFixed(2)+'%')+'</strong></div>').join('')+'</div><p>เส้นประ = '+s.target+'% · — = ไม่มีแมตช์ / ไม่ทราบ · ทั้งหมดและ Active ไม่ใช่กลุ่มที่นำมาบวกกัน</p>';
 }
 function mountPrimaryStatus(root,get){
  if(!root)return;
- root.innerHTML='<h3>Coverage ตามสถานะการแข่งขัน · 5 กีฬา</h3><button type="button" data-ps="load">โหลดรายงานสถานะล่าสุด</button> <label>กีฬา <select data-ps="sport">'+Object.entries(coverageSportLabels).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></label> <button type="button" data-ps="export" disabled>Export Excel</button><p data-ps="status" role="status"></p><div data-ps="plot"></div>';
- const q=k=>root.querySelector('[data-ps="'+k+'"]'),load=q('load'),sport=q('sport'),button=q('export'),status=q('status'),plot=q('plot');let model=null;
+ root.innerHTML='<h3>Coverage ตามสถานะการแข่งขัน · 5 กีฬา</h3><p>เป้าหมายตลาดหลัก เทนนิส 90% · กีฬาอื่น 80% · ใช้จำนวนจริงจากรายงานเดิม ไม่ใช่ราคาที่สร้างขึ้น</p><button type="button" data-ps="load">โหลดรายงานสถานะล่าสุด</button> <label>กีฬา <select data-ps="sport">'+Object.entries(coverageSportLabels).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></label> <button type="button" data-ps="export" disabled>Export Excel</button> <button type="button" data-ps="csv" disabled>Export CSV</button><p data-ps="status" role="status"></p><div data-ps="plot"></div>';
+ const q=k=>root.querySelector('[data-ps="'+k+'"]'),load=q('load'),sport=q('sport'),button=q('export'),csvButton=q('csv'),status=q('status'),plot=q('plot');let model=null;
  const draw=()=>{if(!model)return;const s=model.sports.find(s=>s.sport===sport.value);const rows=primaryStatusSheets(model,sport.value)[0].rows;plot.innerHTML=primaryStatusBars(s)+'<div style="overflow:auto"><table><thead><tr>'+rows[0].map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(1).map(r=>'<tr>'+r.map(v=>'<td>'+esc(v===''?'—':v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'};
  sport.onchange=draw;
- load.onclick=async()=>{load.disabled=true;button.disabled=true;model=null;plot.innerHTML='';try{model=primaryStatusModel(await get('odds-history/update-health.json'));status.textContent='รายงาน '+trendStamp(model.observed)+' · อายุ '+model.ageMinutes+' นาที'+(model.stale?' · เกิน 60 นาที ไม่ใช่สถานะปัจจุบัน':'');draw();button.disabled=false}catch(e){status.textContent='โหลดไม่สำเร็จ · '+e.message}finally{load.disabled=false}};
+ load.onclick=async()=>{load.disabled=true;button.disabled=true;csvButton.disabled=true;model=null;plot.innerHTML='';try{model=primaryStatusModel(await get('odds-history/update-health.json'));status.textContent='รายงาน '+trendStamp(model.observed)+' · อายุ '+model.ageMinutes+' นาที'+(model.stale?' · เกิน 60 นาที ไม่ใช่สถานะปัจจุบัน':'');draw();button.disabled=false;csvButton.disabled=false}catch(e){status.textContent='โหลดไม่สำเร็จ · '+e.message}finally{load.disabled=false}};
+ csvButton.onclick=()=>{if(!model)return;try{const [header,...rows]=primaryStatusSheets(model,sport.value)[0].rows;downloadChartFile(new Blob([chartExportCSV(rows,header)],{type:'text/csv;charset=utf-8'}),'rallybook-status-coverage.csv')}catch(e){status.textContent='ส่งออกไม่สำเร็จ · '+e.message}};
  button.onclick=async()=>{if(!model)return;button.disabled=true;try{const X=await chartExcel();downloadChartFile(new Blob([X.workbook(primaryStatusSheets(model,sport.value))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'rallybook-status-coverage.xlsx')}catch(e){status.textContent='ส่งออกไม่สำเร็จ · '+e.message}finally{button.disabled=false}};
 }
 function mountMonitoring(root,get){
