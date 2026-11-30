@@ -266,7 +266,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    # Reflect newly recovered fixtures in the daily index; do not fabricate a
    # successful fixture-provider refresh timestamp or overwrite partial status.
    doc['matches'].sort(key=lambda r:(r.get('time') or '99:99',r['id']))
-   doc['providerCounts']={p:sum(r.get('provider')==p for r in doc['matches']) for p in ('ESPN','Scores24','AiScore','Betapilive')}
+   doc['providerCounts']={p:sum(r.get('provider')==p for r in doc['matches']) for p in ('ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI')}
    index['sports'][sport]['dates'][day]['matches']=len(doc['matches'])
    save(path,doc)
   daily.setdefault(sport,{})[day]={'matches':len(doc['matches']),'rankedSides':sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']),'pricedMatches':sum(bool(m.get('priceInfo'))for m in doc['matches']),'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt']}
