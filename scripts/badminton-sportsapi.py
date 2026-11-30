@@ -1,11 +1,28 @@
 """Optional documented SportsAPI badminton fallback, approved free access only.
 Bounded fixture pages; no odds inference, no bypassing source limits.
 """
-import datetime as dt,json,os,re,time,urllib.request,urllib.parse,urllib.error
+import datetime as dt,json,os,pathlib,re,time,urllib.request,urllib.parse,urllib.error
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 BASE='https://api.sportsapi.app/v2/fixtures'
 PROVIDER='SportsAPI'
+QUOTA_FILE=pathlib.Path(__file__).resolve().parents[1]/'data'/'badminton-sportsapi-quota.json'
+DAILY_CAP=90
+HOURLY_CAP=4
+class QuotaDeferred(Exception):pass
+
+def reserve_request(path,now):
+ # Charge each attempt before sending, retaining the UTC-day counter in data/.
+ # Missing file is an unused local ledger; corrupt state fails closed.
+ day=now.astimezone(dt.timezone.utc).date().isoformat()
+ state=json.loads(path.read_text()) if path.exists() else {'date':day,'attempts':0}
+ if not isinstance(state,dict) or type(state.get('attempts')) is not int or state['attempts']<0 or not isinstance(state.get('date'),str) or state['date']>day:raise ValueError('Invalid quota ledger')
+ dt.date.fromisoformat(state['date'])
+ count=state['attempts'] if state['date']==day else 0
+ if count>=DAILY_CAP:raise QuotaDeferred('Local daily request limit reached')
+ path.parent.mkdir(parents=True,exist_ok=True)
+ tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps({'date':day,'attempts':count+1})+'\n');tmp.replace(path)
+ return count+1
 def integer(v):return type(v) is int and v>=0
 def normalize(x,day,checked):
  if x.get('sport')!='badminton' or not integer(x.get('id')) or x['id']==0:raise ValueError('Wrong sport or event ID')
@@ -89,22 +106,34 @@ def detail_targets(rows,days,hour):
  p,o=rotate(primary),rotate(other)
  return [v for v in (p[:1]+o[:1]+p[1:]+o[1:])][:2]
 
-def collect(days,fetch=None,enabled=None,deadline=None):
+def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
  if enabled is None:enabled=bool(key) and os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
  if not enabled:return [],[{'provider':PROVIDER,'status':'not_configured','date':None,'matches':0}]
+ remaining=None
  def network(url):
+  nonlocal remaining
+  if remaining is not None and remaining<=0:raise QuotaDeferred('Provider remaining quota exhausted')
+  reserve_request(quota_path,dt.datetime.now(dt.timezone.utc))
   req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
   with urllib.request.urlopen(req,timeout=8) as res:
+   value=res.headers.get('RateLimit-Remaining')
+   if isinstance(value,str) and value.isdecimal():remaining=int(value)
    body=res.read(5000001)
   if len(body)>5000000:raise ValueError('Response too large')
   return json.loads(body)
- fetch=fetch or network;rows=[];reports=[];budget=6;blocked=False
- for day in days:
+ fetch=fetch or network;rows=[];reports=[];budget=HOURLY_CAP;blocked=False
+ # Preserve today's board first; rotate other date scopes each hourly run.
+ day_order=list(days)
+ if len(day_order)>2:
+  others=day_order[1:];offset=int(dt.datetime.now(TZ).timestamp()//3600)%len(others)
+  day_order=day_order[:1]+others[offset:]+others[:offset]
+ for day in day_order:
   if budget<=0:
    reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
   cursor=None;seen=set();accepted={};conflicts=set();rejected=0;complete=False;reason=''
-  while budget>0:
+  # Reserve one request for exact detail when today's board has gaps.
+  while budget>0 and (day==day_order[0] or budget>1):
    if deadline is not None and time.monotonic()+8>deadline:reason='Time budget reached';break
    query={'date':day,'sport':'badminton','tz':'Asia/Bangkok'}
    if cursor:query['cursor']=cursor
@@ -129,29 +158,33 @@ def collect(days,fetch=None,enabled=None,deadline=None):
      break
     if not isinstance(cursor,str) or cursor in seen:reason='Invalid pagination';break
     seen.add(cursor)
+   except QuotaDeferred as e:
+    reason=str(e);budget=0;blocked=True;break
    except urllib.error.HTTPError as e:
     reason='HTTP '+str(e.code)
     if e.code in (401,403,429):budget=0;blocked=True
     break
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
-  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
+  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'deferred' if not reason or 'limit' in reason or 'quota' in reason else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
  # Use at most two extra detail calls, only for actual missing fields.
  # The dated board is always attempted first; never retry a rate-limited source.
  candidates=[r for r in rows if detail_gaps(r)]
  targets=detail_targets(candidates,days,int(dt.datetime.now(TZ).timestamp()//3600))
  summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'candidateMatches':len(candidates),'source':BASE}
  if not blocked:
-  for row in targets:
+  for row in targets[:budget]:
    if deadline is not None and time.monotonic()+8>deadline:break
    summary['requested']+=1
    try:
     raw=fetch(row['source'])['data'];count=recover_detail(row,raw,dt.datetime.now(TZ).isoformat())
     summary['matches']+=int(count>0);summary['filledFields']+=count
+   except QuotaDeferred as e:
+    summary['error']=str(e);break
    except urllib.error.HTTPError as e:
     summary['error']='HTTP '+str(e.code)
     if e.code in (401,403,429):break
    except (ValueError,TypeError,KeyError,AttributeError,OSError) as e:summary['error']=type(e).__name__
  if summary['requested']:summary['status']='partial' if summary.get('error') else 'ok'
- if targets:reports.append(summary)
+ if candidates:reports.append(summary)
  return rows,reports
