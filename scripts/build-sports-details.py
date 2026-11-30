@@ -1,5 +1,5 @@
 """Publish league snapshots and deduplicated, evidenced team/H2H histories for every stored sport."""
-import collections,datetime as dt,gzip,hashlib,json,pathlib,runpy
+import collections,datetime as dt,gzip,hashlib,json,pathlib,runpy,re
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));OUT=ROOT/'dist/sports-detail';TZ=ZoneInfo('Asia/Bangkok')
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
@@ -19,6 +19,31 @@ def entity(provider,sport,gender,team_id,discipline=''):
 def valid_id(value):
  return value is not None and str(value) not in ('','-1','-2','0','None')
 def row_keys(row,sport):return [entity(row['provider'],sport,row.get('gender'),row.get(k),row.get('discipline',''))for k in ['aId','bId']]
+def badminton_game_evidence(batch,best):
+ """Keep only compatible, side-aligned observations; incomplete reports cannot overwrite complete ones."""
+ special=set();reports=[]
+ for r in batch:
+  if r.get('status')!='completed':continue
+  detail=str(r.get('statusDetail')or '')
+  if re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel',detail,re.I):special.add(detail)
+  p=r.get('periodScores')
+  if not isinstance(p,list) or len(p)!=2 or not all(isinstance(x,list) and x for x in p):continue
+  p=p if r['aKey']==best['aKey']else p[::-1]
+  if len(p[0])!=len(p[1]) or len(p[0]) not in (2,3):continue
+  def point(v):
+   if isinstance(v,bool):return None
+   if isinstance(v,int) and v>=0:return v
+   if isinstance(v,str) and re.fullmatch(r'[0-9]+',v):return int(v)
+   return None
+  p=[[point(v)for v in side]for side in p]
+  if any(v is None for side in p for v in side):continue
+  reports.append(tuple(tuple(side)for side in p))
+ result={}
+ if special:result['statusDetail']='; '.join(sorted(special))
+ if len(set(reports))>1 or any(r.get('periodScoreConflict')for r in batch):
+  result.update(periodScores=None,periodScoreConflict=True)
+ elif reports:result['periodScores']=[list(side)for side in reports[0]]
+ return result
 def build():
  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
  state=C['read_state']();extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
@@ -112,22 +137,7 @@ def build():
      if r['status']!='completed':continue
      final.append(tuple(r['score'])if r['aKey']==best['aKey']else tuple(reversed(r['score'])))
     if len(set(final))>1 or any(r.get('sourceConflicts')for r in batch):record.update(status='unconfirmed',winner=None,sourceConflicts=True)
-    if sport=='badminton':
-     # Never silently combine contradictory game observations or special outcomes.
-     game_reports=[]
-     special=[]
-     for r in batch:
-      if r['status']!='completed':continue
-      detail=str(r.get('statusDetail')or '')
-      if __import__('re').search(r'retir|walkover|walk.over|withdraw|abandon|cancel',detail,__import__('re').I):special.append(detail)
-      p=r.get('periodScores')
-      if isinstance(p,list) and len(p)==2 and all(isinstance(x,list) and x for x in p):
-       game_reports.append(p if r['aKey']==best['aKey']else p[::-1])
-     if special:record['statusDetail']='; '.join(sorted(set(special)))
-     if game_reports:
-      def normalized(p):return tuple(tuple(str(v) if v is not None else None for v in side) for side in p)
-      if len({normalized(p)for p in game_reports})>1:record['periodScores']=None;record['periodScoreConflict']=True
-      else:record['periodScores']=game_reports[0]
+    if sport=='badminton':record.update(badminton_game_evidence(batch,best))
     for r in batch:
      lookup[r['id']]=record['id']
      if r['aKey']==best['bKey'] and r['bKey']==best['aKey'] and best['aKey']!=best['bKey']:reversed_aliases.append(r['id'])
