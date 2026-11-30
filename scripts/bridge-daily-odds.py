@@ -82,16 +82,16 @@ def basketball_recorded_winners(doc,archive,day,now):
         if not isinstance(q,dict) or q.get('matchId') not in targets or q.get('provider') not in ('Scores24','MoviOdds','ESPN','GoldEdge','API-Basketball'):continue
         row=targets[q['matchId']]
         if q.get('a')!=row['a'] or q.get('b')!=row['b'] or q.get('market')!='moneyline' or q.get('period')!='match' or q.get('unit')!='winner' or q.get('line') not in (None,'') or q.get('selection') not in ('A','B') or not valid_price(q.get('price')):continue
-        if q.get('identityVerified') is False or q.get('phase') not in ('source_display','current','prematch','pre_match') or R['quote_stage'](q)=='inplay' or R['historical'](q):continue
+        if q.get('identityVerified') is False or q.get('phase') not in ('source_display','current','prematch','pre_match') or R['quote_stage'](q)=='inplay' or q.get('inPlay') is True or R['norm'](q.get('stage')) in ('live','inplay','in_play') or R['historical'](q):continue
         t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source')
         if not t or t>now or t>=R['instant'](row['start']) or not book or not isinstance(source,str) or not source.startswith('https://'):continue
         if q['provider']=='API-Basketball' and (source!='https://api-sports.io/sports/basketball' or q.get('observationBasis')!='provider_snapshot_update' or not q.get('sourceMatchId')):continue
-        key=(q['matchId'],q['provider'],book,source,t,q.get('phase'),q.get('sourceMatchId'),q.get('observationBasis'))
+        key=(q['matchId'],q['provider'],book,source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
         groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
     best={}
     for key,legs in groups.items():
         if set(legs)!={'A','B'} or any(len({q['price'] for q in v})!=1 for v in legs.values()):continue
-        mid,provider,book,source,t,phase,sid,basis=key
+        mid,provider,book,source,t,phase,stage,sid,basis=key
         order=(t,provider,book,source)
         if mid in best and best[mid][0]>=order:continue
         best[mid]=(order,{'market':'match_winner','sides':[{'price':legs[k][0]['price'],'bookmaker':legs[k][0]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':phase,'observationBasis':basis,'recordedOnly':True})
@@ -99,7 +99,7 @@ def basketball_recorded_winners(doc,archive,day,now):
     for row in rows:
         current=row.get('priceInfo') or {}
         has_current=bool(current and len(row.get('prices') or [])==2 and all(valid_price(p) for p in row['prices']))
-        info=best[row['id']][1] if not has_current and row.get('id') in best else None
+        info=best[row['id']][1] if not has_current and row.get('id') in targets and row.get('id') in best else None
         if info is not None and row.get('archivedWinnerInfo')!=info:
             row['archivedWinnerInfo']=info;changed+=1
         elif info is None and 'archivedWinnerInfo' in row:
@@ -116,7 +116,7 @@ def main():
     report={'checkedAt':now.isoformat(),'sports':{}}
     for sport in SPORTS:
         report['sports'][sport]={}
-        for offset in (0,1,2):
+        for offset in ((-2,-1,0,1,2) if sport=='basketball' else (0,1,2)):
             day=(today+dt.timedelta(days=offset)).isoformat();path=D/'sports-daily'/sport/(day+'.json.gz')
             doc=read(path)
             if doc is None:continue
