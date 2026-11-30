@@ -1,6 +1,7 @@
 """Competition and head-to-head views from normalized match history."""
 from collections import defaultdict
 from volleyball_standings import standings
+from volleyball_ranking_history import ranking_history
 from volleyball_statistics import summarize
 
 def competition_views(fixtures):
@@ -19,7 +20,8 @@ def competition_views(fixtures):
         for row in rows: row["name"]=names.get(row["team_id"],row["team_id"])
         result.append(dict(source=source,league_id=league,season=season,
                            name=matches[0].get("league_name") or league,
-                           country=matches[0].get("country"),provisional=True,rows=rows))
+                           country=matches[0].get("country"),provisional=True,rows=rows,
+                           history=ranking_history(matches,source,league,season,max_dates=25)))
     return result
 
 def h2h_views(fixtures):
