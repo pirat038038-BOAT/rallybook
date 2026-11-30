@@ -87,7 +87,7 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
 
 {
  const t='2026-11-30T12:00:00Z',now=Date.parse(t);
- const age=(info)=>vm.runInContext('dailyPriceAge('+JSON.stringify(info)+','+now+')',c);
+ const age=info=>S.dailyPriceAge(info,now);
  assert.equal(age({checkedAt:t}),'recent');
  assert.equal(age({checkedAt:'2026-11-30T10:59:00Z'}),'old');
  assert.equal(age({checkedAt:t,phase:'close'}),'historical');
