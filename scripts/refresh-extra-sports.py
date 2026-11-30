@@ -63,6 +63,38 @@ def recover_metadata(prior,row):
   evidence[field]=old_evidence.get(field) or {'source':source,'checkedAt':checked}
  if evidence:out['recoveredMetadata']=evidence
  return out
+def league_identity(row):
+ # Country means league country, not nationality or venue. Require both
+ # exact provider league identifier and competition label.
+ if row.get('provider')!='Scores24' or row.get('sourceConflicts') or not known(row.get('competition')):return None
+ keys={ctx.get('leagueSlug') for ctx in row.get('sourceContexts',[]) if ctx.get('provider')=='Scores24' and known(ctx.get('leagueSlug')) and ctx.get('leagueName')==row['competition']}
+ return (next(iter(keys)),row['competition']) if len(keys)==1 else None
+def recover_league_countries(rows,observations):
+ # Reuse independent fixtures from the same league in the current collection.
+ # Disagreement blocks recovery. No guessing from team names or countries.
+ groups={}
+ for row in observations:
+  key=league_identity(row)
+  if not key or row.get('countryBasis')!='league' or not known(row.get('country')):continue
+  if 'country' in (row.get('recoveredMetadata') or {}):continue
+  source=row.get('source');stamp=row.get('checkedAt')
+  if not isinstance(source,str) or not source.startswith('https://scores24.live/') or not stamp:continue
+  try:
+   observed=dt.datetime.fromisoformat(stamp)
+   if observed.tzinfo is None:continue
+  except (ValueError,TypeError):continue
+  countries=groups.setdefault(key,{})
+  old=countries.get(row['country'])
+  if old is None or observed>old[0]:countries[row['country']]=(observed,source,stamp)
+ for row in rows:
+  if known(row.get('country')):continue
+  key=league_identity(row);candidates=groups.get(key,{})
+  if len(candidates)!=1:continue
+  country,(_,source,stamp)=next(iter(candidates.items()))
+  row['country']=country;row['countryBasis']='league'
+  row['recoveredMetadata']={**(row.get('recoveredMetadata') or {}),'country':{'source':source,'checkedAt':stamp,'basis':'same_provider_league'}}
+ return rows
+
 def column_gaps(rows):
  # Counts refer only to observed fixture rows; zero fixtures is not 100% coverage.
  counts={k:0 for k in ('competition','country','gender','discipline','time','finalScore')}
@@ -128,6 +160,7 @@ def main():
    key=d.isoformat();path=OUT/sport/(key+'.json.gz')
    oldrows=read(path,{'matches':[]})['matches']
    matches=merge(oldrows,[r for r in fresh[sport] if r['date']==key])
+   matches=recover_league_countries(matches,fresh[sport]+oldrows)
    # A Bangkok calendar day can straddle two source days. Only label ok
    # when both requested source dates returned intact evidence.
    required={key,(d-dt.timedelta(days=1)).isoformat()}
