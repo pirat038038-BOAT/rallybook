@@ -159,6 +159,16 @@ def build():
   if sport != 'badminton':
    form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
    form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save)
+   if sport=='basketball':
+    gaps=runpy.run_path(str(ROOT/'scripts/basketball-daily-gaps.py'))
+    today=dt.datetime.now(TZ).date()
+    for offset in range(-2,4):
+     day=(today+dt.timedelta(days=offset)).isoformat()
+     p=ROOT/'dist/sports-daily'/sport/(day+'.json.gz')
+     f=OUT/sport/'form'/(day+'.json.gz')
+     if p.exists():
+      audit=gaps['report'](read(p).get('matches',[]),read(f).get('matches',{}) if f.exists() else {},day,now)
+      save(OUT/sport/'daily-gaps'/(day+'.json.gz'),audit)
   assert not daily_ids-set(lookup),'Daily fixture missing a detail route'
  print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
