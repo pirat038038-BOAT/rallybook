@@ -40,3 +40,27 @@ assert recover(m,docs,idx,{})=='quotes_recovered' and len(doc['matches'])==1
 assert recover(dict(m,start='2026-11-30T13:00:00Z'),docs,idx,{})=='identity_conflict'
 assert recover(dict(m,id='scores24-badminton-43',sourceContexts=[{'provider':'Scores24','providerMatchId':'43','teamIds':['a','b']}]),docs,idx,{})=='unbound_alias'
 print('PASS: daily badminton same-bookmaker quotes and odds-board fixture recovery')
+
+# Preserve usable rows if one badminton odds-board record is malformed.
+tree=ast.parse((root/'scripts/refresh-sports-context.py').read_text())
+node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='odds_page')
+def normalize_fixture(m,league,sport,checked):
+ if m.get('bad'):raise ValueError('bad fixture')
+ return {'id':m['id']}
+scope={'S':{'SLUG':{'badminton':'badminton'},'normalize':normalize_fixture,'badminton_board_quotes':lambda *a:[]},'queries':lambda b:[{'queryKey':[{'_id':'sportLeagues','path':{'sportSlug':'badminton'},'query':{'date_between[]':['2026-12-01 00:00','2026-12-01 23:59']}}],'state':{'data':{'data':[{'league':{},'matches':[{'id':'a'},{'id':'b','bad':True},{'id':'c'}]}]}}}]}
+exec(compile(ast.Module(body=[node],type_ignores=[]),str(root),'exec'),scope)
+rejected=[]
+assert [x['id'] for x in scope['odds_page'](b'', 'badminton','2026-12-01','source','stamp',rejected)]==['a','c'] and len(rejected)==1
+# Prefer a verified named pair over a newer unverified or mixed quote.
+tree=ast.parse((root/'scripts/sports-context.py').read_text())
+nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('badminton_verified_pair','select_price')]
+scope={'dt':dt};exec(compile(ast.Module(body=nodes,type_ignores=[]),str(root),'exec'),scope)
+old=dict(quotes[0],checkedAt='2026-11-30T10:00:00Z')
+mixed=dict(old,checkedAt='2026-11-30T11:00:00Z',sameBookmaker=False,sides=[{'price':1.9,'bookmaker':'A'},{'price':2.2,'bookmaker':'B'}])
+row=dict(id='scores24-badminton-42',status='scheduled',priceQuotes=[old,mixed])
+assert scope['select_price'](row)['priceInfo']==old
+closed=dict(old,phase='close',checkedAt='2026-11-30T12:00:00Z')
+row=dict(id='scores24-badminton-42',status='scheduled',priceQuotes=[old,closed])
+assert scope['select_price'](row)['priceInfo']==old
+row['status']='completed';assert scope['select_price'](row)['priceInfo']==closed
+print('PASS: malformed row isolation and verified badminton display prices')

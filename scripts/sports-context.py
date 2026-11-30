@@ -80,13 +80,30 @@ def score24_quotes(raw,source,checked):
   if key in ['w1','w2','x'] and p and p>1 and book:sides[key]={'price':p,'bookmaker':book}
  if not all(k in sides for k in ['w1','w2']):return []
  return [{'sides':[sides['w1'],sides['w2']],'draw':sides.get('x',{}).get('price'),'drawBookmaker':sides.get('x',{}).get('bookmaker'),'market':'match_winner','phase':'source_display','sameBookmaker':sides['w1']['bookmaker']==sides['w2']['bookmaker'],'provider':'Scores24','source':source,'checkedAt':checked}]
+def badminton_verified_pair(q):
+ if not isinstance(q,dict) or q.get('identityVerified') is not True or q.get('sameBookmaker') is False:return False
+ sides=q.get('sides')
+ if not isinstance(sides,list) or len(sides)!=2:return False
+ def book(s):
+  name=s.get('bookmaker') if isinstance(s,dict) else None
+  return name.strip().casefold() if isinstance(name,str) and name.strip().casefold() not in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
+ return bool(book(sides[0]) and book(sides[0])==book(sides[1]))
 def select_price(row):
  offers=row.get('priceQuotes',[]);good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
  if good:
   def quote_time(o):
    try:return dt.datetime.fromisoformat(o.get('checkedAt','').replace('Z','+00:00')).timestamp()
    except (TypeError,ValueError):return -1
-  best=max(good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'));row['prices']=[s['price'] for s in best['sides']];row['priceInfo']=best
+  if '-badminton-' in str(row.get('id','')):
+   # Prefer an independently verified same-bookmaker pair; keep legacy
+   # observations as historical evidence, not as a mixed verified pair.
+   verified=[q for q in good if badminton_verified_pair(q)]
+   current=[q for q in verified if str(q.get('phase') or '').lower() not in ('open','opening','close','closing','previous','final') and q.get('observationBasis')!='last_price_change']
+   closed=[q for q in verified if q.get('phase') in ('close','closing')]
+   pool=(closed or verified or good) if row.get('status')=='completed' else (current or verified or good)
+   best=max(pool,key=quote_time)
+  else:best=max(good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'))
+  row['prices']=[s['price'] for s in best['sides']];row['priceInfo']=best
  return row
 
 def espn_standings(doc,sport,source,checked):
