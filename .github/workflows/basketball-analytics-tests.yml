@@ -33,6 +33,7 @@ jobs:
       - run: python scripts/basketball_player_analytics.py
       - run: python scripts/basketball_weekly_reports.py
       - run: python scripts/basketball_efficiency.py
+      - run: python -m pip install openpyxl==3.1.5
       - run: python -m unittest discover -s scripts -p 'test_basketball*.py' -v
       - name: Validate private basketball mapping report if available
         run: |
