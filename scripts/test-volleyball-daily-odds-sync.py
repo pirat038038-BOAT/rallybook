@@ -58,5 +58,10 @@ class SyncTests(unittest.TestCase):
     def test_malformed_url(self):
         self.assertEqual(apply([fixture()],[quote("A",source="https://["),quote("B",source="https://[")])["changed"],0)
 
+    def test_active_live_diagnostics(self):
+        m=fixture(status="live",start="2026-11-30T14:00:00Z")
+        r=apply([m,fixture(id="missing"),fixture(id="finished",status="completed")],[quote("A",phase="live",period="match-inplay"),quote("B",phase="live",period="match-inplay")])
+        self.assertEqual((r["activeFixtures"],r["activeWithArchivePair"],r["liveFixtures"],r["liveWithArchivePair"]),(2,1,1,1))
+
 if __name__=="__main__":
     unittest.main()
