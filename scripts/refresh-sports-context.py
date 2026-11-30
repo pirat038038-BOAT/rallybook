@@ -58,7 +58,7 @@ def queries(body):
  m=re.search(rb'window\.__REACT_QUERY_STATE__=JSON\.parse\(("(?:[^"\\]|\\.)*")\)',body)
  if not m:raise ValueError('No public match hydration')
  return json.loads(json.loads(m[1].decode()))['queries']
-def odds_page(body,sport,day,url,checked):
+def odds_page(body,sport,day,url,checked,rejected=None):
  wanted=[]
  for q in queries(body):
   key=q['queryKey'][0]
@@ -68,7 +68,13 @@ def odds_page(body,sport,day,url,checked):
   if len(dates)!=2 or any(not d.startswith(day+' ')for d in dates):continue
   for group in q['state']['data']['data']:
    for m in group.get('matches',[]):
-    row=S['normalize'](m,group['league'],sport,checked);row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked) if sport=='badminton' else C['score24_quotes'](m,url,checked);wanted.append(row)
+    try:
+     row=S['normalize'](m,group['league'],sport,checked)
+     row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked) if sport=='badminton' else C['score24_quotes'](m,url,checked)
+     wanted.append(row)
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
+     if sport!='badminton' or rejected is None:raise
+     rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(exc)})
   return wanted
  raise ValueError('Requested odds sport/day not confirmed')
 def standings_page(body,sport,slug,url,checked):
@@ -137,7 +143,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   sport,day=job;url='https://scores24.live/en/'+S['SLUG'][sport]+'/odds?date='+day
   try:
    if time.monotonic()-start>=seconds:raise TimeoutError('Odds check deferred by time budget')
-   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rows=odds_page(b,sport,day,url,stamp);return job,rows,{'status':'ok','source':url,'checkedAt':stamp,'matches':len(rows)}
+   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rejected=[];rows=odds_page(b,sport,day,url,stamp,rejected);return job,rows,{'status':'partial' if rejected else 'ok','source':url,'checkedAt':stamp,'matches':len(rows),'rejected':rejected}
   except Exception as e:return job,[],{'status':'failed','source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
  for offset in range(0,len(odds_jobs),24):
   if time.monotonic()-start>=seconds:break
@@ -145,7 +151,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    for (sport,day),fresh,error in pool.map(get_odds,odds_jobs[offset:offset+24]):
     if error:
      state.setdefault('oddsChecks',{})[sport+'|'+day]=error
-     if error.get('status')=='failed':errors.append(error)
+     if error.get('status') in ('failed','partial'):errors.append(error)
     for m in fresh:
      for ctx in m['sourceContexts']:
       if ctx.get('tableKey'):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
