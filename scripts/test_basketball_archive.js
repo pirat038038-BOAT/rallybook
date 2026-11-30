@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs"),zlib=require("node:zlib");
-const {fixtures,quotes,grouped}=require("../dist/basketball-center/archive.js");
+const {fixtures,quotes,grouped,contexts,comparisons,csv}=require("../dist/basketball-center/archive.js");
 const day="2026-11-30",start="2026-11-29T18:00:00Z";
 const r={id:"m1",a:"Team A",b:"Team B",start,competition:"League",status:"unconfirmed"};
 assert.equal(fixtures({matches:[r,r,{...r,id:"m2",start:"2026-11-29T12:00:00Z"}]},day).rows.length,1);
@@ -20,3 +20,20 @@ if(fs.existsSync(fixturePath)&&fs.existsSync(oddsPath)){
  console.log("Actual archive fixture count:",f.rows.length);
 }
 console.log("PASS: archive tests");
+
+const base={market:"moneyline",selection:"A",price:1.9,checkedAt:"2026-11-30T00:00:00.000Z",bookmaker:"Book A",provider:"Source 1",period:"match",phase:"prematch",unit:"winner",line:""};
+const list=[base,{...base,provider:"Source 2"},{...base,bookmaker:"Book B",price:2.1},{...base,selection:"B",price:1.8},{...base,bookmaker:"Unknown bookmaker",price:99}];
+assert.equal(contexts(list).length,1);
+const med=comparisons(list,"overview");
+assert.equal(med.find(x=>x.selection==="A").points[0].value,2);
+assert.equal(med.find(x=>x.selection==="A").points[0].n,2);
+assert.equal(med.find(x=>x.selection==="B").points[0].value,1.8);
+assert.equal(comparisons([base,{...base,price:3}],"bookmaker").length,0);
+assert.equal(comparisons([base,{...base,provider:"Source 2",price:3}],"overview").length,0);
+assert.throws(()=>comparisons([base,{...base,period:"quarter-1"}],"overview"));
+assert.equal(contexts([base,{...base,line:"2.5"}]).length,2);
+const out=csv([{...base,bookmaker:'=1+1',price:1.9}],"m1");
+assert.ok(out.includes('"2026-11-30","07:00:00"'));
+assert.ok(out.includes('"\'=1+1"'));
+assert.ok(out.includes('"1.9"'));
+console.log("PASS: multi-bookmaker, median and CSV tests");
