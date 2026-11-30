@@ -100,3 +100,23 @@ assert complete_snapshot(0,total=0,fresh=0,named=0)['completeFreshCoveragePct'] 
 assert complete_snapshot(8,market='correctScore')['completeFresh'] is None
 assert complete_snapshot(8,named=None)['completeFresh'] is None
 print('PASS: complete quote coverage retention, invalid evidence and legacy unknown values.')
+
+# Status history reconciles with the primary-market headline.
+def group(n,c):return {'matches':n,'completeFreshMatches':c,'secret':'HIDE'}
+status={'market':'1x2','allFixtures':group(10,5),'activeFixtures':group(6,2),'byStatus':{'scheduled':group(4,2),'live':group(2,0),'completed':group(4,3)}}
+p=M['primary_status_snapshot'](status,'1x2',10,5)
+assert p['activeFixtures']['coveragePct']==33.33 and p['allFixtures']['coveragePct']==50
+assert 'HIDE' not in json.dumps(p)
+assert M['primary_status_snapshot'](None,'1x2',10,5) is None
+for bad in ({**status,'market':'moneyline'},{**status,'activeFixtures':group(7,2)},{**status,'byStatus':{'scheduled':group(10,5)}},{**status,'byStatus':{**status['byStatus'],'fake':group(0,0)}},{**status,'allFixtures':group(10,True)}):
+ assert M['primary_status_snapshot'](bad,'1x2',10,5) is None
+assert M['primary_status_snapshot'](status,'1x2',10,None) is None
+empty={'market':'moneyline','allFixtures':group(0,0),'activeFixtures':group(0,0),'byStatus':{}}
+assert M['primary_status_snapshot'](empty,'moneyline',0,0)['allFixtures']['coveragePct'] is None
+h={**health,'sports':{'football':{'matches':10,'markets':{'1x2':{'matchesWithFreshPrices':6,'matchesWithRecordedPrices':9,'matchesWithFreshNamedBookmaker':5,'matchesWithCompleteFreshPrices':5}},'primaryCoverageAudit':status}}}
+assert M['snapshot'](h,[],now)['sports']['football']['primaryCoverageAudit']==p
+assert 'primaryCoverageAudit' not in M['snapshot'](health,[],now)['sports']['football']
+assert M['collector_freshness']([{'observedAt':(now-dt.timedelta(minutes=60)).isoformat()}],now)[0]['attemptFreshness']=='recent'
+assert M['collector_freshness']([{'observedAt':(now-dt.timedelta(minutes=61)).isoformat()}],now)[0]['attemptFreshness']=='stale'
+assert M['collector_freshness']([{'observedAt':(now+dt.timedelta(seconds=1)).isoformat()}],now)==[]
+print('PASS: status history reconciliation, zero/legacy unknowns, safe aggregate retention and collector attempt ages.')
