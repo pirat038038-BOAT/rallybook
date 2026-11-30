@@ -1,5 +1,4 @@
 """Validate explicit rally scores, without reconstructing missing points."""
-from volleyball_freshness import parse_stamp
 
 def point_views(fixtures, records=(), previous=()):
     matches={m["id"]:m for m in fixtures}
@@ -43,6 +42,10 @@ def point_views(fixtures, records=(), previous=()):
             prior=clean[i-1] if i else [0,0]
             if score[0]>prior[0]: a+=1;b=0;max_a=max(max_a,a)
             else: b+=1;a=0;max_b=max(max_b,b)
+        prior=result.get((mid,set_no))
+        if prior and len(prior["scores"])>len(clean) and prior["scores"][:len(clean)]==clean:
+            # A truncated but otherwise identical provider update must not erase rallies.
+            continue
         result[(mid,set_no)]=dict(match_id=mid,source=m["source"],set=set_no,scores=clean,
             complete=complete,max_run_a=max_a,max_run_b=max_b,rallies=len(clean))
     return [result[k] for k in sorted(result)],rejected
