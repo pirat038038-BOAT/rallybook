@@ -98,6 +98,11 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Volleyball daily odds sync failed safely:',type(e).__name__,flush=True)
 # Recover complete verified supplemental prices before measuring current coverage.
 subprocess.run([sys.executable,'scripts/bridge-daily-odds.py'],cwd=ROOT,check=True,timeout=90)
+# Separate licensed standings fallback is optional and cannot block publication.
+try:
+ subprocess.run([sys.executable,'scripts/openligadb-recovery.py'],cwd=ROOT,check=True,timeout=25)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional OpenLigaDB recovery failed safely:',type(e).__name__,flush=True)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:
