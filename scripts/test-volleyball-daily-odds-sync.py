@@ -63,5 +63,19 @@ class SyncTests(unittest.TestCase):
         r=apply([m,fixture(id="missing"),fixture(id="finished",status="completed")],[quote("A",phase="live",period="match-inplay"),quote("B",phase="live",period="match-inplay")])
         self.assertEqual((r["activeFixtures"],r["activeWithArchivePair"],r["liveFixtures"],r["liveWithArchivePair"]),(2,1,1,1))
 
+    def test_conflicted_identity(self):
+        for m in (fixture(sourceConflicts=["disputed"]),fixture(a="Beta",b="Beta")):
+            self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],0)
+        for kw in (dict(identityVerified=False),dict(sourceConflicts=["disputed"]),dict(conflict=True)):
+            self.assertEqual(apply([fixture()],[quote("A",**kw),quote("B",**kw)])["changed"],0)
+        self.assertEqual(apply([fixture(),fixture()],[quote("A"),quote("B")])["changed"],0)
+    def test_source_identity_and_basis(self):
+        for kw in (dict(sourceMatchId="other"),dict(observationBasis="provider_snapshot_update")):
+            self.assertEqual(apply([fixture()],[quote("A",sourceMatchId="id",observationBasis="market_polled_at"),quote("B",**({"sourceMatchId":"id","observationBasis":"market_polled_at"}|kw))])["changed"],0)
+        m=fixture()
+        self.assertEqual(apply([m],[quote(s,sourceMatchId="id",observationBasis="market_polled_at") for s in ("A","B")])["changed"],1)
+        self.assertEqual(m["priceInfo"]["sourceMatchId"],"id")
+        self.assertEqual(m["priceInfo"]["archiveObservationBasis"],"market_polled_at")
+
 if __name__=="__main__":
     unittest.main()
