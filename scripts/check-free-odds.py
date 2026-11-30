@@ -500,3 +500,26 @@ for code,country,league,source_league,a,b in [
  assert M['smart_bind'](source,M['mapping_index']([{**row,'competition':league+' Women'}],'football'),'football') is None
  assert M['smart_bind'](source,M['mapping_index']([row],'basketball'),'basketball') is None
 print('PASS: four country-bound short league labels, no cross-country or ambiguous binding.')
+
+
+# Nov 30 observed review-only candidates; league and women markers are scoped,
+# team aliases are explicit, and time/context/uniqueness checks remain mandatory.
+for i,(league,canonical_league,home,away,a,b,kickoff) in enumerate([
+ ('Korea WKBL','South Korea. WKBL. Women','Woori WON (W)',"Shinhan S'Birds (W)",'Woori Bank Won (Women)','Shinhan Bank S-Birds (Women)','2026-11-30T10:00:00Z'),
+ ('Türkiye TKBL Women','Turkey. TKBL. Women','Emlak Konut Gelisim (W)','Konya (W)','Emlak Konut Gelisim (Women)','Konya (Women)','2026-11-30T15:00:00Z'),
+ ('Türkiye TKBL Women','Turkey. TKBL. Women','TED Ankara Kolejliler (W)','Istanbul Utku SK (W)','TED Ankara Kolejliler (Women)','Istanbul UTKU (Women)','2026-11-30T15:00:00Z'),
+ ('Türkiye TKBL Women','Turkey. TKBL. Women','Fenerbahce Gelisim (W)','Burhaniye (W)','Fenerbahce Gelisim (Women)','Burhaniye (Women)','2026-11-30T15:30:00Z')]):
+ r={'id':'women-'+str(i),'a':a,'b':b,'competition':canonical_league,'start':M['instant'](kickoff).astimezone(M['TZ']).isoformat(),'gender':'women'}
+ m={'id':'source-'+str(i),'home':home,'away':away,'league':league,'kickoff_utc':kickoff,'gender':'women'}
+ index=M['mapping_index']([r],'basketball')
+ bound=M['smart_bind'](m,index,'basketball')
+ assert bound and bound['id']==r['id'] and not bound['_movioddsReversed']
+ assert M['smart_bind']({**m,'home':away,'away':home},index,'basketball')['_movioddsReversed']
+ assert M['smart_bind']({**m,'gender':'men'},index,'basketball') is None
+ assert M['smart_bind']({**m,'league':'Turkey KBSL Women'},index,'basketball') is None
+ assert M['smart_bind']({**m,'home':home.replace(' (W)',' II (W)')},index,'basketball') is None
+ assert M['smart_bind']({**m,'kickoff_utc':(M['instant'](kickoff)+dt.timedelta(minutes=1)).isoformat()},index,'basketball') is None
+ assert M['smart_bind'](m,M['mapping_index']([r,{**r,'id':'duplicate'}],'basketball'),'basketball') is None
+ assert M['smart_bind'](m,M['mapping_index']([r],'volleyball'),'volleyball') is None
+assert M['team_key']('Istanbul Utku SK (W)','basketball','turkeykbslwomen')!=M['team_key']('Istanbul Utku (Women)','basketball','turkeykbslwomen')
+print('PASS: four observed WKBL/TKBL candidates, exact orientation, gender/league/reserve/time guards, ambiguity and sport isolation.')
