@@ -523,3 +523,23 @@ for i,(league,canonical_league,home,away,a,b,kickoff) in enumerate([
  assert M['smart_bind'](m,M['mapping_index']([r],'volleyball'),'volleyball') is None
 assert M['team_key']('Istanbul Utku SK (W)','basketball','turkeykbslwomen')!=M['team_key']('Istanbul Utku (Women)','basketball','turkeykbslwomen')
 print('PASS: four observed WKBL/TKBL candidates, exact orientation, gender/league/reserve/time guards, ambiguity and sport isolation.')
+
+
+# Stale checkout preflight: no provider access or quota changes, no retries.
+import subprocess
+from unittest.mock import patch
+sha='a'*40;remote=sha+'\trefs/heads/main\n'
+assert M['reservation_head_current'](sha+'\n',remote)
+for invalid in ('', 'b'*40+'\trefs/heads/main\n',sha+' refs/heads/other',remote+remote, 'short refs/heads/main'):
+ assert not M['reservation_head_current'](sha,invalid)
+assert not M['reservation_head_current']('short','short refs/heads/main')
+g=M['reserve'].__globals__
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);ledger_path=p/'ledger.json';ticket=p/'ticket.json'
+ initial={'slots':{}};ledger_path.write_text(__import__('json').dumps(initial));before=ledger_path.read_bytes()
+ with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n','b'*40+'\trefs/heads/main\n']) as preflight,patch.object(subprocess,'run') as git:
+  try:M['reserve']();raise AssertionError('Stale checkout reserved quota')
+  except RuntimeError as e:assert 'main advanced' in str(e)
+  assert preflight.call_count==2 and not git.called
+  assert ledger_path.read_bytes()==before and not ticket.exists()
+print('PASS: stale checkout preflight rejects remote mismatch before quota ledger write or ticket creation.')
