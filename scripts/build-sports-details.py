@@ -158,7 +158,7 @@ def build():
    save(OUT/sport/'data-quality.json.gz',quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values()))
   if sport != 'badminton':
    form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
-   form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save)
+   form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save, state.get('basketballPreviousTables',{}) if sport=='basketball' else None)
    if sport=='basketball':
     gaps=runpy.run_path(str(ROOT/'scripts/basketball-daily-gaps.py'))
     today=dt.datetime.now(TZ).date()
