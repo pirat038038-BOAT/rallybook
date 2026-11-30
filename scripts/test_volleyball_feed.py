@@ -35,3 +35,17 @@ class FeedTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"429"):
             fetch("https://example.invalid/feed",opener=opener,sleep=lambda _:None)
         self.assertEqual(len(calls),1)
+
+    def test_redirect_not_followed(self):
+        from urllib.request import Request
+        from volleyball_feed import NoRedirect
+        req=Request("https://example.invalid/feed",headers={"Authorization":"Bearer test"})
+        self.assertIsNone(NoRedirect().redirect_request(req,None,302,"Found",{},"https://other.invalid/feed"))
+    def test_redirect_no_retry(self):
+        calls=[]
+        def opener(req,timeout):
+            calls.append(req)
+            raise HTTPError(req.full_url,302,"Found",{"Location":"https://other.invalid/feed"},None)
+        with self.assertRaisesRegex(RuntimeError,"302"):
+            fetch("https://example.invalid/feed",token="test",opener=opener,sleep=lambda _:None)
+        self.assertEqual(len(calls),1)
