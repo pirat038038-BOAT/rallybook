@@ -628,3 +628,18 @@ bad_b=copy.deepcopy(base_b)
 assert 'periodScores' not in BF['fill'](bad_b,{**other_b,'score':['90','70']})
 assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0,'losses':3},{'rank':2,'wins':3,'losses':0}]},'basketball')==0
 print('PASS: verified basketball column recovery and W/L-only standings')
+
+# Explicit approved-import provider paths are scoped by sport; never confuse
+# a daily source snapshot with a freshly downloaded stale price.
+for sport,provider in [('basketball','API-Basketball'),('volleyball','API-Volleyball')]:
+ api_quotes=[bridge_quote(k,market='moneyline',provider=provider,source='https://api-sports.io/sports/'+sport) for k in ('A','B')]
+ stat,rr=bridge_run(api_quotes,sport=sport)
+ assert stat['updated']==1 and stat['updatedByProvider']=={provider:1}
+ assert rr['priceInfo']['observationBasis']=='provider_snapshot_update'
+ assert bridge_run(api_quotes,sport='badminton')[0]['updated']==0
+ assert bridge_run([dict(q,source='https://example.com/') for q in api_quotes],sport=sport)[0]['updated']==0
+ assert bridge_run([dict(q,observationBasis='market_polled_at') for q in api_quotes],sport=sport)[0]['updated']==0
+ assert bridge_run([dict(q,checkedAt='2026-11-30T10:00:00Z') for q in api_quotes],sport=sport)[0]['updated']==0
+ assert bridge_run([dict(q,sourceMatchId=None) for q in api_quotes],sport=sport)[0]['updated']==0
+ assert bridge_run(api_quotes[:1],sport=sport)[0]['updated']==0
+print('PASS: approved API-Sports price archive bridge and source/sport/time/identity safeguards')
