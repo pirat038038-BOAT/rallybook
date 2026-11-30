@@ -1,0 +1,67 @@
+/* Observed team history from existing canonical basketball fixture archives.
+No inference of home/away, player identities or official standings. */
+(function(root){
+"use strict";
+const zone="Asia/Bangkok";
+const finalStates=new Set(["finished","completed","final"]);
+const isText=v=>typeof v==="string"&&v.trim().length>0;
+function dayICT(value){
+ if(!isText(value)||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(value)||!Number.isFinite(Date.parse(value)))return null;
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value));
+ return ["year","month","day"].map(k=>parts.find(p=>p.type===k).value).join("-");
+}
+function days(end,n){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(end)||!Number.isInteger(n)||n<1||n>31)throw Error("Invalid date range (1–31 days)");
+ const t=Date.parse(end+"T00:00:00Z");
+ if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==end)throw Error("Invalid calendar date");
+ return Array.from({length:n},(_,i)=>new Date(t-(n-1-i)*86400000).toISOString().slice(0,10));
+}
+function score(value){
+ return Array.isArray(value)&&value.length===2&&value.every(v=>Number.isSafeInteger(v)&&v>=0)&&value[0]!==value[1]?value:null;
+}
+function normalize(archives){
+ const grouped=new Map(),missing=[],loaded=[];let invalid=0;
+ for(const {day,doc} of archives){
+  if(!Array.isArray(doc?.matches)){missing.push(day);continue}
+  loaded.push(day);
+  for(const r of doc.matches){
+   if(!r||!["id","a","b","competition"].every(k=>isText(r[k]))||r.a===r.b||dayICT(r.start)!==day){invalid++;continue}
+   const item={id:r.id,a:r.a,b:r.b,competition:r.competition,country:isText(r.country)?r.country:"",gender:isText(r.gender)?r.gender:"",start:new Date(r.start).toISOString(),day,status:isText(r.status)?r.status.toLowerCase():"unconfirmed",score:score(r.score)};
+   if(!grouped.has(r.id))grouped.set(r.id,[]);
+   grouped.get(r.id).push(item);
+  }
+ }
+ const rows=[];let conflicts=0;
+ for(const g of grouped.values()){
+  if(g.some(r=>JSON.stringify(r)!==JSON.stringify(g[0])))conflicts++;
+  else rows.push(g[0]);
+ }
+ rows.sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||a.id.localeCompare(b.id));
+ return {rows,loaded,missing,invalid,conflicts};
+}
+function scope(r){return JSON.stringify([r.country,r.competition,r.gender])}
+function catalog(rows){
+ const groups=new Map();
+ for(const r of rows){
+  const key=scope(r);
+  if(!groups.has(key))groups.set(key,{key,country:r.country,competition:r.competition,gender:r.gender,teams:new Set(),matches:0});
+  const g=groups.get(key);g.teams.add(r.a);g.teams.add(r.b);g.matches++;
+ }
+ return [...groups.values()].map(g=>({...g,teams:[...g.teams].sort()})).sort((a,b)=>a.key.localeCompare(b.key));
+}
+function history(rows,key,team,opponent=null,limit=null){
+ if(limit!==null&&(!Number.isInteger(limit)||limit<1))throw Error("Invalid history limit");
+ const all=rows.filter(r=>scope(r)===key&&(r.a===team||r.b===team)&&(!opponent||(r.a===team?r.b:r.a)===opponent));
+ const eligible=all.filter(r=>finalStates.has(r.status));
+ const recent=limit===null?eligible:eligible.slice(-limit);
+ const logs=recent.map(r=>{
+  const own=r.a===team?0:1;
+  const pf=r.score?.[own]??null,pa=r.score?.[1-own]??null;
+  return {...r,opponent:r.a===team?r.b:r.a,pf,pa,margin:pf===null?null:pf-pa,result:pf===null?null:pf>pa?"W":"L"};
+ });
+ const valid=logs.filter(r=>r.result!==null),wins=valid.filter(r=>r.result==="W").length;
+ const avg=k=>valid.length?valid.reduce((n,r)=>n+r[k],0)/valid.length:null;
+ return {observed:all.length,selected:logs.length,valid:valid.length,wins,losses:valid.length-wins,winPct:valid.length?100*wins/valid.length:null,avgFor:avg("pf"),avgAgainst:avg("pa"),avgMargin:avg("margin"),logs,other:all.filter(r=>!finalStates.has(r.status))};
+}
+const api={days,dayICT,normalize,catalog,history};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.BasketballTeamHistory=api;
+})(globalThis);
