@@ -15,8 +15,9 @@ from volleyball_competition_views import competition_views,h2h_views
 from collections import defaultdict
 from volleyball_odds import merge_quotes,latest_pairs,eligible_match_prices,daily_prices
 from volleyball_odds_overview import aggregate_history
+from volleyball_match_mapping import map_prices
 
-def build_report(fixtures, odds, now, previous_odds=()):
+def build_report(fixtures, odds, now, previous_odds=(), aliases=()):
     day=now.astimezone(TH).date().isoformat()
     by_day=defaultdict(list)
     for m in fixtures:
@@ -25,7 +26,9 @@ def build_report(fixtures, odds, now, previous_odds=()):
     calendar={date:{d:daily_groups(by_day[date],date,d) for d in ("indoor","beach")} for date in dates}
     groups=calendar[day]
     upcoming=[m for m in fixtures if m.get("status") in ("scheduled","live")]
-    current=merge_quotes([],odds,fixtures,now)
+    mapped,mapping_status=map_prices(odds,fixtures,aliases)
+    current=merge_quotes([],mapped,fixtures,now)
+    mapping_status['valid_unique_quotes']=len(current)
     history=merge_quotes(previous_odds,current,fixtures,now)
     pairs=latest_pairs(current,now)
     eligible_pairs=eligible_match_prices(upcoming,pairs)
@@ -33,7 +36,7 @@ def build_report(fixtures, odds, now, previous_odds=()):
     return {"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
             "daily":groups,"calendar":calendar,"competitions":competition_catalog(fixtures),
             "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"standings":competition_views(fixtures),"h2h":h2h_views(fixtures),"coverage":price_coverage(upcoming,coverage_quotes,now=now),"coverage_by_discipline":{d:price_coverage([m for m in upcoming if m.get("discipline","indoor")==d],coverage_quotes,now=now) for d in ("indoor","beach")},
-            "odds_history":history,"odds_overview":aggregate_history(history),"latest_odds":pairs,"daily_prices":daily_prices(eligible_pairs),"odds_retention_days":30,"freshness":freshness(upcoming,now)}
+            "odds_mapping":mapping_status,"odds_history":history,"odds_overview":aggregate_history(history),"latest_odds":pairs,"daily_prices":daily_prices(eligible_pairs),"odds_retention_days":30,"freshness":freshness(upcoming,now)}
 
 def publish(report, destination):
     path=Path(destination)
@@ -58,7 +61,7 @@ def main():
         raise ValueError("Expected fixture and odds arrays")
     if not fixtures:
         raise ValueError("Empty fixture feed; refusing to overwrite prior report")
-    publish(build_report(fixtures,odds,datetime.now(timezone.utc)),a.output)
+    publish(build_report(fixtures,odds,datetime.now(timezone.utc),aliases=data.get("match_aliases",[])),a.output)
 
 if __name__=="__main__":
     main()
