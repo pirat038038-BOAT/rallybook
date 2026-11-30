@@ -1,5 +1,6 @@
 """Provider-independent indoor and beach volleyball statistics. Missing scores are not zero."""
 from collections import Counter
+from volleyball_freshness import parse_stamp
 
 def summarize(matches, team_id, limit=25, venue="all", discipline="indoor"):
     if discipline not in ("indoor", "beach"):
@@ -10,7 +11,7 @@ def summarize(matches, team_id, limit=25, venue="all", discipline="indoor"):
         raise ValueError("Unsupported venue")
     rows = []
     seen = set()
-    for m in sorted(matches, key=lambda x: x["start_at"], reverse=True):
+    for m in sorted(matches, key=lambda x: parse_stamp(x["start_at"]), reverse=True):
         if m.get("discipline", "indoor") != discipline:
             continue
         if m["id"] in seen or m.get("status") != "finished":
@@ -51,7 +52,7 @@ def summarize(matches, team_id, limit=25, venue="all", discipline="indoor"):
     sl = sum(b for _,_,a,b,_ in rows)
     pf = sum(x for _,_,_,_,s in rows for x,y in s)
     pa = sum(y for _,_,_,_,s in rows for x,y in s)
-    deciding = [r for r in rows if abs(r[2]-r[3]) == 1]
+    deciding = [r for r in rows if len(r[4]) == (3 if discipline == "beach" else 5)]
     first_wins = [r for r in rows if r[4][0][0] > r[4][0][1]]
     first_losses = [r for r in rows if r[4][0][0] < r[4][0][1]]
     by_set = []
