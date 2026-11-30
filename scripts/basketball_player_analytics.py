@@ -57,6 +57,58 @@ def player_profile(rows, player_id, team=None, season=None, league=None, limit=1
         summary[k+"_pct"]=dict(sample=len(values),made=made,attempts=attempts,percentage=round(100*made/attempts,2) if attempts else None)
     return dict(player_id=player_id,games=len(logs),conflicting_matches=conflicts,undated=undated,summary=summary,series=list(reversed(logs)))
 
+def leaderboard(rows, metric="points", min_games=3, min_attempts=10, season=None, league=None, limit=None):
+    """Statistical leaders, not official rankings. Minimum sample per metric."""
+    if metric not in (*COUNT_FIELDS,"minutes","plus_minus",*(k+"_pct" for k in SHOTS)):
+        raise ValueError("unknown metric")
+    if type(min_games) is not int or min_games<1 or type(min_attempts) is not int or min_attempts<1:
+        raise ValueError("invalid sample threshold")
+    grouped={}
+    for row in rows:
+        if isinstance(row,dict) and row.get("player_id"):
+            grouped.setdefault(row["player_id"],[]).append(row)
+    result=[]
+    for pid, games in grouped.items():
+        profile=player_profile(games,pid,season=season,league=league,limit=limit)
+        stat=profile["summary"][metric]
+        value=stat.get("percentage",stat.get("average"))
+        if stat["sample"]<min_games or value is None or ("attempts" in stat and stat["attempts"]<min_attempts):
+            continue
+        result.append(dict(player_id=pid,value=value,sample=stat["sample"],games=profile["games"]))
+    # Fewer turnovers is not necessarily better without playing-time context.
+    result.sort(key=lambda x:(-x["value"],str(x["player_id"])))
+    last=None
+    rank=0
+    for i,row in enumerate(result,1):
+        if row["value"]!=last:
+            rank=i
+        row["rank"]=rank
+        last=row["value"]
+    return dict(metric=metric,official=False,order="descending",min_games=min_games,min_attempts=min_attempts,table=result)
+
+def compare_players(rows, player_a, player_b, **filters):
+    if not player_a or not player_b or player_a==player_b:
+        raise ValueError("distinct player IDs required")
+    rows=list(rows)
+    return {"A":player_profile(rows,player_a,**filters),"B":player_profile(rows,player_b,**filters)}
+
+def observed_affiliations(rows, player_id):
+    """Team appearances are evidence of participation, not confirmed transfers."""
+    from datetime import datetime, timezone
+    teams={}
+    for row in rows:
+        if not isinstance(row,dict) or row.get("player_id")!=player_id or row.get("played") is not True or row.get("status")!="final":
+            continue
+        t=timestamp(row)
+        team=row.get("team_id")
+        if t is None or not team or not row.get("match_id"):
+            continue
+        teams.setdefault(team,{}).setdefault(row["match_id"],t)
+    def iso(t):
+        return datetime.fromtimestamp(t,timezone.utc).isoformat()
+    records=[dict(team_id=k,first_observed=iso(min(v.values())),last_observed=iso(max(v.values())),games=len(v)) for k,v in teams.items()]
+    return {"player_id":player_id,"confirmed_transfers":None,"observed_teams":sorted(records,key=lambda x:x["first_observed"])}
+
 if __name__=="__main__":
     a=dict(player_id="P",match_id="1",status="final",played=True,start="2026-11-29T12:00:00Z",points=10,fg_made=1,fg_attempts=2,plus_minus=-5)
     b=dict(a,match_id="2",start="2026-11-30T12:00:00Z",points=None,fg_made=9,fg_attempts=10)
@@ -67,4 +119,10 @@ if __name__=="__main__":
     assert p["summary"]["plus_minus"]["average"]==-5
     assert player_profile([a,dict(a,points=11)],"P")["conflicting_matches"]==1
     assert player_profile([dict(a,played=False)],"P")["games"]==0
-    print("PASS: player profile smoke tests")
+    c=dict(a,player_id="Q",points=20,team_id="T2")
+    assert leaderboard([a,c],"points",min_games=1)["table"][0]["player_id"]=="Q"
+    assert leaderboard([a],"fg_pct",min_games=1,min_attempts=3)["table"]==[]
+    assert compare_players([a,c],"P","Q")["B"]["games"]==1
+    assert observed_affiliations([c,c],"Q")["observed_teams"][0]["games"]==1
+    assert observed_affiliations([c],"Q")["confirmed_transfers"] is None
+    print("PASS: player profile, leaderboard, comparison and affiliation smoke tests")
