@@ -230,9 +230,14 @@ def badminton_exact_association(a,b):
  if not identity(a.get('competition') or '') or identity(a.get('competition') or '')!=identity(b.get('competition') or ''):return False
  return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
+FOOTBALL_FILL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
 def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
+ # First recover fields from strict same-league, exact-kickoff associations.
+ # Work on copies; neither the input archive nor the provider record is mutated.
+ rows=copy.deepcopy(rows)
+ FOOTBALL_FILL['recover'](rows)
  result=[];seen={}
  for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI','Badminton API'),m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
@@ -345,6 +350,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
       row[field]=prior.get(field,[])+row.get(field,[])
      if prior.get('standings'):row['standings']=prior['standings']
+     if sport=='football':
+      FOOTBALL_FILL['fill_prior'](row,prior)
      if sport=='basketball':
       BASKETBALL_FILL['fill'](row,prior)
       for field,proof in prior.get('fieldEvidence',{}).items():
