@@ -106,11 +106,12 @@ def ranking_health(rows,today):
   result[d]={'latest':latest,'ageDays':age,'participants':len(entries),'boundParticipants':sum(bool(r.get('participantKey')) for r in entries),'status':'missing' if not latest else 'stale' if age>14 else 'observed'}
  return result
 
-def canonical_rank_index(rows,canonical):
+def canonical_rank_index(rows,canonical,today=None):
  # A verified identity binding may be on an alias, rather than the graph root.
  # Resolve only existing graph mappings; conflicting BWF IDs fail closed.
  keys={}
  for r in combine(rows):
+  if today is not None and date(r['publishedDate'])>today:continue
   key=r['participantKey']
   if key:
    root=canonical.get(key,key)
@@ -126,10 +127,13 @@ def match_discipline(row):
  if raw.upper() in DISCIPLINES:return raw.upper()
  gender=str(row.get('gender')or '').lower()
  return {('singles','men'):'MS',('singles','women'):'WS',('doubles','men'):'MD',('doubles','women'):'WD',('doubles','mixed'):'XD'}.get((raw.lower(),gender))
-def match_ranks(index,row):
+def match_ranks(index,row,today=None):
  discipline=match_discipline(row)
- if not discipline:return [None,None]
- return [as_of(index,row.get(k),discipline,row['date'])for k in ('aKey','bKey')]
+ if not discipline or row.get('sourceConflicts'):return [None,None]
+ ranks=[as_of(index,row.get(k),discipline,row['date'])for k in ('aKey','bKey')]
+ if today is not None:
+  ranks=[r if not r or date(r['publishedDate'])<=today else None for r in ranks]
+ return ranks
 def as_of(index,key,discipline,match_date):
  # Publication time is unknown. Never use same-day or future snapshots.
  if not key or discipline not in DISCIPLINES:return None
@@ -151,7 +155,7 @@ def daily_projection(rows,index,canonical,today):
   d=match_discipline(row)
   if not d:continue
   raw=[row.get(k) for k in ('aId','bId')]
-  if any(v is None or str(v) in ('','0','-1','-2','None') for v in raw) or raw[0]==raw[1]:continue
+  if any(v is None or str(v) in ('','0','-1','-2','None') for v in raw) or str(raw[0])==str(raw[1]):continue
   keys=['|'.join([row['provider'],'badminton',row.get('gender') or '',row.get('discipline') or '',str(v)]) for v in raw]
   if not all(k in canonical for k in keys) or canonical[keys[0]]==canonical[keys[1]]:continue
   # A future fixture may use only rankings already published as of today.
