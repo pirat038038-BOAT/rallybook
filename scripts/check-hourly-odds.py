@@ -548,3 +548,11 @@ assert bridge_run(qs,{**bridge_fixture(),'start':'2026-11-30T11:00:00Z'})[0]['up
 assert bridge_run(qs,{**bridge_fixture(),'sourceConflicts':True})[0]['updated']==0
 assert bridge_run([bridge_quote(k,market='moneyline',provider='MoviOdds',observationBasis='market_polled_at') for k in ('A','B')],sport='volleyball')[0]['updated']==1
 print('PASS: exact archive-to-daily odds bridge, full 1X2, paired moneyline, freshness and no terminal edits.')
+
+assert row['priceCheck']['status']=='ok'
+assert row['priceCheck']['checkedAt']==row['priceInfo']['checkedAt']
+new_qs=[bridge_quote(k,checkedAt='2026-11-30T11:55:00Z') for k in ('A','X','B')]
+assert bridge_run(new_qs,row)[0]['refreshed']==1
+assert len(row['priceQuotes'])==1
+assert row['priceInfo']['checkedAt']=='2026-11-30T11:55:00+00:00'
+assert bridge_run(qs,row)[0]['updated']==0
