@@ -103,3 +103,19 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  const cases=[{...fixture,prices:[]},{...fixture,prices:[2]},{...fixture,prices:[2,Infinity]},{...fixture,prices:[2,3]}];
  assert(S.coverage(cases,{}).includes('มีราคา A/B 1 / 4 คู่'));
 }
+
+{
+ const base={...rows[0],status:'scheduled',date:'2026-11-30',time:'12:00',prices:[2,3],priceInfo:{draw:3.2},standings:[{rank:1,points:0,wins:0,draws:0,losses:0},null],form:{previous:[{rank:2},null],records:[[0,0,0],[1,2,3]]}};
+ const missing=S.dailyMissingColumns([base],'football');
+ const field=name=>missing.find(f=>f.name===name);
+ assert.equal(field('ราคา X').missing,0);
+ assert.equal(field('คะแนนลีก A').missing,0);
+ assert.equal(field('อันดับลีก B').missing,1);
+ assert.equal(field('อันดับฤดูกาลก่อน B').missing,1);
+ assert.equal(field('ชนะ B').missing,0);
+ assert.equal(field('เสมอ A').missing,0);
+ assert(!field('สกอร์'));
+ assert(S.dailyMissingColumns([{...base,status:'completed',score:[0,0]}],'football').some(f=>f.name==='สกอร์'&&f.missing===0));
+ assert(!S.dailyMissingColumns([base],'badminton').some(f=>f.name==='อันดับลีก A'));
+ assert(S.dailyMissingColumnsHtml([base],'football').includes('ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ'));
+}
