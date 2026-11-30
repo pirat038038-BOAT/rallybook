@@ -10,3 +10,5 @@ Tests: `python scripts/check-badminton-data-quality.py` and `node scripts/check-
 
 ## Freshness monitoring
 Separate from historical A/B availability, active scheduled/live canonical fixtures from today onward are classified as fresh (selected current match-winner quote from the same named bookmaker checked at most 3600 seconds ago), stale, missing, or unverified. Opening/closing observations, future or invalid timestamps and last-price-change observations do not qualify. This measures the selected archive quote, not every available quote; provider grouping identifies the fixture source, not the bookmaker. The dashboard exposes searchable gaps and match detail links. No additional API requests are made.
+
+Freshness additionally requires explicit identity verification and exact equality of both displayed prices with the ordered quote sides. Existing prices without valid metadata are unverified, not missing. The CSV export includes all rows matching the reason/search filters (not the 100-row display cap) and escapes spreadsheet formula-like strings.

@@ -13,3 +13,5 @@ assert.equal(Q.gapRows(fresh,'missing','a').length,1);assert.equal(Q.gapRows(fre
 assert(Q.gapHtml(Q.gapRows(fresh,'missing')).includes('&lt;A&gt;'));
 assert(!Q.freshnessHtml({eligible:0,fresh:0,missing:0,stale:0,unverified:0,providers:[]}).includes('NaN'));
 console.log('PASS: freshness dashboard and searchable gaps');
+
+const csv=Q.gapCSV(Q.gapRows(fresh,'missing'));assert(csv.includes('"missing"')&&!csv.includes('"stale"'));assert(csv.charCodeAt(0)===0xfeff);assert(Q.gapCSV([{a:'=1+1'}]).includes('"\'=1+1"'));console.log('PASS: filtered CSV and spreadsheet injection protection');
