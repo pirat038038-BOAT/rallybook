@@ -26,3 +26,17 @@ f=Q['freshness']([active,dict(active,id='b',prices=[None,None]),dict(active,id='
 assert f['eligible']==4 and all(f[k]==1 for k in ('fresh','missing','stale','unverified'))
 assert len(f['gaps'])==3 and f['providers'][0]['eligible']==4
 print('PASS: fresh price cutoff, quote identity, gap accounting and provider breakdown')
+
+# Selected stale quote must not hide a fresh, independently complete bound offer.
+stamp='2026-11-30T13:00:00+07:00'
+match=dict(active,start=stamp,priceInfo=dict(q,checkedAt='2026-11-30T09:00:00+07:00'))
+alias=dict(active,id='alias',start=stamp,priceQuotes=[q],priceInfo=None)
+assert Q['fresh_state'](match,Q['timestamp'](now),[q])=='fresh'
+assert Q['fresh_state'](dict(match,prices=[None,None],priceInfo=None),Q['timestamp'](now),[q])=='fresh'
+doc=Q['build']([match,dict(match,id='future',date='2026-12-01')],{'alias','future'},{'alias':match['id'],'future':'future'},'2026-11-30',now,[alias])
+assert doc['freshnessToday']['eligible']==1 and doc['freshnessToday']['fresh']==1
+assert doc['freshness']['eligible']==2 and doc['freshness']['fresh']==1
+for bad in [dict(alias,start='2026-11-30T14:00:00+07:00'),dict(alias,sourceConflicts=True),dict(alias,date='2026-12-01'),dict(alias,id='unbound')]:
+ assert not Q['daily_quote_index']([bad],{'alias':match['id']},{match['id']:match})
+assert Q['fresh_state'](dict(match,prices=[None,None],priceInfo=None),Q['timestamp'](now),[dict(q,sides=q['sides'][:1]),dict(q,sides=q['sides'][1:])])=='missing'
+print('PASS: bound multiple quotes, today scope, mismatched aliases and no mixed quote assembly')
