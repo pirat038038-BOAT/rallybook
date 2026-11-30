@@ -57,3 +57,27 @@ bwf={'provider':'BWF import','date':None,'status':'ok'}
 assert H(day,[bwf],[])[0]=='unavailable'
 assert H(day,[bwf],[{'provider':'BWF import','date':day}])[0]=='ok'
 print('PASS: day-specific source coverage, deferrals and detail-only checks')
+
+# Free quota is 100/day; reserve at most 90 attempts in the local UTC ledger.
+import tempfile,datetime as dt,json
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp)/'quota.json';now=dt.datetime(2026,11,30,23,59,tzinfo=dt.timezone.utc)
+ p.write_text(json.dumps({'date':'2026-11-30','attempts':89}))
+ assert S['reserve_request'](p,now)==90
+ try:S['reserve_request'](p,now)
+ except S['QuotaDeferred']:pass
+ else:raise AssertionError('Exceeded daily cap')
+ assert S['reserve_request'](p,now+dt.timedelta(minutes=1))==1
+ p.write_text('invalid')
+ try:S['reserve_request'](p,now)
+ except ValueError:pass
+ else:raise AssertionError('Corrupt quota ledger accepted')
+assert S['HOURLY_CAP']==4 and S['DAILY_CAP']==90
+# Page budget includes details, and all unattempted dates remain visible.
+requests=[]
+def paged(url):
+ requests.append(url)
+ return {'data':[],'meta':{'date':day,'sport':'badminton','nextCursor':str(len(requests)),'complete':True}}
+rr,health=S['collect']([day,'2026-12-02','2026-12-03'],fetch=paged,enabled=True)
+assert len(requests)==4 and len(health)==3 and health[-1]['status']=='deferred'
+print('PASS: UTC quota reset, fail-closed ledger, four-request total cap and explicit deferrals')
