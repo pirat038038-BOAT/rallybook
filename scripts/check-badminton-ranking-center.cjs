@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),M=require('../dist/badminton-ranking-center.js');
+const rows=[{bwfId:'1',name:'<A>',country:'THA',rank:10,points:300,monthChange:20,source:'https://example.invalid'},{bwfId:'2',name:'B',country:'JPN',rank:15,points:250,monthChange:null,source:'javascript:alert(1)'},{bwfId:'3',name:'C',country:'THA',rank:30,points:100,monthChange:-2}];
+assert.equal(M.selectRows(rows,{country:'THA',top:20}).length,1);
+assert.equal(M.selectRows(rows,{query:'b'})[0].bwfId,'2');
+assert.equal(M.selectRows(rows,{sort:'monthChange'}).at(-1).bwfId,'2');
+assert.equal(M.rising(rows).length,1);assert(M.table(rows).includes('&lt;A&gt;'));assert(!M.table(rows).includes('javascript:'));
+assert.equal(M.sheets({discipline:'MS',date:'2026-11-24'},rows)[0].rows.length,4);
+assert(M.movementChart(M.rising(rows),'monthChange','Rising').includes('+20'));
+assert(require('node:fs').readFileSync('dist/sports-daily.js','utf8').includes("sport==='badminton'&&nav"));
+console.log('PASS: ranking filters, movement, safe rendering and export');
