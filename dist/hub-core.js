@@ -49,6 +49,18 @@ async function get(path){
  if(match){const archive=await readParts(path,match);if(archive!==null)return archive}
  const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('โหลดข้อมูลไม่สำเร็จ ('+r.status+')');if(!path.endsWith('.gz'))return r.json();return gunzipJson(await r.arrayBuffer())
 }
+function dailyArchivePrice(row,doc,sport,date,now=Date.now()){
+ if(!row||doc?.schema!==1||doc.date!==date||row.date!==date||row.supplemental||row.sourceConflicts||!['scheduled','live'].includes(row.status))return row;
+ const map=doc.sports?.[sport]?.matches;if(!map||!Object.hasOwn(map,row.id))return row;
+ const entry=map[row.id],q=entry?.priceInfo,p=entry?.prices;
+ const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d\d:\d\d)$/.test(v)?Date.parse(v):NaN;
+ const valid=v=>typeof v==='number'&&v>1&&v<100000;
+ const t=stamp(q?.checkedAt),generated=stamp(doc.generatedAt);
+ if(!Number.isFinite(generated)||generated>now||!Number.isFinite(t)||t>generated||now-t>3600000||entry.status!==row.status||q.market!=='match_winner'||q.sameBookmaker!==true||!Array.isArray(p)||p.length!==2||!p.every(valid)||q.sides?.length!==2||!q.sides.every((s,i)=>s?.price===p[i]&&typeof s.bookmaker==='string'&&s.bookmaker&&s.bookmaker===q.sides[0].bookmaker)||typeof q.provider!=='string'||!/^https:\/\//i.test(q.source||'')||(sport==='football'&&(!valid(q.draw)||q.drawBookmaker!==q.sides[0].bookmaker))||(row.status==='live'?q.phase!=='live':q.phase!=='source_display'))return row;
+ const old=stamp(row.priceInfo?.checkedAt);
+ if(Number.isFinite(old)&&old<=now&&old>=t&&row.prices?.length===2&&row.prices.every(valid)&&row.priceInfo?.sameBookmaker===true&&(sport!=='football'||valid(row.priceInfo.draw)))return row;
+ return {...row,prices:p,priceInfo:q,dailyArchivePrice:true,priceQuotes:[...(row.priceQuotes||[]),q]};
+}
 const FAVORITES='rallybook.favorites.v1';
 function favorites(){try{const d=JSON.parse(localStorage.getItem(FAVORITES)||'{}');return {players:Array.isArray(d.players)?d.players.filter(x=>typeof x==='string'):[],events:Array.isArray(d.events)?d.events.filter(x=>typeof x==='string'):[]}}catch{return {players:[],events:[]}}}
 function toggle(kind,id){const d=favorites();if(!['players','events'].includes(kind))return false;const at=d[kind].indexOf(id);if(at<0)d[kind].push(id);else d[kind].splice(at,1);try{localStorage.setItem(FAVORITES,JSON.stringify(d));window.dispatchEvent(new Event('rallybook:favorites'));return at<0}catch{throw Error('เบราว์เซอร์ไม่อนุญาตให้บันทึกรายการโปรด')}}
@@ -61,5 +73,5 @@ function pendingAnalysis(){
  const rows=windows.map(n=>'<li>'+(n?n+' นัดล่าสุด':'ทุกนัดในคลัง')+' · รอวิเคราะห์</li>').join('');
  return '<details><summary>รอวิเคราะห์</summary><ul>'+rows+'</ul></details>';
 }
-window.RallybookHubCore={pendingAnalysis,esc,day,get,favorites,toggle,stats,overdue,calendar};
+window.RallybookHubCore={pendingAnalysis,esc,day,get,dailyArchivePrice,favorites,toggle,stats,overdue,calendar};
 })();

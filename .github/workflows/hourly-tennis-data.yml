@@ -25,6 +25,7 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/build-daily-price-board.py"
       - "scripts/refresh-market-odds.py"
       - "scripts/refresh-sports-context.py"
       - "scripts/refresh-sports-odds-fallback.py"
@@ -111,6 +112,7 @@ jobs:
           node scripts/check-daily-export.cjs
           node scripts/check-odds-trends.cjs
           python scripts/check-hourly-odds.py
+          python scripts/check-daily-price-board.py
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
           python scripts/check-api-football.py
@@ -143,8 +145,26 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "Refresh Rallybook verified sports data"
           fi
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # Main may advance between fetch/rebase and push when feature PRs merge.
+          # Retry only with a newly fetched main; never force-push or resolve conflicts blindly.
+          published=false
+          for attempt in 1 2 3; do
+            git fetch --no-tags origin main
+            if ! git rebase origin/main; then
+              git rebase --abort
+              echo "::error::Concurrent changes conflict with refreshed data; retain published revision."
+              exit 1
+            fi
+            if git push origin HEAD:main; then
+              published=true
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi
+          done
+          if [ "$published" != true ]; then
+            echo "::error::Unable to preserve refreshed data on main after three attempts; retain published revision."
+            exit 1
+          fi
       - name: Atomically update the existing Rallybook Site and verify public bytes
         env:
           PYTHONDONTWRITEBYTECODE: "1"
