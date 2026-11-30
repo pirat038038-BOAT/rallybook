@@ -1,0 +1,58 @@
+"""Validate and fetch an authorized normalized volleyball JSON feed."""
+import json
+import os
+import time
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from volleyball_freshness import parse_stamp
+
+def validate(data):
+    if not isinstance(data,dict) or not isinstance(data.get("fixtures"),list) or not data["fixtures"]:
+        raise ValueError("Missing or empty fixture list")
+    odds=data.get("odds",[])
+    if not isinstance(odds,list):
+        raise ValueError("Invalid odds list")
+    ids=set()
+    for m in data["fixtures"]:
+        for field in ("id","source","home_id","away_id","start_at","status"):
+            if not isinstance(m.get(field),str) or not m[field].strip():
+                raise ValueError("Missing fixture field: "+field)
+        if m["home_id"]==m["away_id"]: raise ValueError("Identical teams")
+        if m.get("discipline","indoor") not in ("indoor","beach"): raise ValueError("Unknown discipline")
+        if m["id"] in ids: raise ValueError("Duplicate global fixture ID")
+        ids.add(m["id"])
+        parse_stamp(m["start_at"])
+        if m.get("updated_at"): parse_stamp(m["updated_at"])
+        for s in m.get("sets") or []:
+            if not isinstance(s,list) or len(s)!=2 or any(type(p) is not int or p<0 for p in s):
+                raise ValueError("Invalid set score")
+    if any(not isinstance(o,dict) for o in odds): raise ValueError("Invalid odds row")
+    return data
+
+def fetch(url, token=None, attempts=3, opener=urlopen, sleep=time.sleep):
+    parts=urlsplit(url)
+    if parts.scheme!="https" or not parts.hostname or parts.username or parts.password:
+        raise ValueError("Use an HTTPS feed without embedded credentials")
+    headers={"Accept":"application/json"}
+    if token: headers["Authorization"]="Bearer "+token
+    for attempt in range(attempts):
+        try:
+            with opener(Request(url,headers=headers),timeout=30) as response:
+                raw=response.read(20_000_001)
+            if len(raw)>20_000_000: raise ValueError("Feed exceeds size limit")
+            return validate(json.loads(raw))
+        except HTTPError as e:
+            if e.code not in (500,502,503,504) or attempt+1==attempts: raise RuntimeError("Feed HTTP "+str(e.code)) from None
+        except (URLError,TimeoutError):
+            if attempt+1==attempts: raise RuntimeError("Feed unavailable") from None
+        sleep(2**attempt)
+    raise RuntimeError("No fetch attempts")
+
+def main():
+    from datetime import datetime, timezone
+    from volleyball_report import build_report,publish
+    data=fetch(os.environ["VOLLEYBALL_FEED_URL"],os.environ.get("VOLLEYBALL_FEED_TOKEN"))
+    publish(build_report(data["fixtures"],data.get("odds",[]),datetime.now(timezone.utc)), "dist/volleyball/volleyball-report.json")
+
+if __name__=="__main__": main()
