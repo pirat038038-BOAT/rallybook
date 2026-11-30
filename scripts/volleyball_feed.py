@@ -13,8 +13,12 @@ def validate(data):
     odds=data.get("odds",[])
     if not isinstance(odds,list):
         raise ValueError("Invalid odds list")
+    aliases=data.get("match_aliases",[])
+    if not isinstance(aliases,list) or any(not isinstance(a,dict) for a in aliases):
+        raise ValueError("Invalid match aliases")
     ids=set()
     for m in data["fixtures"]:
+        if not isinstance(m,dict): raise ValueError("Invalid fixture row")
         for field in ("id","source","home_id","away_id","start_at","status"):
             if not isinstance(m.get(field),str) or not m[field].strip():
                 raise ValueError("Missing fixture field: "+field)
@@ -58,6 +62,6 @@ def main():
     path="dist/volleyball/volleyball-report.json"
     fixtures=merge_history(previous_fixtures(path),data["fixtures"])
     previous_odds=json.loads(Path(path).read_text(encoding="utf-8")).get("odds_history",[]) if Path(path).exists() else []
-    publish(build_report(fixtures,data.get("odds",[]),datetime.now(timezone.utc),previous_odds=previous_odds),path)
+    publish(build_report(fixtures,data.get("odds",[]),datetime.now(timezone.utc),previous_odds=previous_odds,aliases=data.get("match_aliases",[])),path)
 
 if __name__=="__main__": main()
