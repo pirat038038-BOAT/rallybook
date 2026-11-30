@@ -149,18 +149,26 @@ def collect_import(sport,stamp):
     date=(local_now.date()+dt.timedelta(days=delta)).isoformat()
     board=M['read'](D/'sports-daily'/sport/(date+'.json.gz'),{})
     if board.get('sport')==sport and board.get('date')==date:boards[date]=board.get('matches',[])
-   target_date=priority['choose_date'](boards,local_now)
-   if target_date is None:report['status']='no_upcoming_canonical_fixture';return report
+   gaps={}
+   for date,rows in boards.items():
+    archive=M['read'](D/'odds-history'/sport/(date+'.json.gz'),{})
+    records=archive.get('records',[]) if archive.get('sport')==sport and archive.get('date')==date else []
+    gaps[date]=priority['weights'](rows,records,date,local_now)
+   target_date=priority['choose_date'](boards,local_now,gaps)
+   if target_date is None:
+    report['status']='no_upcoming_canonical_fixture' if not any(gaps.values()) else 'no_missing_or_stale_markets'
+    return report
+   # Keep the full canonical board in the matching index: even a completed or
+   # fully covered nearby fixture must still be able to veto an ambiguous link.
    primary=boards[target_date]
-   archive=M['read'](D/'odds-history'/sport/(target_date+'.json.gz'),{})
-   records=archive.get('records',[]) if archive.get('sport')==sport and archive.get('date')==target_date else []
-   gap_weights=priority['weights'](primary,records,target_date,local_now)
-   primary=[row for row in primary if row.get('id') in gap_weights]
-   report.update(targetDate=target_date,upcomingCanonical=len(primary),missingOrStaleMarketWeight=sum(gap_weights.values()))
+   gap_weights=gaps[target_date]
+   report.update(targetDate=target_date,upcomingCanonical=len(gap_weights),missingOrStaleMarketWeight=sum(gap_weights.values()))
   else:
    primary=M['read'](D/'sports-daily'/sport/(local+'.json.gz'),{'matches':[]})['matches']
   games=fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
   links=M['eligible_links'](games,primary,sport)
+  if gap_weights is not None:
+   links={sid:pair for sid,pair in links.items() if gap_weights.get(pair[1].get('id'),0)>0}
   report.update(gameCount=len(games),matchedUpcoming=len(links))
   covered=set()
   if sport=='volleyball':
@@ -168,7 +176,7 @@ def collect_import(sport,stamp):
    archive=M['read'](D/'odds-history'/sport/(local+'.json.gz'),{'records':[]})
    covered=set(sync['pairs'](primary,archive['records'],now()))
   stored=cursor.get(sport,{})
-  selected_cursor=priority['cursor_for'](stored,target_date) if priority else stored
+  selected_cursor=priority['cursor_for'](stored,target_date,local) if priority else stored
   key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
   if not key:report['status']='no_unchecked_mapped_target';return report
   odds=fetch(sport,'/odds',params,report,day)
