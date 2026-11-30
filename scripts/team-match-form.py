@@ -3,6 +3,7 @@ import collections
 import gzip
 import json
 import pathlib
+import runpy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUTCOMES = (1, 'draw', 2)
@@ -36,9 +37,10 @@ def previous_ranks(row, previous):
             result[side] = ranks[0]
     return result
 
-def build(sport, matches, daily_rows, keys, save):
+def build(sport, matches, daily_rows, keys, save, basketball_previous=None):
     cache = ROOT / 'data/previous-league-tables.json.gz'
     previous = json.loads(gzip.decompress(cache.read_bytes())) if cache.exists() else {}
+    prior = runpy.run_path(str(ROOT/'scripts/basketball-previous-rank-recovery.py')) if sport=='basketball' and basketball_previous else None
     teams = collections.defaultdict(lambda: [0, 0, 0])
     fixtures_by_date = collections.defaultdict(list)
     finals_by_date = collections.defaultdict(list)
@@ -54,8 +56,12 @@ def build(sport, matches, daily_rows, keys, save):
             pair = keys(row)
             if not all(known(str(value)) for value in (row.get('aId'),row.get('bId'),*pair)) or pair[0] == pair[1]:
                 continue
+            prev=previous_ranks(row,previous)
+            if prior:
+                recovered=prior['ranks'](row,basketball_previous)
+                prev=[a if a is not None else b for a,b in zip(prev,recovered)]
             records[row['id']] = {'ids':[row['aId'],row['bId']], 'start':row['start'], 'keys':pair,
-                                  'records':[teams[k].copy() for k in pair], 'previous':previous_ranks(row,previous)}
+                                  'records':[teams[k].copy() for k in pair], 'previous':prev}
         if date in fixtures_by_date:
             save(ROOT/'dist/sports-detail'/sport/'form'/(date+'.json.gz'), {'matches':records})
             verified += len(records)
