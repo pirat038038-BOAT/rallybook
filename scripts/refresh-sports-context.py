@@ -253,6 +253,21 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     state['tables'][key]=table
     RANKS['capture'](state,key,table)
    if j%8==0:save(C['STATE'],state);print('Standing tables checked',j,'/',len(jobs),flush=True)
+ # Historical standings requests are bounded and share the existing table deadline.
+ if hourly_odds:
+  previous=runpy.run_path(str(ROOT/'scripts/basketball-previous-rank-recovery.py'))
+  for key in previous['jobs'](docs,state,today,dt.datetime.now(TZ)):
+   if time.monotonic()-start>=seconds:break
+   _,feed,year=key.split('|')
+   url='https://site.api.espn.com/apis/v2/sports/'+feed+'/standings?season='+year+'&groups=50&limit=1000'
+   attempted=dt.datetime.now(TZ).isoformat()
+   try:
+    body,checked=fetch(url,86400)
+    table=previous['parse'](json.loads(body),key,checked,url,C['espn_standings'])
+    state.setdefault('basketballPreviousTables',{})[key]=table
+    state.setdefault('basketballPreviousChecks',{})[key]={'status':'ok','attemptedAt':attempted,'checkedAt':checked}
+   except Exception as e:
+    state.setdefault('basketballPreviousChecks',{})[key]={'status':'failed','attemptedAt':attempted,'error':str(e)}
  save(C['STATE'],state);counts={};daily=read(OUT/'enrichment-health.json').get('dates',{}) if recent and (OUT/'enrichment-health.json').exists() else {}
  for (sport,day),(path,doc)in docs.items():
   for row in doc['matches']:C['apply'](row,state,sport)
