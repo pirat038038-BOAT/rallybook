@@ -27,8 +27,9 @@ def sides(doc,players):
   scoreboards.append(current)
   for i in range(2):groups[i].extend(current[i])
  source=[{p['url'] for p in group} for group in groups];expected=[expected_members(p) for p in players]
- # Each scoreboard must independently identify the same ordered participants.
- # Never combine incomplete or conflicting scoreboards into a synthetic match.
+ # Singles and full-team scoreboards must independently confirm the same orientation.
+ # TennisExplorer also renders doubles as two player-pair tables. Accept only exactly
+ # two disjoint one-player-per-side tables whose union proves both complete teams.
  if not scoreboards:reason='scoreboard_missing'
  elif not all(expected) or expected[0]&expected[1]:reason='invalid_expected_identity'
  elif not all(source):reason='source_participant_missing'
@@ -36,6 +37,12 @@ def sides(doc,players):
   candidates=[[{p['url'] for p in group} for group in board] for board in scoreboards]
   if all(pair==expected for pair in candidates):return [0,1],scoreboards[0]
   if all(pair==expected[::-1] for pair in candidates):return [1,0],scoreboards[0]
+  split_doubles=(len(candidates)==2 and all(len(team)==2 for team in expected)
+   and all(len(side)==1 for pair in candidates for side in pair)
+   and all(not(candidates[0][i]&candidates[1][i]) for i in (0,1)))
+  if split_doubles:
+   if source==expected:return [0,1],groups
+   if source==expected[::-1]:return [1,0],groups
   reason='conflicting_or_incomplete_scoreboards' if len(scoreboards)>1 else 'participant_set_mismatch'
  raise ParticipantIdentityError(reason,expected,source,scoreboards)
 def value(cell):
