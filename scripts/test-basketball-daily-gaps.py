@@ -28,6 +28,29 @@ class GapTests(unittest.TestCase):
   result=M['table_priority'](docs,jobs,{},today)
   self.assertEqual(result[0][0],'urgent')
   self.assertEqual(set(k for k,v in result),set(jobs))
+ def test_exact_source_recovery(self):
+  row=dict(id='m',provider='ESPN',a='A',b='B',aId='10',bId='20',competition='League',start='2026-11-30T12:00:00Z',status='scheduled',score=[None,None],periodScores=[[],[]],sourceContexts=[{'provider':'Scores24','providerMatchId':'s1','teamIds':['1','2']}])
+  source=dict(id='scores24-basketball-s1',provider='Scores24',source='https://scores24.live/en/basketball/m-test',checkedAt='2026-11-30T14:00:00Z',a='B',b='A',competition='League',start='2026-11-30T19:00:00+07:00',time='19:00',country='US',gender='men',status='completed',score=['70','80'],winner=2,periodScores=[['35','35'],['40','40']],sourceContexts=[{'provider':'Scores24','providerMatchId':'s1','teamIds':['2','1']}])
+  import copy
+  identity=lambda s:str(s or '').lower().strip()
+  recover=M['recover_fixture']
+  for changes in ({'competition':'Other'},{'start':'2026-11-30T12:01:00Z'},{'sourceContexts':[]},{'gender':'women'}):
+   bad=copy.deepcopy(row);bad['gender']='men';bad.update(changes)
+   self.assertFalse(recover(bad,source,identity))
+  fresh=copy.deepcopy(row)
+  fields=recover(fresh,source,identity)
+  self.assertIn('score',fields);self.assertEqual(fresh['score'],['80','70']);self.assertEqual(fresh['winner'],1)
+  self.assertEqual(fresh['periodScores'],[['40','40'],['35','35']])
+  self.assertEqual(fresh['fieldRecovery']['score']['providerMatchId'],'s1')
+  self.assertFalse(recover(fresh,source,identity))
+  stale=copy.deepcopy(row);stale['checkedAt']='2026-11-30T15:00:00Z'
+  self.assertNotIn('score',recover(stale,source,identity))
+  conflict=copy.deepcopy(row);conflict.update(status='completed',score=['90','70'],winner=1)
+  self.assertNotIn('score',recover(conflict,source,identity))
+  self.assertNotIn('periodScores',recover(conflict,source,identity))
+  invalid=copy.deepcopy(row);broken=dict(source,periodScores=[['30','30'],['40','40']])
+  self.assertNotIn('periodScores',recover(invalid,broken,identity))
+  self.assertTrue(M['integer'](12.0));self.assertFalse(M['integer'](12.5));self.assertFalse(M['integer'](True))
  def test_actual_archive(self):
   day='2026-11-30'
   p=ROOT/'dist/sports-daily/basketball'/(day+'.json.gz')
