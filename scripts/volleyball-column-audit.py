@@ -2,10 +2,13 @@
 Missing and not applicable are intentionally separate. No prediction or fake ranks.
 """
 from collections import Counter
-from urllib.parse import urlsplit
+import re
 
 def numeric(v):
     return type(v) in (int,float) and 0<=v<float("inf")
+
+def score_value(v):
+    return (type(v) is int and v>=0) or (isinstance(v,str) and re.fullmatch(r"[0-9]{1,3}",v) is not None)
 
 def audit(doc,form_doc):
     counts=Counter()
@@ -22,7 +25,9 @@ def audit(doc,form_doc):
             mark(k,bool(row.get(k)))
         mark("status",row.get("status") not in (None,"","unconfirmed"))
         score=row.get("score") or []
-        mark("score",len(score)==2 and all(numeric(v) for v in score),row.get("status") in ("live","completed"))
+        mark("score",len(score)==2 and all(score_value(v) for v in score),row.get("status") in ("live","completed"))
+        parts=row.get("periodScores") or []
+        mark("periodScores",len(parts)==2 and all(isinstance(p,list) and p for p in parts) and len(parts[0])==len(parts[1]) and all(score_value(v) for p in parts for v in p),row.get("status") in ("live","completed"))
         for i,side in enumerate(("A","B")):
             s=((row.get("standings") or [])+[None,None])[i] or {}
             p=((f.get("previous") or [])+[None,None])[i] or {}
