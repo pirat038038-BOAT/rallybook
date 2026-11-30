@@ -124,6 +124,12 @@ def recover_fixture(row,source,identity):
     """
     if row.get('sourceConflicts') or source.get('sourceConflicts'):return []
     if source.get('provider')!='Scores24' or not text(source.get('checkedAt')) or not text(source.get('source')):return []
+    try:
+        observed=dt.datetime.fromisoformat(source['checkedAt'].replace('Z','+00:00'))
+        if observed.tzinfo is None or observed>dt.datetime.now(dt.timezone.utc):return []
+        previous=dt.datetime.fromisoformat(row['checkedAt'].replace('Z','+00:00')) if text(row.get('checkedAt')) else None
+        newer=previous is None or (previous.tzinfo is not None and observed>=previous)
+    except (ValueError,TypeError,AttributeError):return []
     if not identity(row.get('competition')) or identity(row.get('competition'))!=identity(source.get('competition')):return []
     try:
         a=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
@@ -151,7 +157,7 @@ def recover_fixture(row,source,identity):
     if 'country' in updates:updates['countryBasis']=source.get('countryBasis') or 'source_reported'
     status=source.get('status')
     original=row.get('status')
-    if status=='completed':
+    if status=='completed' and (original=='completed' or newer):
         final=pair(source.get('score'))
         winner=source.get('winner')
         if final and final[0]!=final[1] and type(winner) is int and winner in (1,2) and final[winner-1]>final[2-winner]:
@@ -167,9 +173,9 @@ def recover_fixture(row,source,identity):
                 if valid and not period_pair(row.get('periodScores'),final):
                     # Only replace empty/incomplete periods, not a conflicting complete split.
                     old_periods=row.get('periodScores')
-                    if not old_periods or old_periods==[[],[]] or all(not x for x in old_periods):
+                    if not old_periods or (isinstance(old_periods,list) and len(old_periods)==2 and all(not x for x in old_periods)):
                         updates['periodScores']=[[str(v) for v in side] for side in valid]
-    elif original in (None,'','unconfirmed') and status in ('scheduled','postponed','cancelled'):
+    elif newer and original in (None,'','unconfirmed') and status in ('scheduled','postponed','cancelled'):
         updates['status']=status
         updates['statusDetail']=source.get('statusDetail') or status
     if updates:
