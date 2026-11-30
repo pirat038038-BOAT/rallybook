@@ -202,10 +202,24 @@ function badmintonPointsHtml(m){
 }
 
 
+
+ // Classify only explicit level labels; event names alone are insufficient evidence.
+function badmintonLevel(name){
+ const t=String(name||'').normalize('NFKC').toLowerCase();
+ const superLevel=t.match(/\bsuper\s*[- ]?\s*(1000|750|500|300|100)\b/);
+ if(superLevel)return 'Super '+superLevel[1];
+ if(/\bworld tour finals\b/.test(t))return 'World Tour Finals';
+ if(/\bworld junior championships?\b/.test(t))return 'World Junior Championships';
+ if(/\bworld championships?\b/.test(t))return 'World Championships';
+ if(/\bolympic games\b/.test(t))return 'Olympic Games';
+ for(const [pattern,label] of [[/\bthomas cup\b/,'Thomas Cup'],[/\buber cup\b/,'Uber Cup'],[/\bsudirman cup\b/,'Sudirman Cup'],[/\binternational challenge\b/,'International Challenge'],[/\binternational series\b/,'International Series'],[/\bfuture series\b/,'Future Series']])if(pattern.test(t))return label;
+ return 'ไม่ยืนยันระดับ';
+}
+
 function badmintonGroups(m,field){
  const groups=new Map();
  for(const p of m.points){
-  const label=String(p[field]||'ไม่ระบุ');
+  const label=field==='level'?badmintonLevel(p.competition):String(p[field]||'ไม่ระบุ');
   if(!groups.has(label))groups.set(label,{label,played:0,win:0,for:0,against:0});
   const g=groups.get(label);g.played++;g.win+=Number(p.outcome==='win');g.for+=p.for;g.against+=p.against;
  }
@@ -216,7 +230,7 @@ function badmintonGroupsHtml(m){
  const table=(field,title)=>'<h5>'+title+'</h5><div style="overflow-x:auto"><table><thead><tr><th>รายการ</th><th>แข่ง</th><th>ชนะ</th><th>ชนะ %</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+badmintonGroups(m,field).map(g=>'<tr><td>'+esc(g.label)+'</td><td>'+g.played+'</td><td>'+g.win+'</td><td>'+(100*g.win/g.played).toFixed(2)+'</td><td>'+(g.for/g.played).toFixed(2)+'</td><td>'+(g.against/g.played).toFixed(2)+'</td></tr>').join('')+'</tbody></table></div>';
  const windows=[5,10,15,20,25,50].map(n=>({label:String(n),rows:m.points.slice(-n)}));windows.push({label:'ทั้งหมด',rows:m.points});
  const rows=windows.map(({label,rows})=>{const wins=rows.filter(p=>p.outcome==='win').length;return '<tr><td>'+label+'</td><td>'+rows.length+'</td><td>'+wins+'</td><td>'+(100*wins/rows.length).toFixed(2)+'</td><td>'+(rows.reduce((a,p)=>a+p.for,0)/rows.length).toFixed(2)+'</td><td>'+(rows.reduce((a,p)=>a+p.against,0)/rows.length).toFixed(2)+'</td></tr>'});
- return '<h5>ฟอร์มย้อนหลัง · เฉพาะแมตช์ที่สกอร์รายเกมครบ</h5><table><thead><tr><th>ย้อนหลัง</th><th>ตัวอย่างจริง</th><th>ชนะ</th><th>ชนะ %</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>'+table('competition','ผลงานแยกตามทัวร์นาเมนต์')+table('discipline','ผลงานแยกตามประเภทการแข่งขัน');
+ return '<h5>ฟอร์มย้อนหลัง · เฉพาะแมตช์ที่สกอร์รายเกมครบ</h5><table><thead><tr><th>ย้อนหลัง</th><th>ตัวอย่างจริง</th><th>ชนะ</th><th>ชนะ %</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>'+table('competition','ผลงานแยกตามทัวร์นาเมนต์')+table('discipline','ผลงานแยกตามประเภทการแข่งขัน')+table('level','ผลงานแยกตามระดับที่ระบุชัดเจน')+'<p>ระดับที่ไม่ระบุในชื่อรายการจะไม่ถูกคาดเดา</p>';
 }
 
 function badmintonGameHtml(m){
@@ -554,6 +568,6 @@ function periodHtml(m){
  const table='<div class="scroll"><table><thead><tr><th>ลำดับข้อมูลต้นทาง</th><th>'+esc(m.a)+'</th><th>'+esc(m.b)+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(m.period+' '+r.index)+'</td><td>'+esc(r.a??'—')+'</td><td>'+esc(r.b??'—')+'</td></tr>').join('')+'</tbody></table></div>';
  return head+'<p>'+esc(m.unit)+' · แหล่ง '+esc(m.provider||'—')+' · ตรวจ '+esc(m.checkedAt||'—')+' · '+m.paired+' / '+rows.length+' ช่วงมีข้อมูลทั้งสองฝ่าย'+(m.status==='live'?' · คะแนนระหว่างแข่ง ณ เวลาตรวจ':'')+'</p><p><span style="color:#1767c5">■ '+esc(m.a)+'</span> · <span style="color:#c53030">■ '+esc(m.b)+'</span> · — ไม่ทราบ · ลำดับตามข้อมูลต้นทาง ไม่ยืนยันเลขช่วงจริงหรือจำนวนช่วงที่ครบถ้วน (บาสเกตบอลอาจเป็นครึ่งหรือควอเตอร์)</p><div style="overflow-x:auto">'+svg+'</svg></div>'+table+periodMomentumHtml(m);
 }
-global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,badmintonGameModel,badmintonGameHtml,badmintonGroups,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml,verifiedVenue,venueFormModel,venueFormHtml,freshnessModel,freshnessHtml,freshnessGroups,freshnessGroupsHtml,priceGapModel,priceGapHtml});
+global.RallybookMonitorCharts=Object.freeze({dailyModel,dailyHtml,bars,badmintonGameModel,badmintonGameHtml,badmintonGroups,badmintonLevel,historyModel,historyHtml,standingsModel,standingsHtml,coverageModel,coverageHtml,periodModel,periodHtml,periodMomentum,periodMomentumHtml,performancePeriods,performancePeriodHtml,formWindows,formWindowsHtml,scoreAverageHtml,rollingForm,rollingFormHtml,h2hModel,h2hHtml,verifiedVenue,venueFormModel,venueFormHtml,freshnessModel,freshnessHtml,freshnessGroups,freshnessGroupsHtml,priceGapModel,priceGapHtml});
 if(typeof module!=='undefined'&&module.exports)module.exports=global.RallybookMonitorCharts;
 })(typeof window!=='undefined'?window:globalThis);
