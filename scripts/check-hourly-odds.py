@@ -596,3 +596,15 @@ assert prior['end']=='2026-05-24' and prior['currentSeason'] is False
 assert CR['previous_table']({'season':{'year':2025,'displayName':'2025-26'}},ctx,2025,prior_rows,'source','stamp',bridge_now) is None
 assert CR['previous_table'](season_doc,ctx,2026,prior_rows,'source','stamp',bridge_now) is None
 print('PASS missing standings recovery priority and verified previous-season evidence')
+
+nba_ctx={'provider':'ESPN','sport':'basketball','seasonYear':2026,'feed':'basketball/nba'}
+vb_ctx={'provider':'ESPN','sport':'volleyball','seasonYear':2026,'feed':'volleyball/womens-college-volleyball'}
+nba_key='ESPN|basketball/nba|2026'
+vb_key='ESPN|volleyball/womens-college-volleyball|2026'
+assert CR['previous_job'](nba_key,nba_ctx,{},bridge_now)==(nba_key,nba_ctx,2025)
+assert CR['previous_job'](vb_key,vb_ctx,{},bridge_now)==(vb_key,vb_ctx,2025)
+assert CR['previous_job'](nba_key,{**nba_ctx,'sport':'football'},{},bridge_now) is None
+prior_jobs=CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {key:{'checkedAt':'2026-11-30T11:00:00Z'}},bridge_now,{},4)
+assert {j[0] for j in prior_jobs}=={nba_key,vb_key}
+assert len(CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {},bridge_now,{},2))==2
+print('PASS previous-season multi-sport scope, retry interval, and shared request cap')
