@@ -31,4 +31,22 @@ class Tests(unittest.TestCase):
         t=table();t["rows"][0]["won"]=3;r=row()
         self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[t]),"2026-11-30T12:00:00Z"),0)
 
+    def test_completed_result_recovery(self):
+        r=row(status="unconfirmed")
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),1)
+        self.assertEqual((r["score"],r["winner"],r["periodScores"]),(["3","0"],1,[["25"]*3,["20"]*3]))
+    def test_reverse_result(self):
+        r=row(a="Beta",b="Alpha",status="completed")
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),1)
+        self.assertEqual((r["score"],r["winner"]),(["0","3"],2))
+    def test_result_conflict(self):
+        r=row(status="completed",score=["0","3"])
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),0)
+    def test_incomplete_sets(self):
+        m=match(status="finished",sets_complete=False,score={"a":3,"b":0},winner="a",sets=[])
+        self.assertIsNone(M["final_result"](m))
+
 if __name__=="__main__":unittest.main()
