@@ -608,3 +608,23 @@ prior_jobs=CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {
 assert {j[0] for j in prior_jobs}=={nba_key,vb_key}
 assert len(CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {},bridge_now,{},2))==2
 print('PASS previous-season multi-sport scope, retry interval, and shared request cap')
+
+# Basketball recovery must fill only a missing, compatible field.
+BF=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
+base_b={'id':'espn-basketball-1','provider':'ESPN','source':'https://www.espn.com/game/1','checkedAt':'2026-11-30T14:00:00Z','date':'2026-11-30','start':'2026-11-30T12:00:00Z','a':'A','b':'B','competition':'League','status':'completed','score':['80','70'],'winner':1,'periodScores':[['20'],['15']]}
+other_b={**base_b,'id':'scores24-basketball-1','provider':'Scores24','source':'https://scores24.live/en/basketball/m-1','country':'US','periodScores':[['20','20','20','20'],['15','15','20','20']]}
+import copy
+row_b=copy.deepcopy(base_b)
+assert BF['fill'](row_b,other_b)==['country','periodScores']
+assert row_b['periodScores']==other_b['periodScores']
+assert row_b['fieldEvidence']['periodScores']['provider']=='Scores24'
+assert not BF['fill'](copy.deepcopy(base_b),{**other_b,'competition':'Different'})
+assert not BF['fill'](copy.deepcopy(base_b),{**other_b,'start':'2026-11-30T12:01:00Z'})
+bad_b=copy.deepcopy(base_b);bad_b['periodScores']=[['25'],['15']]
+assert 'periodScores' not in BF['fill'](bad_b,other_b)
+bad_b=copy.deepcopy(base_b)
+assert 'periodScores' not in BF['fill'](bad_b,{**other_b,'periodScores':[['20','20'],['15','15']]})
+bad_b=copy.deepcopy(base_b)
+assert 'periodScores' not in BF['fill'](bad_b,{**other_b,'score':['90','70']})
+assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0,'losses':3},{'rank':2,'wins':3,'losses':0}]},'basketball')==0
+print('PASS: verified basketball column recovery and W/L-only standings')
