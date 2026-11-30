@@ -106,6 +106,30 @@ def football_match_lineups(event,competition,team_ids):
  if len(result)==2 and {p['id'] for p in result[0]['players']} & {p['id'] for p in result[1]['players']}:return []
  return result
 
+def football_regulation_halves(event,competition,home,away):
+ # Only explicit period IDs, finished regulation time, and reconciled totals.
+ # Untagged linescores may omit periods or contain shootout scores.
+ status=competition.get('status',event.get('status',{})).get('type',{})
+ if status.get('completed') is not True or status.get('name')!='STATUS_FULL_TIME':return None
+ def num(v):
+  if type(v) is int and 0<=v<=9007199254740991:return v
+  if isinstance(v,str) and re.fullmatch(r'[0-9]{1,15}',v):return int(v)
+  return None
+ sides=[]
+ for team in (home,away):
+  raw=team.get('linescores')
+  if not isinstance(raw,list) or len(raw)!=2:return None
+  values={}
+  for item in raw:
+   if not isinstance(item,dict):return None
+   p=num(item.get('period'));v=num(item.get('value',item.get('displayValue')))
+   if p not in (1,2) or p in values or v is None:return None
+   if 'displayValue' in item and num(item['displayValue'])!=v:return None
+   values[p]=v
+  if sum(values.values())!=num(team.get('score')):return None
+  sides.append([values[1],values[2]])
+ return {'basis':'ESPN explicit period IDs, regulation final','periods':[1,2],'scores':sides}
+
 def football_match_metadata(event,competition,home,away,source,checked):
  # Only fields explicitly present in the existing ESPN scoreboard response.
  def text(value):return value.strip() if isinstance(value,str) and value.strip() else None
@@ -129,7 +153,7 @@ def football_match_metadata(event,competition,home,away,source,checked):
  'source':source,'checkedAt':checked,'start':event.get('date'),'homeAwayVerified':True,
  'venue':{'name':text(venue.get('fullName')),'city':text(address.get('city')),'country':text(address.get('country')),'capacity':count(venue.get('capacity'))},
  'attendance':count(competition.get('attendance')) if (competition.get('status',event.get('status',{})).get('type',{}).get('state') in ('in','post')) else None,
- 'neutralSite':neutral if type(neutral) is bool else None,'officials':officials,'events':football_match_events(competition,[str(home['id']),str(away['id'])]),'lineups':football_match_lineups(event,competition,[str(home['id']),str(away['id'])])}
+ 'neutralSite':neutral if type(neutral) is bool else None,'regulationHalves':football_regulation_halves(event,competition,home,away),'officials':officials,'events':football_match_events(competition,[str(home['id']),str(away['id'])]),'lineups':football_match_lineups(event,competition,[str(home['id']),str(away['id'])])}
 
 def normalize(event,sport,label,checked,feed=None,league_meta=None):
  competition=event['competitions'][0];people=competition.get('competitors',[]);home=next((p for p in people if p.get('homeAway')=='home'),None);away=next((p for p in people if p.get('homeAway')=='away'),None)
