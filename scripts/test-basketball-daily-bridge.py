@@ -37,6 +37,19 @@ class BridgeTests(unittest.TestCase):
   self.assertEqual(B['basketball_recorded_winners'](d,archive(q),DAY,NOW),0)
   for bad in [q[:1],q+[dict(q[0],price=3)], [q[0],dict(q[1],stage='prematch')],[dict(x,stage='live',phase='prematch') for x in q],[dict(x,inPlay=True) for x in q],[dict(x,a='Beta',b='Alpha') for x in q]]:
    self.assertEqual(B['basketball_recorded_winners'](doc(),archive(bad),DAY,NOW),0)
+ def test_recorded_markets(self):
+  q=[dict(quotes()[0],market='handicap',unit='points',line=-3.5,selection=k,price=p) for k,p in [('A',1.9),('B',1.95)]]
+  q+=[dict(quotes()[0],market='totals',unit='points',line=180.5,selection=k,price=p) for k,p in [('Over',1.85),('Under',2.0)]]
+  d=doc()
+  self.assertEqual(B['basketball_recorded_markets'](d,archive(q),DAY,NOW),1)
+  self.assertEqual(len(d['matches'][0]['archivedMarketInfo']),2)
+  self.assertEqual(d['matches'][0]['prices'],[None,None])
+  self.assertEqual(B['basketball_recorded_markets'](d,archive(q),DAY,NOW),0)
+  for bad in [q[:1],[dict(x,period='quarter-1') for x in q],[dict(x,phase='live') for x in q],[dict(x,unit='sets') for x in q],q[:2]+[dict(q[0],price=3)]]:
+   self.assertEqual(B['basketball_recorded_markets'](doc(),archive(bad),DAY,NOW),0)
+  close=[dict(x,phase='close') for x in q]
+  self.assertEqual(B['basketball_recorded_markets'](doc(),archive(close),DAY,NOW),0)
+  self.assertEqual(B['basketball_recorded_markets'](doc(dict(fixture(),status='completed')),archive(close),DAY,NOW),1)
  def test_actual_archive(self):
   p=ROOT/'dist/sports-daily/basketball'/(DAY+'.json.gz')
   a=ROOT/'dist/odds-history/basketball'/(DAY+'.json.gz')
@@ -46,6 +59,8 @@ class BridgeTests(unittest.TestCase):
   before=copy.deepcopy(d)
   B['basketball_recorded_winners'](d,q,DAY,now)
   n=sum(bool(r.get('archivedWinnerInfo')) for r in d['matches'])
+  B['basketball_recorded_markets'](d,q,DAY,now)
+  print('Actual recorded market matches:',{m:sum(any(q['market']==m for q in r.get('archivedMarketInfo',[])) for r in d['matches']) for m in ('handicap','totals')},flush=True)
   for r,old in zip(d['matches'],before['matches']):
    for k in ('id','prices','priceInfo','priceCheck','score','status'):
     self.assertEqual(r.get(k),old.get(k))
