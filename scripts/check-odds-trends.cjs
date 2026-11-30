@@ -680,3 +680,49 @@ checkMappingDiagnosticSheets();
  for(const anchor of ['const filtered=stageRecords.filter','mountOverviewDashboard(dashboard,stageRecords','trendPanel(key,stageRecords','attachTrend(root,stageRecords','stage.onchange=draw'])assert(code.includes(anchor),anchor);
  console.log('PASS: stage filters distinguish explicit evidence and scope all main odds graphs and exports.');
 }
+
+
+function checkPrimaryStatus(){
+ const stamp='2026-11-30T14:00:00Z',clock=Date.parse(stamp)+60000;
+ const count=(n,c)=>({matches:n,completeFreshMatches:c,targetPct:80});
+ const sports=Object.fromEntries(['football','tennis','basketball','volleyball','badminton'].map(s=>{
+  const market=s==='football'?'1x2':'moneyline',zero=s==='badminton',all=zero?count(0,0):count(10,5),active=zero?count(0,0):count(6,2);
+  return [s,{matches:all.matches,markets:{[market]:{matchesWithCompleteFreshPrices:all.completeFreshMatches}},primaryCoverageAudit:{market,allFixtures:all,activeFixtures:active,byStatus:zero?{}:{scheduled:count(4,2),live:count(2,0),completed:count(4,3)}}}];
+ }));
+ const doc={generatedAt:stamp,targetIntervalMinutes:60,sports};
+ const m=H.primaryStatusModel(doc,clock);
+ assert.equal(m.sports.length,5);assert.equal(m.stale,false);assert(m.sports.every(s=>s.valid));
+ for(const s of m.sports){
+  const zero=s.sport==='badminton';
+  const target=s.sport==='tennis'?90:80;
+  assert.equal(s.target,target);assert.equal(s.rows[0].pct,zero?null:50);assert.equal(s.rows[0].gap,zero?null:target/10-5);
+  assert.equal(s.rows[1].pct,zero?null:33.33);
+  const bars=H.primaryStatusBars(s);
+  assert(bars.includes('left:'+target+'%')&&!bars.includes('NaN')&&!bars.includes('undefined'));
+  if(zero){assert(!bars.includes('>0.00%<'));assert(bars.includes('>—<'))}
+  else assert(bars.includes('50.00%')&&bars.includes('0.00%'));
+ }
+ assert.equal(H.primaryStatusSheets(m,'tennis')[0].rows.length,6);
+ assert.equal(H.primaryStatusSheets(m,'tennis')[0].rows[1][7],90);
+ assert.equal(H.primaryStatusSheets(m,'tennis')[0].rows[1][8],4);
+ assert.equal(H.primaryStatusSheets(m,'football')[0].rows[1][7],80);
+ assert.equal(H.primaryStatusSheets(m,'badminton')[0].rows[1][8],'');
+ assert.equal(H.primaryStatusSheets(m,'badminton')[0].rows[1][6],'');
+ assert.equal(H.primaryStatusModel(doc,clock+3600000).stale,true);
+ assert.throws(()=>H.primaryStatusModel(doc,Date.parse(stamp)-1));
+ for(const change of [
+  a=>({...a,activeFixtures:count(7,2)}),
+  a=>({...a,allFixtures:count(10,6)}),
+  a=>({...a,byStatus:{...a.byStatus,live:count(2,3)}}),
+  a=>({...a,byStatus:{...a.byStatus,unexpected:count(0,0)}}),
+  a=>({...a,allFixtures:{...a.allFixtures,targetPct:90}})
+ ]){
+  const invalid={...doc,sports:{...sports,football:{...sports.football,primaryCoverageAudit:change(sports.football.primaryCoverageAudit)}}};
+  const s=H.primaryStatusModel(invalid,clock).sports.find(s=>s.sport==='football');
+  assert.equal(s.valid,false);assert(H.primaryStatusBars(s).includes('ยังไม่มีข้อมูล'));
+ }
+ const legacy={...doc,sports:{football:{matches:10}}};
+ assert(H.primaryStatusModel(legacy,clock).sports.every(s=>!s.valid));
+ console.log('PASS: five-sport primary status charts, 90% tennis / 80% other goals, exact aggregate reconciliation, stale reports, zero vs unknown and Excel export.');
+}
+checkPrimaryStatus();
