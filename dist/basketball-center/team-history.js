@@ -76,5 +76,49 @@ function history(rows,key,team,opponent=null,limit=null){
  const avg=k=>valid.length?valid.reduce((n,r)=>n+r[k],0)/valid.length:null;
  return {observed:all.length,selected:logs.length,valid:valid.length,wins,losses:valid.length-wins,winPct:valid.length?100*wins/valid.length:null,avgFor:avg("pf"),avgAgainst:avg("pa"),avgMargin:avg("margin"),verifiedBreakdowns:valid.filter(r=>r.periodLog!==null).length,logs,other:all.filter(r=>!finalStates.has(r.status))};
 }
-const api={days,dayICT,normalize,catalog,history,score,breakdown};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.BasketballTeamHistory=api;
+// Observed standings in the loaded date range, never official league rankings.
+function standings(rows,key){
+ const teams=new Map();
+ const selected=rows.filter(r=>scope(r)===key&&finalStates.has(r.status));
+ let invalid=0;
+ for(const r of selected){
+  if(!r.score){invalid++;continue}
+  for(const [name,pf,pa] of [[r.a,r.score[0],r.score[1]],[r.b,r.score[1],r.score[0]]]){
+   if(!teams.has(name))teams.set(name,{team:name,played:0,wins:0,losses:0,pf:0,pa:0});
+   const t=teams.get(name);t.played++;t.wins+=Number(pf>pa);t.losses+=Number(pf<pa);t.pf+=pf;t.pa+=pa;
+  }
+ }
+ const table=[...teams.values()].map(t=>({...t,winPct:100*t.wins/t.played,margin:t.pf-t.pa,avgFor:t.pf/t.played,avgAgainst:t.pa/t.played}));
+ table.sort((a,b)=>b.wins/b.played-a.wins/a.played||b.margin-a.margin||a.team.localeCompare(b.team));
+ return {official:false,finals:selected.length,invalid,table:table.map((r,i)=>({...r,rank:i+1}))};
+}
+function rankHistory(rows,key,team,interval="daily"){
+ if(!["daily","weekly","monthly"].includes(interval))throw Error("Invalid rank interval");
+ function bucket(day){
+  if(interval==="daily")return day;
+  if(interval==="monthly")return day.slice(0,7);
+  // Monday date in UTC represents the Monday of the Bangkok calendar week.
+  const d=new Date(day+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10);
+ }
+ const relevant=rows.filter(r=>scope(r)===key&&finalStates.has(r.status));
+ const groups=new Map();for(const r of relevant){const b=bucket(r.day);if(!groups.has(b))groups.set(b,[]);groups.get(b).push(r)}
+ const accum=[],series=[];
+ for(const period of [...groups.keys()].sort()){
+  accum.push(...groups.get(period));
+  const table=standings(accum,key),t=table.table.find(x=>x.team===team);
+  series.push({period,rank:t?.rank??null,played:t?.played??0,winPct:t?.winPct??null,teams:table.table.length,invalid:table.invalid});
+ }
+ return {official:false,interval,series};
+}
+function form(rows,key,team,opponent=null,limit=null){
+ const h=history(rows,key,team,opponent,limit);
+ let longestWin=0,longestLoss=0,current=null,length=0;
+ for(const r of h.logs){
+  if(r.result===null){current=null;length=0;continue}
+  if(current===r.result)length++;else{current=r.result;length=1}
+  if(current==="W")longestWin=Math.max(longestWin,length);else longestLoss=Math.max(longestLoss,length);
+ }
+ return {current,length,longestWin,longestLoss,sequence:h.logs.map(r=>r.result??"?").join(" ")};
+}
+const api={days,dayICT,normalize,catalog,history,score,breakdown,standings,rankHistory,form};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.BasketballTeamHistory=api;
 })(globalThis);
