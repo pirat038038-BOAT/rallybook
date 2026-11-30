@@ -98,8 +98,11 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Volleyball daily odds sync failed safely:',type(e).__name__,flush=True)
 # After optional odds collection, project independently verified badminton pairs.
 # Rebuild detail/quality artifacts so the displayed prices and report agree.
+badminton_files=lambda: {p.name:p.stat().st_mtime_ns for p in (ROOT/'dist/sports-daily/badminton').glob('*.json.gz')}
+before_projection=badminton_files()
 subprocess.run([sys.executable,'scripts/sync-badminton-daily-odds.py'],cwd=ROOT,check=True,timeout=45)
-subprocess.run([sys.executable,'scripts/build-sports-details.py'],cwd=ROOT,check=True,timeout=120)
+if before_projection!=badminton_files():
+ subprocess.run([sys.executable,'scripts/build-sports-details.py'],cwd=ROOT,check=True,timeout=120)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:
