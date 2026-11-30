@@ -51,7 +51,9 @@ def bridge(doc,archive,sport,day,now):
         if old and old>=t:continue
         row['priceInfo']=info;row['prices']=[x['price'] for x in info['sides']]
         quotes=row.get('priceQuotes') or []
-        row['priceQuotes']=[q for q in quotes if q!=info]+[info]
+        # Keep only the latest bridged observation per provider/book; history stays in the archive.
+        row['priceQuotes']=[q for q in quotes if not (q.get('dailyArchiveBridge') is True and q.get('provider')==info['provider'] and (q.get('sides') or [{}])[0].get('bookmaker')==info['sides'][0]['bookmaker'])]+[info]
+        row['priceCheck']={'status':'ok','source':info['source'],'checkedAt':info['checkedAt']}
         result['updated']+=1;result['refreshed' if old else 'filledOrCompleted']+=1
     return result
 def read(path):
