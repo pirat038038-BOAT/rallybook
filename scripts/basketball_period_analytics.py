@@ -9,8 +9,11 @@ def score_pair(value):
     return tuple(value)
 
 def periods(match):
-    q = match.get("quarters")
-    if not isinstance(q, list) or len(q) != 4:
+    mode = match.get("format", "quarters")
+    if mode not in ("quarters", "halves"):
+        return None
+    q = match.get(mode)
+    if not isinstance(q, list) or len(q) != (4 if mode == "quarters" else 2):
         return None
     q = [score_pair(p) for p in q]
     if any(p is None for p in q):
@@ -31,8 +34,9 @@ def periods(match):
     for p in ot[:-1]:
         if p[0] != p[1]:
             return None
-    return dict(zip(("Q1","Q2","Q3","Q4"),q)) | {
-        "H1": total(q[:2]), "H2": total(q[2:]), "FT": final,
+    return (dict(zip(("Q1","Q2","Q3","Q4"),q)) if mode == "quarters" else {}) | {
+        "H1": total(q[:2]) if mode == "quarters" else q[0],
+        "H2": total(q[2:]) if mode == "quarters" else q[1], "FT": final,
         **({"OT": total(ot)} if ot else {})}
 
 def summarize(matches, team_id, venue="overall", limit=10):
@@ -74,10 +78,18 @@ def summarize(matches, team_id, venue="overall", limit=10):
             "points_for":round(mean(a for a,b in rows),2) if n else None,
             "points_against":round(mean(b for a,b in rows),2) if n else None,
             "win_pct":round(100*sum(a>b for a,b in rows)/n,2) if n else None,
-            "draw_pct":round(100*sum(a==b for a,b in rows)/n,2) if n else None}
+            "draw_pct":round(100*sum(a==b for a,b in rows)/n,2) if n else None,
+            "loss_pct":round(100*sum(a<b for a,b in rows)/n,2) if n else None,
+            "margin":round(mean(a-b for a,b in rows),2) if n else None}
     return {"selected":len(selected),"valid":valid,
             "coverage_pct":round(100*valid/len(selected),2) if selected else None,
             "periods":result}
+
+def head_to_head(matches, team_a, team_b, limit=10, venue="overall"):
+    if not team_a or not team_b or team_a == team_b:
+        raise ValueError("distinct team IDs required")
+    rows = [m for m in matches if {m.get("home_id"),m.get("away_id")} == {team_a,team_b}]
+    return summarize(rows, team_a, venue, limit)
 
 if __name__ == "__main__":
     m = {"id":"1","status":"final","home_id":"A","away_id":"B",
@@ -90,4 +102,10 @@ if __name__ == "__main__":
     assert periods(dict(m,final=[95,92])) is None
     assert summarize([dict(m,quarters=None)],"A")["coverage_pct"] == 0
     assert periods(dict(m,overtimes=None)) is None
+    h = dict(m, id="2", format="halves", halves=[[35,30],[40,42]], overtimes=[], final=[75,72])
+    assert periods(h)["H2"] == (40,42)
+    assert summarize([h],"A")["periods"]["Q1"]["sample"] == 0
+    assert summarize([h],"A")["periods"]["FT"]["margin"] == 3
+    assert head_to_head([m,h],"A","B")["selected"] == 2
+    assert head_to_head([m,h],"A","C")["selected"] == 0
     print("PASS: basketball period analytics smoke tests")
