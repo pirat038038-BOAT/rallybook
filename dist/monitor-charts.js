@@ -225,12 +225,23 @@ function badmintonGroups(m,field){
  }
  return [...groups.values()].sort((a,b)=>b.played-a.played||a.label.localeCompare(b.label));
 }
+
+function badmintonLevelCharts(m){
+ const groups=badmintonGroups(m,'level');
+ if(!groups.length)return '';
+ const rate=groups.map(g=>({label:g.label+' ('+g.played+' นัด)',value:Number((100*g.win/g.played).toFixed(2)),color:'#1767c5'}));
+ const counts=groups.map(g=>({label:g.label,value:g.played,color:'#3973b6'}));
+ const averages=groups.map(g=>({key:g.label,played:g.played,scored:g.played,avgFor:g.for/g.played,avgAgainst:g.against/g.played}));
+ return bars('จำนวนแมตช์ตามระดับการแข่งขัน',counts,m.valid)+bars('อัตราชนะตามระดับการแข่งขัน',rate,0,'%')+scoreAverageHtml(averages,'คะแนน')+
+ '<h5>ผลต่างคะแนนเฉลี่ยตามระดับ</h5>'+groups.map(g=>{const d=(g.for-g.against)/g.played;return '<p>'+esc(g.label)+' · <strong style="color:'+(d<0?'#c53030':'#1767c5')+'">'+(d>0?'+':'')+d.toFixed(2)+'</strong></p>'}).join('');
+}
+
 function badmintonGroupsHtml(m){
  if(!m.valid)return '';
  const table=(field,title)=>'<h5>'+title+'</h5><div style="overflow-x:auto"><table><thead><tr><th>รายการ</th><th>แข่ง</th><th>ชนะ</th><th>ชนะ %</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+badmintonGroups(m,field).map(g=>'<tr><td>'+esc(g.label)+'</td><td>'+g.played+'</td><td>'+g.win+'</td><td>'+(100*g.win/g.played).toFixed(2)+'</td><td>'+(g.for/g.played).toFixed(2)+'</td><td>'+(g.against/g.played).toFixed(2)+'</td></tr>').join('')+'</tbody></table></div>';
  const windows=[5,10,15,20,25,50].map(n=>({label:String(n),rows:m.points.slice(-n)}));windows.push({label:'ทั้งหมด',rows:m.points});
  const rows=windows.map(({label,rows})=>{const wins=rows.filter(p=>p.outcome==='win').length;return '<tr><td>'+label+'</td><td>'+rows.length+'</td><td>'+wins+'</td><td>'+(100*wins/rows.length).toFixed(2)+'</td><td>'+(rows.reduce((a,p)=>a+p.for,0)/rows.length).toFixed(2)+'</td><td>'+(rows.reduce((a,p)=>a+p.against,0)/rows.length).toFixed(2)+'</td></tr>'});
- return '<h5>ฟอร์มย้อนหลัง · เฉพาะแมตช์ที่สกอร์รายเกมครบ</h5><table><thead><tr><th>ย้อนหลัง</th><th>ตัวอย่างจริง</th><th>ชนะ</th><th>ชนะ %</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>'+table('competition','ผลงานแยกตามทัวร์นาเมนต์')+table('discipline','ผลงานแยกตามประเภทการแข่งขัน')+table('level','ผลงานแยกตามระดับที่ระบุชัดเจน')+'<p>ระดับที่ไม่ระบุในชื่อรายการจะไม่ถูกคาดเดา</p>';
+ return '<h5>ฟอร์มย้อนหลัง · เฉพาะแมตช์ที่สกอร์รายเกมครบ</h5><table><thead><tr><th>ย้อนหลัง</th><th>ตัวอย่างจริง</th><th>ชนะ</th><th>ชนะ %</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>'+table('competition','ผลงานแยกตามทัวร์นาเมนต์')+table('discipline','ผลงานแยกตามประเภทการแข่งขัน')+table('level','ผลงานแยกตามระดับที่ระบุชัดเจน')+'<p>ระดับที่ไม่ระบุในชื่อรายการจะไม่ถูกคาดเดา</p>'+badmintonLevelCharts(m);
 }
 
 function badmintonGameHtml(m){
