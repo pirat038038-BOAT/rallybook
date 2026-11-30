@@ -46,7 +46,9 @@ def daily_quote_index(raw_rows,lookup,canonical):
   if not match or r.get('sourceConflicts') or r.get('date')!=match.get('date') or r.get('status') not in ('scheduled','live'):continue
   if timestamp(r.get('start')) is None or timestamp(r.get('start'))!=timestamp(match.get('start')):continue
   q=r.get('priceQuotes')
-  if isinstance(q,list):by_id[mid].extend(x for x in q if isinstance(x,dict))
+  if isinstance(q,list):
+   usable=[x for x in q if isinstance(x,dict)]
+   if usable:by_id[mid].extend(usable)
   # A selected observation must match the displayed pair before being reused.
   if selected_quote_state(r,timestamp((r.get('priceInfo')or {}).get('checkedAt')) if isinstance(r.get('priceInfo'),dict) else None)=='fresh':by_id[mid].append(r['priceInfo'])
  return by_id
