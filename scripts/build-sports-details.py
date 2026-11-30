@@ -119,7 +119,11 @@ def build():
   for row in by_id.values():
    ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
   matches=[];lookup={};reversed_aliases=[]
-  if sport=='badminton':rank_index=ranks['canonical_rank_index'](ranking_rows,{key:graph.find(key) for key in list(graph.p)})
+  if sport=='badminton':
+   canonical={key:graph.find(key) for key in list(graph.p)};rank_index=ranks['canonical_rank_index'](ranking_rows,canonical)
+   rank_days=ranks['daily_projection'](daily_rows.values(),rank_index,canonical,dt.datetime.now(TZ).date())
+   for day in {d for d,_ in daily_rows}:
+    save(OUT/sport/'ranks'/(day+'.json.gz'),{'sport':sport,'date':day,'matches':rank_days.get(day,{})})
   fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','round','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():
    # Multiple same-provider IDs remain separate; cross-provider evidence may combine.
