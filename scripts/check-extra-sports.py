@@ -21,6 +21,26 @@ for sport in M['SLUGS']:
 for kind in ('singles','doubles','teams'):
  row=M['normalize']({**event,'type':kind},league,'tabletennis',checked)
  assert row['discipline']==kind
+# Missing fields are recovered only from the same ordered fixture identity.
+prior=M['normalize']({**event,'type':'singles'},league,'tabletennis',checked)
+prior.update(status='scheduled',score=[None,None],winner=None,gender='women')
+later='2026-11-27T20:00:00+07:00'
+fresh={**prior,'competition':'ยังไม่ยืนยันรายการ','country':'','gender':'','discipline':'','checkedAt':later}
+recovered=M['merge']([prior],[fresh])[0]
+assert all(recovered[k]==prior[k] for k in ('competition','country','gender','discipline'))
+assert recovered['recoveredMetadata']['country']=={'source':prior['source'],'checkedAt':checked}
+assert recovered['checkedAt']==later
+again=M['merge']([recovered],[fresh])[0]
+assert again['recoveredMetadata']['country']['checkedAt']==checked
+assert M['merge']([prior],[{**fresh,'aId':prior['bId'],'bId':prior['aId']}])==[prior]
+changed=M['merge']([prior],[{**fresh,'competition':'Other competition'}])[0]
+assert changed['country']=='' and changed['gender']==''
+assert M['column_gaps']([recovered])['country']=={'eligible':1,'missing':0,'recovered':1}
+assert M['column_gaps']([fresh])['country']['missing']==1
+assert M['column_gaps']([fresh])['finalScore']['eligible']==0
+assert M['column_gaps']([])['country']['eligible']==0
+assert M['column_gaps']([{**fresh,'status':'completed'}])['finalScore']['missing']==1
+assert recovered['prices']==[None,None]
 with tempfile.TemporaryDirectory() as d:
  p=pathlib.Path(d)/'test.json.gz';M['save'](p,{'matches':[row]});assert M['read'](p,{})=={'matches':[row]}
 print('PASS extra sports: seven categories, source ID, Bangkok rollover, finished scores, discipline, no invented odds, result retention and conflict handling')
