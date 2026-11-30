@@ -77,3 +77,21 @@ its period breakdown fails validation. Quarter, half and overtime values remain
 missing in that case. Breakdown coverage and reported-final sample count are
 separate. Conflicting dated final match IDs are withheld from the dashboard and
 its H2H analysis rather than arbitrarily choosing one record.
+
+
+## Direct archive team history
+
+`/basketball-center/team-history.html` reads up to 31 Bangkok calendar days
+from the existing canonical fixture archive (no new provider calls). Numeric
+score strings are converted only if they are nonnegative integer strings.
+Reported period scores must sum to the final score on both sides.
+The page groups period counts without inferring quarters versus halves.
+
+The selected team's form and H2H use the requested final-match window;
+missing scores interrupt a streak. Standings and cumulative rank charts
+use the entire loaded competition scope, not the H2H/window filter.
+Rank order is win fraction, then total point margin, then team name.
+Weekly buckets are Monday dates in Bangkok. These are retrospective
+observed standings by match start date, not official historical rankings.
+Missing archive days are not treated as days without matches. Names are
+scoped by recorded country, competition and gender, not stable team IDs.
