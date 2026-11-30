@@ -116,7 +116,7 @@ def collect_one(sport,stamp):
  except Exception as e:report.update(status='failed',errorType=type(e).__name__)
  report.pop('_last',None)
  return report
-def choose_target(links,sport,cursor,day):
+def choose_target(links,sport,cursor,day,covered_ids=()):
  # Basketball's documented league+season query reduces requests. Volleyball
  # remains game-scoped until its league response has been confirmed.
  groups={}
@@ -126,7 +126,8 @@ def choose_target(links,sport,cursor,day):
  seen=cursor.get('keys',[]) if cursor.get('date')==day else []
  choices=[k for k in groups if '|'.join(k) not in seen]
  if not choices:return None,None,seen
- key=min(choices,key=lambda k:(-len(groups[k]),k))
+ covered=set(covered_ids)
+ key=min(choices,key=lambda k:(-sum(links[sid][1].get('id') not in covered for sid in groups[k]),-len(groups[k]),k))
  params={'league':key[0],'season':key[1]} if len(key)==2 else {'game':key[0]}
  return key,params,seen
 
@@ -140,7 +141,12 @@ def collect_import(sport,stamp):
   links=M['eligible_links'](games,primary,sport)
   report.update(gameCount=len(games),matchedUpcoming=len(links))
   cursor=read(CURSOR,{})
-  key,params,seen=choose_target(links,sport,cursor.get(sport,{}),local)
+  covered=set()
+  if sport=='volleyball':
+   sync=runpy.run_path(str(ROOT/'scripts/sync-volleyball-daily-odds.py'))
+   archive=M['read'](D/'odds-history'/sport/(local+'.json.gz'),{'records':[]})
+   covered=set(sync['pairs'](primary,archive['records'],now()))
+  key,params,seen=choose_target(links,sport,cursor.get(sport,{}),local,covered)
   if not key:report['status']='no_unchecked_mapped_target';return report
   odds=fetch(sport,'/odds',params,report,day)
   allowed={sid:pair for sid,pair in links.items() if (pair[0]['leagueId'],pair[0]['season'])==key} if len(key)==2 else {key[0]:links[key[0]]}
