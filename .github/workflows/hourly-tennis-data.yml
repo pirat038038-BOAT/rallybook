@@ -33,6 +33,7 @@ on:
       - "scripts/sports-context.py"
       - "scripts/refresh-sports-daily.py"
       - "scripts/badminton-sportsapi.py"
+      - "scripts/badminton-yesterday-results.py"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
       - "scripts/scores24-markets.py"
@@ -101,6 +102,8 @@ jobs:
           API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED }}
           API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED }}
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
+          BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY }}
+          BADMINTONAPI_PUBLICATION_APPROVED: ${{ vars.BADMINTONAPI_PUBLICATION_APPROVED }}
           SPORTSAPI_BADMINTON_KEY: ${{ secrets.SPORTSAPI_BADMINTON_KEY }}
           SPORTSAPI_BADMINTON_PUBLICATION_APPROVED: ${{ vars.SPORTSAPI_BADMINTON_PUBLICATION_APPROVED }}
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}

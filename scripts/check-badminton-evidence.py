@@ -95,3 +95,36 @@ assert len(rows)==1 and reports[0]['status']=='partial'
 print('PASS: optional SportsAPI normalized fixture and partial response')
 
 assert SA['collect'](['2026-12-01'],fetch=lambda url: (_ for _ in ()).throw(AssertionError('No request when deadline elapsed')),enabled=True,deadline=0)[0]==[]
+
+# Column-level recovery from strictly associated source rows.
+import copy
+import unicodedata
+D={'dt':dt,'copy':copy,'re':re,'unicodedata':unicodedata}
+tree=ast.parse((root/'scripts/refresh-sports-daily.py').read_text())
+nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('identity','badminton_exact_association','badminton_field_fill')]
+exec(compile(ast.Module(body=nodes,type_ignores=[]),str(root),'exec'),D)
+a={'id':'scores24-badminton-1','a':'Test A','b':'Test B','start':'2026-12-01T09:00:00+07:00','date':'2026-12-01','competition':'Test Men Singles','gender':'men','discipline':'','country':'','round':'','status':'completed','winner':1,'score':['2','0'],'periodScores':[[],[]]}
+b=dict(a,id='sportsapi-badminton-2',provider='SportsAPI',source='https://example.invalid/2',checkedAt='2026-12-01T12:00:00+07:00',discipline='singles',country='Testland',round='Final',periodScores=[['21','21'],['15','17']])
+assert D['badminton_exact_association'](a,b)
+assert not D['badminton_exact_association'](a,dict(b,competition='Another competition'))
+assert not D['badminton_exact_association'](a,dict(b,gender='women'))
+D['badminton_field_fill'](a,b)
+assert a['country']=='Testland' and a['round']=='Final' and a['discipline']=='singles' and a['periodScores']==b['periodScores'] and a['fieldEvidence']['round']['provider']=='SportsAPI'
+original=dict(a,periodScores=[['20'],['15']]);D['badminton_field_fill'](original,b);assert original['periodScores']==[['20'],['15']]
+print('PASS: exact fixture association and safe missing-column recovery')
+
+# Yesterday-only provider: no date-only starts, no odds, no invented scores.
+Y=runpy.run_path(str(root/'scripts/badminton-yesterday-results.py'))
+now=dt.datetime.fromisoformat('2026-11-30T15:00:00+00:00')
+raw={'id':'ev_test','status':'finished','team_event':False,'discipline':'MS','start':'2026-11-29T20:00:00Z','tournament':{'id':'tr_test','name':'Synthetic test event'},'side1':{'players':[{'id':'pl_a','name':'Test A'}]},'side2':{'players':[{'id':'pl_b','name':'Test B'}]},'sets':[2,0],'games':[[21,15],[21,17]],'winner':1}
+q=Y['normalize'](raw,now)
+assert q['date']=='2026-11-30' and q['time']=='03:00' and q['periodScores']==[['21','21'],['15','17']] and q['prices']==[None,None]
+for bad in (dict(raw,start='2026-11-29'),dict(raw,games=[[21,20],[21,17]]),dict(raw,winner=2)):
+ try:Y['normalize'](bad,now)
+ except ValueError:pass
+ else:raise AssertionError('Invalid result accepted')
+assert Y['collect'](now,{'2026-11-30'},enabled=False)[1]['status']=='not_configured'
+rows,report=Y['collect'](now,{'2026-11-30'},fetch=lambda:{'data':[raw],'meta':{'as_of':'2026-11-30T14:50:00Z'}},enabled=True)
+assert len(rows)==1 and report['status']=='ok'
+assert Y['collect'](now,{'2026-11-30'},fetch=lambda:{'data':[raw],'meta':{'as_of':'2026-11-29T14:50:00Z'}},enabled=True)[1]['status']=='failed'
+print('PASS: yesterday result fallback and actual UTC to Bangkok conversion')
