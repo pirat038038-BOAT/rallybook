@@ -141,6 +141,32 @@ def as_of(index,key,discipline,match_date):
  age=(day-date(latest['publishedDate'])).days
  if age>14:return None
  return {k:latest[k]for k in ('publishedDate','rank','points','source','bwfId')}|{'ageDays':age}
+def daily_projection(rows,index,canonical,today):
+ # Read only already verified archive participant keys. Every output carries
+ # the original ordered fixture identity so a reschedule cannot reuse a rank.
+ out={}
+ for row in rows:
+  day=row.get('date')
+  if not day or not row.get('id') or row.get('sourceConflicts'):continue
+  d=match_discipline(row)
+  if not d:continue
+  raw=[row.get(k) for k in ('aId','bId')]
+  if any(v is None or str(v) in ('','0','-1','-2','None') for v in raw) or raw[0]==raw[1]:continue
+  keys=['|'.join([row['provider'],'badminton',row.get('gender') or '',row.get('discipline') or '',str(v)]) for v in raw]
+  if not all(k in canonical for k in keys) or canonical[keys[0]]==canonical[keys[1]]:continue
+  # A future fixture may use only rankings already published as of today.
+  effective=min(date(day),today+dt.timedelta(days=1)).isoformat()
+  ranks=[as_of(index,canonical[k],d,effective) for k in keys]
+  # Never label a future-dated fixture with a ranking stale at its own kickoff.
+  for i,q in enumerate(ranks):
+   if q:
+    age=(date(day)-date(q['publishedDate'])).days
+    if age>14:ranks[i]=None
+    else:q['ageDays']=age
+  if any(ranks):
+   out.setdefault(day,{})[row['id']]={'binding':{k:row.get(k) for k in ('provider','aId','bId','start','gender','discipline')},'ranks':ranks}
+ return out
+
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('csv',type=pathlib.Path);parser.add_argument('--output',type=pathlib.Path,default=STORE);args=parser.parse_args()
  with args.csv.open(encoding='utf-8-sig',newline='')as f:rows=combine(read(args.output)+list(csv.DictReader(f)))
