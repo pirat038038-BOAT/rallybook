@@ -25,3 +25,15 @@ result=M['recover']([d],today,state,blocked,now)
 assert result['attempted']==1 and result['pausedUntil']==(now+dt.timedelta(hours=2)).isoformat()
 assert M['recover']([d],today,state,fetch,now+dt.timedelta(hours=1))['attempted']==0
 print('PASS: targeted metadata, missing-only updates, exact round, current rank only, request bounds and cooldown')
+
+A=runpy.run_path(str(pathlib.Path(__file__).with_name('report-daily-field-coverage.py')))
+assert A['measure'](None,'football')['matches'] is None
+assert A['measure']({'matches':[]},'badminton')['status']=='empty_snapshot'
+stats=A['measure'](doc,'tennis')['columns']
+assert stats['prize']['available']==1 and stats['rankAtMatchA']['missing']==1
+assert stats['score']['eligible']==0 and stats['score']['availablePct'] is None
+team={'matches':[{'a':'Alpha','b':'Beta','status':'scheduled','prices':[],'standings':[{'rank':1,'wins':0},None]}]}
+stats=A['measure'](team,'football')['columns']
+assert stats['priceA']['missing']==1 and stats['priceX']['missing']==1
+assert stats['winsA']['available']==1 and stats['leagueRankB']['missing']==1
+print('PASS: column coverage, missing snapshot, real zero and not-applicable result')
