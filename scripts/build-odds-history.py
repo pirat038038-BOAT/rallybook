@@ -41,6 +41,8 @@ def build():
    else:
     for m in doc.get('matches',[]):
      for q in m.get('priceQuotes',[]) or ([m['priceInfo']] if m.get('priceInfo') else []):
+      # A daily projection is a view of existing archive records, not a new observation.
+      if q.get('observationBasis')=='archive_verified_pair':continue
       if q.get('market') in ('handicap','totals','setHandicap','gameHandicap'):
        selections=['Over','Under'] if q['market']=='totals' else ['A','B']
        if q.get('line') is None or not q.get('unit') or not q.get('period'):continue
