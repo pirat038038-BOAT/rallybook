@@ -29,3 +29,18 @@ if(fs.existsSync(path)){
  console.log("Actual archive normalized:",r.rows.length,"finals with usable score:",r.rows.filter(x=>["finished","completed","final"].includes(x.status)&&x.score).length);
 }
 console.log("PASS: team archive history");
+
+const table=H.standings(data.rows,key);
+assert.equal(table.official,false);assert.equal(table.finals,3);assert.equal(table.invalid,1);
+assert.equal(table.table[0].team,"A");assert.equal(table.table[0].played,2);
+assert.equal(table.table[0].margin,5);
+assert.equal(table.table[1].team,"B");
+const ranks=H.rankHistory(data.rows,key,"A","weekly");
+assert.equal(ranks.series[0].period,"2026-11-30");
+assert.equal(ranks.series[0].rank,1);
+assert.equal(H.rankHistory(data.rows,key,"Not present").series[0].rank,null);
+assert.throws(()=>H.rankHistory(data.rows,key,"A","invalid"));
+const f=H.form(data.rows,key,"A","B");
+assert.equal(f.longestWin,1);assert.equal(f.longestLoss,1);assert.equal(f.sequence,"W ? L");
+assert.equal(f.current,"L");assert.equal(f.length,1);
+console.log("PASS: standings, cumulative rank history and team form");
