@@ -216,7 +216,7 @@ def save_state(state):
 
 def main():
     token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
-    if not token or os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED")!="yes":return
+    if not token or os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() not in ("yes","true"):return
     if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main":return
     now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
     state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
@@ -242,7 +242,7 @@ def main():
     pages=state.get("pages") or {}
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
-    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page)
+    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,recoveredResults=0,recoveredSides=0)
     save_state(state)
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
