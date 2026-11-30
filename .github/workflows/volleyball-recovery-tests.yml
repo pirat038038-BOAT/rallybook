@@ -22,8 +22,12 @@ jobs:
         shell: bash
         run: |
           set +e
-          python -m unittest discover -s scripts -p 'test-volleyball-*.py' -v 2>&1 | tee /tmp/volleyball-tests.txt
-          code=${PIPESTATUS[0]}
+          # Hyphenated script filenames must be executed directly, not discovered as modules.
+          code=0
+          for test in scripts/test-volleyball-daily-odds-sync.py scripts/test-volleyball-column-audit.py scripts/test-volleyball-api-standing-recovery.py scripts/test-standing-gap-priority.py; do
+            python "$test" -v 2>&1 | tee -a /tmp/volleyball-tests.txt
+            if [ "${PIPESTATUS[0]}" -ne 0 ]; then code=1; fi
+          done
           echo '### Volleyball recovery offline tests' >> "$GITHUB_STEP_SUMMARY"
           echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
           tail -80 /tmp/volleyball-tests.txt >> "$GITHUB_STEP_SUMMARY"
