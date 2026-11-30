@@ -119,3 +119,19 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  assert(!S.dailyMissingColumns([base],'badminton').some(f=>f.name==='อันดับลีก A'));
  assert(S.dailyMissingColumnsHtml([base],'football').includes('ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ'));
 }
+
+{
+ const now=Date.parse('2026-11-30T12:00:00Z'),feed='soccer/ger.1';
+ const fixture={...rows[0],date:'2026-11-30',a:'Club 1',b:'Club 2',gender:'men',status:'scheduled',sourceContexts:[{provider:'ESPN',feed,seasonYear:2026,tableKey:'ESPN|'+feed+'|2026'}]};
+ const record=i=>({teamId:i,name:'Club '+i,aliases:['C'+i],points:4,played:3,wins:1,draws:1,losses:1});
+ const snapshot={provider:'OpenLigaDB',license:'ODbL-1.0',tables:{[feed+'|2026']:{feed,seasonYear:2026,checkedAt:'2026-11-30T11:00:00Z',source:'https://api.openligadb.de/getbltable/bl1/2026',rows:[record(1),record(2)]}}};
+ const pair=S.openLigaPair(fixture,snapshot,now);assert.equal(pair[0].points,4);
+ assert.equal(S.openLigaPair({...fixture,gender:'women'},snapshot,now),null);
+ assert.equal(S.openLigaPair({...fixture,b:'Club 1'},snapshot,now),null);
+ assert.equal(S.openLigaPair(fixture,snapshot,now+48*3600000),null);
+ const recovered={...fixture,openLigaStanding:pair};
+ assert(S.standingCell(recovered,0).includes('4 คะแนนลีก'));
+ assert(S.table([recovered],'football').includes('ODbL 1.0'));
+ assert(S.dailyMissingColumns([recovered],'football').some(f=>f.name==='คะแนนลีก A'&&f.missing===0));
+ assert(S.dailyMissingColumns([recovered],'football').some(f=>f.name==='อันดับลีก A'&&f.missing===1));
+}
