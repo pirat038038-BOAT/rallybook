@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rallybook Volleyball</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#f3f6fa;color:#15263a;margin:0}main{max-width:1100px;margin:auto;padding:24px}header,section,details{background:white;padding:16px;border-radius:12px;margin:12px 0}h1{margin:0}input,select,button{font:inherit;padding:8px;margin:4px}summary{cursor:pointer;font-weight:bold}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px;border-bottom:1px solid #dce4ee}.scroll{overflow:auto}.warn{color:#a13b19}.metrics{display:flex;gap:24px;flex-wrap:wrap}.metric strong{display:block;font-size:26px}
+</style>
+<main><header><h1>Rallybook | Volleyball</h1><p id="status" role="status">กำลังโหลดรายงาน...</p></header>
+<section class="metrics" id="metrics"></section>
+<section><label>ประเภท <select id="discipline"><option value="indoor">ในร่ม</option><option value="beach">ชายหาด</option></select></label>
+<label>ค้นหา <input id="query" placeholder="ประเทศ ลีก ทีม"></label><button id="expand">เปิดทั้งหมด</button><button id="collapse">ย่อทั้งหมด</button></section>
+<div id="groups"></div></main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+let report;
+function node(tag,text,parent){const n=document.createElement(tag);n.textContent=text??"—";parent.append(n);return n;}
+function metric(label,value){const d=node("div","",el("metrics"));d.className="metric";node("span",label,d);node("strong",value,d);}
+function pct(v){return typeof v==="number"&&Number.isFinite(v)?v.toFixed(2)+"%":"—";}
+function render(){
+ const root=el("groups");root.replaceChildren();
+ const q=el("query").value.trim().toLowerCase();
+ const groups=report.daily[el("discipline").value]||[];
+ let count=0;
+ for(const g of groups){
+  const matches=g.matches.filter(m=>[g.country,g.league_name,m.home_name,m.away_name,m.home_id,m.away_id].some(v=>String(v??"").toLowerCase().includes(q)));
+  if(!matches.length)continue;
+  count+=matches.length;
+  const d=node("details","",root);node("summary",g.country+" | "+g.league_name+" ("+matches.length+" Match)",d);
+  const wrap=node("div","",d);wrap.className="scroll";const t=node("table","",wrap);
+  const h=node("tr","",node("thead","",t));for(const v of ["เวลา (ไทย)","Team A","Team B","สถานะ","รายเซต"])node("th",v,h);
+  const b=node("tbody","",t);
+  for(const m of matches){const tr=node("tr","",b);const time=new Date(m.start_at);
+   const values=[Number.isNaN(time.getTime())?"—":time.toLocaleTimeString("th-TH",{timeZone:"Asia/Bangkok",hour:"2-digit",minute:"2-digit"}),m.home_name||m.home_id,m.away_name||m.away_id,m.status,(m.sets||[]).map(s=>s.join(":")).join(" / ")||"—"];
+   for(const v of values)node("td",v,tr);
+  }
+ }
+ if(!count)node("p","ไม่พบการแข่งขันตามตัวกรอง",root);
+}
+el("discipline").onchange=()=>report&&render();el("query").oninput=()=>report&&render();
+el("expand").onclick=()=>document.querySelectorAll("details").forEach(d=>d.open=true);
+el("collapse").onclick=()=>document.querySelectorAll("details").forEach(d=>d.open=false);
+fetch("./volleyball-report.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json();}).then(r=>{
+ if(r.schema_version!==1||!r.daily||!r.coverage||!r.freshness)throw Error("Unsupported report");
+ report=r;el("status").textContent="วันที่ข้อมูล: "+r.local_date+" | สร้างรายงาน: "+r.generated_at;
+ const age=Date.now()-Date.parse(r.generated_at);if(!Number.isFinite(age)||age>3600000||age<0){el("status").className="warn";el("status").textContent+=" | รายงานเก่าหรือเวลาไม่ถูกต้อง";}
+ metric("Coverage A/B (ทั้งชุดข้อมูล)",pct(r.coverage.coverage_pct));metric("Freshness",pct(r.freshness.fresh_pct));metric("ขาดราคา",r.coverage.missing_ids?.length??"—");render();
+}).catch(()=>{el("status").className="warn";el("status").textContent="ยังไม่มีรายงานหรือโหลดข้อมูลไม่สำเร็จ — ไม่แสดงข้อมูลสมมติ";});
+</script></html>
