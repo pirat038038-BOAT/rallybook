@@ -8,3 +8,17 @@ assert.equal(M.sheets({discipline:'MS',date:'2026-11-24'},rows)[0].rows.length,4
 assert(M.movementChart(M.rising(rows),'monthChange','Rising').includes('+20'));
 assert(require('node:fs').readFileSync('dist/sports-daily.js','utf8').includes("sport==='badminton'&&nav"));
 console.log('PASS: ranking filters, movement, safe rendering and export');
+
+assert.equal(M.falling(rows)[0].bwfId,'3');
+assert(M.movementChart(M.falling(rows),'monthChange','Falling').includes('fill="#c53030"'));
+assert.deepEqual(M.countryStats(rows).find(g=>g.country==='THA'),{country:'THA',count:2,top10:1,top100:2,points:400});
+const hist={dates:['2026-11-10','2026-11-17','2026-11-24','2026-12-01'],participants:{'1':[['2026-11-10',25,100],['2026-11-24',10,300],['2026-12-01',5,500]]}};
+const observed=M.historyRows(hist,'1','2026-11-24',52);
+assert.deepEqual(observed.map(r=>r.rank),[25,null,10]);
+assert.deepEqual(observed.map(r=>r.points),[100,null,300]);
+assert(!M.historyChart(observed,'rank','Rank').includes('<line'));
+assert(M.historyChart(observed,'points','Points').includes('300'));
+assert.equal(M.historyRows(hist,'1','2026-11-24',2).length,2);
+assert.equal(M.historyRows(hist,'constructor','2026-11-24').length,0);
+assert(!M.historyChart([],'rank','Rank').includes('NaN'));
+console.log('PASS: falling ranks, country stats, historical charts and missing observation gaps');
