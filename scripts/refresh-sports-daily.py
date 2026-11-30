@@ -7,6 +7,7 @@ EXPANDED=runpy.run_path(str(ROOT/'scripts/expanded-sports.py'))
 SCORES=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
 BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
 SPORTSAPI=runpy.run_path(str(ROOT/'scripts/badminton-sportsapi.py'))
+BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
 FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม ESPN')],'basketball':[('basketball/nba','NBA'),('basketball/wnba','WNBA'),('basketball/mens-college-basketball','NCAA ชาย'),('basketball/womens-college-basketball','NCAA หญิง')],'volleyball':[('volleyball/womens-college-volleyball','NCAA หญิง'),('volleyball/mens-college-volleyball','NCAA ชาย')],'badminton':[]}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
 def save(p,d):
@@ -232,12 +233,12 @@ def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
  result=[];seen={}
- for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI'),m['provider']!='ESPN',m['id'])):
+ for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI','Badminton API'),m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
   key=(m['date'],m.get('time'),*sorted([identity(m['a']),identity(m['b'])]))
   choices=seen.setdefault(key,[])
   badminton='-badminton-' in m['id']
-  if badminton and m['provider'] in ('BWF import','SportsAPI'):
+  if badminton and m['provider'] in ('BWF import','SportsAPI','Badminton API'):
    candidates=[x for x in choices if x['provider']!=m['provider'] and badminton_exact_association(x,m)]
    old=candidates[0] if len(candidates)==1 else None
   else:
@@ -324,6 +325,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # Bounded independent source for missing fixtures/score/category; default disabled.
  fallback,checks=SPORTSAPI['collect']([(today+dt.timedelta(days=n)).isoformat() for n in (0,-1,1,2) if today+dt.timedelta(days=n) in days],deadline=deadline+24)
  results['badminton'].extend(fallback);reports['badminton'].extend(checks)
+ # One bounded request per hourly refresh, only if credentials and publication permission exist.
+ if time.monotonic()+7<=deadline+30:
+  yesterday,report=BADMINTONAPI['collect'](dt.datetime.now(TZ),{day.isoformat() for day in days})
+  results['badminton'].extend(yesterday);reports['badminton'].append(report)
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
   for day in days:
@@ -348,7 +353,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       row['periodScores']=prior['periodScores']
     matches[row['id']]=row
    clean=[CONTEXT['apply'](r,context_state,sport) for r in deduplicate(list(matches.values()))]
-   doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
+   doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) for r in reports[sport]):doc['connectionStatus']='unavailable'
    if sport=='badminton':doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
