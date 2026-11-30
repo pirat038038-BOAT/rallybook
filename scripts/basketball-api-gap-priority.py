@@ -45,21 +45,26 @@ def weights(rows,records,day,now):
         coverage[(mid,market)]=min(grade,coverage.get((mid,market),2))
     return {mid:sum(coverage.get((mid,m),2) for m in EXPECTED) for mid in fixtures}
 
-def choose_date(boards,now):
+def choose_date(boards,now,gaps=None):
     """Today receives two of three hourly slots, tomorrow one, if both active."""
     today=now.date().isoformat()
     tomorrow=(now.date()+dt.timedelta(days=1)).isoformat()
     active=[day for day in (today,tomorrow) if upcoming(boards.get(day,[]),day,now)]
+    if gaps is not None:active=[day for day in active if any(v>0 for v in gaps.get(day,{}).values())]
     if len(active)==2:return tomorrow if now.hour%3==2 else today
     return active[0] if active else None
 
-def cursor_for(cursor,day):
+def cursor_for(cursor,day,attempt_day=None):
     if not isinstance(cursor,dict):return {}
-    if isinstance(cursor.get('dates'),dict):return cursor['dates'].get(day,{})
-    return cursor if cursor.get('date')==day else {}
+    entry=cursor['dates'].get(day,{}) if isinstance(cursor.get('dates'),dict) else cursor if cursor.get('date')==day else {}
+    if not isinstance(entry,dict):return {}
+    # A league queried for tomorrow can be queried again when the date arrives.
+    # Old cursors lacked an attempt date; conservatively assume the target day.
+    if attempt_day is not None and entry.get('attemptDay',entry.get('date'))!=attempt_day:return {}
+    return entry
 
 def update_cursor(cursor,day,seen,chosen,local_today):
     dates=dict(cursor.get('dates') or {}) if isinstance(cursor,dict) else {}
     if isinstance(cursor,dict) and cursor.get('date'):dates.setdefault(cursor['date'],{'date':cursor['date'],'keys':cursor.get('keys',[])})
-    dates[day]={'date':day,'keys':list(dict.fromkeys([*seen,chosen]))}
+    dates[day]={'date':day,'attemptDay':local_today,'keys':list(dict.fromkeys([*seen,chosen]))}
     return {'dates':{k:v for k,v in dates.items() if local_today<=k<=(dt.date.fromisoformat(local_today)+dt.timedelta(days=1)).isoformat()}}
