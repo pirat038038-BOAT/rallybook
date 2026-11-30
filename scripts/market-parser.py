@@ -9,10 +9,11 @@ def expected_members(p):
  u=canon(p['url']);m=re.fullmatch(re.escape(BASE)+r'/doubles-team/([^/]+)/([^/]+)/',u)
  return {BASE+'/player/'+s+'/' for s in m.groups()} if m else {u}
 class ParticipantIdentityError(ValueError):
- def __init__(self,reason,expected,observed,table_count):
+ def __init__(self,reason,expected,observed,scoreboards):
   super().__init__('Source participant identity mismatch; quote rows rejected')
   self.identity_evidence={'reason':reason,'expected':[sorted(x) for x in expected],
-   'observed':[sorted(x) for x in observed],'scoreboardCount':table_count}
+   'observed':[sorted(x) for x in observed],'scoreboardCount':len(scoreboards),
+   'scoreboards':[[sorted({p['url'] for p in side}) for side in board] for board in scoreboards]}
 
 def sides(doc,players):
  groups=[[],[]];scoreboards=[]
@@ -36,7 +37,7 @@ def sides(doc,players):
   if all(pair==expected for pair in candidates):return [0,1],scoreboards[0]
   if all(pair==expected[::-1] for pair in candidates):return [1,0],scoreboards[0]
   reason='conflicting_or_incomplete_scoreboards' if len(scoreboards)>1 else 'participant_set_mismatch'
- raise ParticipantIdentityError(reason,expected,source,len(scoreboards))
+ raise ParticipantIdentityError(reason,expected,source,scoreboards)
 def value(cell):
  boxes=cell.xpath('./div[contains(concat(" ",normalize-space(@class)," ")," odds-in ")]')
  if not boxes:return None

@@ -205,10 +205,17 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if error:
      audit['failed']+=1
      prior[mid]={**old,'day':day,'category':category,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};errors.append(error)
+     # Keep the current failed observation separate from any verified historical price.
+     prior[mid].pop('identityEvidence',None)
      if error.get('identityEvidence'):
       prior[mid]['identityEvidence']=error['identityEvidence']
+      reasons=audit.setdefault('identityRejectReasons',{})
+      reason=error['identityEvidence']['reason'];reasons[reason]=reasons.get(reason,0)+1
      olddata=bundle(day)['matches'].get(mid) or {'id':mid,'day':day,'category':category,'source':error['source'],'checkedAt':None,'markets':{k:[] for k in CORE+['oddEven']}}
-     bundle(day)['matches'][mid]={**olddata,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};dirty.add(day);continue
+     failed={**olddata,'lastAttemptAt':error['checkedAt'],'lastError':error['error']}
+     failed.pop('identityEvidence',None)
+     if error.get('identityEvidence'):failed['identityEvidence']=error['identityEvidence']
+     bundle(day)['matches'][mid]=failed;dirty.add(day);continue
     olddata=bundle(day)['matches'].get(mid)
     # A temporary disappearance must not erase confirmed historical prices.
     if olddata:

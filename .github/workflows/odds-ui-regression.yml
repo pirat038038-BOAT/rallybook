@@ -21,6 +21,9 @@ on:
       - "scripts/check-odds-archive-browser.cjs"
       - "scripts/check-odds-archive-e2e.cjs"
       - "scripts/check-runtime.mjs"
+      - "scripts/check-runtime-data.cjs"
+      - "dist/*.html"
+      - "dist/runtime-data.js"
       - "worker/index.mjs"
       - "dist/daily.js"
       - "dist/sports-daily.js"
@@ -91,6 +94,7 @@ jobs:
       - run: node scripts/check-sports-match.cjs
       - run: node scripts/check-odds-trends.cjs
       - run: node scripts/check-inplay-center.cjs
+      - run: node scripts/check-runtime-data.cjs
       - run: node scripts/check-hub.cjs
       - run: node scripts/check-independent.mjs
       - run: node scripts/check-odds-archive-browser.cjs
