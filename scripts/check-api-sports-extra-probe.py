@@ -83,3 +83,35 @@ for sport in ('basketball','volleyball'):
  assert I['quote']({'name':'1st Quarter Winner'},{'value':'Home','odd':'1.8'},source,bound,'Example',sport,stamp,stamp) is None
  assert I['quote']({'name':'Home/Away'},{'value':'Home','odd':'1.8','suspended':True},source,bound,'Example',sport,stamp,stamp) is None
 print('PASS: opt-in public adapter quota, basketball league batching, volleyball game rotation, strict matching, timestamp rejection, A/B reversal and archive idempotence.')
+
+# Basketball gaps prioritize actual full-match completeness and future fixtures
+# without increasing the reserved request count or enabling the optional API.
+P=runpy.run_path(str(ROOT/'scripts/basketball-api-gap-priority.py'))
+d='2026-11-28';d2='2026-11-29'
+def bb(mid,day):
+ return {'id':mid,'date':day,'status':'scheduled','start':day+'T18:00:00+07:00','a':'A','b':'B'}
+t=dt.datetime.fromisoformat(d+'T10:00:00+07:00')
+b=[bb('one',d),bb('two',d)]
+def bq(sel,**kw):
+ return dict({'matchId':'one','a':'A','b':'B','market':'moneyline','period':'match','unit':'winner','line':'','selection':sel,'price':1.9,'provider':'MoviOdds','bookmaker':'Book','source':'https://moviodds.com/','phase':'source_display','checkedAt':d+'T09:45:00+07:00','observationBasis':'market_polled_at'},**kw)
+pair=[bq('A'),bq('B')]
+assert P['weights'](b,[],d,t)=={'one':6,'two':6}
+assert P['weights'](b,pair,d,t)=={'one':4,'two':6}
+assert P['weights'](b,pair+[bq('A',price=2.1)],d,t)['one']==6
+assert P['weights'](b,[dict(x,observationBasis='last_price_change') for x in pair],d,t)['one']==5
+assert P['weights'](b,[dict(x,period='quarter-1') for x in pair],d,t)['one']==6
+assert P['weights'](b,[dict(x,inPlay=True) for x in pair],d,t)['one']==6
+assert P['weights'](b+[b[0]],pair,d,t)=={'two':6}
+boards={d:b,d2:[bb('three',d2)]}
+assert P['choose_date'](boards,t)==d
+assert P['choose_date'](boards,t.replace(hour=11))==d2
+assert P['choose_date'](boards,t.replace(hour=23))==d2
+assert P['choose_date']({},t) is None
+cursor=P['update_cursor']({'date':d,'keys':['8|2026']},d2,[],'9|2026',d)
+assert P['cursor_for'](cursor,d)['keys']==['8|2026']
+assert P['cursor_for'](cursor,d2)['keys']==['9|2026']
+assert P['cursor_for'](P['update_cursor'](cursor,d2,['9|2026'],'10|2026',d2),d)=={}
+weighted_links={'1':({'leagueId':'8','season':'2026'},{'id':'one'}),'2':({'leagueId':'9','season':'2026'},{'id':'two'})}
+assert M['choose_target'](weighted_links,'basketball',{},d,gap_weights={'one':4,'two':6})[0]==('9','2026')
+assert M['choose_target'](weighted_links,'basketball',{'date':d,'keys':['9|2026']},d,gap_weights={'one':4,'two':6})[0]==('8','2026')
+print('PASS: basketball full-match gap priority, today/tomorrow rotation, duplicate exclusion and independent date cursors.')
