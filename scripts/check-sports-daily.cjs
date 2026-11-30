@@ -135,3 +135,15 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  assert.equal(S.recordedWinner(m,Date.parse('2026-11-30T09:00:00Z')),null);
  console.log('PASS recorded basketball daily prices and separate display versus primary coverage');
 }
+
+{
+ const q={market:'totals',period:'match',unit:'points',line:180.5,provider:'ESPN',bookmaker:'Book',source:'https://www.espn.com/',checkedAt:'2026-11-30T10:00:00Z',phase:'source_display',recordedOnly:true,prices:{Over:1.85,Under:2.0}};
+ const m={id:'market-test',a:'A',b:'B',date:'2026-11-30',start:'2026-11-30T14:00:00Z',status:'completed',archivedMarketInfo:[q]};
+ assert(S.basketballMarketDetails(m).includes('O/U 180.5'));
+ assert(S.rowCells(m,'basketball').at(-1).includes('Over 1.85'));
+ assert(!S.rowCells(m,'football').at(-1).includes('O/U 180.5'));
+ assert.equal(S.dailyMissingColumns([m],'basketball').find(f=>f.name==='Over / Under (ราคาบันทึก)').missing,0);
+ assert.equal(S.recordedBasketballMarkets({...m,archivedMarketInfo:[{...q,period:'quarter-1'}]}).length,0);
+ assert.equal(S.recordedBasketballMarkets({...m,archivedMarketInfo:[{...q,prices:{Over:1.85}}]}).length,0);
+ console.log('PASS basketball archived full-match market details and coverage isolation');
+}
