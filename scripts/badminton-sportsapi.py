@@ -1,7 +1,7 @@
 """Optional documented SportsAPI badminton fallback, approved free access only.
 Bounded fixture pages; no odds inference, no bypassing source limits.
 """
-import datetime as dt,json,os,re,urllib.request,urllib.parse,urllib.error
+import datetime as dt,json,os,re,time,urllib.request,urllib.parse,urllib.error
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 BASE='https://api.sportsapi.app/v2/fixtures'
@@ -38,7 +38,7 @@ def normalize(x,day,checked):
  country=country.get('name','') if isinstance(country,dict) else ''
  rnd=x.get('round') or {};rnd=rnd.get('name') or '' if isinstance(rnd,dict) else ''
  return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis='venue',gender=gender,discipline=disc,round=rnd,status=state,statusDetail=str(finish or raw or ''),score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
-def collect(days,fetch=None,enabled=None):
+def collect(days,fetch=None,enabled=None,deadline=None):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
  if enabled is None:enabled=bool(key) and os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
  if not enabled:return [],[{'provider':PROVIDER,'status':'not_configured','date':None,'matches':0}]
@@ -50,8 +50,9 @@ def collect(days,fetch=None,enabled=None):
   return json.loads(body)
  fetch=fetch or network;rows=[];reports=[];budget=6
  for day in days:
-  cursor=None;seen=set();accepted={};rejected=0;complete=False;reason=''
+  cursor=None;seen=set();accepted={};conflicts=set();rejected=0;complete=False;reason=''
   while budget>0:
+   if deadline is not None and time.monotonic()+8>deadline:reason='Time budget reached';break
    query={'date':day,'sport':'badminton','tz':'Asia/Bangkok'}
    if cursor:query['cursor']=cursor
    url=BASE+'?'+urllib.parse.urlencode(query);budget-=1
@@ -62,7 +63,9 @@ def collect(days,fetch=None,enabled=None):
     for x in data:
      try:
       row=normalize(x,day,checked)
-      if row['id'] in accepted and accepted[row['id']]!=row:raise ValueError('Duplicate source ID')
+      if row['id'] in conflicts:raise ValueError('Conflicting source ID')
+      if row['id'] in accepted and {k:v for k,v in accepted[row['id']].items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
+       conflicts.add(row['id']);accepted.pop(row['id']);raise ValueError('Duplicate source ID')
       accepted[row['id']]=row
      except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
     cursor=meta.get('nextCursor')
