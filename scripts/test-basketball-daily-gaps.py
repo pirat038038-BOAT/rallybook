@@ -51,6 +51,24 @@ class GapTests(unittest.TestCase):
   invalid=copy.deepcopy(row);broken=dict(source,periodScores=[['30','30'],['40','40']])
   self.assertNotIn('periodScores',recover(invalid,broken,identity))
   self.assertTrue(M['integer'](12.0));self.assertFalse(M['integer'](12.5));self.assertFalse(M['integer'](True))
+ def test_previous_season_source(self):
+  P=runpy.run_path(str(ROOT/'scripts/basketball-previous-rank-recovery.py'))
+  ctx=dict(provider='ESPN',feed='basketball/nba',seasonYear=2027,tableKey='ESPN|basketball/nba|2027',teamIds=['1','2'])
+  row={'sourceContexts':[ctx]}
+  day=dt.date(2026,11,30);now=dt.datetime(2026,11,30,15,tzinfo=dt.timezone.utc)
+  docs={('basketball',day.isoformat()):(None,{'matches':[row]})}
+  key='ESPN|basketball/nba|2026'
+  self.assertEqual(P['jobs'](docs,{},day,now),[key])
+  self.assertEqual(P['jobs'](docs,{'basketballPreviousChecks':{key:{'status':'failed','attemptedAt':now.isoformat()}}},day,now),[])
+  self.assertIsNone(P['context_key'](dict(ctx,tableKey='wrong')))
+  parser=lambda *args:[dict(teamId='1',seasonYear=2026,rank=2,scope='East'),dict(teamId='2',seasonYear=2026,rank=4,scope='West'),dict(teamId='2',seasonYear=2026,rank=1,scope='Division')]
+  table=P['parse']({'season':{'year':2026,'displayName':'2025-26'}},key,now.isoformat(),'https://example.com/standings',parser)
+  ranks=P['ranks'](row,{key:table})
+  self.assertEqual(ranks[0]['rank'],2)
+  self.assertIsNone(ranks[1])
+  self.assertEqual(ranks[0]['season'],'2025-26')
+  self.assertEqual(P['ranks']({'sourceContexts':[dict(ctx,seasonYear=2028)]},{key:table}),[None,None])
+  with self.assertRaises(ValueError):P['parse']({'season':{'year':2027}},key,now.isoformat(),'https://example.com/standings',parser)
  def test_actual_archive(self):
   day='2026-11-30'
   p=ROOT/'dist/sports-daily/basketball'/(day+'.json.gz')
