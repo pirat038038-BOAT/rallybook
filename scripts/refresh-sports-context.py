@@ -240,7 +240,19 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    if not rows and sport!='badminton':raise ValueError('No verified league-table rows')
    return key,{'sport':sport,'provider':ctx['provider'],'leagueName':(ctx['leagueName'] if 'college' in ctx.get('feed','') else json.loads(b).get('name',ctx['leagueName'])) if ctx['provider']=='ESPN' else ctx['leagueName'],'gender':'women' if 'womens-' in ctx.get('feed','') or '/wnba' in ctx.get('feed','') else 'men' if 'mens-' in ctx.get('feed','') or '/nba' in ctx.get('feed','') else None,'notApplicable':not rows,'rows':rows,'checkedAt':stamp,'source':url},None
   except Exception as e:return key,None,{'source':url,'error':str(e)}
- jobs=sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
+ # Prioritize leagues with missing current-day standings, then rotate old checks.
+ # Preserve provider limits, exact contexts and original source data.
+ gaps={}
+ for (sport,day),(path,doc) in docs.items():
+  if day not in (today.isoformat(),(today+dt.timedelta(days=1)).isoformat()):continue
+  for row in doc['matches']:
+   if row.get('sourceConflicts'):continue
+   C['apply'](row,state,sport)
+   rank_gaps=sum(not isinstance(v,dict) or v.get('rank') is None for v in (list(row.get('standings') or [])+[None,None])[:2])
+   if not rank_gaps:continue
+   for key in {ctx.get('tableKey') for ctx in row.get('sourceContexts',[]) if ctx.get('tableKey') in table_jobs and ctx.get('tableEligible') is not False}:
+    gaps[key]=gaps.get(key,0)+rank_gaps*(2 if day==today.isoformat() else 1)
+ jobs=sorted(table_jobs.items(),key=lambda i:(-gaps.get(i[0],0),state.get('tableChecks',{}).get(i[0],{}).get('checkedAt') or '',i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
@@ -261,7 +273,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:
     check=state.get('oddsChecks',{}).get(sport+'|'+source_day,{})
     if check.get('status')=='ok':actual.append(check['checkedAt'])
-  doc['enrichmentAttemptedAt']=dt.datetime.now(TZ).isoformat();doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()) if actual else None;save(path,doc);c=counts.setdefault(sport,{'matches':0,'rankedSides':0,'pricedMatches':0});c['matches']+=len(doc['matches']);c['rankedSides']+=sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']);c['pricedMatches']+=sum(all(p is not None for p in m.get('prices',[]))for m in doc['matches'])
+  doc['enrichmentAttemptedAt']=dt.datetime.now(TZ).isoformat();doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()) if actual else None;save(path,doc);c=counts.setdefault(sport,{'matches':0,'rankedSides':0,'pricedMatches':0});c['matches']+=len(doc['matches']);c['rankedSides']+=sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']);c['pricedMatches']+=sum(len(m.get('prices') or [])==2 and all(type(p) in (int,float) and 1<p<100000 for p in m['prices']) and bool(m.get('priceInfo')) for m in doc['matches'])
   if sport=='badminton':
    # Reflect newly recovered fixtures in the daily index; do not fabricate a
    # successful fixture-provider refresh timestamp or overwrite partial status.
