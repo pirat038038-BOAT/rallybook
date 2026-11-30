@@ -14,6 +14,7 @@ from volleyball_profiles import profiles
 from volleyball_competition_views import competition_views,h2h_views
 from collections import defaultdict
 from volleyball_odds import merge_quotes,latest_pairs
+from volleyball_odds_overview import aggregate_history
 
 def build_report(fixtures, odds, now, previous_odds=()):
     day=now.astimezone(TH).date().isoformat()
@@ -31,7 +32,7 @@ def build_report(fixtures, odds, now, previous_odds=()):
     return {"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
             "daily":groups,"calendar":calendar,"competitions":competition_catalog(fixtures),
             "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"standings":competition_views(fixtures),"h2h":h2h_views(fixtures),"coverage":price_coverage(upcoming,coverage_quotes,now=now),"coverage_by_discipline":{d:price_coverage([m for m in upcoming if m.get("discipline","indoor")==d],coverage_quotes,now=now) for d in ("indoor","beach")},
-            "odds_history":history,"latest_odds":pairs,"odds_retention_days":30,"freshness":freshness(upcoming,now)}
+            "odds_history":history,"odds_overview":aggregate_history(history),"latest_odds":pairs,"odds_retention_days":30,"freshness":freshness(upcoming,now)}
 
 def publish(report, destination):
     path=Path(destination)
