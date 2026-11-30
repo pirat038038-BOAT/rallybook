@@ -120,3 +120,15 @@ assert M['collector_freshness']([{'observedAt':(now-dt.timedelta(minutes=60)).is
 assert M['collector_freshness']([{'observedAt':(now-dt.timedelta(minutes=61)).isoformat()}],now)[0]['attemptFreshness']=='stale'
 assert M['collector_freshness']([{'observedAt':(now+dt.timedelta(seconds=1)).isoformat()}],now)==[]
 print('PASS: status history reconciliation, zero/legacy unknowns, safe aggregate retention and collector attempt ages.')
+
+# New goal history is additive; historical points remain unmodified.
+assert 'primaryCoverageGoal' not in M['snapshot'](h,[],now)['sports']['football']
+goal={'targetPct':80,'market':'1x2','fixturePresent':True,'archivePresent':True}
+hf={**h,'sports':{'football':{**h['sports']['football'],'primaryCoverageGoal':goal}}}
+g=M['snapshot'](hf,[],now)['sports']['football']['primaryCoverageGoal']
+assert g['allFixtures']['requiredFreshMatches']==8 and g['allFixtures']['shortfallMatches']==3
+assert g['activeFixtures']['requiredFreshMatches']==5 and g['activeFixtures']['shortfallMatches']==3
+for invalid in ({**goal,'targetPct':90},{**goal,'archivePresent':False},{**goal,'fixturePresent':False}):
+ hx={**h,'sports':{'football':{**h['sports']['football'],'primaryCoverageGoal':invalid}}}
+ assert 'primaryCoverageGoal' not in M['snapshot'](hx,[],now)['sports']['football']
+print('PASS: project goal monitoring history, validated partitions and legacy compatibility.')

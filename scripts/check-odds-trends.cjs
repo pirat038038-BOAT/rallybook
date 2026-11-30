@@ -721,6 +721,10 @@ function checkPrimaryStatus(){
   const s=H.primaryStatusModel(invalid,clock).sports.find(s=>s.sport==='football');
   assert.equal(s.valid,false);assert(H.primaryStatusBars(s).includes('ยังไม่มีข้อมูล'));
  }
+ const unavailable={...doc,sports:{...sports,tennis:{...sports.tennis,primaryCoverageGoal:{targetPct:90,market:'moneyline',fixturePresent:true,archivePresent:false}}}};
+ assert.equal(H.primaryStatusModel(unavailable,clock).sports.find(s=>s.sport==='tennis').valid,false);
+ const available={...doc,sports:{...sports,tennis:{...sports.tennis,primaryCoverageGoal:{targetPct:90,market:'moneyline',fixturePresent:true,archivePresent:true}}}};
+ assert.equal(H.primaryStatusModel(available,clock).sports.find(s=>s.sport==='tennis').rows[0].gap,4);
  const legacy={...doc,sports:{football:{matches:10}}};
  assert(H.primaryStatusModel(legacy,clock).sports.every(s=>!s.valid));
  console.log('PASS: five-sport primary status charts, 90% tennis / 80% other goals, exact aggregate reconciliation, stale reports, zero vs unknown and Excel export.');

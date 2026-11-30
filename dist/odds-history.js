@@ -1140,6 +1140,8 @@ function primaryStatusModel(doc,now=Date.now()){
   const src=doc.sports[sport],market=sport==='football'?'1x2':'moneyline',a=src?.primaryCoverageAudit,headline=src?.markets?.[market];
   const target=sport==='tennis'?90:80; // User goal; upstream audit keeps its legacy 80% baseline.
   const bad={sport,label,market,target,valid:false,rows:[]};
+  const evidence=src?.primaryCoverageGoal;
+  if(evidence&&(evidence.targetPct!==target||evidence.market!==market||evidence.fixturePresent!==true||evidence.archivePresent!==true))return bad;
   if(!a||a.market!==market||!valid(a.allFixtures)||!valid(a.activeFixtures)||!a.byStatus||typeof a.byStatus!=='object'||Array.isArray(a.byStatus))return bad;
   const entries=Object.entries(a.byStatus);
   if(entries.some(([k,v])=>!Object.hasOwn(primaryStatusLabels,k)||!valid(v)))return bad;
