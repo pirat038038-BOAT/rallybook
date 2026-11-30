@@ -116,7 +116,7 @@ def collect_one(sport,stamp):
  except Exception as e:report.update(status='failed',errorType=type(e).__name__)
  report.pop('_last',None)
  return report
-def choose_target(links,sport,cursor,day,covered_ids=()):
+def choose_target(links,sport,cursor,day,covered_ids=(),gap_weights=None):
  # Basketball's documented league+season query reduces requests. Volleyball
  # remains game-scoped until its league response has been confirmed.
  groups={}
@@ -127,7 +127,10 @@ def choose_target(links,sport,cursor,day,covered_ids=()):
  choices=[k for k in groups if '|'.join(k) not in seen]
  if not choices:return None,None,seen
  covered=set(covered_ids)
- key=min(choices,key=lambda k:(-sum(links[sid][1].get('id') not in covered for sid in groups[k]),-len(groups[k]),k))
+ if gap_weights is None:
+  key=min(choices,key=lambda k:(-sum(links[sid][1].get('id') not in covered for sid in groups[k]),-len(groups[k]),k))
+ else:
+  key=min(choices,key=lambda k:(-sum(gap_weights.get(links[sid][1].get('id'),0) for sid in groups[k]),-len(groups[k]),k))
  params={'league':key[0],'season':key[1]} if len(key)==2 else {'game':key[0]}
  return key,params,seen
 
@@ -136,22 +139,43 @@ def collect_import(sport,stamp):
  day=utc_day(stamp);local=stamp.astimezone(TZ).date().isoformat()
  report={'attemptedAt':stamp.isoformat(),'reservedHour':stamp.strftime('%Y-%m-%dT%H'),'requests':0,'reserved':CAP,'mode':'approved_supplement','status':'started'}
  try:
-  games=fetch(sport,'/games',{'date':local,'timezone':'Asia/Bangkok'},report,day)
-  primary=M['read'](D/'sports-daily'/sport/(local+'.json.gz'),{'matches':[]})['matches']
+  target_date=local;priority=None;gap_weights=None
+  cursor=read(CURSOR,{})
+  if sport=='basketball':
+   priority=runpy.run_path(str(ROOT/'scripts/basketball-api-gap-priority.py'))
+   local_now=now().astimezone(TZ)
+   boards={}
+   for delta in (0,1):
+    date=(local_now.date()+dt.timedelta(days=delta)).isoformat()
+    board=M['read'](D/'sports-daily'/sport/(date+'.json.gz'),{})
+    if board.get('sport')==sport and board.get('date')==date:boards[date]=board.get('matches',[])
+   target_date=priority['choose_date'](boards,local_now)
+   if target_date is None:report['status']='no_upcoming_canonical_fixture';return report
+   primary=boards[target_date]
+   archive=M['read'](D/'odds-history'/sport/(target_date+'.json.gz'),{})
+   records=archive.get('records',[]) if archive.get('sport')==sport and archive.get('date')==target_date else []
+   gap_weights=priority['weights'](primary,records,target_date,local_now)
+   primary=[row for row in primary if row.get('id') in gap_weights]
+   report.update(targetDate=target_date,upcomingCanonical=len(primary),missingOrStaleMarketWeight=sum(gap_weights.values()))
+  else:
+   primary=M['read'](D/'sports-daily'/sport/(local+'.json.gz'),{'matches':[]})['matches']
+  games=fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
   links=M['eligible_links'](games,primary,sport)
   report.update(gameCount=len(games),matchedUpcoming=len(links))
-  cursor=read(CURSOR,{})
   covered=set()
   if sport=='volleyball':
    sync=runpy.run_path(str(ROOT/'scripts/sync-volleyball-daily-odds.py'))
    archive=M['read'](D/'odds-history'/sport/(local+'.json.gz'),{'records':[]})
    covered=set(sync['pairs'](primary,archive['records'],now()))
-  key,params,seen=choose_target(links,sport,cursor.get(sport,{}),local,covered)
+  stored=cursor.get(sport,{})
+  selected_cursor=priority['cursor_for'](stored,target_date) if priority else stored
+  key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
   if not key:report['status']='no_unchecked_mapped_target';return report
   odds=fetch(sport,'/odds',params,report,day)
   allowed={sid:pair for sid,pair in links.items() if (pair[0]['leagueId'],pair[0]['season'])==key} if len(key)==2 else {key[0]:links[key[0]]}
   counts=M['import_rows'](odds,allowed,sport,now(),D)
-  cursor[sport]={'date':local,'keys':seen+['|'.join(key)]};save(CURSOR,cursor)
+  cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local) if priority else {'date':local,'keys':seen+['|'.join(key)]}
+  save(CURSOR,cursor)
   report.update(counts=counts,status='ok')
  except Stop as e:report.update(status='stopped',reason=str(e))
  except Exception as e:report.update(status='failed',errorType=type(e).__name__)
