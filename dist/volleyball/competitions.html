@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Volleyball | League & H2H</title><style>
+body{font:16px system-ui,sans-serif;color:#15263a;background:#f3f6fa;margin:0}main{max-width:1100px;margin:auto;padding:20px}section{background:white;border-radius:12px;padding:16px;margin:12px 0}select,input{font:inherit;padding:8px;max-width:90%;margin:4px}table{border-collapse:collapse;width:100%}td,th{padding:8px;text-align:left;border-bottom:1px solid #dce4ee}.scroll{overflow:auto}.warn{color:#a13b19}
+</style></head><body><main><a href="./index.html">Daily Match</a> | <a href="./teams.html">Team Monitoring</a><h1>League &amp; H2H</h1><p id="status" role="status">กำลังโหลด</p>
+<section><h2>ตารางคะแนนลีก</h2><p class="warn">อันดับคำนวณจากผลที่มีในระบบ ไม่ใช่อันดับทางการ</p><label>ลีกและฤดูกาล <select id="league"></select></label><div id="standings" class="scroll"></div></section>
+<section><h2>ประวัติพบกัน H2H</h2><label>ค้นหาทีม <input id="search"></label><label>คู่แข่งขัน <select id="pair"></select></label><label>ย้อนหลัง <select id="window"><option>5</option><option>10</option><option>15</option><option>20</option><option>25</option><option value="all" selected>ทั้งหมด</option></select></label><div id="summary"></div><div id="matches" class="scroll"></div></section></main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const add=(p,t,v)=>{const n=document.createElement(t);n.textContent=v??"—";p.append(n);return n;};
+const fmt=v=>typeof v==="number"&&Number.isFinite(v)?Number(v.toFixed(2)):v??"—";
+let leagues=[],pairs=[];
+function options(id,rows,label){const s=el(id);s.replaceChildren();rows.forEach(({r,i})=>{const o=add(s,"option",label(r));o.value=i;});}
+function table(root,headers,rows){root.replaceChildren();if(!rows.length){add(root,"p","ไม่มีข้อมูลที่ผ่านการตรวจสอบ");return;}const t=add(root,"table","");const h=add(add(t,"thead",""),"tr","");headers.forEach(x=>add(h,"th",x));const b=add(t,"tbody","");rows.forEach(row=>{const tr=add(b,"tr","");row.forEach(v=>add(tr,"td",fmt(v)));});}
+function league(){const r=leagues[Number(el("league").value)];table(el("standings"),["อันดับ","ทีม","Match","W","L","Pts","Set W","Set L","Set ratio","Point ratio"],r?r.rows.map(x=>[x.provisional_position,x.name,x.played,x.wins,x.losses,x.league_points,x.sets_for,x.sets_against,x.set_ratio,x.point_ratio]):[]);}
+function h2h(){const r=el("pair").value!==""?pairs[Number(el("pair").value)]:null;el("summary").replaceChildren();const s=r?.windows[el("window").value];if(s)add(el("summary"),"p",r.name_a+" ชนะ "+s.wins+" | "+r.name_b+" ชนะ "+s.losses+" | รวม "+s.matches+" นัด | คะแนนรวม "+s.points_for+" : "+s.points_against);table(el("matches"),["วันที่","เซต A","เซต B","คะแนน A","คะแนน B"],s?[...s.trend].reverse().map(m=>[new Date(m.date).toLocaleDateString("en-GB",{timeZone:"Asia/Bangkok"}),m.sets_for,m.sets_against,m.points_for,m.points_against]):[]);}
+function filter(){const q=el("search").value.toLowerCase().trim();options("pair",pairs.map((r,i)=>({r,i})).filter(({r})=>[r.name_a,r.name_b,r.team_a,r.team_b].some(v=>String(v).toLowerCase().includes(q))),r=>r.name_a+" vs "+r.name_b+" | "+r.discipline+" | "+r.source);h2h();}
+el("search").oninput=filter;el("pair").onchange=el("window").onchange=h2h;el("league").onchange=league;
+fetch("./volleyball-report.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(r=>{leagues=r.standings||[];pairs=r.h2h||[];const age=Date.now()-Date.parse(r.generated_at);el("status").textContent="รายงาน: "+r.generated_at+(!Number.isFinite(age)||age<0||age>3600000?" | ข้อมูลเก่า/เวลาไม่ถูกต้อง":"")+" | H2H แสดงประวัติรายนัดสูงสุด 25 นัด";options("league",leagues.map((r,i)=>({r,i})),r=>[r.country,r.name,r.season,r.source].filter(Boolean).join(" | "));league();filter();}).catch(()=>el("status").textContent="ยังไม่มีรายงานจริงหรือโหลดไม่สำเร็จ");
+</script></body></html>
