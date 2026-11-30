@@ -7,24 +7,28 @@ body{font:16px system-ui,sans-serif;background:#f3f6fa;color:#15263a;margin:0}ma
 <main><header><h1>Rallybook | Volleyball</h1><p id="status" role="status">กำลังโหลดรายงาน...</p></header>
 <section class="metrics" id="metrics"></section>
 <section><label>ประเภท <select id="discipline"><option value="indoor">ในร่ม</option><option value="beach">ชายหาด</option></select></label>
-<label>ค้นหา <input id="query" placeholder="ประเทศ ลีก ทีม"></label><button id="expand">เปิดทั้งหมด</button><button id="collapse">ย่อทั้งหมด</button></section>
-<div id="groups"></div></main>
+<label>วันที่ <select id="day"></select></label><label>สถานะ <select id="matchstatus"><option value="">ทั้งหมด</option><option value="scheduled">Scheduled</option><option value="live">Live</option><option value="finished">Finished</option></select></label><label>ค้นหา <input id="query" placeholder="ประเทศ ลีก ทีม"></label><button id="expand">เปิดทั้งหมด</button><button id="collapse">ย่อทั้งหมด</button></section>
+<section><details><summary>เลือกประเทศ / ลีก</summary><div id="filters"></div><button id="reset">เลือกทั้งหมด</button></details><button id="csv">Export CSV</button><span id="count"></span></section><div id="groups"></div></main>
 <script>
 "use strict";
 const el=id=>document.getElementById(id);
-let report;
+let report;let selected=new Set(), visible=[];
+function currentGroups(){return (report.calendar?.[el("day").value]||report.daily)[el("discipline").value]||[];}
+function key(g){return JSON.stringify([g.country,g.league_id]);}
+function filters(){selected=new Set();el("filters").replaceChildren();for(const g of currentGroups()){const k=key(g);selected.add(k);const l=node("label","",el("filters"));const i=document.createElement("input");i.type="checkbox";i.checked=true;l.append(i,document.createTextNode(g.country+" / "+g.league_name));i.onchange=()=>{if(i.checked)selected.add(k);else selected.delete(k);render();};l.append(document.createElement("br"));}}
 function node(tag,text,parent){const n=document.createElement(tag);n.textContent=text??"—";parent.append(n);return n;}
 function metric(label,value){const d=node("div","",el("metrics"));d.className="metric";node("span",label,d);node("strong",value,d);}
 function pct(v){return typeof v==="number"&&Number.isFinite(v)?v.toFixed(2)+"%":"—";}
 function render(){
  const root=el("groups");root.replaceChildren();
  const q=el("query").value.trim().toLowerCase();
- const groups=report.daily[el("discipline").value]||[];
+ const groups=currentGroups();visible=[];
  let count=0;
  for(const g of groups){
-  const matches=g.matches.filter(m=>[g.country,g.league_name,m.home_name,m.away_name,m.home_id,m.away_id].some(v=>String(v??"").toLowerCase().includes(q)));
+  if(!selected.has(key(g)))continue;
+  const matches=g.matches.filter(m=>(!el("matchstatus").value||m.status===el("matchstatus").value)&&[g.country,g.league_name,m.home_name,m.away_name,m.home_id,m.away_id].some(v=>String(v??"").toLowerCase().includes(q)));
   if(!matches.length)continue;
-  count+=matches.length;
+  count+=matches.length;visible.push(...matches.map(m=>({m,g})));
   const d=node("details","",root);node("summary",g.country+" | "+g.league_name+" ("+matches.length+" Match)",d);
   const wrap=node("div","",d);wrap.className="scroll";const t=node("table","",wrap);
   const h=node("tr","",node("thead","",t));for(const v of ["เวลา (ไทย)","Team A","Team B","สถานะ","รายเซต"])node("th",v,h);
@@ -34,14 +38,16 @@ function render(){
    for(const v of values)node("td",v,tr);
   }
  }
+ el("count").textContent=" "+count+" Match";
  if(!count)node("p","ไม่พบการแข่งขันตามตัวกรอง",root);
 }
-el("discipline").onchange=()=>report&&render();el("query").oninput=()=>report&&render();
+el("discipline").onchange=el("day").onchange=()=>{if(report){filters();render();}};el("matchstatus").onchange=()=>report&&render();el("reset").onclick=()=>{if(report){filters();render();}};
+el("csv").onclick=()=>{const cell=v=>{let s=String(v??"");if(/^[\s]*[=+\-@]/.test(s))s="\u0027"+s;return "\u0022"+s.replaceAll("\u0022","\u0022\u0022")+"\u0022";};const rows=[["Date","Time","Country","League","Team A","Team B","Status","Sets"],...visible.map(({m,g})=>[el("day").value,new Date(m.start_at).toLocaleTimeString("en-GB",{timeZone:"Asia/Bangkok"}),g.country,g.league_name,m.home_name||m.home_id,m.away_name||m.away_id,m.status,(m.sets||[]).map(s=>s.join(":")).join(" / ")])];const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="volleyball-"+el("day").value+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};el("query").oninput=()=>report&&render();
 el("expand").onclick=()=>document.querySelectorAll("details").forEach(d=>d.open=true);
 el("collapse").onclick=()=>document.querySelectorAll("details").forEach(d=>d.open=false);
 fetch("./volleyball-report.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json();}).then(r=>{
  if(r.schema_version!==1||!r.daily||!r.coverage||!r.freshness)throw Error("Unsupported report");
- report=r;el("status").textContent="วันที่ข้อมูล: "+r.local_date+" | สร้างรายงาน: "+r.generated_at;
+ report=r;for(const day of Object.keys(r.calendar||{[r.local_date]:r.daily}).sort()){const opt=node("option",day,el("day"));opt.value=day;}el("day").value=r.local_date;filters();el("status").textContent="วันที่ข้อมูล: "+r.local_date+" | สร้างรายงาน: "+r.generated_at;
  const age=Date.now()-Date.parse(r.generated_at);if(!Number.isFinite(age)||age>3600000||age<0){el("status").className="warn";el("status").textContent+=" | รายงานเก่าหรือเวลาไม่ถูกต้อง";}
  metric("Coverage A/B (ทั้งชุดข้อมูล)",pct(r.coverage.coverage_pct));metric("Freshness",pct(r.freshness.fresh_pct));metric("ขาดราคา",r.coverage.missing_ids?.length??"—");render();
 }).catch(()=>{el("status").className="warn";el("status").textContent="ยังไม่มีรายงานหรือโหลดข้อมูลไม่สำเร็จ — ไม่แสดงข้อมูลสมมติ";});
