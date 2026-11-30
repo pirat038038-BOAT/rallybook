@@ -120,7 +120,7 @@ def build():
    ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
   matches=[];lookup={};reversed_aliases=[]
   if sport=='badminton':rank_index=ranks['canonical_rank_index'](ranking_rows,{key:graph.find(key) for key in list(graph.p)})
-  fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
+  fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','round','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():
    # Multiple same-provider IDs remain separate; cross-provider evidence may combine.
    candidates=[r for r in candidates if '-history-'not in r['id'] or not any('-history-'not in x['id'] and x['provider']==r['provider'] and x['source']==r['source']for x in candidates)]
@@ -145,6 +145,7 @@ def build():
      record['preKickoffRanks']=football_ranks['match_ranks'](football_rank_index,record)
     if sport=='badminton':
      record.update(badminton_game_evidence(batch,best))
+     if best.get('fieldEvidence'):record['fieldEvidence']=best['fieldEvidence']
      record['bwfRanks']=ranks['match_ranks'](rank_index,record)
     for r in batch:
      lookup[r['id']]=record['id']
