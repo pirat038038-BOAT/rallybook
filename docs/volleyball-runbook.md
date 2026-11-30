@@ -65,3 +65,9 @@ Player profiles and rally history are retained in the report for matches still a
 Open dist/volleyball/quality.html via the site server after a report is generated. Coverage is grouped by Thai match date, discipline, fixture provider, country and league ID. Only scheduled and live fixtures in the input feed are counted; this is not a measure of completeness against all worldwide volleyball fixtures. No-data groups do not count as 100% coverage.
 
 The missing-price table distinguishes no accepted quotes, wrong phase, stale quotes and incomplete pairs. A missing quote may reflect provider coverage, a rejected price, an unmapped ID or retention limits; inspect mapping counters before concluding that the upstream source has no prices. The reason is a diagnostic category rather than a guaranteed root cause. Filter to below 80% and export the issue rows as CSV for investigation.
+
+## Coverage history
+The report retains the last successful snapshot in each Thai-local hour for 90 days, separately for all, indoor and beach. Daily/monthly percentages are weighted by eligible fixture observations (covered observations divided by eligible observations), not unique fixtures, and not a simple average of percentages. Missing hours are not fabricated; zero eligible fixtures yield null coverage. The quality page graphs the latest 30 recorded periods per scope and marks the 80% threshold. This history starts only once successful refreshes occur.
+
+## Secure feed URL
+Both normalized-feed and direct-provider fetchers reject HTTP redirects, including cross-origin redirects, to prevent forwarding bearer credentials. Configure the final HTTPS endpoint; do not embed credentials in the URL. Do not treat a rejected redirect as a transient server error.
