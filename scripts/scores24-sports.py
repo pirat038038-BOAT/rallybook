@@ -1,5 +1,5 @@
 """Read dated public Scores24 HTML. Parse JSON data only; never execute page scripts or use its API tokens."""
-import datetime as dt,json,re,urllib.request
+import datetime as dt,json,math,re,urllib.request
 from zoneinfo import ZoneInfo
 BASE='https://scores24.live';TZ=ZoneInfo('Asia/Bangkok');SLUG={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton'}
 def extract(body,sport,day):
@@ -24,12 +24,43 @@ def normalize(m,league,sport,checked):
   elif winner not in (1,2) or scores[winner-1]<=scores[2-winner]:status='unconfirmed';winner=None
  periods=[r for r in m.get('resultScores',[]) if str(r.get('type','')).isdigit() and re.fullmatch(r'\d+:\d+',str(r.get('value','')))];parts=[[r['value'].split(':')[i] for r in periods] for i in range(2)];name=league.get('name') or m.get('uniqueTournamentName') or 'ยังไม่ยืนยันรายการ';gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[DS]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[DS]\b',name,re.I) else ''
  return {'id':'scores24-'+sport+'-'+str(m['id']),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':stamp,'a':teams[0]['name'],'b':teams[1]['name'],'aId':str(teams[0]['id']),'bId':str(teams[1]['id']),'competition':name,'country':league.get('country',{}).get('name',''),'countryBasis':'league','gender':gender,'discipline':m.get('type') if m.get('type') in ('singles','doubles') else 'teams' if sport!='badminton' else 'doubles' if re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if re.search(r'singles|\b[MW]S\b',name,re.I) else '','status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':parts,'prices':[None,None],'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'provider':'Scores24','checkedAt':checked,'sourceContexts':[{'provider':'Scores24','providerMatchId':str(m['id']),'sourceTeamIds':[str(t['id'])for t in teams],'teamIds':[str(t['id'])for t in teams],'leagueName':name,'leagueSlug':league.get('slug') or m.get('leagueSlug'),'tableKey':'Scores24|'+sport+'|'+str(league.get('slug') or m.get('leagueSlug')),'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug']}]}
+def badminton_board_quotes(raw,row,source,checked):
+ """Only complete, unambiguous same-bookmaker W1/W2 from the verified match row."""
+ if str(raw.get('id'))!=row.get('id','').removeprefix('scores24-badminton-'):return []
+ teams=raw.get('teams')
+ if not isinstance(teams,list) or len(teams)!=2 or not all(isinstance(x,dict) for x in teams):return []
+ ids=[str(t.get('id')) for t in teams]
+ if ids!=[str(row.get('aId')),str(row.get('bId'))] or ids[0]==ids[1]:return []
+ if row.get('status') not in ('scheduled','live'):return []
+ groups={}
+ for market in raw.get('markets') or []:
+  if not isinstance(market,dict) or market.get('name') not in ('w1','w2'):continue
+  book=market.get('bookmaker')
+  if not isinstance(book,dict) or not isinstance(book.get('name'),str):continue
+  name=book['name'].strip();key=name.casefold()
+  if not key or key in ('unknown','n/a','-','not disclosed','not_disclosed'):continue
+  # Do not label explicit opening/closing or historical changes as current.
+  if any(str(market.get(k) or '').strip().lower() in ('open','opening','close','closing','previous','final','last_price_change') for k in ('phase','stage','observationBasis')):continue
+  try:
+   if isinstance(market.get('value'),bool):continue
+   price=float(market.get('value'))
+  except (TypeError,ValueError):continue
+  if not math.isfinite(price) or price<=1:continue
+  entry=groups.setdefault(key,{'name':name,'w1':set(),'w2':set()});entry[market['name']].add(price)
+ result=[]
+ for g in groups.values():
+  if len(g['w1'])!=1 or len(g['w2'])!=1:continue
+  result.append({'market':'match_winner','phase':'source_display','sameBookmaker':True,'identityVerified':True,'provider':'Scores24','source':source,'checkedAt':checked,'sourceMatchId':str(raw['id']),'teamIds':ids,'sourceTeamIds':ids,'sides':[{'price':next(iter(g[k])),'bookmaker':g['name']} for k in ('w1','w2')]})
+ return result
 def fetch(sport,day,checked):
  url=BASE+'/en/'+SLUG[sport]+'/'+day
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as response:body=response.read().decode('utf-8')
  groups=extract(body,sport,day);rows=[];rejected=[]
  for group in groups:
   for m in group.get('matches',[]):
-   try:rows.append(normalize(m,group['league'],sport,checked))
+   try:
+    row=normalize(m,group['league'],sport,checked)
+    if sport=='badminton':row['priceQuotes']=badminton_board_quotes(m,row,url,checked)
+    rows.append(row)
    except (ValueError,KeyError,TypeError) as e:rejected.append({'id':str(m.get('id','')),'error':str(e)})
  return rows,{'provider':'Scores24','date':day,'source':url,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'coverage':'Only fixtures included in public HTML; not a complete worldwide feed'}
