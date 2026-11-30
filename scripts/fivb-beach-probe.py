@@ -15,8 +15,9 @@ from zoneinfo import ZoneInfo
 ENDPOINT = 'https://www.fivb.org/Vis2009/XmlRequest.asmx'
 FIELDS = ('No NoTournament TournamentName TournamentTitle LocalDate LocalTime '
           'NoTeamA NoTeamB TeamAName TeamBName TeamAFederationCode TeamBFederationCode '
-          'Status ResultType RoundName Court TournamentCode LastChangeDT MatchPointsA MatchPointsB PointsTeamASet1 PointsTeamBSet1 '
-          'PointsTeamASet2 PointsTeamBSet2 PointsTeamASet3 PointsTeamBSet3').split()
+          'Status ResultType Format DeletedDT RoundName Court TournamentCode LastChangeDT MatchPointsA MatchPointsB PointsTeamASet1 PointsTeamBSet1 '
+          'PointsTeamASet2 PointsTeamBSet2 PointsTeamASet3 PointsTeamBSet3 '
+          'PointsTeamASet4 PointsTeamBSet4 PointsTeamASet5 PointsTeamBSet5').split()
 
 def request_xml(first, last):
     if not isinstance(first, dt.date) or not isinstance(last, dt.date) or not 0 <= (last-first).days <= 4:
@@ -27,35 +28,53 @@ def request_xml(first, last):
 
 # Status 13-15 = official/corrected/closed; ResultType 0 = normal.
 # Reference: FIVB VIS Model BeachMatchStatus and BeachMatchResultType.
+# Documented format codes, not inferred from possibly incomplete score totals.
+# Format 1 uses a fixed 12-point target in sets 1/2; those sets are not
+# subjected to a win-by-two validation here.
+FORMATS={'1':(2,(12,12,12)), '2':(2,(21,21,21)),
+         '3':(2,(25,25,15)), '4':(2,(21,21,15)), '5':(1,(15,)),
+         '6':(3,(11,11,11,11,11)), '14':(3,(15,15,15,15,7)),
+         '72':(2,(15,15,15)), '75':(2,(11,11,11))}
+
 def final_score_gaps(rows):
-    final=missing=eligible_sets=missing_sets=unresolved_format=0
+    final=missing=eligible_sets=missing_sets=unresolved_format=conflicts=0
     for a in rows:
-        if a.get('Status') not in ('13','14','15') or a.get('ResultType')!='0':
+        if a.get('DeletedDT') or a.get('Status') not in ('13','14','15') or a.get('ResultType')!='0':
             continue
         final+=1
+        spec=FORMATS.get(a.get('Format'))
+        if not spec:
+            unresolved_format+=1
+            continue
+        need,targets=spec
         try:
             x,y=(int(a[k]) for k in ('MatchPointsA','MatchPointsB'))
-            if min(x,y)<0 or x==y or max(x,y)>3:
+            if min(x,y)<0 or x==y or max(x,y)!=need:
                 raise ValueError('invalid final totals')
         except (KeyError,ValueError,TypeError):
             missing+=1
             continue
-        # Only assess played sets that can be inferred from a normal final.
-        # This probe requests the first three sets, not five-set formats.
-        if max(x,y)!=2 or min(x,y)>1:
-            unresolved_format+=1
-            continue
+        won=[0,0];complete=True;sequence_conflict=False
         for i in range(1,x+y+1):
             eligible_sets+=1
             try:
                 scores=[int(a[k+str(i)]) for k in ('PointsTeamASet','PointsTeamBSet')]
-                if min(scores)<0 or scores[0]==scores[1]:
+                high,low=max(scores),min(scores)
+                if low<0 or high==low:
                     raise ValueError('invalid set')
+                if a['Format']=='1' and i<=2:
+                    if high!=12:raise ValueError('invalid fixed-point set')
+                elif high<targets[i-1] or high-low<2 or (high>targets[i-1] and high-low!=2):
+                    raise ValueError('invalid set target')
+                if max(won)==need:sequence_conflict=True
+                won[0 if scores[0]>scores[1] else 1]+=1
             except (KeyError,ValueError,TypeError):
                 missing_sets+=1
+                complete=False
+        if complete and (won!=[x,y] or sequence_conflict):conflicts+=1
     return {'officialNormalMatches':final,'missingOrInvalidFinalTotals':missing,
             'eligiblePlayedSets':eligible_sets,'missingOrInvalidPlayedSets':missing_sets,
-            'otherFormatsNotAssessed':unresolved_format}
+            'otherFormatsNotAssessed':unresolved_format,'setTotalConflicts':conflicts}
 
 def summarize(raw, first, last):
     if len(raw)>4000000 or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
@@ -78,7 +97,7 @@ def summarize(raw, first, last):
         try:
             day=dt.date.fromisoformat(a['LocalDate'])
             mid,tid,ta,tb=(int(a[k]) for k in ('No','NoTournament','NoTeamA','NoTeamB'))
-            if min(mid,tid,ta,tb)<=0 or ta==tb or not first<=day<=last or ids[mid]!=1:
+            if a.get('DeletedDT') or min(mid,tid,ta,tb)<=0 or ta==tb or not first<=day<=last or ids[mid]!=1:
                 continue
         except (KeyError,ValueError):
             continue
@@ -135,15 +154,26 @@ def self_test():
         else:
             raise AssertionError('rejected invalid response expected')
     assert summarize(b'<BeachMatches/>',day,day)['validIdentities']==0
-    finished={'Status':'13','ResultType':'0','MatchPointsA':'2','MatchPointsB':'0',
+    finished={'Status':'13','ResultType':'0','Format':'4','MatchPointsA':'2','MatchPointsB':'0',
               'PointsTeamASet1':'21','PointsTeamBSet1':'18','PointsTeamASet2':'21','PointsTeamBSet2':'15'}
     assert final_score_gaps([finished])=={'officialNormalMatches':1,'missingOrInvalidFinalTotals':0,
-        'eligiblePlayedSets':2,'missingOrInvalidPlayedSets':0,'otherFormatsNotAssessed':0}
+        'eligiblePlayedSets':2,'missingOrInvalidPlayedSets':0,'otherFormatsNotAssessed':0,'setTotalConflicts':0}
     assert final_score_gaps([{**finished,'Status':'1'}])['officialNormalMatches']==0
     assert final_score_gaps([{**finished,'ResultType':'1'}])['officialNormalMatches']==0
     assert final_score_gaps([{**finished,'MatchPointsB':'1'}])['missingOrInvalidPlayedSets']==1
     assert final_score_gaps([{**finished,'MatchPointsA':''}])['missingOrInvalidFinalTotals']==1
-    assert final_score_gaps([{**finished,'MatchPointsA':'3'}])['otherFormatsNotAssessed']==1
+    assert final_score_gaps([{**finished,'Format':'unknown'}])['otherFormatsNotAssessed']==1
+    assert final_score_gaps([{**finished,'MatchPointsA':'3'}])['missingOrInvalidFinalTotals']==1
+    assert final_score_gaps([{**finished,'DeletedDT':'2026-11-30'}])['officialNormalMatches']==0
+    assert final_score_gaps([{**finished,'PointsTeamBSet2':'23'}])['setTotalConflicts']==1
+    assert final_score_gaps([{**finished,'PointsTeamASet2':'19'}])['missingOrInvalidPlayedSets']==1
+    five={'Status':'15','ResultType':'0','Format':'6','MatchPointsA':'3','MatchPointsB':'2'}
+    for i,(x,y) in enumerate(((11,5),(5,11),(11,5),(5,11),(11,5)),1):
+        five.update({'PointsTeamASet'+str(i):str(x),'PointsTeamBSet'+str(i):str(y)})
+    assert final_score_gaps([five])['eligiblePlayedSets']==5
+    assert final_score_gaps([five])['missingOrInvalidPlayedSets']==0
+    assert final_score_gaps([five])['setTotalConflicts']==0
+    assert final_score_gaps([{**five,'PointsTeamASet5':''}])['missingOrInvalidPlayedSets']==1
     print('PASS FIVB beach probe offline fixtures')
 
 if __name__=='__main__':
