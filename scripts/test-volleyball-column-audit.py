@@ -41,5 +41,30 @@ class AuditTests(unittest.TestCase):
         a=audit({"matches":[r]}, {})["columns"]
         self.assertEqual(a["periodScores"]["missing"],1)
 
+    def test_fresh_price_not_same_as_recorded(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        q=dict(checkedAt="2026-11-30T11:30:00Z",phase="prematch",sameBookmaker=True,sides=[dict(bookmaker="Book",price=1.8),dict(bookmaker="Book",price=2.0)])
+        r=self.row(prices=[1.8,2.0],priceInfo=q)
+        report=audit({"matches":[r]}, {},now)
+        self.assertEqual(report["columns"]["freshPrice"]["available"],1)
+        q["checkedAt"]="2026-11-30T10:30:00Z"
+        report=audit({"matches":[r]}, {},now)
+        self.assertEqual(report["columns"]["priceA"]["available"],1)
+        self.assertEqual(report["columns"]["freshPrice"]["missing"],1)
+        self.assertIn("MoviOdds",report["sourceRoutes"]["freshPrice"])
+    def test_wrong_phase_and_mixed_books(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        q=dict(checkedAt="2026-11-30T11:30:00Z",phase="prematch",sides=[dict(bookmaker="Book",price=1.8),dict(bookmaker="Book",price=2.0)])
+        r=self.row(status="live",prices=[1.8,2.0],priceInfo=q)
+        self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["missing"],1)
+        q["phase"]="live"
+        self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["available"],1)
+        q["sides"][1]["bookmaker"]="Other"
+        self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["missing"],1)
+    def test_finished_not_required_fresh(self):
+        self.assertEqual(audit({"matches":[self.row(status="completed")]}, {})["columns"]["freshPrice"]["notApplicable"],1)
+
 if __name__=="__main__":
     unittest.main()
