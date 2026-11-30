@@ -57,6 +57,8 @@ on:
       - "scripts/test-volleyball-column-audit.py"
       - "scripts/standing-gap-priority.py"
       - "scripts/test-standing-gap-priority.py"
+      - "scripts/volleyball-api-standing-recovery.py"
+      - "scripts/test-volleyball-api-standing-recovery.py"
       - "scripts/run-github-refresh.py"
       - "scripts/refresh-sports-odds-fallback.py"
       - "scripts/refresh-market-odds.py"
@@ -126,6 +128,7 @@ jobs:
       - run: python scripts/test-volleyball-daily-odds-sync.py
       - run: python scripts/test-volleyball-column-audit.py
       - run: python scripts/test-standing-gap-priority.py
+      - run: python scripts/test-volleyball-api-standing-recovery.py
       - run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-football-metadata.py
       - run: python scripts/check-football-summaries.py
