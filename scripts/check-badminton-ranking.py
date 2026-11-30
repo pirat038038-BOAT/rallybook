@@ -33,3 +33,31 @@ try:R['combine']([base,dict(later,participantKey=other)])
 except ValueError:pass
 else:raise AssertionError('Multiple archive identities for one BWF ID')
 print('PASS: later verified binding and identity collision protection')
+
+# Automatic ingestion of authorized BWF exports, date and pair identity validation.
+import datetime as dt,json
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);inbox=p/'inbox';inbox.mkdir();store=p/'store.json'
+ today=dt.date(2026,11,30)
+ item=dict(base,source='https://bwfbadminton.com/rankings/')
+ f=inbox/'ranking.json'
+ f.write_text(json.dumps({'schema':1,'authorized':True,'rows':[item,later|{'source':item['source']}]}))
+ rows,health=R['ingest_exports'](today,inbox,store)
+ assert len(rows)==2 and health['newObservations']==2 and store.exists()
+ assert R['ingest_exports'](today,inbox,store)[1]['newObservations']==0
+ (inbox/'invalid.json').write_text(json.dumps({'schema':1,'authorized':True,'rows':[dict(item,publishedDate='2026-12-01')]}))
+ rows,health=R['ingest_exports'](today,inbox,store)
+ assert len(rows)==2 and health['status']=='partial'
+ root='AiScore|badminton|men|singles|9'
+ assert R['as_of'](R['canonical_rank_index'](rows,{key:root}),root,'MS','2026-11-18')['rank']==20
+ conflict=dict(item,bwfId='101',participantKey=other)
+ assert not R['canonical_rank_index'](rows+[conflict],{key:root,other:root})
+ (inbox/'invalid.json').write_text(json.dumps({'schema':1,'authorized':True,'rows':[dict(item,source='https://bwfbadminton.com/rankings/?api_key=secret')]}))
+ assert R['ingest_exports'](today,inbox,store)[1]['status']=='partial'
+Q=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-data-quality.py')))
+fixture={'status':'scheduled','a':'A','b':'B','date':'2026-11-30','prices':[None,None]}
+g={r['column']:r for r in Q['column_gaps']([fixture],'2026-11-30T22:00:00+07:00')}
+assert g['score']['eligible']==0 and g['gameScores']['eligible']==0
+assert g['rankA']['missing']==1 and g['priceA']['missing']==1
+assert g['participantA']['missing']==0
+print('PASS: approved rank ingestion, aliases, missing-column denominators and no future ranking leakage')
