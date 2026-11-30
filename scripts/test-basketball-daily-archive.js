@@ -21,6 +21,19 @@ assert.equal(apply(pair,{...row,priceInfo:{market:"match_winner"},prices:[1.5,2.
 const totals=pair.map((q,i)=>({...q,market:"totals",unit:"points",line:180.5,selection:i?"Under":"Over"}));
 assert.equal(apply(totals).basketballArchiveMarkets.length,1);
 assert.ok(markup(apply(totals)).includes("180.5"));
+assert.equal(apply(pair.map(q=>({...q,phase:"current"}))).prices.join(","),"1.8,2.1");
+const old={market:"match_winner",phase:"source_display",checkedAt:"2026-11-30T11:00:00Z",provider:"Provider",sides:[{bookmaker:"Book",price:1.6},{bookmaker:"Book",price:2.4}]};
+const updated=apply(pair,{...row,priceInfo:old,prices:[1.6,2.4]});
+assert.equal(updated.prices.join(","),"1.8,2.1");
+assert.equal(updated.priceQuotes.length,2);
+assert.equal(apply(pair,{...row,priceInfo:{...old,phase:"close"},prices:[1.6,2.4]}).prices.join(","),"1.6,2.4");
+assert.equal(apply(pair,{...row,priceInfo:{...old,provider:"Other"},prices:[1.6,2.4]}).prices.join(","),"1.6,2.4");
+const live=pair.map(q=>({...q,phase:"live",period:"match-inplay"}));
+const during=apply(live,{...row,status:"live",start:"2026-11-30T11:00:00Z"});
+assert.equal(during.priceInfo,undefined);
+assert.equal(during.basketballArchiveMarkets.length,1);
+assert.ok(markup(during).includes("In-Play"));
+assert.equal(apply(live).basketballArchiveMarkets.length,0);
 const fixture="dist/sports-daily/basketball/"+date+".json.gz",archive="dist/odds-history/basketball/"+date+".json.gz";
 if(fs.existsSync(fixture)&&fs.existsSync(archive)){
  const read=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
