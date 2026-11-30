@@ -144,6 +144,36 @@ def recovery_snapshot(report,stamp):
         sports[sport]=r
     return {'observedAt':at.isoformat(),'sports':sports} if sports else None
 
+def primary_status_snapshot(raw, market, total, complete):
+    # Retain historical partitions only when they reconcile to the strict headline.
+    if not isinstance(raw,dict) or raw.get('market')!=market or total is None or complete is None: return None
+    states=('scheduled','live','completed','retired','walkover','cancelled','postponed','unconfirmed','unknown','conflicting')
+    groups=raw.get('byStatus')
+    if not isinstance(groups,dict) or any(k not in states for k in groups): return None
+    def counts(row):
+        if not isinstance(row,dict): return None
+        n=safe_count(row.get('matches')); c=safe_count(row.get('completeFreshMatches'))
+        if n is None or c is None or c>n: return None
+        return {'matches':n,'completeFreshMatches':c,'coveragePct':round(100*c/n,2) if n else None}
+    all_rows=counts(raw.get('allFixtures')); active=counts(raw.get('activeFixtures'))
+    rows={k:counts(v) for k,v in groups.items()}
+    if all_rows is None or active is None or any(v is None for v in rows.values()): return None
+    if all_rows['matches']!=total or all_rows['completeFreshMatches']!=complete: return None
+    for key in ('matches','completeFreshMatches'):
+        if sum(v[key] for v in rows.values())!=all_rows[key]: return None
+        if sum(rows.get(k,{}).get(key,0) for k in ('scheduled','live'))!=active[key]: return None
+    return {'market':market,'allFixtures':all_rows,'activeFixtures':active,'byStatus':rows}
+
+def collector_freshness(rows,stamp):
+    # An old attempt remains historical evidence, not a fresh provider result.
+    result=[]
+    for row in rows:
+        at=attempt_time({'attemptedAt':row.get('observedAt')},stamp)
+        if at is None: continue
+        age=(stamp-at).total_seconds()/60
+        result.append({**row,'ageMinutes':round(age,2),'attemptFreshness':'recent' if age<=60 else 'stale'})
+    return result
+
 def snapshot(health, quotas, stamp):
     # An audit is a dated observation; do not create a point for a stale file.
     if not isinstance(health, dict) or health.get('date') != stamp.astimezone(TZ).date().isoformat():
@@ -178,6 +208,9 @@ def snapshot(health, quotas, stamp):
                                'completeFresh':complete,'completeFreshCoveragePct':pct,
                                'completeFreshCoverageStatus':'not_measured' if pct is None else 'meets_target' if pct >= 80 else 'below_target'}
         sports[sport] = {'matches':total,'markets':markets}
+        primary='1x2' if sport=='football' else 'moneyline'
+        status=primary_status_snapshot(raw.get('primaryCoverageAudit'),primary,total,markets[primary]['completeFresh'])
+        if status is not None: sports[sport]['primaryCoverageAudit']=status
         ip=inplay_snapshot(raw.get('inplay'))
         if ip is not None: sports[sport]['inplay']=ip
     return {'observedAt':observed.isoformat(),'recordedAt':stamp.isoformat(),'sports':sports,'quotas':quotas}
@@ -217,7 +250,7 @@ def build(root=ROOT, stamp=None):
     points = retain(existing,point,stamp)
     result = {'schema':1,'generatedAt':stamp.isoformat(),'dateUtc':stamp.astimezone(UTC).date().isoformat(),
               'retentionDays':31,'quotas':quotas,'points':points,
-              'efficiency':efficiency_reports(load(data/'free-odds-last-attempt.json'),load(data/'api-football-last-attempt.json'),stamp),
+              'efficiency':collector_freshness(efficiency_reports(load(data/'free-odds-last-attempt.json'),load(data/'api-football-last-attempt.json'),stamp),stamp),
               'note':'Reserved slots only, not actual provider usage or remaining quota. Hourly observations only; missing points are not backfilled. Fresh counts use existing 60-minute audit, denominator includes all fixtures, not only live matches. Complete fresh counts require comparable complete selections; missing legacy evidence is unknown and never backfilled.'}
     save(out,result)
     print('Odds monitoring: '+str(len(points))+' retained hourly observations; zero provider calls',flush=True)
