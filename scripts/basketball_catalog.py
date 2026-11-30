@@ -2,6 +2,8 @@
 Not an official table: tie-break rules vary by competition.
 """
 from collections import defaultdict
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from basketball_period_analytics import score_pair
 from basketball_dashboard_export import timestamp
 
@@ -56,10 +58,51 @@ def standings(rows, league_id, season):
     table.sort(key=lambda v:(-v["wins"]/v["played"],-v["margin"],str(v["team_id"])))
     return {"official":False,"league_id":league_id,"season":season,"invalid_matches":invalid,"table":table}
 
+def ranking_history(rows, league_id, season, interval="weekly", zone="Asia/Bangkok"):
+    """Unofficial cumulative standings; snapshots at observed match period ends.
+    Requires final records and timezone-aware start dates, not publication dates.
+    """
+    if interval not in ("daily","weekly","monthly"):
+        raise ValueError("invalid interval")
+    tz=ZoneInfo(zone)
+    buckets=defaultdict(list)
+    undated=0
+    for r in rows:
+        if not isinstance(r,dict) or r.get("league_id")!=league_id or r.get("season")!=season or r.get("status")!="final":
+            continue
+        t=timestamp(r)
+        if t is None:
+            undated+=1
+            continue
+        d=datetime.fromtimestamp(t,timezone.utc).astimezone(tz).date()
+        if interval=="weekly":
+            y,w,_=d.isocalendar()
+            key=f"{y}-W{w:02d}"
+        elif interval=="monthly":
+            key=d.strftime("%Y-%m")
+        else:
+            key=d.isoformat()
+        buckets[key].append(r)
+    cumulative=[]
+    snapshots=[]
+    for key in sorted(buckets):
+        cumulative.extend(buckets[key])
+        result=standings(cumulative,league_id,season)
+        snapshots.append({"period":key,"invalid_matches":result["invalid_matches"],
+                          "table":[dict(v,rank=i) for i,v in enumerate(result["table"],1)]})
+    return {"official":False,"interval":interval,"timezone":zone,
+            "undated_finals":undated,"snapshots":snapshots}
+
 if __name__=="__main__":
     r=dict(id="1",league_id="L",season="2026",status="final",home_id="A",away_id="B",final=[90,80])
     assert len(catalog([r])["teams"])==2
     assert standings([r,r],"L","2026")["table"][0]["wins"]==1
     assert standings([r,dict(r,final=[80,90])],"L","2026")["invalid_matches"]==1
     assert standings([r],"L","2027")["table"]==[]
+    first=dict(r,start="2026-11-29T16:00:00Z")
+    second=dict(r,id="2",start="2026-11-29T18:00:00Z",final=[70,80])
+    history=ranking_history([second,first],"L","2026","daily")
+    assert [x["period"] for x in history["snapshots"]]==["2026-11-29","2026-11-30"]
+    assert history["snapshots"][1]["table"][0]["played"]==2
+    assert ranking_history([r],"L","2026")["undated_finals"]==1
     print("PASS: catalog and standings smoke tests")
