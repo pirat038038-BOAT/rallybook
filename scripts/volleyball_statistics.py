@@ -1,0 +1,56 @@
+"""Provider-independent indoor volleyball statistics. Missing scores are not zero."""
+from collections import Counter
+
+def summarize(matches, team_id, limit=25, venue="all"):
+    if limit not in (5, 10, 15, 20, 25, None):
+        raise ValueError("Unsupported window")
+    if venue not in ("all", "home", "away", "neutral"):
+        raise ValueError("Unsupported venue")
+    rows = []
+    seen = set()
+    for m in sorted(matches, key=lambda x: x["start_at"], reverse=True):
+        if m["id"] in seen or m.get("status") != "finished":
+            continue
+        if team_id not in (m["home_id"], m["away_id"]):
+            continue
+        home = team_id == m["home_id"]
+        role = "neutral" if m.get("neutral") else ("home" if home else "away")
+        if venue != "all" and role != venue:
+            continue
+        sets = m.get("sets") or []
+        if m.get("best_of", 5) != 5 or not 3 <= len(sets) <= 5:
+            continue
+        if any(not isinstance(s, (list, tuple)) or len(s) != 2 or any(type(p) is not int or p < 0 for p in s) for s in sets):
+            continue
+        scores = [(s[0], s[1]) if home else (s[1], s[0]) for s in sets]
+        a = b = 0
+        valid = True
+        for i, (x,y) in enumerate(scores):
+            target = 15 if i == 4 else 25
+            if max(x,y) < target or abs(x-y) < 2 or (max(x,y) > target and abs(x-y) != 2) or max(a,b) == 3:
+                valid = False
+                break
+            a += x > y
+            b += y > x
+        if not valid or max(a,b) != 3:
+            continue
+        seen.add(m["id"])
+        rows.append((m["id"], m["start_at"], a,b,scores))
+        if limit is not None and len(rows) == limit:
+            break
+    n = len(rows)
+    wins = sum(a>b for _,_,a,b,_ in rows)
+    sw = sum(a for _,_,a,b,_ in rows)
+    sl = sum(b for _,_,a,b,_ in rows)
+    pf = sum(x for _,_,_,_,s in rows for x,y in s)
+    pa = sum(y for _,_,_,_,s in rows for x,y in s)
+    deciding = [r for r in rows if len(r[4]) == 5]
+    return {"matches":n,"wins":wins,"losses":n-wins,
+            "win_pct":100*wins/n if n else None,
+            "sets_won":sw,"sets_lost":sl,
+            "set_win_pct":100*sw/(sw+sl) if n else None,
+            "points_for":pf,"points_against":pa,
+            "avg_points_per_set":pf/(sw+sl) if n else None,
+            "deciding_set_win_pct":100*sum(r[2]>r[3] for r in deciding)/len(deciding) if deciding else None,
+            "score_distribution":dict(Counter(f"{a}:{b}" for _,_,a,b,_ in rows)),
+            "trend":[{"id":i,"date":d,"sets_for":a,"sets_against":b,"points_for":sum(x for x,y in s),"points_against":sum(y for x,y in s)} for i,d,a,b,s in reversed(rows)]}
