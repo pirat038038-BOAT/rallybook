@@ -143,9 +143,9 @@ def fill_results(doc,external,checked):
         prior=r.get("periodScores") or []
         if any(prior) and prior!=parts:
             if len(prior)!=2 or any(not isinstance(x,list) for x in prior):continue
-            if [[set_count(v) for v in x] for x in prior]!=[[int(v) for v in x] for x in parts]:continue
+            if any(len(side)>len(parts[i]) or any(v not in (None,"") and set_count(v)!=int(parts[i][j]) for j,v in enumerate(side)) for i,side in enumerate(prior)):continue
         if r.get("winner") not in (None,winner):continue
-        if r.get("status")=="completed" and len(old)==2 and all(v not in (None,"") for v in old) and any(prior) and r.get("winner")==winner:continue
+        if r.get("status")=="completed" and len(old)==2 and all(v not in (None,"") for v in old) and len(prior)==2 and all(isinstance(x,list) and len(x)==len(parts[i]) and all(set_count(v)==int(parts[i][j]) for j,v in enumerate(x)) for i,x in enumerate(prior)) and r.get("winner")==winner:continue
         r.update(status="completed",score=score,periodScores=parts,winner=winner)
         evidence=dict(provider="VolleyballAPI",source=BASE+"/matches/"+m["id"],checkedAt=checked)
         r["alsoReportedBy"]=[x for x in r.get("alsoReportedBy",[]) if x.get("provider")!="VolleyballAPI"]+[evidence]
