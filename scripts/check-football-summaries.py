@@ -22,3 +22,20 @@ assert len(M['select_jobs'](rows,{},now,99))==8
 assert not M['select_jobs']([row],{'attempts':{row['id']:{'at':now.isoformat()}}},now)
 assert M['feed_for']({**row,'tableKeys':['ESPN|soccer/eng.1|2026','ESPN|soccer/eng.2|2026']}) is None
 print('PASS: summary identity, exact score and time, no false lineups, bounded retry queue')
+
+# Explicit team statistics, partial observations and section provenance.
+stats_doc={**doc,'rosters':[],'boxscore':{'teams':[
+ {'team':{'id':'11'},'statistics':[{'name':'possessionPct','displayValue':'55.2%'},{'name':'totalShots','value':10},{'name':'shotsOnTarget','value':4},{'name':'wonCorners','value':0},{'name':'yellowCards','value':True},{'name':'expectedGoals','value':'1.25'},{'name':'offsides','value':1},{'name':'offsides','value':2}]},
+ {'team':{'id':'12'},'statistics':[{'name':'possessionPct','value':44.8},{'name':'totalShots','value':5},{'name':'shotsOnTarget','value':7},{'name':'redCards','value':0}]},
+ {'team':{'id':'99'},'statistics':[{'name':'totalShots','value':99}]}]}}
+stat_item=M['normalize_summary'](stats_doc,row,'soccer/eng.1','stats-source','stats-checked',P)
+assert stat_item['lineups']==[]
+assert stat_item['teamStats']=={'11':{'possessionPct':55.2,'totalShots':10,'shotsOnTarget':4,'wonCorners':0,'expectedGoals':1.25},'12':{'possessionPct':44.8,'redCards':0}}
+merged=M['retain_sections'](item,stat_item)
+assert merged['lineups']==item['lineups'] and merged['lineupCheckedAt']=='checked'
+metadata=M['enrich'](row,{row['id']:merged})
+assert metadata['teamStatsCheckedAt']=='stats-checked' and metadata['lineupCheckedAt']=='checked'
+assert M['enrich'](row,{row['id']:stat_item})['teamStats']['11']['totalShots']==10
+assert M['retain_sections'](stat_item,item)['teamStatsSource']=='stats-source'
+assert M['retain_sections'](item,{**stat_item,'binding':{}})['lineups']==[]
+print('PASS: explicit team statistics, exact team IDs, missing and conflicting values, cache section retention')
