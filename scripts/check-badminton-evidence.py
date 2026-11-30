@@ -82,3 +82,14 @@ with tempfile.TemporaryDirectory() as temp:
  p.write_text(json.dumps({'schema':1,'authorized':False,'matches':[x]}))
  assert I['load'](p,now)[1]['status']=='failed'
 print('PASS: authorized schedule input, Bangkok date, duplicates, invalid URLs and unknown prices')
+
+# Documented optional source, strict fixture identity and no fabricated odds.
+SA=runpy.run_path(str(root/'scripts/badminton-sportsapi.py'))
+fixture={'sport':'badminton','id':99,'home':{'id':1,'name':'Test A','kind':'individual'},'away':{'id':2,'name':'Test B','kind':'individual'},'league':{'id':5,'name':'Test Men Singles'},'startTime':'2026-12-01T02:00:00Z','status':{'type':'finished','finish':'regular'},'winner':'home','homeScore':{'current':2,'periods':{'period1':21,'period2':21}},'awayScore':{'current':0,'periods':{'period1':15,'period2':17}}}
+row=SA['normalize'](fixture,'2026-12-01','2026-12-01T10:00:00+07:00')
+assert row['time']=='09:00' and row['winner']==1 and row['prices']==[None,None] and row['periodScores']==[['21','21'],['15','17']]
+assert SA['normalize'](dict(fixture,stale=True),'2026-12-01','t')['status']=='unconfirmed'
+assert SA['collect'](['2026-12-01'],enabled=False)[1][0]['status']=='not_configured'
+rows,reports=SA['collect'](['2026-12-01'],fetch=lambda url:{'data':[fixture,dict(fixture,sport='football')],'meta':{'date':'2026-12-01','sport':'badminton','nextCursor':None,'complete':True}},enabled=True)
+assert len(rows)==1 and reports[0]['status']=='partial'
+print('PASS: optional SportsAPI normalized fixture and partial response')
