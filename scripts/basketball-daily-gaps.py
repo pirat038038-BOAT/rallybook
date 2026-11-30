@@ -49,6 +49,7 @@ def gaps(row,form=None):
         history=item((form or {}).get('records'),i)
         for j,k in enumerate(('wins','draws','losses')):
             if integer(counts[j]):continue
+            if k=='draws' and integer(counts[0]) and integer(counts[2]):continue # W/L-only table: not a missing factual draw value
             if all(v is None for v in counts) and isinstance(history,list) and len(history)==3 and all(integer(v) for v in history) and sum(history)>0:continue
             add(k+side,'not_reported_or_not_used' if k=='draws' else 'no_verified_record','league table / prior completed archive')
         info=row.get('priceInfo') or {}
