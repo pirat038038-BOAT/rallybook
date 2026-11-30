@@ -54,6 +54,15 @@ assert M['recover_league_countries']([dict(target)],[{**donor,'sourceContexts':[
 assert M['recover_league_countries']([dict(target)],[{**donor,'countryBasis':'venue'}])[0]['country']==''
 assert M['recover_league_countries']([dict(target)],[{**donor,'sourceConflicts':[{}]}])[0]['country']==''
 assert M['recover_league_countries']([dict(target)],[{**donor,'recoveredMetadata':{'country':{}}}])[0]['country']==''
+# Require both actual source-day segments for each Bangkok date.
+day=dt.date(2026,11,27)
+assert [d.isoformat() for d in M['source_day_plan'](day)]==['2026-11-27','2026-11-26','2026-11-28','2026-11-25']
+reports=[{'date':'2026-11-27','status':'ok'},{'date':'2026-11-26','status':'ok'}]
+assert M['source_day_status'](day,reports,[])==('ok',[])
+assert M['source_day_status'](day,reports[:1],[])==('partial',['2026-11-26'])
+assert M['source_day_status'](day,[{'date':'2026-11-28','status':'ok'}],[])==('unavailable',['2026-11-26','2026-11-27'])
+assert M['source_day_status'](day,[],[row])==('partial',['2026-11-26','2026-11-27'])
+assert M['source_day_status'](day,[{'date':'2026-11-26','status':'partial'}],[])==('partial',['2026-11-26','2026-11-27'])
 with tempfile.TemporaryDirectory() as d:
  p=pathlib.Path(d)/'test.json.gz';M['save'](p,{'matches':[row]});assert M['read'](p,{})=={'matches':[row]}
 print('PASS extra sports: seven categories, source ID, Bangkok rollover, finished scores, discipline, no invented odds, result retention and conflict handling')
