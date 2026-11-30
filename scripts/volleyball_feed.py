@@ -2,7 +2,7 @@
 import json
 import os
 import time
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from volleyball_freshness import parse_stamp
@@ -37,7 +37,14 @@ def validate(data):
     if any(not isinstance(o,dict) for o in odds): raise ValueError("Invalid odds row")
     return data
 
-def fetch(url, token=None, attempts=3, opener=urlopen, sleep=time.sleep):
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def secure_open(request, timeout):
+    return build_opener(NoRedirect()).open(request, timeout=timeout)
+
+def fetch(url, token=None, attempts=3, opener=secure_open, sleep=time.sleep):
     parts=urlsplit(url)
     if parts.scheme!="https" or not parts.hostname or parts.username or parts.password:
         raise ValueError("Use an HTTPS feed without embedded credentials")
@@ -66,6 +73,6 @@ def main():
     fixtures=merge_history(previous_fixtures(path),data["fixtures"])
     previous=json.loads(Path(path).read_text(encoding="utf-8")) if Path(path).exists() else {}
     previous_odds=previous.get("odds_history",[])
-    publish(build_report(fixtures,data.get("odds",[]),datetime.now(timezone.utc),previous_odds=previous_odds,aliases=data.get("match_aliases",[]),players=data.get("players",[]),points=data.get("point_history",[]),previous_players=previous.get("players",[]),previous_points=previous.get("point_history",[])),path)
+    publish(build_report(fixtures,data.get("odds",[]),datetime.now(timezone.utc),previous_odds=previous_odds,aliases=data.get("match_aliases",[]),players=data.get("players",[]),points=data.get("point_history",[]),previous_players=previous.get("players",[]),previous_points=previous.get("point_history",[]),previous_coverage=previous.get("coverage_history",[])),path)
 
 if __name__=="__main__": main()
