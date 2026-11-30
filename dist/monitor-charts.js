@@ -226,14 +226,29 @@ function badmintonGroups(m,field){
  return [...groups.values()].sort((a,b)=>b.played-a.played||a.label.localeCompare(b.label));
 }
 
+
+function badmintonRateChart(title,rows){
+ return '<h5>'+esc(title)+'</h5>'+rows.map(r=>{
+  const rate=r.played?100*r.win/r.played:null;
+  return '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(r.label)+'</span><strong>'+(rate===null?'—':rate.toFixed(2)+'% ('+r.win+'/'+r.played+')')+'</strong></div><svg role="img" aria-label="'+esc(r.label+' '+(rate===null?'ไม่มีข้อมูล':rate.toFixed(2)+'%'))+'" viewBox="0 0 300 10" preserveAspectRatio="none" style="width:100%;height:10px"><rect width="300" height="10" fill="currentColor" opacity=".1"/>'+(rate===null?'':'<rect width="'+3*rate+'" height="10" fill="#1767c5"/>')+'</svg></div>';
+ }).join('')+'<p>สเกลคงที่ 0–100% · — ไม่มีตัวอย่าง</p>';
+}
+function badmintonDifferenceChart(groups){
+ if(!groups.length)return '';
+ const data=groups.map(g=>({label:g.label,value:(g.for-g.against)/g.played}));
+ const max=Math.max(1,...data.map(r=>Math.abs(r.value)));
+ return '<h5>ผลต่างคะแนนเฉลี่ยตามระดับ</h5><p>แดง = ติดลบ · น้ำเงิน = บวก · เส้นกลาง = 0</p>'+data.map(r=>{
+  const width=150*Math.abs(r.value)/max,x=r.value<0?150-width:150;
+  return '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(r.label)+'</span><strong>'+(r.value>0?'+':'')+r.value.toFixed(2)+'</strong></div><svg role="img" aria-label="'+esc(r.label+' '+r.value.toFixed(2))+'" viewBox="0 0 300 12" preserveAspectRatio="none" style="width:100%;height:12px"><rect width="300" height="12" fill="currentColor" opacity=".1"/><rect x="'+x+'" width="'+width+'" height="12" fill="'+(r.value<0?'#c53030':'#1767c5')+'"/><line x1="150" x2="150" y1="0" y2="12" stroke="currentColor"/></svg></div>';
+ }).join('')+'<p>ช่วงสเกลสมมาตร ±'+max.toFixed(2)+' คะแนน</p>';
+}
+
 function badmintonLevelCharts(m){
  const groups=badmintonGroups(m,'level');
  if(!groups.length)return '';
- const rate=groups.map(g=>({label:g.label+' ('+g.played+' นัด)',value:Number((100*g.win/g.played).toFixed(2)),color:'#1767c5'}));
  const counts=groups.map(g=>({label:g.label,value:g.played,color:'#3973b6'}));
  const averages=groups.map(g=>({key:g.label,played:g.played,scored:g.played,avgFor:g.for/g.played,avgAgainst:g.against/g.played}));
- return bars('จำนวนแมตช์ตามระดับการแข่งขัน',counts,m.valid)+bars('อัตราชนะตามระดับการแข่งขัน',rate,0,'%')+scoreAverageHtml(averages,'คะแนน')+
- '<h5>ผลต่างคะแนนเฉลี่ยตามระดับ</h5>'+groups.map(g=>{const d=(g.for-g.against)/g.played;return '<p>'+esc(g.label)+' · <strong style="color:'+(d<0?'#c53030':'#1767c5')+'">'+(d>0?'+':'')+d.toFixed(2)+'</strong></p>'}).join('');
+ return bars('จำนวนแมตช์ตามระดับการแข่งขัน',counts,m.valid)+badmintonRateChart('อัตราชนะตามระดับการแข่งขัน',groups)+scoreAverageHtml(averages,'คะแนน')+badmintonDifferenceChart(groups);
 }
 
 function badmintonGroupsHtml(m){
@@ -248,7 +263,7 @@ function badmintonGameHtml(m){
  const rate=(w,t)=>t?(100*w/t).toFixed(2)+'% ('+w+'/'+t+')':'—';
  return '<h4>แบดมินตัน · วิเคราะห์รายเกม (21 คะแนน)</h4><p>แมตช์ที่ตรวจสอบสกอร์ครบ '+m.valid+' / '+m.eligible+' · ไม่รวมสกอร์ที่ไม่สอดคล้องกับรูปแบบนี้</p>'+
  (m.valid?bars('ผลการแข่งขันแยกสกอร์',Object.entries(m.results).map(([label,value])=>({label,value,color:label.startsWith('2')?'#1767c5':'#c53030'})),m.valid):'')+
- '<table><thead><tr><th>เกม</th><th>ชนะ</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+m.games.map((g,i)=>'<tr><td>'+(i+1)+'</td><td>'+rate(g.win,g.played)+'</td><td>'+(g.avgFor?.toFixed(2)??'—')+'</td><td>'+(g.avgAgainst?.toFixed(2)??'—')+'</td></tr>').join('')+'</tbody></table>'+
+ '<table><thead><tr><th>เกม</th><th>ชนะ</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+m.games.map((g,i)=>'<tr><td>'+(i+1)+'</td><td>'+rate(g.win,g.played)+'</td><td>'+(g.avgFor?.toFixed(2)??'—')+'</td><td>'+(g.avgAgainst?.toFixed(2)??'—')+'</td></tr>').join('')+'</tbody></table>'+badmintonRateChart('อัตราชนะรายเกม',m.games.map((g,i)=>({...g,label:'Game '+(i+1)})))+badmintonRateChart('อัตราชนะในสถานการณ์เฉพาะ',[{label:'Comeback',played:m.comeback,win:m.comebackWins},{label:'Deuce',played:m.deuce,win:m.deuceWins}])+
  '<p>พลิกชนะหลังแพ้เกมแรก: '+rate(m.comebackWins,m.comeback)+' · ชนะเกมดิวซ์: '+rate(m.deuceWins,m.deuce)+'</p>'+badmintonPointsHtml(m)+badmintonGroupsHtml(m);
 }
 
