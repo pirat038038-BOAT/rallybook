@@ -244,15 +244,6 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    if not rows and sport!='badminton':raise ValueError('No verified league-table rows')
    return key,{'sport':sport,'provider':ctx['provider'],'leagueName':(ctx['leagueName'] if 'college' in ctx.get('feed','') else json.loads(b).get('name',ctx['leagueName'])) if ctx['provider']=='ESPN' else ctx['leagueName'],'gender':'women' if 'womens-' in ctx.get('feed','') or '/wnba' in ctx.get('feed','') else 'men' if 'mens-' in ctx.get('feed','') or '/nba' in ctx.get('feed','') else None,'notApplicable':not rows,'rows':rows,'checkedAt':stamp,'source':url},None
   except Exception as e:return key,None,{'source':url,'error':str(e)}
- jobs=recovery['table_priority'](docs,table_jobs,state,today) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
- with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
-  for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
-   if error:errors.append(error)
-   state.setdefault('tableChecks',{})[key]={'status':'ok' if table else 'deferred' if 'budget' in str((error or {}).get('error','')).lower() else 'failed','checkedAt':table['checkedAt'] if table else (error or {}).get('checkedAt') or dt.datetime.now(TZ).isoformat(),'source':table['source'] if table else (error or {}).get('source'),'error':(error or {}).get('error')}
-   if table:
-    state['tables'][key]=table
-    RANKS['capture'](state,key,table)
-   if j%8==0:save(C['STATE'],state);print('Standing tables checked',j,'/',len(jobs),flush=True)
  # Historical standings requests are bounded and share the existing table deadline.
  if hourly_odds:
   previous=runpy.run_path(str(ROOT/'scripts/basketball-previous-rank-recovery.py'))
@@ -268,6 +259,15 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     state.setdefault('basketballPreviousChecks',{})[key]={'status':'ok','attemptedAt':attempted,'checkedAt':checked}
    except Exception as e:
     state.setdefault('basketballPreviousChecks',{})[key]={'status':'failed','attemptedAt':attempted,'error':str(e)}
+ jobs=recovery['table_priority'](docs,table_jobs,state,today) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
+ with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
+  for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
+   if error:errors.append(error)
+   state.setdefault('tableChecks',{})[key]={'status':'ok' if table else 'deferred' if 'budget' in str((error or {}).get('error','')).lower() else 'failed','checkedAt':table['checkedAt'] if table else (error or {}).get('checkedAt') or dt.datetime.now(TZ).isoformat(),'source':table['source'] if table else (error or {}).get('source'),'error':(error or {}).get('error')}
+   if table:
+    state['tables'][key]=table
+    RANKS['capture'](state,key,table)
+   if j%8==0:save(C['STATE'],state);print('Standing tables checked',j,'/',len(jobs),flush=True)
  save(C['STATE'],state);counts={};daily=read(OUT/'enrichment-health.json').get('dates',{}) if recent and (OUT/'enrichment-health.json').exists() else {}
  for (sport,day),(path,doc)in docs.items():
   for row in doc['matches']:C['apply'](row,state,sport)
