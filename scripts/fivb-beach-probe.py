@@ -3,6 +3,7 @@
 No network unless both explicit approval and an application identifier are set.
 Local venue dates are not Bangkok dates; this probe deliberately never imports them.
 """
+import collections
 import datetime as dt
 import json
 import os
@@ -14,7 +15,7 @@ from zoneinfo import ZoneInfo
 ENDPOINT = 'https://www.fivb.org/Vis2009/XmlRequest.asmx'
 FIELDS = ('No NoTournament TournamentName TournamentTitle LocalDate LocalTime '
           'NoTeamA NoTeamB TeamAName TeamBName TeamAFederationCode TeamBFederationCode '
-          'Status MatchPointsA MatchPointsB PointsTeamASet1 PointsTeamBSet1 '
+          'Status ResultType RoundName Court TournamentCode LastChangeDT MatchPointsA MatchPointsB PointsTeamASet1 PointsTeamBSet1 '
           'PointsTeamASet2 PointsTeamBSet2 PointsTeamASet3 PointsTeamBSet3').split()
 
 def request_xml(first, last):
@@ -32,22 +33,28 @@ def summarize(raw, first, last):
         raise ValueError('unexpected response schema')
     counts=dict.fromkeys(FIELDS,0)
     valid=0
-    ids=set()
+    # A duplicate provider ID is ambiguous even when one copy looks valid.
+    ids=collections.Counter()
+    for node in root:
+        try:
+            ids[int(node.get('No',''))]+=1
+        except ValueError:
+            pass
     for node in root:
         a=node.attrib
         try:
             day=dt.date.fromisoformat(a['LocalDate'])
             mid,tid,ta,tb=(int(a[k]) for k in ('No','NoTournament','NoTeamA','NoTeamB'))
-            if min(mid,tid,ta,tb)<=0 or ta==tb or not first<=day<=last or mid in ids:
+            if min(mid,tid,ta,tb)<=0 or ta==tb or not first<=day<=last or ids[mid]!=1:
                 continue
         except (KeyError,ValueError):
             continue
-        ids.add(mid)
         valid+=1
         for k in counts:
             counts[k]+=bool(a.get(k,'').strip())
     return {'rows':len(root),'validIdentities':valid,'rejected':len(root)-valid,
-            'fieldsPresent':counts,'dateBasis':'venue-local','publicationReady':False}
+            'fieldsPresent':counts,'fieldsMissing':{k:valid-v for k,v in counts.items()},
+            'fieldCoveragePct':{k:round(100*v/valid,2) if valid else None for k,v in counts.items()},'dateBasis':'venue-local','publicationReady':False}
 
 def main():
     if os.environ.get('FIVB_VIS_PROBE_APPROVED')!='true' or not os.environ.get('FIVB_VIS_APP_ID'):
@@ -76,9 +83,14 @@ def self_test():
     day=dt.date(2026,11,30)
     assert ET.fromstring(request_xml(day,day)).find('Filter').get('FirstDate')==day.isoformat()
     row='<BeachMatch No="1" NoTournament="2" NoTeamA="3" NoTeamB="4" LocalDate="2026-11-30" TeamAName="A"/>'
-    result=summarize(('<BeachMatches>'+row+row+'</BeachMatches>').encode(),day,day)
-    assert result['validIdentities']==1 and result['rejected']==1
+    duplicates=summarize(('<BeachMatches>'+row+row+'</BeachMatches>').encode(),day,day)
+    assert duplicates['validIdentities']==0 and duplicates['rejected']==2
+    assert duplicates['fieldCoveragePct']['TeamAName'] is None
+    result=summarize(('<BeachMatches>'+row+'</BeachMatches>').encode(),day,day)
+    assert result['validIdentities']==1 and result['rejected']==0
     assert result['fieldsPresent']['TeamAName']==1 and result['fieldsPresent']['TeamBName']==0
+    assert result['fieldsMissing']['TeamBName']==1 and result['fieldCoveragePct']['TeamBName']==0
+    assert result['fieldCoveragePct']['TeamAName']==100
     assert not result['publicationReady']
     for bad in (b'<Error/>',b'<!DOCTYPE x><BeachMatches/>'):
         try:
