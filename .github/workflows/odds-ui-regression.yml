@@ -54,6 +54,10 @@ on:
       - "scripts/sync-volleyball-daily-odds.py"
       - "scripts/test-volleyball-daily-odds-sync.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/recover-daily-fields.py"
+      - "scripts/enrich-schedule.py"
+      - "scripts/report-daily-field-coverage.py"
+      - "scripts/check-daily-field-recovery.py"
       - "scripts/refresh-sports-odds-fallback.py"
       - "scripts/refresh-market-odds.py"
       - "scripts/market-parser.py"
@@ -117,6 +121,7 @@ jobs:
         run: python scripts/prepare-independent.py --check-only
       - run: python scripts/check-football-player-market.py
       - run: python scripts/check-odds-monitoring.py
+      - run: python scripts/check-daily-field-recovery.py
       - run: python scripts/check-free-odds.py
       - run: python scripts/check-api-sports-extra-probe.py
       - run: python scripts/test-volleyball-daily-odds-sync.py

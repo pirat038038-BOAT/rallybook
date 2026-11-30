@@ -281,7 +281,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:
     check=state.get('oddsChecks',{}).get(sport+'|'+source_day,{})
     if check.get('status')=='ok':actual.append(check['checkedAt'])
-  doc['enrichmentAttemptedAt']=dt.datetime.now(TZ).isoformat();doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()) if actual else None;save(path,doc);c=counts.setdefault(sport,{'matches':0,'rankedSides':0,'pricedMatches':0});c['matches']+=len(doc['matches']);c['rankedSides']+=sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']);c['pricedMatches']+=sum(all(p is not None for p in m.get('prices',[]))for m in doc['matches'])
+  doc['enrichmentAttemptedAt']=dt.datetime.now(TZ).isoformat();doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()) if actual else None;save(path,doc);c=counts.setdefault(sport,{'matches':0,'rankedSides':0,'pricedMatches':0});c['matches']+=len(doc['matches']);c['rankedSides']+=sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']);c['pricedMatches']+=sum(len(m.get('prices') or [])==2 and all(type(p) in (int,float) and 1<p<100000 for p in m['prices']) and bool(m.get('priceInfo')) for m in doc['matches'])
   if sport=='badminton':
    # Reflect newly recovered fixtures in the daily index; do not fabricate a
    # successful fixture-provider refresh timestamp or overwrite partial status.

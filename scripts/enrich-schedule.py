@@ -1,5 +1,5 @@
 """Fetch public tournament metadata and current player profiles for announced fixtures."""
-import runpy,pathlib,json,urllib.request,re,concurrent.futures,datetime as dt,tempfile,os
+import runpy,pathlib,json,urllib.request,urllib.error,re,concurrent.futures,datetime as dt,tempfile,os
 from lxml import html
 M=runpy.run_path(str(pathlib.Path(__file__).with_name('explorer-data.py')));text=M['text'];BASE=M['BASE'];CACHE=M['CACHE'];OUT=pathlib.Path('/tmp/rally-explorer-meta');OUT.mkdir(exist_ok=True)
 def fetch(url,kind,refresh=False):
@@ -12,7 +12,8 @@ def fetch(url,kind,refresh=False):
  try:
   fetch_url=url
   try:body=urllib.request.urlopen(fetch_url,timeout=18).read()
-  except OSError:
+  except OSError as exc:
+   if isinstance(exc,urllib.error.HTTPError) and exc.code in (403,429):raise
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
    body=urllib.request.urlopen(fetch_url,timeout=18).read()
@@ -46,6 +47,7 @@ def fetch(url,kind,refresh=False):
    json.dump(result,tmp,ensure_ascii=False,separators=(',',':'));tmpname=tmp.name
   os.replace(tmpname,path)
   return result
+ except urllib.error.HTTPError as e:return {'url':url,'error':str(e),'httpStatus':e.code,'retryAfter':e.headers.get('Retry-After') if e.headers else None}
  except Exception as e:return {'url':url,'error':str(e)}
 if __name__=='__main__':
  records=[r for f in CACHE.glob('*.json') for r in json.loads(f.read_text())['matches'] if '2026-11-01'<=r['date']<='2026-11-10'];events=sorted(set(r['tournament']['url'] for r in records));players=sorted(set(p['url'] for r in records if r['discipline']=='singles' for p in r['players']));jobs=[(u,'event') for u in events]+[(u,'player') for u in players];print('jobs',len(events),len(players),flush=True)

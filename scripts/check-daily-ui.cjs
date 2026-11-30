@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,fieldCoverageHTML,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -73,3 +73,7 @@ console.log('PASS: tennis tournament counts, same-name male/female separation, e
  const h=X.tournamentListHTML(v,new Set(['a','c']),gs);assert(h.includes('data-tournament-header')&&h.includes('data-tournament-status="live"')&&h.includes('เฉพาะที่เลือก')&&h.includes('รวมทั้งหมด'));
  console.log('PASS country/status filters, ascending count, selected totals and status buttons');
 }
+
+const columnReport={schema:1,generatedAt:'2026-11-30T12:00:00Z',days:{'2026-11-30':{tennis:{status:'observed',matches:2,columns:{priceA:{eligible:2,available:1,missing:1,sourcePlan:'<source>'},score:{eligible:0,available:0,missing:0,sourcePlan:'results'}}}}}};
+const auditHTML=api.fieldCoverageHTML(columnReport,'2026-11-30');assert(auditHTML.includes('50.00%')&&auditHTML.includes('ไม่เกี่ยวข้อง')&&auditHTML.includes('&lt;source&gt;'));assert(api.fieldCoverageHTML(columnReport,'2026-12-01').includes('ยังไม่มีรายงาน'));
+console.log('PASS: daily tennis missing-field coverage, selected date and escaped source plan');
