@@ -119,3 +119,31 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  assert(!S.dailyMissingColumns([base],'badminton').some(f=>f.name==='อันดับลีก A'));
  assert(S.dailyMissingColumnsHtml([base],'football').includes('ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ'));
 }
+
+{
+ const q={recordedOnly:true,sameBookmaker:true,provider:'Scores24',source:'https://scores24.live/',checkedAt:'2026-11-30T10:00:00Z',sides:[{price:1.8,bookmaker:'Book'},{price:2.1,bookmaker:'Book'}]};
+ const m={id:'basketball-archive',a:'A',b:'B',date:'2026-11-30',start:'2026-11-30T14:00:00Z',status:'completed',prices:[null,null],archivedWinnerInfo:q};
+ assert(S.priceCell(m,0).includes('1.80')&&S.priceCell(m,0).includes('ไม่ใช่ราคาปัจจุบัน'));
+ assert(S.teamPrice(m,1).includes('2.10'));
+ const fields=S.dailyMissingColumns([m],'basketball');
+ assert.equal(fields.find(f=>f.name==='ราคา A').missing,1);
+ assert.equal(fields.find(f=>f.name==='ราคา A (รวมราคาบันทึก)').missing,0);
+ assert(S.coverage([m],{}).includes('มีราคา A/B 0 / 1'));
+ assert.equal(S.recordedWinner({...m,start:q.checkedAt}),null);
+ assert.equal(S.recordedWinner({...m,archivedWinnerInfo:{...q,sides:[q.sides[0],{...q.sides[1],bookmaker:'Other'}]}}),null);
+ assert.equal(S.recordedWinner({...m,sourceConflicts:true}),null);
+ assert.equal(S.recordedWinner(m,Date.parse('2026-11-30T09:00:00Z')),null);
+ console.log('PASS recorded basketball daily prices and separate display versus primary coverage');
+}
+
+{
+ const q={market:'totals',period:'match',unit:'points',line:180.5,provider:'ESPN',bookmaker:'Book',source:'https://www.espn.com/',checkedAt:'2026-11-30T10:00:00Z',phase:'source_display',recordedOnly:true,prices:{Over:1.85,Under:2.0}};
+ const m={id:'market-test',a:'A',b:'B',date:'2026-11-30',start:'2026-11-30T14:00:00Z',status:'completed',archivedMarketInfo:[q]};
+ assert(S.basketballMarketDetails(m).includes('O/U 180.5'));
+ assert(S.rowCells(m,'basketball').at(-1).includes('Over 1.85'));
+ assert(!S.rowCells(m,'football').at(-1).includes('O/U 180.5'));
+ assert.equal(S.dailyMissingColumns([m],'basketball').find(f=>f.name==='Over / Under (ราคาบันทึก)').missing,0);
+ assert.equal(S.recordedBasketballMarkets({...m,archivedMarketInfo:[{...q,period:'quarter-1'}]}).length,0);
+ assert.equal(S.recordedBasketballMarkets({...m,archivedMarketInfo:[{...q,prices:{Over:1.85}}]}).length,0);
+ console.log('PASS basketball archived full-match market details and coverage isolation');
+}

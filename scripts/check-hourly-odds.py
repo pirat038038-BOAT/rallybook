@@ -628,3 +628,34 @@ bad_b=copy.deepcopy(base_b)
 assert 'periodScores' not in BF['fill'](bad_b,{**other_b,'score':['90','70']})
 assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0,'losses':3},{'rank':2,'wins':3,'losses':0}]},'basketball')==0
 print('PASS: verified basketball column recovery and W/L-only standings')
+
+# Explicit approved-import provider paths are scoped by sport; never confuse
+# a daily source snapshot with a freshly downloaded stale price.
+for sport,provider in [('basketball','API-Basketball'),('volleyball','API-Volleyball')]:
+ api_quotes=[bridge_quote(k,market='moneyline',provider=provider,source='https://api-sports.io/sports/'+sport) for k in ('A','B')]
+ stat,rr=bridge_run(api_quotes,sport=sport)
+ assert stat['updated']==1 and stat['updatedByProvider']=={provider:1}
+ assert rr['priceInfo']['observationBasis']=='provider_snapshot_update'
+ assert bridge_run(api_quotes,sport='badminton')[0]['updated']==0
+ assert bridge_run([dict(q,source='https://example.com/') for q in api_quotes],sport=sport)[0]['updated']==0
+ assert bridge_run([dict(q,observationBasis='market_polled_at') for q in api_quotes],sport=sport)[0]['updated']==0
+ assert bridge_run([dict(q,checkedAt='2026-11-30T10:00:00Z') for q in api_quotes],sport=sport)[0]['updated']==0
+ assert bridge_run([dict(q,sourceMatchId=None) for q in api_quotes],sport=sport)[0]['updated']==0
+ assert bridge_run(api_quotes[:1],sport=sport)[0]['updated']==0
+print('PASS: approved API-Sports price archive bridge and source/sport/time/identity safeguards')
+
+# Historical display never changes primary price fields or the fresh coverage metric.
+arch_doc={'sport':'basketball','date':bridge_day,'matches':[bridge_fixture()]}
+arch_quotes=[bridge_quote(k,market='moneyline',provider='MoviOdds',checkedAt='2026-11-30T10:00:00Z',observationBasis='last_price_change') for k in ('A','B')]
+arch_doc_quotes={'sport':'basketball','date':bridge_day,'records':arch_quotes}
+assert B['basketball_recorded_winners'](arch_doc,arch_doc_quotes,bridge_day,bridge_now)==1
+ar=arch_doc['matches'][0]
+assert ar['prices']==[None,None] and 'priceInfo' not in ar and 'priceCheck' not in ar
+assert ar['archivedWinnerInfo']['recordedOnly'] is True
+assert B['basketball_recorded_winners'](arch_doc,arch_doc_quotes,bridge_day,bridge_now)==0
+assert B['basketball_recorded_winners'](arch_doc,{'sport':'basketball','date':bridge_day,'records':arch_quotes[:1]},bridge_day,bridge_now)==1
+assert 'archivedWinnerInfo' not in ar
+for invalid in [arch_quotes+[dict(arch_quotes[0],price=3.8)], [dict(q,phase='live') for q in arch_quotes], [dict(q,a='Beta',b='Alpha') for q in arch_quotes], [dict(q,bookmaker='unknown') for q in arch_quotes]]:
+ assert B['basketball_recorded_winners'](arch_doc,dict(arch_doc_quotes,records=invalid),bridge_day,bridge_now)==0
+assert B['bridge'](arch_doc,arch_doc_quotes,'basketball',bridge_day,bridge_now)['completeRecentAfter']==0
+print('PASS: recorded basketball pairs display without inflating current price coverage')

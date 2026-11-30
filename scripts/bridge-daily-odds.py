@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 R=runpy.run_path(str(ROOT/'scripts/report-odds-freshness.py'))
 SPORTS=('football','basketball','volleyball','badminton')
-PROVIDERS={'MoviOdds','API-Football'}
+PROVIDERS={'football':{'MoviOdds','API-Football'},'basketball':{'MoviOdds','API-Basketball'},'volleyball':{'MoviOdds','API-Volleyball'},'badminton':{'MoviOdds'}}
 def valid_price(v):return type(v) in (int,float) and 1<v<100000
 def complete_existing(row,sport,now):
     q=row.get('priceInfo') or {};s=q.get('sides') or []
@@ -33,7 +33,7 @@ def bridge(doc,archive,sport,day,now):
     market='1x2' if sport=='football' else 'moneyline';required={'A','X','B'} if sport=='football' else {'A','B'}
     groups={}
     for q in archive['records']:
-        if not isinstance(q,dict) or q.get('matchId') not in eligible or q.get('provider') not in PROVIDERS:continue
+        if not isinstance(q,dict) or q.get('matchId') not in eligible or q.get('provider') not in PROVIDERS.get(sport,set()):continue
         row=eligible[q['matchId']]
         # Archive producers already bind fixture IDs and side orientation.
         # Also require exact ordered published names: no fuzzy or reverse join here.
@@ -41,6 +41,9 @@ def bridge(doc,archive,sport,day,now):
         t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source')
         if not t or not 0<=(now-t).total_seconds()<=3600 or not book or not isinstance(source,str) or not source.startswith('https://') or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('identityVerified') is False:continue
         if q.get('observationBasis') not in ('market_polled_at','provider_snapshot_update'):continue
+        # API-Sports import is gated upstream by free-plan and publication approval.
+        # Accept only explicit source snapshot observations from the scoped adapter.
+        if q.get('provider') in ('API-Basketball','API-Volleyball') and (q.get('observationBasis')!='provider_snapshot_update' or source!='https://api-sports.io/sports/'+sport or not q.get('sourceMatchId')):continue
         key=(q['matchId'],q['provider'],book,source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
         groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
     best={}
@@ -67,6 +70,86 @@ def bridge(doc,archive,sport,day,now):
     result['completeRecentAfter']=sum(recent(r) for r in eligible.values())
     result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentAfter']
     return result
+def basketball_recorded_winners(doc,archive,day,now):
+    """Separate historical display field, never a fresh price or a priceCheck success."""
+    if doc.get('sport')!='basketball' or doc.get('date')!=day:return 0
+    rows=doc.get('matches',[])
+    counts=collections.Counter(r.get('id') for r in rows)
+    targets={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('a') and r.get('b') and r['a']!=r['b'] and not r.get('sourceConflicts') and r.get('status') in ('scheduled','live','completed') and R['instant'](r.get('start'))}
+    if not isinstance(archive,dict) or archive.get('sport')!='basketball' or archive.get('date')!=day or not isinstance(archive.get('records'),list):return 0
+    groups={}
+    for q in archive['records']:
+        if not isinstance(q,dict) or q.get('matchId') not in targets or q.get('provider') not in ('Scores24','MoviOdds','ESPN','GoldEdge','API-Basketball'):continue
+        row=targets[q['matchId']]
+        if q.get('a')!=row['a'] or q.get('b')!=row['b'] or q.get('market')!='moneyline' or q.get('period')!='match' or q.get('unit')!='winner' or q.get('line') not in (None,'') or q.get('selection') not in ('A','B') or not valid_price(q.get('price')):continue
+        if q.get('identityVerified') is False or q.get('phase') not in ('source_display','current','prematch','pre_match') or R['quote_stage'](q)=='inplay' or q.get('inPlay') is True or R['norm'](q.get('stage')) in ('live','inplay','in_play') or R['historical'](q):continue
+        t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source')
+        if not t or t>now or t>=R['instant'](row['start']) or not book or not isinstance(source,str) or not source.startswith('https://'):continue
+        if q['provider']=='API-Basketball' and (source!='https://api-sports.io/sports/basketball' or q.get('observationBasis')!='provider_snapshot_update' or not q.get('sourceMatchId')):continue
+        key=(q['matchId'],q['provider'],book,source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
+        groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
+    best={}
+    for key,legs in groups.items():
+        if set(legs)!={'A','B'} or any(len({q['price'] for q in v})!=1 for v in legs.values()):continue
+        mid,provider,book,source,t,phase,stage,sid,basis=key
+        order=(t,provider,book,source)
+        if mid in best and best[mid][0]>=order:continue
+        best[mid]=(order,{'market':'match_winner','sides':[{'price':legs[k][0]['price'],'bookmaker':legs[k][0]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':phase,'observationBasis':basis,'recordedOnly':True})
+    changed=0
+    for row in rows:
+        current=row.get('priceInfo') or {}
+        has_current=bool(current and len(row.get('prices') or [])==2 and all(valid_price(p) for p in row['prices']))
+        info=best[row['id']][1] if not has_current and row.get('id') in targets and row.get('id') in best else None
+        if info is not None and row.get('archivedWinnerInfo')!=info:
+            row['archivedWinnerInfo']=info;changed+=1
+        elif info is None and 'archivedWinnerInfo' in row:
+            row.pop('archivedWinnerInfo');changed+=1
+    return changed
+
+def basketball_recorded_markets(doc,archive,day,now):
+    """Expose complete full-match spread and totals pairs as historical observations."""
+    if doc.get('sport')!='basketball' or doc.get('date')!=day:return 0
+    if not isinstance(archive,dict) or archive.get('sport')!='basketball' or archive.get('date')!=day or not isinstance(archive.get('records'),list):return 0
+    rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
+    targets={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('a') and r.get('b') and r['a']!=r['b'] and not r.get('sourceConflicts') and r.get('status') in ('scheduled','live','completed') and R['instant'](r.get('start'))}
+    groups={}
+    for q in archive['records']:
+        if not isinstance(q,dict) or q.get('matchId') not in targets or q.get('provider') not in ('Scores24','MoviOdds','ESPN','GoldEdge','API-Basketball'):continue
+        row=targets[q['matchId']];market=q.get('market');line=q.get('line')
+        required={'A','B'} if market=='handicap' else {'Over','Under'} if market=='totals' else set()
+        if q.get('a')!=row['a'] or q.get('b')!=row['b'] or q.get('period')!='match' or q.get('unit')!='points' or q.get('selection') not in required or type(line) not in (int,float) or not -1000<line<1000 or (market=='totals' and line<0) or not valid_price(q.get('price')):continue
+        if q.get('identityVerified') is False or q.get('inPlay') is True or R['norm'](q.get('stage')) in ('live','inplay','in_play') or R['norm'](q.get('phase')) in ('live','inplay','in_play'):continue
+        t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source');phase=q.get('phase')
+        if not t or t>now or not book or not isinstance(source,str) or not source.startswith('https://'):continue
+        if phase=='close':
+            if row['status']!='completed':continue
+        elif phase not in ('source_display','current','prematch','pre_match') or R['historical'](q) or t>=R['instant'](row['start']):continue
+        if q['provider']=='API-Basketball' and (source!='https://api-sports.io/sports/basketball' or q.get('observationBasis')!='provider_snapshot_update' or not q.get('sourceMatchId')):continue
+        key=(q['matchId'],market,line,q['provider'],book,source,t,phase,q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
+        groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
+    best={}
+    for key,legs in groups.items():
+        mid,market,line,provider,book,source,t,phase,stage,sid,basis=key
+        selections=('A','B') if market=='handicap' else ('Over','Under')
+        if set(legs)!=set(selections) or any(len({q['price'] for q in v})!=1 for v in legs.values()):continue
+        # Retain one latest complete quote per match/market/line; never join legs.
+        k=(mid,market,line);order=(t,provider,book,source)
+        if k in best and best[k][0]>=order:continue
+        best[k]=(order,{'market':market,'period':'match','unit':'points','line':line,'provider':provider,'bookmaker':legs[selections[0]][0]['bookmaker'],'source':source,'checkedAt':t.isoformat(),'phase':phase,'recordedOnly':True,'prices':{s:legs[s][0]['price'] for s in selections}})
+    per=collections.defaultdict(lambda:collections.defaultdict(list))
+    for (mid,market,line),(order,info) in best.items():per[mid][market].append((order,info))
+    changed=0
+    for row in rows:
+        values=[]
+        if row.get('id') in targets:
+            for market in ('handicap','totals'):
+                values.extend(info for _,info in sorted(per[row['id']][market],key=lambda x:(x[0],x[1]['line']),reverse=True)[:6])
+        if values and row.get('archivedMarketInfo')!=values:
+            row['archivedMarketInfo']=values;changed+=1
+        elif not values and 'archivedMarketInfo' in row:
+            row.pop('archivedMarketInfo');changed+=1
+    return changed
+
 def read(path):
     if not path.exists():return None
     return json.loads(gzip.decompress(path.read_bytes()))
@@ -77,12 +160,18 @@ def main():
     report={'checkedAt':now.isoformat(),'sports':{}}
     for sport in SPORTS:
         report['sports'][sport]={}
-        for offset in (0,1,2):
+        for offset in ((-2,-1,0,1,2) if sport=='basketball' else (0,1,2)):
             day=(today+dt.timedelta(days=offset)).isoformat();path=D/'sports-daily'/sport/(day+'.json.gz')
             doc=read(path)
             if doc is None:continue
-            stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
-            if stats['updated']:
+            archive=read(D/'odds-history'/sport/(day+'.json.gz'))
+            stats=bridge(doc,archive,sport,day,now)
+            if sport=='basketball':
+                stats['recordedDisplayChanged']=basketball_recorded_winners(doc,archive,day,now)
+                stats['recordedDisplayMatches']=sum(bool(r.get('archivedWinnerInfo')) for r in doc['matches'])
+                stats['recordedMarketsChanged']=basketball_recorded_markets(doc,archive,day,now)
+                stats['recordedMarketMatches']={m:sum(any(q['market']==m for q in r.get('archivedMarketInfo',[])) for r in doc['matches']) for m in ('handicap','totals')}
+            if stats['updated'] or stats.get('recordedDisplayChanged') or stats.get('recordedMarketsChanged'):
                 doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
             report['sports'][sport][day]=stats
     p=D/'sports-daily/archive-odds-bridge-health.json';tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')));tmp.replace(p)
