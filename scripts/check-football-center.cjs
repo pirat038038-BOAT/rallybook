@@ -9,6 +9,9 @@ const rows=[
 ];
 const ids=f=>select(rows,f).rows.map(r=>r.id);
 assert.deepEqual(ids({}),['d','b','a','c']);
+assert.deepEqual(ids({team:null}),ids({}));
+assert.deepEqual(ids({team:undefined}),ids({}));
+assert.deepEqual(ids({team:123}),[]);
 assert.deepEqual(ids({order:'asc'}),['a','b','d','c']);
 assert.deepEqual(ids({gender:'women'}),['b']);
 assert.deepEqual(ids({gender:'unknown'}),['c']);
