@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Daily Fixtures Dashboard · Rallybook Sports</title><script src="runtime-data.js?v=github-20261127"></script><link rel="stylesheet" href="style.css"><style>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Daily Fixtures Dashboard · Rallybook Sports</title><script src="/runtime-data.js?v=github-20261127"></script><link rel="stylesheet" href="style.css"><style>
 .overview{max-width:1180px;margin:auto;padding:16px}.overview *{box-sizing:border-box}.overview h1{font-size:clamp(24px,4vw,38px)}.overview .panel{background:#fff;border:1px solid #d9e3df;border-radius:12px;padding:16px;margin:16px 0;color:#17362e}.overview .toolbar{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.overview label{display:flex;gap:6px;align-items:center}.overview .filter-label{flex-direction:column;align-items:start}.overview button,.overview input,.overview select,.overview .open-sport{font:inherit;min-height:42px;padding:8px 12px;border:1px solid #b9c9c2;border-radius:7px;background:#fff;color:#17362e}.overview button,.overview .open-sport{cursor:pointer;font-weight:600}.overview button:disabled{opacity:.5;cursor:default}.overview .sports{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px;margin:10px 0}.overview .sports input{min-height:0;width:20px;height:20px;accent-color:#16644f}.overview .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:16px}.overview .metrics>div{background:#eaf3ee;padding:14px;border-radius:8px}.overview .metrics strong{display:block;font-size:28px;margin-top:4px}.overview .scroll{overflow-x:auto}.overview table{border-collapse:collapse;width:100%;min-width:780px}.overview th,.overview td{padding:12px 10px;border-bottom:1px solid #d9e3df;text-align:left}.overview thead{background:#164c3c;color:white}.overview .num{text-align:right;font-variant-numeric:tabular-nums}.overview td small{display:block;margin-top:5px}.overview .pill{display:inline-block;padding:4px 8px;border-radius:5px;font-size:13px}.overview .ok{background:#e0f2e5;color:#12552c}.overview .warn{background:#fff0d9;color:#854812}.overview .open-sport{display:inline-block;text-decoration:none;background:#eaf3ee;white-space:nowrap}.overview .note{font-size:14px;line-height:1.6}.overview input[type=search]{max-width:100%}
-</style></head><body><header><b>◉ Rallybook</b><a href="index.html">หน้าแรก</a><a href="sports.html">รายการแข่งขันแยกกีฬา</a><a href="in-play.html">In-Play Center</a><a href="index.html?section=daily">เทนนิส</a></header><main class="overview"><section class="hero"><small>DAILY FIXTURES DASHBOARD / UTC+7</small><h1>การแข่งขันประจำวัน · ทุกกีฬา</h1><p>เลือกวันและกีฬา จากนั้นเปิดรายชื่อลีก / ทัวร์นาเมนต์และแมตช์จากหน้ารายละเอียด</p></section>
+</style></head><body><header><b>◉ Rallybook</b><a href="index.html">หน้าแรก</a><a href="sports.html">รายการแข่งขันแยกกีฬา</a><a href="index.html?section=daily">เทนนิส</a><a href="in-play.html">In-Play Center</a></header><main class="overview"><section class="hero"><small>DAILY FIXTURES DASHBOARD / UTC+7</small><h1>การแข่งขันประจำวัน · ทุกกีฬา</h1><p>เลือกวันและกีฬา จากนั้นเปิดรายชื่อลีก / ทัวร์นาเมนต์และแมตช์จากหน้ารายละเอียด</p></section>
 <section class="panel"><div class="toolbar"><button id="overview-prev">← วันก่อน</button><label class="filter-label">วันที่ (เวลาไทย)<input id="overview-date" type="date"></label><button id="overview-today">วันนี้</button><button id="overview-next">วันถัดไป →</button><button id="overview-refresh">ตรวจข้อมูลใหม่</button></div><p id="overview-status" role="status">กำลังตรวจดัชนีข้อมูล…</p>
 <details open><summary>เลือกกีฬา (ติ๊กได้หลายรายการ)</summary><div class="toolbar"><button id="overview-all">ทุกกีฬา</button><button id="overview-core">5 กีฬาหลัก</button><button id="overview-none">ไม่เลือกเลย</button></div><div id="overview-sports" class="sports"></div></details>
-<div class="toolbar"><label class="filter-label">ค้นหากีฬา<input id="overview-query" type="search" placeholder="ชื่อภาษาไทย / English"></label><label class="filter-label">สถานะข้อมูล<select id="overview-mode"><option value="all">ทั้งหมด</option><option value="matches">มีแมตช์ในดัชนี</option><option value="attention">ต้องตรวจสอบ</option></select></label><label class="filter-label">เรียงตาม<select id="overview-order"><option value="default">ลำดับกีฬา</option><option value="count">จำนวนแมตช์มากไปน้อย</option><option value="name">ชื่อกีฬา</option></select></label><button id="overview-reset">ล้างตัวกรอง</button></div><div id="overview-metrics" class="metrics" aria-live="polite"></div></section>
-<section class="panel"><div class="toolbar"><h2>ภาพรวมตามกีฬา</h2><button id="overview-csv" disabled>Export CSV</button><button id="overview-excel" disabled>Export Excel</button></div><p id="overview-summary" class="note" role="status"></p><div class="scroll"><table><thead><tr><th>กีฬา</th><th>Match</th><th>ทัวร์นาเมนต์*</th><th>สถานะข้อมูล</th><th>เวลาตรวจข้อมูล (ไทย)</th><th>เปิดรายละเอียด</th></tr></thead><tbody id="overview-rows"><tr><td colspan="6">กำลังโหลด</td></tr></tbody></table></div><p class="note">* แสดงจำนวนทัวร์นาเมนต์เฉพาะเมื่อดัชนีรายงานไว้ (— = ไม่ทราบ ไม่ใช่ 0) · ตัวเลขมาจากดัชนี snapshot หลัก ไม่รวม MoviOdds เสริม; รายละเอียดอาจมีจำนวนมากกว่า · เวลาเกิน 1 ชั่วโมงเป็นตัวเตือน ไม่ได้หมายความว่าข้อมูลผิด · ระบบตรวจดัชนีทุก 2 นาทีขณะเปิดหน้า ไม่ได้เปลี่ยนรอบเก็บข้อมูลจาก API</p></section><section class="panel"><h2>รายชื่อลีก / ทัวร์นาเมนต์ทุกกีฬา</h2><p class="note">โหลดรายละเอียดตามวันที่และกีฬาที่เลือกจาก snapshot หลักเมื่อกดปุ่ม (ไม่เรียก API กีฬาโดยตรง) · สถานะเป็นสถานะที่บันทึกไว้ ไม่ใช่ Live Score</p><div class="toolbar"><button id="directory-load" type="button">โหลดรายชื่อทัวร์นาเมนต์</button><label class="filter-label">ค้นหารายการ<input id="directory-query" type="search" placeholder="ลีก / ประเทศ / ระดับ"></label><label class="filter-label">ประเทศ<select id="directory-country"><option value="">ทุกประเทศ</option></select></label><label class="filter-label">ระดับ<select id="directory-level"><option value="">ทุกระดับ</option></select></label><label class="filter-label">มีแมตช์สถานะ<select id="directory-status"><option value="">ทุกสถานะ</option><option value="scheduled">รอแข่ง</option><option value="live">กำลังแข่ง ณ snapshot</option><option value="completed">จบแล้ว</option><option value="other">อื่น ๆ</option></select></label><label class="filter-label">เรียงตาม<select id="directory-order"><option value="count">จำนวน Match มากไปน้อย</option><option value="name">ชื่อรายการ</option><option value="sport">กีฬา</option></select></label></div><div class="toolbar" style="margin-top:12px"><button id="directory-all">เลือกผลค้นหาทั้งหมด</button><button id="directory-none">ยกเลิกเฉพาะผลค้นหา</button><label><input id="directory-only" type="checkbox"> เฉพาะที่เลือก</label><label><input id="directory-favorites" type="checkbox"> เฉพาะลีกโปรด</label><button id="directory-save" type="button">★ บันทึกลีกที่เลือก</button><button id="directory-export" disabled>Export Excel · ที่เลือก</button></div><p id="directory-message" role="status">ยังไม่ได้โหลดรายละเอียด</p><div class="scroll"><table><thead><tr><th>เลือก</th><th>กีฬา</th><th>รายการ / ประเทศ / ระดับ</th><th>Match</th><th>รอแข่ง</th><th>กำลังแข่ง*</th><th>จบแล้ว</th><th>อื่น ๆ</th><th>เปิดรายการ</th></tr></thead><tbody id="directory-rows"><tr><td colspan="9">กดโหลดรายชื่อทัวร์นาเมนต์</td></tr></tbody></table></div></section><section class="panel"><h2>Match Selection · เลือกคู่แข่งขันข้ามกีฬา</h2><p class="note">แสดงแมตช์จากทัวร์นาเมนต์ที่เลือกด้านบน · สถานะและสกอร์จาก snapshot หลัก ไม่ใช่ข้อมูลสด</p><div class="toolbar"><label class="filter-label">ค้นหาคู่แข่งขัน<input id="match-query" type="search" placeholder="ชื่อทีม / ผู้เล่น / ลีก"></label><label class="filter-label">สถานะ<select id="match-status"><option value="">ทุกสถานะ</option><option value="scheduled">รอแข่ง</option><option value="live">กำลังแข่ง ณ snapshot</option><option value="completed">จบแล้ว</option><option value="other">อื่น ๆ</option></select></label><label class="filter-label">เพศ<select id="match-gender"><option value="">ทั้งหมด</option><option value="men">ชาย</option><option value="women">หญิง</option><option value="mixed">ผสม</option><option value="unknown">ไม่ระบุ</option></select></label><label class="filter-label">เรียงตาม<select id="match-order"><option value="time">เวลาเริ่ม</option><option value="sport">กีฬา / รายการ</option><option value="a">ชื่อฝ่าย A</option></select></label></div><div class="toolbar" style="margin-top:12px"><button id="match-all">เลือกผลค้นหาทั้งหมด</button><button id="match-none">ยกเลิกเฉพาะผลค้นหา</button><button id="match-clear">ล้าง Match ที่เลือกทั้งหมด</button><label><input id="match-only" type="checkbox"> เฉพาะที่เลือก</label><label><input id="match-favorites" type="checkbox"> เฉพาะ Match ติดตาม</label><button id="match-save" type="button">★ บันทึก Match ที่เลือก</button><button id="match-export" disabled>Export Excel · Match ที่เลือก</button><button id="match-csv" disabled>Export CSV · Match ที่เลือก</button></div><p id="match-message" role="status">โหลดรายชื่อทัวร์นาเมนต์ก่อน</p><div class="scroll"><table><thead><tr><th>เลือก</th><th>เวลาไทย</th><th>กีฬา / รายการ</th><th>ฝ่าย A</th><th>ฝ่าย B</th><th>สกอร์</th><th>สถานะ</th><th>รายละเอียด</th></tr></thead><tbody id="match-rows"><tr><td colspan="8">ยังไม่มีข้อมูล</td></tr></tbody></table></div><div class="toolbar" style="margin-top:12px"><button id="match-prev">← ก่อนหน้า</button><span id="match-page" aria-live="polite"></span><button id="match-next">ถัดไป →</button><label>จำนวนแถว<select id="match-size"><option>25</option><option selected>50</option><option>100</option></select></label></div></section><section class="panel" id="watchlist"><h2>Watchlist · รายการติดตาม</h2><p class="note">บันทึกในเบราว์เซอร์เครื่องนี้ ไม่ต้องล็อกอิน · ข้อมูลแมตช์เป็น snapshot ไม่ใช่ผลสด · โหลดรายละเอียดของวันเดิมเพื่อปรับข้อมูลที่พบ</p><p id="watch-storage" role="status"></p><div class="toolbar"><label class="filter-label">ค้นหา<input id="watch-query" type="search" placeholder="ทีม / ผู้เล่น / ลีก"></label><label class="filter-label">ประเภท<select id="watch-kind"><option value="">ทั้งหมด</option><option value="league">ทัวร์นาเมนต์</option><option value="match">Match</option></select></label><label><input type="checkbox" id="watch-day"> เฉพาะ Match วันที่เลือก (ยังแสดงลีกโปรด)</label><button id="watch-export">Export CSV</button></div><p id="watch-message" role="status"></p><div class="scroll"><table><thead><tr><th>ประเภท</th><th>กีฬา / รายการ</th><th>วันที่ / เวลา</th><th>ทีม / ผู้เล่น</th><th>สถานะ / สกอร์ที่บันทึก</th><th>เปิดรายละเอียด</th><th>จัดการ</th></tr></thead><tbody id="watch-rows"></tbody></table></div></section></main><p id="excel-status" role="status"></p><script src="/api/data/excel-export.js"></script><script>
+<div class="toolbar"><label class="filter-label">ค้นหากีฬา<input id="overview-query" type="search" placeholder="ชื่อภาษาไทย / English"></label><label class="filter-label">สถานะข้อมูล<select id="overview-mode"><option value="all">ทั้งหมด</option><option value="matches">มีแมตช์ในดัชนี</option><option value="attention">ต้องตรวจสอบ</option></select></label><label class="filter-label">เรียงตาม<select id="overview-order"><option value="default">ลำดับกีฬา</option><option value="count">จำนวนแมตช์มากไปน้อย</option><option value="name">ชื่อกีฬา</option></select></label><button id="overview-reset">ล้างตัวกรอง</button></div><details><summary>บันทึกชุดตัวกรองกีฬา</summary><p class="note">บันทึกตัวกรองกีฬา ประเทศ ระดับ ลีก เพศ สถานะ และรายการโปรดในเบราว์เซอร์นี้ โดยไม่เปลี่ยนวันที่ที่เลือก · ไม่บันทึกการติ๊กเลือก Match</p><div class="toolbar"><label class="filter-label">ชื่อชุด<input id="overview-preset-name" maxlength="60" type="text"></label><button id="overview-preset-save" type="button">บันทึกชุดใหม่</button><label class="filter-label">ชุดที่บันทึก<select id="overview-preset-list"></select></label><button id="overview-preset-apply" type="button">ใช้ชุดนี้</button><button id="overview-preset-delete" type="button">ลบชุดนี้</button><button id="overview-preset-export" type="button">Export JSON ทุกชุด</button><button id="overview-preset-import" type="button">Import JSON</button><input id="overview-preset-file" type="file" accept=".json,application/json" hidden></div><p id="overview-preset-status" role="status"></p></details><div id="overview-metrics" class="metrics" aria-live="polite"></div></section>
+<section class="panel"><div class="toolbar"><h2>ภาพรวมตามกีฬา</h2><button id="overview-csv" disabled>Export CSV</button><button id="overview-excel" disabled>Export Excel</button></div><p id="overview-summary" class="note" role="status"></p><div class="scroll"><table><thead><tr><th>กีฬา</th><th>Match</th><th>ทัวร์นาเมนต์*</th><th>สถานะข้อมูล</th><th>เวลาตรวจข้อมูล (ไทย)</th><th>เปิดรายละเอียด</th></tr></thead><tbody id="overview-rows"><tr><td colspan="6">กำลังโหลด</td></tr></tbody></table></div><p class="note">* แสดงจำนวนทัวร์นาเมนต์เฉพาะเมื่อดัชนีรายงานไว้ (— = ไม่ทราบ ไม่ใช่ 0) · ตัวเลขมาจากดัชนี snapshot หลัก ไม่รวม MoviOdds เสริม; รายละเอียดอาจมีจำนวนมากกว่า · เวลาเกิน 1 ชั่วโมงเป็นตัวเตือน ไม่ได้หมายความว่าข้อมูลผิด · ระบบตรวจดัชนีทุก 2 นาทีขณะเปิดหน้า ไม่ได้เปลี่ยนรอบเก็บข้อมูลจาก API</p></section><section class="panel" id="quality-panel"><h2>Data Quality Dashboard · คุณภาพข้อมูล</h2><p class="note">ตรวจทุกกีฬาที่เลือกจากดัชนีหลัก ไม่ขึ้นกับคำค้น · ไม่ใช่ความครบถ้วนทั่วโลก · ไม่เรียก API เพิ่ม</p><div id="quality-metrics" class="metrics"></div><div class="toolbar"><button id="quality-export" type="button">Export CSV</button><button id="quality-excel" type="button">Export Excel</button><label><input type="checkbox" id="quality-issues"> เฉพาะรายการต้องตรวจสอบ</label></div><p id="quality-message" role="status"></p><details><summary>ตรวจคลังราคาแยกตามตลาด / ทัวร์นาเมนต์</summary><p class="note">ใช้โมดูลตรวจคลังราคาเดิมของเว็บไซต์ · เลือกกีฬาและโหลดรายละเอียดทัวร์นาเมนต์ก่อน · ไม่เรียก API กีฬาเพิ่ม</p><div class="toolbar"><label>กีฬา<select id="quality-market-sport"></select></label><button id="quality-market-load" type="button">ตรวจคลังราคาของกีฬานี้</button></div><div id="quality-market-result" role="status"></div></details><details><summary>System Health · API Quota / Hourly Freshness</summary><p class="note">รายงานจากคลัง monitoring ของระบบเดิม ไม่ใช่การตรวจ API สดหรือการยืนยันว่า GitHub Actions ทำงานสำเร็จ</p><button id="quality-monitor-open" type="button">เปิดระบบ Monitoring</button><div id="quality-monitor-result"></div></details><details><summary>GitHub Actions · สถานะอัปเดตข้อมูลรายชั่วโมง</summary><p class="note">อ่านรายงานที่เผยแพร่ ไม่ใช่สถานะงาน GitHub สด · แยกรอบที่สร้างรายงานจากรอบที่ตรวจอ่านเว็บไซต์ผ่าน</p><button id="quality-health-load" type="button">ตรวจรายงานล่าสุด</button> <button id="quality-health-export" type="button" disabled>Export Health Excel</button><div id="quality-health-result" role="status"></div></details><details><summary>Hourly Observation History · ประวัติจุดตรวจรายชั่วโมง</summary><p class="note">ข้อมูลจาก monitoring.json · ชั่วโมงที่ไม่มีจุดตรวจไม่ใช่หลักฐานว่างาน GitHub ล้มเหลว · ไม่เรียก API เพิ่ม</p><label>ช่วงเวลา <select id="quality-history-hours"><option value="24">24 ชั่วโมง</option><option value="72">72 ชั่วโมง</option><option value="168">7 วัน</option><option value="744">31 วัน</option></select></label> <label>สรุปกราฟ <select id="quality-history-period"><option value="day">รายวัน</option><option value="week">รายสัปดาห์</option><option value="month">รายเดือน</option><option value="hour">รายชั่วโมง (24 จุดล่าสุด)</option></select></label> <label>ตลาดเปรียบเทียบ 5 กีฬา <select id="quality-history-market"><option value="moneyline">Moneyline</option><option value="1x2">1X2</option><option value="doubleChance">Double Chance</option><option value="handicap">Handicap</option><option value="totals">Totals</option><option value="setHandicap">Set Handicap</option><option value="gameHandicap">Game Handicap</option><option value="correctScore">Correct Score</option><option value="oddEven">Odd/Even</option></select></label> <label>ตัวชี้วัดแนวโน้ม <select id="quality-history-metric"><option value="fresh">Fresh</option><option value="recorded">Recorded</option><option value="namedFresh">Named fresh</option></select></label> <button id="quality-history-load" type="button">โหลดประวัติ</button> <button id="quality-history-export" type="button" disabled>Export Excel</button><div id="quality-history-result" role="status"></div></details><div class="scroll"><table><thead><tr><th>กีฬา</th><th>Match ตามดัชนี</th><th>Match ในรายละเอียด</th><th>ผลต่าง</th><th>อายุข้อมูล (นาที)</th><th>ID ซ้ำ*</th><th>ไม่มี ID</th><th>ไม่ระบุชื่อ</th><th>จบแล้วแต่ไม่มีสกอร์</th><th>ราคา A/B ครบ</th><th>ราคาเพียงฝั่งเดียว</th><th>ไม่มีราคาที่ใช้ได้</th><th>ราคายังไม่ยืนยัน</th><th>% A/B</th><th>สถานะ</th><th>รายละเอียด</th></tr></thead><tbody id="quality-rows"></tbody></table></div><p class="note">ผลต่าง = รายละเอียด − ดัชนี เมื่อโหลด snapshot สำเร็จ · 0 ไม่ใช่ข้อมูลสูญหายโดยอัตโนมัติ · * ID ซ้ำ = จำนวนแถวส่วนเกินของ ID เดียวกันภายในกีฬาและวันเดียวกัน (ต้องตรวจสอบ ไม่ใช่ข้อสรุปว่าเป็นแมตช์ซ้ำจริง) · ราคา A/B เฉพาะ snapshot หลักของ 5 กีฬาหลัก · ไม่รวมราคาเสริม ประเภทตลาดอื่น หรือ API quota · กีฬาเพิ่มเติมยังไม่รองรับการตรวจราคา</p></section><section class="panel"><h2>รายชื่อลีก / ทัวร์นาเมนต์ทุกกีฬา</h2><p class="note">โหลดรายละเอียดตามวันที่และกีฬาที่เลือกจาก snapshot หลักเมื่อกดปุ่ม (ไม่เรียก API กีฬาโดยตรง) · สถานะเป็นสถานะที่บันทึกไว้ ไม่ใช่ Live Score</p><div class="toolbar"><button id="directory-load" type="button">โหลดรายชื่อทัวร์นาเมนต์</button><label class="filter-label">ค้นหารายการ<input id="directory-query" type="search" placeholder="ลีก / ประเทศ / ระดับ"></label><label class="filter-label">ประเทศ<select id="directory-country"><option value="">ทุกประเทศ</option></select></label><label class="filter-label">ระดับ<select id="directory-level"><option value="">ทุกระดับ</option></select></label><label class="filter-label">มีแมตช์สถานะ<select id="directory-status"><option value="">ทุกสถานะ</option><option value="scheduled">รอแข่ง</option><option value="live">กำลังแข่ง ณ snapshot</option><option value="completed">จบแล้ว</option><option value="other">อื่น ๆ</option></select></label><label class="filter-label">เรียงตาม<select id="directory-order"><option value="count">จำนวน Match มากไปน้อย</option><option value="name">ชื่อรายการ</option><option value="sport">กีฬา</option></select></label></div><div class="toolbar" style="margin-top:12px"><button id="directory-all">เลือกผลค้นหาทั้งหมด</button><button id="directory-none">ยกเลิกเฉพาะผลค้นหา</button><label><input id="directory-only" type="checkbox"> เฉพาะที่เลือก</label><label><input id="directory-favorites" type="checkbox"> เฉพาะลีกโปรด</label><button id="directory-save" type="button">★ บันทึกลีกที่เลือก</button><button id="directory-export" disabled>Export Excel · ที่เลือก</button></div><p id="directory-message" role="status">ยังไม่ได้โหลดรายละเอียด</p><div class="scroll"><table><thead><tr><th>เลือก</th><th>กีฬา</th><th>รายการ / ประเทศ / ระดับ</th><th>Match</th><th>รอแข่ง</th><th>กำลังแข่ง*</th><th>จบแล้ว</th><th>อื่น ๆ</th><th>เปิดรายการ</th></tr></thead><tbody id="directory-rows"><tr><td colspan="9">กดโหลดรายชื่อทัวร์นาเมนต์</td></tr></tbody></table></div></section><section class="panel"><h2>Match Selection · เลือกคู่แข่งขันข้ามกีฬา</h2><p class="note">แสดงแมตช์จากทัวร์นาเมนต์ที่เลือกด้านบน · สถานะและสกอร์จาก snapshot หลัก ไม่ใช่ข้อมูลสด</p><div class="toolbar"><label class="filter-label">ค้นหาคู่แข่งขัน<input id="match-query" type="search" placeholder="ชื่อทีม / ผู้เล่น / ลีก"></label><label class="filter-label">สถานะ<select id="match-status"><option value="">ทุกสถานะ</option><option value="scheduled">รอแข่ง</option><option value="live">กำลังแข่ง ณ snapshot</option><option value="completed">จบแล้ว</option><option value="other">อื่น ๆ</option></select></label><label class="filter-label">เพศ<select id="match-gender"><option value="">ทั้งหมด</option><option value="men">ชาย</option><option value="women">หญิง</option><option value="mixed">ผสม</option><option value="unknown">ไม่ระบุ</option></select></label><label class="filter-label">เรียงตาม<select id="match-order"><option value="time">เวลาเริ่ม</option><option value="sport">กีฬา / รายการ</option><option value="a">ชื่อฝ่าย A</option></select></label></div><div class="toolbar" style="margin-top:12px"><button id="match-all">เลือกผลค้นหาทั้งหมด</button><button id="match-none">ยกเลิกเฉพาะผลค้นหา</button><button id="match-clear">ล้าง Match ที่เลือกทั้งหมด</button><label><input id="match-only" type="checkbox"> เฉพาะที่เลือก</label><label><input id="match-favorites" type="checkbox"> เฉพาะ Match ติดตาม</label><button id="match-save" type="button">★ บันทึก Match ที่เลือก</button><button id="match-export" disabled>Export Excel · Match ที่เลือก</button><button id="match-csv" disabled>Export CSV · Match ที่เลือก</button></div><p id="match-message" role="status">โหลดรายชื่อทัวร์นาเมนต์ก่อน</p><div class="scroll"><table><thead><tr><th>เลือก</th><th>เวลาไทย</th><th>กีฬา / รายการ</th><th>ฝ่าย A</th><th>ฝ่าย B</th><th>สกอร์</th><th>สถานะ</th><th>รายละเอียด</th></tr></thead><tbody id="match-rows"><tr><td colspan="8">ยังไม่มีข้อมูล</td></tr></tbody></table></div><div class="toolbar" style="margin-top:12px"><button id="match-prev">← ก่อนหน้า</button><span id="match-page" aria-live="polite"></span><button id="match-next">ถัดไป →</button><label>จำนวนแถว<select id="match-size"><option>25</option><option selected>50</option><option>100</option></select></label></div></section><section class="panel" id="watchlist"><h2>Watchlist · รายการติดตาม</h2><p class="note">บันทึกในเบราว์เซอร์เครื่องนี้ ไม่ต้องล็อกอิน · ข้อมูลแมตช์เป็น snapshot ไม่ใช่ผลสด · โหลดรายละเอียดของวันเดิมเพื่อปรับข้อมูลที่พบ</p><p id="watch-storage" role="status"></p><div class="toolbar"><label class="filter-label">ค้นหา<input id="watch-query" type="search" placeholder="ทีม / ผู้เล่น / ลีก"></label><label class="filter-label">ประเภท<select id="watch-kind"><option value="">ทั้งหมด</option><option value="league">ทัวร์นาเมนต์</option><option value="match">Match</option></select></label><label><input type="checkbox" id="watch-day"> เฉพาะ Match วันที่เลือก (ยังแสดงลีกโปรด)</label><button id="watch-export">Export CSV</button><button id="watch-backup" type="button">สำรองทั้งหมด JSON</button><button id="watch-restore" type="button">นำเข้า / กู้คืน JSON</button><input id="watch-file" type="file" accept=".json,application/json" hidden></div><p id="watch-message" role="status"></p><div class="scroll"><table><thead><tr><th>ประเภท</th><th>กีฬา / รายการ</th><th>วันที่ / เวลา</th><th>ทีม / ผู้เล่น</th><th>สถานะ / สกอร์ที่บันทึก</th><th>เปิดรายละเอียด</th><th>จัดการ</th></tr></thead><tbody id="watch-rows"></tbody></table></div></section></main><p id="excel-status" role="status"></p><script src="/api/data/excel-export.js"></script><script>
 const SPORTS=[['football','ฟุตบอล','core'],['tennis','เทนนิส','tennis'],['basketball','บาสเกตบอล','core'],['volleyball','วอลเลย์บอล','core'],['badminton','แบดมินตัน','core'],['baseball','เบสบอล','extra'],['hockey','ฮอกกี้น้ำแข็ง','extra'],['americanfootball','อเมริกันฟุตบอล','extra'],['futsal','ฟุตซอล','extra'],['beachvolleyball','วอลเลย์บอลชายหาด','extra'],['snooker','สนุกเกอร์','extra'],['tabletennis','เทเบิลเทนนิส / ปิงปอง','extra']];
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
@@ -34,7 +34,7 @@ function filterRows(rows,selected,query,mode,order){
 function totals(rows){return {matches:rows.reduce((n,r)=>n+(r.matches??0),0),known:rows.filter(r=>r.matches!==null).length,unknown:rows.filter(r=>r.matches===null).length,attention:rows.filter(r=>r.state!=='available'||r.stale||r.cached).length}}
 const statusLabels={error:'โหลดดัชนีไม่สำเร็จ',unavailable:'แหล่งข้อมูลไม่พร้อม',missing:'ยังไม่มี snapshot',invalid:'จำนวนยังไม่ยืนยัน',partial:'ข้อมูลบางส่วน',zero:'ดัชนีรายงาน 0',available:'มีข้อมูลในดัชนี'};
 function csv(rows,date){
- const cell=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+ const cell=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
  return '\uFEFF'+[['date_thailand','sport','matches_base_index','tournaments_if_reported','status','checked_at','cached'],...rows.map(r=>[date,r.name,r.matches,r.tournaments,statusLabels[r.state],r.stamp,r.cached?'yes':'no'])].map(r=>r.map(cell).join(',')).join('\r\n');
 }
 
@@ -102,6 +102,15 @@ function sanitizeWatch(raw){
  }
  return [...result.values()];
 }
+function planWatchRestore(data,current){
+ if(!data||data.format!=='rallybook-watchlist'||data.version!==1||!Array.isArray(data.items)||data.items.length>WATCH_LIMIT)throw Error('รูปแบบไฟล์ไม่ถูกต้อง');
+ const rows=sanitizeWatch(data.items);
+ if(rows.length!==data.items.length)throw Error('พบรายการไม่ถูกต้องหรือซ้ำในไฟล์');
+ const merged=new Map(current);let added=0;
+ for(const row of rows){if(!merged.has(row.key)){merged.set(row.key,row);added++}}
+ if(merged.size>WATCH_LIMIT)throw Error('จำนวนรวมเกิน '+WATCH_LIMIT+' รายการ');
+ return {merged,added,duplicates:rows.length-added};
+}
 function filterWatch(rows,opts){
  const q=opts.query.trim().toLowerCase();
  return rows.filter(r=>(!opts.kind||r.kind===opts.kind)&&(!opts.day||r.kind==='league'||r.date===opts.date)&&(!q||[r.title,r.country,r.level,r.a,r.b,r.sport,watchSport(r.sport)].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.kind.localeCompare(b.kind)||(a.date||'').localeCompare(b.date||'')||(a.time||'99:99').localeCompare(b.time||'99:99')||a.title.localeCompare(b.title,'th'));
@@ -109,6 +118,14 @@ function filterWatch(rows,opts){
 function watchExportRows(rows){return [['ประเภท','กีฬา','รายการ','ประเทศ','ระดับ','วันที่ (ไทย)','เวลา (ไทย)','ฝ่าย A','ฝ่าย B','สถานะ snapshot','สกอร์ snapshot','Match ID'],...rows.map(r=>[r.kind,r.sport,r.title,r.country,r.level,r.date||'',r.time||'',r.a||'',r.b||'',r.status||'',r.score||'',r.id||''])]}
 
 const matchStates={scheduled:'รอแข่ง',live:'กำลังแข่ง ณ snapshot',completed:'จบแล้ว',postponed:'เลื่อน',cancelled:'ยกเลิก',retired:'ถอนตัวระหว่างแข่ง',walkover:'ถอนตัวก่อนแข่ง',unconfirmed:'รอตรวจสอบ'};
+function snapshotPriceState(sport,m){
+ if(!SPORTS.some(([id,,kind])=>id===sport&&kind!=='extra'))return 'unsupported';
+ const tennis=sport==='tennis',prices=tennis?m[8]:m.prices;
+ const valid=v=>typeof v==='number'&&Number.isFinite(v)&&v>1;
+ const n=(Array.isArray(prices)?prices.slice(0,2):[]).filter(valid).length;
+ if(!tennis&&n>0&&(!m.priceInfo||typeof m.priceInfo!=='object'||Array.isArray(m.priceInfo)))return 'unverified';
+ return n===2?'both':n===1?'partial':'none';
+}
 function normalizeMatch(sport,m,registry,g,ordinal){
  const tennis=sport==='tennis',p=key=>registry.players?.[key]?.name||'ไม่ระบุชื่อ';
  const id=String((tennis?m[0]:m.id)??'');
@@ -116,7 +133,7 @@ function normalizeMatch(sport,m,registry,g,ordinal){
  const gender=String((tennis?(m[15]||registry.events?.[m[2]]?.gender):m.gender)||'unknown');
  const score=tennis?m[7]:m.score;
  const time=String((tennis?m[1]:m.time)||'');
- return {key:JSON.stringify([g.identity,id||'missing',id?'':ordinal]),id,sport,group:g.identity,title:g.title,country:g.country,level:g.level,time:/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)?time:'',a:String((tennis?p(m[3]):m.a)||'ไม่ระบุชื่อ'),b:String((tennis?p(m[4]):m.b)||'ไม่ระบุชื่อ'),gender,status,score:Array.isArray(score)?score.join(' : '):String(score??'')};
+ return {key:JSON.stringify([g.identity,id||'missing',id?'':ordinal]),id,sport,group:g.identity,title:g.title,country:g.country,level:g.level,time:/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)?time:'',a:String((tennis?p(m[3]):m.a)||'ไม่ระบุชื่อ'),b:String((tennis?p(m[4]):m.b)||'ไม่ระบุชื่อ'),gender,status,priceState:snapshotPriceState(sport,m),score:Array.isArray(score)?score.join(' : '):String(score??'')};
 }
 function matchFilter(rows,opts,selected){
  const q=opts.query.trim().toLowerCase(),byName=(a,b)=>a.localeCompare(b,'th',{numeric:true});
@@ -129,10 +146,11 @@ function matchExportRows(rows,date){return [['วันที่ (ไทย)','�
 function directoryGroups(sport,doc,registry={}){
  if(!Array.isArray(doc?.matches))throw Error('invalid match snapshot');
  const groups=new Map();
+ const names=sport==='tennis'?{players:{...registry?.players,...doc.players},events:{...registry?.events,...doc.events}}:registry;
  for(const m of doc.matches){
   const tennis=sport==='tennis';
   if(tennis?(!Array.isArray(m)||m.length<6):(!m||typeof m!=='object'||Array.isArray(m)))throw Error('invalid match row');
-  const e=tennis?(registry.events?.[m[2]]||{}):m;
+  const e=tennis?(names.events?.[m[2]]||{}):m;
   const title=String((tennis?e.title:e.competition)||'ไม่ระบุรายการ');
   const country=String((tennis?(e.country||e.hostName):e.country)||'');
   const level=String(e.level||'');
@@ -141,7 +159,7 @@ function directoryGroups(sport,doc,registry={}){
   let g=groups.get(identity);
   if(!g){g={identity,sport,key,title,country,level,matches:0,scheduled:0,live:0,completed:0,other:0,fixtures:[]};groups.set(identity,g)}
   const status=tennis?m[5]:m.status;
-  g.matches++;g[['scheduled','live','completed'].includes(status)?status:'other']++;g.fixtures.push(normalizeMatch(sport,m,registry,g,g.matches));
+  g.matches++;g[['scheduled','live','completed'].includes(status)?status:'other']++;g.fixtures.push(normalizeMatch(sport,m,names,g,g.matches));
  }
  return [...groups.values()];
 }
@@ -166,18 +184,20 @@ $('excel').onclick=()=>{
 };
 const D=id=>document.getElementById('directory-'+id);
 let directoryDate='',directoryData=new Map(),directorySelected=new Set(),directoryLoaded=false,directoryEpoch=0,directoryBusy=false,directoryVisible=[];
+function setDirectoryChoice(id,value){const el=D(id);if(value&&![...el.options].some(o=>o.value===value))el.add(new Option(value+' (ยังไม่พบในข้อมูล)',value));el.value=value;}
 function resetDirectory(date){
  directoryEpoch++;resetMatches();directoryDate=date;directoryData=new Map();directorySelected=new Set();directoryLoaded=false;directoryBusy=false;
  D('load').disabled=loading;D('message').textContent='ยังไม่ได้โหลดรายละเอียดของ '+date;D('rows').innerHTML='<tr><td colspan="9">กดโหลดรายชื่อทัวร์นาเมนต์</td></tr>';D('export').disabled=D('save').disabled=true;
- for(const id of ['country','level'])D(id).innerHTML='<option value="">'+(id==='country'?'ทุกประเทศ':'ทุกระดับ')+'</option>';
+ for(const id of ['country','level']){const v=D(id).value;D(id).innerHTML='<option value="">'+(id==='country'?'ทุกประเทศ':'ทุกระดับ')+'</option>';setDirectoryChoice(id,v);}
 }
 function directoryOptions(){return {query:D('query').value,country:D('country').value,level:D('level').value,status:D('status').value,order:D('order').value,only:D('only').checked}}
 function directoryDraw(){
  const date=$('date').value;
  if(date!==directoryDate)resetDirectory(date);
+ qualityDraw();
  D('load').disabled=loading||directoryBusy||!shown.length;if(!directoryLoaded){watchDraw();return;}
  const sports=new Set(shown.map(r=>r.id)),groups=[...directoryData.entries()].filter(([id])=>sports.has(id)).flatMap(([,r])=>r.groups||[]);
- for(const id of ['country','level']){const v=D(id).value,values=[...new Set(groups.map(g=>g[id]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));D(id).innerHTML='<option value="">'+(id==='country'?'ทุกประเทศ':'ทุกระดับ')+'</option>'+values.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');D(id).value=values.includes(v)?v:''}
+ for(const id of ['country','level']){const v=D(id).value,values=[...new Set(groups.map(g=>g[id]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));D(id).innerHTML='<option value="">'+(id==='country'?'ทุกประเทศ':'ทุกระดับ')+'</option>'+values.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');setDirectoryChoice(id,v)}
  directoryVisible=directoryFilter(D('favorites').checked?groups.filter(g=>watchItems.has(watchLeagueKey(g))):groups,directoryOptions(),directorySelected);
  const chosen=groups.filter(g=>directorySelected.has(g.identity));
  const failed=[...sports].filter(id=>directoryData.get(id)?.error),notLoaded=[...sports].filter(id=>!directoryData.has(id));
@@ -203,7 +223,7 @@ async function loadDirectory(){
   while(cursor<pending.length&&n===directoryEpoch){
    const id=pending[cursor++],kind=SPORTS.find(s=>s[0]===id)[2];
    try{
-    const docs=await (kind==='tennis'?Promise.all([directoryJSON('daily/dates/'+date+'.json.gz'),directoryJSON('daily/upcoming-registry.json')]):Promise.all([directoryJSON((kind==='extra'?'sports-extra':'sports-daily')+'/'+id+'/'+date+'.json.gz')]));
+    const docs=await (kind==='tennis'?Promise.all([directoryJSON('daily/dates/'+date+'.json.gz'),directoryJSON('daily/upcoming-registry.json').catch(()=>({}))]):Promise.all([directoryJSON((kind==='extra'?'sports-extra':'sports-daily')+'/'+id+'/'+date+'.json.gz')]));
     const groups=directoryGroups(id,docs[0],docs[1]);
     if(n===directoryEpoch){const prior=directoryData.get(id);directoryData.set(id,{groups});refreshWatchedMatches(groups,date);if(!prior||!prior.groups.length)for(const g of groups)directorySelected.add(g.identity)}
    }catch(e){if(n===directoryEpoch){const prior=directoryData.get(id);directoryData.set(id,{groups:prior?.groups||[],error:true})}}
@@ -316,6 +336,423 @@ W('export').onclick=()=>{
  const cell=v=>'"'+String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
  const bytes='\uFEFF'+watchExportRows(watchVisible).map(r=>r.map(cell).join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([bytes],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='Rallybook-watchlist-'+$('date').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 };
+// Portable watchlist backup: all entries, independent of current filters.
+W('backup').onclick=()=>{
+ const payload={format:'rallybook-watchlist',version:1,exportedAt:new Date().toISOString(),items:[...watchItems.values()]};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='Rallybook-watchlist-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+W('restore').onclick=()=>W('file').click();
+W('file').onchange=async()=>{
+ const file=W('file').files[0];W('file').value='';if(!file)return;
+ try{
+  if(file.size>20*1024*1024)throw Error('ไฟล์ใหญ่เกิน 20 MB');
+  const data=JSON.parse(await file.text());
+  const {merged,added,duplicates}=planWatchRestore(data,watchItems);
+  if(!confirm('เพิ่ม '+added+' รายการจากไฟล์ โดยไม่เขียนทับรายการเดิม?'))return;
+  watchItems=merged;persistWatch();directoryDraw();watchDraw();W('storage').textContent+=' · เพิ่ม '+added+' รายการ · ซ้ำ '+duplicates+' รายการ';
+ }catch(e){W('storage').textContent='นำเข้าไม่สำเร็จ: '+e.message}
+};
+
+
+const PRESET_STORAGE='rallybook.daily.overview.presets.v1',PRESET_LIMIT=30;
+function cleanDetailPreset(x){
+ const d=x?.directory||{},m=x?.match||{};
+ const str=v=>typeof v==='string'?v.slice(0,200):'';
+ const choice=(v,allowed,fallback)=>allowed.includes(v)?v:fallback;
+ return {directory:{query:str(d.query),country:str(d.country),level:str(d.level),status:choice(d.status,['','scheduled','live','completed','other'],''),order:choice(d.order,['count','name','sport'],'count'),favorites:d.favorites===true},match:{query:str(m.query),gender:choice(m.gender,['','men','women','mixed','unknown'],''),status:choice(m.status,['','scheduled','live','completed','other'],''),order:choice(m.order,['time','sport','a'],'time'),favorites:m.favorites===true}};
+}
+function cleanPreset(x){
+ if(!x||typeof x.name!=='string'||!x.name.trim()||!Array.isArray(x.sports))return null;
+ return {name:x.name.trim().slice(0,60),sports:[...new Set(x.sports.filter(id=>SPORTS.some(s=>s[0]===id)))],query:typeof x.query==='string'?x.query.slice(0,200):'',mode:['all','matches','attention'].includes(x.mode)?x.mode:'all',order:['default','count','name'].includes(x.order)?x.order:'default',...cleanDetailPreset(x)};
+}
+function parsePresets(raw){
+ if(!Array.isArray(raw))return [];
+ const result=new Map();
+ for(const x of raw.slice(0,PRESET_LIMIT)){const p=cleanPreset(x);if(p&&!result.has(p.name))result.set(p.name,p)}
+ return [...result.values()];
+}
+function planPresetImport(data,current){
+ if(!data||data.format!=='rallybook-filter-presets'||![1,2].includes(data.version)||!Array.isArray(data.items)||data.items.length>PRESET_LIMIT)throw Error('รูปแบบไฟล์ไม่ถูกต้อง');
+ const incoming=data.items.map(x=>{
+  const p=cleanPreset(x);
+  if(!p||x.sports.some(id=>!SPORTS.some(s=>s[0]===id))||new Set(x.sports).size!==x.sports.length||!['all','matches','attention'].includes(x.mode)||!['default','count','name'].includes(x.order)||typeof x.query!=='string'||x.query.length>200||x.name.trim().length>60)throw Error('พบชุดตัวกรองไม่ถูกต้อง');
+  if(data.version===2&&(!x.directory||!x.match||JSON.stringify(cleanDetailPreset(x))!==JSON.stringify({directory:{query:x.directory.query,country:x.directory.country,level:x.directory.level,status:x.directory.status,order:x.directory.order,favorites:x.directory.favorites},match:{query:x.match.query,gender:x.match.gender,status:x.match.status,order:x.match.order,favorites:x.match.favorites}})))throw Error('ตัวกรองรายละเอียดไม่ถูกต้อง');
+  return p;
+ });
+ if(new Set(incoming.map(p=>p.name)).size!==incoming.length)throw Error('พบชื่อชุดซ้ำในไฟล์');
+ const merged=new Map(current.map(p=>[p.name,p]));let added=0;
+ for(const p of incoming){if(!merged.has(p.name)){merged.set(p.name,p);added++}}
+ if(merged.size>PRESET_LIMIT)throw Error('จำนวนรวมเกิน '+PRESET_LIMIT+' ชุด');
+ return {items:[...merged.values()],added,duplicates:incoming.length-added};
+}
+let presets=[];
+function presetDraw(){
+ const list=$('preset-list'),previous=list.value;
+ list.replaceChildren(new Option('เลือกชุดตัวกรอง',''),...presets.map(p=>new Option(p.name,p.name)));
+ if(presets.some(p=>p.name===previous))list.value=previous;
+ $('preset-apply').disabled=$('preset-delete').disabled=!list.value;
+}
+function presetCommit(next){
+ try{localStorage.setItem(PRESET_STORAGE,JSON.stringify(next));presets=next;presetDraw();return true}
+ catch{$('preset-status').textContent='บันทึกไม่สำเร็จ · ไม่เปลี่ยนข้อมูลเดิม';return false}
+}
+try{presets=parsePresets(JSON.parse(localStorage.getItem(PRESET_STORAGE)||'[]'))}catch{$('preset-status').textContent='อ่านชุดเดิมไม่ได้'}
+$('preset-list').onchange=()=>{$('preset-apply').disabled=$('preset-delete').disabled=!$('preset-list').value};
+$('preset-save').onclick=()=>{
+ const p=cleanPreset({name:$('preset-name').value,sports:[...selected],query:$('query').value,mode:$('mode').value,order:$('order').value,directory:{...directoryOptions(),favorites:D('favorites').checked},match:{query:M('query').value,gender:M('gender').value,status:M('status').value,order:M('order').value,favorites:M('favorites').checked}});
+ if(!p){$('preset-status').textContent='กรุณาระบุชื่อชุด';return}
+ if(presets.some(x=>x.name===p.name)){$('preset-status').textContent='ชื่อนี้มีอยู่แล้ว · ใช้ชื่อใหม่';return}
+ if(presets.length>=PRESET_LIMIT){$('preset-status').textContent='บันทึกได้สูงสุด '+PRESET_LIMIT+' ชุด';return}
+ if(presetCommit([...presets,p])){$('preset-list').value=p.name;$('preset-list').onchange();$('preset-status').textContent='บันทึกชุดแล้ว';$('preset-name').value=''}
+};
+$('preset-apply').onclick=()=>{
+ const p=presets.find(x=>x.name===$('preset-list').value);if(!p)return;
+ selected.clear();p.sports.forEach(id=>selected.add(id));$('sports').querySelectorAll('input').forEach(el=>el.checked=selected.has(el.value));
+ $('query').value=p.query;$('mode').value=p.mode;$('order').value=p.order;
+ for(const id of ['query','status','order']){D(id).value=p.directory[id];M(id).value=p.match[id]}
+ for(const id of ['country','level'])setDirectoryChoice(id,p.directory[id]);
+ D('favorites').checked=p.directory.favorites;M('favorites').checked=p.match.favorites;M('gender').value=p.match.gender;D('only').checked=M('only').checked=false;matchPage=0;draw();$('preset-status').textContent='ใช้ชุด '+p.name+' แล้ว · คงวันที่เดิม';
+};
+$('preset-delete').onclick=()=>{
+ const name=$('preset-list').value;if(!name||!confirm('ลบชุด '+name+'?'))return;
+ if(presetCommit(presets.filter(p=>p.name!==name)))$('preset-status').textContent='ลบชุดแล้ว';
+};
+
+$('preset-export').onclick=()=>{
+ const data={format:'rallybook-filter-presets',version:2,exportedAt:new Date().toISOString(),items:presets};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Rallybook-filter-presets-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('preset-import').onclick=()=>$('preset-file').click();
+$('preset-file').onchange=async()=>{
+ const f=$('preset-file').files[0];$('preset-file').value='';if(!f)return;
+ try{
+  if(f.size>1024*1024)throw Error('ไฟล์ใหญ่เกิน 1 MB');
+  const data=JSON.parse(await f.text()),plan=planPresetImport(data,presets);
+  if(!confirm('เพิ่ม '+plan.added+' ชุด · ข้ามชื่อซ้ำ '+plan.duplicates+' ชุด โดยไม่เขียนทับข้อมูลเดิม?'))return;
+  if(presetCommit(plan.items))$('preset-status').textContent='นำเข้าแล้ว '+plan.added+' ชุด · ข้ามชื่อซ้ำ '+plan.duplicates+' ชุด';
+ }catch(e){$('preset-status').textContent='นำเข้าไม่สำเร็จ: '+e.message}
+};
+
+presetDraw();
+
+
+function inspectFixtureQuality(groups){
+ if(!Array.isArray(groups)||groups.some(g=>!Array.isArray(g.fixtures)))return null;
+ const seen=new Set();let duplicateIds=0,missingIds=0,missingNames=0,missingScores=0;
+ for(const g of groups)for(const m of g.fixtures){
+  const id=String(m.id??'').trim();
+  if(!id)missingIds++;else if(seen.has(id))duplicateIds++;else seen.add(id);
+  const absent=v=>!String(v??'').trim()||String(v).trim()==='ไม่ระบุชื่อ';
+  if(absent(m.a)||absent(m.b))missingNames++;
+  if(m.status==='completed'&&(!String(m.score??'').trim()||['—','-'].includes(String(m.score).trim())))missingScores++;
+ }
+ return {duplicateIds,missingIds,missingNames,missingScores};
+}
+function inspectPriceCoverage(groups){
+ if(!Array.isArray(groups)||groups.some(g=>!Array.isArray(g.fixtures)))return null;
+ const out={eligible:0,both:0,partial:0,none:0,unverified:0,unsupported:0,unknown:0};
+ for(const g of groups)for(const m of g.fixtures){
+  if(['both','partial','none','unverified'].includes(m.priceState)){out.eligible++;out[m.priceState]++}
+  else if(m.priceState==='unsupported')out.unsupported++;else out.unknown++;
+ }
+ return {...out,coverage:out.eligible?100*out.both/out.eligible:null};
+}
+function qualityRows(rows,details,now){
+ return rows.map(r=>{
+  const d=details.get(r.id),loaded=!!d&&!d.error&&Array.isArray(d.groups);
+  const actual=loaded?d.groups.reduce((n,g)=>n+g.matches,0):null;
+  const delta=actual!==null&&r.matches!==null?actual-r.matches:null;
+  const ageMs=now-Date.parse(r.stamp||''),age=Number.isFinite(ageMs)&&ageMs>=0?Math.floor(ageMs/60000):null;
+  const issues=[];
+  if(!['available','zero'].includes(r.state))issues.push(statusLabels[r.state]||r.state);
+  if(r.cached)issues.push('ใช้ดัชนีเดิม');
+  if(age===null)issues.push('เวลาไม่ยืนยัน');else if(ageMs>3600000)issues.push('เกิน 1 ชั่วโมง');
+  if(d?.error)issues.push('โหลดรายละเอียดไม่สำเร็จ');
+  if(delta!==null&&delta!==0)issues.push('จำนวนไม่ตรง');
+  const checks=loaded?inspectFixtureQuality(d.groups):null;
+  if(checks){for(const [k,label] of [['duplicateIds','ID ซ้ำ'],['missingIds','ไม่มี ID'],['missingNames','ไม่ระบุชื่อ'],['missingScores','จบแล้วแต่ไม่มีสกอร์']])if(checks[k])issues.push(label+' '+checks[k]);}
+  const prices=loaded?inspectPriceCoverage(d.groups):null;
+  return {...r,actual,delta,age,checks,prices,issues,detailState:d?.error?'โหลดไม่สำเร็จ':loaded?'โหลดแล้ว':'ยังไม่ได้โหลด'};
+ });
+}
+function qualitySummary(rows){
+ return {sports:rows.length,known:rows.filter(r=>r.matches!==null).length,compared:rows.filter(r=>r.delta!==null).length,issues:rows.filter(r=>r.issues.length).length,mismatches:rows.filter(r=>r.delta!==null&&r.delta!==0).length,stale:rows.filter(r=>r.stale).length};
+}
+function qualityDraw(){
+ qualityMarketSync();
+ const date=$('date').value;
+ const now=Date.now(),all=qualityRows(getRows(feeds,date,now).filter(r=>selected.has(r.id)),directoryDate===date?directoryData:new Map(),now),t=qualitySummary(all);
+ const visible=document.getElementById('quality-issues').checked?all.filter(r=>r.issues.length):all;
+ document.getElementById('quality-metrics').innerHTML=[['กีฬาที่เลือก',t.sports],['ทราบจำนวน',t.known],['เทียบรายละเอียดได้',t.compared],['ต้องตรวจสอบ',t.issues],['จำนวนไม่ตรง',t.mismatches],['เวลาเกินกำหนด / ไม่ยืนยัน',t.stale]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
+ document.getElementById('quality-message').textContent='แสดง '+visible.length+' / '+all.length+' กีฬา · โหลดรายชื่อทัวร์นาเมนต์ด้านล่างเพื่อเปรียบเทียบจำนวน';
+ document.getElementById('quality-rows').innerHTML=visible.length?visible.map(r=>'<tr><th scope="row">'+esc(r.name)+'</th><td class="num">'+(r.matches??'—')+'</td><td class="num">'+(r.actual??'—')+'</td><td class="num">'+(r.delta??'—')+'</td><td class="num">'+(r.age??'—')+'</td>'+['duplicateIds','missingIds','missingNames','missingScores'].map(k=>'<td class="num">'+(r.checks?.[k]??'—')+'</td>').join('')+['both','partial','none','unverified'].map(k=>'<td class="num">'+(r.prices?.eligible?r.prices[k]:'—')+'</td>').join('')+'<td class="num">'+(r.prices?.coverage==null?'—':r.prices.coverage.toFixed(2)+'%')+'</td><td><span class="pill '+(r.issues.length?'warn':'ok')+'">'+esc(r.issues.join(' · ')||'ไม่พบคำเตือนในดัชนี')+'</span><small>'+esc(r.detailState)+'</small></td><td><a href="'+esc(r.href)+'">เปิดข้อมูล →</a></td></tr>').join(''):'<tr><td colspan="16">ไม่มีรายการตามเงื่อนไข</td></tr>';
+ document.getElementById('quality-export').disabled=document.getElementById('quality-excel').disabled=loading||!visible.length;
+ return visible;
+}
+document.getElementById('quality-issues').onchange=qualityDraw;
+function qualityExportRows(rows,date){
+ return [['date','sport','index_matches','detail_matches','delta','age_minutes','checked_at','detail_state','duplicate_ids','missing_ids','missing_names','completed_missing_score','odds_eligible','odds_both','odds_partial','odds_none','odds_unverified','odds_unsupported','odds_unknown','odds_coverage_pct','issues'],...rows.map(r=>[date,r.name,r.matches,r.actual,r.delta,r.age,r.stamp,r.detailState,r.checks?.duplicateIds??'',r.checks?.missingIds??'',r.checks?.missingNames??'',r.checks?.missingScores??'',r.prices?.eligible??'',r.prices?.eligible?r.prices.both:'',r.prices?.eligible?r.prices.partial:'',r.prices?.eligible?r.prices.none:'',r.prices?.eligible?r.prices.unverified:'',r.prices?.unsupported??'',r.prices?.unknown??'',r.prices?.coverage??'',r.issues.join('; ')])];
+}
+document.getElementById('quality-excel').onclick=()=>{
+ try{
+  if(!window.RallybookExcel?.workbook)throw Error('ยังโหลดตัวสร้าง Excel ไม่สำเร็จ');
+  const date=$('date').value,rows=qualityExportRows(qualityDraw(),date);
+  const bytes=window.RallybookExcel.workbook([{name:'Data quality',rows},{name:'Scope',rows:[['Field','Meaning'],['Blank','Unknown or not loaded'],['Duplicate IDs','Extra occurrences within sport/date; review required'],['Missing score','Completed status only; not a confirmed provider error'],['Scope','Main snapshot only; A/B displayed prices for core sports, not market or bookmaker coverage; no API quota']]}]);
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download='Rallybook-data-quality-'+date+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){document.getElementById('quality-message').textContent=e.message}
+};
+document.getElementById('quality-export').onclick=()=>{
+ const rows=qualityDraw(),date=$('date').value;
+ const cell=v=>'"'+(typeof v==='number'&&Number.isFinite(v)?String(v):String(v??'').replace(/^[\s\u0000-\u001f]*[=+@-]/,"'$&")).replace(/"/g,'""')+'"';
+ const bytes='\uFEFF'+qualityExportRows(rows,date).map(row=>row.map(cell).join(',')).join('\r\n');
+ const url=URL.createObjectURL(new Blob([bytes],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='Rallybook-data-quality-'+date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+
+
+let qualityMarketScope='',qualityMarketModulePromise=null;
+function qualityMarketGroups(groups){
+ return groups.map(g=>({key:g.identity,title:g.title,country:g.country,level:g.level||'',fixtures:g.fixtures||[]}));
+}
+function qualityMarketModule(){
+ if(window.RallybookOddsHistory?.mountTournamentMarketCoverage&&window.RallybookOddsHistory?.mountMonitoring)return Promise.resolve(window.RallybookOddsHistory);
+ if(!qualityMarketModulePromise)qualityMarketModulePromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='/api/data/odds-history.js';script.onload=()=>window.RallybookOddsHistory?.mountTournamentMarketCoverage&&window.RallybookOddsHistory?.mountMonitoring?resolve(window.RallybookOddsHistory):reject(Error('ไม่พบโมดูล Coverage / Monitoring'));script.onerror=()=>reject(Error('โหลดโมดูล Coverage ไม่สำเร็จ'));document.head.appendChild(script);
+ }).catch(e=>{qualityMarketModulePromise=null;throw e});
+ return qualityMarketModulePromise;
+}
+function qualityMarketSync(){
+ const el=document.getElementById('quality-market-sport'),root=document.getElementById('quality-market-result'),previous=el.value;
+ const options=SPORTS.filter(([id,,kind])=>kind!=='extra'&&selected.has(id)&&directoryDate===$('date').value&&directoryData.has(id)&&!directoryData.get(id).error);
+ const keys=options.map(x=>x[0]);
+ if(JSON.stringify([...el.options].map(o=>o.value))!==JSON.stringify(keys)){el.replaceChildren(...options.map(([id,name])=>new Option(name,id)));if(keys.includes(previous))el.value=previous}
+ const scope=JSON.stringify([$('date').value,el.value,directoryEpoch]);
+ if(scope!==qualityMarketScope){qualityMarketScope=scope;root._marketCoverageToken={};root.textContent='กดตรวจคลังราคาเพื่อโหลดรายงานตามขอบเขตปัจจุบัน'}
+ document.getElementById('quality-market-load').disabled=directoryBusy||loading||!keys.length;
+ if(!keys.length)root.textContent='ยังไม่มีรายละเอียดที่โหลดสำเร็จของ 5 กีฬาหลักที่เลือก';
+}
+document.getElementById('quality-market-sport').onchange=qualityMarketSync;
+document.getElementById('quality-market-load').onclick=async()=>{
+ const id=document.getElementById('quality-market-sport').value,date=$('date').value,root=document.getElementById('quality-market-result'),d=directoryData.get(id);
+ if(directoryBusy||loading||directoryDate!==date||!selected.has(id)||!d||d.error)return;
+ const token={};root._marketCoverageToken=token;root.textContent='กำลังเปิดระบบตรวจคลังราคา…';
+ try{
+  const H=await qualityMarketModule();
+  if(root._marketCoverageToken!==token)return;
+  await H.mountTournamentMarketCoverage(root,directoryJSON,qualityMarketGroups(d.groups),id,date);
+ }catch(e){if(root._marketCoverageToken===token)root.textContent=e.message||'เปิดรายงานไม่สำเร็จ'}
+};
+
+
+document.getElementById('quality-monitor-open').onclick=async()=>{
+ const btn=document.getElementById('quality-monitor-open'),root=document.getElementById('quality-monitor-result');
+ btn.disabled=true;root.textContent='กำลังเปิดระบบ Monitoring…';
+ try{
+  const H=await qualityMarketModule();
+  H.mountMonitoring(root,directoryJSON);
+  btn.textContent='เปิดระบบ Monitoring แล้ว';
+ }catch(e){root.textContent=e.message||'เปิดระบบ Monitoring ไม่สำเร็จ';btn.disabled=false}
+};
+
+
+function hourlyHealthModel(doc,now=Date.now()){
+ if(!doc||typeof doc!=='object'||!doc.automation||typeof doc.automation!=='object'||Array.isArray(doc.automation))throw Error('รูปแบบรายงานไม่ถูกต้อง');
+ const a=doc.automation;
+ const age=v=>{const ms=now-Date.parse(v||'');return Number.isFinite(ms)&&ms>=0?Math.floor(ms/60000):null};
+ const generatedAge=age(doc.generatedAt),verifiedAge=age(a.lastReadbackAt);
+ return {generatedAt:doc.generatedAt||'',sourceUpdatedAt:doc.sourceUpdatedAt||'',generatedAge,verifiedAge,verifiedAt:a.lastReadbackAt||'',runId:typeof a.runId==='string'&&/^\d+$/.test(a.runId)?a.runId:'',verifiedVersion:String(a.lastVerifiedVersion||''),schedule:a.cadence==='hourly'&&a.cron==='17 * * * *'?'ทุกชั่วโมง นาที 17 (UTC / ไทย)':'ตามรายงาน: '+String(a.cron||'ไม่ระบุ'),status:generatedAge===null?'ไม่ยืนยันเวลารายงาน':now-Date.parse(doc.generatedAt)>3600000?'รายงานเกิน 1 ชั่วโมง':'รายงานภายใน 1 ชั่วโมง',verifiedStatus:verifiedAge===null?'ไม่ยืนยันการอ่านกลับ':now-Date.parse(a.lastReadbackAt)>3600000?'หลักฐานอ่านกลับเกิน 1 ชั่วโมง':'หลักฐานอ่านกลับภายใน 1 ชั่วโมง',sports:Object.entries(doc.sportsDaily||{}).filter(([id])=>SPORTS.some(s=>s[0]===id)).map(([id,v])=>({name:SPORTS.find(s=>s[0]===id)[1],matches:count(v?.matches),status:String(v?.connectionStatus||'ไม่ทราบ'),checkedAt:v?.attemptedAt||''}))};
+}
+function hourlyHealthSheets(h){
+ return [{name:'Hourly health',rows:[['Field','Value'],['Schedule',h.schedule],['Report generated UTC / offset',h.generatedAt],['Report age minutes',h.generatedAge??''],['Report status',h.status],['Source updated UTC / offset',h.sourceUpdatedAt],['Report run ID',h.runId],['Verified readback UTC / offset',h.verifiedAt],['Readback age minutes',h.verifiedAge??''],['Readback status',h.verifiedStatus],['Verified version',h.verifiedVersion]]},{name:'Sport source status',rows:[['Sport','Matches','Connection status','Attempted at UTC / offset'],...h.sports.map(v=>[v.name,v.matches??'',v.status,v.checkedAt])]},{name:'Scope',rows:[['Meaning'],['Published report, not live GitHub Actions status'],['Report and verified readback may refer to different runs'],['Blank age or count means unknown, not zero'],['Age is measured at report load time']]}];
+}
+let lastHourlyHealth=null;
+document.getElementById('quality-health-export').onclick=()=>{
+ if(!lastHourlyHealth)return;
+ const root=document.getElementById('quality-health-result');
+ try{
+  if(!window.RallybookExcel?.workbook)throw Error('ยังโหลดตัวสร้าง Excel ไม่สำเร็จ');
+  const bytes=window.RallybookExcel.workbook(hourlyHealthSheets(lastHourlyHealth)),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
+  a.href=url;a.download='Rallybook-hourly-health-'+today()+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){const note=document.createElement('p');note.textContent='ส่งออกไม่สำเร็จ: '+e.message;root.appendChild(note)}
+};
+document.getElementById('quality-health-load').onclick=async()=>{
+ const btn=document.getElementById('quality-health-load'),root=document.getElementById('quality-health-result');btn.disabled=true;lastHourlyHealth=null;document.getElementById('quality-health-export').disabled=true;root.textContent='กำลังอ่านรายงาน…';
+ try{
+  const h=hourlyHealthModel(await directoryJSON('daily/update-health.json'));
+  const rows=[['กำหนดการ',h.schedule],['สร้างรายงาน',dateLabel(h.generatedAt)],['สถานะรายงาน',h.status],['เวลาแหล่งข้อมูล',dateLabel(h.sourceUpdatedAt)],['Run ID ที่สร้างรายงาน',h.runId||'—'],['อ่านเว็บไซต์ผ่านตามรายงาน',dateLabel(h.verifiedAt)],['สถานะหลักฐานอ่านกลับ',h.verifiedStatus],['รอบที่ตรวจอ่านผ่าน',h.verifiedVersion||'—']];
+  root.innerHTML='<table><tbody>'+rows.map(([k,v])=>'<tr><th>'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</tbody></table><h4>สถานะแหล่งข้อมูลแต่ละกีฬา</h4><table><thead><tr><th>กีฬา</th><th>Match</th><th>สถานะ</th><th>เวลาตรวจ</th></tr></thead><tbody>'+h.sports.map(v=>'<tr><td>'+esc(v.name)+'</td><td>'+esc(v.matches??'—')+'</td><td>'+esc(v.status)+'</td><td>'+esc(dateLabel(v.checkedAt))+'</td></tr>').join('')+'</tbody></table><p>รายงานอาจแสดงหลักฐานอ่านกลับของรอบก่อนหน้า · ไม่สรุปว่ารอบล่าสุดสำเร็จหรือผิดพลาดจากรายงานนี้เพียงอย่างเดียว</p>';
+  lastHourlyHealth=h;document.getElementById('quality-health-export').disabled=false;
+ }catch(e){root.textContent='อ่านรายงานไม่ได้: '+e.message}finally{btn.disabled=false}
+};
+
+
+function hourlyObservationHistory(doc,hours,now=Date.now()){
+ if(doc?.schema!==1||!Array.isArray(doc.points)||![24,72,168,744].includes(hours)||!Number.isFinite(now))throw Error('รูปแบบประวัติหรือช่วงเวลาไม่ถูกต้อง');
+ const end=Math.floor(now/3600000)*3600000,start=end-(hours-1)*3600000,byHour=new Map();
+ for(const p of doc.points){
+  if(typeof p?.observedAt!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(p.observedAt))continue;
+  const t=Date.parse(p.observedAt);
+  if(!Number.isFinite(t)||t<start||t>now)continue;
+  const slot=Math.floor(t/3600000)*3600000;
+  if(!byHour.has(slot)||byHour.get(slot).t<t)byHour.set(slot,{t,recordedAt:typeof p.recordedAt==='string'?p.recordedAt:'',sports:p.sports});
+ }
+ const rows=[];
+ for(let t=start;t<=end;t+=3600000){
+  const p=byHour.get(t);
+  rows.push({slot:new Date(t).toISOString(),observed:p?new Date(p.t).toISOString():'',recorded:p?.recordedAt||'',sports:p?.sports||null,state:p?'observed':t===end?'current_open':'not_observed'});
+ }
+ const closed=rows.slice(0,-1),found=closed.filter(r=>r.state==='observed').length;
+ let longestGap=0,gap=0;
+ for(const row of closed){gap=row.state==='observed'?0:gap+1;longestGap=Math.max(longestGap,gap)}
+ const times=closed.filter(r=>r.observed).map(r=>Date.parse(r.observed));
+ const avgIntervalMinutes=times.length>=2?(times.at(-1)-times[0])/(times.length-1)/60000:null;
+ return {hours,rows,closed:closed.length,found,missing:closed.length-found,coverage:100*found/closed.length,current:rows.at(-1).state,longestGap,avgIntervalMinutes,providerEvidence:providerEvidence(doc,now)};
+}
+
+function providerEvidence(doc,now=Date.now()){
+ const providers=['MoviOdds','API-Football'],sports=['football','tennis','basketball','volleyball','badminton'],latest=new Map();
+ for(const r of Array.isArray(doc?.efficiency)?doc.efficiency:[]){
+  if(!providers.includes(r?.provider)||!sports.includes(r.sport)||r.provider==='API-Football'&&r.sport!=='football')continue;
+  if(typeof r.observedAt!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(r.observedAt))continue;
+  const t=Date.parse(r.observedAt),key=r.provider+'|'+r.sport;
+  if(!Number.isFinite(t)||t>now||latest.has(key)&&latest.get(key).t>=t)continue;
+  const status=['ok','failed','stopped'].includes(r.status)?r.status:'unknown',count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+  const requests=count(r.requests),matched=status==='ok'?count(r.matched):null,records=status==='ok'?count(r.newRecords):null,age=(now-t)/60000;
+  latest.set(key,{provider:r.provider,sport:r.sport,t,status,age,requests,matched,records,matchedPerRequest:requests>0&&matched!==null?matched/requests:null,recordsPerRequest:requests>0&&records!==null?records/requests:null,freshness:age<=60?'within_hour':'older'});
+ }
+ return providers.flatMap(provider=>(provider==='API-Football'?['football']:sports).map(sport=>latest.get(provider+'|'+sport)||{provider,sport,t:null,status:'unknown',age:null,requests:null,matched:null,records:null,matchedPerRequest:null,recordsPerRequest:null,freshness:'unknown'}));
+}
+function providerEvidenceRows(rows){
+ return [['Provider','Sport','Observed UTC','Latest status','Report age minutes','Freshness','Requests','Matched occurrences','New records','Matched / request','Records / request'],...rows.map(r=>[r.provider,r.sport,r.t===null?'':new Date(r.t).toISOString(),r.status,r.age===null?'':Number(r.age.toFixed(2)),r.freshness,r.requests??'',r.matched??'',r.records??'',r.matchedPerRequest===null?'':Number(r.matchedPerRequest.toFixed(2)),r.recordsPerRequest===null?'':Number(r.recordsPerRequest.toFixed(2))])];
+}
+function providerEfficiencyGraph(rows){
+ const metrics=[['matchedPerRequest','Matched / request','#176a91'],['recordsPerRequest','Records / request','#287d62']];
+ // Separate scales: matched occurrences and price records are different units.
+ return metrics.map(([key,label,color])=>{
+  const max=Math.max(1,...rows.map(r=>r[key]??0)),w=790;
+  return '<p>'+esc(label)+' · รายงานล่าสุดที่มีหลักฐาน · เก่ากว่า 60 นาทีใช้เส้นประ · — = ไม่ทราบ</p><div style="overflow:auto"><svg role="img" aria-label="'+esc(label)+'" width="'+w+'" height="'+(rows.length*34+20)+'" viewBox="0 0 '+w+' '+(rows.length*34+20)+'">'+rows.map((r,i)=>{
+   const v=r[key],y=i*34+10,b=v===null?0:440*v/max;
+   return '<text x="8" y="'+(y+15)+'" fill="currentColor" font-size="12">'+esc(r.provider+' / '+r.sport)+'</text>'+(v===null?'':'<rect x="230" y="'+y+'" width="'+b+'" height="18" fill="'+color+'" opacity="'+(r.freshness==='older'?'0.45':'1')+'" stroke="'+color+'" '+(r.freshness==='older'?'stroke-dasharray="3 3"':'')+'><title>'+esc(r.provider+' · '+r.sport+' · '+r.freshness)+'</title></rect>')+'<text x="'+(236+b)+'" y="'+(y+15)+'" fill="currentColor" font-size="12">'+(v===null?'—':v.toFixed(2))+'</text>';
+  }).join('')+'</svg></div>';
+ }).join('');
+}
+function providerEvidenceMarkup(rows){
+ const data=providerEvidenceRows(rows);
+ return '<details><summary>Provider evidence · สถานะและประสิทธิภาพแหล่งข้อมูลล่าสุด</summary><p>รายงานล่าสุดแยก Provider/กีฬา · ภายใน 60 นาที / เก่ากว่า 60 นาที · ไม่ใช่อัตราสำเร็จย้อนหลังหรือจำนวน Match ไม่ซ้ำ · API-Football เฉพาะฟุตบอล · ไม่รวม private probe</p><div style="overflow:auto"><table><thead><tr>'+data[0].map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+data.slice(1).map(r=>'<tr>'+r.map(v=>'<td>'+esc(v===''?'—':v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+providerEfficiencyGraph(rows)+'</details>';
+}
+
+function observationPeriods(h,period='day'){
+ if(!['hour','day','week','month'].includes(period))throw Error('ช่วงสรุปไม่ถูกต้อง');
+ const groups=new Map();
+ for(const r of h.rows.slice(0,-1)){
+  const t=Date.parse(r.slot)+7*3600000,d=new Date(t),day=d.toISOString().slice(0,10);
+  let key=period==='hour'?d.toISOString().slice(0,16).replace('T',' '):period==='month'?day.slice(0,7):day;
+  if(period==='week'){d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);key=d.toISOString().slice(0,10)}
+  if(!groups.has(key))groups.set(key,{key,t:Date.parse(period==='hour'?key.replace(' ','T')+':00Z':(period==='month'?key+'-01':key)+'T00:00:00Z'),total:0,found:0,missing:0});
+  const g=groups.get(key);g.total++;if(r.state==='observed')g.found++;else g.missing++;
+ }
+ return [...groups.values()].map(g=>({...g,coverage:100*g.found/g.total}));
+}
+function observationGraph(h,period){
+ const all=observationPeriods(h,period),rows=period==='hour'?all.slice(-24):all;
+ if(!rows.length)return '<p>ไม่มีช่วงที่สิ้นสุดแล้ว</p>';
+ const width=Math.max(720,rows.length*90+70),height=240,x=i=>55+i*(width-80)/Math.max(1,rows.length-1),y=v=>185-v*1.45;
+ return '<p>กราฟ Coverage (%) · '+rows.length+' / '+all.length+' ช่วง · สัปดาห์เริ่มวันจันทร์ · ช่วงต้นและท้ายอาจไม่เต็ม</p><div style="overflow:auto"><svg role="img" aria-label="กราฟความครบถ้วนของจุดตรวจ" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'"><path d="M45 40 V185 H'+(width-10)+'" stroke="#94a3b8" fill="none"/>'+[0,50,100].map(v=>'<text x="5" y="'+(y(v)+4)+'" font-size="11" fill="currentColor">'+v+'%</text>').join('')+'<polyline fill="none" stroke="#176a91" stroke-width="2" points="'+rows.map((r,i)=>x(i)+','+y(r.coverage)).join(' ')+'"/>'+rows.map((r,i)=>'<circle cx="'+x(i)+'" cy="'+y(r.coverage)+'" r="4" fill="#176a91"><title>'+esc(r.key+' · '+r.found+'/'+r.total)+'</title></circle><text x="'+x(i)+'" y="'+(y(r.coverage)-10)+'" text-anchor="middle" font-size="11" fill="currentColor">'+r.coverage.toFixed(2)+'</text><text x="'+x(i)+'" y="205" text-anchor="middle" font-size="10" fill="currentColor">'+esc(period==='hour'?r.key.slice(5):r.key)+'</text>').join('')+'</svg></div><div style="overflow:auto;max-height:240px"><table><thead><tr><th>ช่วงเวลาไทย</th><th>พบ</th><th>ไม่พบ</th><th>รวม</th><th>Coverage %</th></tr></thead><tbody>'+all.map(r=>'<tr><td>'+esc(r.key)+'</td><td>'+r.found+'</td><td>'+r.missing+'</td><td>'+r.total+'</td><td>'+r.coverage.toFixed(2)+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function sportObservationComparison(h,market='moneyline'){
+ const markets=['1x2','doubleChance','moneyline','handicap','totals','setHandicap','gameHandicap','correctScore','oddEven'];
+ if(!markets.includes(market))throw Error('ตลาดไม่ถูกต้อง');
+ const valid=v=>Number.isSafeInteger(v)&&v>=0;
+ return ['football','tennis','basketball','volleyball','badminton'].map(id=>{
+  const rows=h.rows.slice(0,-1).map(r=>{
+   const s=r.sports?.[id],total=valid(s?.matches)?s.matches:null,m=s?.markets?.[market];
+   const n=k=>total!==null&&valid(m?.[k])&&m[k]<=total?m[k]:null;
+   return {slot:r.slot,total,fresh:n('fresh'),recorded:n('recorded'),namedFresh:n('namedFresh')};
+  });
+  const known=rows.filter(r=>r.total!==null),positive=known.filter(r=>r.total>0);
+  const metrics={};
+  for(const key of ['fresh','recorded','namedFresh']){
+   const pairs=positive.filter(r=>r[key]!==null),den=pairs.reduce((n,r)=>n+r.total,0),num=pairs.reduce((n,r)=>n+r[key],0);
+   metrics[key]={slots:pairs.length,numerator:num,denominator:den,coverage:den?100*num/den:null};
+  }
+  return {id,name:SPORTS.find(s=>s[0]===id)[1],known:known.length,zero:known.length-positive.length,unknown:h.closed-known.length,metrics};
+ });
+}
+function sportObservationGraph(h,market){
+ const rows=sportObservationComparison(h,market),fmt=v=>v===null?'—':v.toFixed(2)+'%';
+ return '<p>เปรียบเทียบ 5 กีฬาหลัก · '+esc(market)+' · รวม Match-observations เฉพาะชั่วโมงที่มีตัวหารมากกว่า 0 และทราบค่าของแต่ละตัวชี้วัด (ไม่ใช่จำนวน Match ไม่ซ้ำ) · — = ไม่ทราบ / ไม่มีตัวหาร</p><div style="overflow:auto"><table><thead><tr><th>กีฬา</th><th>ชั่วโมงทราบจำนวน</th><th>ไม่มี Match</th><th>ไม่ทราบ</th><th>Recorded %</th><th>Fresh %</th><th>Named fresh %</th></tr></thead><tbody>'+rows.map(r=>'<tr><th>'+esc(r.name)+'</th><td>'+r.known+'</td><td>'+r.zero+'</td><td>'+r.unknown+'</td>'+['recorded','fresh','namedFresh'].map(k=>{const m=r.metrics[k];return '<td>'+fmt(m.coverage)+'<small>'+m.slots+' ชม. · '+m.numerator+'/'+m.denominator+'</small></td>'}).join('')+'</tr>').join('')+'</tbody></table></div><div style="overflow:auto"><svg role="img" aria-label="เปรียบเทียบความครบถ้วนห้ากีฬาหลัก" width="760" height="280" viewBox="0 0 760 280">'+rows.map((r,i)=>'<text x="8" y="'+(40+i*48)+'" fill="currentColor" font-size="12">'+esc(r.name)+'</text>'+['recorded','fresh','namedFresh'].map((k,j)=>{const v=r.metrics[k].coverage,y=18+i*48+j*14;return (v===null?'':'<rect x="150" y="'+y+'" width="'+v*5+'" height="10" fill="'+['#65748b','#176a91','#287d62'][j]+'"/>')+'<text x="'+(155+(v??0)*5)+'" y="'+(y+9)+'" fill="currentColor" font-size="10">'+fmt(v)+'</text>'}).join('')).join('')+'</svg></div><p>สีเทา Recorded · สีน้ำเงิน Fresh · สีเขียว Named fresh (มีชื่อ Bookmaker) · ไม่ถือว่าตลาดที่ไม่รองรับมีราคา 0</p>';
+}
+function sportObservationTrend(h,period,market,metric='fresh'){
+ if(!['fresh','recorded','namedFresh'].includes(metric))throw Error('ตัวชี้วัดไม่ถูกต้อง');
+ const periods=observationPeriods(h,period),groups=new Map();
+ for(const row of h.rows.slice(0,-1)){
+  const d=new Date(Date.parse(row.slot)+7*3600000),day=d.toISOString().slice(0,10);
+  if(period==='week')d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
+  const key=period==='hour'?d.toISOString().slice(0,16).replace('T',' '):period==='month'?day.slice(0,7):period==='week'?d.toISOString().slice(0,10):day;
+  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);
+ }
+ return periods.map(p=>{
+  const rows=groups.get(p.key)||[],sports=sportObservationComparison({rows:[...rows,{}],closed:rows.length},market);
+  return {key:p.key,t:p.t,values:sports.map(r=>({id:r.id,name:r.name,...r.metrics[metric]}))};
+ });
+}
+function sportTrendGraph(h,period,market,metric){
+ const all=sportObservationTrend(h,period,market,metric),rows=period==='hour'?all.slice(-24):all;
+ const colors=['#176a91','#9b4c21','#287d62','#7955a5','#64748b'],width=Math.max(760,rows.length*100+100),x=i=>65+i*(width-140)/Math.max(1,rows.length-1),y=v=>230-v*1.8;
+ const names=rows[0]?.values||[];
+ const series=names.map((r,j)=>{
+  let path='',open=false;
+  for(let i=0;i<rows.length;i++){const v=rows[i].values[j].coverage;if(v===null){open=false;continue}path+=(open?' L':' M')+x(i)+' '+y(v);open=true}
+  return '<path d="'+path+'" stroke="'+colors[j]+'" stroke-width="2" fill="none"/>'+rows.map((p,i)=>{const v=p.values[j].coverage;return v===null?'':'<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" fill="'+colors[j]+'"><title>'+esc(r.name+' · '+p.key+' · '+v.toFixed(2)+'%')+'</title></circle><text x="'+(x(i)+(j-2)*12)+'" y="'+(y(v)-8-j*11)+'" text-anchor="middle" font-size="10" fill="'+colors[j]+'">'+v.toFixed(2)+'</text>'}).join('');
+ }).join('');
+ return '<p>แนวโน้ม 5 กีฬา · '+esc(market)+' / '+esc(metric)+' · '+rows.length+'/'+all.length+' ช่วง · เว้นเส้นเมื่อไม่มีตัวหาร</p><p>'+names.map((r,j)=>'<span style="color:'+colors[j]+'">■ '+esc(r.name)+'</span>').join(' · ')+'</p><div style="overflow:auto"><svg role="img" aria-label="แนวโน้มความครบถ้วนห้ากีฬาหลัก" width="'+width+'" height="275" viewBox="0 0 '+width+' 275"><path d="M50 50 V230 H'+(width-20)+'" stroke="#94a3b8" fill="none"/>'+[0,50,100].map(v=>'<text x="8" y="'+(y(v)+4)+'" font-size="11" fill="currentColor">'+v+'%</text>').join('')+series+rows.map((p,i)=>'<text x="'+x(i)+'" y="250" text-anchor="middle" font-size="10" fill="currentColor">'+esc(period==='hour'?p.key.slice(5):p.key)+'</text>').join('')+'</svg></div>';
+}
+function sportTrendSheets(h,period,market,metric){
+ const all=sportObservationTrend(h,period,market,metric),rows=period==='hour'?all.slice(-24):all;
+ const ids=['football','tennis','basketball','volleyball','badminton'];
+ return [{name:'Sport trend data',rows:[['Thai period','Sport','Market','Metric','Valid slots','Numerator','Denominator','Coverage %'],...all.flatMap(p=>p.values.map(v=>[p.key,v.id,market,metric,v.slots,v.numerator,v.denominator,v.coverage??'']))]},{name:'Sport trend chart',rows:[ids.flatMap(id=>['Thai date / time',id]),...rows.map(p=>p.values.flatMap(v=>[{value:p.t/86400000+25569,style:10},v.coverage??'']))],chart:{title:'Five-sport '+market+' '+metric+' coverage',yTitle:'Coverage %',series:ids.map((id,j)=>({name:id,xCol:j*2,yCol:j*2+1,count:rows.length}))}}];
+}
+function observationCountGraph(h,period){
+ const all=observationPeriods(h,period),rows=period==='hour'?all.slice(-24):all;
+ if(!rows.length)return '';
+ const width=Math.max(720,rows.length*90+80),max=Math.max(1,...rows.map(r=>r.total)),x=i=>55+i*(width-90)/rows.length,y=v=>180-v*135/max;
+ return '<p>จำนวนชั่วโมงที่พบ / ไม่พบจุดตรวจ · <span style="color:#176a91">■ พบ</span> · <span style="color:#9b4c21">■ ไม่พบ</span> · ไม่ใช่จำนวน GitHub Actions ที่สำเร็จ / ล้มเหลว</p><div style="overflow:auto"><svg role="img" aria-label="จำนวนชั่วโมงที่พบและไม่พบจุดตรวจ" width="'+width+'" height="225" viewBox="0 0 '+width+' 225"><path d="M45 40 V180 H'+(width-10)+'" stroke="#94a3b8" fill="none"/>'+[0,max].map(v=>'<text x="5" y="'+(y(v)+4)+'" font-size="11" fill="currentColor">'+v+'</text>').join('')+rows.map((r,i)=>['found','missing'].map((k,j)=>'<rect x="'+(x(i)+j*25)+'" y="'+y(r[k])+'" width="22" height="'+(180-y(r[k]))+'" fill="'+(j?'#9b4c21':'#176a91')+'"><title>'+esc(r.key+' · '+k+' '+r[k])+'</title></rect><text x="'+(x(i)+j*25+11)+'" y="'+(y(r[k])-6)+'" text-anchor="middle" font-size="11" fill="currentColor">'+r[k]+'</text>').join('')+'<text x="'+(x(i)+23)+'" y="202" text-anchor="middle" font-size="10" fill="currentColor">'+esc(period==='hour'?r.key.slice(5):r.key)+'</text>').join('')+'</svg></div>';
+}
+function hourlyObservationSheets(h,period='day',market='moneyline',metric='fresh'){
+ const periods=observationPeriods(h,period),chartRows=period==='hour'?periods.slice(-24):periods;
+ const chartSheet={name:'Coverage chart',rows:[['Thai date / time','Coverage %'],...chartRows.map(r=>[{value:r.t/86400000+25569,style:10},r.coverage])],chart:{title:'Monitoring observation coverage (%)',yTitle:'Coverage %',series:[{name:'Coverage %',xCol:0,yCol:1,count:chartRows.length}]}};
+ return [{name:'Observation summary',rows:[['Field','Value'],['Window hours incl current',h.hours],['Closed hourly slots',h.closed],['Observed closed slots',h.found],['Unobserved closed slots',h.missing],['Observation coverage %',h.coverage],['Current hour',h.current],['Longest unobserved closed run (hours)',h.longestGap],['Average observed interval (minutes)',h.avgIntervalMinutes??'']]},{name:'Hourly observations',rows:[['Hour UTC','Observed UTC','Recorded timestamp','State'],...h.rows.map(r=>[r.slot,r.observed,r.recorded,r.state])]},{name:'Scope',rows:[['Meaning'],['Coverage of retained monitoring observations, not GitHub Actions success rate'],['Current hour excluded from coverage denominator'],['No observed point does not establish failure'],['Latest observation in each UTC hour retained; no backfill'],['Longest gap is bounded by selected closed hours, not proven downtime'],['Mean interval uses consecutive retained closed-hour timestamps; blank if fewer than two']]},{name:'Period summary',rows:[['Period Thai time','Observed','Unobserved','Closed slots','Coverage %'],...periods.map(r=>[r.key,r.found,r.missing,r.total,r.coverage])]},chartSheet,{name:'Count chart',rows:[['Thai date / time','Observed','Thai date / time','Unobserved'],...chartRows.map(r=>{const d={value:r.t/86400000+25569,style:10};return [d,r.found,d,r.missing]})],chart:{title:'Observed / unobserved closed hours',yTitle:'Hours',series:[{name:'Observed',xCol:0,yCol:1,count:chartRows.length},{name:'Unobserved',xCol:2,yCol:3,count:chartRows.length}]}}, {name:'Sport comparison',rows:[['Sport','Market','Known slots','Zero fixture slots','Unknown slots','Metric','Valid positive slots','Numerator','Denominator','Coverage %'],...sportObservationComparison(h,market).flatMap(r=>Object.entries(r.metrics).map(([k,m])=>[r.id,market,r.known,r.zero,r.unknown,k,m.slots,m.numerator,m.denominator,m.coverage??'']))]},...sportTrendSheets(h,period,market,metric),{name:'Provider evidence',rows:providerEvidenceRows(h.providerEvidence||[])}];
+}
+let lastObservationHistory=null;
+function drawSportHistory(){
+ if(!lastObservationHistory)return;
+ const market=document.getElementById('quality-history-market').value,period=document.getElementById('quality-history-period').value,metric=document.getElementById('quality-history-metric').value;
+ document.getElementById('quality-history-sports').innerHTML=sportObservationGraph(lastObservationHistory,market)+sportTrendGraph(lastObservationHistory,period,market,metric);
+}
+document.getElementById('quality-history-market').onchange=drawSportHistory;
+document.getElementById('quality-history-metric').onchange=drawSportHistory;
+document.getElementById('quality-history-period').onchange=()=>{if(lastObservationHistory)document.getElementById('quality-history-graph').innerHTML=observationGraph(lastObservationHistory,document.getElementById('quality-history-period').value)+observationCountGraph(lastObservationHistory,document.getElementById('quality-history-period').value);drawSportHistory()};
+document.getElementById('quality-history-hours').onchange=()=>{
+ lastObservationHistory=null;document.getElementById('quality-history-export').disabled=true;document.getElementById('quality-history-result').textContent='เลือกช่วงใหม่แล้ว กรุณาโหลดประวัติ';
+};
+document.getElementById('quality-history-load').onclick=async()=>{
+ const btn=document.getElementById('quality-history-load'),sel=document.getElementById('quality-history-hours'),root=document.getElementById('quality-history-result'),exp=document.getElementById('quality-history-export');
+ btn.disabled=sel.disabled=exp.disabled=true;lastObservationHistory=null;root.textContent='กำลังโหลดประวัติ…';
+ try{
+  const h=hourlyObservationHistory(await directoryJSON('odds-history/monitoring.json'),Number(sel.value));
+  root.innerHTML='<p>ช่วงที่ปิดแล้ว '+h.closed+' ชั่วโมง · พบ '+h.found+' · ไม่พบจุดตรวจ '+h.missing+' · Coverage '+h.coverage.toFixed(2)+'% · ชั่วโมงปัจจุบัน '+(h.current==='observed'?'พบจุดตรวจ':'ยังเปิดอยู่')+'</p><p>ช่วงไม่พบจุดตรวจต่อเนื่องสูงสุด '+h.longestGap+' ชั่วโมง (ภายในช่วงที่เลือก) · ระยะห่างเฉลี่ยระหว่างจุดตรวจ '+(h.avgIntervalMinutes===null?'—':h.avgIntervalMinutes.toFixed(2)+' นาที')+'</p><div id="quality-history-graph">'+observationGraph(h,document.getElementById('quality-history-period').value)+observationCountGraph(h,document.getElementById('quality-history-period').value)+'</div><div id="quality-history-sports">'+sportObservationGraph(h,document.getElementById('quality-history-market').value)+'</div>'+providerEvidenceMarkup(h.providerEvidence)+'<div class="scroll" style="max-height:360px"><table><thead><tr><th>ชั่วโมง (ไทย)</th><th>เวลาตรวจ (ไทย)</th><th>สถานะ</th></tr></thead><tbody>'+h.rows.slice().reverse().map(r=>'<tr><td>'+esc(dateLabel(r.slot))+'</td><td>'+esc(r.observed?dateLabel(r.observed):'—')+'</td><td>'+esc({observed:'พบจุดตรวจ',not_observed:'ไม่พบจุดตรวจ',current_open:'ชั่วโมงปัจจุบัน'}[r.state])+'</td></tr>').join('')+'</tbody></table></div>';
+  lastObservationHistory=h;drawSportHistory();exp.disabled=false;
+ }catch(e){root.textContent='โหลดประวัติไม่ได้: '+e.message}finally{btn.disabled=sel.disabled=false}
+};
+document.getElementById('quality-history-export').onclick=()=>{
+ if(!lastObservationHistory)return;
+ try{
+  if(!window.RallybookExcel?.workbook)throw Error('ยังโหลดตัวสร้าง Excel ไม่สำเร็จ');
+  const bytes=window.RallybookExcel.workbook(hourlyObservationSheets(lastObservationHistory,document.getElementById('quality-history-period').value,document.getElementById('quality-history-market').value,document.getElementById('quality-history-metric').value)),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
+  a.href=url;a.download='Rallybook-hourly-observations-'+today()+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){const note=document.createElement('p');note.textContent='ส่งออกไม่สำเร็จ: '+e.message;document.getElementById('quality-history-result').appendChild(note)}
+};
+
 readWatch();
 
 resetDirectory($('date').value);watchDraw();

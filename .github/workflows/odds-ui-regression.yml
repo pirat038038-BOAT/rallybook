@@ -1,0 +1,114 @@
+name: Rallybook odds UI regression
+
+on:
+  pull_request:
+    paths:
+      - "dist/football.js"
+      - "scripts/check-football-center.cjs"
+      - "scripts/import-football-player-market.py"
+      - "scripts/check-football-player-market.py"
+      - "dist/football-player-market.json"
+      - "scripts/refresh-football-rosters.py"
+      - "scripts/check-football-rosters.py"
+      - "scripts/refresh-sports-daily.py"
+      - "scripts/build-sports-details.py"
+      - "scripts/check-football-metadata.py"
+      - "scripts/refresh-football-summaries.py"
+      - "scripts/check-football-summaries.py"
+      - "scripts/check-sports-match.cjs"
+      - "dist/odds-history.js"
+      - "dist/hub-core.js"
+      - "scripts/check-odds-archive-browser.cjs"
+      - "scripts/check-odds-archive-e2e.cjs"
+      - "scripts/check-runtime.mjs"
+      - "worker/index.mjs"
+      - "dist/daily.js"
+      - "dist/sports-daily.js"
+      - "scripts/check-daily-tournaments.cjs"
+      - "scripts/explorer-data.py"
+      - "scripts/refresh-daily.py"
+      - "scripts/enrich-daily.py"
+      - "scripts/build-daily-data.py"
+      - "scripts/check-daily-reconcile.py"
+      - "dist/odds-history.html"
+      - "dist/in-play.html"
+      - "scripts/check-inplay-center.cjs"
+      - "dist/excel-export.js"
+      - "dist/match-markets.js"
+      - "dist/sports-match.js"
+      - "scripts/check-odds-trends.cjs"
+      - "scripts/check-daily-export.cjs"
+      - "scripts/report-odds-monitoring.py"
+      - "scripts/check-odds-monitoring.py"
+      - "scripts/free-odds-supplement.py"
+      - "scripts/check-free-odds.py"
+      - "scripts/scores24-markets.py"
+      - "scripts/check-scores24-markets.py"
+      - "scripts/refresh-sports-context.py"
+      - "scripts/api-sports-extra-probe.py"
+      - "scripts/api-sports-extra-import.py"
+      - "scripts/check-api-sports-extra-probe.py"
+      - "scripts/run-github-refresh.py"
+      - "scripts/refresh-sports-odds-fallback.py"
+      - "scripts/refresh-market-odds.py"
+      - "scripts/check-hourly-odds.py"
+      - ".github/workflows/hourly-tennis-data.yml"
+      - "scripts/publish-github-data.py"
+      - "scripts/check-public-readback.py"
+      - "scripts/prepare-odds-archive-parts.py"
+      - "scripts/check-odds-archive-parts.py"
+      - "scripts/audit-publication-freshness.cjs"
+      - ".github/workflows/odds-ui-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test publication freshness and historical deferral logic
+        run: node scripts/audit-publication-freshness.cjs --self-test
+      - name: Report checked-out snapshot freshness (informational)
+        run: |
+          echo "### Publication freshness of checked-out snapshot (not live readback)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          node scripts/audit-publication-freshness.cjs >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - run: node scripts/check-football-center.cjs
+      - run: node scripts/check-sports-match.cjs
+      - run: node scripts/check-odds-trends.cjs
+      - run: node scripts/check-inplay-center.cjs
+      - run: node scripts/check-hub.cjs
+      - run: node scripts/check-odds-archive-browser.cjs
+      - name: Verify authenticated multipart activation in Worker
+        run: node scripts/check-runtime.mjs
+      - run: node scripts/check-daily-ui.cjs
+      - run: node scripts/check-sports-daily.cjs
+      - run: node scripts/check-daily-export.cjs
+      - run: node scripts/check-daily-tournaments.cjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-rosters.py
+      - run: python scripts/check-football-player-market.py
+      - run: python scripts/check-odds-monitoring.py
+      - run: python scripts/check-free-odds.py
+      - run: python scripts/check-api-sports-extra-probe.py
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python scripts/check-football-metadata.py
+      - run: python scripts/check-football-summaries.py
+      - run: python scripts/check-daily-reconcile.py
+      - run: python -m py_compile scripts/explorer-data.py scripts/refresh-daily.py scripts/enrich-daily.py scripts/build-daily-data.py
+      - run: python scripts/check-hourly-odds.py
+      - run: python scripts/check-public-readback.py
+      - run: python scripts/check-odds-archive-parts.py
+      - name: Verify Python archive parts with browser reader on real history
+        run: node scripts/check-odds-archive-e2e.cjs
+      - run: python scripts/check-scores24-markets.py

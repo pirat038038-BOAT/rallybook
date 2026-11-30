@@ -1,0 +1,177 @@
+"""Opt-in private capability probes for additional API-Sports sports.
+Private probes are default-off. Separate explicit free-tier/publication approval
+allows strict, timestamped pre-match imports; never publish raw probe output.
+"""
+import datetime as dt
+import json
+import os
+import pathlib
+import subprocess
+import runpy
+import time
+import urllib.request
+import urllib.parse
+import urllib.error
+from zoneinfo import ZoneInfo
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+TZ=ZoneInfo('Asia/Bangkok')
+SPORTS=('basketball','volleyball')
+LEDGER=ROOT/'data/api-sports-extra-probe-quota.json'
+REPORT=ROOT/'data/api-sports-extra-probe-report.json'
+CAP=2
+PUBLIC_DAY_CAP=48
+CURSOR=ROOT/'data/api-sports-extra-import-cursor.json'
+D=ROOT/'dist'
+def now():return dt.datetime.now(dt.timezone.utc)
+def utc_day(t):return t.astimezone(dt.timezone.utc).date().isoformat()
+def read(path,default):
+ if not path.exists():return default
+ return json.loads(path.read_text())
+def save(path,value):
+ path.parent.mkdir(parents=True,exist_ok=True)
+ tmp=path.with_suffix('.tmp')
+ tmp.write_text(json.dumps(value,indent=2)+'\n')
+ tmp.replace(path)
+def plan(ledger,stamp,approved):
+ slots=ledger.setdefault('days',{})
+ day=slots.setdefault(utc_day(stamp),{})
+ selected=[]
+ for sport in SPORTS:
+  used=sum(v.get(sport,0) for k,v in ledger.get('importSlots',{}).items() if k.startswith(utc_day(stamp)))
+  if sport in approved and sport not in day and used+CAP<=PUBLIC_DAY_CAP:
+   day[sport]=CAP;selected.append(sport)
+ return selected
+def public_sports():
+ if not os.environ.get('API_SPORTS_FREE_KEY'):return []
+ return [sport for sport in SPORTS if os.environ.get('API_'+sport.upper()+'_FREE_AND_PUBLICATION_APPROVED')=='yes']
+def reserve_import_slots(ledger,stamp,approved):
+ day=utc_day(stamp);hour=stamp.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H')
+ slots=ledger.setdefault('importSlots',{})
+ if hour in slots:return []
+ prior=ledger.get('days',{}).get(day,{})
+ selected=[]
+ for sport in SPORTS:
+  used=prior.get(sport,0)+sum(v.get(sport,0) for k,v in slots.items() if k.startswith(day))
+  if sport in approved and used+CAP<=PUBLIC_DAY_CAP:selected.append(sport)
+ if selected:slots[hour]={sport:CAP for sport in selected}
+ return selected
+def active():
+ if not os.environ.get('API_SPORTS_FREE_KEY'):return []
+ return [sport for sport in SPORTS if os.environ.get('API_'+sport.upper()+'_FREE_PROBE_APPROVED')=='yes']
+class Stop(Exception):pass
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,*args,**kwargs):return None
+def fetch(sport,path,params,report,day):
+ if sport not in SPORTS or path not in ('/games','/odds'):raise Stop('invalid_endpoint')
+ if utc_day(now())!=day:raise Stop('reservation_expired')
+ if report['requests']>=CAP:raise Stop('reserved_limit')
+ if report.get('mode')=='approved_supplement' and now().strftime('%Y-%m-%dT%H')!=report['reservedHour']:raise Stop('reservation_expired')
+ if report['requests']:
+  time.sleep(max(0,7-(time.monotonic()-report.get('_last',0))))
+  if utc_day(now())!=day:raise Stop('reservation_expired')
+  if report.get('mode')=='approved_supplement' and now().strftime('%Y-%m-%dT%H')!=report['reservedHour']:raise Stop('reservation_expired')
+ if report.get('remaining') is not None and report['remaining']<=10:raise Stop('provider_reserve_reached')
+ report['requests']+=1;report['_last']=time.monotonic()
+ url='https://v1.'+sport+'.api-sports.io'+path+'?'+urllib.parse.urlencode(params)
+ req=urllib.request.Request(url,headers={'x-apisports-key':os.environ['API_SPORTS_FREE_KEY'],'Accept':'application/json'})
+ try:
+  with urllib.request.build_opener(NoRedirect()).open(req,timeout=15) as r:
+   raw=r.read(8000001)
+   if len(raw)>8000000:raise Stop('response_limit')
+   # Explicit free-plan gate: don't spend a second request if quota is unknown.
+   limit=r.headers.get('x-ratelimit-requests-limit')
+   remaining=r.headers.get('x-ratelimit-requests-remaining')
+   if limit!='100' or remaining is None:raise Stop('free_plan_headers_unconfirmed')
+   try:report['remaining']=int(remaining)
+   except ValueError:raise Stop('invalid_quota_header')
+ except urllib.error.HTTPError as e:raise Stop('http_'+str(e.code))
+ except (OSError,TimeoutError):raise Stop('connection_error')
+ try:p=json.loads(raw)
+ except (TypeError,ValueError):raise Stop('invalid_json')
+ if not isinstance(p,dict) or p.get('errors') or not isinstance(p.get('response'),list):raise Stop('provider_error_or_invalid_schema')
+ return p['response']
+def upcoming_game(rows):
+ # Select only an explicitly not-started game; never infer a live status.
+ for row in rows:
+  if not isinstance(row,dict):continue
+  status=row.get('status');gid=row.get('id')
+  if isinstance(status,dict) and status.get('short')=='NS' and type(gid) is int and gid>0:return gid
+ return None
+def odds_shape(rows):
+ # Counters only: no identifiers, names, bookmaker labels, prices, or raw payload.
+ return {'oddsEntries':len(rows),'entriesWithBookmakers':sum(isinstance(r,dict) and isinstance(r.get('bookmakers'),list) and bool(r['bookmakers']) for r in rows),
+ 'entriesWithSourceUpdateField':sum(isinstance(r,dict) and bool(r.get('update') or r.get('updatedAt')) for r in rows)}
+def collect_one(sport,stamp):
+ report={'attemptedAt':stamp.isoformat(),'requests':0,'reserved':CAP,'mode':'private_probe','status':'started'}
+ day=utc_day(stamp)
+ try:
+  games=fetch(sport,'/games',{'date':stamp.astimezone(TZ).date().isoformat(),'timezone':'Asia/Bangkok'},report,day)
+  report['gameCount']=len(games)
+  gid=upcoming_game(games)
+  if gid is None:report['status']='no_upcoming_game';report.pop('_last',None);return report
+  odds=fetch(sport,'/odds',{'game':gid},report,day)
+  report.update(odds_shape(odds),status='ok')
+ except Stop as e:report.update(status='stopped',reason=str(e))
+ except Exception as e:report.update(status='failed',errorType=type(e).__name__)
+ report.pop('_last',None)
+ return report
+def choose_target(links,sport,cursor,day):
+ # Basketball's documented league+season query reduces requests. Volleyball
+ # remains game-scoped until its league response has been confirmed.
+ groups={}
+ for sid,(source,row) in links.items():
+  key=(source['leagueId'],source['season']) if sport=='basketball' and source['season'] else (sid,)
+  groups.setdefault(key,[]).append(sid)
+ seen=cursor.get('keys',[]) if cursor.get('date')==day else []
+ choices=[k for k in groups if '|'.join(k) not in seen]
+ if not choices:return None,None,seen
+ key=min(choices,key=lambda k:(-len(groups[k]),k))
+ params={'league':key[0],'season':key[1]} if len(key)==2 else {'game':key[0]}
+ return key,params,seen
+
+def collect_import(sport,stamp):
+ M=runpy.run_path(str(ROOT/'scripts/api-sports-extra-import.py'))
+ day=utc_day(stamp);local=stamp.astimezone(TZ).date().isoformat()
+ report={'attemptedAt':stamp.isoformat(),'reservedHour':stamp.strftime('%Y-%m-%dT%H'),'requests':0,'reserved':CAP,'mode':'approved_supplement','status':'started'}
+ try:
+  games=fetch(sport,'/games',{'date':local,'timezone':'Asia/Bangkok'},report,day)
+  primary=M['read'](D/'sports-daily'/sport/(local+'.json.gz'),{'matches':[]})['matches']
+  links=M['eligible_links'](games,primary,sport)
+  report.update(gameCount=len(games),matchedUpcoming=len(links))
+  cursor=read(CURSOR,{})
+  key,params,seen=choose_target(links,sport,cursor.get(sport,{}),local)
+  if not key:report['status']='no_unchecked_mapped_target';return report
+  odds=fetch(sport,'/odds',params,report,day)
+  allowed={sid:pair for sid,pair in links.items() if (pair[0]['leagueId'],pair[0]['season'])==key} if len(key)==2 else {key[0]:links[key[0]]}
+  counts=M['import_rows'](odds,allowed,sport,now(),D)
+  cursor[sport]={'date':local,'keys':seen+['|'.join(key)]};save(CURSOR,cursor)
+  report.update(counts=counts,status='ok')
+ except Stop as e:report.update(status='stopped',reason=str(e))
+ except Exception as e:report.update(status='failed',errorType=type(e).__name__)
+ finally:report.pop('_last',None)
+ return report
+def main():
+ if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook':return
+ public=public_sports();approved=[s for s in active() if s not in public]
+ if not approved and not public:return
+ stamp=now();ledger=read(LEDGER,{'days':{}})
+ selected=plan(ledger,stamp,approved);imports=reserve_import_slots(ledger,stamp,public)
+ if not selected and not imports:return
+ save(LEDGER,ledger)
+ # Commit and push before any request. Conflict means fail closed.
+ def git(*args):subprocess.run(['git',*args],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
+ git('config','user.name','rallybook-hourly-bot')
+ git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com')
+ git('add',str(LEDGER.relative_to(ROOT)))
+ git('commit','-m','Reserve API-Sports extra free quota')
+ git('push','origin','HEAD:main')
+ report=read(REPORT,{'sports':{}})
+ for sport in selected+imports:
+  if utc_day(now())!=utc_day(stamp):break
+  if sport in imports and now().strftime('%Y-%m-%dT%H')!=stamp.strftime('%Y-%m-%dT%H'):break
+  result=collect_import(sport,stamp) if sport in imports else collect_one(sport,stamp)
+  result.pop('_last',None);report['sports'][sport]=result
+  save(REPORT,report)
+ print('API-Sports extra approved collectors finished; private probes remain private')
+if __name__=='__main__':main()

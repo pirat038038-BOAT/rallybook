@@ -6,7 +6,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const scalar=v=>typeof v==='string'||typeof v==='number'&&Number.isFinite(v)?String(v):'';
 const pair=v=>Array.isArray(v)&&v.length===2&&v.every(x=>scalar(x)!=='')?v.map(scalar).join(' : '):scalar(v);
 const validTime=v=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v||'')?v:'';
-const fresh=(stamp,now)=>{const t=Date.parse(stamp||'');return Number.isFinite(t)&&now>=t&&now-t<=3600000};
+const sourceTime=stamp=>typeof stamp==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(stamp)?Date.parse(stamp):NaN;
+const fresh=(stamp,now)=>{const t=sourceTime(stamp);return Number.isFinite(t)&&now>=t&&now-t<=3600000};
 function periods(sport,raw){
  if(!Array.isArray(raw)||!Array.isArray(raw[0])||!Array.isArray(raw[1]))return [];
  const prefix={football:'ช่วง',basketball:'Q',volleyball:'Set',badminton:'Game',tennis:'Set'}[sport];
@@ -48,7 +49,7 @@ function parseSnapshot(sport,doc,date,registry={},now=Date.now()){
  for(const m of doc.matches){
   if(sport==='tennis'?(!Array.isArray(m)||m.length<6):(!m||typeof m!=='object'||Array.isArray(m)))throw Error('invalid row');
   const r=normalize(sport,m,date,sport==='tennis'?{events:doc.events||registry.events,players:doc.players||registry.players}:registry,now),key=r.id?JSON.stringify([sport,r.id]):JSON.stringify([sport,r.title,r.a,r.b,r.time]);
-  if(!map.has(key)||(Date.parse(r.checkedAt)||-Infinity)>(Date.parse(map.get(key).checkedAt)||-Infinity))map.set(key,r);
+  if(!map.has(key)||(sourceTime(r.checkedAt)||-Infinity)>(sourceTime(map.get(key).checkedAt)||-Infinity))map.set(key,r);
  }
  return [...map.values()];
 }
@@ -71,7 +72,7 @@ function numericScore(r){
  return m?[Number(m[1]),Number(m[2])]:null;
 }
 function historyPoint(r,now=Date.now()){
- const t=Date.parse(r.checkedAt||'');
+ const t=sourceTime(r.checkedAt);
  if(!Number.isFinite(t)||t>now||!r.provider||!historyKey(r))return null;
  const nums=numericScore(r);
  return {t,source:r.provider,a:nums?.[0]??null,b:nums?.[1]??null,score:r.score||'',summary:r.summary||'',status:r.status||'',phase:r.statusDetail||'',periods:periodColumns(r).join(' | ')};
@@ -119,7 +120,7 @@ const $=id=>document.getElementById(id),params=new URLSearchParams(location.sear
 $('date').value=validDay(params.get('date'))?params.get('date'):today();
 $('sports').innerHTML=SPORTS.map(([id,name])=>'<label><input type="checkbox" value="'+id+'" checked> '+esc(name)+'</label>').join('');
 let cache=new Map(),epoch=0,busy=false,shown=[],attempt='',loadedDate='',oddsHealth=null,oddsHealthError=false;
-function dateText(s){const n=Date.parse(s||'');return Number.isFinite(n)?new Date(n).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'}):'ไม่ระบุ'}
+function dateText(s){const n=sourceTime(s);return Number.isFinite(n)?new Date(n).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'}):'ไม่ระบุ'}
 function drawOddsHealth(){const date=$('date').value,rows=healthRows(oddsHealth,date);const status=$('odds-health-status');status.textContent=rows.length?('รายงานวันที่ '+date+' · สร้าง '+dateText(oddsHealth.generatedAt)+(fresh(oddsHealth.generatedAt,Date.now())?'':' · รายงานเก่า/ไม่ทราบเวลา')+(oddsHealthError?' · โหลดรอบใหม่ไม่สำเร็จ ใช้รายงานเดิม':'')):'ยังไม่มีรายงาน In-Play Odds สำหรับวันที่เลือก (ไม่เท่ากับ 0)';$('odds-health-rows').innerHTML=rows.length?rows.map(r=>'<tr><td>'+esc(r.name)+'</td>'+[r.recorded,r.fresh,r.matches,[r.primary,r.nonPrimary].join(' / '),r.markets?.join(' · ')||'ไม่มีในรายงาน',r.unknown].map(v=>'<td>'+esc(r.available?v??'—':'—')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="7">ยังไม่มีข้อมูลยืนยัน</td></tr>'}
 function draw(){
  const date=$('date').value;drawOddsHealth();
@@ -136,7 +137,7 @@ function draw(){
  const u=new URL(location.href);u.searchParams.set('date',date);history.replaceState(null,'',u);
 }
 async function read(path){
- const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
+ const r=await fetch('/api/data/'+path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
  if(!path.endsWith('.gz'))return r.json();
  const b=await r.arrayBuffer(),h=new Uint8Array(b);
  return h[0]===31&&h[1]===139?new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(b))

@@ -15,13 +15,105 @@ def eligible(old,row,day,today,now):
  return age>=wait
 
 def hourly_eligible(old,day,today,now):
- # Today's matches (including completed matches) and nearby fixtures are revisited
- # every Bangkok clock hour. Failed checks are retried next hour, never relabelled.
+ # Use elapsed time, not a wall-clock bucket: delayed consecutive hourly
+ # workflows can start in the same Bangkok hour. Allow five minutes of
+ # scheduling jitter for successful checks, but give failures a full hour.
+ # The provider Retry-After gate remains independent and authoritative.
  if not today-dt.timedelta(days=1)<=day<=today+dt.timedelta(days=3):return False
  stamp=(old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt')
  if not stamp:return True
- try:return dt.datetime.fromisoformat(stamp).astimezone(TZ).replace(minute=0,second=0,microsecond=0)<now.replace(minute=0,second=0,microsecond=0)
- except (ValueError,TypeError):return True
+ try:
+  previous=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+  if previous.tzinfo is None or now.tzinfo is None:return False
+  age=(now-previous).total_seconds()
+  return age>=(3600 if (old or {}).get('lastError') else 3300)
+ except (ValueError,TypeError,AttributeError):return False
+
+def complete_winner(markets):
+ # Both valid prices must belong to the same bookmaker and full match.
+ for group in markets.get('moneyline',[]):
+  if group.get('period')!='match':continue
+  for book in group.get('bookmakers',[]):
+   selections=book.get('selections',{})
+   prices=[selections.get(side,{}).get('price') for side in ('A','B')]
+   if isinstance(book.get('name'),str) and book['name'].strip().casefold() not in ('','unknown','not disclosed','not_disclosed','n/a','-','ไม่ระบุ bookmaker') and all(type(p) in (int,float) and 1<p<100000 for p in prices):return True
+ return False
+
+def winner_source_outcome(result,error=None):
+ # Classify the current response BEFORE historical groups are retained.
+ # A source count of zero is explicit evidence, not an inferred absence.
+ if error:
+  msg=str(error.get('error','')).lower()
+  if 'participant identity mismatch' in msg:return 'identity_rejected'
+  if 'retry-after' in msg or 'http error 429' in msg:return 'rate_limited'
+  if 'http error 403' in msg:return 'access_denied'
+  return 'request_or_parse_error'
+ markets=result.get('markets',{})
+ if complete_winner(markets):return 'complete_ab'
+ if markets.get('moneyline'):return 'partial_or_nonmatch_ab'
+ status=result.get('marketStatus',{}).get('moneyline',{})
+ offers=status.get('reportedOffers')
+ if type(offers) is int and offers==0:return 'source_reports_zero'
+ if type(offers) is int and offers>0:return 'advertised_but_unparsed'
+ return 'unconfirmed_no_quotes'
+
+def tally_source_outcome(audit,category,status,outcome):
+ # All attempted rows contribute exactly one outcome; no prices are invented.
+ for counts in (audit.setdefault('winnerSourceOutcomes',{}),
+                audit.setdefault('winnerByCategory',{}).setdefault(category,{}),
+                audit.setdefault('winnerByFixtureStatus',{}).setdefault(str(status or 'unknown'),{})):
+  counts[outcome]=counts.get(outcome,0)+1
+
+def winner_priority(old,row,now):
+ # A listing with current start time and both prices is a recovery hint,
+ # not market evidence. Untimed rows remain in the normal rotation.
+ if row[5] in ('completed','retired','walkover','cancelled','postponed'):return 0
+ old=old or {}
+ missing=sum(not old.get('markets',{}).get(k) for k in CORE+['oddEven'])
+ winner_missing=not old.get('winnerComplete',False)
+ stamp=old.get('winnerCheckedAt')
+ try:
+  t=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+  stale=not 0<=(now-t).total_seconds()<3600
+ except (ValueError,TypeError,AttributeError):stale=True
+ proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+ prices=proof.get('freshPrices')
+ try:
+  observed=dt.datetime.fromisoformat(proof.get('checkedAt','').replace('Z','+00:00'))
+  listing_recent=0<=(now-observed).total_seconds()<=3600
+ except (ValueError,TypeError,AttributeError):listing_recent=False
+ timed=isinstance(row[1],str) and bool(__import__('re').fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]))
+ listing_ab=listing_recent and isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices)
+ return missing+(14 if winner_missing else 7 if stale else 0)+(28 if timed and listing_ab and (winner_missing or stale) else 0)
+
+def hourly_order(candidates,today,limit):
+ # Reserve at most half today's slots for matches with missing market evidence.
+ # Retain oldest-attempt rotation and nearby-date ordering for the other half.
+ ordered=sorted(candidates,key=lambda x:x[:3])
+ current=[x for x in ordered if x[3]==today.isoformat()]
+ urgent=sorted([x for x in current if x[-1]>0],key=lambda x:(-x[-1],x[1],x[2]))[:limit//2]
+ picked={x[2] for x in urgent}
+ rotation=[x for x in ordered if x[2] not in picked]
+ # Interleave rather than draining the urgent lane before the time budget expires.
+ out=[]
+ for i in range(limit):
+  if i%2==0 and urgent:out.append(urgent.pop(0))
+  elif rotation:out.append(rotation.pop(0))
+  elif urgent:out.append(urgent.pop(0))
+  else:break
+ return [x[2:-1] for x in out]
+
+def source_pause_until(code,retry_after,now):
+ # Respect denied access and rate limits; never shorten the default pause.
+ if code not in (403,429):return None
+ until=now+(86400 if code==403 else 3600)
+ if retry_after:
+  try:requested=now+float(retry_after)
+  except (TypeError,ValueError):
+   try:requested=email.utils.parsedate_to_datetime(retry_after).timestamp()
+   except (TypeError,ValueError,OverflowError,AttributeError):requested=until
+  if requested>until and requested<float('inf'):until=requested
+ return until
 
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;hourly_candidates=[];attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
@@ -49,7 +141,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category))
+     gap=winner_priority(old,row,now)
+     hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
    lane=0 if today<=day<=today+dt.timedelta(days=3) else 1 if today-dt.timedelta(days=14)<=day<=today else 2
@@ -67,7 +160,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      except StopIteration:pass
      if len(candidates)>=limit:break
     lists=next_lists
- if hourly:candidates=[x[2:] for x in sorted(hourly_candidates,key=lambda x:x[:3])[:limit]]
+ if hourly:candidates=hourly_order(hourly_candidates,today,limit)
  def fetch(item):
   nonlocal backoff
   mid,day,row,a,b,category=item;url='https://www.tennisexplorer.com/match-detail/?id='+mid.removeprefix('te-');cache=CACHE/(mid+'.html.gz');oldcache=CACHE/(mid+'.html')
@@ -78,17 +171,12 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     body=gzip.decompress(sourcefile.read_bytes()) if sourcefile.suffix=='.gz' else sourcefile.read_bytes();checked=dt.datetime.fromtimestamp(sourcefile.stat().st_mtime,TZ).isoformat()
    else:
     with backoff_lock:
-     if backoff>time.time():raise TimeoutError('TennisExplorer Retry-After active; retained earlier prices')
+     if backoff>time.time():return item,None,{'deferred':True}
     try:
      with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=12) as response:body=response.read(10000001)
     except urllib.error.HTTPError as error:
-     if error.code==429:
-      until=time.time()+3600;retry=error.headers.get('Retry-After')
-      if retry:
-       try:until=time.time()+float(retry)
-       except ValueError:
-        try:until=email.utils.parsedate_to_datetime(retry).timestamp()
-        except (ValueError,TypeError):pass
+     until=source_pause_until(error.code,error.headers.get('Retry-After'),time.time())
+     if until is not None:
       with backoff_lock:backoff=max(backoff,until)
      raise
     if len(body)>10000000:raise ValueError('Source response too large')
@@ -101,14 +189,16 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   # Persist after each batch so external job limits never discard backfill progress.
   for f in legacy.glob('*.json.gz') if legacy.exists() else []:f.unlink()
   if legacy.exists() and not any(legacy.iterdir()):legacy.rmdir()
-  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days}
+  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'plannedThisRun':len(candidates),'deferredThisRun':max(0,len(candidates)-attempted),'sourceBackoffUntil':dt.datetime.fromtimestamp(backoff,TZ).isoformat() if backoff>time.time() else None,'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days,'hourlyEligibilityPolicy':'elapsed_55m_success_60m_failure' if hourly else None,'sourceBackoffActive':backoff>time.time()}
   save(OUT/'index.json',summary)
  flush()
  for offset in range(0,len(candidates),36):
   if time.monotonic()-start>=seconds or backoff>time.time():break
   with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
    for item,result,error in pool.map(fetch,candidates[offset:offset+36]):
+    if error and error.get('deferred'):continue
     mid,day,row,a,b,category=item;attempted+=1;old=prior.get(mid,{});counts=totals[category];day_counts=days[day];audit=attempted_days.setdefault(day,{'attempted':0,'failed':0,'withPrices':0});audit['attempted']+=1
+    tally_source_outcome(audit,category,row[5],winner_source_outcome(result,error))
     if error:
      audit['failed']+=1
      prior[mid]={**old,'day':day,'category':category,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};errors.append(error)
@@ -121,6 +211,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
       if groups and not result['markets'][k]:
        result['markets'][k]=groups;result.setdefault('retainedMarkets',{})[k]={'checkedAt':olddata.get('retainedMarkets',{}).get(k,{}).get('checkedAt',olddata['checkedAt']),'sourceHash':olddata.get('retainedMarkets',{}).get(k,{}).get('sourceHash',olddata.get('sourceHash')),'reason':'Latest source check did not return this previously verified market'}
     bookrows=sum(len(g['bookmakers']) for gs in result['markets'].values() for g in gs);metadata={'day':day,'category':category,'status':row[5],'checkedAt':result['checkedAt'],'lastAttemptAt':result['checkedAt'],'quotes':bookrows,'markets':{k:len(v) for k,v in result['markets'].items()},'marketStatus':result.get('marketStatus',{})}
+    metadata['winnerComplete']=complete_winner(result['markets'])
+    metadata['winnerCheckedAt']=result['checkedAt'] if metadata['winnerComplete'] and 'moneyline' not in result.get('retainedMarkets',{}) else ((result.get('retainedMarkets',{}).get('moneyline') or {}).get('checkedAt') if metadata['winnerComplete'] else None)
     if not old.get('checkedAt'):counts['checked']+=1;day_counts['checked']+=1
     if any(groups and k not in result.get('retainedMarkets',{}) for k,groups in result['markets'].items()):audit['withPrices']+=1
     if bookrows and not old.get('quotes'):counts['withPrices']+=1;day_counts['available']+=1

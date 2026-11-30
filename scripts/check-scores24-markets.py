@@ -7,3 +7,79 @@ for field,value in [('id','wrong'),('sport_slug','wrong'),('slug','wrong')]:
  except ValueError:pass
 url=P['request_url'](fixture['sport'],['test-slug']);assert 'slugs%5Bbasketball%5D%5B0%5D=test-slug'in url and 'token'not in url
 print('PASS: real public quote, exact sport/slug/event ID, source-proven reversed A/B, undisclosed bookmaker stays unknown, authenticated secrets unnecessary')
+
+
+import datetime as dt
+raw=fixture['raw'];ctx=fixture['context'];slug=raw['slug'];sport=fixture['sport'];stamp='2026-11-16T09:00:00+07:00'
+row={'id':'canonical-1','start':'2026-11-17T00:00:00Z','date':'2026-11-17','status':'scheduled'}
+targets={slug:[(row,ctx)]}
+resolve=P['resolve_batch'];conflicts=P['target_conflicts']
+assert conflicts(targets)==set()
+assert resolve([raw],sport,[slug],targets,stamp)[0][3]['status']=='ok'
+assert resolve([],sport,[slug],targets,stamp)[0][3]['status']=='missing_response'
+assert resolve([{**raw,'markets':[]}],sport,[slug],targets,stamp)[0][3]['status']=='no_price'
+assert resolve([{**raw,'id':'different'}],sport,[slug],targets,stamp)[0][3]['status']=='invalid_identity_or_market'
+assert resolve([raw,{**raw,'markets':[]}],sport,[slug],targets,stamp)[0][3]['status']=='conflicting_response'
+assert resolve([raw,raw],sport,[slug],targets,stamp)[0][3]['status']=='ok'
+assert len(resolve([raw],sport,[slug],{slug:[(row,ctx),(row,ctx)]},stamp))==1
+duplicate={slug:[(row,ctx),({**row,'id':'other'},ctx)]}
+assert conflicts(duplicate)=={slug}
+assert all(q is None and check['status']=='ambiguous_identity' for _,_,q,check in resolve([raw],sport,[slug],duplicate,stamp,conflicts(duplicate)))
+alternate={slug:[(row,ctx)],'other-slug':[(row,ctx)]}
+assert conflicts(alternate)=={slug,'other-slug'}
+reversed_ctx={**ctx,'teamIds':ctx['teamIds'][::-1]}
+assert conflicts({slug:[(row,ctx),(row,reversed_ctx)]})=={slug}
+broken={**raw,'markets':raw['markets']+[{'name':'w1','value':8.5}]}
+assert resolve([broken],sport,[slug],targets,stamp)[0][3]['status']=='invalid_identity_or_market'
+assert resolve([{**raw,'markets':[{'name':'w1','value':3.1,'bookmaker':'bad'},{'name':'w2','value':1.37}]}],sport,[slug],targets,stamp)[0][2]['bookmakerStatus']=='not_disclosed'
+priority=P['market_priority'];today=dt.date(2026,11,17);state={'marketChecks':{'canonical-1':{'attemptedAt':stamp}}}
+unpriced=priority([(row,ctx)],today,state)
+priced=priority([({**row,'priceInfo':{'checkedAt':stamp}},ctx)],today,state)
+finished=priority([({**row,'status':'completed'},ctx)],today,state)
+tomorrow=priority([({**row,'date':'2026-11-18'},ctx)],today,state)
+assert unpriced<priced<finished<tomorrow
+assert priority([({**row,'id':'never-checked'},ctx)],today,state)<unpriced
+for name in ('scores24-markets.py','refresh-sports-context.py'):
+ p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
+print('PASS: missing response is not success; exact identity, duplicate/conflicting markets, bookmaker evidence, priority and Python syntax.')
+
+assert conflicts({slug:[(row,ctx)],'different-slug':[(row,{**ctx,'providerMatchId':'different'})]})=={slug,'different-slug'}
+queue={'gap-a':[(row,ctx)],'gap-b':[(dict(row,id='gap-b'),ctx)],'priced-a':[(dict(row,id='priced-a',priceInfo={'checkedAt':stamp}),ctx)],'priced-b':[(dict(row,id='priced-b',priceInfo={'checkedAt':stamp}),ctx)],'next-day':[(dict(row,id='next-day',date='2026-11-18'),ctx)]}
+assert P['ordered_slugs'](queue,today,state)==['gap-b','priced-a','gap-a','priced-b','next-day']
+
+# Strict fresh named-bookmaker recovery, independent of provider request budget.
+clock=dt.datetime(2026,11,17,1,tzinfo=dt.timezone.utc)
+valid={'market':'match_winner','identityVerified':True,'phase':'source_display','checkedAt':'2026-11-17T00:30:00Z','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
+gap=P['winner_coverage_gap']
+def withq(q):return {**row,'priceQuotes':[q]}
+assert gap(withq(valid),'basketball',clock)==0
+assert gap(withq(valid),'football',clock)==2
+football={**valid,'draw':3.4,'drawBookmaker':'Book A'}
+assert gap(withq(football),'football',clock)==0
+assert gap(withq({**football,'drawBookmaker':'Other'}),'football',clock)==2
+assert gap(withq({**valid,'checkedAt':'2026-11-16T23:59:59Z'}),'volleyball',clock)==1
+assert gap(withq({**valid,'checkedAt':'2026-11-17T00:00:00Z'}),'badminton',clock)==0
+assert gap(withq({**valid,'checkedAt':'2026-11-17T01:00:01Z'}),'basketball',clock)==2
+assert gap(withq({**valid,'checkedAt':'2026-11-17T00:30:00'}),'basketball',clock)==2
+assert gap(withq({**valid,'phase':'opening'}),'basketball',clock)==2
+assert gap(withq({**valid,'observationBasis':'last_price_change'}),'basketball',clock)==2
+assert gap(withq({**valid,'identityVerified':False}),'basketball',clock)==2
+assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':'Unknown'},{'price':2.1,'bookmaker':'Unknown'}]}),'basketball',clock)==2
+assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':'A'},{'price':2.1,'bookmaker':'B'}]}),'basketball',clock)==2
+assert gap({**row,'priceInfo':{'checkedAt':stamp}},'basketball',clock)==2
+def entry(mid,quote=None,**kw):
+ r={**row,'id':mid,**kw}
+ if quote:r['priceQuotes']=[quote]
+ return [(r,ctx)]
+strict={'gap1':entry('gap1'),'gap2':entry('gap2'),'gap3':entry('gap3'),'fresh1':entry('fresh1',valid),'fresh2':entry('fresh2',valid),'terminal':entry('terminal',status='completed'),'future':entry('future',date='2026-11-18')}
+ordered=P['ordered_recovery_slugs'](strict,today,{'marketChecks':{'gap1':{'attemptedAt':stamp}}},'basketball',clock)
+assert ordered==['gap2','gap3','fresh1','gap1','fresh2','terminal','future']
+assert set(ordered)==set(strict) and len(ordered)==len(strict)
+print('PASS: strict same-bookmaker complete fresh winner gap, timestamps, missing draw, unknown books, stale evidence and bounded 2:1 recovery fairness.')
+
+# Keep gap eligibility consistent with GoldEdge for explicit bookmaker rejection.
+assert gap(withq({**valid,'sameBookmaker':False}),'basketball',clock)==2
+assert gap(withq({**valid,'observationBasis':' last_price_change '}),'basketball',clock)==2
+for placeholder in ('not_disclosed','n/a','-',' '):
+ assert gap(withq({**valid,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}),'basketball',clock)==2
+print('PASS: explicit bookmaker rejection, placeholder names and normalized observation basis.')
