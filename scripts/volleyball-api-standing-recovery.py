@@ -4,7 +4,7 @@ Free plan: at most two calls per hourly execution, stop on absent quota
 headers or when fewer than five calls remain. No odds endpoint is assumed.
 """
 import datetime as dt
-import gzip,json,os,pathlib,re,tempfile,time,unicodedata
+import gzip,json,os,pathlib,re,tempfile,time,unicodedata,runpy
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -64,6 +64,11 @@ def record(raw,comp,scope,checked,url):
                 source=url,provider="VolleyballAPI",checkedAt=checked,basis="provider_computed_table",
                 views={"overall":{"played":played,"wins":wins,"draws":0,"losses":losses}})
 
+def complete(s):
+    if not isinstance(s,dict):return False
+    overall=(s.get('views') or {}).get('overall') or {}
+    return all((overall.get(k) if overall.get(k) is not None else s.get(k)) is not None for k in ('wins','losses')) and s.get('rank') is not None and s.get('points') is not None
+
 def fill(doc,links,payload,checked):
     comp=payload.get("competition") or {}
     if comp.get("discipline")!="indoor" or comp.get("season") is None:return 0
@@ -86,7 +91,7 @@ def fill(doc,links,payload,checked):
         if len(old)!=2:continue
         # Keep coherent source/scope: only replace empty sides, never splice metrics.
         for i,new in enumerate(pairs[0]):
-            if not old[i]:
+            if not old[i] or (not complete(old[i]) and old[i].get('provider')=='VolleyballAPI' and old[i].get('teamId')==new['teamId'] and old[i].get('season')==new['season'] and old[i].get('scope')==new['scope']):
                 old[i]=new
                 changed+=1
         r["standings"]=old
@@ -120,13 +125,16 @@ def main():
     if not p.exists():return
     doc=read(p)
     if doc.get("sport")!="volleyball" or doc.get("date")!=day:return
-    gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(r.get("standings") or [None,None])]
+    gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
     if not gaps:return
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
         matches,remaining,limit=fetch("/matches",token,{"date":day,"discipline":"indoor","per_page":50})
         if not isinstance(matches,list) or limit!=50 or remaining is None or remaining<=5:return
-        links=bind(gaps,matches)
+        # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
+        all_links=bind(doc['matches'],matches)
+        gap_ids={r['id'] for r in gaps}
+        links={k:v for k,v in all_links.items() if k in gap_ids}
         counts={}
         for v in links.values():counts[v[0]]=counts.get(v[0],0)+1
         if not counts:return
