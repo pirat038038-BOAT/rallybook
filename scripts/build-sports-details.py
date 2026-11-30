@@ -120,7 +120,7 @@ def build():
    ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
   matches=[];lookup={};reversed_aliases=[]
   if sport=='badminton':
-   canonical={key:graph.find(key) for key in list(graph.p)};rank_index=ranks['canonical_rank_index'](ranking_rows,canonical)
+   canonical={key:graph.find(key) for key in list(graph.p)};rank_index=ranks['canonical_rank_index'](ranking_rows,canonical,dt.datetime.now(TZ).date())
    rank_days=ranks['daily_projection'](daily_rows.values(),rank_index,canonical,dt.datetime.now(TZ).date())
    for day in {d for d,_ in daily_rows}:
     save(OUT/sport/'ranks'/(day+'.json.gz'),{'sport':sport,'date':day,'matches':rank_days.get(day,{})})
@@ -150,7 +150,7 @@ def build():
     if sport=='badminton':
      record.update(badminton_game_evidence(batch,best))
      if best.get('fieldEvidence'):record['fieldEvidence']=best['fieldEvidence']
-     record['bwfRanks']=ranks['match_ranks'](rank_index,record)
+     record['bwfRanks']=ranks['match_ranks'](rank_index,record,dt.datetime.now(TZ).date())
     for r in batch:
      lookup[r['id']]=record['id']
      if r['aKey']==best['bKey'] and r['bKey']==best['aKey'] and best['aKey']!=best['bKey']:reversed_aliases.append(r['id'])
