@@ -646,7 +646,7 @@ assert.deepEqual(footballLeagueCoverage([]),[]);
 const configuredTargets=footballLeagueTargets();
 const emptyRegistry=footballLeagueDirectory([],[]);
 assert.equal(emptyRegistry.length,configuredTargets.length);
-assert.equal(new Set(configuredTargets.map(r=>r.country)).size,15);
+assert.equal(new Set(configuredTargets.map(r=>r.country)).size,16);
 assert(emptyRegistry.every(r=>r.target===true&&r.matches===0&&r.tables===0));
 assert(emptyRegistry.some(r=>r.country==='Japan'&&r.name==='J3 League'&&r.tier===3));
 assert(emptyRegistry.some(r=>r.country==='Thailand'&&r.name==='Thai League 3'&&r.tier===3));
