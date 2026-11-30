@@ -4,6 +4,8 @@ on:
     paths:
       - 'dist/sports-daily.js'
       - 'scripts/test-basketball-daily-archive.js'
+      - 'scripts/free-odds-supplement.py'
+      - 'scripts/test-basketball-fiba-mapping.py'
       - '.github/workflows/basketball-daily-archive.yml'
   push:
     branches:
@@ -21,3 +23,8 @@ jobs:
           node-version: '22'
       - run: node --check dist/sports-daily.js
       - run: node scripts/test-basketball-daily-archive.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test-basketball-fiba-mapping.py
+      - run: python scripts/check-free-odds.py
