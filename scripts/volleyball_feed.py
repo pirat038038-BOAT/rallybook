@@ -16,6 +16,9 @@ def validate(data):
     aliases=data.get("match_aliases",[])
     if not isinstance(aliases,list) or any(not isinstance(a,dict) for a in aliases):
         raise ValueError("Invalid match aliases")
+    for field in ('players','point_history'):
+        if not isinstance(data.get(field,[]),list) or any(not isinstance(x,dict) for x in data.get(field,[])):
+            raise ValueError('Invalid '+field)
     ids=set()
     for m in data["fixtures"]:
         if not isinstance(m,dict): raise ValueError("Invalid fixture row")
@@ -61,7 +64,8 @@ def main():
     data=fetch(os.environ["VOLLEYBALL_FEED_URL"],os.environ.get("VOLLEYBALL_FEED_TOKEN"))
     path="dist/volleyball/volleyball-report.json"
     fixtures=merge_history(previous_fixtures(path),data["fixtures"])
-    previous_odds=json.loads(Path(path).read_text(encoding="utf-8")).get("odds_history",[]) if Path(path).exists() else []
-    publish(build_report(fixtures,data.get("odds",[]),datetime.now(timezone.utc),previous_odds=previous_odds,aliases=data.get("match_aliases",[])),path)
+    previous=json.loads(Path(path).read_text(encoding="utf-8")) if Path(path).exists() else {}
+    previous_odds=previous.get("odds_history",[])
+    publish(build_report(fixtures,data.get("odds",[]),datetime.now(timezone.utc),previous_odds=previous_odds,aliases=data.get("match_aliases",[]),players=data.get("players",[]),points=data.get("point_history",[]),previous_players=previous.get("players",[]),previous_points=previous.get("point_history",[])),path)
 
 if __name__=="__main__": main()
