@@ -49,4 +49,20 @@ class Tests(unittest.TestCase):
         m=match(status="finished",sets_complete=False,score={"a":3,"b":0},winner="a",sets=[])
         self.assertIsNone(M["final_result"](m))
 
+    def test_result_gap_detection(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,14,tzinfo=timezone.utc)
+        self.assertTrue(M["needs_result"](row(status="unconfirmed"),now))
+        self.assertFalse(M["needs_result"](row(start="2026-11-30T15:00:00Z"),now))
+        final=row(status="completed",score=["3","1"],winner=1,periodScores=[["25","20","25","25"],["20","25","20","20"]])
+        self.assertFalse(M["needs_result"](final,now))
+        final["periodScores"]=[["25"],["20"]]
+        self.assertTrue(M["needs_result"](final,now))
+    def test_free_plan_date_rotation(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,18,tzinfo=timezone.utc)
+        self.assertEqual(M["query_day"](now,True),"2026-11-29")
+        self.assertEqual(M["query_day"](now,False),"2026-11-30")
+        self.assertEqual(M["query_day"](now.replace(hour=19),True),"2026-11-30")
+
 if __name__=="__main__":unittest.main()
