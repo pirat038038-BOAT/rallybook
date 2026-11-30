@@ -93,3 +93,5 @@ assert SA['collect'](['2026-12-01'],enabled=False)[1][0]['status']=='not_configu
 rows,reports=SA['collect'](['2026-12-01'],fetch=lambda url:{'data':[fixture,dict(fixture,sport='football')],'meta':{'date':'2026-12-01','sport':'badminton','nextCursor':None,'complete':True}},enabled=True)
 assert len(rows)==1 and reports[0]['status']=='partial'
 print('PASS: optional SportsAPI normalized fixture and partial response')
+
+assert SA['collect'](['2026-12-01'],fetch=lambda url: (_ for _ in ()).throw(AssertionError('No request when deadline elapsed')),enabled=True,deadline=0)[0]==[]
