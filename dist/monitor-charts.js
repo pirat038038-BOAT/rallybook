@@ -292,7 +292,7 @@ function badmintonRankHistory(rows,key){
  const result=[],seen=new Set();
  const valid=(r,day)=>r&&Number.isSafeInteger(r.rank)&&r.rank>0&&Number.isSafeInteger(r.points)&&r.points>=0&&/^\d{4}-\d{2}-\d{2}$/.test(r.publishedDate||'')&&r.publishedDate<day&&Number.isSafeInteger(r.ageDays)&&r.ageDays>0&&r.ageDays<=14;
  for(const row of rows||[]){
-  if(!row?.id||!key||row.aKey===row.bKey||![row.aKey,row.bKey].includes(key)||row.status!=='completed'||row.sourceConflicts||seen.has(row.id))continue;
+  if(!row?.id||!key||row.aKey===row.bKey||![row.aKey,row.bKey].includes(key)||row.status!=='completed'||(Array.isArray(row.sourceConflicts)?row.sourceConflicts.length:!!row.sourceConflicts)||seen.has(row.id))continue;
   seen.add(row.id);
   const side=row.aKey===key?0:1,a=row.bwfRanks?.[side],b=row.bwfRanks?.[1-side];
   result.push({id:row.id,date:row.date,start:row.start,own:valid(a,row.date)?a.rank:null,opponent:valid(b,row.date)?b.rank:null});
