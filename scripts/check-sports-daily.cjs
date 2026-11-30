@@ -125,7 +125,7 @@ const bm={...rows[0],date:'2026-11-30',start:'2026-11-30T10:00:00+07:00',provide
 const br={rank:25,points:40000,publishedDate:'2026-11-23',source:'https://bwfbadminton.com/rankings/'};
 const binding=Object.fromEntries(['provider','aId','bId','start','gender','discipline'].map(k=>[k,bm[k]]));
 const rd={sport:'badminton',date:bm.date,matches:{[bm.id]:{binding,ranks:[br,null]}}};
-const boundRanks=S.verifiedDailyRanks(bm,rd,bm.date);
+const boundRanks=S.verifiedDailyRanks(bm,rd,bm.date,new Date('2026-11-30T00:00:00+07:00'));
 assert.equal(boundRanks[0]?.rank,25);assert.equal(boundRanks[1],null);
 assert.equal(S.verifiedDailyRanks({...bm,aId:'wrong'},rd,bm.date)[0],null);
 assert.equal(S.verifiedDailyRanks(bm,{...rd,date:'2026-11-29'},bm.date)[0],null);
@@ -134,3 +134,5 @@ assert.equal(S.value(rankedBM,'rankA'),25);assert.equal(S.value(rankedBM,'points
 assert(S.rowCells(rankedBM,'badminton')[S.columns('badminton').indexOf('อันดับโลก A')].includes('#25'));
 assert(S.dailyMissingColumns([rankedBM],'badminton').some(f=>f.name==='อันดับโลก B'&&f.missing===1));
 console.log('PASS: BWF daily columns and exact rank binding');
+
+assert.equal(S.verifiedDailyRanks(bm,rd,bm.date,new Date('2026-11-22T23:59:00+07:00'))[0],null);
