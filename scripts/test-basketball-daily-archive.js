@@ -34,6 +34,10 @@ assert.equal(during.priceInfo,undefined);
 assert.equal(during.basketballArchiveMarkets.length,1);
 assert.ok(markup(during).includes("In-Play"));
 assert.equal(apply(live).basketballArchiveMarkets.length,0);
+const odd=pair.map((q,i)=>({...q,market:"oddEven",unit:"points",selection:i?"Even":"Odd"}));
+assert.equal(apply(odd).basketballArchiveMarkets.length,1);
+assert.ok(markup(apply(odd)).includes("Odd / Even"));
+assert.equal(apply(odd.map(q=>({...q,period:"quarter-1"}))).basketballArchiveMarkets.length,0);
 const fixture="dist/sports-daily/basketball/"+date+".json.gz",archive="dist/odds-history/basketball/"+date+".json.gz";
 if(fs.existsSync(fixture)&&fs.existsSync(archive)){
  const read=p=>JSON.parse(zlib.gunzipSync(fs.readFileSync(p)));
