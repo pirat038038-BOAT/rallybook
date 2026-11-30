@@ -91,6 +91,9 @@ try:
  subprocess.run([sys.executable,'scripts/api-sports-extra-probe.py'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Sports capability probe failed safely:',type(e).__name__,flush=True)
+# Supplemental archives are written after the initial daily-board build.
+# Publish only verified, complete recent observations to matching daily rows.
+subprocess.run([sys.executable,'scripts/bridge-daily-odds.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:
