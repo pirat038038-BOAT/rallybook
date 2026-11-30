@@ -25,6 +25,9 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/recover-daily-fields.py"
+      - "scripts/report-daily-field-coverage.py"
+      - "scripts/enrich-schedule.py"
       - "scripts/refresh-market-odds.py"
       - "scripts/refresh-sports-context.py"
       - "scripts/refresh-sports-odds-fallback.py"
@@ -111,6 +114,7 @@ jobs:
           node scripts/check-daily-export.cjs
           node scripts/check-odds-trends.cjs
           python scripts/check-hourly-odds.py
+          python scripts/check-daily-field-recovery.py
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
           python scripts/check-api-football.py
