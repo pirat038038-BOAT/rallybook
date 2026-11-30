@@ -1,5 +1,5 @@
 """Bounded public league tables and winner prices; preserve dated source evidence."""
-import argparse,concurrent.futures,datetime as dt,gzip,hashlib,json,pathlib,re,runpy,time,urllib.request,urllib.error,urllib.parse,threading,email.utils
+import argparse,concurrent.futures,datetime as dt,gzip,hashlib,json,math,pathlib,re,runpy,time,urllib.request,urllib.error,urllib.parse,threading,email.utils
 from zoneinfo import ZoneInfo
 from lxml import html
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'sports-daily';C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));A=runpy.run_path(str(ROOT/'scripts/aiscore-context.py'));P=runpy.run_path(str(ROOT/'scripts/scores24-markets.py'));TZ=ZoneInfo('Asia/Bangkok');CACHE=pathlib.Path('/tmp/rally-sports-context');CACHE.mkdir(exist_ok=True);FETCH_LOCK=threading.Lock();SOURCE_BACKOFF=ROOT/'data/sports-source-backoff.json'
@@ -7,6 +7,33 @@ def read(p):
  b=p.read_bytes();return json.loads(gzip.decompress(b) if p.suffix=='.gz' else b)
 def save(p,x):
  p.parent.mkdir(parents=True,exist_ok=True);body=json.dumps({k:v for k,v in x.items() if not k.startswith('_')},ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(body,mtime=0) if p.suffix=='.gz' else body);tmp.replace(p)
+def retry_after_deadline(value,now):
+ # Never let malformed, non-finite, negative or already expired headers disable the pause.
+ # Preserve valid future HTTP-date/delta-seconds, including longer provider instructions.
+ fallback=now+3600
+ if not isinstance(value,str) or not value.strip():return fallback
+ try:
+  delay=float(value)
+  until=now+delay
+  if math.isfinite(until) and delay>0:return until
+  return fallback
+ except (ValueError,OverflowError):
+  try:
+   stamp=email.utils.parsedate_to_datetime(value)
+   if stamp.tzinfo is None:return fallback
+   until=stamp.timestamp()
+   return until if math.isfinite(until) and until>now else fallback
+  except (ValueError,TypeError,OverflowError,OSError):return fallback
+
+def extend_host_backoff(limits,host,until):
+ # Concurrent 429 responses must not shorten an already recorded Retry-After.
+ record=limits.setdefault(host,{})
+ old=record.get('retryAfter',0)
+ if isinstance(old,(int,float)) and not isinstance(old,bool) and math.isfinite(old):
+  until=max(until,old)
+ record['retryAfter']=until
+ return until
+
 def fetch(url,ttl=1800):
  p=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.gz')
  if p.exists() and time.time()-p.stat().st_mtime<ttl:return gzip.decompress(p.read_bytes()),dt.datetime.fromtimestamp(p.stat().st_mtime,TZ).isoformat()
@@ -18,14 +45,11 @@ def fetch(url,ttl=1800):
   with urllib.request.urlopen(url,timeout=9)as r:body=r.read(10000001)
  except urllib.error.HTTPError as error:
   if error.code==429:
-   retry=error.headers.get('Retry-After');until=time.time()+3600
-   if retry:
-    try:until=time.time()+float(retry)
-    except ValueError:
-     try:until=email.utils.parsedate_to_datetime(retry).timestamp()
-     except (ValueError,TypeError):pass
+   until=retry_after_deadline(error.headers.get('Retry-After'),time.time())
    with FETCH_LOCK:
-    limits=json.loads(SOURCE_BACKOFF.read_text())if SOURCE_BACKOFF.exists()else {};limits.setdefault(host,{})['retryAfter']=until;temp=SOURCE_BACKOFF.with_suffix('.tmp');temp.write_text(json.dumps(limits,separators=(',',':')));temp.replace(SOURCE_BACKOFF)
+    limits=json.loads(SOURCE_BACKOFF.read_text())if SOURCE_BACKOFF.exists()else {}
+    extend_host_backoff(limits,host,until)
+    temp=SOURCE_BACKOFF.with_suffix('.tmp');temp.write_text(json.dumps(limits,separators=(',',':'),allow_nan=False));temp.replace(SOURCE_BACKOFF)
   raise
  if len(body)>10000000:raise ValueError('Source response too large')
  p.write_bytes(gzip.compress(body,compresslevel=1,mtime=0));return body,dt.datetime.now(TZ).isoformat()
