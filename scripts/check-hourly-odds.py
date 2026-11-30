@@ -529,7 +529,7 @@ bridge_day='2026-11-30'
 def bridge_fixture(mid='event'):
  return {'id':mid,'date':bridge_day,'status':'scheduled','start':'2026-11-30T14:00:00Z','a':'Alpha','b':'Beta','prices':[None,None]}
 def bridge_quote(sel,**extra):
- return {'matchId':'event','a':'Alpha','b':'Beta','market':'1x2','period':'match','unit':'winner','line':'','selection':sel,'price':{'A':2.1,'X':3.2,'B':3.0}[sel],'provider':'API-Football','bookmaker':'Book','source':'https://www.api-football.com/','checkedAt':'2026-11-30T11:45:00Z','phase':'source_display','observationBasis':'provider_snapshot_update','sourceMatchId':'101',**extra}
+ return {**{'matchId':'event','a':'Alpha','b':'Beta','market':'1x2','period':'match','unit':'winner','line':'','selection':sel,'price':{'A':2.1,'X':3.2,'B':3.0}[sel],'provider':'API-Football','bookmaker':'Book','source':'https://www.api-football.com/','checkedAt':'2026-11-30T11:45:00Z','phase':'source_display','observationBasis':'provider_snapshot_update','sourceMatchId':'101'},**extra}
 def bridge_run(quotes,row=None,sport='football'):
  doc={'sport':sport,'date':bridge_day,'matches':[row if row is not None else bridge_fixture()]}
  archive={'sport':sport,'date':bridge_day,'records':quotes}
