@@ -29,15 +29,23 @@ def normalize(row):
  if url.scheme!='https' or not url.hostname:raise ValueError('Source URL required')
  return dict(publishedDate=publication,discipline=discipline,bwfId=identity,participantKey=key,rank=number(row['rank'],1),points=number(row['points'],0),source=source)
 def combine(rows):
- entries={};bindings={}
+ entries={};bindings={};reverse={}
  for raw in rows:
   r=normalize(raw);identity=(r['publishedDate'],r['discipline'],r['bwfId'])
-  if identity in entries and entries[identity]!=r:raise ValueError('Conflicting ranking observation: '+str(identity))
+  old=entries.get(identity)
+  if old:
+   if any(old[k]!=r[k]for k in ('rank','points','source')):raise ValueError('Conflicting ranking observation: '+str(identity))
+   if old['participantKey'] and r['participantKey'] and old['participantKey']!=r['participantKey']:raise ValueError('Conflicting observation binding')
+   r['participantKey']=r['participantKey'] or old['participantKey']
   entries[identity]=r
   if r['participantKey']:
-   k=(r['discipline'],r['participantKey'])
+   k=(r['discipline'],r['participantKey']);bid=(r['discipline'],r['bwfId'])
    if k in bindings and bindings[k]!=r['bwfId']:raise ValueError('Conflicting BWF identity binding')
-   bindings[k]=r['bwfId']
+   if bid in reverse and reverse[bid]!=r['participantKey']:raise ValueError('Conflicting archive identity for BWF ID')
+   bindings[k]=r['bwfId'];reverse[bid]=r['participantKey']
+ # Explicit stable identity bindings can attach prior unbound observations.
+ for r in entries.values():
+  r['participantKey']=reverse.get((r['discipline'],r['bwfId']),r['participantKey'])
  return sorted(entries.values(),key=lambda r:(r['publishedDate'],r['discipline'],r['rank'],r['bwfId']))
 def read(path=STORE):
  if not path.exists():return []
