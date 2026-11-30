@@ -18,3 +18,7 @@ assert(Q.freshnessHtml(fresh,'วันนี้').includes('· วันนี�
 assert(Q.freshnessHtml(fresh).includes('ผูกกับแมตช์ได้'));
 assert(!Q.freshnessHtml(null,'วันนี้').includes('NaN'));
 console.log('PASS: freshness scope and legacy missing report');
+
+const csv=Q.gapCSV(Q.gapRows(fresh,'missing'));assert(csv.includes('"missing"')&&!csv.includes('"stale"'));assert(csv.charCodeAt(0)===0xfeff);assert(Q.gapCSV([{a:'=1+1'}]).includes("'=1+1"));assert(Q.gapCSV([{a:'\tname'}]).includes("'\tname"));
+const now=new Date('2026-11-30T05:00:00Z');assert.equal(Q.reportNotice({generatedAt:'2026-11-30T04:00:00Z',asOf:'2026-11-30'},now),'');assert(Q.reportNotice({generatedAt:'2026-11-30T03:59:59Z',asOf:'2026-11-30'},now));assert(Q.reportNotice({generatedAt:'2026-11-30T04:00:00Z',asOf:'2026-11-29'},now));
+console.log('PASS: filtered export and stale report warnings');
