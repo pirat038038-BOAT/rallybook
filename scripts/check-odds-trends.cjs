@@ -567,3 +567,116 @@ function checkTournamentHistoryAnalysis(){
  console.log('PASS: annual selected-range aggregation, tournament ranking, multi-series comparison, heatmap, evidence-overrides-market-guidance and editable analysis workbook.');
 }
 checkTournamentHistoryAnalysis();
+
+
+{
+ const now=Date.parse('2026-11-28T03:00:00Z');
+ const doc={generatedAt:'2026-11-28T02:00:00Z',targetPctEachMarket:80,coverage:{
+  football:{matches:11,marketCoverage:{'1x2':{recordedFullMatchCount:8,freshFullMatchCount:4},correctScore:{recordedFullMatchCount:9,freshFullMatchCount:2}},providerFullMatchContributions:{'<Example>':{'1x2':{completeOrPresenceMatches:5,freshCompleteOrPresenceMatches:2,exclusiveMatchesAmongNamedProviders:3}}}},
+  tennis:{matches:10,marketCoverage:{moneyline:{recordedFullMatchCount:9,freshFullMatchCount:9}}},
+  basketball:{matches:0,marketCoverage:{moneyline:{recordedFullMatchCount:0,freshFullMatchCount:0}}},
+  volleyball:{matches:10,marketCoverage:{moneyline:{recordedFullMatchCount:11,freshFullMatchCount:12}}}
+ },recoveryPlanning:{status:'ok',sports:{football:{marketGaps:{'1x2':{missing:3,recoverableMissing:1,terminalMissing:1,unconfirmedStatusMissing:1,maxIfActiveGapsRecovered:9}}}}}};
+ const m=H.coverageTargetModel(doc,now);
+ assert.equal(m.summary.length,5);assert.equal(m.ageMinutes,60);
+ const football=m.summary.find(x=>x.sport==='football');assert.equal(football.mainPct,72.73);assert.equal(football.mainGap,1);assert.equal(football.allMet,false);assert.equal(football.known,2);assert.equal(football.total,7);
+ const r=m.markets.find(x=>x.sport==='football'&&x.market==='1x2');assert.equal(r.target,9);assert.equal(r.freshPct,36.36);assert.equal(r.freshGap,5);assert.equal(r.ceilingPct,81.82);assert.equal(r.afterRecovery,0);
+ assert.equal(m.summary.find(x=>x.sport==='tennis').allMet,null);
+ assert.equal(m.summary.find(x=>x.sport==='basketball').mainPct,null);
+ assert.equal(m.summary.find(x=>x.sport==='volleyball').mainPct,null);
+ assert.equal(m.summary.find(x=>x.sport==='badminton').n,null);
+ assert.equal(m.markets.find(x=>x.sport==='football'&&x.market==='correctScore').measurement,'พบราคาเท่านั้น');
+ assert.equal(m.providers[0].exclusive,3);assert.equal(m.providers[0].pct,45.45);
+ assert.equal(H.coverageTargetSheets(m,'football','1x2')[1].rows.length,2);
+ assert.equal(H.coverageTargetSheets(m,'tennis','all')[1].rows.length,7);
+ assert.equal(H.coverageTargetSheets(m,'football','1x2').length,4);
+ assert.throws(()=>H.coverageTargetModel({...doc,generatedAt:'2026-11-28T04:00:00Z'},now));
+ assert.throws(()=>H.coverageTargetModel({...doc,targetPctEachMarket:70},now));
+ assert.equal(H.coverageTargetModel({...doc,recoveryPlanning:null},now).markets[0].ceilingPct,null);
+ console.log('PASS: 80% complete-set target, integer gaps, missing markets, fresh coverage, active recovery ceiling, provider overlap and filtered Excel data.');
+}
+
+
+async function checkExplicitQuoteEvidence(){
+ const now=Date.parse('2026-11-27T04:00:00Z'),r={...base,market:'moneyline',unit:'winner',line:'',selection:'A',checkedAt:'2026-11-27T03:55:00Z',phase:'source_display'};
+ for(const sport of ['football','tennis','basketball','volleyball','badminton']){
+  const live=[{...r,sport,stage:'in-play'},{...r,sport,inPlay:true},{...r,sport,phase:' LIVE '}];
+  const rejected=[{...r,sport,stage:'live',inPlay:false},{...r,sport,phase:'prematch',stage:'live'},{...r,sport,phase:'opening',inPlay:true},{...r,sport,phase:'live',stage:'final'},{...r,sport,status:'live'}];
+  assert.equal(H.inplayRows([...live,...rejected],'m1',now).rows.length,3);
+  assert.equal(H.inplayRows([...live,...rejected],'m1',now).rejected.phase,5);
+  const q={price:1.8,stage:'in-play',inPlay:true,observationBasis:'market_polled_at',opening:{price:1.7}};
+  const fallback=sport==='tennis'?H.tennisMatchRows({checkedAt:r.checkedAt,markets:{moneyline:[{period:'match',unit:'winner',line:'',bookmakers:[{name:'Book A',selections:{A:q}}]}]}},'m1'):H.sportsMatchRows({id:'m1',priceQuotes:[{...q,market:'match_winner',checkedAt:r.checkedAt,sides:[{price:1.8,bookmaker:'Book A'}]}]},'m1');
+  assert.equal(H.explicitQuoteStage(fallback[0]),'live');
+  assert.equal(fallback[0].observationBasis,'market_polled_at');
+  if(sport==='tennis')assert.equal(H.explicitQuoteStage(fallback[1]),'unknown');
+  const merged=await H.matchHistory(async()=>({records:[r,{...r,stage:'live'}]}),sport,'2026-11-27','m1',[]);
+  assert.equal(merged.rows.length,2);
+  assert.equal(H.inplayRows(merged.rows,'m1',now).rows.length,1);
+ }
+ console.log('PASS: explicit quote stage, conflicting evidence, fallback and archive separation for five sports.');
+}
+checkExplicitQuoteEvidence().catch(e=>{console.error(e);process.exitCode=1});
+
+
+function checkHourlyInplayCoverage(){
+ const now=Date.parse('2026-11-28T05:00:00Z'),entry=(n,covered,archivePresent=true)=>({inplay:{freshLiveFixtureMatches:n,freshLiveFixturesWithInplayOdds:covered,archivePresent}});
+ const doc={generatedAt:'2026-11-28T04:00:00Z',targetIntervalMinutes:60,sports:{football:entry(11,8),tennis:entry(10,8),basketball:entry(0,0),volleyball:entry(5,0,false),badminton:entry(4,5)}};
+ const model=H.hourlyInplayCoverage(doc,now),rows=Object.fromEntries(model.rows.map(r=>[r.sport,r]));
+ assert.equal(model.rows.length,5);assert.equal(model.stale,false);
+ assert.equal(rows.football.pct,72.73);assert.equal(rows.football.target,9);assert.equal(rows.football.gap,1);assert.equal(rows.football.status,'below_target');
+ assert.equal(rows.tennis.pct,80);assert.equal(rows.tennis.status,'met');assert.equal(rows.tennis.gap,0);
+ assert.equal(rows.basketball.pct,null);assert.equal(rows.basketball.status,'no_live_fixtures');
+ assert.equal(rows.volleyball.covered,null);assert.equal(rows.volleyball.pct,null);assert.equal(rows.volleyball.status,'archive_unavailable');
+ assert.equal(rows.badminton.status,'invalid_counts');assert.equal(rows.badminton.pct,null);
+ assert.equal(H.hourlyInplayCoverage(doc,now+1).stale,true);
+ const old=H.hourlyInplayCoverage({...doc,sports:{football:{matches:100}}},now);assert(old.rows.every(r=>r.pct===null&&r.status==='not_reported'));
+ assert.throws(()=>H.hourlyInplayCoverage({...doc,generatedAt:'2026-11-28T05:00:01Z'},now));
+ assert.throws(()=>H.hourlyInplayCoverage({...doc,targetIntervalMinutes:120},now));
+ const sheets=H.hourlyInplaySheets(model);assert.equal(sheets.length,2);assert.equal(sheets[0].rows.length,6);assert.equal(sheets[0].rows[3][3],'');
+ console.log('PASS: hourly In-Play coverage, exact 80% gap, stale report, missing archive, invalid counts and Excel rows.');
+}
+checkHourlyInplayCoverage();
+
+
+function checkHourlyRecoveryHistory(){
+ const now=Date.parse('2026-11-28T05:30:00Z'),ip={archivePresent:true,freshLiveFixtureMatches:10,freshLiveFixturesWithInplayOdds:8},r={observedAt:'2026-11-28T04:55:00Z',sports:{football:{missingToFresh:3,staleToFresh:2,freshToGap:1}}};
+ const points=[{observedAt:'2026-11-28T03:00:00Z',sports:{}},{observedAt:'2026-11-28T05:00:00Z',sports:{football:{inplay:ip}},fallbackRecovery:r},{observedAt:'2026-11-28T05:20:00Z',sports:{football:{inplay:{...ip,archivePresent:false}}},fallbackRecovery:r},{observedAt:'2026-11-28T06:00:00Z',sports:{football:{inplay:ip}}}];
+ const rows=H.hourlyRecoveryRows({points},'football',now);
+ assert.equal(rows.length,3);assert.equal(rows[0].coverage,null);assert.equal(rows[1].coverage,80);assert.equal(rows[1].missingRecovered,3);assert.equal(rows[1].staleRecovered,2);assert.equal(rows[2].coverage,null);assert.equal(rows[2].missingRecovered,null);
+ assert(H.hourlyRecoveryRows({points},'tennis',now).every(r=>r.coverage===null&&r.missingRecovered===null));
+ assert.equal(H.hourlyRecoverySheets(rows,'football')[0].rows[1][4],'');
+ assert.equal(H.hourlyRecoverySheets(rows,'football')[0].rows[2][5],3);
+ console.log('PASS: hourly recovery history, legacy unknown points, no duplicated recovery attempt, no future points and Excel rows.');
+}
+checkHourlyRecoveryHistory();
+
+
+function checkMappingDiagnosticSheets(){
+ const doc={lastAttempt:{attemptedAt:'2026-11-28T09:00:00Z',sports:{
+ football:{status:'ok',todayMapping:{date:'2026-11-28',distinctSourceIds:100,sameDayMatchedSourceIds:10,eligibleCanonicalMatches:40,matchedCanonicalMatches:10},mappingDiagnostics:{kickoff_review_required:7},todayMappingDiagnostics:{kickoff_review_required:2}},
+ tennis:{status:'ok',todayMapping:{date:'2026-11-28',distinctSourceIds:0,sameDayMatchedSourceIds:0,eligibleCanonicalMatches:0,matchedCanonicalMatches:0}},
+ basketball:{status:'failed',todayMapping:{distinctSourceIds:100,sameDayMatchedSourceIds:50}}}}};
+ const sheets=H.mappingDiagnosticSheets(doc,'all');
+ assert.equal(sheets.length,3);assert.equal(sheets[0].rows.length,6);
+ const f=sheets[0].rows[1];assert.equal(f[4],10);assert.equal(f[7],25);
+ assert.equal(sheets[0].rows[2][4],'');assert.equal(sheets[0].rows[3][2],'');
+ assert(sheets[1].rows.some(r=>r[2]===2&&r[3]===7));
+ assert.equal(H.mappingDiagnosticSheets(doc,'tennis')[0].rows.length,2);
+ assert(H.mappingDiagnosticSheets(doc,'tennis')[1].rows.slice(1).every(r=>r[2]===''&&r[3]===''));
+ assert(H.mappingDiagnosticSheets({},'all')[0].rows.slice(1).every(r=>r[4]===''));
+ console.log('PASS: mapping diagnostics dashboard, old reports, failed boards, zero denominator and filtered Excel sheets.');
+}
+checkMappingDiagnosticSheets();
+
+;{
+ const input=[{...base,phase:'live'},{...base,stage:'prematch'},{...base,phase:'live',inPlay:false},{...base,phase:'opening',stage:'inplay'},{...base,status:'live'},{...base,stage:'in_play'}];
+ assert.deepEqual(json(H.historyStageCounts(input)),{inplay:2,prematch:1,unknown:3});
+ assert.equal(H.historyStageRows(input,'all').length,6);
+ assert.equal(H.historyStageRows(input,'inplay').length,2);
+ assert.equal(H.historyStageRows(input,'prematch').length,1);
+ assert.equal(H.historyStageRows(input,'unknown').length,3);
+ assert(H.historyStageRows(input,'inplay').every(r=>H.explicitQuoteStage(r)==='live'));
+ const code=fs.readFileSync('dist/odds-history.js','utf8');
+ for(const anchor of ['const filtered=stageRecords.filter','mountOverviewDashboard(dashboard,stageRecords','trendPanel(key,stageRecords','attachTrend(root,stageRecords','stage.onchange=draw'])assert(code.includes(anchor),anchor);
+ console.log('PASS: stage filters distinguish explicit evidence and scope all main odds graphs and exports.');
+}

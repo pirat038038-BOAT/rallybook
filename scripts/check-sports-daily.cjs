@@ -73,3 +73,14 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  const h=X.tournamentListHTML(v,new Set(['a','c']),gs);assert(h.includes('data-tournament-header')&&h.includes('data-tournament-status="live"')&&h.includes('เฉพาะที่เลือก')&&h.includes('รวมทั้งหมด'));
  console.log('PASS country/status filters, ascending count, selected totals and status buttons');
 }
+
+{
+ const at='2026-11-17T00:00:00Z',source='https://scores24.live/en/basketball/example';
+ for(const [status,label] of [['missing_response','ต้นทางไม่ส่ง Match นี้กลับ'],['no_price','ต้นทางยังไม่มีราคาครบ A/B'],['ambiguous_identity','พบ Match ซ้ำ'],['conflicting_response','ข้อมูลราคาต้นทางขัดแย้งกัน'],['invalid_identity_or_market','ยังยืนยัน Match หรือตลาดราคาไม่ได้'],['deferred','ยังไม่ถึงรอบตรวจ']]){
+  const m={...rows[0],priceCheck:{status,checkedAt:at,source}};
+  assert(S.table([m],'basketball').includes(label),status);
+  const retained={...m,prices:[1.8,2.0],priceInfo:{provider:'Scores24',source,checkedAt:at,sides:[{bookmaker:'Test'},{bookmaker:'Test'}]}};
+  const html=S.table([retained],'basketball');assert(html.includes('1.80')&&html.includes('คงราคาบันทึกเดิม'),status);
+ }
+ console.log('PASS explicit source-check status labels and retained previously verified price');
+}

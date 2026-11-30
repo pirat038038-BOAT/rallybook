@@ -4,6 +4,25 @@ assert.deepEqual(JSON.parse(JSON.stringify(M.summary([base,reverse,draw,pending,
 const mixed=[{id:'1',start:'2026-11-15T23:30:00Z'},{id:'2',start:'2026-11-16T05:30:00+07:00'}];assert.equal(M.sort(mixed,'start','desc')[0].id,'1');assert(S.table([base],'football').includes('sports-match.html?sport=football'));
 const table={key:'league',leagueName:'League',checkedAt:'2026-11-16T00:00:00Z',rows:[{name:'Alpha',teamKey:'A',rank:1,scope:'Group A',season:'2026',views:{overall:{rank:1,played:2,wins:1,draws:0,losses:1,points:3},home:{rank:null,played:1,wins:1,draws:0,losses:0}}},{name:'<unsafe>',teamKey:'B',scope:'Group A',views:{overall:{rank:null}}}]};const html=M.leagueTable(table,{aKey:'A',bKey:'B',history:[{...base,tableKeys:['league']}]});assert(html.includes('team-focus'));assert(html.includes('&lt;unsafe&gt;'));assert(html.includes('form-pill W'));const home=M.leagueTable(table,{split:'home'});assert(home.includes('match-unknown'));assert(!home.includes('<td>3</td>'));assert(M.leagueTable(null).includes('น็อกเอาต์'));
 assert(M.historyTable([{...base,a:'<script>'}],'A','football').includes('&lt;script&gt;'));assert(M.historyTable([reverse],'A','football').includes('form-pill L'));
+const detail={...base,id:'espn-football-42',provider:'ESPN',aId:'11',bId:'12',matchMetadata:{provider:'ESPN',eventId:'42',teamIds:['11','12'],start:base.start,homeAwayVerified:true,venue:{name:'<Field>',capacity:20000},attendance:0,neutralSite:false,officials:[{name:'Referee',role:'Main'}]}};
+assert(M.footballMatchMetadataHtml(detail).includes('&lt;Field&gt;'));
+assert(M.footballMatchMetadataHtml(detail).includes('Referee'));
+assert(M.footballMatchMetadataHtml(detail).includes('<dd>0</dd>'));
+assert(M.footballMatchMetadataHtml({...detail,bId:'13'}).includes('ยังไม่มีรายละเอียดสนาม'));
+assert(M.footballMatchMetadataHtml({...detail,start:'other'}).includes('ยังไม่มีรายละเอียดสนาม'));
+assert(M.footballMatchMetadataHtml({...detail,provider:'Scores24'}).includes('ยังไม่มีรายละเอียดสนาม'));
+assert(!M.footballMatchMetadataHtml({...detail,matchMetadata:{...detail.matchMetadata,attendance:null}}).includes('<dd>0</dd>'));
+const withEvents={...detail,matchMetadata:{...detail.matchMetadata,events:[{teamId:'11',clock:"45'+2",type:'<Goal>',athletes:[{id:'7',name:'<Player>'}]},{teamId:'12',clock:"50'",type:'Yellow Card',athletes:[]},{teamId:'99',clock:'60',type:'Wrong team'}]}};
+const eventsHtml=M.footballMatchMetadataHtml(withEvents);
+assert(eventsHtml.includes('&lt;Goal&gt;')&&eventsHtml.includes('&lt;Player&gt;')&&eventsHtml.includes('Yellow Card'));
+assert(!eventsHtml.includes('Wrong team'));
+assert(M.footballMatchMetadataHtml(detail).includes('ยังไม่มีเหตุการณ์'));
+const lineup={...detail,matchMetadata:{...detail.matchMetadata,lineups:[{teamId:'11',formation:'4-3-3',elevenConfirmed:true,players:[...Array.from({length:11},(_,i)=>({id:String(i+1),name:'Player '+i,starter:true})),{id:'12',name:'<Bench>',starter:false},{id:'13',name:'Unknown',starter:null}]}]}};
+const lineupHtml=M.footballMatchMetadataHtml(lineup);
+assert(lineupHtml.includes('4-3-3')&&lineupHtml.includes('พบผู้เล่นตัวจริง 11 คน')&&lineupHtml.includes('&lt;Bench&gt;'));
+assert(lineupHtml.includes('ไม่ระบุสถานะ (1)')&&lineupHtml.includes('ยังไม่มีรายชื่อผู้เล่นของแมตช์นี้'));
+assert(!M.footballMatchMetadataHtml({...lineup,bId:'99'}).includes('&lt;Bench&gt;'));
+assert(!M.footballMatchMetadataHtml({...lineup,matchMetadata:{...lineup.matchMetadata,lineups:[...lineup.matchMetadata.lineups,{teamId:'12',players:[{id:'1',name:'Duplicate',starter:true}]}]}}).includes('&lt;Bench&gt;'));
 const page=fs.readFileSync('dist/sports-match.html','utf8'),code=fs.readFileSync('dist/sports-match.js','utf8');for(const m of code.matchAll(/\$\('([^']+)'\)/g))assert(page.includes('id="match-'+m[1]+'"'),'Missing detail control '+m[1]);
 for(const sport of ['football','basketball','volleyball','badminton']){const data=JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/sports-detail/'+sport+'/history.json.gz')));assert(data.matches.length);assert(data.coverage.records===data.matches.length);const daily=JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/sports-daily/'+sport+'/2026-11-16.json.gz')));for(const row of daily.matches)assert(data.lookup[row.id]);}
 console.log('PASS: all-sport detail routes, W/D/L and reversed A/B, pending/conflict exclusion, match cutoff, true timestamp sorting, honest home/away gaps, league form, source escaping and all daily links');

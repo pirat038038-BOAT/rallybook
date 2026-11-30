@@ -1,7 +1,7 @@
 {
-  "verifiedDailyMatches": 286627,
-  "days": 710,
-  "pricedHistoryRows": 228615,
+  "verifiedDailyMatches": 287804,
+  "days": 712,
+  "pricedHistoryRows": 229133,
   "addedPriceRows": 0,
   "historyCoverage": {
     "men-2025": {
@@ -13,8 +13,8 @@
     "men-2026": {
       "players": 1946,
       "playersWithPrices": 1849,
-      "priceRows": 67562,
-      "resultRows": 87222
+      "priceRows": 67915,
+      "resultRows": 87589
     },
     "women-2025": {
       "players": 1787,
@@ -25,11 +25,11 @@
     "women-2026": {
       "players": 1787,
       "playersWithPrices": 1623,
-      "priceRows": 54662,
-      "resultRows": 64538
+      "priceRows": 54827,
+      "resultRows": 64715
     }
   },
-  "upcomingPlayers": 161,
+  "upcomingPlayers": 385,
   "allChecks": "passed_structural_checks_with_price_snapshots_to_review",
   "priceSnapshotDifferences": [
     {
@@ -105,6 +105,20 @@
     {
       "gender": "men",
       "year": 2026,
+      "playerId": "209164",
+      "matchId": "te-3390309",
+      "stored": [
+        1.02,
+        10.0
+      ],
+      "daily": [
+        1.02,
+        21.18
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
       "playerId": "212831",
       "matchId": "te-3380039",
       "stored": [
@@ -114,6 +128,20 @@
       "daily": [
         2.36,
         1.52
+      ]
+    },
+    {
+      "gender": "men",
+      "year": 2026,
+      "playerId": "206916",
+      "matchId": "te-3390307",
+      "stored": [
+        1.6,
+        6.79
+      ],
+      "daily": [
+        1.37,
+        15.51
       ]
     },
     {

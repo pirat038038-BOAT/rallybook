@@ -1,7 +1,8 @@
 """Public, unauthenticated match markets used by Scores24's own visible frontend.
 No API keys, page tokens, affiliates or script execution. Unattributed prices stay unattributed.
 """
-import re,urllib.parse
+import re,urllib.parse,datetime as dt
+from collections import defaultdict
 BASE='https://scores24.live/rapi/localized/matches/markets';SLUG={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton'}
 def request_url(sport,slugs):
  if sport not in SLUG or not slugs or len(slugs)>40 or any(not re.fullmatch(r'[a-zA-Z0-9-]+',s)for s in slugs):raise ValueError('Invalid public market batch')
@@ -11,11 +12,131 @@ def quote(raw,sport,ctx,checked):
  if raw.get('sport_slug')!=SLUG[sport] or raw.get('slug')!=slug or str(raw.get('id'))!=ctx.get('providerMatchId'):raise ValueError('Public quote event/sport/slug identity mismatch')
  original=ctx.get('sourceTeamIds');ordered=ctx.get('teamIds')
  if len(original or [])!=2 or len(set(original))!=2 or sorted(original)!=sorted(ordered or []):raise ValueError('Unconfirmed price A/B orientation')
- markets={m['name']:m for m in raw.get('markets',[])if m.get('name')in ['w1','w2','x']};sides=[]
+ markets={};sides=[]
+ for m in raw.get('markets',[]):
+  if not isinstance(m,dict) or m.get('name') not in ('w1','w2','x'):continue
+  name=m['name']
+  if name in markets and markets[name]!=m:raise ValueError('Conflicting public market selections')
+  markets[name]=m
  for key in ['w1','w2']:
   m=markets.get(key,{});value=m.get('value')
   if not isinstance(value,(int,float))or not 1<value<100000:return None
-  book=m.get('bookmaker')or {};sides.append({'price':value,'bookmaker':book.get('name')})
+  book=m.get('bookmaker')or {};name=book.get('name') if isinstance(book,dict) else None;sides.append({'price':value,'bookmaker':name.strip() if isinstance(name,str) and name.strip() else None})
  if original!=ordered:sides=sides[::-1]
  known=all(s['bookmaker']for s in sides);draw=markets.get('x',{}).get('value');draw=draw if isinstance(draw,(int,float))and 1<draw<100000 else None
- return {'sides':sides,'draw':draw,'drawBookmaker':(markets.get('x',{}).get('bookmaker') or {}).get('name') if draw else None,'market':'match_winner','phase':'source_display','sameBookmaker':sides[0]['bookmaker']==sides[1]['bookmaker']if known else None,'bookmakerStatus':'confirmed'if known else 'not_disclosed','provider':'Scores24','source':ctx['source'],'checkedAt':checked,'identityVerified':True,'sourceMatchId':str(raw['id']),'teamIds':list(ordered),'sourceTeamIds':list(original)}
+ drawbook=markets.get('x',{}).get('bookmaker');drawname=drawbook.get('name') if isinstance(drawbook,dict) else None
+ return {'sides':sides,'draw':draw,'drawBookmaker':drawname.strip() if draw and isinstance(drawname,str) and drawname.strip() else None,'market':'match_winner','phase':'source_display','sameBookmaker':sides[0]['bookmaker']==sides[1]['bookmaker']if known else None,'bookmakerStatus':'confirmed'if known else 'not_disclosed','provider':'Scores24','source':ctx['source'],'checkedAt':checked,'identityVerified':True,'sourceMatchId':str(raw['id']),'teamIds':list(ordered),'sourceTeamIds':list(original)}
+
+def market_priority(entries,today,state):
+ # Today's unpriced nonterminal fixtures first, then oldest checked current
+ # fixtures, then nearby dates. Keep every slug in the queue.
+ terminal={'completed','finished','final','retired','walkover','cancelled','canceled','abandoned','postponed','withdrawn','awarded','forfeit'}
+ def key(entry):
+  row,_=entry;day=dt.date.fromisoformat(row['date'])
+  is_terminal=str(row.get('status') or '').casefold() in terminal
+  check=state.get('marketChecks',{}).get(row['id'],{})
+  has_prices=bool(row.get('priceInfo')) or any(len(q.get('sides',[]))==2 and all(isinstance(v.get('price'),(int,float)) and v['price']>1 for v in q['sides']) for q in row.get('priceQuotes',[]) if q.get('market')=='match_winner')
+  lane=0 if day==today and not is_terminal and not has_prices else 1 if day==today and not is_terminal else 2 if day==today else 3
+  return (lane,abs((day-today).days),check.get('attemptedAt') or check.get('checkedAt') or '')
+ return min(map(key,entries))
+
+def ordered_slugs(targets,today,state):
+ # Interleave current-day recovery with normal refresh so a large missing
+ # market backlog cannot starve matches that already have prices.
+ ranked=sorted(targets,key=lambda slug:(market_priority(targets[slug],today,state),slug))
+ recovery=[slug for slug in ranked if market_priority(targets[slug],today,state)[0]==0]
+ regular=[slug for slug in ranked if market_priority(targets[slug],today,state)[0]==1]
+ other=[slug for slug in ranked if market_priority(targets[slug],today,state)[0]>=2]
+ out=[]
+ for i in range(max(len(recovery),len(regular))):
+  if i<len(recovery):out.append(recovery[i])
+  if i<len(regular):out.append(regular[i])
+ return out+other
+
+
+def winner_coverage_gap(row,sport,now):
+ # Recovery priority only: no price is created, counted or timestamped here.
+ # A full winner market needs all outcomes from one identified bookmaker.
+ def price(v):return type(v) in (int,float) and 1<v<100000
+ def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed','not_disclosed','n/a','-') else None
+ offers=list(row.get('priceQuotes') or [])
+ if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
+ stale=False
+ for q in offers:
+  if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:continue
+  if any(str(q.get(k) or '').strip().casefold() in ('opening','open','previous','closing','close','final') for k in ('phase','stage')):continue
+  if str(q.get('observationBasis') or '').strip().casefold()=='last_price_change':continue
+  sides=q.get('sides') or []
+  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) and price(s.get('price')) for s in sides):continue
+  name=book(sides[0].get('bookmaker'))
+  if not name or book(sides[1].get('bookmaker'))!=name:continue
+  if sport=='football' and (not price(q.get('draw')) or book(q.get('drawBookmaker'))!=name):continue
+  try:t=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+  except (KeyError,TypeError,ValueError,AttributeError):continue
+  if t.tzinfo is None or t>now:continue
+  if (now-t).total_seconds()<=3600:return 0
+  stale=True
+ return 1 if stale else 2
+
+def ordered_recovery_slugs(targets,today,state,sport,now):
+ # Two recovery opportunities for each regular freshness check. Rotate
+ # missing and stale lanes by previous attempt to avoid permanent starvation.
+ def priority(entries):
+  keys=[]
+  for row,_ in entries:
+   day=dt.date.fromisoformat(row['date'])
+   check=state.get('marketChecks',{}).get(row['id'],{})
+   attempted=check.get('attemptedAt') or check.get('checkedAt') or ''
+   active=str(row.get('status') or '').strip().casefold() in ('scheduled','live','upcoming','not_started')
+   gap=winner_coverage_gap(row,sport,now)
+   lane=0 if day==today and active and gap else 1 if day==today and active else 2 if day==today else 3
+   keys.append((lane,abs((day-today).days),attempted,-gap))
+  return min(keys)
+ ranked=sorted(targets,key=lambda slug:(priority(targets[slug]),slug))
+ recovery=[];regular=[];other=[]
+ for slug in ranked:
+  lane=priority(targets[slug])[0]
+  (recovery if lane==0 else regular if lane==1 else other).append(slug)
+ out=[]
+ for i in range(max((len(recovery)+1)//2,len(regular))):
+  out.extend(recovery[2*i:2*i+2])
+  if i<len(regular):out.append(regular[i])
+ return out+other
+
+def target_conflicts(targets):
+ # A source event may have repeated identical contexts, but never attach
+ # to two canonical rows or conflicting orientations in the same sport.
+ ids=defaultdict(set);slugs=defaultdict(set);canonical=defaultdict(set)
+ for slug,entries in targets.items():
+  for row,ctx in entries:
+   sid=ctx.get('providerMatchId')
+   if sid:
+    identity=(row['id'],row.get('start'),tuple(ctx.get('teamIds') or []),tuple(ctx.get('sourceTeamIds') or []))
+    ids[sid].add((slug,identity));slugs[slug].add((sid,identity));canonical[row['id']].add((sid,slug))
+ return {slug for slug,values in slugs.items() if len(values)!=1 or any(len(ids[sid])!=1 or len(canonical[identity[0]])!=1 for sid,identity in values)}
+
+def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
+ # Report an attempted response separately from a verified quote. Missing
+ # rows are not successes, and conflicting duplicate payloads fail closed.
+ requested=set(slugs);returned=defaultdict(list);conflicts=set(conflicts or ())
+ for raw in data:
+  if isinstance(raw,dict) and isinstance(raw.get('slug'),str) and raw['slug'] in requested:
+   returned[raw['slug']].append(raw)
+ results=[]
+ for slug in slugs:
+  seen=set()
+  for row,ctx in targets[slug]:
+   token=(row['id'],ctx.get('providerMatchId'),tuple(ctx.get('teamIds') or []),tuple(ctx.get('sourceTeamIds') or []))
+   if token in seen:continue
+   seen.add(token);q=None
+   check={'status':'missing_response','source':ctx['source'],'attemptedAt':checked,'checkedAt':checked}
+   if slug in conflicts:check['status']='ambiguous_identity'
+   elif len(returned[slug])>1 and any(raw!=returned[slug][0] for raw in returned[slug][1:]):check['status']='conflicting_response'
+   elif returned[slug]:
+    try:
+     q=quote(returned[slug][0],sport,ctx,checked)
+     check['status']='ok' if q else 'no_price'
+    except (KeyError,TypeError,ValueError,AttributeError):
+     check['status']='invalid_identity_or_market'
+   results.append((row,ctx,q,check))
+ return results
