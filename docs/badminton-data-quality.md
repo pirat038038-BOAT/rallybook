@@ -1,0 +1,9 @@
+# Badminton tournament and data quality dashboard
+
+The existing sports detail build produces `dist/sports-detail/badminton/data-quality.json.gz`. No additional provider requests are made. The daily subset uses canonical match IDs resolved from the daily fixture archive, excluding supplemental-only fixtures that have not been incorporated into the archive.
+
+Odds coverage = eligible scheduled/live/completed non-conflicting fixtures with two finite decimal prices >1 and source/check timestamp, divided by eligible fixtures. This is a two-way A/B price measure only, not all bookmakers or all markets. The target marker is 80%. Score and rank coverage use confirmed completed matches as denominator; the game check covers regular 21-point best-of-three matches only. Zero denominators display no sample, not 0%. Global match coverage cannot be inferred from the archive.
+
+The calendar groups reported upcoming fixtures by competition label and country, with observed dates and status counts. These are not authoritative tournament edition dates or confirmed bookings. Cancelled and postponed fixtures are separate statuses. No invented event dates. The page shows 7/30/90/all observed future days and links to the daily fixture board.
+
+Tests: `python scripts/check-badminton-data-quality.py` and `node scripts/check-badminton-data-quality.cjs`. Rebuild through `python scripts/build-sports-details.py` or the existing hourly data workflow. No new scheduler or live BWF feed is added.
