@@ -66,5 +66,10 @@ class AuditTests(unittest.TestCase):
     def test_finished_not_required_fresh(self):
         self.assertEqual(audit({"matches":[self.row(status="completed")]}, {})["columns"]["freshPrice"]["notApplicable"],1)
 
+    def test_truncated_completed_sets(self):
+        r=self.row(status="completed",score=["3","1"],periodScores=[["25"],["20"]])
+        a=audit({"matches":[r]}, {})["columns"]
+        self.assertEqual(a["periodScores"]["missing"],1)
+
 if __name__=="__main__":
     unittest.main()
