@@ -390,6 +390,7 @@ assert.equal(M.badmintonRankHistory([{...ranked,bwfRanks:[{...rank,publishedDate
 assert(M.historyHtml(M.historyModel([ranked],'A','badminton')).includes('อันดับ BWF ณ วันแข่งขัน'));
 console.log('PASS: badminton archive profiles and historical ranking chart');
 
+{
 const rankRows=M.badmintonRankHistory([ranked],'A');
 assert.equal(rankRows[0].ownPoints,40000);assert.equal(rankRows[0].outcome,'win');
 assert.equal(M.badmintonRankBuckets(rankRows)[2].played,1);
@@ -400,3 +401,5 @@ assert.equal(M.badmintonRankBuckets(M.badmintonRankHistory([{...ranked,bwfRanks:
 const rankingHtml=M.historyHtml(M.historyModel([ranked],'A','badminton'));
 assert(rankingHtml.includes('คะแนนสะสม BWF ณ วันแข่ง'));assert(rankingHtml.includes('อัตราชนะตามช่วงอันดับคู่แข่ง'));assert(!rankingHtml.includes('NaN'));
 console.log('PASS: BWF points chart, rank bands, exact date age and duplicate conflict protection');
+
+}
