@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/*volleyball*recovery*.py'
       - 'scripts/*volleyball*column*.py'
+      - 'scripts/*volleyball*retention*.py'
       - 'scripts/*volleyball*daily*odds*.py'
       - '.github/workflows/volleyball-recovery-tests.yml'
   workflow_dispatch:
@@ -24,7 +25,7 @@ jobs:
           set +e
           # Hyphenated script filenames must be executed directly, not discovered as modules.
           code=0
-          for test in scripts/test-volleyball-daily-odds-sync.py scripts/test-volleyball-column-audit.py scripts/test-volleyball-api-standing-recovery.py scripts/test-standing-gap-priority.py; do
+          for test in scripts/test-volleyball-daily-odds-sync.py scripts/test-volleyball-column-audit.py scripts/test-volleyball-api-standing-recovery.py scripts/test-standing-gap-priority.py scripts/test-volleyball-result-retention.py; do
             python "$test" -v 2>&1 | tee -a /tmp/volleyball-tests.txt
             if [ "${PIPESTATUS[0]}" -ne 0 ]; then code=1; fi
           done
