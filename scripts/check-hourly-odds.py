@@ -414,3 +414,23 @@ for body,reason in [(scoreboard(['alpha'],['gamma','delta']),'participant_set_mi
   if proof['scoreboardCount']==2:
    assert proof['observed']==proof['expected'] and proof['scoreboards'][0]!=proof['expected']
 print('PASS: four-member doubles identity, reverse side mapping and scoreboard-specific rejection evidence.')
+
+# Extract only pure backoff helpers; no provider requests or shared state writes.
+import math,email.utils
+p=ROOT/'scripts/refresh-sports-context.py';tree=ast.parse(p.read_text())
+helpers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('retry_after_deadline','extend_host_backoff')]
+backoff_ns={'math':math,'email':email};exec(compile(ast.Module(body=helpers,type_ignores=[]),str(p),'exec'),backoff_ns)
+deadline=backoff_ns['retry_after_deadline'];extend=backoff_ns['extend_host_backoff']
+clock=1796010000
+assert deadline('7200',clock)==clock+7200
+assert deadline('120',clock)==clock+120
+assert deadline(email.utils.formatdate(clock+86400,usegmt=True),clock)==clock+86400
+for bad in (None,'','NaN','inf','-inf','-3','0','invalid','1e999',email.utils.formatdate(clock-10,usegmt=True)):
+ assert deadline(bad,clock)==clock+3600,bad
+limits={}
+assert extend(limits,'provider-a',clock+7200)==clock+7200
+assert extend(limits,'provider-a',clock+120)==clock+7200
+assert extend(limits,'provider-b',clock+300)==clock+300
+assert extend(limits,'provider-a',clock+86400)==clock+86400
+assert limits['provider-b']['retryAfter']==clock+300
+print('PASS: Retry-After parsing, invalid header fallback, host isolation and monotonic concurrent backoff.')
