@@ -87,3 +87,8 @@ amb={}
 R['capture'](amb,rank_key,{**rank_table,'rows':rank_table['rows']+[rank_table['rows'][0]]})
 assert R['match_ranks'](R['index'](amb),rank_row) is None
 print('PASS: dated football rank capture, scope and no look-ahead')
+
+assert R['match_ranks'](idx,{**rank_row,'id':'fake'}) is None
+ties={}
+R['capture'](ties,rank_key,{**rank_table,'rows':[{**x,'rank':2} for x in rank_table['rows']]})
+assert R['match_ranks'](R['index'](ties),rank_row) is None
