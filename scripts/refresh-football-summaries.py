@@ -33,10 +33,34 @@ def select_jobs(rows,cache,now,limit=LIMIT):
         mid=bound['id'];old=cache.get('entries',{}).get(mid,{})
         last=timestamp(cache.get('attempts',{}).get(mid,{}).get('at'))
         # Retry failed or partial observations no more than once per week.
-        if old.get('binding')==bound and old.get('feed')==feed and old.get('lineups') and all(g.get('elevenConfirmed') for g in old['lineups']) and len(old['lineups'])==2 and any(p.get('matchStats') for g in old['lineups'] for p in g['players']):continue
+        if old.get('binding')==bound and old.get('feed')==feed and old.get('lineups') and all(g.get('elevenConfirmed') for g in old['lineups']) and len(old['lineups'])==2 and any(p.get('matchStats') for g in old['lineups'] for p in g['players']) and all(old.get('teamStats',{}).get(t) for t in bound['teamIds']):continue
         if last is not None and now.timestamp()-last<7*86400:continue
         jobs[mid]=(row,feed,last or 0)
     return sorted(jobs.values(),key=lambda x:(x[2],-timestamp(x[0]['start']),x[0]['id']))[:max(0,min(LIMIT,limit))]
+TEAM_STATS={'possessionPct':100,'totalShots':None,'shotsOnTarget':None,'wonCorners':None,'foulsCommitted':None,'yellowCards':None,'redCards':None,'offsides':None,'expectedGoals':None}
+def parse_team_stats(doc,team_ids):
+    # Only named fields in exact team-bound boxscore groups; absent != zero.
+    groups=(doc.get('boxscore') or {}).get('teams')
+    if not isinstance(groups,list):return {}
+    result={}
+    for tid in team_ids:
+        found=[g for g in groups if isinstance(g,dict) and isinstance(g.get('team'),dict) and str(g['team'].get('id'))==tid]
+        if len(found)!=1 or not isinstance(found[0].get('statistics'),list):continue
+        values={}
+        for item in found[0]['statistics']:
+            if not isinstance(item,dict) or item.get('name') not in TEAM_STATS:continue
+            k=item['name'];raw=item.get('value',item.get('displayValue'))
+            t=str(raw).strip()
+            if k=='possessionPct':t=t.removesuffix('%')
+            if k in ('possessionPct','expectedGoals'):
+                v=float(t) if re.fullmatch(r'[0-9]{1,6}(?:\.[0-9]{1,6})?',t) else None
+                if v is not None and TEAM_STATS[k] is not None and v>TEAM_STATS[k]:v=None
+            else:v=int(t) if re.fullmatch(r'[0-9]{1,6}',t) else None
+            values.setdefault(k,[]).append(v)
+        valid={k:vs[0] for k,vs in values.items() if None not in vs and len(set(vs))==1}
+        if valid.get('shotsOnTarget',0)>valid.get('totalShots',float('inf')):valid.pop('shotsOnTarget',None);valid.pop('totalShots',None)
+        if valid:result[tid]=valid
+    return result
 def normalize_summary(doc,row,feed,url,checked,parse_lineups):
     bound=binding(row)
     if not bound or feed!=feed_for(row):raise ValueError('Unverified archive identity')
@@ -53,17 +77,31 @@ def normalize_summary(doc,row,feed,url,checked,parse_lineups):
         sides[side]=(tid,score(team.get('score')))
     if [sides.get('home'),sides.get('away')]!=list(zip(bound['teamIds'],bound['score'])):raise ValueError('Summary teams or score mismatch')
     lineups=parse_lineups(doc,c,bound['teamIds'])
-    if not lineups:raise ValueError('No validated match lineups')
-    return {'binding':bound,'feed':feed,'lineups':lineups,'source':url,'checkedAt':checked}
+    team_stats=parse_team_stats(doc,bound['teamIds'])
+    if not lineups and not team_stats:raise ValueError('No validated match lineups or team statistics')
+    return {'binding':bound,'feed':feed,'lineups':lineups or [],'teamStats':team_stats,'source':url,'checkedAt':checked}
 def enrich(row,entries):
     bound=binding(row)
     if not bound:return None
     item=entries.get(bound['id'])
-    if not item or item.get('binding')!=bound or not item.get('lineups'):return None
+    if not item or item.get('binding')!=bound or not (item.get('lineups') or item.get('teamStats')):return None
     # Preserve separate source timestamps; never modify score, kickoff or odds.
     m=row.get('matchMetadata') or {}
     if m and (m.get('eventId')!=bound['id'].removeprefix('espn-football-') or m.get('teamIds')!=bound['teamIds'] or m.get('start')!=bound['start']):return None
-    return {**m,'provider':'ESPN','eventId':bound['id'].removeprefix('espn-football-'),'teamIds':bound['teamIds'],'start':bound['start'],'homeAwayVerified':True,'checkedAt':m.get('checkedAt') or item['checkedAt'],'lineups':item['lineups'],'lineupSource':item['source'],'lineupCheckedAt':item['checkedAt']}
+    out={**m,'provider':'ESPN','eventId':bound['id'].removeprefix('espn-football-'),'teamIds':bound['teamIds'],'start':bound['start'],'homeAwayVerified':True,'checkedAt':m.get('checkedAt') or item['checkedAt']}
+    if item.get('lineups'):out.update(lineups=item['lineups'],lineupSource=item.get('lineupSource',item['source']),lineupCheckedAt=item.get('lineupCheckedAt',item['checkedAt']))
+    if item.get('teamStats'):out.update(teamStats=item['teamStats'],teamStatsSource=item.get('teamStatsSource',item['source']),teamStatsCheckedAt=item.get('teamStatsCheckedAt',item['checkedAt']))
+    return out
+def retain_sections(old,new):
+    # A partial retry cannot erase a previously validated section of the same match.
+    if not old or old.get('binding')!=new.get('binding') or old.get('feed')!=new.get('feed'):return new
+    result=dict(new)
+    for section,prefix in [('lineups','lineup'),('teamStats','teamStats')]:
+        if not new.get(section) and old.get(section):
+            result[section]=old[section]
+            result[prefix+'Source']=old.get(prefix+'Source',old['source'])
+            result[prefix+'CheckedAt']=old.get(prefix+'CheckedAt',old['checkedAt'])
+    return result
 def refresh():
     parser=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'))['football_match_lineups']
     cache=read(CACHE,{'entries':{},'attempts':{}})
@@ -78,7 +116,7 @@ def refresh():
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         for mid,item,status in pool.map(fetch,jobs):
             cache['attempts'][mid]={'at':now.isoformat(),'status':status}
-            if item:cache['entries'][mid]=item;ok+=1
+            if item:cache['entries'][mid]=retain_sections(cache['entries'].get(mid),item);ok+=1
     CACHE.parent.mkdir(parents=True,exist_ok=True);tmp=CACHE.with_suffix('.tmp')
     tmp.write_bytes(gzip.compress(json.dumps(cache,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));tmp.replace(CACHE)
     print(json.dumps({'attempted':len(jobs),'validated':ok,'retained':len(cache['entries'])}),flush=True)
