@@ -32,6 +32,9 @@ def proof(r,k):
     if k in (r.get('fieldEvidence') or {}):return None
     if not isinstance(r.get('source'),str) or not r['source'].startswith('https://') or not instant(r.get('checkedAt')):return None
     return {'provider':r['provider'],'source':r['source'],'checkedAt':r['checkedAt'],'sourceMatchId':r['id']}
+def valid_evidence(e):
+    return isinstance(e,dict) and e.get('provider') in PROVIDERS and isinstance(e.get('source'),str) and e['source'].startswith('https://') and isinstance(e.get('sourceMatchId'),str) and bool(e['sourceMatchId']) and instant(e.get('checkedAt')) is not None
+
 def compatible(a,b):
     return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
 def fill_prior(row,prior):
@@ -40,11 +43,11 @@ def fill_prior(row,prior):
         v=field_value(prior,k)
         if row.get(k) or not v:continue
         evidence=(prior.get('fieldEvidence') or {}).get(k) or proof(prior,k)
-        if not evidence:continue
+        if not valid_evidence(evidence):continue
         row[k]=v;row.setdefault('fieldEvidence',{})[k]=copy.deepcopy(evidence)
         if k=='country':row['countryBasis']=prior['countryBasis']
     for k,evidence in (prior.get('fieldEvidence') or {}).items():
-        if k in FIELDS and row.get(k) and row.get(k)==prior.get(k):row.setdefault('fieldEvidence',{}).setdefault(k,copy.deepcopy(evidence))
+        if k in FIELDS and row.get(k) and row.get(k)==prior.get(k) and valid_evidence(evidence):row.setdefault('fieldEvidence',{}).setdefault(k,copy.deepcopy(evidence))
 def recover(rows):
     # The immutable originals prevent a recovered field from being treated as
     # independent confirmation by another provider during the same pass.
@@ -70,3 +73,9 @@ def recover(rows):
                 if k=='country':rows[i]['countryBasis']=r['countryBasis']
                 stats[k]+=1
     return dict(stats)
+
+def clean_evidence(row):
+    old=row.get('fieldEvidence')
+    if not isinstance(old,dict):return
+    for k in FIELDS:
+        if k in old and (not field_value(row,k) or not valid_evidence(old[k])):old.pop(k,None)
