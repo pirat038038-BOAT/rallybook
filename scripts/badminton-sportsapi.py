@@ -53,7 +53,7 @@ def valid_games(row):
  return list(map(str,wins))==row.get('score') and wins[row['winner']-1]==2
 
 def detail_gaps(row):
- return sum(not row.get(k) for k in ('country','round','gender','discipline'))+int(row.get('status')=='completed' and not row.get('sourceResultOnly') and not valid_games(row))
+ return sum(not row.get(k) for k in ('country','round','gender','discipline'))+int(row.get('status')=='completed' and not valid_games(row))
 
 def recover_detail(row,raw,checked):
  # Same SportsAPI ID, ordered participants, competition ID and kickoff.
@@ -68,11 +68,26 @@ def recover_detail(row,raw,checked):
   if not row.get(k) and detail.get(k):
    row[k]=detail[k];row.setdefault('fieldEvidence',{})[k]=dict(proof);filled+=1
    if k=='country':row['countryBasis']=detail['countryBasis']
- if row.get('status')==detail.get('status')=='completed' and row.get('winner')==detail.get('winner') and row.get('score')==detail.get('score') and not row.get('sourceResultOnly') and not detail.get('sourceResultOnly') and not valid_games(row) and valid_games(detail):
+ if row.get('status')==detail.get('status')=='completed' and row.get('winner')==detail.get('winner') and row.get('score')==detail.get('score') and not valid_games(row) and valid_games(detail):
   old=row.get('periodScores') or [[],[]];new=detail['periodScores']
   if len(old)==2 and all(isinstance(x,list) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,new)):
    row['periodScores']=new;row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);filled+=1
  return filled
+
+def detail_targets(rows,days,hour):
+ # Rotate the stable sorted candidates by hour. Prioritize today's gaps
+ # without permanently querying the same first two fixtures.
+ if not days:return []
+ primary=[r for r in rows if r['date']==days[0] and detail_gaps(r)]
+ other=[r for r in rows if r['date']!=days[0] and detail_gaps(r)]
+ def rotate(rs):
+  ordered=sorted(rs,key=lambda r:(-detail_gaps(r),r['date'],r['id']))
+  n=len(ordered)
+  if not n:return []
+  offset=hour%n
+  return ordered[offset:]+ordered[:offset]
+ p,o=rotate(primary),rotate(other)
+ return [v for v in (p[:1]+o[:1]+p[1:]+o[1:])][:2]
 
 def collect(days,fetch=None,enabled=None,deadline=None):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
@@ -86,6 +101,8 @@ def collect(days,fetch=None,enabled=None,deadline=None):
   return json.loads(body)
  fetch=fetch or network;rows=[];reports=[];budget=6;blocked=False
  for day in days:
+  if budget<=0:
+   reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
   cursor=None;seen=set();accepted={};conflicts=set();rejected=0;complete=False;reason=''
   while budget>0:
    if deadline is not None and time.monotonic()+8>deadline:reason='Time budget reached';break
@@ -99,6 +116,7 @@ def collect(days,fetch=None,enabled=None,deadline=None):
     for x in data:
      try:
       row=normalize(x,day,checked)
+      if x.get('stale') is True:raise ValueError('Stale upstream fixture; retain previous evidence')
       if row['id'] in conflicts:raise ValueError('Conflicting source ID')
       if row['id'] in accepted and {k:v for k,v in accepted[row['id']].items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
        conflicts.add(row['id']);accepted.pop(row['id']);raise ValueError('Duplicate source ID')
@@ -118,13 +136,13 @@ def collect(days,fetch=None,enabled=None,deadline=None):
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
   reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
-  if budget<=0:break
  # Use at most two extra detail calls, only for actual missing fields.
  # The dated board is always attempted first; never retry a rate-limited source.
- targets=sorted((r for r in rows if detail_gaps(r)),key=lambda r:(days.index(r['date']),-detail_gaps(r),r['id']))
- summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'candidateMatches':len(targets),'source':BASE}
+ candidates=[r for r in rows if detail_gaps(r)]
+ targets=detail_targets(candidates,days,int(dt.datetime.now(TZ).timestamp()//3600))
+ summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'candidateMatches':len(candidates),'source':BASE}
  if not blocked:
-  for row in targets[:2]:
+  for row in targets:
    if deadline is not None and time.monotonic()+8>deadline:break
    summary['requested']+=1
    try:
