@@ -172,25 +172,55 @@ def fetch(path,token,params=None):
         limit=res.headers.get("X-Quota-Limit")
     return data,int(remaining) if remaining and remaining.isdigit() else None,int(limit) if limit and limit.isdigit() else None
 
+def needs_result(row,now):
+    if row.get("status") not in ("scheduled","unconfirmed","completed"):return False
+    start=stamp(row.get("start"))
+    if not start or start>now:return False
+    score=row.get("score") or []
+    parts=row.get("periodScores") or []
+    return (row.get("status")!="completed" or row.get("winner") not in (1,2) or
+            len(score)!=2 or any(set_count(v) is None for v in score) or
+            len(parts)!=2 or not all(isinstance(v,list) and v for v in parts) or
+            len(parts[0])!=len(parts[1]) or
+            any(set_count(v) is None for side in parts for v in side) or
+            len(parts[0])!=sum(set_count(v) for v in score))
+
+def query_day(now, yesterday_has_gaps):
+    # Free plan exposes only today and yesterday. Rotate the date without
+    # spending additional calls; use UTC for the provider's date allowance.
+    utc=now.astimezone(dt.timezone.utc)
+    return (utc.date()-dt.timedelta(days=1 if yesterday_has_gaps and utc.hour%3==0 else 0)).isoformat()
+
 def main():
     token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
     if not token or os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED")!="yes":return
     if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main":return
     now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
-    p=ROOT/"dist/sports-daily/volleyball"/(day+".json.gz")
-    if not p.exists():return
-    doc=read(p)
-    if doc.get("sport")!="volleyball" or doc.get("date")!=day:return
+    docs={}
+    for offset in (0,1,2):
+        date=(now.astimezone(TH).date()-dt.timedelta(days=offset)).isoformat()
+        path=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
+        if not path.exists():continue
+        snapshot=read(path)
+        if snapshot.get("sport")=="volleyball" and snapshot.get("date")==date:
+            docs[date]=(path,snapshot)
+    if day not in docs:return
+    p,doc=docs[day]
     gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
-    result_gaps=any(r.get("status") in ("scheduled","unconfirmed","completed") and (r.get("status")!="completed" or not r.get("winner") or not all(v not in (None,"") for v in (r.get("score") or [None])) or not any(r.get("periodScores") or [])) for r in doc["matches"])
+    result_gaps=any(needs_result(row,now) for _,snap in docs.values() for row in snap["matches"])
+    yesterday_gaps=any(needs_result(row,now) for date,(_,snap) in docs.items() if date!=day for row in snap["matches"])
     if not gaps and not result_gaps:return
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
-        matches,remaining,limit=fetch("/matches",token,{"date":day,"discipline":"indoor","per_page":50})
+        matches,remaining,limit=fetch("/matches",token,{"date":query_day(now,yesterday_gaps),"discipline":"indoor","per_page":50})
         if not isinstance(matches,list) or limit!=50 or remaining is None:return
-        recovered=fill_results(doc,matches,dt.datetime.now(dt.timezone.utc).isoformat())
-        if recovered:save(p,doc)
-        print(json.dumps({"volleyballResultRecovery":recovered}),flush=True)
+        checked=dt.datetime.now(dt.timezone.utc).isoformat()
+        recovered=0
+        for path,snapshot in docs.values():
+            n=fill_results(snapshot,matches,checked)
+            if n:save(path,snapshot)
+            recovered+=n
+        print(json.dumps({"volleyballResultRecovery":recovered,"queryDate":query_day(now,yesterday_gaps)}),flush=True)
         if remaining<=5:return
         # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
         all_links=bind(doc['matches'],matches)
