@@ -66,7 +66,14 @@ python -m pip install openpyxl==3.1.5
 python scripts/basketball_excel_export.py /tmp/center.json /tmp/center.xlsx
 ```
 
-Eight worksheets include scope, standings, historical ranks, player summary,
-game logs, leaders, team efficiency and observed affiliations. The workbook
+Twelve worksheets include scope, standings, historical ranks, player summary,
+game logs, leaders, team efficiency, observed affiliations, team period logs,
+period/H2H summaries, and weekly/monthly team and player leaders. The workbook
 has literal text cells, numeric data, filters and frozen headers. Missing
 values remain blank. This CLI is not yet a website download endpoint.
+
+Final-score summaries may retain a separately reported non-tied final even when
+its period breakdown fails validation. Quarter, half and overtime values remain
+missing in that case. Breakdown coverage and reported-final sample count are
+separate. Conflicting dated final match IDs are withheld from the dashboard and
+its H2H analysis rather than arbitrarily choosing one record.
