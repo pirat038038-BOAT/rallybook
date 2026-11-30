@@ -65,4 +65,12 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["query_day"](now,False),"2026-11-30")
         self.assertEqual(M["query_day"](now.replace(hour=19),True),"2026-11-30")
 
+    def test_complete_partial_set_scores(self):
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        r=row(status="completed",score=["3","0"],winner=1,periodScores=[["25",None],["20","20"]])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),1)
+        self.assertEqual(r["periodScores"],[["25"]*3,["20"]*3])
+        r=row(status="completed",score=["3","0"],winner=1,periodScores=[["25"],["19"]])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),0)
+
 if __name__=="__main__":unittest.main()
