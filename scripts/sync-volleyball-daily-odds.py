@@ -93,7 +93,11 @@ def apply(doc,archive,now):
         m["prices"]=[s["price"] for s in q["sides"]]
         m["priceInfo"]=q
         changed+=1
-    return {"eligiblePairs":len(found),"changed":changed}
+    active={m["id"] for m in doc["matches"] if m.get("status") in ("scheduled","live")}
+    live={m["id"] for m in doc["matches"] if m.get("status")=="live"}
+    return {"eligiblePairs":len(found),"changed":changed,"activeFixtures":len(active),
+            "activeWithArchivePair":len(active.intersection(found)),
+            "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found))}
 
 def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
@@ -105,16 +109,17 @@ def main():
         date=day.isoformat()
         daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
         archive=ROOT/"dist/odds-history/volleyball"/(date+".json.gz")
-        if not daily.exists() or not archive.exists(): continue
+        if not daily.exists(): continue
         doc=read(daily)
-        result=apply(doc,read(archive),now)
-        if result["changed"]:
-            data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
-            with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
-                tmp=pathlib.Path(f.name)
-                f.write(data)
-            try: tmp.replace(daily)
-            finally: tmp.unlink(missing_ok=True)
+        archive_present=archive.exists()
+        result=apply(doc,read(archive) if archive_present else {"sport":"volleyball","date":date,"records":[]},now)
+        doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"measuredAt":now.isoformat()}
+        data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
+        with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
+            tmp=pathlib.Path(f.name)
+            f.write(data)
+        try: tmp.replace(daily)
+        finally: tmp.unlink(missing_ok=True)
         print(json.dumps({"date":date,**result}),flush=True)
 
 if __name__=="__main__":
