@@ -77,11 +77,13 @@ def player_profile(rows, player_id, team=None, season=None, league=None, limit=1
         else:
             value=mean(v[k] for v in valid) if valid else None
         summary[k]=dict(sample=len(valid),average=round(value,2) if value is not None else None)
+        if k in ("efg_pct","ts_pct"):
+            summary[k]["attempts"]=sum(v["fg_attempts"]+(v["ft_attempts"] if k=="ts_pct" else 0) for v in valid)
     return dict(player_id=player_id,games=len(logs),conflicting_matches=conflicts,undated=undated,summary=summary,series=list(reversed(logs)))
 
 def leaderboard(rows, metric="points", min_games=3, min_attempts=10, season=None, league=None, limit=None):
     """Statistical leaders, not official rankings. Minimum sample per metric."""
-    if metric not in (*COUNT_FIELDS,"minutes","plus_minus",*(k+"_pct" for k in SHOTS)):
+    if metric not in (*COUNT_FIELDS,"minutes","plus_minus",*(k+"_pct" for k in SHOTS),*ADVANCED):
         raise ValueError("unknown metric")
     if type(min_games) is not int or min_games<1 or type(min_attempts) is not int or min_attempts<1:
         raise ValueError("invalid sample threshold")
