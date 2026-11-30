@@ -50,3 +50,20 @@ explicit=event('post')
 explicit['rosters']=[{'team':{'id':'11'},'roster':[{**athlete(1,True),**stats_entry}]}]
 assert M['normalize'](explicit,'football','League','stamp')['matchMetadata']['lineups'][0]['players'][0]['matchStats']=={'minutesPlayed':90,'goals':0,'played':True}
 print('PASS: football metadata, events, lineup identity, formation and explicit per-match statistics')
+
+# Regulation halves: require two explicit IDs, final state and score reconciliation.
+half=event('post')
+c=half['competitions'][0]
+c['status']['type']['name']='STATUS_FULL_TIME'
+c['competitors'][0]['linescores']=[{'period':2,'value':0},{'period':1,'value':0}]
+c['competitors'][1]['linescores']=[{'period':2,'value':1},{'period':1,'value':0}]
+def halves(e):return M['normalize'](e,'football','League','stamp')['matchMetadata']['regulationHalves']
+assert halves(half)=={'basis':'ESPN explicit period IDs, regulation final','periods':[1,2],'scores':[[0,1],[0,0]]}
+import copy
+for patch in ([{'value':0},{'value':1}],[{'period':1,'value':0},{'period':1,'value':1}],[{'period':1,'value':0},{'period':2,'value':2}],[{'period':1,'value':False},{'period':2,'value':1}],[{'period':1,'value':0},{'period':2,'value':1},{'period':3,'value':0}]):
+    bad=copy.deepcopy(half);bad['competitions'][0]['competitors'][1]['linescores']=patch
+    assert halves(bad) is None
+bad=copy.deepcopy(half);bad['competitions'][0]['status']['type']['name']='STATUS_FINAL_PEN'
+assert halves(bad) is None
+assert halves(event('post')) is None
+print('PASS: explicit regulation half scores and rejection of ambiguous periods')
