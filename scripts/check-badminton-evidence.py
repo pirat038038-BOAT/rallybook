@@ -98,7 +98,11 @@ assert SA['collect'](['2026-12-01'],fetch=lambda url: (_ for _ in ()).throw(Asse
 
 # Column-level recovery from strictly associated source rows.
 import copy
-D=runpy.run_path(str(root/'scripts/refresh-sports-daily.py'))
+import unicodedata
+D={'dt':dt,'copy':copy,'re':re,'unicodedata':unicodedata}
+tree=ast.parse((root/'scripts/refresh-sports-daily.py').read_text())
+nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('identity','badminton_exact_association','badminton_field_fill')]
+exec(compile(ast.Module(body=nodes,type_ignores=[]),str(root),'exec'),D)
 a={'id':'scores24-badminton-1','a':'Test A','b':'Test B','start':'2026-12-01T09:00:00+07:00','date':'2026-12-01','competition':'Test Men Singles','gender':'men','discipline':'','country':'','round':'','status':'completed','winner':1,'score':['2','0'],'periodScores':[[],[]]}
 b=dict(a,id='sportsapi-badminton-2',provider='SportsAPI',source='https://example.invalid/2',checkedAt='2026-12-01T12:00:00+07:00',discipline='singles',country='Testland',round='Final',periodScores=[['21','21'],['15','17']])
 assert D['badminton_exact_association'](a,b)
