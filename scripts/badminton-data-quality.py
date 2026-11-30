@@ -96,6 +96,8 @@ def column_gaps(rows,generated_at):
  def rank(r,i):
   p=r.get('bwfRanks')
   return isinstance(p,list) and len(p)==2 and isinstance(p[i],dict) and type(p[i].get('rank')) is int and p[i]['rank']>0
+ def points(r,i):
+  return rank(r,i) and type(r['bwfRanks'][i].get('points')) is int and r['bwfRanks'][i]['points']>=0
  def price(r,i):
   v=r.get('prices')
   return isinstance(v,list) and len(v)==2 and valid_price(v[i]) and bool(r.get('priceInfo'))
@@ -111,6 +113,8 @@ def column_gaps(rows,generated_at):
  ('gameScores',finished,valid_games,['Scores24','SportsAPI','Badminton API']),
  ('rankA',rows,lambda r:rank(r,0),['BWF approved ranking export']),
  ('rankB',rows,lambda r:rank(r,1),['BWF approved ranking export']),
+ ('rankPointsA',rows,lambda r:points(r,0),['BWF approved ranking export']),
+ ('rankPointsB',rows,lambda r:points(r,1),['BWF approved ranking export']),
  ('priceA',active,lambda r:price(r,0),['Scores24','MoviOdds']),
  ('priceB',active,lambda r:price(r,1),['Scores24','MoviOdds']),
  ('freshVerifiedWinner',active,lambda r:selected_quote_state(r,now)=='fresh',['Scores24','MoviOdds'])]
