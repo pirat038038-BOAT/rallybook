@@ -147,6 +147,41 @@ def fixture_duplicate_audit(fixture):
   groups.setdefault(key,set()).add(mid)
  candidates=[sorted(v,key=str) for v in groups.values() if len(v)>1]
  return {'repeatedFixtureIds':sorted(repeated,key=str),'candidateGroups':sorted(candidates,key=str),'candidateGroupCount':len(candidates),'candidateMatchCount':len(set().union(*(set(v) for v in candidates)))}
+def primary_coverage_audit(fixture,sport,records,ids,now):
+ # Use the same complete-set rule as the headline report. Every fixture ID
+ # belongs to exactly one status bucket; conflicting duplicate statuses are
+ # explicitly unknown rather than counted twice or silently resolved.
+ market='1x2' if sport=='football' else 'moneyline'
+ states={mid:set() for mid in ids}
+ known={'scheduled','live','completed','retired','walkover','cancelled','postponed','unconfirmed'}
+ for row in fixture.get('matches',[]):
+  if sport=='tennis':
+   if not isinstance(row,list) or len(row)<6:continue
+   mid,status=row[0],row[5]
+  else:
+   if not isinstance(row,dict):continue
+   mid,status=row.get('id'),row.get('status')
+  if not valid_id(mid) or mid not in states:continue
+  status=norm(status);states[mid].add(status if status in known else 'unknown')
+ values=[]
+ for row in records:
+  if not isinstance(row,dict) or row.get('market')!=market or not valid_id(row.get('matchId')) or row['matchId'] not in ids:continue
+  t=instant(row.get('checkedAt'));price=row.get('price')
+  if not t or t>now or type(price) not in (int,float) or not 1<price<100000 or historical(row) or not observation_is_current(row):continue
+  values.append((row,t))
+ fresh=complete_fresh_matches(values,market,now) or set()
+ buckets={}
+ for mid,statuses in states.items():
+  status=next(iter(statuses)) if len(statuses)==1 else 'conflicting' if len(statuses)>1 else 'unknown'
+  buckets.setdefault(status,set()).add(mid)
+ target=90 if sport=='tennis' else 80
+ def counts(group):
+  n=len(group);c=len(group&fresh);required=(n*target+99)//100
+  return {'matches':n,'completeFreshMatches':c,'coveragePct':round(100*c/n,2) if n else None,'targetPct':target,'shortfallMatches':max(0,required-c) if n else None}
+ return {'market':market,'allFixtures':counts(ids),'byStatus':{k:counts(v) for k,v in sorted(buckets.items())},
+  'activeFixtures':counts(buckets.get('scheduled',set())|buckets.get('live',set())),
+  'basis':'All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only.'}
+
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
@@ -162,6 +197,7 @@ def build():
   history=read(archive,{'records':[]})
   markets=summarize(history['records'],ids,now)
   report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
+  report['sports'][sport]['primaryCoverageAudit']=primary_coverage_audit(fixture,sport,history['records'],ids,now)
   if sport=='tennis':
    audit=tennis_winner_audit(history['records'],ids,now)
    categories={}
