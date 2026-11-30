@@ -39,6 +39,14 @@ def periods(match):
         "H2": total(q[2:]) if mode == "quarters" else q[1], "FT": final,
         **({"OT": total(ot)} if ot else {})}
 
+def available_periods(match):
+    """Keep separately reported non-tied final even if the period breakdown is invalid."""
+    checked=periods(match)
+    if checked is not None:
+        return checked
+    final=score_pair(match.get("final"))
+    return {"FT":final} if final is not None and final[0]!=final[1] else {}
+
 def summarize(matches, team_id, venue="overall", limit=10):
     """Input newest first. Missing periods never become zero scores."""
     if venue not in ("overall","home","away"):
@@ -65,10 +73,9 @@ def summarize(matches, team_id, venue="overall", limit=10):
     groups = {p:[] for p in ("Q1","Q2","Q3","Q4","H1","H2","OT","FT")}
     valid = 0
     for m,side in selected:
-        data = periods(m)
-        if data is None:
-            continue
-        valid += 1
+        data = available_periods(m)
+        if periods(m) is not None:
+            valid += 1
         for p,s in data.items():
             groups[p].append((s[side],s[1-side]))
     result = {}
@@ -81,7 +88,7 @@ def summarize(matches, team_id, venue="overall", limit=10):
             "draw_pct":round(100*sum(a==b for a,b in rows)/n,2) if n else None,
             "loss_pct":round(100*sum(a<b for a,b in rows)/n,2) if n else None,
             "margin":round(mean(a-b for a,b in rows),2) if n else None}
-    return {"selected":len(selected),"valid":valid,
+    return {"selected":len(selected),"valid":valid,"final_sample":result["FT"]["sample"],
             "coverage_pct":round(100*valid/len(selected),2) if selected else None,
             "periods":result}
 
@@ -102,6 +109,7 @@ if __name__ == "__main__":
     assert periods(dict(m,final=[95,92])) is None
     assert summarize([dict(m,quarters=None)],"A")["coverage_pct"] == 0
     assert periods(dict(m,overtimes=None)) is None
+    assert summarize([dict(m,quarters=None)],"A")["periods"]["FT"]["margin"] == 2
     h = dict(m, id="2", format="halves", halves=[[35,30],[40,42]], overtimes=[], final=[75,72])
     assert periods(h)["H2"] == (40,42)
     assert summarize([h],"A")["periods"]["Q1"]["sample"] == 0
