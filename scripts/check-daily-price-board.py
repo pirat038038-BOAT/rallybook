@@ -43,3 +43,9 @@ assert 'a' in M['ordered_identity'](fixture,'football','2026-11-30',now)
 fixture['matches'][0]['checkedAt']='2026-11-30T10:30:00Z'
 assert not M['ordered_identity'](fixture,'football','2026-11-30',now)
 print('PASS: ordered participant binding, expired schedule and stale live status')
+
+assert select([{**r,'phase':'live','period':'match-inplay'} for r in rows],status='live')['a']['priceInfo']['phase']=='live'
+assert not select([{**r,'phase':'live','period':'match-inplay'} for r in rows],status='scheduled')
+assert not select([q('A',1.8,phase='live',period='match'),q('B',2.1,phase='live',period='match-inplay')],status='live')
+assert not select([q('A',1.8,sourceMatchId='one'),q('B',2.1,sourceMatchId='two')])
+print('PASS: full-match live period and source event isolation')
