@@ -6,6 +6,9 @@ on:
     paths:
       - ".github/workflows/hourly-tennis-data.yml"
       - "dist/excel-export.js"
+      - "dist/in-play.html"
+      - "dist/runtime-data.js"
+      - "scripts/check-runtime-data.cjs"
       - "dist/daily.js"
       - "scripts/explorer-data.py"
       - "scripts/refresh-daily.py"
@@ -74,6 +77,8 @@ jobs:
           # A queued run must start from the latest completed data commit.
           ref: main
           fetch-depth: 1
+      - name: Verify static page runtime before provider requests
+        run: node scripts/check-runtime-data.cjs
       - name: Install Python
         uses: actions/setup-python@v5
         with:
