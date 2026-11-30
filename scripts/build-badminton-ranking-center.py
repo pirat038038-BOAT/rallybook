@@ -15,7 +15,11 @@ def build(rows,out=OUT,today=None):
  index={'schema':1,'categories':{}}
  for d,snaps in groups.items():
   days=sorted(snaps)
-  index['categories'][d]={'dates':[{'date':day,'count':len(snaps[day])}for day in reversed(days)],'latest':days[-1]if days else None}
+  history={}
+  for day in days:
+   for ident,r in snaps[day].items():history.setdefault(ident,[]).append([day,r['rank'],r['points']])
+  atomic(out/d/'history.json.gz',{'schema':1,'discipline':d,'dates':days,'participants':history},True)
+  index['categories'][d]={'dates':[{'date':day,'count':len(snaps[day])}for day in reversed(days)],'latest':days[-1]if days else None,'participants':len(history),'observations':sum(len(v)for v in history.values())}
   for i,day in enumerate(days):
    date=R['date'](day)
    def reference(min_age,max_age):
