@@ -164,7 +164,7 @@ function venueFormHtml(m){
 function badmintonGameModel(rows,key){
  const games=[0,1,2].map(()=>({played:0,win:0,for:0,against:0}));
  const results={'2:0':0,'2:1':0,'0:2':0,'1:2':0}, seen=new Map(), conflicts=new Set();
- let eligible=0,valid=0,comeback=0,comebackWins=0,deuce=0,deuceWins=0;
+ let eligible=0,valid=0,comeback=0,comebackWins=0,deuce=0,deuceWins=0; const excluded={conflict:0,nonRegular:0,missing:0,invalid:0,mismatch:0}; const points=[];
  const n=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:typeof v==='string'&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;
  for(const r of rows||[]){
   if(!key||!r?.id||!(r.aKey===key||r.bKey===key))continue;
@@ -175,26 +175,38 @@ function badmintonGameModel(rows,key){
  for(const [id,{r}] of seen){
   if(r.status!=='completed')continue;
   eligible++;
-  if(conflicts.has(id)||r.aKey===r.bKey||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)||/retir|walkover|walk.over|withdraw|abandon|cancel/i.test(r.statusDetail||''))continue;
+  if(conflicts.has(id)||r.aKey===r.bKey||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)){excluded.conflict++;continue} if(/retir|walkover|walk.over|withdraw|abandon|cancel/i.test(r.statusDetail||'')){excluded.nonRegular++;continue}
   const side=r.aKey===key?0:1,p=r.periodScores;
-  if(!Array.isArray(p)||p.length!==2||!p.every(Array.isArray)||p[0].length!==p[1].length||![2,3].includes(p[0].length))continue;
+  if(!Array.isArray(p)||p.length!==2||!p.every(Array.isArray)||p[0].length!==p[1].length||![2,3].includes(p[0].length)){excluded.missing++;continue}
   const pairs=p[side].map((v,i)=>[n(v),n(p[1-side][i])]);
-  if(!pairs.every(([a,b])=>{if(a===null||b===null)return false;const hi=Math.max(a,b),lo=Math.min(a,b);return hi<=30&&((hi===21&&lo<=19)||(hi>21&&hi<30&&hi-lo===2)||(hi===30&&[28,29].includes(lo))) }))continue;
+  if(!pairs.every(([a,b])=>{if(a===null||b===null)return false;const hi=Math.max(a,b),lo=Math.min(a,b);return hi<=30&&((hi===21&&lo<=19)||(hi>21&&hi<30&&hi-lo===2)||(hi===30&&[28,29].includes(lo))) })){excluded.invalid++;continue}
   let w=0,l=0,ok=true;
   pairs.forEach(([a,b],i)=>{if(w===2||l===2)ok=false;if(a>b)w++;else l++});
-  if(!ok||!(w===2||l===2)||!Array.isArray(r.score)||r.score.length!==2||n(r.score[side])!==w||n(r.score[1-side])!==l||r.winner!==(w===2?side+1:2-side))continue;
-  valid++;results[w+':'+l]++;
+  if(!ok||!(w===2||l===2)||!Array.isArray(r.score)||r.score.length!==2||n(r.score[side])!==w||n(r.score[1-side])!==l||r.winner!==(w===2?side+1:2-side)){excluded.mismatch++;continue}
+  valid++;results[w+':'+l]++;points.push({id,date:r.date,start:r.start,for:pairs.reduce((t,p)=>t+p[0],0),against:pairs.reduce((t,p)=>t+p[1],0),outcome:w===2?'win':'loss'});
   if(pairs[0][0]<pairs[0][1]){comeback++;if(w===2)comebackWins++}
   pairs.forEach(([a,b],i)=>{const g=games[i];g.played++;g.win+=Number(a>b);g.for+=a;g.against+=b;if(Math.min(a,b)>=20){deuce++;deuceWins+=Number(a>b)}});
  }
- return {eligible,valid,results,games:games.map(g=>({...g,winRate:g.played?100*g.win/g.played:null,avgFor:g.played?g.for/g.played:null,avgAgainst:g.played?g.against/g.played:null})),comeback,comebackWins,deuce,deuceWins};
+ points.sort((a,b)=>(Date.parse(a.start)||0)-(Date.parse(b.start)||0)||String(a.id).localeCompare(String(b.id))); return {eligible,valid,excluded,points,results,games:games.map(g=>({...g,winRate:g.played?100*g.win/g.played:null,avgFor:g.played?g.for/g.played:null,avgAgainst:g.played?g.against/g.played:null})),comeback,comebackWins,deuce,deuceWins};
 }
+
+function badmintonPointsHtml(m){
+ const e=m.excluded,p=m.points.slice(-25),fmt=v=>v.toFixed(2);
+ const note='<p>สกอร์ไม่ครบ '+e.missing+' · ผิดรูปแบบ '+e.invalid+' · ผลไม่ตรงคะแนน '+e.mismatch+' · ขัดแย้ง '+e.conflict+' · ผลไม่ปกติ '+e.nonRegular+'</p>';
+ if(!p.length)return note;
+ const avg=k=>m.points.reduce((t,r)=>t+r[k],0)/m.valid;
+ const w=Math.max(360,p.length*76+50),h=110,top=25,left=35,max=Math.max(1,...p.flatMap(r=>[r.for,r.against])),y=v=>top+h-h*v/max;
+ let svg='<svg role="img" aria-label="คะแนนรวมรายแมตช์" viewBox="0 0 '+w+' 175" style="width:100%;min-width:'+w+'px">';
+ p.forEach((r,i)=>{const x=left+(i+.5)*(w-left-10)/p.length;[[r.for,-22,'#1767c5'],[r.against,2,'#c53030']].forEach(([v,dx,c])=>{svg+='<rect x="'+(x+dx)+'" y="'+y(v)+'" width="20" height="'+(h*v/max)+'" fill="'+c+'"/><text x="'+(x+dx+10)+'" y="'+(y(v)-4)+'" font-size="10" text-anchor="middle" fill="currentColor">'+v+'</text>'});svg+='<text x="'+x+'" y="153" font-size="10" text-anchor="middle" fill="currentColor">'+esc(String(r.date||'').slice(5))+'</text>'});
+ return note+'<h5>คะแนนรวมต่อแมตช์ · ล่าสุด '+p.length+' นัด</h5><p>น้ำเงิน = ได้ · แดง = เสีย · เฉลี่ย '+fmt(avg('for'))+' / '+fmt(avg('against'))+' · ผลต่าง '+fmt(avg('for')-avg('against'))+'</p><div style="overflow-x:auto">'+svg+'</svg></div>';
+}
+
 function badmintonGameHtml(m){
  const rate=(w,t)=>t?(100*w/t).toFixed(2)+'% ('+w+'/'+t+')':'—';
  return '<h4>แบดมินตัน · วิเคราะห์รายเกม (21 คะแนน)</h4><p>แมตช์ที่ตรวจสอบสกอร์ครบ '+m.valid+' / '+m.eligible+' · ไม่รวมสกอร์ที่ไม่สอดคล้องกับรูปแบบนี้</p>'+
  (m.valid?bars('ผลการแข่งขันแยกสกอร์',Object.entries(m.results).map(([label,value])=>({label,value,color:label.startsWith('2')?'#1767c5':'#c53030'})),m.valid):'')+
  '<table><thead><tr><th>เกม</th><th>ชนะ</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+m.games.map((g,i)=>'<tr><td>'+(i+1)+'</td><td>'+rate(g.win,g.played)+'</td><td>'+(g.avgFor?.toFixed(2)??'—')+'</td><td>'+(g.avgAgainst?.toFixed(2)??'—')+'</td></tr>').join('')+'</tbody></table>'+
- '<p>พลิกชนะหลังแพ้เกมแรก: '+rate(m.comebackWins,m.comeback)+' · ชนะเกมดิวซ์: '+rate(m.deuceWins,m.deuce)+'</p>';
+ '<p>พลิกชนะหลังแพ้เกมแรก: '+rate(m.comebackWins,m.comeback)+' · ชนะเกมดิวซ์: '+rate(m.deuceWins,m.deuce)+'</p>'+badmintonPointsHtml(m);
 }
 
 function historyModel(rows,key,sport){
