@@ -255,18 +255,11 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
  previous_path=ROOT/'data/previous-league-tables.json.gz'
  previous=read(previous_path) if previous_path.exists() else {}
  previous_checks=state.setdefault('previousTableChecks',{})
- prior_jobs=[]
- if hourly_odds:
-  for key,ctx in jobs:
-   if not gap_scores.get(key) and ctx.get('sport')!='football':continue
-   task=RECOVERY['previous_job'](key,ctx,previous,dt.datetime.now(TZ))
-   if task:prior_jobs.append(task)
-  prior_jobs.sort(key=lambda j:(previous_checks.get(j[0],{}).get('checkedAt') or '',-gap_scores.get(j[0],0),j[0]))
-  prior_jobs=prior_jobs[:4]
+ prior_jobs=RECOVERY['prior_queue'](jobs,previous,previous_checks,dt.datetime.now(TZ),gap_scores,4) if hourly_odds else []
  def prior_fetch(job):
   key,ctx,year=job;url='https://site.api.espn.com/apis/v2/sports/'+ctx['feed']+'/standings?season='+str(year)+'&groups=50&limit=1000'
   try:
-   b,stamp=fetch(url,86400);doc=json.loads(b);rows=C['espn_standings'](doc,'football',url,stamp)
+   b,stamp=fetch(url,86400);doc=json.loads(b);rows=C['espn_standings'](doc,ctx['sport'],url,stamp)
    table=RECOVERY['previous_table'](doc,ctx,year,rows,url,stamp,dt.datetime.now(TZ))
    return key,table,{'status':'ok' if table else 'unverified_season_or_end','source':url,'checkedAt':stamp}
   except Exception as e:return key,None,{'status':'failed','source':url,'checkedAt':dt.datetime.now(TZ).isoformat(),'error':str(e)}
