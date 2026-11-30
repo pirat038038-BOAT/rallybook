@@ -1,4 +1,4 @@
-"""Provider-independent indoor volleyball statistics. Missing scores are not zero."""
+"""Provider-independent indoor and beach volleyball statistics. Missing scores are not zero."""
 from collections import Counter
 
 def summarize(matches, team_id, limit=25, venue="all", discipline="indoor"):
@@ -52,7 +52,16 @@ def summarize(matches, team_id, limit=25, venue="all", discipline="indoor"):
     pf = sum(x for _,_,_,_,s in rows for x,y in s)
     pa = sum(y for _,_,_,_,s in rows for x,y in s)
     deciding = [r for r in rows if abs(r[2]-r[3]) == 1]
-    return {"matches":n,"wins":wins,"losses":n-wins,
+    first_wins = [r for r in rows if r[4][0][0] > r[4][0][1]]
+    first_losses = [r for r in rows if r[4][0][0] < r[4][0][1]]
+    by_set = []
+    for i in range(3 if discipline == "beach" else 5):
+        scores = [r[4][i] for r in rows if len(r[4]) > i]
+        k = len(scores)
+        by_set.append({"set": i+1, "played": k, "win_pct": 100*sum(x>y for x,y in scores)/k if k else None, "avg_for": sum(x for x,y in scores)/k if k else None, "avg_against": sum(y for x,y in scores)/k if k else None})
+    return {"by_set":by_set,"first_set_win_match_win_pct":100*sum(r[2]>r[3] for r in first_wins)/len(first_wins) if first_wins else None,
+            "comeback_win_pct":100*sum(r[2]>r[3] for r in first_losses)/len(first_losses) if first_losses else None,
+            "point_difference":pf-pa,"matches":n,"wins":wins,"losses":n-wins,
             "win_pct":100*wins/n if n else None,
             "sets_won":sw,"sets_lost":sl,
             "set_win_pct":100*sw/(sw+sl) if n else None,
@@ -61,3 +70,9 @@ def summarize(matches, team_id, limit=25, venue="all", discipline="indoor"):
             "deciding_set_win_pct":100*sum(r[2]>r[3] for r in deciding)/len(deciding) if deciding else None,
             "score_distribution":dict(Counter(f"{a}:{b}" for _,_,a,b,_ in rows)),
             "trend":[{"id":i,"date":d,"sets_for":a,"sets_against":b,"points_for":sum(x for x,y in s),"points_against":sum(y for x,y in s)} for i,d,a,b,s in reversed(rows)]}
+
+
+def head_to_head(matches, team_a, team_b, **options):
+    if team_a == team_b:
+        raise ValueError("Teams must differ")
+    return summarize([m for m in matches if {m["home_id"],m["away_id"]} == {team_a,team_b}], team_a, **options)
