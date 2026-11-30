@@ -543,3 +543,27 @@ with tempfile.TemporaryDirectory() as tmp:
   assert preflight.call_count==2 and not git.called
   assert ledger_path.read_bytes()==before and not ticket.exists()
 print('PASS: stale checkout preflight rejects remote mismatch before quota ledger write or ticket creation.')
+
+
+# Reconstruct four observed review-only candidates; no live odds are assumed.
+for i,(sport,league,competition,home,away,a,b,start,gender) in enumerate([
+ ('football','Algeria Division 1','Algeria. Ligue 1','USM Khenchela','ES Setif','USM Khenchela','ES Setif','2026-11-30T13:00:00Z','men'),
+ ('football','Tunisia League 2','Tunisia. Ligue 2','Sfax Railways','Tataouine','Sfax Railways','Tataouine','2026-11-30T13:00:00Z','men'),
+ ('volleyball','Denmark Elitedivision','Denmark. Volleyligaen','Odense Volley','ASV Aarhus','Odense','ASV Aarhus','2026-11-30T18:30:00Z','men'),
+ ('volleyball','Brazil SuperLiga Women','Brazil. SuperLiga. Women','Fluminense (W)','Pinheiros (W)','Fluminense (Women)','Pinheiros (Women)','2026-11-30T21:30:00Z','women')]):
+ r={'id':'observed-'+str(i),'a':a,'b':b,'competition':competition,'start':M['instant'](start).astimezone(M['TZ']).isoformat(),'gender':gender}
+ m={'id':'source-'+str(i),'home':home,'away':away,'league':league,'kickoff_utc':start,'gender':gender}
+ idx=M['mapping_index']([r],sport)
+ assert M['smart_bind'](m,idx,sport)['id']==r['id']
+ assert M['smart_bind']({**m,'home':away,'away':home},idx,sport)['_movioddsReversed']
+ assert M['smart_bind']({**m,'league':league+' 2nd division'},idx,sport) is None
+ assert M['smart_bind']({**m,'home':home+' II'},idx,sport) is None
+ assert M['smart_bind']({**m,'gender':'women' if gender=='men' else 'men'},idx,sport) is None
+ assert M['smart_bind']({**m,'kickoff_utc':(M['instant'](start)+dt.timedelta(minutes=1)).isoformat()},idx,sport) is None
+ assert M['smart_bind'](m,M['mapping_index']([r,{**r,'id':'duplicate'}],sport),sport) is None
+ assert M['smart_bind'](m,M['mapping_index']([r],'basketball'),'basketball') is None
+assert M['league_key']('Algeria Division 2','football')!=M['league_key']('Algeria Division 1','football')
+assert M['league_key']('Tunisia League 1','football')!=M['league_key']('Tunisia League 2','football')
+assert M['team_key']('Fluminense (W)','volleyball','brazilsuperliga')!=M['team_key']('Fluminense (Women)','volleyball','brazilsuperliga')
+assert M['team_key']('Odense Volley','volleyball','denmarkleague1')!=M['team_key']('Odense','volleyball','denmarkleague1')
+print('PASS: four observed football/volleyball variants; tier, country/league, gender, reserve, time, orientation and uniqueness guards preserved.')
