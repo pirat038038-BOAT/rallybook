@@ -15,7 +15,10 @@ class ExcelExportTests(unittest.TestCase):
             export(data,path)
             wb=load_workbook(path)
             try:
-                self.assertEqual(len(wb.sheetnames),8)
+                self.assertEqual(len(wb.sheetnames),12)
+                self.assertEqual(wb["Team Period Logs"]["G2"].value,25)
+                self.assertEqual(wb["Period Summary"]["C2"].value,1)
+                self.assertIn("Periodic Player Leaders",wb.sheetnames)
                 self.assertEqual(wb["Standings"]["B2"].value,1)
                 self.assertEqual(wb["Player Summary"]["B2"].value,"=1+1")
                 self.assertEqual(wb["Player Summary"]["B2"].data_type,"s")
