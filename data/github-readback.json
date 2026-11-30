@@ -1,12 +1,12 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "46416307332-1-1831aed91ca747e0",
-  "commit": "cd278c9882d807daab526f565610c2757aecd933",
+  "revision": "46423270226-1-312bfa5f47934823",
+  "commit": "482257aa71983c3e745fa8b084a048874d83228c",
   "changedFiles": 136,
-  "readbackFiles": 152,
+  "readbackFiles": 151,
   "verifiedThrough": "2026-11-30",
-  "sourceUpdatedAt": "2026-11-30T19:15:31.962253+07:00",
-  "activatedAt": "2026-11-30T12:23:13.132Z",
+  "sourceUpdatedAt": "2026-11-30T19:55:56.466219+07:00",
+  "activatedAt": "2026-11-30T13:01:01.479Z",
   "workRequired": true,
   "dataPublicationVerified": true,
   "currentDayPublicationVerified": true,
@@ -61,44 +61,44 @@
     "football": {
       "date": "2026-11-30",
       "matches": 215,
-      "attemptedAt": "2026-11-30T19:16:44.631861+07:00",
+      "attemptedAt": "2026-11-30T19:56:50.456535+07:00",
       "connectionStatus": "partial",
-      "sha256": "3230aeeecf968bcc2e73f29f5d746f7553d367a4128c24527ab40c266bcb0aa4",
+      "sha256": "12ccc874eb8f6dbb5dc89662499113d901e2fedc0b7b6f26653e1aac2a629f6b",
       "readbackVerified": true
     },
     "basketball": {
       "date": "2026-11-30",
       "matches": 194,
-      "attemptedAt": "2026-11-30T19:16:44.631861+07:00",
+      "attemptedAt": "2026-11-30T19:56:50.456535+07:00",
       "connectionStatus": "partial",
-      "sha256": "7862f5afb405bbe5164b329fb23d0daf7ef83c5365539eb8399045ba23d6f59b",
+      "sha256": "0ec79302340a14049d328ae6fc0b5efb98c1b7974957e6fe4f9dd338eca7be52",
       "readbackVerified": true
     },
     "volleyball": {
       "date": "2026-11-30",
       "matches": 30,
-      "attemptedAt": "2026-11-30T19:16:44.631861+07:00",
+      "attemptedAt": "2026-11-30T19:56:50.456535+07:00",
       "connectionStatus": "partial",
-      "sha256": "89644647fd0692d997bdfc1eb23cb7fa655d0e98d09344a8df6b64ce0d95e7a9",
+      "sha256": "ca8fa5ca5ad0c8a596d4746437009783f5fa4f939e9535a5fac8e53df8f3723a",
       "readbackVerified": true
     },
     "badminton": {
       "date": "2026-11-30",
       "matches": 0,
-      "attemptedAt": "2026-11-30T19:16:44.631861+07:00",
+      "attemptedAt": "2026-11-30T19:56:50.456535+07:00",
       "connectionStatus": "partial",
-      "sha256": "5cbe468d0c09d00d08f42835205990e5d1d61a60ea16ad718883e9ed9be6ab2a",
+      "sha256": "1992316f8d274ccd8fac3ac851fa1fd22407173d64bbb3f621c7bb44ae2fe2be",
       "readbackVerified": true
     }
   },
-  "sportsIndexUpdatedAt": "2026-11-30T19:16:44.631861+07:00",
+  "sportsIndexUpdatedAt": "2026-11-30T19:56:50.456535+07:00",
   "oddsFreshness": {
     "date": "2026-11-30",
-    "generatedAt": "2026-11-30T19:19:39.664668+07:00",
+    "generatedAt": "2026-11-30T19:59:07.582846+07:00",
     "targetIntervalMinutes": 60,
     "sports": {
       "tennis": {
-        "matches": 442,
+        "matches": 501,
         "markets": {
           "1x2": {
             "matchesWithRecordedPrices": 0,
@@ -125,12 +125,12 @@
             "status": "no_verified_current_prices"
           },
           "moneyline": {
-            "matchesWithRecordedPrices": 213,
-            "matchesWithFreshPrices": 201,
-            "matchesWithFreshNamedBookmaker": 201,
-            "freshQuoteRecords": 2495,
-            "matchesWithCompleteFreshPrices": 201,
-            "completeFreshCoveragePct": 45.48,
+            "matchesWithRecordedPrices": 212,
+            "matchesWithFreshPrices": 200,
+            "matchesWithFreshNamedBookmaker": 200,
+            "freshQuoteRecords": 2491,
+            "matchesWithCompleteFreshPrices": 200,
+            "completeFreshCoveragePct": 39.92,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-30T19:06:07.647215+07:00",
@@ -154,7 +154,7 @@
             "matchesWithFreshNamedBookmaker": 71,
             "freshQuoteRecords": 2330,
             "matchesWithCompleteFreshPrices": 71,
-            "completeFreshCoveragePct": 16.06,
+            "completeFreshCoveragePct": 14.17,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-30T19:06:07.647215+07:00",
@@ -166,7 +166,7 @@
             "matchesWithFreshNamedBookmaker": 71,
             "freshQuoteRecords": 1117,
             "matchesWithCompleteFreshPrices": 71,
-            "completeFreshCoveragePct": 16.06,
+            "completeFreshCoveragePct": 14.17,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-30T19:06:07.647215+07:00",
@@ -178,7 +178,7 @@
             "matchesWithFreshNamedBookmaker": 66,
             "freshQuoteRecords": 2394,
             "matchesWithCompleteFreshPrices": 66,
-            "completeFreshCoveragePct": 14.93,
+            "completeFreshCoveragePct": 13.17,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-11-30T19:06:07.647215+07:00",
@@ -284,15 +284,15 @@
         },
         "winnerAudit": {
           "gapReasons": {
-            "noValidCurrentObservation": 229,
+            "noValidCurrentObservation": 289,
             "partialOrUnpairedOnly": 0,
             "completeButStale": 12
           },
-          "fixtureCount": 442,
-          "completeFreshMatches": 201,
+          "fixtureCount": 501,
+          "completeFreshMatches": 200,
           "completeStaleMatches": 12,
-          "missingCompleteMatches": 229,
-          "coveragePct": 45.48,
+          "missingCompleteMatches": 289,
+          "coveragePct": 39.92,
           "targetPct": 80,
           "stretchTargetPct": 91.2,
           "providers": {
@@ -301,8 +301,8 @@
               "exclusiveFreshMatches": 0
             },
             "tennisexplorer": {
-              "freshMatches": 201,
-              "exclusiveFreshMatches": 201
+              "freshMatches": 200,
+              "exclusiveFreshMatches": 200
             }
           },
           "recoveryMatchIds": [
@@ -540,32 +540,92 @@
             "te-3392371",
             "te-3392373",
             "te-3392375",
-            "te-3392377",
-            "te-3392379",
-            "te-3392381",
             "te-3392391",
             "te-3392393",
             "te-3392399",
-            "te-3392401"
+            "te-3392401",
+            "te-3392413",
+            "te-3392415",
+            "te-3392417",
+            "te-3392419",
+            "te-3392421",
+            "te-3392423",
+            "te-3392425",
+            "te-3392427",
+            "te-3392429",
+            "te-3392431",
+            "te-3392433",
+            "te-3392435",
+            "te-3392437",
+            "te-3392439",
+            "te-3392441",
+            "te-3392443",
+            "te-3392445",
+            "te-3392447",
+            "te-3392449",
+            "te-3392451",
+            "te-3392453",
+            "te-3392455",
+            "te-3392457",
+            "te-3392459",
+            "te-3392461",
+            "te-3392463",
+            "te-3392465",
+            "te-3392467",
+            "te-3392469",
+            "te-3392471",
+            "te-3392473",
+            "te-3392475",
+            "te-3392477",
+            "te-3392479",
+            "te-3392481",
+            "te-3392483",
+            "te-3392487",
+            "te-3392489",
+            "te-3392493",
+            "te-3392495",
+            "te-3392497",
+            "te-3392499",
+            "te-3392501",
+            "te-3392503",
+            "te-3392505",
+            "te-3392507",
+            "te-3392509",
+            "te-3392511",
+            "te-3392513",
+            "te-3392515",
+            "te-3392517",
+            "te-3392521",
+            "te-3392523",
+            "te-3392525",
+            "te-3392527",
+            "te-3392529",
+            "te-3392531",
+            "te-3392533",
+            "te-3392535",
+            "te-3392537",
+            "te-3392539",
+            "te-3392541",
+            "te-3392545"
           ],
           "byDiscipline": {
             "doubles": {
-              "matches": 19,
+              "matches": 40,
               "completeFreshMatches": 0,
               "coveragePct": 0.0
             },
             "singles": {
-              "matches": 423,
-              "completeFreshMatches": 201,
-              "coveragePct": 47.52
+              "matches": 461,
+              "completeFreshMatches": 200,
+              "coveragePct": 43.38
             }
           },
-          "requiredFreshMatches": 354,
+          "requiredFreshMatches": 401,
           "targetMet": false,
-          "targetShortfallMatches": 153,
-          "stretchRequiredFreshMatches": 404,
+          "targetShortfallMatches": 201,
+          "stretchRequiredFreshMatches": 457,
           "stretchTargetMet": false,
-          "stretchShortfallMatches": 203,
+          "stretchShortfallMatches": 257,
           "duplicateAudit": {
             "repeatedFixtureIds": [],
             "candidateGroups": [],
@@ -988,7 +1048,6 @@
             "te-3392293",
             "te-3392295",
             "te-3392297",
-            "te-3392301",
             "te-3392303",
             "te-3392309",
             "te-3392311",
@@ -1005,26 +1064,86 @@
             "te-3392371",
             "te-3392373",
             "te-3392375",
-            "te-3392377",
-            "te-3392379",
-            "te-3392381",
             "te-3392391",
             "te-3392393",
             "te-3392399",
             "te-3392401",
             "te-3392403",
             "te-3392405",
-            "te-3392411"
+            "te-3392411",
+            "te-3392413",
+            "te-3392415",
+            "te-3392417",
+            "te-3392419",
+            "te-3392421",
+            "te-3392423",
+            "te-3392425",
+            "te-3392427",
+            "te-3392429",
+            "te-3392431",
+            "te-3392433",
+            "te-3392435",
+            "te-3392437",
+            "te-3392439",
+            "te-3392441",
+            "te-3392443",
+            "te-3392445",
+            "te-3392447",
+            "te-3392449",
+            "te-3392451",
+            "te-3392453",
+            "te-3392455",
+            "te-3392457",
+            "te-3392459",
+            "te-3392461",
+            "te-3392463",
+            "te-3392465",
+            "te-3392467",
+            "te-3392469",
+            "te-3392471",
+            "te-3392473",
+            "te-3392475",
+            "te-3392477",
+            "te-3392479",
+            "te-3392481",
+            "te-3392483",
+            "te-3392487",
+            "te-3392489",
+            "te-3392493",
+            "te-3392495",
+            "te-3392497",
+            "te-3392499",
+            "te-3392501",
+            "te-3392503",
+            "te-3392505",
+            "te-3392507",
+            "te-3392509",
+            "te-3392511",
+            "te-3392513",
+            "te-3392515",
+            "te-3392517",
+            "te-3392521",
+            "te-3392523",
+            "te-3392525",
+            "te-3392527",
+            "te-3392529",
+            "te-3392531",
+            "te-3392533",
+            "te-3392535",
+            "te-3392537",
+            "te-3392539",
+            "te-3392541",
+            "te-3392545"
           ],
           "recoveryComparison": {
-            "comparableMatches": 442,
+            "comparableMatches": 438,
             "recovered": 0,
             "regressed": 0,
-            "stillMissing": 241,
-            "newFixtures": 0,
-            "removedFixtures": 0
+            "stillMissing": 238,
+            "newFixtures": 63,
+            "removedFixtures": 4
           },
-          "comparisonGeneratedAt": "2026-11-30T19:10:44.940697+07:00"
+          "comparisonGeneratedAt": "2026-11-30T19:19:39.664668+07:00"
         }
       },
       "football": {
@@ -1144,14 +1263,14 @@
           "stageRecords": {
             "inplay": 905,
             "prematch": 0,
-            "unknown": 171729
+            "unknown": 171732
           },
           "inplayCurrentObservations": 905,
           "freshQuotes": 0,
           "freshMatches": 0,
           "freshPrimaryMatches": 0,
           "freshNonPrimaryMatches": 0,
-          "freshLiveFixtureMatches": 11,
+          "freshLiveFixtureMatches": 12,
           "freshLiveFixturesWithInplayOdds": 0,
           "freshLiveFixtureCoveragePct": 0.0,
           "coverageTargetPct": 80,
@@ -1774,141 +1893,143 @@
     },
     "note": "Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Complete fresh coverage requires all expected selections at one named bookmaker, same observation time, period, unit, line and source; denominator is all distinct daily fixture IDs, not worldwide fixtures or only active matches. Correct score completeness is not measured. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.",
     "tennisAttempt": {
-      "lastAttemptAt": "2026-11-30T19:17:31.683721+07:00",
-      "finishedAt": "2026-11-30T19:17:42.987236+07:00",
+      "lastAttemptAt": "2026-11-30T19:57:25.394940+07:00",
+      "finishedAt": "2026-11-30T19:57:43.998001+07:00",
       "refreshMode": "hourly",
-      "eligibleThisRun": 31,
-      "attemptedThisRun": 31,
-      "failedThisRun": 10,
+      "eligibleThisRun": 69,
+      "attemptedThisRun": 69,
+      "failedThisRun": 0,
       "attemptedByDate": {
-        "2026-12-01": {
-          "attempted": 16,
-          "failed": 10,
-          "withPrices": 2,
+        "2026-11-30": {
+          "attempted": 63,
+          "failed": 0,
+          "withPrices": 0,
           "winnerSourceOutcomes": {
-            "identity_rejected": 10,
-            "source_reports_zero": 4,
-            "complete_ab": 2
+            "source_reports_zero": 63
           },
           "winnerByCategory": {
-            "men-doubles": {
-              "identity_rejected": 10
+            "unconfirmed-singles": {
+              "source_reports_zero": 18
             },
             "women-singles": {
-              "source_reports_zero": 2
+              "source_reports_zero": 24
             },
-            "men-singles": {
-              "source_reports_zero": 2,
-              "complete_ab": 2
+            "unconfirmed-doubles": {
+              "source_reports_zero": 14
+            },
+            "women-doubles": {
+              "source_reports_zero": 7
             }
           },
           "winnerByFixtureStatus": {
             "scheduled": {
-              "identity_rejected": 10,
-              "source_reports_zero": 4,
-              "complete_ab": 2
+              "source_reports_zero": 63
             }
-          },
-          "identityRejectReasons": {
-            "conflicting_or_incomplete_scoreboards": 10
           }
         },
-        "2026-12-02": {
-          "attempted": 15,
+        "2026-12-01": {
+          "attempted": 6,
           "failed": 0,
           "withPrices": 1,
           "winnerSourceOutcomes": {
-            "complete_ab": 1,
-            "source_reports_zero": 14
+            "source_reports_zero": 5,
+            "complete_ab": 1
           },
           "winnerByCategory": {
-            "men-singles": {
+            "unconfirmed-doubles": {
+              "source_reports_zero": 2
+            },
+            "women-singles": {
               "complete_ab": 1,
-              "source_reports_zero": 14
+              "source_reports_zero": 2
+            },
+            "women-doubles": {
+              "source_reports_zero": 1
             }
           },
           "winnerByFixtureStatus": {
             "scheduled": {
-              "complete_ab": 1,
-              "source_reports_zero": 14
+              "source_reports_zero": 5,
+              "complete_ab": 1
             }
           }
         }
       },
-      "plannedThisRun": 31,
+      "plannedThisRun": 69,
       "deferredThisRun": 0,
       "sourceBackoffUntil": null,
       "hourlyEligibilityPolicy": "elapsed_55m_success_60m_failure",
       "sourceBackoffActive": false,
       "lastNonemptyHourlyAttempt": {
-        "lastAttemptAt": "2026-11-30T19:17:31.683721+07:00",
-        "finishedAt": "2026-11-30T19:17:42.987236+07:00",
+        "lastAttemptAt": "2026-11-30T19:57:25.394940+07:00",
+        "finishedAt": "2026-11-30T19:57:43.998001+07:00",
         "refreshMode": "hourly",
-        "eligibleThisRun": 31,
-        "attemptedThisRun": 31,
-        "failedThisRun": 10,
+        "eligibleThisRun": 69,
+        "attemptedThisRun": 69,
+        "failedThisRun": 0,
         "attemptedByDate": {
-          "2026-12-01": {
-            "attempted": 16,
-            "failed": 10,
-            "withPrices": 2,
+          "2026-11-30": {
+            "attempted": 63,
+            "failed": 0,
+            "withPrices": 0,
             "winnerSourceOutcomes": {
-              "identity_rejected": 10,
-              "source_reports_zero": 4,
-              "complete_ab": 2
+              "source_reports_zero": 63
             },
             "winnerByCategory": {
-              "men-doubles": {
-                "identity_rejected": 10
+              "unconfirmed-singles": {
+                "source_reports_zero": 18
               },
               "women-singles": {
-                "source_reports_zero": 2
+                "source_reports_zero": 24
               },
-              "men-singles": {
-                "source_reports_zero": 2,
-                "complete_ab": 2
+              "unconfirmed-doubles": {
+                "source_reports_zero": 14
+              },
+              "women-doubles": {
+                "source_reports_zero": 7
               }
             },
             "winnerByFixtureStatus": {
               "scheduled": {
-                "identity_rejected": 10,
-                "source_reports_zero": 4,
-                "complete_ab": 2
+                "source_reports_zero": 63
               }
-            },
-            "identityRejectReasons": {
-              "conflicting_or_incomplete_scoreboards": 10
             }
           },
-          "2026-12-02": {
-            "attempted": 15,
+          "2026-12-01": {
+            "attempted": 6,
             "failed": 0,
             "withPrices": 1,
             "winnerSourceOutcomes": {
-              "complete_ab": 1,
-              "source_reports_zero": 14
+              "source_reports_zero": 5,
+              "complete_ab": 1
             },
             "winnerByCategory": {
-              "men-singles": {
+              "unconfirmed-doubles": {
+                "source_reports_zero": 2
+              },
+              "women-singles": {
                 "complete_ab": 1,
-                "source_reports_zero": 14
+                "source_reports_zero": 2
+              },
+              "women-doubles": {
+                "source_reports_zero": 1
               }
             },
             "winnerByFixtureStatus": {
               "scheduled": {
-                "complete_ab": 1,
-                "source_reports_zero": 14
+                "source_reports_zero": 5,
+                "complete_ab": 1
               }
             }
           }
         },
-        "plannedThisRun": 31,
+        "plannedThisRun": 69,
         "deferredThisRun": 0
       }
     }
   },
   "oddsReadbackVerified": true,
   "currentDayOddsReadbackVerified": true,
-  "readbackAt": "2026-11-30T12:25:01.664717+00:00",
-  "runId": "46416307332"
+  "readbackAt": "2026-11-30T13:01:40.605354+00:00",
+  "runId": "46423270226"
 }
