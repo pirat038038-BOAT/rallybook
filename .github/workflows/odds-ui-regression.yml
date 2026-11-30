@@ -31,6 +31,8 @@ on:
       - "scripts/build-daily-data.py"
       - "scripts/check-daily-reconcile.py"
       - "dist/odds-history.html"
+      - "dist/in-play.html"
+      - "scripts/check-inplay-center.cjs"
       - "dist/excel-export.js"
       - "dist/match-markets.js"
       - "dist/sports-match.js"
@@ -82,6 +84,7 @@ jobs:
       - run: node scripts/check-football-center.cjs
       - run: node scripts/check-sports-match.cjs
       - run: node scripts/check-odds-trends.cjs
+      - run: node scripts/check-inplay-center.cjs
       - run: node scripts/check-hub.cjs
       - run: node scripts/check-odds-archive-browser.cjs
       - name: Verify authenticated multipart activation in Worker
