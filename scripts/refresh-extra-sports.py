@@ -123,6 +123,17 @@ def merge(old,fresh):
     rows[r['id']]={**prior,'sourceConflicts':[{'provider':r['provider'],'score':r['score'],'source':r['source']}],'winner':None};continue
   rows[r['id']]=recover_metadata(prior,r) if prior else r
  return sorted(rows.values(),key=lambda r:(r.get('time') or '99:99',r['competition'],r['id']))
+def source_day_plan(today):
+ # Bangkok dates span two source dates. Prioritize both halves of today
+ # before tomorrow and the remaining half of yesterday.
+ return [today+dt.timedelta(days=i) for i in (0,-1,1,-2)]
+def source_day_status(day,reports,rows):
+ required={day.isoformat(),(day-dt.timedelta(days=1)).isoformat()}
+ available={r.get('date') for r in reports if r.get('status')=='ok'}
+ relevant=[r for r in reports if r.get('date') in required]
+ status='ok' if required<=available else 'partial' if rows or any(r.get('status') in ('ok','partial') for r in relevant) else 'unavailable'
+ return status,sorted(required-available)
+
 def main():
  now=dt.datetime.now(TZ);checked=now.isoformat();today=now.date();days=[today+dt.timedelta(days=i) for i in (0,1,-1)]
  # Existing primary collector can already have received 403/429. Do not
@@ -138,7 +149,7 @@ def main():
  deadline=time.monotonic()+105
  order=list(SLUGS);offset=now.hour%len(order);order=order[offset:]+order[:offset]
  reports={k:[] for k in ALL};fresh={k:[] for k in ALL}
- for d in days:
+ for d in source_day_plan(today):
   for sport in order:
    if blocked or time.monotonic()>deadline:
     reports[sport].append({'provider':'Scores24','date':d.isoformat(),'status':'failed','error':'source backoff or hourly request time budget'});continue
@@ -163,12 +174,10 @@ def main():
    matches=recover_league_countries(matches,fresh[sport]+oldrows)
    # A Bangkok calendar day can straddle two source days. Only label ok
    # when both requested source dates returned intact evidence.
-   required={key,(d-dt.timedelta(days=1)).isoformat()}
-   available={r['date'] for r in reps if r.get('status')=='ok' and r.get('date')}
-   status='ok' if required<=available else 'partial' if available or matches else 'unavailable'
+   status,missing_days=source_day_status(d,reps,matches)
    coverage='Scores24 · เฉพาะคู่ที่ตรวจหลักฐานได้ · ไม่รับรองทุกลีกทั่วโลก' if sport in SLUGS else 'รอแหล่งข้อมูลรายแมตช์วอลเลย์บอลชายหาดที่ยืนยันได้'
-   doc={'sport':sport,'date':key,'attemptedAt':checked,'connectionStatus':status,'coverage':coverage,'matches':matches,'errors':[r for r in reps if r.get('status')!='ok'],'sourceReports':reps}
-   save(path,doc);dates[key]={'matches':len(matches),'attemptedAt':checked,'connectionStatus':status,'columnGaps':column_gaps(matches)}
+   doc={'sport':sport,'date':key,'attemptedAt':checked,'connectionStatus':status,'coverage':coverage,'matches':matches,'errors':[r for r in reps if r.get('status')!='ok'],'sourceReports':reps,'missingSourceDates':missing_days}
+   save(path,doc);dates[key]={'matches':len(matches),'attemptedAt':checked,'connectionStatus':status,'columnGaps':column_gaps(matches),'missingSourceDates':missing_days}
   state['sports'][sport]={'dates':dates,'coverage':coverage,'connectionStatus':dates[today.isoformat()]['connectionStatus'],'sources':reps,'lastAttemptAt':checked}
  state['updatedAt']=checked;save(OUT/'index.json',state)
  print('Extra daily sports:',json.dumps({s:state['sports'][s]['dates'][today.isoformat()] for s in ALL},ensure_ascii=False))
