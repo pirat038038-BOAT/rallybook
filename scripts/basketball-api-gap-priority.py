@@ -1,0 +1,65 @@
+"""Offline priority hints for bounded API-Basketball imports.
+
+No provider requests, no price publication, and no claim that an API offers
+every market. Missing full-match markets outrank stale complete observations.
+"""
+import datetime as dt
+from collections import Counter,defaultdict
+
+EXPECTED={'moneyline':{'A','B'},'handicap':{'A','B'},'totals':{'Over','Under'}}
+
+def instant(value):
+    try:
+        t=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+        return t if t.tzinfo is not None else None
+    except (AttributeError,ValueError,TypeError):return None
+
+def upcoming(rows,day,now):
+    counts=Counter(r.get('id') for r in rows)
+    return {r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (t:=instant(r.get('start'))) and t>now}
+
+def weights(rows,records,day,now):
+    fixtures=upcoming(rows,day,now)
+    groups=defaultdict(lambda:defaultdict(set))
+    for q in records:
+        if not isinstance(q,dict) or q.get('matchId') not in fixtures:continue
+        r=fixtures[q['matchId']];market=q.get('market')
+        if market not in EXPECTED or q.get('selection') not in EXPECTED[market] or q.get('period')!='match' or q.get('a')!=r['a'] or q.get('b')!=r['b'] or q.get('identityVerified') is False:continue
+        if q.get('phase') not in ('source_display','current','prematch','pre_match') or q.get('inPlay') is True or str(q.get('stage') or '').lower() in ('live','inplay','in_play','open','opening','close','closing','previous','final'):continue
+        line=q.get('line');unit=q.get('unit')
+        if market=='moneyline':
+            if unit!='winner' or line not in (None,''):continue
+            line=''
+        elif unit!='points' or type(line) not in (int,float) or not -1000<line<1000 or (market=='totals' and line<0):continue
+        p=q.get('price');t=instant(q.get('checkedAt'));book=q.get('bookmaker');provider=q.get('provider');source=q.get('source')
+        if type(p) not in (int,float) or not 1<p<100000 or not t or t>now or t>=instant(r['start']):continue
+        if not isinstance(book,str) or book.strip().casefold() in ('','unknown','not disclosed','not_disclosed','n/a','-','ไม่ระบุ bookmaker'):continue
+        if not isinstance(provider,str) or not provider.strip() or not isinstance(source,str) or not source.startswith('https://'):continue
+        key=(q['matchId'],market,line,provider,book.strip().casefold(),source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
+        groups[key][q['selection']].add(p)
+    coverage={}
+    for key,legs in groups.items():
+        mid,market,_,_,_,_,t,_,_,_,basis=key
+        if set(legs)!=EXPECTED[market] or any(len(v)!=1 for v in legs.values()):continue
+        grade=0 if basis in ('market_polled_at','provider_snapshot_update') and (now-t).total_seconds()<=3600 else 1
+        coverage[(mid,market)]=min(grade,coverage.get((mid,market),2))
+    return {mid:sum(coverage.get((mid,m),2) for m in EXPECTED) for mid in fixtures}
+
+def choose_date(boards,now):
+    """Today receives two of three hourly slots, tomorrow one, if both active."""
+    today=now.date().isoformat()
+    tomorrow=(now.date()+dt.timedelta(days=1)).isoformat()
+    active=[day for day in (today,tomorrow) if upcoming(boards.get(day,[]),day,now)]
+    if len(active)==2:return tomorrow if now.hour%3==2 else today
+    return active[0] if active else None
+
+def cursor_for(cursor,day):
+    if not isinstance(cursor,dict):return {}
+    if isinstance(cursor.get('dates'),dict):return cursor['dates'].get(day,{})
+    return cursor if cursor.get('date')==day else {}
+
+def update_cursor(cursor,day,seen,chosen,local_today):
+    dates=dict(cursor.get('dates') or {}) if isinstance(cursor,dict) else {}
+    if isinstance(cursor,dict) and cursor.get('date'):dates.setdefault(cursor['date'],{'date':cursor['date'],'keys':cursor.get('keys',[])})
+    dates[day]={'date':day,'keys':list(dict.fromkeys([*seen,chosen]))}
+    return {'dates':{k:v for k,v in dates.items() if local_today<=k<=(dt.date.fromisoformat(local_today)+dt.timedelta(days=1)).isoformat()}}
