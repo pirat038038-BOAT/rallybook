@@ -335,3 +335,11 @@ assert.equal(M.badmintonGameModel([],'A').games[0].winRate,null);
 assert(M.historyHtml(M.historyModel(bdRows,'A','badminton')).includes('วิเคราะห์รายเกม'));
 assert.equal(M.historyModel(bdRows,'A','football').badminton,null);
 console.log('PASS: badminton verified scores, side reversal, comeback, deciding game, deuce, duplicates, incomplete and invalid scores');
+
+assert.deepEqual(bm.excluded,{conflict:1,nonRegular:1,missing:1,invalid:1,mismatch:0});
+assert.equal(Object.values(bm.excluded).reduce((a,b)=>a+b,0)+bm.valid,bm.eligible);
+assert.equal(bm.points.find(p=>p.id==='straight').for,43);
+assert.equal(bm.points.find(p=>p.id==='comeback').against,65);
+assert(M.badmintonGameHtml(bm).includes('คะแนนรวมต่อแมตช์'));
+assert(!M.badmintonGameHtml(M.badmintonGameModel([],'A')).includes('NaN'));
+console.log('PASS: badminton point totals and exclusion accounting');
