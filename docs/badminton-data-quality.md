@@ -16,3 +16,6 @@ The freshness report considers the selected archive quote plus independently com
 
 ## Verification and export
 All offers must have explicit identityVerified=true. Selected offers also require exact ordered equality to the displayed A/B pair (including raw selected alias observations). Existing A/B without evidence is unverified, not missing. CSV exports the entire filtered scope, protects spreadsheet formula-like strings, and uses UTF-8 BOM for Thai Excel compatibility. A stale report or report from a different Bangkok date is clearly warned; its figures remain as-of generation, not live. No extra provider calls.
+
+## Daily ingestion recovery
+Scores24 dated fixture boards now retain complete, non-conflicting named-bookmaker W1/W2 pairs from the verified ordered fixture. Already-requested dated odds boards may recover missing daily fixtures within the loaded Bangkok date window; exact source identity is required for existing fixtures and unbound aliases are not duplicated. Daily index counts and recovery outcome counters are refreshed. Existing provider quotas and backoff remain unchanged. No promise that an odds board contains every fixture or current price.
