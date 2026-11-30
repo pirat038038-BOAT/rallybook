@@ -329,3 +329,49 @@ def simulate_publication(mode):
 for mode in ('success','reader-failure','missing-source','upload-failure','readback-failure'):
     simulate_publication(mode)
 print('PASS: full simulated publisher transaction and receipt; failed reader, missing source, failed upload, failed readback never report success.')
+
+
+# Automatic rollout needs the exact live reader, native bridge and both consumer routes.
+resolve=publisher['resolve_multipart_approval']
+verify_routes=publisher['verify_native_reader_routes']
+bridge=b'actual bridge'
+local={'hub-core.js':('reader-sha',100,None),'runtime-data.js':(hashlib.sha256(bridge).hexdigest(),len(bridge),None),'odds-history/tennis/2026-11-27.json.gz':('archive',7*1024*1024,None)}
+remote={'revision':'current','files':{}}
+def html(consumer):
+    return ('<script src="/runtime-data.js?v=old"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/'+consumer+'"></script>').encode()
+pages={'runtime-data.js':bridge,'odds-history.html':html('odds-history.js'),'sports-match.html':html('sports-match.js')}
+events=[]
+def fetch(path,revision):
+    assert revision=='current'
+    events.append(path)
+    return pages[path]
+def readcheck(path,sha,revision):
+    assert (path,sha,revision)==('hub-core.js','reader-sha','current')
+    events.append(path)
+def routes(files,revision):
+    verify_routes(files,revision,fetch=fetch)
+assert resolve('auto',{},remote,local,verify=readcheck,verify_routes=routes)==(True,'verified_auto')
+assert events==['hub-core.js','runtime-data.js','odds-history.html','sports-match.html']
+events.clear()
+assert resolve('false',{},remote,local,verify=readcheck,verify_routes=routes)==(False,'disabled')
+assert not events
+assert resolve('auto',{},remote,{},verify=readcheck,verify_routes=routes)==(False,'not_needed')
+assert not events
+assert resolve('true',{},remote,local,verify=readcheck,verify_routes=routes)==(True,'explicit_approval')
+assert not events
+for path,broken in [('runtime-data.js',b'wrong bridge'),('odds-history.html',b'<script src="/api/data/odds-history.js"></script>'),('sports-match.html',b'<script src="/api/data/sports-match.js"></script><script src="/runtime-data.js"></script><script src="/api/data/hub-core.js"></script>'),('sports-match.html',b'<script async src="/runtime-data.js"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/sports-match.js"></script>')]:
+    old=pages[path];pages[path]=broken
+    assert resolve('auto',{},remote,local,verify=readcheck,verify_routes=routes)==(False,'reader_not_ready')
+    pages[path]=old
+def bad_reader(*args):raise RuntimeError('reader hash mismatch')
+assert resolve('auto',{},remote,local,verify=bad_reader,verify_routes=routes)==(False,'reader_not_ready')
+assert resolve('auto',{}, {'revision':None,'files':{}},local,verify=readcheck,verify_routes=routes)==(False,'reader_not_ready')
+# Failed auto readiness after activation must not silently downgrade.
+remote['files']['odds-history/tennis/2026-11-27.parts/manifest.json']={'sha256':'old','size':1}
+approved,status=resolve('auto',{},remote,local,verify=bad_reader,verify_routes=routes)
+try:
+    select({},remote,local,pathlib.Path('/tmp/unused'),today='2026-11-30',approved=approved,verify=readcheck)
+    raise AssertionError('Silent downgrade permitted')
+except RuntimeError as exc:
+    assert 'verified migration' in str(exc)
+print('PASS: guarded automatic rollout, native route and bridge verification, operator override, no silent downgrade.')
