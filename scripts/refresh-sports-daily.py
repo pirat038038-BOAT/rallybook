@@ -187,10 +187,10 @@ def deduplicate(rows):
  # Merge only exact ordered participant names and exact kickoff, with compatible known gender.
  # League title translations cannot create an extra fixture for the same two teams.
  result=[];seen={}
- for original in sorted(rows,key=lambda m:(m['provider']!='ESPN',m['id'])):
+ for original in sorted(rows,key=lambda m:(m['provider']=='BWF import',m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
   key=(m['date'],m.get('time'),*sorted([identity(m['a']),identity(m['b'])]))
-  choices=seen.setdefault(key,[]);old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender'])),None)
+  choices=seen.setdefault(key,[]);old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender']) and (m['provider']!='BWF import' or (x.get('gender')==m.get('gender') and x.get('discipline')==m.get('discipline') and dt.datetime.fromisoformat(x['start'].replace('Z','+00:00'))==dt.datetime.fromisoformat(m['start'].replace('Z','+00:00'))))),None)
   if old:
    if identity(m['a'])==identity(old['b']) and identity(m['b'])==identity(old['a']):
     m={**m,'a':old['a'],'b':old['b'],'aId':m.get('bId'),'bId':m.get('aId'),'score':m['score'][::-1],'periodScores':m.get('periodScores',[[],[]])[::-1],'prices':m.get('prices',[None,None])[::-1],'winner':3-m['winner'] if m.get('winner') in (1,2) else m.get('winner')}
