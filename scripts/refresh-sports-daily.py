@@ -355,7 +355,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      for field in ('round','country','gender','discipline'):
       if not row.get(field) and prior.get(field):row[field]=prior[field]
-     if (row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
+     if (sport!='basketball' and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
          and not any(row.get('periodScores') or []) and any(prior.get('periodScores') or [])):
       row['periodScores']=prior['periodScores']
     matches[row['id']]=row
