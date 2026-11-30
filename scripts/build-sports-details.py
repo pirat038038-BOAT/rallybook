@@ -91,7 +91,7 @@ def build():
   for row in by_id.values():
    ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
   matches=[];lookup={};reversed_aliases=[]
-  fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','gender','discipline','status','score','winner','provider','source','checkedAt','periodScores']
+  fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():
    # Multiple same-provider IDs remain separate; cross-provider evidence may combine.
    candidates=[r for r in candidates if '-history-'not in r['id'] or not any('-history-'not in x['id'] and x['provider']==r['provider'] and x['source']==r['source']for x in candidates)]
@@ -112,6 +112,22 @@ def build():
      if r['status']!='completed':continue
      final.append(tuple(r['score'])if r['aKey']==best['aKey']else tuple(reversed(r['score'])))
     if len(set(final))>1 or any(r.get('sourceConflicts')for r in batch):record.update(status='unconfirmed',winner=None,sourceConflicts=True)
+    if sport=='badminton':
+     # Never silently combine contradictory game observations or special outcomes.
+     game_reports=[]
+     special=[]
+     for r in batch:
+      if r['status']!='completed':continue
+      detail=str(r.get('statusDetail')or '')
+      if __import__('re').search(r'retir|walkover|walk.over|withdraw|abandon|cancel',detail,__import__('re').I):special.append(detail)
+      p=r.get('periodScores')
+      if isinstance(p,list) and len(p)==2 and all(isinstance(x,list) and x for x in p):
+       game_reports.append(p if r['aKey']==best['aKey']else p[::-1])
+     if special:record['statusDetail']='; '.join(sorted(set(special)))
+     if game_reports:
+      def normalized(p):return tuple(tuple(str(v) if v is not None else None for v in side) for side in p)
+      if len({normalized(p)for p in game_reports})>1:record['periodScores']=None;record['periodScoreConflict']=True
+      else:record['periodScores']=game_reports[0]
     for r in batch:
      lookup[r['id']]=record['id']
      if r['aKey']==best['bKey'] and r['bKey']==best['aKey'] and best['aKey']!=best['bKey']:reversed_aliases.append(r['id'])
