@@ -321,3 +321,17 @@ assert(M.priceGapHtml(M.priceGapModel([gapRows[7]],gapNow)).includes('ทั้�
 assert.equal(M.dailyModel(gapRows,{freshness:true,priceSupported:false,now:gapNow}).priceGap,null);
 assert(M.dailyHtml(M.dailyModel(gapRows,{freshness:true,now:gapNow}),'2026-11-30').includes('Price Gap Diagnostics'));
 console.log('PASS: mutually exclusive price gap observations, independent check status, freshness parity, active scope, unknown status and unsupported sports');
+
+
+const bd=(id,score,periodScores,winner=1,extra={})=>({id,aKey:'A',bKey:'B',status:'completed',score,periodScores,winner,...extra});
+const bdRows=[bd('straight',[2,0],[[21,22],[12,20]]),bd('comeback',[2,1],[[18,21,30],[21,15,29]]),bd('reverse',[0,2],[[19,15],[21,21]],2),bd('bad',[2,0],[[21,21],[20,12]]),bd('missing',[2,0],null),bd('retired',[2,0],[[21,21],[12,12]],1,{statusDetail:'Retired'}),bd('conflict',[2,0],[[21,21],[12,12]],1,{sourceConflicts:[{}]})];
+const bm=M.badmintonGameModel([...bdRows,bdRows[0]],'A');
+assert.equal(bm.eligible,7);assert.equal(bm.valid,3);assert.deepEqual(bm.results,{'2:0':1,'2:1':1,'0:2':1,'1:2':0});
+assert.equal(bm.games[0].win,1);assert.equal(bm.games[2].winRate,100);assert.equal(bm.comebackWins,1);assert.equal(bm.comeback,2);assert.equal(bm.deuceWins,2);
+assert.equal(M.badmintonGameModel(bdRows,'B').results['2:0'],1);
+assert.equal(M.badmintonGameModel([bdRows[0],{...bdRows[0],winner:2}],'A').valid,0);
+assert.equal(M.badmintonGameModel([bd('extra',[2,1],[[21,21,10],[12,12,21]])],'A').valid,0);
+assert.equal(M.badmintonGameModel([],'A').games[0].winRate,null);
+assert(M.historyHtml(M.historyModel(bdRows,'A','badminton')).includes('วิเคราะห์รายเกม'));
+assert.equal(M.historyModel(bdRows,'A','football').badminton,null);
+console.log('PASS: badminton verified scores, side reversal, comeback, deciding game, deuce, duplicates, incomplete and invalid scores');
