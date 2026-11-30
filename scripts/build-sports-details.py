@@ -46,8 +46,9 @@ def badminton_game_evidence(batch,best):
  return result
 def build():
  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
- ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows=ranks['read']();rank_index=ranks['rank_index'](ranking_rows)
- runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'))['build'](ranking_rows,today=dt.datetime.now(TZ).date())
+ ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows,rank_source=ranks['ingest_exports'](dt.datetime.now(TZ).date());rank_index=ranks['rank_index'](ranking_rows)
+ ranking_center=runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'));rank_center=ranking_center['build'](ranking_rows,today=dt.datetime.now(TZ).date())
+ ranking_center['atomic'](ROOT/'dist/badminton-ranking/source-health.json',{'checkedAt':dt.datetime.now(TZ).isoformat(),**rank_source,'categories':rank_center['categories'],'source':'https://extranet-api.bwf.sport/'})
  state=C['read_state']();football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state);extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
@@ -118,6 +119,7 @@ def build():
   for row in by_id.values():
    ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
   matches=[];lookup={};reversed_aliases=[]
+  if sport=='badminton':rank_index=ranks['canonical_rank_index'](ranking_rows,{key:graph.find(key) for key in list(graph.p)})
   fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():
    # Multiple same-provider IDs remain separate; cross-provider evidence may combine.
