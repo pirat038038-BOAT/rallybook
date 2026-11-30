@@ -15,7 +15,7 @@ def read(path,default):
 def save(path,doc):
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(doc,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(path)
 def name(s):return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
-def integer(v):return type(v) is int and 0<=v<10000
+def integer(v):return type(v) in (int,float) and 0<=v<10000 and int(v)==v
 def target(row,day):
     if row.get('sourceConflicts') or row.get('gender') in ('women','mixed'):return None
     year=day.year-(day.month<7)
@@ -27,7 +27,13 @@ def target(row,day):
     return next(iter(matches)) if len(matches)==1 else None
 def missing(row):
     standings=row.get('standings') or [None,None]
-    return sum(any(not integer((s or {}).get(k)) for k in ('points','wins','draws','losses')) for s in standings)
+    gaps=0
+    for side in range(2):
+        s=(standings[side] if side<len(standings) else None) or {}
+        overall=(s.get('views') or {}).get('overall') or {}
+        gaps+=not integer(s.get('points'))
+        gaps+=sum(not integer(overall.get(k,s.get(k))) for k in ('wins','draws','losses'))
+    return gaps
 def normalize(payload,feed,year,stamp):
     if not isinstance(payload,list) or not 10<=len(payload)<=24:return None
     rows=[];ids=set()
@@ -35,9 +41,9 @@ def normalize(payload,feed,year,stamp):
         if not isinstance(item,dict):return None
         tid=item.get('teamId') or item.get('teamInfoId')
         label=item.get('teamName')
-        if not integer(tid) or tid==0 or tid in ids or not isinstance(label,str) or not name(label):return None
+        if type(tid) is not int or not integer(tid) or tid==0 or tid in ids or not isinstance(label,str) or not name(label):return None
         vals={k:item.get(raw) for k,raw in [('points','points'),('played','matches'),('wins','won'),('draws','draw'),('losses','lost')]}
-        if not all(integer(v) for v in vals.values()) or vals['played']!=sum(vals[k] for k in ('wins','draws','losses')):return None
+        if not all(type(v) is int and integer(v) for v in vals.values()) or vals['played']!=sum(vals[k] for k in ('wins','draws','losses')):return None
         ids.add(tid)
         aliases=[v for v in (label,item.get('shortName')) if isinstance(v,str) and name(v)]
         rows.append({'teamId':tid,'name':label,'aliases':aliases,**vals})
@@ -75,7 +81,8 @@ def main():
         candidates.append((check.get('attemptedAt',''),-gap,key,feed,year))
     # At most one request per run, no more than one per league per eight hours;
     # no retries within a run, longer pause for repeated failures.
-    if not candidates:return
+    if not candidates:
+        print('OpenLigaDB recovery: no eligible league outside cooldown',flush=True);return
     _,_,key,feed,year=min(candidates)
     url=BASE+LEAGUES[feed]+'/'+str(year);old=health.get(key,{})
     attempt={'attemptedAt':now.isoformat(),'source':url,'status':'failed','cooldownSeconds':28800}
