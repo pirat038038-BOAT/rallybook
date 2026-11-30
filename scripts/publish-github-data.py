@@ -132,6 +132,58 @@ def multipart_publication_plan(baseline, remote_files, files, staging, *, today)
          'multipartArchives':packed,'multipartReadback':expected}
 
 
+def public_bytes(path, revision, limit=4*1024*1024):
+ # Bounded same-origin GET of native scripts/pages, without credentials.
+ req=urllib.request.Request(ORIGIN+'/'+path+'?verify='+urllib.parse.quote(revision,safe=''),headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-GitHub-Updater/1'})
+ with urllib.request.urlopen(req,timeout=20) as response:
+  if urllib.parse.urlsplit(response.geturl()).netloc!=urllib.parse.urlsplit(ORIGIN).netloc:
+   raise RuntimeError('Unexpected public route origin: '+path)
+  raw=response.read(limit+1)
+ if len(raw)>limit:raise RuntimeError('Public route exceeds preflight size budget: '+path)
+ return raw
+
+def verify_native_reader_routes(files, revision, *, fetch=public_bytes):
+ from html.parser import HTMLParser
+ bridge=files.get('runtime-data.js')
+ if not bridge or hashlib.sha256(fetch('runtime-data.js',revision)).hexdigest()!=bridge[0]:
+  raise RuntimeError('Native runtime data bridge checksum not verified')
+ class Scripts(HTMLParser):
+  def __init__(self):super().__init__();self.sources=[]
+  def handle_starttag(self,tag,attrs):
+   if tag!='script':return
+   a=dict(attrs);src=a.get('src')
+   if src and 'async' not in a and 'defer' not in a:
+    u=urllib.parse.urljoin(ORIGIN+'/',src);p=urllib.parse.urlsplit(u)
+    if p.scheme=='https' and p.netloc==urllib.parse.urlsplit(ORIGIN).netloc:self.sources.append(p.path)
+ for page,consumer in [('odds-history.html','/api/data/odds-history.js'),('sports-match.html','/api/data/sports-match.js')]:
+  parser=Scripts();parser.feed(fetch(page,revision).decode('utf-8'))
+  required=['/runtime-data.js','/api/data/hub-core.js',consumer]
+  if not all(p in parser.sources for p in required) or [parser.sources.index(p) for p in required]!=sorted(parser.sources.index(p) for p in required):
+   raise RuntimeError('Native reader route not verified: '+page)
+
+def resolve_multipart_approval(mode, baseline, remote, files, *, verify, verify_routes):
+ """Auto rollout only after public reader and native route preflight.
+
+ Explicit false remains a supported operator override before migration.
+ A preflight failure in auto mode preserves the legacy plan; the existing
+ no-downgrade guard still rejects fallback after a multipart manifest exists.
+ """
+ if mode=='true':return True,'explicit_approval'
+ if mode in ('','false'):return False,'disabled'
+ if mode!='auto':raise RuntimeError('Invalid multipart publication approval mode')
+ needs=any(re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/\d{4}-\d{2}-\d{2}\.json\.gz',p) and n>6*1024*1024 for p,(_,n,_) in files.items())
+ needs=needs or any(re.fullmatch(r'odds-history/(tennis|football|basketball|volleyball|badminton)/\d{4}-\d{2}-\d{2}\.parts/manifest\.json',p) for p in set(remote['files'])|set(baseline))
+ if not needs:return False,'not_needed'
+ reader=files.get('hub-core.js')
+ if not reader or not remote.get('revision'):return False,'reader_not_ready'
+ try:
+  verify('hub-core.js',reader[0],remote['revision'])
+  verify_routes(files,remote['revision'])
+ except (RuntimeError,ValueError,TimeoutError,OSError,urllib.error.URLError) as exc:
+  print('Multipart auto preflight not ready: '+str(exc),flush=True)
+  return False,'reader_not_ready'
+ return True,'verified_auto'
+
 def select_publication_plan(baseline, remote, files, staging, *, today, approved, verify):
  """Default to the existing publisher. Opt-in requires a verified live reader."""
  remote_files=remote['files']
@@ -194,7 +246,9 @@ def publish(staging):
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
  if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
- plan=select_publication_plan(baseline,remote,files,staging,today=today,approved=os.environ.get('RALLYBOOK_MULTIPART_PUBLICATION_APPROVED')=='true',verify=verify_asset)
+ approved,rollout=resolve_multipart_approval(os.environ.get('RALLYBOOK_MULTIPART_PUBLICATION_APPROVED',''),baseline,remote,files,verify=verify_asset,verify_routes=verify_native_reader_routes)
+ print('Multipart rollout status: '+rollout,flush=True)
+ plan=select_publication_plan(baseline,remote,files,staging,today=today,approved=approved,verify=verify_asset)
  changed,pending_html,pending_history=plan['changed'],plan['pendingNativeHtml'],plan['pendingHistoricalAssets']
  # Confirm retained public bytes BEFORE activation; no silent loss of archives.
  for item in pending_history:
@@ -230,6 +284,7 @@ def publish(staging):
  if status.get('revision')!=active['revision']:raise RuntimeError('Readback did not return the activated snapshot')
  summary={'site':ORIGIN,'revision':active['revision'],'commit':commit,'changedFiles':len(changed),'readbackFiles':len(paths),'verifiedThrough':proof['verifiedThrough'],'sourceUpdatedAt':proof['sourceUpdatedAt'],'activatedAt':active['activatedAt'],'workRequired':bool(pending_html),'dataPublicationVerified':not pending_history,'currentDayPublicationVerified':True,'pendingHistoricalAssets':pending_history,'pendingNativeHtml':pending_html}
  summary['multipartArchives']=plan['multipartArchives']
+ summary['multipartRolloutStatus']=rollout
  # These hashes were read through the existing Site, not merely from GitHub.
  board=json.loads((ROOT/'dist/sports-daily/index.json').read_text())
  summary['sportsDaily']={}

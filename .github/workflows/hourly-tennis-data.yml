@@ -143,5 +143,6 @@ jobs:
       - name: Atomically update the existing Rallybook Site and verify public bytes
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-          RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED }}
+          # Auto checks the real public reader before migrating; an explicit false overrides.
+          RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED || 'auto' }}
         run: python scripts/publish-github-data.py
