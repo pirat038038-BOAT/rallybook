@@ -53,6 +53,9 @@ key,params,seen=M['choose_target'](links,'basketball',{},day)
 assert key==('8','2026') and params=={'league':'8','season':'2026'}
 assert M['choose_target'](links,'basketball',{'date':day,'keys':['8|2026']},day)[0]==('9','2026')
 assert M['choose_target'](links,'volleyball',{},day)[1]=={'game':'1'}
+priority_links={sid:(source,{'id':'vb-'+sid}) for sid,(source,row) in links.items()}
+assert M['choose_target'](priority_links,'volleyball',{},day,{'vb-1'})[1]=={'game':'2'}
+assert M['choose_target'](priority_links,'volleyball',{'date':day,'keys':['2']},day,{'vb-1'})[1]=={'game':'3'}
 # Synthetic contract tests; no claim about real account or source shape.
 import tempfile
 I=runpy.run_path(str(ROOT/'scripts/api-sports-extra-import.py'))

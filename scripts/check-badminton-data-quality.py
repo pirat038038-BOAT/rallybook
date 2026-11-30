@@ -15,7 +15,7 @@ assert Q['build']([],set(),{},'2026-11-30','now')['daily']['eligibleOdds']==0
 print('PASS: observed coverage denominators, game validation, deduplication and calendar')
 
 now='2026-11-30T12:00:00+07:00'
-q={'market':'match_winner','source':'https://example.invalid','checkedAt':'2026-11-30T11:00:00+07:00','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
+q={'identityVerified':True,'market':'match_winner','source':'https://example.invalid','checkedAt':'2026-11-30T11:00:00+07:00','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
 active=dict(base,status='scheduled',date='2026-11-30',priceInfo=q)
 assert Q['fresh_state'](active,Q['timestamp'](now))=='fresh'
 assert Q['fresh_state'](dict(active,priceInfo=dict(q,checkedAt='2026-11-30T10:59:59+07:00')),Q['timestamp'](now))=='stale'
@@ -26,3 +26,27 @@ f=Q['freshness']([active,dict(active,id='b',prices=[None,None]),dict(active,id='
 assert f['eligible']==4 and all(f[k]==1 for k in ('fresh','missing','stale','unverified'))
 assert len(f['gaps'])==3 and f['providers'][0]['eligible']==4
 print('PASS: fresh price cutoff, quote identity, gap accounting and provider breakdown')
+
+# Selected stale quote must not hide a fresh, independently complete bound offer.
+stamp='2026-11-30T13:00:00+07:00'
+match=dict(active,start=stamp,priceInfo=dict(q,checkedAt='2026-11-30T09:00:00+07:00'))
+alias=dict(active,id='alias',start=stamp,priceQuotes=[q],priceInfo=None)
+assert Q['fresh_state'](match,Q['timestamp'](now),[q])=='fresh'
+assert Q['fresh_state'](dict(match,prices=[None,None],priceInfo=None),Q['timestamp'](now),[q])=='fresh'
+doc=Q['build']([match,dict(match,id='future',date='2026-12-01')],{'alias','future'},{'alias':match['id'],'future':'future'},'2026-11-30',now,[alias])
+assert doc['freshnessToday']['eligible']==1 and doc['freshnessToday']['fresh']==1
+assert doc['freshness']['eligible']==2 and doc['freshness']['fresh']==1
+for bad in [dict(alias,start='2026-11-30T14:00:00+07:00'),dict(alias,sourceConflicts=True),dict(alias,date='2026-12-01'),dict(alias,id='unbound')]:
+ assert not Q['daily_quote_index']([bad],{'alias':match['id']},{match['id']:match})
+assert Q['fresh_state'](dict(match,prices=[None,None],priceInfo=None),Q['timestamp'](now),[dict(q,sides=q['sides'][:1]),dict(q,sides=q['sides'][1:])])=='missing'
+print('PASS: bound multiple quotes, today scope, mismatched aliases and no mixed quote assembly')
+
+assert Q['fresh_state'](dict(active,priceInfo=None),Q['timestamp'](now))=='unverified'
+assert Q['fresh_state'](dict(active,prices=[2.1,1.8]),Q['timestamp'](now))=='unverified'
+noid={k:v for k,v in q.items() if k!='identityVerified'}
+assert Q['fresh_state'](dict(active,priceInfo=noid),Q['timestamp'](now))=='unverified'
+assert Q['fresh_state'](dict(active,prices=[None,None]),Q['timestamp'](now),[noid])=='unverified'
+wrong=dict(alias,prices=[2.1,1.8],priceQuotes=[],priceInfo=q)
+assert not Q['daily_quote_index']([wrong],{'alias':match['id']},{match['id']:match})
+assert Q['fresh_state'](match,Q['timestamp'](now),[noid])=='stale'
+print('PASS: explicit identity, selected pair equality and raw alias checks')

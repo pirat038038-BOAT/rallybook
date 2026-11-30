@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "checkedOn": "2026-11-30",
+  "events": [
+    {
+      "id": "pbsi-guwahati-2026",
+      "name": "Guwahati Masters 2026",
+      "country": "India",
+      "level": "BWF World Tour Super 100",
+      "from": "2026-12-01",
+      "to": "2026-12-06",
+      "source": "https://pbsi.id/kejuaraan/2026/3393-guwahati-masters-2026/",
+      "aliases": [
+        "Guwahati Masters"
+      ]
+    },
+    {
+      "id": "ba-felet-vietnam-2026",
+      "name": "FELET Vietnam International Series 2026",
+      "country": "Vietnam",
+      "level": "International Series",
+      "from": "2026-12-01",
+      "to": "2026-12-06",
+      "source": "https://badmintonasia.org/calendar/felet-vietnam-international-series-2026/",
+      "schedule": "https://bwfbadminton.com/tournament/5851/felet-vietnam-international-series-2026/info",
+      "aliases": [
+        "Vietnam International Series"
+      ]
+    }
+  ]
+}

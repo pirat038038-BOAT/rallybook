@@ -10,3 +10,16 @@ Tests: `python scripts/check-badminton-data-quality.py` and `node scripts/check-
 
 ## Freshness monitoring
 Separate from historical A/B availability, active scheduled/live canonical fixtures from today onward are classified as fresh (selected current match-winner quote from the same named bookmaker checked at most 3600 seconds ago), stale, missing, or unverified. Opening/closing observations, future or invalid timestamps and last-price-change observations do not qualify. This measures the selected archive quote, not every available quote; provider grouping identifies the fixture source, not the bookmaker. The dashboard exposes searchable gaps and match detail links. No additional API requests are made.
+
+## Multi-quote coverage (v2)
+The freshness report considers the selected archive quote plus independently complete match-winner observations on raw daily rows that resolve to the same canonical ID, date and start timestamp. It never combines individual sides across quotes. Conflicting or unmatched rows are excluded; a stale selected quote does not mask another fresh eligible offer. The selected display price is not changed. The dashboard offers today-only and today-forward scopes, measured at report generation. This is not a claim of market-wide coverage and makes no additional API requests.
+
+## Verification and export
+All offers must have explicit identityVerified=true. Selected offers also require exact ordered equality to the displayed A/B pair (including raw selected alias observations). Existing A/B without evidence is unverified, not missing. CSV exports the entire filtered scope, protects spreadsheet formula-like strings, and uses UTF-8 BOM for Thai Excel compatibility. A stale report or report from a different Bangkok date is clearly warned; its figures remain as-of generation, not live. No extra provider calls.
+
+## Daily ingestion recovery
+Scores24 dated fixture boards now retain complete, non-conflicting named-bookmaker W1/W2 pairs from the verified ordered fixture. Already-requested dated odds boards may recover missing daily fixtures within the loaded Bangkok date window; exact source identity is required for existing fixtures and unbound aliases are not duplicated. Daily index counts and recovery outcome counters are refreshed. Existing provider quotas and backoff remain unchanged. No promise that an odds board contains every fixture or current price.
+
+Badminton daily board follow-up: partial odds pages retain valid rows even when another record is malformed; rejected records are counted. The selected price prefers a verified same-bookmaker observation (current phase on active fixtures, closing phase on completed fixtures). Legacy observations remain stored; no new odds source or request volume is introduced.
+
+The dated federation event watchlist is curated, not an automatic federation feed. Daily board displays event window and observed alias-matched fixture counts, without generating fixtures or odds. Sources checked 2026-11-30: PBSI (Guwahati Masters) and Badminton Asia (FELET Vietnam International Series). A zero observed count is a gap for order-of-play verification, not proof of a match on that date.

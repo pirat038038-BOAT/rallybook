@@ -58,7 +58,7 @@ def queries(body):
  m=re.search(rb'window\.__REACT_QUERY_STATE__=JSON\.parse\(("(?:[^"\\]|\\.)*")\)',body)
  if not m:raise ValueError('No public match hydration')
  return json.loads(json.loads(m[1].decode()))['queries']
-def odds_page(body,sport,day,url,checked):
+def odds_page(body,sport,day,url,checked,rejected=None):
  wanted=[]
  for q in queries(body):
   key=q['queryKey'][0]
@@ -68,7 +68,13 @@ def odds_page(body,sport,day,url,checked):
   if len(dates)!=2 or any(not d.startswith(day+' ')for d in dates):continue
   for group in q['state']['data']['data']:
    for m in group.get('matches',[]):
-    row=S['normalize'](m,group['league'],sport,checked);row['priceQuotes']=C['score24_quotes'](m,url,checked);wanted.append(row)
+    try:
+     row=S['normalize'](m,group['league'],sport,checked)
+     row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked) if sport=='badminton' else C['score24_quotes'](m,url,checked)
+     wanted.append(row)
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
+     if sport!='badminton' or rejected is None:raise
+     rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(exc)})
   return wanted
  raise ValueError('Requested odds sport/day not confirmed')
 def standings_page(body,sport,slug,url,checked):
@@ -78,6 +84,45 @@ def standings_page(body,sport,slug,url,checked):
  raise ValueError('Requested league table not confirmed')
 def signature(row):
  stamp=int(dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp());names=sorted([C['identity'](row['a']),C['identity'](row['b'])]);return (stamp,*names)
+def merge_badminton_board(m,docs,rows_by_signature,state):
+ """Recover fixtures from the already requested dated odds board without guessing aliases."""
+ key=('badminton',m['date'])
+ if key not in docs:return 'outside_window'
+ sig=signature(m);candidates=rows_by_signature.get(sig,[])
+ # Source identity may already exist in another date or with corrected participants.
+ all_rows=[r for (_,d),(p,doc) in docs.items() if doc.get('sport')=='badminton' for r in doc['matches']]
+ source_id=m['id'];original=m['sourceContexts'][0]
+ def linked(r):
+  return r.get('id')==source_id or any(x.get('provider')=='Scores24' and str(x.get('providerMatchId'))==str(original['providerMatchId']) for x in r.get('sourceContexts',[]))
+ bound=[r for r in all_rows if linked(r)]
+ if bound:
+  if len(bound)!=1 or not any(bound[0] is r for r in candidates):return 'identity_conflict'
+  row=bound[0]
+ elif candidates:
+  # A name-only cross-provider coincidence is not proof. Keep the existing
+  # fixture, rather than creating a duplicate or attaching uncertain prices.
+  return 'unbound_alias'
+ else:
+  row=m
+  docs[key][1]['matches'].append(row);rows_by_signature.setdefault(sig,[]).append(row)
+  return 'fixture_recovered'
+ if row.get('sourceConflicts') or any(row.get(k) and m.get(k) and row[k]!=m[k] for k in ('gender','discipline')):return 'identity_conflict'
+ if row.get('status') not in ('scheduled','live') or m.get('status') not in ('scheduled','live'):return 'not_active'
+ same=C['identity'](m['a'])==C['identity'](row['a']) and C['identity'](m['b'])==C['identity'](row['b'])
+ reverse=C['identity'](m['a'])==C['identity'](row['b']) and C['identity'](m['b'])==C['identity'](row['a'])
+ if same==reverse:return 'identity_conflict'
+ expected=[str(m['aId']),str(m['bId'])]
+ if reverse:expected.reverse()
+ if row.get('id')==source_id:
+  if [str(row.get('aId')),str(row.get('bId'))]!=expected:return 'identity_conflict'
+ elif not any(x.get('provider')=='Scores24' and str(x.get('providerMatchId'))==str(original['providerMatchId']) and list(map(str,x.get('teamIds',[])))==expected for x in row.get('sourceContexts',[])):return 'identity_conflict'
+ quotes=json.loads(json.dumps(m['priceQuotes']))
+ for q in quotes:
+  if reverse:C['reverse_quote'](q)
+  q['rowBinding']={k:row.get(k) for k in ('id','provider','aId','bId','start')}
+ if quotes:
+  C['merge_offers'](state,row['id'],quotes);row['priceQuotes']=row.get('priceQuotes',[])+quotes
+ return 'quotes_recovered' if quotes else 'no_complete_quote'
 def refresh(seconds=130,recent=False,hourly_odds=False):
  start=time.monotonic();today=dt.datetime.now(TZ).date();state=C['read_state']();errors=[];docs={};table_jobs={};odds_jobs=[];rows_by_sport={};index=read(OUT/'index.json')
  for sport,meta in index['sports'].items():
@@ -93,11 +138,12 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for day in chosen:
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:odds_jobs.append((sport,source_day))
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
+ badminton_board_health={}
  def get_odds(job):
   sport,day=job;url='https://scores24.live/en/'+S['SLUG'][sport]+'/odds?date='+day
   try:
    if time.monotonic()-start>=seconds:raise TimeoutError('Odds check deferred by time budget')
-   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rows=odds_page(b,sport,day,url,stamp);return job,rows,{'status':'ok','source':url,'checkedAt':stamp,'matches':len(rows)}
+   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rejected=[];rows=odds_page(b,sport,day,url,stamp,rejected);return job,rows,{'status':'partial' if rejected else 'ok','source':url,'checkedAt':stamp,'matches':len(rows),'rejected':rejected}
   except Exception as e:return job,[],{'status':'failed','source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
  for offset in range(0,len(odds_jobs),24):
   if time.monotonic()-start>=seconds:break
@@ -105,10 +151,14 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    for (sport,day),fresh,error in pool.map(get_odds,odds_jobs[offset:offset+24]):
     if error:
      state.setdefault('oddsChecks',{})[sport+'|'+day]=error
-     if error.get('status')=='failed':errors.append(error)
+     if error.get('status') in ('failed','partial'):errors.append(error)
     for m in fresh:
      for ctx in m['sourceContexts']:
       if ctx.get('tableKey'):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
+     if sport=='badminton':
+      outcome=merge_badminton_board(m,docs,rows_by_sport[sport],state)
+      badminton_board_health[outcome]=badminton_board_health.get(outcome,0)+1
+      continue
      for row in rows_by_sport[sport].get(signature(m),[]):
       if row.get('gender') and m.get('gender') and row['gender']!=m['gender']:continue
       quotes=json.loads(json.dumps(m['priceQuotes']));contexts=json.loads(json.dumps(m['sourceContexts']))
@@ -212,8 +262,16 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     check=state.get('oddsChecks',{}).get(sport+'|'+source_day,{})
     if check.get('status')=='ok':actual.append(check['checkedAt'])
   doc['enrichmentAttemptedAt']=dt.datetime.now(TZ).isoformat();doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()) if actual else None;save(path,doc);c=counts.setdefault(sport,{'matches':0,'rankedSides':0,'pricedMatches':0});c['matches']+=len(doc['matches']);c['rankedSides']+=sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']);c['pricedMatches']+=sum(all(p is not None for p in m.get('prices',[]))for m in doc['matches'])
+  if sport=='badminton':
+   # Reflect newly recovered fixtures in the daily index; do not fabricate a
+   # successful fixture-provider refresh timestamp or overwrite partial status.
+   doc['matches'].sort(key=lambda r:(r.get('time') or '99:99',r['id']))
+   doc['providerCounts']={p:sum(r.get('provider')==p for r in doc['matches']) for p in ('ESPN','Scores24','AiScore','Betapilive')}
+   index['sports'][sport]['dates'][day]['matches']=len(doc['matches'])
+   save(path,doc)
   daily.setdefault(sport,{})[day]={'matches':len(doc['matches']),'rankedSides':sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']),'pricedMatches':sum(bool(m.get('priceInfo'))for m in doc['matches']),'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt']}
- report={'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ save(OUT/'index.json',index)
+ report={'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:

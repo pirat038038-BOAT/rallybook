@@ -91,6 +91,11 @@ try:
  subprocess.run([sys.executable,'scripts/api-sports-extra-probe.py'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Sports capability probe failed safely:',type(e).__name__,flush=True)
+# Make already imported volleyball price pairs available on the existing daily board.
+try:
+ subprocess.run([sys.executable,'scripts/sync-volleyball-daily-odds.py'],cwd=ROOT,check=True,timeout=45)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Volleyball daily odds sync failed safely:',type(e).__name__,flush=True)
 subprocess.run([sys.executable,'scripts/build-daily-price-board.py'],cwd=ROOT,check=True,timeout=120)
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
