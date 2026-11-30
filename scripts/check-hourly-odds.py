@@ -556,3 +556,11 @@ assert bridge_run(new_qs,row)[0]['refreshed']==1
 assert len(row['priceQuotes'])==1
 assert row['priceInfo']['checkedAt']=='2026-11-30T11:55:00+00:00'
 assert bridge_run(qs,row)[0]['updated']==0
+
+recovered,fixture=bridge_run(qs)
+assert recovered['completeRecentBefore']==0 and recovered['completeRecentAfter']==1
+assert recovered['candidateMatches']==1 and recovered['eligibleWithoutRecentPrice']==0
+assert recovered['updatedByProvider']=={'API-Football':1}
+empty,_=bridge_run([])
+assert empty['eligibleScheduled']==1 and empty['eligibleWithoutRecentPrice']==1
+assert empty['candidateMatches']==0 and empty['updatedByProvider']=={}
