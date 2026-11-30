@@ -60,3 +60,8 @@ The player source and match source must agree. Appearances must refer to complet
 Rally scores are cumulative A/B scores from the beginning of each set; exactly one side must gain a point on each rally. Missing sequences are not fabricated. Only a terminal score matching the provider set result is labeled complete. Rules currently assume standard indoor best-of-five and beach best-of-three; other formats need a separate rules adapter.
 
 Player profiles and rally history are retained in the report for matches still available. Both pages require actual provider data; neither uses demo data in production.
+
+## Data quality monitoring
+Open dist/volleyball/quality.html via the site server after a report is generated. Coverage is grouped by Thai match date, discipline, fixture provider, country and league ID. Only scheduled and live fixtures in the input feed are counted; this is not a measure of completeness against all worldwide volleyball fixtures. No-data groups do not count as 100% coverage.
+
+The missing-price table distinguishes no accepted quotes, wrong phase, stale quotes and incomplete pairs. A missing quote may reflect provider coverage, a rejected price, an unmapped ID or retention limits; inspect mapping counters before concluding that the upstream source has no prices. The reason is a diagnostic category rather than a guaranteed root cause. Filter to below 80% and export the issue rows as CSV for investigation.
