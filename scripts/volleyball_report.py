@@ -25,7 +25,7 @@ def build_report(fixtures, odds, now):
     upcoming=[m for m in fixtures if m.get("status") in ("scheduled","live")]
     return {"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
             "daily":groups,"calendar":calendar,"competitions":competition_catalog(fixtures),
-            "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"standings":competition_views(fixtures),"h2h":h2h_views(fixtures),"coverage":price_coverage(upcoming,odds),
+            "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"standings":competition_views(fixtures),"h2h":h2h_views(fixtures),"coverage":price_coverage(upcoming,odds,now=now),"coverage_by_discipline":{d:price_coverage([m for m in upcoming if m.get("discipline","indoor")==d],odds,now=now) for d in ("indoor","beach")},
             "freshness":freshness(upcoming,now)}
 
 def publish(report, destination):
