@@ -61,3 +61,14 @@ assert g['score']['eligible']==0 and g['gameScores']['eligible']==0
 assert g['rankA']['missing']==1 and g['priceA']['missing']==1
 assert g['participantA']['missing']==0
 print('PASS: approved rank ingestion, aliases, missing-column denominators and no future ranking leakage')
+
+# Coverage cannot claim current ranks just because historical observations exist.
+health=R['ranking_health']([base,later],dt.date(2026,11,30))
+assert health['MS']['latest']=='2026-11-17' and health['MS']['status']=='observed' and health['MS']['ageDays']==13
+assert health['WS']['status']=='missing' and health['WS']['participants']==0
+assert R['ranking_health']([base,later],dt.date(2026,12,3))['MS']['status']=='stale'
+assert g['rankPointsA']['missing']==1 and g['rankPointsB']['missing']==1
+ranked=dict(fixture,bwfRanks=[{'rank':1,'points':0}, {'rank':2,'points':None}])
+g2={r['column']:r for r in Q['column_gaps']([ranked],'2026-11-30T22:00:00+07:00')}
+assert g2['rankA']['missing']==0 and g2['rankPointsA']['missing']==0 and g2['rankPointsB']['missing']==1
+print('PASS: ranking age, points coverage and unconfigured categories')
