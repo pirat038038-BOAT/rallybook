@@ -238,12 +238,27 @@ def bind(m,index):
  league=league_key(m.get('league'))
  candidates=[r for r in candidates if league in league_keys(r)]
  return candidates[0] if len(candidates)==1 else None
+# Window 5: exact competition labels observed in the Nov 30 source review.
+# FIBA official competition schedules confirm the specific competition families.
+# The generic provider label is added ONLY as a lookup key for these explicitly
+# named regional/stage labels. It does not replace the canonical league label.
+FIBA_WINDOW_LABELS={
+ 'europeworldchampionshipqualificationsecondround':'fibaworldcupqualification',
+ 'americaworldchampionshipqualificationsecondround':'fibaworldcupqualification',
+ 'asiancupqualificationprequalification2':'fibaasiacupprequalifiers'}
+def fiba_lookup_keys(row,sport):
+ if sport!='basketball':return set()
+ t=instant(row.get('start'))
+ if not t or not dt.date(2026,11,26)<=t.date()<=dt.date(2026,11,30):return set()
+ if textkey(row.get('gender')) in ('women','female','w','mixed'):return set()
+ key=FIBA_WINDOW_LABELS.get(textkey(row.get('competition')))
+ return {key} if key else set()
 def mapping_index(rows,sport):
  out=defaultdict(list)
  for r in rows:
   start=instant(r.get('start'))
   if not start:continue
-  for league in league_keys(r,sport):
+  for league in league_keys(r,sport)|fiba_lookup_keys(r,sport):
    a,b=(team_key(r.get(k),sport,league) for k in ('a','b'))
    if a and b and a!=b:out[(league,tuple(sorted((a,b))))].append(r)
  return out
@@ -272,6 +287,9 @@ def smart_bind(m,index,sport):
  for r in index.get((league,tuple(sorted((h,a)))),[]):
   if not compatible_context(m,r):continue
   t=instant(r.get('start'))
+  # For the narrow FIBA cross-label lookup require exact team spellings and
+  # kickoff instant, rather than the usual minute-rounding allowance.
+  if league not in league_keys(r,sport) and (league not in fiba_lookup_keys(r,sport) or t!=start or {textkey(m.get('home')),textkey(m.get('away'))}!={textkey(r.get('a')),textkey(r.get('b'))}):continue
   if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
  # Repeated meetings in a one-hour window are never resolved by ranking.
  if len(candidates)!=1:return None
