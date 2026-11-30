@@ -1,0 +1,28 @@
+"""Offline SportsAPI detail-gap tests; no credentials or network."""
+import pathlib,runpy
+S=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-sportsapi.py')))
+raw={'id':99,'sport':'badminton','home':{'id':1,'name':'Test A','kind':'individual'},'away':{'id':2,'name':'Test B','kind':'individual'},'league':{'id':5,'name':'Test Men Singles'},'startTime':'2026-12-01T02:00:00Z','status':{'type':'finished','finish':'regular'},'winner':'home','homeScore':{'current':2,'periods':{'period1':21}},'awayScore':{'current':0,'periods':{'period1':15}}}
+day='2026-12-01';checked='2026-12-01T12:00:00+07:00'
+full=dict(raw,round={'name':'Final'},venue={'country':{'name':'Testland'}},homeScore={'current':2,'periods':{'period1':21,'period2':21}},awayScore={'current':0,'periods':{'period1':15,'period2':17}})
+row=S['normalize'](raw,day,checked)
+assert S['detail_gaps'](row)==3
+assert S['recover_detail'](row,full,checked)==3
+assert row['round']=='Final' and row['country']=='Testland' and S['valid_games'](row)
+assert row['prices']==[None,None] and row['fieldEvidence']['round']['sourceMatchId']==row['id']
+for bad in (dict(full,id=100),dict(full,home=raw['away'],away=raw['home']),dict(full,startTime='2026-12-01T03:00:00Z'),dict(full,league={'id':6,'name':'Test Men Singles'})):
+ try:S['recover_detail'](S['normalize'](raw,day,checked),bad,checked)
+ except ValueError:pass
+ else:raise AssertionError('Unexpected identity accepted')
+invalid=dict(full,homeScore={'current':2,'periods':{'period1':21,'period2':21}},awayScore={'current':0,'periods':{'period1':15,'period2':20}})
+row=S['normalize'](raw,day,checked);assert S['recover_detail'](row,invalid,checked)==2 and row['periodScores']==[['21'],['15']]
+assert S['normalize'](dict(full,awarded=True),day,checked)['status']=='unconfirmed'
+assert S['normalize'](dict(full,awarded=True),day,checked)['winner'] is None
+calls=[]
+def fetch(url):
+ calls.append(url)
+ return {'data':full} if url.endswith('/99') else {'data':[raw],'meta':{'date':day,'sport':'badminton','nextCursor':None,'complete':True}}
+rows,reports=S['collect']([day],fetch=fetch,enabled=True)
+assert len(calls)==2 and reports[-1]['filledFields']==3 and rows[0]['round']=='Final'
+calls.clear()
+assert S['collect']([day],fetch=fetch,enabled=False)[1][0]['status']=='not_configured' and not calls
+print('PASS: bounded missing-field detail retrieval, exact source identity and consistent game results')
