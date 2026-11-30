@@ -628,3 +628,21 @@ bad_b=copy.deepcopy(base_b)
 assert 'periodScores' not in BF['fill'](bad_b,{**other_b,'score':['90','70']})
 assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0,'losses':3},{'rank':2,'wins':3,'losses':0}]},'basketball')==0
 print('PASS: verified basketball column recovery and W/L-only standings')
+
+# Separate OpenLigaDB cache: no inferred ranks or third-party images.
+OL=runpy.run_path(str(ROOT/'scripts/openligadb-recovery.py'))
+ol_payload=[{'teamInfoId':i,'teamName':'Club '+str(i),'shortName':'C'+str(i),'points':4,'matches':3,'won':1,'draw':1,'lost':1,'teamIconUrl':'https://example.com/logo'} for i in range(1,19)]
+ol_table=OL['normalize'](ol_payload,'soccer/ger.1',2026,'2026-11-30T12:00:00Z')
+assert len(ol_table['rows'])==18 and ol_table['rows'][0]['points']==4
+assert 'rank' not in ol_table['rows'][0] and 'teamIconUrl' not in ol_table['rows'][0]
+assert OL['normalize'](ol_payload+[ol_payload[0]],'soccer/ger.1',2026,'stamp') is None
+assert OL['normalize']([{**ol_payload[0],'matches':4},*ol_payload[1:]],'soccer/ger.1',2026,'stamp') is None
+ol_row={'sourceContexts':[{'provider':'ESPN','feed':'soccer/ger.1','seasonYear':2026,'tableKey':'ESPN|soccer/ger.1|2026'}]}
+assert OL['target'](ol_row,dt.date(2026,11,30))==('soccer/ger.1',2026)
+assert OL['target']({**ol_row,'gender':'women'},dt.date(2026,11,30)) is None
+assert OL['target'](ol_row,dt.date(2025,11,30)) is None
+print('PASS OpenLigaDB table schema, scope, record reconciliation and no inferred rank')
+
+assert OL['missing']({'standings':[{'points':0.0,'views':{'overall':{'wins':0.0,'draws':0.0,'losses':0.0}}},None]})==4
+assert OL['missing']({'standings':[]})==8
+assert OL['missing']({'standings':[{'points':0,'wins':0,'draws':0,'losses':0},{'points':4,'wins':1,'draws':1,'losses':1}]})==0
