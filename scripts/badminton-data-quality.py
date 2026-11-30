@@ -13,12 +13,15 @@ def timestamp(value):
 def fresh_state(r,now):
  # Match-winner quote must be same bookmaker and verified in the last hour.
  q=r.get('priceInfo')
- if not isinstance(q,dict) or not priced(r):return 'missing'
+ p=r.get('prices')
+ if not isinstance(p,list) or len(p)!=2 or not all(valid_price(v) for v in p):return 'missing'
+ if not isinstance(q,dict) or not priced(r):return 'unverified'
  sides=q.get('sides')
  def book(v):
   return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
- if q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:return 'unverified'
+ if q.get('market')!='match_winner' or q.get('identityVerified') is not True or q.get('sameBookmaker') is False:return 'unverified'
  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'unverified'
+ if [s['price'] for s in sides]!=p:return 'unverified'
  if not book(sides[0].get('bookmaker')) or book(sides[0].get('bookmaker'))!=book(sides[1].get('bookmaker')):return 'unverified'
  if any(str(q.get(k)or '').strip().lower() in ('open','opening','previous','close','closing','final')for k in ('phase','stage')) or str(q.get('observationBasis')or '').lower()=='last_price_change':return 'unverified'
  checked=timestamp(q.get('checkedAt'))
