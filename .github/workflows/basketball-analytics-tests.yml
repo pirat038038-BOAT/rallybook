@@ -48,7 +48,7 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import re, subprocess
-          for p in (Path("dist/basketball-analytics/index.html"), Path("dist/basketball-center/index.html"), Path("dist/basketball-center/coverage.html"), Path("dist/basketball-center/archive.html"), Path("dist/basketball-center/catalog.html")):
+          for p in (Path("dist/basketball-analytics/index.html"), Path("dist/basketball-center/index.html"), Path("dist/basketball-center/coverage.html"), Path("dist/basketball-center/archive.html"), Path("dist/basketball-center/catalog.html"), Path("dist/basketball-center/team-history.html")):
               scripts = re.findall(r"<script>(.*?)</script>", p.read_text(encoding="utf-8"), re.S)
               assert scripts, p
               for js in scripts:
@@ -58,3 +58,5 @@ jobs:
       - run: node scripts/test_basketball_coverage.js
       - run: node --check dist/basketball-center/archive.js
       - run: node scripts/test_basketball_archive.js
+      - run: node --check dist/basketball-center/team-history.js
+      - run: node scripts/test_basketball_team_history.js
