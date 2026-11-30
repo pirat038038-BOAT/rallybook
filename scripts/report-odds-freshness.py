@@ -182,22 +182,42 @@ def primary_coverage_audit(fixture,sport,records,ids,now):
   'activeFixtures':counts(buckets.get('scheduled',set())|buckets.get('live',set())),
   'basis':'All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported.'}
 
+def primary_goal(sport,audit,fixture_present,archive_present):
+ # Keep legacy 80% audit for older consumers. Project goals are evaluated
+ # using the same exact counts; never classify an absent archive as zero.
+ target=90 if sport=='tennis' else 80
+ evidence=fixture_present and archive_present
+ def goal(row):
+  n=row['matches'];c=row['completeFreshMatches']
+  required=(n*target+99)//100 if evidence and n else None
+  return {'matches':n if fixture_present else None,
+   'completeFreshMatches':c if evidence else None,
+   'coveragePct':round(100*c/n,2) if required is not None else None,
+   'requiredFreshMatches':required,'shortfallMatches':max(0,required-c) if required is not None else None,
+   'status':'not_measured' if required is None else 'meets_target' if c>=required else 'below_target'}
+ return {'targetPct':target,'market':audit['market'],'fixturePresent':fixture_present,'archivePresent':archive_present,
+  'allFixtures':goal(audit['allFixtures']),'activeFixtures':goal(audit['activeFixtures']),
+  'byStatus':{k:goal(v) for k,v in audit['byStatus'].items()}}
+
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
   'note':'Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Complete fresh coverage requires all expected selections at one named bookmaker, same observation time, period, unit, line and source; denominator is all distinct daily fixture IDs, not worldwide fixtures or only active matches. Correct score completeness is not measured. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.'}
  for sport in SPORTS:
   if sport=='tennis':
-   fixture=read(D/'daily/dates'/(day+'.json.gz'),{'matches':[]})
+   fixture_path=D/'daily/dates'/(day+'.json.gz')
+   fixture=read(fixture_path,{'matches':[]})
    ids={r[0] for r in fixture['matches']}
   else:
-   fixture=read(D/'sports-daily'/sport/(day+'.json.gz'),{'matches':[]})
+   fixture_path=D/'sports-daily'/sport/(day+'.json.gz')
+   fixture=read(fixture_path,{'matches':[]})
    ids={r['id'] for r in fixture['matches']}
   archive=D/'odds-history'/sport/(day+'.json.gz')
   history=read(archive,{'records':[]})
   markets=summarize(history['records'],ids,now)
   report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
   report['sports'][sport]['primaryCoverageAudit']=primary_coverage_audit(fixture,sport,history['records'],ids,now)
+  report['sports'][sport]['primaryCoverageGoal']=primary_goal(sport,report['sports'][sport]['primaryCoverageAudit'],fixture_path.is_file(),archive.is_file())
   if sport=='tennis':
    audit=tennis_winner_audit(history['records'],ids,now)
    categories={}

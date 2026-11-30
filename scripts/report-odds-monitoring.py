@@ -210,7 +210,20 @@ def snapshot(health, quotas, stamp):
         sports[sport] = {'matches':total,'markets':markets}
         primary='1x2' if sport=='football' else 'moneyline'
         status=primary_status_snapshot(raw.get('primaryCoverageAudit'),primary,total,markets[primary]['completeFresh'])
-        if status is not None: sports[sport]['primaryCoverageAudit']=status
+        if status is not None:
+            sports[sport]['primaryCoverageAudit']=status
+            # Only emit the new project goal for a verified new-schema point.
+            # Recompute from validated partitions, do not trust provided percentages.
+            raw_goal=raw.get('primaryCoverageGoal')
+            target=90 if sport=='tennis' else 80
+            if isinstance(raw_goal,dict) and raw_goal.get('targetPct')==target and raw_goal.get('market')==primary and raw_goal.get('fixturePresent') is True and raw_goal.get('archivePresent') is True:
+                def goal(r):
+                    n=r['matches']; c=r['completeFreshMatches']
+                    required=(n*target+99)//100 if n else None
+                    return {**r,'requiredFreshMatches':required,'shortfallMatches':max(0,required-c) if required is not None else None,
+                            'status':'not_measured' if required is None else 'meets_target' if c>=required else 'below_target'}
+                sports[sport]['primaryCoverageGoal']={'targetPct':target,'market':primary,'allFixtures':goal(status['allFixtures']),
+                    'activeFixtures':goal(status['activeFixtures']),'byStatus':{k:goal(v) for k,v in status['byStatus'].items()}}
         ip=inplay_snapshot(raw.get('inplay'))
         if ip is not None: sports[sport]['inplay']=ip
     return {'observedAt':observed.isoformat(),'recordedAt':stamp.isoformat(),'sports':sports,'quotas':quotas}

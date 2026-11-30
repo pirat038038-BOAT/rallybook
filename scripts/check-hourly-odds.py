@@ -504,3 +504,20 @@ assert result['allFixtures']['coveragePct']==headline['completeFreshCoveragePct'
 assert result['allFixtures']['targetPct']==headline['completeFreshCoverageTargetPct']
 assert status_audit({'matches':status_rows},'football',[q for q in quotes if q['selection']!='X'],set('abcd'),now)['allFixtures']['completeFreshMatches']==0
 print('PASS: five-sport primary coverage by fixture status, duplicate conflicts, official denominator and target shortfall.')
+
+# Operational goals use exact counts and retain missing-file uncertainty.
+G=R['primary_goal']
+for sport,target in [('tennis',90),('football',80),('basketball',80),('volleyball',80),('badminton',80)]:
+ g=G(sport,result,True,True)
+ assert g['targetPct']==target and g['allFixtures']['requiredFreshMatches']==4
+ assert g['allFixtures']['shortfallMatches']==2 and g['allFixtures']['status']=='below_target'
+ g=G(sport,result,True,False)
+ assert g['allFixtures']['matches']==4 and g['allFixtures']['completeFreshMatches'] is None
+ assert g['allFixtures']['coveragePct'] is None and g['allFixtures']['status']=='not_measured'
+ assert G(sport,result,False,True)['allFixtures']['matches'] is None
+a={'market':'moneyline','allFixtures':{'matches':487,'completeFreshMatches':214},'activeFixtures':{'matches':305,'completeFreshMatches':103},'byStatus':{}}
+g=G('tennis',a,True,True)
+assert g['allFixtures']['requiredFreshMatches']==439 and g['allFixtures']['shortfallMatches']==225
+assert g['activeFixtures']['requiredFreshMatches']==275 and g['activeFixtures']['shortfallMatches']==172
+assert G('badminton',status_audit({'matches':[]},'badminton',[],set(),now),True,True)['allFixtures']['status']=='not_measured'
+print('PASS: operational goals, exact integer thresholds, missing archives and empty denominator.')
