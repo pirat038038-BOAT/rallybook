@@ -70,6 +70,42 @@ def bridge(doc,archive,sport,day,now):
     result['completeRecentAfter']=sum(recent(r) for r in eligible.values())
     result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentAfter']
     return result
+def basketball_recorded_winners(doc,archive,day,now):
+    """Separate historical display field, never a fresh price or a priceCheck success."""
+    if doc.get('sport')!='basketball' or doc.get('date')!=day:return 0
+    rows=doc.get('matches',[])
+    counts=collections.Counter(r.get('id') for r in rows)
+    targets={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('a') and r.get('b') and r['a']!=r['b'] and not r.get('sourceConflicts') and r.get('status') in ('scheduled','live','completed') and R['instant'](r.get('start'))}
+    if not isinstance(archive,dict) or archive.get('sport')!='basketball' or archive.get('date')!=day or not isinstance(archive.get('records'),list):return 0
+    groups={}
+    for q in archive['records']:
+        if not isinstance(q,dict) or q.get('matchId') not in targets or q.get('provider') not in ('Scores24','MoviOdds','ESPN','GoldEdge','API-Basketball'):continue
+        row=targets[q['matchId']]
+        if q.get('a')!=row['a'] or q.get('b')!=row['b'] or q.get('market')!='moneyline' or q.get('period')!='match' or q.get('unit')!='winner' or q.get('line') not in (None,'') or q.get('selection') not in ('A','B') or not valid_price(q.get('price')):continue
+        if q.get('identityVerified') is False or q.get('phase') not in ('source_display','current','prematch','pre_match') or R['quote_stage'](q)=='inplay' or R['historical'](q):continue
+        t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source')
+        if not t or t>now or t>=R['instant'](row['start']) or not book or not isinstance(source,str) or not source.startswith('https://'):continue
+        if q['provider']=='API-Basketball' and (source!='https://api-sports.io/sports/basketball' or q.get('observationBasis')!='provider_snapshot_update' or not q.get('sourceMatchId')):continue
+        key=(q['matchId'],q['provider'],book,source,t,q.get('phase'),q.get('sourceMatchId'),q.get('observationBasis'))
+        groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
+    best={}
+    for key,legs in groups.items():
+        if set(legs)!={'A','B'} or any(len({q['price'] for q in v})!=1 for v in legs.values()):continue
+        mid,provider,book,source,t,phase,sid,basis=key
+        order=(t,provider,book,source)
+        if mid in best and best[mid][0]>=order:continue
+        best[mid]=(order,{'market':'match_winner','sides':[{'price':legs[k][0]['price'],'bookmaker':legs[k][0]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':phase,'observationBasis':basis,'recordedOnly':True})
+    changed=0
+    for row in rows:
+        current=row.get('priceInfo') or {}
+        has_current=bool(current and len(row.get('prices') or [])==2 and all(valid_price(p) for p in row['prices']))
+        info=best[row['id']][1] if not has_current and row.get('id') in best else None
+        if info is not None and row.get('archivedWinnerInfo')!=info:
+            row['archivedWinnerInfo']=info;changed+=1
+        elif info is None and 'archivedWinnerInfo' in row:
+            row.pop('archivedWinnerInfo');changed+=1
+    return changed
+
 def read(path):
     if not path.exists():return None
     return json.loads(gzip.decompress(path.read_bytes()))
@@ -84,8 +120,12 @@ def main():
             day=(today+dt.timedelta(days=offset)).isoformat();path=D/'sports-daily'/sport/(day+'.json.gz')
             doc=read(path)
             if doc is None:continue
-            stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
-            if stats['updated']:
+            archive=read(D/'odds-history'/sport/(day+'.json.gz'))
+            stats=bridge(doc,archive,sport,day,now)
+            if sport=='basketball':
+                stats['recordedDisplayChanged']=basketball_recorded_winners(doc,archive,day,now)
+                stats['recordedDisplayMatches']=sum(bool(r.get('archivedWinnerInfo')) for r in doc['matches'])
+            if stats['updated'] or stats.get('recordedDisplayChanged'):
                 doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
             report['sports'][sport][day]=stats
     p=D/'sports-daily/archive-odds-bridge-health.json';tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')));tmp.replace(p)
