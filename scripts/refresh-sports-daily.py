@@ -272,13 +272,19 @@ def deduplicate(rows):
    elif m['status']=='completed' and old['status'] not in ['completed','cancelled']:
     proofs[(old['provider'],old['source'])]={'provider':old['provider'],'source':old['source'],'checkedAt':old['checkedAt']};old.clear();old.update(m)
    elif old['status']=='completed' and old.get('winner') is None and m['status']=='completed' and m.get('winner') is not None:old['winner']=m['winner']
-   if m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):old.update(country=m['country'],countryBasis='league')
+   if m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):
+    old.update(country=m['country'],countryBasis='league')
+    if '-football-' in m['id']:
+     old.get('fieldEvidence',{}).pop('country',None)
+     evidence=m.get('fieldEvidence',{}).get('country') or FOOTBALL_FILL['proof'](m,'country')
+     if FOOTBALL_FILL['valid_evidence'](evidence):old.setdefault('fieldEvidence',{})['country']=evidence
    for field in ['country','gender','discipline']:
     if not old.get(field) and m.get(field):old[field]=m[field]
    old['sourceContexts']=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
    old['alsoReportedBy']=[p for p in proofs.values() if p['source']!=old['source']];continue
   choices.append(m);result.append(m)
  for row in result:
+  if '-football-' in row['id']:FOOTBALL_FILL['clean_evidence'](row)
   if row.get('sourceConflicts'):row['winner']=None
   CONTEXT['select_price'](row)
  return sorted(result,key=lambda m:(m['time'] or '99:99',m['id']))
