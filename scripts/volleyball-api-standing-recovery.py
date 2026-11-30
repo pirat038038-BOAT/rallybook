@@ -25,7 +25,7 @@ def stamp(v):
 def key(v):
     return unicodedata.normalize("NFC",str(v or "")).casefold().strip()
 
-def bind(rows,external):
+def bind(rows,external,statuses=('scheduled','live')):
     """Match exact ordered or reversed team names, start, competition, gender.
     Do not assume aliases or combine records from distinct leagues."""
     found={}
@@ -38,7 +38,7 @@ def bind(rows,external):
         if a["id"]==b["id"] or not key(a.get("name")) or key(a.get("name"))==key(b.get("name")):continue
         candidates=[]
         for r in rows:
-            if r.get("status") not in ("scheduled","live") or r.get("sourceConflicts"):continue
+            if r.get("status") not in statuses or r.get("sourceConflicts"):continue
             if r.get("gender") not in ("men","women","mixed") or r["gender"]!=m.get("gender"):continue
             if key(r.get("competition"))!=key(comp.get("name")) or stamp(r.get("start"))!=t:continue
             if r.get("discipline") not in ("teams","indoor"):continue
@@ -49,7 +49,7 @@ def bind(rows,external):
             candidates.append((r["id"],ids))
         if len(candidates)==1:
             mid,ids=candidates[0]
-            found.setdefault(mid,[]).append((comp["id"],comp.get("season"),m["gender"],ids))
+            found.setdefault(mid,[]).append((comp["id"],comp.get("season"),m["gender"],ids,m["id"]))
     return {mid:links[0] for mid,links in found.items() if len(links)==1}
 
 def record(raw,comp,scope,checked,url):
@@ -97,6 +97,62 @@ def fill(doc,links,payload,checked):
         r["standings"]=old
     return changed
 
+def set_count(v):
+    if type(v) is int and v>=0:return v
+    if isinstance(v,str) and re.fullmatch(r"[0-9]{1,3}",v):return int(v)
+    return None
+
+def final_result(m):
+    if m.get("status")!="finished" or m.get("sets_complete") is not True:return None
+    score=m.get("score") or {}
+    a,b=score.get("a"),score.get("b")
+    if type(a) is not int or type(b) is not int or min(a,b)<0 or max(a,b)!=3 or min(a,b)>=3:return None
+    if m.get("winner")!=("a" if a>b else "b"):return None
+    sets=m.get("sets")
+    if not isinstance(sets,list) or len(sets)!=a+b:return None
+    wins=[0,0];parts=[[],[]]
+    for i,s in enumerate(sets,1):
+        if not isinstance(s,dict) or s.get("set")!=i or max(wins)>=3:return None
+        x,y=s.get("a"),s.get("b")
+        if type(x) is not int or type(y) is not int or min(x,y)<0:return None
+        target=15 if i==5 else 25
+        if max(x,y)<target or max(x,y)-min(x,y)<2 or (max(x,y)>target and abs(x-y)!=2):return None
+        wins[int(y>x)]+=1
+        parts[0].append(str(x));parts[1].append(str(y))
+    if wins!=[a,b]:return None
+    return [str(a),str(b)],parts,1 if a>b else 2
+
+def fill_results(doc,external,checked):
+    links=bind(doc["matches"],external,("scheduled","live","completed","unconfirmed","postponed","cancelled"))
+    by_id={}
+    for m in external:
+        if isinstance(m,dict) and isinstance(m.get("id"),str):
+            by_id.setdefault(m["id"],[]).append(m)
+    changed=0
+    for r in doc["matches"]:
+        link=links.get(r["id"])
+        if not link or r.get("status") not in ("scheduled","unconfirmed","completed"):continue
+        matches=by_id.get(link[4],[])
+        if len(matches)!=1:continue
+        m=matches[0];result=final_result(m)
+        if not result or not stamp(r.get("start")) or not stamp(checked) or stamp(r["start"])>stamp(checked):continue
+        score,parts,winner=result
+        if link[3][0]!=m["team_a"]["id"]:score=score[::-1];parts=parts[::-1];winner=3-winner
+        old=r.get("score") or []
+        if any(v not in (None,"") for v in old) and (len(old)!=2 or any(v not in (None,"") and set_count(v)!=int(score[i]) for i,v in enumerate(old))):continue
+        prior=r.get("periodScores") or []
+        if any(prior) and prior!=parts:
+            if len(prior)!=2 or any(not isinstance(x,list) for x in prior):continue
+            if [[set_count(v) for v in x] for x in prior]!=[[int(v) for v in x] for x in parts]:continue
+        if r.get("winner") not in (None,winner):continue
+        if r.get("status")=="completed" and len(old)==2 and all(v not in (None,"") for v in old) and any(prior) and r.get("winner")==winner:continue
+        r.update(status="completed",score=score,periodScores=parts,winner=winner)
+        evidence=dict(provider="VolleyballAPI",source=BASE+"/matches/"+m["id"],checkedAt=checked)
+        r["alsoReportedBy"]=[x for x in r.get("alsoReportedBy",[]) if x.get("provider")!="VolleyballAPI"]+[evidence]
+        r["volleyballResultRecovery"]=evidence
+        changed+=1
+    return changed
+
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def save(p,doc):
     data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
@@ -126,11 +182,16 @@ def main():
     doc=read(p)
     if doc.get("sport")!="volleyball" or doc.get("date")!=day:return
     gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
-    if not gaps:return
+    result_gaps=any(r.get("status") in ("scheduled","unconfirmed","completed") and (r.get("status")!="completed" or not r.get("winner") or not all(v not in (None,"") for v in (r.get("score") or [None])) or not any(r.get("periodScores") or [])) for r in doc["matches"])
+    if not gaps and not result_gaps:return
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
         matches,remaining,limit=fetch("/matches",token,{"date":day,"discipline":"indoor","per_page":50})
-        if not isinstance(matches,list) or limit!=50 or remaining is None or remaining<=5:return
+        if not isinstance(matches,list) or limit!=50 or remaining is None:return
+        recovered=fill_results(doc,matches,dt.datetime.now(dt.timezone.utc).isoformat())
+        if recovered:save(p,doc)
+        print(json.dumps({"volleyballResultRecovery":recovered}),flush=True)
+        if remaining<=5:return
         # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
         all_links=bind(doc['matches'],matches)
         gap_ids={r['id'] for r in gaps}
