@@ -29,6 +29,18 @@ def reserve_slots(ledger,t):
  keys=list(SPORTS);i=t.hour%len(keys);selected=(keys[i:]+keys[:i])[:count]
  if selected:slots[hour]=selected
  return selected
+def reservation_head_current(local,remote):
+ # Require exactly one canonical remote main ref and a matching commit.
+ # Fail closed for empty, malformed or unexpected output.
+ if not isinstance(local,str) or not isinstance(remote,str):return False
+ sha=local.strip()
+ return bool(re.fullmatch(r'[0-9a-f]{40}',sha)) and remote.split()==[sha,'refs/heads/main']
+def verify_reservation_head():
+ local=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True,timeout=15)
+ remote=subprocess.check_output(['git','ls-remote','--exit-code','origin','refs/heads/main'],cwd=ROOT,text=True,timeout=20)
+ if not reservation_head_current(local,remote):
+  # No quota ledger has been changed; do not consume a slot in a stale checkout.
+  raise RuntimeError('Reservation preflight: main advanced; no quota reserved')
 def reserve():
  TICKET.unlink(missing_ok=True)
  if not enabled():print('Free supplement disabled: missing free key or publication approval');return
@@ -37,6 +49,9 @@ def reserve():
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Only serialized main workflow can reserve requests')
  t=now();ledger=read(LEDGER,{'slots':{}});sports=reserve_slots(ledger,t)
  if not sports:return
+ verify_reservation_head()
+ # The later non-force push remains the authoritative race-safe gate.
+ # Never retry a possibly committed reservation or issue an API call without a ticket.
  save(LEDGER,ledger)
  # Push the reservation BEFORE any API access. A failed run still spends its
  # reservation; an intervening push fails safely without making network calls.
