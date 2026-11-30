@@ -567,3 +567,31 @@ assert M['league_key']('Tunisia League 1','football')!=M['league_key']('Tunisia 
 assert M['team_key']('Fluminense (W)','volleyball','brazilsuperliga')!=M['team_key']('Fluminense (Women)','volleyball','brazilsuperliga')
 assert M['team_key']('Odense Volley','volleyball','denmarkleague1')!=M['team_key']('Odense','volleyball','denmarkleague1')
 print('PASS: four observed football/volleyball variants; tier, country/league, gender, reserve, time, orientation and uniqueness guards preserved.')
+
+# Observed MoviOdds review candidates (30 Nov); official league/team references
+# support only the scoped spelling variants, not approval of any price.
+for league,competition,h,a,ca,cb,t in [
+ ('Türkiye Super Lig','Turkish Super Lig','Besiktas','Galatasaray','Besiktas','Galatasaray','2026-11-30T18:00:00Z'),
+ ('Türkiye Super Lig','Turkish Super Lig','Goztepe','Trabzonspor','Goztepe','Trabzonspor','2026-11-30T16:00:00Z'),
+ ('England Premier League 2','England. Premier League 2','Blackburn U21','Arsenal U21','Blackburn Rovers U21','Arsenal U21','2026-11-30T19:00:00Z'),
+ ('England Premier League 2','England. Premier League 2','Everton U21','Leeds U21','Everton U21','Leeds United U21','2026-11-30T19:00:00Z'),
+ ('Denmark Superligaen','Danish Superliga','Odense BK','FC Nordsjaelland','Odense Boldklub','FC Nordsjælland','2026-11-30T18:00:00Z')]:
+ r={'id':'canonical','a':ca,'b':cb,'competition':competition,'start':t,'gender':'men'}
+ m={'id':'source','home':h,'away':a,'league':league,'kickoff_utc':t,'gender':'men'}
+ idx=M['mapping_index']([r],'football')
+ assert M['smart_bind'](m,idx,'football')['id']=='canonical'
+ assert M['smart_bind']({**m,'home':a,'away':h},idx,'football')['_movioddsReversed']
+ assert M['smart_bind']({**m,'league':league+' Women'},idx,'football') is None
+ assert M['smart_bind']({**m,'gender':'women'},idx,'football') is None
+ assert M['smart_bind']({**m,'home':h+' II'},idx,'football') is None
+ assert M['smart_bind']({**m,'kickoff_utc':(M['instant'](t)+dt.timedelta(minutes=1)).isoformat()},idx,'football') is None
+ assert M['smart_bind'](m,M['mapping_index']([r,{**r,'id':'duplicate'}],'football'),'football') is None
+ # The observed Danish review had two provider candidates: do not select one
+ # merely because it has a more familiar spelling.
+ if league.startswith('Denmark'):
+  duplicate={**r,'id':'beta','a':'Odense','b':'Nordsjaelland','competition':'Denmark. Superliga'}
+  assert M['smart_bind'](m,M['mapping_index']([r,duplicate],'football'),'football') is None
+assert M['team_key']('Blackburn U21','football','englandpremierleague2')!=M['team_key']('Blackburn Rovers','football','englandpremierleague2')
+assert M['team_key']('Leeds U21','football','premierleague')!=M['team_key']('Leeds United U21','football','premierleague')
+assert M['league_key']('Türkiye 1. Lig','football')!=M['league_key']('Türkiye Super Lig','football')
+print('PASS scoped football league/team variants, ambiguity, orientation, tier, gender, reserve and kickoff guards')
