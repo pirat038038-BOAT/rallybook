@@ -240,6 +240,9 @@ def bind(m,index):
  return candidates[0] if len(candidates)==1 else None
 # Window 5: exact competition labels observed in the Nov 30 source review.
 # FIBA official competition schedules confirm the specific competition families.
+# https://www.fiba.basketball/en/news/european-qualifiers-rosters-confirmed-for-november-30-games-wcq
+# https://www.fiba.basketball/en/events/fiba-basketball-world-cup-2027-americas-qualifiers/news/venues-confirmed-for-americas-qualifiers-window-5
+# https://www.fiba.basketball/en/events/fiba-asia-cup-2029-pre-qualifiers
 # The generic provider label is added ONLY as a lookup key for these explicitly
 # named regional/stage labels. It does not replace the canonical league label.
 FIBA_WINDOW_LABELS={
@@ -249,7 +252,7 @@ FIBA_WINDOW_LABELS={
 def fiba_lookup_keys(row,sport):
  if sport!='basketball':return set()
  t=instant(row.get('start'))
- if not t or not dt.date(2026,11,26)<=t.date()<=dt.date(2026,11,30):return set()
+ if not t or not dt.date(2026,11,26)<=t.astimezone(dt.timezone.utc).date()<=dt.date(2026,11,30):return set()
  if textkey(row.get('gender')) in ('women','female','w','mixed'):return set()
  key=FIBA_WINDOW_LABELS.get(textkey(row.get('competition')))
  return {key} if key else set()
@@ -287,20 +290,19 @@ def smart_bind(m,index,sport):
  for r in index.get((league,tuple(sorted((h,a)))),[]):
   if not compatible_context(m,r):continue
   t=instant(r.get('start'))
-  # For the narrow FIBA cross-label lookup require exact team spellings and
-  # kickoff instant, rather than the usual minute-rounding allowance.
-  if league not in league_keys(r,sport) and (league not in fiba_lookup_keys(r,sport) or t!=start or {textkey(m.get('home')),textkey(m.get('away'))}!={textkey(r.get('a')),textkey(r.get('b'))}):continue
   if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
  # Repeated meetings in a one-hour window are never resolved by ranking.
  if len(candidates)!=1:return None
  r=candidates[0];t=instant(r['start']);delta=abs((t-start).total_seconds())
+ cross_label=league not in league_keys(r,sport)
+ if cross_label and (league not in fiba_lookup_keys(r,sport) or t!=start or textkey(m.get('gender')) in ('women','female','w','mixed') or {textkey(m.get('home')),textkey(m.get('away'))}!={textkey(r.get('a')),textkey(r.get('b'))}):return None
  # Permit only minute-level display rounding (less than 60 seconds).
  # Any meaningful reschedule requires explicit review.
  if delta>=60:return None
  ak=team_key(r['a'],sport,league);bk=team_key(r['b'],sport,league)
  if (h,a) not in ((ak,bk),(bk,ak)):return None
  mode='exact' if delta==0 and textkey(m['home']) in (textkey(r['a']),textkey(r['b'])) and textkey(m['away']) in (textkey(r['a']),textkey(r['b'])) else 'scoped_alias_or_minute_rounding'
- return {**r,'_movioddsReversed':h==bk,'_movioddsMappingMode':mode}
+ return {**r,'_movioddsReversed':h==bk,'_movioddsMappingMode':'dated_fiba_cross_label' if cross_label else mode}
 def mapping_rejection(m,scoped_index,exact_index,sport):
  # Explain failed identity checks without relaxing the actual binding policy.
  league=league_key(m.get('league'),sport);start=instant(m.get('kickoff_utc'))
