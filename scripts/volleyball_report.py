@@ -18,6 +18,7 @@ from volleyball_odds_overview import aggregate_history
 from volleyball_match_mapping import map_prices
 from volleyball_players import player_views
 from volleyball_points import point_views
+from volleyball_quality import diagnostics
 
 def build_report(fixtures, odds, now, previous_odds=(), aliases=(), players=(), points=(), previous_players=(), previous_points=()):
     day=now.astimezone(TH).date().isoformat()
@@ -39,7 +40,7 @@ def build_report(fixtures, odds, now, previous_odds=(), aliases=(), players=(), 
     return {"players":player_views(fixtures,players,previous_players),"point_history":point_rows,"point_rejected":point_rejected,"schema_version":1,"generated_at":now.isoformat(),"local_date":day,
             "daily":groups,"calendar":calendar,"competitions":competition_catalog(fixtures),
             "teams":team_catalog(fixtures),"profiles":profiles(fixtures),"standings":competition_views(fixtures),"h2h":h2h_views(fixtures),"coverage":price_coverage(upcoming,coverage_quotes,now=now),"coverage_by_discipline":{d:price_coverage([m for m in upcoming if m.get("discipline","indoor")==d],coverage_quotes,now=now) for d in ("indoor","beach")},
-            "odds_mapping":mapping_status,"odds_history":history,"odds_overview":aggregate_history(history),"latest_odds":pairs,"daily_prices":daily_prices(eligible_pairs),"odds_retention_days":30,"freshness":freshness(upcoming,now)}
+            "quality":diagnostics(upcoming,current,eligible_pairs,now),"odds_mapping":mapping_status,"odds_history":history,"odds_overview":aggregate_history(history),"latest_odds":pairs,"daily_prices":daily_prices(eligible_pairs),"odds_retention_days":30,"freshness":freshness(upcoming,now)}
 
 def publish(report, destination):
     path=Path(destination)
