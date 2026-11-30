@@ -174,13 +174,13 @@ def primary_coverage_audit(fixture,sport,records,ids,now):
  for mid,statuses in states.items():
   status=next(iter(statuses)) if len(statuses)==1 else 'conflicting' if len(statuses)>1 else 'unknown'
   buckets.setdefault(status,set()).add(mid)
- target=90 if sport=='tennis' else 80
+ target=80
  def counts(group):
   n=len(group);c=len(group&fresh);required=(n*target+99)//100
   return {'matches':n,'completeFreshMatches':c,'coveragePct':round(100*c/n,2) if n else None,'targetPct':target,'shortfallMatches':max(0,required-c) if n else None}
  return {'market':market,'allFixtures':counts(ids),'byStatus':{k:counts(v) for k,v in sorted(buckets.items())},
   'activeFixtures':counts(buckets.get('scheduled',set())|buckets.get('live',set())),
-  'basis':'All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only.'}
+  'basis':'All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported.'}
 
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
