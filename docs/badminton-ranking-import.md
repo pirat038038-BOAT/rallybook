@@ -9,3 +9,9 @@ Use the publication date, not download date. For doubles, use a verified stable 
 Run `python scripts/badminton-ranking.py verified.csv` to merge the export into `data/badminton-ranking-snapshots.json`, then `python scripts/build-sports-details.py` to regenerate the match archive. Import is atomic, rejects contradictory snapshots and does not use a same-day publication because the timestamp is unknown. Rankings older than 14 days are not attached. This is a conservative project policy, not a BWF rule.
 
 Run `python scripts/check-badminton-ranking.py` and `node scripts/check-monitor-charts.cjs`. No live BWF data is bundled. Automated weekly fetching, verified identity mapping, complete ranking coverage, ranking-center browsing and ranking-point trend graphs remain separate tasks.
+
+## Ranking Center
+
+Optional CSV columns `name,country` are published only as provided; missing values are not guessed. The normal sports archive builder now generates the dated ranking index and gzip snapshots under `dist/badminton-ranking/`. The existing badminton daily page loads the center on demand. Weekly movement uses the most recent earlier publication within 14 days; monthly movement compares with an earlier publication 28–42 days old. Unmatched IDs have no change value. Rising Stars means rank improvement, not an age classification. Filter by country, category, date and rank; CSV and XLSX export use the filtered rows.
+
+Source access candidates (not connected): official BWF data API application at https://extranet-api.bwf.sport/ ; Sportradar ranking endpoint documentation at https://developer.sportradar.com/badminton/reference/badminton-rankings ; Badminton API archive tier documentation at https://badmintonapi.com/documentation . Provider credentials and publication rights must be established before enabling automated acquisition. Third-party IDs must not be treated as BWF IDs without verified mapping.

@@ -46,7 +46,8 @@ def badminton_game_evidence(batch,best):
  return result
 def build():
  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
- ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));rank_index=ranks['rank_index'](ranks['read']())
+ ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows=ranks['read']();rank_index=ranks['rank_index'](ranking_rows)
+ runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'))['build'](ranking_rows,today=dt.datetime.now(TZ).date())
  state=C['read_state']();extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
