@@ -67,3 +67,28 @@ bad=copy.deepcopy(half);bad['competitions'][0]['status']['type']['name']='STATUS
 assert halves(bad) is None
 assert halves(event('post')) is None
 print('PASS: explicit regulation half scores and rejection of ambiguous periods')
+
+# Dated table snapshots: only pre-kickoff, matching season, exact IDs and scope.
+R=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'))
+rank_state={}
+rank_key='ESPN|soccer/eng.1|2026'
+rank_table={'sport':'football','provider':'ESPN','source':'ESPN source','checkedAt':'2026-11-29T09:00:00Z','rows':[{'teamId':'11','scope':'League','season':'2026','seasonYear':2026,'rank':2},{'teamId':'12','scope':'League','season':'2026','seasonYear':2026,'rank':5}]}
+rank_row={'id':'espn-football-42','provider':'ESPN','aId':'11','bId':'12','start':'2026-11-29T12:00:00Z','tableKeys':[rank_key]}
+R['capture'](rank_state,rank_key,rank_table)
+R['capture'](rank_state,rank_key,{**rank_table,'checkedAt':'2026-11-29T13:00:00Z','rows':[{**x,'rank':9} for x in rank_table['rows']]})
+idx=R['index'](rank_state)
+assert R['match_ranks'](idx,rank_row)['ranks']==[2,5]
+assert R['match_ranks'](idx,{**rank_row,'start':'2026-11-29T09:00:00Z'}) is None
+assert R['match_ranks'](idx,{**rank_row,'start':'2026-12-08T12:00:00Z'}) is None
+assert R['match_ranks'](idx,{**rank_row,'sourceConflicts':True}) is None
+assert R['match_ranks'](idx,{**rank_row,'tableKeys':[rank_key,'ESPN|soccer/eng.2|2026']}) is None
+assert R['match_ranks'](idx,{**rank_row,'aId':'99'}) is None
+amb={}
+R['capture'](amb,rank_key,{**rank_table,'rows':rank_table['rows']+[rank_table['rows'][0]]})
+assert R['match_ranks'](R['index'](amb),rank_row) is None
+print('PASS: dated football rank capture, scope and no look-ahead')
+
+assert R['match_ranks'](idx,{**rank_row,'id':'fake'}) is None
+ties={}
+R['capture'](ties,rank_key,{**rank_table,'rows':[{**x,'rank':2} for x in rank_table['rows']]})
+assert R['match_ranks'](R['index'](ties),rank_row) is None
