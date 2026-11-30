@@ -3,9 +3,9 @@ No odds are supplied by this adapter. See https://volleyballapi.com/documentatio
 """
 import json
 from urllib.parse import urlencode
-from urllib.request import Request,urlopen
+from urllib.request import Request
 from urllib.error import HTTPError
-from volleyball_feed import validate
+from volleyball_feed import validate,secure_open
 
 BASE="https://api.volleyballapi.com/v1/matches"
 SOURCE="volleyballapi"
@@ -26,7 +26,7 @@ def normalize(row):
         sets=[[s["a"],s["b"]] for s in sets],updated_at=row.get("updated_utc"),
         round=row.get("round"),pool=row.get("pool"))
 
-def fetch_dates(dates,token,max_pages=10,opener=urlopen):
+def fetch_dates(dates,token,max_pages=10,opener=secure_open):
     if not token: raise ValueError("Missing VolleyballAPI key")
     if not 1<=max_pages<=100: raise ValueError("Invalid request budget")
     fixtures={}
