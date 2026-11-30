@@ -52,6 +52,8 @@ on:
       - "scripts/api-sports-extra-import.py"
       - "scripts/check-api-sports-extra-probe.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/build-daily-price-board.py"
+      - "scripts/check-daily-price-board.py"
       - "scripts/refresh-sports-odds-fallback.py"
       - "scripts/refresh-market-odds.py"
       - "scripts/market-parser.py"
@@ -115,6 +117,7 @@ jobs:
         run: python scripts/prepare-independent.py --check-only
       - run: python scripts/check-football-player-market.py
       - run: python scripts/check-odds-monitoring.py
+      - run: python scripts/check-daily-price-board.py
       - run: python scripts/check-free-odds.py
       - run: python scripts/check-api-sports-extra-probe.py
       - run: python -m pip install --disable-pip-version-check lxml
