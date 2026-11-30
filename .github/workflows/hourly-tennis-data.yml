@@ -16,6 +16,10 @@ on:
       - "dist/odds-history.js"
       - "dist/match-markets.js"
       - "dist/sports-match.js"
+      - "dist/monitor-charts.js"
+      - "dist/rank-history-charts.js"
+      - "dist/coverage.js"
+      - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
       - "scripts/refresh-market-odds.py"
@@ -109,6 +113,7 @@ jobs:
           python scripts/check-extra-sports.py
           python scripts/check-scores24-markets.py
           node scripts/check-sports-match.cjs
+          node scripts/check-monitor-charts.cjs
           python scripts/check-daily-columns.py
           node scripts/check-runtime.mjs
           node scripts/check-runtime-data.cjs
