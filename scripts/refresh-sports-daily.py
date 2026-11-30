@@ -304,10 +304,24 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'status':'failed','error':str(e),'source':url}
- with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-  for i,(sport,rows,report) in enumerate(pool.map(fetch,jobs),1):
-   results[sport].extend(rows);reports[sport].append(report)
-   if i%40==0:print('Sports source checks',i,'/',len(jobs),flush=True)
+ # Reserve independent workers for optional badminton providers. They have
+ # their own bounded requests and share the existing overall refresh deadline.
+ # This prevents the last public board task from starving their entire window.
+ optional_days=[(today+dt.timedelta(days=n)).isoformat() for n in (0,-1,1,2) if today+dt.timedelta(days=n) in days]
+ with concurrent.futures.ThreadPoolExecutor(max_workers=2) as optional:
+  sa_job=optional.submit(SPORTSAPI['collect'],optional_days,deadline=deadline)
+  ba_job=optional.submit(BADMINTONAPI['collect'],dt.datetime.now(TZ),{day.isoformat() for day in days})
+  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+   for i,(sport,rows,report) in enumerate(pool.map(fetch,jobs),1):
+    results[sport].extend(rows);reports[sport].append(report)
+    if i%40==0:print('Sports source checks',i,'/',len(jobs),flush=True)
+  for provider,job in [('SportsAPI',sa_job),('Badminton API',ba_job)]:
+   try:
+    rows,checks=job.result()
+    results['badminton'].extend(rows)
+    reports['badminton'].extend(checks if isinstance(checks,list) else [checks])
+   except Exception as exc:
+    reports['badminton'].append({'provider':provider,'date':None,'status':'failed','matches':0,'error':type(exc).__name__})
  # Authorized export is optional. It never marks an unavailable feed as successful.
  bwf,bwf_report=BWF_IMPORT['load'](ROOT/'data/badminton-order-of-play.json',now)
  # Do not reinsert a rescheduled source ID on another day without reconciling
@@ -325,13 +339,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   else:results['badminton'].append(row)
  bwf_report['matches']=sum(r.get('provider')=='BWF import' for r in results['badminton'])
  reports['badminton'].append(bwf_report)
- # Bounded independent source for missing fixtures/score/category; default disabled.
- fallback,checks=SPORTSAPI['collect']([(today+dt.timedelta(days=n)).isoformat() for n in (0,-1,1,2) if today+dt.timedelta(days=n) in days],deadline=deadline+24)
- results['badminton'].extend(fallback);reports['badminton'].extend(checks)
- # One bounded request per hourly refresh, only if credentials and publication permission exist.
- if time.monotonic()+7<=deadline+30:
-  yesterday,report=BADMINTONAPI['collect'](dt.datetime.now(TZ),{day.isoformat() for day in days})
-  results['badminton'].extend(yesterday);reports['badminton'].append(report)
+ # Optional providers have already completed in their independent workers.
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
   for day in days:
@@ -361,7 +369,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     matches[row['id']]=row
    clean=[CONTEXT['apply'](r,context_state,sport) for r in deduplicate(list(matches.values()))]
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
-   if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) for r in reports[sport]):doc['connectionStatus']='unavailable'
+   if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
    if sport=='badminton':doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
