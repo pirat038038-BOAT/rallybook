@@ -450,3 +450,34 @@ for example in recorded:
  body=''.join(scoreboard(*[[url.rstrip('/').rsplit('/',1)[-1] for url in side] for side in board]) for board in example['boards'])
  assert P['sides'](identity_html.fromstring('<div>'+body+'</div>'),expected)[0]==[0,1],example['id']
 print('PASS: verified split doubles layout, exact four-member orientation, and malformed split rejection.')
+
+
+# End-to-end parser regression: split scoreboard identity must orient actual
+# bookmaker selections, handicap lines and correct scores, not just sides().
+# Synthetic test prices, not actual provider observations.
+def synthetic_market(tab,line=None,prices=(1.8,2.1)):
+ cells='<td><a><span class="t">SyntheticBook</span></a></td>'
+ if line is not None:cells+='<td>'+line+'</td>'
+ for i,price in enumerate(prices,1):
+  if price is not None:cells+='<td class="k'+str(i)+'"><div class="odds-in">'+str(price)+'</div></td>'
+ return '<div id="oddsMenu-'+str(tab)+'-data"><table><tbody><tr>'+cells+'</tr></tbody></table></div>'
+market_html=synthetic_market(1)+synthetic_market(2,'22.5')+synthetic_market(3,'-2.5')+synthetic_market(4,'2:0',(3.1,None))
+checked='2026-11-30T17:38:00+07:00'
+for board,reverse in [(split,False),(scoreboard(['gamma'],['alpha'])+scoreboard(['delta'],['beta']),True)]:
+ body=('<div>'+board+market_html+'</div>').encode()
+ parsed=P['parse'](body,teams,'te-synthetic-split',checked)
+ assert parsed['sourceOrder']==([1,0] if reverse else [0,1])
+ assert parsed['checkedAt']==checked
+ assert parsed['participantProof']==[[P['BASE']+'/player/'+s+'/' for s in names] for names in (('alpha','beta'),('delta','gamma'))]
+ assert parsed['sourceHash']==__import__('hashlib').sha256(body).hexdigest()
+ def quotes(family):
+  return parsed['markets'][family][0]['bookmakers'][0]['selections']
+ assert (quotes('moneyline')['A']['price'],quotes('moneyline')['B']['price'])==((2.1,1.8) if reverse else (1.8,2.1))
+ assert (quotes('handicap')['A']['price'],quotes('handicap')['B']['price'])==((2.1,1.8) if reverse else (1.8,2.1))
+ assert parsed['markets']['handicap'][0]['line']==('2.5' if reverse else '-2.5')
+ assert (quotes('totals')['Over']['price'],quotes('totals')['Under']['price'])==(1.8,2.1)
+ assert quotes('correctScore')['0:2' if reverse else '2:0']['price']==3.1
+bad=('<div>'+scoreboard(['alpha'],['gamma'])+scoreboard(['delta'],['beta'])+market_html+'</div>').encode()
+try:P['parse'](bad,teams,'te-synthetic-invalid',checked);raise AssertionError('Ambiguous split identity must reject all market rows')
+except P['ParticipantIdentityError']:pass
+print('PASS: end-to-end split doubles market orientation, identity proof, source hash, and rejection before price extraction.')
