@@ -27,7 +27,7 @@ class SyncTests(unittest.TestCase):
         for kw in (dict(checkedAt="2026-11-30T13:59:00Z"),dict(checkedAt="2026-11-30T15:01:00Z"),dict(phase="close"),dict(observationBasis="last_price_change")):
             self.assertEqual(apply([fixture()],[quote("A",**kw),quote("B",**kw)])["changed"],0)
     def test_live_only(self):
-        self.assertEqual(apply([fixture(status="live")],[quote("A"),quote("B")])["changed"],0)
+        self.assertEqual(apply([fixture(status="live",start="2026-11-30T14:00:00Z")],[quote("A"),quote("B")])["changed"],0)
         self.assertEqual(apply([fixture(status="live")],[quote("A",phase="live"),quote("B",phase="live")])["changed"],1)
     def test_no_overwrite_existing_newer(self):
         m=fixture(prices=[2.0,1.8],priceInfo=dict(sameBookmaker=True,phase="prematch",checkedAt="2026-11-30T14:45:00Z"))
@@ -41,6 +41,22 @@ class SyncTests(unittest.TestCase):
     def test_mismatched_day(self):
         with self.assertRaises(ValueError):
             M["apply"](dict(sport="volleyball",date="2026-11-30",matches=[]),dict(sport="volleyball",date="2026-12-01",records=[]),NOW)
+
+    def test_match_inplay_projection(self):
+        m=fixture(status="live",start="2026-11-30T14:00:00Z")
+        self.assertEqual(apply([m],[quote("A",phase="live",period="match-inplay"),quote("B",phase="live",period="match-inplay")])["changed"],1)
+    def test_live_scope_separation(self):
+        m=fixture(status="live",start="2026-11-30T14:00:00Z")
+        for scope in ("set-1-inplay","match"):
+            self.assertEqual(apply([m],[quote("A",phase="live",period="match-inplay"),quote("B",phase="live",period=scope)])["changed"],0)
+    def test_conflicting_phase(self):
+        for kw in (dict(phase="prematch",stage="live"),dict(phase="live",inPlay=False)):
+            self.assertEqual(apply([fixture()],[quote("A",**kw),quote("B",**kw)])["changed"],0)
+    def test_live_before_start(self):
+        m=fixture(status="live",start="2026-11-30T14:45:00Z")
+        self.assertEqual(apply([m],[quote("A",phase="live"),quote("B",phase="live")])["changed"],0)
+    def test_malformed_url(self):
+        self.assertEqual(apply([fixture()],[quote("A",source="https://["),quote("B",source="https://[")])["changed"],0)
 
 if __name__=="__main__":
     unittest.main()
