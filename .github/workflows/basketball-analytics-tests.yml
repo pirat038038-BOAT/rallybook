@@ -3,12 +3,16 @@ on:
   pull_request:
     paths:
       - 'scripts/*basketball*.py'
+      - 'dist/basketball-analytics/**'
+      - 'dist/basketball-center/**'
       - '.github/workflows/basketball-analytics-tests.yml'
   push:
     branches:
       - 'feature/basketball-quarter-analytics-20261130'
     paths:
       - 'scripts/*basketball*.py'
+      - 'dist/basketball-analytics/**'
+      - 'dist/basketball-center/**'
       - '.github/workflows/basketball-analytics-tests.yml'
   workflow_dispatch:
 permissions:
@@ -26,4 +30,18 @@ jobs:
       - run: python scripts/basketball_catalog.py
       - run: python scripts/basketball_player_analytics.py
       - run: python scripts/basketball_weekly_reports.py
-      - run: python -m unittest discover -s scripts -p 'test_basketball_analytics.py' -v
+      - run: python -m unittest discover -s scripts -p 'test_basketball*.py' -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check dashboard JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, subprocess
+          for p in (Path("dist/basketball-analytics/index.html"), Path("dist/basketball-center/index.html")):
+              scripts = re.findall(r"<script>(.*?)</script>", p.read_text(encoding="utf-8"), re.S)
+              assert scripts, p
+              for js in scripts:
+                  subprocess.run(["node", "--check", "-"], input=js, text=True, check=True)
+          PY
