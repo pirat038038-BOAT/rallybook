@@ -10,26 +10,45 @@ def timestamp(value):
   t=dt.datetime.fromisoformat(str(value).replace('Z','+00:00'))
   return t if t.tzinfo is not None else None
  except (TypeError,ValueError):return None
-def fresh_state(r,now):
- # Match-winner quote must be same bookmaker and verified in the last hour.
- q=r.get('priceInfo')
- if not isinstance(q,dict) or not priced(r):return 'missing'
+def quote_state(q,now):
+ if not isinstance(q,dict):return 'missing'
  sides=q.get('sides')
  def book(v):
   return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
- if q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:return 'unverified'
- if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'unverified'
+ if q.get('market')!='match_winner':return 'missing'
+ if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'missing'
+ if not q.get('source') or q.get('identityVerified') is False or q.get('sameBookmaker') is False:return 'unverified'
  if not book(sides[0].get('bookmaker')) or book(sides[0].get('bookmaker'))!=book(sides[1].get('bookmaker')):return 'unverified'
- if any(str(q.get(k)or '').strip().lower() in ('open','opening','previous','close','closing','final')for k in ('phase','stage')) or str(q.get('observationBasis')or '').lower()=='last_price_change':return 'unverified'
+ if any(str(q.get(k)or '').strip().lower() in ('open','opening','previous','close','closing','final')for k in ('phase','stage')) or str(q.get('observationBasis')or '').strip().lower()=='last_price_change':return 'unverified'
  checked=timestamp(q.get('checkedAt'))
  if not checked or not now or checked>now:return 'unverified'
  return 'fresh' if (now-checked).total_seconds()<=3600 else 'stale'
-def freshness(rows,generated_at,today):
+def fresh_state(r,now,extra=()):
+ if r.get('sourceConflicts'):return 'unverified'
+ candidates=[]
+ if priced(r):candidates.append(quote_state(r['priceInfo'],now))
+ for q in extra:candidates.append(quote_state(q,now))
+ if priced(r) and all(v=='missing' for v in candidates):return 'unverified'
+ return next((k for k in ('fresh','stale','unverified') if k in candidates),'missing')
+def daily_quote_index(raw_rows,lookup,canonical):
+ # Match-level coverage is symmetric, so reversed aliases do not need price swapping.
+ # Never assemble a quote out of different observations or unmatched fixtures.
+ by_id=collections.defaultdict(list)
+ for r in raw_rows:
+  mid=lookup.get(r.get('id'));match=canonical.get(mid)
+  if not match or r.get('sourceConflicts') or r.get('date')!=match.get('date') or r.get('status') not in ('scheduled','live'):continue
+  if timestamp(r.get('start')) is None or timestamp(r.get('start'))!=timestamp(match.get('start')):continue
+  q=r.get('priceQuotes')
+  if isinstance(q,list):by_id[mid].extend(x for x in q if isinstance(x,dict))
+  if priced(r):by_id[mid].append(r['priceInfo'])
+ return by_id
+def freshness(rows,generated_at,today,quotes=None):
+ quotes=quotes or {}
  now=timestamp(generated_at)
  active=[r for r in rows if r.get('date','')>=today and r.get('status')in ('scheduled','live') and not r.get('sourceConflicts')]
  totals=collections.Counter();providers=collections.defaultdict(collections.Counter);gaps=[]
  for r in active:
-  state=fresh_state(r,now);totals[state]+=1;providers[r.get('provider')or 'unknown'][state]+=1
+  state=fresh_state(r,now,quotes.get(r['id'],()));totals[state]+=1;providers[r.get('provider')or 'unknown'][state]+=1
   if state!='fresh':gaps.append({k:r.get(k)for k in ('id','date','time','a','b','competition','provider')}|{'reason':state})
  fields=('fresh','stale','missing','unverified')
  def counts(c):return {k:c[k]for k in fields}
@@ -56,9 +75,10 @@ def stats(rows):
   p=r.get('bwfRanks')
   return isinstance(p,list) and len(p)==2 and all(isinstance(x,dict) and isinstance(x.get('rank'),int) and x['rank']>0 for x in p)
  return dict(records=len(rows),confirmed=len(confirmed),eligibleOdds=len(eligible),priced=sum(priced(r)for r in eligible),validGames=sum(valid_games(r)for r in confirmed),rankedBoth=sum(ranked(r)for r in confirmed),unconfirmed=sum(r.get('status')=='unconfirmed' or bool(r.get('sourceConflicts'))for r in rows))
-def build(matches,daily_ids,lookup,today,generated_at):
+def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
  daily_canonical={lookup[i]for i in daily_ids if i in lookup}
  daily=[r for r in matches if r['id']in daily_canonical]
+ quotes=daily_quote_index(raw_daily,lookup,{r['id']:r for r in daily})
  by_day=collections.defaultdict(list);calendar=collections.defaultdict(list)
  for r in daily:
   day=r.get('date')or ''
@@ -72,4 +92,4 @@ def build(matches,daily_ids,lookup,today,generated_at):
   for r in rows:dates[r['date']][r['status']]+=1
   events.append(dict(name=name,country=country,dates=[dict(date=day,counts=dict(c))for day,c in sorted(dates.items())],providers=sorted({str(r['provider'])for r in rows if r.get('provider')})))
  events.sort(key=lambda r:(r['dates'][0]['date'],r['name'],r['country']))
- return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),freshness=freshness(daily,generated_at,today),days=[dict(date=d,**stats(rs))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
+ return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
