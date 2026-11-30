@@ -7,3 +7,6 @@ Odds coverage = eligible scheduled/live/completed non-conflicting fixtures with 
 The calendar groups reported upcoming fixtures by competition label and country, with observed dates and status counts. These are not authoritative tournament edition dates or confirmed bookings. Cancelled and postponed fixtures are separate statuses. No invented event dates. The page shows 7/30/90/all observed future days and links to the daily fixture board.
 
 Tests: `python scripts/check-badminton-data-quality.py` and `node scripts/check-badminton-data-quality.cjs`. Rebuild through `python scripts/build-sports-details.py` or the existing hourly data workflow. No new scheduler or live BWF feed is added.
+
+## Freshness monitoring
+Separate from historical A/B availability, active scheduled/live canonical fixtures from today onward are classified as fresh (selected current match-winner quote from the same named bookmaker checked at most 3600 seconds ago), stale, missing, or unverified. Opening/closing observations, future or invalid timestamps and last-price-change observations do not qualify. This measures the selected archive quote, not every available quote; provider grouping identifies the fixture source, not the bookmaker. The dashboard exposes searchable gaps and match detail links. No additional API requests are made.
