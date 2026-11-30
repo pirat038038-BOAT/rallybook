@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/*basketball*.py'
+      - 'scripts/test_basketball_coverage.js'
       - 'dist/basketball-analytics/**'
       - 'dist/basketball-center/**'
       - '.github/workflows/basketball-analytics-tests.yml'
@@ -11,6 +12,7 @@ on:
       - 'feature/basketball-quarter-analytics-20261130'
     paths:
       - 'scripts/*basketball*.py'
+      - 'scripts/test_basketball_coverage.js'
       - 'dist/basketball-analytics/**'
       - 'dist/basketball-center/**'
       - '.github/workflows/basketball-analytics-tests.yml'
@@ -40,9 +42,11 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import re, subprocess
-          for p in (Path("dist/basketball-analytics/index.html"), Path("dist/basketball-center/index.html")):
+          for p in (Path("dist/basketball-analytics/index.html"), Path("dist/basketball-center/index.html"), Path("dist/basketball-center/coverage.html")):
               scripts = re.findall(r"<script>(.*?)</script>", p.read_text(encoding="utf-8"), re.S)
               assert scripts, p
               for js in scripts:
                   subprocess.run(["node", "--check", "-"], input=js, text=True, check=True)
           PY
+      - run: node --check dist/basketball-center/coverage.js
+      - run: node scripts/test_basketball_coverage.js
