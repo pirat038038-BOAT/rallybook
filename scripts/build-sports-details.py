@@ -48,7 +48,7 @@ def build():
  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
  ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows=ranks['read']();rank_index=ranks['rank_index'](ranking_rows)
  runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'))['build'](ranking_rows,today=dt.datetime.now(TZ).date())
- state=C['read_state']();extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
+ state=C['read_state']();football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state);extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
   for p in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
@@ -139,6 +139,8 @@ def build():
      if r['status']!='completed':continue
      final.append(tuple(r['score'])if r['aKey']==best['aKey']else tuple(reversed(r['score'])))
     if len(set(final))>1 or any(r.get('sourceConflicts')for r in batch):record.update(status='unconfirmed',winner=None,sourceConflicts=True)
+    if sport=='football':
+     record['preKickoffRanks']=football_ranks['match_ranks'](football_rank_index,record)
     if sport=='badminton':
      record.update(badminton_game_evidence(batch,best))
      record['bwfRanks']=ranks['match_ranks'](rank_index,record)
