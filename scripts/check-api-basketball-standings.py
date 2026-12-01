@@ -21,6 +21,18 @@ class Standings(unittest.TestCase):
   for field,value in [('position',True),('stage',None),('group',{}),('league',{'id':13,'season':'2026-2027'}),('games',{'played':15,'win':{'total':3},'lose':{'total':11}})]:
    self.assertEqual(S['normalize']([[dict(a,**{field:value})]],P),[])
   self.assertEqual(S['normalize']([a],P),[])
+ def test_corrupt_cache_recovery(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);games=[{'league':{'id':12,'season':'2026-2027'}}]
+   S['store'](d,P,[[row()]],T)
+   p=S['path'](d,'12','2026-2027');p.write_bytes(b'bad gzip')
+   self.assertEqual(S['choose'](d,games,T),P)
+   S['M']['save'](p,{'provider':'API-Basketball','leagueId':'12','season':'2026-2027','sourceOnly':True,'attemptedAt':T.isoformat(),'tables':[{'stage':'Regular','group':'East','rows':None}]})
+   self.assertEqual(S['choose'](d,games,T),P)
+   self.assertEqual(S['store'](d,P,[[row()]],T)['rows'],1)
+   old=p.read_bytes()
+   self.assertEqual(S['store'](d,P,[],T-dt.timedelta(minutes=1))['status'],'newer_cache_retained')
+   self.assertEqual(p.read_bytes(),old)
  def test_cache_and_priority(self):
   games=[{'league':{'id':12,'season':'2026-2027'}},{'league':{'id':14,'season':2027}}]
   with tempfile.TemporaryDirectory() as tmp:

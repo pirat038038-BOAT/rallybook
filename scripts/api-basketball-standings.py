@@ -23,7 +23,7 @@ def choose(dist,games,stamp):
         t=None
         coverage=L['coverage'](dist,lid,s,stamp).get('standings')
         if coverage is False:continue
-        doc=M['read'](path(dist,lid,s),{})
+        doc=T['scoped_cache'](path(dist,lid,s),lid,s,'tables')
         if isinstance(doc,dict) and doc.get('leagueId')==lid and doc.get('season')==s and doc.get('provider')=='API-Basketball':
             t=M['instant'](doc.get('attemptedAt'))
             ttl=7*86400 if doc.get('status')=='plan_restricted' else 86400 if doc.get('status')=='empty' else 6*3600
@@ -56,8 +56,10 @@ def normalize(rows,params):
         result.append({'stage':stage,'group':group,'rows':sorted(items,key=lambda r:(r['rank'],r['teamId']))})
     return result
 def store(dist,params,rows,stamp,denied=False):
-    lid,s=params['league'],params['season'];p=path(dist,lid,s);old=M['read'](p,{})
+    lid,s=params['league'],params['season'];p=path(dist,lid,s);old=T['scoped_cache'](p,lid,s,'tables')
     if not isinstance(old,dict) or old.get('leagueId')!=lid or old.get('season')!=s or old.get('provider')!='API-Basketball':old={}
+    previous=M['instant'](old.get('attemptedAt'))
+    if previous and previous>stamp:return {'status':'newer_cache_retained','leagueId':lid,'season':s,'tables':0,'rows':0,'retainedTables':len(old['tables'])}
     tables=normalize(rows,params);status='plan_restricted' if denied else 'ok' if tables else 'empty'
     doc={'provider':'API-Basketball','source':SOURCE,'sourceOnly':True,'leagueId':lid,'season':s,'attemptedAt':stamp.isoformat(),'checkedAt':old.get('checkedAt'),'status':status,'tables':old.get('tables',[])}
     if status=='ok':doc.update(tables=tables,checkedAt=stamp.isoformat())

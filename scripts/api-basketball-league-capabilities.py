@@ -3,7 +3,7 @@ Coverage flags describe provider data, not free-plan entitlement.
 No requests, no logos, no credentials, no canonical league mutations.
 """
 import datetime as dt
-import pathlib,re,runpy
+import pathlib,re,runpy,zlib
 from collections import Counter
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 M=runpy.run_path(str(ROOT/'scripts/free-odds-supplement.py'))
@@ -38,18 +38,34 @@ def normalize(rows,stamp):
     result.sort(key=lambda r:(r['country'] or '',r['name'],r['leagueId']))
     return {'provider':'API-Basketball','source':SOURCE,'checkedAt':stamp.isoformat(),'coverageIsEntitlement':False,'sourceCount':len(rows),'leagues':result,'seasonCount':sum(len(r['seasons']) for r in result)}
 def path(dist):return dist/'basketball-api'/'leagues.json.gz'
+def safe_read(p):
+    try:doc=M['read'](p,{})
+    except (OSError,ValueError,EOFError,zlib.error):return {}
+    return doc if isinstance(doc,dict) else {}
+
+def catalogue(dist):
+    doc=safe_read(path(dist))
+    if doc.get('provider')!='API-Basketball' or not isinstance(doc.get('leagues'),list) or not doc['leagues']:return {}
+    for r in doc['leagues']:
+        if not isinstance(r,dict) or not isinstance(r.get('leagueId'),str) or not isinstance(r.get('seasons'),list):return {}
+        for s in r['seasons']:
+            if not isinstance(s,dict) or not season(s.get('season')) or not isinstance(s.get('coverage'),dict):return {}
+    return doc
+
 def due(dist,stamp):
-    doc=M['read'](path(dist),{})
+    doc=catalogue(dist)
     t=M['instant'](doc.get('checkedAt')) if isinstance(doc,dict) else None
     return not t or t>stamp or (stamp-t).total_seconds()>=7*86400
 def publish(dist,rows,stamp):
     doc=normalize(rows,stamp)
-    if doc['leagues']:M['save'](path(dist),doc)
-    return {'received':len(rows),'leagues':len(doc['leagues']),'seasons':doc['seasonCount'],'saved':bool(doc['leagues'])}
+    old=catalogue(dist);previous=M['instant'](old.get('checkedAt'))
+    saved=bool(doc['leagues']) and (not previous or previous<=stamp)
+    if saved:M['save'](path(dist),doc)
+    return {'received':len(rows),'leagues':len(doc['leagues']),'seasons':doc['seasonCount'],'saved':saved}
 def coverage(dist,league,year,stamp):
-    doc=M['read'](path(dist),{})
-    if not isinstance(doc,dict) or doc.get('provider')!='API-Basketball':return {}
+    doc=catalogue(dist)
+    if not doc:return {}
     t=M['instant'](doc.get('checkedAt'))
     if not t or t>stamp or (stamp-t).total_seconds()>7*86400:return {}
     rows=[s for r in doc.get('leagues',[]) if r.get('leagueId')==str(league) for s in r.get('seasons',[]) if s.get('season')==str(year)]
-    return rows[0].get('coverage',{}) if len(rows)==1 else {}
+    return {k:boolean(v) for k,v in rows[0]['coverage'].items()} if len(rows)==1 else {}
