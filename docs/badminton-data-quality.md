@@ -84,3 +84,7 @@ Expose record rejection reasons, incomplete/conflicting pair groups, and ambiguo
 
 ### Column quality monitor
 Expose existing canonical daily column gaps in the badminton quality panel, with today/upcoming/last 90 observed dates, missing-only filter, per-field coverage bars, and aggregate CSV. Preserve distinct eligible denominators and show zero samples as unavailable. Source labels describe recovery targets, not successful downloads. Match score coverage rejects malformed or out-of-range best-of-three game counts. Existing CI now runs the dedicated UI regression. No new provider requests, export of raw source rows, or ranking inference.
+
+
+### Exact cached tournament country recovery
+Retain the Badminton API tournament ID in verified yesterday-result rows. Fill a missing country from an already downloaded calendar entry only on unique same-provider ID, equal normalized tournament name, known date interval containing the match, valid provider country code and non-retained individual observation within 24 hours. Preserve original field-level timestamp and source on cross-provider recovery. Legacy/ambiguous entries stay missing. Adds no new provider requests or fabricated results. Actual country gains require qualifying live results.

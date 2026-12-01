@@ -198,7 +198,8 @@ def badminton_field_fill(target,source):
   if not target.get(field) and isinstance(source.get(field),str) and source[field].strip():
    target[field]=source[field]
    if field=='country':target['countryBasis']=source.get('countryBasis')
-   target.setdefault('fieldEvidence',{})[field]=dict(evidence)
+   field_proof=(source.get('fieldEvidence') or {}).get(field)
+   target.setdefault('fieldEvidence',{})[field]=copy.deepcopy(field_proof) if isinstance(field_proof,dict) and field_proof.get('provider')==source['provider'] and field_proof.get('source') and field_proof.get('checkedAt') else dict(evidence)
  # Only a completed, agreeing result can supply missing final game scores.
  # A truncated or contradictory series cannot replace even a partial one.
  def scores(r):

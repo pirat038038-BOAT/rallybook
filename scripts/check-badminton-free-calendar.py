@@ -115,3 +115,17 @@ with tempfile.TemporaryDirectory() as td:
  Y['collect_free'](clock[0],{'2026-12-01'},cache,p/'quota.json',rotating_fetch)
  assert sum('year=2026' in u for u in calls)==2
 print('PASS: optional endpoint failure cooldown, fair free reference rotation and genuine timestamps')
+
+# Country recovery from an already collected exact provider tournament.
+match={'id':'badmintonapi-badminton-ev_a','provider':'Badminton API','sourceTournamentId':'tr_test','competition':'Synthetic Open','date':'2026-12-03','country':''}
+event=Y['calendar_events']({'data':[raw],'meta':{'as_of':now.isoformat()}},2026,now)['events'][0]
+cache={'seasons':{'2026':{'events':[event]}}}
+r=dict(match)
+assert Y['recover_calendar_country']([r],cache,now)==1 and r['country']=='THA'
+assert r['fieldEvidence']['country']['sourceTournamentId']=='tr_test'
+assert r['fieldEvidence']['country']['checkedAt']==event['observedAt']
+for bad in [dict(event,retainedPrevious=True),dict(event,name='Different Open'),dict(event,observedAt='2026-11-29T00:00:00Z'),dict(event,country='UNK'),dict(event,to='2026-12-02')]:
+ r=dict(match)
+ assert Y['recover_calendar_country']([r],{'seasons':{'2026':{'events':[bad]}}},now)==0 and r['country']==''
+assert Y['recover_calendar_country']([dict(match)],{'seasons':{'2026':{'events':[event,event]}}},now)==0
+print('PASS: exact cached tournament country, source evidence and ambiguity guards')
