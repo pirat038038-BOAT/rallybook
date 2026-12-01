@@ -382,6 +382,27 @@ def save_state(state):
     tmp.write_text(json.dumps(state,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     tmp.replace(STATE)
 
+def rolling_requests(state,now):
+    """Conservative 24-hour local request history, independent of response headers."""
+    history=state.get("requestAttempts")
+    if history is None:
+        # Older state retained only the last execution, which could make two calls.
+        prior=stamp(state.get("lastAttempt"))
+        if state.get("lastAttempt") is not None and prior is None:return None
+        history=[prior.isoformat()]*2 if prior else []
+    if not isinstance(history,list) or len(history)>100:return None
+    parsed=[stamp(v) for v in history]
+    if any(t is None or t>now for t in parsed):return None
+    return [t.isoformat() for t in parsed if t>now-dt.timedelta(hours=24)]
+
+def reserve_request(state,now):
+    history=rolling_requests(state,now)
+    if history is None or len(history)>=45:return False
+    # Reserve before network I/O, including failed/timeout requests.
+    state["requestAttempts"]=history+[now.isoformat()]
+    save_state(state)
+    return True
+
 def recovery_permission(report,approved):
     if report.get("status")!="free_key_verified":return "free_plan_not_verified"
     if not approved:return "publication_not_approved"
@@ -426,7 +447,11 @@ def main():
     all_rows=[r for _,snapshot in docs.values() for r in snapshot["matches"]]
     date_gaps=collection_gaps(all_rows,now)
     if not any(date_gaps.values()):report_skip("no_recoverable_gaps");return
+    history=rolling_requests(state,now)
+    if history is None:report_skip("invalid_local_request_history");return
+    if len(history)>=45:report_skip("local_rolling_quota_reserve");return
     if not connection_preflight(token,approved):return
+    state["requestAttempts"]=history
     selected_day=collection_day(now,date_gaps)
     print(json.dumps({"volleyballCollectionGapMatchesByUTCDate":date_gaps,"queryDate":selected_day}),flush=True)
     pages=state.get("pages")
@@ -434,7 +459,7 @@ def main():
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
     state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,queriedPages=[],recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
-    save_state(state)
+    if not reserve_request(state,now):report_skip("local_rolling_quota_reserve");return
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
         matches,remaining,limit,meta=fetch("/matches",token,{"date":selected_day,"discipline":"indoor","per_page":50,"page":page})
@@ -449,7 +474,7 @@ def main():
         save_state(state)
         second=unmatched_next_page(all_rows,matches,meta,page,remaining)
         used_second=False
-        if second is not None:
+        if second is not None and reserve_request(state,dt.datetime.now(dt.timezone.utc)):
             used_second=True
             state["queriedPages"].append(second)
             save_state(state)
@@ -501,6 +526,7 @@ def main():
         # Record attempts before the call; incomplete standings must not starve other leagues.
         attempts={k:v for k,v in attempts.items() if stamp(v) and now-dt.timedelta(days=7)<=stamp(v)<=now}
         attempts[cid]=now.isoformat()
+        if not reserve_request(state,dt.datetime.now(dt.timezone.utc)):report_skip("local_rolling_quota_reserve");return
         state["standingAttempts"]=attempts;save_state(state)
         time.sleep(7)
         data,remaining,limit,_=fetch("/competitions/"+cid+"/standings",token)
