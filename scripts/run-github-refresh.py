@@ -142,6 +142,10 @@ try:
  subprocess.run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--collect'],cwd=ROOT,check=True,timeout=45)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional SportAPI.ai private fixture collector failed safely:',type(e).__name__,flush=True)
+try:
+ subprocess.run([sys.executable,'scripts/report-sportapi-ai-overlap.py'],cwd=ROOT,check=True,timeout=30)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional SportAPI.ai overlap diagnostic failed safely:',type(e).__name__,flush=True)
 refresh_sports_details()
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
