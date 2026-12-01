@@ -64,3 +64,7 @@ Supersedes the earlier separate runner-step plan: dispatch the strict badminton 
 
 ### Daily gap consistency (1 December 2026)
 Daily missing-column checks now include tournament and both participant labels, reject placeholder text and unrecognized statuses, and require numeric score pairs. Awarded outcomes do not count as played-game evidence in archive checks. Boolean values are not ranking numbers. Fresh selected A/B evidence requires an explicitly offset timestamp and excludes whitespace-padded historical phases or last-change observations. This is a diagnostic correction only; it adds no provider calls and does not generate missing values. The archive multi-quote freshness metric is still distinct from the selected-pair metric.
+
+
+### SportsAPI placeholder recovery
+Normalize unavailable metadata (including whitespace, unknown, TBD, N/A and null-like labels) to missing rather than preventing exact fixture detail retrieval. A placeholder venue country may fall back to a real league country; retain the documented country basis. Reject placeholder participant and competition names. Exact identity and category checks, the 4-call hourly cap, 90-attempt daily ledger, and the no-gain cooldown remain unchanged. No paid calls or ranking/price inference.
