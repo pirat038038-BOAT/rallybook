@@ -124,3 +124,7 @@ Store an unordered source player ID/name list from the already validated Badmint
 
 ### Retained badminton field evidence guards
 Recover metadata and complete game series only with timezone-aware original observation evidence. Invalid or unbound field proofs cannot be silently replaced with the current board timestamp. Preserve independently recorded cross-provider provenance when filling a gap; malformed target proof containers do not abort collection. Skip the generic metadata carry-forward path for badminton so it cannot bypass the dedicated guards, and do not overwrite fresh field evidence with older matching values. No new provider calls or changes to other sports.
+
+
+### Badminton API free quota backoff
+Persist HTTP 429 cooldown in the Badminton API local ledger for at least two hours, respecting a longer Retry-After. Explicit zero daily remaining quota pauses requests until at least the next UTC day. Keep successful results and cached tournament evidence; avoid optional calendar/catalog/player lookup attempts after a provider block. Existing 45/day limit and publication approval gate remain unchanged. Offline network mocks cover repeated hourly/manual calls and UTC rollover. This is preventative protection, not evidence of a new provider failure or an increase in live coverage.
