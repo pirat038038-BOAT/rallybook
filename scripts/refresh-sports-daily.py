@@ -194,16 +194,20 @@ def badminton_field_fill(target,source):
  if not all(source.get(k) for k in ('provider','source','checkedAt')):return
  evidence={k:source[k] for k in ('provider','source','checkedAt')}
  evidence['sourceMatchId']=source.get('id')
+ def present(v):
+  return isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
  for field in ('country','round','gender','discipline'):
-  if not target.get(field) and isinstance(source.get(field),str) and source[field].strip():
-   target[field]=source[field]
+  if not present(target.get(field)) and present(source.get(field)):
+   target[field]=source[field].strip()
    if field=='country':target['countryBasis']=source.get('countryBasis')
-   field_proof=(source.get('fieldEvidence') or {}).get(field)
+   source_proof=source.get('fieldEvidence')
+   field_proof=source_proof.get(field) if isinstance(source_proof,dict) else None
    target.setdefault('fieldEvidence',{})[field]=copy.deepcopy(field_proof) if isinstance(field_proof,dict) and field_proof.get('provider')==source['provider'] and field_proof.get('source') and field_proof.get('checkedAt') else dict(evidence)
  # Only a completed, agreeing result can supply missing final game scores.
  # A truncated or contradictory series cannot replace even a partial one.
  def scores(r):
-  return [str(x) for x in (r.get('score') or [])]
+  v=r.get('score')
+  return [str(x) for x in v] if isinstance(v,list) and len(v)==2 and all(re.fullmatch(r'[0-2]',str(x)) for x in v) else None
  def games(r):
   p=r.get('periodScores')
   if not isinstance(p,list) or len(p)!=2 or not all(isinstance(v,list) for v in p) or len(p[0])!=len(p[1]) or len(p[0]) not in (2,3):return None
@@ -217,7 +221,7 @@ def badminton_field_fill(target,source):
     wins[int(y>x)]+=1
   except (ValueError,TypeError):return None
   return p if list(map(str,wins))==scores(r) and max(wins)==2 and r.get('winner')==wins.index(2)+1 else None
- if target.get('status')==source.get('status')=='completed' and target.get('winner')==source.get('winner') and scores(target)==scores(source) and not target.get('periodScoreConflict') and not source.get('periodScoreConflict') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default',str(target.get('statusDetail') or '')+' '+str(source.get('statusDetail') or ''),re.I):
+ if target.get('status')==source.get('status')=='completed' and target.get('winner')==source.get('winner') and scores(target)==scores(source) and not target.get('periodScoreConflict') and not source.get('periodScoreConflict') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(target.get('statusDetail') or '')+' '+str(source.get('statusDetail') or ''),re.I):
   good=games(source);old=target.get('periodScores') or [[],[]]
   if good and not games(target) and isinstance(old,list) and len(old)==2 and all(isinstance(x,list) and len(x)<=len(y) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,good)):
    target['periodScores']=copy.deepcopy(good);target.setdefault('fieldEvidence',{})['periodScores']=dict(evidence)
@@ -232,7 +236,9 @@ def badminton_exact_association(a,b):
  names=lambda r:sorted(identity(r.get(k) or '') for k in ('a','b'))
  if names(a)!=names(b) or not all(names(a)) or len(set(names(a)))!=2:return False
  if not identity(a.get('competition') or '') or identity(a.get('competition') or '')!=identity(b.get('competition') or ''):return False
- return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
+ def category(v):
+  return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') else None
+ return not any(category(a.get(k)) and category(b.get(k)) and category(a.get(k))!=category(b.get(k)) for k in ('gender','discipline'))
 def badminton_reported_sources(row):
  # A previously merged row can already represent another provider.
  return {row.get('provider')}|{p.get('provider') for p in row.get('alsoReportedBy',[]) if isinstance(p,dict)}

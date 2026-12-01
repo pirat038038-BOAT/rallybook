@@ -88,3 +88,7 @@ Expose existing canonical daily column gaps in the badminton quality panel, with
 
 ### Exact cached tournament country recovery
 Retain the Badminton API tournament ID in verified yesterday-result rows. Fill a missing country from an already downloaded calendar entry only on unique same-provider ID, equal normalized tournament name, known date interval containing the match, valid provider country code and non-retained individual observation within 24 hours. Preserve original field-level timestamp and source on cross-provider recovery. Legacy/ambiguous entries stay missing. Adds no new provider requests or fabricated results. Actual country gains require qualifying live results.
+
+
+### Cross-provider metadata recovery guards
+Treat placeholder category/metadata values as missing when exact date, kickoff, participant labels and tournament identity agree. Never copy another placeholder; retain known conflicting category guards. Isolate malformed field evidence containers and require a proper best-of-three score pair before recovering game evidence. Awarded outcomes remain excluded from played-game recovery. No extra requests, fuzzy identity matching or fabricated scores.

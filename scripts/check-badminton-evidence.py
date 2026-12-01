@@ -156,3 +156,20 @@ source=dict(base,id='badmintonapi-badminton-ev_a',provider='Badminton API',count
 scope['badminton_field_fill'](target,source)
 assert target['country']=='THA' and target['fieldEvidence']['country']==source['fieldEvidence']['country']
 print('PASS: retained exact field provenance during cross-source recovery')
+
+# Placeholders are missing metadata, not actual categories or valid recovered values.
+target=dict(base,country='N/A',round=' TBD ',gender='unknown',discipline='-')
+source=dict(other,country='THA',round='Final',gender='men',discipline='singles')
+assert scope['badminton_exact_association'](target,source)
+scope['badminton_field_fill'](target,source)
+assert (target['country'],target['round'],target['gender'],target['discipline'])==('THA','Final','men','singles')
+blank=dict(base,country='',round='');scope['badminton_field_fill'](blank,dict(other,country='unknown',round='N/A'))
+assert blank['country']=='' and blank['round']==''
+assert not scope['badminton_exact_association'](target,dict(other,gender='women'))
+# A malformed score or awarded outcome cannot create game evidence or abort the refresh.
+completed=dict(base,status='completed',winner=1,score=['2','0'],periodScores=[[],[]])
+valid=dict(other,status='completed',winner=1,score=['2','0'],periodScores=[['21','21'],['15','17']])
+for score in (2,'20',[2,True],[2,9]):
+ invalid=dict(completed,score=score);scope['badminton_field_fill'](invalid,dict(valid,score=score));assert invalid['periodScores']==[[],[]]
+awarded=dict(completed,statusDetail='Awarded');scope['badminton_field_fill'](awarded,valid);assert awarded['periodScores']==[[],[]]
+print('PASS: placeholder-aware exact association, missing field recovery, malformed scores and awarded guards')
