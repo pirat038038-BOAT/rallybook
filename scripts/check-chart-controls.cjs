@@ -48,3 +48,26 @@ selectFilter('[data-chart-result]','all');assert.equal(renderedMarkers().length,
 assert(!body.innerHTML.includes('2026-02-30'));
 assert(!body.innerHTML.includes('NaN'));
 console.log('Combined date and outcome filters, original date anchor, all-result reset and invalid date exclusion passed');
+
+
+const noRank=row('2026-06-11',null);noRank[7]=0;
+const summaryChart=c.compareMatchRankLines([{name:'A'},{name:'B'}],[{rows:[datedWin,recentWin,badDate,noRank]},{rows:[recentLoss,recentUnknown]}],String);
+assert(summaryChart.includes('A</strong> · 3 แมตช์'));
+assert(summaryChart.includes('วาดได้ 2 จุด · ไม่ทราบอันดับ 1'));
+assert(summaryChart.includes('B</strong> · 2 แมตช์'));
+const summaryRoot={dataset:{chartId:summaryChart.match(/data-chart-id="([^"]+)"/)[1]},querySelector(s){return s==='output'?output:body}};
+function summarySelect(kind,value){events.change({target:{value,matches(s){return s===kind},closest(){return summaryRoot}}})}
+summarySelect('[data-chart-range]','30');
+assert(body.innerHTML.includes('A</strong> · 2 แมตช์'));
+assert(body.innerHTML.includes('วาดได้ 1 จุด · ไม่ทราบอันดับ 1'));
+summarySelect('[data-chart-result]','loss');
+assert(body.innerHTML.includes('A</strong> · 1 แมตช์'));
+assert(body.innerHTML.includes('วาดได้ 0 จุด · ไม่ทราบอันดับ 1'));
+assert(body.innerHTML.includes('B</strong> · 1 แมตช์'));
+assert.equal(renderedMarkers().length,1);
+summarySelect('[data-chart-result]','unknown');
+assert(body.innerHTML.includes('A</strong> · 0 แมตช์'));
+assert(body.innerHTML.includes('B</strong> · 1 แมตช์'));
+assert.equal(renderedMarkers().length,1);
+assert(body.innerHTML.includes('color:#667085">ยังไม่ยืนยัน 1'));
+console.log('Per-player filtered match counts, missing ranking counts and actual plotted markers passed');
