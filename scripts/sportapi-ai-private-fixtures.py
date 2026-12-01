@@ -120,8 +120,27 @@ def reserve():
 def quota_ok(q):
     return (q.get("dailyLimit") == 1000 and q.get("monthlyLimit") == 7000 and
             q.get("dailyRemaining", -1) > 20 and q.get("monthlyRemaining", -1) > 100)
-def planned_dates(day, cache, stamp):
-    """Always prioritize today; select at most one stale future source date."""
+def historical_gap(day, history, stamp, excluded):
+    """One recent source-day revisit after its local calendar day has ended."""
+    source_today=stamp.astimezone(ZoneInfo("Europe/Berlin")).date()
+    for offset in range(1,15):
+        date=(source_today-dt.timedelta(days=offset)).isoformat()
+        if date in excluded:continue
+        doc=history.get("days",{}).get(date,{})
+        observed=doc.get("checkedAt")
+        try:
+            checked=dt.datetime.fromisoformat(observed)
+            finalized=(checked.utcoffset() is not None and checked<=stamp
+                       and checked.astimezone(ZoneInfo("Europe/Berlin")).date()>dt.date.fromisoformat(date))
+        except (ValueError,TypeError):
+            finalized=False
+        # A successful after-day snapshot is evidence of a revisit, not proof
+        # that every match has a final result.
+        if not finalized:return date
+    return None
+
+def planned_dates(day, cache, stamp, history=None):
+    """Prioritize today's two source dates; rotate one future or historical slot."""
     current = PROBE["source_dates_for_bangkok"](day)
     base = dt.date.fromisoformat(day)
     future = sorted({d for offset in range(1, 8)
@@ -137,6 +156,12 @@ def planned_dates(day, cache, stamp):
             age = -1
         if age < 0 or age >= 21600:
             choices.append((0 if age < 0 else 1, -max(age, 0), date))
+    # Reserve at most one of every four UTC hourly windows for recent history.
+    # Other hours prioritize future coverage. If no future refresh is needed,
+    # use the spare slot for an observed-history gap.
+    if history is not None and (stamp.astimezone(UTC).hour%4==0 or not choices):
+        gap=historical_gap(day,history,stamp,set(current))
+        if gap:return current+[gap]
     return current + ([min(choices)[2]] if choices else [])
 
 # Exact ID/label pairs observed in the normalized football fixture cache.
@@ -310,10 +335,12 @@ def collect():
     cache = read(CACHE, {"days": {}})
     history = read(RESULTS, {"days": {}})
     today_dates = PROBE["source_dates_for_bangkok"](day)
-    dates = planned_dates(day, cache, t)
+    dates = planned_dates(day, cache, t, history)
     report = {"provider": "SportAPI.ai", "checkedAt": t.isoformat(), "bangkokDate": day,
               "reserved": ticket["count"], "requests": 0, "dates": {}, "status": "partial",
-              "currentSourceDates": today_dates, "plannedSourceDates": dates}
+              "currentSourceDates": today_dates, "plannedSourceDates": dates,
+              "optionalDatePurpose": ("historical_revisit" if len(dates)>len(today_dates)
+                 and dates[-1]<min(today_dates) else "future_refresh" if len(dates)>len(today_dates) else "none")}
     token = os.environ["SPORTAPI_AI_FREE_KEY"]
     for date in dates[:ticket["count"]]:
         if hour(now()) != ticket["hour"]:
