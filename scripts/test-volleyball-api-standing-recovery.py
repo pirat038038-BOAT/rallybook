@@ -153,4 +153,31 @@ class Tests(unittest.TestCase):
         self.assertFalse(M["needs_result"](dict(r,sourceConflicts=["disputed"]),now))
         self.assertFalse(M["needs_result"](dict(r,periodScores=[[25,25,25],[20,20,20]]),now))
 
+    def test_collection_window_crosses_bangkok_midnight(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,12,1,16,tzinfo=timezone.utc)
+        self.assertEqual(M["snapshot_days"](now),["2026-11-29","2026-11-30","2026-12-01","2026-12-02"])
+        rows=[row(id="past",start="2026-11-30T20:00:00Z"),row(id="nextLocal",start="2026-12-01T20:00:00Z"),row(id="outside",start="2026-12-02T20:00:00Z"),row(id="disputed",start="2026-12-01T21:00:00Z",sourceConflicts=["x"])]
+        counts=M["collection_gaps"](rows,now)
+        self.assertEqual(counts,{"2026-12-01":1,"2026-11-30":1})
+        self.assertEqual(M["collection_day"](now,counts),"2026-12-01")
+        self.assertEqual(M["collection_day"](now,{"2026-12-01":0,"2026-11-30":1}),"2026-11-30")
+        self.assertEqual(M["snapshot_days"](now.replace(hour=18)),["2026-11-30","2026-12-01","2026-12-02","2026-12-03"])
+
+    def test_standing_request_reused_for_two_local_dates(self):
+        a=row(id="today")
+        b=row(id="tomorrow",start="2026-11-30T18:00:00Z")
+        external=[match(),match(id="mt_b",start_utc=b["start"])]
+        links,counts=M["standing_targets"]([a,b],external)
+        self.assertEqual(counts,{"cp_a":2})
+        self.assertEqual(set(links),{"today","tomorrow"})
+        payload=dict(competition=COMP,tables=[table()])
+        self.assertEqual(sum(M["fill"]({"matches":[r]},links,payload,"2026-11-30T11:00:00Z") for r in [a,b]),4)
+        self.assertEqual(b["standings"][0]["rank"],1)
+
+    def test_standing_target_rejects_ambiguous_cross_snapshot_identity(self):
+        links,counts=M["standing_targets"]([row(id="one"),row(id="two")],[match()])
+        self.assertEqual(links,{})
+        self.assertEqual(counts,{})
+
 if __name__=="__main__":unittest.main()
