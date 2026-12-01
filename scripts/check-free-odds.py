@@ -633,3 +633,23 @@ shift={**m,'kickoff_utc':'2026-12-01T15:00:01Z'}
 assert M['approved_bind'](shift,[v],{'v-source':{**a,'source':M['source_signature'](shift)}},'volleyball') is None
 assert M['resolve_board']([m],[v],'volleyball',{'v-source':{**a,'source':M['source_signature'](shift)}})[2]['v-source']=='reviewed_link_invalid'
 print('PASS volleyball review quarantine, exact time, disputed and duplicate canonical identity checks')
+
+# Source-side diagnostics never count a rejected, old, one-sided or mismatched
+# winner quote as a current complete price pair.
+va=M['volleyball_quote_audit']
+t=dt.datetime(2026,12,1,12,tzinfo=dt.timezone.utc)
+vrow={'status':'scheduled','start':'2026-12-01T13:00:00Z'}
+winner={'market':'moneyline','period':'match','unit':'winner','bookmaker':'bet365','phase':'source_display','checkedAt':'2026-12-01T11:30:00Z','observationBasis':'market_polled_at','sourceMatchId':'123','price':1.9}
+a={**winner,'selection':'A'};b={**winner,'selection':'B','price':2.1}
+assert va([],[],{},t,vrow)['state']=='no_source_quotes'
+assert va({},[],{},t,vrow)['state']=='invalid_quote_container'
+assert va([{}],[],{'suspended':1},t,vrow)['state']=='all_quotes_rejected'
+assert va([{}],[{**a,'market':'totals'}],{},t,vrow)['state']=='no_accepted_winner_market'
+assert va([{},{}],[a,b],{},t,vrow)['state']=='source_current_pair'
+for other in ({**b,'checkedAt':'2026-12-01T11:29:59Z'},{**b,'bookmaker':'other'},{**b,'observationBasis':'last_price_change'},{**b,'sourceMatchId':'456'},{**b,'checkedAt':'2026-12-01T10:59:59Z'}):
+ assert va([{},{}],[a,other],{},t,vrow)['state']=='winner_pair_incomplete_or_unconfirmed'
+assert va([{},{}],[a,b],{},t,{**vrow,'status':'live'})['state']=='winner_pair_incomplete_or_unconfirmed'
+live=[{**r,'period':'match-inplay','phase':'live'} for r in (a,b)]
+assert va([{},{}],live,{},t,{'status':'live','start':'2026-12-01T11:00:00Z'})['state']=='source_current_pair'
+assert va([{},{}],live,{},t,{'status':'live','start':'2026-12-01T11:45:00Z'})['state']=='winner_pair_incomplete_or_unconfirmed'
+print('PASS volleyball matched quote diagnostics; no source quote, rejected markets, stale or incomplete pair, and live scope')
