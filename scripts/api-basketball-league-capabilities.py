@@ -38,13 +38,34 @@ def normalize(rows,stamp):
     result.sort(key=lambda r:(r['country'] or '',r['name'],r['leagueId']))
     return {'provider':'API-Basketball','source':SOURCE,'checkedAt':stamp.isoformat(),'coverageIsEntitlement':False,'sourceCount':len(rows),'leagues':result,'seasonCount':sum(len(r['seasons']) for r in result)}
 def path(dist):return dist/'basketball-api'/'leagues.json.gz'
+# Failed catalogue refreshes must not consume the spare request every hour.
+# Preserve actual last-success timestamp and existing verified data.
+RETRY_HOURS={'empty':24,'provider_plan_restricted':168,'free_plan_headers_unconfirmed':6,
+             'invalid_quota_header':6,'http_429':1,'connection_error':6,
+             'invalid_json':6,'provider_error_or_invalid_schema':6,'response_limit':6}
 def due(dist,stamp):
     doc=M['read'](path(dist),{})
-    t=M['instant'](doc.get('checkedAt')) if isinstance(doc,dict) else None
+    if not isinstance(doc,dict) or doc.get('provider')!='API-Basketball':return True
+    attempted=M['instant'](doc.get('attemptedAt'))
+    hours=RETRY_HOURS.get(doc.get('attemptStatus'),0)
+    if attempted and 0<=(stamp-attempted).total_seconds()<hours*3600:return False
+    t=M['instant'](doc.get('checkedAt'))
     return not t or t>stamp or (stamp-t).total_seconds()>=7*86400
+def record_failure(dist,stamp,reason):
+    if reason not in RETRY_HOURS:return False
+    doc=M['read'](path(dist),{})
+    if not isinstance(doc,dict) or doc.get('provider')!='API-Basketball' or doc.get('coverageIsEntitlement') is not False:
+        doc={'provider':'API-Basketball','source':SOURCE,'checkedAt':None,
+             'coverageIsEntitlement':False,'sourceCount':0,'leagues':[],'seasonCount':0}
+    doc.update(attemptedAt=stamp.isoformat(),attemptStatus=reason)
+    M['save'](path(dist),doc)
+    return True
 def publish(dist,rows,stamp):
     doc=normalize(rows,stamp)
-    if doc['leagues']:M['save'](path(dist),doc)
+    if doc['leagues']:
+        doc.update(attemptedAt=stamp.isoformat(),attemptStatus='ok')
+        M['save'](path(dist),doc)
+    else:record_failure(dist,stamp,'empty')
     return {'received':len(rows),'leagues':len(doc['leagues']),'seasons':doc['seasonCount'],'saved':bool(doc['leagues'])}
 def coverage(dist,league,year,stamp):
     doc=M['read'](path(dist),{})
