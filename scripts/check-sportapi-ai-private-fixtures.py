@@ -123,3 +123,11 @@ assert pr['a']['rankHistory']==[{'date':'2026-11-30','rank':1},{'date':'2026-12-
 assert pr['b']['rankHistory'][0]['rank']==2
 assert P['rank_series'](hist2,1,'other',11,t)==[]
 print('PASS: rank series scoped to provider IDs and season, no future observations')
+
+gap=P['standings_gap']
+gr={**pairrow,'competition':'Spanish La Liga'}
+assert gap(gr,{},t)=='table_not_collected'
+assert gap({**gr,'competition':'Cup'},tabs,t)=='outside_reviewed_scope'
+assert gap(gr,tabs,t+dt.timedelta(hours=25))=='table_stale'
+assert gap({**gr,'sourceTeamIds':[11,99]},tabs,t)=='pair_unverified'
+print('PASS: missing table reasons remain source-specific and do not invent rank values')
