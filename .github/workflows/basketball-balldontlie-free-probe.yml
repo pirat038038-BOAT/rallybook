@@ -1,0 +1,49 @@
+name: Basketball BALLDONTLIE Free Probe
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: Basketball league to test on the permanent Free tier
+        required: true
+        default: ncaab
+        type: choice
+        options:
+          - ncaab
+          - ncaaw
+          - nba
+          - wnba
+  pull_request:
+    paths:
+      - 'scripts/probe-balldontlie-basketball-free.py'
+      - 'scripts/check-balldontlie-basketball-free.py'
+      - '.github/workflows/basketball-balldontlie-free-probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: basketball-balldontlie-free-probe
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-balldontlie-basketball-free.py
+  probe:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test free endpoints without storing or publishing raw data
+        env:
+          BALLDONTLIE_FREE_KEY: ${{ secrets.BALLDONTLIE_FREE_KEY }}
+          BDL_SCOPE: ${{ inputs.league }}
+        run: python scripts/probe-balldontlie-basketball-free.py
