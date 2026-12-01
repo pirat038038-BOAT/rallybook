@@ -15,6 +15,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def summarize(payload, day):
     if not isinstance(payload, dict) or payload.get("success") is not True or not isinstance(payload.get("data"), list):
         raise ValueError("invalid fixture envelope")
+    if payload.get("date", day) != day:
+        raise ValueError("calendar date mismatch")
     rows = payload["data"]
     ids = collections.Counter(r.get("id") for r in rows if isinstance(r, dict) and type(r.get("id")) is int)
     leagues = set()
@@ -40,6 +42,22 @@ def summarize(payload, day):
             counts["finalScores"] += 1
     return {"received":len(rows),"valid":counts["valid"],"rejected":len(rows)-counts["valid"],"leagues":len(leagues),"finalScores":counts["finalScores"]}
 
+def rate_limits(headers):
+    result = {}
+    for name, field in (
+        ("X-RateLimit-Limit", "dailyLimit"),
+        ("X-RateLimit-Remaining", "dailyRemaining"),
+        ("X-RateLimit-Reset", "dailyResetUtc"),
+        ("X-RateLimit-Month-Limit", "monthlyLimit"),
+        ("X-RateLimit-Month-Remaining", "monthlyRemaining"),
+        ("X-RateLimit-Month-Reset", "monthlyResetUtc"),
+        ("Retry-After", "retryAfterSeconds"),
+    ):
+        raw = headers.get(name, "")
+        if isinstance(raw, str) and raw.isascii() and raw.isdecimal() and len(raw) <= 12:
+            result[field] = int(raw)
+    return result
+
 def main():
     day = dt.datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
     token = os.environ.get("SPORTAPI_AI_FREE_KEY", "").strip()
@@ -49,6 +67,7 @@ def main():
         try:
             req = urllib.request.Request("https://sportapi.ai/api/fixtures/date/"+day, headers={"X-Api-Key":token,"Accept":"application/json","User-Agent":"Rallybook/1.0"})
             with urllib.request.build_opener(NoRedirect()).open(req,timeout=15) as response:
+                result.update(rate_limits(response.headers))
                 raw = response.read(4000001)
             if len(raw)>4000000:
                 raise ValueError("oversize")
@@ -56,7 +75,7 @@ def main():
             if result["received"] and not result["valid"]:
                 result["status"]="schema_mismatch"
         except urllib.error.HTTPError as e:
-            result.update(status="http_error",httpStatus=e.code)
+            result.update(rate_limits(e.headers or {}),status="http_error",httpStatus=e.code)
         except (OSError, ValueError, TypeError):
             result["status"]="invalid_or_unavailable"
     output=json.dumps(result,ensure_ascii=False)
