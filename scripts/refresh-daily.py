@@ -46,6 +46,31 @@ def retain_verified_terminal(record,prior):
  record['evidence'].update(statusCode=S['STATUS_CODES'][prior[5]],terminalPreservedFrom=prior[16] if len(prior)>16 else {},reason='Fresh pending listing cannot regress previously verified terminal result')
  return True
 
+def previous_detail_attempt(record,prior,now):
+ # Only carry retry timing across the same event, date, discipline and exact
+ # participant IDs. A prior check is NOT evidence of a current result.
+ if not prior or len(prior)<17 or not isinstance(prior[16],dict):return None
+ if record['id']!=prior[0] or record['sourceDate']!=prior[12] or record['discipline']!=prior[10]:return None
+ if key(record['tournament']['url'])!=prior[2] or set(key(p['url']) for p in record['players'])!=set(prior[3:5]):return None
+ proof=prior[16]
+ for value in (proof.get('detailAttemptAt'),proof.get('detailCheckedAt')):
+  try:
+   t=dt.datetime.fromisoformat(value)
+   if t.tzinfo is not None and t<=now:return t
+  except (TypeError,ValueError):pass
+ return None
+
+def select_detail_jobs(jobs,old,now,limit=20):
+ # Rotate least recently attempted matches first; newer fixtures win ties.
+ # Failed requests also cool down so repeated push runs cannot starve others.
+ ready=[];cooldown=0
+ for r in jobs:
+  t=previous_detail_attempt(r,old.get(r['id'],(None,None))[1],now)
+  if t is not None and now-t<dt.timedelta(minutes=60):cooldown+=1;continue
+  ready.append((t.timestamp() if t is not None else float('-inf'),-dt.date.fromisoformat(r['date']).toordinal(),r['time'] or '99:99',r['id'],r))
+ ready.sort(key=lambda x:x[:4])
+ return [x[4] for x in ready[:limit]],{'eligible':len(jobs),'cooldown':cooldown,'selected':min(limit,len(ready)),'deferredBudget':max(0,len(ready)-limit),'limit':limit,'cooldownMinutes':60}
+
 def clean_name(name):return bool(isinstance(name,str) and name.strip().lower() not in ('','undefined','null','unknown','n/a') and not re.fullmatch(r'\d+\s*(?:ปี|years?|y/o)',name.strip(),re.I) and re.search(r'[^\W\d_]',name,re.UNICODE))
 def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
@@ -171,8 +196,13 @@ def refresh():
  report['listingTransitions']=listing_transitions(old,fresh)
  # Detail recheck for unresolved/overdue records in refreshed source lists.
  jobs=[r for r in fresh.values() if r['status'] in ('scheduled','live','unconfirmed') and overdue(r['date'],r['time'])]
- if '--hourly-core' in sys.argv:jobs=sorted(jobs,key=lambda r:(r['date'],r['time'] or ''))[-20:]
+ # Retain retry timing separately from score evidence when a listing is reread.
+ for r in jobs:
+  t=previous_detail_attempt(r,old.get(r['id'],(None,None))[1],NOW)
+  if t is not None:r['evidence']['detailAttemptAt']=t.isoformat()
+ if '--hourly-core' in sys.argv:jobs,report['detailRetryPlan']=select_detail_jobs(jobs,old,NOW)
  def check(r):
+  r['evidence']['detailAttemptAt']=dt.datetime.now(TZ).isoformat()
   try:return detail(r),None
   except Exception as e:return r,{'id':r['id'],'url':r['source'],'error':str(e)}
  with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
