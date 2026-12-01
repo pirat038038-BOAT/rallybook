@@ -248,3 +248,22 @@ for empty in (None,False,[],{}):
  assert len(r['sourceConflicts'])==1 and r['sourceConflicts'][0]['score']==new['score']
 assert retain(dict(prior,sourceConflicts=True),new)['sourceConflicts'][0]['reason']=='previously_disputed_result'
 print('PASS: no phantom previous conflict when original evidence is clean')
+
+# Equal match totals may hide contradictory complete game observations.
+# Do not let a later agreeing refresh silently erase the dispute.
+first=dict(completed,periodScores=[['21','21'],['15','17']])
+second=dict(valid,periodScores=[['21','21'],['16','17']])
+original=copy.deepcopy(first)
+scope['badminton_field_fill'](first,second)
+assert first['periodScoreConflict'] is True and first['periodScores']==original['periodScores'] and first['winner']==1
+fresh=dict(original);scope['badminton_field_fill'](fresh,first | {'provider':'Scores24','source':base['source'],'checkedAt':base['checkedAt']})
+assert fresh['periodScoreConflict'] is True
+same=dict(original);scope['badminton_field_fill'](same,dict(valid,periodScores=[[21,21],[15,17]]));assert not same.get('periodScoreConflict')
+invalid=dict(original);scope['badminton_field_fill'](invalid,dict(second,periodScores=[['21','21'],['20','17']]))
+assert not invalid.get('periodScoreConflict')
+invalid=dict(original);scope['badminton_field_fill'](invalid,dict(second,fieldEvidence={'periodScores':{'provider':'AiScore','source':other['source'],'checkedAt':'invalid'}}))
+assert not invalid.get('periodScoreConflict')
+# The existing archive merge must exclude a disputed game series without
+# removing the independently agreed match winner.
+assert merge([{'aKey':'A','status':'completed','periodScores':first['periodScores'],'periodScoreConflict':True}],{'aKey':'A'})['periodScoreConflict']
+print('PASS: conflicting complete game scores persist without invalidating agreeing match totals')

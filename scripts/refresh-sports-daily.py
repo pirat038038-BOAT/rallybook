@@ -238,9 +238,19 @@ def badminton_field_fill(target,source):
     wins[int(y>x)]+=1
   except (ValueError,TypeError):return None
   return p if list(map(str,wins))==scores(r) and max(wins)==2 and type(r.get('winner')) is int and r.get('winner')==wins.index(2)+1 else None
- if target.get('status')==source.get('status')=='completed' and target.get('winner')==source.get('winner') and scores(target)==scores(source) and not target.get('periodScoreConflict') and not source.get('periodScoreConflict') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(target.get('statusDetail') or '')+' '+str(source.get('statusDetail') or ''),re.I):
-  good=games(source);old=target.get('periodScores') or [[],[]]
-  if good and not games(target) and isinstance(old,list) and len(old)==2 and all(isinstance(x,list) and len(x)<=len(y) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,good)):
+ if target.get('status')==source.get('status')=='completed' and type(target.get('winner')) is int and type(source.get('winner')) is int and target.get('winner')==source.get('winner') and scores(target)==scores(source) and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(target.get('statusDetail') or '')+' '+str(source.get('statusDetail') or ''),re.I):
+  # Agreeing final match totals do not prove that individual game scores
+  # agree. Preserve disputes across refreshes even when the next report
+  # repeats one of the previously disputed observations.
+  if target.get('periodScoreConflict') or source.get('periodScoreConflict'):
+   target['periodScoreConflict']=True
+   return
+  good=games(source);current=games(target);old=target.get('periodScores') or [[],[]]
+  if good and current and [[int(v) for v in side] for side in good]!=[[int(v) for v in side] for side in current]:
+   if field_proof('periodScores') is not None:
+    target['periodScoreConflict']=True
+   return
+  if good and not current and isinstance(old,list) and len(old)==2 and all(isinstance(x,list) and len(x)<=len(y) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,good)):
    proof=field_proof('periodScores')
    if proof is not None:
     target['periodScores']=copy.deepcopy(good);save_proof('periodScores',proof)
