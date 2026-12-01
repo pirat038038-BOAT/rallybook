@@ -13,8 +13,8 @@ def missing_table_fields(row,sport):
         overall=(s.get('views') or {}).get('overall') or {}
         n+=not (count(s.get('rank')) and s['rank']>0)
         if sport in ('football','volleyball'):n+=not count(s.get('points'))
-        keys=('wins','losses') if sport=='basketball' else ('wins','draws','losses')
-        n+=sum(not count(overall.get(k,s.get(k))) for k in keys)
+        keys=('wins','losses') if sport in ('basketball','volleyball') else ('wins','draws','losses')
+        n+=sum(not count(overall.get(k) if overall.get(k) is not None else s.get(k)) for k in keys)
     return n
 
 def table_priority(docs,today):
@@ -22,7 +22,7 @@ def table_priority(docs,today):
     for (sport,day),(_,doc) in docs.items():
         if day<today.isoformat() or sport=='badminton':continue
         for row in doc.get('matches',[]):
-            if row.get('status') not in ('scheduled','live'):continue
+            if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts'):continue
             gap=missing_table_fields(row,sport)
             for key in {c.get('tableKey') for c in row.get('sourceContexts',[]) if c.get('tableEligible') is not False and c.get('tableKey')}:
                 scores[key]+=gap
