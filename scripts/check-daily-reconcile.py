@@ -225,3 +225,24 @@ r=retention_row();saved=copy.deepcopy(prior);saved[16]['retainedListingPricesFro
 assert r[16]['retainedListingPricesFrom']=='original-check'
 assert prior[8]==[1.8,2.1] and prior[13:15]==[[12,34],[20,40]]
 print('PASS tennis exact identity metadata retention, rescheduled historical ranking and non-synthetic A/B pairs.')
+
+
+# A malformed source clock or odds cell must not abort the whole daily board.
+clock=S['listing_start'];price=S['listing_price']
+assert clock('2026-12-01','9:05')[:2]==('2026-12-01','15:05')
+assert clock('2026-12-01','19:20')[:2]==('2026-12-02','01:20')
+assert clock('2027-01-01','00:15')[:2]==('2027-01-01','06:15')
+assert clock('2026-07-01','19:20')[:2]==('2026-07-02','00:20')
+for day,raw in [('2026-12-01','24:00'),('2026-12-01','12:60'),('2026-12-01','TBD'),
+                ('2026-03-29','02:30'),('2026-10-25','02:30'),('2026-12-01','')]:
+    assert clock(day,raw)==(day,None,None)
+for value in ('nan','inf','-inf','100000','1.0','0','-2','TBD',''):
+    assert price(value) is None
+assert price('1.80')==1.8
+malformed=body.replace('19:20','24:99').replace('3.20','inf')
+observed=S['parse_page'](malformed,'2026-11-02')[0]
+assert observed['id']=='te-123' and observed['time'] is None and observed['utc'] is None
+assert observed['dateBasis']=='source-date-unknown-time' and observed['prices']==[None,1.4]
+assert observed['winner']==2 and observed['score']=='4-6 3-6'
+assert S['parse_page'](body.replace('02. 11. 2026','31. 11. 2026'),'2026-11-02')==[]
+print('PASS: single-digit source clocks, Bangkok midnight/year rollover, DST ambiguity, malformed time and nonfinite prices.')
