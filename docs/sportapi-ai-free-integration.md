@@ -1,0 +1,12 @@
+# SportAPI.ai free football integration
+Configuration: repository secret SPORTAPI_AI_FREE_KEY (never paste it into chat, logs or client JavaScript).
+Official documentation: https://sportapi.ai/docs
+Terms: https://sportapi.ai/terms
+Pricing: https://sportapi.ai/pricing
+As of 2026-12-01, free plan is 1,000 requests/day and 7,000/calendar month UTC. Errors count too. No betting odds endpoint is advertised. The provider permits use in own products but prohibits competing raw data redistribution and quota evasion.
+ 
+## Connection test
+After this PR merges, open Actions > SportAPI.ai free football connection check > Run workflow on main. One authenticated GET to the current CET/CEST calendar date endpoint; no automatic retries, redirects, secret printing, raw response logging or publication. The job summary reports response validity, distinct leagues, final-score records and numeric remaining daily/monthly quota if supplied. PR runs are offline only. An empty valid feed is not proof of match coverage.
+ 
+## Proposed later collector (not active)
+Translate UTC kickoff times to Bangkok calendar dates; fetch both adjacent source calendar dates when necessary. Start with at most 3 requests/hour across all sports and a shared conservative daily/monthly budget, reserving quota before calling and honoring provider headers and 429 cooldown. Cache standings and team metadata separately. Preserve current canonical rows; use exact identity evidence before matching, and keep unresolved source fixtures separate. Publish only the site's needed normalized fields after review, not raw feeds. Verify actual coverage before claiming improvement. Do not add any paid plan or key.
