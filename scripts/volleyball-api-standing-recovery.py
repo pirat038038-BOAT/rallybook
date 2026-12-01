@@ -331,6 +331,30 @@ def next_page(meta,current):
     n=meta.get("next_page") if isinstance(meta,dict) else None
     return n if type(n) is int and n==current+1 and n<=100 else 1
 
+def complete_match_pages(pages):
+    """Prove complete coverage only from consecutive pages in the same response cycle."""
+    if not isinstance(pages,list) or not pages or len(pages)>2:return False
+    total_pages=len(pages);total=None;ids=set()
+    for i,(meta,rows) in enumerate(pages,1):
+        if not isinstance(meta,dict) or not isinstance(rows,list):return False
+        if type(meta.get("page")) is not int or meta["page"]!=i:return False
+        if type(meta.get("total_pages")) is not int or meta["total_pages"]!=total_pages:return False
+        count=meta.get("total")
+        if type(count) is not int or count<0 or (total is not None and total!=count):return False
+        total=count
+        if meta.get("next_cursor"):return False
+        following=meta.get("next_page")
+        if i<total_pages:
+            if type(following) is not int or following!=i+1:return False
+        elif following is not None:return False
+        if total_pages>1 and not rows:return False
+        for row in rows:
+            if not isinstance(row,dict):return False
+            mid=row.get("id")
+            if not isinstance(mid,str) or not re.fullmatch(r"mt_[A-Za-z0-9]+",mid) or mid in ids:return False
+            ids.add(mid)
+    return len(ids)==total
+
 def unmatched_next_page(rows,matches,meta,page,remaining):
     # Spend the otherwise unused standings slot on the next documented page
     # only when the current page has no exact usable match binding.
@@ -420,6 +444,7 @@ def main():
         state.update(pages={selected_day:next_page(meta,page),**{k:v for k,v in pages.items() if k!=selected_day and k in (now.date().isoformat(),(now.date()-dt.timedelta(days=1)).isoformat())}},status="matches_checked",remaining=remaining)
         save_state(state)
         state.pop("secondPageStatus",None)
+        evidence_pages=[(meta,matches)]
         state["queriedPages"]=[page]
         save_state(state)
         second=unmatched_next_page(all_rows,matches,meta,page,remaining)
@@ -432,6 +457,7 @@ def main():
             try:
                 more,remaining2,limit2,meta2=fetch("/matches",token,{"date":selected_day,"discipline":"indoor","per_page":50,"page":second})
                 if isinstance(more,list) and valid_quota(remaining2,limit2):
+                    evidence_pages.append((meta2,more))
                     matches=matches+more
                     remaining=remaining2
                     state["remaining"]=remaining
@@ -447,7 +473,8 @@ def main():
                 save_state(state)
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
         recovered=metadata=0
-        complete_page=not used_second and isinstance(meta,dict) and meta.get("page")==1 and meta.get("total_pages")==1 and meta.get("total")==len(matches) and not meta.get("next_cursor")
+        complete_page=complete_match_pages(evidence_pages) and (not used_second or len(evidence_pages)==2)
+        state["completeMatchPageEvidence"]=complete_page
         all_rows=[row for _,snapshot in docs.values() for row in snapshot["matches"]]
         diagnostics=collection_diagnostics(all_rows,matches,selected_day,now)
         state["collectionDiagnostics"]=diagnostics
