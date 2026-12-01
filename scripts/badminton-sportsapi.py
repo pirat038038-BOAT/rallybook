@@ -52,6 +52,21 @@ def metadata_text(v):
  if not isinstance(v,str):return ''
  v=v.strip()
  return '' if v.casefold() in ('','unknown','n/a','-','tbd','tba','null','none','ไม่ระบุ','ไม่มีข้อมูล') else v
+def complete_game_counts(sides):
+ # Only a complete, contiguous regular best-of-three series. A third
+ # period after the match is won or an incomplete pair is not evidence.
+ maps=[v.get('periods') for v in sides]
+ if not all(isinstance(v,dict) for v in maps):return None
+ if any(k.startswith('period') and k not in ('period1','period2','period3') and v is not None for m in maps for k,v in m.items() if isinstance(k,str)):return None
+ wins=[0,0];gap=False
+ for i in range(1,4):
+  a,b=[m.get('period'+str(i)) for m in maps]
+  if a is None and b is None:gap=True;continue
+  if gap or max(wins)==2 or not all(integer(v) and v<=30 for v in (a,b)):return None
+  hi,lo=max(a,b),min(a,b)
+  if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return None
+  wins[int(b>a)]+=1
+ return wins if max(wins)==2 else None
 def normalize(x,day,checked):
  if x.get('sport')!='badminton' or not integer(x.get('id')) or x['id']==0:raise ValueError('Wrong sport or event ID')
  a,b=x['home'],x['away'];league=x['league']
@@ -68,7 +83,7 @@ def normalize(x,day,checked):
  disc='doubles' if kind==['pair','pair'] or re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if kind==['individual','individual'] or re.search(r'singles|\b[MW]S\b',name,re.I) else ''
  status=x['status'];raw=status.get('type');finish=status.get('finish');state={'notstarted':'scheduled','inprogress':'live','finished':'completed','postponed':'postponed','canceled':'cancelled'}.get(raw,'unconfirmed')
  if x.get('stale') is True or x.get('awarded') is True:state='unconfirmed'
- scores=[None,None];periods=[[],[]];winner=None
+ scores=[None,None];periods=[[],[]];winner=None;score_recovered=False
  if state in ('live','completed'):
   sides=[x.get('homeScore') or {},x.get('awayScore') or {}]
   values=[v.get('current') for v in sides]
@@ -79,13 +94,19 @@ def normalize(x,day,checked):
    for side,p in zip(periods,v):side.append(str(p))
   if state=='completed':
    win={'home':1,'away':2}.get(x.get('winner'))
+   counts=complete_game_counts(sides) if finish=='regular' and win else None
+   if counts is not None and any(v is None for v in values) and counts[win-1]==2 and all(v is None or integer(v) and v==counts[i] for i,v in enumerate(values)):
+    scores=counts;score_recovered=True
    if finish=='regular' and win and scores[win-1]==2 and scores[2-win] in (0,1):winner=win
    else:state='unconfirmed'
  venue=x.get('venue') or {};country=venue.get('country') or {};basis='venue'
  if not isinstance(country,dict) or not metadata_text(country.get('name')):country=league.get('country') or {};basis='league'
  country=metadata_text(country.get('name')) if isinstance(country,dict) else ''
  rnd=x.get('round') or {};rnd=metadata_text(rnd.get('name')) if isinstance(rnd,dict) else ''
- return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail='awarded' if x.get('awarded') is True else str(finish or raw or ''),sourceLeagueId=str(league['id']),sourceResultOnly=x.get('finalResultOnly') is True,score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
+ row=dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail='awarded' if x.get('awarded') is True else str(finish or raw or ''),sourceLeagueId=str(league['id']),sourceResultOnly=x.get('finalResultOnly') is True,score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
+ if score_recovered:
+  row['fieldEvidence']={'score':{'provider':PROVIDER,'source':row['source'],'checkedAt':checked,'sourceMatchId':row['id'],'basis':'complete_regular_game_counts'}}
+ return row
 def valid_games(row):
  p=row.get('periodScores')
  if row.get('status')!='completed' or row.get('winner') not in (1,2) or not isinstance(p,list) or len(p)!=2 or not all(isinstance(s,list) for s in p) or len(p[0])!=len(p[1]) or len(p[0]) not in (2,3):return False

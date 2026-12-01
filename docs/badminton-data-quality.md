@@ -104,3 +104,7 @@ Use a dedicated eligibleGames denominator for completed, non-disputed matches ex
 
 ### Persistent SportsAPI rate-limit backoff
 A SportsAPI HTTP 429 now records a persistent cooldown in the existing quota ledger (at least two hours, or longer if the provider supplies Retry-After). Subsequent scheduled/manual collections defer without sending a request or consuming another attempt, including across UTC midnight. The original 90-attempt local daily and four-call per-run limits remain unchanged. The last inspected report (December 1, 2026 20:26 Bangkok) showed HTTP 429 while the ledger recorded 88 attempts, so local headroom is not proof of provider availability. No bypass, new subscription or additional live provider call is introduced.
+
+
+### Missing SportsAPI final match score
+Recover missing match-level game totals from a contiguous complete best-of-three regular 21-point game series only when the provider explicitly confirms regular completion and the winner agrees. Any supplied current game total must agree; malformed, contradictory, incomplete or extra games cannot recover a result. Save score field provenance with basis complete_regular_game_counts. No additional provider requests and no inferred prices or winners. This increases recoverable result types, not a verified live coverage gain.
