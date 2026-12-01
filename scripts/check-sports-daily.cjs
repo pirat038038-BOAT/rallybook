@@ -340,3 +340,20 @@ console.log('PASS: season calendar search, date ranges, missing dates, category 
  assert(js.includes("continuousRenderCache.delete($('results'))"));
  console.log('PASS continuous daily horizontal position survives same-date refresh; unchanged table is not rebuilt; narrower results clamp scroll');
 }
+
+{
+ const host={scrollWidth:6500,clientWidth:1000,scrollLeft:2750},attrs={};
+ const slider={setAttribute(k,v){attrs[k]=v}},region={};
+ S.syncDailyColumnSlider(host,slider,region);
+ assert.equal(slider.max,'5500');assert.equal(slider.value,'2750');
+ assert.equal(region.hidden,false);assert.equal(slider.disabled,false);
+ assert(attrs['aria-valuetext'].includes('50%'));
+ host.scrollWidth=1500;S.syncDailyColumnSlider(host,slider,region);
+ assert.equal(slider.max,'500');assert.equal(slider.value,'500');
+ host.scrollWidth=1000;S.syncDailyColumnSlider(host,slider,region);
+ assert(region.hidden&&slider.disabled);assert.equal(slider.value,'0');
+ assert(js.includes("mountDailyColumnSlider($('results'),document)"));
+ assert(js.includes("host.addEventListener('scroll',update"));
+ assert(js.includes("slider.addEventListener('input'"));
+ console.log('PASS: continuous table column navigation follows width, position, price visibility and empty/non-overflow results');
+}
