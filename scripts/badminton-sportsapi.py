@@ -124,8 +124,9 @@ def board_meta(meta,day):
 
 def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
- if enabled is None:enabled=bool(key) and os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
- if not enabled:return [],[{'provider':PROVIDER,'status':'not_configured','date':None,'matches':0}]
+ approved=os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
+ if enabled is None:enabled=bool(key.strip()) and approved
+ if not enabled:return [],[{'provider':PROVIDER,'status':'not_configured','date':None,'matches':0,'configuration':{'credentialPresent':bool(key.strip()),'publicationApproved':approved}}]
  remaining=None
  def network(url):
   nonlocal remaining
