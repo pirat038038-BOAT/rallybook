@@ -184,6 +184,22 @@ def planned_dates(day, cache, stamp, history=None):
     if history is not None and (stamp.astimezone(UTC).hour%4==0 or not choices):
         gap=historical_gap(day,history,stamp,set(current))
         if gap:return current+[gap]
+    # Far-future collection uses only spare slots, or a designated daily
+    # rotation once all near-future source dates have been observed.
+    # Keep the existing seven-day priority and four-request hourly ceiling.
+    if history is not None:
+        near_observed=all(age is not None and 0<=age<=43200 for date in future
+                          for age in [age_seconds(cache.get("days",{}).get(date,{}).get("checkedAt"),stamp)])
+        if near_observed and (not choices or stamp.astimezone(UTC).hour==11):
+            extra=sorted({d for offset in range(8,15)
+                       for d in PROBE["source_dates_for_bangkok"]((base+dt.timedelta(days=offset)).isoformat())}
+                       -set(current)-set(future))
+            far=[]
+            for date in extra:
+                age=age_seconds(cache.get("days",{}).get(date,{}).get("checkedAt"),stamp)
+                if age is None or age<0 or age>=86400:
+                    far.append((0 if age is None or age<0 else 1,-max(age or 0,0),date))
+            if far:return current+[min(far)[2]]
     return current + ([min(choices)[2]] if choices else [])
 
 # Exact ID/label pairs observed in the normalized football fixture cache.
@@ -390,6 +406,24 @@ def prune_results(history,stamp):
             "ambiguousIds":sum(n>1 for n in ids.values()),
             "scope":"observed final scores only, not complete league history"}
 
+def future_coverage(cache,stamp):
+    """Private source-window evidence for Bangkok days 1–14; no invented counts."""
+    today=stamp.astimezone(TZ).date()
+    days={}
+    for offset in range(1,15):
+        day=(today+dt.timedelta(days=offset)).isoformat()
+        required=PROBE["source_dates_for_bangkok"](day)
+        fresh=[]
+        for date in required:
+            doc=cache.get("days",{}).get(date,{})
+            age=age_seconds(doc.get("checkedAt"),stamp)
+            if age is not None and 0<=age<=(43200 if offset<=7 else 86400) and isinstance(doc.get("matches"),list):
+                fresh.append(date)
+        days[day]={"sourceDatesExpected":len(required),"sourceDatesFresh":len(fresh),
+                   "window":"complete" if len(fresh)==len(required) else "partial" if fresh else "unavailable"}
+    return {"horizonDays":14,"scope":"private source date freshness, not complete world football coverage",
+            "days":days}
+
 def checkpoint_fixtures(cache,history,report,stamp):
     """Persist successful fixture observations before the next optional request.
 
@@ -403,6 +437,7 @@ def checkpoint_fixtures(cache,history,report,stamp):
     report["status"]="ok" if all(
         report["dates"].get(d,{}).get("status")=="ok" for d in report["plannedSourceDates"]) else "partial"
     report["resultHistory"]=prune_results(history,stamp)
+    report["futureCoverage"]=future_coverage(cache,stamp)
     save(CACHE,cache)
     save(RESULTS,history)
     save(REPORT,report)
