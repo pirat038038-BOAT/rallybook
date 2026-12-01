@@ -240,3 +240,12 @@ for filename,folder,hours in [('api-basketball-team-directory.py','teams',168),(
   mod['M']['save'](mod['path'](root,'12','2026-2027'),{'provider':'API-Basketball','leagueId':'12','season':'2026-2027','status':'ok','attemptedAt':(cstamp-dt.timedelta(hours=hours+1)).isoformat()})
   assert mod['choose'](root,games,cstamp)['league']=='14'
 print('PASS unchecked league scopes outrank already-observed high-volume leagues')
+
+# Fresh covered fixtures must not consume the remaining free game query,
+# even if not yet seen in today's rotation. Expired evidence re-enters.
+assert M['volleyball_retry_target'](priority_links,{},day,{'vb-1','vb-2','vb-3'})[0] is None
+key,params,seen,restarted=M['volleyball_retry_target'](priority_links,{'date':day,'keys':['3']},day,{'vb-1','vb-2'})
+assert (key,params,seen,restarted)==(('3',),{'game':'3'},['1','2'],True)
+assert M['volleyball_retry_target'](priority_links,checked,day,{'vb-1','vb-3'})[0]==('2',)
+assert M['volleyball_retry_target'](priority_links,{},day,{'vb-1','vb-3'})[0]==('2',)
+print('PASS skip already covered volleyball games even before rotation ends; expired prices re-enter')
