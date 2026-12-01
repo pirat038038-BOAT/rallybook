@@ -676,3 +676,21 @@ assert R['tennis_winner_audit'](conflicted_tennis,{'a'},now)['completeFreshMatch
 assert R['tennis_winner_audit'](conflicted_tennis,{'a'},now)['matchesWithConflictingQuotes']==1
 assert R['tennis_winner_audit']([paired,other,paired],{'a'},now)['completeFreshMatches']==1
 print('PASS: complete-market conflict detection, provider fixture separation and explicit phase consistency')
+
+# Football-Data.org: strict free-tier scope and complete table reconciliation.
+FD=runpy.run_path(str(ROOT/'scripts/football-data-free-recovery.py'))
+fd_ctx={'provider':'ESPN','feed':'soccer/eng.1','seasonYear':2026,'tableKey':'ESPN|soccer/eng.1|2026','teamIds':['11','22']}
+fd_fixture={'status':'scheduled','gender':'men','sourceContexts':[fd_ctx]}
+assert FD['target'](fd_fixture)==('soccer/eng.1',2026)
+assert FD['target']({**fd_fixture,'gender':'women'}) is None
+assert FD['target']({**fd_fixture,'sourceConflicts':True}) is None
+assert FD['target']({**fd_fixture,'sourceContexts':[{**fd_ctx,'tableEligible':False}]}) is None
+assert FD['missing'](fd_fixture)==10
+fd_entries=[{'team':{'id':i,'name':'Club '+str(i),'shortName':'C'+str(i)},'position':i,'playedGames':3,'won':1,'draw':1,'lost':1,'points':4} for i in range(1,9)]
+fd_payload={'competition':{'code':'PL','type':'LEAGUE'},'season':{'startDate':'2026-08-01','endDate':'2027-05-31'},'standings':[{'type':'TOTAL','stage':'REGULAR_SEASON','group':None,'table':fd_entries}]}
+fd_table=FD['normalize'](fd_payload,'soccer/eng.1',2026,'2026-12-01T04:00:00Z')
+assert len(fd_table['rows'])==8 and fd_table['rows'][0]['points']==4
+assert FD['normalize'](fd_payload,'soccer/eng.1',2025,'stamp') is None
+assert FD['normalize'](fd_payload,'soccer/eng.2',2026,'stamp') is None
+assert FD['normalize']({**fd_payload,'standings':[{**fd_payload['standings'][0],'table':[dict(fd_entries[0],playedGames=8),*fd_entries[1:]]}]},'soccer/eng.1',2026,'stamp') is None
+print('PASS: Football-Data.org exact competition/season and total standings validation')
