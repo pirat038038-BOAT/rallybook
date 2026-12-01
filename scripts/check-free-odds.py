@@ -619,3 +619,17 @@ for sid,approval in reviewed.items():
  assert M['approved_bind'](m,[{**r,'competition':'Qatar U21'}],reviewed,'volleyball') is None
  assert not M['resolve_board']([m,m.copy()],[r],'volleyball',reviewed)[1]
 print('PASS all reviewed volleyball fixture links, exact signatures, duplicate and context guards')
+
+# Reviewed volleyball IDs must not fall back to automatic binding after
+# identity drift, nor accept disputed/duplicate canonical identities.
+v={'id':'v-1','a':'Alpha','b':'Beta','competition':'Example League','start':'2026-12-01T15:00:00Z','gender':'women'}
+m={'id':'v-source','home':'Alpha','away':'Beta','league':'Example League','kickoff_utc':v['start'],'gender':'women'}
+a={'sport':'volleyball','status':'approved','source':M['source_signature'](m),'fixture':M['fixture_signature'](v),'matchId':v['id'],'reversed':False,'reviewedBy':'test reviewer','reviewedAt':'2026-12-01T00:00:00Z','gender':'women','evidence':['https://example.org/source','https://example.org/fixture']}
+assert M['resolve_board']([m],[v],'volleyball',{'v-source':a})[1]['v-source']['id']=='v-1'
+assert M['resolve_board']([m],[v],'volleyball',{'v-source':{**a,'gender':'men'}})[2]['v-source']=='reviewed_link_invalid'
+assert M['resolve_board']([m],[{**v,'sourceConflicts':[{'provider':'other'}]}],'volleyball',{})[2]['v-source']=='conflicting_canonical_identity'
+assert M['resolve_board']([m],[v,{**v,'a':'Unrelated','b':'Other'}],'volleyball',{})[2]['v-source']=='conflicting_canonical_identity'
+shift={**m,'kickoff_utc':'2026-12-01T15:00:01Z'}
+assert M['approved_bind'](shift,[v],{'v-source':{**a,'source':M['source_signature'](shift)}},'volleyball') is None
+assert M['resolve_board']([m],[v],'volleyball',{'v-source':{**a,'source':M['source_signature'](shift)}})[2]['v-source']=='reviewed_link_invalid'
+print('PASS volleyball review quarantine, exact time, disputed and duplicate canonical identity checks')
