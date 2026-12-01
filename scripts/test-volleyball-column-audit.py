@@ -152,5 +152,22 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(a["winsA"]["missing"],1)
             self.assertEqual(a["lossesA"]["missing"],1)
 
+    def test_kickoff_date_and_time_bangkok(self):
+        for change in (dict(time="24:00"),dict(time="20:00"),dict(time="21:00",timeValid=False),dict(time="21:00",sourceConflicts=["disputed"]),dict(time="21:00",start="2026-11-30T14:00:00"),dict(time="21:00",date="2026-12-01")):
+            r=self.row(**change)
+            self.assertEqual(audit({"matches":[r]}, {})["columns"]["time"]["missing"],1)
+        r=self.row(start="2026-11-30T17:00:00Z",date="2026-12-01",time="00:00")
+        a=audit({"matches":[r]}, {})["columns"]
+        self.assertEqual(a["date"]["available"],1)
+        self.assertEqual(a["time"]["available"],1)
+
+    def test_placeholder_metadata_and_cancelled_time(self):
+        r=self.row(country="unknown",competition="TBD",gender=" ",round="ไม่มีข้อมูล",discipline=True,status="cancelled")
+        a=audit({"matches":[r]}, {})["columns"]
+        for k in ("country","competition","gender","round","discipline"):
+            self.assertEqual(a[k]["missing"],1)
+        self.assertEqual(a["time"]["notApplicable"],1)
+        self.assertEqual(a["status"]["available"],1)
+
 if __name__=="__main__":
     unittest.main()
