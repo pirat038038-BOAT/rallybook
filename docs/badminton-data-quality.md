@@ -68,3 +68,7 @@ Daily missing-column checks now include tournament and both participant labels, 
 
 ### SportsAPI placeholder recovery
 Normalize unavailable metadata (including whitespace, unknown, TBD, N/A and null-like labels) to missing rather than preventing exact fixture detail retrieval. A placeholder venue country may fall back to a real league country; retain the documented country basis. Reject placeholder participant and competition names. Exact identity and category checks, the 4-call hourly cap, 90-attempt daily ledger, and the no-gain cooldown remain unchanged. No paid calls or ranking/price inference.
+
+
+### Calendar observation freshness
+Per-tournament observations now retain their own source timestamp. Partial refreshes keep previous entries explicitly marked as retained, without assigning them the new season timestamp. Legacy entries lacking individual observation evidence stay unknown. The daily season table and event watch display these distinctions. No additional API calls, no fabricated 2027 dates, and no claim of authoritative order of play.

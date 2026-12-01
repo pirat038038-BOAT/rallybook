@@ -126,6 +126,7 @@ def calendar_events(payload,year,now):
    rejected+=1;reason=str(e) if isinstance(e,ValueError) and str(e) in ('Invalid calendar identity','Wrong season','Wrong season end','Invalid calendar interval','Calendar requires actual dates','Invalid calendar status','Duplicate tournament ID','Conflicting tournament ID') else type(e).__name__
    reasons[reason]=reasons.get(reason,0)+1
  events=sorted(rows.values(),key=lambda e:(e['from'] or '9999-12-31',e['id']))
+ for event in events:event['observedAt']=observed.isoformat();event['retainedPrevious']=False
  return {'checkedAt':observed.isoformat(),'events':events,'rejected':rejected,'rejectionReasons':reasons,'received':len(data),'incompleteDates':sum(e['dateStatus']!='confirmed_range' for e in events)}
 CATALOG_URLS={'countries':'https://api.badmintonapi.com/v1/countries','series':'https://api.badmintonapi.com/v1/series'}
 def catalog_entries(payload,kind,now):
@@ -244,14 +245,15 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
     # Retain only previously accepted tournament entries; usable new dates
     # are not lost because another entry has unknown dates. Explicitly label
     # partial seasons and don't replace conflicting retained observations.
-    retained={e['id']:e for e in old.get('events',[]) if isinstance(e,dict) and e.get('id')}
+    retained={e['id']:dict(e,retainedPrevious=True) for e in old.get('events',[]) if isinstance(e,dict) and e.get('id')}
     for e in q['events']:retained[e['id']]=e
     q['events']=sorted(retained.values(),key=lambda e:(e.get('from') or '9999-12-31',e['id']))
    q['incompleteDates']=sum(not e.get('from') or not e.get('to') for e in q['events'])
+   q['retainedCount']=sum(e.get('retainedPrevious') is True for e in q['events'])
    q['status']='partial' if partial else 'ok'
    cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
    save_json(calendar_path,cache)
-   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial})
+   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial,'retainedCount':q['retainedCount']})
   elif year is None and report['status'] in ('ok','partial'):
    catalogs=cache.setdefault('catalogs',{})
    if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')

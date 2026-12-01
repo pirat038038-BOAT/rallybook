@@ -252,3 +252,7 @@ console.log('PASS: badminton placeholders, invalid score and explicit price time
  assert(!S.sportApiFootballBoard({...doc,days:{'2026-12-01':{...day,matches:[{...r,status:'live'}]}}},'2026-12-01',t).includes('2 : 0'));
  console.log('PASS SportAPI.ai isolated source board');
 }
+
+const retainedCal={schema:1,seasons:{'2026':{checkedAt:'2026-12-01T08:00:00Z',status:'partial',events:[{provider:'Badminton API',name:'Old Open',observedAt:'2026-11-30T08:00:00Z',retainedPrevious:true},{provider:'Badminton API',name:'Legacy'},{provider:'Badminton API',name:'New Open',observedAt:'2026-12-01T08:00:00Z',retainedPrevious:false}]}}};
+const retainedInfo=S.badmintonSeasonSummary(retainedCal,'2026-12-01');assert.equal(retainedInfo.retained,1);assert.equal(retainedInfo.unverifiedTime,1);assert.equal(retainedInfo.events.length,3);
+console.log('PASS: calendar retained and legacy evidence counts');
