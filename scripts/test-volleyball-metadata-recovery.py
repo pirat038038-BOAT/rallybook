@@ -32,5 +32,20 @@ class Tests(unittest.TestCase):
         r = row(a='Beta', b='Alpha')
         self.assertEqual(M['recover']([r], [match()], CHECKED), 2)
         self.assertEqual(r['a'], 'Beta')
+    def test_duplicate_ids_across_distinct_fixtures(self):
+        other = row(a='Gamma', b='Delta')
+        self.assertEqual(M['recover']([row(), other], [match()], CHECKED), 0)
+        extra = match(team_a={'id':'tm_c','name':'Gamma'}, team_b={'id':'tm_d','name':'Delta'})
+        self.assertEqual(M['recover']([row()], [match(), extra], CHECKED), 0)
+
+    def test_bad_evidence_and_markup_isolated(self):
+        bad = row(id='bad', fieldEvidence=True)
+        good = row(id='good', start='2026-12-01T03:00:00Z')
+        extra = match(id='mt_b', start_utc=good['start'], round='<invalid>')
+        self.assertEqual(M['recover']([bad, good], [match(), extra], CHECKED), 1)
+        self.assertNotIn('round', bad)
+        self.assertNotIn('round', good)
+        self.assertEqual(good['pool'], 'Pool A')
+
 if __name__ == '__main__':
     unittest.main()
