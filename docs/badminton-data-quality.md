@@ -76,3 +76,7 @@ Per-tournament observations now retain their own source timestamp. Partial refre
 
 ### Free reference retry fairness
 Persist the last optional calendar/catalog attempt independently of successful source observations. A failed or deferred optional scope receives a two-hour local cooldown, allowing other due years, country/series references or player search to use the existing second request on subsequent runs. The successful six-hour calendar and daily catalog cache periods remain unchanged. The cache never advances checkedAt on a failed request. At most one optional request per run and the existing 45-attempt UTC-day ledger remain in force. No API plan or credential changes.
+
+
+### Archive price-gap diagnostics
+Expose record rejection reasons, incomplete/conflicting pair groups, and ambiguous fixture counts inside the existing shared bridge health JSON for badminton. These are separate denominators (archive records, groups, fixtures) and must not be added together. No new API requests or relaxed identity/time validation. An unavailable archive remains distinct from an archive with no qualifying pairs. Latest inspected bridge snapshot at 19:25 Bangkok on December 1 reported 132 daily rows, 36 eligible scheduled fixtures, and zero recent selected pairs; this is not global coverage or all-market coverage.

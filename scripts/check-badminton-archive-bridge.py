@@ -52,3 +52,14 @@ legacy=[{k:v for k,v in x.items() if k!='dailyBinding'} for x in (a,b)]
 blank=dict(row,prices=[None,None],priceInfo=None,priceQuotes=[])
 assert B['bridge'](dict(daily,matches=[blank]),dict(archive,records=legacy),'badminton',daily['date'],now)['updated']==0
 print('PASS: integrated shared bridge, exact fixture date and no legacy bypass')
+
+# Diagnostic counters do not loosen the verified-pair gate.
+d={}
+assert M['pairs']([row],[a,dict(b,observationBasis='last_price_change'),dict(b,dailyBinding={}),dict(b,checkedAt='2026-11-30T12:00:00Z')],now,d)=={}
+assert d['archiveRecords']==4 and d['eligibleFixtures']==1 and d['rejectedRecords']=={'unverified_observation_basis':1,'identity_binding':1,'invalid_or_stale_time':1}
+assert d['rejectedGroups']=={'incomplete_pair':1} and d['candidateGroups']==0
+assert M['pairs']([row],[a,b],now,d) and d['candidateGroups']==1 and d['rejectedRecords']=={}
+assert M['pairs']([row],[a,b,dict(a,sourceMarketGroupId='84',price=1.9),dict(b,sourceMarketGroupId='84')],now,d)=={} and d['ambiguousFixtures']==1
+stats=B['bridge'](dict(daily,matches=[blank]),dict(archive,records=legacy),'badminton',daily['date'],now)
+assert stats['priceDiagnostics']['rejectedRecords']=={'identity_binding':2} and stats['candidateMatches']==0
+print('PASS: price-gap diagnostic reasons and unchanged strict projection')
