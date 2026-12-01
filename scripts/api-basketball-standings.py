@@ -20,6 +20,7 @@ def choose(dist,games,stamp):
         counts[(str(lid),s)]+=1
     choices=[]
     for (lid,s),n in counts.items():
+        t=None
         coverage=L['coverage'](dist,lid,s,stamp).get('standings')
         if coverage is False:continue
         doc=M['read'](path(dist,lid,s),{})
@@ -27,9 +28,10 @@ def choose(dist,games,stamp):
             t=M['instant'](doc.get('attemptedAt'))
             ttl=7*86400 if doc.get('status')=='plan_restricted' else 86400 if doc.get('status')=='empty' else 6*3600
             if t and 0<=(stamp-t).total_seconds()<ttl:continue
-        choices.append((coverage is not True,-n,lid,s))
+        # Prioritize unexplored leagues over repeatedly refreshing popular ones.
+        choices.append((t is not None,coverage is not True,t.timestamp() if t else 0,-n,lid,s))
     if not choices:return None
-    _,_,lid,s=min(choices)
+    *_,lid,s=min(choices)
     return {'league':lid,'season':s}
 def normalize(rows,params):
     lid,s=params['league'],params['season'];groups=defaultdict(list)

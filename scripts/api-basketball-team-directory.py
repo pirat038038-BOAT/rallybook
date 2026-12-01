@@ -23,15 +23,17 @@ def choose(dist,games,stamp):
         counts[(str(lid),s)]+=1
     choices=[]
     for (lid,s),n in counts.items():
+        t=None
         p=path(dist,lid,s);doc=M['read'](p,{})
         if not isinstance(doc,dict):doc={}
         if doc.get('leagueId')==lid and doc.get('season')==s and doc.get('provider')=='API-Basketball':
             t=M['instant'](doc.get('attemptedAt'))
             ttl=86400 if doc.get('status')=='empty' else 7*86400
             if t and 0<=(stamp-t).total_seconds()<ttl:continue
-        choices.append((-n,lid,s))
+        # First visit previously unchecked scopes, then the oldest eligible check.
+        choices.append((t is not None,t.timestamp() if t else 0,-n,lid,s))
     if not choices:return None
-    _,lid,s=min(choices)
+    *_,lid,s=min(choices)
     return {'league':lid,'season':s}
 def store(dist,params,rows,stamp,denied=False):
     lid,s=params['league'],params['season'];p=path(dist,lid,s)
