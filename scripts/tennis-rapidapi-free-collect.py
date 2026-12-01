@@ -12,6 +12,7 @@ import pathlib
 import re
 import runpy
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -77,16 +78,56 @@ def save_json(path,data):
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
     tmp.replace(path)
 
-def push_ledger(ledger,reason):
-    local=git('rev-parse','HEAD')
-    if not re.fullmatch('[a-f0-9]{40}',local) or git('ls-remote','--exit-code','origin','refs/heads/main').split()!=[local,'refs/heads/main']:
-        raise RuntimeError('main advanced; fail closed')
-    save_json(LEDGER,ledger)
-    git('config','user.name','rallybook-hourly-bot')
-    git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com')
-    git('add',str(LEDGER.relative_to(ROOT)))
-    git('commit','-m',reason)
-    git('push','origin','HEAD:main')
+def remote_ledger_transaction(root,change,reason,deadline=None,clock=now):
+    """Re-read the latest remote ledger; commit only that file, never force push."""
+    path='data/tennis-rapidapi-free-quota.json'
+    def run(*args,env=None,input=None,check=True):
+        return subprocess.run(['git',*args],cwd=root,env=env,input=input,text=True,
+                              stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=check,timeout=25)
+    for attempt in range(3):
+        if deadline is not None and clock()>=deadline:raise RuntimeError('reservation expired')
+        run('fetch','--no-tags','origin','refs/heads/main')
+        base=run('rev-parse','FETCH_HEAD').stdout.strip()
+        if not re.fullmatch('[a-f0-9]{40}',base):raise RuntimeError('invalid remote tip')
+        exists=run('ls-tree',base,'--',path).stdout.strip()
+        ledger=json.loads(run('show',base+':'+path).stdout) if exists else {'version':1,'reservations':[]}
+        changed,result=change(ledger,clock())
+        if not changed:return result
+        with tempfile.TemporaryDirectory(prefix='tennis-ledger-') as temp:
+            env={**os.environ,'GIT_INDEX_FILE':str(pathlib.Path(temp)/'index'),
+                 'GIT_AUTHOR_NAME':'rallybook-hourly-bot','GIT_COMMITTER_NAME':'rallybook-hourly-bot',
+                 'GIT_AUTHOR_EMAIL':'41898282+github-actions[bot]@users.noreply.github.com',
+                 'GIT_COMMITTER_EMAIL':'41898282+github-actions[bot]@users.noreply.github.com'}
+            run('read-tree',base,env=env)
+            raw=json.dumps(ledger,ensure_ascii=False,separators=(',',':'))+'\n'
+            blob=run('hash-object','-w','--stdin',input=raw,env=env).stdout.strip()
+            run('update-index','--add','--cacheinfo','100644,'+blob+','+path,env=env)
+            tree=run('write-tree',env=env).stdout.strip()
+            commit=run('commit-tree',tree,'-p',base,'-m',reason,env=env).stdout.strip()
+        if deadline is not None and clock()>=deadline:raise RuntimeError('reservation expired')
+        pushed=run('push','origin',commit+':refs/heads/main',check=False)
+        if pushed.returncode==0:return result
+        # Only explicit concurrency rejections are safe to reconsider.
+        if not any(x in pushed.stderr for x in ('(fetch first)','(non-fast-forward)','cannot lock ref')):
+            raise RuntimeError('unverified ledger push')
+    raise RuntimeError('concurrent main updates')
+
+def reserve_remote(root,t,wanted,clock=now):
+    def change(ledger,at):
+        before=quota_state(ledger,at)[1]
+        n=reserve_slots(ledger,at,wanted)
+        return bool(n),(n,before,quota_state(ledger,at)[1])
+    return remote_ledger_transaction(root,change,'Reserve free Tennis API requests',
+                                     deadline=t+dt.timedelta(minutes=2),clock=clock)
+
+def pause_remote(root,until,clock=now):
+    def change(ledger,at):
+        quota_state(ledger,at)
+        old=stamp(ledger['blockedUntil']) if ledger.get('blockedUntil') else None
+        if old and old>=until:return False,old.isoformat()
+        ledger['blockedUntil']=until.isoformat()
+        return True,ledger['blockedUntil']
+    return remote_ledger_transaction(root,change,'Pause free Tennis API after quota or access warning',clock=clock)
 
 def upcoming(t,page=1,group='singles',ahead=1):
     day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
@@ -674,18 +715,16 @@ def main():
         raise RuntimeError('main workflow only')
     t=now()
     try:
-        ledger=json.loads(LEDGER.read_text()) if LEDGER.exists() else {'version':1,'reservations':[]}
         tasks=plan(t,manual)
-        report['localQuotaBefore']=quota_state(ledger,t)[1]
-        n=reserve_slots(ledger,t,len(tasks))
+        n,before,after=reserve_remote(ROOT,t,len(tasks))
+        report['localQuotaBefore']=before
         if not n:
             report['status']='no_safe_quota_slot'
             report['reason']='provider_backoff' if report['localQuotaBefore']['blockedUntil'] else 'local_rolling_limit'
             finish(report);return
         # Spend all reserved slots even if a request fails or the run is cancelled.
-        push_ledger(ledger,'Reserve free Tennis API requests')
         report['reserved']=n
-        report['localQuotaAfter']=quota_state(ledger,t)[1]
+        report['localQuotaAfter']=after
     except Exception as exc:
         report['status']='failed'
         report['reason']='reservation_failed_no_requests'
@@ -737,8 +776,7 @@ def main():
     report['unusedReserved']=n-report['requests']
     if blocked:
         # Conservative hold if actual provider allowance cannot be verified.
-        ledger['blockedUntil']=(now()+dt.timedelta(hours=24)).isoformat()
-        try:push_ledger(ledger,'Pause free Tennis API after quota or access warning')
+        try:pause_remote(ROOT,now()+dt.timedelta(hours=24))
         except Exception:report['backoffPersistence']='failed; hard-limit confirmation remains mandatory'
     finish(report)
     if report['status']=='failed' or report.get('backoffPersistence'):raise SystemExit(1)
@@ -754,6 +792,43 @@ def self_test():
     assert reserve_slots(full,t,2)==0
     assert reserve_slots(full,t+dt.timedelta(hours=1),2)==2
     assert reserve_slots({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=1)).isoformat()},t,2)==0
+    # Real local bare remote: a stale checkout cannot erase another reservation
+    # or unrelated commits, and a dirty working tree never enters the ledger commit.
+    with tempfile.TemporaryDirectory(prefix='tennis-quota-test-') as tmp:
+        root=pathlib.Path(tmp);remote=root/'remote.git';a=root/'a';b=root/'b'
+        def g(where,*args):
+            return subprocess.check_output(['git',*args],cwd=where,text=True,stderr=subprocess.PIPE).strip()
+        g(root,'init','--bare','--initial-branch=main',str(remote))
+        g(root,'clone',str(remote),str(a))
+        for where in (a,):
+            g(where,'config','user.name','Test');g(where,'config','user.email','test@example.invalid')
+        (a/'base.txt').write_text('original')
+        g(a,'add','base.txt');g(a,'commit','-m','initial');g(a,'push','origin','main')
+        g(root,'clone',str(remote),str(b))
+        g(b,'config','user.name','Test');g(b,'config','user.email','test@example.invalid')
+        (b/'other.txt').write_text('independent update')
+        g(b,'add','other.txt');g(b,'commit','-m','independent');g(b,'push','origin','main')
+        (a/'base.txt').write_text('dirty local')
+        local=g(a,'rev-parse','HEAD')
+        n,before,after=reserve_remote(a,t,2,clock=lambda:t)
+        assert n==2 and before['remainingHour']==2 and after['remainingHour']==0
+        assert reserve_remote(b,t,2,clock=lambda:t)[0]==0
+        assert g(a,'rev-parse','HEAD')==local and (a/'base.txt').read_text()=='dirty local'
+        g(b,'fetch','origin','main')
+        assert g(b,'show','FETCH_HEAD:other.txt')=='independent update'
+        assert g(b,'show','FETCH_HEAD:base.txt')=='original'
+        later=t+dt.timedelta(hours=1)
+        assert reserve_remote(b,later,2,clock=lambda:later)[0]==2
+        until=later+dt.timedelta(hours=24)
+        assert pause_remote(a,until,clock=lambda:later)==until.isoformat()
+        assert pause_remote(b,later+dt.timedelta(hours=2),clock=lambda:later)==until.isoformat()
+        assert reserve_remote(b,later+dt.timedelta(hours=2),2,clock=lambda:later+dt.timedelta(hours=2))[0]==0
+        g(a,'fetch','origin','main')
+        saved=json.loads(g(a,'show','FETCH_HEAD:data/tennis-rapidapi-free-quota.json'))
+        assert sum(r['count'] for r in saved['reservations'])==4 and saved['blockedUntil']==until.isoformat()
+        try:reserve_remote(a,t,2,clock=lambda:t+dt.timedelta(minutes=2))
+        except RuntimeError:pass
+        else:raise AssertionError('expired reservation accepted')
     assert len(plan(t))==2 and len(plan(t,True))==1
     families={k for d in range(3) for h in range(24) for k,_,_ in plan(t.replace(hour=h)+dt.timedelta(days=d))}
     assert families=={'upcoming','results','rankings','live','live_odds','prematch_odds','player_profile'}
