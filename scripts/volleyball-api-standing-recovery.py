@@ -229,6 +229,40 @@ def query_day(now, yesterday_has_gaps):
     utc=now.astimezone(dt.timezone.utc)
     return (utc.date()-dt.timedelta(days=1 if yesterday_has_gaps and utc.hour%3==0 else 0)).isoformat()
 
+def snapshot_days(now):
+    # The free UTC today/yesterday window overlaps three Bangkok calendar days.
+    # Also retain the preceding two local dates for existing result recovery.
+    day=now.astimezone(TH).date()
+    return [(day+dt.timedelta(days=i)).isoformat() for i in (-2,-1,0,1)]
+
+def collection_gaps(rows,now):
+    today=now.astimezone(dt.timezone.utc).date()
+    counts={today.isoformat():0,(today-dt.timedelta(days=1)).isoformat():0}
+    standing_ids={r["id"] for r in standing_gaps(rows)}
+    for r in rows:
+        t=stamp(r.get("start"))
+        if not t or r.get("sourceConflicts"):continue
+        date=t.date().isoformat()
+        if date not in counts:continue
+        if r["id"] in standing_ids or needs_result(r,now) or META["needs_metadata"](r):
+            counts[date]+=1
+    return counts
+
+def collection_day(now,counts):
+    today=now.astimezone(dt.timezone.utc).date().isoformat()
+    yesterday=(now.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1)).isoformat()
+    if not counts.get(today) and counts.get(yesterday):return yesterday
+    return query_day(now,bool(counts.get(yesterday)))
+
+def standing_targets(rows,external):
+    # Bind across snapshots, not just today's Bangkok file. Reject ambiguous
+    # joins across dates, and spend one table request on all its bound fixtures.
+    all_links=bind(rows,external)
+    gap_ids={r["id"] for r in standing_gaps(rows)}
+    links={k:v for k,v in all_links.items() if k in gap_ids}
+    counts=Counter(v[0] for v in links.values())
+    return links,counts
+
 def retry_deadline(value,now):
     try:
         if isinstance(value,str) and value.isdigit() and int(value)>0:
@@ -295,22 +329,19 @@ def main():
         return
     if not connection_preflight(token,approved):return
     docs={}
-    for offset in (0,1,2):
-        date=(now.astimezone(TH).date()-dt.timedelta(days=offset)).isoformat()
+    loader=runpy.run_path(str(ROOT/"scripts/sync-volleyball-daily-odds.py"))["load_snapshot"]
+    for date in snapshot_days(now):
         path=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
-        if not path.exists():continue
-        snapshot=read(path)
-        if snapshot.get("sport")=="volleyball" and snapshot.get("date")==date:
-            docs[date]=(path,snapshot)
+        snapshot,status=loader(path,"daily",date)
+        if snapshot is not None:docs[date]=(path,snapshot)
+        elif status!="missing":report_skip("snapshot_"+status)
     if day not in docs:report_skip("missing_current_day_snapshot");return
     p,doc=docs[day]
-    gaps=standing_gaps(doc["matches"])
-    result_gaps=any(needs_result(row,now) for _,snap in docs.values() for row in snap["matches"])
-    yesterday_gaps=any(needs_result(row,now) for date,(_,snap) in docs.items() if date!=day for row in snap["matches"])
-    metadata_gaps=any(META["needs_metadata"](row) for row in doc["matches"])
-    if not gaps and not result_gaps and not metadata_gaps:report_skip("no_recoverable_gaps");return
-    print(json.dumps({"volleyballStandingGapMatches":len(gaps),"volleyballResultGaps":result_gaps,"volleyballMetadataGaps":metadata_gaps}),flush=True)
-    selected_day=query_day(now,yesterday_gaps)
+    all_rows=[r for _,snapshot in docs.values() for r in snapshot["matches"]]
+    date_gaps=collection_gaps(all_rows,now)
+    if not any(date_gaps.values()):report_skip("no_recoverable_gaps");return
+    selected_day=collection_day(now,date_gaps)
+    print(json.dumps({"volleyballCollectionGapMatchesByUTCDate":date_gaps,"queryDate":selected_day}),flush=True)
     pages=state.get("pages") or {}
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
@@ -333,17 +364,10 @@ def main():
             n=fill_results(snapshot,matches,checked)
             if n or metadata:save(path,snapshot)
             recovered+=n
-        print(json.dumps({"volleyballResultRecovery":recovered,"queryDate":query_day(now,yesterday_gaps)}),flush=True)
+        print(json.dumps({"volleyballResultRecovery":recovered,"queryDate":selected_day}),flush=True)
         state.update(recoveredResults=recovered,recoveredMetadata=metadata);save_state(state)
-        # A newly verified gender may make a previously incomplete table match eligible.
-        gaps=standing_gaps(doc["matches"])
         if remaining<=5:report_skip("provider_quota_reserve");return
-        # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
-        all_links=bind(doc['matches'],matches)
-        gap_ids={r['id'] for r in gaps}
-        links={k:v for k,v in all_links.items() if k in gap_ids}
-        counts={}
-        for v in links.values():counts[v[0]]=counts.get(v[0],0)+1
+        links,counts=standing_targets(all_rows,matches)
         if not counts:report_skip("no_exact_standing_target");return
         attempts=state.get("standingAttempts")
         attempts=attempts if isinstance(attempts,dict) else {}
@@ -362,10 +386,13 @@ def main():
             state.update(status="invalid_standings_identity",remaining=remaining);save_state(state)
             report_skip("invalid_standings_identity");return
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
-        n=fill(doc,links,data,checked)
-        if n:
-            doc["volleyballApiStandingRecovery"]={"checkedAt":checked,"filledSides":n}
-            save(p,doc)
+        n=0
+        for path,snapshot in docs.values():
+            filled=fill(snapshot,links,data,checked)
+            if filled:
+                snapshot["volleyballApiStandingRecovery"]={"checkedAt":checked,"filledSides":filled}
+                save(path,snapshot)
+                n+=filled
         state.update(status="standings_checked",recoveredSides=n,remaining=remaining);save_state(state)
         print(json.dumps({"volleyballApiStandingRecovery":n,"matchedFixtures":len(links)}),flush=True)
     except HTTPError as e:
