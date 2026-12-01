@@ -19,6 +19,8 @@ on:
       - "scripts/check-football-summaries.py"
       - "scripts/check-sports-match.cjs"
       - "dist/odds-history.js"
+      - "dist/career-matches.js"
+      - "scripts/check-career-matches.cjs"
       - "dist/hub-core.js"
       - "scripts/check-odds-archive-browser.cjs"
       - "scripts/check-odds-archive-e2e.cjs"
@@ -120,6 +122,7 @@ jobs:
       - name: Verify authenticated multipart activation in Worker
         run: node scripts/check-runtime.mjs
       - run: node scripts/check-daily-ui.cjs
+      - run: node scripts/check-career-matches.cjs
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
       - run: node scripts/check-daily-tournaments.cjs
