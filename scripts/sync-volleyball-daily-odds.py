@@ -51,11 +51,10 @@ def pairs(matches,records,now):
         t=instant(r.get("checkedAt"))
         if not t or not 0<=(now-t).total_seconds()<=3600:
             continue
-        if m["status"]=="scheduled":
-            start=instant(m.get("start"))
-            if start and now>=start: continue
-        elif (start:=instant(m.get("start"))) and t<start:
-            continue
+        start=instant(m.get("start"))
+        if not start:continue
+        if m["status"]=="scheduled" and now>=start:continue
+        if m["status"]=="live" and t<start:continue
         book=r.get("bookmaker")
         if not isinstance(book,str) or norm(book) in ("","unknown","ไม่ระบุ_bookmaker","not_disclosed","n/a","-"):
             continue
@@ -90,15 +89,15 @@ def apply(doc,archive,now):
         raise ValueError("Snapshot identity mismatch")
     found=pairs(doc["matches"],archive["records"],now)
     changed=0
+    fresh_pair=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["fresh_pair"]
     for m in doc["matches"]:
         q=found.get(m["id"])
         if not q: continue
-        old=m.get("priceInfo") or {}
+        old=m.get("priceInfo")
+        old=old if isinstance(old,dict) else {}
         old_time=instant(old.get("checkedAt"))
-        valid_old=old.get("sameBookmaker") is True and len(m.get("prices") or [])==2 and all(type(p) in (int,float) and 1<p<100000 for p in m["prices"])
-        old_stage=stage(old)
-        phase_ok=(m["status"]=="live" and old_stage=="live") or (m["status"]=="scheduled" and old_stage in ("prematch","unknown"))
-        if valid_old and phase_ok and old_time and old_time>=instant(q["checkedAt"]) and old_time<=now and norm(old.get("observationBasis"))!="last_price_change" and not any(norm(old.get(k)) in HISTORICAL for k in ("phase","stage")): continue
+        # Do not let a newer but invalid board pair block verified recovery.
+        if fresh_pair(m,now) and old_time and old_time>=instant(q["checkedAt"]):continue
         m["prices"]=[s["price"] for s in q["sides"]]
         m["priceInfo"]=q
         changed+=1
