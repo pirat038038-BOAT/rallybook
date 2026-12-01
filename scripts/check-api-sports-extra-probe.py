@@ -237,8 +237,14 @@ for filename,folder,hours in [('api-basketball-team-directory.py','teams',168),(
  with tempfile.TemporaryDirectory() as tmp:
   root=pathlib.Path(tmp);games=[{'league':{'id':12,'season':'2026-2027'}}]*20+[{'league':{'id':14,'season':'2026-2027'}}]
   target=mod['choose'](root,games,cstamp);assert target['league']=='12'
-  mod['M']['save'](mod['path'](root,'12','2026-2027'),{'provider':'API-Basketball','leagueId':'12','season':'2026-2027','status':'ok','attemptedAt':(cstamp-dt.timedelta(hours=hours+1)).isoformat()})
+  # Create a real valid observed cache; an incomplete envelope is not evidence.
+  stamp=cstamp-dt.timedelta(hours=hours+1)
+  rows=[{'id':1,'name':'Example'}] if folder=='teams' else [[{'position':1,'stage':'Regular Season','group':{'name':'East'},'team':{'id':1,'name':'Example'},'league':{'id':12,'season':'2026-2027'}}]]
+  mod['store'](root,target,rows,stamp)
   assert mod['choose'](root,games,cstamp)['league']=='14'
+  # Invalid cached envelopes must not suppress a new lookup.
+  mod['M']['save'](mod['path'](root,'12','2026-2027'),{'provider':'API-Basketball','leagueId':'12','season':'2026-2027','status':'ok','attemptedAt':cstamp.isoformat()})
+  assert mod['choose'](root,games,cstamp)['league']=='12'
 print('PASS unchecked league scopes outrank already-observed high-volume leagues')
 
 # Fresh covered fixtures must not consume the remaining free game query,

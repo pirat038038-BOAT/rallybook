@@ -12,6 +12,14 @@ def valid_scope(league,season):
 def path(dist,league,season):
     if not valid_scope(league,season):raise ValueError('invalid_team_scope')
     return dist/'basketball-api'/'teams'/league/(season+'.json.gz')
+def scoped_cache(p,lid,s,key):
+    doc=L['safe_read'](p)
+    if doc.get('leagueId')!=lid or doc.get('season')!=s or doc.get('provider')!='API-Basketball' or doc.get('sourceOnly') is not True or not isinstance(doc.get(key),list):return {}
+    if any(not isinstance(r,dict) for r in doc[key]):return {}
+    if key=='teams' and any(not isinstance(r.get('teamId'),str) or not L['text'](r.get('name')) for r in doc[key]):return {}
+    if key=='tables' and any(not L['text'](r.get('stage')) or not L['text'](r.get('group')) or not isinstance(r.get('rows'),list) or any(not isinstance(t,dict) or not isinstance(t.get('teamId'),str) or not L['text'](t.get('name')) for t in r['rows']) for r in doc[key]):return {}
+    return doc
+
 def choose(dist,games,stamp):
     # Prioritize leagues appearing most often in the already downloaded games.
     # A failed entitlement check cools down seven days; an empty response one day.
@@ -24,7 +32,7 @@ def choose(dist,games,stamp):
     choices=[]
     for (lid,s),n in counts.items():
         t=None
-        p=path(dist,lid,s);doc=M['read'](p,{})
+        p=path(dist,lid,s);doc=scoped_cache(p,lid,s,'teams')
         if not isinstance(doc,dict):doc={}
         if doc.get('leagueId')==lid and doc.get('season')==s and doc.get('provider')=='API-Basketball':
             t=M['instant'](doc.get('attemptedAt'))
@@ -37,8 +45,10 @@ def choose(dist,games,stamp):
     return {'league':lid,'season':s}
 def store(dist,params,rows,stamp,denied=False):
     lid,s=params['league'],params['season'];p=path(dist,lid,s)
-    old=M['read'](p,{})
+    old=scoped_cache(p,lid,s,'teams')
     if not isinstance(old,dict) or old.get('leagueId')!=lid or old.get('season')!=s or old.get('provider')!='API-Basketball':old={}
+    previous=M['instant'](old.get('attemptedAt'))
+    if previous and previous>stamp:return {'status':'newer_cache_retained','received':len(rows),'normalized':0,'retained':len(old['teams']),'leagueId':lid,'season':s}
     counts=Counter(r.get('id') for r in rows if isinstance(r,dict) and type(r.get('id')) is int)
     teams=[]
     for r in rows:

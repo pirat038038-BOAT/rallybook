@@ -19,6 +19,18 @@ class Directory(unittest.TestCase):
    T['store'](d,P,[],NOW,denied=True)
    self.assertEqual(T['choose'](d,[g,g,other],NOW),{'league':'14','season':'2027'})
    self.assertEqual(T['choose'](d,[g],NOW+dt.timedelta(days=7)),P)
+ def test_corrupt_cache_recovery(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);g={'league':{'id':12,'season':'2026-2027'}}
+   T['store'](d,P,[{'id':1,'name':'Example'}],NOW)
+   p=T['path'](d,'12','2026-2027');p.write_bytes(b'bad gzip')
+   self.assertEqual(T['choose'](d,[g],NOW),P)
+   T['M']['save'](p,{'provider':'API-Basketball','leagueId':'12','season':'2026-2027','sourceOnly':True,'attemptedAt':NOW.isoformat(),'teams':None})
+   self.assertEqual(T['choose'](d,[g],NOW),P)
+   self.assertEqual(T['store'](d,P,[{'id':1,'name':'Example'}],NOW)['normalized'],1)
+   old=p.read_bytes()
+   self.assertEqual(T['store'](d,P,[],NOW-dt.timedelta(minutes=1))['status'],'newer_cache_retained')
+   self.assertEqual(p.read_bytes(),old)
  def test_data_retention(self):
   row={'id':1,'name':'Example','national':False,'country':{'name':'USA','code':'US'},'logo':'https://example.org/logo.png'}
   with tempfile.TemporaryDirectory() as tmp:

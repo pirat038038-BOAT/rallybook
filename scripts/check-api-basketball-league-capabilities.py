@@ -18,6 +18,15 @@ class Catalogue(unittest.TestCase):
   self.assertEqual(L['normalize']([g,g,None,{'id':True,'name':'Bad'}],T)['leagues'],[])
   g['seasons'] += [copy.deepcopy(g['seasons'][0]),{'season':'x'},{'season':2025,'start':'2025-12-31','end':'2025-01-01'}]
   self.assertEqual(L['normalize']([g],T)['seasonCount'],1)
+ def test_corrupt_and_wrong_schema_cache(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=pathlib.Path(tmp);L['publish'](p,[league()],T)
+   path=L['path'](p);path.write_bytes(b'invalid gzip')
+   self.assertTrue(L['due'](p,T));self.assertEqual(L['coverage'](p,'12','2026-2027',T),{})
+   L['M']['save'](path,{'provider':'API-Basketball','checkedAt':T.isoformat(),'leagues':[None]})
+   self.assertTrue(L['due'](p,T));self.assertEqual(L['coverage'](p,'12','2026-2027',T),{})
+   self.assertTrue(L['publish'](p,[league()],T)['saved'])
+   self.assertFalse(L['publish'](p,[league()],T-dt.timedelta(minutes=1))['saved'])
  def test_cache(self):
   with tempfile.TemporaryDirectory() as tmp:
    p=pathlib.Path(tmp)
