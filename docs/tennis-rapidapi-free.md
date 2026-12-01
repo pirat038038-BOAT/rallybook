@@ -36,9 +36,16 @@ failed or cancelled runs do not refund them. If main advances, fail closed.
 Unknown remaining quota, low quota, 401/403/429 pause further attempts.
 No retry or paid plan activation. Actual schedules may start late.
 
-Hourly families rotate between upcoming singles pages, doubles, ATP/WTA
-results, ranking pages, live lists plus one exact live-event odds request,
-and targeted archived pre-match odds for an upcoming stable match key.
+Hourly families start upcoming singles at page 1; a follow-up page is
+requested only when hasNextPage confirms it. Doubles, ATP/WTA results and
+ranking pages rotate with targeted archived pre-match odds and player
+profiles. Live-list follow-ups rotate recent odds, point-by-point and six-hour
+odds history. When no live matches are present, spend the reserved follow-up
+on upcoming fixtures or a tournament calendar (including next year in
+December). Calendar requests include ranking points and ATP prize money.
+Historical odds are sampled, not a complete archive: the endpoint documents
+default bookmaker/market filters when omitted. No additional request slots
+are allocated. Profile ranking is current, not rank at the date of a match.
 The available quota cannot cover all match-detail endpoints every hour.
 Data retrieval, source timestamp, and canonical coverage are different.
 No provider odds are counted as fresh unless a source timestamp is present;
