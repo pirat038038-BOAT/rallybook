@@ -114,6 +114,7 @@ def probe(token, day, opener=None, local=None, now=None, private_preview=None):
             if report["status"]=="free_key_verified" and local is not None:
                 audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
                 report["coverageDiagnostic"]=audit["compare"](payload["data"],local,day)
+                report["identitySchemaDiagnostic"]=audit["identity_schema"](payload["data"])
                 report["coverageDiagnostic"]["sourcePageComplete"]=report["hasMore"] is False and payload["meta"].get("has_more") is False
                 if private_preview is not None:
                     proposed,status=recovery_preview(payload,local,day,audit,now)
