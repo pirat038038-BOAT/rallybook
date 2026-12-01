@@ -1,7 +1,7 @@
 """Optional documented SportsAPI badminton fallback, approved free access only.
 Bounded fixture pages; no odds inference, no bypassing source limits.
 """
-import datetime as dt,json,os,pathlib,re,time,urllib.request,urllib.parse,urllib.error
+import datetime as dt,hashlib,json,os,pathlib,re,time,urllib.request,urllib.parse,urllib.error
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 BASE='https://api.sportsapi.app/v2/fixtures'
@@ -128,7 +128,39 @@ def board_meta(meta,day):
  if meta.get('hasNextPage') is True:raise ValueError('Missing next page cursor')
  return None,'nextCursor' in meta or meta.get('hasNextPage') is False
 
-def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
+def detail_signature(row):
+ # A changed identity, kickoff, status, score or set evidence invalidates
+ # the old no-improvement cooldown. Never bind cached data across fixtures.
+ values=[row.get(k) for k in ('id','aId','bId','sourceLeagueId','start','status','winner','score','periodScores','country','round','gender','discipline')]
+ return hashlib.sha256(json.dumps(values,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+def detail_eligible(row,history,now):
+ if not detail_gaps(row):return False
+ old=history.get(row['id'],{})
+ if not isinstance(old,dict) or old.get('signature')!=detail_signature(row):return True
+ try:stamp=dt.datetime.fromisoformat(old['checkedAt'])
+ except (KeyError,TypeError,ValueError):return True
+ if stamp.tzinfo is None or stamp>now:return True
+ # Unchanged no-gain attempts wait six hours; positive results wait three.
+ return now-stamp>=dt.timedelta(hours=3 if old.get('filled',0)>0 else 6)
+def detail_history(path,now):
+ try:
+  data=json.loads(path.read_text())
+  if not isinstance(data,dict):return {}
+  out={}
+  for k,v in data.items():
+   if not isinstance(k,str) or not k.startswith('sportsapi-badminton-') or not isinstance(v,dict):continue
+   stamp=dt.datetime.fromisoformat(v['checkedAt'])
+   if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<dt.timedelta(days=8):continue
+   if not isinstance(v.get('signature'),str) or not re.fullmatch(r'[a-f0-9]{64}',v['signature']) or type(v.get('filled')) is not int or not 0<=v['filled']<=5:continue
+   out[k]=v
+  return out
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):return {}
+def save_detail_history(path,history):
+ path.parent.mkdir(parents=True,exist_ok=True)
+ tmp=path.with_suffix('.tmp')
+ tmp.write_text(json.dumps(dict(sorted(history.items(),key=lambda x:x[1]['checkedAt'],reverse=True)[:5000]),separators=(',',':'))+'\n')
+ tmp.replace(path)
+def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,detail_cache_path=None):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
  approved=os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
  if enabled is None:enabled=bool(key.strip()) and approved
@@ -145,12 +177,14 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
    body=res.read(5000001)
   if len(body)>5000000:raise ValueError('Response too large')
   return json.loads(body)
+ # The caller already rotates its remaining date scopes. Preserve that
+ # priority, especially today's and tomorrow's boards, here.
+ history_path=detail_cache_path if detail_cache_path is not None else (quota_path.with_name('badminton-sportsapi-detail-attempts.json') if fetch is None else None)
+ now=dt.datetime.now(dt.timezone.utc)
+ history=detail_history(history_path,now) if history_path is not None else {}
+ eligible=lambda r:detail_eligible(r,history,now)
  fetch=fetch or network;rows=[];reports=[];budget=HOURLY_CAP;blocked=False
- # Preserve today's board first; rotate other date scopes each hourly run.
- day_order=list(days)
- if len(day_order)>2:
-  others=day_order[1:];offset=int(dt.datetime.now(TZ).timestamp()//3600)%len(others)
-  day_order=day_order[:1]+others[offset:]+others[:offset]
+ day_order=list(dict.fromkeys(days))
  for day in day_order:
   if budget<=0:
    reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
@@ -158,7 +192,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
   # Reserve one request for exact detail when today's board has gaps.
   while budget>0:
    # Keep a detail call for an actual gap, including on a multi-page today board.
-   if budget==1 and any(detail_gaps(r) for r in rows+list(accepted.values())):
+   if budget==1 and any(eligible(r) for r in rows+list(accepted.values())):
     reason='Page budget reserved for missing-field detail';break
    if deadline is not None and time.monotonic()+8>deadline:reason='Time budget reached';break
    query={'date':day,'sport':'badminton','tz':'Asia/Bangkok'}
@@ -198,14 +232,17 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
  # Use at most two extra detail calls, only for actual missing fields.
  # The dated board is always attempted first; never retry a rate-limited source.
  candidates=[r for r in rows if detail_gaps(r)]
- targets=detail_targets(candidates,days,int(dt.datetime.now(TZ).timestamp()//3600))
- summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'candidateMatches':len(candidates),'source':BASE}
+ available=[r for r in candidates if eligible(r)]
+ targets=detail_targets(available,days,int(dt.datetime.now(TZ).timestamp()//3600))
+ summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'candidateMatches':len(candidates),'eligibleMatches':len(available),'cooldownMatches':len(candidates)-len(available),'source':BASE}
  if not blocked:
   for row in targets[:budget]:
    if deadline is not None and time.monotonic()+8>deadline:break
    summary['requested']+=1
    try:
+    signature=detail_signature(row)
     raw=fetch(row['source'])['data'];count=recover_detail(row,raw,dt.datetime.now(TZ).isoformat())
+    history[row['id']]={'signature':signature,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'filled':count}
     summary['matches']+=int(count>0);summary['filledFields']+=count
    except QuotaDeferred as e:
     summary['error']=str(e);break
@@ -215,4 +252,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
    except (ValueError,TypeError,KeyError,AttributeError,OSError) as e:summary['error']=type(e).__name__
  if summary['requested']:summary['status']='partial' if summary.get('error') else 'ok'
  if candidates:reports.append(summary)
+ if history_path is not None and history:
+  try:save_detail_history(history_path,history)
+  except OSError:summary['cacheStatus']='write_failed'
  return rows,reports
