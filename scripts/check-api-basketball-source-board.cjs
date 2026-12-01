@@ -7,3 +7,8 @@ const doc={sport:'basketball',provider:'API-Basketball',sourceOnly:true,date,che
 const html=render(doc,date);
 assert(html.includes('2 นัด'));assert(html.includes('ตรงกับตารางหลัก 1 นัด'));assert(html.includes('ยังไม่ยืนยันการจับคู่ 1 นัด'));assert(html.includes('&lt;Alpha&gt;'));assert(html.includes('80 : 60'));assert(html.includes('Q4 20:15'));assert(!html.includes('<Alpha>'));assert.equal(render(doc,'2026-12-02'),'');assert.equal(render({...doc,sourceOnly:false},date),'');
 console.log('PASS: separate API source board, unique IDs, cross-source counts, escaped team names, periods and date binding');
+
+const catalogue=c.window.RallybookSports.apiBasketballCatalogue;
+const catalogueDoc={provider:'API-Basketball',coverageIsEntitlement:false,leagues:Array.from({length:55},(_,i)=>({leagueId:String(i+1),country:i===0?'USA':'France',name:i===0?'NBA':'League '+i,seasons:[{season:'2026-2027',coverage:{standings:true,odds:false}},{season:'2024',coverage:{odds:i===0}}]}))};
+let all=catalogue(catalogueDoc);assert.equal(all.leagues,55);assert.equal(all.seasonCount,110);assert.equal(all.total,110);assert.equal(all.rows.length,50);assert.equal(catalogue(catalogueDoc,{page:8}).rows.length,10);assert.equal(catalogue(catalogueDoc,{query:'nba',season:'2024',coverage:'odds'}).total,1);assert.equal(catalogue(catalogueDoc,{season:'2026-2027',coverage:'odds'}).total,0);assert.equal(catalogue({...catalogueDoc,coverageIsEntitlement:true}).total,0);
+console.log('PASS: source league catalogue filters, explicit provider coverage, pagination and entitlement distinction');
