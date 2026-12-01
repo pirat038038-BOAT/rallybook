@@ -4,7 +4,9 @@
 // Pending historical archives, native HTML and odds report freshness are reported separately.
 // --strict-odds requires a current-day, recent, verified odds report; it is not a coverage target gate.
 // --strict-html requires a receipt with no pending native HTML; it does not fetch live HTML.
+// --strict-sports requires recent verified fixture attempts for the four additional sports.
 'use strict';
+const sportsAudit=require('./audit-sports-receipt.cjs');
 // Validate evidence structure, not live bytes. The publisher verifies bytes.
 function multipartEvidence(receipt){
  if(!receipt||!Object.hasOwn(receipt,'multipartArchives'))return {status:'legacy_or_not_reported',archives:0,readbackPaths:0};
@@ -153,7 +155,7 @@ function selfTest(){
  check(audit(h,{...r,pendingNativeHtml:['../index.html']},now).nativeHtmlStatus==='unknown','unsafe native path');
  check(audit(h,{...r,pendingNativeHtml:['index.html','index.html']},now).nativeHtmlStatus==='unknown','duplicate native path');
  check(auditOdds({...o,sports:{...o.sports,football:{...o.sports.football,matches:11}}},or,now).problems.includes('local_published_odds_count_mismatch:football'),'equal timestamps but conflicting counts');
- return count;
+ return count+sportsAudit.selfTest();
 }
 if (require.main === module) {
  const fs=require('node:fs'),path=require('node:path');
@@ -164,9 +166,10 @@ if (require.main === module) {
    const load=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
    const receipt=load('data/github-readback.json'),now=new Date().toISOString();
    const result=audit(load('dist/daily/update-health.json'),receipt,now);
+   result.sportsDaily=sportsAudit.auditSports(load('dist/daily/update-health.json'),receipt,now);
    result.odds=auditOdds(load('dist/odds-history/update-health.json'),receipt,now);
    console.log(JSON.stringify(result,null,2));
-   if((process.argv.includes('--strict')&&result.dataStatus!=='verified_fresh')||(process.argv.includes('--strict-current')&&result.currentDayStatus!=='verified_fresh')||(process.argv.includes('--strict-odds')&&result.odds.status!=='verified_recent_report')||(process.argv.includes('--strict-html')&&result.nativeHtmlStatus!=='clear'))process.exitCode=2;
+   if((process.argv.includes('--strict')&&result.dataStatus!=='verified_fresh')||(process.argv.includes('--strict-current')&&result.currentDayStatus!=='verified_fresh')||(process.argv.includes('--strict-odds')&&result.odds.status!=='verified_recent_report')||(process.argv.includes('--strict-html')&&result.nativeHtmlStatus!=='clear')||(process.argv.includes('--strict-sports')&&result.sportsDaily.publicationStatus!=='verified_recent_attempts'))process.exitCode=2;
   } catch(error) { console.error('Publication audit failed: '+error.message);process.exitCode=2; }
  }
 }
