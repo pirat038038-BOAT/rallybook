@@ -43,7 +43,8 @@ def snapshot(games,rows,day,stamp):
         if r and (row_counts[r['id']]!=1 or r.get('sourceConflicts')):r=None;reasons[sid]='canonical_conflict'
         reason='matched' if r else reasons.get(sid) or M['mapping_rejection'](f,scoped,exact,'basketball')
         counts[reason]+=1
-        status=STATUS.get(f['status'],'unconfirmed')
+        raw_status=f['status'] if isinstance(f['status'],str) else None
+        status=STATUS.get(raw_status,'unconfirmed')
         total,periods=G['score_parts'](raw)
         winner=None
         if status not in ('completed','live'):total=periods=None
@@ -56,7 +57,7 @@ def snapshot(games,rows,day,stamp):
          'a':f['home'],'b':f['away'],'aId':teamids[0],'bId':teamids[1],'competition':f['league'],'leagueId':f['leagueId'],'season':f['season'],
          'country':string(f.get('country')),'competitionType':string(raw['league'].get('type')),'round':string(raw.get('stage')),
          'week':string(raw.get('week')) if type(raw.get('week')) is not int else str(raw['week']),'venue':string(raw.get('venue')),
-         'status':status,'sourceStatus':f['status'],'score':total,'periodScores':periods,'winner':winner,'provider':'API-Basketball',
+         'status':status,'sourceStatus':raw_status,'score':total,'periodScores':periods,'winner':winner,'provider':'API-Basketball',
          'source':G['SOURCE'],'checkedAt':stamp.isoformat(),'canonicalId':r['id'] if r else None,'mappingStatus':reason})
     out.sort(key=lambda r:(r['start'],r['id']))
     return {'sport':'basketball','date':day,'provider':'API-Basketball','source':G['SOURCE'],'checkedAt':stamp.isoformat(),'sourceOnly':True,'sourceCount':len(games),'matches':out,'counts':dict(counts)}
@@ -66,7 +67,7 @@ def secondary_date(first,local_now):
     # Reserve most unused second calls for tomorrow; rotate yesterday and the
     # next week to recover completed results and longer-range schedules.
     h=local_now.hour
-    delta=-1 if h%6==0 else 2+h%6 if h%6 in (4,5) else 1
+    delta=-1 if h%6==0 else 2+h//4 if h%4==3 else 1
     return (today+dt.timedelta(days=delta)).isoformat()
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
