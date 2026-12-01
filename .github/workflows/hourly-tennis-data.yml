@@ -10,6 +10,8 @@ on:
       - "dist/runtime-data.js"
       - "scripts/check-runtime-data.cjs"
       - "dist/daily.js"
+      - "dist/career.js"
+      - "dist/career-matches.js"
       - "scripts/explorer-data.py"
       - "scripts/refresh-daily.py"
       - "scripts/check-daily-ui.cjs"

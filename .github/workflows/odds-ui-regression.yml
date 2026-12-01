@@ -20,6 +20,8 @@ on:
       - "scripts/check-sports-match.cjs"
       - "dist/odds-history.js"
       - "dist/career-matches.js"
+      - "dist/career.js"
+      - "scripts/check-career-ui.cjs"
       - "scripts/check-career-matches.cjs"
       - "dist/hub-core.js"
       - "scripts/check-odds-archive-browser.cjs"
@@ -123,6 +125,7 @@ jobs:
         run: node scripts/check-runtime.mjs
       - run: node scripts/check-daily-ui.cjs
       - run: node scripts/check-career-matches.cjs
+      - run: node scripts/check-career-ui.cjs
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
       - run: node scripts/check-daily-tournaments.cjs
