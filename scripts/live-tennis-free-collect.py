@@ -520,7 +520,11 @@ def fixture_scope_plan(at):
 def future_window(at):
     # Request genuinely future scheduled data, not a guessed annual calendar.
     day=at.astimezone(dt.timezone.utc).date()
-    lo,hi=(1,14) if day.toordinal()%2==0 else (15,31)
+    # Two existing fourth-call slots per day cover four smaller windows
+    # across two UTC days. Smaller windows reduce the risk of a 200-row cap.
+    windows=((1,7),(8,14),(15,21),(22,31))
+    slot=0 if at.astimezone(dt.timezone.utc).hour<22 else 1
+    lo,hi=windows[(day.toordinal()%2)*2+slot]
     return {'status':'upcoming','from':(day+dt.timedelta(days=lo)).isoformat(),
             'to':(day+dt.timedelta(days=hi)).isoformat(),'limit':LIMIT,'offset':0}
 
@@ -534,8 +538,12 @@ def future_summary(data,params,at):
         if r.get('status')!='upcoming' or not params['from']<=day<=params['to']:
             outside+=1;continue
         valid.append(r)
+    complete=(report['hasMore'] is False and report['offset']==params.get('offset',0)==0
+        and report['limit']==params.get('limit',LIMIT) and report['pageCount']==report['rowsReturned']
+        and report['providerTotal']==len(valid)==report['rowsReturned'])
     return {**matches({'data':valid},at),**report,'requestedUtcDates':[params['from'],params['to']],
             'eligibleUpcomingRows':len(valid),'outsideRequestedScope':outside,'unknownStart':unknown,
+            'allReportedFutureRowsObserved':complete,
             'scope':'one future listing page; no annual completeness claim'}
 
 def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None):
@@ -628,7 +636,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
             ids=sorted({r[k] for r in rows if isinstance(r,dict) for k in ('player1_id','player2_id') if ident(r.get(k))})
             live_rows,_=unique_rows(live)
             mids=sorted(r['id'] for r in live_rows if r.get('status')=='live')
-            if hour==22:extra=call('/matches',future_window(at),'future_window')
+            if hour in (16,22):extra=call('/matches',future_window(at),'future_window')
             elif mids and hour%9 in (0,1):extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
             elif hour%9==4:
                 params={'limit':LIMIT,'offset':0}
@@ -788,7 +796,44 @@ def self_test():
     fp={'from':'2026-12-31','to':'2027-01-14'}
     ff=future_summary({'data':[{'id':1,'status':'upcoming','scheduled_time':'2027-01-01T00:00:00Z'},{'id':2,'status':'live','scheduled_time':'2027-01-01T01:00:00Z'},{'id':3,'status':'upcoming','scheduled_time':None}]},fp,t)
     assert ff['eligibleUpcomingRows']==1 and ff['outsideRequestedScope']==1 and ff['unknownStart']==1 and ff['byBangkokSeason']=={'2027':1}
+    assert not ff['allReportedFutureRowsObserved']
+    complete_page={'data':[{'id':1,'status':'upcoming','scheduled_time':'2027-01-01T00:00:00Z'}],
+        'meta':{'count':1,'total':1,'offset':0,'limit':LIMIT,'has_more':False}}
+    assert future_summary(complete_page,fp,t)['allReportedFutureRowsObserved']
+    assert not future_summary({**complete_page,'meta':{**complete_page['meta'],'has_more':True}},fp,t)['allReportedFutureRowsObserved']
+    assert not future_summary({**complete_page,'meta':{**complete_page['meta'],'total':2}},fp,t)['allReportedFutureRowsObserved']
+    assert not future_summary({**complete_page,'data':[{'id':1,'status':'live','scheduled_time':'2027-01-01T00:00:00Z'}]},fp,t)['allReportedFutureRowsObserved']
+
     assert future_window(t)['from']>t.date().isoformat()
+    # Both slots already reserve enrichment even if all lists overflow.
+    base=dt.datetime(2026,12,1,tzinfo=dt.timezone.utc)
+    observed_windows=set()
+    for offset in (0,1):
+        for hour in (16,22):
+            at=base+dt.timedelta(days=offset,hours=hour)
+            params=future_window(at)
+            lo=(dt.date.fromisoformat(params['from'])-at.date()).days
+            hi=(dt.date.fromisoformat(params['to'])-at.date()).days
+            observed_windows.add((lo,hi))
+            assert params['offset']==0 and params['limit']==LIMIT and params['status']=='upcoming'
+    assert observed_windows=={(1,7),(8,14),(15,21),(22,31)}
+    assert (dt.date.fromisoformat(future_window(base.replace(hour=22))['to'])-
+            dt.date.fromisoformat(future_window(base.replace(hour=22))['from'])).days<=9
+    # Cross-year windows must retain real calendar dates.
+    late=dt.datetime(2026,12,31,22,tzinfo=dt.timezone.utc)
+    assert future_window(late)['from'].startswith('2027-')
+    for hour in (16,22):
+        calls.clear()
+        def future_get(path,params,key,history_approved=False):
+            calls.append((path,dict(params)))
+            if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+            return {'data':[], 'meta':{'count':0,'total':201,'limit':200,'offset':0,'has_more':True}}
+        with patch(__name__+'.get',side_effect=future_get):
+            sr=collect('fake',at=base.replace(hour=hour))
+            assert sr['requests']==4 and sr['usageChecks']==4
+            assert sr['endpoints'][-1]['family']=='future_window'
+            assert calls[-1]==('/matches',future_window(base.replace(hour=hour)))
+
     assert round_evidence({'is_qualifying':False,'round_code':'R32'})
     assert not round_evidence({'is_qualifying':None,'round_code':'R32'})
     assert not round_evidence({'is_qualifying':True,'round_code':'F'})
