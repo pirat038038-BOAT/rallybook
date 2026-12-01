@@ -233,3 +233,19 @@ changed=copy.deepcopy(b);changed['fieldEvidence']['score']['basis']='different'
 assert S['fixture_content'](a)!=S['fixture_content'](changed)
 assert a['fieldEvidence']['score']['checkedAt']==checked
 print('PASS: failed-detail cooldown, isolated malformed cache entries and stable recovered score evidence across pages')
+
+# Invalid or disputed game evidence cannot count as complete or consume a
+# game-only detail request. Preserve independent metadata recovery.
+complete=S['normalize'](full,day,checked)
+assert S['valid_games'](complete) and S['detail_gaps'](complete)==0
+for flags in ({'winner':True},{'periodScoreConflict':True},{'sourceConflicts':[{'reason':'disputed'}]},{'statusDetail':'awarded'},{'statusDetail':'retired'}):
+ disputed=dict(complete,**flags)
+ assert not S['valid_games'](disputed) and not S['game_gap'](disputed) and S['detail_gaps'](disputed)==0
+ assert not S['detail_targets']([disputed],[day],0)
+row=S['normalize'](raw,day,checked);row['periodScoreConflict']=True
+assert S['detail_gaps'](row)==2 and S['recover_detail'](row,full,checked)==2
+assert row['periodScores']==[['21'],['15']] and row['periodScoreConflict'] is True
+assert row['country']=='Testland' and row['round']=='Final'
+assert S['detail_signature'](complete)!=S['detail_signature'](dict(complete,periodScoreConflict=True))
+assert S['detail_signature'](complete)!=S['detail_signature'](dict(complete,statusDetail='retired'))
+print('PASS: strict SportsAPI game evidence and useful detail requests only')
