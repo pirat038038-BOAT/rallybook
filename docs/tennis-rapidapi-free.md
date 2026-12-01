@@ -89,3 +89,41 @@ are separate counts. The player ranking-history endpoint is sampled with
 without forward-filling missing observations or treating current rank as rank
 at match date. No extra requests and no publication of ranking data.
 Reference: https://docs.tennis-api.com/rankings
+
+## Live statistics and additional free sources (reviewed 2026-12-01)
+
+The existing live follow-up slot now rotates point-by-point, six-hour odds
+history, detailed live match statistics, and recent odds. Statistics use
+`/tennis/v2/extend/api/event/get/statistics/{eventId}`, never the core fixture ID.
+Report 15 documented paired metrics per observed period (ALL and sets 1–5),
+including zero counts, and reject inconsistent sides or invalid denominators.
+Missing periods remain unknown; no canonical import and no extra request.
+Reference: https://docs.tennis-api.com/live-event-and-odds
+
+Before adding subscriptions, test the existing TENNIS_API_FREE_KEY and its
+billing hard limit. Additional provider candidates, not yet connected:
+
+- DataSportsAPI: https://datasportsapi.com/pricing/ — existing DATASPORTSAPI
+  secret may already cover this service; confirm the provider and plan before
+  use. Free is advertised as 100 requests/day across sports (temporary beta
+  1,000/day on some pages), 10/minute, seven days of history; no free odds.
+  Useful for fixtures, results, statistics, H2H and rankings. Do not budget
+  above 100/day; share a single quota ledger across sports.
+- Live Tennis API: https://livetennisapi.com/subscribe/free — 100/day, no
+  card; live/upcoming, players and tournaments. Free odds and comprehensive
+  historical results are not included. Use only after terms review and
+  measured incremental coverage. https://docs.livetennisapi.com/reference.html
+- Tennis Database API: https://tennisdatabaseapi.com/documentation/plans —
+  50/day, short date window; yesterday's price/statistics access per plan
+  table. Verify exact endpoint access and storage/public display rights;
+  no bulk replication or competing product. Not recommended for automatic
+  archive ingestion without written permission.
+  https://tennisdatabaseapi.com/terms
+- SportStatsAPI: https://sportstatsapi.com/developers/free-tennis-api/ —
+  free non-commercial attribution-required plan; do not use for monetized
+  Rallybook without appropriate permission.
+
+No additional account is required for this code change. UTR coverage and
+fresh quote improvement remain unverified. Never create duplicate accounts
+or bypass limits. Separate source IDs, storage permissions and real observed
+coverage must be verified before any public integration.
