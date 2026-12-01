@@ -63,7 +63,7 @@ class Stop(Exception):pass
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):return None
 def fetch(sport,path,params,report,day):
- if sport not in SPORTS or path not in ('/games','/odds'):raise Stop('invalid_endpoint')
+ if sport not in SPORTS or (path not in ('/games','/odds') and not (sport=='basketball' and path=='/leagues' and report.get('mode')=='approved_supplement' and not params)):raise Stop('invalid_endpoint')
  if utc_day(now())!=day:raise Stop('reservation_expired')
  if report['requests']>=CAP:raise Stop('reserved_limit')
  if report.get('mode')=='approved_supplement' and now().strftime('%Y-%m-%dT%H')!=report['reservedHour']:raise Stop('reservation_expired')
@@ -173,6 +173,7 @@ def collect_import(sport,stamp):
   games=fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
   if sport=='basketball':
    B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
+   L=runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))
    saved=B['publish'](D,games,target_date,now())
    report['sourceBoard']=saved
    report['gameRecovery']=saved['gameRecovery']
@@ -185,11 +186,20 @@ def collect_import(sport,stamp):
    sync=runpy.run_path(str(ROOT/'scripts/sync-volleyball-daily-odds.py'))
    archive=M['read'](D/'odds-history'/sport/(local+'.json.gz'),{'records':[]})
    covered=set(sync['pairs'](primary,archive['records'],now()))
+  if sport=='basketball':
+   # Catalogue flags are data coverage only, not proof of plan entitlement.
+   before=len(links)
+   links={sid:pair for sid,pair in links.items() if L['coverage'](D,pair[0]['leagueId'],pair[0]['season'],now()).get('odds') is not False}
+   report['excludedNoAdvertisedOdds']=before-len(links)
   stored=cursor.get(sport,{})
   selected_cursor=priority['cursor_for'](stored,target_date,local) if priority else stored
   key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
   if not key:
    if sport=='basketball':
+    if L['due'](D,now()):
+     leagues=fetch(sport,'/leagues',{},report,day)
+     report['leagueCatalogue']=L['publish'](D,leagues,now())
+     report['status']='games_and_league_catalogue';return report
     second=B['secondary_date'](target_date,now().astimezone(TZ))
     second_games=fetch(sport,'/games',{'date':second,'timezone':'Asia/Bangkok'},report,day)
     report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
