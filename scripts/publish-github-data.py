@@ -216,6 +216,18 @@ def publication_readback_hashes(files, paths, plan):
  result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
  return result
 
+def sports_daily_layout_readback(files, hashes, pending_html):
+ """Verify published reader bytes independently of optional data providers."""
+ path='sports-daily.js'
+ if path not in files or hashes.get(path)!=files[path][0]:
+  raise RuntimeError('Daily sports reader not checksum verified')
+ code=files[path][2].read_text(encoding='utf-8')
+ return {'readerSha256':hashes[path],'assetReadbackVerified':True,
+  'continuousTableCodePresent':"shown.length?table(shown,sport):" in code and "u.searchParams.delete('view')" in code,
+  'legacyShellAdapterPresent':'async function start(){syncContinuousDailyShell(document);' in code,
+  'nativeHtmlPending':'sports.html' in pending_html,
+  'browserRenderingVerified':False}
+
 def sportapi_board_readback(files, hashes, today):
  """Report only checksum-verified assets, not browser rendering or unique matches."""
  path='sportapi-ai-football-board.json'
@@ -281,7 +293,8 @@ def publish(staging):
  mandatory.update({'odds-history/update-health.json','markets/index.json','odds-history/free-quota-plan.json'})
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
- if 'sportapi-ai-football-board.json' in files:mandatory.update({'sportapi-ai-football-board.json','sports-daily.js'})
+ mandatory.add('sports-daily.js')
+ if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
  if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
@@ -333,6 +346,7 @@ def publish(staging):
    'attemptedAt':doc.get('attemptedAt'),'connectionStatus':doc.get('connectionStatus'),
    'sha256':files[f'sports-daily/{sport}/{today}.json.gz'][0],'readbackVerified':True}
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
+ summary['sportsDailyLayout']=sports_daily_layout_readback(files,hashes,pending_html)
  sportapi=sportapi_board_readback(files,hashes,today)
  if sportapi is not None:summary['sportApiAiFootballBoard']=sportapi
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
