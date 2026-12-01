@@ -1,0 +1,26 @@
+name: Badminton free calendar quota
+on:
+  pull_request:
+    paths:
+      - "scripts/badminton-yesterday-results.py"
+      - "scripts/refresh-sports-daily.py"
+      - "scripts/check-badminton-free-calendar.py"
+      - "dist/sports-daily.js"
+      - ".github/workflows/badminton-free-calendar.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python scripts/check-badminton-free-calendar.py
+      - run: python scripts/check-badminton-config.py
+      - run: python scripts/check-badminton-sportsapi-detail.py
+      - run: node scripts/check-sports-daily.cjs

@@ -329,7 +329,7 @@ def badminton_day_health(day,reports,rows):
  # A successful board for another day or a detail request is not proof
  # of today's schedule. Date-less sources qualify only with rows on this day.
  observed={r.get('provider') for r in rows if r.get('date')==day}
- relevant=[r for r in reports if r.get('date') in (None,day)]
+ relevant=[r for r in reports if r.get('date') in (None,day) and r.get('scope')!='season_calendar']
  def is_board(r):
   if r.get('scope')=='exact_fixture_detail':return False
   return r.get('date')==day or r.get('provider') in observed
@@ -372,10 +372,13 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # Reserve independent workers for optional badminton providers. They have
  # their own bounded requests and share the existing overall refresh deadline.
  # This prevents the last public board task from starving their entire window.
- optional_days=[(today+dt.timedelta(days=n)).isoformat() for n in (0,-1,1,2) if today+dt.timedelta(days=n) in days]
+ # Always keep today and tomorrow, then rotate other in-window dates.
+ offset=int(now.timestamp()//3600)
+ far=[n for n in (-1,-2,-3,2,3,4,5,6,7) if today+dt.timedelta(days=n) in days]
+ optional_days=[(today+dt.timedelta(days=n)).isoformat() for n in (0,1,*([far[offset%len(far)]] if far else [])) if today+dt.timedelta(days=n) in days]
  with concurrent.futures.ThreadPoolExecutor(max_workers=2) as optional:
   sa_job=optional.submit(SPORTSAPI['collect'],optional_days,deadline=deadline)
-  ba_job=optional.submit(BADMINTONAPI['collect'],dt.datetime.now(TZ),{day.isoformat() for day in days})
+  ba_job=optional.submit(BADMINTONAPI['collect_free'],dt.datetime.now(TZ),{day.isoformat() for day in days})
   with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
    for i,(sport,rows,report) in enumerate(pool.map(fetch,jobs),1):
     results[sport].extend(rows);reports[sport].append(report)
