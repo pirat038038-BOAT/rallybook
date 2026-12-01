@@ -15,8 +15,10 @@ async function mount(doc,fetcher){
  btn.onclick=async()=>{btn.disabled=true;links.replaceChildren();msg.textContent='กำลังตรวจเส้นทางเว็บไซต์เดียวกัน';
   try{
    const r=await fetcher('/workspace/health',{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000)});
-   if(!r.ok||!(r.headers.get('content-type')||'').startsWith('application/json')||!verifiedHealth(await r.json()))throw Error('not verified');
+   if(!r.ok||!(r.headers.get('content-type')||'').startsWith('application/json'))throw Error('not verified');
+   const health=await r.json();if(!verifiedHealth(health))throw Error('not verified');
    for(const [key,label] of [['finance','Project Finance · การเงินโครงการ'],['timeline','Project Timeline'],['research','Sports Research RC']]){const a=doc.createElement('a');a.href=routes[key];a.textContent=label;links.append(a)}
+   if(health.personalFinance==='/workspace/personal-finance'){const a=doc.createElement('a');a.href='/workspace/personal-finance';a.textContent='Personal Finance · การเงินส่วนตัว';links.prepend(a)}
    msg.textContent='พบ backend ที่รายงานเส้นทางตามสัญญา · ต้องเข้าสู่ระบบแยกก่อนใช้งาน · ยังไม่ยืนยันข้อมูลหรือความปลอดภัยจริง';
   }catch{msg.textContent='ยังไม่พบ backend ที่ยืนยันเส้นทางได้ · ระบบกีฬาเดิมยังใช้งานตามปกติ'}finally{btn.disabled=false}
  };
