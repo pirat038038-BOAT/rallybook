@@ -205,3 +205,17 @@ for(const page of ['index.html','sports.html','sports-match.html']){
  assert(footer.some(x=>x.includes('href="https://sportstatsapi.com"')&&x.includes('>Data: SportStatsAPI</a>')&&!/\bhidden\b|display\s*:\s*none/i.test(x)),'Missing visible SportStatsAPI attribution: '+page);
 }
 console.log('PASS: visible linked SportStatsAPI attribution on three data surfaces');
+
+const lmBase={country:'GB',competition:'League <test>',gender:'men',provider:'ESPN',status:'scheduled',standings:[{rank:1,points:0,views:{overall:{wins:0,draws:0,losses:0}}},null]};
+const lmAlt={rank:2,points:0,wins:0,draws:0,losses:0};
+const lmRows=[lmBase,{...lmBase,status:'live',footballDataStandings:[lmAlt,lmAlt]},{...lmBase,status:'completed'},{...lmBase,provider:'Other',gender:'women'}];
+const lm=S.footballLeagueMonitor(lmRows);
+assert.equal(lm.length,2);
+const lmMen=lm.find(g=>g.provider==='ESPN');
+assert.equal(lmMen.matches,2);assert.equal(lmMen.primary,10);assert.equal(lmMen.recovered,5);assert.equal(lmMen.missing,5);assert.equal(lmMen.coveragePct,75);
+assert.equal(lm.find(g=>g.provider==='Other').coveragePct,50);
+assert(S.footballLeagueMonitorHtml(lmRows).includes('League &lt;test&gt;'));
+assert(S.footballLeagueMonitorHtml(lmRows).includes('75.00%'));
+assert.equal(S.footballLeagueMonitorHtml([]),'');
+assert.equal(S.footballLeagueMonitor([{...lmBase,standings:[{rank:0,points:0,wins:0,draws:0,losses:0},null],form:{records:[[1,2,3],[1,2,3]]}}])[0].primary,4);
+console.log('PASS: football league monitor separates verified fallback, zero counts, source scope and excludes historical form');
