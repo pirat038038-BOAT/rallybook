@@ -253,13 +253,13 @@ def main():
     if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main" or os.environ.get("GITHUB_REPOSITORY")!="pirat038038-BOAT/rallybook":return
     token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
     approved=os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() in ("yes","true")
-    if not connection_preflight(token,approved):return
     now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
     state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     retry=stamp(state.get("retryAfter"));attempt=stamp(state.get("lastAttempt"))
     if (retry and now<retry) or (attempt and 0<=(now-attempt).total_seconds()<3300):
         print("VolleyballAPI recovery deferred by provider backoff or hourly budget",flush=True)
         return
+    if not connection_preflight(token,approved):return
     docs={}
     for offset in (0,1,2):
         date=(now.astimezone(TH).date()-dt.timedelta(days=offset)).isoformat()
