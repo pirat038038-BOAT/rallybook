@@ -23,6 +23,9 @@ def quote_state(q,now):
  checked=timestamp(q.get('checkedAt'))
  if not checked or not now or checked>now:return 'unverified'
  return 'fresh' if (now-checked).total_seconds()<=3600 else 'stale'
+def phase_compatible(r,q):
+ live=any(str(q.get(k) or '').lower() in ('live','inplay','in_play') for k in ('phase','stage')) or q.get('inPlay') is True
+ return not ((r.get('status')=='live' and not live) or (r.get('status')=='scheduled' and live))
 def selected_quote_state(r,now):
  p=r.get('prices');q=r.get('priceInfo')
  if not isinstance(p,list) or len(p)!=2 or not all(valid_price(v)for v in p):return 'missing'
@@ -30,12 +33,14 @@ def selected_quote_state(r,now):
  sides=q.get('sides')
  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'unverified'
  if [x['price']for x in sides]!=p:return 'unverified'
+ if q.get('rowBinding') and q['rowBinding']!={k:r.get(k) for k in ('id','aId','bId','start')}:return 'unverified'
  state=quote_state(q,now)
+ if not phase_compatible(r,q):return 'unverified'
  return 'unverified' if state=='missing' else state
 def fresh_state(r,now,extra=()):
  if r.get('sourceConflicts'):return 'unverified'
  candidates=[selected_quote_state(r,now)]
- for q in extra:candidates.append(quote_state(q,now))
+ for q in extra:candidates.append(quote_state(q,now) if isinstance(q,dict) and phase_compatible(r,q) else 'unverified')
  return next((k for k in ('fresh','stale','unverified') if k in candidates),'missing')
 def daily_quote_index(raw_rows,lookup,canonical):
  # Match-level coverage is symmetric, so reversed aliases do not need price swapping.
@@ -47,7 +52,7 @@ def daily_quote_index(raw_rows,lookup,canonical):
   if timestamp(r.get('start')) is None or timestamp(r.get('start'))!=timestamp(match.get('start')):continue
   q=r.get('priceQuotes')
   if isinstance(q,list):
-   usable=[x for x in q if isinstance(x,dict)]
+   usable=[x for x in q if isinstance(x,dict) and (not x.get('rowBinding') or x['rowBinding']=={k:r.get(k) for k in ('id','aId','bId','start')}) and phase_compatible(r,x)]
    if usable:by_id[mid].extend(usable)
   # A selected observation must match the displayed pair before being reused.
   if selected_quote_state(r,timestamp((r.get('priceInfo')or {}).get('checkedAt')) if isinstance(r.get('priceInfo'),dict) else None)=='fresh':by_id[mid].append(r['priceInfo'])
