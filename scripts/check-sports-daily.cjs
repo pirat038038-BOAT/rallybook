@@ -294,3 +294,35 @@ assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-03'
 assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{range:'past',status:'finished'})),['Past Open']);
 assert.equal(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{query:'jpn',level:'senior'}).length,0);
 console.log('PASS: season calendar search, date ranges, missing dates, category and sort');
+
+
+ // Basketball rows must remain contiguous across countries and leagues, even
+ // if an old bookmark specifies view=group. Other sports retain their view.
+ const contiguousBasketball=[
+  {...rows[0],id:'basketball-ncaa',date:'2026-12-01',time:'23:00',country:'USA',competition:'NCAA',a:'West Georgia Wolves',b:'Southern Indiana Screaming Eagles'},
+  {...rows[0],id:'basketball-wncaa',date:'2026-12-01',time:'05:00',country:'USA',competition:'WNCAA',gender:'women',a:'Yale Bulldogs Women',b:'Western Connecticut State'},
+  {...rows[0],id:'basketball-league',date:'2026-12-01',time:'18:00',country:'Japan',competition:'B League',a:'Japan Team A',b:'Japan Team B'}
+ ];
+ const continuousSorted=S.sort(contiguousBasketball,'time','asc');
+ assert.equal(S.dailyTableView('basketball','group'),'list');
+ assert.equal(S.dailyTableView('basketball','list'),'list');
+ assert.equal(S.dailyTableView('basketball',null),'list');
+ assert.equal(S.dailyTableView('football','group'),'group');
+ for(const view of ['group','list','invalid']){
+  const html=S.dailyTableHtml(continuousSorted,'basketball',view);
+  assert.equal((html.match(/<table\b/g)||[]).length,1);
+  assert.equal((html.match(/<thead>/g)||[]).length,1);
+  assert.equal((html.match(/<tbody>/g)||[]).length,1);
+  assert.equal((html.match(/<tbody>[\s\S]*?<\/tbody>/g)[0].match(/<tr>/g)||[]).length,3);
+  assert(!html.includes('class="sports-country"'));
+  assert(!html.includes('class="sports-league"'));
+  assert(html.indexOf('Yale Bulldogs Women')<html.indexOf('Japan Team A'));
+  assert(html.indexOf('Japan Team A')<html.indexOf('West Georgia Wolves'));
+  assert(html.includes('data-export-country='));
+  assert(html.includes('data-export-competition="WNCAA"'));
+  assert.equal((html.match(/data-export-date=/g)||[]).length,3);
+ }
+ assert.equal((S.dailyTableHtml(contiguousBasketball,'football','group').match(/<table\b/g)||[]).length,3);
+ assert.equal(S.filter(contiguousBasketball,{country:'Japan'}).length,1);
+ assert.equal(S.filter(contiguousBasketball,{league:'WNCAA'}).length,1);
+ console.log('PASS basketball single continuous table, one header, global sorting, legacy group URL, country/league filters and export attributes');
