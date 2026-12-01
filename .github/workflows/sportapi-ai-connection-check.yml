@@ -1,6 +1,10 @@
 name: SportAPI.ai free football connection check
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sportapi-ai-connection-check.yml
   pull_request:
     paths:
       - scripts/sportapi-ai-connection-check.py
@@ -37,7 +41,7 @@ jobs:
               raise AssertionError("wrong source date accepted")
           PY
       - name: Check free key with one request
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1))
         env:
           SPORTAPI_AI_FREE_KEY: ${{ secrets.SPORTAPI_AI_FREE_KEY }}
         run: python scripts/sportapi-ai-connection-check.py
