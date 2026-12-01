@@ -58,11 +58,24 @@ def audit(doc,form_doc,now=None):
             mark(k,bool(row.get(k)))
         mark("status",row.get("status") not in (None,"","unconfirmed"))
         score=row.get("score") or []
-        mark("score",not row.get("sourceConflicts") and len(score)==2 and all(score_value(v) for v in score),row.get("status") in ("live","completed"))
+        score_known=isinstance(score,list) and len(score)==2 and all(score_value(v) for v in score)
+        completed=row.get("status")=="completed"
+        if completed and score_known:
+            a,b=map(int,score)
+            # Volleyball finals cannot tie. Keep alternate formats (e.g. best-of-three)
+            # eligible instead of assuming all matches require three set wins.
+            winner=row.get("winner")
+            score_known=a!=b and (winner is None or (type(winner) is int and winner==(1 if a>b else 2)))
+        mark("score",not row.get("sourceConflicts") and score_known,row.get("status") in ("live","completed"))
         parts=row.get("periodScores") or []
-        parts_known=len(parts)==2 and all(isinstance(p,list) and p for p in parts) and len(parts[0])==len(parts[1]) and all(score_value(v) for p in parts for v in p)
-        if row.get("status")=="completed":
-            parts_known=parts_known and len(score)==2 and all(score_value(v) for v in score) and len(parts[0])==sum(int(v) for v in score)
+        parts_known=isinstance(parts,list) and len(parts)==2 and all(isinstance(p,list) and p for p in parts) and len(parts[0])==len(parts[1]) and all(score_value(v) for p in parts for v in p)
+        if completed:
+            parts_known=parts_known and score_known and len(parts[0])==sum(int(v) for v in score)
+            if parts_known:
+                pairs=[(int(x),int(y)) for x,y in zip(*parts)]
+                wins=[sum(x>y for x,y in pairs),sum(y>x for x,y in pairs)]
+                # A tied set or a different set-win count is not complete evidence.
+                parts_known=all(abs(x-y)>=2 for x,y in pairs) and wins==list(map(int,score))
         mark("periodScores",not row.get("sourceConflicts") and parts_known,row.get("status") in ("live","completed"))
         for i,side in enumerate(("A","B")):
             s=((row.get("standings") or [])+[None,None])[i] or {}
