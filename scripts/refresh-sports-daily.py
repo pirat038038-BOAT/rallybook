@@ -8,6 +8,7 @@ SCORES=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
 BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
 SPORTSAPI=runpy.run_path(str(ROOT/'scripts/badminton-sportsapi.py'))
 BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
+VOLLEYBALL_RETAIN=runpy.run_path(str(ROOT/'scripts/volleyball-result-retention.py'))
 FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม ESPN')],'basketball':[('basketball/nba','NBA'),('basketball/wnba','WNBA'),('basketball/mens-college-basketball','NCAA ชาย'),('basketball/womens-college-basketball','NCAA หญิง')],'volleyball':[('volleyball/womens-college-volleyball','NCAA หญิง'),('volleyball/mens-college-volleyball','NCAA ชาย')],'badminton':[]}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
 def save(p,d):
@@ -377,7 +378,12 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      for field in ('round','country','gender','discipline'):
       if not row.get(field) and prior.get(field):row[field]=prior[field]
-     if (sport not in ('basketball','badminton') and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
+     if sport=='volleyball':
+      if not row.get('pool') and prior.get('pool'):row['pool']=prior['pool']
+      for field,proof in prior.get('fieldEvidence',{}).items():
+       if field in ('gender','discipline','round','pool') and row.get(field) and row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
+      VOLLEYBALL_RETAIN['retain'](row,prior)
+     if (sport not in ('basketball','badminton') and not (sport=='volleyball' and prior.get('volleyballResultRecovery')) and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
          and not any(row.get('periodScores') or []) and any(prior.get('periodScores') or [])):
       row['periodScores']=prior['periodScores']
     matches[row['id']]=row

@@ -13,7 +13,7 @@ def missing_table_fields(row,sport):
         overall=(s.get('views') or {}).get('overall') or {}
         n+=not (count(s.get('rank')) and s['rank']>0)
         if sport in ('football','volleyball'):n+=not count(s.get('points'))
-        keys=('wins','losses') if sport=='basketball' and overall.get('draws',s.get('draws')) is None and all(count(overall.get(k,s.get(k))) for k in ('wins','losses')) else ('wins','draws','losses')
+        keys=('wins','losses') if sport=='basketball' else ('wins','draws','losses')
         n+=sum(not count(overall.get(k,s.get(k))) for k in keys)
     return n
 
@@ -90,3 +90,20 @@ def prior_queue(jobs,cache,checks,now,scores,limit=4):
             if not lanes[sport]:del lanes[sport]
             if len(out)>=limit:break
     return out
+
+def price_pair(row):
+    p=row.get('prices')
+    q=row.get('priceInfo')
+    return isinstance(q,dict) and bool(q) and isinstance(p,list) and len(p)==2 and all(type(v) in (int,float) and 1<v<100000 for v in p)
+
+def snapshot_counts(rows,sport):
+    # Availability, NOT freshness or complete market coverage. Those are
+    # independently measured by report-odds-freshness.py.
+    result={'matches':len(rows),'rankedSides':0,'pricedMatches':0,'missingStandingFields':0}
+    for row in rows:
+        sides=row.get('standings') or []
+        if sport!='badminton':
+            result['rankedSides']+=sum(bool(s and count(s.get('rank')) and s['rank']>0) for s in sides[:2])
+        result['pricedMatches']+=int(price_pair(row))
+        result['missingStandingFields']+=missing_table_fields(row,sport)
+    return result

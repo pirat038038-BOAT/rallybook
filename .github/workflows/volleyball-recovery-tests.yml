@@ -1,0 +1,38 @@
+name: Volleyball recovery isolated tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/*volleyball*recovery*.py'
+      - 'scripts/*volleyball*column*.py'
+      - 'scripts/*volleyball*retention*.py'
+      - 'scripts/*volleyball*daily*odds*.py'
+      - '.github/workflows/volleyball-recovery-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run offline regression tests
+        shell: bash
+        run: |
+          set +e
+          # Hyphenated script filenames must be executed directly, not discovered as modules.
+          code=0
+          for test in scripts/test-volleyball-daily-odds-sync.py scripts/test-volleyball-column-audit.py scripts/test-volleyball-api-standing-recovery.py scripts/test-standing-gap-priority.py scripts/test-volleyball-result-retention.py scripts/test-volleyball-metadata-recovery.py; do
+            python "$test" -v 2>&1 | tee -a /tmp/volleyball-tests.txt
+            if [ "${PIPESTATUS[0]}" -ne 0 ]; then code=1; fi
+          done
+          echo '### Volleyball recovery offline tests' >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+          tail -80 /tmp/volleyball-tests.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: Validate JavaScript syntax
+        run: node --check dist/sports-daily.js
