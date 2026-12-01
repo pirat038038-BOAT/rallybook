@@ -148,3 +148,7 @@ When two verified regular completed observations agree on the match total and wi
 
 ### Hourly badminton upcoming-board sampling
 The hourly daily collector uses a two-day ahead window. Rotate the existing D+2 Scores24 badminton public-board job through D+2 to D+7 by UTC hour, immediately after today's badminton board, retaining the same job count, D0/D+1 and historical board jobs. Only badminton publishes a successfully observed sampled date and actual local fixture dates within the seven-day horizon. Failed samples do not create new empty date archives. Report the selected board and source status separately; this is sampled coverage, not proof of every date being complete. Wider manual windows are unchanged; no additional provider requests or subscription changes. The shared worker ordering of other jobs is preserved but some may start slightly later.
+
+
+### Same-source retained fixture identity
+Before copying older badminton metadata, aliases, standings or price observations into a newly observed fixture, require the same nonempty provider/source/match and ordered participant IDs, exact participant labels, compatible category and competition, and agreeing explicit tournament/league IDs when present. Disputed rows cannot contribute retained fields via this path. New observations still follow the existing result-retention policy; changed identity does not prove a reschedule or permit reuse of unrelated data. No added requests, no UI or other-sport changes. Offline identity regressions included.

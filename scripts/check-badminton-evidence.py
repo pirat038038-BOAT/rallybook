@@ -284,3 +284,16 @@ assert selected=={today+dt.timedelta(days=n) for n in range(2,8)}
 assert rotate(work,today,7,clock)==(work,None)
 assert rotate([],today,2,clock)==([],None)
 print('PASS: rotate existing badminton upcoming board through D+2..D+7 without additional requests')
+
+# Reusing an exact source fixture must not leak prior tournament metadata,
+# participant mappings or prices into a different source edition/category.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_prior_compatible')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'prior-identity','exec'),scope)
+compatible=scope['badminton_prior_compatible']
+assert compatible(base,dict(base,checkedAt='2026-12-01T13:00:00Z',country='THA'))
+assert compatible(dict(base,gender='',discipline=''),base)
+for changed in (dict(base,competition='Other Open'),dict(base,gender='women'),dict(base,discipline='doubles'),dict(base,provider='Other'),dict(base,source='https://example.invalid/other'),dict(base,aId='different'),dict(base,sourceTournamentId='tr_new'),dict(base,sourceLeagueId=3),dict(base,sourceConflicts=True)):
+ assert not compatible(base,changed)
+assert compatible(dict(base,sourceTournamentId='tr_one'),dict(base,sourceTournamentId='tr_one'))
+assert not compatible(dict(base,sourceTournamentId='tr_one'),dict(base,sourceTournamentId='tr_two'))
+print('PASS: same-source retained metadata, alias and quote identity guard')
