@@ -72,7 +72,27 @@ def safe_report(payload, headers, now=None):
         "hasMore": meta.get("has_more") is True
     }
 
-def probe(token, day, opener=None, local=None, now=None):
+def source_credits(meta):
+    # Preserve upstream licence notices; refuse malformed source metadata.
+    sources=meta.get("sources")
+    if not isinstance(sources,list) or not sources:return None
+    credits=[]
+    for s in sources:
+        if not isinstance(s,dict):return None
+        if not all(isinstance(s.get(k),str) and 0<len(s[k].strip())<=1000 for k in ("name","licence","attribution")):return None
+        credits.append({k:s[k] for k in ("name","licence","attribution")})
+    return credits
+
+def recovery_preview(payload,local,day,audit,now):
+    meta=payload["meta"]
+    credits=source_credits(meta)
+    if credits is None:return None,"source_licences_unverified"
+    if meta.get("has_more") is not False or meta.get("warnings") or meta.get("next_cursor"):return None,"incomplete_or_warned_source_page"
+    cells=[]
+    counts=audit["compare"](payload["data"],local,day,preview=cells)
+    return {"schemaVersion":1,"purpose":"personal_review_only_not_imported","credit":"Data: SportStatsAPI","creditUrl":"https://sportstatsapi.com","sourceCredits":credits,"checkedAt":now.isoformat(),"dateUtc":day,"matchesWithPotentialRecovery":counts["potentialFinalSetRecovery"],"proposedMissingCells":cells},"ready"
+
+def probe(token, day, opener=None, local=None, now=None, private_preview=None):
     if not isinstance(token, str) or not token.strip():
         return {"status": "missing_secret", "requests": 0}
     now=now or dt.datetime.now(dt.timezone.utc)
@@ -95,6 +115,12 @@ def probe(token, day, opener=None, local=None, now=None):
                 audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
                 report["coverageDiagnostic"]=audit["compare"](payload["data"],local,day)
                 report["coverageDiagnostic"]["sourcePageComplete"]=report["hasMore"] is False and payload["meta"].get("has_more") is False
+                if private_preview is not None:
+                    proposed,status=recovery_preview(payload,local,day,audit,now)
+                    report["privatePreviewStatus"]=status
+                    if proposed is not None:
+                        private_preview.update(proposed)
+                        report["proposedMissingCells"]=len(proposed["proposedMissingCells"])
             return report
     except HTTPError as e:
         out = {"status":{401:"unauthorized",402:"payment_required_stop",403:"forbidden",429:"rate_limited"}.get(e.code,"http_error"),"httpStatus":e.code,"requests":1}
@@ -115,7 +141,14 @@ def main():
     audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
     try:local=audit["read_local"](day)
     except (OSError,ValueError,TypeError):local=None
-    result = probe(os.environ.get("SPORTSTATSAPI_FREE_KEY"),day,local=local,now=now)
+    requested=os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and os.environ.get("SPORTSTATSAPI_PREVIEW")=="true"
+    preview={} if requested else None
+    result = probe(os.environ.get("SPORTSTATSAPI_FREE_KEY"),day,local=local,now=now,private_preview=preview)
+    if requested and preview:
+        # Runner-local file only; upload to private Actions, never dist/ or git.
+        target=Path(os.environ["RUNNER_TEMP"])/"sportstatsapi-set-review.json"
+        target.write_text(json.dumps(preview,ensure_ascii=False,indent=2),encoding="utf-8")
+        result["privatePreviewCreated"]=True
     result["comparisonDateUtc"]=day
     if local is None:result["localComparison"]="unavailable"
     body = json.dumps(result, indent=2, ensure_ascii=True)
