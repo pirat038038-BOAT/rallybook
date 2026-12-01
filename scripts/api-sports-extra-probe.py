@@ -199,6 +199,38 @@ def record_odds_stop(state,key,reason,stamp):
  elif reason!='provider_plan_restricted':result['endpoint']=entry
  return result
 
+def basketball_metadata_order(hour,has_odds):
+ # Keep odds first in at least 18 hourly slots/day, but do not starve
+ # the metadata collectors forever whenever a mapped odds target exists.
+ # If the reserved metadata class has no eligible scope, fall back to odds.
+ if has_odds:
+  if hour%8==0:return ('leagues','teams')
+  if hour%8==4:return ('leagues','standings')
+  return ()
+ if hour%4==2:return ('leagues','standings','teams')
+ if hour%2==0:return ('leagues','teams')
+ return ('leagues',)
+
+def basketball_metadata(games,report,day,has_odds,L):
+ order=basketball_metadata_order(now().astimezone(TZ).hour,has_odds)
+ for kind in order:
+  if kind=='leagues':
+   if not L['due'](D,now()):continue
+   rows=fetch('basketball','/leagues',{},report,day)
+   report['leagueCatalogue']=L['publish'](D,rows,now())
+   report['status']='games_and_league_catalogue';return True
+  script,label,status={'teams':('api-basketball-team-directory.py','teamDirectory','games_and_team_directory'),'standings':('api-basketball-standings.py','standings','games_and_standings')}[kind]
+  module=runpy.run_path(str(ROOT/'scripts'/script))
+  params=module['choose'](D,games,now())
+  if not params:continue
+  try:rows=fetch('basketball','/'+kind,params,report,day)
+  except Stop as e:
+   if str(e)=='provider_plan_restricted':report[label]=module['store'](D,params,[],now(),denied=True)
+   raise
+  report[label]=module['store'](D,params,rows,now())
+  report['status']=status;return True
+ return False
+
 def collect_import(sport,stamp):
  M=runpy.run_path(str(ROOT/'scripts/api-sports-extra-import.py'))
  day=utc_day(stamp);local=stamp.astimezone(TZ).date().isoformat()
@@ -266,34 +298,9 @@ def collect_import(sport,stamp):
    report['rotationRestartedForMissingPrices']=restarted
    report['uncoveredMappedUpcoming']=sum(pair[1].get('id') not in covered for pair in links.values())
   else:key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
+  if sport=='basketball' and basketball_metadata(games,report,day,bool(key),L):return report
   if not key:
    if sport=='basketball':
-    if L['due'](D,now()):
-     leagues=fetch(sport,'/leagues',{},report,day)
-     report['leagueCatalogue']=L['publish'](D,leagues,now())
-     report['status']='games_and_league_catalogue';return report
-    # Keep alternate-hour spare requests for schedules. A team catalogue is
-    # selected only when the existing games request and quota leave room.
-    if now().astimezone(TZ).hour%4==2:
-     S=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))
-     table_params=S['choose'](D,games,now())
-     if table_params:
-      try:table_rows=fetch(sport,'/standings',table_params,report,day)
-      except Stop as e:
-       if str(e)=='provider_plan_restricted':report['standings']=S['store'](D,table_params,[],now(),denied=True)
-       raise
-      report['standings']=S['store'](D,table_params,table_rows,now())
-      report['status']='games_and_standings';return report
-    if now().astimezone(TZ).hour%2==0:
-     T=runpy.run_path(str(ROOT/'scripts/api-basketball-team-directory.py'))
-     team_params=T['choose'](D,games,now())
-     if team_params:
-      try:team_rows=fetch(sport,'/teams',team_params,report,day)
-      except Stop as e:
-       if str(e)=='provider_plan_restricted':report['teamDirectory']=T['store'](D,team_params,[],now(),denied=True)
-       raise
-      report['teamDirectory']=T['store'](D,team_params,team_rows,now())
-      report['status']='games_and_team_directory';return report
     second=B['secondary_date'](target_date,now().astimezone(TZ))
     second_games=fetch(sport,'/games',{'date':second,'timezone':'Asia/Bangkok'},report,day)
     report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
