@@ -215,7 +215,7 @@ assert gap('2026-12-01',gaps,t,{'2026-11-30','2026-12-01'})=='2026-11-29'
 assert planned('2026-12-01',{},t,{})==['2026-11-30','2026-12-01','2026-11-29']
 assert planned('2026-12-01',{},t+dt.timedelta(hours=1),{})==['2026-11-30','2026-12-01','2026-12-02']
 assert planned('2026-12-01',future,t,{})==['2026-11-30','2026-12-01','2026-11-29']
-all_revisited={'days':{(t.date()-dt.timedelta(days=i)).isoformat():{'checkedAt':t.isoformat()} for i in range(1,15)}}
+all_revisited={'days':{(t.date()-dt.timedelta(days=i)).isoformat():{'checkedAt':t.isoformat()} for i in range(1,90)}}
 assert gap('2026-12-01',all_revisited,t,set()) is None
 assert planned('2026-12-01',{},t,all_revisited)==['2026-11-30','2026-12-01','2026-12-02']
 assert len(planned('2026-12-01',{},t,{}))<=3
