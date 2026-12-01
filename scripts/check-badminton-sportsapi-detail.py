@@ -122,3 +122,31 @@ assert health[0]['status']=='partial' and 'reserved' in health[0]['error']
 assert health[1]['status']=='deferred'
 assert health[-1]['filledFields']==3 and rows[0]['round']=='Final'
 print('PASS: multi-page board reserves missing-field detail within four requests')
+
+# Don't burn repeated free requests on unchanged no-gain detail responses.
+row=S['normalize'](raw,day,checked)
+stamp=dt.datetime.fromisoformat('2026-12-01T06:00:00+00:00')
+history={row['id']:{'signature':S['detail_signature'](row),'checkedAt':stamp.isoformat(),'filled':0}}
+assert not S['detail_eligible'](row,history,stamp+dt.timedelta(hours=5))
+assert S['detail_eligible'](row,history,stamp+dt.timedelta(hours=6))
+assert S['detail_eligible'](dict(row,status='live'),history,stamp)
+assert S['detail_eligible'](dict(row,round='Semi-final'),history,stamp)
+with tempfile.TemporaryDirectory() as td:
+ path=pathlib.Path(td)/'history.json'
+ S['save_detail_history'](path,history)
+ assert S['detail_history'](path,stamp)==history
+ assert S['detail_history'](path,stamp+dt.timedelta(days=8))=={}
+ calls=[]
+ def board(url):
+  calls.append(url)
+  if url.endswith('/99'):return {'data':raw}
+  return {'data':[raw],'meta':dict(meta,date=day)}
+ first,health=S['collect']([day],fetch=board,enabled=True,detail_cache_path=path)
+ # Use a new empty cache for deterministic real-time test.
+ path.unlink(missing_ok=True);calls.clear()
+ first,health=S['collect']([day],fetch=board,enabled=True,detail_cache_path=path)
+ assert len(calls)==2 and health[-1]['filledFields']==0
+ calls.clear()
+ second,health=S['collect']([day],fetch=board,enabled=True,detail_cache_path=path)
+ assert len(calls)==1 and health[-1]['cooldownMatches']==1 and health[-1]['eligibleMatches']==0
+print('PASS: no-gain detail cooldown, state changes reopen recovery, no extra requests')
