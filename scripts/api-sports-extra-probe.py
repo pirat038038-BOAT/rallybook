@@ -19,6 +19,7 @@ TZ=ZoneInfo('Asia/Bangkok')
 SPORTS=('basketball','volleyball')
 LEDGER=ROOT/'data/api-sports-extra-probe-quota.json'
 REPORT=ROOT/'data/api-sports-extra-probe-report.json'
+BASKETBALL_RESERVATION_STATUS=ROOT/'data/api-basketball-reservation-status.json'
 CAP=2
 PUBLIC_DAY_CAP=48
 CURSOR=ROOT/'data/api-sports-extra-import-cursor.json'
@@ -348,6 +349,18 @@ def collect_import(sport,stamp):
  except Exception as e:report.update(status='failed',errorType=type(e).__name__)
  finally:report.pop('_last',None)
  return report
+def basketball_reservation_status(stamp,checked,status,result=None):
+ # A committed reservation is not evidence that an HTTP request was sent.
+ # Keep the last completed collector report independent from this marker.
+ doc={'sport':'basketball','reservedAt':stamp.isoformat(),'reservedHour':stamp.strftime('%Y-%m-%dT%H'),'reserved':CAP,'status':status,'recordedAt':checked.isoformat()}
+ if status=='expired_before_collection':doc['requests']=0
+ if isinstance(result,dict):
+  doc['collectorStatus']=result.get('status')
+  doc['requests']=result.get('requests')
+  if isinstance(result.get('reason'),str):doc['reason']=result['reason']
+  if isinstance(result.get('errorType'),str):doc['errorType']=result['errorType']
+ return doc
+
 def main():
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook':return
  public=public_sports();approved=[s for s in active() if s not in public]
@@ -356,19 +369,31 @@ def main():
  selected=plan(ledger,stamp,approved);imports=reserve_import_slots(ledger,stamp,public)
  if not selected and not imports:return
  save(LEDGER,ledger)
+ basketball_reserved='basketball' in imports
+ if basketball_reserved:
+  save(BASKETBALL_RESERVATION_STATUS,basketball_reservation_status(stamp,now(),'reserved_not_confirmed'))
  # Commit and push before any request. Conflict means fail closed.
  def git(*args):subprocess.run(['git',*args],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
  git('config','user.name','rallybook-hourly-bot')
  git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com')
  git('add',str(LEDGER.relative_to(ROOT)))
+ if basketball_reserved:git('add',str(BASKETBALL_RESERVATION_STATUS.relative_to(ROOT)))
  git('commit','-m','Reserve API-Sports extra free quota')
  git('push','origin','HEAD:main')
  report=read(REPORT,{'sports':{}})
  for sport in selected+imports:
-  if utc_day(now())!=utc_day(stamp):break
-  if sport in imports and now().strftime('%Y-%m-%dT%H')!=stamp.strftime('%Y-%m-%dT%H'):break
+  checked=now()
+  if utc_day(checked)!=utc_day(stamp) or (sport in imports and checked.strftime('%Y-%m-%dT%H')!=stamp.strftime('%Y-%m-%dT%H')):
+   if basketball_reserved:
+    # Only mark expiry if basketball has not already returned a result.
+    marker=read(BASKETBALL_RESERVATION_STATUS,{})
+    if marker.get('status')=='reserved_not_confirmed':
+     save(BASKETBALL_RESERVATION_STATUS,basketball_reservation_status(stamp,checked,'expired_before_collection'))
+   break
   result=collect_import(sport,stamp) if sport in imports else collect_one(sport,stamp)
   result.pop('_last',None);report['sports'][sport]=result
   save(REPORT,report)
+  if sport=='basketball' and basketball_reserved:
+   save(BASKETBALL_RESERVATION_STATUS,basketball_reservation_status(stamp,now(),'collector_returned',result))
  print('API-Sports extra approved collectors finished; private probes remain private')
 if __name__=='__main__':main()

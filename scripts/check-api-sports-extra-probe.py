@@ -283,3 +283,14 @@ same_team={**game,'teams':{'home':{'name':'Team A','id':5},'away':{'name':'Team 
 assert I['eligible_links']([same_team],[row],'basketball')=={}
 assert I['eligible_links']([game],[row],'basketball',row['date'])
 print('PASS basketball shared fixture validation and date-scoped odds eligibility')
+
+# Private basketball reservation evidence distinguishes a quota reservation from
+# an actual collector result. No requests, credentials or prices in the marker.
+marker=M['basketball_reservation_status'](stamp,stamp,'reserved_not_confirmed')
+assert marker['reserved']==2 and 'requests' not in marker and marker['status']=='reserved_not_confirmed'
+expired=M['basketball_reservation_status'](stamp,stamp+dt.timedelta(hours=1),'expired_before_collection')
+assert expired['requests']==0 and expired['reservedHour']==marker['reservedHour']
+completed=M['basketball_reservation_status'](stamp,stamp,'collector_returned',{'status':'stopped','requests':1,'reason':'provider_plan_restricted','secret':'ignore','raw':{'prices':[2]}})
+assert completed['collectorStatus']=='stopped' and completed['requests']==1 and completed['reason']=='provider_plan_restricted'
+assert 'secret' not in completed and 'raw' not in completed
+print('PASS basketball reservation marker distinguishes unconfirmed, expired and returned attempts')
