@@ -328,3 +328,15 @@ console.log('PASS: season calendar search, date ranges, missing dates, category 
  assert(js.includes('async function start(){syncContinuousDailyShell(document);'));
  console.log('PASS continuous daily legacy shell migration and accessible shared scroll region');
 }
+
+{
+ let writes=0,markup='',width=6000;
+ const host={scrollLeft:1750,clientWidth:1000,get scrollWidth(){return width},get firstElementChild(){return markup?{}:null},set innerHTML(v){markup=v;writes++;this.scrollLeft=0},get innerHTML(){return markup}};
+ S.renderContinuousResults(host,'<table>first</table>');assert.equal(host.scrollLeft,1750);assert.equal(writes,1);
+ S.renderContinuousResults(host,'<table>first</table>');assert.equal(writes,1);
+ host.scrollLeft=2000;S.renderContinuousResults(host,'<table>updated</table>');assert.equal(host.scrollLeft,2000);assert.equal(writes,2);
+ width=1300;S.renderContinuousResults(host,'<table>narrow</table>');assert.equal(host.scrollLeft,300);
+ width=1000;S.renderContinuousResults(host,'<p>empty</p>');assert.equal(host.scrollLeft,0);
+ assert(js.includes("continuousRenderCache.delete($('results'))"));
+ console.log('PASS continuous daily horizontal position survives same-date refresh; unchanged table is not rebuilt; narrower results clamp scroll');
+}
