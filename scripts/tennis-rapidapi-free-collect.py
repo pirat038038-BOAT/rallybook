@@ -265,6 +265,47 @@ def pbp_summary(payload,key):
             points+=isinstance(g.get('fifteens_content'),str) and bool(g['fifteens_content'].strip())
     return {'found':bool(sets),'setsReturned':len(sets),'gamesReturned':games,'gamesWithPointSequence':points}
 
+def stat_pair(metric):
+    if not isinstance(metric,dict):return False
+    for side in ('player1','player2'):
+        obj=P['obj'](metric.get(side))
+        value=P['nonnegative'](obj.get('value'))
+        if value is None:return False
+        if 'total' in obj:
+            total=P['nonnegative'](obj['total'])
+            if total is None or value>total:return False
+        if 'percentage' in obj:
+            pct=obj['percentage']
+            if isinstance(pct,bool) or not isinstance(pct,(int,float)) or not math.isfinite(pct) or not 0<=pct<=100:return False
+    return True
+
+STAT_FIELDS={'service':('aces','doubleFaults','breakPointsSaved','serviceGamesTotal','firstServeAccuracy','secondServeAccuracy','firstServePointsAccuracy'),
+             'return':('returnGamesTotal','breakPointsScored','firstReturnPoints','secondReturnPoints'),
+             'points':('maxPointsInRow','servicePointsScored','receiverPointsScored'),
+             'games':('maxGamesInRow',)}
+
+def live_statistics_summary(payload,source,event_id):
+    # Statistics route does not document an echoed event ID; confirm exact
+    # ordered player names from the unique live-list event, no fuzzy mapping.
+    events=[r for r in source.get('results',[]) if isinstance(r,dict) and P['ident'](r.get('id'))==event_id]
+    if len(events)!=1 or payload.get('success') is not True:raise ValueError('statistics identity missing')
+    expected=events[0]
+    for side,n in (('player1',1),('player2',2)):
+        name=exact_text(P['obj'](expected.get(side)).get('name'))
+        shown=exact_text(expected.get('participant'+str(n)))
+        received=exact_text(P['obj'](payload.get(side)).get('name'))
+        if not name or not received or name!=received or (shown and shown!=name):raise ValueError('statistics participant mismatch')
+    groups=payload.get('statistics')
+    if not isinstance(groups,dict):raise ValueError('statistics missing')
+    periods={}
+    for period in ('ALL','1ST','2ND','3RD','4TH','5TH'):
+        if not isinstance(groups.get(period),dict):continue
+        fields={category+'.'+field:stat_pair(P['obj'](groups[period].get(category)).get(field))
+                for category,metrics in STAT_FIELDS.items() for field in metrics}
+        periods[period]={'fieldsPresent':sum(fields.values()),'fieldsMissing':sum(not v for v in fields.values()),'availability':fields}
+    return {'periodsReturned':len(periods),'periods':periods,'identityScope':'requested_event_and_ordered_names; no canonical mapping',
+            'canonicalCoveragePct':None}
+
 def choose_followup(task,first_payload,first_params,t):
     kind,path,params=task
     if kind=='live_odds':
@@ -274,6 +315,8 @@ def choose_followup(task,first_payload,first_params,t):
         mode=(t.toordinal()+t.hour//4)%4
         if mode==0:
             return ('point_by_point',PREFIX+'extend/api/event/pbp/'+key.replace('-','/'),{})
+        if mode==2:
+            return ('live_statistics',PREFIX+'extend/api/event/get/statistics/'+str(eid),{})
         if mode==1:
             return ('odds_history',PREFIX+'extend/api/event/odds/history/'+str(eid),{'sincetime':int((t-dt.timedelta(hours=6)).timestamp())})
         return ('live_odds',PREFIX+'extend/api/event/recent-odds/get/'+str(eid),{'inplay':'true'})
@@ -665,6 +708,7 @@ def main():
             elif kind=='player_profile':evidence=profile_summary(data,int(path.rsplit('/',1)[-1]))
             elif kind=='point_by_point':evidence=pbp_summary(data,'-'.join(path.split('/')[-4:]))
             elif kind=='odds_history':evidence=history_summary(data,int(path.rsplit('/',1)[-1]),now())
+            elif kind=='live_statistics':evidence=live_statistics_summary(data,first_payload,int(path.rsplit('/',1)[-1]))
             elif kind=='upcoming':evidence=upcoming_summary(data,now(),params)
             elif kind=='results':evidence=results_summary(data,path)
             elif kind=='rankings':evidence=ranking_summary(data,path,params,now())
@@ -808,6 +852,16 @@ def self_test():
     assert match_audit({**doc,'matches':[match,match]}, {'matches':[src]},audit_day)['ambiguousCanonicalRows']==2
     assert match_audit(doc,{'matches':[{**src,'date':'2026-12-01T03:01:00Z'}]},audit_day)['noExactCandidate']==1
     assert match_audit({**doc,'players':{**doc['players'],'p1':{'name':'Example J.'}}},{'matches':[src]},audit_day)['canonicalInsufficientIdentity']==1
+    live_source={'results':[{'id':42,'player1':{'name':'John Example'},'player2':{'name':'Mark Sample'}}]}
+    metric={'player1':{'value':0},'player2':{'value':5}}
+    stat={'success':True,'player1':{'name':'John Example'},'player2':{'name':'Mark Sample'},'statistics':{'ALL':{'service':{'aces':metric,'doubleFaults':{'player1':{'value':True},'player2':{'value':2}}}},'1ST':{'service':{'aces':metric}}}}
+    st=live_statistics_summary(stat,live_source,42)
+    assert st['periodsReturned']==2 and st['periods']['ALL']['fieldsPresent']==1
+    assert st['periods']['ALL']['availability']['service.aces']
+    assert not stat_pair({'player1':{'value':5,'total':3},'player2':{'value':0}})
+    try:live_statistics_summary({**stat,'player2':{'name':'Wrong Player'}},live_source,42)
+    except ValueError:pass
+    else:raise AssertionError('wrong stats participant')
     print('PASS free Tennis API collector quota, adaptive follow-up, date coverage and identity checks')
 
 if __name__=='__main__':
