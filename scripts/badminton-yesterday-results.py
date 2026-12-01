@@ -98,22 +98,35 @@ def calendar_events(payload,year,now):
  observed=dt.datetime.fromisoformat(meta['as_of'].replace('Z','+00:00'))
  if observed.tzinfo is None or observed>now or now-observed>dt.timedelta(hours=2) or not isinstance(data,list):raise ValueError('Calendar response not current')
  if meta.get('next_cursor') or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1):raise ValueError('Incomplete season calendar')
- rows={};rejected=0;conflicts=set()
+ rows={};rejected=0;conflicts=set();reasons={}
  for raw in data:
   try:
-   mid=raw['id'];name=raw['name'];start,end=calendar_date(raw['start']),calendar_date(raw['end'])
-   if not isinstance(mid,str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',mid) or not isinstance(name,str) or not name.strip() or start.year!=year or end<start or (end-start).days>60:raise ValueError('Invalid calendar entry')
+   mid=raw['id'];name=raw['name']
+   if not isinstance(mid,str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',mid) or not isinstance(name,str) or not name.strip():raise ValueError('Invalid calendar identity')
+   # The documented endpoint permits an unknown end or no dates at all.
+   # Preserve metadata independently, but never count an uncertain interval
+   # as an active tournament or generate a fictitious end date.
+   start=calendar_date(raw['start']) if raw.get('start') not in (None,'') else None
+   end=calendar_date(raw['end']) if raw.get('end') not in (None,'') else None
+   if start and start.year!=year:raise ValueError('Wrong season')
+   if end and end.year not in (year,year+1):raise ValueError('Wrong season end')
+   if start and end and (end<start or (end-start).days>60):raise ValueError('Invalid calendar interval')
    status=raw.get('status')
    if status not in ('finished','in_progress','upcoming','unknown'):raise ValueError('Invalid calendar status')
-   event={'id':'badmintonapi-'+mid,'name':name.strip(),'from':start.isoformat(),'to':end.isoformat(),'country':raw.get('country') if isinstance(raw.get('country'),str) else '', 'city':raw.get('city') if isinstance(raw.get('city'),str) else '', 'level':raw.get('level') if raw.get('level') in ('senior','junior','para') else '', 'status':status,'source':'https://badmintonapi.com/documentation/calendar','provider':PROVIDER,'aliases':[name.strip()]}
+   event={'id':'badmintonapi-'+mid,'name':name.strip(),'from':start.isoformat() if start else None,'to':end.isoformat() if end else None,'dateStatus':'confirmed_range' if start and end else 'incomplete_dates','country':raw.get('country') if isinstance(raw.get('country'),str) else '', 'city':raw.get('city') if isinstance(raw.get('city'),str) else '', 'level':raw.get('level') if raw.get('level') in ('senior','junior','para') else '', 'status':status,'source':'https://badmintonapi.com/documentation/calendar','provider':PROVIDER,'aliases':[name.strip()]}
+   if isinstance(raw.get('series'),str):event['series']=raw['series']
+   if type(raw.get('elevation_m')) in (int,float) and -500<=raw['elevation_m']<=9000:event['elevationM']=raw['elevation_m']
    if type(raw.get('prize_money')) is int and raw['prize_money']>=0:event['prizeMoney']=raw['prize_money']
    venue=raw.get('venue')
    if isinstance(venue,dict) and isinstance(venue.get('name'),str):event['venue']=venue['name']
    if mid in conflicts:raise ValueError('Duplicate tournament ID')
    if mid in rows and rows[mid]!=event:conflicts.add(mid);rows.pop(mid);raise ValueError('Conflicting tournament ID')
    rows[mid]=event
-  except (KeyError,TypeError,ValueError,AttributeError):rejected+=1
- return {'checkedAt':observed.isoformat(),'events':sorted(rows.values(),key=lambda e:(e['from'],e['id'])),'rejected':rejected}
+  except (KeyError,TypeError,ValueError,AttributeError) as e:
+   rejected+=1;reason=str(e) if isinstance(e,ValueError) and str(e) in ('Invalid calendar identity','Wrong season','Wrong season end','Invalid calendar interval','Calendar requires actual dates','Invalid calendar status','Duplicate tournament ID','Conflicting tournament ID') else type(e).__name__
+   reasons[reason]=reasons.get(reason,0)+1
+ events=sorted(rows.values(),key=lambda e:(e['from'] or '9999-12-31',e['id']))
+ return {'checkedAt':observed.isoformat(),'events':events,'rejected':rejected,'rejectionReasons':reasons,'received':len(data),'incompleteDates':sum(e['dateStatus']!='confirmed_range' for e in events)}
 CATALOG_URLS={'countries':'https://api.badmintonapi.com/v1/countries','series':'https://api.badmintonapi.com/v1/series'}
 def catalog_entries(payload,kind,now):
  meta=payload['meta'];data=payload['data']
@@ -195,11 +208,12 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
     # partial seasons and don't replace conflicting retained observations.
     retained={e['id']:e for e in old.get('events',[]) if isinstance(e,dict) and e.get('id')}
     for e in q['events']:retained[e['id']]=e
-    q['events']=sorted(retained.values(),key=lambda e:(e['from'],e['id']))
+    q['events']=sorted(retained.values(),key=lambda e:(e.get('from') or '9999-12-31',e['id']))
+   q['incompleteDates']=sum(not e.get('from') or not e.get('to') for e in q['events'])
    q['status']='partial' if partial else 'ok'
    cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
    save_json(calendar_path,cache)
-   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'rejected':q['rejected'],'source':CALENDAR_URL,'retainedPrevious':partial})
+   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial})
   elif year is None and report['status'] in ('ok','partial'):
    catalogs=cache.setdefault('catalogs',{})
    if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')
