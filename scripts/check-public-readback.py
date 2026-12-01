@@ -122,3 +122,22 @@ with tempfile.TemporaryDirectory() as tmp:
  assert not proof['continuousTableCodePresent'] and not proof['legacyShellAdapterPresent']
  assert not proof['nativeHtmlPending']
 print('PASS daily table reader checksum evidence, stale reader detection and native shell distinction')
+
+# Continuous table readback must be independently verified even when the
+# SportAPI.ai supplemental projection is absent. Do not claim browser rendering.
+reader_check=module['sports_daily_reader_readback']
+with tempfile.TemporaryDirectory() as tmp:
+ reader=pathlib.Path(tmp)/'sports-daily.js'
+ key='sports-daily.js';sha='a'*64
+ files={key:(sha,100,reader)}
+ reader.write_text("shown.length?table(shown,sport):'';u.searchParams.delete('view');async function start(){syncContinuousDailyShell(document);}")
+ result=reader_check(files,{key:sha})
+ assert result['assetReadbackVerified'] and result['continuousTableCode'] and result['legacyShellCompatibilityCode']
+ assert 'browser rendering' in result['scope']
+ for hashes in ({},{key:'b'*64}):
+  try:reader_check(files,hashes);raise AssertionError('Unverified reader accepted')
+  except RuntimeError as e:assert 'not checksum verified' in str(e)
+ reader.write_text("shown.length?($('view').value==='group'?grouped(shown,sport):table(shown,sport)):''")
+ result=reader_check(files,{key:sha})
+ assert result['assetReadbackVerified'] and not result['continuousTableCode'] and not result['legacyShellCompatibilityCode']
+print('Daily continuous table reader: explicit public checksum proof, legacy shell distinction and no false browser verification.')
