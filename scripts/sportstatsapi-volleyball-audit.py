@@ -10,7 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 def norm(value):
-    return unicodedata.normalize("NFC",value).strip().casefold() if isinstance(value,str) else ""
+    return " ".join(unicodedata.normalize("NFC",value).casefold().split()) if isinstance(value,str) else ""
 
 def instant(value):
     try:
@@ -23,6 +23,35 @@ def integer(value):
     if type(value) is int and 0<=value<=999:return value
     if isinstance(value,str) and value.isascii() and value.isdigit() and len(value)<=3:return int(value)
     return None
+
+def identifier(value):
+    # The documented type is integer. Accept only its lossless canonical decimal
+    # representation as an alternate transport encoding, not names or aliases.
+    if type(value) is int and 0<value<=10**18-1:return value
+    if isinstance(value,str) and value.isascii() and value.isdigit() and 1<=len(value)<=18 and value[0]!="0":return int(value)
+    return None
+
+def identity_schema(rows):
+    """Aggregate shape failures without emitting provider rows or names."""
+    counts=Counter()
+    for r in rows:
+        if not isinstance(r,dict):counts["invalidRow"]+=1;continue
+        if r.get("sport")!="volleyball":counts["sportMismatchOrAbsent"]+=1
+        for field in ("home_team","away_team"):
+            team=r.get(field)
+            if not isinstance(team,dict):counts[field+"NotObject"]+=1;continue
+            value=team.get("id")
+            if identifier(value) is None:counts[field+"IdMissingOrInvalid"]+=1
+            elif isinstance(value,str):counts[field+"IdDecimalString"]+=1
+            if not norm(team.get("name")):counts[field+"NameMissing"]+=1
+            if not norm(team.get("name")) and norm(team.get("display_name")):counts[field+"DisplayNameOnly"]+=1
+        for field in ("match_id","league_id"):
+            value=r.get(field)
+            if identifier(value) is None:counts[field+"MissingOrInvalid"]+=1
+            elif isinstance(value,str):counts[field+"DecimalString"]+=1
+        if not norm(r.get("league_name")):counts["leagueNameMissing"]+=1
+        if not instant(r.get("start_at")):counts["startInvalid"]+=1
+    return dict(sorted(counts.items()))
 
 def identity(a,b,league,start):
     a,b,league=map(norm,(a,b,league));start=instant(start)
@@ -59,13 +88,13 @@ def compare(rows,local,day,preview=None):
     for r in rows:
         if not isinstance(r,dict) or r.get("sport")!="volleyball":continue
         a,b=r.get("home_team"),r.get("away_team")
-        if not all(isinstance(x,dict) and type(x.get("id")) is int and x["id"]>0 for x in (a,b)):continue
-        if a["id"]==b["id"] or type(r.get("league_id")) is not int or r["league_id"]<=0:continue
-        if type(r.get("match_id")) is not int or r["match_id"]<=0:continue
+        if not all(isinstance(x,dict) and identifier(x.get("id")) is not None for x in (a,b)):continue
+        if identifier(a["id"])==identifier(b["id"]) or identifier(r.get("league_id")) is None:continue
+        if identifier(r.get("match_id")) is None:continue
         k=identity(a.get("name"),b.get("name"),r.get("league_name"),r.get("start_at"))
         if k and in_day(k[-1]):src[k].append(r);result["sourceIdentityValid"]+=1
     ids=Counter(r.get("id") for r in local if isinstance(r,dict) and isinstance(r.get("id"),str))
-    remote_ids=Counter(r.get("match_id") for g in src.values() for r in g)
+    remote_ids=Counter(identifier(r.get("match_id")) for r in rows if isinstance(r,dict) and identifier(r.get("match_id")) is not None)
     for r in local:
         if not isinstance(r,dict) or not in_day(instant(r.get("start"))):continue
         result["localFixtures"]+=1
@@ -74,7 +103,7 @@ def compare(rows,local,day,preview=None):
     for k,group in dst.items():
         candidates=src.get(k,[])
         if not candidates:continue
-        if len(group)!=1 or len(candidates)!=1 or ids[group[0].get("id")]!=1 or remote_ids[candidates[0]["match_id"]]!=1 or group[0].get("sourceConflicts"):
+        if len(group)!=1 or len(candidates)!=1 or ids[group[0].get("id")]!=1 or remote_ids[identifier(candidates[0]["match_id"])]!=1 or group[0].get("sourceConflicts"):
             result["ambiguousMatches"]+=len(group);continue
         r,m=group[0],candidates[0]
         result["uniqueExactMatches"]+=1
@@ -88,7 +117,7 @@ def compare(rows,local,day,preview=None):
         prior=r.get("score")
         if not isinstance(prior,list) or len(prior)!=2 or tuple(map(integer,prior))!=score:
             result["conflictingFinals"]+=1;continue
-        if r.get("winner")!=(1 if score[0]>score[1] else 2):
+        if type(r.get("winner")) is not int or r["winner"]!=(1 if score[0]>score[1] else 2):
             result["conflictingFinals"]+=1;continue
         old=r.get("periodScores") or [[],[]]
         if not isinstance(old,list) or len(old)!=2 or any(not isinstance(x,list) for x in old):
@@ -102,7 +131,7 @@ def compare(rows,local,day,preview=None):
                 for i,side in enumerate(old):
                     for j,value in enumerate(parts[i]):
                         if j>=len(side) or side[j] in (None,""):
-                            preview.append({"matchId":r["id"],"startUtc":k[-1].isoformat(),"competition":r["competition"],"teamA":r["a"],"teamB":r["b"],"set":j+1,"side":"AB"[i],"points":value,"providerMatchId":m["match_id"]})
+                            preview.append({"matchId":r["id"],"startUtc":k[-1].isoformat(),"competition":r["competition"],"teamA":r["a"],"teamB":r["b"],"set":j+1,"side":"AB"[i],"points":value,"providerMatchId":identifier(m["match_id"])})
     result["unmatchedLocal"]=result["localFixtures"]-result["uniqueExactMatches"]
     return dict(result)
 
