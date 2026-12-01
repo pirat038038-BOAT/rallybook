@@ -56,6 +56,7 @@ on:
       - "scripts/api-sports-extra-import.py"
       - "scripts/check-api-sports-extra-probe.py"
       - "scripts/publish-github-data.py"
+      - "scripts/push-verified-main.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
     # GitHub-hosted schedules may start late. Data remains available during delays.
@@ -166,8 +167,7 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "Refresh Rallybook verified sports data"
           fi
-          git pull --rebase origin main
-          git push origin HEAD:main
+          python scripts/push-verified-main.py
       - name: Atomically update the existing Rallybook Site and verify public bytes
         env:
           PYTHONDONTWRITEBYTECODE: "1"
