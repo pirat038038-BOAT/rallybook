@@ -52,6 +52,28 @@ class SourceBoard(unittest.TestCase):
    self.assertFalse(B['publish'](d,[],DAY,STAMP)['saved'])
    self.assertEqual(path.read_bytes(),old)
    self.assertEqual(len(B['M']['read'](p,{})['matches']),1)
+ def test_private_mapping_diagnostics(self):
+  r=G['board']()['matches'][0];r['country']='Test Country'
+  m={'a':'Alpha','b':'Beta','start':r['start'],'country':'Test Country','competition':'Test League','canonicalId':None}
+  cases=[(m,'same_teams_exact_time_review'),
+   ({**m,'start':'2026-11-30T17:00:30Z'},'same_teams_minute_rounding_review'),
+   ({**m,'start':'2026-11-30T18:00:00Z'},'same_teams_other_time_review'),
+   ({**m,'b':'Gamma'},'one_team_same_country_time_review'),
+   ({**m,'a':'Gamma','b':'Delta'},'same_league_country_time_review'),
+   ({**m,'a':'Gamma','b':'Delta','competition':'Other'},'no_exact_identity_candidate'),
+   ({**m,'canonicalId':'m1'},'matched')]
+  for match,reason in cases:
+   result=B['mapping_diagnostics']([match],[r],DAY)
+   self.assertEqual(result['counts'],{reason:1})
+   self.assertTrue(result['reviewOnly'])
+  for invalid in ({**r,'date':'2026-12-02'},{**r,'sourceConflicts':[{}]},{**r,'start':'2026-12-02T00:00:00+07:00'}):
+   self.assertEqual(B['mapping_diagnostics']([m],[invalid],DAY)['counts'],{'no_exact_identity_candidate':1})
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz');B['M']['save'](p,G['board']())
+   result=B['publish'](d,[G['game']()],DAY,STAMP)
+   self.assertEqual(result['mappingDiagnostics']['counts'],{'matched':1})
+   source=B['M']['read'](d/'basketball-api'/(DAY+'.json.gz'),{})
+   self.assertNotIn('mappingDiagnostics',source)
  def test_partial_response_retains_good_snapshot(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);g=G['game']();extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
