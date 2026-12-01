@@ -4,6 +4,7 @@ Missing and not applicable are intentionally separate. No prediction or fake ran
 from collections import Counter
 import re
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 SOURCE_ROUTES={
     'date':['Scores24','ESPN','Betapilive'], 'time':['Scores24','ESPN','Betapilive'],
@@ -50,6 +51,26 @@ def side_value(values,i,kind):
 def score_value(v):
     return (type(v) is int and v>=0) or (isinstance(v,str) and re.fullmatch(r"[0-9]{1,3}",v) is not None)
 
+def present(v):
+    return isinstance(v,str) and v.strip().casefold() not in ("","-","—","unknown","n/a","tbd","none","null","undefined","ไม่ระบุ","ยังไม่ยืนยัน","ไม่มีข้อมูล")
+
+def kickoff_fields(row):
+    date=row.get("date")
+    try: valid_date=isinstance(date,str) and datetime.strptime(date,"%Y-%m-%d").date().isoformat()==date
+    except (ValueError,TypeError):valid_date=False
+    time=row.get("time")
+    valid_time=isinstance(time,str) and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d",time.strip()) is not None
+    if row.get("sourceConflicts") or row.get("timeValid") is False:valid_time=False
+    try:
+        start=datetime.fromisoformat(row["start"].replace("Z","+00:00"))
+        if not start.tzinfo:valid_time=False
+        else:
+            local=start.astimezone(ZoneInfo("Asia/Bangkok"))
+            if valid_date and local.date().isoformat()!=date:valid_date=False;valid_time=False
+            if valid_time and local.strftime("%H:%M")!=time.strip():valid_time=False
+    except (KeyError,ValueError,TypeError,AttributeError):valid_time=False
+    return valid_date,valid_time
+
 def audit(doc,form_doc,now=None):
     now=now or datetime.now(timezone.utc)
     counts=Counter()
@@ -65,9 +86,12 @@ def audit(doc,form_doc,now=None):
             state="notApplicable" if not applicable else "available" if available else "missing"
             counts[(k,state)]+=1
             if state=="missing": missing.append(k)
-        for k in ("date","time","competition","country","gender","discipline","round","a","b"):
-            mark(k,bool(row.get(k)))
-        mark("status",row.get("status") not in (None,"","unconfirmed"))
+        valid_date,valid_time=kickoff_fields(row)
+        mark("date",valid_date)
+        mark("time",valid_time,row.get("status") not in ("postponed","cancelled","abandoned","walkover"))
+        for k in ("competition","country","gender","discipline","round","a","b"):
+            mark(k,present(row.get(k)))
+        mark("status",present(row.get("status")) and row.get("status")!="unconfirmed")
         score=row.get("score") or []
         score_known=isinstance(score,list) and len(score)==2 and all(score_value(v) for v in score)
         completed=row.get("status")=="completed"
