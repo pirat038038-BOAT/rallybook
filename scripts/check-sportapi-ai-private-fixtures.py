@@ -340,3 +340,17 @@ with tempfile.TemporaryDirectory() as temp:
     finally:
         glob.update(original)
 print('PASS: incremental football collection checkpoints, partial/complete evidence, original freshness and retained observations')
+
+# Standings gaps must explain why no provider request was made.
+why=M['standings_skip_reason']
+ready={'requests':3,'currentWindowStatus':'ok','quota':q}
+ticket={'count':4,'hour':M['hour'](t)}
+assert why(ready,ticket,t) is None
+assert why({**ready,'blockedUntil':int(t.timestamp())+3600},ticket,t)=='provider_cooldown'
+assert why({**ready,'requests':4},ticket,t)=='reservation_exhausted'
+assert why(ready,ticket,t+dt.timedelta(hours=1))=='reservation_expired'
+assert why({**ready,'currentWindowStatus':'partial'},ticket,t)=='current_fixture_window_partial'
+assert why({**ready,'quota':{}},ticket,t)=='quota_unverified'
+# A failed optional date does not invalidate two successful current dates.
+assert why({**ready,'status':'partial','optionalDatePurpose':'historical_revisit'},ticket,t) is None
+print('PASS: explicit football standings skip reasons, quota safety, and optional-date failure isolation')

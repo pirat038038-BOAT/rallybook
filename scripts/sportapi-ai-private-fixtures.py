@@ -255,10 +255,19 @@ def record_rank_history(tables, table, checked):
         if not seasons:del history[league]
 
 
+def standings_skip_reason(report,ticket,stamp):
+    if report.get("blockedUntil"):return "provider_cooldown"
+    if report["requests"]>=ticket["count"]:return "reservation_exhausted"
+    if hour(stamp)!=ticket["hour"]:return "reservation_expired"
+    if report.get("currentWindowStatus")!="ok":return "current_fixture_window_partial"
+    if not quota_ok(report.get("quota",{})):return "quota_unverified"
+    return None
+
 def collect_standings(cache, tables, report, ticket, token, day):
-    if report.get("blockedUntil") or report["requests"] >= ticket["count"] or hour(now()) != ticket["hour"]:
-        return
-    if report.get("currentWindowStatus") != "ok" or not quota_ok(report.get("quota",{})):
+    reason=standings_skip_reason(report,ticket,now())
+    if reason:
+        report["standingsSkipReason"]=reason
+        save(REPORT,report)
         return
     lid = pick_standings(cache,tables,now(),day)
     if lid is None:
@@ -407,6 +416,7 @@ def collect():
     t = now()
     if (ticket.get("hour") != hour(t) or ticket.get("run") != os.environ.get("GITHUB_RUN_ID") or
             ticket.get("attempt") != os.environ.get("GITHUB_RUN_ATTEMPT")):
+        print("SportAPI.ai collection skipped: reservation expired or run mismatch",flush=True)
         return
     day = t.astimezone(TZ).date().isoformat()
     cache = read(CACHE, {"days": {}})
@@ -421,6 +431,7 @@ def collect():
     token = os.environ["SPORTAPI_AI_FREE_KEY"]
     for date in dates[:ticket["count"]]:
         if hour(now()) != ticket["hour"]:
+            report["stopReason"]="reservation_expired"
             break
         report["requests"] += 1
         report["dates"][date] = {"status": "reserved"}
