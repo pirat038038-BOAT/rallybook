@@ -47,5 +47,18 @@ class Tests(unittest.TestCase):
         self.assertNotIn('round', good)
         self.assertEqual(good['pool'], 'Pool A')
 
+    def test_placeholder_metadata_recovery(self):
+        r = row(gender='unknown', discipline='ยังไม่ยืนยัน', round='TBD', pool='—')
+        self.assertEqual(M['recover']([r], [match()], CHECKED), 0)
+        self.assertEqual(M['recover']([r], [match()], CHECKED, True), 4)
+        self.assertEqual((r['gender'], r['discipline'], r['round'], r['pool']), ('women', 'teams', 'Semifinals', 'Pool A'))
+        self.assertEqual(r['fieldEvidence']['round']['provider'], 'VolleyballAPI')
+
+    def test_provider_placeholders_are_not_recovered(self):
+        r = row(round='TBD', pool=None)
+        self.assertTrue(M['needs_metadata'](r))
+        self.assertEqual(M['recover']([r], [match(round='unknown', pool='ไม่มีข้อมูล')], CHECKED), 0)
+        self.assertNotIn('fieldEvidence', r)
+
 if __name__ == '__main__':
     unittest.main()

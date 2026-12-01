@@ -25,7 +25,7 @@ def identity(a, b, league, start):
     return (*sorted((a, b)), league, t)
 
 def missing(v):
-    return v is None or isinstance(v, str) and not v.strip()
+    return v is None or isinstance(v, str) and norm(v) in ('','-','—','unknown','n/a','tbd','none','null','undefined','ไม่ระบุ','ยังไม่ยืนยัน','ไม่มีข้อมูล')
 
 def needs_metadata(row):
     return not row.get('sourceConflicts') and any(missing(row.get(k)) for k in FIELDS)
@@ -75,7 +75,7 @@ def recover(rows, external, checked_at, complete_page=False):
         if evidence is not None and not isinstance(evidence, dict):
             continue
         for field, v in values.items():
-            if missing(r.get(field)) and isinstance(v, str) and v.strip() and len(v) <= 200 and not re.search(r'[\x00-\x1f<>]', v):
+            if missing(r.get(field)) and isinstance(v, str) and not missing(v) and len(v) <= 200 and not re.search(r'[\x00-\x1f<>]', v):
                 r[field] = v.strip()
                 if r.get('fieldEvidence') is None:
                     r['fieldEvidence'] = {}
