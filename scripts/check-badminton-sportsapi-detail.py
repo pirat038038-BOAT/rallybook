@@ -191,3 +191,17 @@ with tempfile.TemporaryDirectory() as td:
   assert not rows and net.call_count==1 and health[0]['status']=='deferred' and 'cooldown' in health[0]['error']
   assert json.loads(path.read_text())['attempts']==1
 print('PASS: persisted provider rate limit, Retry-After, no repeated network calls, UTC rollover')
+
+# Recover a missing match-level game total only from complete regular games.
+no_total=dict(full,homeScore={'periods':{'period1':21,'period2':21}},awayScore={'periods':{'period1':15,'period2':17}})
+r=S['normalize'](no_total,day,checked)
+assert r['status']=='completed' and r['score']==['2','0'] and r['winner']==1 and S['valid_games'](r)
+assert r['fieldEvidence']['score']['basis']=='complete_regular_game_counts'
+assert r['fieldEvidence']['score']['checkedAt']==checked
+partial=dict(no_total,homeScore=dict(no_total['homeScore'],current=2))
+assert S['normalize'](partial,day,checked)['score']==['2','0']
+for bad in (dict(no_total,homeScore=dict(no_total['homeScore'],current=1)),dict(no_total,homeScore=dict(no_total['homeScore'],current='2')),dict(no_total,winner='away'),dict(no_total,status={'type':'finished','finish':'retired'}),dict(no_total,homeScore={'periods':{'period1':21,'period3':21}}),dict(no_total,homeScore={'periods':{'period1':21,'period2':21,'period3':21}},awayScore={'periods':{'period1':15,'period2':17,'period3':17}}),dict(no_total,homeScore={'periods':{'period1':21,'period2':21,'period4':21}}),dict(no_total,homeScore={'periods':{'period1':21,'period2':21}},awayScore={'periods':{'period1':20,'period2':17}}),dict(no_total,awarded=True)):
+ row=S['normalize'](bad,day,checked);assert row['status']=='unconfirmed' and row['winner'] is None and 'score' not in row.get('fieldEvidence',{})
+three=dict(no_total,homeScore={'periods':{'period1':19,'period2':21,'period3':30}},awayScore={'periods':{'period1':21,'period2':17,'period3':29}})
+r=S['normalize'](three,day,checked);assert r['score']==['2','1'] and S['valid_games'](r)
+print('PASS: recover missing final score from complete regular games with explicit winner and no contradictory totals')
