@@ -639,3 +639,6 @@ assert CR['price_pair'](valid_pair)
 assert CR['snapshot_counts']([valid_pair,{'prices':[],'priceInfo':{'provider':'test'}}],'football')=={'matches':2,'rankedSides':1,'pricedMatches':1,'missingStandingFields':15}
 assert CR['snapshot_counts']([valid_pair],'badminton')['missingStandingFields']==0
 print('PASS: honest pair availability, zero-valued season records and applicable standings recovery gaps')
+
+# Verify the actual hourly plan using isolated mocked subprocesses.
+runpy.run_path(str(ROOT/'scripts/check-hourly-pipeline-order.py'))
