@@ -109,3 +109,16 @@ metadata=dict(completed,id='metadata',status='scheduled',winner=None,score=[None
 assert S['detail_targets']([metadata,completed],[day],0)[0]['id']==completed['id']
 assert {S['detail_targets']([metadata,completed],[day],h)[0]['id'] for h in (0,1,3)} <= {metadata['id'],completed['id']}
 print('PASS: completed-game recovery priority within unchanged request cap')
+
+# The last free request is reserved for an actual detail gap even on page-heavy days.
+requests=[]
+def long_board(url):
+ requests.append(url)
+ if url.endswith('/99'):return {'data':full}
+ return {'data':[raw],'meta':dict(meta,nextCursor=str(len(requests)))}
+rows,health=S['collect']([day,'2026-12-02'],fetch=long_board,enabled=True)
+assert len(requests)==4 and requests[-1].endswith('/99')
+assert health[0]['status']=='partial' and 'reserved' in health[0]['error']
+assert health[1]['status']=='deferred'
+assert health[-1]['filledFields']==3 and rows[0]['round']=='Final'
+print('PASS: multi-page board reserves missing-field detail within four requests')
