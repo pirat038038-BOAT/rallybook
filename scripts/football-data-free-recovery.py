@@ -156,6 +156,27 @@ def inspect_targets(docs):
             else:summary['eligibleFixturesComplete']+=1
     return scores,dict(summary)
 
+def league_gap_report(docs):
+    """Group observed active fixtures without equating unrelated league names."""
+    groups={}
+    for doc in docs:
+        for row in doc.get('matches',[]):
+            if row.get('status') not in ('scheduled','live'):continue
+            labels=tuple(str(row.get(k) or 'unknown') for k in ('provider','country','competition','gender'))
+            item=groups.setdefault(labels,{'activeFixtures':0,'fixturesWithGaps':0,'missingFields':0,'eligibleFixtures':0,'eligibleMissingFields':0})
+            gap=missing(row)
+            item['activeFixtures']+=1
+            item['fixturesWithGaps']+=bool(gap)
+            item['missingFields']+=gap
+            if target(row):
+                item['eligibleFixtures']+=1
+                item['eligibleMissingFields']+=gap
+    rows=[]
+    for key,item in groups.items():
+        total=item['activeFixtures']*10
+        rows.append(dict(zip(('provider','country','competition','gender'),key),**item,fieldCoveragePct=round(100*(total-item['missingFields'])/total,2)))
+    return sorted(rows,key=lambda x:(-x['missingFields'],x['provider'],x['country'],x['competition'],x['gender']))
+
 def main():
     now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TZ).date()
     token=os.environ.get('FOOTBALLDATA','').strip()
@@ -180,6 +201,7 @@ def main():
     scores,summary=inspect_targets(docs)
     summary['targetLeagues']=len(scores)
     summary['targetMissingFields']=sum(scores.values())
+    summary['bySourceLeague']=league_gap_report(docs)
     if not scores:report('no_eligible_gaps',**summary);save(OUT,cache);return
     last=age(state.get('attemptedAt'),now)
     if last is not None and 0<=last<max(3600,state.get('cooldownSeconds',3600)):report('global_cooldown',**summary);save(OUT,cache);return
