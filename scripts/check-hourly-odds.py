@@ -783,3 +783,45 @@ assert rec['completeFreshMatches']==R['summarize'](quotes,ids,now)['totals']['ma
 assert R['tennis_market_recovery'](f,quotes,ids,now,False)['totals']['coveragePct'] is None
 assert R['tennis_market_recovery'](f,[],set(),now,True)['totals']['status']=='not_measured'
 print('PASS per-market recovery breakdown, provider overlap, missing archive and freshness parity')
+
+
+# Retaining a vanished market must not attach old A/B quotes to a different
+# participant orientation, discipline or fixture date.
+from copy import deepcopy
+retain_markets=M['retain_previous_markets']
+pa='https://www.tennisexplorer.com/player/alpha/'
+pb='https://www.tennisexplorer.com/player/beta/'
+pc='https://www.tennisexplorer.com/player/gamma/'
+pd='https://www.tennisexplorer.com/player/delta/'
+prior_market={'id':'te-123','day':'2026-11-27','discipline':'singles',
+              'participantProof':[[pa],[pb]],'checkedAt':old_stamp,'sourceHash':'old',
+              'markets':{'moneyline':[{'id':'old-winner'}],'totals':[{'id':'old-total'}]}}
+def current_market():
+    return {**deepcopy(prior_market),'checkedAt':fresh_stamp,'sourceHash':'new',
+            'markets':{'moneyline':[],'totals':[{'id':'fresh-total'}]}}
+r=current_market()
+assert retain_markets(r,prior_market)==1
+assert r['markets']['moneyline']==prior_market['markets']['moneyline']
+assert r['markets']['totals']==[{'id':'fresh-total'}]
+assert r['retainedMarkets']['moneyline']['checkedAt']==old_stamp
+assert r['retainedMarkets']['moneyline']['sourceHash']=='old'
+assert 'totals' not in r['retainedMarkets']
+for patch in ({'participantProof':[[pb],[pa]]},{'participantProof':[[pa],[pc]]},
+              {'participantProof':[[pa],[pa]]},{'participantProof':None},
+              {'participantProof':[[pa,pa],[pb]]},{'day':'2026-11-28'},
+              {'discipline':'doubles'},{'id':'te-456'}):
+    r=current_market();r.update(patch)
+    assert retain_markets(r,prior_market)==0 and r['markets']['moneyline']==[]
+for stamp in ('invalid',future_stamp,'2026-11-27T11:00:00'):
+    r=current_market()
+    assert retain_markets(r,{**prior_market,'checkedAt':stamp})==0
+r=current_market()
+assert retain_markets(r,{**prior_market,'checkedAt':fresh_stamp,
+    'retainedMarkets':{'moneyline':{'checkedAt':old_stamp,'sourceHash':'original'}}})==1
+assert r['retainedMarkets']['moneyline']['checkedAt']==old_stamp
+assert r['retainedMarkets']['moneyline']['sourceHash']=='original'
+doubles={**prior_market,'discipline':'doubles','participantProof':[[pa,pc],[pb,pd]]}
+r=current_market();r.update(discipline='doubles',participantProof=[[pc,pa],[pd,pb]])
+assert retain_markets(r,doubles)==1
+assert 'retainedMarkets' not in prior_market
+print('PASS: retained tennis markets require exact ordered participant proof and original observation time.')

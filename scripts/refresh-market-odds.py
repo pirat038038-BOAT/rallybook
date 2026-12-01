@@ -111,6 +111,36 @@ def tally_source_outcome(audit,category,status,outcome):
                 audit.setdefault('winnerByFixtureStatus',{}).setdefault(str(status or 'unknown'),{})):
   counts[outcome]=counts.get(outcome,0)+1
 
+def retain_previous_markets(result,previous):
+ # A previous A/B observation is meaningful only for the identical ordered
+ # teams and fixture date. In particular a reversed listing must not silently
+ # assign the old A price to the new A participant. Historical odds history
+ # remains intact; never combine the old and new selections.
+ if not previous:return 0
+ def identity(m):
+  proof=m.get('participantProof')
+  if not isinstance(proof,list) or len(proof)!=2:return None
+  if any(not isinstance(side,list) or not side or any(not isinstance(u,str) or not u.startswith('https://www.tennisexplorer.com/player/') for u in side) or len(set(side))!=len(side) for side in proof):return None
+  if set(proof[0])&set(proof[1]):return None
+  if not all(m.get(k) for k in ('id','day','discipline')):return None
+  return (m['id'],m['day'],m['discipline'],tuple(tuple(sorted(side)) for side in proof))
+ current=identity(result)
+ if current is None or current!=identity(previous):return 0
+ count=0
+ for k,groups in previous.get('markets',{}).items():
+  if k not in result['markets'] or not groups or result['markets'][k]:continue
+  prior=previous.get('retainedMarkets',{}).get(k,{})
+  checked=prior.get('checkedAt') or previous.get('checkedAt')
+  try:
+   t=dt.datetime.fromisoformat(checked)
+   now=dt.datetime.fromisoformat(result['checkedAt'])
+   if t.tzinfo is None or now.tzinfo is None or t>now:continue
+  except (KeyError,TypeError,ValueError):continue
+  result['markets'][k]=groups
+  result.setdefault('retainedMarkets',{})[k]={'checkedAt':checked,'sourceHash':prior.get('sourceHash') or previous.get('sourceHash'),'reason':'Latest source check did not return this previously verified market; ordered participant identity unchanged'}
+  count+=1
+ return count
+
 def secondary_market_priority(old,now):
  # Prefer recent, explicit evidence of incomplete advertised markets.
  # Do not count retained groups as current evidence or assume absent markets
@@ -342,11 +372,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      if error.get('identityEvidence'):failed['identityEvidence']=error['identityEvidence']
      bundle(day)['matches'][mid]=failed;dirty.add(day);continue
     olddata=bundle(day)['matches'].get(mid)
-    # A temporary disappearance must not erase confirmed historical prices.
-    if olddata:
-     for k,groups in olddata['markets'].items():
-      if groups and not result['markets'][k]:
-       result['markets'][k]=groups;result.setdefault('retainedMarkets',{})[k]={'checkedAt':olddata.get('retainedMarkets',{}).get(k,{}).get('checkedAt',olddata['checkedAt']),'sourceHash':olddata.get('retainedMarkets',{}).get(k,{}).get('sourceHash',olddata.get('sourceHash')),'reason':'Latest source check did not return this previously verified market'}
+    # Only retain old markets with verified unchanged A/B orientation.
+    retain_previous_markets(result,olddata)
     bookrows=sum(len(g['bookmakers']) for gs in result['markets'].values() for g in gs);metadata={'day':day,'category':category,'status':row[5],'checkedAt':result['checkedAt'],'lastAttemptAt':result['checkedAt'],'quotes':bookrows,'markets':{k:len(v) for k,v in result['markets'].items()},'marketStatus':result.get('marketStatus',{})}
     metadata['lastSourceMarketOutcomes']={'checkedAt':result['checkedAt'],'outcomes':source_outcomes}
     metadata['winnerComplete']=complete_winner(result['markets'])
