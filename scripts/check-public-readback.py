@@ -66,3 +66,23 @@ pending=[]
 changed,_=plan({}, {old:remote}, {old:('a'*64,limit-1,None)},today=today,deferred=pending)
 assert not changed and not pending
 print('Historical deferral: existing remote checksum required; current, future, missing, corrupt and unrelated assets fail closed.')
+
+# The separate football board must have both its data and JS verified.
+import json,pathlib,tempfile
+check=module['sportapi_board_readback']
+assert check({}, {}, today) is None
+with tempfile.TemporaryDirectory() as tmp:
+ board=pathlib.Path(tmp)/'board.json'
+ board.write_text(json.dumps({'provider':'SportAPI.ai','enabled':True,'checkedAt':'2026-11-28T00:00:00Z','days':{today:{'window':'partial','matches':[{}]}}}))
+ p='sportapi-ai-football-board.json';js='sports-daily.js'
+ f={p:('board-hash',100,board),js:('reader-hash',100,None)}
+ h={p:'board-hash',js:'reader-hash'}
+ proof=check(f,h,today)
+ assert proof['assetReadbackVerified'] and proof['matches']==1 and proof['window']=='partial'
+ for bad in [{p:'board-hash'},{**h,js:'wrong'},{**h,p:'wrong'}]:
+  try:check(f,bad,today);raise AssertionError('Unverified source board accepted')
+  except RuntimeError as e:assert 'not checksum verified' in str(e)
+ board.write_text(json.dumps({'provider':'SportAPI.ai','enabled':False,'days':{}}))
+ proof=check(f,h,today)
+ assert not proof['enabled'] and proof['matches']==0
+print('SportAPI.ai board readback: verify both assets, report disabled/partial states separately from canonical totals.')
