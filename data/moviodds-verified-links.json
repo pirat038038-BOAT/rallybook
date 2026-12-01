@@ -1,5 +1,130 @@
 {
   "volleyball": {
+    "205429232": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "AAS Mamede",
+        "away": "Clube Kairos",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "fixture": {
+        "a": "AAS Mamede",
+        "b": "Clube Kairos",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae601757762417de8aa9886",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only."
+    },
+    "205429233": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Vitoria Guimaraes",
+        "away": "SC Espinho",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Vitoria S.C.",
+        "b": "S.C. Espinho",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae601757762417de8aa9894",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only."
+    },
+    "205429234": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Castelo Maia GC",
+        "away": "Academica De Espinho",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T17:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Castelo da Maia",
+        "b": "Associacao Academica de Espinho",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T17:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae601f47762417de8aa99d5",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only."
+    },
+    "205429236": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "SL Benfica",
+        "away": "Leixoes SC",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T17:30:00+00:00"
+      },
+      "fixture": {
+        "a": "S.L. Benfica",
+        "b": "Leixoes SC",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T17:30:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b04e173cdd963bcfc371981",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only."
+    },
+    "205429237": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Sporting CP",
+        "away": "Ala Nun'Alvares Gondomar",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T18:30:00+00:00"
+      },
+      "fixture": {
+        "a": "Sporting CP",
+        "b": "Ala Gondomar",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T18:30:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae612397762417de8aac346",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only."
+    },
     "205429628": {
       "sport": "volleyball",
       "status": "approved",
