@@ -1,0 +1,22 @@
+name: Badminton API configuration
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/hourly-tennis-data.yml"
+      - ".github/workflows/badminton-config.yml"
+      - "scripts/check-badminton-config.py"
+      - "scripts/badminton-sportsapi.py"
+      - "scripts/badminton-yesterday-results.py"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-badminton-config.py
+      - run: python scripts/check-badminton-sportsapi-detail.py
+      - run: python scripts/check-badminton-evidence.py

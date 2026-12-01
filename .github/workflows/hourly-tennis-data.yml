@@ -34,6 +34,9 @@ on:
       - "scripts/refresh-sports-daily.py"
       - "scripts/badminton-sportsapi.py"
       - "scripts/badminton-yesterday-results.py"
+      - "scripts/check-badminton-config.py"
+      - "scripts/badminton-ranking.py"
+      - "data/badminton-ranking-inbox/*.json"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
       - "scripts/scores24-markets.py"
@@ -103,9 +106,9 @@ jobs:
           API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED }}
           API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED }}
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
-          BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY }}
+          BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY || secrets.BADMINTONAPI }}
           BADMINTONAPI_PUBLICATION_APPROVED: ${{ vars.BADMINTONAPI_PUBLICATION_APPROVED }}
-          SPORTSAPI_BADMINTON_KEY: ${{ secrets.SPORTSAPI_BADMINTON_KEY }}
+          SPORTSAPI_BADMINTON_KEY: ${{ secrets.SPORTSAPI_BADMINTON_KEY || secrets.SPORTSAPI }}
           SPORTSAPI_BADMINTON_PUBLICATION_APPROVED: ${{ vars.SPORTSAPI_BADMINTON_PUBLICATION_APPROVED }}
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
@@ -120,6 +123,7 @@ jobs:
           node scripts/check-daily-export.cjs
           node scripts/check-odds-trends.cjs
           python scripts/check-hourly-odds.py
+          python scripts/check-badminton-config.py
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
           python scripts/check-api-football.py

@@ -42,9 +42,10 @@ def normalize(x,now):
  return dict(id='badmintonapi-badminton-'+mid,provider=PROVIDER,source='https://api.badmintonapi.com/v1/events/'+mid,checkedAt=now.isoformat(),date=start.date().isoformat(),time=start.strftime('%H:%M'),start=start.isoformat(),a=' / '.join(an),b=' / '.join(bn),aId='+'.join(sorted(ai)),bId='+'.join(sorted(bi)),competition=name,gender=gender,discipline=discipline,country='',round='',status='completed',statusDetail='finished',score=list(map(str,sets)),winner=winner,periodScores=[[str(g[i]) for g in games] for i in (0,1)],prices=[None,None],priceQuotes=[],sourceContexts=[])
 def collect(now,days,fetch=None,enabled=None):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
- if enabled is None:enabled=bool(key) and os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')=='true'
+ approved=os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')=='true'
+ if enabled is None:enabled=bool(key.strip()) and approved
  report={'provider':PROVIDER,'date':None,'matches':0,'source':URL,'scope':'yesterday UTC results only'}
- if not enabled:return [],dict(report,status='not_configured')
+ if not enabled:return [],dict(report,status='not_configured',configuration={'credentialPresent':bool(key.strip()),'publicationApproved':approved})
  def network():
   req=urllib.request.Request(URL,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
   with urllib.request.urlopen(req,timeout=7) as res:body=res.read(5000001)
