@@ -47,11 +47,21 @@ def fill(target,source):
     changed=[]
     proof={k:source[k] for k in ('provider','source','checkedAt')};proof['sourceMatchId']=source['id']
     def put(k,v):
-        target[k]=copy.deepcopy(v);target.setdefault('fieldEvidence',{})[k]=dict(proof);changed.append(k)
+        # Preserve the actual origin of previously recovered fields. Never
+        # relabel an API-derived value as a fresh observation from the row's
+        # canonical fixture provider.
+        prior=(source.get('fieldEvidence') or {}).get(k)
+        evidence=proof
+        if isinstance(prior,dict) and prior.get('provider')=='API-Basketball':
+            if prior.get('source')!='https://api-sports.io/sports/basketball' or prior.get('basis')!='authorized_exact_fixture' or not instant(prior.get('checkedAt')) or not isinstance(prior.get('sourceMatchId'),str) or not re.fullmatch(r'[1-9][0-9]*',prior['sourceMatchId']):return
+            evidence=prior
+        elif isinstance(prior,dict) and prior.get('provider') in ('ESPN','Scores24','AiScore','Betapilive') and isinstance(prior.get('source'),str) and prior['source'].startswith('https://') and instant(prior.get('checkedAt')) and prior.get('sourceMatchId'):
+            evidence=prior
+        target[k]=copy.deepcopy(v);target.setdefault('fieldEvidence',{})[k]=copy.deepcopy(evidence);changed.append(k)
     for k in ('time','country','gender','discipline','round'):
         if not target.get(k) and isinstance(source.get(k),str) and source[k].strip():
             put(k,source[k])
-            if k=='country':target['countryBasis']=source.get('countryBasis') or 'source_reported'
+            if k=='country' and k in changed:target['countryBasis']=source.get('countryBasis') or 'source_reported'
     old=final(target);new=final(source)
     if old is not None and old==new and not target.get('periodScoreConflict') and not source.get('periodScoreConflict'):
         good=periods(source,new);before=target.get('periodScores') or [[],[]]

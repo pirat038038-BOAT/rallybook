@@ -387,12 +387,16 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      if sport=='basketball':
       BASKETBALL_FILL['fill'](row,prior)
       for field,proof in prior.get('fieldEvidence',{}).items():
+       # API evidence must pass the strict fill path; never reattach rejected
+       # evidence to a newly observed value just because it happens to agree.
+       if isinstance(proof,dict) and proof.get('provider')=='API-Basketball':continue
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      if sport=='badminton':
       badminton_field_fill(row,prior)
       for field,proof in prior.get('fieldEvidence',{}).items():
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      for field in ('round','country','gender','discipline'):
+      if sport=='basketball' and isinstance(prior.get('fieldEvidence',{}).get(field),dict) and prior['fieldEvidence'][field].get('provider')=='API-Basketball':continue
       if not row.get(field) and prior.get(field):row[field]=prior[field]
      if sport=='volleyball':
       if not row.get('pool') and prior.get('pool'):row['pool']=prior['pool']
