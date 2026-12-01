@@ -113,3 +113,13 @@ assert hist['rankHistory']['1']['2026/27']['2026-12-01']['ranks']['11']==3
 record(hist,{**tab,'season':'2027/28'},(t+dt.timedelta(days=100)).isoformat())
 assert '2026/27' not in hist['rankHistory']['1']
 print('PASS: observed daily rank history, same-day update, old observation rejection, season partition and retention')
+
+hist2={'tables':{'1':tab}}
+record(hist2,tab,(t-dt.timedelta(days=1)).isoformat())
+record(hist2,tab,t.isoformat())
+record(hist2,tab,(t+dt.timedelta(days=1)).isoformat())
+pr=P['standings_pair'](pairrow,hist2,t)
+assert pr['a']['rankHistory']==[{'date':'2026-11-30','rank':1},{'date':'2026-12-01','rank':1}]
+assert pr['b']['rankHistory'][0]['rank']==2
+assert P['rank_series'](hist2,1,'other',11,t)==[]
+print('PASS: rank series scoped to provider IDs and season, no future observations')
