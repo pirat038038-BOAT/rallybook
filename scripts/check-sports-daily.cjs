@@ -197,3 +197,11 @@ assert.equal(S.badmintonReferenceRows(refCat,'countries','Alpha')[0].active_play
 assert.equal(S.badmintonReferenceRows(refCat,'series','','editions','desc')[0].id,'other-open');
 assert.equal(S.badmintonReferenceRows(refCat,'unknown').length,0);
 console.log('PASS: badminton free reference catalog search and sorting');
+
+// Free-tier attribution must remain visible on the daily and match surfaces.
+for(const page of ['index.html','sports.html','sports-match.html']){
+ const markup=fs.readFileSync('dist/'+page,'utf8');
+ const footer=markup.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/g)||[];
+ assert(footer.some(x=>x.includes('href="https://sportstatsapi.com"')&&x.includes('>Data: SportStatsAPI</a>')&&!/\bhidden\b|display\s*:\s*none/i.test(x)),'Missing visible SportStatsAPI attribution: '+page);
+}
+console.log('PASS: visible linked SportStatsAPI attribution on three data surfaces');
