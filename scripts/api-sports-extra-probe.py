@@ -169,6 +169,7 @@ def volleyball_retry_target(links,cursor,day,covered_ids):
 # Persist only sanitized scope/status/timestamps in private data. A provider
 # denial is never retried immediately or treated as successful market coverage.
 BASKETBALL_ODDS_COOLDOWN=ROOT/'data/api-basketball-odds-cooldown.json'
+BASKETBALL_CALENDAR_ATTEMPTS=ROOT/'data/api-basketball-calendar-attempts.json'
 ODDS_COOLDOWN_HOURS={'provider_plan_restricted':168,'free_plan_headers_unconfirmed':6,'invalid_quota_header':6,'http_429':1}
 def cooldown_key(source):
  league=source.get('leagueId');season=source.get('season')
@@ -305,12 +306,19 @@ def collect_import(sport,stamp):
    report['uncoveredMappedUpcoming']=sum(pair[1].get('id') not in covered for pair in links.values())
   else:key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
   if sport=='basketball':
-   calendar_date=B['reserved_calendar_date'](D,target_date,now().astimezone(TZ))
+   try:calendar_attempts=read(BASKETBALL_CALENDAR_ATTEMPTS,{})
+   except (OSError,ValueError):calendar_attempts={}
+   calendar_date=B['reserved_calendar_date'](D,target_date,now().astimezone(TZ),calendar_attempts)
    if calendar_date:
     # Replace, never add to, the existing second request. The ordinary quota,
     # reservation expiry and free-plan gates in fetch still apply.
     report['reservedCalendarDate']=calendar_date
-    second_games=fetch(sport,'/games',{'date':calendar_date,'timezone':'Asia/Bangkok'},report,day)
+    before=report['requests']
+    try:
+     second_games=fetch(sport,'/games',{'date':calendar_date,'timezone':'Asia/Bangkok'},report,day)
+    finally:
+     if report['requests']>before:
+      save(BASKETBALL_CALENDAR_ATTEMPTS,B['record_calendar_attempt'](calendar_attempts,calendar_date,now()))
     report['secondarySourceBoard']={'date':calendar_date,**B['publish'](D,second_games,calendar_date,now())}
     report['status']='games_and_reserved_calendar'
     return report
