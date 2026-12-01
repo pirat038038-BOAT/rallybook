@@ -1,0 +1,23 @@
+name: Rallybook workspace connection
+on:
+  pull_request:
+    paths:
+      - 'dist/workspace-connect.js'
+      - 'dist/hub.js'
+      - 'dist/daily-overview.html'
+      - 'scripts/check-workspace-connect.cjs'
+      - '.github/workflows/workspace-connect.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/workspace-connect.js
+      - run: node --check dist/hub.js
+      - run: node scripts/check-workspace-connect.cjs
