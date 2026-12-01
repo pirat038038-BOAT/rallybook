@@ -1,0 +1,17 @@
+name: Rallybook verified refresh push safety
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/hourly-tennis-data.yml"
+      - "scripts/push-verified-refresh.sh"
+      - "scripts/check-push-verified-refresh.py"
+      - ".github/workflows/verified-refresh-push.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n scripts/push-verified-refresh.sh
+      - run: python scripts/check-push-verified-refresh.py
