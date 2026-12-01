@@ -226,4 +226,28 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["fill_results"]({"matches":[a]},[m],"2026-11-30T16:00:00Z",links),0)
         self.assertEqual(M["bind"]([a],[dict(m,id="../other")]),{})
 
+    def test_identity_gap_analysis_separates_obstacles(self):
+        from copy import deepcopy
+        local=row()
+        candidates=[
+            match(),
+            dict(match(),start_utc="2026-11-30T12:30:00Z"),
+            dict(match(),start_utc="2026-11-30T14:00:00Z"),
+            dict(match(),competition={"id":"cp_x","name":"Other League"}),
+            dict(match(),gender="men"),
+            dict(match(),team_a={"id":"tm_z","name":"Other"}),
+            dict(match(),id="invalid"),
+            dict(match(),discipline="beach"),
+            None,
+        ]
+        before=deepcopy(local)
+        result=M["identity_gap_analysis"]([local],candidates,"2026-11-30")
+        self.assertEqual(result,{"competitionNotEqual":1,"genderOrDisciplineNotEqual":1,"invalidProviderIdentity":1,"invalidProviderRow":1,"kickoffNotEqual":1,"nearKickoffOnly":1,"nonIndoorProviderRow":1,"possibleExactIdentity":1,"teamNamesNotFound":1})
+        self.assertEqual(local,before)
+        self.assertEqual(M["bind"]([local],[candidates[1]]),{})
+    
+    def test_identity_gap_analysis_ambiguous_and_disputed(self):
+        self.assertEqual(M["identity_gap_analysis"]([row(id="one"),row(id="two")],[match()],"2026-11-30"),{"ambiguousLocalIdentity":1})
+        self.assertEqual(M["identity_gap_analysis"]([row(sourceConflicts=["disputed"])],[match()],"2026-11-30"),{"disputedOrUnsupportedStatus":1})
+
 if __name__=="__main__":unittest.main()
