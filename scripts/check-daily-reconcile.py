@@ -246,3 +246,31 @@ assert observed['dateBasis']=='source-date-unknown-time' and observed['prices']=
 assert observed['winner']==2 and observed['score']=='4-6 3-6'
 assert S['parse_page'](body.replace('02. 11. 2026','31. 11. 2026'),'2026-11-02')==[]
 print('PASS: single-digit source clocks, Bangkok midnight/year rollover, DST ambiguity, malformed time and nonfinite prices.')
+
+
+# Recover only explicitly identified tournament editions from the already
+# participant-verified match detail page. No extra source requests.
+recover_event=R['recover_unlinked_event']
+def unlinked_record():
+    row=copy.deepcopy(records[1])
+    row['tournament']=copy.deepcopy(group)
+    row['evidence']={}
+    return row
+r=unlinked_record()
+detail_doc=R['html'].fromstring('<div><h2><a href="/test-open/2026/wta-women/">ITF W15 Test Open <span class="fl-th"></span></a></h2></div>')
+assert recover_event(r,detail_doc)
+assert r['tournament']['level']=='ITF' and r['tournament']['gender']=='women'
+assert r['tournament']['country']=='TH' and r['tournament']['eventIdentity']=='detail_linked_edition'
+assert r['evidence']['eventRecoverySource']==r['source']
+assert r['evidence']['eventRecoveryPreviousGroup']=='Futures 2026'
+for html_source in (
+    '<div><a href="/test/2026/atp-men/">ITF M15 Test</a></div>',
+    '<h2><a href="/test/2025/atp-men/">ITF M15 Test</a></h2>',
+    '<h2><a href="/test/2026/atp-men/">Test</a></h2>',
+    '<h2><a href="/test/2026/atp-men/">ITF M15 Test</a><a href="/other/2026/atp-men/">ITF M25 Other</a></h2>',
+    '<h2><a href="https://example.com/test/2026/atp-men/">ITF M15 Test</a></h2>'):
+    r=unlinked_record()
+    assert not recover_event(r,R['html'].fromstring(html_source))
+    assert r['tournament']==group and r['evidence']=={}
+r=copy.deepcopy(records[0]);assert not recover_event(r,detail_doc)
+print('PASS: explicit detail edition recovery, ambiguous and unrelated event links rejected.')
