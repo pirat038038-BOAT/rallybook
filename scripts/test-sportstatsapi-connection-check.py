@@ -1,0 +1,62 @@
+import io
+import json
+import runpy
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+
+M=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-connection-check.py")))
+HEADERS={"X-Quota-Limit":"100","X-Quota-Remaining":"99","X-RateLimit-Limit":"5","X-Data-Delay":"900","Age":"10"}
+PAYLOAD={"success":True,"data":[{"home_team":{"id":1,"name":"private-example-home"},"away_team":{"id":2,"name":"private-example-away"},"start_at":"2026-12-01T01:00:00Z","set_scores":{"s1":{"home":25,"away":20}}}],"meta":{"has_more":False}}
+class Response(io.BytesIO):
+    def __init__(self,body,headers):
+        super().__init__(body);self.headers=headers
+class Opener:
+    def __init__(self,body=None,headers=None,error=None):
+        self.body=body;self.headers=HEADERS if headers is None else headers;self.error=error;self.requests=[]
+    def open(self,req,timeout):
+        self.requests.append(req)
+        if self.error:raise self.error
+        return Response(self.body,self.headers)
+class Tests(unittest.TestCase):
+    def test_free_verified_and_sanitized(self):
+        o=Opener(json.dumps(PAYLOAD).encode())
+        r=M["probe"]("private-test-token","2026-12-01",o)
+        self.assertEqual(r["status"],"free_key_verified")
+        self.assertEqual(r["returnedMatches"],1)
+        self.assertEqual(r["withTeamIdentifiers"],1)
+        self.assertEqual(r["withStartTime"],1)
+        self.assertEqual(r["withSetScoreObjects"],1)
+        self.assertEqual(r["remainingToday"],99)
+        self.assertNotIn("private-",json.dumps(r))
+        self.assertEqual(len(o.requests),1)
+        self.assertEqual(o.requests[0].full_url,M["BASE"]+"?date=2026-12-01&limit=100")
+    def test_missing_key(self):
+        o=Opener()
+        self.assertEqual(M["probe"]("","2026-12-01",o)["status"],"missing_secret")
+        self.assertEqual(o.requests,[])
+    def test_invalid_date(self):
+        o=Opener()
+        self.assertEqual(M["probe"]("x","not-a-date",o)["status"],"invalid_date")
+        self.assertEqual(o.requests,[])
+    def test_quota_headers(self):
+        for h in ({},{**HEADERS,"X-Quota-Limit":"30000"},{**HEADERS,"X-Quota-Remaining":"101"},{**HEADERS,"X-RateLimit-Limit":"150"}):
+            self.assertEqual(M["safe_report"](PAYLOAD,h)["status"],"free_plan_not_verified")
+    def test_response_shape(self):
+        for p in (None,{},{"success":False,"data":[]},{"success":True,"data":[None],"meta":{}}):
+            self.assertEqual(M["safe_report"](p,HEADERS)["status"],"invalid_response")
+    def test_http_stop(self):
+        for status,label in ((401,"unauthorized"),(402,"payment_required_stop"),(403,"forbidden"),(429,"rate_limited"),(302,"http_error")):
+            o=Opener(error=HTTPError(M["BASE"],status,"private error",{"Retry-After":"60"},None))
+            r=M["probe"]("test","2026-12-01",o)
+            self.assertEqual(r["status"],label)
+            self.assertEqual(len(o.requests),1)
+            self.assertNotIn("private error",json.dumps(r))
+            if status==429:self.assertEqual(r["retryAfterSeconds"],60)
+    def test_network_and_size(self):
+        self.assertEqual(M["probe"]("test","2026-12-01",Opener(error=URLError("secret detail")))["status"],"connection_failed")
+        self.assertEqual(M["probe"]("test","2026-12-01",Opener(b"x"*2000001))["status"],"response_too_large")
+    def test_no_redirect(self):
+        self.assertIsNone(M["NoRedirect"]().redirect_request(None,None,302,"",{},"https://other.invalid"))
+if __name__=="__main__":
+    unittest.main()
