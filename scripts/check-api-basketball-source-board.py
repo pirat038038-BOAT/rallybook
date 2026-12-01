@@ -52,6 +52,35 @@ class SourceBoard(unittest.TestCase):
    self.assertFalse(B['publish'](d,[],DAY,STAMP)['saved'])
    self.assertEqual(path.read_bytes(),old)
    self.assertEqual(len(B['M']['read'](p,{})['matches']),1)
+ def test_partial_response_retains_good_snapshot(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);g=G['game']();extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
+   B['publish'](d,[g,extra],DAY,STAMP)
+   path=d/'basketball-api'/(DAY+'.json.gz');old=path.read_bytes()
+   later=STAMP+dt.timedelta(minutes=10)
+   result=B['publish'](d,[g,{'id':20}],DAY,later)
+   self.assertEqual(result['sourceSnapshotStatus'],'partial_response_retained')
+   self.assertFalse(result['saved']);self.assertEqual(path.read_bytes(),old)
+   # A clean replacement is allowed: a fixture may legitimately disappear.
+   result=B['publish'](d,[g],DAY,later)
+   self.assertTrue(result['saved'])
+   self.assertEqual(result['sourceSnapshotStatus'],'replace_snapshot')
+   self.assertEqual(len(B['M']['read'](path,{})['matches']),1)
+   newer=path.read_bytes()
+   result=B['publish'](d,[g,extra],DAY,STAMP)
+   self.assertEqual(result['sourceSnapshotStatus'],'newer_snapshot_retained')
+   self.assertEqual(path.read_bytes(),newer)
+ def test_partial_first_snapshot_and_independent_recovery(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);g=G['game']();extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
+   # First observation can publish independently validated games.
+   result=B['publish'](d,[g,{'id':20}],DAY,STAMP)
+   self.assertTrue(result['saved'])
+   B['publish'](d,[g,extra],DAY,STAMP+dt.timedelta(minutes=1))
+   p=d/'sports-daily'/'basketball'/(DAY+'.json.gz');B['M']['save'](p,G['board']())
+   result=B['publish'](d,[g,{'id':20}],DAY,STAMP+dt.timedelta(minutes=2))
+   self.assertFalse(result['saved'])
+   self.assertEqual(result['gameRecovery']['periodScores'],1)
  def test_corrupt_canonical_keeps_independent_source_board(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
