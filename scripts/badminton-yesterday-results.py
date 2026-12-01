@@ -168,13 +168,17 @@ def search_names(rows):
    name=r.get(k)
    if not isinstance(name,str):continue
    name=' '.join(name.split())
-   if not 3<=len(name)<=100 or not any(c.isalpha() for c in name) or any(c in name for c in '/\\<>') or name.casefold() in ('unknown','bye','tbd','tba','not available'):continue
+   if not 3<=len(name)<=100 or not any(c.isalpha() for c in name) or any(c in name for c in '/\\<>') or name.casefold() in ('unknown','bye','tbd','tba','not available','n/a','null','none','ไม่ระบุ','ไม่มีข้อมูล'):continue
    result.setdefault(name.casefold(),name)
  return sorted(result.values(),key=str.casefold)
-def choose_player_query(names,cache,now):
- candidates=[]
- for name in sorted(set(names),key=str.casefold):
-  if not isinstance(name,str) or not 3<=len(name)<=100:continue
+def choose_player_query(names,cache,now,attempts=None):
+ candidates=[];attempts=attempts or {}
+ for name in sorted({n for n in names if isinstance(n,str)},key=str.casefold):
+  if not 3<=len(name)<=100:continue
+  try:
+   attempted=dt.datetime.fromisoformat(attempts[name.casefold()])
+   if attempted.tzinfo is not None and dt.timedelta(0)<=now-attempted<dt.timedelta(hours=6):continue
+  except (KeyError,TypeError,ValueError):pass
   old=cache.get(name.casefold(),{})
   try:
    stamp=dt.datetime.fromisoformat(old['checkedAt'])
@@ -318,9 +322,19 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    else:
     search=cache.setdefault('playerSearch',{})
     if not isinstance(search,dict):raise ValueError('Invalid player search cache')
-    name=choose_player_query(player_names,search,now)
+    player_attempts=cache.setdefault('playerSearchAttempts',{})
+    if not isinstance(player_attempts,dict):raise ValueError('Invalid player retry cache')
+    # Keep failures separate from successful observations; prune expired entries.
+    for k,stamp in list(player_attempts.items()):
+     try:
+      t=dt.datetime.fromisoformat(stamp)
+      if t.tzinfo is None or not dt.timedelta(0)<=now-t<dt.timedelta(days=1):player_attempts.pop(k)
+     except (ValueError,TypeError):player_attempts.pop(k)
+    name=choose_player_query(player_names,search,now,player_attempts)
     if name:
      try:
+      player_attempts[name.casefold()]=now.isoformat()
+      cache['playerSearchAttempts']=dict(sorted(player_attempts.items(),key=lambda kv:kv[1],reverse=True)[:2000]);save_json(calendar_path,cache)
       q=player_search(get(SEARCH_URL+'?'+urllib.parse.urlencode({'q':name,'kind':'player','limit':10})),name,dt.datetime.now(dt.timezone.utc) if request is None else now)
       search[name.casefold()]=q
       cache['playerSearch']=dict(sorted(search.items(),key=lambda kv:kv[1].get('checkedAt',''),reverse=True)[:2000]);save_json(calendar_path,cache)

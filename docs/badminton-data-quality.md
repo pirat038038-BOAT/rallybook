@@ -108,3 +108,7 @@ A SportsAPI HTTP 429 now records a persistent cooldown in the existing quota led
 
 ### Missing SportsAPI final match score
 Recover missing match-level game totals from a contiguous complete best-of-three regular 21-point game series only when the provider explicitly confirms regular completion and the winner agrees. Any supplied current game total must agree; malformed, contradictory, incomplete or extra games cannot recover a result. Save score field provenance with basis complete_regular_game_counts. No additional provider requests and no inferred prices or winners. This increases recoverable result types, not a verified live coverage gain.
+
+
+### Free player search retry fairness
+Persist the optional player query attempt separately from successful candidate observations. An unchanged query is deferred for six hours after an attempt, so malformed responses or transient errors cannot repeatedly consume the optional slot and starve other players. Successful candidate refresh intervals remain seven days (one day for empty responses), with a bounded retry cache and the original 45-attempt daily ledger. Placeholder names are excluded. Candidate identities remain unbound; no profile, rank or price is inferred. No extra requests or changes to other sports.
