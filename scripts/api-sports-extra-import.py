@@ -51,6 +51,21 @@ BASKETBALL_SCOPED_LEAGUES={
  ('IL','239','Liga Leumit'):('Israel. Liga Leumit',),
  ('LT','61','NKL'):('Lithuania. NKL',),
 }
+def basketball_country_qualified_league(f,row):
+ # A country-qualified display label is not a new league alias. Require a
+ # recognized ISO country on BOTH records and an exact league suffix with
+ # an explicit separator. Never strip gender, tier, stage or region labels.
+ country=M['country_key'](f.get('country'))
+ if not isinstance(country,str) or not re.fullmatch(r'[A-Z]{2}',country) or country in ('XX','ZZ','EU'):return False
+ if M['country_key'](row.get('country'))!=country:return False
+ competition=row.get('competition');league=f.get('league')
+ if not isinstance(competition,str) or not isinstance(league,str):return False
+ for prefix in (row.get('country'),f.get('country')):
+  if not isinstance(prefix,str) or not prefix.strip():continue
+  for sep in ('. ',': ',' - '):
+   if competition.strip().casefold()==(prefix.strip()+sep+league.strip()).casefold():return True
+ return False
+
 def resolve_games(sources,primary,sport):
  valid,links,reasons=M['resolve_board'](sources,primary,sport,{})
  if sport!='basketball':return valid,links,reasons
@@ -74,7 +89,6 @@ def resolve_games(sources,primary,sport):
   if sid in links or sid in reasons or counts[sid]!=1:continue
   country=M['country_key'](f.get('country'))
   names=BASKETBALL_SCOPED_LEAGUES.get((country,f.get('leagueId'),f.get('league')))
-  if not names:continue
   k=M['identity'](f.get('home'),f.get('away'),f.get('kickoff_utc'))
   candidates=exact.get(k,[]) if k else []
   if len(candidates)!=1 or source_identities[k]!=1:continue
@@ -82,7 +96,13 @@ def resolve_games(sources,primary,sport):
   if not row.get('id') or row_counts[row['id']]!=1 or row.get('sourceConflicts') or base_proposals[row['id']]-{sid}:continue
   start=instant(f.get('kickoff_utc'))
   if not start or row.get('date')!=start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat():continue
-  if M['country_key'](row.get('country'))!=country or row.get('competition') not in names or not M['compatible_context'](f,row):continue
+  explicit=bool(names and row.get('competition') in names)
+  reserved_alias=any(c==country and label==f.get('league') and row.get('competition') in labels for (c,_,label),labels in BASKETBALL_SCOPED_LEAGUES.items())
+  qualified=not reserved_alias and basketball_country_qualified_league(f,row)
+  if M['country_key'](row.get('country'))!=country or not (explicit or qualified) or not M['compatible_context'](f,row):continue
+  # For the general exact country-prefix case, the league ID must also be
+  # unambiguous among this response's identical league labels and countries.
+  if not explicit and len({g.get('leagueId') for g in valid if M['country_key'](g.get('country'))==country and g.get('league')==f.get('league')})!=1:continue
   # Only equivalent confirmed lifecycle states. Do not resolve a reschedule
   # or source disagreement by changing status or ignoring the conflict.
   status=f.get('status');canonical=str(row.get('status') or '').casefold()
@@ -90,7 +110,7 @@ def resolve_games(sources,primary,sport):
   home,away=M['textkey'](f['home']),M['textkey'](f['away'])
   a,b=M['textkey'](row['a']),M['textkey'](row['b'])
   if (home,away) not in ((a,b),(b,a)) or home==away:continue
-  links[sid]={**row,'_movioddsReversed':home==b,'_movioddsMappingMode':'api_basketball_country_league_exact'}
+  links[sid]={**row,'_movioddsReversed':home==b,'_movioddsMappingMode':'api_basketball_country_league_exact' if explicit else 'api_basketball_country_qualified_exact'}
  targets=Counter(r['id'] for r in links.values())
  for sid,row in list(links.items()):
   if targets[row['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
