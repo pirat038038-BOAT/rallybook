@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/hourly-tennis-data.yml"
+      - "scripts/push-verified-refresh.sh"
       - "dist/excel-export.js"
       - "dist/in-play.html"
       - "dist/runtime-data.js"
@@ -161,8 +162,7 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "Refresh Rallybook verified sports data"
           fi
-          git pull --rebase origin main
-          git push origin HEAD:main
+          bash scripts/push-verified-refresh.sh
       - name: Atomically update the existing Rallybook Site and verify public bytes
         env:
           PYTHONDONTWRITEBYTECODE: "1"
