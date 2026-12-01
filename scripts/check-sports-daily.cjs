@@ -284,3 +284,13 @@ console.log('PASS: calendar retained and legacy evidence counts');
  assert(S.sportApiFootballBoard(doc,'2026-12-01',now).includes('0/0 · —'));
  console.log('PASS SportAPI.ai standings coverage monitor and expiry');
 }
+
+const seasonFilterRows=[{name:'Alpha Open',country:'THA',from:'2026-12-02',to:'2026-12-06',status:'upcoming',level:'senior',prizeMoney:100},{name:'Beta Cup',country:'JPN',from:'2026-12-10',to:'2026-12-12',status:'upcoming',level:'junior',prizeMoney:200},{name:'Unknown Open',country:'THA',from:null,to:null,status:'unknown'},{name:'Past Open',country:'THA',from:'2026-11-01',to:'2026-11-04',status:'finished'}];
+const seasonNames=rows=>Array.from(rows,x=>x.name);
+assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{range:'7'})),['Alpha Open']);
+assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{range:'30',sort:'prize'})),['Beta Cup','Alpha Open']);
+assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{range:'undated',country:'THA'})),['Unknown Open']);
+assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-03',{range:'active',level:'senior'})),['Alpha Open']);
+assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{range:'past',status:'finished'})),['Past Open']);
+assert.equal(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{query:'jpn',level:'senior'}).length,0);
+console.log('PASS: season calendar search, date ranges, missing dates, category and sort');

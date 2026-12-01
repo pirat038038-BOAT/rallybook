@@ -35,3 +35,7 @@ Display cached search candidates on the existing badminton daily page, including
 
 ### Ranking source health panel
 Show existing published source-health metrics across MS/WS/MD/WD/XD in Ranking Center. Distinguish no approved input, missing observations, stale report and mismatch with index. Bound participants are evidence counts, not ranking coverage of the world. No provider calls, invented ranking or credential changes. At 19:36 Bangkok on December 1 the inspected source-health contained zero approved files and zero ranking observations.
+
+
+### Season calendar filters
+The selected season table supports local name/country/venue search, country, source status, level, active/7/30/90-day/past/undated filters, and date/name/prize amount sorting. Windows are relative to the selected Bangkok daily-board date and are limited to that season, not a complete cross-year fixture schedule. Prize amounts do not imply a common currency. No source requests or synthetic fixtures.
