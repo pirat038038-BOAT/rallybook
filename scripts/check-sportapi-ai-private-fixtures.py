@@ -26,3 +26,22 @@ assert not M['quota_ok']({})
 assert M['PROBE']['source_dates_for_bangkok']('2026-12-01')==['2026-11-30','2026-12-01']
 assert M['CACHE'].parent==ROOT/'data'
 print('PASS: private SportAPI.ai UTC reservation, free-plan quota safeguards and Bangkok date mapping')
+
+O=runpy.run_path(str(ROOT/'scripts/report-sportapi-ai-overlap.py'))
+s={'id':'sportapi-ai-football-1','a':'Alpha','b':'Beta','competition':'League','start':'2026-12-01T08:00:00Z','date':'2026-12-01','sourceDate':'2026-12-01','provider':'SportAPI.ai'}
+p={**s,'id':'primary-1','provider':'ESPN','start':'2026-12-01T15:00:00+07:00'}
+assert O['compare']([s],[p])['exactCandidates']==1
+assert O['compare']([s],[{**p,'a':'Beta','b':'Alpha'}])['noExactCandidate']==1
+assert O['compare']([s],[{**p,'competition':'League Women'}])['noExactCandidate']==1
+assert O['compare']([s],[{**p,'sourceConflicts':True}])['ambiguousOrInvalid']==1
+assert O['compare']([s],[p,{**p,'id':'primary-2'}])['ambiguousOrInvalid']==1
+assert O['compare']([s,{**s,'id':'source-2'}],[p])['ambiguousOrInvalid']==2
+assert O['compare']([s],[{**p,'start':'2026-12-01T08:01:00Z'}])['noExactCandidate']==1
+cache={'days':{'2026-12-01':{'checkedAt':t.isoformat(),'matches':[s]}}}
+assert O['audit'](cache,[p],'2026-12-01',t)['status']=='partial_source_window'
+assert O['audit'](cache,[p],'2026-12-01',t)['exactCandidates']==1
+assert O['audit'](cache,[p],'2026-12-01',t+dt.timedelta(hours=3))['status']=='source_missing_or_stale'
+assert O['audit'](cache,None,'2026-12-01',t)['status']=='primary_missing'
+cache['days']['2026-11-30']={'checkedAt':t.isoformat(),'matches':[]}
+assert O['audit'](cache,[p],'2026-12-01',t)['status']=='complete_source_window'
+print('PASS: private fixture overlap, exact orientation/time/league, ambiguity, stale and partial windows')
