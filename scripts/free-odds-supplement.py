@@ -454,11 +454,21 @@ def market_row(q,m,row,sport,stamp,reasons=None):
  # standalone Winner/Line/Total groups with scope-specific names.
  grid_handicap=grid and linekind=='line' and sel and number(label) is not None
  grid_total=grid and linekind=='total' and side.casefold() in ('o','u','over','under') and number(label) is not None
+ # Documented grid market marker: line='To Win' and team in side.
+ # Accept it only under explicit volleyball Winner, not generic Line/Total,
+ # numeric lines, or period-specific markets. Never infer a team from n2.
+ volleyball_grid_winner=sport=='volleyball' and name=='winner' and linekind=='to win' and q.get('period') in (None,'','match')
+ if volleyball_grid_winner:
+  s=team(side);l=team(label)
+  if not s or (l and l!=s) or q.get('handicap') not in (None,''):return reject('winner_grid_identity_or_scope')
+  sel=s
  standalone_winner=sport in ('volleyball','badminton') and name=='winner' and line in (None,'') and q.get('period') in (None,'','match')
+ if sport=='volleyball' and standalone_winner and team(side) and team(label) and team(side)!=team(label):
+  return reject('winner_grid_identity_or_scope')
  if sport=='football' and (group in ('40','1777') or name=='full time result'):
   market='1x2';sel=sel or ('X' if textkey(label) in ('draw','x') else None)
   if not sel:sel={'1':'B' if rev else 'A','2':'A' if rev else 'B','X':'X'}.get(str(q.get('n2','')).upper())
- elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or standalone_winner or (grid and linekind=='to win'):
+ elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or standalone_winner or volleyball_grid_winner or (grid and linekind=='to win'):
   market='moneyline'
  elif name in ('asian handicap','handicap','match handicap','point handicap','set handicap','game handicap','game handicaps') or grid_handicap or (grid and sel and number(q.get('handicap')) is not None):
   market='setHandicap' if name=='set handicap' else 'gameHandicap' if name in ('game handicap','game handicaps') else 'handicap'
