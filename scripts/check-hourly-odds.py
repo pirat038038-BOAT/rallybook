@@ -640,6 +640,9 @@ assert CR['snapshot_counts']([valid_pair,{'prices':[],'priceInfo':{'provider':'t
 assert CR['snapshot_counts']([valid_pair],'badminton')['missingStandingFields']==0
 print('PASS: honest pair availability, zero-valued season records and applicable standings recovery gaps')
 
+# Verify the actual hourly plan using isolated mocked subprocesses.
+runpy.run_path(str(ROOT/'scripts/check-hourly-pipeline-order.py'))
+
 # Approved API archive providers must remain strictly sport-scoped.
 for api_sport,api_provider in [('basketball','API-Basketball'),('volleyball','API-Volleyball')]:
  api_pair=[bridge_quote(k,market='moneyline',provider=api_provider,source='https://api-sports.io/sports/'+api_sport) for k in ('A','B')]
