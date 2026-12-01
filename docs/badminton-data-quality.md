@@ -128,3 +128,7 @@ Recover metadata and complete game series only with timezone-aware original obse
 
 ### Badminton API free quota backoff
 Persist HTTP 429 cooldown in the Badminton API local ledger for at least two hours, respecting a longer Retry-After. Explicit zero daily remaining quota pauses requests until at least the next UTC day. Keep successful results and cached tournament evidence; avoid optional calendar/catalog/player lookup attempts after a provider block. Existing 45/day limit and publication approval gate remain unchanged. Offline network mocks cover repeated hourly/manual calls and UTC rollover. This is preventative protection, not evidence of a new provider failure or an increase in live coverage.
+
+
+### Partial free calendar recovery
+A current, correctly structured but paginated/truncated season calendar now keeps independently validated tournament entries rather than rejecting the entire page. Mark the season partial, report paginationIncomplete and conflictingIds, retain unobserved prior entries with their original timestamps, and quarantine contradictory IDs. The collector still uses at most one optional request per run, does not follow undocumented pagination, and does not create fixtures or unknown dates. No new requests or provider entitlement assumptions.
