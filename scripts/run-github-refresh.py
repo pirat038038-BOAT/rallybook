@@ -18,18 +18,20 @@ def refresh_hourly_sports(fixtures=True):
   ('refresh-sports-daily.py',['--back','2','--ahead','2','--seconds','80'],125),
   ('refresh-sports-context.py',['--recent','--seconds','75','--hourly-odds'],420),
   ('refresh-sports-odds-fallback.py',['--seconds','100','--pages','96'],180),
-  ('build-sports-details.py',[],120),
  ]
  for script,flags,timeout in (steps if fixtures else steps[1:]):
-  if script=='build-sports-details.py':
-   try:subprocess.run([sys.executable,'scripts/volleyball-api-standing-recovery.py'],cwd=ROOT,check=True,timeout=40)
-   except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional volleyball standing recovery failed safely:',type(e).__name__,flush=True)
-   try:subprocess.run([sys.executable,'scripts/refresh-football-summaries.py'],cwd=ROOT,check=True,timeout=55)
-   except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional football summary enrichment failed safely:',type(e).__name__,flush=True)
   print('Hourly multisport:',script,flush=True)
   # Provider errors are handled by each existing importer, retaining evidence.
   # A crashing or timed-out writer aborts publication rather than serving a broken archive.
   subprocess.run([sys.executable,'scripts/'+script,*flags],cwd=ROOT,check=True,timeout=timeout)
+
+def refresh_sports_details():
+ # Build after all daily price projections, retaining optional source recovery.
+ try:subprocess.run([sys.executable,'scripts/volleyball-api-standing-recovery.py'],cwd=ROOT,check=True,timeout=40)
+ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional volleyball standing recovery failed safely:',type(e).__name__,flush=True)
+ try:subprocess.run([sys.executable,'scripts/refresh-football-summaries.py'],cwd=ROOT,check=True,timeout=55)
+ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional football summary enrichment failed safely:',type(e).__name__,flush=True)
+ subprocess.run([sys.executable,'scripts/build-sports-details.py'],cwd=ROOT,check=True,timeout=120)
 
 def verify_sports_today():
  base=ROOT/'dist/sports-daily'
@@ -100,6 +102,7 @@ try:
  subprocess.run([sys.executable,'scripts/sync-volleyball-daily-odds.py'],cwd=ROOT,check=True,timeout=45)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Volleyball daily odds sync failed safely:',type(e).__name__,flush=True)
+refresh_sports_details()
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
 try:
