@@ -85,3 +85,31 @@ for(const api of [tennis,sports]){
 }
 assert.equal(sports.filter([{id:'x',status:'cancelled'},{id:'y',status:'scheduled'}],{status:'other'}).length,1);
 console.log('PASS: shared multi-sport watchlist, stable league identity across editions, no overwrite of corrupt storage, match favorites preserved and other-status drilldown.');
+
+for(const sport of ['tennis','football','basketball','volleyball','badminton','baseball','hockey','americanfootball','futsal','beachvolleyball','snooker','tabletennis']){
+ const api=sport==='tennis'?tennis:sports;
+ const make=(id,time,status='scheduled',country='TH')=>sport==='tennis'?{id,time,status,event:{title:'Time Cup',url:'https://example.com/'+country,country,level:'ITF W15'}}:{id,time,status,competition:'Time Cup',country};
+ const rows=[make('1','20:15'),make('2','00:00','completed'),make('3','09:30','live'),make('4','24:00'),make('5',''),make('6','23:59','cancelled'),make('7','00:01','postponed'),make('10','23:58','canceled'),make('1','23:00'),make('8','14:00','scheduled','JP'),make('9','TBD','scheduled','US')];
+ const groups=api.tournamentGroups(rows,sport),a=groups.find(g=>g.country==='TH'),b=groups.find(g=>g.country==='JP'),c=groups.find(g=>g.country==='US');
+ assert.equal(a.firstTime,'00:00');assert.equal(a.lastTime,'20:15');assert.equal(a.timedMatches,3);assert.equal(a.timeEligible,5);
+ assert.equal(b.firstTime,'14:00');assert.equal(b.lastTime,'14:00');assert(!c.firstTime);
+ assert.equal(api.tournamentSort(groups,'start-asc',x=>x)[0].country,'TH');
+ assert.equal(api.tournamentSort(groups,'start-desc',x=>x)[0].country,'JP');
+ assert.equal(api.tournamentSort(groups,'end-desc',x=>x)[0].country,'TH');
+ assert.equal(api.tournamentSort(groups,'end-asc',x=>x).at(-1).country,'US');
+ const totals=api.tournamentTotals(groups);assert.equal(totals.firstTime,'00:00');assert.equal(totals.lastTime,'20:15');assert.equal(totals.timedMatches,4);assert.equal(totals.timeEligible,7);
+ const html=api.tournamentListHTML([b],new Set([a.key]),groups);
+ assert(html.includes('เวลาเริ่มคู่แรก – คู่สุดท้าย (ไทย)')&&html.includes('00:00 – 20:15')&&html.includes('14:00 – 14:00')&&html.includes('ขาด 3 คู่')&&html.includes('ขาด 2 คู่'));
+ const headerCount=(html.match(/<th scope="col"/g)||[]).length;assert.equal(headerCount,15);
+ for(const row of html.matchAll(/<tr data-tournament-row="[^"]+"[^>]*>(.*?)<\/tr>/g))assert.equal((row[1].match(/<td /g)||[]).length,headerCount);
+ const footer=html.match(/<tfoot[^>]*>(.*?)<\/tfoot>/)[1];
+ for(const row of footer.matchAll(/<tr>(.*?)<\/tr>/g))assert.equal((row[1].match(/<td(?: |>|\/)/g)||[]).length+2,headerCount);
+ const sheets=api.tournamentReportSheets(groups,[b],new Set([a.key]),x=>x,sport,'2026-12-01');
+ assert.deepEqual(Array.from(sheets[0].rows[1].slice(-5)),['00:00','20:15',4,7,3]);
+ assert.deepEqual(Array.from(sheets[0].rows[2].slice(-5)),['14:00','14:00',1,1,0]);
+ assert.deepEqual(Array.from(sheets[0].rows[3].slice(-5)),['00:00','20:15',3,5,2]);
+ assert.deepEqual(Array.from(sheets[3].rows[1].slice(-5)),['00:00','20:15',3,5,2]);
+ for(const sheet of sheets.slice(0,4))for(const row of sheet.rows)assert.equal(row.length,sheet.rows[0].length);
+ const empty=api.tournamentTotals([]);assert.equal(empty.firstTime,null);assert.equal(empty.timeEligible,0);
+}
+console.log('PASS first/last Bangkok kickoff windows and missing time counts, all 12 sports, sort, duplicate IDs, invalid times, excluded cancelled fixtures, aligned footer and export scopes');
