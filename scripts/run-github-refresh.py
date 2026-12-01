@@ -136,6 +136,12 @@ try:
  subprocess.run([sys.executable,'scripts/football-data-free-recovery.py'],cwd=ROOT,check=True,timeout=40)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional Football-Data.org recovery failed safely:',type(e).__name__,flush=True)
+try:
+ # Private source staging, separate from canonical fixtures and public dist.
+ subprocess.run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--reserve'],cwd=ROOT,check=True,timeout=90)
+ subprocess.run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--collect'],cwd=ROOT,check=True,timeout=45)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional SportAPI.ai private fixture collector failed safely:',type(e).__name__,flush=True)
 refresh_sports_details()
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
