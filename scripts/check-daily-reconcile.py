@@ -133,3 +133,37 @@ assert changes['startAnnounced']==['a'] and changes['startWithdrawn']==['b'] and
 assert changes['listingABAppeared']==['a'] and changes['listingABDisappeared']==['b'] and changes['listingABPreviouslyUnknown']==['d']
 assert R['listing_transitions'](old,{})['dates']=={}
 print('PASS: listing start/price transition monitoring; reversed participant order, missing evidence and identity conflict safeguards.')
+
+
+# Bounded hourly detail requests rotate across unresolved fixtures; no live calls.
+retry_now=dt.datetime(2026,12,1,20,0,tzinfo=ZoneInfo('Asia/Bangkok'))
+def retry_fixture(i,day='2026-11-30'):
+ return {'id':f'te-{i}','date':day,'sourceDate':day,'time':'12:00','discipline':'singles',
+         'tournament':{'url':R['BASE']+'/event/'},'players':[{'url':R['BASE']+'/player/a/'},{'url':R['BASE']+'/player/b/'}]}
+def retry_prior(r,proof):
+ row=[None]*17;row[0]=r['id'];row[2]='event';row[3:5]=['player/a','player/b'];row[10]=r['discipline'];row[12]=r['sourceDate'];row[16]=proof
+ return (r['date'],row)
+batch=[retry_fixture(i) for i in range(35)]
+pick=R['select_detail_jobs']
+first,stats=pick(batch,{},retry_now)
+assert len(first)==20 and stats['deferredBudget']==15 and stats['cooldown']==0
+ledger={r['id']:retry_prior(r,{'detailAttemptAt':retry_now.isoformat()}) for r in first}
+second,stats=pick(batch,ledger,retry_now+dt.timedelta(minutes=5))
+assert len(second)==15 and not set(r['id'] for r in first)&set(r['id'] for r in second)
+assert stats['cooldown']==20 and stats['deferredBudget']==0
+ledger.update({r['id']:retry_prior(r,{'detailAttemptAt':(retry_now+dt.timedelta(minutes=5)).isoformat()}) for r in second})
+assert pick(batch,ledger,retry_now+dt.timedelta(minutes=59))[0]==[]
+assert {r['id'] for r in pick(batch,ledger,retry_now+dt.timedelta(minutes=60))[0]}=={r['id'] for r in first}
+assert pick(batch,ledger,retry_now+dt.timedelta(minutes=65))[0]==first
+r=first[0];prior=ledger[r['id']][1]
+assert R['previous_detail_attempt'](r,prior,retry_now)==retry_now
+assert R['previous_detail_attempt']({**r,'players':r['players'][::-1]},prior,retry_now)==retry_now
+assert R['previous_detail_attempt']({**r,'sourceDate':'2026-12-01'},prior,retry_now) is None
+assert R['previous_detail_attempt']({**r,'discipline':'doubles'},prior,retry_now) is None
+assert R['previous_detail_attempt']({**r,'players':[r['players'][0],{'url':R['BASE']+'/player/c/'}]},prior,retry_now) is None
+assert R['previous_detail_attempt']({**r,'tournament':{'url':R['BASE']+'/different/'}},prior,retry_now) is None
+assert R['previous_detail_attempt'](r,retry_prior(r,{'detailAttemptAt':'2026-12-01T21:00:00+07:00'})[1],retry_now) is None
+assert R['previous_detail_attempt'](r,retry_prior(r,{'detailAttemptAt':'invalid','detailCheckedAt':retry_now.isoformat()})[1],retry_now)==retry_now
+assert R['previous_detail_attempt'](r,retry_prior(r,{'detailAttemptAt':'2026-12-01T20:00:00'})[1],retry_now) is None
+assert pick([retry_fixture(99,'2026-12-01'),r],{},retry_now,1)[0][0]['id']=='te-99'
+print('PASS: 35-fixture rotation, failure/attempt cooldown, exact 60-minute boundary, identity and legacy timestamp guards.')
