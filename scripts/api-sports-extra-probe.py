@@ -141,7 +141,9 @@ def volleyball_retry_target(links,cursor,day,covered_ids):
  uncovered={sid:pair for sid,pair in links.items() if pair[1].get('id') not in covered_ids}
  key,params,seen=choose_target(links,'volleyball',cursor,day,covered_ids)
  if key or not uncovered:return key,params,seen,False
- key,params,seen=choose_target(uncovered,'volleyball',{},day,covered_ids)
+ # Keep covered IDs marked as checked when starting the recovery round.
+ retained=sorted(sid for sid in links if sid not in uncovered)
+ key,params,seen=choose_target(uncovered,'volleyball',{'date':day,'keys':retained},day,covered_ids)
  return key,params,seen,True
 
 def collect_import(sport,stamp):
