@@ -694,3 +694,11 @@ assert FD['normalize'](fd_payload,'soccer/eng.1',2025,'stamp') is None
 assert FD['normalize'](fd_payload,'soccer/eng.2',2026,'stamp') is None
 assert FD['normalize']({**fd_payload,'standings':[{**fd_payload['standings'][0],'table':[dict(fd_entries[0],playedGames=8),*fd_entries[1:]]}]},'soccer/eng.1',2026,'stamp') is None
 print('PASS: Football-Data.org exact competition/season and total standings validation')
+
+# An empty target queue must be observable without making an API request.
+fd_score,fd_summary=FD['inspect_targets']([{'matches':[fd_fixture,{**fd_fixture,'status':'completed'},{**fd_fixture,'sourceContexts':[]}]}])
+assert fd_score=={('soccer/eng.1',2026):10}
+assert fd_summary=={'fixtures':3,'activeFixtures':2,'eligibleFixtures':1,'fixturesWithGaps':1}
+assert FD['inspect_targets']([{'matches':[]}])==({}, {})
+assert FD['missing']({'standings':[{'rank':0,'points':0,'wins':0,'draws':0,'losses':0}]*2})==2
+print('PASS: free API target diagnostics and missing rank zero')
