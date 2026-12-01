@@ -359,20 +359,28 @@ def approved_bind(m,rows,approvals,sport):
   if any(textkey(x.get('gender')) not in ('',textkey(expected)) for x in (m,r)):return None
  st=instant(m.get('kickoff_utc'));rt=instant(r.get('start'))
  if not st or not rt or abs((st-rt).total_seconds())>86400:return None
+ # Volleyball reviewed links are schedule-specific. No 24-hour reschedule allowance.
+ if sport=='volleyball' and (st!=rt or r.get('sourceConflicts') or m.get('sourceConflicts')):return None
  return {**r,'_movioddsReversed':approval['reversed'],'_movioddsMappingMode':'reviewed_source_id'}
 def resolve_board(matches,rows,sport,approvals):
  # Build all proposed links before writing any price. A two-to-one mapping
  # is quarantined in its entirety rather than taking the first/nearest row.
  index=mapping_index(rows,sport);valid=[m for m in matches if isinstance(m,dict) and m.get('id') and m.get('sport',SPORTS[sport])==SPORTS[sport]]
  source_counts=Counter(str(m['id']) for m in valid);links={};reasons={}
+ row_counts=Counter(r['id'] for r in rows)
  for m in valid:
   sid=str(m['id'])
   if source_counts[sid]!=1:reasons[sid]='duplicate_source_id';continue
   auto=smart_bind(m,index,sport);reviewed=approved_bind(m,rows,approvals,sport)
+  if sport=='volleyball' and isinstance(approvals,dict) and sid in approvals and not reviewed:
+   reasons[sid]='reviewed_link_invalid';continue
   if auto and reviewed and (auto['id'],auto['_movioddsReversed'])!=(reviewed['id'],reviewed['_movioddsReversed']):
    reasons[sid]='approval_conflicts_with_automatic';continue
   result=reviewed or auto
-  if result:links[sid]=result
+  if result:
+   if sport=='volleyball' and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
+    reasons[sid]='conflicting_canonical_identity';continue
+   links[sid]=result
  targets=Counter(r['id'] for r in links.values())
  for sid,r in list(links.items()):
   if targets[r['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
