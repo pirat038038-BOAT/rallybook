@@ -197,3 +197,31 @@ index={'asOf':'2026-11-01','lastSuccessAt':'original'}
 R['update_freshness'](index,[{'sourceDate':sample['sourceDate'],'matches':len(fresh),'rawMatches':2}], 'new','2026-12-01')
 assert index['lastSuccessAt']=='original' and index['asOf']=='2026-11-01'
 print('PASS: conflicting source IDs quarantined, duplicate rows deduplicated, independent rows retained and conflict-only source proof rejected.')
+
+
+# Previously observed prices and historical rank are attached to exact identity
+# and local/source dates. Never construct a complete A/B pair across observations.
+day='2026-12-01'
+prior=['te-42','12:00','event','a','b','scheduled',None,'',[1.8,2.1],'Q1','singles','Thailand',day,[12,34],[20,40],'men',{'checkedAt':'2026-12-01T10:00:00+07:00'}]
+def retention_row():
+    r=copy.deepcopy(prior)
+    r[3:5]=['b','a'];r[8]=[None,None];r[9]=None;r[13:15]=[[],[]]
+    r[16]={'matchLocalDate':day,'freshPrices':[None,None]}
+    return r
+retain_meta=R['retain_match_metadata']
+r=retention_row();retain_meta(r,(day,prior))
+assert r[8]==[2.1,1.8] and r[9]=='Q1' and r[13:15]==[[34,12],[40,20]]
+assert r[16]['freshPrices']==[None,None] and r[16]['retainedListingPricesFrom']==prior[16]['checkedAt']
+r=retention_row();r[8]=[1.9,None];retain_meta(r,(day,prior));assert r[8]==[1.9,None]
+r=retention_row();r[8]=[None,2.3];retain_meta(r,(day,prior));assert r[8]==[None,2.3]
+r=retention_row();r[8]=[1.9,2.3];retain_meta(r,(day,prior));assert r[8]==[1.9,2.3]
+r=retention_row();r[16]['matchLocalDate']='2026-12-02';retain_meta(r,(day,prior));assert r[13:15]==[[],[]]
+r=retention_row();r[12]='2026-12-02';retain_meta(r,(day,prior));assert r[9] is None and r[13:15]==[[],[]]
+for field,value in ((0,'te-other'),(2,'other-event'),(3,'other-player'),(10,'doubles')):
+    r=retention_row();r[field]=value;retain_meta(r,(day,prior))
+    assert r[8]==[None,None] and r[9] is None and r[13:15]==[[],[]]
+r=retention_row();retain_meta(r,None);assert r[8]==[None,None]
+r=retention_row();saved=copy.deepcopy(prior);saved[16]['retainedListingPricesFrom']='original-check';retain_meta(r,(day,saved))
+assert r[16]['retainedListingPricesFrom']=='original-check'
+assert prior[8]==[1.8,2.1] and prior[13:15]==[[12,34],[20,40]]
+print('PASS tennis exact identity metadata retention, rescheduled historical ranking and non-synthetic A/B pairs.')
