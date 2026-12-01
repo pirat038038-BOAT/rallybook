@@ -134,6 +134,18 @@ def choose_target(links,sport,cursor,day,covered_ids=(),gap_weights=None):
  params={'league':key[0],'season':key[1]} if len(key)==2 else {'game':key[0]}
  return key,params,seen
 
+def volleyball_retry_target(links,cursor,day,covered_ids):
+ # First exhaust the ordinary daily rotation. Once all mapped matches were
+ # checked, revisit only uncovered upcoming fixtures in a new round.
+ # The existing persisted reservation still limits this to one game query.
+ uncovered={sid:pair for sid,pair in links.items() if pair[1].get('id') not in covered_ids}
+ key,params,seen=choose_target(links,'volleyball',cursor,day,covered_ids)
+ if key or not uncovered:return key,params,seen,False
+ # Keep covered IDs marked as checked when starting the recovery round.
+ retained=sorted(sid for sid in links if sid not in uncovered)
+ key,params,seen=choose_target(uncovered,'volleyball',{'date':day,'keys':retained},day,covered_ids)
+ return key,params,seen,True
+
 def collect_import(sport,stamp):
  M=runpy.run_path(str(ROOT/'scripts/api-sports-extra-import.py'))
  day=utc_day(stamp);local=stamp.astimezone(TZ).date().isoformat()
@@ -180,7 +192,11 @@ def collect_import(sport,stamp):
    covered=set(sync['pairs'](primary,archive['records'],now()))
   stored=cursor.get(sport,{})
   selected_cursor=priority['cursor_for'](stored,target_date,local) if priority else stored
-  key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
+  if sport=='volleyball':
+   key,params,seen,restarted=volleyball_retry_target(links,selected_cursor,target_date,covered)
+   report['rotationRestartedForMissingPrices']=restarted
+   report['uncoveredMappedUpcoming']=sum(pair[1].get('id') not in covered for pair in links.values())
+  else:key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
   if not key:report['status']='no_unchecked_mapped_target';return report
   odds=fetch(sport,'/odds',params,report,day)
   allowed={sid:pair for sid,pair in links.items() if (pair[0]['leagueId'],pair[0]['season'])==key} if len(key)==2 else {key[0]:links[key[0]]}

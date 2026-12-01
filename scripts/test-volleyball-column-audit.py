@@ -57,7 +57,7 @@ class AuditTests(unittest.TestCase):
         from datetime import datetime, timezone
         now=datetime(2026,11,30,12,tzinfo=timezone.utc)
         q=dict(checkedAt="2026-11-30T11:30:00Z",phase="prematch",sides=[dict(bookmaker="Book",price=1.8),dict(bookmaker="Book",price=2.0)])
-        r=self.row(status="live",prices=[1.8,2.0],priceInfo=q)
+        r=self.row(status="live",start="2026-11-30T11:00:00Z",prices=[1.8,2.0],priceInfo=q)
         self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["missing"],1)
         q["phase"]="live"
         self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["available"],1)
@@ -70,6 +70,28 @@ class AuditTests(unittest.TestCase):
         r=self.row(status="completed",score=["3","1"],periodScores=[["25"],["20"]])
         a=audit({"matches":[r]}, {})["columns"]
         self.assertEqual(a["periodScores"]["missing"],1)
+
+    def test_kickoff_and_disputed_pair(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        q=dict(checkedAt="2026-11-30T11:30:00Z",phase="prematch",sameBookmaker=True,sides=[dict(bookmaker="Book",price=1.8),dict(bookmaker="Book",price=2.0)])
+        r=self.row(start="2026-11-30T11:00:00Z",prices=[1.8,2.0],priceInfo=q)
+        self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["missing"],1)
+        r.update(status="live",start="2026-11-30T11:45:00Z")
+        q["phase"]="live"
+        self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["missing"],1)
+        r["start"]="2026-11-30T11:00:00Z"
+        self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["available"],1)
+        r["sourceConflicts"]=["disputed"]
+        self.assertEqual(audit({"matches":[r]}, {},now)["columns"]["freshPrice"]["missing"],1)
+
+    def test_disputed_final_and_future_score(self):
+        r=self.row(status="completed",score=["3","0"],periodScores=[["25"]*3,["20"]*3],sourceConflicts=["disputed"])
+        a=audit({"matches":[r]}, {})["columns"]
+        self.assertEqual(a["score"]["missing"],1)
+        self.assertEqual(a["periodScores"]["missing"],1)
+        r=self.row(score=["0","0"])
+        self.assertEqual(audit({"matches":[r]}, {})["columns"]["score"]["notApplicable"],1)
 
 if __name__=="__main__":
     unittest.main()
