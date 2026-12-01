@@ -269,6 +269,81 @@ def sweep_summary(pages):
         report[key].pop('round_label',None)
     return report
 
+def exact_full_name(v):
+    if not named(v):return ''
+    words=v.casefold().split()
+    # Do not expand initials, reorder names, remove accents or guess aliases.
+    return ' '.join(words) if len(words)>=2 and all(len(w)>1 and not w.endswith('.') for w in words) else ''
+
+def exact_title(v):
+    return ' '.join(v.casefold().split()) if named(v) else ''
+
+def canonical_fixture_audit(doc,payload,day):
+    """Strict review candidates only; never save an identity map or publish."""
+    if doc.get('date')!=day.isoformat() or not isinstance(doc.get('matches'),list):
+        raise ValueError('canonical date mismatch')
+    players=obj(doc.get('players'));events=obj(doc.get('events'))
+    left={};right={};counts=Counter();gaps=Counter();available=Counter()
+    for row in doc['matches']:
+        if not isinstance(row,list) or len(row)<16 or row[10]!='singles' or row[5]!='scheduled':continue
+        counts['scheduledSingles']+=1
+        e=obj(events.get(row[2]))
+        a,b=(exact_full_name(obj(players.get(k)).get('name')) for k in row[3:5])
+        title=exact_title(e.get('title'));gender=row[15];clock=row[1]
+        if not a or not b or a==b or not title or gender not in ('men','women') or not isinstance(clock,str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock):
+            counts['canonicalIdentityInsufficient']+=1;continue
+        left.setdefault((gender,title,clock,*sorted((a,b))),[]).append(row)
+    rows,_=unique_rows(payload)
+    for row in rows:
+        if row.get('status')!='scheduled':continue
+        # Only explicit singles scope from the observed raw tour vocabulary.
+        if row.get('tour') not in ('atp','wta','challenger','challenger_women','itf_men','itf_women'):continue
+        if row.get('draw') not in (None,'singles'):continue
+        a,b=(exact_full_name(row.get(k)) for k in ('player1_name','player2_name'))
+        pa,pb=(row.get(k) for k in ('player1_id','player2_id'))
+        start=instant(row.get('start_time'))
+        if not start or start.astimezone(TZ).date()!=day:continue
+        # Source calendar date may legitimately be UTC or local date. Reject
+        # distant contradictions instead of quietly using a possibly old time.
+        ed=date_only(row.get('event_date'))
+        if not ed or ed not in (start.astimezone(dt.timezone.utc).date(),day):
+            counts['providerDateConflict']+=1;continue
+        title=exact_title(row.get('tournament'));gender=row.get('gender')
+        if not a or not b or a==b or not ident(pa) or not ident(pb) or pa==pb or not title or gender not in ('men','women'):
+            counts['providerIdentityInsufficient']+=1;continue
+        key=(gender,title,start.astimezone(TZ).strftime('%H:%M'),*sorted((a,b)))
+        right.setdefault(key,[]).append(row)
+    for key,rr in left.items():
+        if len(rr)!=1:
+            counts['ambiguousCanonicalRows']+=len(rr);continue
+        pp=right.get(key,[])
+        if not pp:counts['noExactCandidateOnPage']+=1;continue
+        if len(pp)!=1:counts['ambiguousProviderRows']+=1;continue
+        row,src=rr[0],pp[0];event=obj(events.get(row[2]))
+        counts['exactReviewCandidates']+=1
+        for k,missing,present in (
+            ('round',not named(row[9]),named(src.get('round_code'))),
+            ('surface',not named(event.get('surface')) or str(event.get('surface')).upper()=='MIXED',
+             exact_title(src.get('surface')) in ('hard','clay','grass','carpet','indoor hard','indoor clay'))):
+            if missing:
+                gaps[k]+=1
+                if present:available[k]+=1
+    return {'scope':'strict_review_only; exact_names_title_minute; no_verified_crosswalk',
+            'counts':dict(counts),'candidateMissingFields':dict(gaps),
+            'candidateProviderFieldsPresent':dict(available),'verifiedImports':0}
+
+def review_canonical(payload,at):
+    day=at.astimezone(TZ).date()
+    path=ROOT/'dist/daily/dates'/(day.isoformat()+'.json')
+    try:
+        if path.exists():doc=json.loads(path.read_text(encoding='utf-8'))
+        else:
+            import gzip
+            with gzip.open(path.with_suffix('.json.gz'),'rt',encoding='utf-8') as f:doc=json.load(f)
+        return {'status':'review_only',**canonical_fixture_audit(doc,payload,day)}
+    except FileNotFoundError:return {'status':'canonical_day_missing'}
+    except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError):return {'status':'canonical_day_invalid'}
+
 def fixture_scope_plan(at):
     # Keep unsplit tour filters as well as narrower draw/gender slices.
     # Null and mixed records remain eligible in the unfiltered listing;
@@ -315,6 +390,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
             return report
         f=call('/fixtures',{'limit':LIMIT,'offset':0},'fixtures')
         if f is None:report['status']='quota_reserved';return report
+        report['canonicalReview']=review_canonical(f,at)
         if sweep:
             pages=[f]
             # At most four free requests, following only confirmed pagination.
@@ -342,7 +418,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
                 if page is None:break
                 stats=sweep_summary([page])
                 report['fixtureSlices'].append({'filters':filters,**stats,
-                    'fixtureMatchAudit':fixture_match_audit(page,[live])})
+                    'fixtureMatchAudit':fixture_match_audit(page,[live]),'canonicalReview':review_canonical(page,at)})
             report['status']='observed' if len(report['fixtureSlices'])==2 else 'partial'
             return report
         u=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming')
@@ -496,6 +572,17 @@ def self_test():
         sr=collect('fake',at=t.replace(hour=10))
         assert sr['requests']==4 and sr['mode']=='hourly'
         assert [p for p,_ in calls if p!='/usage']==['/fixtures','/matches','/matches','/tournaments']
+    day=dt.date(2026,12,1)
+    row=['te-1','10:00','e','p1','p2','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-01',[],[],'men']
+    doc={'date':day.isoformat(),'matches':[row],'players':{'p1':{'name':'John Example'},'p2':{'name':'Mark Sample'}},'events':{'e':{'title':'Test Open','surface':'MIXED'}}}
+    src={'id':7,'tour':'challenger','status':'scheduled','gender':'men','draw':'singles','tournament':'Test Open','player1_name':'Mark Sample','player2_name':'John Example','player1_id':13,'player2_id':12,'start_time':'2026-12-01T03:00:00Z','event_date':'2026-12-01','round_code':'R32','surface':'hard'}
+    rev=canonical_fixture_audit(doc,{'data':[src]},day)
+    assert rev['counts']['exactReviewCandidates']==1 and rev['candidateProviderFieldsPresent']=={'round':1,'surface':1} and rev['verifiedImports']==0
+    assert canonical_fixture_audit(doc,{'data':[src,src]},day)['counts']['noExactCandidateOnPage']==1
+    assert canonical_fixture_audit(doc,{'data':[src,{**src,'id':8}]},day)['counts']['ambiguousProviderRows']==1
+    assert canonical_fixture_audit(doc,{'data':[{**src,'event_date':'2026-12-27'}]},day)['counts']['providerDateConflict']==1
+    assert canonical_fixture_audit(doc,{'data':[{**src,'player1_name':'Sample M.'}]},day)['counts']['providerIdentityInsufficient']==1
+    assert canonical_fixture_audit(doc,{'data':[{**src,'tour':'challenger_doubles'}]},day)['counts']['noExactCandidateOnPage']==1
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
