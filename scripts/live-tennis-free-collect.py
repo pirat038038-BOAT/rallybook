@@ -92,12 +92,19 @@ def date_only(v):
 def fixtures(data):
     rows,report=unique_rows(data)
     fields=('tournament','round','round_code','round_label','surface','gender','is_qualifying','player1_id','player2_id','player1_name','player2_name','match_id','start_time','event_date','created_at','updated_at','reason')
-    counts=Counter(); dates=Counter(); tours=Counter(); statuses=Counter(); source_dates=Counter(); reasons=Counter(); qualifying=Counter()
+    counts=Counter(); dates=Counter(); tours=Counter(); statuses=Counter(); source_dates=Counter(); reasons=Counter(); qualifying=Counter(); calendar_quality=Counter()
     for r in rows:
         start=instant(r.get('start_time'))
         dates[start.astimezone(TZ).date().isoformat() if start else 'unknown_local_date']+=1
         ed=date_only(r.get('event_date'))
         if ed:source_dates[ed.isoformat()]+=1
+        if ed and not start:calendar_quality['dateOnly']+=1
+        elif start and ed:
+            if ed in (start.date(),start.astimezone(TZ).date()):calendar_quality['consistentDateAndStart']+=1
+            elif abs((ed-start.date()).days)>1:calendar_quality['dateConflictOverOneDay']+=1
+            else:calendar_quality['possibleVenueTimezoneDifference']+=1
+        elif not ed and not start:calendar_quality['bothUnknown']+=1
+        else:calendar_quality['startOnly']+=1
         q=r.get('is_qualifying');qualifying['qualifying' if q is True else 'main' if q is False else 'unknown']+=1
         if r.get('reason') in ('walkover','retired','cancelled','default','postponed'):reasons[r['reason']]+=1
         if named(r.get('tour')):tours[r['tour']]+=1
@@ -107,7 +114,7 @@ def fixtures(data):
             ok=ident(v) if k.endswith('_id') else type(v) is bool if k=='is_qualifying' else instant(v) is not None if k in ('start_time','created_at','updated_at') else ed is not None if k=='event_date' else named(v)
             if ok:counts[k]+=1
     return {**report,**fields_report(counts,fields,len(rows)),'byBangkokDate':dict(dates),'byRawTour':dict(tours),
-            'statusCounts':dict(statuses),'bySourceEventDate':dict(source_dates),'qualifyingStates':dict(qualifying),'terminalReasons':dict(reasons),'scope':'one_page; date_only_not_converted; no canonical mapping'}
+            'statusCounts':dict(statuses),'bySourceEventDate':dict(source_dates),'qualifyingStates':dict(qualifying),'terminalReasons':dict(reasons),'calendarQuality':dict(calendar_quality),'scope':'one_page; date_only_not_converted; no canonical mapping'}
 
 def score_fields(score,at):
     s=obj(score)
@@ -403,6 +410,27 @@ def fixture_scope_plan(at):
     idx=(utc.date().toordinal()*16+(utc.hour//3)*2)%len(scopes)
     return [scopes[idx],scopes[(idx+1)%len(scopes)]]
 
+def future_window(at):
+    # Request genuinely future scheduled data, not a guessed annual calendar.
+    day=at.astimezone(dt.timezone.utc).date()
+    lo,hi=(1,14) if day.toordinal()%2==0 else (15,31)
+    return {'status':'upcoming','from':(day+dt.timedelta(days=lo)).isoformat(),
+            'to':(day+dt.timedelta(days=hi)).isoformat(),'limit':LIMIT,'offset':0}
+
+def future_summary(data,params,at):
+    rows,report=unique_rows(data)
+    valid=[];outside=unknown=0
+    for r in rows:
+        start=instant(r.get('scheduled_time'))
+        if not start:unknown+=1;continue
+        day=start.astimezone(dt.timezone.utc).date().isoformat()
+        if r.get('status')!='upcoming' or not params['from']<=day<=params['to']:
+            outside+=1;continue
+        valid.append(r)
+    return {**matches({'data':valid},at),**report,'requestedUtcDates':[params['from'],params['to']],
+            'eligibleUpcomingRows':len(valid),'outsideRequestedScope':outside,'unknownStart':unknown,
+            'scope':'one future listing page; no annual completeness claim'}
+
 def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None):
     at=at or dt.datetime.now(dt.timezone.utc)
     hour=at.astimezone(dt.timezone.utc).hour
@@ -419,7 +447,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
         if balance['safeRemaining']<1:return None
         report['requests']+=1
         payload=get(path,params,key,history_approved=history and manual)
-        summary=history_summary(payload,params) if kind=='history_sample' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else roster_summary(payload,at) if kind=='roster' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
+        summary=history_summary(payload,params) if kind=='history_sample' else future_summary(payload,params,at) if kind=='future_window' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else roster_summary(payload,at) if kind=='roster' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
         report['endpoints'].append({'family':kind,**summary,**({'filters':{k:params[k] for k in ('tour','gender','draw') if k in params}} if kind=='fixtures' else {})})
         return payload
     try:
@@ -492,7 +520,8 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
             ids=sorted({r[k] for r in rows if isinstance(r,dict) for k in ('player1_id','player2_id') if ident(r.get(k))})
             live_rows,_=unique_rows(live)
             mids=sorted(r['id'] for r in live_rows if r.get('status')=='live')
-            if mids and hour%9 in (0,1):extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
+            if hour==22:extra=call('/matches',future_window(at),'future_window')
+            elif mids and hour%9 in (0,1):extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
             elif hour%9==4:extra=call('/players',{'limit':LIMIT,'offset':LIMIT*((at.date().toordinal()+hour//9)%9)},'roster')
             elif ids and hour%9!=7:extra=call('/players/'+str(ids[hour%len(ids)]),{},'profile')
             else:extra=call('/tournaments',{'limit':LIMIT,'offset':0},'tournaments')
@@ -642,6 +671,12 @@ def self_test():
     assert quality['liveQuality']['eligibleLive']==1 and quality['liveQuality']['confirmedWithin120s']==1
     assert quality['byBangkokSeason']=={'2027':1}
     assert catalogue({'data':[{'id':'event','indoor':False,'tier':'itf_w15'}]})['fieldsPresent']['indoor']==1
+    assert fixtures({'data':[{'id':1,'event_date':'2026-12-27','start_time':'2026-10-21T12:00:00Z'}]})['calendarQuality']['dateConflictOverOneDay']==1
+    assert fixtures({'data':[{'id':1,'event_date':'2026-12-02'}]})['calendarQuality']['dateOnly']==1
+    fp={'from':'2026-12-31','to':'2027-01-14'}
+    ff=future_summary({'data':[{'id':1,'status':'upcoming','scheduled_time':'2027-01-01T00:00:00Z'},{'id':2,'status':'live','scheduled_time':'2027-01-01T01:00:00Z'},{'id':3,'status':'upcoming','scheduled_time':None}]},fp,t)
+    assert ff['eligibleUpcomingRows']==1 and ff['outsideRequestedScope']==1 and ff['unknownStart']==1 and ff['byBangkokSeason']=={'2027':1}
+    assert future_window(t)['from']>t.date().isoformat()
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
