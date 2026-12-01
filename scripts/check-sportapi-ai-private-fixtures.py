@@ -7,16 +7,16 @@ M=runpy.run_path(str(ROOT/'scripts/sportapi-ai-private-fixtures.py'))
 plan=M['plan_slots']; UTC=dt.timezone.utc
 t=dt.datetime(2026,12,1,8,tzinfo=UTC)
 ledger={'slots':{}}
-assert plan(ledger,t)==2
+assert plan(ledger,t)==3
 assert plan(ledger,t)==0
-assert plan(ledger,t+dt.timedelta(hours=1))==2
-assert plan(ledger,t+dt.timedelta(days=1))==2
+assert plan(ledger,t+dt.timedelta(hours=1))==3
+assert plan(ledger,t+dt.timedelta(days=1))==3
 # Conservative caps hold even if ledger includes allocations from future shared collectors.
 assert plan({'slots':{'2026-12-01T00':119}},t)==1
 assert plan({'slots':{'2026-12-01T00':120}},t)==0
 assert plan({'slots':{'2026-12-02T00':3599}},t)==1
 assert plan({'slots':{'2026-12-02T00':3600}},t)==0
-assert plan({'slots':{'2026-11-30T00':3600}},t)==2
+assert plan({'slots':{'2026-11-30T00':3600}},t)==3
 q={'dailyLimit':1000,'monthlyLimit':7000,'dailyRemaining':998,'monthlyRemaining':6998}
 assert M['quota_ok'](q)
 assert not M['quota_ok']({**q,'dailyRemaining':20})
@@ -45,3 +45,12 @@ assert O['audit'](cache,None,'2026-12-01',t)['status']=='primary_missing'
 cache['days']['2026-11-30']={'checkedAt':t.isoformat(),'matches':[]}
 assert O['audit'](cache,[p],'2026-12-01',t)['status']=='complete_source_window'
 print('PASS: private fixture overlap, exact orientation/time/league, ambiguity, stale and partial windows')
+
+planned=M['planned_dates']; day='2026-12-01'
+assert planned(day,{},t)==['2026-11-30','2026-12-01','2026-12-02']
+future={'days':{'2026-12-02':{'checkedAt':t.isoformat()}}}
+assert planned(day,future,t)==['2026-11-30','2026-12-01','2026-12-03']
+future={'days':{(dt.date.fromisoformat(day)+dt.timedelta(days=i)).isoformat():{'checkedAt':t.isoformat()} for i in range(1,8)}}
+assert planned(day,future,t)==['2026-11-30','2026-12-01']
+assert planned(day,future,t+dt.timedelta(hours=6))==['2026-11-30','2026-12-01','2026-12-02']
+print('PASS: future date rotation, current-day priority, six-hour cache and unchanged daily/monthly ceilings')

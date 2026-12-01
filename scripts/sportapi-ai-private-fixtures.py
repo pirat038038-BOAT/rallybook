@@ -18,7 +18,7 @@ CACHE = ROOT / "data/sportapi-ai-fixtures.json"
 TICKET = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "rallybook-sportapi-ai-ticket.json"
 UTC = dt.timezone.utc
 TZ = ZoneInfo("Asia/Bangkok")
-DAY_CAP, MONTH_CAP, HOUR_CAP = 120, 3600, 2
+DAY_CAP, MONTH_CAP, HOUR_CAP = 120, 3600, 3
 def now():
     return dt.datetime.now(UTC)
 def hour(t):
@@ -73,6 +73,25 @@ def reserve():
 def quota_ok(q):
     return (q.get("dailyLimit") == 1000 and q.get("monthlyLimit") == 7000 and
             q.get("dailyRemaining", -1) > 20 and q.get("monthlyRemaining", -1) > 100)
+def planned_dates(day, cache, stamp):
+    """Always prioritize today; select at most one stale future source date."""
+    current = PROBE["source_dates_for_bangkok"](day)
+    base = dt.date.fromisoformat(day)
+    future = sorted({d for offset in range(1, 8)
+                     for d in PROBE["source_dates_for_bangkok"]((base + dt.timedelta(days=offset)).isoformat())}
+                    - set(current))
+    choices = []
+    for date in future:
+        raw = cache.get("days", {}).get(date, {}).get("checkedAt")
+        try:
+            t = dt.datetime.fromisoformat(raw)
+            age = (stamp - t).total_seconds() if t.utcoffset() is not None else -1
+        except (ValueError, TypeError):
+            age = -1
+        if age < 0 or age >= 21600:
+            choices.append((0 if age < 0 else 1, -max(age, 0), date))
+    return current + ([min(choices)[2]] if choices else [])
+
 def collect():
     if not enabled() or not TICKET.exists():
         return
@@ -83,10 +102,12 @@ def collect():
             ticket.get("attempt") != os.environ.get("GITHUB_RUN_ATTEMPT")):
         return
     day = t.astimezone(TZ).date().isoformat()
-    dates = PROBE["source_dates_for_bangkok"](day)
     cache = read(CACHE, {"days": {}})
+    today_dates = PROBE["source_dates_for_bangkok"](day)
+    dates = planned_dates(day, cache, t)
     report = {"provider": "SportAPI.ai", "checkedAt": t.isoformat(), "bangkokDate": day,
-              "reserved": ticket["count"], "requests": 0, "dates": {}, "status": "partial"}
+              "reserved": ticket["count"], "requests": 0, "dates": {}, "status": "partial",
+              "currentSourceDates": today_dates, "plannedSourceDates": dates}
     token = os.environ["SPORTAPI_AI_FREE_KEY"]
     for date in dates[:ticket["count"]]:
         if hour(now()) != ticket["hour"]:
@@ -127,6 +148,7 @@ def collect():
     # Preserve recent valid snapshots after transient errors, not unlimited history.
     cutoff = (t.astimezone(ZoneInfo("Europe/Berlin")).date() - dt.timedelta(days=3)).isoformat()
     cache["days"] = {k:v for k,v in cache["days"].items() if k >= cutoff}
+    report["currentWindowStatus"] = "ok" if all(report["dates"].get(d, {}).get("status") == "ok" for d in today_dates) else "partial"
     if all(report["dates"].get(d, {}).get("status") == "ok" for d in dates):
         report["status"] = "ok"
     save(CACHE, cache)
