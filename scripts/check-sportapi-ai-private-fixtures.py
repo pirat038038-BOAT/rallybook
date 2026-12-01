@@ -7,16 +7,16 @@ M=runpy.run_path(str(ROOT/'scripts/sportapi-ai-private-fixtures.py'))
 plan=M['plan_slots']; UTC=dt.timezone.utc
 t=dt.datetime(2026,12,1,8,tzinfo=UTC)
 ledger={'slots':{}}
-assert plan(ledger,t)==3
+assert plan(ledger,t)==4
 assert plan(ledger,t)==0
-assert plan(ledger,t+dt.timedelta(hours=1))==3
-assert plan(ledger,t+dt.timedelta(days=1))==3
+assert plan(ledger,t+dt.timedelta(hours=1))==4
+assert plan(ledger,t+dt.timedelta(days=1))==4
 # Conservative caps hold even if ledger includes allocations from future shared collectors.
 assert plan({'slots':{'2026-12-01T00':119}},t)==1
 assert plan({'slots':{'2026-12-01T00':120}},t)==0
 assert plan({'slots':{'2026-12-02T00':3599}},t)==1
 assert plan({'slots':{'2026-12-02T00':3600}},t)==0
-assert plan({'slots':{'2026-11-30T00':3600}},t)==3
+assert plan({'slots':{'2026-11-30T00':3600}},t)==4
 q={'dailyLimit':1000,'monthlyLimit':7000,'dailyRemaining':998,'monthlyRemaining':6998}
 assert M['quota_ok'](q)
 assert not M['quota_ok']({**q,'dailyRemaining':20})
@@ -67,3 +67,15 @@ assert P['project'](pc,t+dt.timedelta(hours=3),True)['days']['2026-12-01']['wind
 pc['days']['2026-12-01']['matches']=[row,row]
 assert P['project'](pc,t,True)['days']['2026-12-01']['matches']==[]
 print('PASS: SportAPI.ai gated minimal projection, expiry, duplicate rejection and Thai kickoff')
+
+pick=M['pick_standings']
+lr={'sourceLeagueId':1,'competition':'Spanish La Liga','date':'2026-12-02','status':'scheduled'}
+lc={'days':{'2026-12-01':{'matches':[lr,dict(lr,sourceLeagueId=2,competition='Italian Serie A'),dict(lr,sourceLeagueId=3,competition='Copa del Rey')]}}}
+assert pick(lc,{},t,'2026-12-01')==1
+attempts={'attempts':{'1':{'checkedAt':t.isoformat(),'status':'ok'}}}
+assert pick(lc,attempts,t,'2026-12-01')==2
+assert pick(lc,attempts,t+dt.timedelta(days=1),'2026-12-01')==2
+assert pick({'days':{'x':{'matches':[dict(lr,status='completed')]}}},{},t,'2026-12-01') is None
+assert pick({'days':{'x':{'matches':[dict(lr,competition='Copa del Rey')]}}},{},t,'2026-12-01') is None
+assert M['TABLES'].parent==ROOT/'data'
+print('PASS: league selection, observed IDs, cooldown, private cache and shared quota')

@@ -139,7 +139,7 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
 try:
  # Private source staging, separate from canonical fixtures and public dist.
  subprocess.run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--reserve'],cwd=ROOT,check=True,timeout=90)
- subprocess.run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--collect'],cwd=ROOT,check=True,timeout=60)
+ subprocess.run([sys.executable,'scripts/sportapi-ai-private-fixtures.py','--collect'],cwd=ROOT,check=True,timeout=80)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional SportAPI.ai private fixture collector failed safely:',type(e).__name__,flush=True)
 try:

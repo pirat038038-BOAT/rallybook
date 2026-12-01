@@ -18,7 +18,9 @@ CACHE = ROOT / "data/sportapi-ai-fixtures.json"
 TICKET = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "rallybook-sportapi-ai-ticket.json"
 UTC = dt.timezone.utc
 TZ = ZoneInfo("Asia/Bangkok")
-DAY_CAP, MONTH_CAP, HOUR_CAP = 120, 3600, 3
+DAY_CAP, MONTH_CAP, HOUR_CAP = 120, 3600, 4
+TABLES = ROOT / "data/sportapi-ai-standings.json"
+TABLE = runpy.run_path(str(ROOT / "scripts/sportapi-ai-standings-check.py"))
 def now():
     return dt.datetime.now(UTC)
 def hour(t):
@@ -92,6 +94,77 @@ def planned_dates(day, cache, stamp):
             choices.append((0 if age < 0 else 1, -max(age, 0), date))
     return current + ([min(choices)[2]] if choices else [])
 
+def pick_standings(cache, tables, stamp, day):
+    """Rotate observed league IDs only; avoid group/cup/friendly labels."""
+    allowed = {"Spanish La Liga", "Spanish La Liga 2", "Italian Serie A", "Italian Serie B",
+               "Portuguese Primeira Liga", "Danish Superligaen", "Norwegian Eliteserien",
+               "Polish Ekstraklasa", "Turkish Super Lig", "Ecuadorian LigaPro"}
+    counts = {}
+    names = {}
+    for doc in cache.get("days", {}).values():
+        for r in doc.get("matches", []):
+            lid = r.get("sourceLeagueId")
+            if type(lid) is not int or lid <= 0 or r.get("competition") not in allowed:
+                continue
+            if r.get("status") not in ("scheduled","live") or not day <= r.get("date","") <= (dt.date.fromisoformat(day)+dt.timedelta(days=7)).isoformat():
+                continue
+            names.setdefault(lid,set()).add(r["competition"])
+            counts[lid] = counts.get(lid,0)+1
+    choices = []
+    for lid,count in counts.items():
+        if len(names[lid]) != 1:
+            continue
+        prior = tables.get("attempts",{}).get(str(lid),{})
+        try:
+            last = dt.datetime.fromisoformat(prior.get("checkedAt",""))
+            age = (stamp-last).total_seconds()
+        except (ValueError,TypeError):
+            age = float("inf")
+        cooldown = 604800 if prior.get("status")=="unsupported_table_scope" else 86400
+        if age >= cooldown:
+            choices.append((0 if not prior else 1,-count,-age,lid))
+    return min(choices)[-1] if choices else None
+
+def collect_standings(cache, tables, report, ticket, token, day):
+    if report.get("blockedUntil") or report["requests"] >= ticket["count"] or hour(now()) != ticket["hour"]:
+        return
+    if report.get("currentWindowStatus") != "ok" or not quota_ok(report.get("quota",{})):
+        return
+    lid = pick_standings(cache,tables,now(),day)
+    if lid is None:
+        return
+    report["requests"] += 1
+    entry = {"leagueId":lid,"checkedAt":now().isoformat(),"status":"reserved"}
+    report["standings"] = entry
+    tables.setdefault("attempts",{})[str(lid)] = entry
+    save(TABLES,tables)
+    save(REPORT,report)
+    try:
+        req = urllib.request.Request("https://sportapi.ai/api/standings/"+str(lid),
+              headers={"X-Api-Key":token,"Accept":"application/json","User-Agent":"Rallybook/1.0"})
+        with urllib.request.build_opener(PROBE["NoRedirect"]()).open(req,timeout=15) as response:
+            q=PROBE["rate_limits"](response.headers);raw=response.read(4000001)
+        report["quota"]=q
+        if not quota_ok(q):
+            report["blockedUntil"]=int(now().timestamp())+86400
+            report["stopReason"]="quota_or_plan_unverified"
+        if len(raw)>4000000:raise ValueError("oversize")
+        table=TABLE["normalize_table"](json.loads(raw),lid)
+        entry.update(status=table["status"],received=table["received"],valid=len(table["rows"]),season=table["season"])
+        ranks=[r["rank"] for r in table["rows"]]
+        if table["status"]=="ok" and len(ranks)==table["received"] and len(ranks)>=2 and ranks==list(range(1,len(ranks)+1)):
+            tables.setdefault("tables",{})[str(lid)]={**table,"checkedAt":entry["checkedAt"]}
+        elif table["status"]=="ok":
+            entry["status"]="partial_table"
+    except urllib.error.HTTPError as e:
+        entry.update(status="http_error",httpStatus=e.code)
+        if e.code in (401,403,429):
+            report["blockedUntil"]=int(now().timestamp())+max(86400,PROBE["rate_limits"](e.headers or {}).get("retryAfterSeconds",0))
+    except (OSError,ValueError,TypeError,KeyError):
+        entry["status"]="invalid_or_unavailable"
+    save(TABLES,tables)
+    save(REPORT,report)
+
 def collect():
     if not enabled() or not TICKET.exists():
         return
@@ -153,6 +226,7 @@ def collect():
         report["status"] = "ok"
     save(CACHE, cache)
     save(REPORT, report)
+    collect_standings(cache,read(TABLES,{}),report,ticket,token,day)
     print("SportAPI.ai private fixture report", json.dumps(report, ensure_ascii=False), flush=True)
 if __name__ == "__main__":
     if sys.argv[1:] == ["--reserve"]:
