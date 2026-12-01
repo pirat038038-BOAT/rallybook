@@ -31,4 +31,32 @@ class Catalogue(unittest.TestCase):
    self.assertEqual(L['coverage'](p,'12','2026-2027',T+dt.timedelta(days=8)),{})
    self.assertFalse(L['publish'](p,[],T)['saved'])
    self.assertFalse(L['due'](p,T))
+ def test_failed_refresh_preserves_verified_catalogue(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=pathlib.Path(tmp)
+   L['publish'](p,[league()],T)
+   later=T+dt.timedelta(days=8)
+   self.assertTrue(L['due'](p,later))
+   self.assertFalse(L['publish'](p,[],later)['saved'])
+   doc=L['M']['read'](L['path'](p),{})
+   self.assertEqual(doc['checkedAt'],T.isoformat())
+   self.assertEqual(doc['attemptStatus'],'empty')
+   self.assertEqual(len(doc['leagues']),1)
+   self.assertEqual(L['coverage'](p,'12','2024',later),{})
+   self.assertFalse(L['due'](p,later+dt.timedelta(hours=23)))
+   self.assertTrue(L['due'](p,later+dt.timedelta(hours=24)))
+ def test_first_attempt_denied_or_failed(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   p=pathlib.Path(tmp)
+   self.assertFalse(L['record_failure'](p,T,'reserved_limit'))
+   self.assertTrue(L['due'](p,T))
+   for reason,hours in L['RETRY_HOURS'].items():
+    self.assertTrue(L['record_failure'](p,T,reason))
+    self.assertFalse(L['due'](p,T+dt.timedelta(minutes=hours*60-1)))
+    self.assertTrue(L['due'](p,T+dt.timedelta(hours=hours)))
+    self.assertEqual(L['coverage'](p,'12','2024',T),{})
+   self.assertTrue(L['publish'](p,[league()],T)['saved'])
+   doc=L['M']['read'](L['path'](p),{})
+   self.assertEqual(doc['attemptStatus'],'ok')
+   self.assertEqual(doc['checkedAt'],T.isoformat())
 if __name__=='__main__':unittest.main(verbosity=2)
