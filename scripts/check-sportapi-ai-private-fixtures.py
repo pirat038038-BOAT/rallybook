@@ -306,3 +306,37 @@ assert pair['scopes']['bHome']['5']['losses']==1
 assert pair['scopes']['bHome']['5']['draws']==1
 assert pair['scopes']['all']['5']['latestKickoff'].startswith('2026-11-29')
 print('PASS: private football H2H, stable A/B orientation, home/away, league separation and observed sample windows')
+
+# Checkpoint each completed fixture date before a later request can time out.
+with tempfile.TemporaryDirectory() as temp:
+    temp=pathlib.Path(temp)
+    checkpoint=M['checkpoint_fixtures']
+    glob=checkpoint.__globals__
+    original={k:glob[k] for k in ('CACHE','RESULTS','REPORT')}
+    try:
+        for k in original:glob[k]=temp/(k+'.json')
+        cache={'days':{'2026-11-30':{'checkedAt':t.isoformat(),'matches':[]}}}
+        archive={'days':{}}
+        current=['2026-11-30','2026-12-01']
+        report={'dates':{'2026-11-30':{'status':'ok'}},
+                'currentSourceDates':current,'plannedSourceDates':current+['2026-12-02']}
+        checkpoint(cache,archive,report,t)
+        saved=json.loads(glob['REPORT'].read_text())
+        assert saved['status']=='partial' and saved['currentWindowStatus']=='partial'
+        assert json.loads(glob['CACHE'].read_text())['days']==cache['days']
+        report['dates']['2026-12-01']={'status':'ok'}
+        report['dates']['2026-12-02']={'status':'reserved'}
+        checkpoint(cache,archive,report,t)
+        saved=json.loads(glob['REPORT'].read_text())
+        assert saved['currentWindowStatus']=='ok' and saved['status']=='partial'
+        report['dates']['2026-12-02']={'status':'invalid_or_unavailable'}
+        checkpoint(cache,archive,report,t)
+        assert json.loads(glob['REPORT'].read_text())['status']=='partial'
+        report['dates']['2026-12-02']={'status':'ok'}
+        checkpoint(cache,archive,report,t)
+        assert json.loads(glob['REPORT'].read_text())['status']=='ok'
+        assert json.loads(glob['CACHE'].read_text())['days']['2026-11-30']['checkedAt']==t.isoformat()
+        assert json.loads(glob['RESULTS'].read_text())==archive
+    finally:
+        glob.update(original)
+print('PASS: incremental football collection checkpoints, partial/complete evidence, original freshness and retained observations')
