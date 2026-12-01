@@ -1,0 +1,102 @@
+"""One manual, authenticated SportStatsAPI volleyball capability check.
+
+Official contract: https://sportstatsapi.com/docs/api/volleyball-matches/
+No raw data, credential, payment, publication, or automatic retry.
+"""
+import datetime as dt
+import json
+import os
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+BASE = "https://api.sportstatsapi.com/api/v1/volleyball/matches"
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+def header_count(headers, name, maximum=10**9):
+    value = headers.get(name)
+    if not isinstance(value, str) or not value.isascii() or not value.isdigit() or len(value) > 10:
+        return None
+    n = int(value)
+    return n if n <= maximum else None
+
+def safe_report(payload, headers):
+    limit = header_count(headers, "X-Quota-Limit")
+    remaining = header_count(headers, "X-Quota-Remaining")
+    rate = header_count(headers, "X-RateLimit-Limit")
+    delay = header_count(headers, "X-Data-Delay")
+    age = header_count(headers, "Age")
+    if limit != 100 or rate != 5 or remaining is None or remaining > limit:
+        return {"status": "free_plan_not_verified"}
+    if not isinstance(payload, dict) or payload.get("success") is not True or not isinstance(payload.get("data"), list):
+        return {"status": "invalid_response"}
+    rows = payload["data"]
+    if len(rows) > 100 or any(not isinstance(r, dict) for r in rows):
+        return {"status": "invalid_response"}
+    meta = payload.get("meta")
+    if not isinstance(meta, dict):
+        return {"status": "invalid_response"}
+    def team_ok(team):
+        return isinstance(team, dict) and type(team.get("id")) is int and team["id"] > 0 and isinstance(team.get("name"), str) and bool(team["name"].strip())
+    def valid_start(r):
+        try:
+            t = dt.datetime.fromisoformat(r["start_at"].replace("Z", "+00:00"))
+            return t.tzinfo is not None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return False
+    return {
+        "status": "free_key_verified",
+        "quotaDaily": limit,
+        "remainingToday": remaining,
+        "requestsPerMinute": rate,
+        "dataDelaySeconds": delay,
+        "responseAgeSeconds": age,
+        "returnedMatches": len(rows),
+        "withTeamIdentifiers": sum(team_ok(r.get("home_team")) and team_ok(r.get("away_team")) for r in rows),
+        "withStartTime": sum(valid_start(r) for r in rows),
+        "withSetScoreObjects": sum(isinstance(r.get("set_scores"), dict) and bool(r["set_scores"]) for r in rows),
+        "hasMore": meta.get("has_more") is True
+    }
+
+def probe(token, day, opener=None):
+    if not isinstance(token, str) or not token.strip():
+        return {"status": "missing_secret", "requests": 0}
+    try:
+        day = dt.date.fromisoformat(day).isoformat()
+    except (TypeError, ValueError):
+        return {"status": "invalid_date", "requests": 0}
+    try:
+        req = Request(BASE+"?"+urlencode({"date":day,"limit":100}), headers={"Authorization":"Bearer "+token.strip(),"Accept":"application/json"})
+        with (opener or build_opener(NoRedirect())).open(req, timeout=15) as res:
+            body = res.read(2000001)
+            if len(body) > 2000000:
+                return {"status":"response_too_large","requests":1}
+            return {"requests":1, **safe_report(json.loads(body), res.headers)}
+    except HTTPError as e:
+        out = {"status":{401:"unauthorized",402:"payment_required_stop",403:"forbidden",429:"rate_limited"}.get(e.code,"http_error"),"httpStatus":e.code,"requests":1}
+        if e.code == 429 and e.headers:
+            out["retryAfterSeconds"] = header_count(e.headers, "Retry-After")
+        return out
+    except (URLError, OSError, TimeoutError):
+        return {"status":"connection_failed","requests":1}
+    except (ValueError, TypeError):
+        return {"status":"invalid_response","requests":1}
+
+def main():
+    if (os.environ.get("GITHUB_ACTIONS"),os.environ.get("GITHUB_REF"),os.environ.get("GITHUB_EVENT_NAME"),os.environ.get("GITHUB_REPOSITORY")) != ("true","refs/heads/main","workflow_dispatch","pirat038038-BOAT/rallybook"):
+        print("Manual trusted main branch only.")
+        return 1
+    result = probe(os.environ.get("SPORTSTATSAPI_FREE_KEY"), dt.datetime.now(dt.timezone.utc).date().isoformat())
+    body = json.dumps(result, indent=2, ensure_ascii=True)
+    print(body)
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(path,"a",encoding="utf-8") as f:
+            f.write("### SportStatsAPI volleyball capability check (one request)\n\n```json\n"+body+"\n```\n")
+    return 0 if result["status"]=="free_key_verified" else 1
+
+if __name__=="__main__":
+    sys.exit(main())
