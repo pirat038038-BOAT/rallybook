@@ -72,6 +72,31 @@ def unlinked_event(row,source_date):
          'level':'unconfirmed','surface':None,'prize':None,'currency':None,
          'eventIdentity':'unlinked_source_group','sourceGroupLabel':label,'sourceGroupPage':source}
 
+def listing_start(source_date,raw):
+ """Return Bangkok date/time and UTC instant only for a valid, unambiguous source clock."""
+ fallback=(source_date,None,None)
+ m=re.fullmatch(r'([0-9]{1,2}):([0-9]{2})',raw or '')
+ if not m:return fallback
+ try:
+  naive=dt.datetime.combine(dt.date.fromisoformat(source_date),dt.time(int(m[1]),int(m[2])))
+ except ValueError:return fallback
+ zone=ZoneInfo('Europe/Berlin');utc=dt.timezone.utc
+ # On DST transition days an ambiguous or nonexistent local clock cannot
+ # establish one exact UTC instant. Keep the fixture without a guessed time.
+ candidates=set()
+ for fold in (0,1):
+  aware=naive.replace(tzinfo=zone,fold=fold).astimezone(utc)
+  if aware.astimezone(zone).replace(tzinfo=None)==naive:candidates.add(aware)
+ if len(candidates)!=1:return fallback
+ instant=next(iter(candidates));thai=instant.astimezone(ZoneInfo('Asia/Bangkok'))
+ return thai.date().isoformat(),thai.strftime('%H:%M'),instant.isoformat()
+
+def listing_price(raw):
+ # Reject nonfinite, negative, unitless and implausibly large source prices.
+ try:value=float(raw)
+ except (ValueError,TypeError,OverflowError):return None
+ return value if 1<value<100000 else None
+
 def parse_page(body,requested):
  doc=html.fromstring(body);out=[];checked=dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat()
  for table in doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," result ")]'):
@@ -80,6 +105,8 @@ def parse_page(body,requested):
   before=table.xpath('preceding-sibling::*[1]');m=re.search(r'(\d{2})\.\s*(\d{2})\.\s*(20\d{2})',text(before[0]) if before else '')
   if not m:continue
   source_date=f'{m[3]}-{m[2]}-{m[1]}';event=None
+  try:dt.date.fromisoformat(source_date)
+  except ValueError:continue
   for row in rows:
    if 'head' in (row.get('class') or '').split():
     links=row.xpath('.//a[@href]')
@@ -101,13 +128,10 @@ def parse_page(body,requested):
    doubles='/doubles-team/' in anchors[0].get('href','')
    players=[{'name':text(a),'url':BASE+a.get('href'),'id':None,'country':None,'birthDate':None,'rank':None} for a in anchors]
    courses=row.xpath('./td[starts-with(@class,"course")]');prices=[]
-   for c in courses[:2]:
-    try:n=float(text(c));prices.append(n if n>1 else None)
-    except ValueError:prices.append(None)
+   for c in courses[:2]:prices.append(listing_price(text(c)))
    prices=(prices+[None,None])[:2]
-   times=row.xpath('./td[contains(@class,"time")]');local_time=(times[0].text or '').strip() if times else '';date=source_date;thai_time=None;instant=None
-   if re.fullmatch(r'\d{1,2}:\d{2}',local_time):
-    local=dt.datetime.fromisoformat(source_date+'T'+local_time).replace(tzinfo=ZoneInfo('Europe/Berlin'));thai=local.astimezone(ZoneInfo('Asia/Bangkok'));date=thai.date().isoformat();thai_time=thai.strftime('%H:%M');instant=local.astimezone(dt.timezone.utc).isoformat()
+   times=row.xpath('./td[contains(@class,"time")]');local_time=(times[0].text or '').strip() if times else ''
+   date,thai_time,instant=listing_start(source_date,local_time)
    results=[];sets=[];markers=[]
    for r in (row,second):
     cells=r.xpath('./td');rc=next((c for c in cells if cls(c,'result')),None);results.append(text(rc));sets.append([c for c in cells if cls(c,'score')]);markers.extend([text(rc),r.get('data-status',''),r.get('class','')]);markers.extend(r.xpath('./td[contains(@class,"result") or contains(@class,"time")]//@title'))
