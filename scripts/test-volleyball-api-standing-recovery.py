@@ -265,4 +265,31 @@ class Tests(unittest.TestCase):
     def test_unmatched_page_keeps_completed_result_recovery_priority(self):
         self.assertIsNone(M["unmatched_next_page"]([row(status="completed")],[match()],{"next_page":2},1,49))
 
+    def test_complete_match_page_evidence(self):
+        complete=M["complete_match_pages"]
+        first={"page":1,"total_pages":2,"total":2,"next_page":2}
+        second={"page":2,"total_pages":2,"total":2,"next_page":None}
+        a=match()
+        b=match(id="mt_b",start_utc="2026-11-30T13:00:00Z")
+        self.assertTrue(complete([(first,[a]),(second,[b])]))
+        self.assertFalse(complete([(first,[a])]))
+        self.assertFalse(complete([(second,[b])]))
+        self.assertFalse(complete([(first,[a]),(second,[a])]))
+        self.assertFalse(complete([(first,[a]),(dict(second,total=3),[b])]))
+        self.assertFalse(complete([(first,[a]),(dict(second,next_page=3),[b])]))
+        self.assertFalse(complete([(dict(first,next_cursor="more"),[a]),(second,[b])]))
+        self.assertFalse(complete([(first,[a]),(second,[])]))
+        self.assertTrue(complete([({"page":1,"total_pages":1,"total":1},[a])]))
+        self.assertFalse(complete([({"page":True,"total_pages":1,"total":1},[a])]))
+
+    def test_complete_pages_enable_only_unambiguous_missing_gender(self):
+        a=match()
+        b=match(id="mt_b",start_utc="2026-11-30T13:00:00Z")
+        pages=[({"page":1,"total_pages":2,"total":2,"next_page":2},[a]),({"page":2,"total_pages":2,"total":2},[b])]
+        r=row(gender=None)
+        self.assertEqual(M["META"]["recover"]([r],[a,b],"2026-11-30T14:00:00Z",M["complete_match_pages"](pages)),1)
+        self.assertEqual(r["gender"],"women")
+        r=row(gender=None)
+        self.assertEqual(M["META"]["recover"]([r],[a],"2026-11-30T14:00:00Z",False),0)
+
 if __name__=="__main__":unittest.main()
