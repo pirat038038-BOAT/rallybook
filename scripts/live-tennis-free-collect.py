@@ -148,12 +148,12 @@ def catalogue(data):
     return {'rowsReturned':len(rows),'validRows':len(valid),**pagination(data),**fields_report(c,fields,len(valid))}
 
 def profile(data,pid):
-    if data.get('id')!=pid:raise ValueError('player ID mismatch')
+    if not ident(data.get('id')) or data['id']!=pid:raise ValueError('player ID mismatch')
     checked=instant(data.get('ranking_checked_at'))
     birthday=data.get('birthday')
     try:birth_ok=isinstance(birthday,str) and dt.date.fromisoformat(birthday)<=dt.datetime.now(dt.timezone.utc).date()
     except ValueError:birth_ok=False
-    ranked=data.get('ranking_status')=='ranked' and ident(data.get('ranking')) and checked is not None
+    ranked=data.get('ranking_status')=='ranked' and ident(data.get('ranking')) and checked is not None and checked<=dt.datetime.now(dt.timezone.utc)
     return {'playerIdentityConfirmed':True,'fieldPresence':{'name':named(data.get('name')),'country':named(data.get('country')),
             'birthday':birth_ok,'hand':data.get('hand') in ('R','L'),'backhand':type(data.get('backhand')) is int and data['backhand'] in (1,2),
             'verifiedCurrentRank':bool(ranked),'rankingPoints':bool(ranked and integer(data.get('ranking_points')))},
@@ -228,7 +228,7 @@ def history_summary(data,params):
             **fields_report(counts,fields,counts['eligible']),'byTier':dict(by_tier),'byBangkokDate':dict(by_date),
             'scope':'one_manual_history_sample; no public import; score_shape_only'}
 
-def collect(key,manual=False,history=False):
+def collect(key,manual=False,history=False,usage_only=False):
     report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
     # Usage calls are quota-exempt per provider. Recheck actual daily balance
     # before every data call, including when other clients use this key.
@@ -243,6 +243,11 @@ def collect(key,manual=False,history=False):
         report['endpoints'].append({'family':kind,**summary})
         return payload
     try:
+        if usage_only:
+            report['usageChecks']=1
+            report['balance']=usage(get('/usage',{},key))
+            report['status']='free_key_verified'
+            return report
         # Four data calls per scheduled run maximum, 24 hourly runs normally.
         # The provider's hard daily cap is authoritative; no retry on refusal.
         if history:
@@ -292,7 +297,8 @@ def main():
     if not key:report={'status':'disabled','reason':'missing_key','requests':0}
     elif os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise SystemExit('main workflow only')
-    else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true')
+    else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true',
+                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true')
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     print(json.dumps(report))
@@ -345,6 +351,24 @@ def self_test():
     assert fixture_match_audit(f,[m,m])['counts']['ambiguousMatchRows']==1
     assert fixture_match_audit({'data':[{'id':1,'match_id':7,'player1_id':13,'player2_id':12}]},[m])['counts']['reversedParticipants']==1
     assert fixture_match_audit({'data':[{'id':7}]},[m])['counts']['noExplicitMatchId']==1
+    # Exercise actual collector control flow without network or credentials.
+    from unittest.mock import patch
+    calls=[]
+    def mock_get(path,params,key,history_approved=False):
+        calls.append(path)
+        if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+        if path=='/fixtures':return {'data':[]}
+        raise AssertionError('unexpected network route')
+    with patch(__name__+'.get',side_effect=mock_get):
+        check=collect('fake',usage_only=True)
+        assert check['status']=='free_key_verified' and check['requests']==0 and calls==['/usage']
+        calls.clear()
+        check=collect('fake',manual=True)
+        assert check['status']=='observed' and check['requests']==1 and calls==['/usage','/fixtures']
+    calls.clear()
+    with patch(__name__+'.get',return_value={'tier':'pro','base_tier':'pro'}) as request:
+        check=collect('fake',manual=True)
+        assert check['status']=='failed' and check['requests']==0 and request.call_count==1
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':

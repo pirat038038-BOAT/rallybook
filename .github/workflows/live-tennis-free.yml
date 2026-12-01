@@ -4,6 +4,10 @@ on:
     paths:
       - scripts/live-tennis-free-collect.py
       - .github/workflows/live-tennis-free.yml
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/live-tennis-free.yml
   schedule:
     - cron: '47 * * * *'
   workflow_dispatch:
@@ -37,7 +41,7 @@ jobs:
       - run: python scripts/live-tennis-free-collect.py --self-test
   collect:
     needs: offline
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.LIVE_TENNIS_FREE_AUTOMATION_APPROVED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push') || (github.event_name == 'schedule' && vars.LIVE_TENNIS_FREE_AUTOMATION_APPROVED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -50,7 +54,8 @@ jobs:
       - name: Verify free plan and retrieve private diagnostics
         env:
           LIVE_TENNIS_API_FREE_KEY: ${{ secrets.LIVE_TENNIS_API_FREE_KEY }}
-          LIVE_TENNIS_MANUAL: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          LIVE_TENNIS_MANUAL: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'true' || 'false' }}
+          LIVE_TENNIS_USAGE_ONLY: ${{ github.event_name == 'push' && 'true' || 'false' }}
           LIVE_TENNIS_HISTORY_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.sample_history && 'true' || 'false' }}
         run: python scripts/live-tennis-free-collect.py
       - name: Show collection and identity audit summary
