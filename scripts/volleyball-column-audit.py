@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 SOURCE_ROUTES={
     'date':['Scores24','ESPN','Betapilive'], 'time':['Scores24','ESPN','Betapilive'],
     'country':['Scores24','API-Sports'], 'competition':['Scores24','ESPN','API-Sports'],
-    'gender':['Scores24','ESPN','VolleyballAPI'], 'discipline':['Scores24','VolleyballAPI'],
+    'gender':['Scores24','ESPN','VolleyballAPI'], 'discipline':['Scores24','VolleyballAPI'], 'round':['Scores24','VolleyballAPI'],
     'a':['Scores24','ESPN','Betapilive'], 'b':['Scores24','ESPN','Betapilive'],
     'status':['Scores24','ESPN','Betapilive','VolleyballAPI'],
     'score':['Scores24','ESPN','VolleyballAPI'], 'periodScores':['Scores24','VolleyballAPI'],
@@ -50,7 +50,7 @@ def audit(doc,form_doc,now=None):
             state="available" if available else "missing" if applicable else "notApplicable"
             counts[(k,state)]+=1
             if state=="missing": missing.append(k)
-        for k in ("date","time","competition","country","gender","discipline","a","b"):
+        for k in ("date","time","competition","country","gender","discipline","round","a","b"):
             mark(k,bool(row.get(k)))
         mark("status",row.get("status") not in (None,"","unconfirmed"))
         score=row.get("score") or []
