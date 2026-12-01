@@ -121,8 +121,9 @@ def quota_ok(q):
     return (q.get("dailyLimit") == 1000 and q.get("monthlyLimit") == 7000 and
             q.get("dailyRemaining", -1) > 20 and q.get("monthlyRemaining", -1) > 100)
 def historical_gap(day, history, stamp, excluded):
-    """One recent source-day revisit after its local calendar day has ended."""
+    """Rotate recent missing dates first; revisit partial evidence after 24 hours."""
     source_today=stamp.astimezone(ZoneInfo("Europe/Berlin")).date()
+    choices=[]
     for offset in range(1,15):
         date=(source_today-dt.timedelta(days=offset)).isoformat()
         if date in excluded:continue
@@ -132,12 +133,15 @@ def historical_gap(day, history, stamp, excluded):
             checked=dt.datetime.fromisoformat(observed)
             finalized=(checked.utcoffset() is not None and checked<=stamp
                        and checked.astimezone(ZoneInfo("Europe/Berlin")).date()>dt.date.fromisoformat(date))
+            age=(stamp-checked).total_seconds() if finalized else None
         except (ValueError,TypeError):
             finalized=False
-        # A successful after-day snapshot is evidence of a revisit, not proof
-        # that every match has a final result.
-        if not finalized:return date
-    return None
+            age=None
+        if not finalized:
+            choices.append((0,offset,date))
+        elif age>=86400 and (doc.get("rejected",0)>0 or doc.get("unresolved",0)>0):
+            choices.append((1,-age,date))
+    return min(choices)[-1] if choices else None
 
 def planned_dates(day, cache, stamp, history=None):
     """Prioritize today's two source dates; rotate one future or historical slot."""
@@ -301,9 +305,13 @@ def record_result_day(history, source_date, rows, stats, stamp):
         start=age_seconds(r.get("start"),stamp)
         if start is None or start<0:continue
         finals.append(r)
+    # A source response can be partly valid. Preserve the evidence of
+    # unresolved rows without treating an empty or partial day as complete.
+    unresolved=sum(r.get("status") in ("scheduled","live","suspended") or
+                   (r.get("status")=="completed" and r not in finals) for r in rows)
     dates[source_date]={"checkedAt":stamp.isoformat(),"received":stats["received"],
                         "valid":stats["valid"],"rejected":stats["rejected"],
-                        "matches":finals}
+                        "unresolved":unresolved,"matches":finals}
     history["provider"]="SportAPI.ai"
     history["scope"]="observed source-day snapshots; incomplete historical coverage; no canonical merge"
 
@@ -317,7 +325,10 @@ def prune_results(history,stamp):
         for r in d.get("matches",[]):
             mid=r.get("id")
             ids[mid]=ids.get(mid,0)+1
-    return {"sourceDays":len(history["days"]),"uniqueFinalMatches":sum(n==1 for n in ids.values()),
+    return {"sourceDays":len(history["days"]),
+            "daysWithRejectedRows":sum(v.get("rejected",0)>0 for v in history["days"].values()),
+            "daysWithUnresolvedRows":sum(v.get("unresolved",0)>0 for v in history["days"].values()),
+            "uniqueFinalMatches":sum(n==1 for n in ids.values()),
             "ambiguousIds":sum(n>1 for n in ids.values()),
             "scope":"observed final scores only, not complete league history"}
 
