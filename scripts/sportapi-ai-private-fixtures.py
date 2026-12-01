@@ -16,6 +16,7 @@ PROBE = runpy.run_path(str(ROOT / "scripts/sportapi-ai-connection-check.py"))
 LEDGER = ROOT / "data/sportapi-ai-quota.json"
 REPORT = ROOT / "data/sportapi-ai-fixture-health.json"
 CACHE = ROOT / "data/sportapi-ai-fixtures.json"
+RESULTS = ROOT / "data/sportapi-ai-result-history.json"
 TICKET = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "rallybook-sportapi-ai-ticket.json"
 UTC = dt.timezone.utc
 TZ = ZoneInfo("Asia/Bangkok")
@@ -250,6 +251,51 @@ def collect_standings(cache, tables, report, ticket, token, day):
     save(TABLES,tables)
     save(REPORT,report)
 
+def record_result_day(history, source_date, rows, stats, stamp):
+    """Replace only an actually observed source-day result snapshot.
+    Keep final-score observations separate from current fixtures and canonical results.
+    """
+    dates=history.setdefault("days",{})
+    prior=dates.get(source_date,{})
+    age=age_seconds(prior.get("checkedAt"),stamp)
+    if age is not None and age<0:return
+    counts={}
+    for r in rows:
+        mid=r.get("id")
+        if isinstance(mid,str):counts[mid]=counts.get(mid,0)+1
+    finals=[]
+    for r in rows:
+        mid=r.get("id")
+        score=r.get("score")
+        if (not isinstance(mid,str) or counts.get(mid)!=1 or r.get("provider")!="SportAPI.ai"
+            or r.get("sourceDate")!=source_date or r.get("status")!="completed"
+            or r.get("sourceStatus") not in ("FT","AET","PENS")
+            or not isinstance(score,list) or len(score)!=2
+            or not all(type(x) is int and 0<=x<=100 for x in score)):
+            continue
+        start=age_seconds(r.get("start"),stamp)
+        if start is None or start<0:continue
+        finals.append(r)
+    dates[source_date]={"checkedAt":stamp.isoformat(),"received":stats["received"],
+                        "valid":stats["valid"],"rejected":stats["rejected"],
+                        "matches":finals}
+    history["provider"]="SportAPI.ai"
+    history["scope"]="observed source-day snapshots; incomplete historical coverage; no canonical merge"
+
+def prune_results(history,stamp):
+    day=stamp.astimezone(ZoneInfo("Europe/Berlin")).date()
+    lo=(day-dt.timedelta(days=89)).isoformat()
+    hi=day.isoformat()
+    history["days"]={k:v for k,v in history.get("days",{}).items() if lo<=k<=hi}
+    ids={}
+    for d in history["days"].values():
+        for r in d.get("matches",[]):
+            mid=r.get("id")
+            ids[mid]=ids.get(mid,0)+1
+    return {"sourceDays":len(history["days"]),"uniqueFinalMatches":sum(n==1 for n in ids.values()),
+            "ambiguousIds":sum(n>1 for n in ids.values()),
+            "scope":"observed final scores only, not complete league history"}
+
 def collect():
     if not enabled() or not TICKET.exists():
         print("SportAPI.ai collection skipped: no active reservation",flush=True)
@@ -262,6 +308,7 @@ def collect():
         return
     day = t.astimezone(TZ).date().isoformat()
     cache = read(CACHE, {"days": {}})
+    history = read(RESULTS, {"days": {}})
     today_dates = PROBE["source_dates_for_bangkok"](day)
     dates = planned_dates(day, cache, t)
     report = {"provider": "SportAPI.ai", "checkedAt": t.isoformat(), "bangkokDate": day,
@@ -289,7 +336,11 @@ def collect():
             if stats["received"] and not rows:
                 raise ValueError("schema mismatch")
             # Keep only normalized source rows in the private repository, never dist.
-            cache["days"][date] = {"checkedAt": now().isoformat(), "matches": rows}
+            observed=now()
+            cache["days"][date] = {"checkedAt": observed.isoformat(), "matches": rows}
+            # Future dates never enter the historical result store.
+            if date<=observed.astimezone(ZoneInfo("Europe/Berlin")).date().isoformat():
+                record_result_day(history,date,rows,stats,observed)
             report["dates"][date] = {"status": "ok", **stats}
             if not quota_ok(q):
                 report["blockedUntil"] = int(now().timestamp()) + 86400
@@ -311,6 +362,8 @@ def collect():
     if all(report["dates"].get(d, {}).get("status") == "ok" for d in dates):
         report["status"] = "ok"
     save(CACHE, cache)
+    report["resultHistory"]=prune_results(history,now())
+    save(RESULTS,history)
     save(REPORT, report)
     collect_standings(cache,read(TABLES,{}),report,ticket,token,day)
     print("SportAPI.ai private fixture report", json.dumps(report, ensure_ascii=False), flush=True)
