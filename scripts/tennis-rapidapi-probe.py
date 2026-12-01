@@ -7,9 +7,7 @@ Do not count them as fresh or merge them with the canonical board.
 import datetime as dt
 import json
 import math
-import os
-import urllib.error
-import urllib.parse
+import re
 import urllib.request
 from collections import Counter
 from zoneinfo import ZoneInfo
@@ -36,13 +34,31 @@ def price(value):
     except (ValueError,TypeError,OverflowError):
         return False
 
-def summarize(payload,day):
+def nonnegative(value):
+    if isinstance(value,bool):return None
+    s=str(value)
+    return int(s) if s.isascii() and s.isdecimal() and 0<len(s)<=18 else None
+
+def country_code(t):
+    value=t.get('country')
+    code=value if isinstance(value,str) else obj(value).get('acronym')
+    if not code:code=obj(t.get('countryDetails')).get('acronym')
+    return code if isinstance(code,str) and re.fullmatch('[A-Z]{3}',code) else None
+
+def complete_members(side):
+    members=side.get('members')
+    if not isinstance(members,list) or len(members)!=2:return False
+    ids=[ident(obj(x).get('id')) for x in members]
+    return None not in ids and len(set(ids))==2
+
+def summarize(payload,day,group='singles'):
     if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):
         raise ValueError('unexpected schema')
     rows=payload['matches']
     ids=Counter((obj(r).get('type'),ident(obj(r).get('matchId'))) for r in rows)
     counts=Counter()
     tours=Counter()
+    levels=Counter()
     for item in rows:
         r=obj(item)
         a,b,t,o=(obj(r.get(k)) for k in ('player1','player2','tournament','odds'))
@@ -63,7 +79,15 @@ def summarize(payload,day):
             continue
         counts['eligible']+=1
         tours[tour]+=1
-        for key,value in [('competition',t.get('name')),('country',t.get('country')),('surface',obj(t.get('court')).get('name')),('round',obj(r.get('round')).get('name')),('playerA',a.get('name')),('playerB',b.get('name'))]:
+        level=nonnegative(t.get('rankId'))
+        if level is not None:levels[str(level)]+=1;counts['tournamentLevel']+=1
+        h=obj(r.get('h2hSummary'))
+        m,x,y=(nonnegative(h.get(k)) for k in ('matchCount','player1Wins','player2Wins'))
+        if None not in (m,x,y) and m==x+y:counts['h2hSummary']+=1
+        if group=='doubles' and complete_members(a) and complete_members(b):
+            all_ids=[ident(obj(x).get('id')) for side in (a,b) for x in side['members']]
+            if len(set(all_ids))==4:counts['doublesMembers']+=1
+        for key,value in [('competition',t.get('name')),('country',country_code(t)),('surface',obj(t.get('court')).get('name')),('round',obj(r.get('round')).get('name')),('playerA',a.get('name')),('playerB',b.get('name'))]:
             if isinstance(value,str) and value.strip():
                 counts[key]+=1
         pair_ok={ident(o.get('id1_o')),ident(o.get('id2_o'))}=={aid,bid}
@@ -83,14 +107,21 @@ def summarize(payload,day):
                     counts['setTotalPair']+=1
             except (ValueError,TypeError):
                 pass
+        if pinnacle and o.get('handicapUnit')=='sets' and all(price(o.get(k)) for k in ('kf1','kf2')):
+            try:
+                x,y=float(o['f1']),float(o['f2'])
+                if math.isfinite(x) and math.isfinite(y) and abs(x+y)<1e-8:counts['setHandicapPair']+=1
+            except (KeyError,ValueError,TypeError):pass
     eligible=counts['eligible']
-    fields=('competition','country','surface','round','playerA','playerB','moneylinePair','pinnaclePair','marathonbetPair','setTotalPair')
+    fields=('competition','country','surface','round','playerA','playerB','tournamentLevel','h2hSummary','moneylinePair','pinnaclePair','marathonbetPair','setTotalPair','setHandicapPair')
+    if group=='doubles':fields+=('doublesMembers',)
     return {'rowsReturned':len(rows),'totalReported':payload.get('total') if type(payload.get('total')) is int else None,
             'hasNextPage':payload.get('hasNextPage') if type(payload.get('hasNextPage')) is bool else None,
             'validIdentity':counts['validIdentity'],'rejected':len(rows)-counts['validIdentity'],
             'unknownKickoff':counts['unknownKickoff'],'outsideBangkokDate':counts['outsideBangkokDate'],
-            'eligible':eligible,'byTour':dict(tours),'fieldsPresent':{k:counts[k] for k in fields},
+            'eligible':eligible,'byTour':dict(tours),'byTournamentLevel':dict(levels),'group':group,'fieldsPresent':{k:counts[k] for k in fields},
             'fieldsMissing':{k:eligible-counts[k] for k in fields},
+            'fieldCoveragePct':{k:round(100*counts[k]/eligible,2) if eligible else None for k in fields},
             'freshQuoteCoveragePct':None,'quoteTimestampVerified':False,'publicationReady':False}
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -98,31 +129,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 def main():
-    key=os.environ.get('TENNIS_API_FREE_KEY')
-    if os.environ.get('TENNIS_API_PROBE_APPROVED')!='true' or not key:
-        print(json.dumps({'status':'disabled','reason':'approval or key missing'}))
-        return
-    day=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()
-    # One request spans both UTC calendar days making up today's Bangkok date.
-    query=urllib.parse.urlencode({'dateFrom':(day-dt.timedelta(days=1)).isoformat(),
-            'dateTo':day.isoformat(),'page':1,'limit':100,'group':'singles',
-            'include':'fixtureDetails,metadata'})
-    req=urllib.request.Request('https://'+HOST+PATH+'?'+query,headers={'X-RapidAPI-Key':key,
-          'X-RapidAPI-Host':HOST,'Accept':'application/json'})
-    try:
-        with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as response:
-            raw=response.read(MAX_BYTES+1)
-        if len(raw)>MAX_BYTES:
-            raise ValueError('response exceeds bound')
-        report=summarize(json.loads(raw),day)
-        print(json.dumps({'status':'observed','dateBangkok':day.isoformat(),'requests':1,**report}))
-    except urllib.error.HTTPError as exc:
-        # Never log headers, body, key or redirect URLs.
-        print(json.dumps({'status':'failed','httpStatus':exc.code,'requests':1}))
-        raise SystemExit(1)
-    except Exception as exc:
-        print(json.dumps({'status':'failed','error':type(exc).__name__,'requests':1}))
-        raise SystemExit(1)
+    # The old direct request bypassed the shared persisted free-quota ledger.
+    # Every live request must go through the guarded collector now.
+    raise SystemExit('Use the Tennis API free capability check workflow; direct requests are disabled.')
 
 def self_test():
     day=dt.date(2026,12,1)
@@ -143,6 +152,18 @@ def self_test():
     assert summarize({'matches':[wrong]},day)['fieldsPresent']['moneylinePair']==0
     assert not price(float('nan')) and not price(True) and not price('1')
     assert summarize({'matches':[]},day)['eligible']==0
+    enriched={**row,'tournament':{**row['tournament'],'country':{'acronym':'THA'},'rankId':0},
+              'h2hSummary':{'matchCount':0,'player1Wins':0,'player2Wins':0},
+              'odds':{**row['odds'],'handicapUnit':'sets','f1':-1.5,'f2':1.5,'kf1':1.9,'kf2':2}}
+    e=summarize({'matches':[enriched]},day)
+    assert e['byTournamentLevel']=={'0':1}
+    assert all(e['fieldsPresent'][k]==1 for k in ('country','tournamentLevel','h2hSummary','setHandicapPair'))
+    assert e['fieldCoveragePct']['country']==100
+    assert summarize({'matches':[]},day)['fieldCoveragePct']['country'] is None
+    assert summarize({'matches':[{**enriched,'h2hSummary':{'matchCount':2,'player1Wins':1,'player2Wins':0}}]},day)['fieldsMissing']['h2hSummary']==1
+    pair={**enriched,'player1':{**a,'members':[{'id':1},{'id':2}]},'player2':{**b,'members':[{'id':3},{'id':4}]}}
+    assert summarize({'matches':[pair]},day,'doubles')['fieldsPresent']['doublesMembers']==1
+    assert 'doublesMembers' not in summarize({'matches':[pair]},day)['fieldsPresent']
     print('PASS private Tennis API probe synthetic tests')
 
 if __name__=='__main__':
