@@ -1,0 +1,56 @@
+{
+  "volleyball": {
+    "205429628": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Al Ahli",
+        "away": "Al Shamal",
+        "league": "Qatar League",
+        "kickoffUtc": "2026-12-01T14:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Al Ahli Doha",
+        "b": "Al Shamal",
+        "competition": "Qatar Championship",
+        "startUtc": "2026-12-01T14:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae753827762417de8ad26a4",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://volleyball.qa/en/competitions/mens-league-2026-2027",
+        "https://qva-web.dataproject.com/CompetitionMatches.aspx?ID=35&PID=40",
+        "https://volleyball.qa/en/schedule"
+      ],
+      "note": "QVA senior men's league 2026/27 official schedule confirms ordered participants and Doha local start (UTC+3); exact source and canonical signature only."
+    },
+    "205429629": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Qatar SC",
+        "away": "Police Club",
+        "league": "Qatar League",
+        "kickoffUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Qatar SC",
+        "b": "Police Club",
+        "competition": "Qatar Championship",
+        "startUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae887937762417de8aed76a",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://volleyball.qa/en/competitions/mens-league-2026-2027",
+        "https://qva-web.dataproject.com/CompetitionMatches.aspx?ID=35&PID=40",
+        "https://volleyballtv.net/en/match/qatar-sc-police-sc-82e75ea15e279022"
+      ],
+      "note": "QVA senior men's league 2026/27 official schedule confirms ordered participants and Doha local start (UTC+3); exact source and canonical signature only."
+    }
+  }
+}
