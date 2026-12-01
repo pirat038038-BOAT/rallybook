@@ -125,4 +125,32 @@ class Tests(unittest.TestCase):
                   row(id="live",status="live",standings=[valid,None])]
         self.assertEqual([r["id"] for r in M["standing_gaps"](fixtures)],["one","empty","bad","live"])
 
+    def test_duplicate_ids_and_malformed_provider_identity(self):
+        self.assertEqual(M["bind"]([row(),row(a="Gamma",b="Delta")],[match()]),{})
+        self.assertEqual(M["bind"]([row()],[match(),match(team_a={"id":"tm_c","name":"Gamma"})]),{})
+        self.assertEqual(set(M["bind"]([row()],[match(id="mt_bad",team_a=True),match()])),{"m"})
+
+    def test_recover_one_missing_standings_side(self):
+        r=row(standings=[{"rank":3}])
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table()]),"2026-11-30T12:00:00Z"),1)
+        self.assertEqual(r["standings"][0]["rank"],3)
+        self.assertEqual(r["standings"][1]["points"],0)
+
+    def test_bad_table_rows_do_not_block_valid_table(self):
+        r=row()
+        t=table()
+        t["rows"].extend([True,{"team":True}])
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[True,t]),"2026-11-30T12:00:00Z"),2)
+        self.assertIsNone(M["final_result"](match(status="finished",sets_complete=True,score=True)))
+
+    def test_gap_detection_consistency_and_disputes(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,14,tzinfo=timezone.utc)
+        r=row(status="completed",score=[3,0],winner=1,periodScores=[[25,20,25],[20,25,20]])
+        self.assertTrue(M["needs_result"](r,now))
+        self.assertTrue(M["needs_result"](dict(r,periodScores=True),now))
+        self.assertTrue(M["needs_result"](dict(r,winner=True),now))
+        self.assertFalse(M["needs_result"](dict(r,sourceConflicts=["disputed"]),now))
+        self.assertFalse(M["needs_result"](dict(r,periodScores=[[25,25,25],[20,20,20]]),now))
+
 if __name__=="__main__":unittest.main()

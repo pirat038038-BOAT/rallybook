@@ -9,6 +9,7 @@ from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
+from collections import Counter
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 BASE="https://api.volleyballapi.com/v1"
@@ -31,15 +32,20 @@ def bind(rows,external,statuses=('scheduled','live')):
     """Match exact ordered or reversed team names, start, competition, gender.
     Do not assume aliases or combine records from distinct leagues."""
     found={}
+    local_ids=Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    remote_ids=Counter(m.get('id') for m in external if isinstance(m,dict) and isinstance(m.get('id'),str))
     for m in external:
         if not isinstance(m,dict) or m.get("discipline")!="indoor":continue
         a,b=m.get("team_a") or {},m.get("team_b") or {}
         comp=m.get("competition") or {}
+        if not all(isinstance(x,dict) for x in (a,b,comp)):continue
         t=stamp(m.get("start_utc"))
         if not t or not all(isinstance(x,str) and x for x in (a.get("id"),b.get("id"),comp.get("id"),m.get("id"))):continue
+        if remote_ids[m["id"]]!=1 or not key(comp.get("name")) or not key(b.get("name")):continue
         if a["id"]==b["id"] or not key(a.get("name")) or key(a.get("name"))==key(b.get("name")):continue
         candidates=[]
         for r in rows:
+            if not isinstance(r,dict) or not isinstance(r.get("id"),str) or not r["id"].strip() or local_ids[r["id"]]!=1:continue
             if r.get("status") not in statuses or r.get("sourceConflicts"):continue
             if r.get("gender") not in ("men","women","mixed") or r["gender"]!=m.get("gender"):continue
             if key(r.get("competition"))!=key(comp.get("name")) or stamp(r.get("start"))!=t:continue
@@ -60,7 +66,7 @@ def record(raw,comp,scope,checked,url):
     if any(type(v) is not int or v<0 for v in vals) or vals[0]<1:return None
     rank,played,wins,losses,points=vals
     team=raw.get("team") or {}
-    if played!=wins+losses or not team.get("id") or not team.get("name"):return None
+    if not isinstance(team,dict) or played!=wins+losses or not team.get("id") or not team.get("name"):return None
     return dict(teamId=team["id"],name=team["name"],rank=rank,points=points,wins=wins,losses=losses,
                 scope=scope,season=str(comp["season"]),league=comp["name"],gender=comp["gender"],
                 source=url,provider="VolleyballAPI",checkedAt=checked,basis="provider_computed_table",
@@ -90,24 +96,30 @@ def report_skip(reason):
 
 def fill(doc,links,payload,checked):
     comp=payload.get("competition") or {}
-    if comp.get("discipline")!="indoor" or comp.get("season") is None:return 0
+    if not isinstance(comp,dict) or comp.get("discipline")!="indoor" or comp.get("season") is None or not key(comp.get("name")):return 0
+    tables=payload.get("tables")
+    if not isinstance(tables,list):return 0
     url=BASE+"/competitions/"+str(comp.get("id"))+"/standings"
     changed=0
     for r in doc["matches"]:
         link=links.get(r["id"])
         if not link or link[:3]!=(comp.get("id"),comp.get("season"),comp.get("gender")):continue
         pairs=[]
-        for table in payload.get("tables") or []:
-            rows=table.get("rows") or []
+        for table in tables:
+            if not isinstance(table,dict) or not isinstance(table.get("rows"),list):continue
+            rows=table["rows"]
             scope=" / ".join(str(table[k]) for k in ("stage","pool") if table.get(k)) or "league"
             pair=[]
             for tid in link[3]:
-                matches=[x for x in rows if (x.get("team") or {}).get("id")==tid]
+                matches=[x for x in rows if isinstance(x,dict) and isinstance(x.get("team"),dict) and x["team"].get("id")==tid]
                 pair.append(record(matches[0],comp,scope,checked,url) if len(matches)==1 else None)
             if all(pair):pairs.append(pair)
         if len(pairs)!=1:continue
-        old=list(r.get("standings") or [None,None])
-        if len(old)!=2:continue
+        raw=r.get("standings")
+        if raw is None or raw==[]:raw=[None,None]
+        if not isinstance(raw,list) or len(raw)>2:continue
+        old=(raw+[None,None])[:2]
+        if any(v is not None and not isinstance(v,dict) for v in old):continue
         # Keep coherent source/scope: only replace empty sides, never splice metrics.
         for i,new in enumerate(pairs[0]):
             if not old[i] or (not complete(old[i]) and old[i].get('provider')=='VolleyballAPI' and old[i].get('teamId')==new['teamId'] and old[i].get('season')==new['season'] and old[i].get('scope')==new['scope']):
@@ -124,6 +136,7 @@ def set_count(v):
 def final_result(m):
     if m.get("status")!="finished" or m.get("sets_complete") is not True:return None
     score=m.get("score") or {}
+    if not isinstance(score,dict):return None
     a,b=score.get("a"),score.get("b")
     if type(a) is not int or type(b) is not int or min(a,b)<0 or max(a,b)!=3 or min(a,b)>=3:return None
     if m.get("winner")!=("a" if a>b else "b"):return None
@@ -158,8 +171,10 @@ def fill_results(doc,external,checked):
         score,parts,winner=result
         if link[3][0]!=m["team_a"]["id"]:score=score[::-1];parts=parts[::-1];winner=3-winner
         old=r.get("score") or []
+        if not isinstance(old,list):continue
         if any(v not in (None,"") for v in old) and (len(old)!=2 or any(v not in (None,"") and set_count(v)!=int(score[i]) for i,v in enumerate(old))):continue
         prior=r.get("periodScores") or []
+        if not isinstance(prior,list):continue
         if any(prior) and prior!=parts:
             if len(prior)!=2 or any(not isinstance(x,list) for x in prior):continue
             if any(len(side)>len(parts[i]) or any(v not in (None,"") and set_count(v)!=int(parts[i][j]) for j,v in enumerate(side)) for i,side in enumerate(prior)):continue
@@ -194,17 +209,19 @@ def fetch(path,token,params=None):
     return data,int(remaining) if remaining and remaining.isdigit() else None,int(limit) if limit and limit.isdigit() else None,meta
 
 def needs_result(row,now):
-    if row.get("status") not in ("scheduled","unconfirmed","completed"):return False
+    if row.get("sourceConflicts") or row.get("status") not in ("scheduled","unconfirmed","completed"):return False
     start=stamp(row.get("start"))
     if not start or start>now:return False
     score=row.get("score") or []
     parts=row.get("periodScores") or []
-    return (row.get("status")!="completed" or row.get("winner") not in (1,2) or
-            len(score)!=2 or any(set_count(v) is None for v in score) or
-            len(parts)!=2 or not all(isinstance(v,list) and v for v in parts) or
-            len(parts[0])!=len(parts[1]) or
-            any(set_count(v) is None for side in parts for v in side) or
-            len(parts[0])!=sum(set_count(v) for v in score))
+    if row.get("status")!="completed" or type(row.get("winner")) is not int or row.get("winner") not in (1,2):return True
+    if not isinstance(score,list) or len(score)!=2 or any(set_count(v) is None for v in score):return True
+    a,b=map(set_count,score)
+    if a==b or row["winner"]!=(1 if a>b else 2):return True
+    if not isinstance(parts,list) or len(parts)!=2 or not all(isinstance(v,list) and v for v in parts):return True
+    if len(parts[0])!=len(parts[1]) or len(parts[0])!=a+b or any(set_count(v) is None for side in parts for v in side):return True
+    pairs=[(set_count(x),set_count(y)) for x,y in zip(*parts)]
+    return any(abs(x-y)<2 for x,y in pairs) or (sum(x>y for x,y in pairs),sum(y>x for x,y in pairs))!=(a,b)
 
 def query_day(now, yesterday_has_gaps):
     # Free plan exposes only today and yesterday. Rotate the date without
