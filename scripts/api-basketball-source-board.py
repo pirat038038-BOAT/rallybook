@@ -30,7 +30,7 @@ def snapshot(games,rows,day,stamp):
     ids=Counter(f['id'] for f in candidates)
     counts['duplicateSourceId']=sum(n for n in ids.values() if n>1)
     sources=[f for f in candidates if ids[f['id']]==1]
-    _,links,reasons=M['resolve_board'](sources,rows,'basketball',{})
+    _,links,reasons=I['resolve_games'](sources,rows,'basketball')
     row_counts=Counter(r.get('id') for r in rows)
     scoped=M['mapping_index'](rows,'basketball')
     exact={}

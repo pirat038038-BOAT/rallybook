@@ -47,7 +47,7 @@ def apply(doc,games,stamp):
             counts['timestampConflict']+=1;continue
         sources.append({**f,'sport':M['SPORTS']['basketball']})
         raw_by_id[f['id']]=raw
-    _,links,reasons=M['resolve_board'](sources,doc['matches'],'basketball',{})
+    _,links,reasons=I['resolve_games'](sources,doc['matches'],'basketball')
     counts['sourceFixtures']=len(sources);counts['matched']=len(links)
     counts['identityRejected']=len(reasons)
     canonical_counts=Counter(r.get('id') for r in doc['matches'])

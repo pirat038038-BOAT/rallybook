@@ -1,0 +1,46 @@
+"""Regression using exact labels observed in API and Rallybook daily snapshots."""
+import datetime as dt,pathlib,runpy,unittest,copy
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+I=runpy.run_path(str(ROOT/'scripts/api-sports-extra-import.py'))
+B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
+STAMP=dt.datetime.fromisoformat('2026-12-01T08:20:00+00:00')
+DAY='2026-12-01'
+def sample():
+ g={'id':529413,'date':'2026-12-01T21:45:00+07:00','league':{'id':409,'name':'Division 1','season':'2026-2027'},'country':{'name':'Lebanon'},'teams':{'home':{'id':1,'name':'Chabeb Batroun'},'away':{'id':2,'name':'Antranik Beirut'}},'status':{'short':'NS'}}
+ r={'id':'m1','date':DAY,'start':g['date'],'competition':'Lebanon. Division 1','country':'Lebanon','a':'Antranik Beirut','b':'Chabeb Batroun','status':'scheduled'}
+ return g,r
+class Scope(unittest.TestCase):
+ def test_exact_match_and_orientation(self):
+  g,r=sample();links=I['eligible_links']([g],[r],'basketball')
+  self.assertEqual(set(links),{'529413'})
+  self.assertTrue(links['529413'][1]['_movioddsReversed'])
+  self.assertEqual(links['529413'][1]['_movioddsMappingMode'],'api_basketball_country_league_exact')
+  self.assertEqual(B['snapshot']([g],[r],DAY,STAMP)['counts']['matched'],1)
+ def test_reject_scope_conflicts(self):
+  for key,value in [('country','Jordan'),('competition','Lebanon. Division 1 Women'),('start','2026-12-01T21:46:00+07:00'),('date','2026-12-02'),('status','postponed'),('sourceConflicts',[{}]),('a','Antranik Beirut U21')]:
+   g,r=sample();r[key]=value
+   self.assertEqual(I['eligible_links']([g],[r],'basketball'),{},key)
+  g,r=sample();g['league']['id']=410
+  self.assertEqual(I['eligible_links']([g],[r],'basketball'),{})
+ def test_ambiguous(self):
+  g,r=sample()
+  self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'m2'}],'basketball'),{})
+  self.assertEqual(I['eligible_links']([g,g],[r],'basketball'),{})
+  self.assertEqual(I['eligible_links']([g,{**g,'id':529414}],[r],'basketball'),{})
+  competing=copy.deepcopy(g);competing['id']=529414;competing['league']['name']='Lebanon. Division 1';competing['date']='2026-12-01T21:45:01+07:00'
+  links=I['eligible_links']([g,competing],[r],'basketball')
+  self.assertNotIn(str(g['id']),links)
+ def test_no_generic_world_cup(self):
+  g,r=sample();g['country']['name']='World';g['league'].update(id=281,name='World Cup');r.update(country='World',competition='Europe: World Championship (Qualification - Second Round)')
+  self.assertEqual(I['eligible_links']([g],[r],'basketball'),{})
+ def test_completed_g_league(self):
+  g,r=sample();g.update(id=517034,date='2026-12-01T07:00:00+07:00',country={'name':'USA'},league={'id':20,'name':'NBA - G League','season':'2026-2027'},teams={'home':{'name':'College Park Skyhawks'},'away':{'name':'Maine Celtics'}},status={'short':'FT'},scores={'home':{'quarter_1':20,'quarter_2':20,'quarter_3':20,'quarter_4':20,'total':80},'away':{'quarter_1':15,'quarter_2':15,'quarter_3':15,'quarter_4':15,'total':60}})
+  r.update(start=g['date'],country='United States',competition='NBA. G-League. Preliminary Round',a='College Park Skyhawks',b='Maine Celtics',status='completed',score=['80','60'],winner=1,periodScores=[[],[]])
+  board=B['snapshot']([g],[r],DAY,STAMP)
+  self.assertEqual(board['counts']['matched'],1)
+  doc={'sport':'basketball','date':DAY,'matches':[r]}
+  self.assertEqual(B['G']['apply'](doc,[g],STAMP)['periodScores'],1)
+  self.assertEqual(r['periodScores'],[['20']*4,['15']*4])
+  r['status']='postponed'
+  self.assertIsNone(B['snapshot']([g],[r],DAY,STAMP)['matches'][0]['canonicalId'])
+if __name__=='__main__':unittest.main(verbosity=2)
