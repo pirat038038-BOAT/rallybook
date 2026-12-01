@@ -60,6 +60,32 @@ jobs:
           TENNIS_API_PRIVATE_STORAGE_APPROVED: ${{ vars.TENNIS_API_PRIVATE_STORAGE_APPROVED }}
           TENNIS_API_MANUAL: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
         run: python scripts/tennis-rapidapi-free-collect.py
+      - name: Summarize free API readiness and quota
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          p = pathlib.Path('tennis-rapidapi-private-output/summary.json')
+          if not p.exists():
+              lines = ['## Tennis API', 'No collector report; inspect previous workflow steps.']
+          else:
+              r = json.loads(p.read_text())
+              lines = ['## Tennis API free collector', '', '| Item | Value |', '|---|---|']
+              for k in ('status', 'reason', 'mode', 'reserved', 'requests', 'unusedReserved', 'stopReason', 'backoffPersistence'):
+                  if k in r:
+                      lines.append(f'| {k} | {r[k]} |')
+              q = r.get('localQuotaAfter', r.get('localQuotaBefore', {}))
+              for k in ('reserved24h', 'remaining24h', 'reservedHour', 'remainingHour', 'blockedUntil'):
+                  if k in q:
+                      lines.append(f'| {k} | {q[k]} |')
+              lines += ['', 'Local reservation balance is not the provider billing balance.', '',
+                        '| Endpoint family | Status | HTTP status |', '|---|---|---|']
+              for e in r.get('endpoints', []):
+                  lines.append(f"| {e.get('family')} | {e.get('status')} | {e.get('httpStatus', '—')} |")
+              lines += ['', 'Diagnostic only; not a public website update.']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+              f.write('\n'.join(lines) + '\n')
+          PY
       - name: Keep private diagnostic and approved response files for review
         if: always()
         uses: actions/upload-artifact@v4
