@@ -25,6 +25,8 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/volleyball-api-standing-recovery.py"
+      - "scripts/volleyballapi-connection-check.py"
       - "scripts/football-data-free-recovery.py"
       - "scripts/refresh-market-odds.py"
       - "scripts/refresh-sports-context.py"
