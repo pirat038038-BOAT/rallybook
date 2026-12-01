@@ -89,6 +89,14 @@ jobs:
                   for sw in r['fixtureSlices']:
                       scope = ', '.join(f'{k}={v}' for k,v in sorted(sw['filters'].items()))
                       lines.append(f"| {scope} | {sw.get('validRows')} | {sw.get('providerTotal')} | {sw.get('allReportedRowsObserved')} |")
+              if 'canonicalReview' in r:
+                  audit = r['canonicalReview']
+                  lines += ['', '### Existing daily-board gap review', '', '| Diagnostic | Value |','|---|---|']
+                  lines.append(f"| Status | {audit.get('status')} |")
+                  for name,n in sorted(audit.get('counts',{}).items()):
+                      lines.append(f'| {name} | {n} |')
+                  for name,n in sorted(audit.get('candidateProviderFieldsPresent',{}).items()):
+                      lines.append(f'| Potential fill: {name} | {n} |')
               lines += ['', 'Read-only diagnostic; not a verified website import.']
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
               f.write('\n'.join(lines)+'\n')
