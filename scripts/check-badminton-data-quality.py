@@ -58,3 +58,12 @@ assert Q['selected_quote_state'](dict(active,status='live',priceInfo=dict(q,phas
 assert Q['selected_quote_state'](dict(active,priceInfo=dict(q,rowBinding={'id':'wrong'})),Q['timestamp'](now))=='unverified'
 assert Q['fresh_state'](dict(active,status='live',prices=[None,None]),Q['timestamp'](now),[q])=='unverified'
 print('PASS: phase-specific freshness and changed fixture binding')
+
+# Awarded matches are not played-game evidence; placeholders and invalid statuses remain gaps.
+assert not Q['valid_games'](dict(base,statusDetail='Awarded'))
+assert Q['stats']([dict(base,bwfRanks=[{'rank':True},{'rank':2}])])['rankedBoth']==0
+bad=dict(base,status='unknown',time=' TBD ',country='ไม่มีข้อมูล',round='-',gender='null',discipline='singles')
+gaps={x['column']:x for x in Q['column_gaps']([bad,dict(base,statusDetail='Awarded')],now)}
+assert gaps['status']['missing']==1 and gaps['country']['missing']==1 and gaps['round']['missing']==2
+assert gaps['gameScores']['eligible']==0 and gaps['category']['missing']==2
+print('PASS: awarded and placeholder gap accounting')

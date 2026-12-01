@@ -229,3 +229,13 @@ assert.equal(S.badmintonPlayerCandidates(discovery,'','',true)[0].id,'pl_one');
 assert(S.badmintonPlayerCandidates(discovery).every(x=>x.bindingStatus==='unverified_candidates'));
 assert.equal(S.badmintonPlayerCandidates({schema:1}).length,0);
 console.log('PASS: badminton cached player search filters and unverified candidate safeguards');
+
+// Missing source values must not look complete, nor historical prices look current.
+const placeholders={...qaRow,time:' TBD ',competition:'unknown',country:'ไม่มีข้อมูล',round:'-',gender:'null',discipline:'singles',a:'TBD',b:'unknown',status:'unknown'};
+const missingFields=S.badmintonColumnGaps([placeholders],qaNow);
+for(const field of ['เวลา','รายการ','ประเทศ','รอบ','ประเภท','ผู้แข่งขัน A','ผู้แข่งขัน B','สถานะ'])assert.equal(missingFields.find(x=>x.field===field).missing,1);
+for(const priceInfo of [{...qaInfo,phase:' opening '},{...qaInfo,stage:' closing '},{...qaInfo,observationBasis:' last_price_change '},{...qaInfo,checkedAt:'2026-11-30T11:00:00'}])assert(!S.badmintonFreshPair({...qaRow,priceInfo},qaNow));
+const invalidScore=S.badmintonColumnGaps([{...qaRow,status:'completed',score:['unknown','2'],statusDetail:'Awarded'}],qaNow);
+assert.equal(invalidScore.find(x=>x.field==='คะแนน').missing,1);
+assert.equal(invalidScore.find(x=>x.field==='คะแนนรายเกม').eligible,0);
+console.log('PASS: badminton placeholders, invalid score and explicit price time evidence');

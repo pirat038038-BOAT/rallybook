@@ -69,7 +69,7 @@ def freshness(rows,generated_at,today,quotes=None):
  def counts(c):return {k:c[k]for k in fields}
  return {'eligible':len(active),**counts(totals),'providers':[{'provider':p,'eligible':sum(c.values()),**counts(c)}for p,c in sorted(providers.items())],'gaps':sorted(gaps,key=lambda r:(r['date']or '',r['time']or '',r['id']or ''))}
 def valid_games(r):
- if r.get('status')!='completed' or r.get('winner')not in (1,2) or r.get('sourceConflicts') or r.get('periodScoreConflict') or re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel',str(r.get('statusDetail')or ''),re.I):return False
+ if r.get('status')!='completed' or r.get('winner')not in (1,2) or r.get('sourceConflicts') or r.get('periodScoreConflict') or re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|awarded',str(r.get('statusDetail')or ''),re.I):return False
  p=r.get('periodScores')
  if not isinstance(p,list) or len(p)!=2 or not all(isinstance(s,list)for s in p) or len(p[0])!=len(p[1]) or len(p[0])not in (2,3):return False
  def n(v):
@@ -88,13 +88,13 @@ def stats(rows):
  eligible=[r for r in rows if r.get('status')in ('scheduled','live','completed') and not r.get('sourceConflicts')]
  def ranked(r):
   p=r.get('bwfRanks')
-  return isinstance(p,list) and len(p)==2 and all(isinstance(x,dict) and isinstance(x.get('rank'),int) and x['rank']>0 for x in p)
+  return isinstance(p,list) and len(p)==2 and all(isinstance(x,dict) and type(x.get('rank')) is int and x['rank']>0 for x in p)
  return dict(records=len(rows),confirmed=len(confirmed),eligibleOdds=len(eligible),priced=sum(priced(r)for r in eligible),validGames=sum(valid_games(r)for r in confirmed),rankedBoth=sum(ranked(r)for r in confirmed),unconfirmed=sum(r.get('status')=='unconfirmed' or bool(r.get('sourceConflicts'))for r in rows))
 def column_gaps(rows,generated_at):
  now=timestamp(generated_at);active=[r for r in rows if r.get('status') in ('scheduled','live') and not r.get('sourceConflicts')]
  played=[r for r in rows if r.get('status') in ('live','completed') and not r.get('sourceConflicts')]
- finished=[r for r in rows if r.get('status')=='completed' and not r.get('sourceConflicts') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel',str(r.get('statusDetail') or ''),re.I)]
- def text(v):return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','ไม่ระบุ','ไม่มีข้อมูล')
+ finished=[r for r in rows if r.get('status')=='completed' and not r.get('sourceConflicts') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|awarded',str(r.get('statusDetail') or ''),re.I)]
+ def text(v):return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','ไม่ระบุ','ไม่มีข้อมูล','null','none')
  def pair(r):
   v=r.get('score')
   return isinstance(v,list) and len(v)==2 and all(re.fullmatch(r'[0-9]+',str(x)) for x in v)
@@ -113,7 +113,7 @@ def column_gaps(rows,generated_at):
  ('category',rows,lambda r:text(r.get('gender')) and text(r.get('discipline')),['SportsAPI','BWF']),
  ('participantA',rows,lambda r:text(r.get('a')),['Scores24','SportsAPI','BWF']),
  ('participantB',rows,lambda r:text(r.get('b')),['Scores24','SportsAPI','BWF']),
- ('status',rows,lambda r:r.get('status') not in ('unconfirmed',None,''),['Scores24','SportsAPI','Betapilive']),
+ ('status',rows,lambda r:r.get('status') in ('scheduled','live','completed','postponed','cancelled'),['Scores24','SportsAPI','Betapilive']),
  ('score',played,pair,['Scores24','SportsAPI','Badminton API']),
  ('gameScores',finished,valid_games,['Scores24','SportsAPI','Badminton API']),
  ('rankA',rows,lambda r:rank(r,0),['BWF approved ranking export']),

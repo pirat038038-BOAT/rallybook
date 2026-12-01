@@ -60,3 +60,7 @@ The current main already builds sports details once after daily odds projections
 
 ### Shared bridge integration
 Supersedes the earlier separate runner-step plan: dispatch the strict badminton projection inside the existing archive bridge to avoid competing edits and duplicate detail rebuilds. Preserve current football, basketball and volleyball producer/bridge code. The existing single details rebuild and freshness report run after this bridge. Dedicated offline CI covers exact fixture date, legacy rejection, updated-match counts and preservation of independent newer quotes. Shared bridge report records availability, candidates, updated rows and retained newer quotes.
+
+
+### Daily gap consistency (1 December 2026)
+Daily missing-column checks now include tournament and both participant labels, reject placeholder text and unrecognized statuses, and require numeric score pairs. Awarded outcomes do not count as played-game evidence in archive checks. Boolean values are not ranking numbers. Fresh selected A/B evidence requires an explicitly offset timestamp and excludes whitespace-padded historical phases or last-change observations. This is a diagnostic correction only; it adds no provider calls and does not generate missing values. The archive multi-quote freshness metric is still distinct from the selected-pair metric.
