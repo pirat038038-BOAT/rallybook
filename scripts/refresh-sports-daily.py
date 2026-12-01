@@ -356,7 +356,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      for field in ('round','country','gender','discipline'):
       if not row.get(field) and prior.get(field):row[field]=prior[field]
-     if sport=='volleyball':VOLLEYBALL_RETAIN['retain'](row,prior)
+     if sport=='volleyball':
+      if not row.get('pool') and prior.get('pool'):row['pool']=prior['pool']
+      for field,proof in prior.get('fieldEvidence',{}).items():
+       if field in ('gender','discipline','round','pool') and row.get(field) and row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
+      VOLLEYBALL_RETAIN['retain'](row,prior)
      if (sport!='basketball' and not (sport=='volleyball' and prior.get('volleyballResultRecovery')) and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
          and not any(row.get('periodScores') or []) and any(prior.get('periodScores') or [])):
       row['periodScores']=prior['periodScores']
