@@ -148,3 +148,20 @@ with tempfile.TemporaryDirectory() as td:
  assert Y['choose_player_query'](['Alpha Test'],{},now+dt.timedelta(hours=6),saved['playerSearchAttempts'])=='Alpha Test'
  assert Y['search_names']([{'discipline':'singles','status':'scheduled','a':'ไม่มีข้อมูล','b':'null'}])==[]
 print('PASS: failed player searches rotate to other names without replacing source timestamps or adding calls')
+
+# Discover explicitly identified doubles members from yesterday's validated results.
+doubles={'id':'ev_pair','status':'finished','team_event':False,'discipline':'MD','start':'2026-11-30T02:00:00Z','tournament':{'id':'tr_test','name':'Synthetic Open'},'side1':{'players':[{'id':'pl_a','name':'Alpha One'},{'id':'pl_b','name':'Beta Two'}]},'side2':{'players':[{'id':'pl_c','name':'Gamma Three'},{'id':'pl_d','name':'Delta Four'}]},'sets':[2,0],'games':[[21,15],[21,17]],'winner':1}
+r=Y['normalize'](doubles,now)
+assert Y['search_names']([r])==['Alpha One','Beta Two','Delta Four','Gamma Three']
+for invalid in (dict(r,sourceConflicts=True),dict(r,sourcePlayers=r['sourcePlayers'][:3]),dict(r,aId='pl_wrong+pl_b'),dict(r,provider='Other')):
+ assert not Y['search_names']([invalid])
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';stamp=now.isoformat();calls=[]
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}}})
+ def lookup(url):
+  calls.append(url)
+  return {'data':[] if '/search?' in url else [doubles],'meta':{'as_of':stamp}}
+ rows,reports=Y['collect_free'](now,{'2026-11-30'},cache,p/'quota.json',lookup)
+ assert len(rows)==1 and len(calls)==2 and 'q=Alpha+One' in calls[1]
+ assert reports[-1]['bindingStatus']=='unverified_candidates'
+print('PASS: explicit doubles member discovery within existing optional call budget')
