@@ -129,3 +129,22 @@ for bad in [dict(event,retainedPrevious=True),dict(event,name='Different Open'),
  assert Y['recover_calendar_country']([r],{'seasons':{'2026':{'events':[bad]}}},now)==0 and r['country']==''
 assert Y['recover_calendar_country']([dict(match)],{'seasons':{'2026':{'events':[event,event]}}},now)==0
 print('PASS: exact cached tournament country, source evidence and ambiguity guards')
+
+# A failed player query must not monopolize the optional reference slot.
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';stamp=now.isoformat()
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}}})
+ calls=[]
+ def lookup(url):
+  calls.append(url)
+  if 'Alpha+Test' in url:raise ValueError('Synthetic malformed player response')
+  return {'data':[],'meta':{'as_of':stamp}}
+ for _ in range(3):Y['collect_free'](now,{'2026-12-01'},cache,p/'quota.json',lookup,player_names=['Alpha Test','Beta Test'])
+ assert sum('Alpha+Test' in u for u in calls)==1 and sum('Beta+Test' in u for u in calls)==1 and len(calls)==5
+ saved=Y['read_json'](cache,{})
+ assert 'alpha test' not in saved['playerSearch'] and saved['playerSearch']['beta test']['checkedAt']==stamp
+ assert saved['playerSearchAttempts']['alpha test']==stamp
+ assert Y['choose_player_query'](['Alpha Test',None],{},now+dt.timedelta(hours=5),saved['playerSearchAttempts']) is None
+ assert Y['choose_player_query'](['Alpha Test'],{},now+dt.timedelta(hours=6),saved['playerSearchAttempts'])=='Alpha Test'
+ assert Y['search_names']([{'discipline':'singles','status':'scheduled','a':'ไม่มีข้อมูล','b':'null'}])==[]
+print('PASS: failed player searches rotate to other names without replacing source timestamps or adding calls')
