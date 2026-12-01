@@ -137,12 +137,38 @@ def upcoming(t,page=1,group='singles',ahead=1):
         'group':group,'page':page,'limit':500,'includeAll':'true',
         'include':'preMatchOdds,fixtureDetails,metadata'})
 
-def calendar_task(t):
-    tour='atp' if (t.toordinal()+t.hour//4)%2==0 else 'wta'
+def calendar_task(t,scheduled=False):
     day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
-    year=day.year+int(day.month==12 and t.hour%8==0)
-    params={'pageNo':1,'pageSize':500,'since':day.isoformat(),'include':'rating'+(',singlesPrize' if tour=='atp' else '')}
+    if scheduled:
+        # Four-day rotation guarantees each tour/season a planned opportunity
+        # in December even when live matches occupy all live follow-ups.
+        slot=day.toordinal()%4
+        tour=('atp','wta')[slot%2]
+        year=day.year+int(day.month==12 and slot>=2)
+    else:
+        tour='atp' if (t.toordinal()+t.hour//4)%2==0 else 'wta'
+        year=day.year+int(day.month==12 and t.hour%8==0)
+    since=max(day,dt.date(year,1,1))
+    params={'pageNo':1,'pageSize':500,'since':since.isoformat(),'include':'rating'+(',singlesPrize' if tour=='atp' else '')}
     return ('calendar',PREFIX+tour+'/tournament/calendar/'+str(year),params)
+
+def calendar_summary(payload,path,params):
+    if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False or not isinstance(payload.get('data'),list):
+        raise ValueError('invalid calendar response')
+    m=re.fullmatch(re.escape(PREFIX)+r'(atp|wta)/tournament/calendar/([0-9]{4})',path)
+    if not m:raise ValueError('invalid calendar route')
+    tour,year=m.groups()
+    requested=params['pageNo']
+    actual=payload.get('pageNo',payload.get('page'))
+    if actual is not None and P['ident'](actual)!=requested:raise ValueError('calendar page mismatch')
+    more=payload.get('hasNextPage')
+    total=P['nonnegative'](payload.get('total'))
+    return {'requestedTour':tour,'requestedSeason':int(year),'requestedSince':params['since'],
+            'requestedPage':requested,'reportedPageConfirmed':actual is not None,
+            'rowsReturned':len(payload['data']),'providerTotal':total,
+            'hasNextPage':more if type(more) is bool else None,
+            'scope':'calendar_sample_only; no verified tournament identity or completeness claim',
+            'canonicalCoveragePct':None}
 
 def plan(t,manual=False):
     # Six live blocks; eighteen upcoming blocks per 24 hours. Rank pages
@@ -169,6 +195,8 @@ def plan(t,manual=False):
         if group=='singles':
             monday=day-dt.timedelta(days=day.weekday())
             second[2]['filter']='RankingDate:'+monday.isoformat()
+    elif h==7:
+        second=calendar_task(t,scheduled=True)
     elif (h//4)%2==0:
         second=upcoming(t,page=1,group='doubles',ahead=2)
     else:
@@ -751,6 +779,7 @@ def main():
             elif kind=='upcoming':evidence=upcoming_summary(data,now(),params)
             elif kind=='results':evidence=results_summary(data,path)
             elif kind=='rankings':evidence=ranking_summary(data,path,params,now())
+            elif kind=='calendar':evidence=calendar_summary(data,path,params)
             elif kind=='ranking_history':evidence=ranking_history_summary(data,int(path.split('/')[-2]),now())
             else:evidence=summarize(kind,data,now())
             report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
@@ -831,8 +860,30 @@ def self_test():
         else:raise AssertionError('expired reservation accepted')
     assert len(plan(t))==2 and len(plan(t,True))==1
     families={k for d in range(3) for h in range(24) for k,_,_ in plan(t.replace(hour=h)+dt.timedelta(days=d))}
-    assert families=={'upcoming','results','rankings','live','live_odds','prematch_odds','player_profile'}
+    assert families=={'upcoming','results','rankings','live','live_odds','prematch_odds','player_profile','calendar'}
     assert all(plan(t.replace(hour=h))[0][2].get('page',1)==1 for h in range(24))
+
+    # A planned daily calendar opportunity does not depend on live match availability.
+    days=[dt.datetime(2026,12,1,7,tzinfo=UTC)+dt.timedelta(days=i) for i in range(4)]
+    tasks=[plan(d)[1] for d in days]
+    assert all(k=='calendar' for k,_,_ in tasks)
+    assert {(p.split('/')[3],int(p.rsplit('/',1)[-1])) for _,p,_ in tasks}=={('atp',2026),('wta',2026),('atp',2027),('wta',2027)}
+    for day in days:
+        assert sum(len(plan(day.replace(hour=h))) for h in range(24))==48
+    for _,path,params in tasks:
+        assert dt.date.fromisoformat(params['since']).year==int(path.rsplit('/',1)[-1])
+        s=calendar_summary({'data':[{}],'pageNo':1,'total':5,'hasNextPage':True},path,params)
+        assert s['requestedSeason']==int(path.rsplit('/',1)[-1]) and s['rowsReturned']==1
+        assert s['providerTotal']==5 and s['hasNextPage'] is True and s['canonicalCoveragePct'] is None
+        assert not calendar_summary({'data':[]},path,params)['reportedPageConfirmed']
+        try:calendar_summary({'data':[],'pageNo':2},path,params)
+        except ValueError:pass
+        else:raise AssertionError('wrong calendar page accepted')
+    for i in range(4):
+        jan=dt.datetime(2027,1,1,7,tzinfo=UTC)+dt.timedelta(days=i)
+        assert plan(jan)[1][1].endswith('/2027')
+    print('PASS calendar four-day season rotation, unchanged 48-call plan, year rollover and response scope')
+
     assert not sufficient({}) and not sufficient({'x-ratelimit-requests-remaining':2,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
     assert sufficient({'x-ratelimit-requests-remaining':10,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
     ev={'id':'42','tourType':'atp','status':'InPlay','matchKey':'1-2-3-4'}
