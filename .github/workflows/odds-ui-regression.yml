@@ -11,6 +11,8 @@ on:
       - "scripts/refresh-football-rosters.py"
       - "scripts/check-football-rosters.py"
       - "scripts/refresh-sports-daily.py"
+      - "scripts/badminton-sportsapi.py"
+      - "scripts/check-badminton-sportsapi-detail.py"
       - "scripts/build-sports-details.py"
       - "scripts/check-football-metadata.py"
       - "scripts/refresh-football-summaries.py"
@@ -136,6 +138,7 @@ jobs:
       - run: python scripts/test-volleyball-result-retention.py
       - run: python scripts/test-volleyball-metadata-recovery.py
       - run: python -m pip install --disable-pip-version-check lxml
+      - run: python scripts/check-badminton-sportsapi-detail.py
       - run: python scripts/check-football-metadata.py
       - run: python scripts/check-football-summaries.py
       - run: python scripts/check-daily-reconcile.py
