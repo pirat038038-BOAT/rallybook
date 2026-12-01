@@ -102,6 +102,10 @@ try:
  subprocess.run([sys.executable,'scripts/sync-volleyball-daily-odds.py'],cwd=ROOT,check=True,timeout=45)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Volleyball daily odds sync failed safely:',type(e).__name__,flush=True)
+try:
+ subprocess.run([sys.executable,'scripts/football-data-free-recovery.py'],cwd=ROOT,check=True,timeout=25)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Optional Football-Data.org recovery failed safely:',type(e).__name__,flush=True)
 refresh_sports_details()
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
