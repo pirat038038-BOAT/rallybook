@@ -85,3 +85,20 @@ for(const api of [tennis,sports]){
 }
 assert.equal(sports.filter([{id:'x',status:'cancelled'},{id:'y',status:'scheduled'}],{status:'other'}).length,1);
 console.log('PASS: shared multi-sport watchlist, stable league identity across editions, no overwrite of corrupt storage, match favorites preserved and other-status drilldown.');
+
+for(const [sport,api] of [['tennis',tennis],['football',sports],['basketball',sports],['volleyball',sports],['badminton',sports],['baseball',sports],['hockey',sports],['americanfootball',sports],['futsal',sports],['beachvolleyball',sports],['snooker',sports],['tabletennis',sports]]){
+ const row=(id,league,time,status='scheduled',extra={})=>({id,time,status,...(sport==='tennis'?{event:{url:league,title:league,country:'TH'}}:{competition:league,country:'TH'}),...extra});
+ const gs=api.tournamentGroups([row('a','Cup','23:30'),row('b','Cup','00:00','completed'),row('c','Cup','08:00','live'),row('d','Cup','24:00'),row('e','Cup','05:00','postponed'),row('f','Cup','10:00','scheduled',{timeValid:false}),row('g','Cup','13:00','scheduled',{sourceConflicts:[{}]}),row('a','Cup','23:59'),row('h','Single','12:30'),row('i','Unknown',null),row('j','Cancelled','01:00','cancelled'),row('k','Cup','23:58','walkover'),row('l','Cup','23:59','abandoned')],sport);
+ const g=gs.find(x=>x.title==='Cup');
+ assert.equal(g.firstTime,'00:00');assert.equal(g.lastTime,'23:30');assert.equal(g.timedMatches,3);assert.equal(g.timeEligible,6);assert.equal(g.matches,9);
+ const total=api.tournamentTotals(gs);assert.equal(total.timedMatches,4);assert.equal(total.timeEligible,8);assert.equal(total.firstTime,'00:00');assert.equal(total.lastTime,'23:30');
+ const html=api.tournamentListHTML(gs,new Set([g.key]));assert(html.includes('00:00 – 23:30')&&html.includes('ทราบเวลา 3/6'));
+ const header=html.match(/<thead[^>]*>([\s\S]*?)<\/thead>/)[1];const foot=html.match(/<tfoot[^>]*>([\s\S]*?)<\/tfoot>/)[1];const n=(header.match(/<th\b/g)||[]).length;
+ for(const tr of foot.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g))assert.equal((tr[1].match(/<td\b/g)||[]).length+2,n);
+ const sheets=api.tournamentReportSheets(gs,[g],new Set([g.key]),x=>x,sport,'2026-12-01');assert.deepEqual(Array.from(sheets[0].rows[2].slice(-4)),['00:00','23:30',3,6]);assert.deepEqual(Array.from(sheets[2].rows[1].slice(-4)),['00:00','23:30',3,6]);
+}
+for(const path of ['dist/daily.js','dist/sports-daily.js']){
+ const code=fs.readFileSync(path,'utf8');
+ assert.equal((code.match(/\['matches','timeRange','scheduled','live','completed','other'\]/g)||[]).length,2);
+}
+console.log('PASS: consistent initial and interactive kickoff footer, filtered Excel summary and exclusion of disputed times across 12 sports.');
