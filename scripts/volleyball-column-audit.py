@@ -41,6 +41,12 @@ def fresh_pair(row, now):
 def numeric(v):
     return type(v) in (int,float) and 0<=v<float("inf")
 
+def count(v):
+    return numeric(v) and v<1e9 and int(v)==v
+
+def side_value(values,i,kind):
+    return values[i] if isinstance(values,list) and len(values)>i and isinstance(values[i],kind) else kind()
+
 def score_value(v):
     return (type(v) is int and v>=0) or (isinstance(v,str) and re.fullmatch(r"[0-9]{1,3}",v) is not None)
 
@@ -50,8 +56,11 @@ def audit(doc,form_doc,now=None):
     gaps=[]
     for row in doc["matches"]:
         missing=[]
-        f=(form_doc.get("matches") or {}).get(row["id"]) or {}
-        if f.get("start")!=row.get("start") or f.get("ids")!=[row.get("aId"),row.get("bId")]: f={}
+        forms=form_doc.get("matches")
+        f=forms.get(row["id"]) if isinstance(forms,dict) else None
+        ids=[row.get("aId"),row.get("bId")]
+        valid_ids=all(isinstance(v,(str,int)) and not isinstance(v,bool) and str(v).strip().lower() not in ("","0","-1","-2","none","null","undefined") for v in ids) and str(ids[0])!=str(ids[1])
+        if not isinstance(f,dict) or not valid_ids or not row.get("start") or f.get("start")!=row.get("start") or f.get("ids")!=ids or row.get("sourceConflicts"): f={}
         def mark(k,available,applicable=True):
             state="notApplicable" if not applicable else "available" if available else "missing"
             counts[(k,state)]+=1
@@ -80,21 +89,24 @@ def audit(doc,form_doc,now=None):
                 parts_known=all(abs(x-y)>=2 for x,y in pairs) and wins==list(map(int,score))
         mark("periodScores",not row.get("sourceConflicts") and parts_known,row.get("status") in ("live","completed"))
         for i,side in enumerate(("A","B")):
-            s=((row.get("standings") or [])+[None,None])[i] or {}
-            p=((f.get("previous") or [])+[None,None])[i] or {}
-            rec=((f.get("records") or [])+[None,None])[i] or []
-            overall=(s.get("views") or {}).get("overall") or {}
-            mark("rank"+side,numeric(s.get("rank")) and s["rank"]>0)
-            mark("previousRank"+side,numeric(p.get("rank")) and p["rank"]>0)
-            mark("points"+side,numeric(s.get("points")))
+            s=side_value(row.get("standings"),i,dict)
+            p=side_value(f.get("previous"),i,dict)
+            rec=side_value(f.get("records"),i,list)
+            views=s.get("views")
+            overall=views.get("overall") if isinstance(views,dict) else None
+            overall=overall if isinstance(overall,dict) else {}
+            mark("rank"+side,count(s.get("rank")) and s["rank"]>0)
+            mark("previousRank"+side,count(p.get("rank")) and p["rank"]>0)
+            mark("points"+side,count(s.get("points")))
             for k,j in (("wins",0),("losses",2)):
                 v=overall.get(k)
                 if v is None:v=s.get(k)
-                known=numeric(v) or (len(rec)==3 and all(numeric(x) for x in rec) and sum(rec)>0 and all(overall.get(t) is None and s.get(t) is None for t in ("wins","draws","losses")))
+                known=count(v) or (len(rec)==3 and all(count(x) for x in rec) and rec[1]==0 and sum(rec)>0 and all(overall.get(t) is None and s.get(t) is None for t in ("wins","draws","losses")))
                 mark(k+side,known)
             mark("draws"+side,False,False)
-            prices=row.get("prices") or []
-            mark("price"+side,bool(row.get("priceInfo")) and len(prices)>i and numeric(prices[i]) and prices[i]>1)
+            prices=row.get("prices")
+            info=row.get("priceInfo")
+            mark("price"+side,isinstance(info,dict) and bool(info) and isinstance(prices,list) and len(prices)>i and numeric(prices[i]) and 1<prices[i]<100000)
         active=row.get("status") in ("scheduled","live")
         mark("freshPrice",active and fresh_pair(row,now),active)
         mark("source",bool(row.get("provider") and row.get("source") and row.get("checkedAt")))

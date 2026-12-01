@@ -123,5 +123,34 @@ class AuditTests(unittest.TestCase):
             r=self.row(status="completed",score=score,periodScores=parts)
             self.assertEqual(audit({"matches":[r]}, {})["columns"]["periodScores"]["missing"],1)
 
+    def test_invalid_standings_metrics_are_missing(self):
+        r=self.row(standings=[dict(rank=1.5,points=-1,wins=True,losses=2.5),None])
+        a=audit({"matches":[r]}, {})["columns"]
+        for k in ("rankA","pointsA","winsA","lossesA"):
+            self.assertEqual(a[k]["missing"],1,k)
+
+    def test_malformed_columns_do_not_stop_audit(self):
+        for stands in (True,{"a":{}},[True,{"views":"bad"}]):
+            r=self.row(standings=stands,prices=True,priceInfo=True)
+            a=audit({"matches":[r]}, {"matches":True})["columns"]
+            for k in ("rankA","rankB","priceA","priceB","freshPrice"):
+                self.assertEqual(a[k]["missing"],1,k)
+
+    def test_history_requires_non_placeholder_distinct_ids(self):
+        for ids in ([None,None],["0","b"],["a","a"],["a","undefined"]):
+            r=self.row(aId=ids[0],bId=ids[1])
+            f={"matches":{"m":{"ids":ids,"start":r["start"],"previous":[{"rank":1}],"records":[[2,0,1]]}}}
+            a=audit({"matches":[r]},f)["columns"]
+            self.assertEqual(a["previousRankA"]["missing"],1)
+            self.assertEqual(a["winsA"]["missing"],1)
+
+    def test_history_with_draw_or_fractional_count_not_used(self):
+        r=self.row()
+        for rec in ([2,1,1],[1.5,0,1]):
+            f={"matches":{"m":{"ids":["a","b"],"start":r["start"],"records":[rec]}}}
+            a=audit({"matches":[r]},f)["columns"]
+            self.assertEqual(a["winsA"]["missing"],1)
+            self.assertEqual(a["lossesA"]["missing"],1)
+
 if __name__=="__main__":
     unittest.main()
