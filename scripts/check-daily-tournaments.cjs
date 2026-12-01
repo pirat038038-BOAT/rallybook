@@ -85,3 +85,20 @@ for(const api of [tennis,sports]){
 }
 assert.equal(sports.filter([{id:'x',status:'cancelled'},{id:'y',status:'scheduled'}],{status:'other'}).length,1);
 console.log('PASS: shared multi-sport watchlist, stable league identity across editions, no overwrite of corrupt storage, match favorites preserved and other-status drilldown.');
+
+for(const sport of ['tennis','football','basketball','volleyball','badminton','baseball','hockey','americanfootball','futsal','beachvolleyball','snooker','tabletennis']){
+ const api=sport==='tennis'?tennis:sports;
+ const row=(id,league,time,status='scheduled',extra={})=>({id,time,status,...(sport==='tennis'?{event:{url:league,title:league,country:'TH'}}:{competition:league,country:'TH'}),...extra});
+ const gs=api.tournamentGroups([row('a','Cup','23:30'),row('b','Cup','00:00','completed'),row('c','Cup','08:00','live'),row('d','Cup','24:00'),row('e','Cup','05:00','postponed'),row('f','Cup','10:00','scheduled',{timeValid:false}),row('g','Cup','13:00','scheduled',{sourceConflicts:[{}]}),row('a','Cup','23:59'),row('h','Single','12:30'),row('i','Unknown',null),row('j','Cancelled','01:00','cancelled')],sport);
+ const g=gs.find(x=>x.title==='Cup'),single=gs.find(x=>x.title==='Single'),unknown=gs.find(x=>x.title==='Unknown');
+ assert.equal(g.firstKickoff,'00:00');assert.equal(g.lastKickoff,'23:30');assert.equal(g.timeKnown,3);assert.equal(g.timeEligible,6);assert.equal(g.matches,7);
+ assert.equal(single.firstKickoff,single.lastKickoff);assert.equal(unknown.timeKnown||0,0);
+ assert.equal(api.tournamentSort(gs,'first-kickoff',x=>x)[0].title,'Cup');assert.equal(api.tournamentSort(gs,'last-kickoff',x=>x)[0].title,'Single');
+ const total=api.tournamentTotals(gs);assert.equal(total.timeKnown,4);assert.equal(total.timeEligible,8);assert.equal(total.firstKickoff,'00:00');assert.equal(total.lastKickoff,'23:30');
+ const html=api.tournamentListHTML(gs,new Set([g.key]));assert(html.includes('ช่วงเวลาเริ่มแข่ง (ไทย)')&&html.includes('00:00 – 23:30')&&html.includes('12:30 – 12:30')&&html.includes('ยังไม่ยืนยันเวลา 3 คู่'));
+ const header=html.match(/<thead[^>]*>([\s\S]*?)<\/thead>/)[1];const body=html.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/)[1];const foot=html.match(/<tfoot[^>]*>([\s\S]*?)<\/tfoot>/)[1];const n=(header.match(/<th\b/g)||[]).length;
+ for(const tr of body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g))assert.equal((tr[1].match(/<td\b/g)||[]).length,n);
+ for(const tr of foot.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g))assert.equal((tr[1].match(/<td\b/g)||[]).length+2,n);
+ const sheets=api.tournamentReportSheets(gs,[g],new Set([g.key]),x=>x,sport,'2026-12-01');assert.deepEqual(Array.from(sheets[2].rows[1].slice(-4)),['00:00','23:30',3,6]);assert.deepEqual(Array.from(sheets[0].rows[2].slice(-4)),['00:00','23:30',3,6]);
+}
+console.log('PASS: first/last local kickoff windows in 12 sports, excluded cancelled/postponed, unknown and conflicting times, sorting, footer alignment and Excel/CSV fields.');
