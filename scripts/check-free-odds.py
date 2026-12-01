@@ -695,3 +695,37 @@ assert M['market_row']({**observed,'side':'Team A'},vmatch,vrow,'volleyball',vst
 for kw in ({'label':'Unknown'},{'label':'Team A'},{'handicap':'2.5'},{'period':'set-1'},{'suspended':True},{'group_name':'Total'}):
  assert observed_vb('Team B',**kw) is None,kw
 print('PASS observed Winner marker with explicit prematch state, both selections and scope checks')
+
+# December 1 observed football candidates. Exact time and a unique scoped
+# identity still mandatory. Examples are private retained feed observations,
+# not independently verified schedules.
+for home,away,a,b,league,comp,start in [
+ ('Leyton Orient','Peterborough','Leyton Orient','Peterborough United','England League 1','EFL League One','2026-12-01T19:00:00Z'),
+ ('Barnsley','Wycombe','Barnsley','Wycombe Wanderers','England League 1','EFL League One','2026-12-01T19:45:00Z'),
+ ('Blackpool','Luton','Blackpool','Luton Town','England League 1','EFL League One','2026-12-01T19:45:00Z'),
+ ('Bradford','Milton Keynes Dons','Bradford City','Milton Keynes Dons','England League 1','EFL League One','2026-12-01T19:45:00Z'),
+ ('Cambridge Utd','Leicester','Cambridge United','Leicester City','England League 1','EFL League One','2026-12-01T19:45:00Z'),
+ ('Huddersfield','Stevenage','Huddersfield Town','Stevenage','England League 1','EFL League One','2026-12-01T19:45:00Z'),
+ ('Mansfield','Stockport','Mansfield Town','Stockport County','England League 1','EFL League One','2026-12-01T19:45:00Z'),
+ ('Oxford Utd','Sheff Wed','Oxford United','Sheffield Wednesday','England League 1','EFL League One','2026-12-01T19:45:00Z'),
+ ('Plymouth','Bromley','Plymouth Argyle','Bromley','England League 1','EFL League One','2026-12-01T19:45:00Z'),
+ ('Reading','Doncaster','Reading','Doncaster Rovers','England League 1','EFL League One','2026-12-01T20:00:00Z'),
+ ('Coventry','Ipswich','Coventry City','Ipswich Town','England Premier League','English Premier League','2026-12-01T20:00:00Z'),
+ ('Crawley Town','Port Vale','Crawley Town','Port Vale','England League 2','EFL League Two','2026-12-01T19:45:00Z'),
+ ('Newport County','Walsall','Newport County','Walsall','England League 2','EFL League Two','2026-12-01T19:45:00Z'),
+ ('Real Oruro','ABB','Real Oruro','ABB','Bolivia Primera Division','Bolivian Liga Profesional','2026-12-01T19:00:00Z'),
+ ('Real Tomayapo','Guabira','Real Tomayapo','Guabirá','Bolivia Primera Division','Bolivian Liga Profesional','2026-12-01T21:15:00Z'),
+ ('Real Potosi','Universitario De Vinto','Real Potosí','Universitario de Vinto','Bolivia Primera Division','Bolivian Liga Profesional','2026-12-01T23:30:00Z')]:
+ src={'home':home,'away':away,'league':league,'kickoff_utc':start}
+ dst={'id':'review-case','a':a,'b':b,'competition':comp,'start':start}
+ def bind_review(source,rows,sport='football'):
+  return M['smart_bind'](source,M['mapping_index'](rows,sport),sport)
+ assert bind_review(src,[dst]),(src,dst)
+ reverse=bind_review(src,[{**dst,'a':b,'b':a}])
+ assert reverse and reverse['_movioddsReversed']
+ assert not bind_review(src,[dst,{**dst,'id':'collision'}])
+ assert not bind_review(src,[{**dst,'competition':comp+' U21'}])
+ assert not bind_review(src,[{**dst,'competition':comp+' Women'}])
+ assert not bind_review(src,[{**dst,'start':(M['instant'](start)+dt.timedelta(minutes=2)).isoformat()}])
+ assert not bind_review({**src,'country':'England'},[{**dst,'country':'Brazil'}])
+print('PASS 16 retained football review cases, strict league scopes, venue orientation, duplicate and context guards')
