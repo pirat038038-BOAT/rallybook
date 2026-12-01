@@ -138,9 +138,9 @@ def historical_gap(day, history, stamp, excluded):
             finalized=False
             age=None
         if not finalized:
-            choices.append((0,offset,date))
+            choices.append((0,offset,offset,date))
         elif age>=86400 and (doc.get("rejected",0)>0 or doc.get("unresolved",0)>0):
-            choices.append((1,-age,date))
+            choices.append((1,-age,offset,date))
     return min(choices)[-1] if choices else None
 
 def planned_dates(day, cache, stamp, history=None):
