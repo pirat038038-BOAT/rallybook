@@ -59,7 +59,9 @@ def secondary_date(first,local_now):
 def reserved_calendar_date(dist,first,local_now,attempts=None):
     """Use three existing second-request slots per day for calendar recovery.
     Yesterday gets one slot for final scores; the two future slots visit the
-    least recently observed dates D+2 through D+7, even if odds remain missing.
+    least recently observed dates D+2 through D+7 at 11:00. At 19:00,
+    alternate near and longer windows by Bangkok calendar date: D+8..14 on
+    even days, D+15..30 on odd days. The 11:00 near slot remains protected.
     No additional request or assumed completeness.
     """
     today=local_now.date()
@@ -69,7 +71,8 @@ def reserved_calendar_date(dist,first,local_now,attempts=None):
     if local_now.hour not in (11,19):return None
     attempts=attempts if isinstance(attempts,dict) else {}
     choices=[]
-    for delta in range(2,8):
+    window=range(2,8) if local_now.hour==11 else range(8,15) if today.toordinal()%2==0 else range(15,31)
+    for delta in window:
         day=(today+dt.timedelta(days=delta)).isoformat()
         if day==first:continue
         doc,status=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
@@ -86,7 +89,7 @@ def reserved_calendar_date(dist,first,local_now,attempts=None):
 def record_calendar_attempt(attempts,day,stamp):
     """Private bounded attempt state; never change a published checkedAt."""
     today=stamp.astimezone(TZ).date()
-    allowed={(today+dt.timedelta(days=i)).isoformat() for i in range(-1,8)}
+    allowed={(today+dt.timedelta(days=i)).isoformat() for i in range(-1,31)}
     prior=attempts if isinstance(attempts,dict) else {}
     kept={k:v for k,v in prior.items() if k in allowed and (t:=F['instant'](v)) and t<=stamp}
     if day in allowed:kept[day]=stamp.isoformat()

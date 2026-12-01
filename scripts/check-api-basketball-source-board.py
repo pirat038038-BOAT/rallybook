@@ -81,10 +81,10 @@ class SourceBoard(unittest.TestCase):
    # Prioritize a new date over a successfully observed one.
    p=d/'basketball-api'/'2026-12-03.json.gz'
    B['M']['save'](p,{'sport':'basketball','date':'2026-12-03','provider':'API-Basketball','sourceOnly':True,'checkedAt':local.isoformat(),'matches':[{'id':'api-basketball-10'}]})
-   self.assertEqual(choose(d,DAY,local.replace(hour=19)),'2026-12-04')
+   self.assertEqual(choose(d,DAY,local.replace(hour=11,minute=30)),'2026-12-04')
    # Wrong-scope or corrupt input must not block rotation.
    p.write_bytes(b'bad gzip')
-   self.assertEqual(choose(d,DAY,local.replace(hour=19)),'2026-12-03')
+   self.assertEqual(choose(d,DAY,local.replace(hour=11,minute=30)),'2026-12-03')
    for h in range(24):
     self.assertEqual(choose(d,DAY,local.replace(hour=h)) is not None,h in (3,11,19))
  def test_calendar_attempts_prevent_starvation(self):
@@ -94,7 +94,7 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(choose(d,DAY,local),'2026-12-03')
    attempts=record({'2026-11-01':local.isoformat(),'2026-12-05':'invalid'},'2026-12-03',local)
    self.assertEqual(set(attempts),{'2026-12-03'})
-   self.assertEqual(choose(d,DAY,local.replace(hour=19),attempts),'2026-12-04')
+   self.assertEqual(choose(d,DAY,local.replace(hour=11,minute=30),attempts),'2026-12-04')
    self.assertFalse((d/'basketball-api'/'2026-12-03.json.gz').exists())
    # Future or malformed attempts cannot suppress an eligible date.
    self.assertEqual(choose(d,DAY,local,{'2026-12-03':local.replace(hour=20).isoformat()}),'2026-12-03')
@@ -103,6 +103,22 @@ class SourceBoard(unittest.TestCase):
    # Once all have been attempted, revisit the oldest.
    attempts={f'2026-12-{i:02d}':local.replace(hour=i).isoformat() for i in range(3,9)}
    self.assertEqual(choose(d,DAY,local,attempts),'2026-12-03')
+ def test_extended_calendar_windows_and_retention(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);choose=B['reserved_calendar_date'];record=B['record_calendar_attempt']
+   local=dt.datetime.fromisoformat(DAY+'T19:00:00+07:00')
+   for offset in (0,1):
+    t=local+dt.timedelta(days=offset);today=t.date()
+    lower,upper=(8,14) if today.toordinal()%2==0 else (15,30)
+    day=choose(d,today.isoformat(),t)
+    self.assertEqual(day,(today+dt.timedelta(days=lower)).isoformat())
+    attempts=record({},day,t)
+    self.assertIn(day,attempts)
+    self.assertEqual(choose(d,today.isoformat(),t+dt.timedelta(minutes=15),attempts),(today+dt.timedelta(days=lower+1)).isoformat())
+    self.assertEqual(choose(d,today.isoformat(),t.replace(hour=11)),(today+dt.timedelta(days=2)).isoformat())
+    edge=(today+dt.timedelta(days=30)).isoformat()
+    outside=(today+dt.timedelta(days=31)).isoformat()
+    self.assertEqual(set(record({outside:t.isoformat()},edge,t)),{edge})
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')
