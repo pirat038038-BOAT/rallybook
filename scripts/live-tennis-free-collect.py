@@ -165,6 +165,9 @@ def matches(data,at=None):
                 elif s['sources_count']==0:live_quality['noRecentSources']+=1
             if integer(s.get('changing_sources_count')) and s['changing_sources_count']==0:live_quality['noScoreChangingSources']+=1
             if sf['usableScoreShape'] and integer(s.get('observed_age_seconds')) and s['observed_age_seconds']<=120:live_quality['confirmedWithin120s']+=1
+            if sf['sourceAssertedWithinHour'] and s.get('stale') is False and integer(s.get('sources_count')) and s['sources_count']>0 and integer(s.get('observed_age_seconds')) and s['observed_age_seconds']<=120:
+                live_quality['strictUsableRecentScore']+=1
+            if s.get('stale') is True and integer(s.get('observed_age_seconds')) and s['observed_age_seconds']<=120:live_quality['recentButMarkedStale']+=1
             if s.get('stale') is True:live_quality['providerStale']+=1
             if s.get('verdict') is not None:live_quality['verdictPresent']+=1
             if type(s.get('is_tiebreak')) is bool:live_quality['tiebreakFlagKnown']+=1
@@ -354,6 +357,456 @@ def exact_full_name(v):
 
 def exact_title(v):
     return ' '.join(v.casefold().split()) if named(v) else ''
+
+def player_review_keys(p):
+    # Only generate surname + first initial from a supplied full name.
+    # Existing abbreviations are candidates, never identity evidence.
+    keys=set()
+    for v in (p.get('name'),p.get('sourceName')):
+        if not named(v):continue
+        words=v.casefold().split()
+        if len(words)>=2 and len(words[-1])==2 and words[-1].endswith('.') and words[-1][0].isalpha() and all(len(w)>1 and not w.endswith('.') for w in words[:-1]):
+            keys.add((' '.join(words[:-1]),words[-1][0]))
+        elif exact_full_name(v):
+            keys.add((' '.join(words[1:]),words[0][0]))
+    return keys
+
+def review_name_pair(p1,p2,src):
+    a,b=(exact_full_name(src.get(k)) for k in ('player1_name','player2_name'))
+    if not a or not b or a==b:return False
+    def compatible(p,name):
+        full=exact_full_name(p.get('name'))
+        if full:return full==name
+        return (' '.join(name.split()[1:]),name[0]) in player_review_keys(p)
+    direct=compatible(p1,a) and compatible(p2,b)
+    reverse=compatible(p1,b) and compatible(p2,a)
+    return direct != reverse
+
+def candidate_title(v):
+    # This intentionally removes only the display suffix, not location,
+    # edition number, or gender. No broad "Futures 2026" inference.
+    return re.sub(r'\\s+(?:challenger|itf|atp|wta)
+    """Strict review candidates only; never save an identity map or publish."""
+    if doc.get('date')!=day.isoformat() or not isinstance(doc.get('matches'),list):
+        raise ValueError('canonical date mismatch')
+    players=obj(doc.get('players'));events=obj(doc.get('events'))
+    left={};right={};counts=Counter();gaps=Counter();available=Counter()
+    for row in doc['matches']:
+        if not isinstance(row,list) or len(row)<16 or row[10]!='singles' or row[5]!='scheduled':continue
+        counts['scheduledSingles']+=1
+        e=obj(events.get(row[2]))
+        a,b=(exact_full_name(obj(players.get(k)).get('name')) for k in row[3:5])
+        title=exact_title(e.get('title'));gender=row[15];clock=row[1]
+        if not a or not b or a==b or not title or gender not in ('men','women') or not isinstance(clock,str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock):
+            counts['canonicalIdentityInsufficient']+=1;continue
+        left.setdefault((gender,title,clock,*sorted((a,b))),[]).append(row)
+    rows,_=unique_rows(payload)
+    for row in rows:
+        if row.get('status')!='scheduled':continue
+        # Only explicit singles scope from the observed raw tour vocabulary.
+        if row.get('tour') not in ('atp','wta','challenger','challenger_men','challenger_women','itf_men','itf_women'):continue
+        if row.get('draw') not in (None,'singles'):continue
+        a,b=(exact_full_name(row.get(k)) for k in ('player1_name','player2_name'))
+        pa,pb=(row.get(k) for k in ('player1_id','player2_id'))
+        start=instant(row.get('start_time'))
+        if not start or start.astimezone(TZ).date()!=day:continue
+        # Source calendar date may legitimately be UTC or local date. Reject
+        # distant contradictions instead of quietly using a possibly old time.
+        ed=date_only(row.get('event_date'))
+        if not ed or ed not in (start.astimezone(dt.timezone.utc).date(),day):
+            counts['providerDateConflict']+=1;continue
+        title=exact_title(row.get('tournament'));gender=row.get('gender')
+        if not a or not b or a==b or not ident(pa) or not ident(pb) or pa==pb or not title or gender not in ('men','women'):
+            counts['providerIdentityInsufficient']+=1;continue
+        key=(gender,title,start.astimezone(TZ).strftime('%H:%M'),*sorted((a,b)))
+        right.setdefault(key,[]).append(row)
+    for key,rr in left.items():
+        if len(rr)!=1:
+            counts['ambiguousCanonicalRows']+=len(rr);continue
+        pp=right.get(key,[])
+        if not pp:counts['noExactCandidateOnPage']+=1;continue
+        if len(pp)!=1:counts['ambiguousProviderRows']+=1;continue
+        row,src=rr[0],pp[0];event=obj(events.get(row[2]))
+        counts['exactReviewCandidates']+=1
+        for k,missing,present in (
+            ('round',not named(row[9]),round_evidence(src)),
+            ('surface',not named(event.get('surface')) or str(event.get('surface')).upper()=='MIXED',
+             exact_title(src.get('surface')) in ('hard','clay','grass','carpet','indoor hard','indoor clay'))):
+            if missing:
+                gaps[k]+=1
+                if present:available[k]+=1
+    return {'scope':'strict_review_only; exact_names_title_minute; no_verified_crosswalk',
+            'counts':dict(counts),'candidateMissingFields':dict(gaps),
+            'candidateProviderFieldsPresent':dict(available),'expandedReview':candidate_lanes(doc,rows,day),'verifiedImports':0}
+
+def review_canonical_day(payload,day):
+    path=ROOT/'dist/daily/dates'/(day.isoformat()+'.json')
+    try:
+        if path.exists():doc=json.loads(path.read_text(encoding='utf-8'))
+        else:
+            import gzip
+            with gzip.open(path.with_suffix('.json.gz'),'rt',encoding='utf-8') as f:doc=json.load(f)
+        return {'status':'review_only',**canonical_fixture_audit(doc,payload,day)}
+    except FileNotFoundError:return {'status':'canonical_day_missing'}
+    except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError):return {'status':'canonical_day_invalid'}
+
+def review_canonical(payload,at):
+    return review_canonical_day(payload,at.astimezone(TZ).date())
+
+def review_future_days(payload,at):
+    # Read existing day files only; absent future boards stay unknown.
+    today=at.astimezone(TZ).date()
+    rows,_=unique_rows(payload)
+    days=sorted({start.astimezone(TZ).date() for row in rows
+                 if (start:=instant(row.get('start_time'))) and today<start.astimezone(TZ).date()<=today+dt.timedelta(days=31)})
+    return {day.isoformat():review_canonical_day(payload,day) for day in days[:7]}
+
+def fixture_scope_plan(at):
+    # Keep unsplit tour filters as well as narrower draw/gender slices.
+    # Null and mixed records remain eligible in the unfiltered listing;
+    # slices are diagnostic samples, not a disjoint partition of all tennis.
+    scopes=[{'tour':tour} for tour in ('atp','wta','challenger','itf','juniors')]
+    scopes.extend({'tour':tour,'gender':gender,'draw':draw}
+                  for tour in ('challenger','itf') for gender in ('men','women') for draw in ('singles','doubles'))
+    utc=at.astimezone(dt.timezone.utc)
+    idx=(utc.date().toordinal()*16+(utc.hour//3)*2)%len(scopes)
+    return [scopes[idx],scopes[(idx+1)%len(scopes)]]
+
+def future_window(at):
+    # Request genuinely future scheduled data, not a guessed annual calendar.
+    day=at.astimezone(dt.timezone.utc).date()
+    lo,hi=(1,14) if day.toordinal()%2==0 else (15,31)
+    return {'status':'upcoming','from':(day+dt.timedelta(days=lo)).isoformat(),
+            'to':(day+dt.timedelta(days=hi)).isoformat(),'limit':LIMIT,'offset':0}
+
+def future_summary(data,params,at):
+    rows,report=unique_rows(data)
+    valid=[];outside=unknown=0
+    for r in rows:
+        start=instant(r.get('scheduled_time'))
+        if not start:unknown+=1;continue
+        day=start.astimezone(dt.timezone.utc).date().isoformat()
+        if r.get('status')!='upcoming' or not params['from']<=day<=params['to']:
+            outside+=1;continue
+        valid.append(r)
+    return {**matches({'data':valid},at),**report,'requestedUtcDates':[params['from'],params['to']],
+            'eligibleUpcomingRows':len(valid),'outsideRequestedScope':outside,'unknownStart':unknown,
+            'scope':'one future listing page; no annual completeness claim'}
+
+def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None):
+    at=at or dt.datetime.now(dt.timezone.utc)
+    hour=at.astimezone(dt.timezone.utc).hour
+    report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
+    report['startedAt']=at.isoformat()
+    report['mode']='manual' if manual else 'hourly'
+    # Usage calls are quota-exempt per provider. Recheck actual daily balance
+    # before every data call, including when other clients use this key.
+    def call(path,params,kind):
+        if report['requests']>=4:raise RuntimeError('per-run data budget exhausted')
+        report['usageChecks']+=1
+        balance=usage(get('/usage',{},key))
+        report['balance']=balance
+        if balance['safeRemaining']<1:return None
+        report['requests']+=1
+        payload=get(path,params,key,history_approved=history and manual)
+        summary=history_summary(payload,params) if kind=='history_sample' else future_summary(payload,params,at) if kind=='future_window' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else roster_summary(payload,at) if kind=='roster' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
+        report['endpoints'].append({'family':kind,**summary,**({'filters':{k:params[k] for k in ('tour','gender','draw') if k in params}} if kind=='fixtures' else {})})
+        return payload
+    try:
+        if usage_only:
+            report['usageChecks']=1
+            report['balance']=usage(get('/usage',{},key))
+            report['status']='free_key_verified'
+            return report
+        # Four data calls per scheduled run maximum, 24 hourly runs normally.
+        # The provider's hard daily cap is authoritative; no retry on refusal.
+        if sweep and not manual:raise ValueError('fixture sweep requires explicit sample')
+        if history:
+            if not manual:raise ValueError('history requires manual approval')
+            sample=call('/history/matches',history_sample_params(dt.datetime.now(dt.timezone.utc)),'history_sample')
+            report['status']='observed' if sample is not None else 'quota_reserved'
+            return report
+        f=call('/fixtures',{'limit':LIMIT,'offset':0},'fixtures')
+        if f is None:report['status']='quota_reserved';return report
+        report['canonicalReview']=review_canonical(f,at)
+        report['futureCanonicalReview']=review_future_days(f,at)
+        if sweep:
+            pages=[f]
+            # At most four free requests, following only confirmed pagination.
+            while len(pages)<4:
+                offset=next_page(pages[-1],(len(pages)-1)*LIMIT)
+                if offset is None:break
+                page=call('/fixtures',{'limit':LIMIT,'offset':offset},'fixtures')
+                if page is None:break
+                pages.append(page)
+                if pagination(page)['offset']!=offset:break
+            report['fixtureSweep']=sweep_summary(pages)
+            report['status']='observed' if report['fixtureSweep']['allReportedRowsObserved'] else 'partial'
+            return report
+        if manual:report['status']='observed';return report
+        live=call('/matches',{'status':'live','limit':LIMIT,'offset':0},'live')
+        if live is None:report['status']='partial';return report
+        # Offset pagination in the actual sample duplicated many rows even
+        # with consistent totals. Prefer smaller documented server-side
+        # slices; never sum overlapping scopes into a coverage percentage.
+        if hour%3==0 and next_page(f) is not None:
+            report['mode']='hourly_fixture_slices'
+            report['fixtureSlices']=[]
+            for filters in fixture_scope_plan(at):
+                page=call('/fixtures',{**filters,'limit':LIMIT,'offset':0},'fixtures')
+                if page is None:break
+                stats=sweep_summary([page])
+                report['fixtureSlices'].append({'filters':filters,**stats,
+                    'fixtureMatchAudit':fixture_match_audit(page,[live]),'canonicalReview':review_canonical(page,at)})
+            report['status']='observed' if len(report['fixtureSlices'])==2 else 'partial'
+            return report
+        u=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming')
+        if u is None:report['status']='partial';return report
+        rows=f.get('data',[])
+        report['fixtureMatchAudit']=fixture_match_audit(f,[live,u])
+        # 'count' is page size, NOT the whole result set. Follow the
+        # documented has_more flag; rotate which overflowing list gets
+        # the existing fourth request so no extra quota is consumed.
+        choices=[(path,params,kind,next_page(payload)) for path,params,kind,payload in (
+            ('/fixtures',{},'fixtures',f),('/matches',{'status':'live'},'live',live),('/matches',{'status':'upcoming'},'upcoming',u))]
+        choices=[x for x in choices if x[3] is not None]
+        # Reserve enrichment opportunities even when the fixture list
+        # always overflows. On the other hours prefer list pagination.
+        if choices and hour%3!=1:
+            path,params,kind,offset=choices[hour%len(choices)]
+            extra=call(path,{**params,'limit':LIMIT,'offset':offset},kind)
+            if extra is not None:
+                if kind=='fixtures':
+                    report['extraFixturePageAudit']=fixture_match_audit(extra,[live,u])
+                else:report['fixtureMatchAudit']=fixture_match_audit(f,[live,u,extra])
+        else:
+            ids=sorted({r[k] for r in rows if isinstance(r,dict) for k in ('player1_id','player2_id') if ident(r.get(k))})
+            live_rows,_=unique_rows(live)
+            mids=sorted(r['id'] for r in live_rows if r.get('status')=='live')
+            if hour==22:extra=call('/matches',future_window(at),'future_window')
+            elif mids and hour%9 in (0,1):extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
+            elif hour%9==4:
+                params={'limit':LIMIT,'offset':0}
+                if hour==13:params['restated_since']=(at-dt.timedelta(days=1)).isoformat()
+                else:params['offset']=LIMIT*((at.date().toordinal()+hour//9)%9)
+                extra=call('/players',params,'roster')
+            elif ids and hour%9!=7:extra=call('/players/'+str(ids[hour%len(ids)]),{},'profile')
+            else:extra=call('/tournaments',{'limit':LIMIT,'offset':0},'tournaments')
+        report['status']='observed' if extra is not None else 'partial'
+    except urllib.error.HTTPError as e:
+        report.update(status='failed',httpStatus=e.code)
+    except Exception as e:
+        report.update(status='failed',errorType=type(e).__name__)
+    return report
+
+def main():
+    key=os.environ.get('LIVE_TENNIS_API_FREE_KEY')
+    if not key:report={'status':'disabled','reason':'missing_key','requests':0}
+    elif os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
+        raise SystemExit('main workflow only')
+    else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true',
+                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true',os.environ.get('LIVE_TENNIS_FIXTURE_SWEEP')=='true')
+    OUT.mkdir(parents=True,exist_ok=True)
+    (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+    print(json.dumps(report))
+    if report['status']=='failed':raise SystemExit(1)
+
+def self_test():
+    u={'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':10,'errors':2,'remaining_day':92}}
+    assert usage(u)['safeRemaining']==88
+    for bad in ({**u,'tier':'pro'},{**u,'today':{'calls':10,'errors':2,'remaining_day':99}}):
+        try:usage(bad)
+        except ValueError:pass
+        else:raise AssertionError('unsafe quota accepted')
+    row={'id':1,'start_time':'2026-12-01T18:00:00Z','is_qualifying':False,'player1_id':12,'player2_id':13,'surface':'hard'}
+    f=fixtures({'data':[row,{'id':2,'start_time':None}]})
+    assert f['byBangkokDate']=={'2026-12-02':1,'unknown_local_date':1}
+    assert f['fieldsPresent']['is_qualifying']==1
+    assert fixtures({'data':[row,row]})['validRows']==0
+    assert matches({'data':[]})['coveragePct']['tier'] is None
+    assert catalogue({'data':[{'id':'event','country':'THA'}]})['fieldsPresent']['country']==1
+    assert profile({'id':1,'name':'Example'},1)['playerIdentityConfirmed']
+    t=dt.datetime(2026,12,1,10,tzinfo=dt.timezone.utc)
+    sc={'sets':[1,0],'games':[[6,3],[4,4]],'points':['0','0'],'server':1,'sequence':4,'timestamp':'2026-12-01T09:59:00Z'}
+    assert score_fields(sc,t)['sourceAssertedWithinHour']
+    assert not score_fields({**sc,'games':None},t)['usableScoreShape']
+    assert not score_fields({**sc,'games':[[6,3],[4]]},t)['usableScoreShape']
+    assert not score_fields({**sc,'verdict':{'kind':'withdrawn'}},t)['sourceAssertedWithinHour']
+    assert not score_fields({**sc,'timestamp':None},t)['sourceAssertedWithinHour']
+    assert not score_fields({**sc,'timestamp':'2026-12-01T11:00:00Z'},t)['sourceAssertedWithinHour']
+    assert detail({'id':12,'status':'live','score':sc},12,t)['fieldsPresent']['usableScoreShape']==1
+    try:detail({'id':13},12,t)
+    except ValueError:pass
+    else:raise AssertionError('wrong match')
+    pr={'id':7,'birthday':'2000-01-01','ranking':10,'ranking_points':500,'ranking_status':'unranked','ranking_checked_at':'2026-11-30T00:00:00Z'}
+    assert not profile(pr,7)['fieldPresence']['verifiedCurrentRank']
+    assert profile({**pr,'ranking_status':'ranked'},7)['fieldPresence']['verifiedCurrentRank']
+    pg={'data':[],'meta':{'count':200,'total':600,'has_more':True,'offset':0,'limit':200}}
+    assert next_page(pg)==200
+    assert next_page({'meta':{**pg['meta'],'has_more':False}}) is None
+    assert next_page({'meta':{**pg['meta'],'offset':200}}) is None
+    assert next_page({'meta':{'count':200,'total':600}}) is None
+    hp=history_sample_params(t)
+    assert hp['from']==hp['to']=='2026-11-30'
+    hr=history_summary({'data':[{'id':12,'status':'completed','scheduled_time':'2026-11-30T18:00:00Z','winner':1,'tier':'utr','tape':{'coverage':'game'}},{'id':13,'status':'live','scheduled_time':'2026-11-30T18:00:00Z'}]},hp)
+    assert hr['eligibleCompleted']==1 and hr['outOfScope']==1 and hr['byTier']=={'utr':1}
+    assert hr['byBangkokDate']=={'2026-12-01':1} and hr['fieldsPresent']['winner']==1
+    f={'data':[{'id':1,'match_id':7,'player1_id':12,'player2_id':13,'is_qualifying':None}]}
+    m={'data':[{'id':7,'players':{'p1':{'id':12},'p2':{'id':13}},'surface':'hard','is_qualifying':False}]}
+    j=fixture_match_audit(f,[m])['counts']
+    assert j['confirmedOrderedParticipants']==1 and j['possibleFill_surface']==1 and j['possibleFill_is_qualifying']==1
+    assert fixture_match_audit(f,[m,m])['counts']['ambiguousMatchRows']==1
+    assert fixture_match_audit({'data':[{'id':1,'match_id':7,'player1_id':13,'player2_id':12}]},[m])['counts']['reversedParticipants']==1
+    assert fixture_match_audit({'data':[{'id':7}]},[m])['counts']['noExplicitMatchId']==1
+    # Exercise actual collector control flow without network or credentials.
+    from unittest.mock import patch
+    calls=[]
+    def mock_get(path,params,key,history_approved=False):
+        calls.append(path)
+        if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+        if path=='/fixtures':return {'data':[]}
+        raise AssertionError('unexpected network route')
+    with patch(__name__+'.get',side_effect=mock_get):
+        check=collect('fake',usage_only=True)
+        assert check['status']=='free_key_verified' and check['requests']==0 and calls==['/usage']
+        calls.clear()
+        check=collect('fake',manual=True)
+        assert check['status']=='observed' and check['requests']==1 and calls==['/usage','/fixtures']
+    calls.clear()
+    with patch(__name__+'.get',return_value={'tier':'pro','base_tier':'pro'}) as request:
+        check=collect('fake',manual=True)
+        assert check['status']=='failed' and check['requests']==0 and request.call_count==1
+    dates=fixtures({'data':[{'id':3,'event_date':'2026-12-02','start_time':None,'is_qualifying':None},{'id':4,'event_date':'2026-02-30','is_qualifying':False,'reason':'walkover'}]})
+    assert dates['bySourceEventDate']=={'2026-12-02':1} and dates['byBangkokDate']=={'unknown_local_date':2}
+    assert dates['qualifyingStates']=={'unknown':1,'main':1} and dates['terminalReasons']=={'walkover':1}
+    page1={'data':[{'id':i,'is_qualifying':False} for i in range(1,201)],'meta':{'count':200,'total':201,'limit':200,'offset':0,'has_more':True}}
+    page2={'data':[{'id':201,'is_qualifying':True,'round_label':'Qualifying: final round'}],'meta':{'count':1,'total':201,'limit':200,'offset':200,'has_more':False}}
+    sw=sweep_summary([page1,page2])
+    assert sw['allReportedRowsObserved'] and sw['validRows']==201 and sw['qualifyingRoundLabel']['coveragePct']==100
+    assert not sweep_summary([page1])['allReportedRowsObserved']
+    assert not sweep_summary([page1,{**page2,'data':[{'id':1}]}])['allReportedRowsObserved']
+    assert not sweep_summary([page1,{**page2,'meta':{**page2['meta'],'total':202}}])['allReportedRowsObserved']
+    calls=[]
+    def sweep_get(path,params,key,history_approved=False):
+        calls.append((path,params.get('offset')))
+        if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+        return page1 if params['offset']==0 else page2
+    with patch(__name__+'.get',side_effect=sweep_get):
+        sr=collect('fake',manual=True,sweep=True)
+        assert sr['status']=='observed' and sr['requests']==2 and sr['fixtureSweep']['allReportedRowsObserved']
+        assert calls==[('/usage',None),('/fixtures',0),('/usage',None),('/fixtures',200)]
+    calls.clear()
+    def hourly_get(path,params,key,history_approved=False):
+        calls.append((path,params.get('offset')))
+        if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+        if path=='/matches':return {'data':[]}
+        if 'tour' in params:return {'data':[],'meta':{'count':0,'total':0,'offset':0,'limit':200,'has_more':False}}
+        return page1 if params['offset']==0 else page2
+    with patch(__name__+'.get',side_effect=hourly_get):
+        sr=collect('fake',at=t.replace(hour=9))
+        assert sr['mode']=='hourly_fixture_slices' and sr['requests']==4 and len(sr['fixtureSlices'])==2
+        assert all(s['allReportedRowsObserved'] for s in sr['fixtureSlices'])
+        assert sr['fixtureSlices'][0]['filters']!=sr['fixtureSlices'][1]['filters']
+        assert [p for p,_ in calls if p!='/usage']==['/fixtures','/matches','/fixtures','/fixtures']
+    all_scopes={tuple(sorted(s.items())) for h in range(0,24,3) for s in fixture_scope_plan(t.replace(hour=h))}
+    assert len(all_scopes)==13
+    dup=sweep_summary([page1,{**page2,'data':[{'id':1}]}])
+    assert dup['duplicateFixtureIds']==1 and dup['rowsWithDuplicateId']==2 and dup['distinctPositiveFixtureIds']==200
+    calls.clear()
+    with patch(__name__+'.get',side_effect=hourly_get):
+        sr=collect('fake',at=t.replace(hour=10))
+        assert sr['requests']==4 and sr['mode']=='hourly'
+        assert [p for p,_ in calls if p!='/usage']==['/fixtures','/matches','/matches','/tournaments']
+    day=dt.date(2026,12,1)
+    row=['te-1','10:00','e','p1','p2','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-01',[],[],'men']
+    doc={'date':day.isoformat(),'matches':[row],'players':{'p1':{'name':'John Example'},'p2':{'name':'Mark Sample'}},'events':{'e':{'title':'Test Open','surface':'MIXED'}}}
+    src={'id':7,'tour':'challenger','status':'scheduled','gender':'men','is_qualifying':False,'draw':'singles','tournament':'Test Open','player1_name':'Mark Sample','player2_name':'John Example','player1_id':13,'player2_id':12,'start_time':'2026-12-01T03:00:00Z','event_date':'2026-12-01','round_code':'R32','surface':'hard'}
+    rev=canonical_fixture_audit(doc,{'data':[src]},day)
+    assert rev['counts']['exactReviewCandidates']==1 and rev['candidateProviderFieldsPresent']=={'round':1,'surface':1} and rev['verifiedImports']==0
+    assert canonical_fixture_audit(doc,{'data':[src,src]},day)['counts']['noExactCandidateOnPage']==1
+    assert canonical_fixture_audit(doc,{'data':[src,{**src,'id':8}]},day)['counts']['ambiguousProviderRows']==1
+    assert canonical_fixture_audit(doc,{'data':[{**src,'event_date':'2026-12-27'}]},day)['counts']['providerDateConflict']==1
+    assert canonical_fixture_audit(doc,{'data':[{**src,'player1_name':'Sample M.'}]},day)['counts']['providerIdentityInsufficient']==1
+    assert canonical_fixture_audit(doc,{'data':[{**src,'tour':'challenger_doubles'}]},day)['counts']['noExactCandidateOnPage']==1
+    rr=roster_summary({'data':[{'id':1,'is_doubles_team':False,'tour':'atp','ranking_status':'ranked','ranking':1800,'ranking_checked_at':t.isoformat()},
+         {'id':2,'is_doubles_team':False,'tour':'wta','ranking_status':'unranked','ranking':1,'ranking_checked_at':t.isoformat()},
+         {'id':3,'is_doubles_team':True,'tour':'atp','ranking':1},{'id':4}]},t)
+    assert rr['eligibleIndividualPlayers']==2 and rr['doublesTeams']==1 and rr['unknownPlayerType']==1
+    assert rr['distinctRecentPositions1to1800']=={'atp':1,'wta':0}
+    assert rr['recentCheckedRankBands']['atp']=={'1501-1800':1}
+    quality=matches({'data':[{'id':1,'status':'live','scheduled_time':'2027-01-01T00:00:00Z','score':{**sc,'observed_age_seconds':10,'corroborated':True,'is_tiebreak':False}},{'id':2,'status':'upcoming'}]},t)
+    assert quality['liveQuality']['eligibleLive']==1 and quality['liveQuality']['confirmedWithin120s']==1
+    assert quality['byBangkokSeason']=={'2027':1}
+    assert catalogue({'data':[{'id':'event','indoor':False,'tier':'itf_w15'}]})['fieldsPresent']['indoor']==1
+    assert fixtures({'data':[{'id':1,'event_date':'2026-12-27','start_time':'2026-10-21T12:00:00Z'}]})['calendarQuality']['dateConflictOverOneDay']==1
+    assert fixtures({'data':[{'id':1,'event_date':'2026-12-02'}]})['calendarQuality']['dateOnly']==1
+    fp={'from':'2026-12-31','to':'2027-01-14'}
+    ff=future_summary({'data':[{'id':1,'status':'upcoming','scheduled_time':'2027-01-01T00:00:00Z'},{'id':2,'status':'live','scheduled_time':'2027-01-01T01:00:00Z'},{'id':3,'status':'upcoming','scheduled_time':None}]},fp,t)
+    assert ff['eligibleUpcomingRows']==1 and ff['outsideRequestedScope']==1 and ff['unknownStart']==1 and ff['byBangkokSeason']=={'2027':1}
+    assert future_window(t)['from']>t.date().isoformat()
+    assert round_evidence({'is_qualifying':False,'round_code':'R32'})
+    assert not round_evidence({'is_qualifying':None,'round_code':'R32'})
+    assert not round_evidence({'is_qualifying':True,'round_code':'F'})
+    assert round_evidence({'is_qualifying':True,'round_label':'Qualifying: final round'})
+    assert not round_evidence({'is_qualifying':False,'round_code':'garbage'})
+    qq=canonical_fixture_audit(doc,{'data':[dict(src,is_qualifying=True)]},day)
+    assert qq['candidateProviderFieldsPresent']=={'surface':1}
+    profiles=roster_summary({'data':[{'id':11,'is_doubles_team':False,'profile_version':1,'profile_restated_at':None},
+        {'id':12,'is_doubles_team':False,'profile_version':2,'profile_restated_at':t.isoformat()},
+        {'id':13,'is_doubles_team':False,'profile_version':2,'profile_restated_at':None}]},t)
+    assert profiles['profileCorrectionStates']=={'original':1,'corrected':1,'unknownOrInconsistent':1}
+    multi=matches({'data':[{'id':12,'status':'live','score':{**sc,'sources_count':2,'changing_sources_count':0}}]},t)
+    assert multi['liveQuality']['multipleRecentSources']==1 and multi['liveQuality']['noScoreChangingSources']==1
+    print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
+
+if __name__=='__main__':
+    import sys
+    if '--self-test' in sys.argv:self_test()
+    else:main()
+,'',exact_title(v))
+
+def candidate_lanes(doc,rows,day):
+    players=obj(doc.get('players'));events=obj(doc.get('events'))
+    counts=Counter();by_lane=Counter();ambiguities=Counter()
+    left=[];right=[]
+    for r in doc.get('matches',[]):
+        if not isinstance(r,list) or len(r)<16 or r[10]!='singles' or r[5]!='scheduled':continue
+        e=obj(events.get(r[2]));title=candidate_title(e.get('title'))
+        clock=r[1];gender=r[15]
+        if gender not in ('men','women') or not title or not isinstance(clock,str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock):continue
+        p1,p2=(obj(players.get(k)) for k in r[3:5])
+        if not player_review_keys(p1) or not player_review_keys(p2):continue
+        minute=int(clock[:2])*60+int(clock[3:])
+        left.append((r[0],gender,title,minute,p1,p2))
+    for r in rows:
+        if r.get('status')!='scheduled' or r.get('tour') not in ('atp','wta','challenger','challenger_men','challenger_women','itf_men','itf_women') or r.get('draw') not in (None,'singles'):continue
+        t=instant(r.get('start_time'));ed=date_only(r.get('event_date'))
+        if not t or t.astimezone(TZ).date()!=day or ed not in (t.astimezone(dt.timezone.utc).date(),day):continue
+        pa,pb=r.get('player1_id'),r.get('player2_id')
+        if not ident(pa) or not ident(pb) or pa==pb:continue
+        title=candidate_title(r.get('tournament'))
+        if not title or r.get('gender') not in ('men','women'):continue
+        clock=t.astimezone(TZ)
+        right.append((r,r['gender'],title,clock.hour*60+clock.minute))
+    edges={};reverse=Counter()
+    for mid,gender,title,minute,p1,p2 in left:
+        choices=[]
+        for src,sg,st,sm in right:
+            if gender!=sg or not review_name_pair(p1,p2,src):continue
+            # Report separate diagnostic lanes; never import even if unique.
+            same_title=title==st;delta=abs(minute-sm)
+            lane='sameTitleSameMinute' if same_title and delta==0 else 'sameTitleWithin60Minutes' if same_title and delta<=60 else 'differentTitleSameMinute' if delta==0 else None
+            if lane:
+                choices.append((src['id'],lane));reverse[src['id']]+=1
+        if choices:edges.setdefault(mid,[]).extend(choices)
+    for mid,choices in edges.items():
+        if len(choices)!=1:ambiguities['multipleCandidates']+=1;continue
+        fid,lane=choices[0]
+        if reverse[fid]!=1:ambiguities['sharedProviderCandidate']+=1;continue
+        by_lane[lane]+=1
+    counts['eligibleCanonicalRows']=len(left);counts['eligibleProviderRows']=len(right)
+    return {'scope':'non_importable_review_candidates; exact_full_or_surname_initial; unique_both_directions',
+            'counts':dict(counts),'candidateLanes':dict(by_lane),'ambiguities':dict(ambiguities),'verifiedImports':0}
 
 def canonical_fixture_audit(doc,payload,day):
     """Strict review candidates only; never save an identity map or publish."""
@@ -727,6 +1180,21 @@ def self_test():
     assert profiles['profileCorrectionStates']=={'original':1,'corrected':1,'unknownOrInconsistent':1}
     multi=matches({'data':[{'id':12,'status':'live','score':{**sc,'sources_count':2,'changing_sources_count':0}}]},t)
     assert multi['liveQuality']['multipleRecentSources']==1 and multi['liveQuality']['noScoreChangingSources']==1
+    import copy
+    short=copy.deepcopy(doc);short['players']['p1']['name']='Example J.'
+    short['events']['e']['title']='Test Open challenger'
+    rr=canonical_fixture_audit(short,{'data':[src]},day)
+    assert rr['counts']['canonicalIdentityInsufficient']==1
+    assert rr['expandedReview']['candidateLanes']=={'sameTitleSameMinute':1} and rr['verifiedImports']==0
+    shifted={**src,'start_time':'2026-12-01T03:30:00Z'}
+    assert candidate_lanes(short,[shifted],day)['candidateLanes']=={'sameTitleWithin60Minutes':1}
+    assert candidate_lanes(short,[src,{**src,'id':99}],day)['ambiguities']=={'multipleCandidates':1}
+    bad=copy.deepcopy(short);bad['players']['p1']['name']='James Example'
+    assert not candidate_lanes(bad,[src],day)['candidateLanes']
+    stale=matches({'data':[{'id':1,'status':'live','score':{**sc,'stale':True,'sources_count':2,'observed_age_seconds':10}}]},t)
+    assert stale['liveQuality']['recentButMarkedStale']==1 and 'strictUsableRecentScore' not in stale['liveQuality']
+    good=matches({'data':[{'id':1,'status':'live','score':{**sc,'stale':False,'sources_count':2,'observed_age_seconds':10}}]},t)
+    assert good['liveQuality']['strictUsableRecentScore']==1
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
