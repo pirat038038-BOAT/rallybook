@@ -242,6 +242,7 @@ def deduplicate(rows):
  result=[];seen={}
  for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI','Badminton API'),m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
+  if '-basketball-' in m['id']:BASKETBALL_FILL['explicit_category'](m)
   key=(m['date'],m.get('time'),*sorted([identity(m['a']),identity(m['b'])]))
   choices=seen.setdefault(key,[])
   badminton='-badminton-' in m['id']
