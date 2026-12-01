@@ -38,7 +38,7 @@ def project(cache,now,enabled):
                 score=[None,None]
             rows.append({'time':time.strftime('%H:%M'),'competition':r['competition'],'a':r['a'],'b':r['b'],'status':r['status'],'score':score,'checkedAt':stamps[r['sourceDate']]})
         out['days'][day]={'window':'complete' if len(stamps)==len(dates) else 'partial' if stamps else 'unavailable',
-                           'sourceDates':states,'matches':sorted(rows,key=lambda r:(r['time'],r['competition'],r['a'],r['b']))}
+                           'sourceDates':states,'sourceCheckedAt':stamps,'matches':sorted(rows,key=lambda r:(r['time'],r['competition'],r['a'],r['b']))}
     return out
 def main():
     enabled=(M['enabled']() and os.environ.get('SPORTAPI_AI_PUBLICATION_APPROVED')=='yes')
