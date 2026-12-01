@@ -175,3 +175,11 @@ assert(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow).includes('&lt;script&g
 assert.equal(S.footballDataBoard(fdMatchDoc,'2026-12-02',fdNow),'');
 assert.equal(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow+25*3600000),'');
 console.log('PASS: separate Football-Data.org board, selected day, freshness and escaping');
+
+// Unknown tournament dates are visible in the season catalog, not active OOP.
+const calTest={schema:1,seasons:{'2026':{checkedAt:'2026-12-01T08:00:00Z',status:'partial',rejected:1,events:[{provider:'Badminton API',name:'Test Open',from:'2026-12-01',to:'2026-12-06',aliases:['Test Open']},{provider:'Badminton API',name:'Unknown Open',from:null,to:null,aliases:['Unknown Open']}]}}};
+const calInfo=S.badmintonSeasonSummary(calTest,'2026-12-01');
+assert.equal(calInfo.events.length,2);assert.equal(calInfo.dated,1);assert.equal(calInfo.undated,1);
+assert.equal(S.badmintonEventWatch({schema:1,events:calInfo.events},'2026-12-01',[]).length,1);
+assert.equal(S.badmintonSeasonSummary(calTest,'2027-01-01'),null);
+console.log('PASS: season catalog and explicit missing-date handling');

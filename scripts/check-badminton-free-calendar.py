@@ -41,3 +41,16 @@ for payload in ({'data':[{'code':'THA','name':'Thailand','players':1,'active_pla
  except ValueError:pass
  else:raise AssertionError('Invalid country catalog accepted')
 print('PASS: country and series reference cache, no additional per-run calls')
+
+# Unknown dates are documented, not corrupt records or invented fixtures.
+missing=dict(raw,id='tr_unknown',start=None,end=None,status='unknown',series='test-open',elevation_m=200)
+half=dict(raw,id='tr_half',end=None)
+report=Y['calendar_events'](dict(payload,data=[raw,missing,half]),2026,now)
+assert report['received']==3 and report['rejected']==0 and report['incompleteDates']==2
+events={e['id']:e for e in report['events']}
+assert events['badmintonapi-tr_unknown']['from'] is None and events['badmintonapi-tr_unknown']['to'] is None
+assert events['badmintonapi-tr_half']['to'] is None and events['badmintonapi-tr_half']['dateStatus']=='incomplete_dates'
+assert events['badmintonapi-tr_unknown']['series']=='test-open' and events['badmintonapi-tr_unknown']['elevationM']==200
+invalid=Y['calendar_events'](dict(payload,data=[dict(raw,end='2026-01-01')]),2026,now)
+assert invalid['rejectionReasons']=={'Invalid calendar interval':1}
+print('PASS: undated tournament metadata retained without inventing intervals')
