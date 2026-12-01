@@ -93,5 +93,35 @@ class AuditTests(unittest.TestCase):
         r=self.row(score=["0","0"])
         self.assertEqual(audit({"matches":[r]}, {})["columns"]["score"]["notApplicable"],1)
 
+    def test_completed_tie_or_wrong_winner_is_missing(self):
+        for score,winner in [([0,0],None),([2,2],None),([3,1],2),([3,1],True)]:
+            with self.subTest(score=score,winner=winner):
+                r=self.row(status="completed",score=score,winner=winner)
+                self.assertEqual(audit({"matches":[r]}, {})["columns"]["score"]["missing"],1)
+
+    def test_sets_conflict_with_final(self):
+        r=self.row(status="completed",score=[3,0],periodScores=[[25,20,25],[20,25,20]])
+        a=audit({"matches":[r]}, {})["columns"]
+        self.assertEqual(a["score"]["available"],1)
+        self.assertEqual(a["periodScores"]["missing"],1)
+
+    def test_tied_or_one_point_set_is_missing(self):
+        for b in (25,24):
+            r=self.row(status="completed",score=[2,0],periodScores=[[25,25],[20,b]])
+            self.assertEqual(audit({"matches":[r]}, {})["columns"]["periodScores"]["missing"],1)
+
+    def test_alternative_format_and_live_tie(self):
+        r=self.row(status="completed",score=[2,1],winner=1,periodScores=[[25,20,15],[20,25,13]])
+        self.assertEqual(audit({"matches":[r]}, {})["columns"]["periodScores"]["available"],1)
+        r=self.row(status="live",score=[1,1],periodScores=[[25,20,5],[20,25,5]])
+        a=audit({"matches":[r]}, {})["columns"]
+        self.assertEqual(a["score"]["available"],1)
+        self.assertEqual(a["periodScores"]["available"],1)
+
+    def test_malformed_score_and_sets_do_not_crash(self):
+        for score,parts in [(42,True),("30",{}),([3,0],42)]:
+            r=self.row(status="completed",score=score,periodScores=parts)
+            self.assertEqual(audit({"matches":[r]}, {})["columns"]["periodScores"]["missing"],1)
+
 if __name__=="__main__":
     unittest.main()
