@@ -155,15 +155,15 @@ def choose_target(links,sport,cursor,day,covered_ids=(),gap_weights=None):
  return key,params,seen
 
 def volleyball_retry_target(links,cursor,day,covered_ids):
- # First exhaust the ordinary daily rotation. Once all mapped matches were
- # checked, revisit only uncovered upcoming fixtures in a new round.
- # The existing persisted reservation still limits this to one game query.
- uncovered={sid:pair for sid,pair in links.items() if pair[1].get('id') not in covered_ids}
- key,params,seen=choose_target(links,'volleyball',cursor,day,covered_ids)
+ # Spend the single reserved game query only on an uncovered fixture.
+ # A covered fixture can re-enter the next rotation when its evidence expires.
+ covered=set(covered_ids)
+ uncovered={sid:pair for sid,pair in links.items() if pair[1].get('id') not in covered}
+ key,params,seen=choose_target(uncovered,'volleyball',cursor,day,covered)
  if key or not uncovered:return key,params,seen,False
- # Keep covered IDs marked as checked when starting the recovery round.
+ # Keep currently covered IDs marked as checked on rotation restart.
  retained=sorted(sid for sid in links if sid not in uncovered)
- key,params,seen=choose_target(uncovered,'volleyball',{'date':day,'keys':retained},day,covered_ids)
+ key,params,seen=choose_target(uncovered,'volleyball',{'date':day,'keys':retained},day,covered)
  return key,params,seen,True
 
 # Persist only sanitized scope/status/timestamps in private data. A provider
