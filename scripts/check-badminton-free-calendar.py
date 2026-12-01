@@ -54,3 +54,24 @@ assert events['badmintonapi-tr_unknown']['series']=='test-open' and events['badm
 invalid=Y['calendar_events'](dict(payload,data=[dict(raw,end='2026-01-01')]),2026,now)
 assert invalid['rejectionReasons']=={'Invalid calendar interval':1}
 print('PASS: undated tournament metadata retained without inventing intervals')
+
+# Search returns discovery candidates, not a verified player association.
+rawSearch={'data':[{'kind':'player','id':'pl_a','name':'Test Álpha','country':'THA','score':100},{'kind':'player','id':'pl_b','name':'Test Alpha','country':'DEN','score':95},{'kind':'tournament','id':'tr_test','name':'Test Alpha','score':100}],'meta':{'as_of':now.isoformat()}}
+q=Y['player_search_result'](rawSearch,'Test Alpha',now)
+assert len(q['candidates'])==2 and all(x['exactName'] for x in q['candidates'])
+assert q['policy']=='unbound_discovery_only'
+assert Y['next_player_query'](['Test Alpha','Test Beta'],{'test alpha':q},now)=='Test Beta'
+assert Y['next_player_query'](['A / B','Unknown Player'],{},now) is None
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);c=p/'calendar.json'
+ Y['save_json'](c,{'schema':1,'seasons':{str(y):{'checkedAt':now.isoformat(),'events':[]} for y in (2026,2027)},'catalogs':{k:{'checkedAt':now.isoformat(),'entries':[]} for k in ('countries','series')}})
+ calls=[]
+ def fetch_search(url):
+  calls.append(url)
+  return rawSearch if '/search?' in url else {'data':[],'meta':{'as_of':now.isoformat()}}
+ for _ in range(2):
+  rows,reports=Y['collect_free'](now,{'2026-12-01'},c,p/'q.json',fetch_search,search_names=['Test Alpha'])
+  assert rows==[]
+ assert len(calls)==3 and sum('/search?' in u for u in calls)==1
+ assert Y['read_json'](c,{})['playerSearch']['test alpha']['policy']=='unbound_discovery_only'
+print('PASS: documented player search, ambiguity preserved, cached optional-slot requests')
