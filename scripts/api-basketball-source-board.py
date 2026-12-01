@@ -56,6 +56,27 @@ def secondary_date(first,local_now):
     h=local_now.hour
     delta=-1 if h%6==0 else 2+h//4 if h%4==3 else 1
     return (today+dt.timedelta(days=delta)).isoformat()
+def reserved_calendar_date(dist,first,local_now):
+    """Use three existing second-request slots per day for calendar recovery.
+    Yesterday gets one slot for final scores; the two future slots visit the
+    least recently observed dates D+2 through D+7, even if odds remain missing.
+    No additional request or assumed completeness.
+    """
+    today=local_now.date()
+    if local_now.hour==3:
+        day=(today-dt.timedelta(days=1)).isoformat()
+        return day if day!=first else None
+    if local_now.hour not in (11,19):return None
+    choices=[]
+    for delta in range(2,8):
+        day=(today+dt.timedelta(days=delta)).isoformat()
+        if day==first:continue
+        doc,status=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
+        checked=F['instant'](doc.get('checkedAt')) if status=='ok' and doc.get('provider')=='API-Basketball' and doc.get('sourceOnly') is True and doc.get('matches') else None
+        if checked and checked>local_now:checked=None
+        choices.append((checked is not None,checked.timestamp() if checked else 0,delta,day))
+    return min(choices)[-1] if choices else None
+
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
     board,input_status=P['read_input'](M['read'],p,day,'matches')

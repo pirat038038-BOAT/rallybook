@@ -304,7 +304,17 @@ def collect_import(sport,stamp):
    report['rotationRestartedForMissingPrices']=restarted
    report['uncoveredMappedUpcoming']=sum(pair[1].get('id') not in covered for pair in links.values())
   else:key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
-  if sport=='basketball' and basketball_metadata(games,report,day,bool(key),L):return report
+  if sport=='basketball':
+   calendar_date=B['reserved_calendar_date'](D,target_date,now().astimezone(TZ))
+   if calendar_date:
+    # Replace, never add to, the existing second request. The ordinary quota,
+    # reservation expiry and free-plan gates in fetch still apply.
+    report['reservedCalendarDate']=calendar_date
+    second_games=fetch(sport,'/games',{'date':calendar_date,'timezone':'Asia/Bangkok'},report,day)
+    report['secondarySourceBoard']={'date':calendar_date,**B['publish'](D,second_games,calendar_date,now())}
+    report['status']='games_and_reserved_calendar'
+    return report
+   if basketball_metadata(games,report,day,bool(key),L):return report
   if not key:
    if sport=='basketball':
     second=B['secondary_date'](target_date,now().astimezone(TZ))

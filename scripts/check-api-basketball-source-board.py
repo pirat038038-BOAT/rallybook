@@ -60,6 +60,24 @@ class SourceBoard(unittest.TestCase):
     self.assertEqual(out['canonicalInputStatus'],'invalid_rows')
     self.assertEqual(out['matched'],0);self.assertEqual(out['gameRecovery'],{})
     self.assertEqual(p.read_bytes(),original)
+ def test_reserved_calendar_rotation(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)
+   local=dt.datetime.fromisoformat(DAY+'T11:00:00+07:00')
+   choose=B['reserved_calendar_date']
+   self.assertEqual(choose(d,DAY,local),'2026-12-03')
+   self.assertEqual(choose(d,DAY,local.replace(hour=3)),'2026-11-30')
+   self.assertIsNone(choose(d,DAY,local.replace(hour=10)))
+   self.assertEqual(choose(d,'2026-12-03',local),'2026-12-04')
+   # Prioritize a new date over a successfully observed one.
+   p=d/'basketball-api'/'2026-12-03.json.gz'
+   B['M']['save'](p,{'sport':'basketball','date':'2026-12-03','provider':'API-Basketball','sourceOnly':True,'checkedAt':local.isoformat(),'matches':[{'id':'api-basketball-10'}]})
+   self.assertEqual(choose(d,DAY,local.replace(hour=19)),'2026-12-04')
+   # Wrong-scope or corrupt input must not block rotation.
+   p.write_bytes(b'bad gzip')
+   self.assertEqual(choose(d,DAY,local.replace(hour=19)),'2026-12-03')
+   for h in range(24):
+    self.assertEqual(choose(d,DAY,local.replace(hour=h)) is not None,h in (3,11,19))
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')
