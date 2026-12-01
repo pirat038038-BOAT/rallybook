@@ -274,6 +274,38 @@ def standing_targets(rows,external):
 def valid_quota(remaining,limit):
     return type(limit) is int and limit==50 and type(remaining) is int and 0<=remaining<=limit
 
+def identity_gap_analysis(rows,matches,selected_day):
+    """Aggregate possible matching obstacles. Never use relaxed matches to write data."""
+    relevant=[r for r in rows if isinstance(r,dict) and stamp(r.get("start")) and stamp(r["start"]).date().isoformat()==selected_day]
+    counters=Counter()
+    def pair(a,b):
+        if not all(isinstance(x,str) and x.strip() for x in (a,b)):return None
+        p=tuple(sorted((key(a),key(b))))
+        return p if p[0]!=p[1] else None
+    for m in matches:
+        if not isinstance(m,dict):counters["invalidProviderRow"]+=1;continue
+        if m.get("discipline")!="indoor":counters["nonIndoorProviderRow"]+=1;continue
+        a,b,c=(m.get(k) for k in ("team_a","team_b","competition"))
+        if not all(isinstance(x,dict) for x in (a,b,c)):counters["invalidProviderRow"]+=1;continue
+        t=stamp(m.get("start_utc"));p=pair(a.get("name"),b.get("name"))
+        if not t or not p or not key(c.get("name")):counters["invalidProviderRow"]+=1;continue
+        if not all(isinstance(x,str) and re.fullmatch(pat,x) for x,pat in ((m.get("id"),r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(c.get("id"),r"cp_[A-Za-z0-9]+"))):counters["invalidProviderIdentity"]+=1;continue
+        candidates=[r for r in relevant if pair(r.get("a"),r.get("b"))==p]
+        if not candidates:counters["teamNamesNotFound"]+=1;continue
+        near=[r for r in candidates if abs((stamp(r["start"])-t).total_seconds())<=3600]
+        exact=[r for r in near if stamp(r["start"])==t]
+        if not exact:
+            counters["nearKickoffOnly" if near else "kickoffNotEqual"]+=1
+            continue
+        league=[r for r in exact if key(r.get("competition"))==key(c.get("name"))]
+        if not league:counters["competitionNotEqual"]+=1;continue
+        eligible=[r for r in league if r.get("gender")==m.get("gender") and r.get("gender") in ("men","women","mixed") and r.get("discipline") in ("teams","indoor")]
+        if not eligible:counters["genderOrDisciplineNotEqual"]+=1;continue
+        if len(eligible)!=1:counters["ambiguousLocalIdentity"]+=1;continue
+        if eligible[0].get("sourceConflicts") or eligible[0].get("status") not in RESULT_STATUSES:counters["disputedOrUnsupportedStatus"]+=1;continue
+        counters["possibleExactIdentity"]+=1
+    return dict(sorted(counters.items()))
+
 def collection_diagnostics(rows,matches,selected_day,now):
     # Count only fixtures in the requested UTC day, not the entire local board.
     relevant=[r for r in rows if stamp(r.get("start")) and stamp(r["start"]).date().isoformat()==selected_day]
@@ -385,6 +417,9 @@ def main():
         all_rows=[row for _,snapshot in docs.values() for row in snapshot["matches"]]
         diagnostics=collection_diagnostics(all_rows,matches,selected_day,now)
         state["collectionDiagnostics"]=diagnostics
+        obstacles=identity_gap_analysis(all_rows,matches,selected_day)
+        state["identityGapAnalysis"]=obstacles
+        print(json.dumps({"volleyballIdentityGapAnalysis":obstacles,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballCollectionDiagnostics":diagnostics,"queryDate":selected_day}),flush=True)
         metadata=META["recover"](all_rows,matches,checked,complete_page)
         result_links=bind(all_rows,matches,RESULT_STATUSES)
