@@ -1,0 +1,48 @@
+name: SportAPI.ai football standings sample
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/sportapi-ai-standings-check.py'
+      - '.github/workflows/sportapi-ai-standings-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sportapi-ai-standings-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: sportapi-ai-standings-sample
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline standings validation
+        run: |
+          python - <<'PY'
+          import runpy
+          f=runpy.run_path("scripts/sportapi-ai-standings-check.py")["normalize_table"]
+          r={"position":1,"team":{"id":11,"name":"A"},"played":2,"won":1,"draw":1,"lost":0,"goals_for":2,"goals_against":1,"goal_difference":1,"points":4}
+          d={"success":True,"league":{"id":1},"season":"2026/27","stage":None,"format":"league","groups":[],"data":[r]}
+          assert f(d,1)["rows"][0]["draws"]==1
+          assert f(dict(d,data=[dict(r,points=-2)]),1)["rows"][0]["points"]==-2
+          assert not f(dict(d,data=[dict(r,played=5)]),1)["rows"]
+          assert not f(dict(d,data=[r,r]),1)["rows"]
+          assert not f(dict(d,data=[r,dict(r,team={"id":22,"name":"B"})]),1)["rows"]
+          assert f(dict(d,format="cup"),1)["status"]=="unsupported_table_scope"
+          assert f(dict(d,groups=[{"name":"A"}]),1)["status"]=="unsupported_table_scope"
+          try:
+              f(d,2)
+          except ValueError:
+              pass
+          else:
+              raise AssertionError("wrong league")
+          PY
+      - name: One private free-plan standings request
+        if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          SPORTAPI_AI_FREE_KEY: ${{ secrets.SPORTAPI_AI_FREE_KEY }}
+        run: python scripts/sportapi-ai-standings-check.py
