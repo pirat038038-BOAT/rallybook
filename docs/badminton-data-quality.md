@@ -140,3 +140,7 @@ The public dated board rejects badminton fixtures without an explicit kickoff ti
 
 ### Same-source badminton final contradictions
 Before replacing an archived completed badminton fixture with a later completed observation of the exact same source ID, date, kickoff and ordered participant IDs, compare valid final match scores and known winners. On disagreement retain the original evidence, suppress the confirmed winner, and store the contradictory source observation for review. Repeated identical contradictions do not grow the log and a later matching observation cannot silently clear a dispute. Other identities and normal agreeing updates use the existing paths. No provider requests or other-sport changes; offline tests only.
+
+
+### Persistent badminton game-score disputes
+When two verified regular completed observations agree on the match total and winner but differ on complete valid individual game scores, mark periodScoreConflict without replacing the stored games or suppressing the independently agreed match winner. Retain the dispute on subsequent agreeing observations so a refresh cannot silently restore the series to game-level statistics. Numeric representations of the same points are equivalent; incomplete/invalid game series and invalid original proof do not establish new disputes. Applies to the existing same-event retention and exact cross-source fill paths; no new calls or other sports changed. Offline regressions included.
