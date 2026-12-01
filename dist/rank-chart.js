@@ -41,6 +41,14 @@ function outcomeChart(rows,options={}){
  return '<figure class="rank-chart"><figcaption><b>ผลชนะ–แพ้ตามอันดับคู่แข่งตอนแข่ง</b></figcaption><p>สีเขียว = ชนะ · สีส้ม = แพ้ · ไม่มีอันดับคู่แข่ง '+missing+'</p><p class="hint">คลิกช่วงอันดับหรือจำนวนชนะ/แพ้เพื่อดูแมตช์ในกลุ่มนั้น</p><table><thead><tr><th>อันดับคู่แข่ง</th><th>สัดส่วนผล</th><th>ชนะ</th><th>แพ้</th><th>% ชนะ</th></tr></thead><tbody>'+lines+'</tbody></table></figure>';
 }
 
+// Outcome color is independent of the player's series color. Only explicit
+// native boolean/0/1 results are eligible for win/loss styling.
+function rankMatchOutcome(value){
+ if(value===true||value===1)return {label:'ชนะ',color:'#0057C2',shape:'circle'};
+ if(value===false||value===0)return {label:'แพ้',color:'#C62828',shape:'rect'};
+ return {label:'ยังไม่ยืนยันผล',color:'#667085',shape:'circle'};
+}
+
 function matchRankLine(rows,name,esc){
  const ordered=rows.slice().reverse().sort((a,b)=>(a[16]||a[0]).localeCompare(b[16]||b[0]));
  const ranks=ordered.map(r=>r[6]).filter(v=>Number.isFinite(v)&&v>0);
@@ -56,13 +64,14 @@ function matchRankLine(rows,name,esc){
   if(i%step===0||i===ordered.length-1&&i%step>step/2)labels+='<text x="'+x(i)+'" y="274" text-anchor="middle">'+esc(date.slice(5).split('-').reverse().join('/'))+'</text>';
   if(!Number.isFinite(rank)||rank<=0){connected=false;previous=null;return}
   if(connected)segments.push([previous.x,previous.y,x(i),y(rank)]);
-  annotations.push({x:x(i),y:y(rank),value:rank,color:r[7]?'#0057C2':'#C62828',lane:0});
+  const outcome=rankMatchOutcome(r[7]);
+  annotations.push({x:x(i),y:y(rank),value:rank,color:outcome.color,lane:0});
   previous={x:x(i),y:y(rank)};
   path+=(connected?'L':'M')+x(i)+' '+y(rank)+' ';connected=true;
-  const tip='<title>'+esc(date+' · '+r[5]+' · #'+rank+' · '+(r[7]?'ชนะ':'แพ้')+' '+r[8])+'</title>';
-  points+=r[7]?'<circle cx="'+x(i)+'" cy="'+y(rank)+'" r="4.5" fill="#0057C2">'+tip+'</circle>':'<rect x="'+(x(i)-4)+'" y="'+(y(rank)-4)+'" width="8" height="8" fill="#C62828">'+tip+'</rect>';
+  const tip='<title>'+esc(date+' · '+r[5]+' · #'+rank+' · '+outcome.label+' '+(r[8]||''))+'</title>';
+  points+=outcome.shape==='circle'?'<circle cx="'+x(i)+'" cy="'+y(rank)+'" r="4.5" stroke="#fff" stroke-width="1" fill="'+outcome.color+'">'+tip+'</circle>':'<rect x="'+(x(i)-4)+'" y="'+(y(rank)-4)+'" width="8" height="8" stroke="#fff" stroke-width="1" fill="'+outcome.color+'">'+tip+'</rect>';
  });
- return '<figure class="rank-chart"><figcaption><b>อันดับคู่แข่งและผลรายแมตช์ · '+esc(name)+'</b></figcaption><p>อันดับที่ดีกว่าอยู่ด้านบน · เรียงตามวันที่จากซ้ายไปขวา · <b style="color:#0057C2">● ชนะ</b>　<b style="color:#C62828">■ แพ้</b></p><div class="scroll"><svg style="min-width:'+width+'px" viewBox="0 0 '+width+' 292" role="img" aria-label="อันดับคู่แข่งและผลรายแมตช์ รายละเอียดในตารางด้านล่าง">'+grid+labels+'<path d="'+path+'" fill="none" stroke="#557567" stroke-width="2"/>'+points+rankPointLabels(annotations,segments,width)+'</svg></div></figure>';
+ return '<figure class="rank-chart"><figcaption><b>อันดับคู่แข่งและผลรายแมตช์ · '+esc(name)+'</b></figcaption><p>อันดับที่ดีกว่าอยู่ด้านบน · เรียงตามวันที่จากซ้ายไปขวา · <b style="color:#0057C2">● ชนะ</b>　<b style="color:#C62828">■ แพ้</b>　<b style="color:#667085">● ยังไม่ยืนยันผล</b></p><div class="scroll"><svg style="min-width:'+width+'px" viewBox="0 0 '+width+' 292" role="img" aria-label="อันดับคู่แข่งและผลรายแมตช์ รายละเอียดในตารางด้านล่าง">'+grid+labels+'<path d="'+path+'" fill="none" stroke="#557567" stroke-width="2"/>'+points+rankPointLabels(annotations,segments,width)+'</svg></div></figure>';
 }
 
 
@@ -111,7 +120,7 @@ function compareMatchRankLines(players,records,esc){
  const grid=[...new Set([1,Math.round((1+high)/2),high])].map(v=>'<path d="M50 '+y(v)+'H'+(width-20)+'" stroke="#d7dfcf"/><text x="44" y="'+(y(v)+4)+'" text-anchor="end">'+v+'</text>').join('');
  const labels=dates.filter((_,i)=>i%Math.max(1,Math.ceil(dates.length/8))===0).map(d=>'<text x="'+x(d)+'" y="270" text-anchor="middle">'+esc(d.slice(5).split('-').reverse().join('/'))+'</text>').join('');
  const annotations=[],segments=[];
- const resultColors={win:'#0057C2',loss:'#C62828'};
- const lines=series.map((rows,k)=>{let path='',connected=false,previous=null;const points=rows.map(r=>{const rank=r[6],date=r[16]||r[0];if(!Number.isFinite(rank)||rank<=0){connected=false;previous=null;return ''}const point={x:x(date),y:y(rank)};if(connected)segments.push([previous.x,previous.y,point.x,point.y]);annotations.push({...point,value:rank,color:colors[k],lane:k});previous=point;path+=(connected?'L':'M')+x(date)+' '+y(rank)+' ';connected=true;const title='<title>'+esc(players[k].name+' · '+date+' · '+r[5]+' · #'+rank+' · '+(r[7]?'ชนะ':'แพ้')+' '+r[8])+'</title>';return r[7]?'<circle cx="'+x(date)+'" cy="'+y(rank)+'" r="4" fill="'+resultColors.win+'">'+title+'</circle>':'<rect x="'+(x(date)-4)+'" y="'+(y(rank)-4)+'" width="8" height="8" fill="'+resultColors.loss+'">'+title+'</rect>'}).join('');return '<path class="comparison-series" d="'+path+'" fill="none" stroke="'+colors[k]+'" stroke-width="2.5" '+(k?'stroke-dasharray="7 4"':'')+'/>'+points}).join('');
- return '<figure class="rank-chart comparison-chart"><figcaption><b>เปรียบเทียบอันดับคู่แข่งและผลรายแมตช์</b></figcaption><p>'+players.map((p,k)=>'<strong style="color:'+colors[k]+'">'+(k?'┄ ':'━ ')+esc(p.name)+'</strong>').join('　')+'</p><p>แกน X: วันแข่ง · แกน Y: อันดับคู่แข่ง ณ วันแข่ง (อันดับดีอยู่ด้านบน) · <b style="color:#0057C2">● ชนะ</b> / <b style="color:#C62828">■ แพ้</b> · ชี้จุดเพื่อดูรายละเอียด · เว้นเส้นเมื่อไม่ทราบอันดับ</p><div class="scroll" tabindex="0"><svg style="min-width:'+width+'px" viewBox="0 0 '+width+' 292" role="img" aria-label="กราฟสองเส้นเปรียบเทียบอันดับคู่แข่งของ '+esc(players.map(p=>p.name).join(' และ '))+' รายละเอียดแต่ละแมตช์อยู่ในตารางด้านล่าง">'+grid+labels+lines+rankPointLabels(annotations,segments,width)+'</svg></div></figure>';
+ const markerLayers=[];
+ const lines=series.map((rows,k)=>{let path='',connected=false,previous=null;const points=rows.map(r=>{const rank=r[6],date=r[16]||r[0];if(!Number.isFinite(rank)||rank<=0){connected=false;previous=null;return ''}const point={x:x(date),y:y(rank)};if(connected)segments.push([previous.x,previous.y,point.x,point.y]);annotations.push({...point,value:rank,color:colors[k],lane:k});previous=point;path+=(connected?'L':'M')+x(date)+' '+y(rank)+' ';connected=true;const outcome=rankMatchOutcome(r[7]);const title='<title>'+esc(players[k].name+' · '+date+' · '+r[5]+' · #'+rank+' · '+outcome.label+' '+(r[8]||''))+'</title>';return outcome.shape==='circle'?'<circle cx="'+x(date)+'" cy="'+y(rank)+'" r="4" stroke="#fff" stroke-width="1" fill="'+outcome.color+'">'+title+'</circle>':'<rect x="'+(x(date)-4)+'" y="'+(y(rank)-4)+'" width="8" height="8" stroke="#fff" stroke-width="1" fill="'+outcome.color+'">'+title+'</rect>'}).join('');markerLayers.push(points);return '<path class="comparison-series" d="'+path+'" fill="none" stroke="'+colors[k]+'" stroke-width="2.5" '+(k?'stroke-dasharray="7 4"':'')+'/>'}).join('');
+ return '<figure class="rank-chart comparison-chart"><figcaption><b>เปรียบเทียบอันดับคู่แข่งและผลรายแมตช์</b></figcaption><p>'+players.map((p,k)=>'<strong style="color:'+colors[k]+'">'+(k?'┄ ':'━ ')+esc(p.name)+'</strong>').join('　')+'</p><p>แกน X: วันแข่ง · แกน Y: อันดับคู่แข่ง ณ วันแข่ง (อันดับดีอยู่ด้านบน) · <b style="color:#0057C2">● ชนะ</b> / <b style="color:#C62828">■ แพ้</b> / <b style="color:#667085">● ยังไม่ยืนยันผล</b> · ชี้จุดเพื่อดูรายละเอียด · เว้นเส้นเมื่อไม่ทราบอันดับ</p><div class="scroll" tabindex="0"><svg style="min-width:'+width+'px" viewBox="0 0 '+width+' 292" role="img" aria-label="กราฟสองเส้นเปรียบเทียบอันดับคู่แข่งของ '+esc(players.map(p=>p.name).join(' และ '))+' รายละเอียดแต่ละแมตช์อยู่ในตารางด้านล่าง">'+grid+labels+lines+rankPointLabels(annotations,segments,width)+'<g class="comparison-result-markers">'+markerLayers.join('')+'</g>'+'</svg></div></figure>';
 }
