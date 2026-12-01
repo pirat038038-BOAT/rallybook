@@ -302,8 +302,7 @@ def publish(staging):
  record=ROOT/'data/github-readback.json';record.write_text(json.dumps(summary,indent=2)+'\n')
  subprocess.run(['git','add','data/github-readback.json'],cwd=ROOT,check=True)
  subprocess.run(['git','commit','-m','Record verified Rallybook live data readback'],cwd=ROOT,check=True)
- subprocess.run(['git','pull','--rebase','origin','main'],cwd=ROOT,check=True)
- subprocess.run(['git','push','origin','HEAD:main'],cwd=ROOT,check=True)
+ subprocess.run(['python3','scripts/push-verified-main.py'],cwd=ROOT,check=True)
  print(json.dumps(summary,indent=2))
  if os.environ.get('GITHUB_STEP_SUMMARY'):
   with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('### Current Rallybook data updated and read back (pending historical assets and native HTML tracked separately)\n```json\n'+json.dumps(summary,indent=2)+'\n```\n')
