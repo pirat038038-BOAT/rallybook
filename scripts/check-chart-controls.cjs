@@ -13,3 +13,19 @@ const single=c.matchRankLine([won,lost],'A',String);
 assert(/<circle\b[^>]*fill="#0057C2"><title>.*?ชนะ/.test(single));
 assert(/<rect\b[^>]*fill="#C62828"><title>.*?แพ้/.test(single));
 console.log('Both players and individual chart: blue wins, red losses, original series identity and colored legend passed');
+
+
+const unresolved=row('2026-06-06',50);unresolved[7]=null;
+const unknownChart=c.compareMatchRankLines([{name:'A'},{name:'B'}],[{rows:[won,unresolved]},{rows:[otherLost]}],String);
+const unknownMarkers=[...unknownChart.matchAll(/<(circle|rect)\b[^>]*fill="([^"]+)"[^>]*><title>(.*?)<\/title>/g)];
+assert.equal(unknownMarkers.length,3);
+assert(unknownMarkers.some(([,shape,color,title])=>shape==='circle'&&color==='#667085'&&title.includes('ยังไม่ยืนยันผล')));
+assert(unknownChart.lastIndexOf('class="comparison-series"')<unknownChart.indexOf('class="comparison-result-markers"'));
+assert(unknownChart.includes('stroke="#fff" stroke-width="1" fill="#0057C2"'));
+assert(unknownChart.includes('stroke="#fff" stroke-width="1" fill="#C62828"'));
+for(const v of [null,undefined,'0','1',2,-1]){
+ const u=row('2026-06-06',50);u[7]=v;
+ const h=c.matchRankLine([u],'A',String);
+ assert(/<circle\b[^>]*fill="#667085"><title>.*?ยังไม่ยืนยันผล/.test(h));
+}
+console.log('Result markers above series lines; white outline and explicit unknown outcome guard passed');
