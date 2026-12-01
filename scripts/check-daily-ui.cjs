@@ -85,3 +85,20 @@ console.log('PASS: tennis tournament counts, same-name male/female separation, e
  const sheet=X.tournamentReportSheets(groups,groups,new Set(groups.map(r=>r.key)),r=>r,'tennis','2026-12-01')[1].rows;const row=sheet.find(r=>r[3]==='Time League');assert.equal(row.at(-4),'00:00');assert.equal(row.at(-3),'23:10');assert.equal(row.at(-2),2);assert.equal(row.at(-1),4);assert.equal(row.length,sheet[0].length);
  console.log('PASS: tournament kickoff range, Thai midnight, missing time, excluded postponed/cancelled, sorting, aligned footer and export');
 }
+
+{
+ const X=context.window.RallybookDaily,base={event:{url:'slot-a',title:'Slot League',country:'TH',level:'ATP 250'},a:{name:'A'},b:{name:'B'}};
+ const [g]=X.tournamentGroups([{...base,id:'am',time:'08:00',status:'completed'},{...base,id:'pm',time:'20:00',status:'scheduled'},{...base,id:'cancelled',time:'12:00',status:'cancelled'},{...base,id:'unknown',time:'TBD',status:'scheduled'}]);
+ assert(X.tournamentVisible(g,{timeFrom:'08:00',timeTo:'08:00'}));
+ assert(X.tournamentVisible(g,{timeFrom:'19:00'}));
+ assert(X.tournamentVisible(g,{timeTo:'09:00'}));
+ assert(!X.tournamentVisible(g,{timeFrom:'11:00',timeTo:'15:00'}));
+ assert(!X.tournamentVisible(g,{timeFrom:'20:00',timeTo:'08:00'}));
+ assert(!X.tournamentVisible(g,{timeFrom:'24:00'}));
+ assert(!X.tournamentVisible(g,{timeFrom:'07:00',selectedOnly:true},false));
+ assert(X.tournamentVisible(g,{timeFrom:'07:00',selectedOnly:true},true));
+ const jsText=fs.readFileSync('dist/daily.js','utf8');
+ assert(jsText.includes('if(foot)foot.innerHTML=tournamentFooterHTML(groups,shown.map(e=>e.g),new Set(picked.map(e=>e.g.key)))'));
+ assert(jsText.includes('timeFrom.onchange=timeTo.onchange=apply'));
+ console.log('PASS actual fixture kickoff filter, excludes empty interval/cancelled, one-sided bounds, selection preservation and shared footer redraw');
+}
