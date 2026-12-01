@@ -105,6 +105,14 @@ def reserve_remote(root, stamp, clock=now):
             return 0, "push_unverified"
     return 0, "concurrent_main_updates"
 
+def refresh_observed_form():
+    """Rebuild private analysis from the existing archive, no provider call."""
+    try:
+        subprocess.run([sys.executable,str(ROOT/"scripts/sportapi-ai-observed-form.py")],
+                       cwd=ROOT,check=True,timeout=25)
+    except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
+        print("SportAPI.ai observed form regeneration failed safely",flush=True)
+
 def reserve():
     TICKET.unlink(missing_ok=True)
     # Recover already observed results before deciding whether a new API call
@@ -116,6 +124,7 @@ def reserve():
             prune_results(history,now())
             save(RESULTS,history)
             print("SportAPI.ai result history seeded from verified cache:",seeded,flush=True)
+        refresh_observed_form()
     if not enabled():
         print("SportAPI.ai reservation skipped: disabled or key unavailable", flush=True)
         return
@@ -442,6 +451,7 @@ def collect():
     save(CACHE, cache)
     report["resultHistory"]=prune_results(history,now())
     save(RESULTS,history)
+    refresh_observed_form()
     save(REPORT, report)
     collect_standings(cache,read(TABLES,{}),report,ticket,token,day)
     print("SportAPI.ai private fixture report", json.dumps(report, ensure_ascii=False), flush=True)
