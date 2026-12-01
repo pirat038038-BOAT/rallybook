@@ -58,3 +58,35 @@ def fill(target,source):
         if good and not periods(target,old) and isinstance(before,list) and len(before)==2 and all(isinstance(x,list) and len(x)<=len(y) and all(points(v)==z for v,z in zip(x,y)) for x,y in zip(before,good)):
             put('periodScores',[[str(x) for x in side] for side in good])
     return changed
+
+# Explicit league/feed categories only. Generic NCAA, qualifiers and mixed
+# competition names are not sufficient to infer the sex category.
+ESPN_GENDER={'basketball/nba':'men','basketball/wnba':'women','basketball/mens-college-basketball':'men','basketball/womens-college-basketball':'women'}
+LEAGUE_GENDER={'nba':'men','wnba':'women','wncaa':'women','ncaaw':'women','ncaam':'men','womensncaabasketball':'women','mensncaabasketball':'men','ncaawomensbasketball':'women','ncaamensbasketball':'men','ncaawomen':'women','ncaamen':'men'}
+
+def explicit_category(row):
+    """Recover only a blank gender from an explicit existing source category."""
+    if '-basketball-' not in str(row.get('id','')) or row.get('gender') or row.get('sourceConflicts'):return False
+    if row.get('provider') not in ('ESPN','Scores24','AiScore','Betapilive') or not isinstance(row.get('source'),str) or not row['source'].startswith('https://') or not instant(row.get('checkedAt')):return False
+    candidates=[]
+    if row.get('provider')=='ESPN':
+        for ctx in row.get('sourceContexts') or []:
+            if not isinstance(ctx,dict) or ctx.get('provider')!='ESPN':continue
+            ids=ctx.get('teamIds')
+            if not isinstance(ids,list) or len(ids)!=2 or any(not x for x in ids) or [str(x) for x in ids]!=[str(row.get('aId')),str(row.get('bId'))]:continue
+            feed=ctx.get('feed')
+            if isinstance(feed,str) and feed in ESPN_GENDER:candidates.append((ESPN_GENDER[feed],'explicit_source_feed',feed))
+    category=row.get('competition')
+    if isinstance(category,str):
+        # Match the whole category, not a substring of an unrelated tournament.
+        value=LEAGUE_GENDER.get(identity(category))
+        if value:candidates.append((value,'explicit_source_category',category))
+        elif re.search(r'\bwomen(?:s|[’\']s)?\b|\bfemale\b',category,re.I) and not re.search(r'\bmixed\b|\bmen(?:s|[’\']s)?\b',category,re.I):
+            candidates.append(('women','explicit_source_category',category))
+        elif re.search(r'\bmen(?:s|[’\']s)?\b|\bmale\b',category,re.I) and not re.search(r'\bmixed\b|\bwomen(?:s|[’\']s)?\b',category,re.I):
+            candidates.append(('men','explicit_source_category',category))
+    if not candidates or len({g for g,_,_ in candidates})!=1:return False
+    g,basis,label=candidates[0]
+    row['gender']=g
+    row.setdefault('fieldEvidence',{})['gender']={'provider':row['provider'],'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'basis':basis,'category':label}
+    return True
