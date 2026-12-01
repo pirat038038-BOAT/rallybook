@@ -265,11 +265,16 @@ def sweep_summary(pages):
         report[key].pop('round_label',None)
     return report
 
-def collect(key,manual=False,history=False,usage_only=False,sweep=False):
+def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None):
+    at=at or dt.datetime.now(dt.timezone.utc)
+    hour=at.astimezone(dt.timezone.utc).hour
     report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
+    report['startedAt']=at.isoformat()
+    report['mode']='manual' if manual else 'hourly'
     # Usage calls are quota-exempt per provider. Recheck actual daily balance
     # before every data call, including when other clients use this key.
     def call(path,params,kind):
+        if report['requests']>=4:raise RuntimeError('per-run data budget exhausted')
         report['usageChecks']+=1
         balance=usage(get('/usage',{},key))
         report['balance']=balance
@@ -287,6 +292,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False):
             return report
         # Four data calls per scheduled run maximum, 24 hourly runs normally.
         # The provider's hard daily cap is authoritative; no retry on refusal.
+        if sweep and not manual:raise ValueError('fixture sweep requires explicit sample')
         if history:
             if not manual:raise ValueError('history requires manual approval')
             sample=call('/history/matches',history_sample_params(dt.datetime.now(dt.timezone.utc)),'history_sample')
@@ -295,7 +301,6 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False):
         f=call('/fixtures',{'limit':LIMIT,'offset':0},'fixtures')
         if f is None:report['status']='quota_reserved';return report
         if sweep:
-            if not manual:raise ValueError('fixture sweep requires explicit sample')
             pages=[f]
             # At most four free requests, following only confirmed pagination.
             while len(pages)<4:
@@ -311,6 +316,27 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False):
         if manual:report['status']='observed';return report
         live=call('/matches',{'status':'live','limit':LIMIT,'offset':0},'live')
         if live is None:report['status']='partial';return report
+        # Every third UTC hour, use spare slots for a deeper fixture sweep.
+        # Live list is still requested in EVERY hourly run. Other hours
+        # preserve the upcoming list and rotate the final enrichment slot.
+        if hour%3==0 and next_page(f) is not None:
+            report['mode']='hourly_fixture_sweep'
+            pages=[f]
+            while len(pages)<3:
+                offset=next_page(pages[-1],(len(pages)-1)*LIMIT)
+                if offset is None:break
+                page=call('/fixtures',{'limit':LIMIT,'offset':offset},'fixtures')
+                if page is None:break
+                pages.append(page)
+                if pagination(page)['offset']!=offset:break
+            report['fixtureSweep']=sweep_summary(pages)
+            combined={'data':[r for page in pages for r in page['data']]}
+            report['fixtureMatchAudit']=fixture_match_audit(combined,[live])
+            if report['requests']<4 and report['fixtureSweep']['allReportedRowsObserved']:
+                u=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming')
+                if u is not None:report['fixtureMatchAudit']=fixture_match_audit(combined,[live,u])
+            report['status']='observed' if report['fixtureSweep']['allReportedRowsObserved'] else 'partial'
+            return report
         u=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming')
         if u is None:report['status']='partial';return report
         rows=f.get('data',[])
@@ -321,20 +347,21 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False):
         choices=[(path,params,kind,next_page(payload)) for path,params,kind,payload in (
             ('/fixtures',{},'fixtures',f),('/matches',{'status':'live'},'live',live),('/matches',{'status':'upcoming'},'upcoming',u))]
         choices=[x for x in choices if x[3] is not None]
-        if choices:
-            path,params,kind,offset=choices[dt.datetime.now(dt.timezone.utc).hour%len(choices)]
+        # Reserve enrichment opportunities even when the fixture list
+        # always overflows. On the other hours prefer list pagination.
+        if choices and hour%3!=1:
+            path,params,kind,offset=choices[hour%len(choices)]
             extra=call(path,{**params,'limit':LIMIT,'offset':offset},kind)
             if extra is not None:
                 if kind=='fixtures':
                     report['extraFixturePageAudit']=fixture_match_audit(extra,[live,u])
                 else:report['fixtureMatchAudit']=fixture_match_audit(f,[live,u,extra])
         else:
-            hour=dt.datetime.now(dt.timezone.utc).hour
             ids=sorted({r[k] for r in rows if isinstance(r,dict) for k in ('player1_id','player2_id') if ident(r.get(k))})
             live_rows,_=unique_rows(live)
             mids=sorted(r['id'] for r in live_rows if r.get('status')=='live')
-            if mids and hour%3==0:extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
-            elif ids and hour%3:extra=call('/players/'+str(ids[hour%len(ids)]),{},'profile')
+            if mids and hour%9 in (0,1):extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
+            elif ids and hour%9 not in (4,7):extra=call('/players/'+str(ids[hour%len(ids)]),{},'profile')
             else:extra=call('/tournaments',{'limit':LIMIT,'offset':0},'tournaments')
         report['status']='observed' if extra is not None else 'partial'
     except urllib.error.HTTPError as e:
@@ -439,6 +466,21 @@ def self_test():
         sr=collect('fake',manual=True,sweep=True)
         assert sr['status']=='observed' and sr['requests']==2 and sr['fixtureSweep']['allReportedRowsObserved']
         assert calls==[('/usage',None),('/fixtures',0),('/usage',None),('/fixtures',200)]
+    calls.clear()
+    def hourly_get(path,params,key,history_approved=False):
+        calls.append((path,params.get('offset')))
+        if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+        if path=='/matches':return {'data':[]}
+        return page1 if params['offset']==0 else page2
+    with patch(__name__+'.get',side_effect=hourly_get):
+        sr=collect('fake',at=t.replace(hour=9))
+        assert sr['mode']=='hourly_fixture_sweep' and sr['requests']==4 and sr['fixtureSweep']['allReportedRowsObserved']
+        assert [p for p,_ in calls if p!='/usage']==['/fixtures','/matches','/fixtures','/matches']
+    calls.clear()
+    with patch(__name__+'.get',side_effect=hourly_get):
+        sr=collect('fake',at=t.replace(hour=10))
+        assert sr['requests']==4 and sr['mode']=='hourly'
+        assert [p for p,_ in calls if p!='/usage']==['/fixtures','/matches','/matches','/tournaments']
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
