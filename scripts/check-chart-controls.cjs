@@ -71,3 +71,20 @@ assert(body.innerHTML.includes('B</strong> · 1 แมตช์'));
 assert.equal(renderedMarkers().length,1);
 assert(body.innerHTML.includes('color:#667085">ยังไม่ยืนยัน 1'));
 console.log('Per-player filtered match counts, missing ranking counts and actual plotted markers passed');
+
+
+vm.runInContext(fs.readFileSync('dist/drilldown.js','utf8'),c);
+const results=[true,1,false,0,null,undefined,'1','0',2].map((v,i)=>{const r=row('2026-06-01',5);r[7]=v;return r});
+const absent=row('2026-06-01',null);absent[7]=1;
+const bars=c.outcomeChart([...results,absent]);
+assert(bars.includes('สีน้ำเงิน = ชนะ')&&bars.includes('สีแดง = แพ้'));
+assert(bars.includes('style="background:#C62828"><i style="width:50%;background:#0057C2"'));
+assert(bars.includes('<td style="color:#0057C2">2</td><td style="color:#C62828">2</td><td>50%</td>'));
+assert(bars.includes('ยังไม่ยืนยันผล (มีอันดับ) 5 แมตช์'));
+assert(bars.includes('ไม่มีอันดับคู่แข่ง 1 แมตช์'));
+assert.equal(results.filter(r=>c.RallybookDrill.resultMatches(r,'win')).length,2);
+assert.equal(results.filter(r=>c.RallybookDrill.resultMatches(r,'loss')).length,2);
+assert.equal(results.filter(r=>c.RallybookDrill.resultMatches(r)).length,4);
+const onlyUnknown=c.outcomeChart(results.slice(4));
+assert(!onlyUnknown.includes('background:#0057C2"></i>'));
+console.log('Rank-bucket blue/red bars and confirmed-result denominator match drilldown filters');
