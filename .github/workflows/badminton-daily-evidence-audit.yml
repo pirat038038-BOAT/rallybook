@@ -1,0 +1,24 @@
+name: Badminton daily evidence audit
+on:
+  pull_request:
+    paths:
+      - "dist/sports-daily.js"
+      - "scripts/badminton-data-quality.py"
+      - "scripts/check-badminton-data-quality.py"
+      - "scripts/check-sports-daily.cjs"
+      - ".github/workflows/badminton-daily-evidence-audit.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python scripts/check-badminton-data-quality.py
+      - run: node scripts/check-sports-daily.cjs

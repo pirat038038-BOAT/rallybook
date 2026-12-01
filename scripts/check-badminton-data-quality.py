@@ -50,3 +50,11 @@ wrong=dict(alias,prices=[2.1,1.8],priceQuotes=[],priceInfo=q)
 assert not Q['daily_quote_index']([wrong],{'alias':match['id']},{match['id']:match})
 assert Q['fresh_state'](match,Q['timestamp'](now),[noid])=='stale'
 print('PASS: explicit identity, selected pair equality and raw alias checks')
+
+# A prematch quote cannot be counted as current live evidence or vice versa.
+assert Q['selected_quote_state'](dict(active,status='live'),Q['timestamp'](now))=='unverified'
+assert Q['selected_quote_state'](dict(active,priceInfo=dict(q,phase='live')),Q['timestamp'](now))=='unverified'
+assert Q['selected_quote_state'](dict(active,status='live',priceInfo=dict(q,phase='live')),Q['timestamp'](now))=='fresh'
+assert Q['selected_quote_state'](dict(active,priceInfo=dict(q,rowBinding={'id':'wrong'})),Q['timestamp'](now))=='unverified'
+assert Q['fresh_state'](dict(active,status='live',prices=[None,None]),Q['timestamp'](now),[q])=='unverified'
+print('PASS: phase-specific freshness and changed fixture binding')

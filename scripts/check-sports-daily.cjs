@@ -136,3 +136,18 @@ assert(S.dailyMissingColumns([rankedBM],'badminton').some(f=>f.name==='อัน
 console.log('PASS: BWF daily columns and exact rank binding');
 
 assert.equal(S.verifiedDailyRanks(bm,rd,bm.date,new Date('2026-11-22T23:59:00+07:00'))[0],null);
+
+// Badminton daily gap audit distinguishes recorded prices from fresh verified pairs.
+const qaNow=Date.parse('2026-12-01T09:00:00+07:00');
+const qaInfo={market:'match_winner',identityVerified:true,sameBookmaker:true,source:'https://scores24.live/',checkedAt:'2026-12-01T08:30:00+07:00',phase:'prematch',sides:[{price:1.8,bookmaker:'Book'},{price:2.1,bookmaker:'book'}]};
+const qaRow={...rows[0],date:'2026-12-01',status:'scheduled',prices:[1.8,2.1],priceInfo:qaInfo,bwfRanks:[{rank:25,points:0},null]};
+assert(S.badmintonFreshPair(qaRow,qaNow));
+assert(!S.badmintonFreshPair({...qaRow,status:'live'},qaNow));
+assert(!S.badmintonFreshPair({...qaRow,priceInfo:{...qaInfo,rowBinding:{id:'wrong'}}},qaNow));
+assert(!S.badmintonFreshPair({...qaRow,priceInfo:{...qaInfo,identityVerified:false}},qaNow));
+const qaGaps=S.badmintonColumnGaps([qaRow,{...qaRow,id:'finished',status:'completed',winner:1,score:['2','0'],periodScores:[['21','21'],['20','15']]}],qaNow);
+assert.equal(qaGaps.find(x=>x.field==='คะแนนสะสม A').missing,0);
+assert.equal(qaGaps.find(x=>x.field==='อันดับโลก B').missing,2);
+assert.equal(qaGaps.find(x=>x.field==='คะแนนรายเกม').missing,1);
+assert.equal(qaGaps.find(x=>x.field==='ราคาคู่ A/B ยืนยันไม่เกิน 1 ชม.').missing,0);
+console.log('PASS: badminton daily column audit uses validated games and phase-specific fresh price pair');
