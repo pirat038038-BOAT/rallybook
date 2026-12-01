@@ -156,3 +156,7 @@ Before copying older badminton metadata, aliases, standings or price observation
 
 ### Upcoming board observation history
 The badminton index retains bounded Scores24 source observations for Bangkok D0..D+7 separately from archive write timestamps. Each attempted date records its result; last usable timestamp, status and row count change only on an actual ok/partial board report. Unsampled dates keep prior observation evidence, failed dates preserve last usable evidence, and old dates expire. An empty usable page means zero source rows, not zero worldwide fixtures. The overall badminton connection status now refers to the center date, rather than the last iterated future date. No new calls or other-sport changes.
+
+
+### Fair upcoming board rotation
+Use the persisted per-date Scores24 attemptedAt ledger to choose the never-attempted or least-recently-attempted upcoming date among Bangkok D+2..D+7. The previous UTC-hour rotation remains the tie breaker and fallback for an empty ledger. Failures consume a turn without changing last usable observations. Invalid or future attempt timestamps cannot starve a date. This avoids repeated manual checks of one offset and missed hourly offsets, with the same single sampled public-board slot and unchanged wider/manual windows. No extra API calls or changes to other sports.

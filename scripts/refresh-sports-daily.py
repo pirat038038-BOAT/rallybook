@@ -431,14 +431,28 @@ def badminton_board_observations(previous,reports,today,checked):
    entry['lastUsableRows']=report.get('matches')
   # Do not convert a failed attempt or an empty page into worldwide coverage.
  return dict(sorted(result.items()))
-def badminton_upcoming_jobs(jobs,today,ahead,now):
+def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None):
  # Hourly collection normally ends at D+2. Reuse that one badminton
  # public-board slot to sample D+2..D+7, keeping D0/D+1 and history.
  # Full/manual wider windows remain unchanged. Do not add a request.
  if ahead!=2:return jobs,None
  original=('scores24','badminton',None,None,today+dt.timedelta(days=2))
  if original not in jobs:return jobs,None
- selected=today+dt.timedelta(days=2+int(now.timestamp()//3600)%6)
+ # Prefer dates never checked, then the least recently attempted date.
+ # Repeated manual runs or skipped hourly schedules must not repeatedly
+ # select the same offset. A failed attempt also consumes its turn.
+ cycle=int(now.timestamp()//3600)%6
+ candidates=[today+dt.timedelta(days=2+(cycle+n)%6) for n in range(6)]
+ records=observations if isinstance(observations,dict) else {}
+ def last_attempt(day):
+  entry=records.get(day.isoformat())
+  if not isinstance(entry,dict):return float('-inf')
+  try:
+   stamp=dt.datetime.fromisoformat(entry['attemptedAt'].replace('Z','+00:00'))
+   if stamp.tzinfo is None or stamp>now:return float('-inf')
+   return stamp.timestamp()
+  except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return float('-inf')
+ selected=min(candidates,key=last_attempt)
  replacement=(*original[:4],selected)
  output=list(jobs);output.remove(original)
  # Put the rotating board immediately after the current badminton board,
@@ -461,7 +475,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if day!=today:jobs.append(('beta',sport,None,None,day))
    jobs.append(('scores24',sport,None,None,day))
    for feed,label in feeds:jobs.append(('espn',sport,feed,label,day))
- jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now)
+ jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'))
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
   try:
