@@ -52,14 +52,18 @@ def plan_slots(ledger, t):
 def reserve():
     TICKET.unlink(missing_ok=True)
     if not enabled():
+        print('SportAPI.ai reservation skipped: collector disabled or key unavailable',flush=True)
         return
     t = now()
     prior = read(REPORT, {})
     if t.timestamp() < prior.get("blockedUntil", 0):
+        print("SportAPI.ai reservation skipped: provider cooldown",flush=True)
         return
     ledger = read(LEDGER, {"slots": {}})
     count = plan_slots(ledger, t)
     if not count:
+        reason = "hour already reserved" if hour(t) in ledger.get("slots",{}) else "local quota ceiling"
+        print("SportAPI.ai reservation skipped: "+reason,flush=True)
         return
     save(LEDGER, ledger)
     # Fail closed: no provider access unless reservation is pushed to main.
@@ -198,12 +202,14 @@ def collect_standings(cache, tables, report, ticket, token, day):
 
 def collect():
     if not enabled() or not TICKET.exists():
+        print("SportAPI.ai collection skipped: no active reservation",flush=True)
         return
     ticket = read(TICKET, {})
     TICKET.unlink()  # A consumed reservation cannot be reused.
     t = now()
     if (ticket.get("hour") != hour(t) or ticket.get("run") != os.environ.get("GITHUB_RUN_ID") or
             ticket.get("attempt") != os.environ.get("GITHUB_RUN_ATTEMPT")):
+        print("SportAPI.ai collection skipped: expired or mismatched reservation",flush=True)
         return
     day = t.astimezone(TZ).date().isoformat()
     cache = read(CACHE, {"days": {}})
