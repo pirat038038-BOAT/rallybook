@@ -89,10 +89,20 @@ def date_only(v):
     try:return dt.date.fromisoformat(v)
     except ValueError:return None
 
+ROUND_CODES=frozenset(('F','SF','QF','R16','R32','R64','R128','RR','BR','Q','Q1','Q2','Q3','Q4','ER'))
+
+def round_evidence(row):
+    q=row.get('is_qualifying')
+    # Qualifying is published under main-draw round codes; don't turn a
+    # main-draw-looking code into a confirmed qualifying round.
+    if q is True:return named(row.get('round_label'))
+    if q is False:return row.get('round_code') in ROUND_CODES
+    return False
+
 def fixtures(data):
     rows,report=unique_rows(data)
     fields=('tournament','round','round_code','round_label','surface','gender','is_qualifying','player1_id','player2_id','player1_name','player2_name','match_id','start_time','event_date','created_at','updated_at','reason')
-    counts=Counter(); dates=Counter(); tours=Counter(); statuses=Counter(); source_dates=Counter(); reasons=Counter(); qualifying=Counter(); calendar_quality=Counter()
+    counts=Counter(); dates=Counter(); tours=Counter(); statuses=Counter(); source_dates=Counter(); reasons=Counter(); qualifying=Counter(); calendar_quality=Counter(); round_quality=Counter()
     for r in rows:
         start=instant(r.get('start_time'))
         dates[start.astimezone(TZ).date().isoformat() if start else 'unknown_local_date']+=1
@@ -106,6 +116,9 @@ def fixtures(data):
         elif not ed and not start:calendar_quality['bothUnknown']+=1
         else:calendar_quality['startOnly']+=1
         q=r.get('is_qualifying');qualifying['qualifying' if q is True else 'main' if q is False else 'unknown']+=1
+        round_quality['usableRound' if round_evidence(r) else 'unknownOrAmbiguousRound']+=1
+        if q is True and not named(r.get('round_label')):round_quality['missingQualifyingLabel']+=1
+        if q is None:round_quality['unknownDrawStage']+=1
         if r.get('reason') in ('walkover','retired','cancelled','default','postponed'):reasons[r['reason']]+=1
         if named(r.get('tour')):tours[r['tour']]+=1
         if r.get('status') in ('scheduled','live','finished','cancelled','postponed'):statuses[r['status']]+=1
@@ -114,7 +127,7 @@ def fixtures(data):
             ok=ident(v) if k.endswith('_id') else type(v) is bool if k=='is_qualifying' else instant(v) is not None if k in ('start_time','created_at','updated_at') else ed is not None if k=='event_date' else named(v)
             if ok:counts[k]+=1
     return {**report,**fields_report(counts,fields,len(rows)),'byBangkokDate':dict(dates),'byRawTour':dict(tours),
-            'statusCounts':dict(statuses),'bySourceEventDate':dict(source_dates),'qualifyingStates':dict(qualifying),'terminalReasons':dict(reasons),'calendarQuality':dict(calendar_quality),'scope':'one_page; date_only_not_converted; no canonical mapping'}
+            'statusCounts':dict(statuses),'bySourceEventDate':dict(source_dates),'qualifyingStates':dict(qualifying),'terminalReasons':dict(reasons),'calendarQuality':dict(calendar_quality),'roundQuality':dict(round_quality),'scope':'one_page; date_only_not_converted; no canonical mapping'}
 
 def score_fields(score,at):
     s=obj(score)
@@ -352,7 +365,7 @@ def canonical_fixture_audit(doc,payload,day):
     for row in rows:
         if row.get('status')!='scheduled':continue
         # Only explicit singles scope from the observed raw tour vocabulary.
-        if row.get('tour') not in ('atp','wta','challenger','challenger_women','itf_men','itf_women'):continue
+        if row.get('tour') not in ('atp','wta','challenger','challenger_men','challenger_women','itf_men','itf_women'):continue
         if row.get('draw') not in (None,'singles'):continue
         a,b=(exact_full_name(row.get(k)) for k in ('player1_name','player2_name'))
         pa,pb=(row.get(k) for k in ('player1_id','player2_id'))
@@ -377,7 +390,7 @@ def canonical_fixture_audit(doc,payload,day):
         row,src=rr[0],pp[0];event=obj(events.get(row[2]))
         counts['exactReviewCandidates']+=1
         for k,missing,present in (
-            ('round',not named(row[9]),named(src.get('round_code'))),
+            ('round',not named(row[9]),round_evidence(src)),
             ('surface',not named(event.get('surface')) or str(event.get('surface')).upper()=='MIXED',
              exact_title(src.get('surface')) in ('hard','clay','grass','carpet','indoor hard','indoor clay'))):
             if missing:
@@ -387,8 +400,7 @@ def canonical_fixture_audit(doc,payload,day):
             'counts':dict(counts),'candidateMissingFields':dict(gaps),
             'candidateProviderFieldsPresent':dict(available),'verifiedImports':0}
 
-def review_canonical(payload,at):
-    day=at.astimezone(TZ).date()
+def review_canonical_day(payload,day):
     path=ROOT/'dist/daily/dates'/(day.isoformat()+'.json')
     try:
         if path.exists():doc=json.loads(path.read_text(encoding='utf-8'))
@@ -398,6 +410,17 @@ def review_canonical(payload,at):
         return {'status':'review_only',**canonical_fixture_audit(doc,payload,day)}
     except FileNotFoundError:return {'status':'canonical_day_missing'}
     except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError):return {'status':'canonical_day_invalid'}
+
+def review_canonical(payload,at):
+    return review_canonical_day(payload,at.astimezone(TZ).date())
+
+def review_future_days(payload,at):
+    # Read existing day files only; absent future boards stay unknown.
+    today=at.astimezone(TZ).date()
+    rows,_=unique_rows(payload)
+    days=sorted({start.astimezone(TZ).date() for row in rows
+                 if (start:=instant(row.get('start_time'))) and today<start.astimezone(TZ).date()<=today+dt.timedelta(days=31)})
+    return {day.isoformat():review_canonical_day(payload,day) for day in days[:7]}
 
 def fixture_scope_plan(at):
     # Keep unsplit tour filters as well as narrower draw/gender slices.
@@ -467,6 +490,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
         f=call('/fixtures',{'limit':LIMIT,'offset':0},'fixtures')
         if f is None:report['status']='quota_reserved';return report
         report['canonicalReview']=review_canonical(f,at)
+        report['futureCanonicalReview']=review_future_days(f,at)
         if sweep:
             pages=[f]
             # At most four free requests, following only confirmed pagination.
@@ -653,7 +677,7 @@ def self_test():
     day=dt.date(2026,12,1)
     row=['te-1','10:00','e','p1','p2','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-01',[],[],'men']
     doc={'date':day.isoformat(),'matches':[row],'players':{'p1':{'name':'John Example'},'p2':{'name':'Mark Sample'}},'events':{'e':{'title':'Test Open','surface':'MIXED'}}}
-    src={'id':7,'tour':'challenger','status':'scheduled','gender':'men','draw':'singles','tournament':'Test Open','player1_name':'Mark Sample','player2_name':'John Example','player1_id':13,'player2_id':12,'start_time':'2026-12-01T03:00:00Z','event_date':'2026-12-01','round_code':'R32','surface':'hard'}
+    src={'id':7,'tour':'challenger','status':'scheduled','gender':'men','is_qualifying':False,'draw':'singles','tournament':'Test Open','player1_name':'Mark Sample','player2_name':'John Example','player1_id':13,'player2_id':12,'start_time':'2026-12-01T03:00:00Z','event_date':'2026-12-01','round_code':'R32','surface':'hard'}
     rev=canonical_fixture_audit(doc,{'data':[src]},day)
     assert rev['counts']['exactReviewCandidates']==1 and rev['candidateProviderFieldsPresent']=={'round':1,'surface':1} and rev['verifiedImports']==0
     assert canonical_fixture_audit(doc,{'data':[src,src]},day)['counts']['noExactCandidateOnPage']==1
@@ -677,6 +701,13 @@ def self_test():
     ff=future_summary({'data':[{'id':1,'status':'upcoming','scheduled_time':'2027-01-01T00:00:00Z'},{'id':2,'status':'live','scheduled_time':'2027-01-01T01:00:00Z'},{'id':3,'status':'upcoming','scheduled_time':None}]},fp,t)
     assert ff['eligibleUpcomingRows']==1 and ff['outsideRequestedScope']==1 and ff['unknownStart']==1 and ff['byBangkokSeason']=={'2027':1}
     assert future_window(t)['from']>t.date().isoformat()
+    assert round_evidence({'is_qualifying':False,'round_code':'R32'})
+    assert not round_evidence({'is_qualifying':None,'round_code':'R32'})
+    assert not round_evidence({'is_qualifying':True,'round_code':'F'})
+    assert round_evidence({'is_qualifying':True,'round_label':'Qualifying: final round'})
+    assert not round_evidence({'is_qualifying':False,'round_code':'garbage'})
+    qq=canonical_fixture_audit(doc,{'data':[dict(src,is_qualifying=True)]},day)
+    assert qq['candidateProviderFieldsPresent']=={'surface':1}
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
