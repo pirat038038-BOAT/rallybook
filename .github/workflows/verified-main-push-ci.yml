@@ -1,0 +1,24 @@
+name: Verified main push regression
+on:
+  pull_request:
+    paths:
+      - scripts/push-verified-main.py
+      - scripts/publish-github-data.py
+      - .github/workflows/hourly-tennis-data.yml
+      - .github/workflows/verified-main-push-ci.yml
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/push-verified-main.py --self-test
+          python -m py_compile scripts/publish-github-data.py
