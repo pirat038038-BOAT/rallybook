@@ -209,6 +209,19 @@ def next_page(meta,current):
     n=meta.get("next_page") if isinstance(meta,dict) else None
     return n if type(n) is int and n==current+1 and n<=100 else 1
 
+def choose_competition(counts, attempts, now):
+    """Prefer untried/oldest competitions so one unfillable table cannot starve others."""
+    if not counts:return None
+    attempts=attempts if isinstance(attempts,dict) else {}
+    floor=dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    eligible={k:v for k,v in counts.items() if re.fullmatch(r"cp_[a-zA-Z0-9]+",k)}
+    if not eligible:return None
+    def priority(k):
+        last=stamp(attempts.get(k))
+        if last and last>now:last=None
+        return (last or floor,-eligible[k],k)
+    return min(eligible,key=priority)
+
 def save_state(state):
     STATE.parent.mkdir(parents=True,exist_ok=True)
     tmp=STATE.with_suffix(".tmp")
@@ -275,10 +288,18 @@ def main():
         counts={}
         for v in links.values():counts[v[0]]=counts.get(v[0],0)+1
         if not counts:return
-        cid=min(counts,key=lambda k:(-counts[k],k))
-        if not re.fullmatch(r"cp_[a-zA-Z0-9]+",cid):return
+        attempts=state.get("standingAttempts")
+        attempts=attempts if isinstance(attempts,dict) else {}
+        cid=choose_competition(counts,attempts,now)
+        if not cid:return
+        # Record attempts before the call; incomplete standings must not starve other leagues.
+        attempts={k:v for k,v in attempts.items() if stamp(v) and now-dt.timedelta(days=7)<=stamp(v)<=now}
+        attempts[cid]=now.isoformat()
+        state["standingAttempts"]=attempts;save_state(state)
         time.sleep(7)
-        data,remaining,_,_=fetch("/competitions/"+cid+"/standings",token)
+        data,remaining,limit,_=fetch("/competitions/"+cid+"/standings",token)
+        if limit!=50 or remaining is None:
+            state["status"]="invalid_standings_quota";save_state(state);return
         if not isinstance(data,dict) or (data.get("competition") or {}).get("id")!=cid:return
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
         n=fill(doc,links,data,checked)
