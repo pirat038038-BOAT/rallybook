@@ -180,4 +180,24 @@ class Tests(unittest.TestCase):
         self.assertEqual(links,{})
         self.assertEqual(counts,{})
 
+    def test_free_quota_validates_both_responses(self):
+        valid=M["valid_quota"]
+        for value in (0,5,49,50):self.assertTrue(valid(value,50))
+        for value in (None,True,-1,51,"50",3.5):self.assertFalse(valid(value,50))
+        for limit in (None,100,"50",50.0,True):self.assertFalse(valid(10,limit))
+
+    def test_collection_diagnostics_counts_requested_day_only(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,13,tzinfo=timezone.utc)
+        rows=[row(),row(id="unmatched",a="Gamma",b="Delta"),row(id="tomorrow",start="2026-12-01T12:00:00Z")]
+        result=M["collection_diagnostics"](rows,[match()],"2026-11-30",now)
+        self.assertEqual(result,dict(localFixtures=2,providerFixtures=1,exactBoundFixtures=1,resultOrMetadataGapFixtures=2,exactBoundResultOrMetadataGaps=1,standingGapFixtures=2,exactBoundStandingGaps=1))
+
+    def test_collection_diagnostics_rejects_ambiguous_identity(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,13,tzinfo=timezone.utc)
+        result=M["collection_diagnostics"]([row(),row(id="duplicate")],[match()],"2026-11-30",now)
+        self.assertEqual(result["exactBoundFixtures"],0)
+        self.assertEqual(result["exactBoundStandingGaps"],0)
+
 if __name__=="__main__":unittest.main()
