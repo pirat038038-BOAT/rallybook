@@ -3,6 +3,8 @@
   "reservedAt": "2026-12-01T20:13:29.885525+00:00",
   "reservedHour": "2026-12-01T20",
   "reserved": 2,
-  "status": "reserved_not_confirmed",
-  "recordedAt": "2026-12-01T20:13:29.886065+00:00"
+  "status": "collector_returned",
+  "recordedAt": "2026-12-01T20:13:38.812965+00:00",
+  "collectorStatus": "games_and_reserved_calendar",
+  "requests": 2
 }
