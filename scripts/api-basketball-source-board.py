@@ -70,9 +70,23 @@ def reserved_calendar_date(dist,first,local_now,attempts=None):
         day=(today-dt.timedelta(days=1)).isoformat()
         return day if day!=first else None
     if local_now.hour not in (11,19):return None
+    window=range(2,8) if local_now.hour==11 else range(8,15) if today.toordinal()%2==0 else range(15,31)
+    return calendar_choice(dist,first,local_now,attempts,window)
+
+def spare_history_date(dist,first,local_now,attempts=None):
+    """Only called after odds and metadata priorities leave a spare request.
+    Protect today if the first request was tomorrow; keep yesterday's slot.
+    Three existing spare slots sample distinct historical windows.
+    """
+    if first!=local_now.date().isoformat():return None
+    windows={5:range(-7,-1),13:range(-14,-7),21:range(-30,-14)}
+    window=windows.get(local_now.hour)
+    return calendar_choice(dist,first,local_now,attempts,window) if window else None
+
+def calendar_choice(dist,first,local_now,attempts,window):
+    today=local_now.date()
     attempts=attempts if isinstance(attempts,dict) else {}
     choices=[]
-    window=range(2,8) if local_now.hour==11 else range(8,15) if today.toordinal()%2==0 else range(15,31)
     for delta in window:
         day=(today+dt.timedelta(days=delta)).isoformat()
         if day==first:continue
@@ -90,7 +104,7 @@ def reserved_calendar_date(dist,first,local_now,attempts=None):
 def record_calendar_attempt(attempts,day,stamp):
     """Private bounded attempt state; never change a published checkedAt."""
     today=stamp.astimezone(TZ).date()
-    allowed={(today+dt.timedelta(days=i)).isoformat() for i in range(-1,31)}
+    allowed={(today+dt.timedelta(days=i)).isoformat() for i in range(-30,31)}
     prior=attempts if isinstance(attempts,dict) else {}
     kept={k:v for k,v in prior.items() if k in allowed and (t:=F['instant'](v)) and t<=stamp}
     if day in allowed:kept[day]=stamp.isoformat()

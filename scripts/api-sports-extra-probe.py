@@ -326,10 +326,17 @@ def collect_import(sport,stamp):
    if basketball_metadata(games,report,day,bool(key),L):return report
   if not key:
    if sport=='basketball':
-    second=B['secondary_date'](target_date,now().astimezone(TZ))
-    second_games=fetch(sport,'/games',{'date':second,'timezone':'Asia/Bangkok'},report,day)
+    local_now=now().astimezone(TZ)
+    history=B['spare_history_date'](D,target_date,local_now,calendar_attempts)
+    second=history or B['secondary_date'](target_date,local_now)
+    if history:report['spareHistoricalDate']=history
+    before=report['requests']
+    try:second_games=fetch(sport,'/games',{'date':second,'timezone':'Asia/Bangkok'},report,day)
+    finally:
+     if report['requests']>before:
+      save(BASKETBALL_CALENDAR_ATTEMPTS,B['record_calendar_attempt'](calendar_attempts,second,now()))
     report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
-    report['status']='games_only_no_mapped_odds_target'
+    report['status']='games_and_spare_history' if history else 'games_only_no_mapped_odds_target'
    else:report['status']='no_unchecked_mapped_target'
    return report
   try:odds=fetch(sport,'/odds',params,report,day)

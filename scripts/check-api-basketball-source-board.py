@@ -170,7 +170,7 @@ class SourceBoard(unittest.TestCase):
    d=pathlib.Path(tmp);local=dt.datetime.fromisoformat(DAY+'T11:00:00+07:00')
    choose=B['reserved_calendar_date'];record=B['record_calendar_attempt']
    self.assertEqual(choose(d,DAY,local),'2026-12-03')
-   attempts=record({'2026-11-01':local.isoformat(),'2026-12-05':'invalid'},'2026-12-03',local)
+   attempts=record({'2026-10-31':local.isoformat(),'2026-12-05':'invalid'},'2026-12-03',local)
    self.assertEqual(set(attempts),{'2026-12-03'})
    self.assertEqual(choose(d,DAY,local.replace(hour=11,minute=30),attempts),'2026-12-04')
    self.assertFalse((d/'basketball-api'/'2026-12-03.json.gz').exists())
@@ -197,6 +197,23 @@ class SourceBoard(unittest.TestCase):
     edge=(today+dt.timedelta(days=30)).isoformat()
     outside=(today+dt.timedelta(days=31)).isoformat()
     self.assertEqual(set(record({outside:t.isoformat()},edge,t)),{edge})
+ def test_spare_historical_windows(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);choose=B['spare_history_date'];record=B['record_calendar_attempt']
+   local=dt.datetime.fromisoformat(DAY+'T05:00:00+07:00')
+   for hour,oldest in ((5,7),(13,14),(21,30)):
+    t=local.replace(hour=hour)
+    day=(t.date()-dt.timedelta(days=oldest)).isoformat()
+    self.assertEqual(choose(d,DAY,t),day)
+    attempts=record({},day,t)
+    self.assertIn(day,attempts)
+    self.assertEqual(choose(d,DAY,t,attempts),(t.date()-dt.timedelta(days=oldest-1)).isoformat())
+    self.assertIsNone(choose(d,'2026-12-02',t,attempts))
+    self.assertEqual(choose(d,DAY,t,{day:'malformed'}),day)
+   for hour in set(range(24))-{5,13,21}:
+    self.assertIsNone(choose(d,DAY,local.replace(hour=hour)))
+   self.assertEqual(set(record({'2026-10-31':local.isoformat()},'2026-11-01',local)),{'2026-11-01'})
+   self.assertEqual(B['reserved_calendar_date'](d,DAY,local.replace(hour=3)),'2026-11-30')
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')

@@ -294,3 +294,11 @@ completed=M['basketball_reservation_status'](stamp,stamp,'collector_returned',{'
 assert completed['collectorStatus']=='stopped' and completed['requests']==1 and completed['reason']=='provider_plan_restricted'
 assert 'secret' not in completed and 'raw' not in completed
 print('PASS basketball reservation marker distinguishes unconfirmed, expired and returned attempts')
+
+# Spare history is subordinate to the existing reserved request, metadata and odds paths.
+# Confirm the fallback remains inside the two-call collector, not a new network loop.
+source=(ROOT/'scripts/api-sports-extra-probe.py').read_text()
+assert source.index("if basketball_metadata(games,report,day,bool(key),L):return report") < source.index("history=B['spare_history_date']")
+assert source.index("  if not key:\n   if sport=='basketball':") < source.index("history=B['spare_history_date']") < source.index("  try:odds=fetch(sport,'/odds'")
+assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
+print('PASS basketball spare history preserves metadata and odds priority and existing quota')
