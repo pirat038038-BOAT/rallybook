@@ -108,4 +108,21 @@ class Tests(unittest.TestCase):
             self.assertEqual(permission({"status":"free_key_verified","remaining":remaining},True),"reserve_quota")
         self.assertEqual(permission({"status":"free_key_verified","remaining":6},True),"allowed")
 
+    def test_complete_standings_validates_numbers_and_nested_fallback(self):
+        complete=M["complete"]
+        valid=dict(rank=1,points=0,wins=0,losses=0)
+        self.assertTrue(complete(valid))
+        self.assertTrue(complete(dict(valid,views={"overall":{"wins":None,"losses":0}})))
+        for k,v in (("rank",0),("wins",-1),("losses",True),("points","0"),("points",float("inf")),("rank",1.5)):
+            with self.subTest(field=k,value=v):
+                self.assertFalse(complete(dict(valid,**{k:v})))
+
+    def test_standing_gap_requires_two_sides_and_excludes_disputes(self):
+        valid=dict(rank=1,points=0,wins=0,losses=0)
+        fixtures=[row(id="full",standings=[valid,valid]),row(id="one",standings=[valid]),
+                  row(id="empty",standings=[]),row(id="bad",standings={"a":valid}),
+                  row(id="disputed",sourceConflicts=["conflict"]),row(id="finished",status="completed"),
+                  row(id="live",status="live",standings=[valid,None])]
+        self.assertEqual([r["id"] for r in M["standing_gaps"](fixtures)],["one","empty","bad","live"])
+
 if __name__=="__main__":unittest.main()

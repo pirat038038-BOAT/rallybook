@@ -68,8 +68,25 @@ def record(raw,comp,scope,checked,url):
 
 def complete(s):
     if not isinstance(s,dict):return False
-    overall=(s.get('views') or {}).get('overall') or {}
-    return all((overall.get(k) if overall.get(k) is not None else s.get(k)) is not None for k in ('wins','losses')) and s.get('rank') is not None and s.get('points') is not None
+    views=s.get('views')
+    overall=views.get('overall') if isinstance(views,dict) else None
+    overall=overall if isinstance(overall,dict) else {}
+    values=[overall.get(k) if overall.get(k) is not None else s.get(k) for k in ('wins','losses')]
+    values.extend((s.get('rank'),s.get('points')))
+    return all(type(v) in (int,float) and 0<=v<float('inf') and v==int(v) for v in values) and values[2]>0
+
+def standing_gaps(rows):
+    gaps=[]
+    for r in rows:
+        if r.get("status") not in ("scheduled","live") or r.get("sourceConflicts"):continue
+        sides=r.get("standings")
+        if not isinstance(sides,list) or len(sides)!=2 or not all(complete(s) for s in sides):
+            gaps.append(r)
+    return gaps
+
+def report_skip(reason):
+    # Fixed reason codes only; no provider payloads or credentials.
+    print("VolleyballAPI recovery skipped: "+reason,flush=True)
 
 def fill(doc,links,payload,checked):
     comp=payload.get("competition") or {}
@@ -268,13 +285,14 @@ def main():
         snapshot=read(path)
         if snapshot.get("sport")=="volleyball" and snapshot.get("date")==date:
             docs[date]=(path,snapshot)
-    if day not in docs:return
+    if day not in docs:report_skip("missing_current_day_snapshot");return
     p,doc=docs[day]
-    gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
+    gaps=standing_gaps(doc["matches"])
     result_gaps=any(needs_result(row,now) for _,snap in docs.values() for row in snap["matches"])
     yesterday_gaps=any(needs_result(row,now) for date,(_,snap) in docs.items() if date!=day for row in snap["matches"])
     metadata_gaps=any(META["needs_metadata"](row) for row in doc["matches"])
-    if not gaps and not result_gaps and not metadata_gaps:return
+    if not gaps and not result_gaps and not metadata_gaps:report_skip("no_recoverable_gaps");return
+    print(json.dumps({"volleyballStandingGapMatches":len(gaps),"volleyballResultGaps":result_gaps,"volleyballMetadataGaps":metadata_gaps}),flush=True)
     selected_day=query_day(now,yesterday_gaps)
     pages=state.get("pages") or {}
     page=pages.get(selected_day,1)
@@ -301,19 +319,19 @@ def main():
         print(json.dumps({"volleyballResultRecovery":recovered,"queryDate":query_day(now,yesterday_gaps)}),flush=True)
         state.update(recoveredResults=recovered,recoveredMetadata=metadata);save_state(state)
         # A newly verified gender may make a previously incomplete table match eligible.
-        gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
-        if remaining<=5:return
+        gaps=standing_gaps(doc["matches"])
+        if remaining<=5:report_skip("provider_quota_reserve");return
         # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
         all_links=bind(doc['matches'],matches)
         gap_ids={r['id'] for r in gaps}
         links={k:v for k,v in all_links.items() if k in gap_ids}
         counts={}
         for v in links.values():counts[v[0]]=counts.get(v[0],0)+1
-        if not counts:return
+        if not counts:report_skip("no_exact_standing_target");return
         attempts=state.get("standingAttempts")
         attempts=attempts if isinstance(attempts,dict) else {}
         cid=choose_competition(counts,attempts,now)
-        if not cid:return
+        if not cid:report_skip("no_valid_competition_target");return
         # Record attempts before the call; incomplete standings must not starve other leagues.
         attempts={k:v for k,v in attempts.items() if stamp(v) and now-dt.timedelta(days=7)<=stamp(v)<=now}
         attempts[cid]=now.isoformat()
@@ -322,7 +340,10 @@ def main():
         data,remaining,limit,_=fetch("/competitions/"+cid+"/standings",token)
         if limit!=50 or remaining is None:
             state["status"]="invalid_standings_quota";save_state(state);return
-        if not isinstance(data,dict) or (data.get("competition") or {}).get("id")!=cid:return
+        competition=data.get("competition") if isinstance(data,dict) else None
+        if not isinstance(competition,dict) or competition.get("id")!=cid:
+            state.update(status="invalid_standings_identity",remaining=remaining);save_state(state)
+            report_skip("invalid_standings_identity");return
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
         n=fill(doc,links,data,checked)
         if n:
