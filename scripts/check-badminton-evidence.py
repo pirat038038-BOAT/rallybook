@@ -267,3 +267,20 @@ assert not invalid.get('periodScoreConflict')
 # removing the independently agreed match winner.
 assert merge([{'aKey':'A','status':'completed','periodScores':first['periodScores'],'periodScoreConflict':True}],{'aKey':'A'})['periodScoreConflict']
 print('PASS: conflicting complete game scores persist without invalidating agreeing match totals')
+
+# Rotate the existing D+2 public slot; never add a call or change other jobs.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_upcoming_jobs')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'upcoming-rotation','exec'),scope)
+rotate=scope['badminton_upcoming_jobs'];today=dt.date(2026,12,1);clock=dt.datetime(2026,12,1,0,tzinfo=dt.timezone.utc)
+work=[(provider,sport,None,None,today+dt.timedelta(days=n)) for n in (0,1,-1,2,-2,-3) for sport in ('football','badminton') for provider in ('beta','scores24')]
+selected=set()
+for hour in range(6):
+ ordered,day=rotate(work,today,2,clock+dt.timedelta(hours=hour));selected.add(day)
+ assert len(ordered)==len(work)
+ assert [j for j in ordered if j[:2]!=('scores24','badminton')]==[j for j in work if j[:2]!=('scores24','badminton')]
+ assert all(j in ordered for j in work if j!=('scores24','badminton',None,None,today+dt.timedelta(days=2)))
+ assert ordered[ordered.index(('scores24','badminton',None,None,today))+1]==('scores24','badminton',None,None,day)
+assert selected=={today+dt.timedelta(days=n) for n in range(2,8)}
+assert rotate(work,today,7,clock)==(work,None)
+assert rotate([],today,2,clock)==([],None)
+print('PASS: rotate existing badminton upcoming board through D+2..D+7 without additional requests')
