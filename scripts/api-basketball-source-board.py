@@ -39,12 +39,13 @@ def snapshot(games,rows,day,stamp):
             if t>stamp or not total or total[0]==total[1]:status='unconfirmed';total=periods=None
             else:winner=1 if total[0]>total[1] else 2
         if status=='live' and t>stamp:status='unconfirmed';total=periods=None
+        halves=G['half_scores'](raw_status,total,periods) if status=='completed' else None
         teamids=[integer(raw['teams'][k].get('id')) for k in ('home','away')]
         out.append({'id':'api-basketball-'+sid,'sourceMatchId':sid,'date':day,'time':t.astimezone(TZ).strftime('%H:%M'),'start':t.isoformat(),
          'a':f['home'],'b':f['away'],'aId':teamids[0],'bId':teamids[1],'competition':f['league'],'leagueId':f['leagueId'],'season':f['season'],
          'country':string(f.get('country')),'competitionType':string(raw['league'].get('type')),'round':string(raw.get('stage')),
          'week':string(raw.get('week')) if type(raw.get('week')) is not int else str(raw['week']),'venue':string(raw.get('venue')),
-         'status':status,'sourceStatus':raw_status,'score':total,'scoreBasis':G['total_basis'](raw,total),'periodScores':periods,'winner':winner,'provider':'API-Basketball',
+         'status':status,'sourceStatus':raw_status,'score':total,'scoreBasis':G['total_basis'](raw,total),'periodScores':periods,'halfScores':halves,'halfScoreBasis':'verified_quarter_sum' if halves is not None else None,'winner':winner,'provider':'API-Basketball',
          'source':G['SOURCE'],'checkedAt':stamp.isoformat(),'canonicalId':r['id'] if r else None,'mappingStatus':reason})
     out.sort(key=lambda r:(r['start'],r['id']))
     return {'sport':'basketball','date':day,'provider':'API-Basketball','source':G['SOURCE'],'checkedAt':stamp.isoformat(),'sourceOnly':True,'sourceCount':len(games),'matches':out,'counts':dict(counts)}

@@ -43,6 +43,19 @@ def score_parts(raw):
     if short=='AOT' and (len(periods[0])!=5 or regulation[0]!=regulation[1]):return None,None
     return sums,periods
 
+def half_scores(short,total,periods):
+    """Derive regulation half scores only from a coherent completed breakdown.
+    Each output pair is in source home/away order. Overtime is excluded.
+    """
+    if short not in ('FT','AOT') or not isinstance(total,list) or len(total)!=2 or not isinstance(periods,list) or len(periods)!=2:return None
+    length=4 if short=='FT' else 5
+    if any(not isinstance(s,list) or len(s)!=length or any(type(v) is not int or v<0 for v in s) for s in periods):return None
+    if [sum(s) for s in periods]!=total or total[0]==total[1]:return None
+    regulation=[sum(s[:4]) for s in periods]
+    if short=='FT' and regulation[0]==regulation[1]:return None
+    if short=='AOT' and (regulation[0]!=regulation[1] or not any(s[4] for s in periods)):return None
+    return [[sum(s[:2]) for s in periods],[sum(s[2:4]) for s in periods]]
+
 def total_basis(raw,total):
     if total is None:return None
     return 'complete_period_sum' if any(raw['scores'][k].get('total') is None for k in ('home','away')) else 'provider_reported'
