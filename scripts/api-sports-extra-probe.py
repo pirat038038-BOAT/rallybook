@@ -162,25 +162,20 @@ def collect_import(sport,stamp):
    if target_date is None:
     # Even when no pre-match odds need recovery, the already authorized games
     # endpoint can fill missing fields in today's existing fixtures.
-    if not boards.get(local):
-     report['status']='no_canonical_fixture';return report
     target_date=local
    # Keep the full canonical board in the matching index: even a completed or
    # fully covered nearby fixture must still be able to veto an ambiguous link.
-   primary=boards[target_date]
-   gap_weights=gaps[target_date]
+   primary=boards.get(target_date,[])
+   gap_weights=gaps.get(target_date,{})
    report.update(targetDate=target_date,upcomingCanonical=len(gap_weights),missingOrStaleMarketWeight=sum(gap_weights.values()))
   else:
    primary=M['read'](D/'sports-daily'/sport/(local+'.json.gz'),{'matches':[]})['matches']
   games=fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
   if sport=='basketball':
-   F=runpy.run_path(str(ROOT/'scripts/api-basketball-games-recovery.py'))
-   path=D/'sports-daily'/sport/(target_date+'.json.gz')
-   board=M['read'](path,{})
-   if board.get('date')==target_date and board.get('sport')==sport:
-    recovery=F['apply'](board,games,now())
-    report['gameRecovery']=recovery
-    if any(recovery.get(k,0) for k in ('country','round','periodScores')):M['save'](path,board)
+   B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
+   saved=B['publish'](D,games,target_date,now())
+   report['sourceBoard']=saved
+   report['gameRecovery']=saved['gameRecovery']
   links=M['eligible_links'](games,primary,sport)
   if gap_weights is not None:
    links={sid:pair for sid,pair in links.items() if gap_weights.get(pair[1].get('id'),0)>0}
@@ -193,7 +188,14 @@ def collect_import(sport,stamp):
   stored=cursor.get(sport,{})
   selected_cursor=priority['cursor_for'](stored,target_date,local) if priority else stored
   key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
-  if not key:report['status']='no_unchecked_mapped_target';return report
+  if not key:
+   if sport=='basketball':
+    second=B['secondary_date'](target_date,now().astimezone(TZ))
+    second_games=fetch(sport,'/games',{'date':second,'timezone':'Asia/Bangkok'},report,day)
+    report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
+    report['status']='games_only_no_mapped_odds_target'
+   else:report['status']='no_unchecked_mapped_target'
+   return report
   try:odds=fetch(sport,'/odds',params,report,day)
   except Stop as e:
    if sport=='basketball' and str(e)=='provider_plan_restricted':
