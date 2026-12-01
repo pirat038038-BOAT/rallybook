@@ -26,7 +26,7 @@ def stamp(v):
     except (ValueError,TypeError,AttributeError): return None
 
 def key(v):
-    return unicodedata.normalize("NFC",str(v or "")).casefold().strip()
+    return META["norm"](v)
 
 def bind(rows,external,statuses=('scheduled','live')):
     """Match exact ordered or reversed team names, start, competition, gender.
