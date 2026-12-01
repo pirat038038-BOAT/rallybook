@@ -4,6 +4,7 @@ Reject undocumented or untimestamped quotes instead of treating download as fres
 """
 import datetime as dt,gzip,json,pathlib,re,runpy
 from collections import Counter,defaultdict
+from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 M=runpy.run_path(str(ROOT/'scripts/free-odds-supplement.py'))
 instant,number,read,save=M['instant'],M['number'],M['read'],M['save']
@@ -36,6 +37,13 @@ def resolve_games(sources,primary,sport):
   k=M['identity'](row.get('a'),row.get('b'),row.get('start'))
   if k:exact[k].append(row)
  counts=Counter(str(f['id']) for f in valid)
+ source_identities=Counter(M['identity'](f.get('home'),f.get('away'),f.get('kickoff_utc')) for f in valid)
+ # Preserve ambiguity vetoes even for candidates discarded by the base resolver.
+ index=M['mapping_index'](primary,sport)
+ base_proposals=defaultdict(set)
+ for f in valid:
+  proposal=M['smart_bind'](f,index,sport)
+  if proposal:base_proposals[proposal['id']].add(str(f['id']))
  row_counts=Counter(r.get('id') for r in primary)
  for f in valid:
   sid=str(f['id'])
@@ -45,9 +53,11 @@ def resolve_games(sources,primary,sport):
   if not names:continue
   k=M['identity'](f.get('home'),f.get('away'),f.get('kickoff_utc'))
   candidates=exact.get(k,[]) if k else []
-  if len(candidates)!=1:continue
+  if len(candidates)!=1 or source_identities[k]!=1:continue
   row=candidates[0]
-  if not row.get('id') or row_counts[row['id']]!=1 or row.get('sourceConflicts'):continue
+  if not row.get('id') or row_counts[row['id']]!=1 or row.get('sourceConflicts') or base_proposals[row['id']]-{sid}:continue
+  start=instant(f.get('kickoff_utc'))
+  if not start or row.get('date')!=start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat():continue
   if M['country_key'](row.get('country'))!=country or row.get('competition') not in names or not M['compatible_context'](f,row):continue
   # Only equivalent confirmed lifecycle states. Do not resolve a reschedule
   # or source disagreement by changing status or ignoring the conflict.
