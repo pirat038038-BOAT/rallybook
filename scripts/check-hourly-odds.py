@@ -658,3 +658,21 @@ assert CR['previous_status']({'season':{'year':2025,'endDate':'2027-05-01'}},202
 assert CR['previous_status']({'season':{'year':2025,'endDate':'2026-05-01'}},2025,bridge_now)=='missing_season_label'
 assert CR['previous_status'](season_doc,2025,bridge_now)=='ok'
 print('PASS: previous-season target identity, cache preservation and specific season-validation outcomes')
+
+# Duplicate observations at identical price remain valid; contradictions in a
+# single snapshot cannot count as complete and cannot be repaired by mixing IDs.
+for market,quotes in [('moneyline',[paired,other]),('1x2',three),('totals',[totals[0],{**totals[1],'line':20.5}])]:
+    valid=list(quotes)
+    assert complete_report(valid+[valid[0]],market)['matchesWithCompleteFreshPrices']==1
+    conflict=valid+[{**valid[0],'price':float(valid[0]['price'])+.1}]
+    assert complete_report(conflict,market)['matchesWithCompleteFreshPrices']==0
+    assert complete_report(conflict,market)['matchesWithConflictingFreshQuotes']==1
+    assert complete_report([{**q,'sourceMatchId':str(i)} for i,q in enumerate(valid)],market)['matchesWithCompleteFreshPrices']==0
+    assert complete_report([{**q,'observationBasis':('market_polled_at' if i==0 else 'provider_snapshot_update')} for i,q in enumerate(valid)],market)['matchesWithCompleteFreshPrices']==0
+    assert complete_report([{**q,'phase':'live','stage':'prematch'} for q in valid],market)['matchesWithCompleteFreshPrices']==0
+    assert complete_report([{**q,'identityVerified':False} for q in valid],market)['matchesWithCompleteFreshPrices']==0
+conflicted_tennis=[paired,other,{**paired,'price':2.3}]
+assert R['tennis_winner_audit'](conflicted_tennis,{'a'},now)['completeFreshMatches']==0
+assert R['tennis_winner_audit'](conflicted_tennis,{'a'},now)['matchesWithConflictingQuotes']==1
+assert R['tennis_winner_audit']([paired,other,paired],{'a'},now)['completeFreshMatches']==1
+print('PASS: complete-market conflict detection, provider fixture separation and explicit phase consistency')
