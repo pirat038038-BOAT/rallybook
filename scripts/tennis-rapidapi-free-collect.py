@@ -862,6 +862,28 @@ def self_test():
     families={k for d in range(3) for h in range(24) for k,_,_ in plan(t.replace(hour=h)+dt.timedelta(days=d))}
     assert families=={'upcoming','results','rankings','live','live_odds','prematch_odds','player_profile','calendar'}
     assert all(plan(t.replace(hour=h))[0][2].get('page',1)==1 for h in range(24))
+
+    # A planned daily calendar opportunity does not depend on live match availability.
+    days=[dt.datetime(2026,12,1,7,tzinfo=UTC)+dt.timedelta(days=i) for i in range(4)]
+    tasks=[plan(d)[1] for d in days]
+    assert all(k=='calendar' for k,_,_ in tasks)
+    assert {(p.split('/')[3],int(p.rsplit('/',1)[-1])) for _,p,_ in tasks}=={('atp',2026),('wta',2026),('atp',2027),('wta',2027)}
+    for day in days:
+        assert sum(len(plan(day.replace(hour=h))) for h in range(24))==48
+    for _,path,params in tasks:
+        assert dt.date.fromisoformat(params['since']).year==int(path.rsplit('/',1)[-1])
+        s=calendar_summary({'data':[{}],'pageNo':1,'total':5,'hasNextPage':True},path,params)
+        assert s['requestedSeason']==int(path.rsplit('/',1)[-1]) and s['rowsReturned']==1
+        assert s['providerTotal']==5 and s['hasNextPage'] is True and s['canonicalCoveragePct'] is None
+        assert not calendar_summary({'data':[]},path,params)['reportedPageConfirmed']
+        try:calendar_summary({'data':[],'pageNo':2},path,params)
+        except ValueError:pass
+        else:raise AssertionError('wrong calendar page accepted')
+    for i in range(4):
+        jan=dt.datetime(2027,1,1,7,tzinfo=UTC)+dt.timedelta(days=i)
+        assert plan(jan)[1][1].endswith('/2027')
+    print('PASS calendar four-day season rotation, unchanged 48-call plan, year rollover and response scope')
+
     assert not sufficient({}) and not sufficient({'x-ratelimit-requests-remaining':2,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
     assert sufficient({'x-ratelimit-requests-remaining':10,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
     ev={'id':'42','tourType':'atp','status':'InPlay','matchKey':'1-2-3-4'}
