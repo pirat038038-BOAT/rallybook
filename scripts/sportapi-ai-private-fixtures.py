@@ -6,6 +6,7 @@ import pathlib
 import runpy
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
@@ -49,29 +50,72 @@ def plan_slots(ledger, t):
     if count:
         slots[key] = count
     return count
+def reserve_remote(root, stamp, clock=now):
+    """Commit only the quota ledger on the current remote tip, not the dirty refresh tree.
+
+    A non-fast-forward race is safe to reconsider only after fetching the new
+    ledger. Never force push or assume a failed/ambiguous push was successful.
+    """
+    ledger_path = "data/sportapi-ai-quota.json"
+    report_path = "data/sportapi-ai-fixture-health.json"
+    def git(*args, env=None, input=None, check=True):
+        return subprocess.run(["git", *args], cwd=root, env=env, input=input,
+                              text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              check=check, timeout=25)
+    def remote_json(base, path, default):
+        exists = git("ls-tree", base, "--", path).stdout.strip()
+        if not exists:
+            return default
+        return json.loads(git("show", base+":"+path).stdout)
+    for attempt in range(3):
+        if hour(clock()) != hour(stamp):
+            return 0, "hour_changed"
+        git("fetch", "--no-tags", "origin", "refs/heads/main")
+        base = git("rev-parse", "FETCH_HEAD").stdout.strip()
+        prior = remote_json(base, report_path, {})
+        if clock().timestamp() < prior.get("blockedUntil", 0):
+            return 0, "provider_cooldown"
+        ledger = remote_json(base, ledger_path, {"slots": {}})
+        if hour(stamp) in ledger.get("slots", {}):
+            return 0, "hour_already_reserved"
+        count = plan_slots(ledger, stamp)
+        if not count:
+            return 0, "local_quota_ceiling"
+        with tempfile.TemporaryDirectory(prefix="sportapi-ledger-") as temp:
+            env = {**os.environ, "GIT_INDEX_FILE": str(pathlib.Path(temp)/"index"),
+                   "GIT_AUTHOR_NAME": "rallybook-hourly-bot",
+                   "GIT_AUTHOR_EMAIL": "41898282+github-actions[bot]@users.noreply.github.com",
+                   "GIT_COMMITTER_NAME": "rallybook-hourly-bot",
+                   "GIT_COMMITTER_EMAIL": "41898282+github-actions[bot]@users.noreply.github.com"}
+            git("read-tree", base, env=env)
+            raw = json.dumps(ledger, ensure_ascii=False, separators=(",", ":"))+"\n"
+            blob = git("hash-object", "-w", "--stdin", input=raw, env=env).stdout.strip()
+            git("update-index", "--add", "--cacheinfo", "100644,"+blob+","+ledger_path, env=env)
+            tree = git("write-tree", env=env).stdout.strip()
+            commit = git("commit-tree", tree, "-p", base, "-m", "Reserve SportAPI.ai free fixture quota", env=env).stdout.strip()
+        if hour(clock()) != hour(stamp):
+            return 0, "hour_changed"
+        result = git("push", "origin", commit+":refs/heads/main", check=False)
+        if result.returncode == 0:
+            return count, "reserved"
+        # A normal fast-forward rejection can be retried against the newest
+        # ledger. Auth, transport and ambiguous failures must not grant a ticket.
+        if not any(x in result.stderr for x in ("(fetch first)", "(non-fast-forward)", "cannot lock ref")):
+            return 0, "push_unverified"
+    return 0, "concurrent_main_updates"
+
 def reserve():
     TICKET.unlink(missing_ok=True)
     if not enabled():
+        print("SportAPI.ai reservation skipped: disabled or key unavailable", flush=True)
         return
     t = now()
-    prior = read(REPORT, {})
-    if t.timestamp() < prior.get("blockedUntil", 0):
-        return
-    ledger = read(LEDGER, {"slots": {}})
-    count = plan_slots(ledger, t)
-    if not count:
-        return
-    save(LEDGER, ledger)
-    # Fail closed: no provider access unless reservation is pushed to main.
-    def git(*args):
-        subprocess.run(["git", *args], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    git("config", "user.name", "rallybook-hourly-bot")
-    git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
-    git("add", str(LEDGER.relative_to(ROOT)))
-    git("commit", "--only", "-m", "Reserve SportAPI.ai free fixture quota", str(LEDGER.relative_to(ROOT)))
-    git("push", "origin", "HEAD:main")
-    save(TICKET, {"hour": hour(t), "count": count, "run": os.environ.get("GITHUB_RUN_ID"),
-                  "attempt": os.environ.get("GITHUB_RUN_ATTEMPT")})
+    count, reason = reserve_remote(ROOT, t)
+    print("SportAPI.ai reservation:", reason, flush=True)
+    if count and hour(now()) == hour(t):
+        save(TICKET, {"hour": hour(t), "count": count, "run": os.environ.get("GITHUB_RUN_ID"),
+                      "attempt": os.environ.get("GITHUB_RUN_ATTEMPT")})
+
 def quota_ok(q):
     return (q.get("dailyLimit") == 1000 and q.get("monthlyLimit") == 7000 and
             q.get("dailyRemaining", -1) > 20 and q.get("monthlyRemaining", -1) > 100)
