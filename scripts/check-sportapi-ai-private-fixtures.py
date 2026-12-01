@@ -96,3 +96,67 @@ assert P['standings_pair'](pairrow,tabs,t+dt.timedelta(hours=25)) is None
 assert P['standings_pair'](pairrow,{'tables':{'1':{**tab,'rows':[tr,tr]}}},t) is None
 assert P['standings_pair'](pairrow,{'tables':{'1':{**tab,'received':3}}},t) is None
 print('PASS: same-provider standings pairs, orientation, season, deductions, missing IDs and expiration')
+
+# A real local Git remote exercises reservation during dirty hourly refresh
+# and concurrent commits; no GitHub or provider network is used.
+import json
+import tempfile
+import subprocess
+with tempfile.TemporaryDirectory() as tmp:
+    root=pathlib.Path(tmp)
+    remote=root/'remote.git'
+    work=root/'work'
+    other=root/'other'
+    def git(cwd,*args):
+        return subprocess.check_output(['git',*args],cwd=cwd,text=True,stderr=subprocess.STDOUT).strip()
+    git(root,'init','--bare',str(remote))
+    work.mkdir()
+    git(work,'init','-b','main')
+    git(work,'config','user.name','offline test')
+    git(work,'config','user.email','test@example.invalid')
+    (work/'data').mkdir()
+    (work/'data'/'sportapi-ai-quota.json').write_text('{"slots":{}}')
+    (work/'fixture.txt').write_text('old')
+    git(work,'add','.')
+    git(work,'commit','-m','initial')
+    git(work,'remote','add','origin',str(remote))
+    git(work,'push','origin','main')
+    git(root,'clone','-b','main',str(remote),str(other))
+    git(other,'config','user.name','offline test')
+    git(other,'config','user.email','test@example.invalid')
+    (other/'other-sport.txt').write_text('concurrent change')
+    git(other,'add','.')
+    git(other,'commit','-m','concurrent unrelated update')
+    git(other,'push','origin','main')
+    head=git(work,'rev-parse','HEAD')
+    (work/'fixture.txt').write_text('uncommitted football data')
+    git(work,'add','fixture.txt')
+    before=git(work,'status','--porcelain')
+    reserve=M['reserve_remote']
+    assert reserve(work,t,lambda:t)==(4,'reserved')
+    assert git(work,'rev-parse','HEAD')==head
+    assert git(work,'status','--porcelain')==before
+    assert (work/'fixture.txt').read_text()=='uncommitted football data'
+    assert json.loads((work/'data'/'sportapi-ai-quota.json').read_text())=={'slots':{}}
+    assert git(remote,'show','main:other-sport.txt')=='concurrent change'
+    assert git(remote,'show','main:fixture.txt')=='old'
+    assert json.loads(git(remote,'show','main:data/sportapi-ai-quota.json'))['slots']=={'2026-12-01T08':4}
+    assert reserve(work,t,lambda:t)==(0,'hour_already_reserved')
+    later=t+dt.timedelta(hours=1)
+    assert reserve(work,later,lambda:later)==(4,'reserved')
+    assert reserve(work,later,lambda:later+dt.timedelta(hours=1))==(0,'hour_changed')
+    assert json.loads(git(remote,'show','main:data/sportapi-ai-quota.json'))['slots']=={'2026-12-01T08':4,'2026-12-01T09':4}
+    git(other,'pull','--ff-only','origin','main')
+    (other/'data'/'sportapi-ai-fixture-health.json').write_text(json.dumps({'blockedUntil':int((t+dt.timedelta(days=1)).timestamp())}))
+    git(other,'add','.')
+    git(other,'commit','-m','provider cooldown')
+    git(other,'push','origin','main')
+    next_hour=t+dt.timedelta(hours=2)
+    assert reserve(work,next_hour,lambda:next_hour)==(0,'provider_cooldown')
+    assert git(work,'status','--porcelain')==before
+    # Final verified data commit can be rebased without a stale ledger conflict.
+    git(work,'commit','-m','verified fixture data')
+    git(work,'pull','--rebase','origin','main')
+    assert (work/'fixture.txt').read_text()=='uncommitted football data'
+    assert json.loads((work/'data'/'sportapi-ai-quota.json').read_text())['slots']=={'2026-12-01T08':4,'2026-12-01T09':4}
+print('PASS: isolated remote quota reservation, dirty/staged refresh preservation, concurrent main change, duplicate hour, cooldown, and later verified rebase')
