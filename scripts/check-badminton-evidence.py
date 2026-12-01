@@ -223,3 +223,21 @@ with mock.patch('urllib.request.urlopen') as net:
  rows,report=s24['fetch']('badminton','2026-12-01','stamp')
  assert net.call_count==1 and {r['id'] for r in rows}=={'scores24-badminton-101','scores24-badminton-103'} and report['status']=='partial' and len(report['rejected'])==2
 print('PASS: Scores24 badminton identity, timezone, duplicate quarantine and independent row recovery')
+
+# A source correction must not overwrite a disputed previously confirmed final.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_retain_final')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'retain-final','exec'),scope)
+retain=scope['badminton_retain_final']
+prior=dict(base,status='completed',score=['2','0'],winner=1,periodScores=[['21','21'],['15','17']])
+new=dict(prior,score=['1','2'],winner=2,checkedAt='2026-12-01T13:00:00Z')
+saved=retain(prior,new)
+assert saved['score']==prior['score'] and saved['winner'] is None and saved['checkedAt']==prior['checkedAt']
+assert saved['sourceConflicts'][0]['score']==new['score'] and saved['sourceConflicts'][0]['checkedAt']==new['checkedAt']
+assert prior['winner']==1 and 'sourceConflicts' not in prior
+assert len(retain(saved,dict(new,checkedAt='2026-12-01T14:00:00Z'))['sourceConflicts'])==1
+assert retain(saved,prior)['winner'] is None
+assert retain(prior,dict(prior,checkedAt=new['checkedAt'])) is None
+assert retain(prior,dict(new,aId='other')) is None
+assert retain(prior,dict(new,status='live')) is None
+assert retain(prior,dict(new,score=['9','0'])) is None
+print('PASS: preserve original badminton final evidence, bounded contradiction history and no silent resolution')

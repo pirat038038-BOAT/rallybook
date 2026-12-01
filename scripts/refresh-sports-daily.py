@@ -244,6 +244,34 @@ def badminton_field_fill(target,source):
    proof=field_proof('periodScores')
    if proof is not None:
     target['periodScores']=copy.deepcopy(good);save_proof('periodScores',proof)
+def badminton_retain_final(prior,row):
+ # Same source event, regular completed result: a contradictory new
+ # observation must not silently replace a previously confirmed final.
+ # Keep original observation times and make the discrepancy reviewable.
+ if prior.get('id')!=row.get('id') or prior.get('provider')!=row.get('provider') or prior.get('status')!='completed' or row.get('status')!='completed':return None
+ if any(prior.get(k)!=row.get(k) for k in ('date','start','aId','bId')):return None
+ def score(r):
+  v=r.get('score')
+  if not isinstance(v,list) or len(v)!=2 or not all(re.fullmatch(r'[0-2]',str(x)) for x in v):return None
+  v=list(map(str,v))
+  return v if sorted(v) in (['0','2'],['1','2']) else None
+ def winner(r):
+  w=r.get('winner')
+  return w if type(w) is int and w in (1,2) else None
+ a,b=score(prior),score(row);old_w,new_w=winner(prior),winner(row)
+ if a is None or b is None:return None
+ if prior.get('sourceConflicts') or a!=b or (old_w is not None and new_w is not None and old_w!=new_w):
+  saved=copy.deepcopy(prior)
+  conflicts=saved.get('sourceConflicts')
+  if not isinstance(conflicts,list):conflicts=[{'reason':'previously_disputed_result'}]
+  if a!=b or (old_w is not None and new_w is not None and old_w!=new_w):
+   proof={k:copy.deepcopy(row.get(k)) for k in ('provider','source','score','winner','checkedAt')}
+   proof['reason']='contradictory_same_source_final'
+   # Repeated hourly observations must not grow the conflict log.
+   if not any(isinstance(x,dict) and all(x.get(k)==proof.get(k) for k in ('provider','source','score','winner','reason')) for x in conflicts):conflicts.append(proof)
+  saved['sourceConflicts']=conflicts[:50];saved['winner']=None
+  return saved
+ return None
 def badminton_exact_association(a,b):
  # Names, complete kickoff, competition and known category must agree.
  # No fuzzy matching or name-only binding. Unknown fields may be filled.
@@ -448,6 +476,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    for row in results[sport]:
     if row['date']!=day.isoformat():continue
     prior=matches.get(row['id'])
+    if sport=='badminton' and prior:
+     disputed=badminton_retain_final(prior,row)
+     if disputed is not None:
+      matches[row['id']]=disputed
+      continue
     if prior and row.get('provider')=='BWF import' and BWF_IMPORT['stamp'](prior['checkedAt'])>=BWF_IMPORT['stamp'](row['checkedAt']):continue
     if prior and prior['status']=='completed' and row['status'] in ('scheduled','unconfirmed','live'):continue
     if prior and all(prior.get(k)==row.get(k)for k in ['start','a','b','aId','bId']):
