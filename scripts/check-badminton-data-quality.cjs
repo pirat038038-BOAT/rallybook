@@ -31,3 +31,11 @@ assert(Q.columnHtml(null).includes('ยังไม่มีรายงาน')
 const exported=Q.columnCSV(c,'today','2026-12-01T12:00:00Z');assert(exported.charCodeAt(0)===0xfeff&&exported.includes('"20.00"')&&exported.includes('"gameScores","0","0","0",""'));
 assert(Q.columnCSV([{column:'=x',eligible:1,missing:1,sources:[]}],'today','').includes("'=x"));
 console.log('PASS: column coverage scopes, zero denominators, filtered aggregate export and escaped rendering');
+
+const revised={...stat,confirmed:4,eligibleGames:2,validGames:1};
+assert(Q.qualityHtml({daily:revised,archive:revised}).includes('50.00% (1/2)'));
+assert(Q.dailyHtml([{date:'2026-12-01',...revised}]).includes('50.00% (1/2)'));
+const trendDoc={days:[{date:'2026-11-29',columnGaps:[{column:'round',eligible:0,missing:0}]},{date:'2026-11-30',columnGaps:[{column:'round',eligible:4,missing:1}]},{date:'2026-12-01',columnGaps:[]}]};
+const trend=Q.columnTrendHtml(trendDoc,'round');assert(trend.includes('75.00% (3/4)')&&trend.includes('2026-11-29 · —')&&trend.includes('2026-12-01 · —')&&!trend.includes('NaN'));
+assert(Q.columnTrendHtml({days:[]},'round').includes('ยังไม่มีตัวอย่าง'));
+console.log('PASS: regular game coverage and daily column trend gaps');
