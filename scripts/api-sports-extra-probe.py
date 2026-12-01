@@ -66,7 +66,7 @@ def fetch(sport,path,params,report,day):
  extra_ok=False
  if sport=='basketball' and report.get('mode')=='approved_supplement':
   if path=='/leagues' and not params:extra_ok=True
-  elif path=='/teams' and isinstance(params,dict) and set(params)=={'league','season'}:
+  elif path in ('/teams','/standings') and isinstance(params,dict) and set(params)=={'league','season'}:
    T=runpy.run_path(str(ROOT/'scripts/api-basketball-team-directory.py'))
    extra_ok=T['valid_scope'](params['league'],params['season'])
  if sport not in SPORTS or (path not in ('/games','/odds') and not extra_ok):raise Stop('invalid_endpoint')
@@ -208,6 +208,16 @@ def collect_import(sport,stamp):
      report['status']='games_and_league_catalogue';return report
     # Keep alternate-hour spare requests for schedules. A team catalogue is
     # selected only when the existing games request and quota leave room.
+    if now().astimezone(TZ).hour%4==2:
+     S=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))
+     table_params=S['choose'](D,games,now())
+     if table_params:
+      try:table_rows=fetch(sport,'/standings',table_params,report,day)
+      except Stop as e:
+       if str(e)=='provider_plan_restricted':report['standings']=S['store'](D,table_params,[],now(),denied=True)
+       raise
+      report['standings']=S['store'](D,table_params,table_rows,now())
+      report['status']='games_and_standings';return report
     if now().astimezone(TZ).hour%2==0:
      T=runpy.run_path(str(ROOT/'scripts/api-basketball-team-directory.py'))
      team_params=T['choose'](D,games,now())

@@ -1,0 +1,37 @@
+"""Offline API-Basketball standings regression."""
+import datetime as dt,pathlib,runpy,tempfile,unittest,copy
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+S=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))
+T=dt.datetime(2026,12,1,7,tzinfo=dt.timezone.utc)
+P={'league':'12','season':'2026-2027'}
+def row():
+ return {'position':1,'stage':'Regular Season','group':{'name':'Eastern','points':None},'team':{'id':137,'name':'Example'},'league':{'id':12,'season':'2026-2027'},'games':{'played':15,'win':{'total':4},'lose':{'total':11}},'points':{'for':1559,'against':1682},'form':'LLLLL'}
+class Standings(unittest.TestCase):
+ def test_groups_and_values(self):
+  a=row();b=copy.deepcopy(a);b['group']['name']='Division'
+  tables=S['normalize']([[a],[b]],P)
+  self.assertEqual(len(tables),2)
+  self.assertEqual(tables[0]['rows'][0]['wins'],4)
+  self.assertEqual(tables[0]['rows'][0]['losses'],11)
+  self.assertIsNone(tables[0]['rows'][0]['leaguePoints'])
+  self.assertEqual(tables[0]['rows'][0]['pointsFor'],1559)
+ def test_rejections(self):
+  a=row()
+  self.assertEqual(S['normalize']([[a,a]],P),[])
+  for field,value in [('position',True),('stage',None),('group',{}),('league',{'id':13,'season':'2026-2027'}),('games',{'played':15,'win':{'total':3},'lose':{'total':11}})]:
+   self.assertEqual(S['normalize']([[dict(a,**{field:value})]],P),[])
+  self.assertEqual(S['normalize']([a],P),[])
+ def test_cache_and_priority(self):
+  games=[{'league':{'id':12,'season':'2026-2027'}},{'league':{'id':14,'season':2027}}]
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp)
+   self.assertEqual(S['choose'](d,games,T),P)
+   self.assertEqual(S['store'](d,P,[[row()]],T)['rows'],1)
+   self.assertEqual(S['choose'](d,games,T),{'league':'14','season':'2027'})
+   self.assertEqual(S['choose'](d,games[:1],T+dt.timedelta(hours=6)),P)
+   self.assertEqual(S['store'](d,P,[],T+dt.timedelta(hours=7),denied=True)['retainedTables'],1)
+   self.assertIsNone(S['choose'](d,games[:1],T+dt.timedelta(days=1)))
+   doc=S['M']['read'](S['path'](d,'12','2026-2027'),{})
+   self.assertEqual(doc['checkedAt'],T.isoformat())
+   self.assertEqual(doc['status'],'plan_restricted')
+if __name__=='__main__':unittest.main(verbosity=2)
