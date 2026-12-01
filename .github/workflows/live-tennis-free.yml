@@ -9,7 +9,12 @@ on:
   workflow_dispatch:
     inputs:
       confirm_free_request:
-        description: 'Test the free key with one fixture request; no paid endpoints'
+        description: 'Confirm one free data request; no subscription change'
+        type: boolean
+        default: false
+        required: true
+      sample_history:
+        description: 'Instead of fixtures, use ONE of the provider’s 20 monthly free history samples'
         type: boolean
         default: false
         required: true
@@ -46,6 +51,7 @@ jobs:
         env:
           LIVE_TENNIS_API_FREE_KEY: ${{ secrets.LIVE_TENNIS_API_FREE_KEY }}
           LIVE_TENNIS_MANUAL: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          LIVE_TENNIS_HISTORY_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.sample_history && 'true' || 'false' }}
         run: python scripts/live-tennis-free-collect.py
       - uses: actions/upload-artifact@v4
         if: always()
