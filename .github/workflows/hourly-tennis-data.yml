@@ -12,6 +12,7 @@ on:
       - "dist/daily.js"
       - "dist/career.js"
       - "dist/career-matches.js"
+      - "dist/rank-chart.js"
       - "dist/app.js"
       - "dist/men.js"
       - "scripts/explorer-data.py"
