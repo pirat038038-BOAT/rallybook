@@ -216,7 +216,9 @@ def basketball_metadata(games,report,day,has_odds,L):
  for kind in order:
   if kind=='leagues':
    if not L['due'](D,now()):continue
-   rows=fetch('basketball','/leagues',{},report,day)
+   try:rows=fetch('basketball','/leagues',{},report,day)
+   except Stop as e:
+    L['record_failure'](D,now(),str(e));raise
    report['leagueCatalogue']=L['publish'](D,rows,now())
    report['status']='games_and_league_catalogue';return True
   script,label,status={'teams':('api-basketball-team-directory.py','teamDirectory','games_and_team_directory'),'standings':('api-basketball-standings.py','standings','games_and_standings')}[kind]
