@@ -8,7 +8,7 @@ on:
     branches: [main]
     paths:
       # A deliberate sample request, not every code deployment.
-      - docs/live-tennis-free-fixture-sample.md
+      - docs/live-tennis-free-fixture-sweep.md
   schedule:
     - cron: '47 * * * *'
   workflow_dispatch:
@@ -57,6 +57,7 @@ jobs:
           LIVE_TENNIS_API_FREE_KEY: ${{ secrets.LIVE_TENNIS_API_FREE_KEY }}
           LIVE_TENNIS_MANUAL: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'true' || 'false' }}
           LIVE_TENNIS_USAGE_ONLY: 'false'
+          LIVE_TENNIS_FIXTURE_SWEEP: ${{ github.event_name == 'push' && 'true' || 'false' }}
           LIVE_TENNIS_HISTORY_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.sample_history && 'true' || 'false' }}
         run: python scripts/live-tennis-free-collect.py
       - name: Show collection and identity audit summary
@@ -78,6 +79,11 @@ jobs:
                   if k in r:
                       lines += ['',f'### {k}','','| Diagnostic | Count |','|---|---|']
                       for name,n in sorted(r[k].get('counts',{}).items()):lines.append(f'| {name} | {n} |')
+              if 'fixtureSweep' in r:
+                  sw = r['fixtureSweep']
+                  lines += ['', '### Bounded fixture sweep', '', '| Item | Value |','|---|---|']
+                  for k in ('pages','rowsReturned','validRows','rejectedRows','providerTotal','allReportedRowsObserved'):
+                      lines.append(f'| {k} | {sw.get(k)} |')
               lines += ['', 'Read-only diagnostic; not a verified website import.']
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
               f.write('\n'.join(lines)+'\n')
