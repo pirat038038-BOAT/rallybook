@@ -44,10 +44,11 @@ def usage(data):
         raise ValueError('unknown daily balance')
     return {'servedToday':calls-errors,'providerRemaining':remaining,'safeRemaining':max(0,CAP-(calls-errors))}
 
-def get(path,params,key):
-    # Strict endpoint allowlist; never request history, markets or model APIs.
-    if path not in ('/usage','/fixtures','/matches','/players','/tournaments') and not re.fullmatch(r'/(?:players|matches)/[1-9][0-9]*',path):
+def get(path,params,key,history_approved=False):
+    # Only the separately approved free history sample is allowed beyond core FREE routes.
+    if path not in ('/usage','/fixtures','/matches','/players','/tournaments') and not re.fullmatch(r'/(?:players|matches)/[1-9][0-9]*',path) and not (history_approved and path=='/history/matches'):
         raise ValueError('route not allowed')
+    if path=='/history/matches' and (not history_approved or set(params)!={'from','to','limit','offset'} or params['limit']!=LIMIT or params['offset']!=0):raise ValueError('history sample not allowed')
     if path=='/matches' and params.get('status') not in ('live','upcoming'):raise ValueError('status not allowed')
     req=urllib.request.Request(BASE+path+('?' +urllib.parse.urlencode(params) if params else ''),
         headers={'X-API-Key':key,'Accept':'application/json'})
@@ -58,14 +59,26 @@ def get(path,params,key):
     if not isinstance(data,dict) or data.get('error'):raise ValueError('unexpected response')
     return data
 
+def pagination(data):
+    meta=obj(data.get('meta'))
+    return {'pageCount':meta.get('count') if integer(meta.get('count')) else None,
+            'providerTotal':meta.get('total') if integer(meta.get('total')) else None,
+            'hasMore':meta.get('has_more') if type(meta.get('has_more')) is bool else None,
+            'offset':meta.get('offset') if integer(meta.get('offset')) else None,
+            'limit':meta.get('limit') if ident(meta.get('limit')) else None}
+
+def next_page(data,requested_offset=0):
+    p=pagination(data)
+    if p['hasMore'] is True and p['offset']==requested_offset and p['limit']==LIMIT:
+        return requested_offset+LIMIT
+    return None
+
 def unique_rows(data):
     rows=data.get('data')
     if not isinstance(rows,list):raise ValueError('missing list')
     ids=Counter(r.get('id') for r in rows if isinstance(r,dict) and ident(r.get('id')))
     valid=[r for r in rows if isinstance(r,dict) and ident(r.get('id')) and ids[r['id']]==1]
-    meta=obj(data.get('meta'))
-    return valid,{'rowsReturned':len(rows),'validRows':len(valid),'rejectedRows':len(rows)-len(valid),
-                  'providerCount':meta.get('count') if integer(meta.get('count')) else None}
+    return valid,{'rowsReturned':len(rows),'validRows':len(valid),'rejectedRows':len(rows)-len(valid),**pagination(data)}
 
 def fields_report(counts,fields,n):
     return {'fieldsPresent':{k:counts[k] for k in fields},'fieldsMissing':{k:n-counts[k] for k in fields},
@@ -132,7 +145,7 @@ def catalogue(data):
     valid=[r for r in rows if isinstance(r,dict) and named(r.get('id')) and ids[r['id']]==1]
     fields=('name','tour','country','city','surface','category')
     c=Counter(k for r in valid for k in fields if named(r.get(k)))
-    return {'rowsReturned':len(rows),'validRows':len(valid),**fields_report(c,fields,len(valid))}
+    return {'rowsReturned':len(rows),'validRows':len(valid),**pagination(data),**fields_report(c,fields,len(valid))}
 
 def profile(data,pid):
     if data.get('id')!=pid:raise ValueError('player ID mismatch')
@@ -154,7 +167,32 @@ def detail(data,mid,at=None):
     r['scope']='single_match; score_shape_not_result_validation'
     return r
 
-def collect(key,manual=False):
+def history_sample_params(at):
+    # One previous completed UTC day; avoid partly settled current-day results.
+    day=(at.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1)).isoformat()
+    return {'from':day,'to':day,'limit':LIMIT,'offset':0}
+
+def history_summary(data,params):
+    rows,report=unique_rows(data)
+    fields=('winner','scoreShape','tapeMetadata','tier','surface','round','qualifying')
+    counts=Counter();by_tier=Counter();by_date=Counter()
+    for r in rows:
+        start=instant(r.get('scheduled_time'))
+        if r.get('status')!='completed' or not start or not params['from']<=start.astimezone(dt.timezone.utc).date().isoformat()<=params['to']:
+            counts['outOfScope']+=1;continue
+        counts['eligible']+=1
+        by_date[start.astimezone(TZ).date().isoformat()]+=1
+        if named(r.get('tier')):by_tier[r['tier']]+=1
+        if type(r.get('winner')) is int and r['winner'] in (1,2):counts['winner']+=1
+        if score_fields(r.get('score'),dt.datetime.now(dt.timezone.utc))['usableScoreShape']:counts['scoreShape']+=1
+        if isinstance(r.get('tape'),dict) and r['tape']:counts['tapeMetadata']+=1
+        for k,ok in [('tier',named(r.get('tier'))),('surface',named(r.get('surface'))),('round',named(r.get('round_code'))),('qualifying',type(r.get('is_qualifying')) is bool)]:
+            if ok:counts[k]+=1
+    return {**report,'eligibleCompleted':counts['eligible'],'outOfScope':counts['outOfScope'],
+            **fields_report(counts,fields,counts['eligible']),'byTier':dict(by_tier),'byBangkokDate':dict(by_date),
+            'scope':'one_manual_history_sample; no public import; score_shape_only'}
+
+def collect(key,manual=False,history=False):
     report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
     # Usage calls are quota-exempt per provider. Recheck actual daily balance
     # before every data call, including when other clients use this key.
@@ -164,13 +202,18 @@ def collect(key,manual=False):
         report['balance']=balance
         if balance['safeRemaining']<1:return None
         report['requests']+=1
-        payload=get(path,params,key)
-        summary=fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
+        payload=get(path,params,key,history_approved=history and manual)
+        summary=history_summary(payload,params) if kind=='history_sample' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
         report['endpoints'].append({'family':kind,**summary})
         return payload
     try:
         # Four data calls per scheduled run maximum, 24 hourly runs normally.
         # The provider's hard daily cap is authoritative; no retry on refusal.
+        if history:
+            if not manual:raise ValueError('history requires manual approval')
+            sample=call('/history/matches',history_sample_params(dt.datetime.now(dt.timezone.utc)),'history_sample')
+            report['status']='observed' if sample is not None else 'quota_reserved'
+            return report
         f=call('/fixtures',{'limit':LIMIT,'offset':0},'fixtures')
         if f is None:report['status']='quota_reserved';return report
         if manual:report['status']='observed';return report
@@ -179,18 +222,24 @@ def collect(key,manual=False):
         u=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming')
         if u is None:report['status']='partial';return report
         rows=f.get('data',[])
-        count=obj(f.get('meta')).get('count')
-        if integer(count) and count>LIMIT and len(rows)==LIMIT:
-            call('/fixtures',{'limit':LIMIT,'offset':LIMIT},'fixtures')
+        # 'count' is page size, NOT the whole result set. Follow the
+        # documented has_more flag; rotate which overflowing list gets
+        # the existing fourth request so no extra quota is consumed.
+        choices=[(path,params,kind,next_page(payload)) for path,params,kind,payload in (
+            ('/fixtures',{},'fixtures',f),('/matches',{'status':'live'},'live',live),('/matches',{'status':'upcoming'},'upcoming',u))]
+        choices=[x for x in choices if x[3] is not None]
+        if choices:
+            path,params,kind,offset=choices[dt.datetime.now(dt.timezone.utc).hour%len(choices)]
+            extra=call(path,{**params,'limit':LIMIT,'offset':offset},kind)
         else:
             hour=dt.datetime.now(dt.timezone.utc).hour
             ids=sorted({r[k] for r in rows if isinstance(r,dict) for k in ('player1_id','player2_id') if ident(r.get(k))})
             live_rows,_=unique_rows(live)
             mids=sorted(r['id'] for r in live_rows if r.get('status')=='live')
-            if mids and hour%3==0:call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
-            elif ids and hour%3:call('/players/'+str(ids[hour%len(ids)]),{},'profile')
-            else:call('/tournaments',{'limit':LIMIT,'offset':0},'tournaments')
-        report['status']='observed'
+            if mids and hour%3==0:extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
+            elif ids and hour%3:extra=call('/players/'+str(ids[hour%len(ids)]),{},'profile')
+            else:extra=call('/tournaments',{'limit':LIMIT,'offset':0},'tournaments')
+        report['status']='observed' if extra is not None else 'partial'
     except urllib.error.HTTPError as e:
         report.update(status='failed',httpStatus=e.code)
     except Exception as e:
@@ -202,7 +251,7 @@ def main():
     if not key:report={'status':'disabled','reason':'missing_key','requests':0}
     elif os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise SystemExit('main workflow only')
-    else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true')
+    else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true')
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     print(json.dumps(report))
@@ -238,7 +287,17 @@ def self_test():
     pr={'id':7,'birthday':'2000-01-01','ranking':10,'ranking_points':500,'ranking_status':'unranked','ranking_checked_at':'2026-11-30T00:00:00Z'}
     assert not profile(pr,7)['fieldPresence']['verifiedCurrentRank']
     assert profile({**pr,'ranking_status':'ranked'},7)['fieldPresence']['verifiedCurrentRank']
-    print('PASS Live Tennis FREE quota, score and profile schema checks')
+    pg={'data':[],'meta':{'count':200,'total':600,'has_more':True,'offset':0,'limit':200}}
+    assert next_page(pg)==200
+    assert next_page({'meta':{**pg['meta'],'has_more':False}}) is None
+    assert next_page({'meta':{**pg['meta'],'offset':200}}) is None
+    assert next_page({'meta':{'count':200,'total':600}}) is None
+    hp=history_sample_params(t)
+    assert hp['from']==hp['to']=='2026-11-30'
+    hr=history_summary({'data':[{'id':12,'status':'completed','scheduled_time':'2026-11-30T18:00:00Z','winner':1,'tier':'utr','tape':{'coverage':'game'}},{'id':13,'status':'live','scheduled_time':'2026-11-30T18:00:00Z'}]},hp)
+    assert hr['eligibleCompleted']==1 and hr['outOfScope']==1 and hr['byTier']=={'utr':1}
+    assert hr['byBangkokDate']=={'2026-12-01':1} and hr['fieldsPresent']['winner']==1
+    print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
     import sys
