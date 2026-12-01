@@ -53,7 +53,8 @@ def apply(doc,archive,now):
   q=recovered.get(row['id'])
   if not q:continue
   old=row.get('priceInfo');old=old if isinstance(old,dict) else {};t=instant(old.get('checkedAt'));s=old.get('sides') or []
-  verified=old.get('identityVerified') is True and old.get('sameBookmaker') is True and len(s)==2 and all(isinstance(x,dict) and valid(x.get('price')) for x in s) and [x['price'] for x in s]==row.get('prices') and isinstance(s[0].get('bookmaker'),str) and bool(s[0]['bookmaker'].strip()) and s[0]['bookmaker']==s[1].get('bookmaker')
+  verified=old.get('market')=='match_winner' and old.get('identityVerified') is True and old.get('sameBookmaker') is True and len(s)==2 and all(isinstance(x,dict) and valid(x.get('price')) for x in s) and [x['price'] for x in s]==row.get('prices') and isinstance(s[0].get('bookmaker'),str) and s[0]['bookmaker'].strip().casefold() not in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') and s[0]['bookmaker']==s[1].get('bookmaker')
+  if old.get('rowBinding') and old['rowBinding']!=binding(row):verified=False
   phase=str(old.get('phase') or '').lower()
   compatible=(row['status']=='live' and phase in ('live','inplay','in_play')) or (row['status']=='scheduled' and phase in ('prematch','pre_match','source_display','current'))
   quotes=row.get('priceQuotes');quotes=quotes if isinstance(quotes,list) else []
@@ -65,11 +66,14 @@ def apply(doc,archive,now):
  return {'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def main():
- now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TH).date()
+ now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TH).date();health={'checkedAt':now.isoformat(),'dates':{}}
  for n in range(3):
   day=(today+dt.timedelta(days=n)).isoformat()
   daily=ROOT/'dist/sports-daily/badminton'/(day+'.json.gz');archive=ROOT/'dist/odds-history/badminton'/(day+'.json.gz')
-  if not daily.exists() or not archive.exists():continue
+  if not daily.exists():
+   health['dates'][day]={'status':'daily_missing'};continue
+  if not archive.exists():
+   doc=read(daily);health['dates'][day]={'status':'archive_missing','fixtures':len(doc.get('matches',[]))};continue
   doc=read(daily);result=apply(doc,read(archive),now)
   if result['changes']:
    blob=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode(),mtime=0)
@@ -77,7 +81,10 @@ def main():
     p=pathlib.Path(f.name);f.write(blob)
    try:p.replace(daily)
    finally:p.unlink(missing_ok=True)
+  health['dates'][day]={'status':'checked','fixtures':len(doc['matches']),**result}
   print(json.dumps({'date':day,**result}),flush=True)
+ report=ROOT/'dist/sports-daily/badminton-archive-bridge-health.json';tmp=report.with_suffix('.tmp')
+ tmp.write_text(json.dumps(health,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(report)
 if __name__=='__main__':
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer') as acquired:
   if acquired:main()

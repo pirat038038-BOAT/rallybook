@@ -151,3 +151,9 @@ assert M['pairs']([row],[a,b,dict(a,sourceMarketGroupId='84',price=1.9),dict(b,s
 assert M['pairs']([row],[dict(a,sourceSelectionId='None'),b],now)=={}
 assert M['pairs']([dict(row,supplemental=True)],[a,b],now)=={}
 print('PASS: duplicate fixture IDs, conflicting groups and invalid source IDs are rejected')
+
+# Newer unknown-book or mismatched binding cannot block a verified projection.
+fresh_row=dict(row,prices=[2.0,2.0],priceInfo=dict(row['priceInfo'],checkedAt='2026-11-30T14:55:00Z',sides=[{'bookmaker':'unknown','price':2.0},{'bookmaker':'unknown','price':2.0}]),priceQuotes=[])
+assert M['apply'](dict(daily,matches=[fresh_row]),archive,now)['changes']>0 and fresh_row['prices']==[1.8,2.1]
+assert M['pairs']([row],[a,dict(b,checkedAt='2026-11-30T13:00:00Z')],now)=={}
+print('PASS: unknown bookmaker retention guard and stale observations')
