@@ -1,0 +1,21 @@
+name: Approved API winner bridge regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/bridge-daily-odds.py'
+      - 'scripts/check-approved-api-winner-bridge.py'
+      - '.github/workflows/approved-api-winner-bridge.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-approved-api-winner-bridge.py
+      - run: python scripts/check-hourly-odds.py
