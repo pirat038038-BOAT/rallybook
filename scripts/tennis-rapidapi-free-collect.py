@@ -109,7 +109,7 @@ def plan(t,manual=False):
         return [('live',PREFIX+'extend/api/events/live',{}),('live_odds',None,{})]
     first=upcoming(t,page=1,ahead=1)
     if h%4==1:
-        second=('results',PREFIX+('atp' if (h//4)%2==0 else 'wta')+'/results/'+(day-dt.timedelta(days=(h//8)%2)).isoformat(),
+        second=('results',PREFIX+('atp' if (h//4)%2==0 else 'wta')+'/results/'+(day-dt.timedelta(days=1)).isoformat()+'/'+day.isoformat(),
                 {'pageNo':1,'pageSize':500,'filter':'PlayerGroup:both'})
     elif h%4==2:
         tour='atp' if (h//4)%2==0 else 'wta'
@@ -318,6 +318,70 @@ def upcoming_summary(payload,t,params):
     report['scope']='one_response_page; first_and_last_Bangkok_dates_may_be_partial'
     return report
 
+def result_identity(row):
+    if not isinstance(row,dict):return None
+    a,b,tour,round_id=(P['ident'](row.get(k)) for k in ('player1Id','player2Id','tournamentId','roundId'))
+    if not all((a,b,tour,round_id)) or a==b:return None
+    for objkey,expected in (('player1',a),('player2',b),('tournament',tour)):
+        if P['ident'](P['obj'](row.get(objkey)).get('id'))!=expected:return None
+    # Archive numeric match IDs can be renumbered. Preserve the participants,
+    # tournament edition and round; order-independent identity, winner separate.
+    return (*sorted((a,b)),tour,round_id)
+
+def results_summary(payload,path):
+    rows=payload.get('data')
+    if not isinstance(rows,list):raise ValueError('missing results array')
+    parts=path.split('/')
+    if len(parts)!=7 or parts[3] not in ('atp','wta') or parts[4]!='results':
+        raise ValueError('unexpected results route')
+    first,last=map(dt.date.fromisoformat,parts[-2:])
+    if not 0<=(last-first).days<=1:raise ValueError('invalid results window')
+    identities=Counter(k for row in rows if (k:=result_identity(row)) is not None)
+    counts=Counter();by_date={};fields=('competition','country','surface','level','resultType','winner','normalScore','historicalMoneylinePair')
+    for row in rows:
+        key=result_identity(row)
+        if key is None or identities[key]!=1:
+            counts['rejectedIdentity']+=1;continue
+        try:
+            start=stamp(row['date'].replace('Z','+00:00'))
+            if not first<=start.date()<=last:raise ValueError('outside requested dates')
+        except (ValueError,TypeError,KeyError,AttributeError):
+            counts['rejectedDate']+=1;continue
+        counts['eligible']+=1
+        local=start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()
+        daily=by_date.setdefault(local,Counter())
+        daily['eligible']+=1
+        t=P['obj'](row.get('tournament'))
+        typ=row.get('result_type')
+        a=P['ident'](row.get('player1Id'))
+        completed=typ=='completed'
+        valid={'competition':isinstance(t.get('name'),str) and bool(t['name'].strip()),
+               'country':isinstance(t.get('countryAcr'),str) and re.fullmatch('[A-Z]{3}',t['countryAcr']) is not None,
+               'surface':P['ident'](t.get('courtId')) is not None,
+               'level':P['nonnegative'](t.get('rankId')) is not None,
+               'resultType':typ in ('completed','retired','walkover','default'),
+               'winner':P['ident'](row.get('match_winner'))==a,
+               'historicalMoneylinePair':all(P['price'](row.get(k)) for k in ('odd1','odd2'))}
+        if completed:
+            # Syntax-only check: do not infer valid scoring or best-of rules.
+            score=row.get('result')
+            daily['normalScoreEligible']+=1
+            valid['normalScore']=isinstance(score,str) and bool(re.fullmatch(r'\d+-\d+(?:\(\d+\))?(?:\s+\d+-\d+(?:\(\d+\))?)*',score.strip()))
+        for k,v in valid.items():
+            if v:daily[k]+=1
+        if typ in ('walkover','retired','default'):daily[typ]+=1
+    def format_day(d):
+        eligible=d['eligible']
+        return {'eligible':eligible,'fieldsPresent':{k:d[k] for k in fields},
+                'fieldsMissing':{k:(d['normalScoreEligible'] if k=='normalScore' else eligible)-d[k] for k in fields},
+                'normalScoreEligible':d['normalScoreEligible'],
+                'nonNormalResults':{k:d[k] for k in ('walkover','retired','default')}}
+    return {'rowsReturned':len(rows),'eligible':counts['eligible'],'rejectedIdentity':counts['rejectedIdentity'],
+            'rejectedDate':counts['rejectedDate'],'byBangkokDate':{k:format_day(v) for k,v in sorted(by_date.items())},
+            'hasNextPage':payload.get('hasNextPage') if type(payload.get('hasNextPage')) is bool else None,
+            'requestedDates':[first.isoformat(),last.isoformat()],'scope':'one_page; score_syntax_only; historical_prices_not_fresh',
+            'canonicalCoveragePct':None}
+
 def summarize(kind,payload,t):
     if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False:
         raise ValueError('unexpected response')
@@ -387,6 +451,7 @@ def main():
             elif kind=='point_by_point':evidence=pbp_summary(data,'-'.join(path.split('/')[-4:]))
             elif kind=='odds_history':evidence=history_summary(data,int(path.rsplit('/',1)[-1]),now())
             elif kind=='upcoming':evidence=upcoming_summary(data,now(),params)
+            elif kind=='results':evidence=results_summary(data,path)
             else:evidence=summarize(kind,data,now())
             report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
             if i==0:first_payload,first_params=data,params
@@ -465,6 +530,20 @@ def self_test():
     assert report['byBangkokDate']['2026-12-02']['eligible']==1
     assert report['byBangkokDate']['2026-12-02']['byTournamentLevel']=={'0':1}
     assert report['byBangkokDate']['2026-12-03']['fieldCoveragePct']['country'] is None
+    result_path=PREFIX+'atp/results/2026-11-30/2026-12-01'
+    finished={'player1Id':1,'player2Id':2,'tournamentId':3,'roundId':4,'matchId':999,
+              'player1':{'id':1},'player2':{'id':2},'tournament':{'id':3,'name':'Test','rankId':0,'courtId':1,'countryAcr':'THA'},
+              'date':'2026-11-30T18:00:00Z','result_type':'completed','result':'6-4 7-6(4)','match_winner':1,'odd1':1.9,'odd2':2.0}
+    rr=results_summary({'data':[finished]},result_path)
+    assert rr['eligible']==1 and rr['byBangkokDate']['2026-12-01']['fieldsPresent']['normalScore']==1
+    assert rr['byBangkokDate']['2026-12-01']['fieldsPresent']['level']==1
+    assert rr['byBangkokDate']['2026-12-01']['fieldsPresent']['historicalMoneylinePair']==1
+    assert results_summary({'data':[finished,{**finished,'matchId':1000}]},result_path)['rejectedIdentity']==2
+    assert results_summary({'data':[{**finished,'date':'2026-12-02T00:00:00Z'}]},result_path)['rejectedDate']==1
+    wo=results_summary({'data':[{**finished,'result_type':'walkover','result':'w/o'}]},result_path)['byBangkokDate']['2026-12-01']
+    assert wo['normalScoreEligible']==0 and wo['fieldsMissing']['normalScore']==0 and wo['nonNormalResults']['walkover']==1
+    assert results_summary({'data':[{**finished,'match_winner':2}]},result_path)['byBangkokDate']['2026-12-01']['fieldsMissing']['winner']==1
+    assert all(len(plan(t.replace(hour=h))[1][1].split('/'))==7 for h in range(1,24,4))
     print('PASS free Tennis API collector quota, adaptive follow-up, date coverage and identity checks')
 
 if __name__=='__main__':

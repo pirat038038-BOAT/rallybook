@@ -60,3 +60,16 @@ Public redistribution requires independent approval and a validated mapping
 into existing Rallybook match and player IDs. The old hourly site publisher
 is unchanged. The live list is singles only. UTR coverage remains unknown.
 Do not enable paid model predictions, analysis, or Socket.IO on FREE.
+
+## Completed results diagnostics
+
+Use the documented inclusive two-day results range for each scheduled ATP/WTA
+results slot, rather than a single UTC date. Each response is limited to one
+page (500 requested rows); `hasNextPage` signals potential missing coverage.
+Report results by Bangkok date, with separate normal-score eligibility and
+walkover/retirement/default counts. Numeric archive match IDs can change;
+compare both participant IDs, tournament edition and round instead. Require
+consistent nested IDs and reject ambiguous duplicate identities. Results are
+winner-first; historical prices remain in source orientation and are never
+counted as fresh quotes. A score syntax check is not validation of tennis
+scoring rules. No additional request slots or publication permissions.
