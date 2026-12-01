@@ -1,0 +1,56 @@
+name: Live Tennis API free collector
+on:
+  pull_request:
+    paths:
+      - scripts/live-tennis-free-collect.py
+      - .github/workflows/live-tennis-free.yml
+  schedule:
+    - cron: '47 * * * *'
+  workflow_dispatch:
+    inputs:
+      confirm_free_request:
+        description: 'Test the free key with one fixture request; no paid endpoints'
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: live-tennis-free-collector
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/live-tennis-free-collect.py --self-test
+  collect:
+    needs: offline
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.LIVE_TENNIS_FREE_AUTOMATION_APPROVED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify free plan and retrieve private diagnostics
+        env:
+          LIVE_TENNIS_API_FREE_KEY: ${{ secrets.LIVE_TENNIS_API_FREE_KEY }}
+          LIVE_TENNIS_MANUAL: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+        run: python scripts/live-tennis-free-collect.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-tennis-free-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: live-tennis-private-output/summary.json
+          if-no-files-found: ignore
+          retention-days: 1
