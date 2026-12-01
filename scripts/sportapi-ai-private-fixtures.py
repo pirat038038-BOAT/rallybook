@@ -107,6 +107,15 @@ def reserve_remote(root, stamp, clock=now):
 
 def reserve():
     TICKET.unlink(missing_ok=True)
+    # Recover already observed results before deciding whether a new API call
+    # is allowed. The original checkedAt is preserved and no quota is consumed.
+    if enabled():
+        history=read(RESULTS,{"days":{}})
+        seeded=seed_result_history(history,read(CACHE,{}),read(REPORT,{}),now())
+        if seeded:
+            prune_results(history,now())
+            save(RESULTS,history)
+            print("SportAPI.ai result history seeded from verified cache:",seeded,flush=True)
     if not enabled():
         print("SportAPI.ai reservation skipped: disabled or key unavailable", flush=True)
         return
@@ -314,6 +323,37 @@ def record_result_day(history, source_date, rows, stats, stamp):
                         "unresolved":unresolved,"matches":finals}
     history["provider"]="SportAPI.ai"
     history["scope"]="observed source-day snapshots; incomplete historical coverage; no canonical merge"
+
+def seed_result_history(history,cache,report,stamp):
+    """Recover missing archival dates from matching successful cache evidence.
+
+    Do not overwrite history or refresh its timestamps. A cache without matching
+    receipt statistics is not evidence of a complete source-day observation.
+    """
+    if report.get("provider")!="SportAPI.ai":return 0
+    observed_run=age_seconds(report.get("checkedAt"),stamp)
+    if observed_run is None or observed_run<0:return 0
+    source_day=stamp.astimezone(ZoneInfo("Europe/Berlin")).date()
+    lower=(source_day-dt.timedelta(days=89)).isoformat()
+    upper=source_day.isoformat()
+    seeded=0
+    for date,doc in cache.get("days",{}).items():
+        if not lower<=date<=upper or date in history.get("days",{}):continue
+        receipt=report.get("dates",{}).get(date,{})
+        if receipt.get("status")!="ok":continue
+        raw=doc.get("checkedAt")
+        age=age_seconds(raw,stamp)
+        if age is None or not 0<=age<=observed_run or observed_run-age>120:continue
+        rows=doc.get("matches")
+        if not isinstance(rows,list) or not all(isinstance(r,dict) and r.get("provider")=="SportAPI.ai" and r.get("sourceDate")==date for r in rows):continue
+        if not all(type(receipt.get(k)) is int and receipt[k]>=0 for k in ("received","valid","rejected")):continue
+        if receipt["valid"]!=len(rows) or receipt["received"]!=receipt["valid"]+receipt["rejected"]:continue
+        checked=dt.datetime.fromisoformat(raw)
+        if date>checked.astimezone(ZoneInfo("Europe/Berlin")).date().isoformat():continue
+        record_result_day(history,date,rows,receipt,checked)
+        history["days"][date]["origin"]="verified_fixture_cache"
+        seeded+=1
+    return seeded
 
 def prune_results(history,stamp):
     day=stamp.astimezone(ZoneInfo("Europe/Berlin")).date()
