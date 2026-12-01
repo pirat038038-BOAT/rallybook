@@ -10,7 +10,34 @@ M=runpy.run_path(str(ROOT/'scripts/sportapi-ai-private-fixtures.py'))
 O=runpy.run_path(str(ROOT/'scripts/report-sportapi-ai-overlap.py'))
 OUT=ROOT/'dist/sportapi-ai-football-board.json'
 TZ=ZoneInfo('Asia/Bangkok')
-def project(cache,now,enabled):
+def standings_pair(row,tables,now):
+    # Same provider IDs only. Never use current standings as match-time history.
+    if row.get('status') not in ('scheduled','live'):return None
+    lid=row.get('sourceLeagueId');ids=row.get('sourceTeamIds')
+    if type(lid) is not int or not isinstance(ids,list) or len(ids)!=2 or not all(type(v) is int and v>0 for v in ids) or ids[0]==ids[1]:return None
+    table=tables.get('tables',{}).get(str(lid),{})
+    t=O['instant'](table.get('checkedAt'))
+    if not t or not 0<=(now-t).total_seconds()<=86400 or table.get('leagueId')!=lid or table.get('status')!='ok':return None
+    season=table.get('season')
+    if not isinstance(season,str) or not season.strip():return None
+    rows=table.get('rows')
+    if not isinstance(rows,list) or len(rows)<2 or len(rows)!=table.get('received'):return None
+    if not all(isinstance(r,dict) and type(r.get('teamId')) is int for r in rows):return None
+    by_id={r['teamId']:r for r in rows}
+    if len(by_id)!=len(rows):return None
+    selected=[]
+    for tid in ids:
+        r=by_id.get(tid)
+        if not r:return None
+        fields=('rank','played','wins','draws','losses','points','goalsFor','goalsAgainst','goalDifference')
+        if not all(type(r.get(k)) is int for k in fields):return None
+        if r['rank']<=0 or any(r[k]<0 for k in ('played','wins','draws','losses','goalsFor','goalsAgainst')):return None
+        if r['played']!=r['wins']+r['draws']+r['losses'] or r['goalDifference']!=r['goalsFor']-r['goalsAgainst']:return None
+        selected.append({k:r[k] for k in fields})
+    return {'season':season,'checkedAt':t.isoformat(),'a':selected[0],'b':selected[1]}
+
+def project(cache,now,enabled,tables=None):
+    tables=tables or {}
     today=now.astimezone(TZ).date()
     out={'provider':'SportAPI.ai','enabled':bool(enabled),'checkedAt':now.isoformat(),'days':{}}
     if not enabled:return out
@@ -36,13 +63,16 @@ def project(cache,now,enabled):
             score=r.get('score')
             if r['status']!='completed' or not isinstance(score,list) or len(score)!=2 or not all(type(v) is int and 0<=v<=100 for v in score):
                 score=[None,None]
-            rows.append({'time':time.strftime('%H:%M'),'competition':r['competition'],'a':r['a'],'b':r['b'],'status':r['status'],'score':score,'checkedAt':stamps[r['sourceDate']]})
+            item={'time':time.strftime('%H:%M'),'competition':r['competition'],'a':r['a'],'b':r['b'],'status':r['status'],'score':score,'checkedAt':stamps[r['sourceDate']]}
+            pair=standings_pair(r,tables,now)
+            if pair:item['standings']=pair
+            rows.append(item)
         out['days'][day]={'window':'complete' if len(stamps)==len(dates) else 'partial' if stamps else 'unavailable',
                            'sourceDates':states,'sourceCheckedAt':stamps,'matches':sorted(rows,key=lambda r:(r['time'],r['competition'],r['a'],r['b']))}
     return out
 def main():
     enabled=(M['enabled']() and os.environ.get('SPORTAPI_AI_PUBLICATION_APPROVED')=='yes')
-    doc=project(M['read'](M['CACHE'],{}),dt.datetime.now(dt.timezone.utc),enabled)
+    doc=project(M['read'](M['CACHE'],{}),dt.datetime.now(dt.timezone.utc),enabled,M['read'](M['TABLES'],{}))
     M['save'](OUT,doc)
     print('SportAPI.ai own-site schedule projection:', 'enabled' if enabled else 'disabled',flush=True)
 if __name__=='__main__':main()

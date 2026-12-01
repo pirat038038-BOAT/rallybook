@@ -256,3 +256,15 @@ console.log('PASS: badminton placeholders, invalid score and explicit price time
 const retainedCal={schema:1,seasons:{'2026':{checkedAt:'2026-12-01T08:00:00Z',status:'partial',events:[{provider:'Badminton API',name:'Old Open',observedAt:'2026-11-30T08:00:00Z',retainedPrevious:true},{provider:'Badminton API',name:'Legacy'},{provider:'Badminton API',name:'New Open',observedAt:'2026-12-01T08:00:00Z',retainedPrevious:false}]}}};
 const retainedInfo=S.badmintonSeasonSummary(retainedCal,'2026-12-01');assert.equal(retainedInfo.retained,1);assert.equal(retainedInfo.unverifiedTime,1);assert.equal(retainedInfo.events.length,3);
 console.log('PASS: calendar retained and legacy evidence counts');
+
+{
+ const now=Date.parse('2026-12-01T08:00:00Z'),stamp=new Date(now).toISOString();
+ const pair={season:'2026/27',checkedAt:stamp,a:{rank:1,points:7,wins:2,draws:1,losses:0},b:{rank:2,points:-1,wins:0,draws:0,losses:3}};
+ const r={time:'15:00',competition:'League',a:'A',b:'B',status:'scheduled',score:[null,null],checkedAt:stamp,standings:pair};
+ const doc={provider:'SportAPI.ai',enabled:true,checkedAt:stamp,days:{'2026-12-01':{window:'complete',sourceCheckedAt:{'2026-11-30':stamp,'2026-12-01':stamp},matches:[r]}}};
+ const html=S.sportApiFootballBoard(doc,'2026-12-01',now);
+ assert(html.includes('อันดับ 1 · 7 คะแนน')&&html.includes('อันดับ 2 · -1 คะแนน')&&html.includes('ช/ส/พ 2/1/0'));
+ r.status='completed';assert(!S.sportApiFootballBoard(doc,'2026-12-01',now).includes('อันดับ 1 · 7 คะแนน'));
+ r.status='scheduled';pair.checkedAt='2026-11-29T08:00:00Z';assert(!S.sportApiFootballBoard(doc,'2026-12-01',now).includes('อันดับ 1 · 7 คะแนน'));
+ console.log('PASS SportAPI.ai current standings display and historical/expiry guards');
+}

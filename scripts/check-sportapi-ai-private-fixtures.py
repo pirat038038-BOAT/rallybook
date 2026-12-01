@@ -79,3 +79,20 @@ assert pick({'days':{'x':{'matches':[dict(lr,status='completed')]}}},{},t,'2026-
 assert pick({'days':{'x':{'matches':[dict(lr,competition='Copa del Rey')]}}},{},t,'2026-12-01') is None
 assert M['TABLES'].parent==ROOT/'data'
 print('PASS: league selection, observed IDs, cooldown, private cache and shared quota')
+
+# A current standings pair requires two verified teams in the same league.
+tr={'rank':1,'played':3,'wins':2,'draws':1,'losses':0,'points':7,'goalsFor':5,'goalsAgainst':1,'goalDifference':4,'teamId':11}
+tr2={**tr,'teamId':22,'rank':2,'points':-1}
+pairrow={'sourceLeagueId':1,'sourceTeamIds':[11,22],'status':'scheduled'}
+tab={'leagueId':1,'status':'ok','season':'2026/27','checkedAt':t.isoformat(),'received':2,'rows':[tr,tr2]}
+tabs={'tables':{'1':tab}}
+pair=P['standings_pair'](pairrow,tabs,t)
+assert pair['a']['rank']==1 and pair['b']['points']==-1 and pair['season']=='2026/27'
+assert P['standings_pair']({**pairrow,'sourceTeamIds':[22,11]},tabs,t)['a']['rank']==2
+assert P['standings_pair']({**pairrow,'sourceTeamIds':[11,33]},tabs,t) is None
+assert P['standings_pair']({**pairrow,'sourceLeagueId':2},tabs,t) is None
+assert P['standings_pair']({**pairrow,'status':'completed'},tabs,t) is None
+assert P['standings_pair'](pairrow,tabs,t+dt.timedelta(hours=25)) is None
+assert P['standings_pair'](pairrow,{'tables':{'1':{**tab,'rows':[tr,tr]}}},t) is None
+assert P['standings_pair'](pairrow,{'tables':{'1':{**tab,'received':3}}},t) is None
+print('PASS: same-provider standings pairs, orientation, season, deductions, missing IDs and expiration')
