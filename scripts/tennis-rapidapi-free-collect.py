@@ -113,8 +113,16 @@ def plan(t,manual=False):
                 {'pageNo':1,'pageSize':500,'filter':'PlayerGroup:both'})
     elif h%4==2:
         tour='atp' if (h//4)%2==0 else 'wta'
-        page=1+(day.toordinal()+h//8)%4
-        second=('rankings',PREFIX+tour+'/ranking/singles',{'pageNo':page,'pageSize':500})
+        # Each tour gets three slots/day. Cover all four singles pages
+        # within two days, refreshing page one daily; reserve one rotating
+        # doubles slot each week without increasing the request budget.
+        i=(h//8)%3
+        group='doubles' if i==2 and day.weekday() in (2,5) else 'singles'
+        page=1 if i==0 or group=='doubles' else 2+((day.toordinal()*2+i-1)%3)
+        second=('rankings',PREFIX+tour+'/ranking/'+group,{'pageNo':page,'pageSize':500})
+        if group=='singles':
+            monday=day-dt.timedelta(days=day.weekday())
+            second[2]['filter']='RankingDate:'+monday.isoformat()
     elif (h//4)%2==0:
         second=upcoming(t,page=1,group='doubles',ahead=2)
     else:
@@ -267,6 +275,8 @@ def choose_followup(task,first_payload,first_params,t):
         tour,key,_=pool[(t.toordinal()+t.hour//4)%len(pool)]
         if kind=='player_profile':
             pid=key.split('-')[(t.toordinal()+t.hour//4)%2]
+            if (t.toordinal()+t.hour//4)%2==0:
+                return ('ranking_history',PREFIX+'ranking/'+tour+'/player/'+pid+'/history',{'months':24})
             return (kind,PREFIX+tour+'/player/profile/'+pid,{'include':'form,ranking,country'})
         return (kind,PREFIX+'matches/'+key+'/odds',{'type':tour,'source':'today'})
     return task
@@ -382,6 +392,82 @@ def results_summary(payload,path):
             'requestedDates':[first.isoformat(),last.isoformat()],'scope':'one_page; score_syntax_only; historical_prices_not_fresh',
             'canonicalCoveragePct':None}
 
+def rank_date(value,t):
+    try:
+        if not isinstance(value,str):return None
+        day=dt.date.fromisoformat(value) if len(value)==10 else stamp(value.replace('Z','+00:00')).date()
+        return day if day<=t.date() else None
+    except (ValueError,TypeError,AttributeError):return None
+
+def rank_points(row,group):
+    keys=('pts',) if group=='doubles' else ('rankingPoints','point')
+    values=[P['nonnegative'](row[k]) for k in keys if k in row and row[k] is not None]
+    return values[0] if values and None not in values and len(set(values))==1 else None
+
+def ranking_summary(payload,path,params,t):
+    rows=payload.get('data')
+    if not isinstance(rows,list):raise ValueError('missing ranking array')
+    parts=path.split('/')
+    if len(parts)!=6 or parts[3] not in ('atp','wta') or parts[4]!='ranking' or parts[5] not in ('singles','doubles'):
+        raise ValueError('invalid ranking route')
+    tour,group=parts[3],parts[5]
+    requested=params.get('pageNo',1)
+    if P['ident'](payload.get('pageNo',payload.get('page')))!=requested:
+        raise ValueError('ranking page mismatch')
+    cutoff=t.date()
+    if group=='singles':
+        cutoff=dt.date.fromisoformat(params['filter'].split(':',1)[1])
+    candidates=[];counts=Counter()
+    for row in rows:
+        if not isinstance(row,dict):continue
+        player=P['obj'](row.get('player'))
+        pid,pos=P['ident'](player.get('id')),P['ident'](row.get('position'))
+        d=rank_date(row.get('date'),t)
+        # Doubles may omit the ranking date; record it as unknown,
+        # never synthesize a list date from retrieval time.
+        if not pid or not pos or (group=='singles' and (not d or d>cutoff)):continue
+        candidates.append((pid,pos,d,row))
+    ids=Counter(x[0] for x in candidates)
+    ranks=set();dates=Counter();valid=0
+    for pid,pos,d,row in candidates:
+        if ids[pid]!=1:continue
+        valid+=1
+        if pos<=1800:ranks.add(pos)
+        if d:dates[d.isoformat()]+=1
+        player=P['obj'](row.get('player'))
+        for key,value in [('name',player.get('name')),('country',player.get('countryAcr'))]:
+            if isinstance(value,str) and value.strip() and (key!='country' or re.fullmatch('[A-Z]{3}',value)):counts[key]+=1
+        if rank_points(row,group) is not None:counts['points']+=1
+        if d:counts['rankingDate']+=1
+    fields=('name','country','points','rankingDate')
+    return {'tour':tour,'group':group,'requestedPage':requested,'rowsReturned':len(rows),'validPlayerRows':valid,
+            'rejectedRows':len(rows)-valid,'rankingDates':dict(dates),'rankPositionsWithin1800':len(ranks),
+            'lowestPosition':min(ranks) if ranks else None,'highestPosition':max(ranks) if ranks else None,
+            'fieldsPresent':{k:counts[k] for k in fields},'fieldsMissing':{k:valid-counts[k] for k in fields},
+            'hasNextPage':payload.get('hasNextPage') if type(payload.get('hasNextPage')) is bool else None,
+            'scope':'one_page_only; ties_possible; not_combined_across_list_dates','canonicalCoveragePct':None}
+
+def ranking_history_summary(payload,pid,t):
+    if P['ident'](P['obj'](payload.get('player')).get('id'))!=pid or not isinstance(payload.get('history'),list):
+        raise ValueError('history identity or schema mismatch')
+    candidates=[]
+    for row in payload['history']:
+        if not isinstance(row,dict):continue
+        d=rank_date(row.get('date'),t)
+        pos=P['ident'](row.get('position'))
+        if d and pos:candidates.append((d,pos))
+    dates=Counter(d for d,_ in candidates)
+    valid=[(d,pos) for d,pos in candidates if dates[d]==1]
+    # One actual latest observation per month, no interpolation.
+    monthly={}
+    for d,pos in sorted(valid):
+        monthly[d.strftime('%Y-%m')]=(d,pos)
+    return {'rowsReturned':len(payload['history']),'uniqueDatedSnapshots':len(valid),
+            'rejectedRows':len(payload['history'])-len(valid),'monthsObserved':len(monthly),
+            'firstDate':min(d for d,_ in valid).isoformat() if valid else None,
+            'lastDate':max(d for d,_ in valid).isoformat() if valid else None,
+            'scope':'observed_dates_only; no_forward_fill','canonicalCoveragePct':None}
+
 def summarize(kind,payload,t):
     if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False:
         raise ValueError('unexpected response')
@@ -452,6 +538,8 @@ def main():
             elif kind=='odds_history':evidence=history_summary(data,int(path.rsplit('/',1)[-1]),now())
             elif kind=='upcoming':evidence=upcoming_summary(data,now(),params)
             elif kind=='results':evidence=results_summary(data,path)
+            elif kind=='rankings':evidence=ranking_summary(data,path,params,now())
+            elif kind=='ranking_history':evidence=ranking_history_summary(data,int(path.split('/')[-2]),now())
             else:evidence=summarize(kind,data,now())
             report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
             if i==0:first_payload,first_params=data,params
@@ -544,6 +632,23 @@ def self_test():
     assert wo['normalScoreEligible']==0 and wo['fieldsMissing']['normalScore']==0 and wo['nonNormalResults']['walkover']==1
     assert results_summary({'data':[{**finished,'match_winner':2}]},result_path)['byBangkokDate']['2026-12-01']['fieldsMissing']['winner']==1
     assert all(len(plan(t.replace(hour=h))[1][1].split('/'))==7 for h in range(1,24,4))
+    rp={'pageNo':1,'filter':'RankingDate:2026-11-30'}
+    ranked={'position':1,'date':'2026-11-30T00:00:00Z','rankingPoints':500,'point':500,'player':{'id':7,'name':'Test','countryAcr':'THA'}}
+    rk=ranking_summary({'data':[ranked],'pageNo':1},PREFIX+'atp/ranking/singles',rp,t)
+    assert rk['validPlayerRows']==1 and rk['rankPositionsWithin1800']==1 and rk['fieldsPresent']['points']==1
+    assert ranking_summary({'data':[ranked,ranked],'pageNo':1},PREFIX+'atp/ranking/singles',rp,t)['validPlayerRows']==0
+    assert ranking_summary({'data':[{**ranked,'point':501}],'pageNo':1},PREFIX+'atp/ranking/singles',rp,t)['fieldsMissing']['points']==1
+    assert ranking_summary({'data':[{**ranked,'date':'2026-12-02'}],'pageNo':1},PREFIX+'atp/ranking/singles',rp,t)['validPlayerRows']==0
+    double=ranking_summary({'data':[{'position':1,'pts':300,'player':{'id':8}}],'pageNo':1},PREFIX+'wta/ranking/doubles',{'pageNo':1},t)
+    assert double['validPlayerRows']==1 and double['fieldsMissing']['rankingDate']==1
+    hist=ranking_history_summary({'player':{'id':7},'history':[{'date':'2026-10-01','position':12},{'date':'2026-10-08','position':11},{'date':'2026-11-01','position':10}]},7,t)
+    assert hist['monthsObserved']==2 and hist['uniqueDatedSnapshots']==3
+    try:ranking_history_summary({'player':{'id':9},'history':[]},7,t)
+    except ValueError:pass
+    else:raise AssertionError('wrong ranking player')
+    for tour in ('atp','wta'):
+        pages={task[2]['pageNo'] for d in range(7) for h in range(2,24,4) for task in plan(t.replace(hour=h)+dt.timedelta(days=d)) if task[1]==PREFIX+tour+'/ranking/singles'}
+        assert pages=={1,2,3,4}
     print('PASS free Tennis API collector quota, adaptive follow-up, date coverage and identity checks')
 
 if __name__=='__main__':
