@@ -1,7 +1,7 @@
 """Optional Badminton API free yesterday-results fallback.
 Official documented endpoint; never invent times, scores, players or odds.
 """
-import datetime as dt,json,os,pathlib,re,urllib.request,urllib.error,urllib.parse
+import datetime as dt,gzip,json,os,pathlib,re,unicodedata,urllib.request,urllib.error,urllib.parse
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 URL='https://api.badmintonapi.com/v1/results/yesterday'
@@ -157,7 +157,53 @@ def catalog_entries(payload,kind,now):
   result[ident]=row
  if not result:raise ValueError('Empty reference catalog')
  return {'checkedAt':observed.isoformat(),'source':CATALOG_URLS[kind],'status':'ok','entries':sorted(result.values(),key=lambda r:r['id'])}
-def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None):
+SEARCH_URL='https://api.badmintonapi.com/v1/search'
+def name_key(value):
+ return ' '.join(''.join(c for c in unicodedata.normalize('NFKD',value.casefold()) if not unicodedata.combining(c)).split())
+def valid_search_name(value):
+ return isinstance(value,str) and 3<=len(value.strip())<=100 and len(value.split())>=2 and all(c.isalpha() or c in " .'-’" for c in value) and value.casefold() not in ('not available','unknown player')
+def player_search_names(now,root=ROOT/'dist/sports-daily/badminton'):
+ # Read only known singles names from retained snapshots. No fuzzy
+ # association with fixture IDs and no splitting ambiguous doubles names.
+ names={}
+ for delta in (0,1,-1,-2):
+  date=(now.astimezone(TZ).date()+dt.timedelta(days=delta)).isoformat()
+  try:doc=json.loads(gzip.decompress((root/(date+'.json.gz')).read_bytes()))
+  except (OSError,ValueError,TypeError):continue
+  if doc.get('sport')!='badminton' or doc.get('date')!=date:continue
+  for row in doc.get('matches',[]):
+   if row.get('discipline')!='singles' or row.get('sourceConflicts') or row.get('supplemental') or row.get('date')!=date:continue
+   for value in (row.get('a'),row.get('b')):
+    if valid_search_name(value):names.setdefault(name_key(value),value.strip())
+ return list(names.values())
+def player_search_result(payload,query,now):
+ meta=payload['meta'];data=payload['data']
+ observed=dt.datetime.fromisoformat(meta['as_of'].replace('Z','+00:00'))
+ if observed.tzinfo is None or observed>now or now-observed>dt.timedelta(hours=2) or not isinstance(data,list) or len(data)>20:raise ValueError('Invalid search response')
+ hits={}
+ for raw in data:
+  if not isinstance(raw,dict) or raw.get('kind')!='player':continue
+  ident,name=raw.get('id'),raw.get('name')
+  if not isinstance(ident,str) or not re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',ident) or not isinstance(name,str) or not name.strip():continue
+  country=raw.get('country')
+  if not isinstance(country,str) or not re.fullmatch(r'[A-Z]{3}',country):country=None
+  score=raw.get('score')
+  if type(score) not in (int,float) or not 30<=score<=100:score=None
+  item={'id':ident,'name':name.strip(),'country':country,'searchScore':score,'exactName':name_key(name)==name_key(query)}
+  if ident in hits and hits[ident]!=item:raise ValueError('Conflicting search identity')
+  hits[ident]=item
+ return {'query':query,'checkedAt':observed.isoformat(),'source':SEARCH_URL,'candidates':sorted(hits.values(),key=lambda h:(not h['exactName'],-(h['searchScore'] or 0),h['id'])),'status':'candidates' if hits else 'no_match','policy':'unbound_discovery_only'}
+def next_player_query(names,prior,now):
+ for name in names:
+  if not valid_search_name(name):continue
+  old=prior.get(name_key(name),{})
+  try:
+   checked=dt.datetime.fromisoformat(old['checkedAt'])
+   if checked.tzinfo and dt.timedelta(0)<=now-checked<dt.timedelta(days=30 if old.get('candidates') else 7):continue
+  except (KeyError,ValueError,TypeError):pass
+  return name
+ return None
+def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None,search_names=None):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
   rows,report=collect(now,days);return rows,[report]
@@ -229,6 +275,22 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CATALOG_URLS[kind],'error':type(e).__name__})
+   elif kind is None:
+    # Use the same optional request slot; no additional quota allocation.
+    # Test calls supply their own candidate names, never read live snapshots.
+    names=search_names if search_names is not None else ([] if request is not None else player_search_names(now))
+    found=cache.setdefault('playerSearch',{})
+    if not isinstance(found,dict):raise ValueError('Invalid player search cache')
+    query=next_player_query(names,found,now)
+    if query:
+     try:
+      q=player_search_result(get(SEARCH_URL+'?'+urllib.parse.urlencode({'q':query,'kind':'player','limit':10})),query,dt.datetime.now(dt.timezone.utc) if request is None else now)
+      found[name_key(query)]=q
+      cache['playerSearch']=dict(sorted(found.items(),key=lambda pair:pair[1].get('checkedAt',''),reverse=True)[:1500])
+      save_json(calendar_path,cache)
+      reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'ok','matches':0,'candidates':len(q['candidates']),'exactNameCandidates':sum(v['exactName'] for v in q['candidates']),'source':SEARCH_URL})
+     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+      reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':SEARCH_URL,'error':type(e).__name__})
  except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CALENDAR_URL,'error':type(e).__name__})
  return rows,reports
