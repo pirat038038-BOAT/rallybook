@@ -639,3 +639,19 @@ assert CR['price_pair'](valid_pair)
 assert CR['snapshot_counts']([valid_pair,{'prices':[],'priceInfo':{'provider':'test'}}],'football')=={'matches':2,'rankedSides':1,'pricedMatches':1,'missingStandingFields':15}
 assert CR['snapshot_counts']([valid_pair],'badminton')['missingStandingFields']==0
 print('PASS: honest pair availability, zero-valued season records and applicable standings recovery gaps')
+
+# Approved API archive providers must remain strictly sport-scoped.
+for api_sport,api_provider in [('basketball','API-Basketball'),('volleyball','API-Volleyball')]:
+ api_pair=[bridge_quote(k,market='moneyline',provider=api_provider,source='https://api-sports.io/sports/'+api_sport) for k in ('A','B')]
+ result,api_row=bridge_run(api_pair,sport=api_sport)
+ assert result['updated']==1 and result['updatedByProvider']=={api_provider:1}
+ assert api_row['prices']==[2.1,3.0] and api_row['priceInfo']['sourceMatchId']=='101'
+ assert result['completeRecentAfter']==1
+ for other in ('football','basketball','volleyball','badminton'):
+  if other!=api_sport:assert bridge_run(api_pair,sport=other)[0]['updated']==0
+ for key,value in [('source','https://example.com/'),('sourceMatchId',None),('sourceMatchId',True),('observationBasis','market_polled_at'),('checkedAt','2026-11-30T10:00:00Z'),('inPlay',True),('stage','live')]:
+  assert bridge_run([dict(q,**{key:value}) for q in api_pair],sport=api_sport)[0]['updated']==0,key
+ assert bridge_run(api_pair[:1],sport=api_sport)[0]['updated']==0
+ assert bridge_run([api_pair[0],dict(api_pair[1],sourceMatchId='102')],sport=api_sport)[0]['updated']==0
+ assert bridge_run([api_pair[0],dict(api_pair[1],bookmaker='Other')],sport=api_sport)[0]['updated']==0
+print('PASS: scoped approved API Basketball/Volleyball bridge with paired fresh evidence, source ID and phase guards.')
