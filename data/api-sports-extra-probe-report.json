@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-01T10:10:21.065942+00:00",
-      "reservedHour": "2026-12-01T10",
+      "attemptedAt": "2026-12-01T12:04:18.559165+00:00",
+      "reservedHour": "2026-12-01T12",
       "requests": 2,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -53,37 +53,51 @@
           }
         }
       },
-      "targetDate": "2026-12-02",
-      "upcomingCanonical": 48,
-      "missingOrStaleMarketWeight": 377,
-      "remaining": 93,
+      "targetDate": "2026-12-01",
+      "upcomingCanonical": 7,
+      "missingOrStaleMarketWeight": 56,
+      "quotaChecks": [
+        {
+          "endpoint": "/games",
+          "limit": "free_100",
+          "remaining": "valid"
+        },
+        {
+          "endpoint": "/odds",
+          "limit": "missing",
+          "remaining": "missing"
+        }
+      ],
+      "remaining": 91,
       "sourceBoard": {
-        "sourceCount": 141,
-        "normalized": 141,
-        "matched": 8,
+        "sourceCount": 83,
+        "normalized": 83,
+        "matched": 10,
         "reasons": {
           "duplicateSourceId": 0,
-          "participant_or_competition_unresolved": 131,
-          "matched": 8,
-          "competition_or_context_mismatch": 1,
-          "ambiguous_scoped_identity": 1
+          "competition_or_context_mismatch": 9,
+          "participant_or_competition_unresolved": 64,
+          "matched": 10
         },
         "saved": true,
         "gameRecovery": {
-          "sourceFixtures": 141,
-          "matched": 8,
-          "identityRejected": 0
+          "sourceFixtures": 83,
+          "matched": 10,
+          "identityRejected": 0,
+          "periodScores": 2
         }
       },
       "gameRecovery": {
-        "sourceFixtures": 141,
-        "matched": 8,
-        "identityRejected": 0
+        "sourceFixtures": 83,
+        "matched": 10,
+        "identityRejected": 0,
+        "periodScores": 2
       },
-      "gameCount": 141,
-      "matchedUpcoming": 8,
+      "gameCount": 83,
+      "matchedUpcoming": 1,
       "excludedNoAdvertisedOdds": 0,
-      "reason": "free_plan_headers_unconfirmed"
+      "excludedOddsCooldown": 0,
+      "reason": "provider_plan_restricted"
     }
   }
 }
