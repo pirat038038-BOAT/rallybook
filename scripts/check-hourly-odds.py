@@ -706,6 +706,17 @@ assert all(fd_diag['excludedGap_'+k]==1 for k in ('genderOutsideScope','sourceCo
 assert FD['inspect_targets']([{'matches':[]}])==({}, {})
 assert FD['missing']({'standings':[{'rank':0,'points':0,'wins':0,'draws':0,'losses':0}]*2})==2
 print('PASS: free API target diagnostics and missing rank zero')
+fd_groups=FD['league_gap_report']([{'matches':[
+    {**fd_fixture,'provider':'ESPN','country':'GB','competition':'League'},
+    {**fd_complete,'provider':'ESPN','country':'GB','competition':'League'},
+    {**fd_fixture,'provider':'Other','country':'GB','competition':'League','gender':'women'},
+    {**fd_fixture,'status':'completed','provider':'ESPN','country':'GB','competition':'League'}
+]}])
+assert len(fd_groups)==2
+assert fd_groups[0]['provider']=='ESPN' and fd_groups[0]['activeFixtures']==2 and fd_groups[0]['missingFields']==10 and fd_groups[0]['fieldCoveragePct']==50
+assert fd_groups[1]['provider']=='Other' and fd_groups[1]['eligibleFixtures']==0 and fd_groups[1]['fieldCoveragePct']==0
+assert FD['league_gap_report']([])==[]
+print('PASS: grouped observed standings gaps, source isolation and field denominator')
 
 fd_match={'id':123,'competition':{'code':'PL','name':'Premier League'},'utcDate':'2026-12-01T18:00:00Z','homeTeam':{'id':1,'name':'Alpha'},'awayTeam':{'id':2,'name':'Beta'},'status':'FINISHED','score':{'fullTime':{'home':2,'away':0}}}
 fd_day=dt.date(2026,12,1)
