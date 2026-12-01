@@ -63,3 +63,34 @@ def retain(row,prior):
     row["volleyballResultRecovery"]=deepcopy(proof)
     # Evidence timestamp belongs to the original observation, not this refresh.
     return True
+
+
+def retain_metadata(row,prior):
+    """Restore missing verified metadata, never overwrite current evidence."""
+    if any(not row.get(k) or row.get(k)!=prior.get(k) for k in ("id","start","aId","bId","a","b","competition")):return 0
+    if row.get("sourceConflicts") or prior.get("sourceConflicts"):return 0
+    if row.get("status")=="cancelled" or prior.get("status")=="cancelled":return 0
+    def missing(value):
+        return value is None or isinstance(value,str) and value.strip().casefold() in ("","-","—","unknown","n/a","tbd","none","null","undefined","ไม่ระบุ","ยังไม่ยืนยัน","ไม่มีข้อมูล")
+    for field in ("gender","discipline","round","pool"):
+        if not missing(row.get(field)) and not missing(prior.get(field)) and row[field]!=prior[field]:return 0
+    if prior.get("gender") not in ("men","women","mixed") or prior.get("discipline") not in ("teams","indoor"):return 0
+    evidence=prior.get("fieldEvidence")
+    if not isinstance(evidence,dict):return 0
+    current=row.get("fieldEvidence")
+    if current is not None and not isinstance(current,dict):return 0
+    checked=instant(row.get("checkedAt"))
+    if checked is None:return 0
+    changed=0
+    for field in ("gender","discipline","round","pool"):
+        value=prior.get(field);proof=evidence.get(field)
+        if not missing(row.get(field)) or missing(value) or not isinstance(value,str) or len(value)>200 or re.search(r"[\x00-\x1f<>]",value):continue
+        if current and field in current:continue
+        if not isinstance(proof,dict) or proof.get("provider")!="VolleyballAPI":continue
+        source=proof.get("source");observed=instant(proof.get("checkedAt"))
+        if not isinstance(source,str) or not re.fullmatch(r"https://api\.volleyballapi\.com/v1/matches/mt_[A-Za-z0-9]+",source) or observed is None or observed>checked:continue
+        row[field]=value
+        if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
+        row["fieldEvidence"][field]=deepcopy(proof)
+        changed+=1
+    return changed

@@ -40,5 +40,26 @@ class RetentionTests(unittest.TestCase):
             self.assertFalse(M["retain"](row(),p))
         self.assertFalse(M["retain"](row(winner=True),prior()))
 
+
+    def test_retain_verified_metadata(self):
+        proof={"provider":"VolleyballAPI","source":"https://api.volleyballapi.com/v1/matches/mt_a","checkedAt":"2026-11-30T10:00:00Z"}
+        p=row(competition="League",gender="women",discipline="teams",round="Final",pool="A",fieldEvidence={k:dict(proof) for k in ("gender","discipline","round","pool")})
+        r=row(competition="League",gender="unknown",discipline=None,round="-",pool="",checkedAt="2026-11-30T14:00:00Z")
+        self.assertEqual(M["retain_metadata"](r,p),4)
+        self.assertEqual((r["gender"],r["discipline"],r["round"],r["pool"]),("women","teams","Final","A"))
+        self.assertEqual(r["fieldEvidence"],p["fieldEvidence"])
+        self.assertIsNot(r["fieldEvidence"]["round"],p["fieldEvidence"]["round"])
+        self.assertEqual(M["retain_metadata"](r,p),0)
+
+    def test_metadata_retention_rejects_conflicts_and_bad_proofs(self):
+        proof={"provider":"VolleyballAPI","source":"https://api.volleyballapi.com/v1/matches/mt_a","checkedAt":"2026-11-30T10:00:00Z"}
+        p=row(competition="League",gender="women",discipline="teams",round="Final",fieldEvidence={"round":proof})
+        base=dict(competition="League",gender="women",discipline="teams",checkedAt="2026-11-30T14:00:00Z")
+        for bad in (dict(gender="men"),dict(competition="Other"),dict(sourceConflicts=["disputed"]),dict(status="cancelled"),dict(round="Semifinal"),dict(fieldEvidence={"round":{"provider":"current"}})):
+            self.assertEqual(M["retain_metadata"](row(**(base|bad)),p),0)
+        for bad in (dict(checkedAt="2026-11-30T15:00:00Z"),dict(source="https://api.volleyballapi.com/v1/matches/mt_a?key=bad"),dict(checkedAt="invalid")):
+            invalid={**p,"fieldEvidence":{"round":proof|bad}}
+            self.assertEqual(M["retain_metadata"](row(**base),invalid),0)
+
 if __name__=="__main__":
     unittest.main()
