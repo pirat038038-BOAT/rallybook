@@ -320,6 +320,96 @@ def history_summary(payload,event_id,t):
     return {'uniqueTimestampedPairs':len(seen),'preMatchPairs':records['pre'],'inPlayPairs':records['inplay'],
             'timestampWithin60Minutes':records['within60Minutes'],'canonicalCoveragePct':None}
 
+def exact_text(v):
+    # Keep accents and word order. Never expand initials or use fuzzy similarity.
+    return ' '.join(v.casefold().split()) if isinstance(v,str) else ''
+
+def full_name(v):
+    s=exact_text(v)
+    words=s.split()
+    if len(words)<2 or any(len(w.rstrip('.'))<2 or w.endswith('.') for w in words):return ''
+    return s
+
+def match_audit(doc,payload,day):
+    """Private review candidates only; no crosswalk persistence or writes."""
+    rows=doc.get('matches')
+    if doc.get('date')!=day.isoformat() or not isinstance(rows,list):
+        raise ValueError('invalid canonical day')
+    players=P['obj'](doc.get('players'));events=P['obj'](doc.get('events'))
+    canonical={};provider={};counts=Counter();gaps=Counter();available=Counter()
+    for row in rows:
+        if not isinstance(row,list) or len(row)<17 or row[10]!='singles' or row[5]!='scheduled':continue
+        counts['scheduledSingles']+=1
+        ev=P['obj'](events.get(row[2]))
+        a,b=(full_name(P['obj'](players.get(k)).get('name')) for k in row[3:5])
+        title=exact_text(ev.get('title'));gender=row[15];clock=row[1]
+        if not a or not b or a==b or not title or gender not in ('men','women') or not isinstance(clock,str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock):
+            counts['canonicalInsufficientIdentity']+=1;continue
+        key=(gender,title,clock,*sorted((a,b)))
+        canonical.setdefault(key,[]).append(row)
+    for row in payload.get('matches',[]):
+        if not isinstance(row,dict):continue
+        tour=row.get('type')
+        if tour not in ('atp','wta'):continue
+        a,b=(P['obj'](row.get(k)) for k in ('player1','player2'))
+        aid,bid=P['ident'](a.get('id')),P['ident'](b.get('id'))
+        an,bn=full_name(a.get('name')),full_name(b.get('name'))
+        ev=P['obj'](row.get('tournament'));title=exact_text(ev.get('name'))
+        mid=P['ident'](row.get('matchId'))
+        if not all((aid,bid,an,bn,title,mid,P['ident'](ev.get('id')))) or aid==bid or an==bn:continue
+        try:
+            start=stamp(row['date'].replace('Z','+00:00')).astimezone(ZoneInfo('Asia/Bangkok'))
+        except (KeyError,TypeError,ValueError,AttributeError):continue
+        if start.date()!=day:continue
+        key=('men' if tour=='atp' else 'women',title,start.strftime('%H:%M'),*sorted((an,bn)))
+        provider.setdefault(key,[]).append(row)
+    provider_ids=Counter((r.get('type'),r.get('matchId')) for rr in provider.values() for r in rr)
+    for key,rr in canonical.items():
+        if len(rr)!=1:
+            counts['ambiguousCanonicalRows']+=len(rr);continue
+        pp=provider.get(key,[])
+        if not pp:
+            counts['noExactCandidate']+=1;continue
+        if len(pp)!=1 or provider_ids[pp[0].get('type'),pp[0].get('matchId')]!=1:
+            counts['ambiguousProviderRows']+=1;continue
+        counts['exactReviewCandidates']+=1
+        row=rr[0];src=pp[0];ev=P['obj'](events.get(row[2]))
+        p1,p2=(P['obj'](src.get(k)) for k in ('player1','player2'))
+        evidence=P['obj'](row[16]);prices=evidence.get('freshPrices')
+        source_report=P['summarize']({'matches':[src]},day)
+        fields=source_report['fieldsPresent']
+        missing={
+            'listingAB':not (isinstance(prices,list) and len(prices)==2 and all(P['price'](x) for x in prices)),
+            'round':not bool(row[9]),
+            'country':not bool(ev.get('country')),
+            'surface':not bool(ev.get('surface')) or ev.get('surface')=='MIXED'}
+        possible={'listingAB':fields.get('moneylinePair',0)>0,'round':fields.get('round',0)>0,
+                  'country':fields.get('country',0)>0,'surface':fields.get('surface',0)>0}
+        for k in missing:
+            if missing[k]:
+                gaps[k]+=1
+                if possible[k]:available[k]+=1
+    fields=('listingAB','round','country','surface')
+    return {'scope':'exact_name_time_tournament_review_only; no_verified_crosswalk; no_publication',
+            **{k:counts[k] for k in ('scheduledSingles','canonicalInsufficientIdentity','ambiguousCanonicalRows','noExactCandidate','ambiguousProviderRows','exactReviewCandidates')},
+            'candidateMissingFields':{k:gaps[k] for k in fields},
+            'candidateProviderFieldsPresent':{k:available[k] for k in fields},
+            'canonicalCoveragePct':None,'verifiedImportCount':0}
+
+def audit_canonical_day(payload,day,group):
+    if group!='singles':return {'status':'not_applicable_doubles'}
+    path=ROOT/'dist/daily/dates'/(day.isoformat()+'.json')
+    try:
+        if path.exists():doc=json.loads(path.read_text(encoding='utf-8'))
+        else:
+            import gzip
+            gz=path.with_suffix('.json.gz')
+            if not gz.exists():return {'status':'canonical_day_missing'}
+            with gzip.open(gz,'rt',encoding='utf-8') as f:doc=json.load(f)
+        return {'status':'review_only',**match_audit(doc,payload,day)}
+    except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError):
+        return {'status':'invalid_canonical_day'}
+
 def upcoming_summary(payload,t,params):
     day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
     group=params.get('group','singles')
@@ -336,6 +426,7 @@ def upcoming_summary(payload,t,params):
         r=P['summarize'](payload,local,group)
         reports[local.isoformat()]={k:r[k] for k in ('eligible','byTour','byTournamentLevel','fieldsPresent','fieldsMissing','fieldCoveragePct')}
     report['byBangkokDate']=reports
+    report['canonicalReview']=audit_canonical_day(payload,day,group)
     report['requestedUtcDates']=[first.isoformat(),last.isoformat()]
     report['scope']='one_response_page; first_and_last_Bangkok_dates_may_be_partial'
     return report
@@ -703,6 +794,20 @@ def self_test():
     assert quota_state(ql,t+dt.timedelta(hours=24))[1]['remaining24h']==48
     assert quota_state({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=2)).isoformat()},t)[1]['blockedUntil']
     assert ResponseProblem('invalid JSON',{}).quota=={}
+    audit_day=dt.date(2026,12,1)
+    src={'matchId':5,'type':'atp','date':'2026-12-01T03:00:00Z',
+         'player1':{'id':1,'name':'John Example','odd':1.8,'oddBookmaker':'Marathonbet'},
+         'player2':{'id':2,'name':'Mark Sample','odd':2.0,'oddBookmaker':'Marathonbet'},
+         'tournament':{'id':3,'name':'Test Open','country':'THA','court':{'name':'Hard'}},
+         'round':{'name':'Round 1'}}
+    match=['te-1','10:00','event','p2','p1','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-01',[],[],'men',{'freshPrices':[None,None]}]
+    doc={'date':audit_day.isoformat(),'matches':[match],'players':{'p1':{'name':'John Example'},'p2':{'name':'Mark Sample'}},'events':{'event':{'title':'Test Open'}}}
+    rr=match_audit(doc,{'matches':[src]},audit_day)
+    assert rr['exactReviewCandidates']==1 and rr['candidateProviderFieldsPresent']['listingAB']==1 and rr['verifiedImportCount']==0
+    assert match_audit(doc,{'matches':[src,src]},audit_day)['ambiguousProviderRows']==1
+    assert match_audit({**doc,'matches':[match,match]}, {'matches':[src]},audit_day)['ambiguousCanonicalRows']==2
+    assert match_audit(doc,{'matches':[{**src,'date':'2026-12-01T03:01:00Z'}]},audit_day)['noExactCandidate']==1
+    assert match_audit({**doc,'players':{**doc['players'],'p1':{'name':'Example J.'}}},{'matches':[src]},audit_day)['canonicalInsufficientIdentity']==1
     print('PASS free Tennis API collector quota, adaptive follow-up, date coverage and identity checks')
 
 if __name__=='__main__':
