@@ -1,0 +1,51 @@
+name: Tennis API free capability check
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/tennis-rapidapi-probe.py'
+      - '.github/workflows/tennis-rapidapi-probe.yml'
+  workflow_dispatch:
+    inputs:
+      confirm_free_request:
+        description: 'Confirm active free subscription, available quota, and no paid overage; spend one request'
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rallybook-tennis-rapidapi-probe
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/tennis-rapidapi-probe.py --self-test
+  private-check:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_free_request
+    needs: offline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Inspect one page without publishing provider data
+        env:
+          TENNIS_API_FREE_KEY: ${{ secrets.TENNIS_API_FREE_KEY }}
+          TENNIS_API_PROBE_APPROVED: 'true'
+        run: python scripts/tennis-rapidapi-probe.py
