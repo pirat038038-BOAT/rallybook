@@ -127,11 +127,22 @@ def matches(data,at=None):
     rows,report=unique_rows(data)
     at=at or dt.datetime.now(dt.timezone.utc)
     fields=('tournament','tier','surface','round_code','gender','draw','scheduled_time','score','is_qualifying','round_label','tournament_id','playerIDs','sets','games','points','server','sequence','usableScoreShape','sourceAssertedWithinHour')
-    counts=Counter(); tiers=Counter(); dates=Counter()
+    counts=Counter(); tiers=Counter(); dates=Counter(); live_quality=Counter(); season=Counter()
     for r in rows:
         start=instant(r.get('scheduled_time'))
         dates[start.astimezone(TZ).date().isoformat() if start else 'unknown_local_date']+=1
         if named(r.get('tier')):tiers[r['tier']]+=1
+        if start:season[str(start.astimezone(TZ).year)]+=1
+        if r.get('status')=='live':
+            live_quality['eligibleLive']+=1
+            s=obj(r.get('score'));sf=score_fields(s,at)
+            if sf['usableScoreShape']:live_quality['usableShape']+=1
+            if sf['sourceAssertedWithinHour']:live_quality['recentAssertion']+=1
+            if sf['usableScoreShape'] and s.get('corroborated') is True:live_quality['corroborated']+=1
+            if sf['usableScoreShape'] and integer(s.get('observed_age_seconds')) and s['observed_age_seconds']<=120:live_quality['confirmedWithin120s']+=1
+            if s.get('stale') is True:live_quality['providerStale']+=1
+            if s.get('verdict') is not None:live_quality['verdictPresent']+=1
+            if type(s.get('is_tiebreak')) is bool:live_quality['tiebreakFlagKnown']+=1
         for k in fields:
             v=r.get(k)
             if k=='scheduled_time':ok=start is not None
@@ -145,16 +156,18 @@ def matches(data,at=None):
             else:ok=named(v)
             if ok:counts[k]+=1
     return {**report,**fields_report(counts,fields,len(rows)),'byTier':dict(tiers),'byBangkokDate':dict(dates),
-            'scope':'one_page; score_presence_not_result_validation'}
+            'byBangkokSeason':dict(season),'liveQuality':dict(live_quality),'scope':'one_page; score_presence_not_result_validation'}
 
 def catalogue(data):
     rows=data.get('data')
     if not isinstance(rows,list):raise ValueError('missing catalogue')
     ids=Counter(r.get('id') for r in rows if isinstance(r,dict) and named(r.get('id')))
     valid=[r for r in rows if isinstance(r,dict) and named(r.get('id')) and ids[r['id']]==1]
-    fields=('name','tour','country','city','surface','category')
-    c=Counter(k for r in valid for k in fields if named(r.get(k)))
-    return {'rowsReturned':len(rows),'validRows':len(valid),**pagination(data),**fields_report(c,fields,len(valid))}
+    fields=('name','tour','country','city','surface','category','tier','tier_source','indoor')
+    c=Counter(k for r in valid for k in fields if (type(r.get(k)) is bool if k=='indoor' else named(r.get(k))))
+    tiers=Counter(r['tier'] for r in valid if named(r.get('tier')))
+    return {'rowsReturned':len(rows),'validRows':len(valid),**pagination(data),**fields_report(c,fields,len(valid)),
+            'currentSeasonTiers':dict(tiers),'scope':'catalogue_current_season_only; never copy tier onto past/future matches'}
 
 def profile(data,pid):
     if not ident(data.get('id')) or data['id']!=pid:raise ValueError('player ID mismatch')
@@ -168,6 +181,41 @@ def profile(data,pid):
             'verifiedCurrentRank':bool(ranked),'rankingPoints':bool(ranked and integer(data.get('ranking_points')))},
             'rankingStatus':data.get('ranking_status') if data.get('ranking_status') in ('ranked','unranked','unverified') else None,
             'scope':'last_checked_current_profile_only; height_and_doubles_rank_not_free'}
+
+def roster_summary(data,at):
+    rows,report=unique_rows(data)
+    fields=('name','country','birthday','hand','backhand','profile_version','profile_restated_at')
+    counts=Counter();rank_status=Counter();bands={t:Counter() for t in ('atp','wta')}
+    positions={t:set() for t in bands}
+    eligible=0;teams=0;unknown=0
+    for r in rows:
+        if r.get('is_doubles_team') is True:
+            teams+=1;continue
+        if r.get('is_doubles_team') is not False:
+            unknown+=1;continue
+        eligible+=1
+        for k,ok in (
+            ('name',named(r.get('name'))),('country',named(r.get('country'))),
+            ('birthday',bool(date_only(r.get('birthday')) and date_only(r['birthday'])<=at.date())),
+            ('hand',r.get('hand') in ('R','L')),('backhand',type(r.get('backhand')) is int and r['backhand'] in (1,2)),
+            ('profile_version',ident(r.get('profile_version'))),
+            ('profile_restated_at',bool(instant(r.get('profile_restated_at')) and instant(r['profile_restated_at'])<=at))):
+            if ok:counts[k]+=1
+        state=r.get('ranking_status')
+        rank_status[state if state in ('ranked','unranked','unverified') else 'unknown']+=1
+        tour=r.get('tour');rank=r.get('ranking');checked=instant(r.get('ranking_checked_at'))
+        if tour not in bands or state!='ranked' or not ident(rank) or not checked or checked>at:continue
+        if at-checked>dt.timedelta(days=8):
+            rank_status['ranked_check_older_than_8_days']+=1;continue
+        if rank>1800:bands[tour]['above1800']+=1;continue
+        positions[tour].add(rank)
+        band=next(str(lo)+'-'+str(hi) for lo,hi in ((1,100),(101,300),(301,600),(601,1000),(1001,1500),(1501,1800)) if lo<=rank<=hi)
+        bands[tour][band]+=1
+    return {**report,'eligibleIndividualPlayers':eligible,'doublesTeams':teams,'unknownPlayerType':unknown,
+            **fields_report(counts,fields,eligible),'rankingStatus':dict(rank_status),
+            'recentCheckedRankBands':{t:dict(v) for t,v in bands.items()},
+            'distinctRecentPositions1to1800':{t:len(v) for t,v in positions.items()},
+            'scope':'sampled_roster_page_not_official_rank_list; ranks_not_at_match_date'}
 
 def detail(data,mid,at=None):
     if not ident(data.get('id')) or data['id']!=mid:raise ValueError('match identity mismatch')
@@ -371,7 +419,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
         if balance['safeRemaining']<1:return None
         report['requests']+=1
         payload=get(path,params,key,history_approved=history and manual)
-        summary=history_summary(payload,params) if kind=='history_sample' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
+        summary=history_summary(payload,params) if kind=='history_sample' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else roster_summary(payload,at) if kind=='roster' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
         report['endpoints'].append({'family':kind,**summary,**({'filters':{k:params[k] for k in ('tour','gender','draw') if k in params}} if kind=='fixtures' else {})})
         return payload
     try:
@@ -445,7 +493,8 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
             live_rows,_=unique_rows(live)
             mids=sorted(r['id'] for r in live_rows if r.get('status')=='live')
             if mids and hour%9 in (0,1):extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
-            elif ids and hour%9 not in (4,7):extra=call('/players/'+str(ids[hour%len(ids)]),{},'profile')
+            elif hour%9==4:extra=call('/players',{'limit':LIMIT,'offset':LIMIT*((at.date().toordinal()+hour//9)%9)},'roster')
+            elif ids and hour%9!=7:extra=call('/players/'+str(ids[hour%len(ids)]),{},'profile')
             else:extra=call('/tournaments',{'limit':LIMIT,'offset':0},'tournaments')
         report['status']='observed' if extra is not None else 'partial'
     except urllib.error.HTTPError as e:
@@ -583,6 +632,16 @@ def self_test():
     assert canonical_fixture_audit(doc,{'data':[{**src,'event_date':'2026-12-27'}]},day)['counts']['providerDateConflict']==1
     assert canonical_fixture_audit(doc,{'data':[{**src,'player1_name':'Sample M.'}]},day)['counts']['providerIdentityInsufficient']==1
     assert canonical_fixture_audit(doc,{'data':[{**src,'tour':'challenger_doubles'}]},day)['counts']['noExactCandidateOnPage']==1
+    rr=roster_summary({'data':[{'id':1,'is_doubles_team':False,'tour':'atp','ranking_status':'ranked','ranking':1800,'ranking_checked_at':t.isoformat()},
+         {'id':2,'is_doubles_team':False,'tour':'wta','ranking_status':'unranked','ranking':1,'ranking_checked_at':t.isoformat()},
+         {'id':3,'is_doubles_team':True,'tour':'atp','ranking':1},{'id':4}]},t)
+    assert rr['eligibleIndividualPlayers']==2 and rr['doublesTeams']==1 and rr['unknownPlayerType']==1
+    assert rr['distinctRecentPositions1to1800']=={'atp':1,'wta':0}
+    assert rr['recentCheckedRankBands']['atp']=={'1501-1800':1}
+    quality=matches({'data':[{'id':1,'status':'live','scheduled_time':'2027-01-01T00:00:00Z','score':{**sc,'observed_age_seconds':10,'corroborated':True,'is_tiebreak':False}},{'id':2,'status':'upcoming'}]},t)
+    assert quality['liveQuality']['eligibleLive']==1 and quality['liveQuality']['confirmedWithin120s']==1
+    assert quality['byBangkokSeason']=={'2027':1}
+    assert catalogue({'data':[{'id':'event','indoor':False,'tier':'itf_w15'}]})['fieldsPresent']['indoor']==1
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
