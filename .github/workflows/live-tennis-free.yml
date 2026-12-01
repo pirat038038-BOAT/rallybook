@@ -53,6 +53,29 @@ jobs:
           LIVE_TENNIS_MANUAL: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
           LIVE_TENNIS_HISTORY_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.sample_history && 'true' || 'false' }}
         run: python scripts/live-tennis-free-collect.py
+      - name: Show collection and identity audit summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          p = pathlib.Path('live-tennis-private-output/summary.json')
+          lines = ['## Live Tennis free collector', '']
+          if not p.exists():
+              lines.append('No collector report; inspect earlier steps.')
+          else:
+              r = json.loads(p.read_text())
+              lines += ['| Item | Value |','|---|---|']
+              for k in ('status','reason','requests','usageChecks','httpStatus','errorType'):
+                  if k in r:lines.append(f'| {k} | {r[k]} |')
+              for k,v in r.get('balance',{}).items():lines.append(f'| {k} (before last data call) | {v} |')
+              for k in ('fixtureMatchAudit','extraFixturePageAudit'):
+                  if k in r:
+                      lines += ['',f'### {k}','','| Diagnostic | Count |','|---|---|']
+                      for name,n in sorted(r[k].get('counts',{}).items()):lines.append(f'| {name} | {n} |')
+              lines += ['', 'Read-only diagnostic; not a verified website import.']
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('\n'.join(lines)+'\n')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
