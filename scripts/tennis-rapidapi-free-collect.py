@@ -298,6 +298,26 @@ def history_summary(payload,event_id,t):
     return {'uniqueTimestampedPairs':len(seen),'preMatchPairs':records['pre'],'inPlayPairs':records['inplay'],
             'timestampWithin60Minutes':records['within60Minutes'],'canonicalCoveragePct':None}
 
+def upcoming_summary(payload,t,params):
+    day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
+    group=params.get('group','singles')
+    if group not in ('singles','doubles'):raise ValueError('unexpected group')
+    report=P['summarize'](payload,day,group)
+    first=dt.date.fromisoformat(params['dateFrom'])
+    last=dt.date.fromisoformat(params['dateTo'])
+    if not 0<=(last-first).days<=4:raise ValueError('invalid request date window')
+    # An inclusive UTC date window overlaps an extra Bangkok calendar day.
+    # Preserve the original today's counts and report each observed local day.
+    reports={}
+    for n in range((last-first).days+2):
+        local=first+dt.timedelta(days=n)
+        r=P['summarize'](payload,local,group)
+        reports[local.isoformat()]={k:r[k] for k in ('eligible','byTour','byTournamentLevel','fieldsPresent','fieldsMissing','fieldCoveragePct')}
+    report['byBangkokDate']=reports
+    report['requestedUtcDates']=[first.isoformat(),last.isoformat()]
+    report['scope']='one_response_page; first_and_last_Bangkok_dates_may_be_partial'
+    return report
+
 def summarize(kind,payload,t):
     if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False:
         raise ValueError('unexpected response')
@@ -366,6 +386,7 @@ def main():
             elif kind=='player_profile':evidence=profile_summary(data,int(path.rsplit('/',1)[-1]))
             elif kind=='point_by_point':evidence=pbp_summary(data,'-'.join(path.split('/')[-4:]))
             elif kind=='odds_history':evidence=history_summary(data,int(path.rsplit('/',1)[-1]),now())
+            elif kind=='upcoming':evidence=upcoming_summary(data,now(),params)
             else:evidence=summarize(kind,data,now())
             report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
             if i==0:first_payload,first_params=data,params
@@ -437,7 +458,14 @@ def self_test():
     try:history_summary(hist,43,t)
     except ValueError:pass
     else:raise AssertionError('wrong live event accepted')
-    print('PASS free Tennis API collector quota, adaptive follow-up, player, point-by-point and historical quote checks')
+    row={'matchId':5,'type':'atp','date':'2026-12-01T18:00:00Z','player1':{'id':1},'player2':{'id':2},'tournament':{'id':3,'rankId':0}}
+    p={'group':'singles','dateFrom':'2026-11-30','dateTo':'2026-12-02'}
+    report=upcoming_summary({'matches':[row]},t,p)
+    assert report['eligible']==0
+    assert report['byBangkokDate']['2026-12-02']['eligible']==1
+    assert report['byBangkokDate']['2026-12-02']['byTournamentLevel']=={'0':1}
+    assert report['byBangkokDate']['2026-12-03']['fieldCoveragePct']['country'] is None
+    print('PASS free Tennis API collector quota, adaptive follow-up, date coverage and identity checks')
 
 if __name__=='__main__':
     import sys
