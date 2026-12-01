@@ -698,7 +698,11 @@ print('PASS: Football-Data.org exact competition/season and total standings vali
 # An empty target queue must be observable without making an API request.
 fd_score,fd_summary=FD['inspect_targets']([{'matches':[fd_fixture,{**fd_fixture,'status':'completed'},{**fd_fixture,'sourceContexts':[]}]}])
 assert fd_score=={('soccer/eng.1',2026):10}
-assert fd_summary=={'fixtures':3,'activeFixtures':2,'eligibleFixtures':1,'fixturesWithGaps':1}
+assert fd_summary=={'fixtures':3,'activeFixtures':2,'eligibleFixtures':1,'fixturesWithGaps':1,'ineligibleFixtures':1,'ineligibleFixturesWithGaps':1,'ineligibleMissingFields':10,'excludedGap_noSupportedLeagueContext':1}
+fd_complete={**fd_fixture,'standings':[{'rank':1,'points':0,'wins':0,'draws':0,'losses':0}]*2}
+fd_scores,fd_diag=FD['inspect_targets']([{'matches':[fd_complete,{**fd_fixture,'gender':'women'},{**fd_fixture,'sourceConflicts':True},{**fd_fixture,'supplemental':True},{**fd_fixture,'sourceContexts':[{**fd_ctx,'tableEligible':False}]}]}])
+assert not fd_scores and fd_diag['eligibleFixturesComplete']==1 and fd_diag['ineligibleMissingFields']==40
+assert all(fd_diag['excludedGap_'+k]==1 for k in ('genderOutsideScope','sourceConflict','supplemental','unverifiedOrAmbiguousLeagueContext'))
 assert FD['inspect_targets']([{'matches':[]}])==({}, {})
 assert FD['missing']({'standings':[{'rank':0,'points':0,'wins':0,'draws':0,'losses':0}]*2})==2
 print('PASS: free API target diagnostics and missing rank zero')
