@@ -85,3 +85,23 @@ for(const api of [tennis,sports]){
 }
 assert.equal(sports.filter([{id:'x',status:'cancelled'},{id:'y',status:'scheduled'}],{status:'other'}).length,1);
 console.log('PASS: shared multi-sport watchlist, stable league identity across editions, no overwrite of corrupt storage, match favorites preserved and other-status drilldown.');
+
+for(const sport of ['tennis','football','basketball','volleyball','badminton','baseball','hockey','americanfootball','futsal','beachvolleyball','snooker','tabletennis']){
+ const api=sport==='tennis'?tennis:sports;
+ const row=(id,time,title='Cup',status='scheduled',country='TH')=>sport==='tennis'?{id,time,status,event:{title,country,url:country+'/'+title,level:'ITF W15'}}:{id,time,status,competition:title,country};
+ const rows=[row('a','22:30'),row('b','00:00','Cup','completed'),row('c','09:05','Cup','live'),row('d',null),row('e','24:00'),row('a','23:59'),row('f','16:45','Single'),row('g','TBD','Unknown'),row('h','23:00','Cup','scheduled','JP')];
+ const groups=api.tournamentGroups(rows,sport),g=groups.find(x=>x.title==='Cup'&&x.country==='TH'),s=groups.find(x=>x.title==='Single'),u=groups.find(x=>x.title==='Unknown');
+ assert.equal(g.matches,5);assert.equal(g.firstStart,'00:00');assert.equal(g.lastStart,'22:30');assert.equal(g.unknownStart,2);
+ assert.equal(s.firstStart,'16:45');assert.equal(s.lastStart,'16:45');assert.equal(u.firstStart,null);assert.equal(u.unknownStart,1);
+ assert.equal(groups.find(x=>x.country==='JP').firstStart,'23:00');
+ const html=api.tournamentListHTML(groups,new Set([g.key]));
+ assert(html.includes('เริ่มคู่แรก–คู่สุดท้าย (ไทย)'));assert(html.includes('00:00 – 22:30'));assert(html.includes('ไม่ทราบเวลา 2 คู่'));assert(html.includes('16:45'));assert(!html.includes('23:59'));
+ const th=(html.match(/<th scope="col"/g)||[]).length;
+ assert.equal(th,15);
+ for(const body of html.matchAll(/<tr data-tournament-row=[\s\S]*?<\/tr>/g))assert.equal((body[0].match(/<td\b/g)||[]).length,th);
+ const footer=html.split('<tfoot')[1].split('</tfoot>')[0];
+ for(const f of footer.matchAll(/<tr>[\s\S]*?<\/tr>/g))assert.equal((f[0].match(/<td\b/g)||[]).length+2,th);
+ const sheets=api.tournamentReportSheets(groups,groups,new Set([g.key]),x=>x,sport,'2026-12-01');
+ const exp=sheets[3].rows;assert.equal(exp[0].length,exp[1].length);assert.equal(exp[1].slice(-3).join('|'),'00:00|22:30|2');
+}
+console.log('PASS: 12 sports start-time ranges, midnight, single fixture, missing times, duplicate IDs, country isolation, table/footer alignment and Excel export.');
