@@ -85,3 +85,21 @@ for(const api of [tennis,sports]){
 }
 assert.equal(sports.filter([{id:'x',status:'cancelled'},{id:'y',status:'scheduled'}],{status:'other'}).length,1);
 console.log('PASS: shared multi-sport watchlist, stable league identity across editions, no overwrite of corrupt storage, match favorites preserved and other-status drilldown.');
+
+{
+ const m=(id,country,competition,time,status='scheduled',extra={})=>({id,country,competition,time,status,...extra});
+ const rows=[m('1','US','NCAA','23:00'),m('2','US','NCAA','05:00','completed'),m('3','US','NCAA','14:45','live'),m('4','US','NCAA','00:01','cancelled'),m('5','US','NCAA','23:59','postponed'),m('6','US','NCAA','24:00'),m('7','US','NCAA','01:00','scheduled',{sourceConflicts:[{}]}),m('2','US','NCAA','00:00'),m('8','JP','NCAA','08:00'),m('9','US','WNCAA',null),m('10','JP','B League','00:00')];
+ const groups=sports.tournamentGroups(rows,'basketball');
+ const a=groups.find(g=>g.country==='US'&&g.title==='NCAA'),b=groups.find(g=>g.country==='JP'&&g.title==='NCAA'),c=groups.find(g=>g.title==='WNCAA'),d=groups.find(g=>g.title==='B League');
+ assert.equal(a.firstTime,'05:00');assert.equal(a.lastTime,'23:00');assert.equal(a.timedMatches,3);assert.equal(a.timeEligible,5);assert.equal(a.matches,7);
+ assert.equal(b.firstTime,'08:00');assert.equal(b.lastTime,'08:00');assert(!c.firstTime);assert.equal(c.timeEligible,1);assert.equal(d.firstTime,'00:00');
+ const html=sports.tournamentListHTML(groups,new Set([a.key]));
+ assert(html.includes('เวลาเริ่มคู่แรก – คู่สุดท้าย (ไทย)'));assert(html.includes('05:00 – 23:00'));assert(html.includes('ทราบเวลา 3/5'));
+ const n=(html.match(/<thead[^>]*>[\s\S]*?<\/thead>/)[0].match(/<th scope=/g)||[]).length;assert.equal(n,15);
+ for(const row of html.match(/<tr data-tournament-row[^>]*>[\s\S]*?<\/tr>/g))assert.equal((row.match(/<td /g)||[]).length,n);
+ const sheets=sports.tournamentReportSheets(groups,[a],new Set([a.key]),g=>g,'basketball','2026-12-01');
+ assert.deepEqual(Array.from(sheets[2].rows[1].slice(-4)),['05:00','23:00',3,5]);assert.equal(sheets[2].rows[0].length,sheets[2].rows[1].length);
+ assert.equal(sports.tournamentSort(groups,'start-asc',g=>g)[0].key,d.key);
+ assert.equal(sports.tournamentSort(groups,'end-desc',g=>g)[0].key,a.key);
+ console.log('PASS: verified kickoff range, source conflict exclusion, deduplication, midnight, unknown times, sorting and export alignment');
+}
