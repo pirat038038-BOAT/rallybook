@@ -665,3 +665,33 @@ s=shape({'group_name':'private-text','label':'private-text','side':{'raw':'priva
 assert 'private-text' not in s and s.startswith('other_market|')
 assert shape({'group_name':'Correct Set Score','label':'3-1'},vb).find('label=score')>=0
 print('PASS volleyball rejected market layout audit: no raw provider values retained')
+
+# MoviOdds sport documentation: explicit Winner and To Win grid marker.
+# No generic Line/Total unit inference and no period guessing.
+vrow={'id':'v-grid','a':'Team B','b':'Team A','start':'2026-12-01T12:00:00Z','competition':'Test League','status':'scheduled'}
+vmatch={'id':'source-id','home':'Team A','away':'Team B','kickoff_utc':vrow['start'],'league':'Test League','group_status':{'77':{'polled_at':'2026-12-01T00:01:00Z'}}}
+vstamp=dt.datetime(2026,12,1,0,2,tzinfo=dt.timezone.utc)
+vq={'fixture_id':'source-id','phase':'prematch','ts':'2026-12-01T00:00:00Z','odds_dec':1.9,'suspended':False,'group_id':'77','group_name':'Winner','line':'To Win'}
+def grid_vb(**kw):return M['market_row']({**vq,**kw},vmatch,vrow,'volleyball',vstamp)
+a=grid_vb(side='Team B',label='');b=grid_vb(side='Team A',label='Team A')
+assert a and b and a['market']==b['market']=='moneyline' and a['selection']=='A' and b['selection']=='B'
+assert a['observationBasis']==b['observationBasis']=='market_polled_at'
+assert M['volleyball_quote_audit']([{},{}],[a,b],{},vstamp,vrow)['state']=='source_current_pair'
+for kw in ({'side':'Team A','label':'Team B'},{'side':'','label':'Team A'},{'side':'Team A','handicap':'1.5'},{'side':'Team A','period':'set-1'},{'side':'Team A','period':'1'},{'side':'Team A','line':'Set 2'},{'side':'Team A','line':'1.5'},{'side':'Team A','group_name':'Line'},{'side':'Team A','group_name':'Total'},{'side':'Team A','suspended':True},{'side':'Team A','fixture_id':'different'}):
+ assert grid_vb(**kw) is None,kw
+assert grid_vb(side='Team A',label='Team B',line=None) is None
+print('PASS explicit volleyball winner grid; reversed A/B, market confirmation and rejection guards')
+
+# Real categorical audit: 16 home + 16 away Winner quotes use line=Winner.
+# Missing phase only inherits explicit in_play=False, not a live observation.
+observed={**vq,'line':'Winner','phase':None,'label':''}
+def observed_vb(side,**kw):
+ return M['market_row']({**observed,'side':side,**kw},{**vmatch,'in_play':False},vrow,'volleyball',vstamp)
+a=observed_vb('Team B');b=observed_vb('Team A')
+assert a and b and a['selection']=='A' and b['selection']=='B'
+assert M['volleyball_quote_audit']([{},{}],[a,b],{},vstamp,vrow)['state']=='source_current_pair'
+assert M['market_row']({**observed,'side':'Team A'},{**vmatch,'in_play':True},vrow,'volleyball',vstamp) is None
+assert M['market_row']({**observed,'side':'Team A'},vmatch,vrow,'volleyball',vstamp) is None
+for kw in ({'label':'Unknown'},{'label':'Team A'},{'handicap':'2.5'},{'period':'set-1'},{'suspended':True},{'group_name':'Total'}):
+ assert observed_vb('Team B',**kw) is None,kw
+print('PASS observed Winner marker with explicit prematch state, both selections and scope checks')
