@@ -41,7 +41,7 @@ def stamp(value):
         raise ValueError('timezone required')
     return t.astimezone(UTC)
 
-def reserve_slots(ledger,t,wanted):
+def quota_state(ledger,t):
     if ledger.get('version')!=1 or not isinstance(ledger.get('reservations'),list):
         raise ValueError('invalid ledger')
     kept=[]
@@ -52,11 +52,16 @@ def reserve_slots(ledger,t,wanted):
             raise ValueError('invalid reservation')
         if at>t-dt.timedelta(hours=24):
             kept.append(row)
-    if ledger.get('blockedUntil') and stamp(ledger['blockedUntil'])>t:
-        return 0
+    blocked=stamp(ledger['blockedUntil']) if ledger.get('blockedUntil') else None
     total=sum(r['count'] for r in kept)
     hour=sum(r['count'] for r in kept if stamp(r['at'])>t-dt.timedelta(hours=1))
-    n=max(0,min(wanted,CAP-total,HOURLY-hour))
+    return kept,{'reserved24h':total,'reservedHour':hour,'remaining24h':max(0,CAP-total),
+                 'remainingHour':max(0,HOURLY-hour),'blockedUntil':blocked.isoformat() if blocked and blocked>t else None}
+
+def reserve_slots(ledger,t,wanted):
+    kept,state=quota_state(ledger,t)
+    if state['blockedUntil']:return 0
+    n=max(0,min(wanted,state['remaining24h'],state['remainingHour']))
     if n:
         kept.append({'at':t.isoformat(),'count':n,'run':os.environ.get('GITHUB_RUN_ID'),
                      'attempt':os.environ.get('GITHUB_RUN_ATTEMPT')})
@@ -143,6 +148,12 @@ def sufficient(q):
     # Unknown or unexpectedly small remaining quota stops the batch.
     return q.get('x-ratelimit-requests-remaining',0)>2 and q.get('x-rate-limit-rapid-free-plans-hard-limit-remaining',0)>2
 
+class ResponseProblem(ValueError):
+    def __init__(self,reason,quota):
+        super().__init__(reason)
+        self.quota=quota
+
+
 def get(path,params,key):
     if not path or not path.startswith(PREFIX) or '?' in path or '..' in path or '://' in path:
         raise ValueError('invalid endpoint')
@@ -152,11 +163,12 @@ def get(path,params,key):
     with urllib.request.build_opener(P['NoRedirect']()).open(req,timeout=20) as r:
         q=quota(r.headers)
         if r.headers.get('x-rapidapi-mock-response','').lower()=='true':
-            raise ValueError('mock response')
+            raise ResponseProblem('mock response',q)
         raw=r.read(MAX_BYTES+1)
     if len(raw)>MAX_BYTES:
-        raise ValueError('response too large')
-    return json.loads(raw),q
+        raise ResponseProblem('response too large',q)
+    try:return json.loads(raw),q
+    except (ValueError,UnicodeError):raise ResponseProblem('invalid JSON',q) from None
 
 def live_targets(payload):
     if not isinstance(payload,dict) or payload.get('success') is not True or not isinstance(payload.get('results'),list):
@@ -502,36 +514,62 @@ def summarize(kind,payload,t):
         return {'storedInPlayPairs':pairs,'timestampWithin60Minutes':fresh,'canonicalCoveragePct':None}
     raise ValueError('unknown endpoint family')
 
+def finish(report):
+    save_json(REPORT/'summary.json',report)
+    print(json.dumps(report))
+
+def activation_reason(key,hard_limit,automatic,manual):
+    if not key:return 'missing_key'
+    if hard_limit!='true':return 'free_hard_limit_not_confirmed'
+    if not manual and automatic!='true':return 'hourly_automation_not_approved'
+    return None
+
 def main():
     report={'attemptedAt':now().isoformat(),'reserved':0,'requests':0,'endpoints':[],
             'publicationReady':False,'status':'disabled'}
     key=os.environ.get('TENNIS_API_FREE_KEY')
-    if not key or os.environ.get('TENNIS_API_FREE_HARD_LIMIT_CONFIRMED')!='true':
-        print(json.dumps(report))
-        return
     manual=os.environ.get('TENNIS_API_MANUAL')=='true'
-    if not manual and os.environ.get('TENNIS_API_FREE_AUTOMATION_APPROVED')!='true':
-        print(json.dumps(report));return
+    report['mode']='manual' if manual else 'hourly'
+    report['limits']={'rolling24h':CAP,'rollingHour':HOURLY}
+    reason=activation_reason(key,os.environ.get('TENNIS_API_FREE_HARD_LIMIT_CONFIRMED'),
+                             os.environ.get('TENNIS_API_FREE_AUTOMATION_APPROVED'),manual)
+    if reason:
+        report['reason']=reason
+        finish(report);return
     if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise RuntimeError('main workflow only')
     t=now()
-    ledger=json.loads(LEDGER.read_text()) if LEDGER.exists() else {'version':1,'reservations':[]}
-    tasks=plan(t,manual)
-    n=reserve_slots(ledger,t,len(tasks))
-    report['reserved']=n
-    if not n:
-        report['status']='no_safe_quota_slot'
-        save_json(REPORT/'summary.json',report);print(json.dumps(report));return
-    # Spend all reserved slots even if a request fails or the run is cancelled.
-    push_ledger(ledger,'Reserve free Tennis API requests')
+    try:
+        ledger=json.loads(LEDGER.read_text()) if LEDGER.exists() else {'version':1,'reservations':[]}
+        tasks=plan(t,manual)
+        report['localQuotaBefore']=quota_state(ledger,t)[1]
+        n=reserve_slots(ledger,t,len(tasks))
+        if not n:
+            report['status']='no_safe_quota_slot'
+            report['reason']='provider_backoff' if report['localQuotaBefore']['blockedUntil'] else 'local_rolling_limit'
+            finish(report);return
+        # Spend all reserved slots even if a request fails or the run is cancelled.
+        push_ledger(ledger,'Reserve free Tennis API requests')
+        report['reserved']=n
+        report['localQuotaAfter']=quota_state(ledger,t)[1]
+    except Exception as exc:
+        report['status']='failed'
+        report['reason']='reservation_failed_no_requests'
+        report['errorType']=type(exc).__name__
+        finish(report)
+        raise SystemExit(1)
     first_payload={};first_params={};blocked=False
     for i,(kind,path,params) in enumerate(tasks[:n]):
         if now()-t>dt.timedelta(minutes=5):break
-        if i:kind,path,params=choose_followup((kind,path,params),first_payload,first_params,t)
-        if i:time.sleep(1)
-        report['requests']+=1
+        q=None
         try:
+            if i:kind,path,params=choose_followup((kind,path,params),first_payload,first_params,t)
+            if i:time.sleep(1)
+            report['requests']+=1
             data,q=get(path,params,key)
+            if not sufficient(q):
+                blocked=True
+                report['stopReason']='low_or_unconfirmed_provider_quota'
             if kind=='prematch_odds':evidence=prematch_summary(data,path.split('/')[-2])
             elif kind=='player_profile':evidence=profile_summary(data,int(path.rsplit('/',1)[-1]))
             elif kind=='point_by_point':evidence=pbp_summary(data,'-'.join(path.split('/')[-4:]))
@@ -545,25 +583,30 @@ def main():
             if i==0:first_payload,first_params=data,params
             if os.environ.get('TENNIS_API_PRIVATE_STORAGE_APPROVED')=='true':
                 save_json(REPORT/('response-'+str(i)+'.json'),{'family':kind,'endpoint':path,'params':params,'retrievedAt':now().isoformat(),'payload':data})
-            if not sufficient(q):
-                blocked=True
-                report['stopReason']='low_or_unconfirmed_provider_quota'
-                break
+            if blocked:break
+        except ResponseProblem as e:
+            report['endpoints'].append({'family':kind,'status':'failed','errorType':type(e).__name__,'quota':e.quota})
+            blocked=not sufficient(e.quota)
+            if blocked:report['stopReason']='low_or_unconfirmed_provider_quota'
+            break
         except urllib.error.HTTPError as e:
             report['endpoints'].append({'family':kind,'status':'failed','httpStatus':e.code})
-            blocked=e.code in (401,403,429)
+            blocked=e.code in (401,402,403,429)
+            if blocked:report['stopReason']='provider_access_or_billing_warning'
             break
         except Exception as e:
-            report['endpoints'].append({'family':kind,'status':'failed','errorType':type(e).__name__})
+            report['endpoints'].append({'family':kind,'status':'failed','errorType':type(e).__name__,**({'quota':q} if q is not None else {})})
             break
-    report['status']='observed' if any(x['status']=='observed' for x in report['endpoints']) else 'failed'
+    observed=sum(x['status']=='observed' for x in report['endpoints'])
+    report['status']='observed' if observed==n else 'partial' if observed else 'failed'
+    report['unusedReserved']=n-report['requests']
     if blocked:
         # Conservative hold if actual provider allowance cannot be verified.
         ledger['blockedUntil']=(now()+dt.timedelta(hours=24)).isoformat()
         try:push_ledger(ledger,'Pause free Tennis API after quota or access warning')
         except Exception:report['backoffPersistence']='failed; hard-limit confirmation remains mandatory'
-    save_json(REPORT/'summary.json',report)
-    print(json.dumps(report))
+    finish(report)
+    if report['status']=='failed' or report.get('backoffPersistence'):raise SystemExit(1)
 
 def self_test():
     t=dt.datetime(2026,12,1,8,tzinfo=UTC)
@@ -649,6 +692,17 @@ def self_test():
     for tour in ('atp','wta'):
         pages={task[2]['pageNo'] for d in range(7) for h in range(2,24,4) for task in plan(t.replace(hour=h)+dt.timedelta(days=d)) if task[1]==PREFIX+tour+'/ranking/singles'}
         assert pages=={1,2,3,4}
+    assert activation_reason('',None,None,False)=='missing_key'
+    assert activation_reason('test',None,'true',False)=='free_hard_limit_not_confirmed'
+    assert activation_reason('test','true',None,False)=='hourly_automation_not_approved'
+    assert activation_reason('test','true',None,True) is None
+    ql={'version':1,'reservations':[]}
+    assert reserve_slots(ql,t,2)==2
+    st=quota_state(ql,t)[1]
+    assert st['remaining24h']==46 and st['remainingHour']==0
+    assert quota_state(ql,t+dt.timedelta(hours=24))[1]['remaining24h']==48
+    assert quota_state({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=2)).isoformat()},t)[1]['blockedUntil']
+    assert ResponseProblem('invalid JSON',{}).quota=={}
     print('PASS free Tennis API collector quota, adaptive follow-up, date coverage and identity checks')
 
 if __name__=='__main__':
