@@ -23,6 +23,7 @@ on:
       - "scripts/check-chart-controls.cjs"
       - "dist/chart-controls.js"
       - "dist/rank-chart.js"
+      - "dist/drilldown.js"
       - "scripts/check-tennis-history-colors.cjs"
       - "dist/app.js"
       - "dist/men.js"
