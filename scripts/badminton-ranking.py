@@ -57,7 +57,10 @@ def read(path=STORE):
 EXPORTS=ROOT/'data/badminton-ranking-inbox'
 OFFICIAL_HOSTS={'bwfbadminton.com','www.bwfbadminton.com','system.bwfbadminton.com','bwf.tournamentsoftware.com','extranet-api.bwf.sport','bwf.sport'}
 def ingest_exports(today,folder=EXPORTS,store=STORE):
- rows=read(store)
+ try:rows=read(store)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
+  return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Stored ranking archive invalid: '+type(e).__name__}],'newObservations':0,'storedObservations':None}
+ existing=rows
  report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows)}
  if not folder.exists():return rows,report
  files=sorted(folder.glob('*.json'));report['files']=len(files);before=len(rows)
@@ -89,7 +92,7 @@ def ingest_exports(today,folder=EXPORTS,store=STORE):
    report['rejected'].append({'file':p.name,'reason':type(e).__name__})
  if len(files)>100:report['rejected'].append({'file':'inbox','reason':'Export count limit exceeded'})
  report.update(status='partial' if report['rejected'] and report['acceptedFiles'] else 'failed' if report['rejected'] else 'ok' if files else 'not_configured',newObservations=len(rows)-before,storedObservations=len(rows))
- if rows!=read(store):
+ if rows!=existing:
   store.parent.mkdir(parents=True,exist_ok=True);tmp=store.with_suffix('.tmp')
   tmp.write_text(json.dumps({'rows':rows},ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(store)
  return rows,report
@@ -151,7 +154,7 @@ def daily_projection(rows,index,canonical,today):
  out={}
  for row in rows:
   day=row.get('date')
-  if not day or not row.get('id') or row.get('sourceConflicts'):continue
+  if not day or not row.get('id') or row.get('sourceConflicts') or row.get('supplemental') or not isinstance(row.get('provider'),str) or not row.get('provider'):continue
   d=match_discipline(row)
   if not d:continue
   raw=[row.get(k) for k in ('aId','bId')]
@@ -159,7 +162,9 @@ def daily_projection(rows,index,canonical,today):
   keys=['|'.join([row['provider'],'badminton',row.get('gender') or '',row.get('discipline') or '',str(v)]) for v in raw]
   if not all(k in canonical for k in keys) or canonical[keys[0]]==canonical[keys[1]]:continue
   # A future fixture may use only rankings already published as of today.
-  effective=min(date(day),today+dt.timedelta(days=1)).isoformat()
+  try:fixture_day=date(day)
+  except (ValueError,TypeError):continue
+  effective=min(fixture_day,today+dt.timedelta(days=1)).isoformat()
   ranks=[as_of(index,canonical[k],d,effective) for k in keys]
   # Never label a future-dated fixture with a ranking stale at its own kickoff.
   for i,q in enumerate(ranks):

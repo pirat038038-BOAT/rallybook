@@ -567,3 +567,55 @@ assert M['league_key']('Tunisia League 1','football')!=M['league_key']('Tunisia 
 assert M['team_key']('Fluminense (W)','volleyball','brazilsuperliga')!=M['team_key']('Fluminense (Women)','volleyball','brazilsuperliga')
 assert M['team_key']('Odense Volley','volleyball','denmarkleague1')!=M['team_key']('Odense','volleyball','denmarkleague1')
 print('PASS: four observed football/volleyball variants; tier, country/league, gender, reserve, time, orientation and uniqueness guards preserved.')
+
+# Observed MoviOdds review candidates (30 Nov); official league/team references
+# support only the scoped spelling variants, not approval of any price.
+for league,competition,h,a,ca,cb,t in [
+ ('Türkiye Super Lig','Turkish Super Lig','Besiktas','Galatasaray','Besiktas','Galatasaray','2026-11-30T18:00:00Z'),
+ ('Türkiye Super Lig','Turkish Super Lig','Goztepe','Trabzonspor','Goztepe','Trabzonspor','2026-11-30T16:00:00Z'),
+ ('England Premier League 2','England. Premier League 2','Blackburn U21','Arsenal U21','Blackburn Rovers U21','Arsenal U21','2026-11-30T19:00:00Z'),
+ ('England Premier League 2','England. Premier League 2','Everton U21','Leeds U21','Everton U21','Leeds United U21','2026-11-30T19:00:00Z'),
+ ('Denmark Superligaen','Danish Superliga','Odense BK','FC Nordsjaelland','Odense Boldklub','FC Nordsjælland','2026-11-30T18:00:00Z')]:
+ r={'id':'canonical','a':ca,'b':cb,'competition':competition,'start':t,'gender':'men'}
+ m={'id':'source','home':h,'away':a,'league':league,'kickoff_utc':t,'gender':'men'}
+ idx=M['mapping_index']([r],'football')
+ assert M['smart_bind'](m,idx,'football')['id']=='canonical'
+ assert M['smart_bind']({**m,'home':a,'away':h},idx,'football')['_movioddsReversed']
+ assert M['smart_bind']({**m,'league':league+' Women'},idx,'football') is None
+ assert M['smart_bind']({**m,'gender':'women'},idx,'football') is None
+ assert M['smart_bind']({**m,'home':h+' II'},idx,'football') is None
+ assert M['smart_bind']({**m,'kickoff_utc':(M['instant'](t)+dt.timedelta(minutes=1)).isoformat()},idx,'football') is None
+ assert M['smart_bind'](m,M['mapping_index']([r,{**r,'id':'duplicate'}],'football'),'football') is None
+ # The observed Danish review had two provider candidates: do not select one
+ # merely because it has a more familiar spelling.
+ if league.startswith('Denmark'):
+  duplicate={**r,'id':'beta','a':'Odense','b':'Nordsjaelland','competition':'Denmark. Superliga'}
+  assert M['smart_bind'](m,M['mapping_index']([r,duplicate],'football'),'football') is None
+assert M['team_key']('Blackburn U21','football','englandpremierleague2')!=M['team_key']('Blackburn Rovers','football','englandpremierleague2')
+assert M['team_key']('Leeds U21','football','premierleague')!=M['team_key']('Leeds United U21','football','premierleague')
+assert M['league_key']('Türkiye 1. Lig','football')!=M['league_key']('Türkiye Super Lig','football')
+print('PASS scoped football league/team variants, ambiguity, orientation, tier, gender, reserve and kickoff guards')
+
+# Reviewed exact fixture links: official QVA schedule, 1 Dec 2026.
+# These links verify identity only, never odds availability or freshness.
+import json
+verified_path=ROOT/'data'/'moviodds-verified-links.json'
+reviewed=json.loads(verified_path.read_text(encoding='utf-8'))['volleyball']
+assert len(reviewed)>=13
+for sid,approval in reviewed.items():
+ s=approval['source'];f=approval['fixture'];gender=approval['gender']
+ m={'id':sid,'home':s['home'],'away':s['away'],'league':s['league'],'kickoff_utc':s['kickoffUtc'],'gender':gender}
+ r={'id':approval['matchId'],'a':f['a'],'b':f['b'],'competition':f['competition'],'start':f['startUtc'],'gender':gender}
+ result=M['approved_bind'](m,[r],reviewed,'volleyball')
+ assert result and result['id']==r['id'] and result['_movioddsReversed'] is False
+ assert M['resolve_board']([m],[r],'volleyball',reviewed)[1][sid]['id']==r['id']
+ assert M['approved_bind']({**m,'gender':'men' if gender=='women' else 'women'},[r],reviewed,'volleyball') is None
+ wrong='men' if gender=='women' else 'women'
+ assert M['approved_bind']({**m,'gender':''},[{**r,'gender':wrong}],reviewed,'volleyball') is None
+ assert M['approved_bind']({**m,'gender':wrong},[{**r,'gender':''}],reviewed,'volleyball') is None
+ assert M['approved_bind']({**m,'home':m['away'],'away':m['home']},[r],reviewed,'volleyball') is None
+ assert M['approved_bind']({**m,'kickoff_utc':'2026-12-02T14:00:00Z'},[r],reviewed,'volleyball') is None
+ assert M['approved_bind'](m,[r,r.copy()],reviewed,'volleyball') is None
+ assert M['approved_bind'](m,[{**r,'competition':'Qatar U21'}],reviewed,'volleyball') is None
+ assert not M['resolve_board']([m,m.copy()],[r],'volleyball',reviewed)[1]
+print('PASS all reviewed volleyball fixture links, exact signatures, duplicate and context guards')

@@ -13,7 +13,7 @@ def missing_table_fields(row,sport):
         overall=(s.get('views') or {}).get('overall') or {}
         n+=not (count(s.get('rank')) and s['rank']>0)
         if sport in ('football','volleyball'):n+=not count(s.get('points'))
-        keys=('wins','losses') if sport=='basketball' and overall.get('draws',s.get('draws')) is None and all(count(overall.get(k,s.get(k))) for k in ('wins','losses')) else ('wins','draws','losses')
+        keys=('wins','losses') if sport=='basketball' else ('wins','draws','losses')
         n+=sum(not count(overall.get(k,s.get(k))) for k in keys)
     return n
 
@@ -53,15 +53,39 @@ def previous_job(key,ctx,cache,now):
     if key in cache:return None
     return (key,ctx,year-1)
 
+def previous_targets(docs,today,cache):
+    """Count unresolved exact previous-rank sides, not current-table gaps."""
+    scores=collections.Counter()
+    for (sport,day),(_,doc) in docs.items():
+        if day<today.isoformat() or sport not in ('football','basketball','volleyball'):continue
+        for row in doc.get('matches',[]):
+            if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts'):continue
+            seen=set()
+            for c in row.get('sourceContexts',[]):
+                key=c.get('tableKey')
+                if c.get('tableEligible') is False or not previous_job(key,{**c,'sport':sport},cache,None):continue
+                ids=c.get('teamIds')
+                if not isinstance(ids,list) or len(ids)!=2 or any(not isinstance(v,(str,int)) or isinstance(v,bool) or str(v).strip().lower() in ('','0','-1','-2','none','null','undefined') for v in ids) or str(ids[0])==str(ids[1]):continue
+                for side,team in enumerate(ids):
+                    seen.add((key,side,str(team)))
+            for key,side,team in seen:scores[key]+=1
+    return scores
+
+def previous_status(doc,year,now):
+    if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
+    season=doc['season']
+    if season.get('year')!=year:return 'season_mismatch'
+    end=season.get('endDate')
+    if not isinstance(end,str):return 'missing_season_end'
+    try:end_day=dt.date.fromisoformat(end[:10])
+    except ValueError:return 'invalid_season_end'
+    if end_day>=now.date():return 'season_not_ended'
+    if not isinstance(season.get('displayName'),str) or not season['displayName'].strip():return 'missing_season_label'
+    return 'ok'
+
 def previous_table(doc,ctx,year,rows,url,stamp,now):
-    season=doc.get('season') or {};end=season.get('endDate')
-    if season.get('year')!=year or not isinstance(end,str):return None
-    try:
-        end_day=dt.date.fromisoformat(end[:10])
-    except ValueError:return None
-    if end_day>=now.date():return None
-    label=season.get('displayName')
-    if not isinstance(label,str) or not label.strip():return None
+    if previous_status(doc,year,now)!='ok':return None
+    season=doc['season'];end_day=dt.date.fromisoformat(season['endDate'][:10]);label=season['displayName']
     teams=collections.defaultdict(list)
     for r in rows:
         if r.get('seasonYear')!=year or not count(r.get('rank')) or r['rank']<1 or not r.get('scope') or not r.get('teamId'):continue
@@ -90,3 +114,20 @@ def prior_queue(jobs,cache,checks,now,scores,limit=4):
             if not lanes[sport]:del lanes[sport]
             if len(out)>=limit:break
     return out
+
+def price_pair(row):
+    p=row.get('prices')
+    q=row.get('priceInfo')
+    return isinstance(q,dict) and bool(q) and isinstance(p,list) and len(p)==2 and all(type(v) in (int,float) and 1<v<100000 for v in p)
+
+def snapshot_counts(rows,sport):
+    # Availability, NOT freshness or complete market coverage. Those are
+    # independently measured by report-odds-freshness.py.
+    result={'matches':len(rows),'rankedSides':0,'pricedMatches':0,'missingStandingFields':0}
+    for row in rows:
+        sides=row.get('standings') or []
+        if sport!='badminton':
+            result['rankedSides']+=sum(bool(s and count(s.get('rank')) and s['rank']>0) for s in sides[:2])
+        result['pricedMatches']+=int(price_pair(row))
+        result['missingStandingFields']+=missing_table_fields(row,sport)
+    return result

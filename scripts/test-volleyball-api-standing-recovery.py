@@ -1,0 +1,90 @@
+import runpy,unittest
+from pathlib import Path
+M=runpy.run_path(str(Path(__file__).with_name("volleyball-api-standing-recovery.py")))
+
+def row(**kw):
+    return dict(dict(id="m",a="Alpha",b="Beta",start="2026-11-30T12:00:00Z",status="scheduled",gender="women",discipline="teams",competition="Example League",standings=[None,None]),**kw)
+COMP=dict(id="cp_a",name="Example League",season=2026,gender="women",discipline="indoor")
+def match(**kw):
+    return dict(dict(id="mt_a",team_a=dict(id="tm_a",name="Alpha"),team_b=dict(id="tm_b",name="Beta"),start_utc="2026-11-30T12:00:00Z",gender="women",discipline="indoor",competition=COMP),**kw)
+def table():
+    return dict(stage="League",pool="A",rows=[dict(rank=1,played=2,won=2,lost=0,points=6,team=dict(id="tm_a",name="Alpha")),dict(rank=2,played=2,won=0,lost=2,points=0,team=dict(id="tm_b",name="Beta"))])
+class Tests(unittest.TestCase):
+    def test_exact_and_reversed(self):
+        for r,expected in [(row(),("tm_a","tm_b")),(row(a="Beta",b="Alpha"),("tm_b","tm_a"))]:
+            self.assertEqual(M["bind"]([r],[match()])["m"][3],expected)
+    def test_wrong_scope(self):
+        for r in (row(gender="men"),row(competition="Other"),row(start="2026-11-30T12:01:00Z"),row(sourceConflicts=["x"])):
+            self.assertEqual(M["bind"]([r],[match()]),{})
+    def test_ambiguous_identity(self):
+        self.assertEqual(M["bind"]([row(),row(id="m2")],[match()]),{})
+        self.assertEqual(M["bind"]([row()],[match(),match(id="mt_b")]),{})
+    def test_fill_only_empty(self):
+        r=row(standings=[{"rank":3},None]);doc={"matches":[r]}
+        self.assertEqual(M["fill"](doc,M["bind"]([r],[match()]),dict(competition=COMP,tables=[table()]),"2026-11-30T12:00:00Z"),1)
+        self.assertEqual(r["standings"][0]["rank"],3)
+        self.assertEqual(r["standings"][1]["points"],0)
+    def test_ambiguous_pool(self):
+        r=row()
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table(),table()]),"2026-11-30T12:00:00Z"),0)
+    def test_invalid_counts(self):
+        t=table();t["rows"][0]["won"]=3;r=row()
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[t]),"2026-11-30T12:00:00Z"),0)
+
+    def test_completed_result_recovery(self):
+        r=row(status="unconfirmed")
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),1)
+        self.assertEqual((r["score"],r["winner"],r["periodScores"]),(["3","0"],1,[["25"]*3,["20"]*3]))
+    def test_reverse_result(self):
+        r=row(a="Beta",b="Alpha",status="completed")
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),1)
+        self.assertEqual((r["score"],r["winner"]),(["0","3"],2))
+    def test_result_conflict(self):
+        r=row(status="completed",score=["0","3"])
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),0)
+    def test_incomplete_sets(self):
+        m=match(status="finished",sets_complete=False,score={"a":3,"b":0},winner="a",sets=[])
+        self.assertIsNone(M["final_result"](m))
+
+    def test_result_gap_detection(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,14,tzinfo=timezone.utc)
+        self.assertTrue(M["needs_result"](row(status="unconfirmed"),now))
+        self.assertFalse(M["needs_result"](row(start="2026-11-30T15:00:00Z"),now))
+        final=row(status="completed",score=["3","1"],winner=1,periodScores=[["25","20","25","25"],["20","25","20","20"]])
+        self.assertFalse(M["needs_result"](final,now))
+        final["periodScores"]=[["25"],["20"]]
+        self.assertTrue(M["needs_result"](final,now))
+    def test_free_plan_date_rotation(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,18,tzinfo=timezone.utc)
+        self.assertEqual(M["query_day"](now,True),"2026-11-29")
+        self.assertEqual(M["query_day"](now,False),"2026-11-30")
+        self.assertEqual(M["query_day"](now.replace(hour=19),True),"2026-11-30")
+
+    def test_complete_partial_set_scores(self):
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        r=row(status="completed",score=["3","0"],winner=1,periodScores=[["25",None],["20","20"]])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),1)
+        self.assertEqual(r["periodScores"],[["25"]*3,["20"]*3])
+        r=row(status="completed",score=["3","0"],winner=1,periodScores=[["25"],["19"]])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T14:00:00Z"),0)
+
+    def test_pagination_progress(self):
+        self.assertEqual(M["next_page"]({"next_page":2},1),2)
+        self.assertEqual(M["next_page"]({"next_page":3},2),3)
+        for meta in ({"next_page":None},{"next_page":1},{"next_page":5},{"next_page":"2"},None):
+            self.assertEqual(M["next_page"](meta,1),1)
+        self.assertEqual(M["next_page"]({"next_page":101},100),1)
+    def test_provider_retry_after(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        self.assertEqual(M["retry_deadline"]("7200",now),now+timedelta(hours=2))
+        self.assertEqual(M["retry_deadline"]("Mon, 30 Nov 2026 15:00:00 GMT",now),now+timedelta(hours=3))
+        for value in (None,"0","bad","-10","Sun, 29 Nov 2026 12:00:00 GMT"):
+            self.assertEqual(M["retry_deadline"](value,now),now+timedelta(hours=1))
+
+if __name__=="__main__":unittest.main()

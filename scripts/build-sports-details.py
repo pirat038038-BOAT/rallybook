@@ -52,7 +52,8 @@ def build():
  state=C['read_state']();football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state);extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
-  for p in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
+  daily_paths=list((ROOT/'dist/sports-daily'/sport).glob('*.gz'))
+  for p in daily_paths:
    for row in read(p)['matches']:row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id']);daily_rows[row['date'],row['id']]=row
   rows.extend(extra.get('matches',{}).get(sport,{}).values());rows=[C['apply_event_metadata'](r,state)for r in rows];graph=Union()
   # Link provider IDs only when an existing verified fixture/standing mapping proves them.
@@ -122,7 +123,8 @@ def build():
   if sport=='badminton':
    canonical={key:graph.find(key) for key in list(graph.p)};rank_index=ranks['canonical_rank_index'](ranking_rows,canonical,dt.datetime.now(TZ).date())
    rank_days=ranks['daily_projection'](daily_rows.values(),rank_index,canonical,dt.datetime.now(TZ).date())
-   for day in {d for d,_ in daily_rows}:
+   # Emit an empty projection for known empty dates as well, replacing stale ranks.
+   for day in {p.name.removesuffix('.json.gz') for p in daily_paths if p.name.endswith('.json.gz')}:
     save(OUT/sport/'ranks'/(day+'.json.gz'),{'sport':sport,'date':day,'matches':rank_days.get(day,{})})
   fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','round','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():

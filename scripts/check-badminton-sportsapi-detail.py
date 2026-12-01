@@ -1,0 +1,104 @@
+"""Offline SportsAPI detail-gap tests; no credentials or network."""
+import pathlib,runpy
+S=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-sportsapi.py')))
+raw={'id':99,'sport':'badminton','home':{'id':1,'name':'Test A','kind':'individual'},'away':{'id':2,'name':'Test B','kind':'individual'},'league':{'id':5,'name':'Test Men Singles'},'startTime':'2026-12-01T02:00:00Z','status':{'type':'finished','finish':'regular'},'winner':'home','homeScore':{'current':2,'periods':{'period1':21}},'awayScore':{'current':0,'periods':{'period1':15}}}
+day='2026-12-01';checked='2026-12-01T12:00:00+07:00'
+full=dict(raw,round={'name':'Final'},venue={'country':{'name':'Testland'}},homeScore={'current':2,'periods':{'period1':21,'period2':21}},awayScore={'current':0,'periods':{'period1':15,'period2':17}})
+row=S['normalize'](raw,day,checked)
+assert S['detail_gaps'](row)==3
+assert S['recover_detail'](row,full,checked)==3
+assert row['round']=='Final' and row['country']=='Testland' and S['valid_games'](row)
+assert row['prices']==[None,None] and row['fieldEvidence']['round']['sourceMatchId']==row['id']
+for bad in (dict(full,id=100),dict(full,home=raw['away'],away=raw['home']),dict(full,startTime='2026-12-01T03:00:00Z'),dict(full,league={'id':6,'name':'Test Men Singles'})):
+ try:S['recover_detail'](S['normalize'](raw,day,checked),bad,checked)
+ except ValueError:pass
+ else:raise AssertionError('Unexpected identity accepted')
+invalid=dict(full,homeScore={'current':2,'periods':{'period1':21,'period2':21}},awayScore={'current':0,'periods':{'period1':15,'period2':20}})
+row=S['normalize'](raw,day,checked);assert S['recover_detail'](row,invalid,checked)==2 and row['periodScores']==[['21'],['15']]
+assert S['normalize'](dict(full,awarded=True),day,checked)['status']=='unconfirmed'
+assert S['normalize'](dict(full,awarded=True),day,checked)['winner'] is None
+calls=[]
+def fetch(url):
+ calls.append(url)
+ return {'data':full} if url.endswith('/99') else {'data':[raw],'meta':{'date':day,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':None,'complete':True}}
+rows,reports=S['collect']([day],fetch=fetch,enabled=True)
+assert len(calls)==2 and reports[-1]['filledFields']==3 and rows[0]['round']=='Final'
+calls.clear()
+assert S['collect']([day],fetch=fetch,enabled=False)[1][0]['status']=='not_configured' and not calls
+print('PASS: bounded missing-field detail retrieval, exact source identity and consistent game results')
+
+# Result-only is a restriction on live coverage, not final game scores.
+row=S['normalize'](dict(raw,finalResultOnly=True),day,checked)
+assert S['detail_gaps'](row)==3
+assert S['recover_detail'](row,dict(full,finalResultOnly=True),checked)==3
+# Stale upstream rows cannot overwrite a previously recorded result.
+rows,reports=S['collect']([day],fetch=lambda url:{'data':[dict(raw,stale=True)],'meta':{'date':day,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':None,'complete':True}},enabled=True)
+assert rows==[] and reports[0]['status']=='failed' and reports[0]['rejected']==1
+targets=[dict(S['normalize'](raw,day,checked),id='m'+str(i)) for i in range(5)]
+assert len({S['detail_targets'](targets,[day],h)[0]['id'] for h in range(5)})==5
+assert len(S['detail_targets'](targets,[day],0))==2
+print('PASS: final-only completed game recovery, stale evidence rejection and rotating detail budget')
+
+# A detail success or yesterday's board cannot mark today's schedule available.
+import ast
+tree=ast.parse(pathlib.Path(__file__).with_name('refresh-sports-daily.py').read_text())
+scope={}
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='badminton_day_health'],type_ignores=[]),'health','exec'),scope)
+H=scope['badminton_day_health'];day='2026-12-01'
+yesterday={'provider':'Scores24','date':'2026-11-30','status':'ok'}
+detail={'provider':'SportsAPI','date':None,'scope':'exact_fixture_detail','status':'ok'}
+deferred={'provider':'SportsAPI','date':day,'status':'deferred'}
+assert H(day,[yesterday,detail,deferred],[])[0]=='unavailable'
+assert H(day,[yesterday,detail,deferred],[])[1]==[deferred]
+today={'provider':'Scores24','date':day,'status':'ok'}
+assert H(day,[today,deferred],[])[0]=='partial'
+assert H(day,[today,yesterday],[])[0]=='ok'
+bwf={'provider':'BWF import','date':None,'status':'ok'}
+assert H(day,[bwf],[])[0]=='unavailable'
+assert H(day,[bwf],[{'provider':'BWF import','date':day}])[0]=='ok'
+print('PASS: day-specific source coverage, deferrals and detail-only checks')
+
+# Free quota is 100/day; reserve at most 90 attempts in the local UTC ledger.
+import tempfile,datetime as dt,json
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp)/'quota.json';now=dt.datetime(2026,11,30,23,59,tzinfo=dt.timezone.utc)
+ p.write_text(json.dumps({'date':'2026-11-30','attempts':89}))
+ assert S['reserve_request'](p,now)==90
+ try:S['reserve_request'](p,now)
+ except S['QuotaDeferred']:pass
+ else:raise AssertionError('Exceeded daily cap')
+ assert S['reserve_request'](p,now+dt.timedelta(minutes=1))==1
+ p.write_text('invalid')
+ try:S['reserve_request'](p,now)
+ except ValueError:pass
+ else:raise AssertionError('Corrupt quota ledger accepted')
+assert S['HOURLY_CAP']==4 and S['DAILY_CAP']==90
+# Page budget includes details, and all unattempted dates remain visible.
+requests=[]
+def paged(url):
+ requests.append(url)
+ return {'data':[],'meta':{'date':day,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':str(len(requests)),'complete':True}}
+rr,health=S['collect']([day,'2026-12-02','2026-12-03'],fetch=paged,enabled=True)
+assert len(requests)==4 and len(health)==3 and health[-1]['status']=='deferred'
+print('PASS: UTC quota reset, fail-closed ledger, four-request total cap and explicit deferrals')
+
+# Empty responses are only complete with an explicitly confirmed local day.
+meta={'date':day,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':None,'complete':True}
+assert S['board_meta'](meta,day)==(None,True)
+assert S['board_meta'](dict(meta,complete=False),day)==(None,False)
+assert S['board_meta'](dict(meta,nextCursor='next',hasNextPage=True),day)==('next',False)
+for bad in (dict(meta,tz='UTC'),dict(meta,date='2026-11-30'),dict(meta,nextCursor='next',hasNextPage=False),dict(meta,hasNextPage=True)):
+ try:S['board_meta'](bad,day)
+ except ValueError:pass
+ else:raise AssertionError('Ambiguous date or pagination accepted')
+assert S['collect']([day],fetch=lambda url:{'data':[],'meta':dict(meta,tz='UTC')},enabled=True)[1][0]['status']=='failed'
+# When there are no missing details, do not waste the last board request.
+from urllib.parse import urlparse,parse_qs
+seen=[]
+def empty_board(url):
+ date=parse_qs(urlparse(url).query)['date'][0];seen.append(date)
+ return {'data':[],'meta':dict(meta,date=date)}
+requested=[day,'2026-11-30','2026-12-02','2026-12-03']
+_,health=S['collect'](requested,fetch=empty_board,enabled=True)
+assert set(seen)==set(requested) and len(seen)==4 and all(r['status']=='ok' for r in health)
+print('PASS: timezone confirmation, pagination integrity and unused detail allowance')

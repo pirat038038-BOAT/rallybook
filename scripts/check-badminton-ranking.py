@@ -92,3 +92,13 @@ assert R['match_ranks'](safe_idx,future_match,dt.date(2026,11,30))==[None,None]
 assert R['match_ranks'](idx,dict(future_match,date='2026-11-18',sourceConflicts=True))==[None,None]
 assert R['daily_projection']([dict(p_row,aId=1,bId='1')],idx,mapping,dt.date(2026,11,18))=={}
 print('PASS: future publication cutoff and invalid duplicate side ID protection')
+
+# Corrupt ranking input must not stop the other sports' hourly detail build.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp)/'archive.json';p.write_text('{broken')
+ before=p.read_bytes();rows,health=R['ingest_exports'](dt.date(2026,12,1),p.parent/'inbox',p)
+ assert rows==[] and health['status']=='failed' and health['storedObservations'] is None
+ assert p.read_bytes()==before
+assert R['daily_projection']([dict(p_row,date='not-a-date')],idx,mapping,dt.date(2026,11,18))=={}
+assert R['daily_projection']([dict(p_row,supplemental=True)],idx,mapping,dt.date(2026,11,18))=={}
+print('PASS: corrupt archive isolation, invalid date and source-only fixture rejection')

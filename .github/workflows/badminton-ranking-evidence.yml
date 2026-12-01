@@ -1,0 +1,32 @@
+name: Badminton verified ranking evidence
+on:
+  pull_request:
+    paths:
+      - "scripts/badminton-ranking.py"
+      - "scripts/check-badminton-ranking.py"
+      - "scripts/build-sports-details.py"
+      - "scripts/badminton-data-quality.py"
+      - "scripts/check-sports-daily.cjs"
+      - "dist/sports-daily.js"
+      - "data/badminton-ranking-inbox/**"
+      - ".github/workflows/badminton-ranking-evidence.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m py_compile scripts/badminton-ranking.py scripts/build-sports-details.py scripts/badminton-data-quality.py
+      - run: python scripts/check-badminton-ranking.py
+      - run: python scripts/check-badminton-ranking-center.py
+      - run: python scripts/check-badminton-data-quality.py
+      - run: node scripts/check-sports-daily.cjs
+      - run: node scripts/check-daily-export.cjs

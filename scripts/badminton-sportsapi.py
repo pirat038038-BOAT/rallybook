@@ -1,11 +1,28 @@
 """Optional documented SportsAPI badminton fallback, approved free access only.
 Bounded fixture pages; no odds inference, no bypassing source limits.
 """
-import datetime as dt,json,os,re,time,urllib.request,urllib.parse,urllib.error
+import datetime as dt,json,os,pathlib,re,time,urllib.request,urllib.parse,urllib.error
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 BASE='https://api.sportsapi.app/v2/fixtures'
 PROVIDER='SportsAPI'
+QUOTA_FILE=pathlib.Path(__file__).resolve().parents[1]/'data'/'badminton-sportsapi-quota.json'
+DAILY_CAP=90
+HOURLY_CAP=4
+class QuotaDeferred(Exception):pass
+
+def reserve_request(path,now):
+ # Charge each attempt before sending, retaining the UTC-day counter in data/.
+ # Missing file is an unused local ledger; corrupt state fails closed.
+ day=now.astimezone(dt.timezone.utc).date().isoformat()
+ state=json.loads(path.read_text()) if path.exists() else {'date':day,'attempts':0}
+ if not isinstance(state,dict) or type(state.get('attempts')) is not int or state['attempts']<0 or not isinstance(state.get('date'),str) or state['date']>day:raise ValueError('Invalid quota ledger')
+ dt.date.fromisoformat(state['date'])
+ count=state['attempts'] if state['date']==day else 0
+ if count>=DAILY_CAP:raise QuotaDeferred('Local daily request limit reached')
+ path.parent.mkdir(parents=True,exist_ok=True)
+ tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps({'date':day,'attempts':count+1})+'\n');tmp.replace(path)
+ return count+1
 def integer(v):return type(v) is int and v>=0
 def normalize(x,day,checked):
  if x.get('sport')!='badminton' or not integer(x.get('id')) or x['id']==0:raise ValueError('Wrong sport or event ID')
@@ -22,7 +39,7 @@ def normalize(x,day,checked):
  if all(isinstance(v,list) and len(v)==2 and all(isinstance(p,dict) and integer(p.get('id')) and p['id']>0 for p in v) for v in members):kind=['pair','pair']
  disc='doubles' if kind==['pair','pair'] or re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if kind==['individual','individual'] or re.search(r'singles|\b[MW]S\b',name,re.I) else ''
  status=x['status'];raw=status.get('type');finish=status.get('finish');state={'notstarted':'scheduled','inprogress':'live','finished':'completed','postponed':'postponed','canceled':'cancelled'}.get(raw,'unconfirmed')
- if x.get('stale') is True:state='unconfirmed'
+ if x.get('stale') is True or x.get('awarded') is True:state='unconfirmed'
  scores=[None,None];periods=[[],[]];winner=None
  if state in ('live','completed'):
   sides=[x.get('homeScore') or {},x.get('awayScore') or {}]
@@ -40,50 +57,152 @@ def normalize(x,day,checked):
  if not isinstance(country,dict) or not country.get('name'):country=league.get('country') or {};basis='league'
  country=country.get('name','') if isinstance(country,dict) else ''
  rnd=x.get('round') or {};rnd=rnd.get('name') or '' if isinstance(rnd,dict) else ''
- return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail=str(finish or raw or ''),score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
-def collect(days,fetch=None,enabled=None,deadline=None):
+ return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail='awarded' if x.get('awarded') is True else str(finish or raw or ''),sourceLeagueId=str(league['id']),sourceResultOnly=x.get('finalResultOnly') is True,score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
+def valid_games(row):
+ p=row.get('periodScores')
+ if row.get('status')!='completed' or row.get('winner') not in (1,2) or not isinstance(p,list) or len(p)!=2 or not all(isinstance(s,list) for s in p) or len(p[0])!=len(p[1]) or len(p[0]) not in (2,3):return False
+ wins=[0,0]
+ for a,b in zip(*p):
+  if not all(re.fullmatch(r'[0-9]+',str(v)) for v in (a,b)) or max(wins)==2:return False
+  a,b=int(a),int(b);hi,lo=max(a,b),min(a,b)
+  if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return False
+  wins[int(b>a)]+=1
+ return list(map(str,wins))==row.get('score') and wins[row['winner']-1]==2
+
+def detail_gaps(row):
+ return sum(not row.get(k) for k in ('country','round','gender','discipline'))+int(row.get('status')=='completed' and not valid_games(row))
+
+def recover_detail(row,raw,checked):
+ # Same SportsAPI ID, ordered participants, competition ID and kickoff.
+ # No name matching, no rank or bookmaker inference.
+ detail=normalize(raw,row['date'],checked)
+ if any(detail.get(k)!=row.get(k) for k in ('id','aId','bId','sourceLeagueId','start')):raise ValueError('Detail identity mismatch')
+ if any(row.get(k) and detail.get(k) and row[k]!=detail[k] for k in ('gender','discipline')):raise ValueError('Detail category mismatch')
+ if raw.get('stale') is True or raw.get('awarded') is True:return 0
+ proof={k:detail[k] for k in ('provider','source','checkedAt')}
+ proof['sourceMatchId']=detail['id'];filled=0
+ for k in ('country','round','gender','discipline'):
+  if not row.get(k) and detail.get(k):
+   row[k]=detail[k];row.setdefault('fieldEvidence',{})[k]=dict(proof);filled+=1
+   if k=='country':row['countryBasis']=detail['countryBasis']
+ if row.get('status')==detail.get('status')=='completed' and row.get('winner')==detail.get('winner') and row.get('score')==detail.get('score') and not valid_games(row) and valid_games(detail):
+  old=row.get('periodScores') or [[],[]];new=detail['periodScores']
+  if len(old)==2 and all(isinstance(x,list) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,new)):
+   row['periodScores']=new;row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);filled+=1
+ return filled
+
+def detail_targets(rows,days,hour):
+ # Rotate the stable sorted candidates by hour. Prioritize today's gaps
+ # without permanently querying the same first two fixtures.
+ if not days:return []
+ primary=[r for r in rows if r['date']==days[0] and detail_gaps(r)]
+ other=[r for r in rows if r['date']!=days[0] and detail_gaps(r)]
+ def rotate(rs):
+  ordered=sorted(rs,key=lambda r:(-detail_gaps(r),r['date'],r['id']))
+  n=len(ordered)
+  if not n:return []
+  offset=hour%n
+  return ordered[offset:]+ordered[:offset]
+ p,o=rotate(primary),rotate(other)
+ return [v for v in (p[:1]+o[:1]+p[1:]+o[1:])][:2]
+
+def board_meta(meta,day):
+ # The API returns local-day metadata only when tz is actually applied.
+ # Never count an empty UTC-day response as an empty Bangkok-day board.
+ if not isinstance(meta,dict) or meta.get('date')!=day or meta.get('sport')!='badminton' or meta.get('tz')!='Asia/Bangkok':
+  raise ValueError('Response sport/date/timezone mismatch')
+ cursor=meta.get('nextCursor')
+ if cursor is not None and (not isinstance(cursor,str) or not cursor):
+  raise ValueError('Invalid cursor')
+ if meta.get('complete') is not True:
+  return cursor,False
+ if cursor:
+  if meta.get('hasNextPage') is False:raise ValueError('Conflicting pagination')
+  return cursor,False
+ if meta.get('hasNextPage') is True:raise ValueError('Missing next page cursor')
+ return None,'nextCursor' in meta or meta.get('hasNextPage') is False
+
+def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
  if enabled is None:enabled=bool(key) and os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
  if not enabled:return [],[{'provider':PROVIDER,'status':'not_configured','date':None,'matches':0}]
+ remaining=None
  def network(url):
+  nonlocal remaining
+  if remaining is not None and remaining<=0:raise QuotaDeferred('Provider remaining quota exhausted')
+  reserve_request(quota_path,dt.datetime.now(dt.timezone.utc))
   req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
   with urllib.request.urlopen(req,timeout=8) as res:
+   value=res.headers.get('RateLimit-Remaining')
+   if isinstance(value,str) and value.isdecimal():remaining=int(value)
    body=res.read(5000001)
   if len(body)>5000000:raise ValueError('Response too large')
   return json.loads(body)
- fetch=fetch or network;rows=[];reports=[];budget=6
- for day in days:
+ fetch=fetch or network;rows=[];reports=[];budget=HOURLY_CAP;blocked=False
+ # Preserve today's board first; rotate other date scopes each hourly run.
+ day_order=list(days)
+ if len(day_order)>2:
+  others=day_order[1:];offset=int(dt.datetime.now(TZ).timestamp()//3600)%len(others)
+  day_order=day_order[:1]+others[offset:]+others[:offset]
+ for day in day_order:
+  if budget<=0:
+   reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
   cursor=None;seen=set();accepted={};conflicts=set();rejected=0;complete=False;reason=''
-  while budget>0:
+  # Reserve one request for exact detail when today's board has gaps.
+  while budget>0 and (day==day_order[0] or budget>1 or not any(detail_gaps(r) for r in rows+list(accepted.values()))):
    if deadline is not None and time.monotonic()+8>deadline:reason='Time budget reached';break
    query={'date':day,'sport':'badminton','tz':'Asia/Bangkok'}
    if cursor:query['cursor']=cursor
    url=BASE+'?'+urllib.parse.urlencode(query);budget-=1
    try:
     payload=fetch(url);meta=payload['meta'];data=payload['data']
-    if meta.get('date')!=day or meta.get('sport')!='badminton' or not isinstance(data,list):raise ValueError('Response identity mismatch')
+    next_cursor,page_complete=board_meta(meta,day)
+    if not isinstance(data,list):raise ValueError('Invalid fixture list')
     checked=dt.datetime.now(TZ).isoformat()
     for x in data:
      try:
       row=normalize(x,day,checked)
+      if x.get('stale') is True:raise ValueError('Stale upstream fixture; retain previous evidence')
       if row['id'] in conflicts:raise ValueError('Conflicting source ID')
       if row['id'] in accepted and {k:v for k,v in accepted[row['id']].items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
        conflicts.add(row['id']);accepted.pop(row['id']);raise ValueError('Duplicate source ID')
       accepted[row['id']]=row
      except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
-    cursor=meta.get('nextCursor')
-    if meta.get('complete') is False:reason='Partial upstream response';break
+    cursor=next_cursor
+    if meta.get('complete') is not True:reason='Partial upstream response';break
     if not cursor:
-     complete=meta.get('hasNextPage') is False or ('nextCursor' in meta and meta.get('nextCursor') is None)
+     complete=page_complete
+     if not complete:reason='Pagination completion not confirmed'
      break
     if not isinstance(cursor,str) or cursor in seen:reason='Invalid pagination';break
     seen.add(cursor)
+   except QuotaDeferred as e:
+    reason=str(e);budget=0;blocked=True;break
    except urllib.error.HTTPError as e:
     reason='HTTP '+str(e.code)
-    if e.code in (401,403,429):budget=0
+    if e.code in (401,403,429):budget=0;blocked=True
     break
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
-  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
-  if budget<=0:break
+  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'Time budget' in reason else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
+ # Use at most two extra detail calls, only for actual missing fields.
+ # The dated board is always attempted first; never retry a rate-limited source.
+ candidates=[r for r in rows if detail_gaps(r)]
+ targets=detail_targets(candidates,days,int(dt.datetime.now(TZ).timestamp()//3600))
+ summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'candidateMatches':len(candidates),'source':BASE}
+ if not blocked:
+  for row in targets[:budget]:
+   if deadline is not None and time.monotonic()+8>deadline:break
+   summary['requested']+=1
+   try:
+    raw=fetch(row['source'])['data'];count=recover_detail(row,raw,dt.datetime.now(TZ).isoformat())
+    summary['matches']+=int(count>0);summary['filledFields']+=count
+   except QuotaDeferred as e:
+    summary['error']=str(e);break
+   except urllib.error.HTTPError as e:
+    summary['error']='HTTP '+str(e.code)
+    if e.code in (401,403,429):break
+   except (ValueError,TypeError,KeyError,AttributeError,OSError) as e:summary['error']=type(e).__name__
+ if summary['requested']:summary['status']='partial' if summary.get('error') else 'ok'
+ if candidates:reports.append(summary)
  return rows,reports

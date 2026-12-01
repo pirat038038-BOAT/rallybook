@@ -22,7 +22,7 @@ for(const sport of ['football','basketball','volleyball','badminton']){
  assert.equal((S.table(rows,sport).match(/<td /g)||[]).length,2*compactHeaders.length);
  const get=h=>cells[headers.indexOf(h)];
  if(sport!=='badminton'){
-   assert(get('ชนะ ทีมA').includes('6 (60%)'));assert(get('ชนะ ทีมB').includes('0 (0%)'));assert(get('เสมอ ทีมB').includes('1 (25%)'));
+   assert(get('ชนะ ทีมA').includes('6 (60%)'));assert(get('ชนะ ทีมB').includes('0 (0%)'));assert(get('เสมอ ทีมB').includes(sport==='volleyball'?'ไม่เกี่ยวข้อง':'1 (25%)'));
    assert(get('อันดับในลีก/ทัวร์นาเมนต์ก่อน ทีม B').includes('#4'));assert(!get('อันดับในลีกปัจจุบัน ทีม B').includes('#4'));
  }
  assert.equal(headers.filter(h=>h.startsWith('AI')).length,1);

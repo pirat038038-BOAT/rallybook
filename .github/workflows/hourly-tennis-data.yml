@@ -34,16 +34,13 @@ on:
       - "scripts/refresh-sports-daily.py"
       - "scripts/badminton-sportsapi.py"
       - "scripts/badminton-yesterday-results.py"
-      - "scripts/badminton-ranking.py"
-      - "scripts/build-badminton-ranking-center.py"
-      - "scripts/build-sports-details.py"
-      - "data/badminton-ranking-inbox/*.json"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
       - "scripts/scores24-markets.py"
       - "scripts/goldedge-sports.py"
       - "scripts/check-market-coverage.py"
       - "scripts/free-odds-supplement.py"
+      - "data/moviodds-verified-links.json"
       - "scripts/check-free-odds.py"
       - "scripts/api-football-supplement.py"
       - "scripts/check-api-football.py"
@@ -97,6 +94,8 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
+          VOLLEYBALLAPI_FREE_KEY: ${{ secrets.VOLLEYBALLAPI_FREE_KEY }}
+          VOLLEYBALLAPI_PUBLICATION_APPROVED: ${{ vars.VOLLEYBALLAPI_PUBLICATION_APPROVED }}
           API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
           API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED }}
           API_BASKETBALL_FREE_PROBE_APPROVED: ${{ vars.API_BASKETBALL_FREE_PROBE_APPROVED }}

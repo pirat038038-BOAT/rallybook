@@ -1,0 +1,344 @@
+{
+  "volleyball": {
+    "204741381": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Zlin",
+        "away": "CEZ Karlovarsko",
+        "league": "Czechia Extraliga",
+        "kickoffUtc": "2026-12-01T17:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Zlin",
+        "b": "Karlovarsko",
+        "competition": "Czech Republic. Extraliga",
+        "startUtc": "2026-12-01T17:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae6114e7762417de8aabfad",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:12:00+00:00",
+      "gender": "men",
+      "evidence": [
+        "https://cvf.cz.sh13w1.esports.cz/extraliga/extraliga-muzi/program?gameId=923823",
+        "https://kalendarsportu.cz/akce/2179-vsc-zlin-cez-karlovarsko"
+      ],
+      "note": "Czech federation match 923823 and independent sports calendar confirm 18:00 Czech local."
+    },
+    "205104694": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Volei Renata",
+        "away": "Suzano Volei",
+        "league": "Brazil SuperLiga",
+        "kickoffUtc": "2026-12-01T21:30:00+00:00"
+      },
+      "fixture": {
+        "a": "Volei Renata",
+        "b": "Suzano Esporte",
+        "competition": "Brazil. SuperLiga",
+        "startUtc": "2026-12-01T21:30:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b04e0dbcdd963bcfc3718c7",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:12:00+00:00",
+      "gender": "men",
+      "evidence": [
+        "https://cbv.com.br/volei-de-quadra/superliga-a-masculina",
+        "https://www.voleirenata.com.br/campeonatos"
+      ],
+      "note": "CBV round 7 and club schedule confirm 18:30 Campinas local; men's Superliga A."
+    },
+    "205113339": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Fujian (W)",
+        "away": "Shanghai (W)",
+        "league": "China CVL Women",
+        "kickoffUtc": "2026-12-01T11:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Fujian (Women)",
+        "b": "Shanghai (Women)",
+        "competition": "China. CVL. Women - First Stage",
+        "startUtc": "2026-12-01T11:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b04e159cdd963bcfc371964",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:12:00+00:00",
+      "gender": "women",
+      "evidence": [
+        "https://volley-ball.win/cvl/teams/fujian-women/",
+        "https://en.sportsand.me/volleyball/china-cvl-women/calendar"
+      ],
+      "note": "CVL women schedule citing federation feed and independent calendar agree on 19:00 Beijing / 11:00 UTC."
+    },
+    "205123796": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "VOLLEY GOATS Mitteldeutschland",
+        "away": "SWD Duren",
+        "league": "Germany Bundesliga",
+        "kickoffUtc": "2026-12-01T18:30:00+00:00"
+      },
+      "fixture": {
+        "a": "Goats Mitteldeutschland",
+        "b": "Duren",
+        "competition": "Germany. Bundesliga",
+        "startUtc": "2026-12-01T18:30:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b04e0ebcdd963bcfc3718df",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:12:00+00:00",
+      "gender": "men",
+      "evidence": [
+        "https://www.swd-powervolleys.de/de/spielplan/",
+        "https://www.dyn.sport/event/cerebricks_VOLLEY_GOATS_Mitteldt_SWD_powervolleys_D%C3%BCren_106292"
+      ],
+      "note": "Club schedule and broadcaster agree on 19:30 German local; first Bundesliga men."
+    },
+    "205124100": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "FT Freiburg",
+        "away": "TV Rottenburg",
+        "league": "Germany Bundesliga",
+        "kickoffUtc": "2026-12-02T19:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Freiburg",
+        "b": "TV Rottenburg",
+        "competition": "1st Bundesliga",
+        "startUtc": "2026-12-02T19:00:00+00:00"
+      },
+      "matchId": "scores24-volleyball-72524736",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:12:00+00:00",
+      "gender": "men",
+      "evidence": [
+        "https://www.volleyball-bundesliga.de/cms/home/1_bundesliga_maenner/news/news.xhtml?component_56784876.page=0&component_56784876.showArticle=787944957",
+        "https://volleyball-rottenburg.de/2026/11/30/baden-wuerttemberg-duell-mit-vielen-bekannten-gesichtern-tvr-gastiert-bei-der-freiburger-affenbande/"
+      ],
+      "note": "League and away club preview agree on 20:00 German local 2 December."
+    },
+    "205429232": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "AAS Mamede",
+        "away": "Clube Kairos",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "fixture": {
+        "a": "AAS Mamede",
+        "b": "Clube Kairos",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae601757762417de8aa9886",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only.",
+      "gender": "men"
+    },
+    "205429233": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Vitoria Guimaraes",
+        "away": "SC Espinho",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Vitoria S.C.",
+        "b": "S.C. Espinho",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae601757762417de8aa9894",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only.",
+      "gender": "men"
+    },
+    "205429234": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Castelo Maia GC",
+        "away": "Academica De Espinho",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T17:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Castelo da Maia",
+        "b": "Associacao Academica de Espinho",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T17:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae601f47762417de8aa99d5",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only.",
+      "gender": "men"
+    },
+    "205429236": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "SL Benfica",
+        "away": "Leixoes SC",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T17:30:00+00:00"
+      },
+      "fixture": {
+        "a": "S.L. Benfica",
+        "b": "Leixoes SC",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T17:30:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b04e173cdd963bcfc371981",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only.",
+      "gender": "men"
+    },
+    "205429237": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Sporting CP",
+        "away": "Ala Nun'Alvares Gondomar",
+        "league": "Portugal Nacional",
+        "kickoffUtc": "2026-12-01T18:30:00+00:00"
+      },
+      "fixture": {
+        "a": "Sporting CP",
+        "b": "Ala Gondomar",
+        "competition": "Portugal. Division A1",
+        "startUtc": "2026-12-01T18:30:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae612397762417de8aac346",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://www.avporto.pt/competicoes/serie/?serie=42",
+        "https://fpvoleibol.pt/fpv/2026/11/26/vitoria-sc-x-sc-espinho-na-sport-tv/"
+      ],
+      "note": "Portuguese senior men's Liga Una Seguros 2026/27 round 8 official schedule confirms ordered teams and mainland Portugal start (UTC+0 in December). Exact fixture only.",
+      "gender": "men"
+    },
+    "205429628": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Al Ahli",
+        "away": "Al Shamal",
+        "league": "Qatar League",
+        "kickoffUtc": "2026-12-01T14:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Al Ahli Doha",
+        "b": "Al Shamal",
+        "competition": "Qatar Championship",
+        "startUtc": "2026-12-01T14:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae753827762417de8ad26a4",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://volleyball.qa/en/competitions/mens-league-2026-2027",
+        "https://qva-web.dataproject.com/CompetitionMatches.aspx?ID=35&PID=40",
+        "https://volleyball.qa/en/schedule"
+      ],
+      "note": "QVA senior men's league 2026/27 official schedule confirms ordered participants and Doha local start (UTC+3); exact source and canonical signature only.",
+      "gender": "men"
+    },
+    "205429629": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Qatar SC",
+        "away": "Police Club",
+        "league": "Qatar League",
+        "kickoffUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Qatar SC",
+        "b": "Police Club",
+        "competition": "Qatar Championship",
+        "startUtc": "2026-12-01T16:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6ae887937762417de8aed76a",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:06:00+00:00",
+      "evidence": [
+        "https://volleyball.qa/en/competitions/mens-league-2026-2027",
+        "https://qva-web.dataproject.com/CompetitionMatches.aspx?ID=35&PID=40",
+        "https://volleyballtv.net/en/match/qatar-sc-police-sc-82e75ea15e279022"
+      ],
+      "note": "QVA senior men's league 2026/27 official schedule confirms ordered participants and Doha local start (UTC+3); exact source and canonical signature only.",
+      "gender": "men"
+    },
+    "205436190": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Choco Mucho (W)",
+        "away": "Nxled Chameleons (W)",
+        "league": "Philippines PVL Women",
+        "kickoffUtc": "2026-12-01T07:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Choco Mucho (Women)",
+        "b": "Nxled Chameleons (Zh)",
+        "competition": "FILIPPINY: PVL Women - Kvalifikatsiya - Pervyy etap - pley-off",
+        "startUtc": "2026-12-01T07:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b08592ecdd963bcfc3c58c8",
+      "reversed": false,
+      "reviewedBy": "ChatGPT source verification",
+      "reviewedAt": "2026-12-01T02:12:00+00:00",
+      "gender": "women",
+      "evidence": [
+        "https://www.pvl.ph/home/index/news/news/videos/videos/news/news/videos/videos/news/videos/news/videos/videos/news/news/news/standings",
+        "https://volleyballtv.net/en/match/choco-mucho-flying-titans-nxled-chameleons-af1492e6822b978d"
+      ],
+      "note": "PVL official schedule 15:00 Manila, bronze match; independent match detail confirms 07:00 UTC."
+    }
+  }
+}

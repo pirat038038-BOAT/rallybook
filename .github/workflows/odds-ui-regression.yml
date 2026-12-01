@@ -11,14 +11,9 @@ on:
       - "scripts/refresh-football-rosters.py"
       - "scripts/check-football-rosters.py"
       - "scripts/refresh-sports-daily.py"
-      - "scripts/build-sports-details.py"
-      - "scripts/badminton-ranking.py"
-      - "scripts/check-badminton-ranking.py"
-      - "scripts/check-badminton-evidence.py"
-      - "scripts/badminton-order-of-play.py"
-      - "scripts/badminton-yesterday-results.py"
       - "scripts/badminton-sportsapi.py"
-      - "scripts/badminton-data-quality.py"
+      - "scripts/check-badminton-sportsapi-detail.py"
+      - "scripts/build-sports-details.py"
       - "scripts/check-football-metadata.py"
       - "scripts/refresh-football-summaries.py"
       - "scripts/check-football-summaries.py"
@@ -51,6 +46,7 @@ on:
       - "scripts/report-odds-monitoring.py"
       - "scripts/check-odds-monitoring.py"
       - "scripts/free-odds-supplement.py"
+      - "data/moviodds-verified-links.json"
       - "scripts/check-free-odds.py"
       - "scripts/scores24-markets.py"
       - "scripts/check-scores24-markets.py"
@@ -60,6 +56,16 @@ on:
       - "scripts/check-api-sports-extra-probe.py"
       - "scripts/sync-volleyball-daily-odds.py"
       - "scripts/test-volleyball-daily-odds-sync.py"
+      - "scripts/volleyball-column-audit.py"
+      - "scripts/test-volleyball-column-audit.py"
+      - "scripts/standing-gap-priority.py"
+      - "scripts/test-standing-gap-priority.py"
+      - "scripts/volleyball-api-standing-recovery.py"
+      - "scripts/test-volleyball-api-standing-recovery.py"
+      - "scripts/volleyball-result-retention.py"
+      - "scripts/test-volleyball-result-retention.py"
+      - "scripts/volleyball-metadata-recovery.py"
+      - "scripts/test-volleyball-metadata-recovery.py"
       - "scripts/run-github-refresh.py"
       - "scripts/refresh-sports-odds-fallback.py"
       - "scripts/refresh-market-odds.py"
@@ -127,9 +133,13 @@ jobs:
       - run: python scripts/check-free-odds.py
       - run: python scripts/check-api-sports-extra-probe.py
       - run: python scripts/test-volleyball-daily-odds-sync.py
+      - run: python scripts/test-volleyball-column-audit.py
+      - run: python scripts/test-standing-gap-priority.py
+      - run: python scripts/test-volleyball-api-standing-recovery.py
+      - run: python scripts/test-volleyball-result-retention.py
+      - run: python scripts/test-volleyball-metadata-recovery.py
       - run: python -m pip install --disable-pip-version-check lxml
-      - run: python scripts/check-badminton-ranking.py
-      - run: python scripts/check-badminton-evidence.py
+      - run: python scripts/check-badminton-sportsapi-detail.py
       - run: python scripts/check-football-metadata.py
       - run: python scripts/check-football-summaries.py
       - run: python scripts/check-daily-reconcile.py

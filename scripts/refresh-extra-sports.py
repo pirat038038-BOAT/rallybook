@@ -41,17 +41,99 @@ def fetch(sport,day,checked):
    try:rows.append(normalize(m,g['league'],sport,checked))
    except (ValueError,TypeError,KeyError,AttributeError,IndexError):rejected+=1
  return rows,{'provider':'Scores24','date':day,'source':url,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected}
+# A missing value is not a reason to erase previously sourced metadata.
+# Do not carry forward volatile status, odds or score from an older observation.
+def known(value):
+ return isinstance(value,str) and value.strip().casefold() not in ('','-','—','n/a','unknown','ไม่ระบุ','ไม่มีข้อมูล','ยังไม่ยืนยันรายการ')
+def exact_identity(prior,row):
+ return all(prior.get(k) and prior.get(k)==row.get(k) for k in ('id','provider','date','aId','bId'))
+def recover_metadata(prior,row):
+ if not exact_identity(prior,row):return row
+ # League labels and classifications may legitimately change. Never carry
+ # a country or classification across different known competitions.
+ if known(prior.get('competition')) and known(row.get('competition')) and prior['competition']!=row['competition']:return row
+ # Only recover from a documented observation; retain its original timestamp.
+ source=prior.get('source');checked=prior.get('checkedAt')
+ if not isinstance(source,str) or not source.startswith('https://') or not checked:return row
+ out=dict(row);evidence={}
+ old_evidence=prior.get('recoveredMetadata') or {}
+ for field in ('competition','country','gender','discipline'):
+  if known(out.get(field)) or not known(prior.get(field)):continue
+  out[field]=prior[field]
+  evidence[field]=old_evidence.get(field) or {'source':source,'checkedAt':checked}
+ if evidence:out['recoveredMetadata']=evidence
+ return out
+def league_identity(row):
+ # Country means league country, not nationality or venue. Require both
+ # exact provider league identifier and competition label.
+ if row.get('provider')!='Scores24' or row.get('sourceConflicts') or not known(row.get('competition')):return None
+ keys={ctx.get('leagueSlug') for ctx in row.get('sourceContexts',[]) if ctx.get('provider')=='Scores24' and known(ctx.get('leagueSlug')) and ctx.get('leagueName')==row['competition']}
+ return (next(iter(keys)),row['competition']) if len(keys)==1 else None
+def recover_league_countries(rows,observations):
+ # Reuse independent fixtures from the same league in the current collection.
+ # Disagreement blocks recovery. No guessing from team names or countries.
+ groups={}
+ for row in observations:
+  key=league_identity(row)
+  if not key or row.get('countryBasis')!='league' or not known(row.get('country')):continue
+  if 'country' in (row.get('recoveredMetadata') or {}):continue
+  source=row.get('source');stamp=row.get('checkedAt')
+  if not isinstance(source,str) or not source.startswith('https://scores24.live/') or not stamp:continue
+  try:
+   observed=dt.datetime.fromisoformat(stamp)
+   if observed.tzinfo is None:continue
+  except (ValueError,TypeError):continue
+  countries=groups.setdefault(key,{})
+  old=countries.get(row['country'])
+  if old is None or observed>old[0]:countries[row['country']]=(observed,source,stamp)
+ for row in rows:
+  if known(row.get('country')):continue
+  key=league_identity(row);candidates=groups.get(key,{})
+  if len(candidates)!=1:continue
+  country,(_,source,stamp)=next(iter(candidates.items()))
+  row['country']=country;row['countryBasis']='league'
+  row['recoveredMetadata']={**(row.get('recoveredMetadata') or {}),'country':{'source':source,'checkedAt':stamp,'basis':'same_provider_league'}}
+ return rows
+
+def column_gaps(rows):
+ # Counts refer only to observed fixture rows; zero fixtures is not 100% coverage.
+ counts={k:0 for k in ('competition','country','gender','discipline','time','finalScore')}
+ eligible={k:0 for k in counts};recovered={k:0 for k in counts}
+ for row in rows:
+  for key in counts:
+   if key=='finalScore':
+    if row.get('status')!='completed':continue
+    valid=isinstance(row.get('score'),list) and len(row['score'])==2 and all(v is not None and str(v).isdigit() for v in row['score'])
+   else:valid=known(row.get(key))
+   eligible[key]+=1;counts[key]+=not valid
+   recovered[key]+=key in (row.get('recoveredMetadata') or {})
+ return {k:{'eligible':eligible[k],'missing':counts[k],'recovered':recovered[k]} for k in counts}
+
 def merge(old,fresh):
  rows={r['id']:r for r in old}
  for r in fresh:
   prior=rows.get(r['id'])
+  if prior and not exact_identity(prior,r):
+   # A changed ordered identity must not overwrite an existing fixture.
+   continue
   if prior and prior['status']=='completed':
    # Never overwrite an established result with a regression or a conflicting score.
    if r['status']!='completed':continue
    if prior['score']!=r['score'] or prior['winner']!=r['winner']:
     rows[r['id']]={**prior,'sourceConflicts':[{'provider':r['provider'],'score':r['score'],'source':r['source']}],'winner':None};continue
-  rows[r['id']]=r
+  rows[r['id']]=recover_metadata(prior,r) if prior else r
  return sorted(rows.values(),key=lambda r:(r.get('time') or '99:99',r['competition'],r['id']))
+def source_day_plan(today):
+ # Bangkok dates span two source dates. Prioritize both halves of today
+ # before tomorrow and the remaining half of yesterday.
+ return [today+dt.timedelta(days=i) for i in (0,-1,1,-2)]
+def source_day_status(day,reports,rows):
+ required={day.isoformat(),(day-dt.timedelta(days=1)).isoformat()}
+ available={r.get('date') for r in reports if r.get('status')=='ok'}
+ relevant=[r for r in reports if r.get('date') in required]
+ status='ok' if required<=available else 'partial' if rows or any(r.get('status') in ('ok','partial') for r in relevant) else 'unavailable'
+ return status,sorted(required-available)
+
 def main():
  now=dt.datetime.now(TZ);checked=now.isoformat();today=now.date();days=[today+dt.timedelta(days=i) for i in (0,1,-1)]
  # Existing primary collector can already have received 403/429. Do not
@@ -67,7 +149,7 @@ def main():
  deadline=time.monotonic()+105
  order=list(SLUGS);offset=now.hour%len(order);order=order[offset:]+order[:offset]
  reports={k:[] for k in ALL};fresh={k:[] for k in ALL}
- for d in days:
+ for d in source_day_plan(today):
   for sport in order:
    if blocked or time.monotonic()>deadline:
     reports[sport].append({'provider':'Scores24','date':d.isoformat(),'status':'failed','error':'source backoff or hourly request time budget'});continue
@@ -89,14 +171,13 @@ def main():
    key=d.isoformat();path=OUT/sport/(key+'.json.gz')
    oldrows=read(path,{'matches':[]})['matches']
    matches=merge(oldrows,[r for r in fresh[sport] if r['date']==key])
+   matches=recover_league_countries(matches,fresh[sport]+oldrows)
    # A Bangkok calendar day can straddle two source days. Only label ok
    # when both requested source dates returned intact evidence.
-   required={key,(d-dt.timedelta(days=1)).isoformat()}
-   available={r['date'] for r in reps if r.get('status')=='ok' and r.get('date')}
-   status='ok' if required<=available else 'partial' if available or matches else 'unavailable'
+   status,missing_days=source_day_status(d,reps,matches)
    coverage='Scores24 · เฉพาะคู่ที่ตรวจหลักฐานได้ · ไม่รับรองทุกลีกทั่วโลก' if sport in SLUGS else 'รอแหล่งข้อมูลรายแมตช์วอลเลย์บอลชายหาดที่ยืนยันได้'
-   doc={'sport':sport,'date':key,'attemptedAt':checked,'connectionStatus':status,'coverage':coverage,'matches':matches,'errors':[r for r in reps if r.get('status')!='ok'],'sourceReports':reps}
-   save(path,doc);dates[key]={'matches':len(matches),'attemptedAt':checked,'connectionStatus':status}
+   doc={'sport':sport,'date':key,'attemptedAt':checked,'connectionStatus':status,'coverage':coverage,'matches':matches,'errors':[r for r in reps if r.get('status')!='ok'],'sourceReports':reps,'missingSourceDates':missing_days}
+   save(path,doc);dates[key]={'matches':len(matches),'attemptedAt':checked,'connectionStatus':status,'columnGaps':column_gaps(matches),'missingSourceDates':missing_days}
   state['sports'][sport]={'dates':dates,'coverage':coverage,'connectionStatus':dates[today.isoformat()]['connectionStatus'],'sources':reps,'lastAttemptAt':checked}
  state['updatedAt']=checked;save(OUT/'index.json',state)
  print('Extra daily sports:',json.dumps({s:state['sports'][s]['dates'][today.isoformat()] for s in ALL},ensure_ascii=False))
