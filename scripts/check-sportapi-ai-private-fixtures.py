@@ -220,3 +220,19 @@ assert gap('2026-12-01',all_revisited,t,set()) is None
 assert planned('2026-12-01',{},t,all_revisited)==['2026-11-30','2026-12-01','2026-12-02']
 assert len(planned('2026-12-01',{},t,{}))<=3
 print('PASS: recent historical source-day recovery, after-day observation checks, current-date priority and unchanged optional slot budget')
+
+# Missing dates first, then partial days with a 24-hour cooldown.
+partial={'days':{(t.date()-dt.timedelta(days=i)).isoformat():{'checkedAt':(t-dt.timedelta(days=1)).isoformat(),'rejected':0,'unresolved':0} for i in range(2,15)}}
+partial['days']['2026-11-28']['rejected']=1
+partial['days']['2026-11-27']['unresolved']=2
+assert gap('2026-12-01',partial,t,{'2026-11-30','2026-12-01'})=='2026-11-28'
+partial['days']['2026-11-28']['checkedAt']=t.isoformat()
+assert gap('2026-12-01',partial,t,{'2026-11-30','2026-12-01'})=='2026-11-27'
+del partial['days']['2026-11-25']
+assert gap('2026-12-01',partial,t,{'2026-11-30','2026-12-01'})=='2026-11-25'
+evidence={}
+record_results(evidence,'2026-12-01',[r,{**r,'id':'live','status':'live'},{**r,'id':'invalid','score':[None,0]}],stats,t)
+assert evidence['days']['2026-12-01']['unresolved']==2
+assert prune(evidence,t)['daysWithRejectedRows']==1
+assert prune(evidence,t)['daysWithUnresolvedRows']==1
+print('PASS: missing-day priority, partial-history revisit cooldown and explicit unresolved evidence')
