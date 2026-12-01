@@ -263,6 +263,20 @@ def standing_targets(rows,external):
     counts=Counter(v[0] for v in links.values())
     return links,counts
 
+def valid_quota(remaining,limit):
+    return type(limit) is int and limit==50 and type(remaining) is int and 0<=remaining<=limit
+
+def collection_diagnostics(rows,matches,selected_day,now):
+    # Count only fixtures in the requested UTC day, not the entire local board.
+    relevant=[r for r in rows if stamp(r.get("start")) and stamp(r["start"]).date().isoformat()==selected_day]
+    links=bind(rows,matches,("scheduled","live","completed","unconfirmed","postponed","cancelled"))
+    needed={r["id"] for r in relevant if not r.get("sourceConflicts") and (needs_result(r,now) or META["needs_metadata"](r))}
+    standing={r["id"] for r in standing_gaps(relevant)}
+    return {"localFixtures":len(relevant),"providerFixtures":len(matches),
+            "exactBoundFixtures":len({r["id"] for r in relevant}&links.keys()),
+            "resultOrMetadataGapFixtures":len(needed),"exactBoundResultOrMetadataGaps":len(needed&links.keys()),
+            "standingGapFixtures":len(standing),"exactBoundStandingGaps":len(standing&links.keys())}
+
 def retry_deadline(value,now):
     try:
         if isinstance(value,str) and value.isdigit() and int(value)>0:
@@ -322,7 +336,9 @@ def main():
     token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
     approved=os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() in ("yes","true")
     now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
-    state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+    try:state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+    except (OSError,ValueError,TypeError):report_skip("invalid_recovery_state");return
+    if not isinstance(state,dict):report_skip("invalid_recovery_state");return
     retry=stamp(state.get("retryAfter"));attempt=stamp(state.get("lastAttempt"))
     if (retry and now<retry) or (attempt and 0<=(now-attempt).total_seconds()<3300):
         print("VolleyballAPI recovery deferred by provider backoff or hourly budget",flush=True)
@@ -350,7 +366,7 @@ def main():
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
         matches,remaining,limit,meta=fetch("/matches",token,{"date":selected_day,"discipline":"indoor","per_page":50,"page":page})
-        if not isinstance(matches,list) or limit!=50 or type(remaining) is not int or not 0<=remaining<=50:
+        if not isinstance(matches,list) or not valid_quota(remaining,limit):
             state["status"]="invalid_response_or_quota";save_state(state);return
         # Retain the next page across runs, rather than repeating only the first 50 fixtures.
         state.update(pages={selected_day:next_page(meta,page),**{k:v for k,v in pages.items() if k!=selected_day and k in (now.date().isoformat(),(now.date()-dt.timedelta(days=1)).isoformat())}},status="matches_checked",remaining=remaining)
@@ -359,12 +375,15 @@ def main():
         recovered=metadata=0
         complete_page=isinstance(meta,dict) and meta.get("page")==1 and meta.get("total_pages")==1 and meta.get("total")==len(matches) and not meta.get("next_cursor")
         all_rows=[row for _,snapshot in docs.values() for row in snapshot["matches"]]
+        diagnostics=collection_diagnostics(all_rows,matches,selected_day,now)
+        state["collectionDiagnostics"]=diagnostics
+        print(json.dumps({"volleyballCollectionDiagnostics":diagnostics,"queryDate":selected_day}),flush=True)
         metadata=META["recover"](all_rows,matches,checked,complete_page)
         for path,snapshot in docs.values():
             n=fill_results(snapshot,matches,checked)
             if n or metadata:save(path,snapshot)
             recovered+=n
-        print(json.dumps({"volleyballResultRecovery":recovered,"queryDate":selected_day}),flush=True)
+        print(json.dumps({"volleyballResultRecovery":recovered,"volleyballMetadataRecovery":metadata,"queryDate":selected_day}),flush=True)
         state.update(recoveredResults=recovered,recoveredMetadata=metadata);save_state(state)
         if remaining<=5:report_skip("provider_quota_reserve");return
         links,counts=standing_targets(all_rows,matches)
@@ -379,7 +398,7 @@ def main():
         state["standingAttempts"]=attempts;save_state(state)
         time.sleep(7)
         data,remaining,limit,_=fetch("/competitions/"+cid+"/standings",token)
-        if limit!=50 or remaining is None:
+        if not valid_quota(remaining,limit):
             state["status"]="invalid_standings_quota";save_state(state);return
         competition=data.get("competition") if isinstance(data,dict) else None
         if not isinstance(competition,dict) or competition.get("id")!=cid:
@@ -397,7 +416,9 @@ def main():
         print(json.dumps({"volleyballApiStandingRecovery":n,"matchedFixtures":len(links)}),flush=True)
     except HTTPError as e:
         state["status"]="http_"+str(e.code)
-        if e.code==429:state["retryAfter"]=retry_deadline(e.headers.get("Retry-After") if e.headers else None,dt.datetime.now(dt.timezone.utc)).isoformat()
+        error_now=dt.datetime.now(dt.timezone.utc)
+        if e.code==429:state["retryAfter"]=retry_deadline(e.headers.get("Retry-After") if e.headers else None,error_now).isoformat()
+        elif e.code in (401,403):state["retryAfter"]=(error_now+dt.timedelta(hours=6 if e.code==401 else 24)).isoformat()
         save_state(state)
         print("VolleyballAPI recovery stopped: HTTP "+str(e.code),flush=True)
     except (ValueError,KeyError,TypeError,TimeoutError,OSError):
