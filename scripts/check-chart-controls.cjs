@@ -1,1 +1,15 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');const events={};const c={document:{addEventListener(type,fn){events[type]=fn}},Map,Date};c.window=c;vm.createContext(c);vm.runInContext(fs.readFileSync('dist/rank-chart.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/chart-controls.js','utf8'),c);const row=(date,rank)=>{const r=[];r[0]=date;r[5]='Opponent';r[6]=rank;r[7]=1;r[8]='6-4';return r};const html=c.compareMatchRankLines([{name:'A'},{name:'B'}],[{rows:[row('2026-01-01',4),row('2026-06-01',6)]},{rows:[row('2026-06-01',8)]}],String);assert(html.includes('data-chart-range'));assert(html.includes('tabindex="0" role="button"'));const body={innerHTML:''},output={textContent:''};const root={dataset:{chartId:'1'},querySelector(s){return s==='output'?output:body}};events.change({target:{value:'30',matches(){return true},closest(){return root}}});assert(!body.innerHTML.includes('2026-01-01'));assert(body.innerHTML.includes('2026-06-01'));events.click({type:'click',target:{closest(){return {closest(){return root},querySelector(){return {textContent:'A · 2026-06-01 · Opponent #6'}}}}}});assert(output.textContent.includes('Opponent #6'));console.log('Chart range filtering, touch/keyboard targets and visible point detail passed');
+
+
+const won=row('2026-06-02',12),lost=row('2026-06-03',23);lost[7]=0;
+const otherWon=row('2026-06-04',34),otherLost=row('2026-06-05',45);otherLost[7]=0;
+const markerChart=c.compareMatchRankLines([{name:'A'},{name:'B'}],[{rows:[won,lost]},{rows:[otherWon,otherLost]}],String);
+const markers=[...markerChart.matchAll(/<(circle|rect)\b[^>]*fill="([^"]+)"[^>]*><title>(.*?)<\/title>/g)];
+assert.equal(markers.length,4);
+for(const [,shape,color,title] of markers){assert.equal(color,title.includes('ชนะ')?'#0057C2':'#C62828');assert.equal(shape,title.includes('ชนะ')?'circle':'rect')}
+assert(markerChart.includes('stroke="#16644f"')&&markerChart.includes('stroke="#a0471e"')&&markerChart.includes('stroke-dasharray="7 4"'));
+assert(markerChart.includes('color:#0057C2">● ชนะ')&&markerChart.includes('color:#C62828">■ แพ้'));
+const single=c.matchRankLine([won,lost],'A',String);
+assert(/<circle\b[^>]*fill="#0057C2"><title>.*?ชนะ/.test(single));
+assert(/<rect\b[^>]*fill="#C62828"><title>.*?แพ้/.test(single));
+console.log('Both players and individual chart: blue wins, red losses, original series identity and colored legend passed');
