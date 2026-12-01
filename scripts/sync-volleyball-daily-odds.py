@@ -110,17 +110,30 @@ def apply(doc,archive,now):
 def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 
+def audit_days(now):
+    # Inspect existing snapshots only: two previous Bangkok dates and seven
+    # future dates, matching the primary daily refresh horizon.
+    today=now.astimezone(TH).date()
+    return [today+dt.timedelta(days=n) for n in range(-2,8)]
+
 def main():
     now=dt.datetime.now(dt.timezone.utc)
-    today=now.astimezone(TH).date()
-    for day in (today,today+dt.timedelta(days=1),today+dt.timedelta(days=2)):
+    for day in audit_days(now):
         date=day.isoformat()
         daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
         archive=ROOT/"dist/odds-history/volleyball"/(date+".json.gz")
         if not daily.exists(): continue
         doc=read(daily)
         archive_present=archive.exists()
-        result=apply(doc,read(archive) if archive_present else {"sport":"volleyball","date":date,"records":[]},now)
+        if doc.get("sport")!="volleyball" or doc.get("date")!=date:
+            print(json.dumps({"date":date,"auditStatus":"snapshot_identity_mismatch"}),flush=True)
+            continue
+        archived=read(archive) if archive_present else {"sport":"volleyball","date":date,"records":[]}
+        if archived.get("sport")!="volleyball" or archived.get("date")!=date or not isinstance(archived.get("records"),list):
+            print(json.dumps({"date":date,"auditStatus":"archive_identity_or_schema_mismatch"}),flush=True)
+            archived={"sport":"volleyball","date":date,"records":[]}
+            archive_present=False
+        result=apply(doc,archived,now)
         form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
         audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]
         doc["volleyballColumnAudit"]=audit(doc,read(form) if form.exists() else {},now)

@@ -34,5 +34,11 @@ class RetentionTests(unittest.TestCase):
         p=prior();del p["volleyballResultRecovery"]
         self.assertFalse(M["retain"](row(),p))
 
+    def test_invalid_evidence_time_and_source(self):
+        for patch in (dict(checkedAt="bad"),dict(checkedAt="2026-11-30T14:00:00"),dict(checkedAt="2026-11-30T11:00:00Z"),dict(source="https://api.volleyballapi.com/v1/matches/"),dict(source="https://api.volleyballapi.com/v1/matches/mt_a?key=bad")):
+            p=prior();p["volleyballResultRecovery"].update(patch)
+            self.assertFalse(M["retain"](row(),p))
+        self.assertFalse(M["retain"](row(winner=True),prior()))
+
 if __name__=="__main__":
     unittest.main()

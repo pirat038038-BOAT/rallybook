@@ -92,5 +92,13 @@ class SyncTests(unittest.TestCase):
                 phase="live" if status=="live" else "prematch"
                 self.assertEqual(apply([m],[quote("A",phase=phase),quote("B",phase=phase)])["changed"],0)
 
+    def test_extended_audit_window_uses_bangkok_date(self):
+        t=dt.datetime(2026,12,1,18,0,tzinfo=dt.timezone.utc)
+        days=M["audit_days"](t)
+        self.assertEqual(len(days),10)
+        self.assertEqual(days[0].isoformat(),"2026-11-30")
+        self.assertEqual(days[-1].isoformat(),"2026-12-09")
+        self.assertEqual(days[2].isoformat(),"2026-12-02")
+
 if __name__=="__main__":
     unittest.main()
