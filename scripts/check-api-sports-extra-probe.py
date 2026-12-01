@@ -140,3 +140,11 @@ assert summary['moneyline']==summary['oddEven']=={'missing':1,'stale':0,'fresh':
 assert summary['totals']==summary['handicap']=={'missing':2,'stale':0,'fresh':0}
 assert P['summarize'](P['grades'](b,[dict(q,observationBasis='last_price_change') for q in odd],d,t))['oddEven']=={'missing':1,'stale':1,'fresh':0}
 print('PASS: explicit full-match odd/even priority and per-market missing/stale/fresh report.')
+
+# A single malformed upstream record cannot halt all subsequent league requests.
+for field in ['matchId','market','selection','stage','sourceMatchId','observationBasis','phase']:
+ assert P['weights'](b,[dict(pair[0],**{field:[]}),pair[1]],d,t)=={'one':8,'two':8},field
+assert P['weights'](b+[None,[],{'id':[]}],pair,d,t)=={'one':6,'two':8}
+assert P['weights'](b,[dict(x,stage='In Play') for x in pair],d,t)=={'one':8,'two':8}
+assert P['weights'](b,[dict(x,stage=' LIVE ') for x in pair],d,t)=={'one':8,'two':8}
+print('PASS: malformed archive row isolation and normalized in-play rejection.')
