@@ -163,6 +163,39 @@ def volleyball_retry_target(links,cursor,day,covered_ids):
  key,params,seen=choose_target(uncovered,'volleyball',{'date':day,'keys':retained},day,covered_ids)
  return key,params,seen,True
 
+# Persist only sanitized scope/status/timestamps in private data. A provider
+# denial is never retried immediately or treated as successful market coverage.
+BASKETBALL_ODDS_COOLDOWN=ROOT/'data/api-basketball-odds-cooldown.json'
+ODDS_COOLDOWN_HOURS={'provider_plan_restricted':168,'free_plan_headers_unconfirmed':6,'invalid_quota_header':6,'http_429':1}
+def cooldown_key(source):
+ league=source.get('leagueId');season=source.get('season')
+ return str(league)+'|'+str(season) if league and season else None
+def cooldown_active(entry,stamp):
+ if not isinstance(entry,dict) or entry.get('reason') not in ODDS_COOLDOWN_HOURS:return False
+ try:
+  checked=dt.datetime.fromisoformat(entry['checkedAt'])
+  return checked.tzinfo is not None and 0<=(stamp-checked).total_seconds()<ODDS_COOLDOWN_HOURS[entry['reason']]*3600
+ except (KeyError,TypeError,ValueError):return False
+def available_odds_links(links,state,stamp):
+ if not isinstance(state,dict):state={}
+ entries=state.get('scopes',{})
+ if not isinstance(entries,dict):entries={}
+ if cooldown_active(state.get('endpoint'),stamp):return {}
+ return {sid:pair for sid,pair in links.items() if not cooldown_active(entries.get(cooldown_key(pair[0])),stamp)}
+def record_odds_stop(state,key,reason,stamp):
+ if not isinstance(state,dict):state={}
+ entries=state.get('scopes',{})
+ if not isinstance(entries,dict):entries={}
+ entries={k:v for k,v in entries.items() if cooldown_active(v,stamp)}
+ result={'scopes':entries}
+ if cooldown_active(state.get('endpoint'),stamp):result['endpoint']=state['endpoint']
+ if reason not in ODDS_COOLDOWN_HOURS:return result
+ entry={'reason':reason,'checkedAt':stamp.isoformat()}
+ if reason=='provider_plan_restricted' and len(key)==2:
+  entries['|'.join(key)]=entry
+ elif reason!='provider_plan_restricted':result['endpoint']=entry
+ return result
+
 def collect_import(sport,stamp):
  M=runpy.run_path(str(ROOT/'scripts/api-sports-extra-import.py'))
  day=utc_day(stamp);local=stamp.astimezone(TZ).date().isoformat()
@@ -219,6 +252,10 @@ def collect_import(sport,stamp):
    before=len(links)
    links={sid:pair for sid,pair in links.items() if L['coverage'](D,pair[0]['leagueId'],pair[0]['season'],now()).get('odds') is not False}
    report['excludedNoAdvertisedOdds']=before-len(links)
+   odds_state=read(BASKETBALL_ODDS_COOLDOWN,{})
+   before=len(links)
+   links=available_odds_links(links,odds_state,now())
+   report['excludedOddsCooldown']=before-len(links)
   stored=cursor.get(sport,{})
   selected_cursor=priority['cursor_for'](stored,target_date,local) if priority else stored
   if sport=='volleyball':
@@ -262,10 +299,11 @@ def collect_import(sport,stamp):
    return report
   try:odds=fetch(sport,'/odds',params,report,day)
   except Stop as e:
-   if sport=='basketball' and str(e)=='provider_plan_restricted':
-    # Do not re-query an explicitly denied target during the same local day.
-    cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local)
-    save(CURSOR,cursor)
+   if sport=='basketball' and str(e) in ODDS_COOLDOWN_HOURS:
+    save(BASKETBALL_ODDS_COOLDOWN,record_odds_stop(odds_state,key,str(e),now()))
+    if str(e)=='provider_plan_restricted':
+     cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local)
+     save(CURSOR,cursor)
    raise
   allowed={sid:pair for sid,pair in links.items() if (pair[0]['leagueId'],pair[0]['season'])==key} if len(key)==2 else {key[0]:links[key[0]]}
   counts=M['import_rows'](odds,allowed,sport,now(),D)
