@@ -168,3 +168,10 @@ assert(S.standingCell(fdFilled,0).includes('Football data provided by the Footba
 assert(S.dailyMissingColumns([fdFilled],'football').some(f=>f.name==='คะแนนลีก B'&&f.missing===0));
 assert(S.dailyMissingColumns([fdFilled],'football').some(f=>f.name==='เสมอ B'&&f.missing===0));
 console.log('PASS: free football table fallback exact pair, eligibility, freshness and credit');
+
+const fdMatchDoc={provider:'Football-Data.org',enabled:true,checkedAt:'2026-12-01T03:30:00Z',dateFrom:'2026-11-30',dateTo:'2026-12-03',matches:[{date:'2026-12-01',time:'12:00',competition:'Premier League',a:'<script>',b:'Beta',status:'FINISHED',score:[2,0]}]};
+assert(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow).includes('2 : 0'));
+assert(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow).includes('&lt;script&gt;'));
+assert.equal(S.footballDataBoard(fdMatchDoc,'2026-12-02',fdNow),'');
+assert.equal(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow+25*3600000),'');
+console.log('PASS: separate Football-Data.org board, selected day, freshness and escaping');
