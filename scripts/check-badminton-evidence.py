@@ -203,3 +203,23 @@ t=dict(completed);scope['badminton_field_fill'](t,dict(valid,fieldEvidence={'per
 assert t['periodScores']==valid['periodScores'] and t['fieldEvidence']['periodScores']==prior_game_proof
 boolwin=dict(completed,winner=True);scope['badminton_field_fill'](boolwin,dict(valid,winner=True));assert boolwin['periodScores']==[[],[]]
 print('PASS: guarded recovery, malformed field evidence isolation and original game provenance')
+
+# Scores24 dated board: isolate malformed rows and conflicting source IDs.
+import unittest.mock as mock
+import json as _json
+s24=runpy.run_path(str(root/'scripts/scores24-sports.py'))
+fixture24={'id':101,'slug':'test-match','teams':[{'id':1,'name':'Alpha Test'},{'id':2,'name':'Beta Test'}],'matchDate':'2026-12-01T02:00:00Z','status':{'name':'finished'},'isFinished':True,'resultScore':'2:0','winner':1,'resultScores':[{'type':1,'value':'21:15'},{'type':2,'value':'21:17'}]}
+league24={'name':'Test Men Singles','slug':'test','country':{'name':'Thailand'}}
+assert s24['normalize'](fixture24,league24,'badminton','stamp')['status']=='completed'
+assert s24['normalize'](dict(fixture24,winner=True),league24,'badminton','stamp')['status']=='unconfirmed'
+for bad in (dict(fixture24,matchDate='2026-12-01T02:00:00'),dict(fixture24,teams=[{'id':1,'name':'TBD'},{'id':2,'name':'Beta Test'}]),dict(fixture24,teams=[{'id':1,'name':'Alpha Test'},{'id':'1','name':'Beta Test'}])):
+ try:s24['normalize'](bad,league24,'badminton','stamp')
+ except ValueError:pass
+ else:raise AssertionError('Unverified badminton fixture accepted')
+state24={'queries':[{'queryKey':[{'_id':'sportLeagues','path':{'sportSlug':'badminton'},'query':{'date_between[]':['2026-12-01 00:00','2026-12-01 23:59']}}],'state':{'data':{'data':[{'league':league24,'matches':[fixture24,fixture24,None,dict(fixture24,id=102),dict(fixture24,id=102,matchDate='2026-12-01T03:00:00Z'),dict(fixture24,id=103)]}]}}}]}
+body24='window.__REACT_QUERY_STATE__=JSON.parse('+_json.dumps(_json.dumps(state24))+')'
+with mock.patch('urllib.request.urlopen') as net:
+ net.return_value.__enter__.return_value.read.return_value=body24.encode()
+ rows,report=s24['fetch']('badminton','2026-12-01','stamp')
+ assert net.call_count==1 and {r['id'] for r in rows}=={'scores24-badminton-101','scores24-badminton-103'} and report['status']=='partial' and len(report['rejected'])==2
+print('PASS: Scores24 badminton identity, timezone, duplicate quarantine and independent row recovery')
