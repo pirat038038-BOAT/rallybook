@@ -1,0 +1,69 @@
+{
+  "sports": {
+    "basketball": {
+      "attemptedAt": "2026-12-01T06:19:43.592064+00:00",
+      "reservedHour": "2026-12-01T06",
+      "requests": 1,
+      "reserved": 2,
+      "mode": "approved_supplement",
+      "status": "no_unchecked_mapped_target",
+      "marketGaps": {
+        "2026-12-01": {
+          "moneyline": {
+            "missing": 8,
+            "stale": 0,
+            "fresh": 0
+          },
+          "handicap": {
+            "missing": 8,
+            "stale": 0,
+            "fresh": 0
+          },
+          "totals": {
+            "missing": 8,
+            "stale": 0,
+            "fresh": 0
+          },
+          "oddEven": {
+            "missing": 8,
+            "stale": 0,
+            "fresh": 0
+          }
+        },
+        "2026-12-02": {
+          "moneyline": {
+            "missing": 41,
+            "stale": 7,
+            "fresh": 0
+          },
+          "handicap": {
+            "missing": 48,
+            "stale": 0,
+            "fresh": 0
+          },
+          "totals": {
+            "missing": 48,
+            "stale": 0,
+            "fresh": 0
+          },
+          "oddEven": {
+            "missing": 48,
+            "stale": 0,
+            "fresh": 0
+          }
+        }
+      },
+      "targetDate": "2026-12-01",
+      "upcomingCanonical": 8,
+      "missingOrStaleMarketWeight": 64,
+      "remaining": 97,
+      "gameRecovery": {
+        "sourceFixtures": 83,
+        "matched": 7,
+        "identityRejected": 0
+      },
+      "gameCount": 83,
+      "matchedUpcoming": 0
+    }
+  }
+}
