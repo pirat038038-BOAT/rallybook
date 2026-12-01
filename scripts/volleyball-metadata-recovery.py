@@ -8,7 +8,7 @@ GENDERS = {'men', 'women', 'mixed'}
 FIELDS = ('gender', 'discipline', 'round', 'pool')
 
 def norm(v):
-    return unicodedata.normalize('NFC', v).strip().casefold() if isinstance(v, str) else ''
+    return ' '.join(unicodedata.normalize('NFC', v).casefold().split()) if isinstance(v, str) else ''
 
 def instant(v):
     try:

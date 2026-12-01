@@ -292,4 +292,16 @@ class Tests(unittest.TestCase):
         r=row(gender=None)
         self.assertEqual(M["META"]["recover"]([r],[a],"2026-11-30T14:00:00Z",False),0)
 
+
+    def test_identity_whitespace_normalization(self):
+        r=row(a="Alpha\u00a0 Club",competition="Example   League")
+        m=match(team_a={"id":"tm_a","name":"Alpha Club"})
+        self.assertEqual(M["bind"]([r],[m])["m"][3],("tm_a","tm_b"))
+
+    def test_identity_normalization_does_not_guess(self):
+        m=match(team_a={"id":"tm_a","name":"Alpha Club"})
+        for r in (row(a="AlphaClub"),row(a="Alpha Club U21"),row(a={"name":"Alpha Club"})):
+            self.assertEqual(M["bind"]([r],[m]),{})
+        self.assertEqual(M["bind"]([row(a="Alpha Club"),row(id="other",a="Alpha  Club")],[m]),{})
+
 if __name__=="__main__":unittest.main()
