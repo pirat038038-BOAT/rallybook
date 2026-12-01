@@ -381,6 +381,23 @@ def prune_results(history,stamp):
             "ambiguousIds":sum(n>1 for n in ids.values()),
             "scope":"observed final scores only, not complete league history"}
 
+def checkpoint_fixtures(cache,history,report,stamp):
+    """Persist successful fixture observations before the next optional request.
+
+    A later timeout must not erase a validated date. Freshness remains the
+    actual observation time, and an unfinished report remains partial.
+    """
+    cutoff=(stamp.astimezone(ZoneInfo("Europe/Berlin")).date()-dt.timedelta(days=3)).isoformat()
+    cache["days"]={k:v for k,v in cache.get("days",{}).items() if k>=cutoff}
+    report["currentWindowStatus"]="ok" if all(
+        report["dates"].get(d,{}).get("status")=="ok" for d in report["currentSourceDates"]) else "partial"
+    report["status"]="ok" if all(
+        report["dates"].get(d,{}).get("status")=="ok" for d in report["plannedSourceDates"]) else "partial"
+    report["resultHistory"]=prune_results(history,stamp)
+    save(CACHE,cache)
+    save(RESULTS,history)
+    save(REPORT,report)
+
 def collect():
     if not enabled() or not TICKET.exists():
         print("SportAPI.ai collection skipped: no active reservation",flush=True)
@@ -442,18 +459,14 @@ def collect():
         except (OSError, ValueError, TypeError, KeyError):
             report["dates"][date] = {"status": "invalid_or_unavailable"}
             break
-    # Preserve recent valid snapshots after transient errors, not unlimited history.
-    cutoff = (t.astimezone(ZoneInfo("Europe/Berlin")).date() - dt.timedelta(days=3)).isoformat()
-    cache["days"] = {k:v for k,v in cache["days"].items() if k >= cutoff}
-    report["currentWindowStatus"] = "ok" if all(report["dates"].get(d, {}).get("status") == "ok" for d in today_dates) else "partial"
-    if all(report["dates"].get(d, {}).get("status") == "ok" for d in dates):
-        report["status"] = "ok"
-    save(CACHE, cache)
-    report["resultHistory"]=prune_results(history,now())
-    save(RESULTS,history)
-    refresh_observed_form()
-    save(REPORT, report)
+        finally:
+            # Save each verified date, and the exact failure state if the next
+            # source response fails. Never mark unattempted dates successful.
+            checkpoint_fixtures(cache,history,report,now())
+    checkpoint_fixtures(cache,history,report,now())
+    # Standings use the reserved fourth slot before any offline analysis.
     collect_standings(cache,read(TABLES,{}),report,ticket,token,day)
+    refresh_observed_form()
     print("SportAPI.ai private fixture report", json.dumps(report, ensure_ascii=False), flush=True)
 if __name__ == "__main__":
     if sys.argv[1:] == ["--reserve"]:
