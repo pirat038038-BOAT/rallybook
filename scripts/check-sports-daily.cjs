@@ -352,3 +352,18 @@ console.log('PASS: season calendar search, date ranges, missing dates, category 
  const sheet=X.tournamentReportSheets(groups,groups,new Set(groups.map(r=>r.key)),r=>r,'football','2026-12-01')[1].rows;const row=sheet.find(r=>r[3]==='Time League');assert.equal(row.at(-4),'00:00');assert.equal(row.at(-3),'23:10');assert.equal(row.at(-2),2);assert.equal(row.at(-1),4);assert.equal(row.length,sheet[0].length);
  console.log('PASS: tournament kickoff range, Thai midnight, missing time, excluded postponed/cancelled, sorting, aligned footer and export');
 }
+
+{
+ const m={...rows[0],prices:[4.10,1.67],priceInfo:{draw:3.70,provider:'test',source:'https://example.com/',checkedAt:'2026-12-01T00:00:00Z',sides:[{bookmaker:'test'},{bookmaker:'test'}]}};
+ for(const sport of ['football','basketball']){
+  const cells=S.rowCells(m,sport,true);
+  const amounts=cells.flatMap(cell=>[...cell.matchAll(/<b class="sports-price">(\d+\.\d{2})<\/b>/g)].map(x=>x[1]));
+  assert.equal(amounts.join(','),'4.10,3.70,1.67');
+  assert(cells.some(cell=>cell.includes('ชุดราคาเดียวกับ A/B')));
+ }
+ const css=fs.readFileSync('dist/sports-board.css','utf8');
+ assert(/\.sports-price\s*\{[^}]*font-size:19px/.test(css));
+ const noDraw=S.rowCells({...m,priceInfo:{...m.priceInfo,draw:null}},'football',true);
+ assert(!noDraw.some(cell=>cell.includes('ชุดราคาเดียวกับ A/B')));
+ console.log('PASS: equal price A/X/B font class and two-decimal formatting, no invented draw value');
+}

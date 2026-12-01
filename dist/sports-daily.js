@@ -443,7 +443,7 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   const total='<b>'+score+'</b>'+(periods.length?'<details><summary>คะแนนรายช่วง</summary>'+periods.map((_,i)=>(i+1)+'. '+periodPair(m,i)).join('<br>')+'</details>':'');
   const sides=sport==='badminton'?[0,1].flatMap(i=>[bwfCell(m,i),bwfCell(m,i,true)]):[0,1].flatMap(side=>[standingCell(m,side),previousRank(m,side),...[0,1,2].map(k=>seasonRecord(m,sport,side,k))]);
   return ['<a href="'+link+'">'+esc(m.date)+'</a><small>'+esc(m.time||'รอประกาศเวลา')+'</small>',league,esc(type||'ยังไม่ยืนยัน'),team(m.a),team(m.b),state,total,
-    ...sides, priceCell(m,0,sport), ...(showDraw?[m.priceInfo?.draw>1?'<b>'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1,sport),
+    ...sides, priceCell(m,0,sport), ...(showDraw?[m.priceInfo?.draw>1?'<b class="sports-price">'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1,sport),
     window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์',source];
 }
 function table(rows,sport) {
