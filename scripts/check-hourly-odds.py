@@ -727,3 +727,23 @@ assert FD['normalize_matches']({'matches':[{**fd_match,'status':'IN_PLAY'}]},fd_
 assert FD['normalize_matches']({'matches':[{**fd_match,'competition':{'code':'OTHER','name':'Other'}}]},fd_day,'stamp')==[]
 assert FD['normalize_matches']({'matches':[{**fd_match,'utcDate':'2026-12-01T18:00:00'}]},fd_day,'stamp')==[]
 print('PASS: free matches list, Bangkok date, final score and duplicate identity checks')
+
+# Per-market recovery partitions: same quote evidence as headline coverage.
+def tennis_row(mid,status,discipline):
+ row=[None]*11;row[0]=mid;row[5]=status;row[10]=discipline
+ return row
+f={'matches':[tennis_row('a','scheduled','singles'),tennis_row('b','live','doubles'),tennis_row('c','completed','singles'),tennis_row('d','scheduled','singles'),tennis_row('d','live','singles')]}
+def pair(mid,market,provider,stamp,sides,unit='games',line='22.5'):
+ return [{'matchId':mid,'market':market,'provider':provider,'bookmaker':'Book A','period':'match','unit':unit,'line':line,'checkedAt':stamp,'selection':side,'price':2.0} for side in sides]
+quotes=pair('a','totals','one',fresh_stamp,['Over','Under'])+pair('a','totals','two',fresh_stamp,['Over','Under'])+pair('b','totals','one',old_stamp,['Over','Under'])+pair('c','totals','one',fresh_stamp,['Over'])+pair('d','totals','two',fresh_stamp,['Under'])
+ids={'a','b','c','d'}
+rec=R['tennis_market_recovery'](f,quotes,ids,now,True)['totals']
+assert rec['completeFreshMatches']==1 and rec['coveragePct']==25 and rec['shortfallMatches']==3
+assert rec['gapReasons']=={'noValidNamedObservation':0,'partialOrConflictingOnly':2,'completeButStale':1}
+assert rec['byStatus']['conflicting']['matches']==1 and sum(v['matches'] for v in rec['byStatus'].values())==4
+assert rec['byDiscipline']['doubles']['completeFreshMatches']==0
+assert rec['providers']=={'one':{'freshMatches':1,'exclusiveFreshMatches':0},'two':{'freshMatches':1,'exclusiveFreshMatches':0}}
+assert rec['completeFreshMatches']==R['summarize'](quotes,ids,now)['totals']['matchesWithCompleteFreshPrices']
+assert R['tennis_market_recovery'](f,quotes,ids,now,False)['totals']['coveragePct'] is None
+assert R['tennis_market_recovery'](f,[],set(),now,True)['totals']['status']=='not_measured'
+print('PASS per-market recovery breakdown, provider overlap, missing archive and freshness parity')
