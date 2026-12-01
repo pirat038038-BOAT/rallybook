@@ -28,3 +28,6 @@ The free `/v1/search` endpoint (https://badmintonapi.com/documentation/search) r
 
 ### SportsAPI detail efficiency
 The live report on December 1 at 17:06 Bangkok recorded 68 detail candidates and one request with zero newly filled fields. Record only exact fixture-state signatures and attempt timestamps in private `data/badminton-sportsapi-detail-attempts.json`; don't repeat unchanged zero-gain detail requests for six hours (three hours after a successful fill). A change of identity, start, status, score, game scores or metadata reopens recovery immediately. Keep today/tomorrow priority from caller, and reserve a detail slot only for eligible gaps. No change to four requests/run or 90 local daily attempts. This cache does not assert that a missing field is unavailable forever; no raw API body or key is stored.
+
+### Player discovery view
+Display cached search candidates on the existing badminton daily page, including provider ID, original query, country, name similarity and timestamp. Filter locally by query, provider ID, country and exact name. An exact-name match is still marked unverified; no candidate is automatically linked to another provider's player profile. Empty search data is explicitly shown. This view performs no provider requests and does not change existing match, ranking or odds data.
