@@ -1,0 +1,445 @@
+"""Bounded Tennis API REST collector. Never publishes to the existing site.
+
+Requires confirmed free hard limit and exclusive use of the subscription
+by this workflow. A durable reservation on main precedes every request.
+Provider response storage requires separate permission. No retries.
+"""
+import datetime as dt
+import json
+import math
+import os
+import pathlib
+import re
+import runpy
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import Counter
+from zoneinfo import ZoneInfo
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+LEDGER=ROOT/'data/tennis-rapidapi-free-quota.json'
+REPORT=ROOT/'tennis-rapidapi-private-output'
+P=runpy.run_path(str(ROOT/'scripts/tennis-rapidapi-probe.py'))
+UTC=dt.timezone.utc
+CAP=48
+HOURLY=2
+MAX_BYTES=4_000_000
+HOST=P['HOST']
+PREFIX='/tennis/v2/'
+
+def now():
+    return dt.datetime.now(UTC)
+
+def stamp(value):
+    if not isinstance(value,str):
+        raise ValueError('invalid timestamp')
+    t=dt.datetime.fromisoformat(value)
+    if t.tzinfo is None:
+        raise ValueError('timezone required')
+    return t.astimezone(UTC)
+
+def reserve_slots(ledger,t,wanted):
+    if ledger.get('version')!=1 or not isinstance(ledger.get('reservations'),list):
+        raise ValueError('invalid ledger')
+    kept=[]
+    for row in ledger['reservations']:
+        at=stamp(row['at'])
+        n=row['count']
+        if type(n) is not int or not 1<=n<=HOURLY or at>t:
+            raise ValueError('invalid reservation')
+        if at>t-dt.timedelta(hours=24):
+            kept.append(row)
+    if ledger.get('blockedUntil') and stamp(ledger['blockedUntil'])>t:
+        return 0
+    total=sum(r['count'] for r in kept)
+    hour=sum(r['count'] for r in kept if stamp(r['at'])>t-dt.timedelta(hours=1))
+    n=max(0,min(wanted,CAP-total,HOURLY-hour))
+    if n:
+        kept.append({'at':t.isoformat(),'count':n,'run':os.environ.get('GITHUB_RUN_ID'),
+                     'attempt':os.environ.get('GITHUB_RUN_ATTEMPT')})
+        ledger['reservations']=kept
+    return n
+
+def git(*args):
+    return subprocess.check_output(['git',*args],cwd=ROOT,text=True,timeout=30,stderr=subprocess.DEVNULL).strip()
+
+def save_json(path,data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    tmp=path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+    tmp.replace(path)
+
+def push_ledger(ledger,reason):
+    local=git('rev-parse','HEAD')
+    if not re.fullmatch('[a-f0-9]{40}',local) or git('ls-remote','--exit-code','origin','refs/heads/main').split()!=[local,'refs/heads/main']:
+        raise RuntimeError('main advanced; fail closed')
+    save_json(LEDGER,ledger)
+    git('config','user.name','rallybook-hourly-bot')
+    git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com')
+    git('add',str(LEDGER.relative_to(ROOT)))
+    git('commit','-m',reason)
+    git('push','origin','HEAD:main')
+
+def upcoming(t,page=1,group='singles',ahead=1):
+    day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
+    return ('upcoming',PREFIX+'upcoming/matches',{
+        'dateFrom':(day-dt.timedelta(days=1)).isoformat(),
+        'dateTo':(day+dt.timedelta(days=ahead)).isoformat(),
+        'group':group,'page':page,'limit':500,'includeAll':'true',
+        'include':'preMatchOdds,fixtureDetails,metadata'})
+
+def calendar_task(t):
+    tour='atp' if (t.toordinal()+t.hour//4)%2==0 else 'wta'
+    day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
+    year=day.year+int(day.month==12 and t.hour%8==0)
+    params={'pageNo':1,'pageSize':500,'since':day.isoformat(),'include':'rating'+(',singlesPrize' if tour=='atp' else '')}
+    return ('calendar',PREFIX+tour+'/tournament/calendar/'+str(year),params)
+
+def plan(t,manual=False):
+    # Six live blocks; eighteen upcoming blocks per 24 hours. Rank pages
+    # rotate by UTC date, result pages and future dates share remaining slots.
+    if manual:
+        return [upcoming(t,ahead=0)]
+    h=t.hour
+    day=t.date()
+    if h%4==0:
+        return [('live',PREFIX+'extend/api/events/live',{}),('live_odds',None,{})]
+    first=upcoming(t,page=1,ahead=1)
+    if h%4==1:
+        second=('results',PREFIX+('atp' if (h//4)%2==0 else 'wta')+'/results/'+(day-dt.timedelta(days=(h//8)%2)).isoformat(),
+                {'pageNo':1,'pageSize':500,'filter':'PlayerGroup:both'})
+    elif h%4==2:
+        tour='atp' if (h//4)%2==0 else 'wta'
+        page=1+(day.toordinal()+h//8)%4
+        second=('rankings',PREFIX+tour+'/ranking/singles',{'pageNo':page,'pageSize':500})
+    elif (h//4)%2==0:
+        second=upcoming(t,page=1,group='doubles',ahead=2)
+    else:
+        second=(('player_profile' if (t.toordinal()+h//4)%3==0 else 'prematch_odds'),None,{})
+    return [first,second]
+
+def quota(headers):
+    result={}
+    for name in ('x-ratelimit-requests-limit','x-ratelimit-requests-remaining','x-ratelimit-requests-reset',
+                 'x-rate-limit-rapid-free-plans-hard-limit-limit','x-rate-limit-rapid-free-plans-hard-limit-remaining',
+                 'x-rate-limit-rapid-free-plans-hard-limit-reset'):
+        v=headers.get(name)
+        if isinstance(v,str) and re.fullmatch('[0-9]{1,12}',v):
+            result[name]=int(v)
+    return result
+
+def sufficient(q):
+    # Unknown or unexpectedly small remaining quota stops the batch.
+    return q.get('x-ratelimit-requests-remaining',0)>2 and q.get('x-rate-limit-rapid-free-plans-hard-limit-remaining',0)>2
+
+def get(path,params,key):
+    if not path or not path.startswith(PREFIX) or '?' in path or '..' in path or '://' in path:
+        raise ValueError('invalid endpoint')
+    url='https://'+HOST+path
+    if params:url+='?'+urllib.parse.urlencode(params)
+    req=urllib.request.Request(url,headers={'X-RapidAPI-Key':key,'X-RapidAPI-Host':HOST,'Accept':'application/json'})
+    with urllib.request.build_opener(P['NoRedirect']()).open(req,timeout=20) as r:
+        q=quota(r.headers)
+        if r.headers.get('x-rapidapi-mock-response','').lower()=='true':
+            raise ValueError('mock response')
+        raw=r.read(MAX_BYTES+1)
+    if len(raw)>MAX_BYTES:
+        raise ValueError('response too large')
+    return json.loads(raw),q
+
+def live_targets(payload):
+    if not isinstance(payload,dict) or payload.get('success') is not True or not isinstance(payload.get('results'),list):
+        raise ValueError('invalid live response')
+    ids=[]
+    for row in payload['results']:
+        if not isinstance(row,dict) or row.get('status')!='InPlay' or row.get('tourType') not in ('atp','wta'):
+            continue
+        # Stable live matchKey is different from live event ID; do not use
+        # deprecated matchId or numeric fixture ID for live odds.
+        key=row.get('matchKey')
+        eid=P['ident'](row.get('id'))
+        if eid and isinstance(key,str) and re.fullmatch(r'[0-9]+-[0-9]+-[0-9]+-[0-9]+',key):
+            ids.append((eid,key))
+    counts=Counter(eid for eid,_ in ids)
+    keys=Counter(key for _,key in ids)
+    return sorted((eid,key) for eid,key in ids if counts[eid]==1 and keys[key]==1)
+
+def live_ids(payload):
+    return [eid for eid,_ in live_targets(payload)]
+
+def candidate_matches(payload,t):
+    rows=payload.get('matches',[])
+    found=[]
+    for row in rows:
+        if not isinstance(row,dict) or row.get('type') not in ('atp','wta'):continue
+        key=row.get('liveMatchId')
+        if not isinstance(key,str) or not re.fullmatch(r'[0-9]+-[0-9]+-[0-9]+-[0-9]+',key):continue
+        a,b,tour,round_id=map(int,key.split('-'))
+        if min(a,b,tour)<=0 or a==b:continue
+        if (P['ident'](P['obj'](row.get('player1')).get('id')),P['ident'](P['obj'](row.get('player2')).get('id')),P['ident'](P['obj'](row.get('tournament')).get('id')))!=(a,b,tour):continue
+        if str(row.get('roundId'))!=str(round_id):continue
+        try:
+            start=stamp(row['date'].replace('Z','+00:00'))
+        except (KeyError,ValueError,TypeError,AttributeError):continue
+        if not t<=start<=t+dt.timedelta(hours=48):continue
+        o=P['obj'](row.get('odds'))
+        missing=not (P['price'](o.get('k1')) and P['price'](o.get('k2')) and P['price'](o.get('kf1')) and P['price'](o.get('kf2')))
+        found.append((row['type'],key,missing))
+    counts=Counter((x[0],x[1]) for x in found)
+    return sorted((x for x in found if counts[x[:2]]==1),key=lambda x:(not x[2],x[0],x[1]))
+
+def prematch_summary(payload,key):
+    if not isinstance(payload.get('odds'),list):raise ValueError('invalid odds array')
+    a,b,tour,round_id=map(int,key.split('-'))
+    counts=Counter()
+    for row in payload['odds']:
+        if not isinstance(row,dict):continue
+        if {P['ident'](row.get('id1_o')),P['ident'](row.get('id2_o'))}!={a,b}:continue
+        if P['ident'](row.get('id_t_o'))!=tour or str(row.get('id_r_o'))!=str(round_id):continue
+        unit={'Marathonbet':'games','Pinnacle':'sets'}.get(row.get('bookmaker'))
+        if not unit or str(row.get('id_b_o'))!=('1' if unit=='games' else '2'):continue
+        counts['verifiedBookmakerRows']+=1
+        if all(P['price'](row.get(k)) for k in ('k1','k2')):counts['moneylinePairs']+=1
+        try:
+            total=float(row.get('total'))
+            if math.isfinite(total) and total>0 and row.get('totalUnit')==unit and all(P['price'](row.get(k)) for k in ('ktb','ktm')):counts[unit+'TotalPairs']+=1
+        except (ValueError,TypeError):pass
+        try:
+            x,y=float(row.get('f1')),float(row.get('f2'))
+            if math.isfinite(x) and math.isfinite(y) and abs(x+y)<1e-8 and row.get('handicapUnit')==unit and all(P['price'](row.get(k)) for k in ('kf1','kf2')):counts[unit+'HandicapPairs']+=1
+        except (ValueError,TypeError):pass
+        if all(P['price'](row.get(k)) for k in ('k20','k21','k12','k02')):counts['completeBestOfThreeCorrectScoreRows']+=1
+        if all(P['price'](row.get(k)) for k in ('k30','k31','k32','k23','k13','k03')):counts['completeBestOfFiveCorrectScoreRows']+=1
+    return {'rowsReturned':len(payload['odds']),**dict(counts),'quoteTimestampVerified':False,'canonicalCoveragePct':None}
+
+def profile_summary(payload,pid):
+    d=payload.get('data')
+    if d=={} or payload=={}:return {'found':False}
+    if not isinstance(d,dict) or P['ident'](d.get('id'))!=pid:
+        raise ValueError('profile ID mismatch')
+    info=P['obj'](d.get('information'))
+    fields=('name','birthday','countryAcr','currentRank','points','height','weight','plays','coach','image','rankingDate')
+    def present(v):
+        return v is not None and not isinstance(v,bool) and (not isinstance(v,str) or bool(v.strip()))
+    return {'found':True,'fieldsPresent':{k:present(d.get(k) if d.get(k) is not None else info.get(k)) for k in fields},
+            'currentRankingNotMatchDate':True}
+
+def pbp_summary(payload,key):
+    if payload=={}:return {'found':False}
+    meta=P['obj'](payload.get('meta'))
+    if payload.get('success') is not True or meta.get('matchKey')!=key:
+        raise ValueError('point-by-point identity mismatch')
+    a,b,_,_=map(int,key.split('-'))
+    if (P['ident'](P['obj'](meta.get('player1')).get('id')),P['ident'](P['obj'](meta.get('player2')).get('id')))!=(a,b):
+        raise ValueError('point-by-point orientation mismatch')
+    sets=P['obj'](payload.get('result')).get('sets')
+    if not isinstance(sets,list):raise ValueError('missing sets')
+    games=points=0
+    for s in sets:
+        for g in P['obj'](s).get('games',[]) or []:
+            if not isinstance(g,dict):continue
+            games+=1
+            points+=isinstance(g.get('fifteens_content'),str) and bool(g['fifteens_content'].strip())
+    return {'found':bool(sets),'setsReturned':len(sets),'gamesReturned':games,'gamesWithPointSequence':points}
+
+def choose_followup(task,first_payload,first_params,t):
+    kind,path,params=task
+    if kind=='live_odds':
+        targets=live_targets(first_payload)
+        if not targets:return calendar_task(t) if t.hour in (0,12) else upcoming(t,ahead=1)
+        eid,key=targets[(t.toordinal()+t.hour//4)%len(targets)]
+        mode=(t.toordinal()+t.hour//4)%4
+        if mode==0:
+            return ('point_by_point',PREFIX+'extend/api/event/pbp/'+key.replace('-','/'),{})
+        if mode==1:
+            return ('odds_history',PREFIX+'extend/api/event/odds/history/'+str(eid),{'sincetime':int((t-dt.timedelta(hours=6)).timestamp())})
+        return ('live_odds',PREFIX+'extend/api/event/recent-odds/get/'+str(eid),{'inplay':'true'})
+    if kind in ('prematch_odds','player_profile'):
+        # Only spend a pagination request if the provider reports another page.
+        if first_payload.get('hasNextPage') is True and (t.toordinal()+t.hour//4)%2==0:
+            return ('upcoming',PREFIX+'upcoming/matches',{**first_params,'page':2})
+        candidates=candidate_matches(first_payload,t)
+        if not candidates:return calendar_task(t)
+        pool=[x for x in candidates if x[2]] or candidates
+        tour,key,_=pool[(t.toordinal()+t.hour//4)%len(pool)]
+        if kind=='player_profile':
+            pid=key.split('-')[(t.toordinal()+t.hour//4)%2]
+            return (kind,PREFIX+tour+'/player/profile/'+pid,{'include':'form,ranking,country'})
+        return (kind,PREFIX+'matches/'+key+'/odds',{'type':tour,'source':'today'})
+    return task
+
+def history_summary(payload,event_id,t):
+    meta=P['obj'](payload.get('meta'))
+    if payload.get('success') is not True or P['ident'](meta.get('eventId'))!=event_id:
+        raise ValueError('odds history event mismatch')
+    groups=payload.get('result')
+    if not isinstance(groups,dict):raise ValueError('invalid history response')
+    records=Counter();seen=set()
+    for book,markets in groups.items():
+        if not isinstance(markets,dict):continue
+        for market,entries in markets.items():
+            if not isinstance(entries,list):continue
+            for row in entries:
+                if not isinstance(row,dict) or row.get('oddType') not in ('pre','inplay'):continue
+                if not all(P['price'](row.get(k)) for k in ('od1','od2')):continue
+                try:
+                    if isinstance(row.get('addTime'),bool):continue
+                    ts=float(row.get('addTime'))
+                    if not math.isfinite(ts) or not 0<=t.timestamp()-ts<=6*3600:continue
+                except (ValueError,TypeError,OverflowError):continue
+                signature=(book,market,str(row.get('line')),ts,row['oddType'],float(row['od1']),float(row['od2']))
+                if signature in seen:continue
+                seen.add(signature)
+                records[row['oddType']]+=1
+                records['within60Minutes']+=int(t.timestamp()-ts<=3600)
+    return {'uniqueTimestampedPairs':len(seen),'preMatchPairs':records['pre'],'inPlayPairs':records['inplay'],
+            'timestampWithin60Minutes':records['within60Minutes'],'canonicalCoveragePct':None}
+
+def summarize(kind,payload,t):
+    if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False:
+        raise ValueError('unexpected response')
+    if kind=='upcoming':
+        day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
+        return P['summarize'](payload,day)
+    if kind in ('results','rankings','calendar'):
+        rows=payload.get('data')
+        if not isinstance(rows,list):
+            raise ValueError('missing data array')
+        return {'rowsReturned':len(rows),'hasNextPage':payload.get('hasNextPage') if type(payload.get('hasNextPage')) is bool else None}
+    if kind=='live':
+        ids=live_ids(payload)
+        return {'rowsReturned':len(payload['results']),'uniqueInPlayIds':len(ids)}
+    if kind=='live_odds':
+        groups=payload.get('result')
+        if not isinstance(groups,dict):
+            raise ValueError('invalid odds response')
+        # Count stored pairs only, without mapping them into canonical A/B.
+        pairs=fresh=0
+        for books in groups.values():
+            if not isinstance(books,dict):continue
+            for row in books.values():
+                if not isinstance(row,dict) or row.get('oddType')!='inplay' or not all(P['price'](row.get(k)) for k in ('od1','od2')):continue
+                pairs+=1
+                try:
+                    if isinstance(row.get('addTime'),bool):continue
+                    seconds=float(row.get('addTime'))
+                    age=t.timestamp()-seconds
+                    if 0<=age<=3600:fresh+=1
+                except (TypeError,ValueError,OverflowError):pass
+        return {'storedInPlayPairs':pairs,'timestampWithin60Minutes':fresh,'canonicalCoveragePct':None}
+    raise ValueError('unknown endpoint family')
+
+def main():
+    report={'attemptedAt':now().isoformat(),'reserved':0,'requests':0,'endpoints':[],
+            'publicationReady':False,'status':'disabled'}
+    key=os.environ.get('TENNIS_API_FREE_KEY')
+    if not key or os.environ.get('TENNIS_API_FREE_HARD_LIMIT_CONFIRMED')!='true':
+        print(json.dumps(report))
+        return
+    manual=os.environ.get('TENNIS_API_MANUAL')=='true'
+    if not manual and os.environ.get('TENNIS_API_FREE_AUTOMATION_APPROVED')!='true':
+        print(json.dumps(report));return
+    if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
+        raise RuntimeError('main workflow only')
+    t=now()
+    ledger=json.loads(LEDGER.read_text()) if LEDGER.exists() else {'version':1,'reservations':[]}
+    tasks=plan(t,manual)
+    n=reserve_slots(ledger,t,len(tasks))
+    report['reserved']=n
+    if not n:
+        report['status']='no_safe_quota_slot'
+        save_json(REPORT/'summary.json',report);print(json.dumps(report));return
+    # Spend all reserved slots even if a request fails or the run is cancelled.
+    push_ledger(ledger,'Reserve free Tennis API requests')
+    first_payload={};first_params={};blocked=False
+    for i,(kind,path,params) in enumerate(tasks[:n]):
+        if now()-t>dt.timedelta(minutes=5):break
+        if i:kind,path,params=choose_followup((kind,path,params),first_payload,first_params,t)
+        if i:time.sleep(1)
+        report['requests']+=1
+        try:
+            data,q=get(path,params,key)
+            if kind=='prematch_odds':evidence=prematch_summary(data,path.split('/')[-2])
+            elif kind=='player_profile':evidence=profile_summary(data,int(path.rsplit('/',1)[-1]))
+            elif kind=='point_by_point':evidence=pbp_summary(data,'-'.join(path.split('/')[-4:]))
+            elif kind=='odds_history':evidence=history_summary(data,int(path.rsplit('/',1)[-1]),now())
+            else:evidence=summarize(kind,data,now())
+            report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
+            if i==0:first_payload,first_params=data,params
+            if os.environ.get('TENNIS_API_PRIVATE_STORAGE_APPROVED')=='true':
+                save_json(REPORT/('response-'+str(i)+'.json'),{'family':kind,'endpoint':path,'params':params,'retrievedAt':now().isoformat(),'payload':data})
+            if not sufficient(q):
+                blocked=True
+                report['stopReason']='low_or_unconfirmed_provider_quota'
+                break
+        except urllib.error.HTTPError as e:
+            report['endpoints'].append({'family':kind,'status':'failed','httpStatus':e.code})
+            blocked=e.code in (401,403,429)
+            break
+        except Exception as e:
+            report['endpoints'].append({'family':kind,'status':'failed','errorType':type(e).__name__})
+            break
+    report['status']='observed' if any(x['status']=='observed' for x in report['endpoints']) else 'failed'
+    if blocked:
+        # Conservative hold if actual provider allowance cannot be verified.
+        ledger['blockedUntil']=(now()+dt.timedelta(hours=24)).isoformat()
+        try:push_ledger(ledger,'Pause free Tennis API after quota or access warning')
+        except Exception:report['backoffPersistence']='failed; hard-limit confirmation remains mandatory'
+    save_json(REPORT/'summary.json',report)
+    print(json.dumps(report))
+
+def self_test():
+    t=dt.datetime(2026,12,1,8,tzinfo=UTC)
+    ledger={'version':1,'reservations':[]}
+    assert reserve_slots(ledger,t,2)==2
+    assert reserve_slots(ledger,t,2)==0
+    assert reserve_slots(ledger,t+dt.timedelta(minutes=59),2)==0
+    assert reserve_slots(ledger,t+dt.timedelta(hours=1),2)==2
+    full={'version':1,'reservations':[{'at':(t-dt.timedelta(hours=i,minutes=1)).isoformat(),'count':2} for i in range(24)]}
+    assert reserve_slots(full,t,2)==0
+    assert reserve_slots(full,t+dt.timedelta(hours=1),2)==2
+    assert reserve_slots({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=1)).isoformat()},t,2)==0
+    assert len(plan(t))==2 and len(plan(t,True))==1
+    families={k for d in range(3) for h in range(24) for k,_,_ in plan(t.replace(hour=h)+dt.timedelta(days=d))}
+    assert families=={'upcoming','results','rankings','live','live_odds','prematch_odds','player_profile'}
+    assert all(plan(t.replace(hour=h))[0][2].get('page',1)==1 for h in range(24))
+    assert not sufficient({}) and not sufficient({'x-ratelimit-requests-remaining':2,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
+    assert sufficient({'x-ratelimit-requests-remaining':10,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
+    ev={'id':'42','tourType':'atp','status':'InPlay','matchKey':'1-2-3-4'}
+    assert live_ids({'success':True,'results':[ev]})==[42]
+    assert live_ids({'success':True,'results':[ev,ev]})==[]
+    assert live_ids({'success':True,'results':[{**ev,'matchKey':None,'matchId':'1-2-3-4'}]})==[]
+    quote={'od1':'1.9','od2':'2.0','oddType':'inplay','addTime':str(int(t.timestamp())-60)}
+    payload={'success':True,'result':{'Full Time Result':{'Book A':quote,'Book B':{**quote,'addTime':str(int(t.timestamp())-7200)},'Book C':{**quote,'oddType':'pre'}}}}
+    assert summarize('live_odds',payload,t)=={'storedInPlayPairs':2,'timestampWithin60Minutes':1,'canonicalCoveragePct':None}
+    assert summarize('results',{'data':[],'hasNextPage':False},t)=={'rowsReturned':0,'hasNextPage':False}
+    o={'id1_o':'2','id2_o':'1','id_t_o':'3','id_r_o':4,'id_b_o':'1','bookmaker':'Marathonbet','k1':2,'k2':1.8,'total':22.5,'totalUnit':'games','ktb':1.9,'ktm':1.9,'f1':-2.5,'f2':2.5,'handicapUnit':'games','kf1':1.9,'kf2':1.9}
+    pm=prematch_summary({'odds':[o,{**o,'id_t_o':'9'}]},'1-2-3-4')
+    assert pm['verifiedBookmakerRows']==1 and pm['gamesTotalPairs']==1 and pm['gamesHandicapPairs']==1
+    assert 'setsTotalPairs' not in pm and not pm['quoteTimestampVerified']
+    assert choose_followup(('live_odds',None,{}),{'success':True,'results':[]},{},t)[0]=='upcoming'
+    assert choose_followup(('live_odds',None,{}),{'success':True,'results':[]},{},t.replace(hour=12))[0]=='calendar'
+    assert profile_summary({'data':{'id':12,'height':180,'currentRank':2}},12)['fieldsPresent']['height']
+    assert profile_summary({},12)=={'found':False}
+    try:profile_summary({'data':{'id':99}},12)
+    except ValueError:pass
+    else:raise AssertionError('wrong player accepted')
+    pb={'success':True,'meta':{'matchKey':'1-2-3-4','player1':{'id':1},'player2':{'id':2}},'result':{'sets':[{'games':[{'fifteens_content':'15:0'},{'fifteens_content':''}]}]}}
+    assert pbp_summary(pb,'1-2-3-4')['gamesWithPointSequence']==1
+    try:pbp_summary(pb,'2-1-3-4')
+    except ValueError:pass
+    else:raise AssertionError('wrong match accepted')
+    hist={'success':True,'meta':{'eventId':42},'result':{'Book A':{'Full Time Result':[quote,quote,{**quote,'addTime':str(int(t.timestamp())+5)}]}}}
+    assert history_summary(hist,42,t)=={'uniqueTimestampedPairs':1,'preMatchPairs':0,'inPlayPairs':1,'timestampWithin60Minutes':1,'canonicalCoveragePct':None}
+    try:history_summary(hist,43,t)
+    except ValueError:pass
+    else:raise AssertionError('wrong live event accepted')
+    print('PASS free Tennis API collector quota, adaptive follow-up, player, point-by-point and historical quote checks')
+
+if __name__=='__main__':
+    import sys
+    if '--self-test' in sys.argv:self_test()
+    else:main()
