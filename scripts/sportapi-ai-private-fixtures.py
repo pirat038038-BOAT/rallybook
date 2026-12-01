@@ -52,14 +52,18 @@ def plan_slots(ledger, t):
 def reserve():
     TICKET.unlink(missing_ok=True)
     if not enabled():
+        print('SportAPI.ai reservation skipped: collector disabled or key unavailable',flush=True)
         return
     t = now()
     prior = read(REPORT, {})
     if t.timestamp() < prior.get("blockedUntil", 0):
+        print("SportAPI.ai reservation skipped: provider cooldown",flush=True)
         return
     ledger = read(LEDGER, {"slots": {}})
     count = plan_slots(ledger, t)
     if not count:
+        reason = "hour already reserved" if hour(t) in ledger.get("slots",{}) else "local quota ceiling"
+        print("SportAPI.ai reservation skipped: "+reason,flush=True)
         return
     save(LEDGER, ledger)
     # Fail closed: no provider access unless reservation is pushed to main.
@@ -94,36 +98,66 @@ def planned_dates(day, cache, stamp):
             choices.append((0 if age < 0 else 1, -max(age, 0), date))
     return current + ([min(choices)[2]] if choices else [])
 
+# Exact provider league ID/label pairs observed in the validated fixture cache.
+# Grouped tables, cups and friendlies remain excluded; table schema is revalidated.
+REVIEWED_LEAGUES = {
+    1:"Spanish La Liga", 68102:"Spanish La Liga 2", 3:"Italian Serie A",
+    68104:"Italian Serie B", 13:"Portuguese Primeira Liga", 19:"Danish Superligaen",
+    11:"Norwegian Eliteserien", 12:"Polish Ekstraklasa", 16:"Turkish Super Lig",
+    68097:"Ecuadorian LigaPro", 68109:"Honduran Liga Nacional", 64:"Indian Super League",
+    65:"Liga MX", 68101:"Russian Premier League", 14:"Serbian Super Liga",
+    17:"Ukraine Premier League", 68100:"Bolivian División Profesional",
+    54:"League One", 55:"League Two", 81:"Northern Irish Premiership",
+    24:"Premier League", 68:"Scottish Championship", 68094:"Colombian Primera A",
+    7:"Czech First League", 66:"Nigerian Premier League",
+    68098:"Paraguayan Primera División", 88:"Scottish Premiership",
+}
+
 def pick_standings(cache, tables, stamp, day):
-    """Rotate observed league IDs only; avoid group/cup/friendly labels."""
-    allowed = {"Spanish La Liga", "Spanish La Liga 2", "Italian Serie A", "Italian Serie B",
-               "Portuguese Primeira Liga", "Danish Superligaen", "Norwegian Eliteserien",
-               "Polish Ekstraklasa", "Turkish Super Lig", "Ecuadorian LigaPro"}
+    """Prefer today's missing tables, then near-future matches; exact observed pairs."""
     counts = {}
     names = {}
+    horizon=(dt.date.fromisoformat(day)+dt.timedelta(days=7)).isoformat()
     for doc in cache.get("days", {}).values():
+        try:
+            age=(stamp-dt.datetime.fromisoformat(doc.get("checkedAt",""))).total_seconds()
+        except (ValueError,TypeError):
+            continue
+        if not 0<=age<=43200:continue
         for r in doc.get("matches", []):
             lid = r.get("sourceLeagueId")
-            if type(lid) is not int or lid <= 0 or r.get("competition") not in allowed:
-                continue
-            if r.get("status") not in ("scheduled","live") or not day <= r.get("date","") <= (dt.date.fromisoformat(day)+dt.timedelta(days=7)).isoformat():
-                continue
-            names.setdefault(lid,set()).add(r["competition"])
-            counts[lid] = counts.get(lid,0)+1
+            if type(lid) is not int or lid not in REVIEWED_LEAGUES:continue
+            if r.get("status") not in ("scheduled","live") or not day <= r.get("date","") <= horizon:continue
+            names.setdefault(lid,set()).add(r.get("competition"))
+            g=counts.setdefault(lid,[0,0])
+            g[0]+=int(r["date"]==day);g[1]+=1
     choices = []
-    for lid,count in counts.items():
-        if len(names[lid]) != 1:
-            continue
+    for lid,(today_count,count) in counts.items():
+        if names[lid] != {REVIEWED_LEAGUES[lid]}:continue
         prior = tables.get("attempts",{}).get(str(lid),{})
         try:
             last = dt.datetime.fromisoformat(prior.get("checkedAt",""))
             age = (stamp-last).total_seconds()
         except (ValueError,TypeError):
             age = float("inf")
-        cooldown = 604800 if prior.get("status")=="unsupported_table_scope" else 86400
+        cooldown = 604800 if prior.get("status")=="unsupported_table_scope" else 86400 if prior.get("status")=="ok" else 21600
         if age >= cooldown:
-            choices.append((0 if not prior else 1,-count,-age,lid))
+            choices.append((0 if today_count else 1,0 if str(lid) not in tables.get("tables",{}) else 1,-today_count,-count,-age,lid))
     return min(choices)[-1] if choices else None
+
+def record_rank_history(tables, table, checked):
+    """One observed daily rank snapshot per league and season, no backfilling."""
+    day=dt.datetime.fromisoformat(checked).astimezone(TZ).date().isoformat()
+    key=str(table["leagueId"])
+    seasons=tables.setdefault("rankHistory",{}).setdefault(key,{})
+    series=seasons.setdefault(table["season"],{})
+    prior=series.get(day,{})
+    if prior.get("checkedAt","")<=checked:
+        series[day]={"checkedAt":checked,"ranks":{str(r["teamId"]):r["rank"] for r in table["rows"]}}
+    cutoff=(dt.date.fromisoformat(day)-dt.timedelta(days=89)).isoformat()
+    for season in list(seasons):
+        seasons[season]={d:v for d,v in seasons[season].items() if d>=cutoff}
+        if not seasons[season]:del seasons[season]
 
 def collect_standings(cache, tables, report, ticket, token, day):
     if report.get("blockedUntil") or report["requests"] >= ticket["count"] or hour(now()) != ticket["hour"]:
@@ -154,6 +188,7 @@ def collect_standings(cache, tables, report, ticket, token, day):
         ranks=[r["rank"] for r in table["rows"]]
         if table["status"]=="ok" and len(ranks)==table["received"] and len(ranks)>=2 and ranks==list(range(1,len(ranks)+1)):
             tables.setdefault("tables",{})[str(lid)]={**table,"checkedAt":entry["checkedAt"]}
+            record_rank_history(tables,table,entry["checkedAt"])
         elif table["status"]=="ok":
             entry["status"]="partial_table"
     except urllib.error.HTTPError as e:
@@ -167,12 +202,14 @@ def collect_standings(cache, tables, report, ticket, token, day):
 
 def collect():
     if not enabled() or not TICKET.exists():
+        print("SportAPI.ai collection skipped: no active reservation",flush=True)
         return
     ticket = read(TICKET, {})
     TICKET.unlink()  # A consumed reservation cannot be reused.
     t = now()
     if (ticket.get("hour") != hour(t) or ticket.get("run") != os.environ.get("GITHUB_RUN_ID") or
             ticket.get("attempt") != os.environ.get("GITHUB_RUN_ATTEMPT")):
+        print("SportAPI.ai collection skipped: expired or mismatched reservation",flush=True)
         return
     day = t.astimezone(TZ).date().isoformat()
     cache = read(CACHE, {"days": {}})

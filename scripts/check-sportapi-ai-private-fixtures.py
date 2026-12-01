@@ -70,15 +70,20 @@ print('PASS: SportAPI.ai gated minimal projection, expiry, duplicate rejection a
 
 pick=M['pick_standings']
 lr={'sourceLeagueId':1,'competition':'Spanish La Liga','date':'2026-12-02','status':'scheduled'}
-lc={'days':{'2026-12-01':{'matches':[lr,dict(lr,sourceLeagueId=2,competition='Italian Serie A'),dict(lr,sourceLeagueId=3,competition='Copa del Rey')]}}}
+def league_cache(rows,stamp=t):return {'days':{'2026-12-01':{'checkedAt':stamp.isoformat(),'matches':rows}}}
+lc=league_cache([lr,dict(lr,sourceLeagueId=3,competition='Italian Serie A'),dict(lr,sourceLeagueId=32,competition='Spanish Copa Del Rey')])
 assert pick(lc,{},t,'2026-12-01')==1
 attempts={'attempts':{'1':{'checkedAt':t.isoformat(),'status':'ok'}}}
-assert pick(lc,attempts,t,'2026-12-01')==2
-assert pick(lc,attempts,t+dt.timedelta(days=1),'2026-12-01')==2
-assert pick({'days':{'x':{'matches':[dict(lr,status='completed')]}}},{},t,'2026-12-01') is None
-assert pick({'days':{'x':{'matches':[dict(lr,competition='Copa del Rey')]}}},{},t,'2026-12-01') is None
+assert pick(lc,attempts,t,'2026-12-01')==3
+assert pick(league_cache(lc['days']['2026-12-01']['matches'],t+dt.timedelta(days=1)),attempts,t+dt.timedelta(days=1),'2026-12-02')==3
+assert pick(lc,{},t+dt.timedelta(hours=13),'2026-12-01') is None
+assert pick(league_cache([dict(lr,status='completed')]),{},t,'2026-12-01') is None
+assert pick(league_cache([dict(lr,competition='Copa del Rey')]),{},t,'2026-12-01') is None
+assert pick(league_cache([lr,dict(lr,competition='wrong')]),{},t,'2026-12-01') is None
+assert pick(league_cache([lr,dict(lr,sourceLeagueId=24,competition='Premier League',date='2026-12-01')]),{},t,'2026-12-01')==24
+assert len(M['REVIEWED_LEAGUES'])==27
 assert M['TABLES'].parent==ROOT/'data'
-print('PASS: league selection, observed IDs, cooldown, private cache and shared quota')
+print('PASS: exact reviewed IDs, freshness, current fixture priority, cooldown and shared quota')
 
 # A current standings pair requires two verified teams in the same league.
 tr={'rank':1,'played':3,'wins':2,'draws':1,'losses':0,'points':7,'goalsFor':5,'goalsAgainst':1,'goalDifference':4,'teamId':11}
@@ -96,3 +101,33 @@ assert P['standings_pair'](pairrow,tabs,t+dt.timedelta(hours=25)) is None
 assert P['standings_pair'](pairrow,{'tables':{'1':{**tab,'rows':[tr,tr]}}},t) is None
 assert P['standings_pair'](pairrow,{'tables':{'1':{**tab,'received':3}}},t) is None
 print('PASS: same-provider standings pairs, orientation, season, deductions, missing IDs and expiration')
+
+hist={}
+record=M['record_rank_history']
+record(hist,tab,t.isoformat())
+record(hist,{**tab,'rows':[tr2,{**tr,'rank':3}]},(t+dt.timedelta(hours=1)).isoformat())
+assert len(hist['rankHistory']['1']['2026/27'])==1
+assert hist['rankHistory']['1']['2026/27']['2026-12-01']['ranks']['11']==3
+record(hist,tab,t.isoformat())
+assert hist['rankHistory']['1']['2026/27']['2026-12-01']['ranks']['11']==3
+record(hist,{**tab,'season':'2027/28'},(t+dt.timedelta(days=100)).isoformat())
+assert '2026/27' not in hist['rankHistory']['1']
+print('PASS: observed daily rank history, same-day update, old observation rejection, season partition and retention')
+
+hist2={'tables':{'1':tab}}
+record(hist2,tab,(t-dt.timedelta(days=1)).isoformat())
+record(hist2,tab,t.isoformat())
+record(hist2,tab,(t+dt.timedelta(days=1)).isoformat())
+pr=P['standings_pair'](pairrow,hist2,t)
+assert pr['a']['rankHistory']==[{'date':'2026-11-30','rank':1},{'date':'2026-12-01','rank':1}]
+assert pr['b']['rankHistory'][0]['rank']==2
+assert P['rank_series'](hist2,1,'other',11,t)==[]
+print('PASS: rank series scoped to provider IDs and season, no future observations')
+
+gap=P['standings_gap']
+gr={**pairrow,'competition':'Spanish La Liga'}
+assert gap(gr,{},t)=='table_not_collected'
+assert gap({**gr,'competition':'Cup'},tabs,t)=='outside_reviewed_scope'
+assert gap(gr,tabs,t+dt.timedelta(hours=25))=='table_stale'
+assert gap({**gr,'sourceTeamIds':[11,99]},tabs,t)=='pair_unverified'
+print('PASS: missing table reasons remain source-specific and do not invent rank values')
