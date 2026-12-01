@@ -1,0 +1,22 @@
+name: Rallybook same-site private workspaces
+on:
+  pull_request:
+    paths:
+      - 'dist/private-workspaces.js'
+      - 'dist/hub.js'
+      - 'scripts/check-private-workspaces.cjs'
+      - '.github/workflows/private-workspaces.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/private-workspaces.js
+      - run: node --check dist/hub.js
+      - run: node scripts/check-private-workspaces.cjs
