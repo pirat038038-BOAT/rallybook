@@ -307,3 +307,13 @@ console.log('PASS: season calendar search, date ranges, missing dates, category 
  assert((html.match(/<circle /g)||[]).length===2);
  console.log('PASS SportAPI.ai observed ranking chart and goal stats');
 }
+
+{
+ const now=Date.parse('2026-12-01T08:00:00Z'),stamp=new Date(now).toISOString();
+ const row={time:'15:00',competition:'League',a:'A',b:'B',status:'scheduled',checkedAt:stamp,standingsGap:'table_not_collected'};
+ const doc={provider:'SportAPI.ai',enabled:true,checkedAt:stamp,days:{'2026-12-01':{window:'partial',matches:[row,{...row,status:'completed'},{...row,standingsGap:'table_stale'}]}}};
+ const html=S.sportApiFootballBoard(doc,'2026-12-01',now);
+ assert(html.includes('ยังไม่ได้รับตารางคะแนน 1')&&html.includes('ตารางคะแนนหมดอายุ 1'));
+ assert(html.includes('0/2 · 0.00%'));
+ console.log('PASS SportAPI.ai missing table reasons and active denominator');
+}
