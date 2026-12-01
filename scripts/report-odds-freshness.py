@@ -106,12 +106,15 @@ def summarize(records,ids,now):
  for m,values in rows.items():
   fresh=[(r,t) for r,t in values if (now-t).total_seconds()<=3600]
   known=lambda r:bool(named_book(r))
+  groups=complete_groups(fresh,m)
+  conflicts={key[0] for key,sides in (groups or {}).items() if any(len(p)>1 for p in sides.values())}
   complete=complete_fresh_matches(fresh,m,now)
   coverage=round(100*len(complete)/len(ids),2) if complete is not None and ids else None
   result[m]={'matchesWithRecordedPrices':len({r['matchId'] for r,t in values}),
    'matchesWithFreshPrices':len({r['matchId'] for r,t in fresh}),
    'matchesWithFreshNamedBookmaker':len({r['matchId'] for r,t in fresh if known(r)}),
    'freshQuoteRecords':len(fresh),
+   'matchesWithConflictingFreshQuotes':len(conflicts) if groups is not None else None,
    'matchesWithCompleteFreshPrices':len(complete) if complete is not None else None,
    'completeFreshCoveragePct':coverage,
    'completeFreshCoverageTargetPct':80,
@@ -120,7 +123,7 @@ def summarize(records,ids,now):
    'status':'fresh' if fresh else 'stale' if values else 'no_verified_current_prices'}
  return result
 def tennis_winner_audit(records,ids,now):
- pairs={}
+ pairs={};conflicts=set()
  for r in records:
   if not isinstance(r,dict) or not valid_id(r.get('matchId')) or r['matchId'] not in ids:continue
   if r.get('market')!='moneyline' or r.get('period')!='match' or r.get('selection') not in ('A','B'):continue
@@ -129,12 +132,14 @@ def tennis_winner_audit(records,ids,now):
   provider=norm(r.get('provider')) or 'unknown'
   if not r.get('unit'):continue
   key=(r['matchId'],provider,book,t,r.get('source'),r.get('unit'),r.get('line'),quote_stage(r))
-  pairs.setdefault(key,set()).add(r['selection'])
- complete={k for k,v in pairs.items() if v=={'A','B'}}
+  key=(*key,r.get('sourceMatchId'),r.get('observationBasis'))
+  pairs.setdefault(key,{}).setdefault(r['selection'],set()).add(p)
+ conflicts={k[0] for k,v in pairs.items() if any(len(prices)>1 for prices in v.values())}
+ complete={k for k,v in pairs.items() if v.keys()=={'A','B'} and all(len(prices)==1 for prices in v.values())}
  fresh={k for k in complete if (now-k[3]).total_seconds()<=3600}
  recorded_ids={k[0] for k in complete};fresh_ids={k[0] for k in fresh}
  providers={p:{k[0] for k in fresh if k[1]==p} for p in sorted({k[1] for k in pairs})}
- return {'gapReasons':winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids),'fixtureCount':len(ids),'completeFreshMatches':len(fresh_ids),'completeStaleMatches':len(recorded_ids-fresh_ids),'missingCompleteMatches':len(ids-recorded_ids),'coveragePct':round(100*len(fresh_ids)/len(ids),2) if ids else None,'targetPct':80,'stretchTargetPct':91.2,'providers':{p:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=p)))} for p,v in providers.items()},'recoveryMatchIds':sorted(ids-fresh_ids,key=str)}
+ return {'matchesWithConflictingQuotes':len(conflicts),'gapReasons':winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids),'fixtureCount':len(ids),'completeFreshMatches':len(fresh_ids),'completeStaleMatches':len(recorded_ids-fresh_ids),'missingCompleteMatches':len(ids-recorded_ids),'coveragePct':round(100*len(fresh_ids)/len(ids),2) if ids else None,'targetPct':80,'stretchTargetPct':91.2,'providers':{p:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=p)))} for p,v in providers.items()},'recoveryMatchIds':sorted(ids-fresh_ids,key=str)}
 def winner_gap_reasons(pairs,ids,recorded_ids,fresh_ids):
  observed={k[0] for k in pairs}
  return {'noValidCurrentObservation':len(ids-observed),'partialOrUnpairedOnly':len(observed-recorded_ids),'completeButStale':len(recorded_ids-fresh_ids)}
