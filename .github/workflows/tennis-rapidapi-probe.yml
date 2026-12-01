@@ -4,11 +4,14 @@ on:
   pull_request:
     paths:
       - 'scripts/tennis-rapidapi-probe.py'
+      - 'scripts/tennis-rapidapi-free-collect.py'
       - '.github/workflows/tennis-rapidapi-probe.yml'
+  schedule:
+    - cron: '37 * * * *'
   workflow_dispatch:
     inputs:
       confirm_free_request:
-        description: 'Confirm active free subscription, available quota, and no paid overage; spend one request'
+        description: 'Confirm active free subscription and available quota; spend one request'
         type: boolean
         default: false
         required: true
@@ -31,21 +34,37 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python scripts/tennis-rapidapi-probe.py --self-test
+      - run: |
+          python scripts/tennis-rapidapi-probe.py --self-test
+          python scripts/tennis-rapidapi-free-collect.py --self-test
   private-check:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_free_request
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request))
     needs: offline
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          ref: main
+          fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Inspect one page without publishing provider data
+      - name: Collect approved free REST data with persistent quota reservation
         env:
           TENNIS_API_FREE_KEY: ${{ secrets.TENNIS_API_FREE_KEY }}
-          TENNIS_API_PROBE_APPROVED: 'true'
-        run: python scripts/tennis-rapidapi-probe.py
+          TENNIS_API_FREE_HARD_LIMIT_CONFIRMED: ${{ vars.TENNIS_API_FREE_HARD_LIMIT_CONFIRMED }}
+          TENNIS_API_FREE_AUTOMATION_APPROVED: ${{ vars.TENNIS_API_FREE_AUTOMATION_APPROVED }}
+          TENNIS_API_PRIVATE_STORAGE_APPROVED: ${{ vars.TENNIS_API_PRIVATE_STORAGE_APPROVED }}
+          TENNIS_API_MANUAL: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+        run: python scripts/tennis-rapidapi-free-collect.py
+      - name: Keep private diagnostic and approved response files for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tennis-rapidapi-private-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tennis-rapidapi-private-output/
+          if-no-files-found: ignore
+          retention-days: 1
