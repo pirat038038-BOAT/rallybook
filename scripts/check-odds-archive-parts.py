@@ -304,7 +304,8 @@ def simulate_publication(mode):
                 except RuntimeError as exc:
                     assert 'Simulated' in str(exc) or 'source missing' in str(exc)
         if mode=='success':
-            assert active and receipt.exists() and len(git)==4
+            assert active and receipt.exists() and len(git)==3
+            assert git==[['git','add','data/github-readback.json'],['git','commit','-m','Record verified Rallybook live data readback'],['python3','scripts/push-verified-main.py']]
             report=json.loads(receipt.read_text())
             assert report['dataPublicationVerified'] and report['currentDayPublicationVerified']
             assert report['pendingNativeHtml']==['index.html']
