@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const M=require('../dist/workspace-connect.js');
+assert.equal(M.validateWorkspaceLink('https://private.example.test/login'),'https://private.example.test/login');
+for(const url of ['javascript:alert(1)','http://example.test','//example.test','https://u:p@example.test','https://example.test/?token=secret','https://example.test/#token','data:text/html,x','invalid'])assert.equal(M.validateWorkspaceLink(url),'',url);
+const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+assert.deepEqual(M.loadLinks(storage),{finance:'',timeline:''});
+M.saveLinks(storage,{finance:'https://finance.example.test/login',timeline:'https://timeline.example.test/login',password:'not stored'});
+assert.deepEqual(M.loadLinks(storage),{finance:'https://finance.example.test/login',timeline:'https://timeline.example.test/login'});
+assert(![...map.values()][0].includes('password'));
+assert.throws(()=>M.saveLinks(storage,{finance:'javascript:alert(1)',timeline:''}));
+assert.equal(M.loadLinks(storage).finance,'https://finance.example.test/login');
+map.set('rallybook.workspace.links.v1','{invalid');assert.deepEqual(M.loadLinks(storage),{finance:'',timeline:''});
+console.log('PASS: private workspace URL validation, stored fields, invalid settings and failed save');
