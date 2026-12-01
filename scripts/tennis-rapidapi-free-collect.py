@@ -792,6 +792,43 @@ def self_test():
     assert reserve_slots(full,t,2)==0
     assert reserve_slots(full,t+dt.timedelta(hours=1),2)==2
     assert reserve_slots({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=1)).isoformat()},t,2)==0
+    # Real local bare remote: a stale checkout cannot erase another reservation
+    # or unrelated commits, and a dirty working tree never enters the ledger commit.
+    with tempfile.TemporaryDirectory(prefix='tennis-quota-test-') as tmp:
+        root=pathlib.Path(tmp);remote=root/'remote.git';a=root/'a';b=root/'b'
+        def g(where,*args):
+            return subprocess.check_output(['git',*args],cwd=where,text=True,stderr=subprocess.PIPE).strip()
+        g(root,'init','--bare','--initial-branch=main',str(remote))
+        g(root,'clone',str(remote),str(a))
+        for where in (a,):
+            g(where,'config','user.name','Test');g(where,'config','user.email','test@example.invalid')
+        (a/'base.txt').write_text('original')
+        g(a,'add','base.txt');g(a,'commit','-m','initial');g(a,'push','origin','main')
+        g(root,'clone',str(remote),str(b))
+        g(b,'config','user.name','Test');g(b,'config','user.email','test@example.invalid')
+        (b/'other.txt').write_text('independent update')
+        g(b,'add','other.txt');g(b,'commit','-m','independent');g(b,'push','origin','main')
+        (a/'base.txt').write_text('dirty local')
+        local=g(a,'rev-parse','HEAD')
+        n,before,after=reserve_remote(a,t,2,clock=lambda:t)
+        assert n==2 and before['remainingHour']==2 and after['remainingHour']==0
+        assert reserve_remote(b,t,2,clock=lambda:t)[0]==0
+        assert g(a,'rev-parse','HEAD')==local and (a/'base.txt').read_text()=='dirty local'
+        g(b,'fetch','origin','main')
+        assert g(b,'show','FETCH_HEAD:other.txt')=='independent update'
+        assert g(b,'show','FETCH_HEAD:base.txt')=='original'
+        later=t+dt.timedelta(hours=1)
+        assert reserve_remote(b,later,2,clock=lambda:later)[0]==2
+        until=later+dt.timedelta(hours=24)
+        assert pause_remote(a,until,clock=lambda:later)==until.isoformat()
+        assert pause_remote(b,later+dt.timedelta(hours=2),clock=lambda:later)==until.isoformat()
+        assert reserve_remote(b,later+dt.timedelta(hours=2),2,clock=lambda:later+dt.timedelta(hours=2))[0]==0
+        g(a,'fetch','origin','main')
+        saved=json.loads(g(a,'show','FETCH_HEAD:data/tennis-rapidapi-free-quota.json'))
+        assert sum(r['count'] for r in saved['reservations'])==4 and saved['blockedUntil']==until.isoformat()
+        try:reserve_remote(a,t,2,clock=lambda:t+dt.timedelta(minutes=2))
+        except RuntimeError:pass
+        else:raise AssertionError('expired reservation accepted')
     assert len(plan(t))==2 and len(plan(t,True))==1
     families={k for d in range(3) for h in range(24) for k,_,_ in plan(t.replace(hour=h)+dt.timedelta(days=d))}
     assert families=={'upcoming','results','rankings','live','live_odds','prematch_odds','player_profile'}
