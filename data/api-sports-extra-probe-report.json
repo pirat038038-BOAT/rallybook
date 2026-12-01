@@ -1,12 +1,12 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-01T08:08:47.183506+00:00",
-      "reservedHour": "2026-12-01T08",
+      "attemptedAt": "2026-12-01T10:10:21.065942+00:00",
+      "reservedHour": "2026-12-01T10",
       "requests": 2,
       "reserved": 2,
       "mode": "approved_supplement",
-      "status": "games_and_league_catalogue",
+      "status": "stopped",
       "marketGaps": {
         "2026-12-01": {
           "moneyline": {
@@ -53,41 +53,37 @@
           }
         }
       },
-      "targetDate": "2026-12-01",
-      "upcomingCanonical": 7,
-      "missingOrStaleMarketWeight": 56,
-      "remaining": 94,
+      "targetDate": "2026-12-02",
+      "upcomingCanonical": 48,
+      "missingOrStaleMarketWeight": 377,
+      "remaining": 93,
       "sourceBoard": {
-        "sourceCount": 83,
-        "normalized": 83,
-        "matched": 7,
+        "sourceCount": 141,
+        "normalized": 141,
+        "matched": 8,
         "reasons": {
           "duplicateSourceId": 0,
-          "competition_or_context_mismatch": 12,
-          "participant_or_competition_unresolved": 64,
-          "matched": 7
+          "participant_or_competition_unresolved": 131,
+          "matched": 8,
+          "competition_or_context_mismatch": 1,
+          "ambiguous_scoped_identity": 1
         },
         "saved": true,
         "gameRecovery": {
-          "sourceFixtures": 83,
-          "matched": 7,
+          "sourceFixtures": 141,
+          "matched": 8,
           "identityRejected": 0
         }
       },
       "gameRecovery": {
-        "sourceFixtures": 83,
-        "matched": 7,
+        "sourceFixtures": 141,
+        "matched": 8,
         "identityRejected": 0
       },
-      "gameCount": 83,
-      "matchedUpcoming": 0,
+      "gameCount": 141,
+      "matchedUpcoming": 8,
       "excludedNoAdvertisedOdds": 0,
-      "leagueCatalogue": {
-        "received": 428,
-        "leagues": 428,
-        "seasons": 3715,
-        "saved": true
-      }
+      "reason": "free_plan_headers_unconfirmed"
     }
   }
 }
