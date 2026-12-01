@@ -152,3 +152,7 @@ The hourly daily collector uses a two-day ahead window. Rotate the existing D+2 
 
 ### Same-source retained fixture identity
 Before copying older badminton metadata, aliases, standings or price observations into a newly observed fixture, require the same nonempty provider/source/match and ordered participant IDs, exact participant labels, compatible category and competition, and agreeing explicit tournament/league IDs when present. Disputed rows cannot contribute retained fields via this path. New observations still follow the existing result-retention policy; changed identity does not prove a reschedule or permit reuse of unrelated data. No added requests, no UI or other-sport changes. Offline identity regressions included.
+
+
+### Upcoming board observation history
+The badminton index retains bounded Scores24 source observations for Bangkok D0..D+7 separately from archive write timestamps. Each attempted date records its result; last usable timestamp, status and row count change only on an actual ok/partial board report. Unsampled dates keep prior observation evidence, failed dates preserve last usable evidence, and old dates expire. An empty usable page means zero source rows, not zero worldwide fixtures. The overall badminton connection status now refers to the center date, rather than the last iterated future date. No new calls or other-sport changes.

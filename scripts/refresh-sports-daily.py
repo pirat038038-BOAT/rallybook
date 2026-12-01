@@ -413,6 +413,24 @@ def badminton_day_health(day,reports,rows):
  status='unavailable' if not good else 'partial' if errors else 'ok'
  return status,errors,relevant
 
+def badminton_board_observations(previous,reports,today,checked):
+ # Keep a bounded per-date observation ledger, distinct from the daily
+ # archive write time. A skipped or failed board is not a fresh success.
+ dates={(today+dt.timedelta(days=n)).isoformat() for n in range(8)}
+ old=previous if isinstance(previous,dict) else {}
+ result={d:copy.deepcopy(v) for d,v in old.items() if d in dates and isinstance(v,dict)}
+ for report in reports:
+  day=report.get('date')
+  if report.get('provider')!='Scores24' or day not in dates:continue
+  entry=result.setdefault(day,{})
+  status=report.get('status')
+  entry.update(attemptedAt=checked,status=status)
+  if status in ('ok','partial'):
+   entry['lastUsableAt']=checked
+   entry['lastUsableStatus']=status
+   entry['lastUsableRows']=report.get('matches')
+  # Do not convert a failed attempt or an empty page into worldwide coverage.
+ return dict(sorted(result.items()))
 def badminton_upcoming_jobs(jobs,today,ahead,now):
  # Hourly collection normally ends at D+2. Reuse that one badminton
  # public-board slot to sample D+2..D+7, keeping D0/D+1 and history.
@@ -572,6 +590,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
    if sport=='badminton':available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
+  if sport=='badminton':
+   state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
+   state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':7,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':

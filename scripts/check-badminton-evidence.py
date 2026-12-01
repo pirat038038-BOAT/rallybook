@@ -297,3 +297,16 @@ for changed in (dict(base,competition='Other Open'),dict(base,gender='women'),di
 assert compatible(dict(base,sourceTournamentId='tr_one'),dict(base,sourceTournamentId='tr_one'))
 assert not compatible(dict(base,sourceTournamentId='tr_one'),dict(base,sourceTournamentId='tr_two'))
 print('PASS: same-source retained metadata, alias and quote identity guard')
+
+# Upcoming source observation history is independent of archive write time.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_board_observations')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'upcoming-observations','exec'),scope)
+observations=scope['badminton_board_observations'];stamp1='2026-12-01T08:00:00Z';stamp2='2026-12-01T09:00:00Z'
+first=observations({},[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':0},{'provider':'Scores24','date':'2026-12-02','status':'partial','matches':3},{'provider':'SportsAPI','date':'2026-12-05','status':'ok','matches':8}],today,stamp1)
+assert first['2026-12-04']['lastUsableRows']==0 and first['2026-12-02']['lastUsableStatus']=='partial' and '2026-12-05' not in first
+second=observations(first,[{'provider':'Scores24','date':'2026-12-04','status':'failed'},{'provider':'Scores24','date':'2026-12-08','status':'ok','matches':1}],today,stamp2)
+assert second['2026-12-04']['attemptedAt']==stamp2 and second['2026-12-04']['lastUsableAt']==stamp1 and second['2026-12-04']['status']=='failed'
+assert second['2026-12-02']==first['2026-12-02'] and first['2026-12-04']['status']=='ok'
+assert '2026-12-02' not in observations(second,[],dt.date(2026,12,3),stamp2)
+assert observations(None,[],today,stamp1)=={}
+print('PASS: upcoming board source timestamps, failed attempts and unsampled dates')
