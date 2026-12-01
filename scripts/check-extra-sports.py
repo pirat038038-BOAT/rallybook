@@ -23,7 +23,7 @@ for kind in ('singles','doubles','teams'):
  assert row['discipline']==kind
 # Missing fields are recovered only from the same ordered fixture identity.
 prior=M['normalize']({**event,'type':'singles'},league,'tabletennis',checked)
-prior.update(status='scheduled',score=[None,None],winner=None,gender='women')
+prior.update(status='scheduled',statusDetail='scheduled',score=[None,None],winner=None,gender='women')
 later='2026-11-27T20:00:00+07:00'
 fresh={**prior,'competition':'ยังไม่ยืนยันรายการ','country':'','gender':'','discipline':'','checkedAt':later}
 recovered=M['merge']([prior],[fresh])[0]
@@ -41,6 +41,15 @@ assert M['column_gaps']([fresh])['finalScore']['eligible']==0
 assert M['column_gaps']([])['country']['eligible']==0
 assert M['column_gaps']([{**fresh,'status':'completed'}])['finalScore']['missing']==1
 assert recovered['prices']==[None,None]
+# Source-reported finished but unconfirmed is a result gap, not a scheduled fixture.
+assert M['column_gaps']([{**fresh,'status':'unconfirmed','statusDetail':'finished'}])['finalScore']=={'eligible':1,'missing':1,'recovered':0}
+assert M['column_gaps']([{**fresh,'status':'scheduled','statusDetail':'scheduled'}])['finalScore']['eligible']==0
+assert M['column_gaps']([{**fresh,'status':'completed','score':['2','1'],'sourceConflicts':[{}]}])['finalScore']['missing']==1
+assert M['column_gaps']([{**fresh,'status':'completed','score':['2','1'],'sourceConflicts':[]}])['finalScore']['missing']==0
+for bad_time in ('24:00','12:60','TBD','9:00',None):
+ assert M['column_gaps']([{**fresh,'time':bad_time}])['time']['missing']==1
+assert M['column_gaps']([{**fresh,'time':'00:00'}])['time']['missing']==0
+assert M['column_gaps']([{**fresh,'time':'TBD','recoveredMetadata':{'time':{}}}])['time']['recovered']==0
 # Separate fixtures can provide the league country, but never when the
 # league identity differs or sources disagree.
 donor=M['normalize']({**event,'id':124,'type':'singles'},league,'tabletennis',checked)
