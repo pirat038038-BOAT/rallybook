@@ -228,10 +228,32 @@ def save_state(state):
     tmp.write_text(json.dumps(state,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     tmp.replace(STATE)
 
+def recovery_permission(report,approved):
+    if report.get("status")!="free_key_verified":return "free_plan_not_verified"
+    if not approved:return "publication_not_approved"
+    if type(report.get("remaining")) is not int or report["remaining"]<=5:return "reserve_quota"
+    return "allowed"
+
+def connection_preflight(token,approved):
+    # /usage is exempt from match data quota. Only its sanitized report
+    # enters the Actions log/summary; do not publish account usage as data.
+    check=runpy.run_path(str(ROOT/"scripts/volleyballapi-connection-check.py"))
+    report=check["probe"](token)
+    decision=recovery_permission(report,approved)
+    summary=json.dumps({"connection":report,"dataRecovery":decision},ensure_ascii=True)
+    print("VolleyballAPI private preflight: "+summary,flush=True)
+    if path:=os.environ.get("GITHUB_STEP_SUMMARY"):
+        try:
+            with open(path,"a",encoding="utf-8") as f:
+                f.write("\n### VolleyballAPI hourly preflight (usage only)\n\n```json\n"+summary+"\n```\n")
+        except OSError:print("VolleyballAPI summary unavailable",flush=True)
+    return decision=="allowed"
+
 def main():
+    if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main" or os.environ.get("GITHUB_REPOSITORY")!="pirat038038-BOAT/rallybook":return
     token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
-    if not token or os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() not in ("yes","true"):return
-    if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main":return
+    approved=os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() in ("yes","true")
+    if not connection_preflight(token,approved):return
     now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
     state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     retry=stamp(state.get("retryAfter"));attempt=stamp(state.get("lastAttempt"))
