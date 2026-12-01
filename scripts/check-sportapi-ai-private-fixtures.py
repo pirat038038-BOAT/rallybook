@@ -236,3 +236,22 @@ assert evidence['days']['2026-12-01']['unresolved']==2
 assert prune(evidence,t)['daysWithRejectedRows']==1
 assert prune(evidence,t)['daysWithUnresolvedRows']==1
 print('PASS: missing-day priority, partial-history revisit cooldown and explicit unresolved evidence')
+
+# A successful retained cache can initialize the archive without a new API call.
+seed=M['seed_result_history']
+cache_stamp=t+dt.timedelta(seconds=1)
+check=t+dt.timedelta(minutes=10)
+seed_cache={'days':{'2026-12-01':{'checkedAt':cache_stamp.isoformat(),'matches':[r]}}}
+seed_receipt={'provider':'SportAPI.ai','checkedAt':t.isoformat(),'dates':{'2026-12-01':{'status':'ok','received':2,'valid':1,'rejected':1}}}
+seeded={}
+assert seed(seeded,seed_cache,seed_receipt,check)==1
+assert seeded['days']['2026-12-01']['checkedAt']==cache_stamp.isoformat()
+assert seeded['days']['2026-12-01']['origin']=='verified_fixture_cache'
+assert seeded['days']['2026-12-01']['matches']==[r]
+assert seed(seeded,seed_cache,seed_receipt,check)==0
+assert seed({},seed_cache,{**seed_receipt,'provider':'other'},check)==0
+assert seed({},seed_cache,{**seed_receipt,'dates':{}},check)==0
+assert seed({},seed_cache,{**seed_receipt,'checkedAt':(t-dt.timedelta(minutes=5)).isoformat()},check)==0
+assert seed({},seed_cache,{**seed_receipt,'dates':{'2026-12-01':{'status':'ok','received':3,'valid':2,'rejected':1}}},check)==0
+assert seed({},seed_cache,seed_receipt,t)==0
+print('PASS: result history recovery from verified cache, original timestamps, exact receipt counts, no overwrite and no new API request')
