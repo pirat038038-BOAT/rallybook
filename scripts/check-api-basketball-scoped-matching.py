@@ -33,6 +33,18 @@ class Scope(unittest.TestCase):
  def test_no_generic_world_cup(self):
   g,r=sample();g['country']['name']='World';g['league'].update(id=281,name='World Cup');r.update(country='World',competition='Europe: World Championship (Qualification - Second Round)')
   self.assertEqual(I['eligible_links']([g],[r],'basketball'),{})
+ def test_country_qualified_exact_nonlisted_league(self):
+  g,r=sample();g['country']['name']='Japan';g['league'].update(id=999,name='Test League')
+  r.update(country='Japan',competition='Japan. Test League')
+  link=I['eligible_links']([g],[r],'basketball')
+  self.assertEqual(link[str(g['id'])][1]['_movioddsMappingMode'],'api_basketball_country_qualified_exact')
+  for field,value in [('country','China'),('country',None),('competition','Japan. Test League Women'),('competition','Japan. Test League. Playoffs'),('start','2026-12-01T21:45:01+07:00'),('date','2026-12-02'),('a','Antranik Beirut U21'),('status','postponed')]:
+   self.assertEqual(I['eligible_links']([g],[{**r,field:value}],'basketball'),{},field)
+  other=copy.deepcopy(g);other['id']=999;other['league']['id']=1000;other['teams']['home']['name']='Other'
+  self.assertEqual(I['eligible_links']([g,other],[r],'basketball'),{})
+  self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'m2'}],'basketball'),{})
+  g['country']['name']='World';r.update(country='World',competition='World. Test League')
+  self.assertEqual(I['eligible_links']([g],[r],'basketball'),{})
  def test_completed_g_league(self):
   g,r=sample();g.update(id=517034,date='2026-12-01T07:00:00+07:00',country={'name':'USA'},league={'id':20,'name':'NBA - G League','season':'2026-2027'},teams={'home':{'name':'College Park Skyhawks'},'away':{'name':'Maine Celtics'}},status={'short':'FT'},scores={'home':{'quarter_1':20,'quarter_2':20,'quarter_3':20,'quarter_4':20,'total':80},'away':{'quarter_1':15,'quarter_2':15,'quarter_3':15,'quarter_4':15,'total':60}})
   r.update(start=g['date'],country='United States',competition='NBA. G-League. Preliminary Round',a='College Park Skyhawks',b='Maine Celtics',status='completed',score=['80','60'],winner=1,periodScores=[[],[]])
