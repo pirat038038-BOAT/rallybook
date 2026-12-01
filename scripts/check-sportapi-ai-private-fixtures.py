@@ -255,3 +255,32 @@ assert seed({},seed_cache,{**seed_receipt,'checkedAt':(t-dt.timedelta(minutes=5)
 assert seed({},seed_cache,{**seed_receipt,'dates':{'2026-12-01':{'status':'ok','received':3,'valid':2,'rejected':1}}},check)==0
 assert seed({},seed_cache,seed_receipt,t)==0
 print('PASS: result history recovery from verified cache, original timestamps, exact receipt counts, no overwrite and no new API request')
+
+# Private observed form never presents an incomplete sample as a full sequence.
+F=runpy.run_path(str(ROOT/'scripts/sportapi-ai-observed-form.py'))
+def form_row(mid,day,home,away,score,league=1,state='FT'):
+    return {'id':mid,'provider':'SportAPI.ai','sourceDate':day,'sourceLeagueId':league,
+            'sourceTeamIds':[home,away],'a':str(home),'b':str(away),'competition':str(league),
+            'start':day+'T07:00:00+00:00','score':score,'status':'completed','sourceStatus':state}
+fr=[form_row('f1','2026-11-29',1,2,[2,0]),
+    form_row('f2','2026-11-29',3,1,[1,1]),
+    form_row('f3','2026-11-29',1,4,[0,2]),
+    form_row('f4','2026-11-29',1,2,[1,0],2),
+    form_row('f5','2026-11-29',1,5,[3,2],1,'AET'),
+    form_row('f6','2026-11-29',1,6,[1,0],1,'PENS')]
+form_history={'days':{'2026-11-29':{'checkedAt':t.isoformat(),'matches':fr}}}
+form=F['build'](form_history,t)
+assert form['eligibleMatches']==4
+a=next(x for x in form['teams'] if x['sourceTeamId']==1 and x['sourceLeagueId']==1)
+for n in (5,10,15,20,25):
+    v=a['scopes']['all'][str(n)]
+    assert (v['observed'],v['wins'],v['draws'],v['losses'],v['goalsFor'],v['goalsAgainst'],v['goalDifference'])==(3,1,1,1,3,3,0)
+    assert not v['sampleFull'] and v['requested']==n
+assert a['scopes']['home']['5']['observed']==2
+assert a['scopes']['away']['5']['draws']==1
+b=next(x for x in form['teams'] if x['sourceTeamId']==2 and x['sourceLeagueId']==1)
+assert b['scopes']['home']['5']['observed']==0 and b['scopes']['home']['5']['wins'] is None
+form_history['days']['2026-11-28']={'checkedAt':t.isoformat(),'matches':[form_row('f1','2026-11-28',1,2,[2,0])]}
+assert F['build'](form_history,t)['eligibleMatches']==3
+assert F['OUT'].parent==ROOT/'data'
+print('PASS: observed regulation football form, 5/10/15/20/25 samples, home/away orientation, league isolation, unknowns and duplicate rejection')
