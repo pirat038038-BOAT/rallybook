@@ -30,7 +30,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(apply([fixture(status="live",start="2026-11-30T14:00:00Z")],[quote("A"),quote("B")])["changed"],0)
         self.assertEqual(apply([fixture(status="live",start="2026-11-30T14:00:00Z")],[quote("A",phase="live"),quote("B",phase="live")])["changed"],1)
     def test_no_overwrite_existing_newer(self):
-        m=fixture(prices=[2.0,1.8],priceInfo=dict(sameBookmaker=True,phase="prematch",checkedAt="2026-11-30T14:45:00Z"))
+        m=fixture(prices=[2.0,1.8],priceInfo=dict(sameBookmaker=True,phase="prematch",checkedAt="2026-11-30T14:45:00Z",sides=[dict(bookmaker="Book",price=2.0),dict(bookmaker="Book",price=1.8)]))
         self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],0)
         self.assertEqual(m["prices"],[2.0,1.8])
     def test_conflicting_duplicate(self):
@@ -76,6 +76,21 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(apply([m],[quote(s,sourceMatchId="id",observationBasis="market_polled_at") for s in ("A","B")])["changed"],1)
         self.assertEqual(m["priceInfo"]["sourceMatchId"],"id")
         self.assertEqual(m["priceInfo"]["archiveObservationBasis"],"market_polled_at")
+
+    def test_invalid_newer_board_pair_does_not_block_recovery(self):
+        valid=dict(sameBookmaker=True,phase="prematch",checkedAt="2026-11-30T14:45:00Z",sides=[dict(bookmaker="Book",price=2.0),dict(bookmaker="Book",price=1.8)])
+        for info in (dict(valid,sides=[]),dict(valid,identityVerified=False),dict(valid,sourceConflicts=["disputed"]),dict(valid,sides=[dict(bookmaker="Book",price=2.0),dict(bookmaker="Other",price=1.8)]),dict(valid,sides=[dict(bookmaker="Book",price=2.0),dict(bookmaker="Book",price=3.0)]),True):
+            with self.subTest(info=info):
+                m=fixture(prices=[2.0,1.8],priceInfo=info)
+                self.assertEqual(apply([m],[quote("A"),quote("B",price=2.1)])["changed"],1)
+                self.assertEqual(m["prices"],[1.9,2.1])
+
+    def test_unknown_kickoff_does_not_project(self):
+        for status in ("scheduled","live"):
+            for start in (None,"bad","2026-11-30T14:00:00"):
+                m=fixture(status=status,start=start)
+                phase="live" if status=="live" else "prematch"
+                self.assertEqual(apply([m],[quote("A",phase=phase),quote("B",phase=phase)])["changed"],0)
 
 if __name__=="__main__":
     unittest.main()
