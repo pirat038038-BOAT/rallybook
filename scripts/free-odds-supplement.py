@@ -195,6 +195,20 @@ SPORT_LEAGUE_ALIASES['football'].update({
  'tunisialeague2':'tunisialigue2','tunisialigue2':'tunisialigue2'})
 # Scoped equivalent women's suffixes and one explicit club name variant.
 TEAM_ALIASES['volleyball'].setdefault('denmarkvolleyligaen',[]).append(('Odense Volley','Odense'))
+# November 30 provider review: retain country, tier, and U21 category.
+# Competition references: https://www.tff.org/?pageID=198
+# https://www.premierleague.com/en/youth-competitions/u21/premier-league-2-explained
+# https://ob.dk/om-odense-boldklub/identitet
+# https://www.superliga.dk/nyheder/optakter/2026-27/16-spillerunde/preview-ob-fc-nordsjaelland
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'turkiyesuperlig':'turkishsuperlig','turkishsuperlig':'turkishsuperlig',
+ 'denmarksuperliga':'danishsuperliga'})
+TEAM_ALIASES['football'].setdefault('danishsuperliga',[]).extend([
+ ('Odense Boldklub','Odense BK','Odense','OB'),
+ ('FC Nordsjælland','FC Nordsjaelland','Nordsjaelland')])
+TEAM_ALIASES['football'].setdefault('englandpremierleague2',[]).extend([
+ ('Blackburn Rovers U21','Blackburn U21'),
+ ('Leeds United U21','Leeds U21')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
