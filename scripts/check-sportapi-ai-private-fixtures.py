@@ -284,3 +284,25 @@ form_history['days']['2026-11-28']={'checkedAt':t.isoformat(),'matches':[form_ro
 assert F['build'](form_history,t)['eligibleMatches']==3
 assert F['OUT'].parent==ROOT/'data'
 print('PASS: observed regulation football form, 5/10/15/20/25 samples, home/away orientation, league isolation, unknowns and duplicate rejection')
+
+# H2H has a stable A/B orientation regardless of home team on each date.
+hrows=[form_row('h1','2026-11-27',1,2,[2,0]),
+       form_row('h2','2026-11-28',2,1,[3,1]),
+       form_row('h3','2026-11-29',2,1,[1,1]),
+       form_row('h4','2026-11-29',1,2,[4,0],2),
+       form_row('h5','2026-11-29',1,2,[4,0],1,'PENS')]
+hhistory={'days':{date:{'checkedAt':t.isoformat(),'matches':[x for x in hrows if x['sourceDate']==date]} for date in ('2026-11-27','2026-11-28','2026-11-29')}}
+h=F['build'](hhistory,t)['headToHead']
+assert len(h)==2
+pair=next(x for x in h if x['sourceLeagueId']==1)
+assert pair['sourceTeamIds']==[1,2]
+assert pair['a']=='1' and pair['b']=='2'
+for n in F['WINDOWS']:
+    v=pair['scopes']['all'][str(n)]
+    assert (v['observed'],v['wins'],v['draws'],v['losses'],v['goalsFor'],v['goalsAgainst'])==(3,1,1,1,4,4)
+    assert not v['sampleFull']
+assert pair['scopes']['aHome']['5']['wins']==1
+assert pair['scopes']['bHome']['5']['losses']==1
+assert pair['scopes']['bHome']['5']['draws']==1
+assert pair['scopes']['all']['5']['latestKickoff'].startswith('2026-11-29')
+print('PASS: private football H2H, stable A/B orientation, home/away, league separation and observed sample windows')
