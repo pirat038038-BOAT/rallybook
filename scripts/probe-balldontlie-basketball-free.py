@@ -1,4 +1,4 @@
-"""Manual, private BALLDONTLIE free-tier basketball capability probe.
+"""Private BALLDONTLIE free-tier basketball capability probe.
 Only documented zero-cost endpoints. Never publish provider data or print keys.
 The workflow has no deployment, billing, subscription, or repository-write action.
 """
@@ -73,13 +73,27 @@ def probe(scope,key,stamp,request=fetch,sleep=time.sleep):
     local=stamp.astimezone(TZ);year=local.year if local.month>=7 else local.year-1
     jobs.append(('standings',SCOPES[scope][0]+'/standings',{'conference_id':ids[0],'season':year}))
  report['status']='completed';return report
+def select_scope(event,requested,stamp):
+ if event=='workflow_dispatch' and requested in SCOPES:return requested
+ if event=='schedule':return ('nba','wnba','ncaab','ncaaw')[stamp.astimezone(dt.timezone.utc).hour//6]
+ raise Stop('invalid_scope_or_event')
 def main():
- if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch' or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook':
-  raise SystemExit('Manual main-branch capability probe only')
- scope=os.environ.get('BDL_SCOPE','')
- if scope not in SCOPES:raise SystemExit('Invalid scope')
- report=probe(scope,os.environ.get('BALLDONTLIE_FREE_KEY'),dt.datetime.now(dt.timezone.utc))
+ event=os.environ.get('GITHUB_EVENT_NAME')
+ if os.environ.get('GITHUB_ACTIONS')!='true' or event not in ('workflow_dispatch','schedule') or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook':
+  raise SystemExit('Main-branch capability probe only')
+ stamp=dt.datetime.now(dt.timezone.utc)
+ scope=select_scope(event,os.environ.get('BDL_SCOPE',''),stamp)
+ report=probe(scope,os.environ.get('BALLDONTLIE_FREE_KEY'),stamp)
  # Only aggregated counters; no raw responses or provider IDs in logs.
  print(json.dumps(report,ensure_ascii=True,indent=2))
- if report['status']=='missing_secret':raise SystemExit('Configure BALLDONTLIE_FREE_KEY first')
+ summary_path=os.environ.get('GITHUB_STEP_SUMMARY')
+ if summary_path:
+  with open(summary_path,'a',encoding='utf-8') as f:
+   f.write('### BALLDONTLIE private Free capability check\\n\\n')
+   f.write('Scope: '+scope+' · '+report['status']+' · '+str(report['requests'])+' requests\\n\\n')
+   f.write('| Endpoint | Status | Rows received | More pages |\\n|---|---|---:|---|\\n')
+   for name,result in report['endpoints'].items():
+    f.write(f"| {name} | {result['status']} | {result.get('received','—')} | {result.get('nextPage','—')} |\\n")
+   f.write('\\nNo raw provider rows, identifiers or credentials. Not an entitlement or publication authorization check.\\n')
+ if report['status']=='missing_secret' and event=='workflow_dispatch':raise SystemExit('Configure BALLDONTLIE_FREE_KEY first')
 if __name__=='__main__':main()
