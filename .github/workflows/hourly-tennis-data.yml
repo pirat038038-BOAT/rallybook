@@ -25,6 +25,7 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/football-data-free-recovery.py"
       - "scripts/refresh-market-odds.py"
       - "scripts/refresh-sports-context.py"
       - "scripts/refresh-sports-odds-fallback.py"
@@ -99,6 +100,8 @@ jobs:
           TZ: Asia/Bangkok
           VOLLEYBALLAPI_FREE_KEY: ${{ secrets.VOLLEYBALLAPI_FREE_KEY }}
           VOLLEYBALLAPI_PUBLICATION_APPROVED: ${{ vars.VOLLEYBALLAPI_PUBLICATION_APPROVED }}
+          FOOTBALLDATA: ${{ secrets.FOOTBALLDATA }}
+          FOOTBALLDATA_PUBLICATION_APPROVED: ${{ vars.FOOTBALLDATA_PUBLICATION_APPROVED }}
           API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
           API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED }}
           API_BASKETBALL_FREE_PROBE_APPROVED: ${{ vars.API_BASKETBALL_FREE_PROBE_APPROVED }}
