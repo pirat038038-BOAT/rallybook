@@ -268,3 +268,19 @@ console.log('PASS: calendar retained and legacy evidence counts');
  r.status='scheduled';pair.checkedAt='2026-11-29T08:00:00Z';assert(!S.sportApiFootballBoard(doc,'2026-12-01',now).includes('อันดับ 1 · 7 คะแนน'));
  console.log('PASS SportAPI.ai current standings display and historical/expiry guards');
 }
+
+{
+ const now=Date.parse('2026-12-01T08:00:00Z'),stamp=new Date(now).toISOString();
+ const team={rank:1,points:0,wins:0,draws:0,losses:0};
+ const pair={season:'2026/27',checkedAt:stamp,a:team,b:{...team,rank:2}};
+ const r={time:'15:00',competition:'League <A>',a:'A',b:'B',status:'scheduled',checkedAt:stamp,standings:pair};
+ const doc={provider:'SportAPI.ai',enabled:true,checkedAt:stamp,days:{'2026-12-01':{window:'complete',sourceCheckedAt:{'2026-11-30':stamp,'2026-12-01':stamp},matches:[r,{...r,standings:null},{...r,status:'completed'}]}}};
+ const html=S.sportApiFootballBoard(doc,'2026-12-01',now);
+ assert(html.includes('Monitoring ตารางคะแนน SportAPI.ai · 1/2 · 50.00%'));
+ assert(html.includes('League &lt;A&gt;'));
+ pair.checkedAt='2026-11-29T08:00:00Z';
+ assert(S.sportApiFootballBoard(doc,'2026-12-01',now).includes('0/2 · 0.00%'));
+ doc.days['2026-12-01'].matches=[{...r,status:'completed'}];
+ assert(S.sportApiFootballBoard(doc,'2026-12-01',now).includes('0/0 · —'));
+ console.log('PASS SportAPI.ai standings coverage monitor and expiry');
+}

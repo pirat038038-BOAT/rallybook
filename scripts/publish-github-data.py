@@ -226,10 +226,31 @@ def sportapi_board_readback(files, hashes, today):
  doc=json.loads(files[path][2].read_text())
  if doc.get('provider')!='SportAPI.ai' or not isinstance(doc.get('days'),dict):
   raise RuntimeError('Invalid SportAPI.ai board projection')
+ def counts(day):
+  rows=day.get('matches',[])
+  active=[r for r in rows if isinstance(r,dict) and r.get('status') in ('scheduled','live')]
+  def valid(r):
+   pair=r.get('standings')
+   if not isinstance(pair,dict) or not isinstance(pair.get('season'),str) or not pair['season'].strip():return False
+   try:
+    checked=dt.datetime.fromisoformat(pair['checkedAt'].replace('Z','+00:00'))
+    projected=dt.datetime.fromisoformat(doc['checkedAt'].replace('Z','+00:00'))
+    if not 0<=(projected-checked).total_seconds()<=86400:return False
+   except (ValueError,TypeError,AttributeError,KeyError):return False
+   for side in ('a','b'):
+    row=pair.get(side)
+    if not isinstance(row,dict) or not all(type(row.get(k)) is int for k in ('rank','points','wins','draws','losses')):return False
+    if row['rank']<1 or any(row[k]<0 for k in ('wins','draws','losses')):return False
+   return True
+  complete=sum(valid(r) for r in active)
+  return {'matches':len(rows),'window':day.get('window','unavailable'),
+          'activeMatches':len(active),'standingsCompleteMatches':complete,
+          'standingsMissingMatches':len(active)-complete,
+          'standingsCoveragePct':round(100*complete/len(active),2) if active else None}
  day=doc['days'].get(today,{})
  return {'enabled':doc.get('enabled') is True,'checkedAt':doc.get('checkedAt'),
-  'date':today,'matches':len(day.get('matches',[])), 'window':day.get('window','unavailable'),
-  'dates':{k:{'matches':len(v.get('matches',[])),'window':v.get('window')} for k,v in doc['days'].items()},
+  'date':today,**counts(day),
+  'dates':{k:counts(v) for k,v in doc['days'].items()},
   'sha256':hashes[path],'readerSha256':hashes['sports-daily.js'],'assetReadbackVerified':True,
   'scope':'separate source rows; not canonical counts or browser rendering'}
 
