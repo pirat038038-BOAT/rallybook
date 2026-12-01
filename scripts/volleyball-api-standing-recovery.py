@@ -256,11 +256,34 @@ def collection_gaps(rows,now):
             counts[date]+=1
     return counts
 
-def collection_day(now,counts):
+def collection_day(now,counts,attempts=None):
     today=now.astimezone(dt.timezone.utc).date().isoformat()
     yesterday=(now.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1)).isoformat()
-    if not counts.get(today) and counts.get(yesterday):return yesterday
-    return query_day(now,bool(counts.get(yesterday)))
+    eligible=[d for d in (today,yesterday) if counts.get(d,0)>0]
+    if len(eligible)<2:return eligible[0] if eligible else today
+    attempts=attempts if isinstance(attempts,dict) else {}
+    floor=dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    def priority(d):
+        last=stamp(attempts.get(d))
+        if last and last>now:last=None
+        return (last or floor,d!=today)
+    # Actual attempted dates, not the UTC hour of the queued workflow, decide
+    # fairness. This prevents repeated late runs from starving yesterday.
+    return min(eligible,key=priority)
+
+def collection_attempts(state,now):
+    days={now.astimezone(dt.timezone.utc).date().isoformat(),(now.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1)).isoformat()}
+    raw=state.get("dateAttempts")
+    raw=raw if isinstance(raw,dict) else {}
+    out={}
+    for d,v in raw.items():
+        t=stamp(v)
+        if d in days and t and t<=now:out[d]=t.isoformat()
+    legacy=stamp(state.get("lastAttempt"))
+    d=state.get("queryDate")
+    if isinstance(d,str) and d in days and legacy and legacy<=now and (d not in out or legacy>stamp(out[d])):
+        out[d]=legacy.isoformat()
+    return out
 
 def standing_targets(rows,external):
     # Bind across snapshots, not just today's Bangkok file. Reject ambiguous
@@ -452,13 +475,17 @@ def main():
     if len(history)>=45:report_skip("local_rolling_quota_reserve");return
     if not connection_preflight(token,approved):return
     state["requestAttempts"]=history
-    selected_day=collection_day(now,date_gaps)
+    date_attempts=collection_attempts(state,now)
+    selected_day=collection_day(now,date_gaps,date_attempts)
+    date_attempts[selected_day]=now.isoformat()
     print(json.dumps({"volleyballCollectionGapMatchesByUTCDate":date_gaps,"queryDate":selected_day}),flush=True)
     pages=state.get("pages")
     pages=pages if isinstance(pages,dict) else {}
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
-    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,queriedPages=[],recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
+    state.update(lastAttempt=now.isoformat(),dateAttempts=date_attempts,status="attempting",queryDate=selected_day,page=page,queriedPages=[],recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
+    for key in ("collectionDiagnostics","identityGapAnalysis","completeMatchPageEvidence","secondPageStatus","remaining"):
+        state.pop(key,None)
     if not reserve_request(state,now):report_skip("local_rolling_quota_reserve");return
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.

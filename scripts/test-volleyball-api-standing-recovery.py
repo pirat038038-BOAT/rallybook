@@ -328,4 +328,24 @@ class Tests(unittest.TestCase):
             self.assertTrue(M["reserve_request"](state,now+timedelta(hours=24)))
             self.assertEqual(len(state["requestAttempts"]),1)
 
+
+    def test_collection_date_rotates_by_attempt_not_queue_hour(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime(2026,12,1,14,tzinfo=timezone.utc)
+        counts={"2026-12-01":59,"2026-11-30":12}
+        self.assertEqual(M["collection_day"](now,counts,{}),"2026-12-01")
+        state={"lastAttempt":(now-timedelta(hours=1)).isoformat(),"queryDate":"2026-12-01"}
+        attempts=M["collection_attempts"](state,now)
+        self.assertEqual(M["collection_day"](now,counts,attempts),"2026-11-30")
+        attempts["2026-11-30"]=now.isoformat()
+        self.assertEqual(M["collection_day"](now+timedelta(hours=1),counts,attempts),"2026-12-01")
+        self.assertEqual(M["collection_day"](now,{"2026-12-01":0,"2026-11-30":2},attempts),"2026-11-30")
+
+    def test_collection_date_attempts_prune_expired_and_invalid(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime(2026,12,1,14,tzinfo=timezone.utc)
+        recent=(now-timedelta(hours=1)).isoformat()
+        state={"dateAttempts":{"2026-11-29":recent,"2026-11-30":"invalid","2026-12-01":(now+timedelta(hours=1)).isoformat()},"lastAttempt":recent,"queryDate":"2026-11-30"}
+        self.assertEqual(M["collection_attempts"](state,now),{"2026-11-30":recent})
+
 if __name__=="__main__":unittest.main()
