@@ -15,7 +15,7 @@ function run(html,odds){
  }
  const cut=(a,b)=>{const i=script.indexOf(a),j=script.indexOf(b,i);assert.ok(i>=0&&j>i,'missing section '+a);return script.slice(i,j)};
  const code=cut('const SPORTS=','const $=id')+cut('const WATCH_LIMIT','const matchStates')+cut('function snapshotPriceState','function matchFilter')+cut('function directoryGroups','function directoryFilter')+cut('const PRESET_STORAGE','let presets=[];')+cut('function inspectFixtureQuality','function qualityDraw')+cut('function hourlyHealthModel','let lastHourlyHealth=null;')+cut('function hourlyObservationHistory','let lastObservationHistory=null;');
- const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,extraColumnGapRows,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets,observationPeriods,observationGraph,sportObservationComparison,sportObservationGraph,sportObservationTrend,sportTrendGraph,providerEvidence,providerEfficiencyGraph};')();
+ const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,extraColumnGapRows,extraGapFilter,extraGapExportRows,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets,observationPeriods,observationGraph,sportObservationComparison,sportObservationGraph,sportObservationTrend,sportTrendGraph,providerEvidence,providerEfficiencyGraph};')();
  let passed=0;
  const check=(name,fn)=>{fn();passed++;console.log('PASS '+name)};
  const date='2026-11-28',now=Date.parse(date+'T01:00:00Z');
@@ -37,6 +37,16 @@ function run(html,odds){
   assert.equal(gaps.find(x=>x.key==='gender').eligible,null);
   assert.equal(gaps.find(x=>x.key==='competition').missing,null);
   assert.equal(H.extraColumnGapRows(feeds,date,new Set()).length,0);
+ });
+ check('extra gap issue filter and export preserve unknowns and zero',()=>{
+  const base={id:'baseball',key:'time',eligible:4,missing:0,recovered:1,coverage:100,stamp:row.stamp,cached:false,sourceDays:[]};
+  const unknown={...base,key:'country',eligible:null,missing:null,recovered:null,coverage:null,stamp:''};
+  const old={...base,cached:true},sourceGap={...base,sourceDays:['2026-11-27']};
+  assert.deepEqual(H.extraGapFilter([base,unknown,old,sourceGap],true),[unknown,old,sourceGap]);
+  const output=H.extraGapExportRows([base,unknown],date);
+  assert.equal(output[1][4],0);assert.equal(output[1][6],100);
+  assert.deepEqual(output[2].slice(3,7),['','','','']);
+  assert.equal(H.extraGapExportRows([sourceGap],date)[1][9],'2026-11-27');
  });
  check('12 supported dashboard sports',()=>assert.equal(H.SPORTS.length,12));
  check('invalid calendar day rejected',()=>assert.equal(H.validDay('2026-02-30'),false));
