@@ -148,12 +148,12 @@ def catalogue(data):
     return {'rowsReturned':len(rows),'validRows':len(valid),**pagination(data),**fields_report(c,fields,len(valid))}
 
 def profile(data,pid):
-    if data.get('id')!=pid:raise ValueError('player ID mismatch')
+    if not ident(data.get('id')) or data['id']!=pid:raise ValueError('player ID mismatch')
     checked=instant(data.get('ranking_checked_at'))
     birthday=data.get('birthday')
     try:birth_ok=isinstance(birthday,str) and dt.date.fromisoformat(birthday)<=dt.datetime.now(dt.timezone.utc).date()
     except ValueError:birth_ok=False
-    ranked=data.get('ranking_status')=='ranked' and ident(data.get('ranking')) and checked is not None
+    ranked=data.get('ranking_status')=='ranked' and ident(data.get('ranking')) and checked is not None and checked<=dt.datetime.now(dt.timezone.utc)
     return {'playerIdentityConfirmed':True,'fieldPresence':{'name':named(data.get('name')),'country':named(data.get('country')),
             'birthday':birth_ok,'hand':data.get('hand') in ('R','L'),'backhand':type(data.get('backhand')) is int and data['backhand'] in (1,2),
             'verifiedCurrentRank':bool(ranked),'rankingPoints':bool(ranked and integer(data.get('ranking_points')))},
@@ -166,6 +166,42 @@ def detail(data,mid,at=None):
     r['status']=data.get('status') if data.get('status') in ('upcoming','live','completed','cancelled') else None
     r['scope']='single_match; score_shape_not_result_validation'
     return r
+
+def fixture_match_audit(fixtures_payload, match_payloads):
+    # Only explicit provider-local link IDs; never infer an identity
+    # from a name, numeric coincidence or scheduled start time.
+    fs,_=unique_rows(fixtures_payload)
+    grouped={}
+    for payload in match_payloads:
+        rows,_=unique_rows(payload)
+        for row in rows:grouped.setdefault(row['id'],[]).append(row)
+    links=Counter(r['match_id'] for r in fs if ident(r.get('match_id')))
+    counts=Counter()
+    for f in fs:
+        mid=f.get('match_id')
+        if not ident(mid):counts['noExplicitMatchId']+=1;continue
+        if links[mid]!=1:counts['ambiguousFixtureLink']+=1;continue
+        matches_found=grouped.get(mid,[])
+        if not matches_found:counts['notOnRetrievedMatchPages']+=1;continue
+        if len(matches_found)!=1:counts['ambiguousMatchRows']+=1;continue
+        m=matches_found[0];p=obj(m.get('players'))
+        fa,fb=f.get('player1_id'),f.get('player2_id')
+        ma,mb=(obj(p.get(k)).get('id') for k in ('p1','p2'))
+        if not all(ident(i) for i in (fa,fb,ma,mb)) or fa==fb or ma==mb:
+            counts['participantIdentityMissing']+=1;continue
+        if (fa,fb)!=(ma,mb):
+            counts['reversedParticipants' if (fa,fb)==(mb,ma) else 'participantConflict']+=1;continue
+        counts['confirmedOrderedParticipants']+=1
+        # Report possible enrichment only, without writing to either source.
+        for k in ('surface','round_code','tournament','gender'):
+            v,w=f.get(k),m.get(k)
+            if not named(v) and named(w):counts['possibleFill_'+k]+=1
+            elif named(v) and named(w) and v.strip().casefold()!=w.strip().casefold():counts['conflict_'+k]+=1
+        v,w=f.get('is_qualifying'),m.get('is_qualifying')
+        if type(v) is not bool and type(w) is bool:counts['possibleFill_is_qualifying']+=1
+        elif type(v) is bool and type(w) is bool and v!=w:counts['conflict_is_qualifying']+=1
+    return {'validFixtures':len(fs),'distinctMatchIdsOnRetrievedPages':len(grouped),
+            'counts':dict(counts),'scope':'provider_local_explicit_links_only; review_not_import; retrieved_pages_only'}
 
 def history_sample_params(at):
     # One previous completed UTC day; avoid partly settled current-day results.
@@ -192,7 +228,7 @@ def history_summary(data,params):
             **fields_report(counts,fields,counts['eligible']),'byTier':dict(by_tier),'byBangkokDate':dict(by_date),
             'scope':'one_manual_history_sample; no public import; score_shape_only'}
 
-def collect(key,manual=False,history=False):
+def collect(key,manual=False,history=False,usage_only=False):
     report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
     # Usage calls are quota-exempt per provider. Recheck actual daily balance
     # before every data call, including when other clients use this key.
@@ -207,6 +243,11 @@ def collect(key,manual=False,history=False):
         report['endpoints'].append({'family':kind,**summary})
         return payload
     try:
+        if usage_only:
+            report['usageChecks']=1
+            report['balance']=usage(get('/usage',{},key))
+            report['status']='free_key_verified'
+            return report
         # Four data calls per scheduled run maximum, 24 hourly runs normally.
         # The provider's hard daily cap is authoritative; no retry on refusal.
         if history:
@@ -222,6 +263,7 @@ def collect(key,manual=False,history=False):
         u=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming')
         if u is None:report['status']='partial';return report
         rows=f.get('data',[])
+        report['fixtureMatchAudit']=fixture_match_audit(f,[live,u])
         # 'count' is page size, NOT the whole result set. Follow the
         # documented has_more flag; rotate which overflowing list gets
         # the existing fourth request so no extra quota is consumed.
@@ -231,6 +273,10 @@ def collect(key,manual=False,history=False):
         if choices:
             path,params,kind,offset=choices[dt.datetime.now(dt.timezone.utc).hour%len(choices)]
             extra=call(path,{**params,'limit':LIMIT,'offset':offset},kind)
+            if extra is not None:
+                if kind=='fixtures':
+                    report['extraFixturePageAudit']=fixture_match_audit(extra,[live,u])
+                else:report['fixtureMatchAudit']=fixture_match_audit(f,[live,u,extra])
         else:
             hour=dt.datetime.now(dt.timezone.utc).hour
             ids=sorted({r[k] for r in rows if isinstance(r,dict) for k in ('player1_id','player2_id') if ident(r.get(k))})
@@ -251,7 +297,8 @@ def main():
     if not key:report={'status':'disabled','reason':'missing_key','requests':0}
     elif os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise SystemExit('main workflow only')
-    else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true')
+    else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true',
+                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true')
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     print(json.dumps(report))
@@ -297,6 +344,31 @@ def self_test():
     hr=history_summary({'data':[{'id':12,'status':'completed','scheduled_time':'2026-11-30T18:00:00Z','winner':1,'tier':'utr','tape':{'coverage':'game'}},{'id':13,'status':'live','scheduled_time':'2026-11-30T18:00:00Z'}]},hp)
     assert hr['eligibleCompleted']==1 and hr['outOfScope']==1 and hr['byTier']=={'utr':1}
     assert hr['byBangkokDate']=={'2026-12-01':1} and hr['fieldsPresent']['winner']==1
+    f={'data':[{'id':1,'match_id':7,'player1_id':12,'player2_id':13,'is_qualifying':None}]}
+    m={'data':[{'id':7,'players':{'p1':{'id':12},'p2':{'id':13}},'surface':'hard','is_qualifying':False}]}
+    j=fixture_match_audit(f,[m])['counts']
+    assert j['confirmedOrderedParticipants']==1 and j['possibleFill_surface']==1 and j['possibleFill_is_qualifying']==1
+    assert fixture_match_audit(f,[m,m])['counts']['ambiguousMatchRows']==1
+    assert fixture_match_audit({'data':[{'id':1,'match_id':7,'player1_id':13,'player2_id':12}]},[m])['counts']['reversedParticipants']==1
+    assert fixture_match_audit({'data':[{'id':7}]},[m])['counts']['noExplicitMatchId']==1
+    # Exercise actual collector control flow without network or credentials.
+    from unittest.mock import patch
+    calls=[]
+    def mock_get(path,params,key,history_approved=False):
+        calls.append(path)
+        if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+        if path=='/fixtures':return {'data':[]}
+        raise AssertionError('unexpected network route')
+    with patch(__name__+'.get',side_effect=mock_get):
+        check=collect('fake',usage_only=True)
+        assert check['status']=='free_key_verified' and check['requests']==0 and calls==['/usage']
+        calls.clear()
+        check=collect('fake',manual=True)
+        assert check['status']=='observed' and check['requests']==1 and calls==['/usage','/fixtures']
+    calls.clear()
+    with patch(__name__+'.get',return_value={'tier':'pro','base_tier':'pro'}) as request:
+        check=collect('fake',manual=True)
+        assert check['status']=='failed' and check['requests']==0 and request.call_count==1
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':

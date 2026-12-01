@@ -7,6 +7,8 @@ import datetime as dt
 import json
 import os
 import sys
+import runpy
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -62,7 +64,7 @@ def safe_report(payload, headers):
         "hasMore": meta.get("has_more") is True
     }
 
-def probe(token, day, opener=None):
+def probe(token, day, opener=None, local=None):
     if not isinstance(token, str) or not token.strip():
         return {"status": "missing_secret", "requests": 0}
     try:
@@ -75,7 +77,13 @@ def probe(token, day, opener=None):
             body = res.read(2000001)
             if len(body) > 2000000:
                 return {"status":"response_too_large","requests":1}
-            return {"requests":1, **safe_report(json.loads(body), res.headers)}
+            payload=json.loads(body)
+            report={"requests":1, **safe_report(payload, res.headers)}
+            if report["status"]=="free_key_verified" and local is not None:
+                audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
+                report["coverageDiagnostic"]=audit["compare"](payload["data"],local,day)
+                report["coverageDiagnostic"]["sourcePageComplete"]=report["hasMore"] is False and payload["meta"].get("has_more") is False
+            return report
     except HTTPError as e:
         out = {"status":{401:"unauthorized",402:"payment_required_stop",403:"forbidden",429:"rate_limited"}.get(e.code,"http_error"),"httpStatus":e.code,"requests":1}
         if e.code == 429 and e.headers:
@@ -90,7 +98,13 @@ def main():
     if (os.environ.get("GITHUB_ACTIONS"),os.environ.get("GITHUB_REF"),os.environ.get("GITHUB_EVENT_NAME"),os.environ.get("GITHUB_REPOSITORY")) != ("true","refs/heads/main","workflow_dispatch","pirat038038-BOAT/rallybook"):
         print("Manual trusted main branch only.")
         return 1
-    result = probe(os.environ.get("SPORTSTATSAPI_FREE_KEY"), dt.datetime.now(dt.timezone.utc).date().isoformat())
+    day=dt.datetime.now(dt.timezone.utc).date().isoformat()
+    audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
+    try:local=audit["read_local"](day)
+    except (OSError,ValueError,TypeError):local=None
+    result = probe(os.environ.get("SPORTSTATSAPI_FREE_KEY"),day,local=local)
+    result["comparisonDateUtc"]=day
+    if local is None:result["localComparison"]="unavailable"
     body = json.dumps(result, indent=2, ensure_ascii=True)
     print(body)
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
