@@ -1,0 +1,51 @@
+name: Rallybook Daily Overview live page check
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/check-daily-overview-live.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify existing native Daily Overview route (read-only)
+        run: |
+          python - <<'PY'
+          import os, urllib.request, urllib.error
+          from html.parser import HTMLParser
+          URL = 'https://rallybook-wta-th.primebead25.chatgpt.site/daily-overview.html'
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = set()
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if 'id' in a: self.ids.add(a['id'])
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          try:
+              opener = urllib.request.build_opener(NoRedirect())
+              req = urllib.request.Request(URL, headers={'Cache-Control':'no-cache','Accept':'text/html','User-Agent':'Rallybook-DailyOverview-Check/1'})
+              with opener.open(req, timeout=30) as res:
+                  if res.status != 200: raise RuntimeError(f'HTTP {res.status}')
+                  if res.headers.get_content_type() != 'text/html': raise RuntimeError('Response is not HTML')
+                  data = res.read(2*1024*1024+1)
+                  if len(data)>2*1024*1024: raise RuntimeError('HTML exceeds probe limit')
+              page=Page(); page.feed(data.decode('utf-8'))
+              if not {'quality-panel','directory-load','overview-date'}.issubset(page.ids):
+                  raise RuntimeError('HTTP 200 but expected Daily Overview elements missing')
+              result='PASS: HTTP 200 and Daily Overview markers present. Browser execution and latest native revision still require verification.'
+          except urllib.error.HTTPError as error:
+              result=f'FAIL: HTTP {error.code}. Check native hosting publication or routing. No change to sports data.'
+          except Exception as error:
+              result=f'FAIL: {type(error).__name__}: {error}. No change to sports data.'
+          print(result)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
+              out.write('### Daily Overview native page check\n'+result+'\n')
+          if not result.startswith('PASS:'): raise SystemExit(1)
+          PY
