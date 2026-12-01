@@ -36,7 +36,9 @@ def missing(row):
         sides=row.get('standings') or []
         r=(sides[side] if side<len(sides) else None) or {}
         overall=(r.get('views') or {}).get('overall') or {}
-        for v in (r.get('rank'),r.get('points'),*(overall.get(k,r.get(k)) for k in ('wins','draws','losses'))):
+        rank=r.get('rank')
+        result+=not (type(rank) in (int,float) and 0<rank<10000 and int(rank)==rank)
+        for v in (r.get('points'),*(overall.get(k,r.get(k)) for k in ('wins','draws','losses'))):
             result+=not (type(v) in (int,float) and 0<=v<10000 and int(v)==v)
     return result
 def normalize(doc,feed,year,stamp):
@@ -68,27 +70,43 @@ def age(v,now):
     except (ValueError,TypeError):return None
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
+def inspect_targets(docs):
+    scores=collections.Counter();summary=collections.Counter()
+    for doc in docs:
+        for row in doc.get('matches',[]):
+            summary['fixtures']+=1
+            if row.get('status') not in ('scheduled','live'):continue
+            summary['activeFixtures']+=1
+            t=target(row)
+            if not t:continue
+            summary['eligibleFixtures']+=1
+            gap=missing(row)
+            if gap:
+                summary['fixturesWithGaps']+=1
+                scores[t]+=gap
+    return scores,dict(summary)
+
 def main():
     now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TZ).date()
     token=os.environ.get('FOOTBALLDATA','').strip()
+    state=read(STATE,{})
+    def report(status,**extra):
+        state['latestCheck']={'checkedAt':now.isoformat(),'status':status,**extra};save(STATE,state)
     if os.environ.get('FOOTBALLDATA_PUBLICATION_APPROVED')!='yes' or not token:
         # Overwrite any prior public cache when disabled; do not keep serving it.
         if OUT.exists():save(OUT,{'provider':'Football-Data.org','enabled':False,'tables':{}})
+        report('disabled',keyPresent=bool(token),publicationApproved=os.environ.get('FOOTBALLDATA_PUBLICATION_APPROVED')=='yes')
         print('Football-Data.org disabled: key or publication confirmation missing');return
-    if not token.isascii() or any(c.isspace() for c in token):print('Football-Data.org token format invalid');return
-    state=read(STATE,{})
+    if not token.isascii() or any(c.isspace() for c in token):report('invalid_token_format');print('Football-Data.org token format invalid');return
     cache=read(OUT,{'tables':{}})
     cache={'provider':'Football-Data.org','enabled':True,'attribution':CREDIT,'tables':{k:v for k,v in cache.get('tables',{}).items() if (a:=age(v.get('checkedAt'),now)) is not None and 0<=a<=86400}}
-    scores=collections.Counter()
-    for offset in range(3):
-        day=(today+dt.timedelta(days=offset)).isoformat()
-        doc=read(ROOT/'dist/sports-daily/football'/(day+'.json.gz'),{})
-        for row in doc.get('matches',[]):
-            t=target(row)
-            if t and missing(row):scores[t]+=missing(row)
-    if not scores:save(OUT,cache);return
+    docs=[read(ROOT/'dist/sports-daily/football'/((today+dt.timedelta(days=offset)).isoformat()+'.json.gz'),{}) for offset in range(3)]
+    scores,summary=inspect_targets(docs)
+    summary['targetLeagues']=len(scores)
+    summary['targetMissingFields']=sum(scores.values())
+    if not scores:report('no_eligible_gaps',**summary);save(OUT,cache);return
     last=age(state.get('attemptedAt'),now)
-    if last is not None and 0<=last<max(3600,state.get('cooldownSeconds',3600)):save(OUT,cache);return
+    if last is not None and 0<=last<max(3600,state.get('cooldownSeconds',3600)):report('global_cooldown',**summary);save(OUT,cache);return
     checks=state.setdefault('checks',{})
     choices=[]
     for (feed,year),gap in scores.items():
@@ -96,7 +114,7 @@ def main():
         a=age(prior.get('attemptedAt'),now)
         if a is not None and 0<=a<max(14400,prior.get('cooldownSeconds',14400)):continue
         choices.append((prior.get('attemptedAt',''),-gap,key,feed,year))
-    if not choices:save(OUT,cache);return
+    if not choices:report('league_cooldown',**summary);save(OUT,cache);return
     _,_,key,feed,year=min(choices)
     url=BASE+FEEDS[feed]+'/standings?season='+str(year)
     attempt={'attemptedAt':now.isoformat(),'status':'reserved','cooldownSeconds':14400,'source':url}
@@ -117,6 +135,6 @@ def main():
             state['cooldownSeconds']=wait
     except (OSError,ValueError,TypeError,KeyError):
         attempt.update(status='invalid_or_unavailable',cooldownSeconds=86400)
-    save(STATE,state);save(OUT,cache)
+    report(attempt['status'],tableKey=key,**summary);save(OUT,cache)
     print('Football-Data.org recovery',key,attempt['status'],flush=True)
 if __name__=='__main__':main()
