@@ -174,6 +174,10 @@ assert(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow).includes('2 : 0'));
 assert(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow).includes('&lt;script&gt;'));
 assert.equal(S.footballDataBoard(fdMatchDoc,'2026-12-02',fdNow),'');
 assert.equal(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow+25*3600000),'');
+assert(S.footballDataFallbackBoard(fdMatchDoc,'2026-12-01',fdNow).startsWith('<details open>'));
+assert.equal(S.footballDataFallbackBoard(fdMatchDoc,'2026-12-02',fdNow),'');
+assert.equal(S.footballDataFallbackBoard(fdMatchDoc,'2026-12-01',fdNow+25*3600000),'');
+assert.equal(S.footballDataFallbackBoard(null,'2026-12-01',fdNow),'');
 console.log('PASS: separate Football-Data.org board, selected day, freshness and escaping');
 
 // Unknown tournament dates are visible in the season catalog, not active OOP.
