@@ -148,3 +148,13 @@ assert P['weights'](b+[None,[],{'id':[]}],pair,d,t)=={'one':6,'two':8}
 assert P['weights'](b,[dict(x,stage='In Play') for x in pair],d,t)=={'one':8,'two':8}
 assert P['weights'](b,[dict(x,stage=' LIVE ') for x in pair],d,t)=={'one':8,'two':8}
 print('PASS: malformed archive row isolation and normalized in-play rejection.')
+
+# A prior no-price response must not permanently block a scheduled match.
+# Revisit only missing-price fixtures after the first rotation is exhausted.
+checked={'date':day,'keys':['1','2','3']}
+key,params,seen,restarted=M['volleyball_retry_target'](priority_links,checked,day,{'vb-1','vb-2'})
+assert (key,params,seen,restarted)==(('3',),{'game':'3'},['1','2'],True)
+assert M['volleyball_retry_target'](priority_links,checked,day,{'vb-1','vb-2','vb-3'})[0] is None
+assert M['volleyball_retry_target'](priority_links,{'date':day,'keys':['1']},day,{'vb-1'})[0]==('2',)
+assert M['volleyball_retry_target']({},checked,day,set())[0] is None
+print('PASS volleyball retry rotation after missing price response; existing reservation cap unchanged')

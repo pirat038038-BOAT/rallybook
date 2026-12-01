@@ -18,11 +18,15 @@ SOURCE_ROUTES={
     'freshPrice':['Scores24','MoviOdds','API-Sports'], 'source':['original fixture provider']}
 
 def fresh_pair(row, now):
+    if row.get('sourceConflicts'):return False
+    try:start=datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+    except (KeyError,TypeError,ValueError,AttributeError):return False
+    if not start.tzinfo:return False
     q=row.get('priceInfo') or {}; prices=row.get('prices') or []; sides=q.get('sides') or []
-    if len(prices)!=2 or not all(numeric(v) and v>1 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return False
+    if len(prices)!=2 or not all(numeric(v) and 1<v<100000 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return False
     book=sides[0].get('bookmaker')
     if not isinstance(book,str) or book.strip().casefold() in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') or book!=sides[1].get('bookmaker') or q.get('sameBookmaker') is False:return False
-    if q.get('identityVerified') is False or [s.get('price') for s in sides]!=prices:return False
+    if q.get('identityVerified') is False or q.get('sourceConflicts') or [s.get('price') for s in sides]!=prices:return False
     try:t=datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
     except (KeyError,TypeError,ValueError,AttributeError):return False
     if not t.tzinfo or not 0<=(now-t).total_seconds()<=3600:return False
@@ -30,7 +34,7 @@ def fresh_pair(row, now):
     if {phase,stage}&{'open','opening','close','closing','previous','final','historical','history'} or q.get('observationBasis')=='last_price_change':return False
     live=bool({phase,stage}&{'live','inplay','in_play'}) or q.get('inPlay') is True
     pre=bool({phase,stage}&{'prematch','pre_match','pregame','pre_game'}) or q.get('inPlay') is False
-    return not (live and pre) and ((row.get('status')=='live' and live) or (row.get('status')=='scheduled' and not live))
+    return not (live and pre) and ((row.get('status')=='live' and live and start<=t) or (row.get('status')=='scheduled' and not live and now<start))
 
 def numeric(v):
     return type(v) in (int,float) and 0<=v<float("inf")
@@ -47,19 +51,19 @@ def audit(doc,form_doc,now=None):
         f=(form_doc.get("matches") or {}).get(row["id"]) or {}
         if f.get("start")!=row.get("start") or f.get("ids")!=[row.get("aId"),row.get("bId")]: f={}
         def mark(k,available,applicable=True):
-            state="available" if available else "missing" if applicable else "notApplicable"
+            state="notApplicable" if not applicable else "available" if available else "missing"
             counts[(k,state)]+=1
             if state=="missing": missing.append(k)
         for k in ("date","time","competition","country","gender","discipline","round","a","b"):
             mark(k,bool(row.get(k)))
         mark("status",row.get("status") not in (None,"","unconfirmed"))
         score=row.get("score") or []
-        mark("score",len(score)==2 and all(score_value(v) for v in score),row.get("status") in ("live","completed"))
+        mark("score",not row.get("sourceConflicts") and len(score)==2 and all(score_value(v) for v in score),row.get("status") in ("live","completed"))
         parts=row.get("periodScores") or []
         parts_known=len(parts)==2 and all(isinstance(p,list) and p for p in parts) and len(parts[0])==len(parts[1]) and all(score_value(v) for p in parts for v in p)
         if row.get("status")=="completed":
             parts_known=parts_known and len(score)==2 and all(score_value(v) for v in score) and len(parts[0])==sum(int(v) for v in score)
-        mark("periodScores",parts_known,row.get("status") in ("live","completed"))
+        mark("periodScores",not row.get("sourceConflicts") and parts_known,row.get("status") in ("live","completed"))
         for i,side in enumerate(("A","B")):
             s=((row.get("standings") or [])+[None,None])[i] or {}
             p=((f.get("previous") or [])+[None,None])[i] or {}
