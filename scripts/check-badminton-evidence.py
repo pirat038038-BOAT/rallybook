@@ -149,3 +149,10 @@ again=dict(base,id='scores24-badminton-3',source='https://scores24.live/m-3')
 # A previously represented provider with a different event ID is not interchangeable.
 assert not scope['badminton_can_merge'](merged,again)
 print('PASS: strict all-provider identity, review-only duplicates and independent source provenance')
+
+# Keep original field-level evidence rather than restamping cached country data.
+target=dict(base,country='')
+source=dict(base,id='badmintonapi-badminton-ev_a',provider='Badminton API',country='THA',countryBasis='provider_tournament_calendar',fieldEvidence={'country':{'provider':'Badminton API','source':'https://badmintonapi.com/documentation/calendar','checkedAt':'2026-11-30T12:00:00Z','sourceTournamentId':'tr_test'}})
+scope['badminton_field_fill'](target,source)
+assert target['country']=='THA' and target['fieldEvidence']['country']==source['fieldEvidence']['country']
+print('PASS: retained exact field provenance during cross-source recovery')

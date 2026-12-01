@@ -28,7 +28,7 @@ def normalize(x,now):
  ai,an=side(x['side1']);bi,bn=side(x['side2'])
  if set(ai)&set(bi):raise ValueError('Overlapping participants')
  tour=x['tournament'];name=tour['name']
- if not isinstance(name,str) or not name.strip() or not isinstance(tour['id'],str) or not tour['id'].startswith('tr_'):raise ValueError('Unknown tournament')
+ if not isinstance(name,str) or not name.strip() or not isinstance(tour['id'],str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',tour['id']):raise ValueError('Unknown tournament')
  sets=x['sets'];games=x['games'];winner=x['winner']
  if type(winner) is not int or winner not in (1,2) or not isinstance(sets,list) or len(sets)!=2 or any(type(v) is not int for v in sets) or sets[winner-1]!=2 or sets[2-winner] not in (0,1):raise ValueError('Invalid result')
  if not isinstance(games,list) or len(games) not in (2,3):raise ValueError('Missing complete game scores')
@@ -39,7 +39,7 @@ def normalize(x,now):
   if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):raise ValueError('Invalid game')
   wins[int(g[1]>g[0])]+=1
  if wins!=sets:raise ValueError('Game/result disagreement')
- return dict(id='badmintonapi-badminton-'+mid,provider=PROVIDER,source='https://api.badmintonapi.com/v1/events/'+mid,checkedAt=now.isoformat(),date=start.date().isoformat(),time=start.strftime('%H:%M'),start=start.isoformat(),a=' / '.join(an),b=' / '.join(bn),aId='+'.join(sorted(ai)),bId='+'.join(sorted(bi)),competition=name,gender=gender,discipline=discipline,country='',round='',status='completed',statusDetail='finished',score=list(map(str,sets)),winner=winner,periodScores=[[str(g[i]) for g in games] for i in (0,1)],prices=[None,None],priceQuotes=[],sourceContexts=[])
+ return dict(id='badmintonapi-badminton-'+mid,provider=PROVIDER,source='https://api.badmintonapi.com/v1/events/'+mid,checkedAt=now.isoformat(),date=start.date().isoformat(),time=start.strftime('%H:%M'),start=start.isoformat(),a=' / '.join(an),b=' / '.join(bn),aId='+'.join(sorted(ai)),bId='+'.join(sorted(bi)),competition=name,sourceTournamentId=tour['id'],gender=gender,discipline=discipline,country='',round='',status='completed',statusDetail='finished',score=list(map(str,sets)),winner=winner,periodScores=[[str(g[i]) for g in games] for i in (0,1)],prices=[None,None],priceQuotes=[],sourceContexts=[])
 def collect(now,days,fetch=None,enabled=None):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  approved=os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')=='true'
@@ -196,6 +196,35 @@ def player_search(payload,query,now):
   if mid in candidates and candidates[mid]!=row:raise ValueError('Conflicting player search ID')
   candidates[mid]=row
  return {'query':query,'checkedAt':stamp.isoformat(),'candidates':sorted(candidates.values(),key=lambda r:(-r['score'],r['id'])),'source':SEARCH_URL,'bindingStatus':'unverified_candidates'}
+def recover_calendar_country(rows,cache,now):
+ # Same provider tournament ID, exact normalized event name and observed date
+ # interval only. Legacy/retained calendar records cannot establish new fields.
+ events={}
+ for season in cache.get('seasons',{}).values():
+  if not isinstance(season,dict):continue
+  for e in season.get('events',[]):
+   if isinstance(e,dict) and isinstance(e.get('id'),str):events.setdefault(e['id'],[]).append(e)
+ filled=0
+ for row in rows:
+  if row.get('provider')!=PROVIDER or row.get('country') or row.get('sourceConflicts'):continue
+  ident=row.get('sourceTournamentId')
+  if not isinstance(ident,str):continue
+  candidates=events.get('badmintonapi-'+ident,[])
+  if len(candidates)!=1:continue
+  e=candidates[0]
+  try:
+   stamp=dt.datetime.fromisoformat(e['observedAt'])
+   if stamp.tzinfo is None or stamp>now or now-stamp>dt.timedelta(hours=24):continue
+   if e.get('retainedPrevious') is not False or e.get('provider')!=PROVIDER or e.get('source')!='https://badmintonapi.com/documentation/calendar':continue
+   if not calendar_date(e['from'])<=calendar_date(row['date'])<=calendar_date(e['to']):continue
+   if ' '.join(e['name'].split()).casefold()!=' '.join(row['competition'].split()).casefold():continue
+   country=e.get('country')
+   if not isinstance(country,str) or not re.fullmatch(r'[A-Z]{3}',country) or country in ('UNK','TBD','NIL'):continue
+  except (ValueError,TypeError,KeyError,AttributeError):continue
+  row['country']=country;row['countryBasis']='provider_tournament_calendar'
+  row.setdefault('fieldEvidence',{})['country']={'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'sourceTournamentId':ident,'sourceMatchId':row['id']}
+  filled+=1
+ return filled
 def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None,player_names=()):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
@@ -300,4 +329,10 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
       reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':SEARCH_URL,'error':type(e).__name__})
  except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CALENDAR_URL,'error':type(e).__name__})
+ try:
+  cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+  if cache.get('schema')==1 and isinstance(cache.get('seasons'),dict):
+   report['calendarCountryFilled']=recover_calendar_country(rows,cache,dt.datetime.now(dt.timezone.utc) if request is None else now)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):
+  report['calendarCountryStatus']='unavailable'
  return rows,reports
