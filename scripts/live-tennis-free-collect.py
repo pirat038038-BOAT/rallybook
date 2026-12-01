@@ -84,21 +84,30 @@ def fields_report(counts,fields,n):
     return {'fieldsPresent':{k:counts[k] for k in fields},'fieldsMissing':{k:n-counts[k] for k in fields},
             'coveragePct':{k:round(100*counts[k]/n,2) if n else None for k in fields}}
 
+def date_only(v):
+    if not isinstance(v,str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',v):return None
+    try:return dt.date.fromisoformat(v)
+    except ValueError:return None
+
 def fixtures(data):
     rows,report=unique_rows(data)
-    fields=('tournament','round_code','surface','gender','is_qualifying','player1_id','player2_id','player1_name','player2_name','match_id','start_time')
-    counts=Counter(); dates=Counter(); tours=Counter(); statuses=Counter()
+    fields=('tournament','round','round_code','round_label','surface','gender','is_qualifying','player1_id','player2_id','player1_name','player2_name','match_id','start_time','event_date','created_at','updated_at','reason')
+    counts=Counter(); dates=Counter(); tours=Counter(); statuses=Counter(); source_dates=Counter(); reasons=Counter(); qualifying=Counter()
     for r in rows:
         start=instant(r.get('start_time'))
         dates[start.astimezone(TZ).date().isoformat() if start else 'unknown_local_date']+=1
+        ed=date_only(r.get('event_date'))
+        if ed:source_dates[ed.isoformat()]+=1
+        q=r.get('is_qualifying');qualifying['qualifying' if q is True else 'main' if q is False else 'unknown']+=1
+        if r.get('reason') in ('walkover','retired','cancelled','default','postponed'):reasons[r['reason']]+=1
         if named(r.get('tour')):tours[r['tour']]+=1
         if r.get('status') in ('scheduled','live','finished','cancelled','postponed'):statuses[r['status']]+=1
         for k in fields:
             v=r.get(k)
-            ok=ident(v) if k.endswith('_id') else type(v) is bool if k=='is_qualifying' else start is not None if k=='start_time' else named(v)
+            ok=ident(v) if k.endswith('_id') else type(v) is bool if k=='is_qualifying' else instant(v) is not None if k in ('start_time','created_at','updated_at') else ed is not None if k=='event_date' else named(v)
             if ok:counts[k]+=1
     return {**report,**fields_report(counts,fields,len(rows)),'byBangkokDate':dict(dates),'byRawTour':dict(tours),
-            'statusCounts':dict(statuses),'scope':'one_page; date_only_not_converted; no canonical mapping'}
+            'statusCounts':dict(statuses),'bySourceEventDate':dict(source_dates),'qualifyingStates':dict(qualifying),'terminalReasons':dict(reasons),'scope':'one_page; date_only_not_converted; no canonical mapping'}
 
 def score_fields(score,at):
     s=obj(score)
@@ -369,6 +378,9 @@ def self_test():
     with patch(__name__+'.get',return_value={'tier':'pro','base_tier':'pro'}) as request:
         check=collect('fake',manual=True)
         assert check['status']=='failed' and check['requests']==0 and request.call_count==1
+    dates=fixtures({'data':[{'id':3,'event_date':'2026-12-02','start_time':None,'is_qualifying':None},{'id':4,'event_date':'2026-02-30','is_qualifying':False,'reason':'walkover'}]})
+    assert dates['bySourceEventDate']=={'2026-12-02':1} and dates['byBangkokDate']=={'unknown_local_date':2}
+    assert dates['qualifyingStates']=={'unknown':1,'main':1} and dates['terminalReasons']=={'walkover':1}
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
