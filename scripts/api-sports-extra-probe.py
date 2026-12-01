@@ -279,7 +279,7 @@ def collect_import(sport,stamp):
    saved=B['publish'](D,games,target_date,now())
    report['sourceBoard']=saved
    report['gameRecovery']=saved['gameRecovery']
-  links=M['eligible_links'](games,primary,sport)
+  links=M['eligible_links'](games,primary,sport,target_date) if sport=='basketball' else M['eligible_links'](games,primary,sport)
   if gap_weights is not None:
    links={sid:pair for sid,pair in links.items() if gap_weights.get(pair[1].get('id'),0)>0}
   report.update(gameCount=len(games),matchedUpcoming=len(links))

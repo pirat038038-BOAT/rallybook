@@ -45,6 +45,17 @@ class Recovery(unittest.TestCase):
   b=board();b['matches'][0]['periodScores']=[['21'],['15']]
   F['apply'](b,[game()],STAMP)
   self.assertEqual(b['matches'][0]['periodScores'],[['21'],['15']])
+ def test_duplicate_malformed_and_same_team_ids(self):
+  for other in ({'id':10},dict(game(),timestamp=1),dict(game(),date='2026-12-02T00:00:00+07:00')):
+   b=board();before=copy.deepcopy(b)
+   counts=F['apply'](b,[game(),other],STAMP)
+   self.assertEqual(counts['duplicateSourceId'],2)
+   self.assertEqual(b,before)
+  g=game()
+  for team in g['teams'].values():team['id']=5
+  b=board();before=copy.deepcopy(b)
+  self.assertEqual(F['apply'](b,[g],STAMP)['invalidIdentity'],1)
+  self.assertEqual(b,before)
  def test_ot(self):
   g=game();g['scores']['home'].update(over_time=5,total=85);g['scores']['away'].update(over_time=4,total=64)
   # Even a valid source breakdown cannot overwrite a differing confirmed final.

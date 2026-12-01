@@ -267,3 +267,13 @@ with tempfile.TemporaryDirectory() as tmp:
  I['M']['save'](p,{'sport':'basketball','date':d,'matches':[]})
  assert P['read_input'](I['M']['read'],p,d,'matches')[1]=='ok'
 print('PASS basketball corrupt-date isolation and canonical input validation')
+
+# All basketball consumers reject the same malformed or conflicting /games IDs.
+assert I['eligible_links']([game,{'id':1}],[row],'basketball')=={}
+assert I['eligible_links']([{**game,'timestamp':1}],[row],'basketball')=={}
+assert I['eligible_links']([game],[row],'basketball','2026-11-29')=={}
+assert I['eligible_links']([game],[{**row,'date':'2026-11-29'}],'basketball')=={}
+same_team={**game,'teams':{'home':{'name':'Team A','id':5},'away':{'name':'Team B','id':5}}}
+assert I['eligible_links']([same_team],[row],'basketball')=={}
+assert I['eligible_links']([game],[row],'basketball',row['date'])
+print('PASS basketball shared fixture validation and date-scoped odds eligibility')

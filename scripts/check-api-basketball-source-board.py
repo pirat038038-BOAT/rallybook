@@ -27,6 +27,12 @@ class SourceBoard(unittest.TestCase):
   g['status']['short']='NS';doc=B['snapshot']([g],[],DAY,STAMP)
   self.assertIsNone(doc['matches'][0]['score'])
   self.assertIsNone(doc['matches'][0]['periodScores'])
+ def test_malformed_duplicate_is_quarantined_consistently(self):
+  g=G['game']();extra=copy.deepcopy(g);extra['id']=20;extra['teams']['home']['name']='Gamma'
+  doc=B['snapshot']([g,{'id':10},extra],G['board']()['matches'],DAY,STAMP)
+  self.assertEqual(doc['counts']['duplicateSourceId'],2)
+  self.assertEqual([r['sourceMatchId'] for r in doc['matches']],['20'])
+  self.assertEqual(doc['counts'].get('matched',0),0)
  def test_persist_and_retain(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
