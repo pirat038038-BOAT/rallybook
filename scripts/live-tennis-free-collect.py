@@ -538,8 +538,12 @@ def future_summary(data,params,at):
         if r.get('status')!='upcoming' or not params['from']<=day<=params['to']:
             outside+=1;continue
         valid.append(r)
+    complete=(report['hasMore'] is False and report['offset']==params.get('offset',0)==0
+        and report['limit']==params.get('limit',LIMIT) and report['pageCount']==report['rowsReturned']
+        and report['providerTotal']==len(valid)==report['rowsReturned'])
     return {**matches({'data':valid},at),**report,'requestedUtcDates':[params['from'],params['to']],
             'eligibleUpcomingRows':len(valid),'outsideRequestedScope':outside,'unknownStart':unknown,
+            'allReportedFutureRowsObserved':complete,
             'scope':'one future listing page; no annual completeness claim'}
 
 def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None):
@@ -792,6 +796,14 @@ def self_test():
     fp={'from':'2026-12-31','to':'2027-01-14'}
     ff=future_summary({'data':[{'id':1,'status':'upcoming','scheduled_time':'2027-01-01T00:00:00Z'},{'id':2,'status':'live','scheduled_time':'2027-01-01T01:00:00Z'},{'id':3,'status':'upcoming','scheduled_time':None}]},fp,t)
     assert ff['eligibleUpcomingRows']==1 and ff['outsideRequestedScope']==1 and ff['unknownStart']==1 and ff['byBangkokSeason']=={'2027':1}
+    assert not ff['allReportedFutureRowsObserved']
+    complete_page={'data':[{'id':1,'status':'upcoming','scheduled_time':'2027-01-01T00:00:00Z'}],
+        'meta':{'count':1,'total':1,'offset':0,'limit':LIMIT,'has_more':False}}
+    assert future_summary(complete_page,fp,t)['allReportedFutureRowsObserved']
+    assert not future_summary({**complete_page,'meta':{**complete_page['meta'],'has_more':True}},fp,t)['allReportedFutureRowsObserved']
+    assert not future_summary({**complete_page,'meta':{**complete_page['meta'],'total':2}},fp,t)['allReportedFutureRowsObserved']
+    assert not future_summary({**complete_page,'data':[{'id':1,'status':'live','scheduled_time':'2027-01-01T00:00:00Z'}]},fp,t)['allReportedFutureRowsObserved']
+
     assert future_window(t)['from']>t.date().isoformat()
     # Both slots already reserve enrichment even if all lists overflow.
     base=dt.datetime(2026,12,1,tzinfo=dt.timezone.utc)
