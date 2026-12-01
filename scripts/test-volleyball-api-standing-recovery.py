@@ -79,6 +79,18 @@ class Tests(unittest.TestCase):
         for meta in ({"next_page":None},{"next_page":1},{"next_page":5},{"next_page":"2"},None):
             self.assertEqual(M["next_page"](meta,1),1)
         self.assertEqual(M["next_page"]({"next_page":101},100),1)
+    def test_standing_priority_rotates_unresolved_leagues(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime(2026,12,1,12,tzinfo=timezone.utc)
+        counts={"cp_a":9,"cp_b":3,"cp_c":1}
+        choose=M["choose_competition"]
+        self.assertEqual(choose(counts,{},now),"cp_a")
+        self.assertEqual(choose(counts,{"cp_a":now.isoformat()},now),"cp_b")
+        self.assertEqual(choose(counts,{"cp_a":now.isoformat(),"cp_b":now.isoformat()},now),"cp_c")
+        self.assertEqual(choose(counts,{"cp_a":now.isoformat(),"cp_b":(now-timedelta(hours=2)).isoformat(),"cp_c":(now-timedelta(hours=1)).isoformat()},now),"cp_b")
+        self.assertIsNone(choose({"bad/id":10},{},now))
+        self.assertEqual(choose(counts,{"cp_a":"invalid"},now),"cp_a")
+
     def test_provider_retry_after(self):
         from datetime import datetime,timezone,timedelta
         now=datetime(2026,11,30,12,tzinfo=timezone.utc)

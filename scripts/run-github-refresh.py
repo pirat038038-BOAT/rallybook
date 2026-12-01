@@ -60,6 +60,36 @@ def verify_sports_today():
    'datedSourcesFailed':sum(x.get('status')=='failed' for x in current)}
  print('Sports snapshots:',json.dumps(summary,ensure_ascii=False),flush=True)
  return summary
+# Report configuration in private Actions logs/summary, never reveal key values or
+# infer that a configured key is valid. Preserve each collector's permission gate.
+def report_api_configuration():
+ specs=[
+  ('VolleyballAPI','VOLLEYBALLAPI_FREE_KEY','VOLLEYBALLAPI_PUBLICATION_APPROVED',('yes','true')),
+  ('BadmintonAPI','BADMINTONAPI_FREE_KEY','BADMINTONAPI_PUBLICATION_APPROVED',('true',)),
+  ('SportsAPI badminton','SPORTSAPI_BADMINTON_KEY','SPORTSAPI_BADMINTON_PUBLICATION_APPROVED',('true',)),
+  ('API-Sports football','API_SPORTS_FREE_KEY','API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED',('yes',)),
+  ('API-Sports basketball','API_SPORTS_FREE_KEY','API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED',('yes',)),
+  ('API-Sports volleyball','API_SPORTS_FREE_KEY','API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED',('yes',)),
+  ('Football-Data.org','FOOTBALLDATA','FOOTBALLDATA_PUBLICATION_APPROVED',('yes',)),
+  ('MoviOdds','MOVIODDS_FREE_KEY','MOVIODDS_FREE_AND_PUBLICATION_APPROVED',('yes',)),
+ ]
+ lines=['### Free API configuration (not a live connection test)','',
+        '| Provider | Secret present | Publication gate | Required approved value |','|---|---|---|---|']
+ for name,key,gate,values in specs:
+  present=bool(os.environ.get(key,'').strip())
+  raw=os.environ.get(gate,'')
+  approved=(raw.lower() if name=='VolleyballAPI' else raw) in values
+  status='approved' if approved else 'missing' if not raw else 'not approved / value mismatch'
+  lines.append(f"| {name} | {'yes' if present else 'missing'} | {gate}: {status} | {' or '.join(values)} |")
+ lines+=['','No credentials or provider payloads are included. Authorization and free-plan coverage must be verified separately.']
+ output='\n'.join(lines)+'\n'
+ print(output,flush=True)
+ summary=os.environ.get('GITHUB_STEP_SUMMARY')
+ if summary:
+  try:
+   with open(summary,'a',encoding='utf-8') as f:f.write(output)
+  except OSError:print('Configuration summary unavailable',flush=True)
+report_api_configuration()
 subprocess.run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
 if full:
  subprocess.run([sys.executable, "scripts/build-daily-surfaces.py"], cwd=ROOT, check=True)
