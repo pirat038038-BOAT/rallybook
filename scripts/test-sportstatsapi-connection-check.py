@@ -142,5 +142,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(preview["proposedMissingCells"],[])
         result=M["probe"]("test","2026-12-01",Opener(json.dumps(p).encode()),local=[row])
         self.assertNotIn("privatePreviewStatus",result)
+
+    def test_canonical_numeric_identity_and_schema_diagnostics(self):
+        A=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
+        m={"sport":"volleyball","match_id":"17","league_id":"8","league_name":"Example  League","start_at":"2026-12-01T01:00:00Z","home_team":{"id":"1","name":"Alpha"},"away_team":{"id":"2","name":"Beta"}}
+        r={"id":"x","a":"Alpha","b":"Beta","competition":"Example League","start":"2026-12-01T08:00:00+07:00"}
+        self.assertEqual(A["compare"]([m],[r],"2026-12-01")["uniqueExactMatches"],1)
+        self.assertEqual(A["compare"]([m,dict(m,match_id=17)],[r],"2026-12-01")["ambiguousMatches"],1)
+        self.assertEqual(A["compare"]([dict(m,away_team={"id":1,"name":"Beta"})],[r],"2026-12-01")["sourceIdentityValid"],0)
+        for v in (True,0,-1,1.0,"01","1.0"," 1","",None,10**18):
+            self.assertIsNone(A["identifier"](v))
+        diag=A["identity_schema"]([m,dict(m,home_team={"display_name":"private name"},sport=None)])
+        self.assertEqual(diag["home_teamIdDecimalString"],1)
+        self.assertEqual(diag["home_teamIdMissingOrInvalid"],1)
+        self.assertEqual(diag["home_teamDisplayNameOnly"],1)
+        self.assertEqual(diag["sportMismatchOrAbsent"],1)
+        self.assertNotIn("private name",json.dumps(diag))
+        result=M["probe"]("test","2026-12-01",Opener(json.dumps({"success":True,"data":[m],"meta":{"has_more":False}}).encode()),local=[r])
+        self.assertEqual(result["identitySchemaDiagnostic"]["match_idDecimalString"],1)
+        self.assertNotIn("Alpha",json.dumps(result))
+
 if __name__=="__main__":
     unittest.main()
