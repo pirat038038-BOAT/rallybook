@@ -1,0 +1,21 @@
+name: Basketball free games recovery regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/api-basketball-games-recovery.py'
+      - 'scripts/api-sports-extra-probe.py'
+      - 'scripts/check-api-basketball-games-recovery.py'
+      - '.github/workflows/basketball-free-games-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-api-basketball-games-recovery.py
+      - run: python scripts/check-api-sports-extra-probe.py
