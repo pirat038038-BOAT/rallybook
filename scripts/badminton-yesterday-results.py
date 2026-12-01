@@ -157,7 +157,45 @@ def catalog_entries(payload,kind,now):
   result[ident]=row
  if not result:raise ValueError('Empty reference catalog')
  return {'checkedAt':observed.isoformat(),'source':CATALOG_URLS[kind],'status':'ok','entries':sorted(result.values(),key=lambda r:r['id'])}
-def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None):
+SEARCH_URL='https://api.badmintonapi.com/v1/search'
+def search_names(rows):
+ # Only explicit singles competitors, not pair labels or placeholders.
+ result={}
+ for r in rows:
+  if r.get('discipline')!='singles' or r.get('sourceConflicts') or r.get('supplemental') or r.get('status') not in ('scheduled','live','completed'):continue
+  for k in ('a','b'):
+   name=r.get(k)
+   if not isinstance(name,str):continue
+   name=' '.join(name.split())
+   if not 3<=len(name)<=100 or not any(c.isalpha() for c in name) or any(c in name for c in '/\\<>') or name.casefold() in ('unknown','bye','tbd','tba','not available'):continue
+   result.setdefault(name.casefold(),name)
+ return sorted(result.values(),key=str.casefold)
+def choose_player_query(names,cache,now):
+ candidates=[]
+ for name in sorted(set(names),key=str.casefold):
+  if not isinstance(name,str) or not 3<=len(name)<=100:continue
+  old=cache.get(name.casefold(),{})
+  try:
+   stamp=dt.datetime.fromisoformat(old['checkedAt'])
+   if stamp.tzinfo is None or stamp>now:raise ValueError('Invalid stamp')
+   if now-stamp<dt.timedelta(days=7 if old.get('candidates') else 1):continue
+   candidates.append((stamp.timestamp(),name.casefold(),name))
+  except (KeyError,TypeError,ValueError):candidates.append((0,name.casefold(),name))
+ return min(candidates)[2] if candidates else None
+def player_search(payload,query,now):
+ meta=payload['meta'];data=payload['data']
+ stamp=dt.datetime.fromisoformat(meta['as_of'].replace('Z','+00:00'))
+ if stamp.tzinfo is None or stamp>now or now-stamp>dt.timedelta(hours=2) or not isinstance(data,list) or len(data)>10:raise ValueError('Invalid search response')
+ candidates={}
+ for x in data:
+  mid=x.get('id');name=x.get('name');country=x.get('country');score=x.get('score')
+  if x.get('kind')!='player' or not isinstance(mid,str) or not re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',mid) or not isinstance(name,str) or not name.strip() or len(name)>200 or type(score) not in (int,float) or not 30<=score<=100:raise ValueError('Invalid search candidate')
+  if country is not None and (not isinstance(country,str) or not re.fullmatch(r'[A-Z]{3}',country)):raise ValueError('Invalid candidate country')
+  row={'id':mid,'name':name.strip(),'country':country,'score':score}
+  if mid in candidates and candidates[mid]!=row:raise ValueError('Conflicting player search ID')
+  candidates[mid]=row
+ return {'query':query,'checkedAt':stamp.isoformat(),'candidates':sorted(candidates.values(),key=lambda r:(-r['score'],r['id'])),'source':SEARCH_URL,'bindingStatus':'unverified_candidates'}
+def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None,player_names=()):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
   rows,report=collect(now,days);return rows,[report]
@@ -229,6 +267,18 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CATALOG_URLS[kind],'error':type(e).__name__})
+   else:
+    search=cache.setdefault('playerSearch',{})
+    if not isinstance(search,dict):raise ValueError('Invalid player search cache')
+    name=choose_player_query(player_names,search,now)
+    if name:
+     try:
+      q=player_search(get(SEARCH_URL+'?'+urllib.parse.urlencode({'q':name,'kind':'player','limit':10})),name,dt.datetime.now(dt.timezone.utc) if request is None else now)
+      search[name.casefold()]=q
+      cache['playerSearch']=dict(sorted(search.items(),key=lambda kv:kv[1].get('checkedAt',''),reverse=True)[:2000]);save_json(calendar_path,cache)
+      reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'ok','matches':0,'candidates':len(q['candidates']),'cachedQueries':len(cache['playerSearch']),'source':SEARCH_URL,'bindingStatus':'unverified_candidates'})
+     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+      reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':SEARCH_URL,'error':type(e).__name__})
  except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CALENDAR_URL,'error':type(e).__name__})
  return rows,reports
