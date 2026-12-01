@@ -136,3 +136,7 @@ A current, correctly structured but paginated/truncated season calendar now keep
 
 ### Scores24 badminton dated fixture validation
 The public dated board rejects badminton fixtures without an explicit kickoff timezone, valid source identity or non-placeholder distinct participants. Boolean winners are not final winner evidence. Duplicate identical fixtures on a board collapse; conflicting fixture IDs are quarantined within that board, and malformed individual rows do not abort other valid fixtures. No extra requests or fabricated results. Bangkok date conversion remains based on the actual source instant, not the requested page date.
+
+
+### Same-source badminton final contradictions
+Before replacing an archived completed badminton fixture with a later completed observation of the exact same source ID, date, kickoff and ordered participant IDs, compare valid final match scores and known winners. On disagreement retain the original evidence, suppress the confirmed winner, and store the contradictory source observation for review. Repeated identical contradictions do not grow the log and a later matching observation cannot silently clear a dispute. Other identities and normal agreeing updates use the existing paths. No provider requests or other-sport changes; offline tests only.
