@@ -178,16 +178,15 @@ def summarize(kind,payload,t):
         pairs=fresh=0
         for books in groups.values():
             if not isinstance(books,dict):continue
-            for entries in books.values():
-                if not isinstance(entries,list):continue
-                for row in entries:
-                    if not isinstance(row,dict) or row.get('oddType')!='inplay' or not all(P['price'](row.get(k)) for k in ('od1','od2')):continue
-                    pairs+=1
-                    try:
-                        seconds=float(row.get('addTime'))
-                        age=t.timestamp()-seconds
-                        if 0<=age<=3600:fresh+=1
-                    except (TypeError,ValueError,OverflowError):pass
+            for row in books.values():
+                if not isinstance(row,dict) or row.get('oddType')!='inplay' or not all(P['price'](row.get(k)) for k in ('od1','od2')):continue
+                pairs+=1
+                try:
+                    if isinstance(row.get('addTime'),bool):continue
+                    seconds=float(row.get('addTime'))
+                    age=t.timestamp()-seconds
+                    if 0<=age<=3600:fresh+=1
+                except (TypeError,ValueError,OverflowError):pass
         return {'storedInPlayPairs':pairs,'timestampWithin60Minutes':fresh,'canonicalCoveragePct':None}
     raise ValueError('unknown endpoint family')
 
@@ -268,7 +267,11 @@ def self_test():
     assert live_ids({'success':True,'results':[ev]})==[42]
     assert live_ids({'success':True,'results':[ev,ev]})==[]
     assert live_ids({'success':True,'results':[{**ev,'matchKey':None,'matchId':'1-2-3-4'}]})==[]
-    print('PASS free Tennis API collector quota, rotation, identity and header guards')
+    quote={'od1':'1.9','od2':'2.0','oddType':'inplay','addTime':str(int(t.timestamp())-60)}
+    payload={'success':True,'result':{'Full Time Result':{'Book A':quote,'Book B':{**quote,'addTime':str(int(t.timestamp())-7200)},'Book C':{**quote,'oddType':'pre'}}}}
+    assert summarize('live_odds',payload,t)=={'storedInPlayPairs':2,'timestampWithin60Minutes':1,'canonicalCoveragePct':None}
+    assert summarize('results',{'data':[],'hasNextPage':False},t)=={'rowsReturned':0,'hasNextPage':False}
+    print('PASS free Tennis API collector quota, rotation, identity, quote shape and header guards')
 
 if __name__=='__main__':
     import sys
