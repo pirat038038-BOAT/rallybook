@@ -73,3 +73,15 @@ console.log('PASS: tennis tournament counts, same-name male/female separation, e
  const h=X.tournamentListHTML(v,new Set(['a','c']),gs);assert(h.includes('data-tournament-header')&&h.includes('data-tournament-status="live"')&&h.includes('เฉพาะที่เลือก')&&h.includes('รวมทั้งหมด'));
  console.log('PASS country/status filters, ascending count, selected totals and status buttons');
 }
+
+{
+ const X=context.window.RallybookDaily,base={event:{url:'time-a',title:'Time League',country:'TH',level:'ATP 250'},a:{name:'A'},b:{name:'B'}},other={...base,event:{...base.event,url:'time-b',title:'Other League'}};
+ const fixtures=[{...base,id:'late',time:'23:10',status:'scheduled'},{...base,id:'early',time:'00:00',status:'completed'},{...base,id:'unknown',time:'TBD',status:'scheduled'},{...base,id:'badtime',time:'24:00',status:'scheduled'},{...base,id:'cancel',time:'23:59',status:'cancelled'},{...base,id:'postpone',time:'22:00',status:'postponed'},{...base,id:'late',time:'23:58',status:'scheduled'},{...other,id:'single',time:'09:30',status:'scheduled'}];
+ const groups=X.tournamentGroups(fixtures),g=groups.find(r=>r.title==='Time League'),single=groups.find(r=>r.title==='Other League');
+ assert.equal(g.matches,6);assert.equal(g.firstTime,'00:00');assert.equal(g.lastTime,'23:10');assert.equal(g.timedMatches,2);assert.equal(g.timeEligible,4);assert.equal(single.firstTime,'09:30');assert.equal(single.lastTime,'09:30');
+ const html=X.tournamentListHTML(groups,new Set(groups.map(r=>r.key)));assert(html.includes('เวลาเริ่มคู่แรก – คู่สุดท้าย (ไทย)')&&html.includes('00:00 – 23:10')&&html.includes('ทราบเวลา 2/4')&&html.includes('09:30 – 09:30'));
+ const rowWidths=[...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(m=>[...m[1].matchAll(/<t[dh](?:\s[^>]*)?>/g)].reduce((n,c)=>n+Number(c[0].match(/colspan="(\d+)"/)?.[1]||1),0));assert(rowWidths.every(n=>n===15));
+ const missing={...g,key:'missing',firstTime:null,lastTime:null};assert.equal(X.tournamentSort([single,missing,g],'start-asc',r=>r)[0].key,g.key);assert.equal(X.tournamentSort([single,missing,g],'end-desc',r=>r).at(-1).key,'missing');
+ const sheet=X.tournamentReportSheets(groups,groups,new Set(groups.map(r=>r.key)),r=>r,'tennis','2026-12-01')[1].rows;const row=sheet.find(r=>r[3]==='Time League');assert.equal(row.at(-4),'00:00');assert.equal(row.at(-3),'23:10');assert.equal(row.at(-2),2);assert.equal(row.at(-1),4);assert.equal(row.length,sheet[0].length);
+ console.log('PASS: tournament kickoff range, Thai midnight, missing time, excluded postponed/cancelled, sorting, aligned footer and export');
+}
