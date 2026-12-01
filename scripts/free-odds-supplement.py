@@ -351,7 +351,13 @@ def approved_bind(m,rows,approvals,sport):
  if type(approval.get('reversed')) is not bool:return None
  candidates=[r for r in rows if r['id']==approval.get('matchId') and fixture_signature(r)==approval.get('fixture') and compatible_context(m,r)]
  if len(candidates)!=1:return None
- r=candidates[0];st=instant(m.get('kickoff_utc'));rt=instant(r.get('start'))
+ r=candidates[0]
+ # A reviewed gender is a fixed identity constraint, even when one feed omits it.
+ expected=approval.get('gender')
+ if expected is not None:
+  if expected not in ('men','women','mixed'):return None
+  if any(textkey(x.get('gender')) not in ('',textkey(expected)) for x in (m,r)):return None
+ st=instant(m.get('kickoff_utc'));rt=instant(r.get('start'))
  if not st or not rt or abs((st-rt).total_seconds())>86400:return None
  return {**r,'_movioddsReversed':approval['reversed'],'_movioddsMappingMode':'reviewed_source_id'}
 def resolve_board(matches,rows,sport,approvals):
