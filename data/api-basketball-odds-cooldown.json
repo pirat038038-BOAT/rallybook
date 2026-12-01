@@ -3,6 +3,10 @@
     "409|2026-2027": {
       "reason": "provider_plan_restricted",
       "checkedAt": "2026-12-01T12:04:27.576792+00:00"
+    },
+    "12|2026-2027": {
+      "reason": "provider_plan_restricted",
+      "checkedAt": "2026-12-01T18:20:25.691079+00:00"
     }
   }
 }
