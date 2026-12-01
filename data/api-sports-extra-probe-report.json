@@ -1,31 +1,31 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-01T07:59:21.346251+00:00",
-      "reservedHour": "2026-12-01T07",
+      "attemptedAt": "2026-12-01T08:08:47.183506+00:00",
+      "reservedHour": "2026-12-01T08",
       "requests": 2,
       "reserved": 2,
       "mode": "approved_supplement",
-      "status": "stopped",
+      "status": "games_and_league_catalogue",
       "marketGaps": {
         "2026-12-01": {
           "moneyline": {
-            "missing": 8,
+            "missing": 7,
             "stale": 0,
             "fresh": 0
           },
           "handicap": {
-            "missing": 8,
+            "missing": 7,
             "stale": 0,
             "fresh": 0
           },
           "totals": {
-            "missing": 8,
+            "missing": 7,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 8,
+            "missing": 7,
             "stale": 0,
             "fresh": 0
           }
@@ -53,37 +53,41 @@
           }
         }
       },
-      "targetDate": "2026-12-02",
-      "upcomingCanonical": 48,
-      "missingOrStaleMarketWeight": 377,
-      "remaining": 96,
+      "targetDate": "2026-12-01",
+      "upcomingCanonical": 7,
+      "missingOrStaleMarketWeight": 56,
+      "remaining": 94,
       "sourceBoard": {
-        "sourceCount": 141,
-        "normalized": 141,
+        "sourceCount": 83,
+        "normalized": 83,
         "matched": 7,
         "reasons": {
           "duplicateSourceId": 0,
-          "participant_or_competition_unresolved": 131,
-          "competition_or_context_mismatch": 2,
-          "matched": 7,
-          "ambiguous_scoped_identity": 1
+          "competition_or_context_mismatch": 12,
+          "participant_or_competition_unresolved": 64,
+          "matched": 7
         },
         "saved": true,
         "gameRecovery": {
-          "sourceFixtures": 141,
+          "sourceFixtures": 83,
           "matched": 7,
           "identityRejected": 0
         }
       },
       "gameRecovery": {
-        "sourceFixtures": 141,
+        "sourceFixtures": 83,
         "matched": 7,
         "identityRejected": 0
       },
-      "gameCount": 141,
-      "matchedUpcoming": 7,
+      "gameCount": 83,
+      "matchedUpcoming": 0,
       "excludedNoAdvertisedOdds": 0,
-      "reason": "free_plan_headers_unconfirmed"
+      "leagueCatalogue": {
+        "received": 428,
+        "leagues": 428,
+        "seasons": 3715,
+        "saved": true
+      }
     }
   }
 }
