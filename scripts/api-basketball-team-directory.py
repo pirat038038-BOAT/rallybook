@@ -1,0 +1,51 @@
+"""Bounded API-Basketball team directory from documented /teams league+season.
+Separate source scope; a team ID never implies an automatic canonical alias.
+"""
+import pathlib,re,runpy
+from collections import Counter
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+L=runpy.run_path(str(ROOT/'scripts/api-basketball-league-capabilities.py'))
+M=L['M']
+SOURCE=L['SOURCE']
+def valid_scope(league,season):
+    return isinstance(league,str) and bool(re.fullmatch(r'[1-9][0-9]{0,11}',league)) and L['season'](season)==season and isinstance(season,str)
+def path(dist,league,season):
+    if not valid_scope(league,season):raise ValueError('invalid_team_scope')
+    return dist/'basketball-api'/'teams'/league/(season+'.json.gz')
+def choose(dist,games,stamp):
+    # Prioritize leagues appearing most often in the already downloaded games.
+    # A failed entitlement check cools down seven days; an empty response one day.
+    counts=Counter()
+    for g in games:
+        if not isinstance(g,dict) or not isinstance(g.get('league'),dict):continue
+        l=g['league'];lid=l.get('id');s=L['season'](l.get('season'))
+        if type(lid) is not int or not s or not valid_scope(str(lid),s):continue
+        counts[(str(lid),s)]+=1
+    choices=[]
+    for (lid,s),n in counts.items():
+        p=path(dist,lid,s);doc=M['read'](p,{})
+        if not isinstance(doc,dict):doc={}
+        if doc.get('leagueId')==lid and doc.get('season')==s and doc.get('provider')=='API-Basketball':
+            t=M['instant'](doc.get('attemptedAt'))
+            ttl=86400 if doc.get('status')=='empty' else 7*86400
+            if t and 0<=(stamp-t).total_seconds()<ttl:continue
+        choices.append((-n,lid,s))
+    if not choices:return None
+    _,lid,s=min(choices)
+    return {'league':lid,'season':s}
+def store(dist,params,rows,stamp,denied=False):
+    lid,s=params['league'],params['season'];p=path(dist,lid,s)
+    old=M['read'](p,{})
+    if not isinstance(old,dict) or old.get('leagueId')!=lid or old.get('season')!=s or old.get('provider')!='API-Basketball':old={}
+    counts=Counter(r.get('id') for r in rows if isinstance(r,dict) and type(r.get('id')) is int)
+    teams=[]
+    for r in rows:
+        if not isinstance(r,dict) or type(r.get('id')) is not int or r['id']<=0 or counts[r['id']]!=1 or not L['text'](r.get('name')):continue
+        c=r.get('country');c=c if isinstance(c,dict) else {}
+        teams.append({'teamId':str(r['id']),'name':L['text'](r['name']),'country':L['text'](c.get('name')),'countryCode':L['text'](c.get('code')),'national':L['boolean'](r.get('national'))})
+    teams.sort(key=lambda r:(r['name'],r['teamId']))
+    status='plan_restricted' if denied else 'ok' if teams else 'empty'
+    doc={'provider':'API-Basketball','source':SOURCE,'leagueId':lid,'season':s,'attemptedAt':stamp.isoformat(),'status':status,'sourceOnly':True,'teams':old.get('teams',[]),'checkedAt':old.get('checkedAt')}
+    if status=='ok':doc.update(teams=teams,checkedAt=stamp.isoformat())
+    M['save'](p,doc)
+    return {'status':status,'received':len(rows),'normalized':len(teams),'retained':len(doc['teams']),'leagueId':lid,'season':s}

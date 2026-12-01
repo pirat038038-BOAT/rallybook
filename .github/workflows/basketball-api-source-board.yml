@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/api-basketball-source-board.py'
+      - 'scripts/api-basketball-team-directory.py'
+      - 'scripts/check-api-basketball-team-directory.py'
       - 'scripts/api-basketball-league-capabilities.py'
       - 'scripts/check-api-basketball-league-capabilities.py'
       - 'scripts/api-sports-extra-probe.py'
@@ -25,6 +27,7 @@ jobs:
         with:
           node-version: '22'
       - run: python scripts/check-api-basketball-source-board.py
+      - run: python scripts/check-api-basketball-team-directory.py
       - run: python scripts/check-api-basketball-league-capabilities.py
       - run: python scripts/check-api-sports-extra-probe.py
       - run: node scripts/check-api-basketball-source-board.cjs

@@ -63,7 +63,13 @@ class Stop(Exception):pass
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):return None
 def fetch(sport,path,params,report,day):
- if sport not in SPORTS or (path not in ('/games','/odds') and not (sport=='basketball' and path=='/leagues' and report.get('mode')=='approved_supplement' and not params)):raise Stop('invalid_endpoint')
+ extra_ok=False
+ if sport=='basketball' and report.get('mode')=='approved_supplement':
+  if path=='/leagues' and not params:extra_ok=True
+  elif path=='/teams' and isinstance(params,dict) and set(params)=={'league','season'}:
+   T=runpy.run_path(str(ROOT/'scripts/api-basketball-team-directory.py'))
+   extra_ok=T['valid_scope'](params['league'],params['season'])
+ if sport not in SPORTS or (path not in ('/games','/odds') and not extra_ok):raise Stop('invalid_endpoint')
  if utc_day(now())!=day:raise Stop('reservation_expired')
  if report['requests']>=CAP:raise Stop('reserved_limit')
  if report.get('mode')=='approved_supplement' and now().strftime('%Y-%m-%dT%H')!=report['reservedHour']:raise Stop('reservation_expired')
@@ -200,6 +206,18 @@ def collect_import(sport,stamp):
      leagues=fetch(sport,'/leagues',{},report,day)
      report['leagueCatalogue']=L['publish'](D,leagues,now())
      report['status']='games_and_league_catalogue';return report
+    # Keep alternate-hour spare requests for schedules. A team catalogue is
+    # selected only when the existing games request and quota leave room.
+    if now().astimezone(TZ).hour%2==0:
+     T=runpy.run_path(str(ROOT/'scripts/api-basketball-team-directory.py'))
+     team_params=T['choose'](D,games,now())
+     if team_params:
+      try:team_rows=fetch(sport,'/teams',team_params,report,day)
+      except Stop as e:
+       if str(e)=='provider_plan_restricted':report['teamDirectory']=T['store'](D,team_params,[],now(),denied=True)
+       raise
+      report['teamDirectory']=T['store'](D,team_params,team_rows,now())
+      report['status']='games_and_team_directory';return report
     second=B['secondary_date'](target_date,now().astimezone(TZ))
     second_games=fetch(sport,'/games',{'date':second,'timezone':'Asia/Bangkok'},report,day)
     report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
