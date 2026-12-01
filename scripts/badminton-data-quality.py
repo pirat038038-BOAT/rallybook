@@ -82,7 +82,7 @@ def valid_games(r):
   hi,lo=max(x,y),min(x,y)
   if not ((hi==21 and lo<=19)or(21<hi<30 and hi-lo==2)or(hi==30 and lo in (28,29))):return False
   a+=x>y;b+=y>x
- return max(a,b)==2 and r.get('winner')==(1 if a==2 else 2) and list(map(n,r.get('score')or []))==[a,b]
+ return max(a,b)==2 and r.get('winner')==(1 if a==2 else 2) and isinstance(r.get('score'),list) and list(map(n,r['score']))==[a,b]
 def stats(rows):
  confirmed=[r for r in rows if r.get('status')=='completed' and r.get('winner')in (1,2) and not r.get('sourceConflicts')]
  eligible=[r for r in rows if r.get('status')in ('scheduled','live','completed') and not r.get('sourceConflicts')]
@@ -97,7 +97,7 @@ def column_gaps(rows,generated_at):
  def text(v):return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','ไม่ระบุ','ไม่มีข้อมูล','null','none')
  def pair(r):
   v=r.get('score')
-  return isinstance(v,list) and len(v)==2 and all(re.fullmatch(r'[0-9]+',str(x)) for x in v)
+  return isinstance(v,list) and len(v)==2 and all(re.fullmatch(r'[0-9]+',str(x)) and int(x)<=2 for x in v)
  def rank(r,i):
   p=r.get('bwfRanks')
   return isinstance(p,list) and len(p)==2 and isinstance(p[i],dict) and type(p[i].get('rank')) is int and p[i]['rank']>0

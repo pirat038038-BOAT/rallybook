@@ -80,3 +80,7 @@ Persist the last optional calendar/catalog attempt independently of successful s
 
 ### Archive price-gap diagnostics
 Expose record rejection reasons, incomplete/conflicting pair groups, and ambiguous fixture counts inside the existing shared bridge health JSON for badminton. These are separate denominators (archive records, groups, fixtures) and must not be added together. No new API requests or relaxed identity/time validation. An unavailable archive remains distinct from an archive with no qualifying pairs. Latest inspected bridge snapshot at 19:25 Bangkok on December 1 reported 132 daily rows, 36 eligible scheduled fixtures, and zero recent selected pairs; this is not global coverage or all-market coverage.
+
+
+### Column quality monitor
+Expose existing canonical daily column gaps in the badminton quality panel, with today/upcoming/last 90 observed dates, missing-only filter, per-field coverage bars, and aggregate CSV. Preserve distinct eligible denominators and show zero samples as unavailable. Source labels describe recovery targets, not successful downloads. Match score coverage rejects malformed or out-of-range best-of-three game counts. Existing CI now runs the dedicated UI regression. No new provider requests, export of raw source rows, or ranking inference.

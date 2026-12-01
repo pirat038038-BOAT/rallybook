@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "dist/sports-daily.js"
+      - "dist/badminton-data-quality.js"
+      - "scripts/check-badminton-data-quality.cjs"
       - "scripts/badminton-data-quality.py"
       - "scripts/check-badminton-data-quality.py"
       - "scripts/check-sports-daily.cjs"
@@ -22,3 +24,4 @@ jobs:
           node-version: '22'
       - run: python scripts/check-badminton-data-quality.py
       - run: node scripts/check-sports-daily.cjs
+      - run: node scripts/check-badminton-data-quality.cjs

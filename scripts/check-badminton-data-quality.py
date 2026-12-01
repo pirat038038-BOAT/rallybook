@@ -67,3 +67,10 @@ gaps={x['column']:x for x in Q['column_gaps']([bad,dict(base,statusDetail='Award
 assert gaps['status']['missing']==1 and gaps['country']['missing']==1 and gaps['round']['missing']==2
 assert gaps['gameScores']['eligible']==0 and gaps['category']['missing']==2
 print('PASS: awarded and placeholder gap accounting')
+
+assert not Q['valid_games'](dict(base,score=2))
+assert not Q['valid_games'](dict(base,score='20'))
+for score in ([21,15],[2,3],['2','unknown']):
+ gaps={x['column']:x for x in Q['column_gaps']([dict(base,score=score)],now)}
+ assert gaps['score']['missing']==1
+print('PASS: malformed match-level game counts do not satisfy score coverage')

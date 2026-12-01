@@ -22,3 +22,12 @@ console.log('PASS: freshness scope and legacy missing report');
 const csv=Q.gapCSV(Q.gapRows(fresh,'missing'));assert(csv.includes('"missing"')&&!csv.includes('"stale"'));assert(csv.charCodeAt(0)===0xfeff);assert(Q.gapCSV([{a:'=1+1'}]).includes("'=1+1"));assert(Q.gapCSV([{a:'\tname'}]).includes("'\tname"));
 const now=new Date('2026-11-30T05:00:00Z');assert.equal(Q.reportNotice({generatedAt:'2026-11-30T04:00:00Z',asOf:'2026-11-30'},now),'');assert(Q.reportNotice({generatedAt:'2026-11-30T03:59:59Z',asOf:'2026-11-30'},now));assert(Q.reportNotice({generatedAt:'2026-11-30T04:00:00Z',asOf:'2026-11-29'},now));
 console.log('PASS: filtered export and stale report warnings');
+
+const cols=[{column:'round',eligible:10,missing:8,sources:['SportsAPI','<BWF>']},{column:'gameScores',eligible:0,missing:0,sources:[]},{column:'rankA',eligible:10,missing:3,sources:['BWF']},{column:'score',eligible:2,missing:3,sources:[]}];
+const colDoc={columnGapsToday:cols,columnGapsUpcoming:[cols[2]],days:[{date:'2026-11-30',columnGaps:[cols[0]]}]};
+const c=Q.columnRows(colDoc);assert.equal(c.length,3);assert.equal(c[0].column,'round');assert.equal(Q.columnRows(colDoc,'today',true).length,2);assert.equal(Q.columnRows(colDoc,'upcoming').length,1);assert.equal(Q.columnRows(colDoc,'2026-11-30').length,1);assert.equal(Q.columnRows(colDoc,'2027-01-01'),null);
+const h=Q.columnHtml(c);assert(h.includes('20.00%')&&h.includes('&lt;BWF&gt;')&&h.includes('—')&&!h.includes('NaN'));
+assert(Q.columnHtml(null).includes('ยังไม่มีรายงาน'));
+const exported=Q.columnCSV(c,'today','2026-12-01T12:00:00Z');assert(exported.charCodeAt(0)===0xfeff&&exported.includes('"20.00"')&&exported.includes('"gameScores","0","0","0",""'));
+assert(Q.columnCSV([{column:'=x',eligible:1,missing:1,sources:[]}],'today','').includes("'=x"));
+console.log('PASS: column coverage scopes, zero denominators, filtered aggregate export and escaped rendering');
