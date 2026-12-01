@@ -296,6 +296,14 @@ function sportApiFootballBoard(doc,date,now=Date.now(),open=false){
   return 'อันดับ '+v.rank+' · '+v.points+' คะแนน<br>ช/ส/พ '+v.wins+'/'+v.draws+'/'+v.losses+goals+'<br><small>'+esc(pair.season)+' · '+esc(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</small>'+sportApiRankHistory(v.rankHistory,now);
  };
 
+ const gapLabels={outside_reviewed_scope:'นอกขอบเขตลีกที่ตรวจสอบ',table_not_collected:'ยังไม่ได้รับตารางคะแนน',table_stale:'ตารางคะแนนหมดอายุ',pair_unverified:'ยังยืนยันทีมทั้งคู่ไม่ได้'};
+ const gapCounts=new Map();
+ for(const r of rows){
+  if(!['scheduled','live'].includes(r.status)||validStanding(r,'a')&&validStanding(r,'b'))continue;
+  const reason=Object.hasOwn(gapLabels,r.standingsGap)?r.standingsGap:'unknown';
+  gapCounts.set(reason,(gapCounts.get(reason)||0)+1);
+ }
+ const gaps='<p>สาเหตุข้อมูลขาด: '+([...gapCounts].map(([reason,count])=>esc(gapLabels[reason]||'ยังไม่ทราบ / ข้อมูลหมดอายุ')+' '+count).join(' · ')||'—')+'</p>';
  const groups=new Map();
  for(const r of rows){
   if(!['scheduled','live'].includes(r.status))continue;
@@ -305,7 +313,7 @@ function sportApiFootballBoard(doc,date,now=Date.now(),open=false){
  }
  const active=[...groups.values()].reduce((n,g)=>n+g.active,0),covered=[...groups.values()].reduce((n,g)=>n+g.complete,0);
  const pct=(a,b)=>b?(100*a/b).toFixed(2)+'%':'—';
- const monitor='<details><summary>Monitoring ตารางคะแนน SportAPI.ai · '+covered+'/'+active+' · '+pct(covered,active)+'</summary><p>เฉพาะแมตช์รอแข่ง/กำลังแข่งจาก SportAPI.ai ที่แสดงได้ในวันนี้หรือวันที่เลือก · ต้องมีอันดับ คะแนน และ WDL ครบทั้งสองทีม · ไม่ใช่ Coverage ราคา</p><div class="sports-table-wrap"><table class="detail-table"><thead><tr><th>ลีก</th><th>แมตช์ที่ตรวจ</th><th>มีข้อมูลครบ</th><th>ยังขาด</th><th>Coverage</th></tr></thead><tbody>'+[...groups.entries()].sort((a,b)=>(b[1].active-b[1].complete)-(a[1].active-a[1].complete)||a[0].localeCompare(b[0])).map(([name,g])=>'<tr><td>'+esc(name)+'</td><td>'+g.active+'</td><td>'+g.complete+'</td><td>'+(g.active-g.complete)+'</td><td>'+pct(g.complete,g.active)+'</td></tr>').join('')+'</tbody></table></div></details>';
+ const monitor='<details><summary>Monitoring ตารางคะแนน SportAPI.ai · '+covered+'/'+active+' · '+pct(covered,active)+'</summary><p>เฉพาะแมตช์รอแข่ง/กำลังแข่งจาก SportAPI.ai ที่แสดงได้ในวันนี้หรือวันที่เลือก · ต้องมีอันดับ คะแนน และ WDL ครบทั้งสองทีม · ไม่ใช่ Coverage ราคา</p>'+gaps+'<div class="sports-table-wrap"><table class="detail-table"><thead><tr><th>ลีก</th><th>แมตช์ที่ตรวจ</th><th>มีข้อมูลครบ</th><th>ยังขาด</th><th>Coverage</th></tr></thead><tbody>'+[...groups.entries()].sort((a,b)=>(b[1].active-b[1].complete)-(a[1].active-a[1].complete)||a[0].localeCompare(b[0])).map(([name,g])=>'<tr><td>'+esc(name)+'</td><td>'+g.active+'</td><td>'+g.complete+'</td><td>'+(g.active-g.complete)+'</td><td>'+pct(g.complete,g.active)+'</td></tr>').join('')+'</tbody></table></div></details>';
  return '<details'+(open?' open':'')+'><summary>SportAPI.ai · '+rows.length+' แมตช์ (แยกจากยอดหลัก)</summary><p>'+label+' · ไม่ใช่การนับการแข่งขันทั่วโลกหรือการถ่ายทอดสด · ไม่รวมยอดหรือราคาในตารางหลัก · อันดับและสถิติเป็นตารางคะแนนปัจจุบัน ไม่ใช่อันดับย้อนหลัง ณ วันแข่ง</p><div class="sports-table-wrap"><table class="detail-table"><thead><tr><th>เวลาไทย</th><th>ลีก</th><th>ทีม A</th><th>อันดับ/คะแนน/WDL A</th><th>ทีม B</th><th>อันดับ/คะแนน/WDL B</th><th>สถานะต้นทาง</th><th>ผลจบ</th><th>เวลาตรวจ (ไทย)</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.time)+'</td><td>'+esc(r.competition)+'</td><td>'+esc(r.a)+'</td><td>'+standingsCell(r,'a')+'</td><td>'+esc(r.b)+'</td><td>'+standingsCell(r,'b')+'</td><td>'+esc(r.status)+'</td><td>'+(r.status==='completed'&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>Number.isInteger(v)&&v>=0&&v<=100)?esc(r.score.join(' : ')):'—')+'</td><td>'+esc(new Date(r.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</td></tr>').join('')+'</tbody></table></div><small>'+sourceLink('https://sportapi.ai/','Football data by SportAPI.ai')+'</small>'+monitor+'</details>';
 }
 function footballDataBoard(doc,date,now=Date.now()){
