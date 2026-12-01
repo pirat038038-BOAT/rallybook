@@ -9,15 +9,26 @@ function filteredRecords(d){
  return d.records.map(r=>({...r,rows:r.rows.filter(row=>{const day=knownDate(row);return day&&(!cutoff||day>=cutoff)&&(d.result==='all'||resultOf(row)===d.result)})}));
 }
 const accessible=html=>html.replace(/<(circle|rect)([^>]*?)>(<title>)/g,'<$1 tabindex="0" role="button"$2>$3');
-window.compareMatchRankLines=function(players,records,esc){if(players.length!==2)return original(players,records,esc);const id=String(++serial);store.set(id,{players,records,esc,range:'all',result:'all'});if(store.size>30)store.delete(store.keys().next().value);return '<section class="chart-comparison" data-chart-id="'+id+'"><div class="chart-controls"><label>ช่วงของกราฟ <select data-chart-range aria-label="เลือกช่วงเวลาในกราฟ"><option value="all">ทั้งฤดูกาล</option><option value="90">3 เดือนล่าสุดในข้อมูล</option><option value="30">1 เดือนล่าสุดในข้อมูล</option></select></label><label>ผลการแข่งขัน <select data-chart-result aria-label="กรองผลการแข่งขันบนกราฟ"><option value="all">ทุกผลการแข่งขัน</option><option value="win">ชนะ · น้ำเงิน</option><option value="loss">แพ้ · แดง</option><option value="unknown">ยังไม่ยืนยัน · เทา</option></select></label><small>ช่วงเวลานับย้อนหลังจากวันแข่งล่าสุดของผู้เล่นที่เลือก · เมื่อกรองผล เส้นและแกนจะแสดงเฉพาะแมตช์ที่ตรงเงื่อนไข</small></div><div data-chart-body>'+accessible(original(players,filteredRecords(store.get(id)),esc))+'</div><output class="chart-point-detail" aria-live="polite">แตะจุด / ใช้ Tab แล้วกด Enter เพื่อดูวัน คู่แข่ง อันดับ และผลการแข่งขัน</output></section>'};
+function renderChart(d){
+ const records=filteredRecords(d);
+ const summary=records.map((record,i)=>{
+  const counts={win:0,loss:0,unknown:0};let plotted=0;
+  for(const row of record.rows){
+   counts[resultOf(row)]++;
+   if(Number.isFinite(row[6])&&row[6]>0)plotted++;
+  }
+  return '<div data-chart-summary-player="'+i+'"><strong>'+d.esc(d.players[i].name)+'</strong> · '+record.rows.length+' แมตช์ · <b style="color:#0057C2">ชนะ '+counts.win+'</b> · <b style="color:#C62828">แพ้ '+counts.loss+'</b> · <b style="color:#667085">ยังไม่ยืนยัน '+counts.unknown+'</b> · วาดได้ '+plotted+' จุด · ไม่ทราบอันดับ '+(record.rows.length-plotted)+'</div>';
+ }).join('');
+ return '<div class="hint" data-chart-summary aria-live="polite">'+summary+'</div>'+accessible(original(d.players,records,d.esc));
+}
+window.compareMatchRankLines=function(players,records,esc){if(players.length!==2)return original(players,records,esc);const id=String(++serial);store.set(id,{players,records,esc,range:'all',result:'all'});if(store.size>30)store.delete(store.keys().next().value);return '<section class="chart-comparison" data-chart-id="'+id+'"><div class="chart-controls"><label>ช่วงของกราฟ <select data-chart-range aria-label="เลือกช่วงเวลาในกราฟ"><option value="all">ทั้งฤดูกาล</option><option value="90">3 เดือนล่าสุดในข้อมูล</option><option value="30">1 เดือนล่าสุดในข้อมูล</option></select></label><label>ผลการแข่งขัน <select data-chart-result aria-label="กรองผลการแข่งขันบนกราฟ"><option value="all">ทุกผลการแข่งขัน</option><option value="win">ชนะ · น้ำเงิน</option><option value="loss">แพ้ · แดง</option><option value="unknown">ยังไม่ยืนยัน · เทา</option></select></label><small>ช่วงเวลานับย้อนหลังจากวันแข่งล่าสุดของผู้เล่นที่เลือก · เมื่อกรองผล เส้นและแกนจะแสดงเฉพาะแมตช์ที่ตรงเงื่อนไข</small></div><div data-chart-body>'+renderChart(store.get(id))+'</div><output class="chart-point-detail" aria-live="polite">แตะจุด / ใช้ Tab แล้วกด Enter เพื่อดูวัน คู่แข่ง อันดับ และผลการแข่งขัน</output></section>'};
 document.addEventListener('change',e=>{
  const target=e.target;
  if(!target.matches('[data-chart-range]')&&!target.matches('[data-chart-result]'))return;
  const root=target.closest('[data-chart-id]'),d=store.get(root?.dataset.chartId);if(!d)return;
  if(target.matches('[data-chart-result]'))d.result=['all','win','loss','unknown'].includes(target.value)?target.value:'all';
  else d.range=['all','30','90'].includes(target.value)?target.value:'all';
- const records=filteredRecords(d);
- root.querySelector('[data-chart-body]').innerHTML=accessible(original(d.players,records,d.esc));
+ root.querySelector('[data-chart-body]').innerHTML=renderChart(d);
  root.querySelector('output').textContent='อัปเดตตัวกรองกราฟแล้ว แตะจุดเพื่อดูรายละเอียด';
 });
 function detail(e){if(e.type==='keydown'&&!['Enter',' '].includes(e.key))return;const point=e.target.closest('circle,rect'),root=point?.closest('[data-chart-id]');if(!root)return;const title=point.querySelector('title');if(!title)return;if(e.type==='keydown')e.preventDefault();root.querySelector('output').textContent=title.textContent}
