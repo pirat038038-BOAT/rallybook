@@ -202,3 +202,12 @@ for payload,reason in [({'errors':{'plan':'not available'},'response':[]},'provi
   except M['Stop'] as e:assert str(e)==reason
  assert report['requests']==1 and report['quotaChecks'][0]['limit']=='missing'
 print('PASS basketball persistent scope cooldown, endpoint recovery and explicit denial classification')
+
+# Fresh covered fixtures must not consume the remaining free game query,
+# even if not yet seen in today's rotation. Expired evidence re-enters.
+assert M['volleyball_retry_target'](priority_links,{},day,{'vb-1','vb-2','vb-3'})[0] is None
+key,params,seen,restarted=M['volleyball_retry_target'](priority_links,{'date':day,'keys':['3']},day,{'vb-1','vb-2'})
+assert (key,params,seen,restarted)==(('3',),{'game':'3'},['1','2'],True)
+assert M['volleyball_retry_target'](priority_links,checked,day,{'vb-1','vb-3'})[0]==('2',)
+assert M['volleyball_retry_target'](priority_links,{},day,{'vb-1','vb-3'})[0]==('2',)
+print('PASS skip already covered volleyball games even before rotation ends; expired prices re-enter')
