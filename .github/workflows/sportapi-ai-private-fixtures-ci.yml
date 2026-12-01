@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/sportapi-ai-private-fixtures.py'
       - 'scripts/check-sportapi-ai-private-fixtures.py'
+      - 'scripts/report-sportapi-ai-overlap.py'
       - 'scripts/sportapi-ai-connection-check.py'
       - 'scripts/run-github-refresh.py'
       - '.github/workflows/hourly-tennis-data.yml'
