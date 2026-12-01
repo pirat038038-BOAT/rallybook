@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'scripts/api-basketball-games-recovery.py'
+      - 'scripts/basketball-field-recovery.py'
+      - 'scripts/check-basketball-api-evidence-retention.py'
+      - 'scripts/refresh-sports-daily.py'
       - 'scripts/api-sports-extra-probe.py'
       - 'scripts/check-api-basketball-games-recovery.py'
       - '.github/workflows/basketball-free-games-recovery.yml'
@@ -18,4 +21,5 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/check-api-basketball-games-recovery.py
+      - run: python scripts/check-basketball-api-evidence-retention.py
       - run: python scripts/check-api-sports-extra-probe.py
