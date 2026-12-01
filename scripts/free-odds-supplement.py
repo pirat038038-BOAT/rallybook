@@ -209,6 +209,22 @@ TEAM_ALIASES['football'].setdefault('danishsuperliga',[]).extend([
 TEAM_ALIASES['football'].setdefault('englandpremierleague2',[]).extend([
  ('Blackburn Rovers U21','Blackburn U21'),
  ('Leeds United U21','Leeds U21')])
+# Exact names observed in the December 1 private football mapping review.
+# Same country/tier only; preserve cup phases, youth and reserve qualifiers.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'englandleague2':'eflleaguetwo','eflleaguetwo':'eflleaguetwo',
+ 'boliviaprimeradivision':'bolivianligaprofesional',
+ 'bolivianligaprofesional':'bolivianligaprofesional'})
+TEAM_ALIASES['football'].setdefault('eflleagueone',[]).extend([
+ ('Peterborough United','Peterborough'),('Wycombe Wanderers','Wycombe'),
+ ('Luton Town','Luton'),('Bradford City','Bradford'),
+ ('Cambridge United','Cambridge Utd'),('Leicester City','Leicester'),
+ ('Huddersfield Town','Huddersfield'),('Mansfield Town','Mansfield'),
+ ('Stockport County','Stockport'),('Oxford United','Oxford Utd'),
+ ('Sheffield Wednesday','Sheff Wed'),('Plymouth Argyle','Plymouth'),
+ ('Doncaster Rovers','Doncaster')])
+TEAM_ALIASES['football']['premierleague'].extend([
+ ('Coventry City','Coventry'),('Ipswich Town','Ipswich')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
