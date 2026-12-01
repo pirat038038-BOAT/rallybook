@@ -241,19 +241,25 @@ def collect_import(sport,stamp):
   if sport=='basketball':
    priority=runpy.run_path(str(ROOT/'scripts/basketball-api-gap-priority.py'))
    local_now=now().astimezone(TZ)
-   boards={}
+   boards={};input_health={}
    for delta in (0,1):
     date=(local_now.date()+dt.timedelta(days=delta)).isoformat()
-    board=M['read'](D/'sports-daily'/sport/(date+'.json.gz'),{})
-    if board.get('sport')==sport and board.get('date')==date:boards[date]=board.get('matches',[])
+    board,status=priority['read_input'](M['read'],D/'sports-daily'/sport/(date+'.json.gz'),date,'matches')
+    input_health[date]={'canonical':status}
+    if status=='ok':boards[date]=board['matches']
    gaps={};market_gaps={}
    for date,rows in boards.items():
-    archive=M['read'](D/'odds-history'/sport/(date+'.json.gz'),{})
-    records=archive.get('records',[]) if archive.get('sport')==sport and archive.get('date')==date else []
+    archive,status=priority['read_input'](M['read'],D/'odds-history'/sport/(date+'.json.gz'),date,'records')
+    input_health[date]['oddsArchive']=status
+    # Missing archive is a normal first import. Corrupt or wrong-scope archives
+    # cannot establish gaps and must not be selected for odds writes.
+    if status not in ('ok','missing'):continue
+    records=archive.get('records',[])
     grades=priority['grades'](rows,records,date,local_now)
     gaps[date]={mid:sum(v.values()) for mid,v in grades.items()}
     market_gaps[date]=priority['summarize'](grades)
    report['marketGaps']=market_gaps
+   report['basketballInputHealth']=input_health
    target_date=priority['choose_date'](boards,local_now,gaps)
    if target_date is None:
     # Even when no pre-match odds need recovery, the already authorized games

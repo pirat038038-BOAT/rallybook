@@ -8,6 +8,24 @@ from collections import Counter,defaultdict
 
 EXPECTED={'moneyline':{'A','B'},'handicap':{'A','B'},'totals':{'Over','Under'},'oddEven':{'Odd','Even'}}
 
+def read_input(read,path,day,key):
+    """Isolate a broken basketball date without rewriting the input archive.
+    Canonical rows fail closed as a group: dropping an invalid row could hide
+    an identity ambiguity. Individual malformed odds records are handled by grades.
+    """
+    try:
+        doc=read(path,None)
+    except (OSError,ValueError,EOFError):
+        return {},'unreadable'
+    if doc is None:return {},'wrong_scope' if path.exists() else 'missing'
+    if not isinstance(doc,dict) or doc.get('sport')!='basketball' or doc.get('date')!=day:
+        return {},'wrong_scope'
+    rows=doc.get(key)
+    if not isinstance(rows,list):return {},'invalid_rows'
+    if key=='matches' and any(not isinstance(r,dict) or type(r.get('id')) not in (str,int) or not r['id'] for r in rows):
+        return {},'invalid_rows'
+    return doc,'ok'
+
 def instant(value):
     try:
         t=dt.datetime.fromisoformat(value.replace('Z','+00:00'))

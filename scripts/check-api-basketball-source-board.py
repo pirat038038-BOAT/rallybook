@@ -37,6 +37,23 @@ class SourceBoard(unittest.TestCase):
    self.assertFalse(B['publish'](d,[],DAY,STAMP)['saved'])
    self.assertEqual(path.read_bytes(),old)
    self.assertEqual(len(B['M']['read'](p,{})['matches']),1)
+ def test_corrupt_canonical_keeps_independent_source_board(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   p.parent.mkdir(parents=True);p.write_bytes(b'not gzip')
+   out=B['publish'](d,[G['game']()],DAY,STAMP)
+   self.assertEqual(out['canonicalInputStatus'],'unreadable')
+   self.assertTrue(out['saved']);self.assertEqual(out['matched'],0)
+   self.assertEqual(p.read_bytes(),b'not gzip')
+   path=d/'basketball-api'/(DAY+'.json.gz')
+   self.assertEqual(B['M']['read'](path,{})['matches'][0]['canonicalId'],None)
+   for invalid in (None,{}, {'id':[]}, {'id':True}):
+    bad=G['board']();bad['matches'].append(invalid)
+    B['M']['save'](p,bad);original=p.read_bytes()
+    out=B['publish'](d,[G['game']()],DAY,STAMP)
+    self.assertEqual(out['canonicalInputStatus'],'invalid_rows')
+    self.assertEqual(out['matched'],0);self.assertEqual(out['gameRecovery'],{})
+    self.assertEqual(p.read_bytes(),original)
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')
