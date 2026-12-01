@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/sportstatsapi-connection-check.py'
+      - 'scripts/sportstatsapi-volleyball-audit.py'
       - 'scripts/test-sportstatsapi-connection-check.py'
       - '.github/workflows/sportstatsapi-connection-check.yml'
 permissions:
