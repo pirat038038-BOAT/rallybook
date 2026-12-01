@@ -127,7 +127,9 @@ def calendar_events(payload,year,now):
  meta=payload['meta'];data=payload['data']
  observed=dt.datetime.fromisoformat(meta['as_of'].replace('Z','+00:00'))
  if observed.tzinfo is None or observed>now or now-observed>dt.timedelta(hours=2) or not isinstance(data,list):raise ValueError('Calendar response not current')
- if meta.get('next_cursor') or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1):raise ValueError('Incomplete season calendar')
+ # The free collector cannot assume it can retrieve all subsequent pages.
+ # Accept independently validated entries, but never claim complete coverage.
+ incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
  rows={};rejected=0;conflicts=set();reasons={}
  for raw in data:
   try:
@@ -157,7 +159,7 @@ def calendar_events(payload,year,now):
    reasons[reason]=reasons.get(reason,0)+1
  events=sorted(rows.values(),key=lambda e:(e['from'] or '9999-12-31',e['id']))
  for event in events:event['observedAt']=observed.isoformat();event['retainedPrevious']=False
- return {'checkedAt':observed.isoformat(),'events':events,'rejected':rejected,'rejectionReasons':reasons,'received':len(data),'incompleteDates':sum(e['dateStatus']!='confirmed_range' for e in events)}
+ return {'checkedAt':observed.isoformat(),'events':events,'rejected':rejected,'rejectionReasons':reasons,'received':len(data),'paginationIncomplete':incomplete,'conflictingIds':len(conflicts),'incompleteDates':sum(e['dateStatus']!='confirmed_range' for e in events)}
 CATALOG_URLS={'countries':'https://api.badmintonapi.com/v1/countries','series':'https://api.badmintonapi.com/v1/series'}
 def catalog_entries(payload,kind,now):
  meta=payload['meta'];data=payload['data']
@@ -335,7 +337,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   if year is not None and report['status'] in ('ok','partial'):
    record_attempt(f'calendar:{year}')
    q=calendar_events(get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year})),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
-   partial=bool(q['rejected'] or not q['events'])
+   partial=bool(q['rejected'] or q['paginationIncomplete'] or not q['events'])
    old=cache['seasons'].get(str(year),{})
    if partial:
     # Retain only previously accepted tournament entries; usable new dates
@@ -349,7 +351,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    q['status']='partial' if partial else 'ok'
    cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
    save_json(calendar_path,cache)
-   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial,'retainedCount':q['retainedCount']})
+   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'paginationIncomplete':q['paginationIncomplete'],'conflictingIds':q['conflictingIds'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial,'retainedCount':q['retainedCount']})
   elif year is None and report['status'] in ('ok','partial'):
    catalogs=cache.setdefault('catalogs',{})
    if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')

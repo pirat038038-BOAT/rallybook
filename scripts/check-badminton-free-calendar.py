@@ -6,9 +6,8 @@ raw={'id':'tr_test','name':'Synthetic Open','start':'2026-12-02','end':'2026-12-
 payload={'data':[raw],'meta':{'as_of':now.isoformat()}}
 assert Y['calendar_events'](payload,2026,now)['events'][0]['from']=='2026-12-02'
 assert Y['calendar_events'](dict(payload,data=[dict(raw,start='2026-12-02T00:00:00Z')]),2026,now)['rejected']==1
-try:Y['calendar_events'](dict(payload,meta=dict(payload['meta'],next_cursor='more')),2026,now)
-except ValueError:pass
-else:raise AssertionError('Partial calendar accepted')
+partial=Y['calendar_events'](dict(payload,meta=dict(payload['meta'],next_cursor='more')),2026,now)
+assert partial['paginationIncomplete'] and len(partial['events'])==1
 with tempfile.TemporaryDirectory() as td:
  p=pathlib.Path(td);q=p/'quota.json'
  for i in range(45):assert Y['reserve'](q,now)==i+1
@@ -203,3 +202,23 @@ with tempfile.TemporaryDirectory() as td:
   rows,reports=Y['collect_free'](clock,{'2026-12-01'},cache,ledger)
   assert reports[0]['status']=='deferred' and net.call_count==1 and not cache.exists()
 print('PASS: free Badminton API provider backoff, exhausted daily quota and no wasted optional calls')
+
+# Useful calendar rows survive a truncated free response, without inventing
+# fixtures or discarding an unobserved previously accepted tournament.
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';stamp=now.isoformat();previous=(now-dt.timedelta(hours=8)).isoformat();calls=[]
+ old={'id':'badmintonapi-tr_old','name':'Old Open','from':'2026-12-10','to':'2026-12-12','provider':'Badminton API','observedAt':previous,'retainedPrevious':False}
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':previous,'events':[old]},'2027':{'checkedAt':stamp,'events':[]}}})
+ def page(url):
+  calls.append(url)
+  return {'data':[raw],'meta':{'as_of':stamp,'total_pages':2,'total':4,'next_cursor':'more'}} if '/calendar?' in url else {'data':[],'meta':{'as_of':stamp}}
+ rows,reports=Y['collect_free'](now,{'2026-12-01'},cache,p/'quota.json',page)
+ season=Y['read_json'](cache,{})['seasons']['2026'];events={x['id']:x for x in season['events']}
+ assert len(calls)==2 and not rows and season['status']=='partial' and season['paginationIncomplete'] and reports[-1]['paginationIncomplete']
+ assert len(events)==2 and events[old['id']]['retainedPrevious'] and events[old['id']]['observedAt']==previous
+ assert events['badmintonapi-tr_test']['observedAt']==stamp and events['badmintonapi-tr_test']['retainedPrevious'] is False
+ for marker in ({'total':2},{'total_pages':2},{'next_cursor':'more'}):
+  assert Y['calendar_events']({'data':[raw],'meta':dict(as_of=stamp,**marker)},2026,now)['paginationIncomplete']
+ conflict=Y['calendar_events']({'data':[raw,dict(raw,name='Different')],'meta':{'as_of':stamp,'next_cursor':'more'}},2026,now)
+ assert conflict['events']==[] and conflict['conflictingIds']==1 and conflict['paginationIncomplete']
+print('PASS: preserve valid partial calendar entries, retained timestamps and duplicate quarantine within existing call budget')
