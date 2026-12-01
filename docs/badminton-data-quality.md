@@ -132,3 +132,7 @@ Persist HTTP 429 cooldown in the Badminton API local ledger for at least two hou
 
 ### Partial free calendar recovery
 A current, correctly structured but paginated/truncated season calendar now keeps independently validated tournament entries rather than rejecting the entire page. Mark the season partial, report paginationIncomplete and conflictingIds, retain unobserved prior entries with their original timestamps, and quarantine contradictory IDs. The collector still uses at most one optional request per run, does not follow undocumented pagination, and does not create fixtures or unknown dates. No new requests or provider entitlement assumptions.
+
+
+### Scores24 badminton dated fixture validation
+The public dated board rejects badminton fixtures without an explicit kickoff timezone, valid source identity or non-placeholder distinct participants. Boolean winners are not final winner evidence. Duplicate identical fixtures on a board collapse; conflicting fixture IDs are quarantined within that board, and malformed individual rows do not abort other valid fixtures. No extra requests or fabricated results. Bangkok date conversion remains based on the actual source instant, not the requested page date.

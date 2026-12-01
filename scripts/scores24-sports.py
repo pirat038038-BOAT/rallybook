@@ -14,11 +14,22 @@ def extract(body,sport,day):
   return groups
  raise ValueError('Public page does not confirm requested sport/date')
 def normalize(m,league,sport,checked):
+ if sport=='badminton':
+  if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid badminton fixture')
+  if not isinstance(m.get('id'),(str,int)) or isinstance(m['id'],bool) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',str(m['id'])):raise ValueError('Invalid badminton fixture ID')
+  teams=m.get('teams')
+  if not isinstance(teams,list) or len(teams)!=2 or not all(isinstance(t,dict) for t in teams):raise ValueError('Invalid badminton participants')
+  for t in teams:
+   if not isinstance(t.get('id'),(str,int)) or isinstance(t['id'],bool) or not str(t['id']).strip() or not isinstance(t.get('name'),str) or not t['name'].strip() or t['name'].strip().casefold() in ('unknown','n/a','-','tbd','tba','null','none','bye','ไม่ระบุ','ไม่มีข้อมูล'):raise ValueError('Unverified badminton participant')
+  if str(teams[0]['id'])==str(teams[1]['id']):raise ValueError('Duplicate badminton participant')
+  stamp=m.get('matchDate')
+  if not isinstance(stamp,str) or dt.datetime.fromisoformat(stamp.replace('Z','+00:00')).tzinfo is None:raise ValueError('Missing badminton kickoff timezone')
  teams=m.get('teams',[])
  if len(teams)!=2 or any(not t.get('id') or not t.get('name') for t in teams) or teams[0]['id']==teams[1]['id']:raise ValueError('Unverified ordered participants')
  stamp=m.get('matchDate','');start=dt.datetime.fromisoformat(stamp.replace('Z','+00:00')).astimezone(TZ);raw=m.get('status',{}).get('name','').lower();status='postponed' if 'postpon' in raw else 'cancelled' if 'cancel' in raw else 'completed' if m.get('isFinished') and raw in ('ended','finished','ft') else 'live' if m.get('isLive') else 'scheduled' if raw in ('not started','notstarted','scheduled','not-started') or str(m.get('status',{}).get('code'))=='0' else 'unconfirmed';score=re.fullmatch(r'(\d+):(\d+)',str(m.get('resultScore','')));scores=[int(score[1]),int(score[2])] if score and status in ('completed','live') else [None,None];winner=m.get('winner') if status=='completed' else None
  if status=='completed':
-  if None in scores:status='unconfirmed';winner=None
+  if sport=='badminton' and type(winner) is not int:status='unconfirmed';winner=None
+  elif None in scores:status='unconfirmed';winner=None
   elif sport in ('badminton','volleyball') and (max(scores)!=(2 if sport=='badminton' else 3) or min(scores)>=max(scores)):status='unconfirmed';winner=None
   elif winner not in (1,2) and sport=='football' and scores[0]==scores[1]:winner='draw'
   elif winner not in (1,2) or scores[winner-1]<=scores[2-winner]:status='unconfirmed';winner=None
@@ -55,12 +66,21 @@ def badminton_board_quotes(raw,row,source,checked):
 def fetch(sport,day,checked):
  url=BASE+'/en/'+SLUG[sport]+'/'+day
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as response:body=response.read().decode('utf-8')
- groups=extract(body,sport,day);rows=[];rejected=[]
+ groups=extract(body,sport,day);rows=[];rejected=[];accepted={};conflicts=set()
  for group in groups:
   for m in group.get('matches',[]):
    try:
     row=normalize(m,group['league'],sport,checked)
     if sport=='badminton':row['priceQuotes']=badminton_board_quotes(m,row,url,checked)
-    rows.append(row)
-   except (ValueError,KeyError,TypeError) as e:rejected.append({'id':str(m.get('id','')),'error':str(e)})
+    if sport=='badminton':
+     ident=row['id']
+     if ident in conflicts:raise ValueError('Conflicting badminton fixture ID')
+     if ident in accepted and accepted[ident]!=row:
+      conflicts.add(ident);accepted.pop(ident);raise ValueError('Conflicting badminton fixture ID')
+     accepted[ident]=row
+    else:rows.append(row)
+   except (ValueError,KeyError,TypeError,AttributeError,IndexError) as e:
+    if sport!='badminton' and isinstance(e,(AttributeError,IndexError)):raise
+    rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(e)})
+ if sport=='badminton':rows=list(accepted.values())
  return rows,{'provider':'Scores24','date':day,'source':url,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'coverage':'Only fixtures included in public HTML; not a complete worldwide feed'}
