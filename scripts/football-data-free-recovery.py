@@ -8,10 +8,13 @@ from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OUT=ROOT/'dist/football-data-standings.json'
 STATE=ROOT/'data/football-data-recovery-health.json'
+MATCHES=ROOT/'dist/football-data-matches.json'
+MATCH_URL='https://api.football-data.org/v4/matches'
 TZ=ZoneInfo('Asia/Bangkok')
 BASE='https://api.football-data.org/v4/competitions/'
 FEEDS={'soccer/eng.1':'PL','soccer/eng.2':'ELC','soccer/esp.1':'PD','soccer/ger.1':'BL1','soccer/ita.1':'SA','soccer/fra.1':'FL1','soccer/ned.1':'DED','soccer/por.1':'PPL','soccer/bra.1':'BSA'}
 CREDIT='Football data provided by the Football-Data.org API'
+MATCH_CODES=set(FEEDS.values())|{'CL','WC','EC'}
 def read(path,default):
     if not path.exists():return default
     raw=path.read_bytes()
@@ -70,6 +73,61 @@ def age(v,now):
     except (ValueError,TypeError):return None
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
+def normalize_matches(payload,today,stamp):
+    if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):return None
+    rows=[];seen=set()
+    for m in payload['matches']:
+        if not isinstance(m,dict):continue
+        c=m.get('competition') or {};code=c.get('code')
+        if code not in MATCH_CODES or not isinstance(c.get('name'),str):continue
+        mid=m.get('id')
+        try:
+            kick=dt.datetime.fromisoformat(m['utcDate'].replace('Z','+00:00'))
+            if not kick.tzinfo:continue
+            local=kick.astimezone(TZ)
+        except (KeyError,ValueError,TypeError,AttributeError):continue
+        if not integer(mid,1,1000000000) or mid in seen or not today-dt.timedelta(days=1)<=local.date()<=today+dt.timedelta(days=2):continue
+        home=m.get('homeTeam') or {};away=m.get('awayTeam') or {}
+        if not all(integer(t.get('id'),1,1000000000) and isinstance(t.get('name'),str) and identity(t['name']) for t in (home,away)) or home['id']==away['id']:continue
+        status=m.get('status')
+        if status not in ('SCHEDULED','TIMED','IN_PLAY','PAUSED','FINISHED','POSTPONED','SUSPENDED','CANCELLED','AWARDED'):continue
+        score=(m.get('score') or {}).get('fullTime') or {}
+        pair=[score.get('home'),score.get('away')] if status=='FINISHED' else [None,None]
+        if not all(integer(x,0,100) for x in pair):pair=[None,None]
+        seen.add(mid)
+        rows.append({'sourceMatchId':mid,'date':local.date().isoformat(),'time':local.strftime('%H:%M'),'start':kick.isoformat(),'competition':c['name'],'competitionCode':code,'a':home['name'],'b':away['name'],'status':status,'score':pair,'source':'https://www.football-data.org/','checkedAt':stamp})
+    return rows
+
+def refresh_match_feed(token,state,now,today):
+    # One independent list request/hour covers the four Bangkok dates; API
+    # dateTo is exclusive and the UTC window begins one calendar day earlier.
+    prior=state.get('matchFeed',{});a=age(prior.get('attemptedAt'),now)
+    global_age=age(state.get('attemptedAt'),now)
+    if global_age is not None and 0<=global_age<state.get('cooldownSeconds',3600) and state.get('cooldownSeconds',3600)>3600:return
+    if a is not None and 0<=a<max(3600,prior.get('cooldownSeconds',3600)):return
+    start=(today-dt.timedelta(days=2)).isoformat();end=(today+dt.timedelta(days=3)).isoformat()
+    url=MATCH_URL+'?dateFrom='+start+'&dateTo='+end
+    attempt={'attemptedAt':now.isoformat(),'status':'reserved','cooldownSeconds':3600}
+    state['matchFeed']=attempt;save(STATE,state)
+    try:
+        req=urllib.request.Request(url,headers={'X-Auth-Token':token,'Accept':'application/json','User-Agent':'Rallybook/1.0'})
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as response:raw=response.read(2000001)
+        if len(raw)>2000000:raise ValueError('oversize')
+        stamp=dt.datetime.now(dt.timezone.utc).isoformat()
+        rows=normalize_matches(json.loads(raw),today,stamp)
+        if rows is None:raise ValueError('invalid fixture list')
+        save(MATCHES,{'provider':'Football-Data.org','enabled':True,'checkedAt':stamp,'dateFrom':(today-dt.timedelta(days=1)).isoformat(),'dateTo':(today+dt.timedelta(days=2)).isoformat(),'matches':rows,'attribution':CREDIT})
+        attempt.update(status='ok',matches=len(rows))
+    except urllib.error.HTTPError as e:
+        attempt.update(status='http_error',httpStatus=e.code,cooldownSeconds=86400)
+        if e.code in (401,403,429):
+            retry=e.headers.get('Retry-After','')
+            wait=max(86400,int(retry)) if retry.isdigit() else 86400
+            attempt['cooldownSeconds']=wait
+    except (OSError,ValueError,TypeError,KeyError):
+        attempt.update(status='invalid_or_unavailable',cooldownSeconds=86400)
+    save(STATE,state)
+
 def inspect_targets(docs):
     scores=collections.Counter();summary=collections.Counter()
     for doc in docs:
@@ -95,9 +153,15 @@ def main():
     if os.environ.get('FOOTBALLDATA_PUBLICATION_APPROVED')!='yes' or not token:
         # Overwrite any prior public cache when disabled; do not keep serving it.
         if OUT.exists():save(OUT,{'provider':'Football-Data.org','enabled':False,'tables':{}})
+        if MATCHES.exists():save(MATCHES,{'provider':'Football-Data.org','enabled':False,'matches':[]})
         report('disabled',keyPresent=bool(token),publicationApproved=os.environ.get('FOOTBALLDATA_PUBLICATION_APPROVED')=='yes')
         print('Football-Data.org disabled: key or publication confirmation missing');return
     if not token.isascii() or any(c.isspace() for c in token):report('invalid_token_format');print('Football-Data.org token format invalid');return
+    refresh_match_feed(token,state,now,today)
+    match_check=state.get('matchFeed',{})
+    match_age=age(match_check.get('attemptedAt'),now)
+    if match_check.get('httpStatus') in (401,403,429) and match_age is not None and 0<=match_age<match_check.get('cooldownSeconds',86400):
+        report('match_feed_access_cooldown');return
     cache=read(OUT,{'tables':{}})
     cache={'provider':'Football-Data.org','enabled':True,'attribution':CREDIT,'tables':{k:v for k,v in cache.get('tables',{}).items() if (a:=age(v.get('checkedAt'),now)) is not None and 0<=a<=86400}}
     docs=[read(ROOT/'dist/sports-daily/football'/((today+dt.timedelta(days=offset)).isoformat()+'.json.gz'),{}) for offset in range(3)]
