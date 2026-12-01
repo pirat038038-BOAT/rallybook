@@ -151,3 +151,20 @@ assert.equal(qaGaps.find(x=>x.field==='อันดับโลก B').missing,2
 assert.equal(qaGaps.find(x=>x.field==='คะแนนรายเกม').missing,1);
 assert.equal(qaGaps.find(x=>x.field==='ราคาคู่ A/B ยืนยันไม่เกิน 1 ชม.').missing,0);
 console.log('PASS: badminton daily column audit uses validated games and phase-specific fresh price pair');
+
+const fdNow=Date.parse('2026-12-01T11:00:00+07:00');
+const fdMatch={...rows[0],a:'Alpha',b:'Beta',gender:'men',date:'2026-12-01',status:'scheduled',sourceContexts:[{provider:'ESPN',feed:'soccer/eng.1',seasonYear:2026,tableKey:'ESPN|soccer/eng.1|2026',teamIds:['11','22']}]};
+const fdTable={feed:'soccer/eng.1',seasonYear:2026,start:'2026-08-01',end:'2027-05-31',source:'https://api.football-data.org/v4/competitions/PL/standings?season=2026',checkedAt:'2026-12-01T03:30:00Z',rows:[{teamId:1,aliases:['Alpha'],rank:1,points:4,played:3,wins:1,draws:1,losses:1},{teamId:2,aliases:['Beta'],rank:2,points:0,played:3,wins:0,draws:0,losses:3}]};
+const fdDoc={provider:'Football-Data.org',enabled:true,tables:{'soccer/eng.1|2026':fdTable}};
+const fdPair=S.footballDataPair(fdMatch,fdDoc,fdNow);
+assert.equal(fdPair[0].rank,1);assert.equal(fdPair[1].points,0);
+assert.equal(S.footballDataPair({...fdMatch,gender:'women'},fdDoc,fdNow)[0],null);
+assert.equal(S.footballDataPair({...fdMatch,status:'completed'},fdDoc,fdNow)[0],null);
+assert.equal(S.footballDataPair(fdMatch,{...fdDoc,enabled:false},fdNow)[0],null);
+assert.equal(S.footballDataPair({...fdMatch,b:'Other'},fdDoc,fdNow)[0],null);
+assert.equal(S.footballDataPair(fdMatch,fdDoc,fdNow+25*3600000)[0],null);
+const fdFilled={...fdMatch,footballDataStandings:fdPair};
+assert(S.standingCell(fdFilled,0).includes('Football data provided by the Football-Data.org API'));
+assert(S.dailyMissingColumns([fdFilled],'football').some(f=>f.name==='คะแนนลีก B'&&f.missing===0));
+assert(S.dailyMissingColumns([fdFilled],'football').some(f=>f.name==='เสมอ B'&&f.missing===0));
+console.log('PASS: free football table fallback exact pair, eligibility, freshness and credit');
