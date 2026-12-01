@@ -102,11 +102,15 @@ def column_gaps(rows):
  for row in rows:
   for key in counts:
    if key=='finalScore':
-    if row.get('status')!='completed':continue
-    valid=isinstance(row.get('score'),list) and len(row['score'])==2 and all(v is not None and str(v).isdigit() for v in row['score'])
+    # A provider-reported finish without a validated score is still a gap.
+    if row.get('status')!='completed' and row.get('statusDetail') not in ('ended','finished','ft'):continue
+    valid=row.get('status')=='completed' and not row.get('sourceConflicts') and isinstance(row.get('score'),list) and len(row['score'])==2 and all(v is not None and re.fullmatch(r'[0-9]+',str(v)) for v in row['score'])
+   elif key=='time':
+    value=row.get('time')
+    valid=isinstance(value,str) and re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',value) is not None
    else:valid=known(row.get(key))
    eligible[key]+=1;counts[key]+=not valid
-   recovered[key]+=key in (row.get('recoveredMetadata') or {})
+   recovered[key]+=bool(valid and key in (row.get('recoveredMetadata') or {}))
  return {k:{'eligible':eligible[k],'missing':counts[k],'recovered':recovered[k]} for k in counts}
 
 def merge(old,fresh):
@@ -144,8 +148,14 @@ def main():
  state=read(OUT/'index.json',{'sports':{}})
  retry=state.get('retryAfter')
  if retry:
-  try:blocked=blocked or dt.datetime.fromisoformat(retry)>now
-  except ValueError:pass
+  try:
+   retry_at=dt.datetime.fromisoformat(retry)
+   if retry_at.tzinfo is None:raise ValueError('timezone required')
+   blocked=blocked or retry_at>now
+  except (ValueError,TypeError):
+   # A corrupt persisted retry value must not crash or bypass source backoff.
+   blocked=True
+   state['retryAfter']=(now+dt.timedelta(hours=1)).isoformat()
  deadline=time.monotonic()+105
  order=list(SLUGS);offset=now.hour%len(order);order=order[offset:]+order[:offset]
  reports={k:[] for k in ALL};fresh={k:[] for k in ALL}
@@ -159,8 +169,15 @@ def main():
     reports[sport].append({'provider':'Scores24','date':d.isoformat(),'status':'failed','error':'HTTP '+str(e.code)})
     if e.code in (403,429):
      blocked=True;seconds=3600
-     if str(e.headers.get('Retry-After','')).isdigit():seconds=max(seconds,int(e.headers['Retry-After']))
-     state['retryAfter']=(now+dt.timedelta(seconds=seconds)).isoformat()
+     header=e.headers.get('Retry-After','') if e.headers else ''
+     if re.fullmatch(r'[0-9]{1,9}',str(header)):seconds=max(seconds,int(header))
+     elif header:
+      from email.utils import parsedate_to_datetime
+      try:
+       until=parsedate_to_datetime(header)
+       if until.tzinfo is not None:seconds=max(seconds,(until-dt.datetime.now(TZ)).total_seconds())
+      except (ValueError,TypeError,OverflowError):pass
+     state['retryAfter']=(dt.datetime.now(TZ)+dt.timedelta(seconds=seconds)).isoformat()
    except Exception as e:reports[sport].append({'provider':'Scores24','date':d.isoformat(),'status':'failed','error':type(e).__name__})
  # Exact source-day/slug evidence is mandatory. Beach volleyball is not
  # silently substituted by indoor volleyball; its source remains pending.
