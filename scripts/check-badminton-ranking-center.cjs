@@ -22,3 +22,11 @@ assert.equal(M.historyRows(hist,'1','2026-11-24',2).length,2);
 assert.equal(M.historyRows(hist,'constructor','2026-11-24').length,0);
 assert(!M.historyChart([],'rank','Rank').includes('NaN'));
 console.log('PASS: falling ranks, country stats, historical charts and missing observation gaps');
+
+const health={checkedAt:'2026-12-01T12:00:00Z',status:'not_configured',files:0,acceptedFiles:0,storedObservations:0,categories:{MS:{latest:null,participants:0,boundParticipants:0,status:'missing'},WS:{latest:'2026-11-24',ageDays:7,participants:12,boundParticipants:2,status:'observed'}}};
+const idx={categories:{MS:{latest:null},WS:{latest:'2026-11-17'}}};const hh=M.rankingHealthHtml(health,idx,Date.parse('2026-12-01T12:30:00Z'));
+for(const d of ['MS','WS','MD','WD','XD'])assert(hh.includes(d+' ·'));
+assert(hh.includes('ยังไม่มีไฟล์อันดับที่ได้รับอนุญาต')&&hh.includes('ดัชนีและรายงานไม่ตรงกัน')&&!hh.includes('NaN'));
+assert(M.rankingHealthHtml(health,idx,Date.parse('2026-12-01T14:00:00Z')).includes('รายงานเกิน 1 ชม.'));
+assert(M.rankingHealthHtml(null,idx).includes('ยังไม่มีรายงาน'));
+console.log('PASS: ranking source status, category coverage, freshness and mismatch warning');

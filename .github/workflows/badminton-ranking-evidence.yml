@@ -2,6 +2,8 @@ name: Badminton verified ranking evidence
 on:
   pull_request:
     paths:
+      - "dist/badminton-ranking-center.js"
+      - "scripts/check-badminton-ranking-center.cjs"
       - "scripts/badminton-ranking.py"
       - "scripts/check-badminton-ranking.py"
       - "scripts/build-sports-details.py"
@@ -27,6 +29,7 @@ jobs:
       - run: python -m py_compile scripts/badminton-ranking.py scripts/build-sports-details.py scripts/badminton-data-quality.py
       - run: python scripts/check-badminton-ranking.py
       - run: python scripts/check-badminton-ranking-center.py
+      - run: node scripts/check-badminton-ranking-center.cjs
       - run: python scripts/check-badminton-data-quality.py
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs

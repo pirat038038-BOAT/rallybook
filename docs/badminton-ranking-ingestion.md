@@ -31,3 +31,7 @@ The live report on December 1 at 17:06 Bangkok recorded 68 detail candidates and
 
 ### Player discovery view
 Display cached search candidates on the existing badminton daily page, including provider ID, original query, country, name similarity and timestamp. Filter locally by query, provider ID, country and exact name. An exact-name match is still marked unverified; no candidate is automatically linked to another provider's player profile. Empty search data is explicitly shown. This view performs no provider requests and does not change existing match, ranking or odds data.
+
+
+### Ranking source health panel
+Show existing published source-health metrics across MS/WS/MD/WD/XD in Ranking Center. Distinguish no approved input, missing observations, stale report and mismatch with index. Bound participants are evidence counts, not ranking coverage of the world. No provider calls, invented ranking or credential changes. At 19:36 Bangkok on December 1 the inspected source-health contained zero approved files and zero ranking observations.
