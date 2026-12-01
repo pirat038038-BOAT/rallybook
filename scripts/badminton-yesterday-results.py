@@ -114,6 +114,36 @@ def calendar_events(payload,year,now):
    rows[mid]=event
   except (KeyError,TypeError,ValueError,AttributeError):rejected+=1
  return {'checkedAt':observed.isoformat(),'events':sorted(rows.values(),key=lambda e:(e['from'],e['id'])),'rejected':rejected}
+CATALOG_URLS={'countries':'https://api.badmintonapi.com/v1/countries','series':'https://api.badmintonapi.com/v1/series'}
+def catalog_entries(payload,kind,now):
+ meta=payload['meta'];data=payload['data']
+ observed=dt.datetime.fromisoformat(meta['as_of'].replace('Z','+00:00'))
+ if observed.tzinfo is None or observed>now or now-observed>dt.timedelta(hours=6,minutes=5) or not isinstance(data,list):raise ValueError('Catalog response timestamp or schema invalid')
+ if meta.get('next_cursor') or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1):raise ValueError('Incomplete reference catalog')
+ result={}
+ def count(v):return type(v) is int and v>=0
+ for raw in data:
+  ident=raw['code' if kind=='countries' else 'series'];name=raw['name']
+  if not isinstance(ident,str) or not re.fullmatch(r'[A-Z]{3}' if kind=='countries' else r'[a-z0-9][a-z0-9_-]{0,120}',ident) or not isinstance(name,str) or not name.strip():raise ValueError('Invalid catalog identity')
+  row={'id':ident,'name':name.strip()}
+  fields=('players','active_players','first_year','titles') if kind=='countries' else ('first_year','last_year','editions')
+  for field in fields:
+   value=raw.get(field)
+   if value is not None:
+    if not count(value):raise ValueError('Invalid catalog statistic')
+    row[field]=value
+  if kind=='countries':
+   if row.get('active_players',0)>row.get('players',float('inf')):raise ValueError('Invalid country counts')
+   by=raw.get('titles_by_discipline')
+   if by is not None:
+    if not isinstance(by,dict) or any(k not in CATEGORIES or not count(v) for k,v in by.items()):raise ValueError('Invalid title counts')
+    row['titles_by_discipline']=by
+  elif raw.get('level') in ('senior','junior','para'):row['level']=raw['level']
+  if 'first_year' in row and 'last_year' in row and row['first_year']>row['last_year']:raise ValueError('Invalid year range')
+  if ident in result and result[ident]!=row:raise ValueError('Conflicting catalog ID')
+  result[ident]=row
+ if not result:raise ValueError('Empty reference catalog')
+ return {'checkedAt':observed.isoformat(),'source':CATALOG_URLS[kind],'status':'ok','entries':sorted(result.values(),key=lambda r:r['id'])}
 def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
@@ -151,7 +181,10 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    old=cache['seasons'].get(str(year),{})
    try:t=dt.datetime.fromisoformat(old['checkedAt']);return t.tzinfo is None or now-t>=dt.timedelta(hours=6) or t>now
    except (KeyError,ValueError,TypeError):return True
-  year=next((y for y in years if due(y)),None)
+  # On every other hour give a due next-season request first chance.
+  # Otherwise a failing current-season response can starve next year.
+  order=years if int(now.timestamp()//3600)%2==0 else years[::-1]
+  year=next((y for y in order if due(y)),None)
   if year is not None and report['status'] in ('ok','partial'):
    q=calendar_events(get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year})),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
    partial=bool(q['rejected'] or not q['events'])
@@ -167,6 +200,21 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
    save_json(calendar_path,cache)
    reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'rejected':q['rejected'],'source':CALENDAR_URL,'retainedPrevious':partial})
+  elif year is None and report['status'] in ('ok','partial'):
+   catalogs=cache.setdefault('catalogs',{})
+   if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')
+   def catalog_due(kind):
+    try:
+     stamp=dt.datetime.fromisoformat(catalogs[kind]['checkedAt']);return stamp.tzinfo is None or now-stamp>=dt.timedelta(days=1) or stamp>now
+    except (KeyError,ValueError,TypeError):return True
+   kind=next((k for k in CATALOG_URLS if catalog_due(k)),None)
+   if kind:
+    try:
+     q=catalog_entries(get(CATALOG_URLS[kind]),kind,dt.datetime.now(dt.timezone.utc) if request is None else now)
+     catalogs[kind]=q;save_json(calendar_path,cache)
+     reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
+    except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+     reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CATALOG_URLS[kind],'error':type(e).__name__})
  except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CALENDAR_URL,'error':type(e).__name__})
  return rows,reports

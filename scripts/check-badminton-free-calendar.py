@@ -21,11 +21,23 @@ with tempfile.TemporaryDirectory() as td:
   calls.append(url)
   if '/calendar' in url:
    year=int(url[-4:]);return dict(payload,data=[dict(raw,start=f'{year}-12-02',end=f'{year}-12-06')])
+  if '/countries' in url:return {'data':[{'code':'THA','name':'Thailand','players':20,'active_players':10,'titles':3,'titles_by_discipline':{'MS':3}}],'meta':{'as_of':now.isoformat()}}
+  if '/series' in url:return {'data':[{'series':'test-open','name':'Test Open','first_year':2020,'last_year':2026,'editions':7,'level':'senior'}],'meta':{'as_of':now.isoformat()}}
   return {'data':[],'meta':{'as_of':now.isoformat()}}
- for _ in range(3):
+ for _ in range(5):
   rows,reports=Y['collect_free'](now,{'2026-12-01'},p/'calendar.json',q,fetch)
   assert rows==[]
  assert len([u for u in calls if '/calendar' in u])==2
- assert len(calls)==5
+ assert len(calls)==9
+ assert len([u for u in calls if '/countries' in u])==1 and len([u for u in calls if '/series' in u])==1
+ catalogs=Y['read_json'](p/'calendar.json',{})['catalogs']
+ assert catalogs['countries']['entries'][0]['active_players']==10
+ assert catalogs['series']['entries'][0]['editions']==7
  assert len(Y['read_json'](p/'calendar.json',{})['seasons'])==2
 print('PASS: authorized free calendar, 45-attempt ledger, cache, no fabricated fixtures')
+
+for payload in ({'data':[{'code':'THA','name':'Thailand','players':1,'active_players':2}],'meta':{'as_of':now.isoformat()}},{'data':[],'meta':{'as_of':now.isoformat()}}):
+ try:Y['catalog_entries'](payload,'countries',now)
+ except ValueError:pass
+ else:raise AssertionError('Invalid country catalog accepted')
+print('PASS: country and series reference cache, no additional per-run calls')
