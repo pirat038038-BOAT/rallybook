@@ -100,3 +100,7 @@ Treat placeholder category/metadata values as missing when exact date, kickoff, 
 
 ### Regular game coverage and column trends
 Use a dedicated eligibleGames denominator for completed, non-disputed matches excluding non-regular outcomes (including awarded/default); missing or invalid scores in eligible matches remain gaps. Legacy reports retain their original confirmed denominator. Show the last 30 observed daily snapshots for each selected field, without inventing zero-percent values for absent denominators. No API calls or changes to canonical match results.
+
+
+### Persistent SportsAPI rate-limit backoff
+A SportsAPI HTTP 429 now records a persistent cooldown in the existing quota ledger (at least two hours, or longer if the provider supplies Retry-After). Subsequent scheduled/manual collections defer without sending a request or consuming another attempt, including across UTC midnight. The original 90-attempt local daily and four-call per-run limits remain unchanged. The last inspected report (December 1, 2026 20:26 Bangkok) showed HTTP 429 while the ledger recorded 88 attempts, so local headroom is not proof of provider availability. No bypass, new subscription or additional live provider call is introduced.

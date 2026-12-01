@@ -2,6 +2,7 @@
 Bounded fixture pages; no odds inference, no bypassing source limits.
 """
 import datetime as dt,hashlib,json,os,pathlib,re,time,urllib.request,urllib.parse,urllib.error
+from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 BASE='https://api.sportsapi.app/v2/fixtures'
@@ -11,18 +12,41 @@ DAILY_CAP=90
 HOURLY_CAP=4
 class QuotaDeferred(Exception):pass
 
-def reserve_request(path,now):
- # Charge each attempt before sending, retaining the UTC-day counter in data/.
- # Missing file is an unused local ledger; corrupt state fails closed.
+def quota_state(path,now):
  day=now.astimezone(dt.timezone.utc).date().isoformat()
  state=json.loads(path.read_text()) if path.exists() else {'date':day,'attempts':0}
  if not isinstance(state,dict) or type(state.get('attempts')) is not int or state['attempts']<0 or not isinstance(state.get('date'),str) or state['date']>day:raise ValueError('Invalid quota ledger')
  dt.date.fromisoformat(state['date'])
+ if 'cooldownUntil' in state:
+  until=dt.datetime.fromisoformat(state['cooldownUntil'])
+  if until.tzinfo is None:raise ValueError('Invalid cooldown timezone')
+ else:until=None
+ return day,state,until
+def save_quota(path,state):
+ path.parent.mkdir(parents=True,exist_ok=True)
+ tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(state)+'\n');tmp.replace(path)
+def reserve_request(path,now):
+ # Charge each attempt before sending. Preserve provider backoff across runs,
+ # including a Retry-After crossing the local ledger's UTC-day reset.
+ day,state,until=quota_state(path,now)
+ if until is not None and until>now:raise QuotaDeferred('Provider rate limit cooldown until '+until.isoformat())
  count=state['attempts'] if state['date']==day else 0
  if count>=DAILY_CAP:raise QuotaDeferred('Local daily request limit reached')
- path.parent.mkdir(parents=True,exist_ok=True)
- tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps({'date':day,'attempts':count+1})+'\n');tmp.replace(path)
+ save_quota(path,{'date':day,'attempts':count+1})
  return count+1
+def record_rate_limit(path,now,retry_after=None):
+ day,state,previous=quota_state(path,now)
+ # Unknown provider reset: conservatively wait two hours. Honor a longer
+ # Retry-After (seconds or HTTP-date), without treating it as extra quota.
+ until=now+dt.timedelta(hours=2)
+ if isinstance(retry_after,str):
+  try:
+   hinted=now+dt.timedelta(seconds=int(retry_after)) if retry_after.isdecimal() else parsedate_to_datetime(retry_after)
+   if hinted.tzinfo is not None:until=max(until,hinted)
+  except (ValueError,TypeError,OverflowError):pass
+ if previous is not None:until=max(until,previous)
+ save_quota(path,{'date':day,'attempts':state['attempts'] if state['date']==day else 0,'cooldownUntil':until.astimezone(dt.timezone.utc).isoformat()})
+ return until
 def integer(v):return type(v) is int and v>=0
 def metadata_text(v):
  if not isinstance(v,str):return ''
@@ -175,10 +199,16 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
   if remaining is not None and remaining<=0:raise QuotaDeferred('Provider remaining quota exhausted')
   reserve_request(quota_path,dt.datetime.now(dt.timezone.utc))
   req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
-  with urllib.request.urlopen(req,timeout=8) as res:
-   value=res.headers.get('RateLimit-Remaining')
-   if isinstance(value,str) and value.isdecimal():remaining=int(value)
-   body=res.read(5000001)
+  try:
+   with urllib.request.urlopen(req,timeout=8) as res:
+    value=res.headers.get('RateLimit-Remaining')
+    if isinstance(value,str) and value.isdecimal():remaining=int(value)
+    body=res.read(5000001)
+  except urllib.error.HTTPError as e:
+   if e.code==429:
+    try:record_rate_limit(quota_path,dt.datetime.now(dt.timezone.utc),e.headers.get('Retry-After') if e.headers else None)
+    except (OSError,ValueError,TypeError):raise QuotaDeferred('Provider rate limit; unable to persist cooldown') from None
+   raise
   if len(body)>5000000:raise ValueError('Response too large')
   return json.loads(body)
  # The caller already rotates its remaining date scopes. Preserve that
