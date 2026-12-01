@@ -95,6 +95,24 @@ def record_calendar_attempt(attempts,day,stamp):
     if day in allowed:kept[day]=stamp.isoformat()
     return kept
 
+def snapshot_write_decision(old,new,stamp):
+    """Protect a verified prior snapshot when a replacement is visibly partial.
+    Do not infer that missing games were cancelled, or refresh old timestamps.
+    A clean nonempty response may legitimately change the fixture list.
+    """
+    if not new['matches']:return 'empty_or_invalid'
+    old_stamp=F['instant'](old.get('checkedAt'))
+    if old.get('provider')!='API-Basketball' or old.get('sourceOnly') is not True or not old_stamp or not old.get('matches'):
+        return 'new_snapshot'
+    if old_stamp>stamp:return 'newer_snapshot_retained'
+    old_ids={r.get('sourceMatchId') for r in old['matches'] if isinstance(r.get('sourceMatchId'),str)}
+    new_ids={r['sourceMatchId'] for r in new['matches']}
+    # Validation rejects count source rows, not mapping failures. Unmatched
+    # valid source games still belong in the independent snapshot.
+    rejected=sum(new['counts'].get(k,0) for k in ('duplicateSourceId','invalidIdentity','wrongDate','timestampConflict'))
+    if rejected and old_ids-new_ids:return 'partial_response_retained'
+    return 'replace_snapshot'
+
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
     board,input_status=P['read_input'](M['read'],p,day,'matches')
@@ -103,7 +121,10 @@ def publish(dist,games,day,stamp):
     # Retain prior good snapshots on an empty/invalid response, not a fabricated
     # new checkedAt. A nonempty successful source board is independent evidence.
     out=dist/'basketball-api'/(day+'.json.gz')
-    if doc['matches']:M['save'](out,doc)
+    old,old_status=P['read_input'](M['read'],out,day,'matches')
+    decision=snapshot_write_decision(old if old_status=='ok' else {},doc,stamp)
+    saved=decision in ('new_snapshot','replace_snapshot')
+    if saved:M['save'](out,doc)
     recovery=G['apply'](board,games,stamp) if rows else {}
     if any(recovery.get(k,0) for k in ('country','round','periodScores')):M['save'](p,board)
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':bool(doc['matches']),'canonicalInputStatus':input_status,'gameRecovery':recovery}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery}

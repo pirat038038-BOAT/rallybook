@@ -4,6 +4,7 @@ No provider requests, no price publication, and no claim that an API offers
 every market. Missing full-match markets outrank stale complete observations.
 """
 import datetime as dt
+import zlib
 from collections import Counter,defaultdict
 
 EXPECTED={'moneyline':{'A','B'},'handicap':{'A','B'},'totals':{'Over','Under'},'oddEven':{'Odd','Even'}}
@@ -15,7 +16,7 @@ def read_input(read,path,day,key):
     """
     try:
         doc=read(path,None)
-    except (OSError,ValueError,EOFError):
+    except (OSError,ValueError,EOFError,zlib.error):
         return {},'unreadable'
     if doc is None:return {},'wrong_scope' if path.exists() else 'missing'
     if not isinstance(doc,dict) or doc.get('sport')!='basketball' or doc.get('date')!=day:
