@@ -2,6 +2,7 @@
 Official documented endpoint; never invent times, scores, players or odds.
 """
 import datetime as dt,json,os,pathlib,re,urllib.request,urllib.error,urllib.parse
+from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 URL='https://api.badmintonapi.com/v1/results/yesterday'
@@ -90,14 +91,35 @@ def save_json(path,value):
  path.parent.mkdir(parents=True,exist_ok=True)
  tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(value,ensure_ascii=False,separators=(',',':'),allow_nan=False)+'\n',encoding='utf-8');tmp.replace(path)
 class Deferred(Exception):pass
-def reserve(path,now):
+def quota_state(path,now):
  day=now.astimezone(dt.timezone.utc).date().isoformat()
  state=read_json(path,{'date':day,'attempts':0})
  if not isinstance(state,dict) or type(state.get('attempts')) is not int or state['attempts']<0 or not isinstance(state.get('date'),str) or dt.date.fromisoformat(state['date'])>dt.date.fromisoformat(day):raise ValueError('Invalid quota ledger')
+ until=None
+ if 'cooldownUntil' in state:
+  until=dt.datetime.fromisoformat(state['cooldownUntil'])
+  if until.tzinfo is None:raise ValueError('Invalid cooldown timezone')
+ return day,state,until
+def reserve(path,now):
+ day,state,until=quota_state(path,now)
+ if until is not None and until>now:raise Deferred('Provider cooldown until '+until.isoformat())
  count=state['attempts'] if state['date']==day else 0
  if count>=FREE_CAP:raise Deferred('Local free daily quota reserved')
  save_json(path,{'date':day,'attempts':count+1})
  return count+1
+def record_backoff(path,now,retry_after=None,daily_exhausted=False):
+ day,state,previous=quota_state(path,now)
+ until=now+dt.timedelta(hours=2)
+ if daily_exhausted:
+  until=max(until,dt.datetime.combine(now.astimezone(dt.timezone.utc).date()+dt.timedelta(days=1),dt.time.min,tzinfo=dt.timezone.utc))
+ if isinstance(retry_after,str):
+  try:
+   hinted=now+dt.timedelta(seconds=int(retry_after)) if retry_after.isdecimal() else parsedate_to_datetime(retry_after)
+   if hinted.tzinfo is not None:until=max(until,hinted)
+  except (ValueError,TypeError,OverflowError):pass
+ if previous is not None:until=max(previous,until)
+ save_json(path,{'date':day,'attempts':state['attempts'] if state['date']==day else 0,'cooldownUntil':until.astimezone(dt.timezone.utc).isoformat()})
+ return until
 def calendar_date(value):
  if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):raise ValueError('Calendar requires actual dates')
  return dt.date.fromisoformat(value)
@@ -260,15 +282,28 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
       if field=='daily':remaining=int(v)
       else:minute=int(v)
     body=res.read(5000001)
+   if remaining==0:record_backoff(ledger_path,dt.datetime.now(dt.timezone.utc),daily_exhausted=True)
    if len(body)>5000000:raise ValueError('Response too large')
    return json.loads(body)
   except urllib.error.HTTPError as e:
    if e.code in (401,403,429):blocked=True
+   if e.code==429:
+    try:record_backoff(ledger_path,dt.datetime.now(dt.timezone.utc),e.headers.get('Retry-After') if e.headers else None,daily_exhausted=bool(e.headers and e.headers.get('X-Quota-Remaining')=='0'))
+    except (OSError,ValueError,TypeError):raise Deferred('Provider rate limit; unable to persist cooldown') from None
    raise
  get=request or network
  try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True)
  except Deferred as e:rows,report=[],{'provider':PROVIDER,'date':None,'scope':'yesterday UTC results only','status':'deferred','matches':0,'error':str(e)}
  reports=[report]
+ # Do not mark an optional endpoint attempted when the provider has already
+ # declared the budget exhausted. Preserve all stored reference observations.
+ if request is None and (blocked or remaining==0 or minute==0):
+  reports.append({'provider':PROVIDER,'scope':'reference_catalog','date':None,'status':'deferred','matches':0,'error':'Provider request budget unavailable'})
+  try:
+   cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+   report['calendarCountryFilled']=recover_calendar_country(rows,cache,dt.datetime.now(dt.timezone.utc))
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):report['calendarCountryStatus']='unavailable'
+  return rows,reports
  # Calendar is metadata only. Cache each season for six hours; at most one
  # year request per run. Preserve prior data on errors or incomplete refresh.
  try:

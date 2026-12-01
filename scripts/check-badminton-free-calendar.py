@@ -165,3 +165,41 @@ with tempfile.TemporaryDirectory() as td:
  assert len(rows)==1 and len(calls)==2 and 'q=Alpha+One' in calls[1]
  assert reports[-1]['bindingStatus']=='unverified_candidates'
 print('PASS: explicit doubles member discovery within existing optional call budget')
+
+# Persistent provider cooldown survives UTC rollover and does not consume calls.
+import json,os,urllib.error
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);ledger=p/'quota.json';stamp=dt.datetime(2026,12,1,23,30,tzinfo=dt.timezone.utc)
+ assert Y['reserve'](ledger,stamp)==1
+ until=Y['record_backoff'](ledger,stamp,'10800')
+ assert until==stamp+dt.timedelta(hours=3)
+ for minutes in (1,60,179):
+  try:Y['reserve'](ledger,stamp+dt.timedelta(minutes=minutes))
+  except Y['Deferred']:pass
+  else:raise AssertionError('Cooldown bypassed')
+ assert Y['reserve'](ledger,until)==1
+ assert Y['record_backoff'](ledger,until,'Wed, 02 Dec 2026 06:00:00 GMT')==dt.datetime(2026,12,2,6,tzinfo=dt.timezone.utc)
+ ledger.unlink()
+ stamp=dt.datetime(2026,12,1,10,tzinfo=dt.timezone.utc)
+ assert Y['record_backoff'](ledger,stamp,daily_exhausted=True)==dt.datetime(2026,12,2,tzinfo=dt.timezone.utc)
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);ledger=p/'quota.json';cache=p/'calendar.json';clock=dt.datetime.now(dt.timezone.utc)
+ with patch.dict(os.environ,{'BADMINTONAPI_FREE_KEY':'offline-test','BADMINTONAPI_PUBLICATION_APPROVED':'true'}),patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError('https://example.invalid',429,'Rate limit',{'Retry-After':'3600'},None)) as net:
+  rows,reports=Y['collect_free'](clock,{'2026-12-01'},cache,ledger)
+  assert not rows and net.call_count==1 and reports[0]['error']=='HTTP 429'
+  rows,reports=Y['collect_free'](clock,{'2026-12-01'},cache,ledger)
+  assert not rows and net.call_count==1 and reports[0]['status']=='deferred' and 'cooldown' in reports[0]['error']
+  assert json.loads(ledger.read_text())['attempts']==1 and not cache.exists()
+ # A successful response declaring zero daily quota is retained, but no
+ # optional call is attempted and the next run defers before opening a URL.
+ ledger.unlink()
+ from unittest.mock import MagicMock
+ response=MagicMock();response.headers={'X-Quota-Remaining':'0'};response.read.return_value=json.dumps({'data':[],'meta':{'as_of':clock.isoformat()}}).encode()
+ with patch.dict(os.environ,{'BADMINTONAPI_FREE_KEY':'offline-test','BADMINTONAPI_PUBLICATION_APPROVED':'true'}),patch('urllib.request.urlopen') as net:
+  net.return_value.__enter__.return_value=response
+  rows,reports=Y['collect_free'](clock,{'2026-12-01'},cache,ledger)
+  assert reports[0]['status']=='ok' and reports[-1]['status']=='deferred' and net.call_count==1
+  rows,reports=Y['collect_free'](clock,{'2026-12-01'},cache,ledger)
+  assert reports[0]['status']=='deferred' and net.call_count==1 and not cache.exists()
+print('PASS: free Badminton API provider backoff, exhausted daily quota and no wasted optional calls')
