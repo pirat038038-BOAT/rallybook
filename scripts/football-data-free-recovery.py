@@ -75,7 +75,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 def normalize_matches(payload,today,stamp):
     if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):return None
-    rows=[];seen=set()
+    rows=[];seen=set();ids=collections.Counter(m.get('id') for m in payload['matches'] if isinstance(m,dict) and type(m.get('id')) is int)
     for m in payload['matches']:
         if not isinstance(m,dict):continue
         c=m.get('competition') or {};code=c.get('code')
@@ -86,7 +86,7 @@ def normalize_matches(payload,today,stamp):
             if not kick.tzinfo:continue
             local=kick.astimezone(TZ)
         except (KeyError,ValueError,TypeError,AttributeError):continue
-        if not integer(mid,1,1000000000) or mid in seen or not today-dt.timedelta(days=1)<=local.date()<=today+dt.timedelta(days=2):continue
+        if not integer(mid,1,1000000000) or ids[mid]!=1 or mid in seen or not today-dt.timedelta(days=1)<=local.date()<=today+dt.timedelta(days=2):continue
         home=m.get('homeTeam') or {};away=m.get('awayTeam') or {}
         if not all(integer(t.get('id'),1,1000000000) and isinstance(t.get('name'),str) and identity(t['name']) for t in (home,away)) or home['id']==away['id']:continue
         status=m.get('status')
