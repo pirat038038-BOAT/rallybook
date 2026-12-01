@@ -58,5 +58,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["probe"]("test","2026-12-01",Opener(b"x"*2000001))["status"],"response_too_large")
     def test_no_redirect(self):
         self.assertIsNone(M["NoRedirect"]().redirect_request(None,None,302,"",{},"https://other.invalid"))
+    def test_coverage_audit(self):
+        A=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
+        m={"sport":"volleyball","match_id":17,"league_id":8,"league_name":"Example League","start_at":"2026-12-01T01:00:00Z","status":"Finished","home_team":{"id":1,"name":"Alpha","score":3},"away_team":{"id":2,"name":"Beta","score":0},"set_scores":{f"s{i}":{"home":25,"away":20} for i in range(1,4)}}
+        row={"id":"x","a":"Beta","b":"Alpha","competition":"Example League","start":"2026-12-01T08:00:00+07:00","status":"completed","score":["0","3"],"winner":2,"periodScores":[["20"],["25",None]]}
+        counts=A["compare"]([m],[row],"2026-12-01")
+        self.assertEqual(counts["uniqueExactMatches"],1)
+        self.assertEqual(counts["potentialFinalSetRecovery"],1)
+        self.assertEqual(counts["unmatchedLocal"],0)
+        self.assertEqual(A["compare"]([m,m],[row],"2026-12-01")["ambiguousMatches"],1)
+        self.assertEqual(A["compare"]([m],[row,row],"2026-12-01")["ambiguousMatches"],2)
+        for change in ({"sourceConflicts":["disputed"]},{"competition":"Other"},{"start":"2026-12-01T08:01:00+07:00"}):
+            self.assertEqual(A["compare"]([m],[{**row,**change}],"2026-12-01")["uniqueExactMatches"],0)
+        self.assertEqual(A["compare"]([m],[{**row,"score":["1","3"]}],"2026-12-01")["conflictingFinals"],1)
+        self.assertEqual(A["compare"]([m],[{**row,"periodScores":[["19"],["25"]]}],"2026-12-01")["conflictingFinals"],1)
+        self.assertIsNone(A["final_sets"]({**m,"set_scores":{"s1":{"home":25,"away":24}}}))
+        self.assertIsNone(A["final_sets"]({**m,"status":"Set 3"}))
+        p={"success":True,"data":[m],"meta":{"has_more":False}}
+        o=Opener(json.dumps(p).encode())
+        result=M["probe"]("test","2026-12-01",o,local=[row])
+        self.assertEqual(result["coverageDiagnostic"]["potentialFinalSetRecovery"],1)
+        self.assertTrue(result["coverageDiagnostic"]["sourcePageComplete"])
+        self.assertEqual(len(o.requests),1)
+        self.assertNotIn("Alpha",json.dumps(result))
+        self.assertNotIn("Example League",json.dumps(result))
 if __name__=="__main__":
     unittest.main()
