@@ -191,6 +191,13 @@ def detail_eligible(row,history,now):
  if stamp.tzinfo is None or stamp>now:return True
  # Unchanged no-gain attempts wait six hours; positive results wait three.
  return now-stamp>=dt.timedelta(hours=3 if old.get('filled',0)>0 else 6)
+def fixture_content(row):
+ # Observation times can differ across pages without changing the fixture.
+ # Keep all other evidence, including its basis and source identity.
+ out={k:v for k,v in row.items() if k!='checkedAt'}
+ if isinstance(out.get('fieldEvidence'),dict):
+  out['fieldEvidence']={k:({a:b for a,b in v.items() if a!='checkedAt'} if isinstance(v,dict) else v) for k,v in out['fieldEvidence'].items()}
+ return out
 def detail_history(path,now):
  try:
   data=json.loads(path.read_text())
@@ -198,7 +205,8 @@ def detail_history(path,now):
   out={}
   for k,v in data.items():
    if not isinstance(k,str) or not k.startswith('sportsapi-badminton-') or not isinstance(v,dict):continue
-   stamp=dt.datetime.fromisoformat(v['checkedAt'])
+   try:stamp=dt.datetime.fromisoformat(v['checkedAt'])
+   except (ValueError,TypeError,KeyError):continue
    if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<dt.timedelta(days=8):continue
    if not isinstance(v.get('signature'),str) or not re.fullmatch(r'[a-f0-9]{64}',v['signature']) or type(v.get('filled')) is not int or not 0<=v['filled']<=5:continue
    out[k]=v
@@ -263,7 +271,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
       row=normalize(x,day,checked)
       if x.get('stale') is True:raise ValueError('Stale upstream fixture; retain previous evidence')
       if row['id'] in conflicts:raise ValueError('Conflicting source ID')
-      if row['id'] in accepted and {k:v for k,v in accepted[row['id']].items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
+      if row['id'] in accepted and fixture_content(accepted[row['id']])!=fixture_content(row):
        conflicts.add(row['id']);accepted.pop(row['id']);raise ValueError('Duplicate source ID')
       accepted[row['id']]=row
      except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
@@ -289,7 +297,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
  candidates=[r for r in rows if detail_gaps(r)]
  available=[r for r in candidates if eligible(r)]
  targets=detail_targets(available,days,int(dt.datetime.now(TZ).timestamp()//3600))
- summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'candidateMatches':len(candidates),'eligibleMatches':len(available),'cooldownMatches':len(candidates)-len(available),'source':BASE}
+ summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'failedDetails':0,'candidateMatches':len(candidates),'eligibleMatches':len(available),'cooldownMatches':len(candidates)-len(available),'source':BASE}
  if not blocked:
   for row in targets[:budget]:
    if deadline is not None and time.monotonic()+8>deadline:break
@@ -302,9 +310,12 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
    except QuotaDeferred as e:
     summary['error']=str(e);break
    except urllib.error.HTTPError as e:
-    summary['error']='HTTP '+str(e.code)
+    summary['error']='HTTP '+str(e.code);summary['failedDetails']+=1
     if e.code in (401,403,429):break
-   except (ValueError,TypeError,KeyError,AttributeError,OSError) as e:summary['error']=type(e).__name__
+    history[row['id']]={'signature':signature,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'filled':0}
+   except (ValueError,TypeError,KeyError,AttributeError,OSError) as e:
+    summary['error']=type(e).__name__;summary['failedDetails']+=1
+    history[row['id']]={'signature':signature,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'filled':0}
  if summary['requested']:summary['status']='partial' if summary.get('error') else 'ok'
  if candidates:reports.append(summary)
  if history_path is not None and history:

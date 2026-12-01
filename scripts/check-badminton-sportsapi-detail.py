@@ -205,3 +205,31 @@ for bad in (dict(no_total,homeScore=dict(no_total['homeScore'],current=1)),dict(
 three=dict(no_total,homeScore={'periods':{'period1':19,'period2':21,'period3':30}},awayScore={'periods':{'period1':21,'period2':17,'period3':29}})
 r=S['normalize'](three,day,checked);assert r['score']==['2','1'] and S['valid_games'](r)
 print('PASS: recover missing final score from complete regular games with explicit winner and no contradictory totals')
+
+# A corrupt attempt entry cannot erase cooldowns for other fixtures.
+with tempfile.TemporaryDirectory() as td:
+ path=pathlib.Path(td)/'history.json';stamp=dt.datetime.now(dt.timezone.utc)
+ row=S['normalize'](raw,day,checked)
+ entry={'signature':S['detail_signature'](row),'checkedAt':stamp.isoformat(),'filled':0}
+ path.write_text(json.dumps({'sportsapi-badminton-bad':{'checkedAt':'invalid'},row['id']:entry}))
+ assert S['detail_history'](path,stamp)=={row['id']:entry}
+ # A failed detail request rotates away instead of spending every hourly slot.
+ path.unlink();calls=[]
+ def broken_detail(url):
+  calls.append(url)
+  if url.endswith('/99'):raise ValueError('Invalid response')
+  return {'data':[raw],'meta':dict(meta,date=day)}
+ rows,health=S['collect']([day],fetch=broken_detail,enabled=True,detail_cache_path=path)
+ assert len(calls)==2 and health[-1]['failedDetails']==1 and health[-1]['status']=='partial'
+ calls.clear();rows,health=S['collect']([day],fetch=broken_detail,enabled=True,detail_cache_path=path)
+ assert len(calls)==1 and health[-1]['cooldownMatches']==1 and health[-1]['requested']==0
+# A repeated fixture across pages with recovered score evidence is not a
+# conflicting event merely because observation timestamps differ.
+a=S['normalize'](no_total,day,checked);b=S['normalize'](no_total,day,'2026-12-01T12:01:00+07:00')
+assert S['fixture_content'](a)==S['fixture_content'](b)
+assert S['fixture_content'](a)!=S['fixture_content'](dict(b,score=['2','1']))
+import copy
+changed=copy.deepcopy(b);changed['fieldEvidence']['score']['basis']='different'
+assert S['fixture_content'](a)!=S['fixture_content'](changed)
+assert a['fieldEvidence']['score']['checkedAt']==checked
+print('PASS: failed-detail cooldown, isolated malformed cache entries and stable recovered score evidence across pages')

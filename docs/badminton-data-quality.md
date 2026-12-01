@@ -112,3 +112,7 @@ Recover missing match-level game totals from a contiguous complete best-of-three
 
 ### Free player search retry fairness
 Persist the optional player query attempt separately from successful candidate observations. An unchanged query is deferred for six hours after an attempt, so malformed responses or transient errors cannot repeatedly consume the optional slot and starve other players. Successful candidate refresh intervals remain seven days (one day for empty responses), with a bounded retry cache and the original 45-attempt daily ledger. Placeholder names are excluded. Candidate identities remain unbound; no profile, rank or price is inferred. No extra requests or changes to other sports.
+
+
+### Detail retry and duplicate observation integrity
+Record failed individual SportsAPI detail attempts (malformed response, network error, or non-auth/non-rate-limit HTTP error) in the existing six-hour no-gain cooldown without claiming any recovered fields. Authentication and provider quota failures retain their existing stop/backoff behavior. Isolate invalid history timestamps instead of discarding all valid attempt records. Across repeated fixture pages, compare actual fixture and field evidence content independently of observation timestamps; contradictory values or provenance still conflict. No additional API calls, quotas or changes to other sports.
