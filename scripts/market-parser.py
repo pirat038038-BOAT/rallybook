@@ -66,20 +66,42 @@ def value(cell):
  prior=changes[1] if len(changes)>1 and abs(changes[0]['price']-price)<0.00001 else None
  return {'price':price,'time':changes[0]['time'] if changes and abs(changes[0]['price']-price)<0.00001 else None,'previous':prior,'delta':round(price-prior['price'],4) if prior else None,'opening':opening,'timezone':'unconfirmed'}
 def flip_line(s):return re.sub(r'[+-]?\d+(?:\.\d+)?',lambda m:format(-float(m[0]),'g'),s)
+def market_scope(family,heading):
+ # Interpret only explicit source labels; a set number identifies a period,
+ # not the unit of measurement (e.g. "1st Set - Total Games").
+ h=heading.casefold().strip()
+ sm=re.search(r'\b([1-5])(?:st|nd|rd|th)?\s*set\b',h)
+ period='set-'+sm[1] if sm and not re.search(r'[+-]\s*\d+(?:[.,]\d+)?\s*sets?\b',h) else 'match'
+ if family=='moneyline':unit='winner'
+ elif family=='correctScore':unit='score'
+ elif re.search(r'\bgames?\b',h):unit='games'
+ elif period=='match' and re.search(r'\bsets?\b',h):unit='sets'
+ else:unit='unconfirmed'
+ return period,unit
+
+def add_selection(quote,selection,value):
+ # Contradictory prices for the same book/scope/snapshot are not usable
+ # current quotes. Preserve a conflict marker even if a later row repeats.
+ rejected=quote.setdefault('_conflicts',set())
+ if selection in rejected:return
+ old=quote['selections'].get(selection)
+ if old is not None and old['price']!=value['price']:
+  rejected.add(selection);quote['selections'].pop(selection,None)
+ elif old is None:quote['selections'][selection]=value
+
 def parse(body,players,mid,checked_at):
- doc=html.fromstring(body);order,source_people=sides(doc,players);reverse=order==[1,0];markets={k:[] for k in ['moneyline','totals','handicap','correctScore','oddEven']}
+ doc=html.fromstring(body);order,source_people=sides(doc,players);reverse=order==[1,0];conflicts={};markets={k:[] for k in ['moneyline','totals','handicap','correctScore','oddEven']}
  for family,tab in [('moneyline',1),('totals',2),('handicap',3),('correctScore',4),('oddEven',5)]:
   if family=='oddEven' and not re.search(r'odd.?even',' '.join(doc.xpath('//*[@id="oddsMenu-5"]//text()')),re.I):continue
-  tables=doc.xpath('//*[@id="oddsMenu-'+str(tab)+'-data"]/table');groups={};heading='Home/Away' if family=='moneyline' else '';unit='winner' if family=='moneyline' else 'unconfirmed'
+  tables=doc.xpath('//*[@id="oddsMenu-'+str(tab)+'-data"]/table');groups={}
   for table in tables:
+   heading='Home/Away' if family=='moneyline' else ''
    for tr in table.xpath('./tbody/tr|./tr'):
-    if 'odds-type' in (tr.get('class') or '').split():heading=text(tr);unit='games' if re.search(r'\bgames?\b',heading,re.I) else 'sets' if re.search(r'\bsets?\b',heading,re.I) else 'score' if family=='correctScore' else 'unconfirmed';continue
+    if 'odds-type' in (tr.get('class') or '').split():heading=text(tr);continue
     cells=tr.xpath('./td');brands=tr.xpath('./td[1]/a/span[contains(concat(" ",normalize-space(@class)," ")," t ")]')
     if not brands:continue
-    book=text(brands[0]);line=text(cells[1]) if family!='moneyline' and len(cells)>1 else '';period='match'
-    # Never relabel a set-level market as a full match.
-    sm=re.search(r'(\d+)(?:st|nd|rd|th)?\s*set\b',heading,re.I)
-    if sm and not re.search(r'[+-]?\d+(?:\.\d+)?\s*sets?\b',heading,re.I):period='set-'+sm[1]
+    book=text(brands[0]);line=text(cells[1]) if family!='moneyline' and len(cells)>1 else ''
+    period,unit=market_scope(family,heading)
     if family=='handicap' and reverse:line=flip_line(line)
     outcome=None
     if family=='correctScore':
@@ -95,21 +117,24 @@ def parse(body,players,mid,checked_at):
     if family in ['moneyline','handicap']:
      for side,i in [('A',0),('B',1)]:
       source_side='A' if order[i]==0 else 'B'
-      if source_side in found:quote['selections'][side]=found[source_side]
+      if source_side in found:add_selection(quote,side,found[source_side])
      group['outcomes']=['A','B']
     elif family=='totals':
-     for k,v in found.items():quote['selections']['Over' if k=='A' else 'Under']=v
+     for k,v in found.items():add_selection(quote,'Over' if k=='A' else 'Under',v)
      group['outcomes']=['Over','Under']
     elif family=='correctScore':
-     if 'A' in found:quote['selections'][outcome]=found['A'];group['outcomes']=sorted(set(group['outcomes']+[outcome]))
+     if 'A' in found:add_selection(quote,outcome,found['A']);group['outcomes']=sorted(set(group['outcomes']+[outcome]))
     else:
-     for k,v in found.items():quote['selections']['Odd' if k=='A' else 'Even']=v
+     for k,v in found.items():add_selection(quote,'Odd' if k=='A' else 'Even',v)
      group['outcomes']=['Odd','Even']
   for g in groups.values():
+   for b in g['bookmakers'].values():
+    n=len(b.pop('_conflicts',set()))
+    if n:conflicts[family]=conflicts.get(family,0)+n
    g['bookmakers']=[b for b in g['bookmakers'].values() if b['selections']]
    if g['bookmakers']:markets[family].append(g)
  statuses={}
  for family,tab in [('moneyline',1),('totals',2),('handicap',3),('correctScore',4),('oddEven',5)]:
   labels=doc.xpath('//*[@id="oddsMenu-'+str(tab)+'"]//text()');label=' '.join(labels);reported=re.search(r'\((\d+)\)',label)
   statuses[family]={'state':'available' if markets[family] else 'not_offered' if reported and int(reported[1])==0 else 'unconfirmed','reportedOffers':int(reported[1]) if reported else None}
- return {'marketStatus':statuses,'id':mid,'provider':'TennisExplorer','source':BASE+'/match-detail/?id='+mid.removeprefix('te-'),'checkedAt':checked_at,'sourceHash':hashlib.sha256(body).hexdigest(),'participantProof':[[p['url'] for p in expected] for expected in [[{'url':u} for u in sorted(expected_members(p))] for p in players]],'sourceOrder':order,'markets':markets,'limitations':['Quote timestamps use the source clock; its timezone is not confirmed.','Missing markets/bookmakers are unknown, not zero.']}
+ return {'marketStatus':statuses,'conflictingSelectionsRejected':conflicts,'id':mid,'provider':'TennisExplorer','source':BASE+'/match-detail/?id='+mid.removeprefix('te-'),'checkedAt':checked_at,'sourceHash':hashlib.sha256(body).hexdigest(),'participantProof':[[p['url'] for p in expected] for expected in [[{'url':u} for u in sorted(expected_members(p))] for p in players]],'sourceOrder':order,'markets':markets,'limitations':['Quote timestamps use the source clock; its timezone is not confirmed.','Missing markets/bookmakers are unknown, not zero.']}
