@@ -97,6 +97,14 @@ jobs:
                       lines.append(f'| {name} | {n} |')
                   for name,n in sorted(audit.get('candidateProviderFieldsPresent',{}).items()):
                       lines.append(f'| Potential fill: {name} | {n} |')
+              for e in r.get('endpoints',[]):
+                  if e.get('family') not in ('live','roster','tournaments','future_window'):continue
+                  lines += ['', f"### {e['family']} coverage (sample only)", '', '| Item | Value |','|---|---|']
+                  for k in ('rowsReturned','validRows','eligibleIndividualPlayers','doublesTeams','eligibleUpcomingRows','unknownStart','outsideRequestedScope'):
+                      if k in e:lines.append(f'| {k} | {e[k]} |')
+                  for k in ('liveQuality','distinctRecentPositions1to1800','byBangkokSeason'):
+                      for name,n in sorted(e.get(k,{}).items()):
+                          lines.append(f'| {k}: {name} | {n} |')
               lines += ['', 'Read-only diagnostic; not a verified website import.']
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
               f.write('\n'.join(lines)+'\n')
