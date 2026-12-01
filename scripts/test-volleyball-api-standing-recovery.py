@@ -250,4 +250,19 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["identity_gap_analysis"]([row(id="one"),row(id="two")],[match()],"2026-11-30"),{"ambiguousLocalIdentity":1})
         self.assertEqual(M["identity_gap_analysis"]([row(sourceConflicts=["disputed"])],[match()],"2026-11-30"),{"disputedOrUnsupportedStatus":1})
 
+    def test_unmatched_page_uses_spare_request(self):
+        choose=M["unmatched_next_page"]
+        rows=[row()]
+        external=[match(team_a={"id":"tm_x","name":"Other"})]
+        self.assertEqual(choose(rows,external,{"next_page":2},1,49),2)
+        self.assertEqual(choose(rows,external,{"next_page":3},2,6),3)
+        for remaining in (None,True,0,5,51):
+            self.assertIsNone(choose(rows,external,{"next_page":2},1,remaining))
+        for meta in (None,{},{"next_page":1},{"next_page":3}):
+            self.assertIsNone(choose(rows,external,meta,1,49))
+        self.assertIsNone(choose(rows,[match()],{"next_page":2},1,49))
+
+    def test_unmatched_page_keeps_completed_result_recovery_priority(self):
+        self.assertIsNone(M["unmatched_next_page"]([row(status="completed")],[match()],{"next_page":2},1,49))
+
 if __name__=="__main__":unittest.main()

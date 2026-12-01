@@ -331,6 +331,14 @@ def next_page(meta,current):
     n=meta.get("next_page") if isinstance(meta,dict) else None
     return n if type(n) is int and n==current+1 and n<=100 else 1
 
+def unmatched_next_page(rows,matches,meta,page,remaining):
+    # Spend the otherwise unused standings slot on the next documented page
+    # only when the current page has no exact usable match binding.
+    following=next_page(meta,page)
+    if not valid_quota(remaining,50) or remaining<=5 or following<=page:return None
+    if bind(rows,matches,RESULT_STATUSES):return None
+    return following
+
 def choose_competition(counts, attempts, now):
     """Prefer untried/oldest competitions so one unfillable table cannot starve others."""
     if not counts:return None
@@ -401,7 +409,7 @@ def main():
     pages=pages if isinstance(pages,dict) else {}
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
-    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
+    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,queriedPages=[],recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
     save_state(state)
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
@@ -411,9 +419,35 @@ def main():
         # Retain the next page across runs, rather than repeating only the first 50 fixtures.
         state.update(pages={selected_day:next_page(meta,page),**{k:v for k,v in pages.items() if k!=selected_day and k in (now.date().isoformat(),(now.date()-dt.timedelta(days=1)).isoformat())}},status="matches_checked",remaining=remaining)
         save_state(state)
+        state.pop("secondPageStatus",None)
+        state["queriedPages"]=[page]
+        save_state(state)
+        second=unmatched_next_page(all_rows,matches,meta,page,remaining)
+        used_second=False
+        if second is not None:
+            used_second=True
+            state["queriedPages"].append(second)
+            save_state(state)
+            time.sleep(7)
+            try:
+                more,remaining2,limit2,meta2=fetch("/matches",token,{"date":selected_day,"discipline":"indoor","per_page":50,"page":second})
+                if isinstance(more,list) and valid_quota(remaining2,limit2):
+                    matches=matches+more
+                    remaining=remaining2
+                    state["remaining"]=remaining
+                    state["pages"][selected_day]=next_page(meta2,second)
+                    state["secondPageStatus"]="ok"
+                else:
+                    state["secondPageStatus"]="invalid_response_or_quota"
+                save_state(state)
+            except HTTPError:
+                raise
+            except (ValueError,KeyError,TypeError,TimeoutError,OSError):
+                state["secondPageStatus"]="failed"
+                save_state(state)
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
         recovered=metadata=0
-        complete_page=isinstance(meta,dict) and meta.get("page")==1 and meta.get("total_pages")==1 and meta.get("total")==len(matches) and not meta.get("next_cursor")
+        complete_page=not used_second and isinstance(meta,dict) and meta.get("page")==1 and meta.get("total_pages")==1 and meta.get("total")==len(matches) and not meta.get("next_cursor")
         all_rows=[row for _,snapshot in docs.values() for row in snapshot["matches"]]
         diagnostics=collection_diagnostics(all_rows,matches,selected_day,now)
         state["collectionDiagnostics"]=diagnostics
@@ -429,6 +463,7 @@ def main():
             recovered+=n
         print(json.dumps({"volleyballResultRecovery":recovered,"volleyballMetadataRecovery":metadata,"queryDate":selected_day}),flush=True)
         state.update(recoveredResults=recovered,recoveredMetadata=metadata);save_state(state)
+        if used_second:report_skip("second_match_page_used_standing_slot");return
         if remaining<=5:report_skip("provider_quota_reserve");return
         links,counts=standing_targets(all_rows,matches)
         if not counts:report_skip("no_exact_standing_target");return
