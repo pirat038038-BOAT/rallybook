@@ -99,4 +99,13 @@ class Tests(unittest.TestCase):
         for value in (None,"0","bad","-10","Sun, 29 Nov 2026 12:00:00 GMT"):
             self.assertEqual(M["retry_deadline"](value,now),now+timedelta(hours=1))
 
+    def test_connection_permission(self):
+        permission=M["recovery_permission"]
+        self.assertEqual(permission({"status":"free_key_verified","remaining":50},False),"publication_not_approved")
+        for report in ({"status":"missing_secret"},{"status":"unauthorized"},{"status":"rate_limited"},{"status":"not_verified_free_plan"}):
+            self.assertEqual(permission(report,True),"free_plan_not_verified")
+        for remaining in (0,5,None,True,"50"):
+            self.assertEqual(permission({"status":"free_key_verified","remaining":remaining},True),"reserve_quota")
+        self.assertEqual(permission({"status":"free_key_verified","remaining":6},True),"allowed")
+
 if __name__=="__main__":unittest.main()
