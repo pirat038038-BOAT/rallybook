@@ -95,6 +95,10 @@ jobs:
                   lines.append(f"| Status | {audit.get('status')} |")
                   for name,n in sorted(audit.get('counts',{}).items()):
                       lines.append(f'| {name} | {n} |')
+                  for name,n in sorted(audit.get('expandedReview',{}).get('candidateLanes',{}).items()):
+                      lines.append(f'| Unverified review lane: {name} | {n} |')
+                  for name,n in sorted(audit.get('expandedReview',{}).get('ambiguities',{}).items()):
+                      lines.append(f'| Review ambiguity: {name} | {n} |')
                   for name,n in sorted(audit.get('candidateProviderFieldsPresent',{}).items()):
                       lines.append(f'| Potential fill: {name} | {n} |')
               if r.get('futureCanonicalReview'):

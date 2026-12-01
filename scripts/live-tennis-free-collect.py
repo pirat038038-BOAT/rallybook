@@ -165,6 +165,9 @@ def matches(data,at=None):
                 elif s['sources_count']==0:live_quality['noRecentSources']+=1
             if integer(s.get('changing_sources_count')) and s['changing_sources_count']==0:live_quality['noScoreChangingSources']+=1
             if sf['usableScoreShape'] and integer(s.get('observed_age_seconds')) and s['observed_age_seconds']<=120:live_quality['confirmedWithin120s']+=1
+            if sf['sourceAssertedWithinHour'] and s.get('stale') is False and integer(s.get('sources_count')) and s['sources_count']>0 and integer(s.get('observed_age_seconds')) and s['observed_age_seconds']<=120:
+                live_quality['strictUsableRecentScore']+=1
+            if s.get('stale') is True and integer(s.get('observed_age_seconds')) and s['observed_age_seconds']<=120:live_quality['recentButMarkedStale']+=1
             if s.get('stale') is True:live_quality['providerStale']+=1
             if s.get('verdict') is not None:live_quality['verdictPresent']+=1
             if type(s.get('is_tiebreak')) is bool:live_quality['tiebreakFlagKnown']+=1
@@ -355,6 +358,78 @@ def exact_full_name(v):
 def exact_title(v):
     return ' '.join(v.casefold().split()) if named(v) else ''
 
+def player_review_keys(p):
+    # Only generate surname + first initial from a supplied full name.
+    # Existing abbreviations are candidates, never identity evidence.
+    keys=set()
+    for v in (p.get('name'),p.get('sourceName')):
+        if not named(v):continue
+        words=v.casefold().split()
+        if len(words)>=2 and len(words[-1])==2 and words[-1].endswith('.') and words[-1][0].isalpha() and all(len(w)>1 and not w.endswith('.') for w in words[:-1]):
+            keys.add((' '.join(words[:-1]),words[-1][0]))
+        elif exact_full_name(v):
+            keys.add((' '.join(words[1:]),words[0][0]))
+    return keys
+
+def review_name_pair(p1,p2,src):
+    a,b=(exact_full_name(src.get(k)) for k in ('player1_name','player2_name'))
+    if not a or not b or a==b:return False
+    def compatible(p,name):
+        full=exact_full_name(p.get('name'))
+        if full:return full==name
+        return (' '.join(name.split()[1:]),name[0]) in player_review_keys(p)
+    direct=compatible(p1,a) and compatible(p2,b)
+    reverse=compatible(p1,b) and compatible(p2,a)
+    return direct != reverse
+
+def candidate_title(v):
+    # This intentionally removes only the display suffix, not location,
+    # edition number, or gender. No broad "Futures 2026" inference.
+    return re.sub(r'\s+(?:challenger|itf|atp|wta)$','',exact_title(v))
+
+def candidate_lanes(doc,rows,day):
+    players=obj(doc.get('players'));events=obj(doc.get('events'))
+    counts=Counter();by_lane=Counter();ambiguities=Counter()
+    left=[];right=[]
+    for r in doc.get('matches',[]):
+        if not isinstance(r,list) or len(r)<16 or r[10]!='singles' or r[5]!='scheduled':continue
+        e=obj(events.get(r[2]));title=candidate_title(e.get('title'))
+        clock=r[1];gender=r[15]
+        if gender not in ('men','women') or not title or not isinstance(clock,str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock):continue
+        p1,p2=(obj(players.get(k)) for k in r[3:5])
+        if not player_review_keys(p1) or not player_review_keys(p2):continue
+        minute=int(clock[:2])*60+int(clock[3:])
+        left.append((r[0],gender,title,minute,p1,p2))
+    for r in rows:
+        if r.get('status')!='scheduled' or r.get('tour') not in ('atp','wta','challenger','challenger_men','challenger_women','itf_men','itf_women') or r.get('draw') not in (None,'singles'):continue
+        t=instant(r.get('start_time'));ed=date_only(r.get('event_date'))
+        if not t or t.astimezone(TZ).date()!=day or ed not in (t.astimezone(dt.timezone.utc).date(),day):continue
+        pa,pb=r.get('player1_id'),r.get('player2_id')
+        if not ident(pa) or not ident(pb) or pa==pb:continue
+        title=candidate_title(r.get('tournament'))
+        if not title or r.get('gender') not in ('men','women'):continue
+        clock=t.astimezone(TZ)
+        right.append((r,r['gender'],title,clock.hour*60+clock.minute))
+    edges={};reverse=Counter()
+    for mid,gender,title,minute,p1,p2 in left:
+        choices=[]
+        for src,sg,st,sm in right:
+            if gender!=sg or not review_name_pair(p1,p2,src):continue
+            # Report separate diagnostic lanes; never import even if unique.
+            same_title=title==st;delta=abs(minute-sm)
+            lane='sameTitleSameMinute' if same_title and delta==0 else 'sameTitleWithin60Minutes' if same_title and delta<=60 else 'differentTitleSameMinute' if delta==0 else None
+            if lane:
+                choices.append((src['id'],lane));reverse[src['id']]+=1
+        if choices:edges.setdefault(mid,[]).extend(choices)
+    for mid,choices in edges.items():
+        if len(choices)!=1:ambiguities['multipleCandidates']+=1;continue
+        fid,lane=choices[0]
+        if reverse[fid]!=1:ambiguities['sharedProviderCandidate']+=1;continue
+        by_lane[lane]+=1
+    counts['eligibleCanonicalRows']=len(left);counts['eligibleProviderRows']=len(right)
+    return {'scope':'non_importable_review_candidates; exact_full_or_surname_initial; unique_both_directions',
+            'counts':dict(counts),'candidateLanes':dict(by_lane),'ambiguities':dict(ambiguities),'verifiedImports':0}
+
 def canonical_fixture_audit(doc,payload,day):
     """Strict review candidates only; never save an identity map or publish."""
     if doc.get('date')!=day.isoformat() or not isinstance(doc.get('matches'),list):
@@ -407,7 +482,7 @@ def canonical_fixture_audit(doc,payload,day):
                 if present:available[k]+=1
     return {'scope':'strict_review_only; exact_names_title_minute; no_verified_crosswalk',
             'counts':dict(counts),'candidateMissingFields':dict(gaps),
-            'candidateProviderFieldsPresent':dict(available),'verifiedImports':0}
+            'candidateProviderFieldsPresent':dict(available),'expandedReview':candidate_lanes(doc,rows,day),'verifiedImports':0}
 
 def review_canonical_day(payload,day):
     path=ROOT/'dist/daily/dates'/(day.isoformat()+'.json')
@@ -727,6 +802,21 @@ def self_test():
     assert profiles['profileCorrectionStates']=={'original':1,'corrected':1,'unknownOrInconsistent':1}
     multi=matches({'data':[{'id':12,'status':'live','score':{**sc,'sources_count':2,'changing_sources_count':0}}]},t)
     assert multi['liveQuality']['multipleRecentSources']==1 and multi['liveQuality']['noScoreChangingSources']==1
+    import copy
+    short=copy.deepcopy(doc);short['players']['p1']['name']='Example J.'
+    short['events']['e']['title']='Test Open challenger'
+    rr=canonical_fixture_audit(short,{'data':[src]},day)
+    assert rr['counts']['canonicalIdentityInsufficient']==1
+    assert rr['expandedReview']['candidateLanes']=={'sameTitleSameMinute':1} and rr['verifiedImports']==0
+    shifted={**src,'start_time':'2026-12-01T03:30:00Z'}
+    assert candidate_lanes(short,[shifted],day)['candidateLanes']=={'sameTitleWithin60Minutes':1}
+    assert candidate_lanes(short,[src,{**src,'id':99}],day)['ambiguities']=={'multipleCandidates':1}
+    bad=copy.deepcopy(short);bad['players']['p1']['name']='James Example'
+    assert not candidate_lanes(bad,[src],day)['candidateLanes']
+    stale=matches({'data':[{'id':1,'status':'live','score':{**sc,'stale':True,'sources_count':2,'observed_age_seconds':10}}]},t)
+    assert stale['liveQuality']['recentButMarkedStale']==1 and 'strictUsableRecentScore' not in stale['liveQuality']
+    good=matches({'data':[{'id':1,'status':'live','score':{**sc,'stale':False,'sources_count':2,'observed_age_seconds':10}}]},t)
+    assert good['liveQuality']['strictUsableRecentScore']==1
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
