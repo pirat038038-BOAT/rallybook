@@ -10,6 +10,19 @@ M=runpy.run_path(str(ROOT/'scripts/sportapi-ai-private-fixtures.py'))
 O=runpy.run_path(str(ROOT/'scripts/report-sportapi-ai-overlap.py'))
 OUT=ROOT/'dist/sportapi-ai-football-board.json'
 TZ=ZoneInfo('Asia/Bangkok')
+def rank_series(tables,lid,season,tid,now):
+    records=tables.get('rankHistory',{}).get(str(lid),{}).get(season,{})
+    result=[]
+    today=now.astimezone(TZ).date()
+    for date,rec in sorted(records.items()):
+        t=O['instant'](rec.get('checkedAt'))
+        rank=rec.get('ranks',{}).get(str(tid))
+        if not t or t>now or t.astimezone(TZ).date().isoformat()!=date:continue
+        if not 0<=(today-t.astimezone(TZ).date()).days<30:continue
+        if type(rank) is not int or not 1<=rank<=200:continue
+        result.append({'date':date,'rank':rank})
+    return result
+
 def standings_pair(row,tables,now):
     # Same provider IDs only. Never use current standings as match-time history.
     if row.get('status') not in ('scheduled','live'):return None
@@ -34,6 +47,8 @@ def standings_pair(row,tables,now):
         if r['rank']<=0 or any(r[k]<0 for k in ('played','wins','draws','losses','goalsFor','goalsAgainst')):return None
         if r['played']!=r['wins']+r['draws']+r['losses'] or r['goalDifference']!=r['goalsFor']-r['goalsAgainst']:return None
         selected.append({k:r[k] for k in fields})
+        history=rank_series(tables,lid,season,tid,now)
+        if history:selected[-1]['rankHistory']=history
     return {'season':season,'checkedAt':t.isoformat(),'a':selected[0],'b':selected[1]}
 
 def project(cache,now,enabled,tables=None):
