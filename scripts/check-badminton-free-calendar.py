@@ -77,3 +77,18 @@ with tempfile.TemporaryDirectory() as td:
  assert len(calls)==2 and 'kind=player' in calls[1] and reports[-1]['scope']=='player_search'
  assert Y['read_json'](cache,{})['playerSearch']['alpha test']['bindingStatus']=='unverified_candidates'
 print('PASS: free player search, one idle slot, cached candidates only')
+
+# Partial season refresh retains old observations without making them newly checked.
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';stamp=now.isoformat();previous=(now-dt.timedelta(hours=7)).isoformat()
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':previous,'events':[{'id':'badmintonapi-tr_old','name':'Old Open','observedAt':previous,'from':'2026-12-02','to':'2026-12-06'},{'id':'badmintonapi-tr_legacy','name':'Legacy Open','from':None,'to':None}]},'2027':{'checkedAt':stamp}}})
+ def partial_lookup(url):
+  if '/calendar' in url:return {'data':[raw,dict(raw,id='tr_bad',end='2026-01-01')],'meta':{'as_of':stamp}}
+  return {'data':[],'meta':{'as_of':stamp}}
+ _,reports=Y['collect_free'](now,{'2026-12-01'},cache,p/'quota.json',partial_lookup)
+ season=Y['read_json'](cache,{})['seasons']['2026'];events={e['id']:e for e in season['events']}
+ assert season['status']=='partial' and season['retainedCount']==2 and reports[-1]['retainedCount']==2
+ assert events['badmintonapi-tr_old']['observedAt']==previous and events['badmintonapi-tr_old']['retainedPrevious'] is True
+ assert 'observedAt' not in events['badmintonapi-tr_legacy']
+ assert events['badmintonapi-tr_test']['observedAt']==stamp and events['badmintonapi-tr_test']['retainedPrevious'] is False
+print('PASS: partial calendar preserves per-event evidence and never refreshes legacy timestamps')
