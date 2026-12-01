@@ -208,6 +208,26 @@ assert [x[0] for x in ordered]==['missing-1','old-complete','missing-2','tomorro
 assert all(len(x)==6 for x in ordered)
 assert M['hourly_order'](candidates,day,0)==[]
 assert len(M['hourly_order'](candidates,day,2))==2
+
+# A saturated current-day board must not starve the next three dates.
+future_dates=[(day+dt.timedelta(days=i)).isoformat() for i in (1,2,3)]
+busy=[candidate('current-'+str(i),5) for i in range(100)]
+future=[candidate('future-'+str(i)+'-'+str(j),3,d=d)
+        for i,d in enumerate(future_dates,1) for j in range(10)]
+queue=M['hourly_order'](busy+future,day,30)
+assert len(queue)==30 and len({x[0] for x in queue})==30
+assert [queue[i][1] for i in (9,19,29)]==future_dates
+assert sum(x[1]==day.isoformat() for x in queue)==27
+assert queue[9][0]=='future-1-0' and queue[19][0]=='future-2-0'
+assert all(x[1]==day.isoformat() for x in M['hourly_order'](busy+future,day,9))
+assert len(M['hourly_order'](busy,day,30))==30
+assert len(M['hourly_order'](future,day,30))==30
+small=M['hourly_order'](busy+future[:1],day,30)
+assert len(small)==30 and sum(x[1]!=day.isoformat() for x in small)==1
+assert M['hourly_order'](busy+future,day,0)==[]
+assert len(M['hourly_order'](busy[:1]+future[:1],day,30))==2
+print('PASS tennis future date rotation: capped slots, no duplicates, three future dates and unused capacity reuse')
+
 for name in ['run-github-refresh.py','refresh-market-odds.py','refresh-sports-context.py','refresh-sports-odds-fallback.py','report-odds-freshness.py','publish-github-data.py']:
  p=ROOT/'scripts'/name;compile(p.read_text(),str(p),'exec')
 runner=(ROOT/'scripts/run-github-refresh.py').read_text()
