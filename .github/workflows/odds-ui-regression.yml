@@ -20,6 +20,9 @@ on:
       - "scripts/check-sports-match.cjs"
       - "dist/odds-history.js"
       - "dist/career-matches.js"
+      - "scripts/check-tennis-history-colors.cjs"
+      - "dist/app.js"
+      - "dist/men.js"
       - "dist/career.js"
       - "scripts/check-career-ui.cjs"
       - "scripts/check-career-matches.cjs"
@@ -126,6 +129,7 @@ jobs:
       - run: node scripts/check-daily-ui.cjs
       - run: node scripts/check-career-matches.cjs
       - run: node scripts/check-career-ui.cjs
+      - run: node scripts/check-tennis-history-colors.cjs
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
       - run: node scripts/check-daily-tournaments.cjs

@@ -12,6 +12,8 @@ on:
       - "dist/daily.js"
       - "dist/career.js"
       - "dist/career-matches.js"
+      - "dist/app.js"
+      - "dist/men.js"
       - "scripts/explorer-data.py"
       - "scripts/refresh-daily.py"
       - "scripts/check-daily-ui.cjs"
