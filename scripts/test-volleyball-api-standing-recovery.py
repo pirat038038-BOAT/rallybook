@@ -91,6 +91,16 @@ class Tests(unittest.TestCase):
         self.assertIsNone(choose({"bad/id":10},{},now))
         self.assertEqual(choose(counts,{"cp_a":"invalid"},now),"cp_a")
 
+    def test_recovery_gate_requires_main_secret_and_approval(self):
+        gate=M["recovery_gate"]
+        main={"GITHUB_ACTIONS":"true","GITHUB_REF":"refs/heads/main"}
+        self.assertEqual(gate({}),"not_main_actions")
+        self.assertEqual(gate(dict(main,VOLLEYBALLAPI_FREE_KEY=" ")),"missing_secret")
+        self.assertEqual(gate(dict(main,VOLLEYBALLAPI_FREE_KEY="test-only")),"publication_not_approved")
+        for value in ("yes","true","TRUE"):
+            self.assertEqual(gate(dict(main,VOLLEYBALLAPI_FREE_KEY="test-only",VOLLEYBALLAPI_PUBLICATION_APPROVED=value)),"ready")
+        self.assertEqual(gate(dict(main,GITHUB_REF="refs/heads/test",VOLLEYBALLAPI_FREE_KEY="test-only",VOLLEYBALLAPI_PUBLICATION_APPROVED="yes")),"not_main_actions")
+
     def test_provider_retry_after(self):
         from datetime import datetime,timezone,timedelta
         now=datetime(2026,11,30,12,tzinfo=timezone.utc)
