@@ -78,6 +78,22 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(choose(d,DAY,local.replace(hour=19)),'2026-12-03')
    for h in range(24):
     self.assertEqual(choose(d,DAY,local.replace(hour=h)) is not None,h in (3,11,19))
+ def test_calendar_attempts_prevent_starvation(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);local=dt.datetime.fromisoformat(DAY+'T11:00:00+07:00')
+   choose=B['reserved_calendar_date'];record=B['record_calendar_attempt']
+   self.assertEqual(choose(d,DAY,local),'2026-12-03')
+   attempts=record({'2026-11-01':local.isoformat(),'2026-12-05':'invalid'},'2026-12-03',local)
+   self.assertEqual(set(attempts),{'2026-12-03'})
+   self.assertEqual(choose(d,DAY,local.replace(hour=19),attempts),'2026-12-04')
+   self.assertFalse((d/'basketball-api'/'2026-12-03.json.gz').exists())
+   # Future or malformed attempts cannot suppress an eligible date.
+   self.assertEqual(choose(d,DAY,local,{'2026-12-03':local.replace(hour=20).isoformat()}),'2026-12-03')
+   self.assertEqual(choose(d,DAY,local,{'2026-12-03':'bad'}),'2026-12-03')
+   self.assertEqual(choose(d,DAY,local,[]),'2026-12-03')
+   # Once all have been attempted, revisit the oldest.
+   attempts={f'2026-12-{i:02d}':local.replace(hour=i).isoformat() for i in range(3,9)}
+   self.assertEqual(choose(d,DAY,local,attempts),'2026-12-03')
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')
