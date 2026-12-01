@@ -1,0 +1,3 @@
+# Free fixture sweep
+
+2026-12-01: Initial run 46637311802 observed 200 of 485 reported fixtures using one request. Request a private sweep of up to four pages (maximum four free data requests) after quota preflight. Stop on missing or inconsistent pagination, quota refusal or errors; exclude duplicate IDs. Report aggregate coverage, not raw data, and do not write the live board. Qualifying-only round labels are measured only on qualifying fixtures. Offset pages are not atomic. Scheduled collection still requires LIVE_TENNIS_FREE_AUTOMATION_APPROVED. Reference: https://docs.livetennisapi.com/reference.html. Terms: https://livetennisapi.com/terms.

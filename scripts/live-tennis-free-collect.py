@@ -237,7 +237,35 @@ def history_summary(data,params):
             **fields_report(counts,fields,counts['eligible']),'byTier':dict(by_tier),'byBangkokDate':dict(by_date),
             'scope':'one_manual_history_sample; no public import; score_shape_only'}
 
-def collect(key,manual=False,history=False,usage_only=False):
+def sweep_summary(pages):
+    # Offset pages are not an atomic snapshot. Reject repeated fixture IDs
+    # across pages rather than counting duplicate rows as new coverage.
+    rows=[r for p in pages for r in p.get('data',[])]
+    report=fixtures({'data':rows})
+    metas=[pagination(p) for p in pages]
+    expected=list(range(0,LIMIT*len(pages),LIMIT))
+    totals={m['providerTotal'] for m in metas}
+    consistent=(len(totals)==1 and None not in totals and
+                [m['offset'] for m in metas]==expected and
+                all(m['limit']==LIMIT and m['pageCount']==len(p['data']) for m,p in zip(metas,pages)) and
+                all(m['hasMore'] is True for m in metas[:-1]))
+    total=next(iter(totals)) if consistent else None
+    report.update(pages=len(pages),providerTotal=total,
+                  pageMetadataConsistent=consistent,
+                  allReportedRowsObserved=bool(consistent and metas[-1]['hasMore'] is False and report['validRows']==total),
+                  scope='bounded_offset_sweep; not_atomic; no_canonical_mapping')
+    # Round label is defined only for qualifying fixtures. Do not report
+    # main-draw nulls as missing data.
+    valid,_=unique_rows({'data':rows})
+    qualifiers=[r for r in valid if r.get('is_qualifying') is True]
+    label_count=sum(named(r.get('round_label')) for r in qualifiers)
+    report['qualifyingRoundLabel']={'eligible':len(qualifiers),'present':label_count,
+        'missing':len(qualifiers)-label_count,'coveragePct':round(100*label_count/len(qualifiers),2) if qualifiers else None}
+    for key in ('fieldsPresent','fieldsMissing','coveragePct'):
+        report[key].pop('round_label',None)
+    return report
+
+def collect(key,manual=False,history=False,usage_only=False,sweep=False):
     report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
     # Usage calls are quota-exempt per provider. Recheck actual daily balance
     # before every data call, including when other clients use this key.
@@ -266,6 +294,20 @@ def collect(key,manual=False,history=False,usage_only=False):
             return report
         f=call('/fixtures',{'limit':LIMIT,'offset':0},'fixtures')
         if f is None:report['status']='quota_reserved';return report
+        if sweep:
+            if not manual:raise ValueError('fixture sweep requires explicit sample')
+            pages=[f]
+            # At most four free requests, following only confirmed pagination.
+            while len(pages)<4:
+                offset=next_page(pages[-1],(len(pages)-1)*LIMIT)
+                if offset is None:break
+                page=call('/fixtures',{'limit':LIMIT,'offset':offset},'fixtures')
+                if page is None:break
+                pages.append(page)
+                if pagination(page)['offset']!=offset:break
+            report['fixtureSweep']=sweep_summary(pages)
+            report['status']='observed' if report['fixtureSweep']['allReportedRowsObserved'] else 'partial'
+            return report
         if manual:report['status']='observed';return report
         live=call('/matches',{'status':'live','limit':LIMIT,'offset':0},'live')
         if live is None:report['status']='partial';return report
@@ -307,7 +349,7 @@ def main():
     elif os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise SystemExit('main workflow only')
     else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true',
-                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true')
+                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true',os.environ.get('LIVE_TENNIS_FIXTURE_SWEEP')=='true')
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     print(json.dumps(report))
@@ -381,6 +423,22 @@ def self_test():
     dates=fixtures({'data':[{'id':3,'event_date':'2026-12-02','start_time':None,'is_qualifying':None},{'id':4,'event_date':'2026-02-30','is_qualifying':False,'reason':'walkover'}]})
     assert dates['bySourceEventDate']=={'2026-12-02':1} and dates['byBangkokDate']=={'unknown_local_date':2}
     assert dates['qualifyingStates']=={'unknown':1,'main':1} and dates['terminalReasons']=={'walkover':1}
+    page1={'data':[{'id':i,'is_qualifying':False} for i in range(1,201)],'meta':{'count':200,'total':201,'limit':200,'offset':0,'has_more':True}}
+    page2={'data':[{'id':201,'is_qualifying':True,'round_label':'Qualifying: final round'}],'meta':{'count':1,'total':201,'limit':200,'offset':200,'has_more':False}}
+    sw=sweep_summary([page1,page2])
+    assert sw['allReportedRowsObserved'] and sw['validRows']==201 and sw['qualifyingRoundLabel']['coveragePct']==100
+    assert not sweep_summary([page1])['allReportedRowsObserved']
+    assert not sweep_summary([page1,{**page2,'data':[{'id':1}]}])['allReportedRowsObserved']
+    assert not sweep_summary([page1,{**page2,'meta':{**page2['meta'],'total':202}}])['allReportedRowsObserved']
+    calls=[]
+    def sweep_get(path,params,key,history_approved=False):
+        calls.append((path,params.get('offset')))
+        if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+        return page1 if params['offset']==0 else page2
+    with patch(__name__+'.get',side_effect=sweep_get):
+        sr=collect('fake',manual=True,sweep=True)
+        assert sr['status']=='observed' and sr['requests']==2 and sr['fixtureSweep']['allReportedRowsObserved']
+        assert calls==[('/usage',None),('/fixtures',0),('/usage',None),('/fixtures',200)]
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
