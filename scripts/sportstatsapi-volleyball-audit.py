@@ -1,5 +1,5 @@
 """In-memory diagnostic for potential recovery from SportStatsAPI's documented match list.
-No mutation, export or persistence of provider rows. Counts are not imported coverage.
+No mutation or persistence of raw provider rows. Optional private review records contain only proposed missing set values.
 """
 import datetime as dt
 import gzip
@@ -52,7 +52,7 @@ def final_sets(m):
         wins[int(y>x)]+=1;out[0].append(x);out[1].append(y)
     return (score,out) if tuple(wins)==score else None
 
-def compare(rows,local,day):
+def compare(rows,local,day,preview=None):
     result=Counter(localFixtures=0,sourceRows=len(rows),sourceIdentityValid=0,uniqueExactMatches=0,ambiguousMatches=0,unmatchedLocal=0,potentialFinalSetRecovery=0,conflictingFinals=0)
     src=defaultdict(list);dst=defaultdict(list)
     def in_day(t):return t is not None and t.date().isoformat()==day
@@ -97,6 +97,12 @@ def compare(rows,local,day):
         if conflict:result["conflictingFinals"]+=1;continue
         if any(len(side)!=len(parts[i]) or any(v in (None,"") for v in side) for i,side in enumerate(old)):
             result["potentialFinalSetRecovery"]+=1
+            if preview is not None:
+                # Only emit individual absent cells, not a duplicate source dataset.
+                for i,side in enumerate(old):
+                    for j,value in enumerate(parts[i]):
+                        if j>=len(side) or side[j] in (None,""):
+                            preview.append({"matchId":r["id"],"startUtc":k[-1].isoformat(),"competition":r["competition"],"teamA":r["a"],"teamB":r["b"],"set":j+1,"side":"AB"[i],"points":value,"providerMatchId":m["match_id"]})
     result["unmatchedLocal"]=result["localFixtures"]-result["uniqueExactMatches"]
     return dict(result)
 
