@@ -310,3 +310,22 @@ assert second['2026-12-02']==first['2026-12-02'] and first['2026-12-04']['status
 assert '2026-12-02' not in observations(second,[],dt.date(2026,12,3),stamp2)
 assert observations(None,[],today,stamp1)=={}
 print('PASS: upcoming board source timestamps, failed attempts and unsampled dates')
+
+# Repeated manual refreshes within the same hour must visit distinct dates;
+# missing hourly runs must not permanently skip an offset. Failed attempts
+# consume a turn, while malformed/future timestamps cannot starve a date.
+ledger={};visited=[]
+for minute in range(6):
+ at=clock+dt.timedelta(minutes=minute)
+ ordered,day=rotate(work,today,2,at,ledger);visited.append(day)
+ assert len(ordered)==len(work)
+ ledger=observations(ledger,[{'provider':'Scores24','date':day.isoformat(),'status':'failed'}],today,at.isoformat())
+assert len(set(visited))==6
+assert rotate(work,today,2,clock+dt.timedelta(minutes=6),ledger)[1]==visited[0]
+malformed={day.isoformat():{'attemptedAt':(clock-dt.timedelta(hours=1)).isoformat()} for day in selected}
+malformed['2026-12-06']={'attemptedAt':'invalid'}
+assert rotate(work,today,2,clock,malformed)[1]==dt.date(2026,12,6)
+malformed['2026-12-06']={'attemptedAt':(clock+dt.timedelta(days=1)).isoformat()}
+assert rotate(work,today,2,clock,malformed)[1]==dt.date(2026,12,6)
+assert rotate(work,today,7,clock,ledger)==(work,None)
+print('PASS: least-recently-attempted upcoming date fairness under missed and repeated runs')
