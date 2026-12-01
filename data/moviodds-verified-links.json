@@ -21,7 +21,7 @@
       "reviewedAt": "2026-12-01T02:12:00+00:00",
       "gender": "men",
       "evidence": [
-        "https://cvf.cz.sh13w1.esports.cz/extraliga/extraliga-muzi/program?gameId=923823",
+        "https://www.cvf.cz/extraliga/extraliga-muzi/program?filteredGroupId=29147&filteredRound=9&gameId=923823",
         "https://kalendarsportu.cz/akce/2179-vsc-zlin-cez-karlovarsko"
       ],
       "note": "Czech federation match 923823 and independent sports calendar confirm 18:00 Czech local."
@@ -47,10 +47,10 @@
       "reviewedAt": "2026-12-01T02:12:00+00:00",
       "gender": "men",
       "evidence": [
-        "https://cbv.com.br/volei-de-quadra/superliga-a-masculina",
-        "https://www.voleirenata.com.br/campeonatos"
+        "https://www.itatiaia.com.br/esportes/volei/superliga-masculina-de-volei/superliga-masculina-de-volei-2026-2027-veja-datas-e-jogos-do-1o-turno/",
+        "https://volleyballtv.net/pt-BR/partida/volei-renata-suzano-volei-3324f0d265dd54b4"
       ],
-      "note": "CBV round 7 and club schedule confirm 18:30 Campinas local; men's Superliga A."
+      "note": "CBV schedule as reported by Itatiaia and exact fixture listing confirm 18:30 Campinas local / 21:30 UTC; men's Superliga A."
     },
     "205113339": {
       "sport": "volleyball",
@@ -73,8 +73,8 @@
       "reviewedAt": "2026-12-01T02:12:00+00:00",
       "gender": "women",
       "evidence": [
-        "https://volley-ball.win/cvl/teams/fujian-women/",
-        "https://en.sportsand.me/volleyball/china-cvl-women/calendar"
+        "https://volley-ball.win/cvl/women/schedule/",
+        "https://en.sportsand.me/volleyball/china-cvl-women/fujian-women-shanghai-women-145946"
       ],
       "note": "CVL women schedule citing federation feed and independent calendar agree on 19:00 Beijing / 11:00 UTC."
     },
@@ -126,7 +126,7 @@
       "gender": "men",
       "evidence": [
         "https://www.volleyball-bundesliga.de/cms/home/1_bundesliga_maenner/news/news.xhtml?component_56784876.page=0&component_56784876.showArticle=787944957",
-        "https://volleyball-rottenburg.de/2026/11/30/baden-wuerttemberg-duell-mit-vielen-bekannten-gesichtern-tvr-gastiert-bei-der-freiburger-affenbande/"
+        "https://visit.freiburg.de/ft-1844-freiburg-tv-rottenburg"
       ],
       "note": "League and away club preview agree on 20:00 German local 2 December."
     },
@@ -335,7 +335,7 @@
       "reviewedAt": "2026-12-01T02:12:00+00:00",
       "gender": "women",
       "evidence": [
-        "https://www.pvl.ph/home/index/news/news/videos/videos/news/news/videos/videos/news/videos/news/videos/videos/news/news/news/standings",
+        "https://pvl.ph/",
         "https://volleyballtv.net/en/match/choco-mucho-flying-titans-nxled-chameleons-af1492e6822b978d"
       ],
       "note": "PVL official schedule 15:00 Manila, bronze match; independent match detail confirms 07:00 UTC."

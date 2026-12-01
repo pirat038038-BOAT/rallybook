@@ -359,20 +359,28 @@ def approved_bind(m,rows,approvals,sport):
   if any(textkey(x.get('gender')) not in ('',textkey(expected)) for x in (m,r)):return None
  st=instant(m.get('kickoff_utc'));rt=instant(r.get('start'))
  if not st or not rt or abs((st-rt).total_seconds())>86400:return None
+ # Volleyball reviewed links are schedule-specific. No 24-hour reschedule allowance.
+ if sport=='volleyball' and (st!=rt or r.get('sourceConflicts') or m.get('sourceConflicts')):return None
  return {**r,'_movioddsReversed':approval['reversed'],'_movioddsMappingMode':'reviewed_source_id'}
 def resolve_board(matches,rows,sport,approvals):
  # Build all proposed links before writing any price. A two-to-one mapping
  # is quarantined in its entirety rather than taking the first/nearest row.
  index=mapping_index(rows,sport);valid=[m for m in matches if isinstance(m,dict) and m.get('id') and m.get('sport',SPORTS[sport])==SPORTS[sport]]
  source_counts=Counter(str(m['id']) for m in valid);links={};reasons={}
+ row_counts=Counter(r['id'] for r in rows)
  for m in valid:
   sid=str(m['id'])
   if source_counts[sid]!=1:reasons[sid]='duplicate_source_id';continue
   auto=smart_bind(m,index,sport);reviewed=approved_bind(m,rows,approvals,sport)
+  if sport=='volleyball' and isinstance(approvals,dict) and sid in approvals and not reviewed:
+   reasons[sid]='reviewed_link_invalid';continue
   if auto and reviewed and (auto['id'],auto['_movioddsReversed'])!=(reviewed['id'],reviewed['_movioddsReversed']):
    reasons[sid]='approval_conflicts_with_automatic';continue
   result=reviewed or auto
-  if result:links[sid]=result
+  if result:
+   if sport=='volleyball' and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
+    reasons[sid]='conflicting_canonical_identity';continue
+   links[sid]=result
  targets=Counter(r['id'] for r in links.values())
  for sid,r in list(links.items()):
   if targets[r['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
@@ -654,6 +662,37 @@ def review_order(m,stamp):
  today=stamp.astimezone(TZ).date()
  return (0 if t.astimezone(TZ).date()==today else 1,abs((t-stamp).total_seconds()),str(m['id']))
 
+def volleyball_quote_audit(quotes,accepted,rejected,stamp,row):
+ # Count source observations, not website price coverage. A missing or
+ # unconfirmed current winner quote is never reported as a valid pair.
+ info={'sourceQuoteCount':len(quotes) if isinstance(quotes,list) else 0,
+       'acceptedQuoteCount':len(accepted),'rejectReasons':dict(rejected),
+       'winnerSelections':0,'currentWinnerSelections':0}
+ if not isinstance(quotes,list):
+  info['state']='invalid_quote_container';return info
+ if not quotes:
+  info['state']='no_source_quotes';return info
+ winners=[r for r in accepted if r.get('market')=='moneyline' and r.get('period') in ('match','match-inplay') and r.get('unit')=='winner']
+ info['winnerSelections']=len(winners)
+ groups=defaultdict(lambda:defaultdict(set))
+ for r in winners:
+  t=instant(r.get('checkedAt'));start=instant(row.get('start'))
+  if not t or not start or not 0<=(stamp-t).total_seconds()<=3600 or r.get('observationBasis')!='market_polled_at':continue
+  pre=row.get('status')=='scheduled' and stamp<start and r.get('phase')=='source_display' and r.get('period')=='match'
+  live=row.get('status')=='live' and start<=t and r.get('phase')=='live' and r.get('period')=='match-inplay'
+  if not (pre or live):continue
+  if r.get('selection') not in ('A','B') or not isinstance(r.get('bookmaker'),str) or not r['bookmaker'].strip():continue
+  price=number(r.get('price'))
+  if price is None or not 1<price<100000:continue
+  info['currentWinnerSelections']+=1
+  groups[(r['bookmaker'],t,r['period'],r.get('sourceMatchId'))][r['selection']].add(price)
+ if any(set(g)=={'A','B'} and all(len(v)==1 for v in g.values()) for g in groups.values()):
+  info['state']='source_current_pair'
+ elif not accepted:info['state']='all_quotes_rejected'
+ elif not winners:info['state']='no_accepted_winner_market'
+ else:info['state']='winner_pair_incomplete_or_unconfirmed'
+ return info
+
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
@@ -696,7 +735,10 @@ def import_board(payload,sport,stamp,dist=D):
   entry={'sourceMatchId':sid,**source_signature(m),'state':'matched' if row else 'unmatched','matchId':row['id'] if row else None}
   catalog.append(entry)
   if sid in link_errors:
-   counts['unmatched']+=1;unmatched[link_errors[sid]]+=1;entry['reason']=link_errors[sid];continue
+   counts['unmatched']+=1;unmatched[link_errors[sid]]+=1;entry['reason']=link_errors[sid]
+   mapping_diagnostics[link_errors[sid]]+=1
+   if (t:=instant(m.get('kickoff_utc'))) and t.astimezone(TZ).date()==day:today_diagnostics[link_errors[sid]]+=1
+   continue
   if not row:
    counts['unmatched']+=1
    key=identity(m.get('home'),m.get('away'),m.get('kickoff_utc'))
@@ -739,14 +781,21 @@ def import_board(payload,sport,stamp,dist=D):
    if bridge:added[rows_by_id[row['id']]].extend(bridge)
   mode=row['_movioddsMappingMode'];modes[mode]+=1
   verified.append({'sourceMatchId':str(m['id']),'matchId':row['id'],'mode':mode,'reversed':row['_movioddsReversed'],'sourceLeague':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50]})
-  quotes=m.get('quotes') or []
-  if not isinstance(quotes,list):counts['invalidQuoteContainers']+=1;continue
+  quotes=m.get('quotes')
+  if quotes is None:quotes=[]
+  local_rejects=Counter();accepted=[]
+  if not isinstance(quotes,list):
+   counts['invalidQuoteContainers']+=1
+   if sport=='volleyball':entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
+   continue
   for q in quotes:
    if not isinstance(q,dict):continue
    counts['quotesSeen']+=1
-   record=market_row(q,m,row,sport,stamp,rejected)
-   if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1
+   record=market_row(q,m,row,sport,stamp,local_rejects)
+   if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1;accepted.append(record)
    else:unknown[str(q.get('group_name','unmapped'))[:100]]+=1
+  rejected.update(local_rejects)
+  if sport=='volleyball':entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
  # Review-only fixtures never enter the price archive. Distinct supplemental
  # fixtures have their own ID and never alter a canonical match.
  for date,records in added.items():
@@ -785,7 +834,8 @@ def import_board(payload,sport,stamp,dist=D):
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog})
- return {**counts,'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
+ quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
+ return {**counts,'volleyballMatchedQuoteAudit':dict(quote_audits),'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)

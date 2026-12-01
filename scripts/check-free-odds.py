@@ -619,3 +619,37 @@ for sid,approval in reviewed.items():
  assert M['approved_bind'](m,[{**r,'competition':'Qatar U21'}],reviewed,'volleyball') is None
  assert not M['resolve_board']([m,m.copy()],[r],'volleyball',reviewed)[1]
 print('PASS all reviewed volleyball fixture links, exact signatures, duplicate and context guards')
+
+# Reviewed volleyball IDs must not fall back to automatic binding after
+# identity drift, nor accept disputed/duplicate canonical identities.
+v={'id':'v-1','a':'Alpha','b':'Beta','competition':'Example League','start':'2026-12-01T15:00:00Z','gender':'women'}
+m={'id':'v-source','home':'Alpha','away':'Beta','league':'Example League','kickoff_utc':v['start'],'gender':'women'}
+a={'sport':'volleyball','status':'approved','source':M['source_signature'](m),'fixture':M['fixture_signature'](v),'matchId':v['id'],'reversed':False,'reviewedBy':'test reviewer','reviewedAt':'2026-12-01T00:00:00Z','gender':'women','evidence':['https://example.org/source','https://example.org/fixture']}
+assert M['resolve_board']([m],[v],'volleyball',{'v-source':a})[1]['v-source']['id']=='v-1'
+assert M['resolve_board']([m],[v],'volleyball',{'v-source':{**a,'gender':'men'}})[2]['v-source']=='reviewed_link_invalid'
+assert M['resolve_board']([m],[{**v,'sourceConflicts':[{'provider':'other'}]}],'volleyball',{})[2]['v-source']=='conflicting_canonical_identity'
+assert M['resolve_board']([m],[v,{**v,'a':'Unrelated','b':'Other'}],'volleyball',{})[2]['v-source']=='conflicting_canonical_identity'
+shift={**m,'kickoff_utc':'2026-12-01T15:00:01Z'}
+assert M['approved_bind'](shift,[v],{'v-source':{**a,'source':M['source_signature'](shift)}},'volleyball') is None
+assert M['resolve_board']([m],[v],'volleyball',{'v-source':{**a,'source':M['source_signature'](shift)}})[2]['v-source']=='reviewed_link_invalid'
+print('PASS volleyball review quarantine, exact time, disputed and duplicate canonical identity checks')
+
+# Source-side diagnostics never count a rejected, old, one-sided or mismatched
+# winner quote as a current complete price pair.
+va=M['volleyball_quote_audit']
+t=dt.datetime(2026,12,1,12,tzinfo=dt.timezone.utc)
+vrow={'status':'scheduled','start':'2026-12-01T13:00:00Z'}
+winner={'market':'moneyline','period':'match','unit':'winner','bookmaker':'bet365','phase':'source_display','checkedAt':'2026-12-01T11:30:00Z','observationBasis':'market_polled_at','sourceMatchId':'123','price':1.9}
+a={**winner,'selection':'A'};b={**winner,'selection':'B','price':2.1}
+assert va([],[],{},t,vrow)['state']=='no_source_quotes'
+assert va({},[],{},t,vrow)['state']=='invalid_quote_container'
+assert va([{}],[],{'suspended':1},t,vrow)['state']=='all_quotes_rejected'
+assert va([{}],[{**a,'market':'totals'}],{},t,vrow)['state']=='no_accepted_winner_market'
+assert va([{},{}],[a,b],{},t,vrow)['state']=='source_current_pair'
+for other in ({**b,'checkedAt':'2026-12-01T11:29:59Z'},{**b,'bookmaker':'other'},{**b,'observationBasis':'last_price_change'},{**b,'sourceMatchId':'456'},{**b,'checkedAt':'2026-12-01T10:59:59Z'}):
+ assert va([{},{}],[a,other],{},t,vrow)['state']=='winner_pair_incomplete_or_unconfirmed'
+assert va([{},{}],[a,b],{},t,{**vrow,'status':'live'})['state']=='winner_pair_incomplete_or_unconfirmed'
+live=[{**r,'period':'match-inplay','phase':'live'} for r in (a,b)]
+assert va([{},{}],live,{},t,{'status':'live','start':'2026-12-01T11:00:00Z'})['state']=='source_current_pair'
+assert va([{},{}],live,{},t,{'status':'live','start':'2026-12-01T11:45:00Z'})['state']=='winner_pair_incomplete_or_unconfirmed'
+print('PASS volleyball matched quote diagnostics; no source quote, rejected markets, stale or incomplete pair, and live scope')
