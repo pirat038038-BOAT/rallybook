@@ -164,3 +164,30 @@ for x in [dict(raw,home=dict(raw['home'],name='-')),dict(raw,league=dict(raw['le
  except ValueError:pass
  else:raise AssertionError('Placeholder identity accepted')
 print('PASS: placeholder metadata triggers real missing-field recovery, valid league country fallback')
+
+# Provider 429 backoff survives hourly/manual runs and UTC midnight.
+with tempfile.TemporaryDirectory() as td:
+ path=pathlib.Path(td)/'quota.json';stamp=dt.datetime(2026,12,1,23,30,tzinfo=dt.timezone.utc)
+ assert S['reserve_request'](path,stamp)==1
+ until=S['record_rate_limit'](path,stamp,'10800')
+ assert until==stamp+dt.timedelta(hours=3)
+ assert json.loads(path.read_text())['attempts']==1
+ for delta in (dt.timedelta(minutes=1),dt.timedelta(hours=1),dt.timedelta(hours=2,minutes=59)):
+  try:S['reserve_request'](path,stamp+delta)
+  except S['QuotaDeferred']:pass
+  else:raise AssertionError('Provider cooldown bypassed')
+ assert S['reserve_request'](path,until)==1
+ assert S['record_rate_limit'](path,until,'Wed, 02 Dec 2026 06:00:00 GMT')==dt.datetime(2026,12,2,6,tzinfo=dt.timezone.utc)
+ assert S['record_rate_limit'](path,until,'invalid')==dt.datetime(2026,12,2,6,tzinfo=dt.timezone.utc)
+# Actual collector network boundary: one simulated 429; next run makes no call.
+from unittest.mock import patch
+import os,urllib.error
+with tempfile.TemporaryDirectory() as td:
+ path=pathlib.Path(td)/'quota.json'
+ with patch.dict(os.environ,{'SPORTSAPI_BADMINTON_KEY':'offline-test','SPORTSAPI_BADMINTON_PUBLICATION_APPROVED':'true'}),patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError('https://example.invalid',429,'Rate limit',{'Retry-After':'3600'},None)) as net:
+  rows,health=S['collect']([day,'2026-12-02'],quota_path=path)
+  assert not rows and net.call_count==1 and health[0]['error']=='HTTP 429'
+  rows,health=S['collect']([day,'2026-12-02'],quota_path=path)
+  assert not rows and net.call_count==1 and health[0]['status']=='deferred' and 'cooldown' in health[0]['error']
+  assert json.loads(path.read_text())['attempts']==1
+print('PASS: persisted provider rate limit, Retry-After, no repeated network calls, UTC rollover')
