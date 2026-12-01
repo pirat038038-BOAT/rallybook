@@ -1,0 +1,36 @@
+name: SportAPI.ai free football connection check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/sportapi-ai-connection-check.py
+      - .github/workflows/sportapi-ai-connection-check.yml
+permissions:
+  contents: read
+concurrency:
+  group: sportapi-ai-connection-check
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline validation
+        run: |
+          python - <<'PY'
+          import runpy
+          m=runpy.run_path("scripts/sportapi-ai-connection-check.py")
+          f=m["summarize"]
+          day="2026-12-01"
+          row={"id":1,"home_id":2,"away_id":3,"league_id":4,"home_team":"A","away_team":"B","league_name":"L","kickoff_utc":"2026-12-01T18:00:00Z","status":"FT","home_score":2,"away_score":0}
+          assert f({"success":True,"data":[row]},day)=={"received":1,"valid":1,"rejected":0,"leagues":1,"finalScores":1}
+          assert f({"success":True,"data":[row,row]},day)["valid"]==0
+          assert f({"success":True,"data":[dict(row,kickoff_utc="2026-12-01T23:00:00Z")]},day)["valid"]==0
+          assert f({"success":True,"data":[dict(row,home_score=None)]},day)["finalScores"]==0
+          PY
+      - name: Check free key with one request
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          SPORTAPI_AI_FREE_KEY: ${{ secrets.SPORTAPI_AI_FREE_KEY }}
+        run: python scripts/sportapi-ai-connection-check.py
