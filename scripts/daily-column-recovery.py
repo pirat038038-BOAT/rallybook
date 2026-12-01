@@ -53,15 +53,39 @@ def previous_job(key,ctx,cache,now):
     if key in cache:return None
     return (key,ctx,year-1)
 
+def previous_targets(docs,today,cache):
+    """Count unresolved exact previous-rank sides, not current-table gaps."""
+    scores=collections.Counter()
+    for (sport,day),(_,doc) in docs.items():
+        if day<today.isoformat() or sport not in ('football','basketball','volleyball'):continue
+        for row in doc.get('matches',[]):
+            if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts'):continue
+            seen=set()
+            for c in row.get('sourceContexts',[]):
+                key=c.get('tableKey')
+                if c.get('tableEligible') is False or not previous_job(key,{**c,'sport':sport},cache,None):continue
+                ids=c.get('teamIds')
+                if not isinstance(ids,list) or len(ids)!=2 or any(not isinstance(v,(str,int)) or isinstance(v,bool) or str(v).strip().lower() in ('','0','-1','-2','none','null','undefined') for v in ids) or str(ids[0])==str(ids[1]):continue
+                for side,team in enumerate(ids):
+                    seen.add((key,side,str(team)))
+            for key,side,team in seen:scores[key]+=1
+    return scores
+
+def previous_status(doc,year,now):
+    if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
+    season=doc['season']
+    if season.get('year')!=year:return 'season_mismatch'
+    end=season.get('endDate')
+    if not isinstance(end,str):return 'missing_season_end'
+    try:end_day=dt.date.fromisoformat(end[:10])
+    except ValueError:return 'invalid_season_end'
+    if end_day>=now.date():return 'season_not_ended'
+    if not isinstance(season.get('displayName'),str) or not season['displayName'].strip():return 'missing_season_label'
+    return 'ok'
+
 def previous_table(doc,ctx,year,rows,url,stamp,now):
-    season=doc.get('season') or {};end=season.get('endDate')
-    if season.get('year')!=year or not isinstance(end,str):return None
-    try:
-        end_day=dt.date.fromisoformat(end[:10])
-    except ValueError:return None
-    if end_day>=now.date():return None
-    label=season.get('displayName')
-    if not isinstance(label,str) or not label.strip():return None
+    if previous_status(doc,year,now)!='ok':return None
+    season=doc['season'];end_day=dt.date.fromisoformat(season['endDate'][:10]);label=season['displayName']
     teams=collections.defaultdict(list)
     for r in rows:
         if r.get('seasonYear')!=year or not count(r.get('rank')) or r['rank']<1 or not r.get('scope') or not r.get('teamId'):continue
