@@ -100,12 +100,15 @@ def fetch(sport,path,params,report,day):
    raw=r.read(8000001)
    if len(raw)>8000000:raise Stop('response_limit')
    # Explicit free-plan gate: don't spend a second request if quota is unknown.
-   check_quota(r.headers,report,path)
+   quota_error=None
+   try:check_quota(r.headers,report,path)
+   except Stop as e:quota_error=e
  except urllib.error.HTTPError as e:raise Stop('http_'+str(e.code))
  except (OSError,TimeoutError):raise Stop('connection_error')
  try:p=json.loads(raw)
  except (TypeError,ValueError):raise Stop('invalid_json')
  if isinstance(p,dict) and isinstance(p.get('errors'),dict) and p['errors'].get('plan'):raise Stop('provider_plan_restricted')
+ if quota_error is not None:raise quota_error
  if not isinstance(p,dict) or p.get('errors') or not isinstance(p.get('response'),list):raise Stop('provider_error_or_invalid_schema')
  return p['response']
 def upcoming_game(rows):
