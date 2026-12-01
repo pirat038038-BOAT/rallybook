@@ -91,6 +91,13 @@ def upcoming(t,page=1,group='singles',ahead=1):
         'group':group,'page':page,'limit':500,'includeAll':'true',
         'include':'preMatchOdds,fixtureDetails,metadata'})
 
+def calendar_task(t):
+    tour='atp' if (t.toordinal()+t.hour//4)%2==0 else 'wta'
+    day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
+    year=day.year+int(day.month==12 and t.hour%8==0)
+    params={'pageNo':1,'pageSize':500,'since':day.isoformat(),'include':'rating'+(',singlesPrize' if tour=='atp' else '')}
+    return ('calendar',PREFIX+tour+'/tournament/calendar/'+str(year),params)
+
 def plan(t,manual=False):
     # Six live blocks; eighteen upcoming blocks per 24 hours. Rank pages
     # rotate by UTC date, result pages and future dates share remaining slots.
@@ -100,7 +107,7 @@ def plan(t,manual=False):
     day=t.date()
     if h%4==0:
         return [('live',PREFIX+'extend/api/events/live',{}),('live_odds',None,{})]
-    first=upcoming(t,page=1+(h//4)%3,ahead=1)
+    first=upcoming(t,page=1,ahead=1)
     if h%4==1:
         second=('results',PREFIX+('atp' if (h//4)%2==0 else 'wta')+'/results/'+(day-dt.timedelta(days=(h//8)%2)).isoformat(),
                 {'pageNo':1,'pageSize':500,'filter':'PlayerGroup:both'})
@@ -109,9 +116,9 @@ def plan(t,manual=False):
         page=1+(day.toordinal()+h//8)%4
         second=('rankings',PREFIX+tour+'/ranking/singles',{'pageNo':page,'pageSize':500})
     elif (h//4)%2==0:
-        second=upcoming(t,page=1+(h//8)%3,group='doubles',ahead=2)
+        second=upcoming(t,page=1,group='doubles',ahead=2)
     else:
-        second=('prematch_odds',None,{})
+        second=(('player_profile' if (t.toordinal()+h//4)%3==0 else 'prematch_odds'),None,{})
     return [first,second]
 
 def quota(headers):
@@ -143,7 +150,7 @@ def get(path,params,key):
         raise ValueError('response too large')
     return json.loads(raw),q
 
-def live_ids(payload):
+def live_targets(payload):
     if not isinstance(payload,dict) or payload.get('success') is not True or not isinstance(payload.get('results'),list):
         raise ValueError('invalid live response')
     ids=[]
@@ -155,9 +162,13 @@ def live_ids(payload):
         key=row.get('matchKey')
         eid=P['ident'](row.get('id'))
         if eid and isinstance(key,str) and re.fullmatch(r'[0-9]+-[0-9]+-[0-9]+-[0-9]+',key):
-            ids.append(eid)
-    counts=Counter(ids)
-    return sorted(k for k,n in counts.items() if n==1)
+            ids.append((eid,key))
+    counts=Counter(eid for eid,_ in ids)
+    keys=Counter(key for _,key in ids)
+    return sorted((eid,key) for eid,key in ids if counts[eid]==1 and keys[key]==1)
+
+def live_ids(payload):
+    return [eid for eid,_ in live_targets(payload)]
 
 def candidate_matches(payload,t):
     rows=payload.get('matches',[])
@@ -204,13 +215,66 @@ def prematch_summary(payload,key):
         if all(P['price'](row.get(k)) for k in ('k30','k31','k32','k23','k13','k03')):counts['completeBestOfFiveCorrectScoreRows']+=1
     return {'rowsReturned':len(payload['odds']),**dict(counts),'quoteTimestampVerified':False,'canonicalCoveragePct':None}
 
+def profile_summary(payload,pid):
+    d=payload.get('data')
+    if d=={} or payload=={}:return {'found':False}
+    if not isinstance(d,dict) or P['ident'](d.get('id'))!=pid:
+        raise ValueError('profile ID mismatch')
+    info=P['obj'](d.get('information'))
+    fields=('name','birthday','countryAcr','currentRank','points','height','weight','plays','coach','image','rankingDate')
+    def present(v):
+        return v is not None and not isinstance(v,bool) and (not isinstance(v,str) or bool(v.strip()))
+    return {'found':True,'fieldsPresent':{k:present(d.get(k) if d.get(k) is not None else info.get(k)) for k in fields},
+            'currentRankingNotMatchDate':True}
+
+def pbp_summary(payload,key):
+    if payload=={}:return {'found':False}
+    meta=P['obj'](payload.get('meta'))
+    if payload.get('success') is not True or meta.get('matchKey')!=key:
+        raise ValueError('point-by-point identity mismatch')
+    a,b,_,_=map(int,key.split('-'))
+    if (P['ident'](P['obj'](meta.get('player1')).get('id')),P['ident'](P['obj'](meta.get('player2')).get('id')))!=(a,b):
+        raise ValueError('point-by-point orientation mismatch')
+    sets=P['obj'](payload.get('result')).get('sets')
+    if not isinstance(sets,list):raise ValueError('missing sets')
+    games=points=0
+    for s in sets:
+        for g in P['obj'](s).get('games',[]) or []:
+            if not isinstance(g,dict):continue
+            games+=1
+            points+=isinstance(g.get('fifteens_content'),str) and bool(g['fifteens_content'].strip())
+    return {'found':bool(sets),'setsReturned':len(sets),'gamesReturned':games,'gamesWithPointSequence':points}
+
+def choose_followup(task,first_payload,first_params,t):
+    kind,path,params=task
+    if kind=='live_odds':
+        targets=live_targets(first_payload)
+        if not targets:return calendar_task(t)
+        eid,key=targets[(t.toordinal()+t.hour//4)%len(targets)]
+        if (t.toordinal()+t.hour//4)%3==0:
+            return ('point_by_point',PREFIX+'extend/api/event/pbp/'+key.replace('-','/'),{})
+        return ('live_odds',PREFIX+'extend/api/event/recent-odds/get/'+str(eid),{'inplay':'true'})
+    if kind in ('prematch_odds','player_profile'):
+        # Only spend a pagination request if the provider reports another page.
+        if first_payload.get('hasNextPage') is True and (t.toordinal()+t.hour//4)%2==0:
+            return ('upcoming',PREFIX+'upcoming/matches',{**first_params,'page':2})
+        candidates=candidate_matches(first_payload,t)
+        if not candidates:return calendar_task(t)
+        pool=[x for x in candidates if x[2]] or candidates
+        tour,key,_=pool[(t.toordinal()+t.hour//4)%len(pool)]
+        if kind=='player_profile':
+            pid=key.split('-')[(t.toordinal()+t.hour//4)%2]
+            return (kind,PREFIX+tour+'/player/profile/'+pid,{'include':'form,ranking,country'})
+        return (kind,PREFIX+'matches/'+key+'/odds',{'type':tour,'source':'today'})
+    return task
+
 def summarize(kind,payload,t):
     if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False:
         raise ValueError('unexpected response')
     if kind=='upcoming':
         day=t.astimezone(ZoneInfo('Asia/Bangkok')).date()
         return P['summarize'](payload,day)
-    if kind in ('results','rankings'):
+    if kind in ('results','rankings','calendar'):
         rows=payload.get('data')
         if not isinstance(rows,list):
             raise ValueError('missing data array')
@@ -260,26 +324,20 @@ def main():
         save_json(REPORT/'summary.json',report);print(json.dumps(report));return
     # Spend all reserved slots even if a request fails or the run is cancelled.
     push_ledger(ledger,'Reserve free Tennis API requests')
-    live=[];candidates=[];blocked=False
+    first_payload={};first_params={};blocked=False
     for i,(kind,path,params) in enumerate(tasks[:n]):
         if now()-t>dt.timedelta(minutes=5):break
-        if kind=='live_odds':
-            if not live:break
-            path=PREFIX+'extend/api/event/recent-odds/get/'+str(live[(t.toordinal()+t.hour//4)%len(live)])
-            params={'inplay':'true'}
-        if kind=='prematch_odds':
-            if not candidates:break
-            tour,match_key,_=candidates[(t.toordinal()+t.hour//4)%len(candidates)]
-            path=PREFIX+'matches/'+match_key+'/odds'
-            params={'type':tour,'source':'today'}
+        if i:kind,path,params=choose_followup((kind,path,params),first_payload,first_params,t)
         if i:time.sleep(1)
         report['requests']+=1
         try:
             data,q=get(path,params,key)
-            evidence=prematch_summary(data,match_key) if kind=='prematch_odds' else summarize(kind,data,now())
+            if kind=='prematch_odds':evidence=prematch_summary(data,path.split('/')[-2])
+            elif kind=='player_profile':evidence=profile_summary(data,int(path.rsplit('/',1)[-1]))
+            elif kind=='point_by_point':evidence=pbp_summary(data,'-'.join(path.split('/')[-4:]))
+            else:evidence=summarize(kind,data,now())
             report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
-            if kind=='live':live=live_ids(data)
-            if kind=='upcoming':candidates=candidate_matches(data,now())
+            if i==0:first_payload,first_params=data,params
             if os.environ.get('TENNIS_API_PRIVATE_STORAGE_APPROVED')=='true':
                 save_json(REPORT/('response-'+str(i)+'.json'),{'family':kind,'endpoint':path,'params':params,'retrievedAt':now().isoformat(),'payload':data})
             if not sufficient(q):
@@ -314,7 +372,9 @@ def self_test():
     assert reserve_slots(full,t+dt.timedelta(hours=1),2)==2
     assert reserve_slots({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=1)).isoformat()},t,2)==0
     assert len(plan(t))==2 and len(plan(t,True))==1
-    assert {k for h in range(24) for k,_,_ in plan(t.replace(hour=h))}=={'upcoming','results','rankings','live','live_odds','prematch_odds'}
+    families={k for d in range(3) for h in range(24) for k,_,_ in plan(t.replace(hour=h)+dt.timedelta(days=d))}
+    assert families=={'upcoming','results','rankings','live','live_odds','prematch_odds','player_profile'}
+    assert all(plan(t.replace(hour=h))[0][2].get('page',1)==1 for h in range(24))
     assert not sufficient({}) and not sufficient({'x-ratelimit-requests-remaining':2,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
     assert sufficient({'x-ratelimit-requests-remaining':10,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
     ev={'id':'42','tourType':'atp','status':'InPlay','matchKey':'1-2-3-4'}
@@ -329,7 +389,18 @@ def self_test():
     pm=prematch_summary({'odds':[o,{**o,'id_t_o':'9'}]},'1-2-3-4')
     assert pm['verifiedBookmakerRows']==1 and pm['gamesTotalPairs']==1 and pm['gamesHandicapPairs']==1
     assert 'setsTotalPairs' not in pm and not pm['quoteTimestampVerified']
-    print('PASS free Tennis API collector quota, rotation, identity, quote shape and header guards')
+    assert choose_followup(('live_odds',None,{}),{'success':True,'results':[]},{},t)[0]=='calendar'
+    assert profile_summary({'data':{'id':12,'height':180,'currentRank':2}},12)['fieldsPresent']['height']
+    assert profile_summary({},12)=={'found':False}
+    try:profile_summary({'data':{'id':99}},12)
+    except ValueError:pass
+    else:raise AssertionError('wrong player accepted')
+    pb={'success':True,'meta':{'matchKey':'1-2-3-4','player1':{'id':1},'player2':{'id':2}},'result':{'sets':[{'games':[{'fifteens_content':'15:0'},{'fifteens_content':''}]}]}}
+    assert pbp_summary(pb,'1-2-3-4')['gamesWithPointSequence']==1
+    try:pbp_summary(pb,'2-1-3-4')
+    except ValueError:pass
+    else:raise AssertionError('wrong match accepted')
+    print('PASS free Tennis API collector quota, adaptive follow-up, player and point-by-point checks')
 
 if __name__=='__main__':
     import sys
