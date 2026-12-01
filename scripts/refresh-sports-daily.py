@@ -402,6 +402,22 @@ def badminton_day_health(day,reports,rows):
  status='unavailable' if not good else 'partial' if errors else 'ok'
  return status,errors,relevant
 
+def badminton_upcoming_jobs(jobs,today,ahead,now):
+ # Hourly collection normally ends at D+2. Reuse that one badminton
+ # public-board slot to sample D+2..D+7, keeping D0/D+1 and history.
+ # Full/manual wider windows remain unchanged. Do not add a request.
+ if ahead!=2:return jobs,None
+ original=('scores24','badminton',None,None,today+dt.timedelta(days=2))
+ if original not in jobs:return jobs,None
+ selected=today+dt.timedelta(days=2+int(now.timestamp()//3600)%6)
+ replacement=(*original[:4],selected)
+ output=list(jobs);output.remove(original)
+ # Put the rotating board immediately after the current badminton board,
+ # before later dates exhaust the common time budget. Other jobs keep order.
+ anchor=('scores24','badminton',None,None,today)
+ pos=output.index(anchor)+1 if anchor in output else min(len(output),jobs.index(original))
+ output.insert(pos,replacement)
+ return output,selected
 def refresh(center=None,back=3,ahead=7,seconds=150):
  now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
  # Interleave providers and dates, giving today's/tomorrow's coverage first priority.
@@ -416,6 +432,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if day!=today:jobs.append(('beta',sport,None,None,day))
    jobs.append(('scores24',sport,None,None,day))
    for feed,label in feeds:jobs.append(('espn',sport,feed,label,day))
+ jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now)
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
   try:
@@ -465,8 +482,19 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  bwf,bwf_report=BWF_IMPORT['load'](ROOT/'data/badminton-order-of-play.json',now)
  # Do not reinsert a rescheduled source ID on another day without reconciling
  # the existing archive. Surface the conflict instead of duplicating it.
+ # Only badminton can publish the additional sampled date, and only if
+ # its public board actually returned a usable response. Rows crossing
+ # Bangkok midnight can also be retained within the seven-day horizon.
+ badminton_days=set(days)
+ if badminton_sample_day is not None and any(r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat() and r.get('status') in ('ok','partial') for r in reports['badminton']):
+  badminton_days.add(badminton_sample_day)
+  for r in results['badminton']:
+   if r.get('provider')!='Scores24':continue
+   try:d=dt.date.fromisoformat(r['date'])
+   except (KeyError,ValueError,TypeError):continue
+   if today<=d<=today+dt.timedelta(days=7):badminton_days.add(d)
  existing_dates={}
- for day in days:
+ for day in sorted(badminton_days):
   p=OUT/'badminton'/(day.isoformat()+'.json.gz')
   if p.exists():
    for row in read(p)['matches']:
@@ -481,7 +509,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # Optional providers have already completed in their independent workers.
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
-  for day in days:
+  for day in sorted(badminton_days) if sport=='badminton' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
     if row['date']!=day.isoformat():continue
@@ -533,6 +561,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
    if sport=='badminton':available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
+  if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':7,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);a=p.parse_args()
