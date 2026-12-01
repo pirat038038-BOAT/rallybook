@@ -1,0 +1,17 @@
+# Football-Data.org free standings recovery
+
+Uses the existing repository secret `FOOTBALLDATA` only after the maintainer confirms that it is a valid Football-Data.org token for this site's registered domain and the active subscription permits use. Do not copy tokens into source, logs, or chat.
+
+Set repository Actions variable `FOOTBALLDATA_PUBLICATION_APPROVED=yes` only after confirming these conditions. The default is disabled. To disable, remove the variable or change it to no; the next successful publication clears the separate cache. The browser refuses data older than 24 hours. On subscription cancellation remove the cached dataset from public hosting promptly; do not rely on expiry alone.
+
+Official references:
+- https://www.football-data.org/coverage
+- https://www.football-data.org/client/register
+- https://docs.football-data.org/general/v4/policies.html
+- https://docs.football-data.org/general/v4/competition.html
+
+The free plan lists 12 competitions and 10 requests/minute, with basic fixtures, results and tables. This adapter covers nine explicitly scoped domestic league tables and does not request paid odds, cups, historic seasons, logos or player images. The one-request-per-hour maximum and four-hour per-table interval are conservative local limits, not claims about the provider's quota. Authentication/access/rate-limit responses pause requests. No automatic upgrade or payment.
+
+The cache is separate from canonical fixture and history datasets. Only an unambiguous matching pair within a verified ESPN competition/season, current season date window, exact official aliases and complete TOTAL table may supply missing rank/points/W-D-L on the daily board. Existing verified data remains primary; partial fallback records are visibly attributed separately. This first implementation does not change historical ranks or canonical CSV exports. The UI prints the required provider attribution.
+
+After merge and activation, check data/football-data-recovery-health.json and dist/football-data-standings.json, then inspect actual missing-column counts on the published board. A successful table fetch does not by itself establish that any missing cell was filled. Verify live readback separately.
