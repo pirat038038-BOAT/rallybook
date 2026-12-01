@@ -327,7 +327,6 @@ def main():
     if (retry and now<retry) or (attempt and 0<=(now-attempt).total_seconds()<3300):
         print("VolleyballAPI recovery deferred by provider backoff or hourly budget",flush=True)
         return
-    if not connection_preflight(token,approved):return
     docs={}
     loader=runpy.run_path(str(ROOT/"scripts/sync-volleyball-daily-odds.py"))["load_snapshot"]
     for date in snapshot_days(now):
@@ -335,14 +334,15 @@ def main():
         snapshot,status=loader(path,"daily",date)
         if snapshot is not None:docs[date]=(path,snapshot)
         elif status!="missing":report_skip("snapshot_"+status)
-    if day not in docs:report_skip("missing_current_day_snapshot");return
-    p,doc=docs[day]
+    if not docs:report_skip("missing_recovery_snapshots");return
     all_rows=[r for _,snapshot in docs.values() for r in snapshot["matches"]]
     date_gaps=collection_gaps(all_rows,now)
     if not any(date_gaps.values()):report_skip("no_recoverable_gaps");return
+    if not connection_preflight(token,approved):return
     selected_day=collection_day(now,date_gaps)
     print(json.dumps({"volleyballCollectionGapMatchesByUTCDate":date_gaps,"queryDate":selected_day}),flush=True)
-    pages=state.get("pages") or {}
+    pages=state.get("pages")
+    pages=pages if isinstance(pages,dict) else {}
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
     state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
@@ -350,7 +350,7 @@ def main():
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
         matches,remaining,limit,meta=fetch("/matches",token,{"date":selected_day,"discipline":"indoor","per_page":50,"page":page})
-        if not isinstance(matches,list) or limit!=50 or remaining is None:
+        if not isinstance(matches,list) or limit!=50 or type(remaining) is not int or not 0<=remaining<=50:
             state["status"]="invalid_response_or_quota";save_state(state);return
         # Retain the next page across runs, rather than repeating only the first 50 fixtures.
         state.update(pages={selected_day:next_page(meta,page),**{k:v for k,v in pages.items() if k!=selected_day and k in (now.date().isoformat(),(now.date()-dt.timedelta(days=1)).isoformat())}},status="matches_checked",remaining=remaining)
