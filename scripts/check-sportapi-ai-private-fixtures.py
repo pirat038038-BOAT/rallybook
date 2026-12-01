@@ -354,3 +354,19 @@ assert why({**ready,'quota':{}},ticket,t)=='quota_unverified'
 # A failed optional date does not invalidate two successful current dates.
 assert why({**ready,'status':'partial','optionalDatePurpose':'historical_revisit'},ticket,t) is None
 print('PASS: explicit football standings skip reasons, quota safety, and optional-date failure isolation')
+
+# Extended private horizon only uses a spare near-future slot (or one daily
+# rotation). The two current source dates and historical priority stay intact.
+near_dates=sorted({d for i in range(1,8) for d in M['PROBE']['source_dates_for_bangkok']((t.astimezone(M['TZ']).date()+dt.timedelta(days=i)).isoformat())}-set(M['PROBE']['source_dates_for_bangkok']('2026-12-01')))
+near_cache={'days':{d:{'checkedAt':t.isoformat(),'matches':[]} for d in near_dates}}
+# Use a non-history hour and a fully revisited archive.
+extended=planned('2026-12-01',near_cache,t+dt.timedelta(hours=1),all_revisited)
+assert extended==['2026-11-30','2026-12-01','2026-12-09']
+assert planned('2026-12-01',{},t+dt.timedelta(hours=1),all_revisited)==['2026-11-30','2026-12-01','2026-12-02']
+assert planned('2026-12-01',near_cache,t,{})==['2026-11-30','2026-12-01','2026-11-29']
+coverage=M['future_coverage'](near_cache,t)
+assert coverage['horizonDays']==14 and len(coverage['days'])==14
+assert coverage['days']['2026-12-03']['window']=='complete'
+assert coverage['days']['2026-12-09']['window']=='partial'
+assert coverage['days']['2026-12-15']['window']=='unavailable'
+print('PASS: extended private 14-day football horizon, current/near/historical priority, source-window freshness')
