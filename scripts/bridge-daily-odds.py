@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 R=runpy.run_path(str(ROOT/'scripts/report-odds-freshness.py'))
 SPORTS=('football','basketball','volleyball','badminton')
-PROVIDERS={'MoviOdds','API-Football'}
+PROVIDERS={'football':{'MoviOdds','API-Football'},'basketball':{'MoviOdds','API-Basketball'},'volleyball':{'MoviOdds','API-Volleyball'},'badminton':{'MoviOdds'}}
 def valid_price(v):return type(v) in (int,float) and 1<v<100000
 def complete_existing(row,sport,now):
     q=row.get('priceInfo') or {};s=q.get('sides') or []
@@ -33,7 +33,7 @@ def bridge(doc,archive,sport,day,now):
     market='1x2' if sport=='football' else 'moneyline';required={'A','X','B'} if sport=='football' else {'A','B'}
     groups={}
     for q in archive['records']:
-        if not isinstance(q,dict) or q.get('matchId') not in eligible or q.get('provider') not in PROVIDERS:continue
+        if not isinstance(q,dict) or q.get('matchId') not in eligible or not isinstance(q.get('provider'),str) or q.get('provider') not in PROVIDERS.get(sport,set()):continue
         row=eligible[q['matchId']]
         # Archive producers already bind fixture IDs and side orientation.
         # Also require exact ordered published names: no fuzzy or reverse join here.
@@ -41,6 +41,10 @@ def bridge(doc,archive,sport,day,now):
         t=R['instant'](q.get('checkedAt'));book=R['named_book'](q);source=q.get('source')
         if not t or not 0<=(now-t).total_seconds()<=3600 or not book or not isinstance(source,str) or not source.startswith('https://') or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('identityVerified') is False:continue
         if q.get('observationBasis') not in ('market_polled_at','provider_snapshot_update'):continue
+        if q['provider'] in ('API-Basketball','API-Volleyball'):
+            # Only the existing, opt-in, publication-approved archive adapter.
+            if source!='https://api-sports.io/sports/'+sport or q.get('observationBasis')!='provider_snapshot_update' or not R['valid_id'](q.get('sourceMatchId')):continue
+            if q.get('inPlay') is True or R['norm'](q.get('stage')) in ('live','inplay','in_play'):continue
         key=(q['matchId'],q['provider'],book,source,t,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
         groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
     best={}
@@ -51,6 +55,7 @@ def bridge(doc,archive,sport,day,now):
         one={k:v[0] for k,v in legs.items()}
         info={'market':'match_winner','sides':[{'price':one[k]['price'],'bookmaker':one[k]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':provider,'source':source,'checkedAt':t.isoformat(),'phase':phase or 'source_display','observationBasis':basis,'dailyArchiveBridge':True}
         if stage:info['stage']=stage
+        if source_id is not None:info['sourceMatchId']=source_id
         if sport=='football':info.update(draw=one['X']['price'],drawBookmaker=one['X']['bookmaker'])
         best[mid]=((t,provider,book,source),info)
     result['candidateMatches']=len(best)
