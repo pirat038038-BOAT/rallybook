@@ -152,6 +152,58 @@ def recovery_comparison(previous,current):
  before=set(previous.get('recoveryMatchIds',[]))&common
  after=set(current.get('recoveryMatchIds',[]))&common
  return {'comparableMatches':len(common),'recovered':len(before-after),'regressed':len(after-before),'stillMissing':len(before&after),'newFixtures':len(new-old),'removedFixtures':len(old-new)}
+def tennis_market_recovery(fixture,records,ids,now,archive_present):
+ # Use the same complete-set evidence as the headline metrics. No extra
+ # requests, no mixing books, lines or observation times.
+ markets=('moneyline','totals','setHandicap','gameHandicap','oddEven')
+ states={mid:set() for mid in ids}
+ disciplines={mid:set() for mid in ids}
+ for row in fixture.get('matches',[]):
+  if not isinstance(row,list) or len(row)<11 or not valid_id(row[0]) or row[0] not in ids:continue
+  states[row[0]].add(str(row[5] or 'unknown'))
+  disciplines[row[0]].add(str(row[10] or 'unknown'))
+ def buckets(mapping):
+  result={}
+  for mid,v in mapping.items():
+   k=next(iter(v)) if len(v)==1 else 'conflicting' if v else 'unknown'
+   result.setdefault(k,set()).add(mid)
+  return result
+ groups_by_status=buckets(states);groups_by_discipline=buckets(disciplines)
+ result={}
+ for market in markets:
+  values=[]
+  for r in records:
+   if not isinstance(r,dict) or r.get('market')!=market or not valid_id(r.get('matchId')) or r['matchId'] not in ids:continue
+   t=instant(r.get('checkedAt'))
+   if t and t<=now:values.append((r,t))
+  if not archive_present or not ids:
+   result[market]={'status':'not_measured','coveragePct':None,'shortfallMatches':None}
+   continue
+  groups=complete_groups(values,market)
+  required=REQUIRED_SELECTIONS[market]
+  full={key for key,sides in groups.items() if required<=sides.keys() and all(len(p)==1 for p in sides.values())}
+  recent={key for key in full if 0<=(now-key[2]).total_seconds()<=3600}
+  observed={key[0] for key in groups}
+  recorded={key[0] for key in full}
+  fresh={key[0] for key in recent}
+  def metrics(subset):
+   n=len(subset);c=len(subset&fresh)
+   return {'matches':n,'completeFreshMatches':c,'coveragePct':round(100*c/n,2) if n else None,
+           'shortfallMatches':max(0,(80*n+99)//100-c) if n else None}
+  # Provider/source is already part of the comparison dimensions. Count
+  # fresh pairs by provider, not the number of quotes or bookmakers.
+  providers={}
+  for key in recent:
+   dimensions=json.loads(key[4])
+   provider=norm(dimensions[4]) or 'unknown'
+   providers.setdefault(provider,set()).add(key[0])
+  result[market]={**metrics(ids),'status':'meets_target' if len(fresh)*100>=80*len(ids) else 'below_target',
+    'gapReasons':{'noValidNamedObservation':len(ids-observed),'partialOrConflictingOnly':len(observed-recorded),'completeButStale':len(recorded-fresh)},
+    'byStatus':{k:metrics(v) for k,v in sorted(groups_by_status.items())},
+    'byDiscipline':{k:metrics(v) for k,v in sorted(groups_by_discipline.items())},
+    'providers':{k:{'freshMatches':len(v),'exclusiveFreshMatches':len(v-set().union(*(other for name,other in providers.items() if name!=k)))} for k,v in sorted(providers.items())}}
+ return result
+
 def fixture_duplicate_audit(fixture):
  # Same event and unordered participant IDs are candidates, not proven duplicates.
  groups={};seen=set();repeated=set()
@@ -260,6 +312,7 @@ def build():
     audit['recoveryComparison']=recovery_comparison(old,audit)
     audit['comparisonGeneratedAt']=previous.get('generatedAt')
    report['sports'][sport]['winnerAudit']=audit
+   report['sports'][sport]['marketRecoveryAudit']=tennis_market_recovery(fixture,history['records'],ids,now,archive.exists())
  tennis=read(D/'markets/index.json',{})
  report['tennisAttempt']={k:tennis.get(k) for k in ['lastAttemptAt','finishedAt','refreshMode','eligibleThisRun','attemptedThisRun','failedThisRun','attemptedByDate','plannedThisRun','deferredThisRun','sourceBackoffUntil','hourlyEligibilityPolicy','sourceBackoffActive']}
  # Historical diagnostic only; do not count it as a current price observation.
