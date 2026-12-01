@@ -32,6 +32,14 @@ jobs:
           assert f({"success":True,"data":[row,row]},day)["valid"]==0
           assert f({"success":True,"data":[dict(row,kickoff_utc="2026-12-01T23:00:00Z")]},day)["valid"]==0
           assert f({"success":True,"data":[dict(row,home_score=None)]},day)["finalScores"]==0
+          n=m["normalize_fixtures"]({"success":True,"data":[row]},day)[0]
+          assert n["id"]=="sportapi-ai-football-1" and n["date"]=="2026-12-02" and n["time"]=="01:00"
+          assert n["score"]==[2,0] and n["sourceTeamIds"]==[2,3] and n["status"]=="completed"
+          assert m["normalize_fixtures"]({"success":True,"data":[dict(row,status="LIVE")]},day)[0]["score"]==[None,None]
+          assert m["normalize_fixtures"]({"success":True,"data":[dict(row,status=[])]},day)==[]
+          assert m["normalize_fixtures"]({"success":True,"data":[dict(row,kickoff_utc="2026-12-01T18:00:00")]},day)==[]
+          assert m["source_dates_for_bangkok"]("2026-12-01")==["2026-11-30","2026-12-01"]
+          assert m["source_dates_for_bangkok"]("2027-07-01")==["2027-06-30","2027-07-01"]
           assert m["rate_limits"]({"X-RateLimit-Limit":"1000","X-RateLimit-Month-Remaining":"6999","Retry-After":"bad"})=={"dailyLimit":1000,"monthlyRemaining":6999}
           try:
               f({"success":True,"date":"2026-12-02","data":[row]},day)
