@@ -168,3 +168,37 @@ for headers,reason,limit in [({},'free_plan_headers_unconfirmed','missing'),({'x
 report={};M['check_quota']({'x-ratelimit-requests-limit':'100','x-ratelimit-requests-remaining':'93'},report,'/games')
 assert report['remaining']==93 and report['quotaChecks'][0]['remaining']=='valid'
 print('PASS: free quota header diagnostics remain fail closed')
+
+# Basketball denial survives date/cursor rotation. Endpoint failures leave other
+# endpoints and other sports available; a later retry still checks quota.
+cstamp=dt.datetime.fromisoformat('2026-12-01T10:10:00+00:00')
+candidates={'1':({'leagueId':'12','season':'2026-2027'},{'id':'one'}),'2':({'leagueId':'14','season':'2026'},{'id':'two'})}
+state=M['record_odds_stop']({},('12','2026-2027'),'provider_plan_restricted',cstamp)
+assert set(M['available_odds_links'](candidates,state,cstamp+dt.timedelta(days=1)))=={'2'}
+assert set(M['available_odds_links'](candidates,state,cstamp+dt.timedelta(days=7)))=={'1','2'}
+state=M['record_odds_stop'](state,('14','2026'),'free_plan_headers_unconfirmed',cstamp)
+assert M['available_odds_links'](candidates,state,cstamp+dt.timedelta(hours=5))=={}
+assert set(M['available_odds_links'](candidates,state,cstamp+dt.timedelta(hours=6)))=={'2'}
+assert set(M['available_odds_links'](candidates,{'scopes':{'12|2026-2027':{'checkedAt':'invalid','reason':'provider_plan_restricted'}}},cstamp))=={'1','2'}
+assert M['record_odds_stop'](state,('12','2026-2027'),'ignored',cstamp+dt.timedelta(days=8))=={'scopes':{}}
+assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
+# Fake HTTP responses: explicit plan denial must be classified even when headers
+# are absent; successful data with identical absent headers is still rejected.
+import json as _json
+from unittest.mock import patch as _patch
+class _Reply:
+ def __init__(self,payload):self.payload=payload;self.headers={}
+ def __enter__(self):return self
+ def __exit__(self,*args):return False
+ def read(self,n):return _json.dumps(self.payload).encode()
+class _Opener:
+ def __init__(self,payload):self.payload=payload
+ def open(self,*a,**k):return _Reply(self.payload)
+fg=M['fetch'].__globals__
+for payload,reason in [({'errors':{'plan':'not available'},'response':[]},'provider_plan_restricted'),({'errors':[],'response':[{'id':1}]},'free_plan_headers_unconfirmed')]:
+ report={'requests':0,'mode':'approved_supplement','reservedHour':'2026-12-01T10'}
+ with _patch.dict(fg,{'now':lambda:cstamp}),_patch.dict(os.environ,{'API_SPORTS_FREE_KEY':'offline-test'}),_patch.object(fg['urllib'].request,'build_opener',return_value=_Opener(payload)):
+  try:M['fetch']('basketball','/odds',{'league':'12','season':'2026-2027'},report,'2026-12-01');raise AssertionError('unconfirmed data accepted')
+  except M['Stop'] as e:assert str(e)==reason
+ assert report['requests']==1 and report['quotaChecks'][0]['limit']=='missing'
+print('PASS basketball persistent scope cooldown, endpoint recovery and explicit denial classification')
