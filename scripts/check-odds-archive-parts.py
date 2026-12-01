@@ -235,7 +235,7 @@ def simulate_publication(mode):
         for path in ('odds-history/update-health.json','markets/index.json','odds-history/free-quota-plan.json'):
             document(path,{})
         asset('hub-core.js',b'verified reader')
-        asset('sports-daily.js',b"shown.length?table(shown,sport):;u.searchParams.delete('view');async function start(){syncContinuousDailyShell(document);")
+        asset('sports-daily.js',b"shown.length?table(shown,sport):'';u.searchParams.delete('view');async function start(){syncContinuousDailyShell(document);}")
         asset('index.html',b'new HTML')
         asset(logical,large)
         old_bytes=archive([{'price':1.5}])
@@ -309,6 +309,10 @@ def simulate_publication(mode):
             assert git==[['git','add','data/github-readback.json'],['git','commit','-m','Record verified Rallybook live data readback'],['python3','scripts/push-verified-main.py']]
             report=json.loads(receipt.read_text())
             assert report['dataPublicationVerified'] and report['currentDayPublicationVerified']
+            assert report['sportsDailyReader']['assetReadbackVerified']
+            assert report['sportsDailyReader']['continuousTableCode']
+            assert report['sportsDailyReader']['legacyShellCompatibilityCode']
+            assert ('new','sports-daily.js') in verified
             assert report['pendingNativeHtml']==['index.html']
             layout=report['sportsDailyLayout']
             assert layout['assetReadbackVerified'] and layout['continuousTableCodePresent'] and layout['legacyShellAdapterPresent']
