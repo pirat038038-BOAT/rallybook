@@ -115,8 +115,11 @@ def fill(doc,links,payload,checked):
                 pair.append(record(matches[0],comp,scope,checked,url) if len(matches)==1 else None)
             if all(pair):pairs.append(pair)
         if len(pairs)!=1:continue
-        old=list(r.get("standings") or [None,None])
-        if len(old)!=2:continue
+        raw=r.get("standings")
+        if raw is None or raw==[]:raw=[None,None]
+        if not isinstance(raw,list) or len(raw)>2:continue
+        old=(raw+[None,None])[:2]
+        if any(v is not None and not isinstance(v,dict) for v in old):continue
         # Keep coherent source/scope: only replace empty sides, never splice metrics.
         for i,new in enumerate(pairs[0]):
             if not old[i] or (not complete(old[i]) and old[i].get('provider')=='VolleyballAPI' and old[i].get('teamId')==new['teamId'] and old[i].get('season')==new['season'] and old[i].get('scope')==new['scope']):
@@ -211,12 +214,14 @@ def needs_result(row,now):
     if not start or start>now:return False
     score=row.get("score") or []
     parts=row.get("periodScores") or []
-    return (row.get("status")!="completed" or type(row.get("winner")) is not int or row.get("winner") not in (1,2) or
-            not isinstance(score,list) or not isinstance(parts,list) or len(score)!=2 or any(set_count(v) is None for v in score) or
-            len(parts)!=2 or not all(isinstance(v,list) and v for v in parts) or
-            len(parts[0])!=len(parts[1]) or
-            any(set_count(v) is None for side in parts for v in side) or
-            len(parts[0])!=sum(set_count(v) for v in score))
+    if row.get("status")!="completed" or type(row.get("winner")) is not int or row.get("winner") not in (1,2):return True
+    if not isinstance(score,list) or len(score)!=2 or any(set_count(v) is None for v in score):return True
+    a,b=map(set_count,score)
+    if a==b or row["winner"]!=(1 if a>b else 2):return True
+    if not isinstance(parts,list) or len(parts)!=2 or not all(isinstance(v,list) and v for v in parts):return True
+    if len(parts[0])!=len(parts[1]) or len(parts[0])!=a+b or any(set_count(v) is None for side in parts for v in side):return True
+    pairs=[(set_count(x),set_count(y)) for x,y in zip(*parts)]
+    return any(abs(x-y)<2 for x,y in pairs) or (sum(x>y for x,y in pairs),sum(y>x for x,y in pairs))!=(a,b)
 
 def query_day(now, yesterday_has_gaps):
     # Free plan exposes only today and yesterday. Rotate the date without
