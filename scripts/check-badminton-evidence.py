@@ -173,3 +173,14 @@ for score in (2,'20',[2,True],[2,9]):
  invalid=dict(completed,score=score);scope['badminton_field_fill'](invalid,dict(valid,score=score));assert invalid['periodScores']==[[],[]]
 awarded=dict(completed,statusDetail='Awarded');scope['badminton_field_fill'](awarded,valid);assert awarded['periodScores']==[[],[]]
 print('PASS: placeholder-aware exact association, missing field recovery, malformed scores and awarded guards')
+
+# A valid repeated event outside the requested Bangkok day still conflicts
+# with the same source ID inside that day; partial metadata cannot claim full coverage.
+result_raw={'id':'ev_audit','status':'finished','team_event':False,'discipline':'MS','start':'2026-11-29T20:00:00Z','tournament':{'id':'tr_test','name':'Synthetic test event'},'side1':{'players':[{'id':'pl_a','name':'Test A'}]},'side2':{'players':[{'id':'pl_b','name':'Test B'}]},'sets':[2,0],'games':[[21,15],[21,17]],'winner':1}
+clock=dt.datetime.fromisoformat('2026-11-30T15:00:00+00:00');meta={'as_of':clock.isoformat()}
+rows,report=Y['collect'](clock,{'2026-11-30'},fetch=lambda:{'data':[result_raw,dict(result_raw,start='2026-11-28T20:00:00Z')],'meta':meta},enabled=True)
+assert not rows and report['conflictingIds']==1 and report['status']=='partial'
+for marker in ({'total':2},{'total_pages':2},{'next_cursor':'more'}):
+ rows,report=Y['collect'](clock,{'2026-11-30'},fetch=lambda:{'data':[result_raw],'meta':dict(meta,**marker)},enabled=True)
+ assert len(rows)==1 and report['paginationIncomplete'] and report['status']=='partial'
+print('PASS: result pagination and conflicting source IDs across requested day boundaries')

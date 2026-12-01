@@ -7,6 +7,11 @@ TZ=ZoneInfo('Asia/Bangkok')
 URL='https://api.badmintonapi.com/v1/results/yesterday'
 PROVIDER='Badminton API'
 CATEGORIES={'MS':('men','singles',1),'WS':('women','singles',1),'MD':('men','doubles',2),'WD':('women','doubles',2),'XD':('mixed','doubles',2)}
+def player_name(value):
+ if not isinstance(value,str):return ''
+ name=' '.join(value.split())
+ if not 3<=len(name)<=100 or not any(c.isalpha() for c in name) or any(c in name for c in '/\\<>') or name.casefold() in ('unknown','bye','tbd','tba','not available','n/a','null','none','ไม่ระบุ','ไม่มีข้อมูล'):return ''
+ return name
 def normalize(x,now):
  if x.get('status')!='finished' or x.get('team_event') is not False:raise ValueError('Not a confirmed individual event')
  mid=x['id']
@@ -21,8 +26,8 @@ def normalize(x,now):
   ids=[];names=[]
   for person in p:
    i,name=person['id'],person['name']
-   if not isinstance(i,str) or not re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',i) or not isinstance(name,str) or not name.strip() or name.strip().casefold() in ('tbd','bye','unknown'):raise ValueError('Missing participant identity')
-   ids.append(i);names.append(name.strip())
+   if not isinstance(i,str) or not re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',i) or not player_name(name):raise ValueError('Missing participant identity')
+   ids.append(i);names.append(player_name(name))
   if len(set(ids))!=n:raise ValueError('Repeated participant')
   return ids,names
  ai,an=side(x['side1']);bi,bn=side(x['side2'])
@@ -39,7 +44,7 @@ def normalize(x,now):
   if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):raise ValueError('Invalid game')
   wins[int(g[1]>g[0])]+=1
  if wins!=sets:raise ValueError('Game/result disagreement')
- return dict(id='badmintonapi-badminton-'+mid,provider=PROVIDER,source='https://api.badmintonapi.com/v1/events/'+mid,checkedAt=now.isoformat(),date=start.date().isoformat(),time=start.strftime('%H:%M'),start=start.isoformat(),a=' / '.join(an),b=' / '.join(bn),aId='+'.join(sorted(ai)),bId='+'.join(sorted(bi)),competition=name,sourceTournamentId=tour['id'],gender=gender,discipline=discipline,country='',round='',status='completed',statusDetail='finished',score=list(map(str,sets)),winner=winner,periodScores=[[str(g[i]) for g in games] for i in (0,1)],prices=[None,None],priceQuotes=[],sourceContexts=[])
+ return dict(id='badmintonapi-badminton-'+mid,provider=PROVIDER,source='https://api.badmintonapi.com/v1/events/'+mid,checkedAt=now.isoformat(),date=start.date().isoformat(),time=start.strftime('%H:%M'),start=start.isoformat(),a=' / '.join(an),b=' / '.join(bn),aId='+'.join(sorted(ai)),bId='+'.join(sorted(bi)),competition=name,sourceTournamentId=tour['id'],sourcePlayers=sorted([{'id':i,'name':n} for i,n in zip(ai+bi,an+bn)],key=lambda p:p['id']),gender=gender,discipline=discipline,country='',round='',status='completed',statusDetail='finished',score=list(map(str,sets)),winner=winner,periodScores=[[str(g[i]) for g in games] for i in (0,1)],prices=[None,None],priceQuotes=[],sourceContexts=[])
 def collect(now,days,fetch=None,enabled=None):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  approved=os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')=='true'
@@ -62,12 +67,15 @@ def collect(now,days,fetch=None,enabled=None):
  for x in data:
   try:
    row=normalize(x,observed);mid=row['id']
-   if row['date'] not in days:outside+=1;continue
+   if row['date'] not in days:outside+=1
    if mid in conflicts:raise ValueError('Conflicting ID')
    if mid in rows and rows[mid]!=row:conflicts.add(mid);rows.pop(mid);raise ValueError('Conflicting ID')
    rows[mid]=row
   except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
- return list(rows.values()),dict(report,status='partial' if rejected or meta.get('next_cursor') else 'ok',matches=len(rows),rejected=rejected,outsideWindow=outside,checkedAt=observed.isoformat())
+ # Detect duplicates even when one observation lies outside the requested days.
+ accepted=[r for r in rows.values() if r['date'] in days]
+ incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
+ return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
 
 
 # Free results and calendar share a conservative persistent local UTC quota.
@@ -160,16 +168,21 @@ def catalog_entries(payload,kind,now):
  return {'checkedAt':observed.isoformat(),'source':CATALOG_URLS[kind],'status':'ok','entries':sorted(result.values(),key=lambda r:r['id'])}
 SEARCH_URL='https://api.badmintonapi.com/v1/search'
 def search_names(rows):
- # Only explicit singles competitors, not pair labels or placeholders.
+ # Only individual names, never split a pair label into guessed players.
  result={}
  for r in rows:
-  if r.get('discipline')!='singles' or r.get('sourceConflicts') or r.get('supplemental') or r.get('status') not in ('scheduled','live','completed'):continue
-  for k in ('a','b'):
-   name=r.get(k)
-   if not isinstance(name,str):continue
-   name=' '.join(name.split())
-   if not 3<=len(name)<=100 or not any(c.isalpha() for c in name) or any(c in name for c in '/\\<>') or name.casefold() in ('unknown','bye','tbd','tba','not available','n/a','null','none','ไม่ระบุ','ไม่มีข้อมูล'):continue
-   result.setdefault(name.casefold(),name)
+  if r.get('sourceConflicts') or r.get('supplemental') or r.get('status') not in ('scheduled','live','completed'):continue
+  if r.get('discipline')=='singles':names=[r.get('a'),r.get('b')]
+  elif r.get('discipline')=='doubles' and r.get('provider')==PROVIDER:
+   members=r.get('sourcePlayers')
+   ids=[str(r.get(k) or '').split('+') for k in ('aId','bId')]
+   expected={v for group in ids for v in group}
+   if any(len(group)!=2 for group in ids) or len(expected)!=4 or not isinstance(members,list) or len(members)!=4 or not all(isinstance(m,dict) and isinstance(m.get('id'),str) and re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',m['id']) and player_name(m.get('name')) for m in members) or {m['id'] for m in members}!=expected:continue
+   names=[m['name'] for m in members]
+  else:continue
+  for value in names:
+   name=player_name(value)
+   if name:result.setdefault(name.casefold(),name)
  return sorted(result.values(),key=str.casefold)
 def choose_player_query(names,cache,now,attempts=None):
  candidates=[];attempts=attempts or {}
@@ -330,7 +343,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
       t=dt.datetime.fromisoformat(stamp)
       if t.tzinfo is None or not dt.timedelta(0)<=now-t<dt.timedelta(days=1):player_attempts.pop(k)
      except (ValueError,TypeError):player_attempts.pop(k)
-    name=choose_player_query(player_names,search,now,player_attempts)
+    name=choose_player_query([*player_names,*search_names(rows)],search,now,player_attempts)
     if name:
      try:
       player_attempts[name.casefold()]=now.isoformat()

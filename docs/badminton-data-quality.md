@@ -116,3 +116,7 @@ Persist the optional player query attempt separately from successful candidate o
 
 ### Detail retry and duplicate observation integrity
 Record failed individual SportsAPI detail attempts (malformed response, network error, or non-auth/non-rate-limit HTTP error) in the existing six-hour no-gain cooldown without claiming any recovered fields. Authentication and provider quota failures retain their existing stop/backoff behavior. Isolate invalid history timestamps instead of discarding all valid attempt records. Across repeated fixture pages, compare actual fixture and field evidence content independently of observation timestamps; contradictory values or provenance still conflict. No additional API calls, quotas or changes to other sports.
+
+
+### Validated doubles member discovery and yesterday-result completeness
+Store an unordered source player ID/name list from the already validated Badminton API yesterday result. Seed the existing optional player lookup from explicit members of doubles fixtures as well as singles, checking the four IDs against both source side IDs; never split a pair label or bind a search candidate automatically. Include newly collected results in the eligible search pool without another API slot. Check conflicting valid source IDs before applying the requested Bangkok-date filter. Mark results partial when pagination metadata indicates further rows/pages, and report received and conflicting ID counts. No additional calls, prices, ranking claims or changes to other sports.
