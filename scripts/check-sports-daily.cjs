@@ -119,3 +119,20 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
  assert(!S.dailyMissingColumns([base],'badminton').some(f=>f.name==='อันดับลีก A'));
  assert(S.dailyMissingColumnsHtml([base],'football').includes('ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ'));
 }
+
+// BWF ranking fields use their own dated fixture binding, never a league table.
+const bm={...rows[0],date:'2026-11-30',start:'2026-11-30T10:00:00+07:00',provider:'Scores24',aId:'1',bId:'2',gender:'men',discipline:'singles'};
+const br={rank:25,points:40000,publishedDate:'2026-11-23',source:'https://bwfbadminton.com/rankings/'};
+const binding=Object.fromEntries(['provider','aId','bId','start','gender','discipline'].map(k=>[k,bm[k]]));
+const rd={sport:'badminton',date:bm.date,matches:{[bm.id]:{binding,ranks:[br,null]}}};
+const boundRanks=S.verifiedDailyRanks(bm,rd,bm.date,new Date('2026-11-30T00:00:00+07:00'));
+assert.equal(boundRanks[0]?.rank,25);assert.equal(boundRanks[1],null);
+assert.equal(S.verifiedDailyRanks({...bm,aId:'wrong'},rd,bm.date)[0],null);
+assert.equal(S.verifiedDailyRanks(bm,{...rd,date:'2026-11-29'},bm.date)[0],null);
+const rankedBM={...bm,bwfRanks:boundRanks};
+assert.equal(S.value(rankedBM,'rankA'),25);assert.equal(S.value(rankedBM,'pointsA'),40000);
+assert(S.rowCells(rankedBM,'badminton')[S.columns('badminton').indexOf('อันดับโลก A')].includes('#25'));
+assert(S.dailyMissingColumns([rankedBM],'badminton').some(f=>f.name==='อันดับโลก B'&&f.missing===1));
+console.log('PASS: BWF daily columns and exact rank binding');
+
+assert.equal(S.verifiedDailyRanks(bm,rd,bm.date,new Date('2026-11-22T23:59:00+07:00'))[0],null);

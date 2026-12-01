@@ -33,3 +33,72 @@ try:R['combine']([base,dict(later,participantKey=other)])
 except ValueError:pass
 else:raise AssertionError('Multiple archive identities for one BWF ID')
 print('PASS: later verified binding and identity collision protection')
+
+# Automatic ingestion of authorized BWF exports, date and pair identity validation.
+import datetime as dt,json
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);inbox=p/'inbox';inbox.mkdir();store=p/'store.json'
+ today=dt.date(2026,11,30)
+ item=dict(base,source='https://bwfbadminton.com/rankings/')
+ f=inbox/'ranking.json'
+ f.write_text(json.dumps({'schema':1,'authorized':True,'rows':[item,later|{'source':item['source']}]}))
+ rows,health=R['ingest_exports'](today,inbox,store)
+ assert len(rows)==2 and health['newObservations']==2 and store.exists()
+ assert R['ingest_exports'](today,inbox,store)[1]['newObservations']==0
+ (inbox/'invalid.json').write_text(json.dumps({'schema':1,'authorized':True,'rows':[dict(item,publishedDate='2026-12-01')]}))
+ rows,health=R['ingest_exports'](today,inbox,store)
+ assert len(rows)==2 and health['status']=='partial'
+ root='AiScore|badminton|men|singles|9'
+ assert R['as_of'](R['canonical_rank_index'](rows,{key:root}),root,'MS','2026-11-18')['rank']==20
+ conflict=dict(item,bwfId='101',participantKey=other)
+ assert not R['canonical_rank_index'](rows+[conflict],{key:root,other:root})
+ (inbox/'invalid.json').write_text(json.dumps({'schema':1,'authorized':True,'rows':[dict(item,source='https://bwfbadminton.com/rankings/?api_key=secret')]}))
+ assert R['ingest_exports'](today,inbox,store)[1]['status']=='partial'
+Q=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-data-quality.py')))
+fixture={'status':'scheduled','a':'A','b':'B','date':'2026-11-30','prices':[None,None]}
+g={r['column']:r for r in Q['column_gaps']([fixture],'2026-11-30T22:00:00+07:00')}
+assert g['score']['eligible']==0 and g['gameScores']['eligible']==0
+assert g['rankA']['missing']==1 and g['priceA']['missing']==1
+assert g['participantA']['missing']==0
+print('PASS: approved rank ingestion, aliases, missing-column denominators and no future ranking leakage')
+
+# Coverage cannot claim current ranks just because historical observations exist.
+health=R['ranking_health']([base,later],dt.date(2026,11,30))
+assert health['MS']['latest']=='2026-11-17' and health['MS']['status']=='observed' and health['MS']['ageDays']==13
+assert health['WS']['status']=='missing' and health['WS']['participants']==0
+assert R['ranking_health']([base,later],dt.date(2026,12,3))['MS']['status']=='stale'
+assert g['rankPointsA']['missing']==1 and g['rankPointsB']['missing']==1
+ranked=dict(fixture,bwfRanks=[{'rank':1,'points':0}, {'rank':2,'points':None}])
+g2={r['column']:r for r in Q['column_gaps']([ranked],'2026-11-30T22:00:00+07:00')}
+assert g2['rankA']['missing']==0 and g2['rankPointsA']['missing']==0 and g2['rankPointsB']['missing']==1
+print('PASS: ranking age, points coverage and unconfigured categories')
+
+# Daily rank projection binds the exact ordered match and does not fabricate ranks.
+p_row={'id':'daily-1','provider':'Scores24','date':'2026-11-18','start':'2026-11-18T09:00:00+07:00','gender':'men','discipline':'singles','aId':'1','bId':'2'}
+mapping={key:key,other:other}
+projection=R['daily_projection']([p_row],idx,mapping,dt.date(2026,11,18))
+assert projection[p_row['date']]['daily-1']['ranks'][0]['rank']==20
+assert projection[p_row['date']]['daily-1']['ranks'][1] is None
+assert projection[p_row['date']]['daily-1']['binding']['start']==p_row['start']
+assert R['daily_projection']([dict(p_row,sourceConflicts=True)],idx,mapping,dt.date(2026,11,18))=={}
+assert R['daily_projection']([dict(p_row,date='2026-12-10')],idx,mapping,dt.date(2026,11,18))=={}
+print('PASS: daily ranking identity binding and no future/stale observations')
+
+# Historical detail and daily projection share the same publication cutoff.
+future=dict(later,publishedDate='2026-12-01',rank=1)
+safe_idx=R['canonical_rank_index']([base,later,future],mapping,dt.date(2026,11,30))
+future_match=dict(aKey=key,bKey=other,gender='men',discipline='singles',date='2026-12-02')
+assert R['match_ranks'](safe_idx,future_match,dt.date(2026,11,30))==[None,None]
+assert R['match_ranks'](idx,dict(future_match,date='2026-11-18',sourceConflicts=True))==[None,None]
+assert R['daily_projection']([dict(p_row,aId=1,bId='1')],idx,mapping,dt.date(2026,11,18))=={}
+print('PASS: future publication cutoff and invalid duplicate side ID protection')
+
+# Corrupt ranking input must not stop the other sports' hourly detail build.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp)/'archive.json';p.write_text('{broken')
+ before=p.read_bytes();rows,health=R['ingest_exports'](dt.date(2026,12,1),p.parent/'inbox',p)
+ assert rows==[] and health['status']=='failed' and health['storedObservations'] is None
+ assert p.read_bytes()==before
+assert R['daily_projection']([dict(p_row,date='not-a-date')],idx,mapping,dt.date(2026,11,18))=={}
+assert R['daily_projection']([dict(p_row,supplemental=True)],idx,mapping,dt.date(2026,11,18))=={}
+print('PASS: corrupt archive isolation, invalid date and source-only fixture rejection')

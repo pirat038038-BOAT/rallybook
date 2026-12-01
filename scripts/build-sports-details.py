@@ -46,12 +46,14 @@ def badminton_game_evidence(batch,best):
  return result
 def build():
  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
- ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows=ranks['read']();rank_index=ranks['rank_index'](ranking_rows)
- runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'))['build'](ranking_rows,today=dt.datetime.now(TZ).date())
+ ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows,rank_source=ranks['ingest_exports'](dt.datetime.now(TZ).date());rank_index=ranks['rank_index'](ranking_rows)
+ ranking_center=runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'));rank_center=ranking_center['build'](ranking_rows,today=dt.datetime.now(TZ).date())
+ ranking_center['atomic'](ROOT/'dist/badminton-ranking/source-health.json',{'checkedAt':dt.datetime.now(TZ).isoformat(),**rank_source,'categories':ranks['ranking_health'](ranking_rows,dt.datetime.now(TZ).date()),'source':'https://extranet-api.bwf.sport/'})
  state=C['read_state']();football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state);extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
-  for p in (ROOT/'dist/sports-daily'/sport).glob('*.gz'):
+  daily_paths=list((ROOT/'dist/sports-daily'/sport).glob('*.gz'))
+  for p in daily_paths:
    for row in read(p)['matches']:row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id']);daily_rows[row['date'],row['id']]=row
   rows.extend(extra.get('matches',{}).get(sport,{}).values());rows=[C['apply_event_metadata'](r,state)for r in rows];graph=Union()
   # Link provider IDs only when an existing verified fixture/standing mapping proves them.
@@ -118,7 +120,13 @@ def build():
   for row in by_id.values():
    ka,kb=[graph.find(k)for k in row_keys(row,sport)];row={**row,'aKey':ka,'bKey':kb,'tableKeys':list({c['tableKey']for c in row.get('sourceContexts',[])if c.get('tableKey')and c.get('tableEligible')is not False})};stamp=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).timestamp();groups[(stamp,*sorted([ka,kb]))].append(row)
   matches=[];lookup={};reversed_aliases=[]
-  fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
+  if sport=='badminton':
+   canonical={key:graph.find(key) for key in list(graph.p)};rank_index=ranks['canonical_rank_index'](ranking_rows,canonical,dt.datetime.now(TZ).date())
+   rank_days=ranks['daily_projection'](daily_rows.values(),rank_index,canonical,dt.datetime.now(TZ).date())
+   # Emit an empty projection for known empty dates as well, replacing stale ranks.
+   for day in {p.name.removesuffix('.json.gz') for p in daily_paths if p.name.endswith('.json.gz')}:
+    save(OUT/sport/'ranks'/(day+'.json.gz'),{'sport':sport,'date':day,'matches':rank_days.get(day,{})})
+  fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','round','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():
    # Multiple same-provider IDs remain separate; cross-provider evidence may combine.
    candidates=[r for r in candidates if '-history-'not in r['id'] or not any('-history-'not in x['id'] and x['provider']==r['provider'] and x['source']==r['source']for x in candidates)]
@@ -143,7 +151,8 @@ def build():
      record['preKickoffRanks']=football_ranks['match_ranks'](football_rank_index,record)
     if sport=='badminton':
      record.update(badminton_game_evidence(batch,best))
-     record['bwfRanks']=ranks['match_ranks'](rank_index,record)
+     if best.get('fieldEvidence'):record['fieldEvidence']=best['fieldEvidence']
+     record['bwfRanks']=ranks['match_ranks'](rank_index,record,dt.datetime.now(TZ).date())
     for r in batch:
      lookup[r['id']]=record['id']
      if r['aKey']==best['bKey'] and r['bKey']==best['aKey'] and best['aKey']!=best['bKey']:reversed_aliases.append(r['id'])

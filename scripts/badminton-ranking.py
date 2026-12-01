@@ -53,6 +53,73 @@ def combine(rows):
 def read(path=STORE):
  if not path.exists():return []
  return combine(json.loads(path.read_text(encoding='utf-8'))['rows'])
+# Approved, normalized BWF ranking exports (not scraped or guessed from names).
+EXPORTS=ROOT/'data/badminton-ranking-inbox'
+OFFICIAL_HOSTS={'bwfbadminton.com','www.bwfbadminton.com','system.bwfbadminton.com','bwf.tournamentsoftware.com','extranet-api.bwf.sport','bwf.sport'}
+def ingest_exports(today,folder=EXPORTS,store=STORE):
+ try:rows=read(store)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
+  return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Stored ranking archive invalid: '+type(e).__name__}],'newObservations':0,'storedObservations':None}
+ existing=rows
+ report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows)}
+ if not folder.exists():return rows,report
+ files=sorted(folder.glob('*.json'));report['files']=len(files);before=len(rows)
+ for p in files[:100]:
+  try:
+   if p.is_symlink() or p.stat().st_size>5*1024*1024:raise ValueError('Invalid export size or path')
+   payload=json.loads(p.read_text(encoding='utf-8-sig'))
+   if payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('rows'),list):raise ValueError('Missing approved ranking export schema')
+   incoming=[]
+   for raw in payload['rows']:
+    r=normalize(raw)
+    u=urlparse(r['source'])
+    if u.hostname not in OFFICIAL_HOSTS or u.username or u.password or u.query or u.fragment:raise ValueError('Unapproved or credential-bearing source link')
+    if date(r['publishedDate'])>today:raise ValueError('Future ranking publication')
+    if not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',r['bwfId']):raise ValueError('Stable BWF ID required')
+    if r['discipline'] in ('MD','WD','XD'):
+     pair=r['bwfId'].split('+')
+     if len(pair)!=2 or len(set(pair))!=2 or '0' in pair:raise ValueError('Two actual BWF member IDs required for doubles')
+     r['bwfId']='+'.join(sorted(pair,key=int))
+    elif '+' in r['bwfId']:raise ValueError('Singles cannot use pair ID')
+    if r['participantKey']:
+     provider,sport,gender,discipline,ident=r['participantKey'].split('|')
+     expected={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[r['discipline']]
+     if not provider or not ident or (gender,discipline)!=expected:raise ValueError('Binding category mismatch')
+    incoming.append(r)
+   # Conflicts reject the entire export: never rewrite an older verified snapshot.
+   rows=combine(rows+incoming);report['acceptedFiles']+=1
+  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
+   report['rejected'].append({'file':p.name,'reason':type(e).__name__})
+ if len(files)>100:report['rejected'].append({'file':'inbox','reason':'Export count limit exceeded'})
+ report.update(status='partial' if report['rejected'] and report['acceptedFiles'] else 'failed' if report['rejected'] else 'ok' if files else 'not_configured',newObservations=len(rows)-before,storedObservations=len(rows))
+ if rows!=existing:
+  store.parent.mkdir(parents=True,exist_ok=True);tmp=store.with_suffix('.tmp')
+  tmp.write_text(json.dumps({'rows':rows},ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(store)
+ return rows,report
+
+def ranking_health(rows,today):
+ # Distinguish no publication, stale publication and unbound participants.
+ # Counts are observations, not claims about complete world ranking lists.
+ result={}
+ for d in sorted(DISCIPLINES):
+  dated=[r for r in rows if r['discipline']==d and date(r['publishedDate'])<=today]
+  latest=max((r['publishedDate'] for r in dated),default=None)
+  entries=[r for r in dated if r['publishedDate']==latest]
+  age=(today-date(latest)).days if latest else None
+  result[d]={'latest':latest,'ageDays':age,'participants':len(entries),'boundParticipants':sum(bool(r.get('participantKey')) for r in entries),'status':'missing' if not latest else 'stale' if age>14 else 'observed'}
+ return result
+
+def canonical_rank_index(rows,canonical,today=None):
+ # A verified identity binding may be on an alias, rather than the graph root.
+ # Resolve only existing graph mappings; conflicting BWF IDs fail closed.
+ keys={}
+ for r in combine(rows):
+  if today is not None and date(r['publishedDate'])>today:continue
+  key=r['participantKey']
+  if key:
+   root=canonical.get(key,key)
+   keys.setdefault((r['discipline'],root),[]).append(r)
+ return {k:sorted(v,key=lambda r:r['publishedDate']) for k,v in keys.items() if len({r['bwfId'] for r in v})==1}
 def rank_index(rows):
  by_key={}
  for r in combine(rows):
@@ -63,10 +130,13 @@ def match_discipline(row):
  if raw.upper() in DISCIPLINES:return raw.upper()
  gender=str(row.get('gender')or '').lower()
  return {('singles','men'):'MS',('singles','women'):'WS',('doubles','men'):'MD',('doubles','women'):'WD',('doubles','mixed'):'XD'}.get((raw.lower(),gender))
-def match_ranks(index,row):
+def match_ranks(index,row,today=None):
  discipline=match_discipline(row)
- if not discipline:return [None,None]
- return [as_of(index,row.get(k),discipline,row['date'])for k in ('aKey','bKey')]
+ if not discipline or row.get('sourceConflicts'):return [None,None]
+ ranks=[as_of(index,row.get(k),discipline,row['date'])for k in ('aKey','bKey')]
+ if today is not None:
+  ranks=[r if not r or date(r['publishedDate'])<=today else None for r in ranks]
+ return ranks
 def as_of(index,key,discipline,match_date):
  # Publication time is unknown. Never use same-day or future snapshots.
  if not key or discipline not in DISCIPLINES:return None
@@ -78,6 +148,34 @@ def as_of(index,key,discipline,match_date):
  age=(day-date(latest['publishedDate'])).days
  if age>14:return None
  return {k:latest[k]for k in ('publishedDate','rank','points','source','bwfId')}|{'ageDays':age}
+def daily_projection(rows,index,canonical,today):
+ # Read only already verified archive participant keys. Every output carries
+ # the original ordered fixture identity so a reschedule cannot reuse a rank.
+ out={}
+ for row in rows:
+  day=row.get('date')
+  if not day or not row.get('id') or row.get('sourceConflicts') or row.get('supplemental') or not isinstance(row.get('provider'),str) or not row.get('provider'):continue
+  d=match_discipline(row)
+  if not d:continue
+  raw=[row.get(k) for k in ('aId','bId')]
+  if any(v is None or str(v) in ('','0','-1','-2','None') for v in raw) or str(raw[0])==str(raw[1]):continue
+  keys=['|'.join([row['provider'],'badminton',row.get('gender') or '',row.get('discipline') or '',str(v)]) for v in raw]
+  if not all(k in canonical for k in keys) or canonical[keys[0]]==canonical[keys[1]]:continue
+  # A future fixture may use only rankings already published as of today.
+  try:fixture_day=date(day)
+  except (ValueError,TypeError):continue
+  effective=min(fixture_day,today+dt.timedelta(days=1)).isoformat()
+  ranks=[as_of(index,canonical[k],d,effective) for k in keys]
+  # Never label a future-dated fixture with a ranking stale at its own kickoff.
+  for i,q in enumerate(ranks):
+   if q:
+    age=(date(day)-date(q['publishedDate'])).days
+    if age>14:ranks[i]=None
+    else:q['ageDays']=age
+  if any(ranks):
+   out.setdefault(day,{})[row['id']]={'binding':{k:row.get(k) for k in ('provider','aId','bId','start','gender','discipline')},'ranks':ranks}
+ return out
+
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('csv',type=pathlib.Path);parser.add_argument('--output',type=pathlib.Path,default=STORE);args=parser.parse_args()
  with args.csv.open(encoding='utf-8-sig',newline='')as f:rows=combine(read(args.output)+list(csv.DictReader(f)))

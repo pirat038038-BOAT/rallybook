@@ -85,6 +85,40 @@ def stats(rows):
   p=r.get('bwfRanks')
   return isinstance(p,list) and len(p)==2 and all(isinstance(x,dict) and isinstance(x.get('rank'),int) and x['rank']>0 for x in p)
  return dict(records=len(rows),confirmed=len(confirmed),eligibleOdds=len(eligible),priced=sum(priced(r)for r in eligible),validGames=sum(valid_games(r)for r in confirmed),rankedBoth=sum(ranked(r)for r in confirmed),unconfirmed=sum(r.get('status')=='unconfirmed' or bool(r.get('sourceConflicts'))for r in rows))
+def column_gaps(rows,generated_at):
+ now=timestamp(generated_at);active=[r for r in rows if r.get('status') in ('scheduled','live') and not r.get('sourceConflicts')]
+ played=[r for r in rows if r.get('status') in ('live','completed') and not r.get('sourceConflicts')]
+ finished=[r for r in rows if r.get('status')=='completed' and not r.get('sourceConflicts') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel',str(r.get('statusDetail') or ''),re.I)]
+ def text(v):return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','ไม่ระบุ','ไม่มีข้อมูล')
+ def pair(r):
+  v=r.get('score')
+  return isinstance(v,list) and len(v)==2 and all(re.fullmatch(r'[0-9]+',str(x)) for x in v)
+ def rank(r,i):
+  p=r.get('bwfRanks')
+  return isinstance(p,list) and len(p)==2 and isinstance(p[i],dict) and type(p[i].get('rank')) is int and p[i]['rank']>0
+ def points(r,i):
+  return rank(r,i) and type(r['bwfRanks'][i].get('points')) is int and r['bwfRanks'][i]['points']>=0
+ def price(r,i):
+  v=r.get('prices')
+  return isinstance(v,list) and len(v)==2 and valid_price(v[i]) and bool(r.get('priceInfo'))
+ specs=[('time',rows,lambda r:text(r.get('time')),['Scores24','SportsAPI','BWF']),
+ ('competition',rows,lambda r:text(r.get('competition')),['Scores24','SportsAPI','BWF']),
+ ('country',rows,lambda r:text(r.get('country')),['SportsAPI','BWF']),
+ ('round',rows,lambda r:text(r.get('round')),['SportsAPI','BWF']),
+ ('category',rows,lambda r:text(r.get('gender')) and text(r.get('discipline')),['SportsAPI','BWF']),
+ ('participantA',rows,lambda r:text(r.get('a')),['Scores24','SportsAPI','BWF']),
+ ('participantB',rows,lambda r:text(r.get('b')),['Scores24','SportsAPI','BWF']),
+ ('status',rows,lambda r:r.get('status') not in ('unconfirmed',None,''),['Scores24','SportsAPI','Betapilive']),
+ ('score',played,pair,['Scores24','SportsAPI','Badminton API']),
+ ('gameScores',finished,valid_games,['Scores24','SportsAPI','Badminton API']),
+ ('rankA',rows,lambda r:rank(r,0),['BWF approved ranking export']),
+ ('rankB',rows,lambda r:rank(r,1),['BWF approved ranking export']),
+ ('rankPointsA',rows,lambda r:points(r,0),['BWF approved ranking export']),
+ ('rankPointsB',rows,lambda r:points(r,1),['BWF approved ranking export']),
+ ('priceA',active,lambda r:price(r,0),['Scores24','MoviOdds']),
+ ('priceB',active,lambda r:price(r,1),['Scores24','MoviOdds']),
+ ('freshVerifiedWinner',active,lambda r:selected_quote_state(r,now)=='fresh',['Scores24','MoviOdds'])]
+ return [{'column':k,'eligible':len(rs),'missing':sum(not ok(r) for r in rs),'sources':src} for k,rs,ok,src in specs]
 def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
  daily_canonical={lookup[i]for i in daily_ids if i in lookup}
  daily=[r for r in matches if r['id']in daily_canonical]
@@ -102,4 +136,4 @@ def build(matches,daily_ids,lookup,today,generated_at,raw_daily=()):
   for r in rows:dates[r['date']][r['status']]+=1
   events.append(dict(name=name,country=country,dates=[dict(date=day,counts=dict(c))for day,c in sorted(dates.items())],providers=sorted({str(r['provider'])for r in rows if r.get('provider')})))
  events.sort(key=lambda r:(r['dates'][0]['date'],r['name'],r['country']))
- return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
+ return dict(schema=1,generatedAt=generated_at,asOf=today,archive=stats(matches),daily=stats(daily),columnGapsToday=column_gaps([r for r in daily if r.get('date')==today],generated_at),columnGapsUpcoming=column_gaps([r for r in daily if r.get('date','')>=today],generated_at),freshness=freshness(daily,generated_at,today,quotes),freshnessToday=freshness([r for r in daily if r.get('date')==today],generated_at,today,quotes),days=[dict(date=d,**stats(rs),columnGaps=column_gaps(rs,generated_at))for d,rs in sorted(by_day.items())],events=events,note='Observed canonical archive only; daily excludes supplemental-only fixtures not in this archive. Competition labels are not verified tournament editions or official dates.')
