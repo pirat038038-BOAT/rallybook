@@ -157,3 +157,11 @@ fresh_row=dict(row,prices=[2.0,2.0],priceInfo=dict(row['priceInfo'],checkedAt='2
 assert M['apply'](dict(daily,matches=[fresh_row]),archive,now)['changes']>0 and fresh_row['prices']==[1.8,2.1]
 assert M['pairs']([row],[a,dict(b,checkedAt='2026-11-30T13:00:00Z')],now)=={}
 print('PASS: unknown bookmaker retention guard and stale observations')
+
+# Newer verified prices from another provider remain selected; an older
+# archive pair is retained only as separate evidence, not a mixed A/B quote.
+other=dict(row,prices=[1.95,1.95],priceInfo=dict(row['priceInfo'],provider='Scores24',source='https://scores24.live/',checkedAt='2026-11-30T14:55:00Z',sides=[{'bookmaker':'bet365','price':1.95},{'bookmaker':'bet365','price':1.95}]),priceQuotes=[])
+assert M['apply'](dict(daily,matches=[other]),archive,now)['newerRetained']==1
+assert other['prices']==[1.95,1.95] and other['priceInfo']['provider']=='Scores24'
+assert len(other['priceQuotes'])==1 and other['priceQuotes'][0]['provider']=='MoviOdds'
+print('PASS: independently observed newer winner pair remains selected')
