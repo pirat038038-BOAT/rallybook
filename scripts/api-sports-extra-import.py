@@ -17,10 +17,54 @@ def fixture(raw):
   return {'id':str(gid),'home':names[0],'away':names[1],'league':names[2],'kickoff_utc':t.isoformat(),
    'leagueId':str(league['id']),'season':str(league.get('season') or ''),'country':(raw.get('country') or {}).get('name'),'status':(raw.get('status') or {}).get('short')}
  except (KeyError,TypeError,ValueError,AttributeError):return None
+# Exact league names observed in both authorized 2026-12-01 daily boards.
+# Keep provider league ID and explicit country; do not strip country, youth,
+# gender, division or arbitrary round suffixes from all competitions.
+BASKETBALL_SCOPED_LEAGUES={
+ ('LB','409','Division 1'):('Lebanon. Division 1',),
+ ('US','20','NBA - G League'):('NBA. G-League. Preliminary Round',),
+ ('IL','239','Liga Leumit'):('Israel. Liga Leumit',),
+ ('LT','61','NKL'):('Lithuania. NKL',),
+}
+def resolve_games(sources,primary,sport):
+ valid,links,reasons=M['resolve_board'](sources,primary,sport,{})
+ if sport!='basketball':return valid,links,reasons
+ # Index every canonical row, not merely scheduled or already linked games.
+ # A second same-time meeting with identical teams is an ambiguity veto.
+ exact=defaultdict(list)
+ for row in primary:
+  k=M['identity'](row.get('a'),row.get('b'),row.get('start'))
+  if k:exact[k].append(row)
+ counts=Counter(str(f['id']) for f in valid)
+ row_counts=Counter(r.get('id') for r in primary)
+ for f in valid:
+  sid=str(f['id'])
+  if sid in links or sid in reasons or counts[sid]!=1:continue
+  country=M['country_key'](f.get('country'))
+  names=BASKETBALL_SCOPED_LEAGUES.get((country,f.get('leagueId'),f.get('league')))
+  if not names:continue
+  k=M['identity'](f.get('home'),f.get('away'),f.get('kickoff_utc'))
+  candidates=exact.get(k,[]) if k else []
+  if len(candidates)!=1:continue
+  row=candidates[0]
+  if not row.get('id') or row_counts[row['id']]!=1 or row.get('sourceConflicts'):continue
+  if M['country_key'](row.get('country'))!=country or row.get('competition') not in names or not M['compatible_context'](f,row):continue
+  # Only equivalent confirmed lifecycle states. Do not resolve a reschedule
+  # or source disagreement by changing status or ignoring the conflict.
+  status=f.get('status');canonical=str(row.get('status') or '').casefold()
+  if not ((status=='NS' and canonical in ('scheduled','not_started','upcoming')) or (status in ('FT','AOT') and canonical=='completed')):continue
+  home,away=M['textkey'](f['home']),M['textkey'](f['away'])
+  a,b=M['textkey'](row['a']),M['textkey'](row['b'])
+  if (home,away) not in ((a,b),(b,a)) or home==away:continue
+  links[sid]={**row,'_movioddsReversed':home==b,'_movioddsMappingMode':'api_basketball_country_league_exact'}
+ targets=Counter(r['id'] for r in links.values())
+ for sid,row in list(links.items()):
+  if targets[row['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
+ return valid,links,reasons
 def eligible_links(games,primary,sport):
  # Keep the original exact scoped identity, minute rounding and many-to-one rejection.
  sources=[f for raw in games if (f:=fixture(raw))]
- valid,links,_=M['resolve_board']([{**f,'sport':M['SPORTS'][sport]} for f in sources],primary,sport,{})
+ valid,links,_=resolve_games([{**f,'sport':M['SPORTS'][sport]} for f in sources],primary,sport)
  return {f['id']:(f,links[f['id']]) for f in valid if f['id'] in links and f['status']=='NS' and str(links[f['id']].get('status') or '').casefold() in ('scheduled','not_started','upcoming')}
 def quote(bet,value,source,row,book,sport,stamp,updated):
  name=str(bet.get('name') or '').strip().casefold();label=str(value.get('value') or '').strip()
