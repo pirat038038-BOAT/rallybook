@@ -225,6 +225,13 @@ TEAM_ALIASES['football'].setdefault('eflleagueone',[]).extend([
  ('Doncaster Rovers','Doncaster')])
 TEAM_ALIASES['football']['premierleague'].extend([
  ('Coventry City','Coventry'),('Ipswich Town','Ipswich')])
+# Reviewed December 1 League Two source spellings. Scope every short club
+# name to this league; never strip youth, reserve or women's qualifiers.
+TEAM_ALIASES['football'].setdefault('eflleaguetwo',[]).extend([
+ ('Rotherham United','Rotherham'),('Cheltenham Town','Cheltenham'),
+ ('Exeter City','Exeter'),('Swindon Town','Swindon'),
+ ('Grimsby Town','Grimsby'),('Colchester United','Colchester'),
+ ('Northampton Town','Northampton')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
