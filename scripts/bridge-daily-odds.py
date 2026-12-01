@@ -72,6 +72,58 @@ def bridge(doc,archive,sport,day,now):
     result['completeRecentAfter']=sum(recent(r) for r in eligible.values())
     result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentAfter']
     return result
+def live_football_bridge(doc,archive,day,now):
+    """Project only explicitly in-play, post-kickoff complete MoviOdds 1X2.
+    Keep scheduled counters and existing volleyball live projection independent.
+    """
+    result={'eligibleLive':0,'candidateLive':0,'updatedLive':0,'completeLiveBefore':0,'completeLiveAfter':0}
+    if doc.get('sport')!='football' or doc.get('date')!=day:return result
+    rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
+    eligible={}
+    for row in rows:
+        mid=row.get('id');kick=R['instant'](row.get('start'));checked=R['instant'](row.get('checkedAt'))
+        if not mid or counts[mid]!=1 or row.get('date')!=day or row.get('status')!='live' or row.get('sourceConflicts') or not row.get('a') or not row.get('b') or row['a']==row['b'] or not kick or kick>now or not checked or not 0<=(now-checked).total_seconds()<=3600 or checked<kick:continue
+        eligible[mid]=(row,kick)
+    result['eligibleLive']=len(eligible)
+    def existing(row,kick):
+        info=row.get('priceInfo') or {};s=info.get('sides') or [];t=R['instant'](info.get('checkedAt'))
+        if not t or not kick<=t<=now or R['historical'](info) or R['quote_stage'](info)!='inplay' or not R['observation_is_current'](info) or info.get('market')!='match_winner' or info.get('identityVerified') is False or info.get('sameBookmaker') is False or len(s)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price')) for x in s):return None
+        book=R['named_book'](s[0])
+        if not book or R['named_book'](s[1])!=book or R['named_book']({'bookmaker':info.get('drawBookmaker')})!=book or not valid_price(info.get('draw')):return None
+        return t
+    def recent_count():
+        return sum(bool(t and (now-t).total_seconds()<=3600) for row,kick in eligible.values() for t in [existing(row,kick)])
+    result['completeLiveBefore']=result['completeLiveAfter']=recent_count()
+    if not isinstance(archive,dict) or archive.get('sport')!='football' or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
+    groups={}
+    for q in archive['records']:
+        if not isinstance(q,dict) or q.get('matchId') not in eligible or q.get('provider')!='MoviOdds':continue
+        row,kick=eligible[q['matchId']]
+        if q.get('a')!=row['a'] or q.get('b')!=row['b'] or q.get('market')!='1x2' or q.get('period')!='match-inplay' or q.get('unit')!='winner' or q.get('line') not in (None,'') or q.get('selection') not in ('A','X','B') or not valid_price(q.get('price')) or q.get('identityVerified') is False:continue
+        t=R['instant'](q.get('checkedAt'));quoted=R['instant'](q.get('quotedAt'));source=q.get('source');book=R['named_book'](q);sid=q.get('sourceMatchId')
+        if not t or not quoted or not kick<=quoted<=t<=now or (now-t).total_seconds()>3600 or q.get('observationBasis')!='market_polled_at' or R['quote_stage'](q)!='inplay' or R['historical'](q) or not book or not isinstance(source,str) or not source.startswith('https://moviodds.com/') or not isinstance(sid,str) or not sid.strip():continue
+        key=(row['id'],book,source,t,sid)
+        groups.setdefault(key,{}).setdefault(q['selection'],[]).append(q)
+    candidates=collections.defaultdict(list)
+    for (mid,book,source,t,sid),legs in groups.items():
+        if set(legs)!={'A','X','B'} or any(len({q['price'] for q in qs})!=1 for qs in legs.values()):continue
+        candidates[mid].append((t,book,source,sid,legs))
+    for mid,options in candidates.items():
+        # Contradictory source fixture identities must remain unresolved.
+        if len({x[3] for x in options})!=1:continue
+        t,book,source,sid,legs=max(options,key=lambda x:x[:4])
+        result['candidateLive']+=1
+        row,kick=eligible[mid];old=existing(row,kick)
+        if old and old>=t:continue
+        one={k:v[0] for k,v in legs.items()}
+        info={'market':'match_winner','period':'match-inplay','sides':[{'price':one[k]['price'],'bookmaker':one[k]['bookmaker']} for k in ('A','B')],'sameBookmaker':True,'provider':'MoviOdds','source':source,'sourceMatchId':sid,'checkedAt':t.isoformat(),'phase':'live','stage':'inplay','inPlay':True,'observationBasis':'market_polled_at','dailyArchiveBridge':True,'dailyLiveArchiveBridge':True,'draw':one['X']['price'],'drawBookmaker':one['X']['bookmaker']}
+        row['prices']=[s['price'] for s in info['sides']];row['priceInfo']=info
+        row['priceQuotes']=[q for q in (row.get('priceQuotes') or []) if not (q.get('dailyLiveArchiveBridge') is True and q.get('provider')=='MoviOdds' and (q.get('sides') or [{}])[0].get('bookmaker')==info['sides'][0]['bookmaker'])]+[info]
+        row['priceCheck']={'status':'ok','source':source,'checkedAt':t.isoformat()}
+        result['updatedLive']+=1
+    result['completeLiveAfter']=recent_count()
+    return result
+
 def read(path):
     if not path.exists():return None
     return json.loads(gzip.decompress(path.read_bytes()))
@@ -86,8 +138,10 @@ def main():
             day=(today+dt.timedelta(days=offset)).isoformat();path=D/'sports-daily'/sport/(day+'.json.gz')
             doc=read(path)
             if doc is None:continue
-            stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
-            if stats['updated']:
+            archive=read(D/'odds-history'/sport/(day+'.json.gz'))
+            stats=bridge(doc,archive,sport,day,now)
+            if sport=='football':stats['liveRecovery']=live_football_bridge(doc,archive,day,now)
+            if stats['updated'] or stats.get('liveRecovery',{}).get('updatedLive'):
                 doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
             report['sports'][sport][day]=stats
     p=D/'sports-daily/archive-odds-bridge-health.json';tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')));tmp.replace(p)
