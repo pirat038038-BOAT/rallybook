@@ -60,6 +60,28 @@ def summarize(rows,requested):
             'latestKickoff':chosen[0][0].isoformat() if n else None,
             'earliestKickoff':chosen[-1][0].isoformat() if n else None}
 
+def head_to_head(results):
+    """Same league, unordered source team pair, explicit venue orientation."""
+    pairs=defaultdict(lambda: {'all':[],'aHome':[],'bHome':[]})
+    labels={}
+    for start,r in results:
+        home,away=r['sourceTeamIds']
+        a,b=sorted((home,away))
+        key=(r['sourceLeagueId'],a,b)
+        flip=home!=a
+        labels.setdefault(key,{'competition':r['competition'],
+            'a':r['b'] if flip else r['a'],'b':r['a'] if flip else r['b']})
+        ga,gb=(r['score'][1],r['score'][0]) if flip else r['score']
+        pairs[key]['all'].append((start,ga,gb))
+        pairs[key]['bHome' if flip else 'aHome'].append((start,ga,gb))
+    out=[]
+    for (lid,a,b),scopes in sorted(pairs.items()):
+        out.append({'sourceLeagueId':lid,'sourceTeamIds':[a,b],**labels[(lid,a,b)],
+                    'perspective':'first sourceTeamId (A); not necessarily current home team',
+                    'scopes':{scope:{str(n):summarize(rows,n) for n in WINDOWS}
+                              for scope,rows in scopes.items()}})
+    return out
+
 def build(history,stamp):
     teams=defaultdict(lambda: {'all':[],'home':[],'away':[]})
     labels={}
@@ -78,7 +100,8 @@ def build(history,stamp):
                     'scopes':{scope:{str(n):summarize(rows,n) for n in WINDOWS} for scope,rows in scopes.items()}})
     return {'provider':'SportAPI.ai','computedAt':stamp.isoformat(),
             'scope':'observed regulation-time final scores only; incomplete history, not necessarily consecutive matches',
-            'sourceDays':len(history.get('days',{})),'eligibleMatches':len(results),'teams':out}
+            'sourceDays':len(history.get('days',{})),'eligibleMatches':len(results),'teams':out,
+            'headToHead':head_to_head(results)}
 
 def main():
     if not M['enabled']():return
