@@ -191,18 +191,35 @@ def badminton_field_fill(target,source):
  # Called only after an unambiguous exact fixture association. Require
  # independent evidence for each newly recovered field, not a guessed value.
  if target.get('sourceConflicts') or source.get('sourceConflicts'):return
- if not all(source.get(k) for k in ('provider','source','checkedAt')):return
+ if not all(isinstance(source.get(k),str) and source[k].strip() for k in ('provider','source','checkedAt')):return
+ def valid_stamp(v):
+  try:return dt.datetime.fromisoformat(v.replace('Z','+00:00')).tzinfo is not None
+  except (ValueError,TypeError,AttributeError):return False
+ if not valid_stamp(source['checkedAt']):return
  evidence={k:source[k] for k in ('provider','source','checkedAt')}
  evidence['sourceMatchId']=source.get('id')
  def present(v):
   return isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
+ def field_proof(field):
+  proofs=source.get('fieldEvidence')
+  if proofs is not None and not isinstance(proofs,dict):return None
+  if not proofs or field not in proofs:return dict(evidence)
+  proof=proofs[field]
+  if not isinstance(proof,dict) or not all(isinstance(proof.get(k),str) and proof[k].strip() for k in ('provider','source','checkedAt')) or not valid_stamp(proof['checkedAt']):return None
+  # A previously merged source can legitimately carry another provider's
+  # original evidence. Accept only its own or independently recorded source.
+  if proof['provider']!=source['provider'] and not any(isinstance(x,dict) and x.get('provider')==proof['provider'] and x.get('source')==proof['source'] for x in source.get('alsoReportedBy',[]) or []):return None
+  return copy.deepcopy(proof)
+ def save_proof(field,proof):
+  if not isinstance(target.get('fieldEvidence'),dict):target['fieldEvidence']={}
+  target['fieldEvidence'][field]=proof
  for field in ('country','round','gender','discipline'):
   if not present(target.get(field)) and present(source.get(field)):
+   proof=field_proof(field)
+   if proof is None:continue
    target[field]=source[field].strip()
    if field=='country':target['countryBasis']=source.get('countryBasis')
-   source_proof=source.get('fieldEvidence')
-   field_proof=source_proof.get(field) if isinstance(source_proof,dict) else None
-   target.setdefault('fieldEvidence',{})[field]=copy.deepcopy(field_proof) if isinstance(field_proof,dict) and field_proof.get('provider')==source['provider'] and field_proof.get('source') and field_proof.get('checkedAt') else dict(evidence)
+   save_proof(field,proof)
  # Only a completed, agreeing result can supply missing final game scores.
  # A truncated or contradictory series cannot replace even a partial one.
  def scores(r):
@@ -220,11 +237,13 @@ def badminton_field_fill(target,source):
     if lo<0 or not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return None
     wins[int(y>x)]+=1
   except (ValueError,TypeError):return None
-  return p if list(map(str,wins))==scores(r) and max(wins)==2 and r.get('winner')==wins.index(2)+1 else None
+  return p if list(map(str,wins))==scores(r) and max(wins)==2 and type(r.get('winner')) is int and r.get('winner')==wins.index(2)+1 else None
  if target.get('status')==source.get('status')=='completed' and target.get('winner')==source.get('winner') and scores(target)==scores(source) and not target.get('periodScoreConflict') and not source.get('periodScoreConflict') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(target.get('statusDetail') or '')+' '+str(source.get('statusDetail') or ''),re.I):
   good=games(source);old=target.get('periodScores') or [[],[]]
   if good and not games(target) and isinstance(old,list) and len(old)==2 and all(isinstance(x,list) and len(x)<=len(y) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,good)):
-   target['periodScores']=copy.deepcopy(good);target.setdefault('fieldEvidence',{})['periodScores']=dict(evidence)
+   proof=field_proof('periodScores')
+   if proof is not None:
+    target['periodScores']=copy.deepcopy(good);save_proof('periodScores',proof)
 def badminton_exact_association(a,b):
  # Names, complete kickoff, competition and known category must agree.
  # No fuzzy matching or name-only binding. Unknown fields may be filled.
@@ -446,9 +465,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
        if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
      if sport=='badminton':
       badminton_field_fill(row,prior)
-      for field,proof in prior.get('fieldEvidence',{}).items():
-       if row.get(field)==prior.get(field):row.setdefault('fieldEvidence',{})[field]=proof
+      # The strict recovery path above carries original evidence when filling
+      # a gap; never overwrite current evidence with a previous observation.
      for field in ('round','country','gender','discipline'):
+      if sport=='badminton':continue
       if sport=='basketball' and isinstance(prior.get('fieldEvidence',{}).get(field),dict) and prior['fieldEvidence'][field].get('provider')=='API-Basketball':continue
       if not row.get(field) and prior.get(field):row[field]=prior[field]
      if sport=='volleyball':

@@ -120,3 +120,7 @@ Record failed individual SportsAPI detail attempts (malformed response, network 
 
 ### Validated doubles member discovery and yesterday-result completeness
 Store an unordered source player ID/name list from the already validated Badminton API yesterday result. Seed the existing optional player lookup from explicit members of doubles fixtures as well as singles, checking the four IDs against both source side IDs; never split a pair label or bind a search candidate automatically. Include newly collected results in the eligible search pool without another API slot. Check conflicting valid source IDs before applying the requested Bangkok-date filter. Mark results partial when pagination metadata indicates further rows/pages, and report received and conflicting ID counts. No additional calls, prices, ranking claims or changes to other sports.
+
+
+### Retained badminton field evidence guards
+Recover metadata and complete game series only with timezone-aware original observation evidence. Invalid or unbound field proofs cannot be silently replaced with the current board timestamp. Preserve independently recorded cross-provider provenance when filling a gap; malformed target proof containers do not abort collection. Skip the generic metadata carry-forward path for badminton so it cannot bypass the dedicated guards, and do not overwrite fresh field evidence with older matching values. No new provider calls or changes to other sports.

@@ -184,3 +184,22 @@ for marker in ({'total':2},{'total_pages':2},{'next_cursor':'more'}):
  rows,report=Y['collect'](clock,{'2026-11-30'},fetch=lambda:{'data':[result_raw],'meta':dict(meta,**marker)},enabled=True)
  assert len(rows)==1 and report['paginationIncomplete'] and report['status']=='partial'
 print('PASS: result pagination and conflicting source IDs across requested day boundaries')
+
+# Recovery cannot restamp invalid or independently unbound field proof.
+clean=dict(base,country='',round='',fieldEvidence='damaged')
+src=dict(other,country='THA',round='Final',fieldEvidence={'country':{'provider':'AiScore','source':other['source'],'checkedAt':'invalid'}})
+scope['badminton_field_fill'](clean,src)
+assert clean['country']=='' and clean['round']=='Final' and clean['fieldEvidence']['round']['provider']=='AiScore'
+for invalid in (dict(other,checkedAt='invalid'),dict(other,checkedAt='2026-12-01T12:00:00'),dict(other,fieldEvidence='damaged')):
+ t=dict(base,country='');scope['badminton_field_fill'](t,invalid);assert t['country']==''
+proof={'provider':'Badminton API','source':'https://example.invalid/source','checkedAt':'2026-11-30T12:00:00Z'}
+src=dict(other,country='THA',fieldEvidence={'country':proof})
+t=dict(base,country='');scope['badminton_field_fill'](t,src);assert t['country']==''
+src['alsoReportedBy']=[dict(proof)];scope['badminton_field_fill'](t,src)
+assert t['country']=='THA' and t['fieldEvidence']['country']==proof
+# Game recovery retains original evidence rather than the current board timestamp.
+prior_game_proof={'provider':'AiScore','source':other['source'],'checkedAt':'2026-11-30T12:00:00Z'}
+t=dict(completed);scope['badminton_field_fill'](t,dict(valid,fieldEvidence={'periodScores':prior_game_proof}))
+assert t['periodScores']==valid['periodScores'] and t['fieldEvidence']['periodScores']==prior_game_proof
+boolwin=dict(completed,winner=True);scope['badminton_field_fill'](boolwin,dict(valid,winner=True));assert boolwin['periodScores']==[[],[]]
+print('PASS: guarded recovery, malformed field evidence isolation and original game provenance')
