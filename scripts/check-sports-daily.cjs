@@ -294,3 +294,29 @@ assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-03'
 assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{range:'past',status:'finished'})),['Past Open']);
 assert.equal(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{query:'jpn',level:'senior'}).length,0);
 console.log('PASS: season calendar search, date ranges, missing dates, category and sort');
+
+{
+ // Different countries and leagues must share a single header/body and row order.
+ const all=[{...rows[0],id:'usa1',country:'US',competition:'NCAA',a:'First USA',time:'10:00'},
+ {...rows[1],id:'thai1',country:'TH',competition:'Thai League',a:'Second Thailand',time:'11:00'},
+ {...rows[0],id:'usa2',country:'US',competition:'WNCAA',a:'Third USA',time:'12:00'}];
+ for(const sport of ['football','basketball','volleyball','badminton','baseball']){
+  const ordered=S.sort(all,'time');
+  for(const view of [null,'','list','group','invalid']){
+   const html=S.dailyResultsHTML(ordered,sport,view);
+   assert.equal((html.match(/<table /g)||[]).length,1);
+   assert.equal((html.match(/<thead>/g)||[]).length,1);
+   assert.equal((html.match(/<tbody>/g)||[]).length,1);
+   assert(!html.includes('class="sports-country"')&&!html.includes('class="sports-league"'));
+   assert(html.indexOf('First USA')<html.indexOf('Second Thailand')&&html.indexOf('Second Thailand')<html.indexOf('Third USA'));
+   assert(html.includes('data-export-country=')&&html.includes('data-export-competition="WNCAA"'));
+  }
+  assert(S.dailyResultsHTML(ordered,sport,'grouped').includes('class="sports-country"'));
+ }
+ assert.equal(S.dailyViewMode('group'),'list');
+ assert.equal(S.dailyViewMode('grouped'),'grouped');
+ assert(js.includes("$('view').value=dailyViewMode(q.get('view'))"));
+ assert(js.includes("dailyResultsHTML(shown,sport,$('view').value)"));
+ assert(js.includes("$('view').value='list';selected="));
+ console.log('PASS: default continuous cross-country/league table, legacy URL migration, global sorting, export metadata and optional grouped view');
+}
