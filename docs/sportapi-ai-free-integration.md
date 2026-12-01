@@ -46,3 +46,7 @@ Actual main workflow run 46645897660 (2026-12-01 12:25 UTC) verified league ID 1
 ## Current team standings on the separate source board
 
 The source board may display a pair of current standings for scheduled/live fixtures only when both SportAPI.ai team IDs occur in the same validated league table, with a nonempty season and a table age of at most 24 hours. Missing or duplicate team IDs, wrong league, incomplete table or invalid arithmetic leave the cells blank. The board shows rank, points, W/D/L, season and check time. It never substitutes current tables for historical match-time standings, modifies canonical records, or requests additional API data. The existing publication approval switch remains in force. Live coverage depends on the hourly table collection and website readback.
+
+## Standings coverage monitoring
+
+The separate SportAPI.ai source board reports complete current standings pairs by league and selected Bangkok date. The denominator is source fixtures in scheduled/live status that pass the existing freshness filter; the numerator requires both teams to have current rank, points and W/D/L. Completed matches are excluded. Empty active windows show no percentage, not 100%. The checksum-verified publication report additionally records the projected active fixture denominator, complete and missing pairs, and per-date coverage as of projection. These measures are neither canonical league coverage nor odds coverage. No new API requests are required.
