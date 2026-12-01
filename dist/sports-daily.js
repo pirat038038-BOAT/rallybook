@@ -255,6 +255,26 @@ function footballLeagueMonitorHtml(rows){
  const groups=footballLeagueMonitor(rows);if(!groups.length)return '';
  return '<details><summary>Football · Monitoring ข้อมูลอันดับและสถิติรายลีก</summary><p>เฉพาะแมตช์รอแข่งขัน/กำลังแข่งในวันที่เลือก · 10 ช่องต่อแมตช์ (อันดับ คะแนน ชนะ เสมอ แพ้ ของทั้งสองทีม) · ไม่ใช่ Coverage ราคา หรือจำนวนลีกทั่วโลก</p><div class="sports-scroll"><table><thead><tr><th>ประเทศ</th><th>ลีก</th><th>เพศ</th><th>แหล่งหลัก</th><th>แมตช์</th><th>ช่องหลัก</th><th>ช่องเสริม</th><th>ช่องขาด</th><th>Coverage</th><th>กราฟ</th></tr></thead><tbody>'+groups.map(g=>'<tr><td>'+esc(countryText(g.country))+'</td><td>'+esc(g.competition)+'</td><td>'+esc(g.gender)+'</td><td>'+esc(g.provider)+'</td><td>'+g.matches+'</td><td>'+g.primary+'</td><td>'+g.recovered+'</td><td>'+g.missing+'</td><td>'+g.coveragePct.toFixed(2)+'%</td><td><meter min="0" max="100" value="'+g.coveragePct.toFixed(2)+'" aria-label="ความครบถ้วน '+g.coveragePct.toFixed(2)+'%">'+g.coveragePct.toFixed(2)+'%</meter></td></tr>').join('')+'</tbody></table></div></details>';
 }
+function sportApiRankHistory(points,now=Date.now()){
+ if(!Array.isArray(points))return '';
+ const local=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now));
+ const parts=Object.fromEntries(local.map(p=>[p.type,p.value]));
+ const end=Date.parse(parts.year+'-'+parts.month+'-'+parts.day+'T00:00:00Z');
+ const map=new Map(),duplicates=new Set();
+ for(const r of points){
+  if(!r||typeof r.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||!Number.isInteger(r.rank)||r.rank<1||r.rank>200)continue;
+  const t=Date.parse(r.date+'T00:00:00Z');
+  if(!Number.isFinite(t)||t>end||t<end-29*86400000||new Date(t).toISOString().slice(0,10)!==r.date)continue;
+  if(map.has(r.date))duplicates.add(r.date);else map.set(r.date,r.rank);
+ }
+ const rows=[...map].filter(([d])=>!duplicates.has(d)).sort((a,b)=>a[0].localeCompare(b[0]));
+ if(!rows.length)return '';
+ const max=Math.max(2,...rows.map(r=>r[1]));
+ const x=d=>12+156*(Date.parse(d+'T00:00:00Z')-(end-29*86400000))/(29*86400000);
+ const y=r=>12+42*(r-1)/(max-1);
+ const marks=rows.map(([d,r])=>'<circle cx="'+x(d).toFixed(2)+'" cy="'+y(r).toFixed(2)+'" r="3" fill="currentColor"><title>'+esc(d+' · อันดับ '+r)+'</title></circle>').join('');
+ return '<details><summary>อันดับที่บันทึก '+rows.length+' วัน (30 วันล่าสุด)</summary><svg role="img" aria-label="อันดับที่ตรวจจริง 1 อยู่ด้านบน ไม่มีข้อมูลวันอื่น" width="180" height="72" viewBox="0 0 180 72"><path d="M12 12V54H168" stroke="currentColor" fill="none" opacity=".45"/><text x="1" y="10" font-size="9">1</text><text x="1" y="65" font-size="9">'+max+'</text>'+marks+'</svg><small>เฉพาะวันที่ตรวจจริง ไม่เติมช่องว่าง</small><ul>'+rows.map(([d,r])=>'<li>'+esc(d)+' · '+r+'</li>').join('')+'</ul></details>';
+}
 function sportApiFootballBoard(doc,date,now=Date.now(),open=false){
  const stamp=Date.parse(doc?.checkedAt);
  if(doc?.provider!=='SportAPI.ai'||doc.enabled!==true||!Number.isFinite(stamp)||stamp>now||now-stamp>7200000)return '';
@@ -272,7 +292,8 @@ function sportApiFootballBoard(doc,date,now=Date.now(),open=false){
  const standingsCell=(r,side)=>{
   if(!validStanding(r,side))return '—';
   const pair=r.standings,t=Date.parse(pair.checkedAt),v=pair[side];
-  return 'อันดับ '+v.rank+' · '+v.points+' คะแนน<br>ช/ส/พ '+v.wins+'/'+v.draws+'/'+v.losses+'<br><small>'+esc(pair.season)+' · '+esc(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</small>';
+  const goals=['played','goalsFor','goalsAgainst','goalDifference'].every(k=>Number.isInteger(v[k]))&&v.played>=0&&v.goalsFor>=0&&v.goalsAgainst>=0&&v.played===v.wins+v.draws+v.losses&&v.goalDifference===v.goalsFor-v.goalsAgainst?' <br>แข่ง '+v.played+' · ได้/เสีย '+v.goalsFor+'/'+v.goalsAgainst+' · GD '+v.goalDifference:'';
+  return 'อันดับ '+v.rank+' · '+v.points+' คะแนน<br>ช/ส/พ '+v.wins+'/'+v.draws+'/'+v.losses+goals+'<br><small>'+esc(pair.season)+' · '+esc(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</small>'+sportApiRankHistory(v.rankHistory,now);
  };
 
  const groups=new Map();
