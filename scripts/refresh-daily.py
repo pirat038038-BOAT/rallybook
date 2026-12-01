@@ -164,6 +164,26 @@ def listing_transitions(old,fresh):
    if isinstance(v,list):v.sort()
  return {'basis':'Compared re-observed exact match IDs and participant sets only; listing A/B is not a verified current bookmaker market','dates':report}
 
+def retain_match_metadata(row,previous):
+ # Match-date ranking must not be reused after a reschedule. Prices are
+ # retained as historical display only for the exact same event and draw.
+ if not previous:return
+ previous_day,prior=previous
+ if len(prior)<16 or len(row)<17 or row[0]!=prior[0] or row[2]!=prior[2] or row[10]!=prior[10] or len(set(row[3:5]))!=2 or set(row[3:5])!=set(prior[3:5]):return
+ order=[prior[3:5].index(k) for k in row[3:5]]
+ # A partial source pair must not be combined with a different observation
+ # into a synthetic complete A/B pair. Keep an old pair only if both new
+ # prices are absent, and mark it explicitly as retained.
+ if isinstance(row[8],list) and len(row[8])==2 and all(v is None for v in row[8]) and isinstance(prior[8],list) and len(prior[8])==2:
+  row[8]=[prior[8][j] for j in order]
+  if any(v is not None for v in row[8]):
+   proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
+   row[16]['retainedListingPricesFrom']=proof.get('retainedListingPricesFrom') or proof.get('checkedAt')
+ if row[12]==prior[12]:row[9]=row[9] or prior[9]
+ if previous_day==row[16].get('matchLocalDate') and row[12]==prior[12]:
+  for field in (13,14):
+   if isinstance(prior[field],list) and len(prior[field])==2:row[field]=[prior[field][j] for j in order]
+
 def listing_signature(record):
  # Compare only source-observed data; request timestamps are not match identity.
  return (record['sourceDate'],record['date'],record.get('time'),record.get('dateBasis'),
@@ -246,7 +266,7 @@ def refresh():
  for doc in docs.values():doc['matches']=[r for r in doc['matches'] if r[0] not in fresh]
  for r in fresh.values():
   date=r['date'];doc=docs.setdefault(date,{'date':date,'matches':[],'events':{},'players':{}});event=r['tournament'];ek=key(event['url']);doc['events'][ek]={**event,**{k:v for k,v in events.get(ek,{}).items() if v is not None}}
-  ks=[key(p['url']) for p in r['players']];prior=old.get(r['id'],(None,None))[1];order=[prior[3:5].index(k) for k in ks] if prior and set(prior[3:5])==set(ks) else None
+  ks=[key(p['url']) for p in r['players']];prior=old.get(r['id'],(None,None))[1]
   for k,p in zip(ks,r['players']):
    saved=dict(players.get(k,{}) or {});saved.update(url=p['url'])
    if event.get('gender') in ('men','women','mixed') or not saved.get('gender'):saved['gender']=event['gender']
@@ -254,13 +274,10 @@ def refresh():
    if not clean_name(saved.get('name')):raise ValueError('Refusing to write match with missing source participant name: '+r['id'])
    doc['players'][k]=saved
   retain_verified_terminal(r,prior)
-  evidence=dict(r['evidence']);evidence['participantKeys']=ks;evidence['freshPrices']=r['prices']
   restore_verified_round(r,prior)
+  evidence=dict(r['evidence']);evidence['participantKeys']=ks;evidence['freshPrices']=list(r['prices']);evidence['matchLocalDate']=date
   row=[r['id'],r['time'],ek,*ks,r['status'],r['winner'],r['score'],r['prices'],r['round'],r['discipline'],r['dateBasis'],r['sourceDate'],[],[],event['gender'],evidence]
-  if order:
-   # Retain historical odds/ranks only after exact participant identity reorientation.
-   row[8]=[v if v is not None else prior[8][order[i]] for i,v in enumerate(row[8])]
-   row[9]=row[9] or prior[9];row[13]=[prior[13][j] if len(prior[13])>j else None for j in order];row[14]=[prior[14][j] if len(prior[14])>j else None for j in order]
+  retain_match_metadata(row,old.get(r['id']))
   if row[5] in ('scheduled','live','unconfirmed') and overdue(date,row[1]):row[5]='unconfirmed';row[6]=None;row[16]['reason']='Start passed by more than 6 hours; fresh source/detail did not verify final state';row[16]['statusCode']='UNCONFIRMED'
   doc['matches'].append(row)
  # Repair archive names from exact saved profile identities only, and flag every old pending state.
