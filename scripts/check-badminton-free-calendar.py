@@ -92,3 +92,26 @@ with tempfile.TemporaryDirectory() as td:
  assert 'observedAt' not in events['badmintonapi-tr_legacy']
  assert events['badmintonapi-tr_test']['observedAt']==stamp and events['badmintonapi-tr_test']['retainedPrevious'] is False
 print('PASS: partial calendar preserves per-event evidence and never refreshes legacy timestamps')
+
+# A failing optional calendar or catalog must not starve other free data.
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[];clock=[now]
+ def rotating_fetch(url):
+  calls.append(url);stamp=clock[0].isoformat()
+  if 'year=2026' in url or '/countries' in url:raise ValueError('Synthetic source failure')
+  if 'year=2027' in url:return {'data':[dict(raw,start='2027-12-02',end='2027-12-06')],'meta':{'as_of':stamp}}
+  if '/series' in url:return {'data':[{'series':'test-open','name':'Test Open'}],'meta':{'as_of':stamp}}
+  if '/search?' in url:return {'data':[],'meta':{'as_of':stamp}}
+  return {'data':[],'meta':{'as_of':stamp}}
+ # Same-hour manual refreshes still use one optional call at most.
+ for _ in range(5):
+  before=len(calls);Y['collect_free'](clock[0],{'2026-12-01'},cache,p/'quota.json',rotating_fetch,player_names=['Alpha Test']);assert len(calls)-before==2
+ assert sum('year=2026' in u for u in calls)==1 and sum('/countries' in u for u in calls)==1
+ assert sum('year=2027' in u for u in calls)==1 and sum('/series' in u for u in calls)==1 and sum('/search?' in u for u in calls)==1
+ saved=Y['read_json'](cache,{})
+ assert '2026' not in saved['seasons'] and 'countries' not in saved['catalogs']
+ assert saved['seasons']['2027']['events'][0]['from']=='2027-12-02'
+ clock[0]=now+dt.timedelta(hours=2)
+ Y['collect_free'](clock[0],{'2026-12-01'},cache,p/'quota.json',rotating_fetch)
+ assert sum('year=2026' in u for u in calls)==2
+print('PASS: optional endpoint failure cooldown, fair free reference rotation and genuine timestamps')

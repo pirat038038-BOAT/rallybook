@@ -72,3 +72,7 @@ Normalize unavailable metadata (including whitespace, unknown, TBD, N/A and null
 
 ### Calendar observation freshness
 Per-tournament observations now retain their own source timestamp. Partial refreshes keep previous entries explicitly marked as retained, without assigning them the new season timestamp. Legacy entries lacking individual observation evidence stay unknown. The daily season table and event watch display these distinctions. No additional API calls, no fabricated 2027 dates, and no claim of authoritative order of play.
+
+
+### Free reference retry fairness
+Persist the last optional calendar/catalog attempt independently of successful source observations. A failed or deferred optional scope receives a two-hour local cooldown, allowing other due years, country/series references or player search to use the existing second request on subsequent runs. The successful six-hour calendar and daily catalog cache periods remain unchanged. The cache never advances checkedAt on a failed request. At most one optional request per run and the existing 45-attempt UTC-day ledger remain in force. No API plan or credential changes.
