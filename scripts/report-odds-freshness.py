@@ -67,6 +67,11 @@ def inplay_summary(records,ids,live_ids,now,archive_present):
 # Complete, comparable prices must be observed together at one named bookmaker.
 # Do not combine opening/closing, different lines, periods, sources or snapshots.
 REQUIRED_SELECTIONS={'moneyline':{'a','b'},'1x2':{'a','x','b'},'doubleChance':{'1x','12','x2'},'handicap':{'a','b'},'totals':{'over','under'},'setHandicap':{'a','b'},'gameHandicap':{'a','b'},'oddEven':{'odd','even'}}
+def conflicting_phase(r):
+ phase,stage=norm(r.get('phase')),norm(r.get('stage'))
+ live={'live','inplay','in_play'};pre={'prematch','pre_match','pre_game','pregame'}
+ return (phase in live or stage in live or r.get('inPlay') is True) and (phase in pre or stage in pre or r.get('inPlay') is False)
+
 def complete_groups(values,market):
  required=REQUIRED_SELECTIONS.get(market)
  if required is None:return None
@@ -80,9 +85,7 @@ def complete_groups(values,market):
   if not dimensions[0] or not dimensions[1]:continue
   if market in ('handicap','totals','setHandicap','gameHandicap') and dimensions[2] in (None,''):continue
   # A contradictory explicit phase is not an unknown legacy observation.
-  phase,stage=norm(r.get('phase')),norm(r.get('stage'))
-  live={'live','inplay','in_play'};pre={'prematch','pre_match','pre_game','pregame'}
-  if (phase in live or stage in live or r.get('inPlay') is True) and (phase in pre or stage in pre or r.get('inPlay') is False):continue
+  if conflicting_phase(r):continue
   key=(r['matchId'],book,t,quote_stage(r),json.dumps(dimensions,sort_keys=True,ensure_ascii=False))
   groups.setdefault(key,{}).setdefault(sel,set()).add(price)
  return groups
@@ -130,9 +133,9 @@ def tennis_winner_audit(records,ids,now):
   t=instant(r.get('checkedAt'));p=r.get('price');book=named_book(r)
   if not t or t>now or not book or type(p) not in (int,float) or not 1<p<100000 or historical(r) or not observation_is_current(r):continue
   provider=norm(r.get('provider')) or 'unknown'
-  if not r.get('unit'):continue
-  key=(r['matchId'],provider,book,t,r.get('source'),r.get('unit'),r.get('line'),quote_stage(r))
-  key=(*key,r.get('sourceMatchId'),r.get('observationBasis'))
+  if not r.get('unit') or r.get('identityVerified') is False or conflicting_phase(r):continue
+  dimensions=(r.get('source'),r.get('unit'),r.get('line'),r.get('sourceMatchId'),r.get('observationBasis'))
+  key=(r['matchId'],provider,book,t,json.dumps(dimensions,sort_keys=True,ensure_ascii=False),quote_stage(r))
   pairs.setdefault(key,{}).setdefault(r['selection'],set()).add(p)
  conflicts={k[0] for k,v in pairs.items() if any(len(prices)>1 for prices in v.values())}
  complete={k for k,v in pairs.items() if v.keys()=={'A','B'} and all(len(prices)==1 for prices in v.values())}
