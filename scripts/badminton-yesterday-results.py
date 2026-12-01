@@ -1,7 +1,7 @@
 """Optional Badminton API free yesterday-results fallback.
 Official documented endpoint; never invent times, scores, players or odds.
 """
-import datetime as dt,json,os,re,urllib.request,urllib.error
+import datetime as dt,json,os,pathlib,re,urllib.request,urllib.error,urllib.parse
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 URL='https://api.badmintonapi.com/v1/results/yesterday'
@@ -68,3 +68,97 @@ def collect(now,days,fetch=None,enabled=None):
    rows[mid]=row
   except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
  return list(rows.values()),dict(report,status='partial' if rejected or meta.get('next_cursor') else 'ok',matches=len(rows),rejected=rejected,outsideWindow=outside,checkedAt=observed.isoformat())
+
+
+# Free results and calendar share a conservative persistent local UTC quota.
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+CALENDAR=ROOT/'dist/badminton-season-calendar.json'
+LEDGER=ROOT/'data/badmintonapi-free-quota.json'
+CALENDAR_URL='https://api.badmintonapi.com/v1/calendar'
+FREE_CAP=45
+def read_json(path,default):
+ return json.loads(path.read_text(encoding='utf-8')) if path.exists() else default
+def save_json(path,value):
+ path.parent.mkdir(parents=True,exist_ok=True)
+ tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(value,ensure_ascii=False,separators=(',',':'),allow_nan=False)+'\n',encoding='utf-8');tmp.replace(path)
+class Deferred(Exception):pass
+def reserve(path,now):
+ day=now.astimezone(dt.timezone.utc).date().isoformat()
+ state=read_json(path,{'date':day,'attempts':0})
+ if not isinstance(state,dict) or type(state.get('attempts')) is not int or state['attempts']<0 or not isinstance(state.get('date'),str) or dt.date.fromisoformat(state['date'])>dt.date.fromisoformat(day):raise ValueError('Invalid quota ledger')
+ count=state['attempts'] if state['date']==day else 0
+ if count>=FREE_CAP:raise Deferred('Local free daily quota reserved')
+ save_json(path,{'date':day,'attempts':count+1})
+ return count+1
+def calendar_date(value):
+ if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):raise ValueError('Calendar requires actual dates')
+ return dt.date.fromisoformat(value)
+def calendar_events(payload,year,now):
+ meta=payload['meta'];data=payload['data']
+ observed=dt.datetime.fromisoformat(meta['as_of'].replace('Z','+00:00'))
+ if observed.tzinfo is None or observed>now or now-observed>dt.timedelta(hours=2) or not isinstance(data,list):raise ValueError('Calendar response not current')
+ if meta.get('next_cursor') or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1):raise ValueError('Incomplete season calendar')
+ rows={};rejected=0;conflicts=set()
+ for raw in data:
+  try:
+   mid=raw['id'];name=raw['name'];start,end=calendar_date(raw['start']),calendar_date(raw['end'])
+   if not isinstance(mid,str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',mid) or not isinstance(name,str) or not name.strip() or start.year!=year or end<start or (end-start).days>60:raise ValueError('Invalid calendar entry')
+   status=raw.get('status')
+   if status not in ('finished','in_progress','upcoming','unknown'):raise ValueError('Invalid calendar status')
+   event={'id':'badmintonapi-'+mid,'name':name.strip(),'from':start.isoformat(),'to':end.isoformat(),'country':raw.get('country') if isinstance(raw.get('country'),str) else '', 'city':raw.get('city') if isinstance(raw.get('city'),str) else '', 'level':raw.get('level') if raw.get('level') in ('senior','junior','para') else '', 'status':status,'source':'https://badmintonapi.com/documentation/calendar','provider':PROVIDER,'aliases':[name.strip()]}
+   if type(raw.get('prize_money')) is int and raw['prize_money']>=0:event['prizeMoney']=raw['prize_money']
+   venue=raw.get('venue')
+   if isinstance(venue,dict) and isinstance(venue.get('name'),str):event['venue']=venue['name']
+   if mid in conflicts:raise ValueError('Duplicate tournament ID')
+   if mid in rows and rows[mid]!=event:conflicts.add(mid);rows.pop(mid);raise ValueError('Conflicting tournament ID')
+   rows[mid]=event
+  except (KeyError,TypeError,ValueError,AttributeError):rejected+=1
+ return {'checkedAt':observed.isoformat(),'events':sorted(rows.values(),key=lambda e:(e['from'],e['id'])),'rejected':rejected}
+def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None):
+ key=os.environ.get('BADMINTONAPI_FREE_KEY','')
+ if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
+  rows,report=collect(now,days);return rows,[report]
+ remaining=None;minute=None;blocked=False
+ def network(url):
+  nonlocal remaining,minute,blocked
+  if blocked or remaining is not None and remaining<=0 or minute is not None and minute<=0:raise Deferred('Provider quota unavailable')
+  reserve(ledger_path,dt.datetime.now(dt.timezone.utc))
+  req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
+  try:
+   with urllib.request.urlopen(req,timeout=7) as res:
+    for h,field in [('X-Quota-Remaining','daily'),('X-RateLimit-Remaining','minute')]:
+     v=res.headers.get(h)
+     if isinstance(v,str) and v.isdecimal():
+      if field=='daily':remaining=int(v)
+      else:minute=int(v)
+    body=res.read(5000001)
+   if len(body)>5000000:raise ValueError('Response too large')
+   return json.loads(body)
+  except urllib.error.HTTPError as e:
+   if e.code in (401,403,429):blocked=True
+   raise
+ get=request or network
+ try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True)
+ except Deferred as e:rows,report=[],{'provider':PROVIDER,'date':None,'scope':'yesterday UTC results only','status':'deferred','matches':0,'error':str(e)}
+ reports=[report]
+ # Calendar is metadata only. Cache each season for six hours; at most one
+ # year request per run. Preserve prior data on errors or incomplete refresh.
+ try:
+  cache=read_json(calendar_path,{'schema':1,'seasons':{}})
+  if cache.get('schema')!=1 or not isinstance(cache.get('seasons'),dict):raise ValueError('Invalid calendar cache')
+  years=[now.astimezone(TZ).year,now.astimezone(TZ).year+1]
+  def due(year):
+   old=cache['seasons'].get(str(year),{})
+   try:t=dt.datetime.fromisoformat(old['checkedAt']);return t.tzinfo is None or now-t>=dt.timedelta(hours=6) or t>now
+   except (KeyError,ValueError,TypeError):return True
+  year=next((y for y in years if due(y)),None)
+  if year is not None and report['status'] in ('ok','partial'):
+   q=calendar_events(get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year})),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
+   if q['rejected'] or not q['events']:
+    reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'partial','matches':0,'year':year,'events':len(q['events']),'rejected':q['rejected'],'source':CALENDAR_URL,'retainedPrevious':True})
+   else:
+    cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
+    save_json(calendar_path,cache);reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'ok','matches':0,'year':year,'events':len(q['events']),'source':CALENDAR_URL})
+ except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+  reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CALENDAR_URL,'error':type(e).__name__})
+ return rows,reports
