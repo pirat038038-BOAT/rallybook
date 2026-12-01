@@ -136,12 +136,24 @@ def inspect_targets(docs):
             if row.get('status') not in ('scheduled','live'):continue
             summary['activeFixtures']+=1
             t=target(row)
-            if not t:continue
-            summary['eligibleFixtures']+=1
             gap=missing(row)
+            if not t:
+                summary['ineligibleFixtures']+=1
+                if gap:
+                    summary['ineligibleFixturesWithGaps']+=1
+                    summary['ineligibleMissingFields']+=gap
+                    if row.get('sourceConflicts'):reason='sourceConflict'
+                    elif row.get('supplemental'):reason='supplemental'
+                    elif row.get('gender') in ('women','mixed'):reason='genderOutsideScope'
+                    elif not any(isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in FEEDS for c in (row.get('sourceContexts') or [])):reason='noSupportedLeagueContext'
+                    else:reason='unverifiedOrAmbiguousLeagueContext'
+                    summary['excludedGap_'+reason]+=1
+                continue
+            summary['eligibleFixtures']+=1
             if gap:
                 summary['fixturesWithGaps']+=1
                 scores[t]+=gap
+            else:summary['eligibleFixturesComplete']+=1
     return scores,dict(summary)
 
 def main():
