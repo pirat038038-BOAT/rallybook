@@ -370,3 +370,26 @@ assert coverage['days']['2026-12-03']['window']=='complete'
 assert coverage['days']['2026-12-09']['window']=='partial'
 assert coverage['days']['2026-12-15']['window']=='unavailable'
 print('PASS: extended private 14-day football horizon, current/near/historical priority, source-window freshness')
+
+# Older history rotation uses only the existing historical slot. Retention
+# includes today and 89 previous source dates.
+older=M['historical_gap']
+assert older('2026-12-01',{},t,set(),15,89)=='2026-11-16'
+assert older('2026-12-01',{},t,set(),90,120) is None
+midnight=t.replace(hour=0)
+# At UTC midnight the Bangkok day still equals Dec 1.
+assert planned('2026-12-01',{},midnight,{})==['2026-11-30','2026-12-01','2026-11-16']
+assert planned('2026-12-01',{},t,{})==['2026-11-30','2026-12-01','2026-11-29']
+hc=M['historical_coverage']({'days':{
+    '2026-11-30':{'checkedAt':t.isoformat(),'matches':[],'rejected':1},
+    '2026-11-16':{'checkedAt':t.isoformat(),'matches':[]},
+    '2026-11-15':{'checkedAt':(t+dt.timedelta(days=1)).isoformat(),'matches':[]}
+}},t)
+assert hc['retentionSourceDays']==90
+assert sum(x['expectedSourceDays'] for x in hc['groups'].values())==89
+assert hc['groups']['1-14']['observedSourceDays']==1
+assert hc['groups']['1-14']['partialEvidenceDays']==1
+assert hc['groups']['15-30']['observedSourceDays']==1
+assert hc['groups']['15-30']['afterDayObserved']==1
+assert hc['groups']['15-30']['missingSourceDays']==15
+print('PASS: bounded older football history rotation, near-date priority and observed source-day gap counts')
