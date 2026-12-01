@@ -41,7 +41,7 @@ def stamp(value):
         raise ValueError('timezone required')
     return t.astimezone(UTC)
 
-def reserve_slots(ledger,t,wanted):
+def quota_state(ledger,t):
     if ledger.get('version')!=1 or not isinstance(ledger.get('reservations'),list):
         raise ValueError('invalid ledger')
     kept=[]
@@ -52,11 +52,16 @@ def reserve_slots(ledger,t,wanted):
             raise ValueError('invalid reservation')
         if at>t-dt.timedelta(hours=24):
             kept.append(row)
-    if ledger.get('blockedUntil') and stamp(ledger['blockedUntil'])>t:
-        return 0
+    blocked=stamp(ledger['blockedUntil']) if ledger.get('blockedUntil') else None
     total=sum(r['count'] for r in kept)
     hour=sum(r['count'] for r in kept if stamp(r['at'])>t-dt.timedelta(hours=1))
-    n=max(0,min(wanted,CAP-total,HOURLY-hour))
+    return kept,{'reserved24h':total,'reservedHour':hour,'remaining24h':max(0,CAP-total),
+                 'remainingHour':max(0,HOURLY-hour),'blockedUntil':blocked.isoformat() if blocked and blocked>t else None}
+
+def reserve_slots(ledger,t,wanted):
+    kept,state=quota_state(ledger,t)
+    if state['blockedUntil']:return 0
+    n=max(0,min(wanted,state['remaining24h'],state['remainingHour']))
     if n:
         kept.append({'at':t.isoformat(),'count':n,'run':os.environ.get('GITHUB_RUN_ID'),
                      'attempt':os.environ.get('GITHUB_RUN_ATTEMPT')})
@@ -113,8 +118,16 @@ def plan(t,manual=False):
                 {'pageNo':1,'pageSize':500,'filter':'PlayerGroup:both'})
     elif h%4==2:
         tour='atp' if (h//4)%2==0 else 'wta'
-        page=1+(day.toordinal()+h//8)%4
-        second=('rankings',PREFIX+tour+'/ranking/singles',{'pageNo':page,'pageSize':500})
+        # Each tour gets three slots/day. Cover all four singles pages
+        # within two days, refreshing page one daily; reserve one rotating
+        # doubles slot each week without increasing the request budget.
+        i=(h//8)%3
+        group='doubles' if i==2 and day.weekday() in (2,5) else 'singles'
+        page=1 if i==0 or group=='doubles' else 2+((day.toordinal()*2+i-1)%3)
+        second=('rankings',PREFIX+tour+'/ranking/'+group,{'pageNo':page,'pageSize':500})
+        if group=='singles':
+            monday=day-dt.timedelta(days=day.weekday())
+            second[2]['filter']='RankingDate:'+monday.isoformat()
     elif (h//4)%2==0:
         second=upcoming(t,page=1,group='doubles',ahead=2)
     else:
@@ -135,6 +148,12 @@ def sufficient(q):
     # Unknown or unexpectedly small remaining quota stops the batch.
     return q.get('x-ratelimit-requests-remaining',0)>2 and q.get('x-rate-limit-rapid-free-plans-hard-limit-remaining',0)>2
 
+class ResponseProblem(ValueError):
+    def __init__(self,reason,quota):
+        super().__init__(reason)
+        self.quota=quota
+
+
 def get(path,params,key):
     if not path or not path.startswith(PREFIX) or '?' in path or '..' in path or '://' in path:
         raise ValueError('invalid endpoint')
@@ -144,11 +163,12 @@ def get(path,params,key):
     with urllib.request.build_opener(P['NoRedirect']()).open(req,timeout=20) as r:
         q=quota(r.headers)
         if r.headers.get('x-rapidapi-mock-response','').lower()=='true':
-            raise ValueError('mock response')
+            raise ResponseProblem('mock response',q)
         raw=r.read(MAX_BYTES+1)
     if len(raw)>MAX_BYTES:
-        raise ValueError('response too large')
-    return json.loads(raw),q
+        raise ResponseProblem('response too large',q)
+    try:return json.loads(raw),q
+    except (ValueError,UnicodeError):raise ResponseProblem('invalid JSON',q) from None
 
 def live_targets(payload):
     if not isinstance(payload,dict) or payload.get('success') is not True or not isinstance(payload.get('results'),list):
@@ -267,6 +287,8 @@ def choose_followup(task,first_payload,first_params,t):
         tour,key,_=pool[(t.toordinal()+t.hour//4)%len(pool)]
         if kind=='player_profile':
             pid=key.split('-')[(t.toordinal()+t.hour//4)%2]
+            if (t.toordinal()+t.hour//4)%2==0:
+                return ('ranking_history',PREFIX+'ranking/'+tour+'/player/'+pid+'/history',{'months':24})
             return (kind,PREFIX+tour+'/player/profile/'+pid,{'include':'form,ranking,country'})
         return (kind,PREFIX+'matches/'+key+'/odds',{'type':tour,'source':'today'})
     return task
@@ -382,6 +404,82 @@ def results_summary(payload,path):
             'requestedDates':[first.isoformat(),last.isoformat()],'scope':'one_page; score_syntax_only; historical_prices_not_fresh',
             'canonicalCoveragePct':None}
 
+def rank_date(value,t):
+    try:
+        if not isinstance(value,str):return None
+        day=dt.date.fromisoformat(value) if len(value)==10 else stamp(value.replace('Z','+00:00')).date()
+        return day if day<=t.date() else None
+    except (ValueError,TypeError,AttributeError):return None
+
+def rank_points(row,group):
+    keys=('pts',) if group=='doubles' else ('rankingPoints','point')
+    values=[P['nonnegative'](row[k]) for k in keys if k in row and row[k] is not None]
+    return values[0] if values and None not in values and len(set(values))==1 else None
+
+def ranking_summary(payload,path,params,t):
+    rows=payload.get('data')
+    if not isinstance(rows,list):raise ValueError('missing ranking array')
+    parts=path.split('/')
+    if len(parts)!=6 or parts[3] not in ('atp','wta') or parts[4]!='ranking' or parts[5] not in ('singles','doubles'):
+        raise ValueError('invalid ranking route')
+    tour,group=parts[3],parts[5]
+    requested=params.get('pageNo',1)
+    if P['ident'](payload.get('pageNo',payload.get('page')))!=requested:
+        raise ValueError('ranking page mismatch')
+    cutoff=t.date()
+    if group=='singles':
+        cutoff=dt.date.fromisoformat(params['filter'].split(':',1)[1])
+    candidates=[];counts=Counter()
+    for row in rows:
+        if not isinstance(row,dict):continue
+        player=P['obj'](row.get('player'))
+        pid,pos=P['ident'](player.get('id')),P['ident'](row.get('position'))
+        d=rank_date(row.get('date'),t)
+        # Doubles may omit the ranking date; record it as unknown,
+        # never synthesize a list date from retrieval time.
+        if not pid or not pos or (group=='singles' and (not d or d>cutoff)):continue
+        candidates.append((pid,pos,d,row))
+    ids=Counter(x[0] for x in candidates)
+    ranks=set();dates=Counter();valid=0
+    for pid,pos,d,row in candidates:
+        if ids[pid]!=1:continue
+        valid+=1
+        if pos<=1800:ranks.add(pos)
+        if d:dates[d.isoformat()]+=1
+        player=P['obj'](row.get('player'))
+        for key,value in [('name',player.get('name')),('country',player.get('countryAcr'))]:
+            if isinstance(value,str) and value.strip() and (key!='country' or re.fullmatch('[A-Z]{3}',value)):counts[key]+=1
+        if rank_points(row,group) is not None:counts['points']+=1
+        if d:counts['rankingDate']+=1
+    fields=('name','country','points','rankingDate')
+    return {'tour':tour,'group':group,'requestedPage':requested,'rowsReturned':len(rows),'validPlayerRows':valid,
+            'rejectedRows':len(rows)-valid,'rankingDates':dict(dates),'rankPositionsWithin1800':len(ranks),
+            'lowestPosition':min(ranks) if ranks else None,'highestPosition':max(ranks) if ranks else None,
+            'fieldsPresent':{k:counts[k] for k in fields},'fieldsMissing':{k:valid-counts[k] for k in fields},
+            'hasNextPage':payload.get('hasNextPage') if type(payload.get('hasNextPage')) is bool else None,
+            'scope':'one_page_only; ties_possible; not_combined_across_list_dates','canonicalCoveragePct':None}
+
+def ranking_history_summary(payload,pid,t):
+    if P['ident'](P['obj'](payload.get('player')).get('id'))!=pid or not isinstance(payload.get('history'),list):
+        raise ValueError('history identity or schema mismatch')
+    candidates=[]
+    for row in payload['history']:
+        if not isinstance(row,dict):continue
+        d=rank_date(row.get('date'),t)
+        pos=P['ident'](row.get('position'))
+        if d and pos:candidates.append((d,pos))
+    dates=Counter(d for d,_ in candidates)
+    valid=[(d,pos) for d,pos in candidates if dates[d]==1]
+    # One actual latest observation per month, no interpolation.
+    monthly={}
+    for d,pos in sorted(valid):
+        monthly[d.strftime('%Y-%m')]=(d,pos)
+    return {'rowsReturned':len(payload['history']),'uniqueDatedSnapshots':len(valid),
+            'rejectedRows':len(payload['history'])-len(valid),'monthsObserved':len(monthly),
+            'firstDate':min(d for d,_ in valid).isoformat() if valid else None,
+            'lastDate':max(d for d,_ in valid).isoformat() if valid else None,
+            'scope':'observed_dates_only; no_forward_fill','canonicalCoveragePct':None}
+
 def summarize(kind,payload,t):
     if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False:
         raise ValueError('unexpected response')
@@ -416,66 +514,99 @@ def summarize(kind,payload,t):
         return {'storedInPlayPairs':pairs,'timestampWithin60Minutes':fresh,'canonicalCoveragePct':None}
     raise ValueError('unknown endpoint family')
 
+def finish(report):
+    save_json(REPORT/'summary.json',report)
+    print(json.dumps(report))
+
+def activation_reason(key,hard_limit,automatic,manual):
+    if not key:return 'missing_key'
+    if hard_limit!='true':return 'free_hard_limit_not_confirmed'
+    if not manual and automatic!='true':return 'hourly_automation_not_approved'
+    return None
+
 def main():
     report={'attemptedAt':now().isoformat(),'reserved':0,'requests':0,'endpoints':[],
             'publicationReady':False,'status':'disabled'}
     key=os.environ.get('TENNIS_API_FREE_KEY')
-    if not key or os.environ.get('TENNIS_API_FREE_HARD_LIMIT_CONFIRMED')!='true':
-        print(json.dumps(report))
-        return
     manual=os.environ.get('TENNIS_API_MANUAL')=='true'
-    if not manual and os.environ.get('TENNIS_API_FREE_AUTOMATION_APPROVED')!='true':
-        print(json.dumps(report));return
+    report['mode']='manual' if manual else 'hourly'
+    report['limits']={'rolling24h':CAP,'rollingHour':HOURLY}
+    reason=activation_reason(key,os.environ.get('TENNIS_API_FREE_HARD_LIMIT_CONFIRMED'),
+                             os.environ.get('TENNIS_API_FREE_AUTOMATION_APPROVED'),manual)
+    if reason:
+        report['reason']=reason
+        finish(report);return
     if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise RuntimeError('main workflow only')
     t=now()
-    ledger=json.loads(LEDGER.read_text()) if LEDGER.exists() else {'version':1,'reservations':[]}
-    tasks=plan(t,manual)
-    n=reserve_slots(ledger,t,len(tasks))
-    report['reserved']=n
-    if not n:
-        report['status']='no_safe_quota_slot'
-        save_json(REPORT/'summary.json',report);print(json.dumps(report));return
-    # Spend all reserved slots even if a request fails or the run is cancelled.
-    push_ledger(ledger,'Reserve free Tennis API requests')
+    try:
+        ledger=json.loads(LEDGER.read_text()) if LEDGER.exists() else {'version':1,'reservations':[]}
+        tasks=plan(t,manual)
+        report['localQuotaBefore']=quota_state(ledger,t)[1]
+        n=reserve_slots(ledger,t,len(tasks))
+        if not n:
+            report['status']='no_safe_quota_slot'
+            report['reason']='provider_backoff' if report['localQuotaBefore']['blockedUntil'] else 'local_rolling_limit'
+            finish(report);return
+        # Spend all reserved slots even if a request fails or the run is cancelled.
+        push_ledger(ledger,'Reserve free Tennis API requests')
+        report['reserved']=n
+        report['localQuotaAfter']=quota_state(ledger,t)[1]
+    except Exception as exc:
+        report['status']='failed'
+        report['reason']='reservation_failed_no_requests'
+        report['errorType']=type(exc).__name__
+        finish(report)
+        raise SystemExit(1)
     first_payload={};first_params={};blocked=False
     for i,(kind,path,params) in enumerate(tasks[:n]):
         if now()-t>dt.timedelta(minutes=5):break
-        if i:kind,path,params=choose_followup((kind,path,params),first_payload,first_params,t)
-        if i:time.sleep(1)
-        report['requests']+=1
+        q=None
         try:
+            if i:kind,path,params=choose_followup((kind,path,params),first_payload,first_params,t)
+            if i:time.sleep(1)
+            report['requests']+=1
             data,q=get(path,params,key)
+            if not sufficient(q):
+                blocked=True
+                report['stopReason']='low_or_unconfirmed_provider_quota'
             if kind=='prematch_odds':evidence=prematch_summary(data,path.split('/')[-2])
             elif kind=='player_profile':evidence=profile_summary(data,int(path.rsplit('/',1)[-1]))
             elif kind=='point_by_point':evidence=pbp_summary(data,'-'.join(path.split('/')[-4:]))
             elif kind=='odds_history':evidence=history_summary(data,int(path.rsplit('/',1)[-1]),now())
             elif kind=='upcoming':evidence=upcoming_summary(data,now(),params)
             elif kind=='results':evidence=results_summary(data,path)
+            elif kind=='rankings':evidence=ranking_summary(data,path,params,now())
+            elif kind=='ranking_history':evidence=ranking_history_summary(data,int(path.split('/')[-2]),now())
             else:evidence=summarize(kind,data,now())
             report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
             if i==0:first_payload,first_params=data,params
             if os.environ.get('TENNIS_API_PRIVATE_STORAGE_APPROVED')=='true':
                 save_json(REPORT/('response-'+str(i)+'.json'),{'family':kind,'endpoint':path,'params':params,'retrievedAt':now().isoformat(),'payload':data})
-            if not sufficient(q):
-                blocked=True
-                report['stopReason']='low_or_unconfirmed_provider_quota'
-                break
+            if blocked:break
+        except ResponseProblem as e:
+            report['endpoints'].append({'family':kind,'status':'failed','errorType':type(e).__name__,'quota':e.quota})
+            blocked=not sufficient(e.quota)
+            if blocked:report['stopReason']='low_or_unconfirmed_provider_quota'
+            break
         except urllib.error.HTTPError as e:
             report['endpoints'].append({'family':kind,'status':'failed','httpStatus':e.code})
-            blocked=e.code in (401,403,429)
+            blocked=e.code in (401,402,403,429)
+            if blocked:report['stopReason']='provider_access_or_billing_warning'
             break
         except Exception as e:
-            report['endpoints'].append({'family':kind,'status':'failed','errorType':type(e).__name__})
+            report['endpoints'].append({'family':kind,'status':'failed','errorType':type(e).__name__,**({'quota':q} if q is not None else {})})
             break
-    report['status']='observed' if any(x['status']=='observed' for x in report['endpoints']) else 'failed'
+    observed=sum(x['status']=='observed' for x in report['endpoints'])
+    report['status']='observed' if observed==n else 'partial' if observed else 'failed'
+    report['unusedReserved']=n-report['requests']
     if blocked:
         # Conservative hold if actual provider allowance cannot be verified.
         ledger['blockedUntil']=(now()+dt.timedelta(hours=24)).isoformat()
         try:push_ledger(ledger,'Pause free Tennis API after quota or access warning')
         except Exception:report['backoffPersistence']='failed; hard-limit confirmation remains mandatory'
-    save_json(REPORT/'summary.json',report)
-    print(json.dumps(report))
+    finish(report)
+    if report['status']=='failed' or report.get('backoffPersistence'):raise SystemExit(1)
 
 def self_test():
     t=dt.datetime(2026,12,1,8,tzinfo=UTC)
@@ -544,6 +675,34 @@ def self_test():
     assert wo['normalScoreEligible']==0 and wo['fieldsMissing']['normalScore']==0 and wo['nonNormalResults']['walkover']==1
     assert results_summary({'data':[{**finished,'match_winner':2}]},result_path)['byBangkokDate']['2026-12-01']['fieldsMissing']['winner']==1
     assert all(len(plan(t.replace(hour=h))[1][1].split('/'))==7 for h in range(1,24,4))
+    rp={'pageNo':1,'filter':'RankingDate:2026-11-30'}
+    ranked={'position':1,'date':'2026-11-30T00:00:00Z','rankingPoints':500,'point':500,'player':{'id':7,'name':'Test','countryAcr':'THA'}}
+    rk=ranking_summary({'data':[ranked],'pageNo':1},PREFIX+'atp/ranking/singles',rp,t)
+    assert rk['validPlayerRows']==1 and rk['rankPositionsWithin1800']==1 and rk['fieldsPresent']['points']==1
+    assert ranking_summary({'data':[ranked,ranked],'pageNo':1},PREFIX+'atp/ranking/singles',rp,t)['validPlayerRows']==0
+    assert ranking_summary({'data':[{**ranked,'point':501}],'pageNo':1},PREFIX+'atp/ranking/singles',rp,t)['fieldsMissing']['points']==1
+    assert ranking_summary({'data':[{**ranked,'date':'2026-12-02'}],'pageNo':1},PREFIX+'atp/ranking/singles',rp,t)['validPlayerRows']==0
+    double=ranking_summary({'data':[{'position':1,'pts':300,'player':{'id':8}}],'pageNo':1},PREFIX+'wta/ranking/doubles',{'pageNo':1},t)
+    assert double['validPlayerRows']==1 and double['fieldsMissing']['rankingDate']==1
+    hist=ranking_history_summary({'player':{'id':7},'history':[{'date':'2026-10-01','position':12},{'date':'2026-10-08','position':11},{'date':'2026-11-01','position':10}]},7,t)
+    assert hist['monthsObserved']==2 and hist['uniqueDatedSnapshots']==3
+    try:ranking_history_summary({'player':{'id':9},'history':[]},7,t)
+    except ValueError:pass
+    else:raise AssertionError('wrong ranking player')
+    for tour in ('atp','wta'):
+        pages={task[2]['pageNo'] for d in range(7) for h in range(2,24,4) for task in plan(t.replace(hour=h)+dt.timedelta(days=d)) if task[1]==PREFIX+tour+'/ranking/singles'}
+        assert pages=={1,2,3,4}
+    assert activation_reason('',None,None,False)=='missing_key'
+    assert activation_reason('test',None,'true',False)=='free_hard_limit_not_confirmed'
+    assert activation_reason('test','true',None,False)=='hourly_automation_not_approved'
+    assert activation_reason('test','true',None,True) is None
+    ql={'version':1,'reservations':[]}
+    assert reserve_slots(ql,t,2)==2
+    st=quota_state(ql,t)[1]
+    assert st['remaining24h']==46 and st['remainingHour']==0
+    assert quota_state(ql,t+dt.timedelta(hours=24))[1]['remaining24h']==48
+    assert quota_state({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=2)).isoformat()},t)[1]['blockedUntil']
+    assert ResponseProblem('invalid JSON',{}).quota=={}
     print('PASS free Tennis API collector quota, adaptive follow-up, date coverage and identity checks')
 
 if __name__=='__main__':

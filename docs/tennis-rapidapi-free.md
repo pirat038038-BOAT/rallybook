@@ -73,3 +73,19 @@ consistent nested IDs and reject ambiguous duplicate identities. Results are
 winner-first; historical prices remain in source orientation and are never
 counted as fresh quotes. A score syntax check is not validation of tennis
 scoring rules. No additional request slots or publication permissions.
+
+## Ranking collection
+
+Use the documented core singles ranking filter `RankingDate:YYYY-MM-DD`
+with a Monday cutoff, not the retrieval timestamp, and rotate pages 1–4
+(up to 500 rows per page). Each tour has three scheduled ranking slots per
+day; the top page is prioritized, with deeper pages rotated and two weekly
+slots reserved for the first doubles page. Four requested pages target ranks
+through 1800 but do not guarantee that many actual ranked players. Report the
+actual list dates separately and do not merge lists from different dates.
+Tied positions are possible; distinct player rows and distinct rank positions
+are separate counts. The player ranking-history endpoint is sampled with
+`months=24` using a stable numeric player ID. Count actual observed months,
+without forward-filling missing observations or treating current rank as rank
+at match date. No extra requests and no publication of ranking data.
+Reference: https://docs.tennis-api.com/rankings
