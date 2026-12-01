@@ -24,11 +24,15 @@ def reserve_request(path,now):
  tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps({'date':day,'attempts':count+1})+'\n');tmp.replace(path)
  return count+1
 def integer(v):return type(v) is int and v>=0
+def metadata_text(v):
+ if not isinstance(v,str):return ''
+ v=v.strip()
+ return '' if v.casefold() in ('','unknown','n/a','-','tbd','tba','null','none','ไม่ระบุ','ไม่มีข้อมูล') else v
 def normalize(x,day,checked):
  if x.get('sport')!='badminton' or not integer(x.get('id')) or x['id']==0:raise ValueError('Wrong sport or event ID')
  a,b=x['home'],x['away'];league=x['league']
  if not all(isinstance(k,dict) and integer(k.get('id')) and k['id']>0 and isinstance(k.get('name'),str) and k['name'].strip() for k in (a,b,league)) or a['id']==b['id']:raise ValueError('Unknown participants or competition')
- if any(k['name'].strip().casefold() in ('tbd','tba','bye','unknown') for k in (a,b)):raise ValueError('Placeholder')
+ if any(not metadata_text(k['name']) or k['name'].strip().casefold()=='bye' for k in (a,b,league)):raise ValueError('Placeholder')
  start=dt.datetime.fromisoformat(x['startTime'].replace('Z','+00:00'))
  if start.tzinfo is None:raise ValueError('Missing timezone')
  start=start.astimezone(TZ)
@@ -54,9 +58,9 @@ def normalize(x,day,checked):
    if finish=='regular' and win and scores[win-1]==2 and scores[2-win] in (0,1):winner=win
    else:state='unconfirmed'
  venue=x.get('venue') or {};country=venue.get('country') or {};basis='venue'
- if not isinstance(country,dict) or not country.get('name'):country=league.get('country') or {};basis='league'
- country=country.get('name','') if isinstance(country,dict) else ''
- rnd=x.get('round') or {};rnd=rnd.get('name') or '' if isinstance(rnd,dict) else ''
+ if not isinstance(country,dict) or not metadata_text(country.get('name')):country=league.get('country') or {};basis='league'
+ country=metadata_text(country.get('name')) if isinstance(country,dict) else ''
+ rnd=x.get('round') or {};rnd=metadata_text(rnd.get('name')) if isinstance(rnd,dict) else ''
  return dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail='awarded' if x.get('awarded') is True else str(finish or raw or ''),sourceLeagueId=str(league['id']),sourceResultOnly=x.get('finalResultOnly') is True,score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
 def valid_games(row):
  p=row.get('periodScores')
@@ -70,19 +74,19 @@ def valid_games(row):
  return list(map(str,wins))==row.get('score') and wins[row['winner']-1]==2
 
 def detail_gaps(row):
- return sum(not row.get(k) for k in ('country','round','gender','discipline'))+int(row.get('status')=='completed' and not valid_games(row))
+ return sum(not metadata_text(row.get(k)) for k in ('country','round','gender','discipline'))+int(row.get('status')=='completed' and not valid_games(row))
 
 def recover_detail(row,raw,checked):
  # Same SportsAPI ID, ordered participants, competition ID and kickoff.
  # No name matching, no rank or bookmaker inference.
  detail=normalize(raw,row['date'],checked)
  if any(detail.get(k)!=row.get(k) for k in ('id','aId','bId','sourceLeagueId','start')):raise ValueError('Detail identity mismatch')
- if any(row.get(k) and detail.get(k) and row[k]!=detail[k] for k in ('gender','discipline')):raise ValueError('Detail category mismatch')
+ if any(metadata_text(row.get(k)) and metadata_text(detail.get(k)) and row[k]!=detail[k] for k in ('gender','discipline')):raise ValueError('Detail category mismatch')
  if raw.get('stale') is True or raw.get('awarded') is True:return 0
  proof={k:detail[k] for k in ('provider','source','checkedAt')}
  proof['sourceMatchId']=detail['id'];filled=0
  for k in ('country','round','gender','discipline'):
-  if not row.get(k) and detail.get(k):
+  if not metadata_text(row.get(k)) and metadata_text(detail.get(k)):
    row[k]=detail[k];row.setdefault('fieldEvidence',{})[k]=dict(proof);filled+=1
    if k=='country':row['countryBasis']=detail['countryBasis']
  if row.get('status')==detail.get('status')=='completed' and row.get('winner')==detail.get('winner') and row.get('score')==detail.get('score') and not valid_games(row) and valid_games(detail):

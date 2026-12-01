@@ -150,3 +150,17 @@ with tempfile.TemporaryDirectory() as td:
  second,health=S['collect']([day],fetch=board,enabled=True,detail_cache_path=path)
  assert len(calls)==1 and health[-1]['cooldownMatches']==1 and health[-1]['eligibleMatches']==0
 print('PASS: no-gain detail cooldown, state changes reopen recovery, no extra requests')
+
+# Provider placeholder labels must not consume completeness credit or suppress detail recovery.
+placeholder=dict(raw,round={'name':' TBD '},venue={'country':{'name':'unknown'}},league=dict(raw['league'],country={'name':' Testland '}))
+r=S['normalize'](placeholder,day,checked)
+assert r['round']=='' and r['country']=='Testland' and r['countryBasis']=='league'
+assert S['detail_gaps'](r)==2
+r['round']='N/A';r['country']='ไม่มีข้อมูล'
+assert S['detail_gaps'](r)==3
+assert S['recover_detail'](r,full,checked)==3 and r['country']=='Testland' and r['round']=='Final'
+for x in [dict(raw,home=dict(raw['home'],name='-')),dict(raw,league=dict(raw['league'],name='null'))]:
+ try:S['normalize'](x,day,checked)
+ except ValueError:pass
+ else:raise AssertionError('Placeholder identity accepted')
+print('PASS: placeholder metadata triggers real missing-field recovery, valid league country fallback')
