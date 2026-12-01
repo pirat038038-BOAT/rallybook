@@ -20,7 +20,7 @@ assert S['normalize'](dict(full,awarded=True),day,checked)['winner'] is None
 calls=[]
 def fetch(url):
  calls.append(url)
- return {'data':full} if url.endswith('/99') else {'data':[raw],'meta':{'date':day,'sport':'badminton','nextCursor':None,'complete':True}}
+ return {'data':full} if url.endswith('/99') else {'data':[raw],'meta':{'date':day,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':None,'complete':True}}
 rows,reports=S['collect']([day],fetch=fetch,enabled=True)
 assert len(calls)==2 and reports[-1]['filledFields']==3 and rows[0]['round']=='Final'
 calls.clear()
@@ -32,7 +32,7 @@ row=S['normalize'](dict(raw,finalResultOnly=True),day,checked)
 assert S['detail_gaps'](row)==3
 assert S['recover_detail'](row,dict(full,finalResultOnly=True),checked)==3
 # Stale upstream rows cannot overwrite a previously recorded result.
-rows,reports=S['collect']([day],fetch=lambda url:{'data':[dict(raw,stale=True)],'meta':{'date':day,'sport':'badminton','nextCursor':None,'complete':True}},enabled=True)
+rows,reports=S['collect']([day],fetch=lambda url:{'data':[dict(raw,stale=True)],'meta':{'date':day,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':None,'complete':True}},enabled=True)
 assert rows==[] and reports[0]['status']=='failed' and reports[0]['rejected']==1
 targets=[dict(S['normalize'](raw,day,checked),id='m'+str(i)) for i in range(5)]
 assert len({S['detail_targets'](targets,[day],h)[0]['id'] for h in range(5)})==5
@@ -77,7 +77,28 @@ assert S['HOURLY_CAP']==4 and S['DAILY_CAP']==90
 requests=[]
 def paged(url):
  requests.append(url)
- return {'data':[],'meta':{'date':day,'sport':'badminton','nextCursor':str(len(requests)),'complete':True}}
+ return {'data':[],'meta':{'date':day,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':str(len(requests)),'complete':True}}
 rr,health=S['collect']([day,'2026-12-02','2026-12-03'],fetch=paged,enabled=True)
 assert len(requests)==4 and len(health)==3 and health[-1]['status']=='deferred'
 print('PASS: UTC quota reset, fail-closed ledger, four-request total cap and explicit deferrals')
+
+# Empty responses are only complete with an explicitly confirmed local day.
+meta={'date':day,'sport':'badminton','tz':'Asia/Bangkok','nextCursor':None,'complete':True}
+assert S['board_meta'](meta,day)==(None,True)
+assert S['board_meta'](dict(meta,complete=False),day)==(None,False)
+assert S['board_meta'](dict(meta,nextCursor='next',hasNextPage=True),day)==('next',False)
+for bad in (dict(meta,tz='UTC'),dict(meta,date='2026-11-30'),dict(meta,nextCursor='next',hasNextPage=False),dict(meta,hasNextPage=True)):
+ try:S['board_meta'](bad,day)
+ except ValueError:pass
+ else:raise AssertionError('Ambiguous date or pagination accepted')
+assert S['collect']([day],fetch=lambda url:{'data':[],'meta':dict(meta,tz='UTC')},enabled=True)[1][0]['status']=='failed'
+# When there are no missing details, do not waste the last board request.
+from urllib.parse import urlparse,parse_qs
+seen=[]
+def empty_board(url):
+ date=parse_qs(urlparse(url).query)['date'][0];seen.append(date)
+ return {'data':[],'meta':dict(meta,date=date)}
+requested=[day,'2026-11-30','2026-12-02','2026-12-03']
+_,health=S['collect'](requested,fetch=empty_board,enabled=True)
+assert set(seen)==set(requested) and len(seen)==4 and all(r['status']=='ok' for r in health)
+print('PASS: timezone confirmation, pagination integrity and unused detail allowance')
