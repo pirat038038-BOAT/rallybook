@@ -329,6 +329,53 @@ def identity_gap_analysis(rows,matches,selected_day):
         counters["possibleExactIdentity"]+=1
     return dict(sorted(counters.items()))
 
+def league_alias_candidates(rows,matches,selected_day,checked):
+    """Private review only. Never approve an alias from a similar fixture."""
+    def name(v):
+        return key(v) if isinstance(v,str) and len(v)<=200 and not re.search(r"[\x00-\x1f<>]",v) else ""
+    def identity(a,b,start):
+        a,b=name(a),name(b);t=stamp(start)
+        return (*sorted((a,b)),t) if a and b and a!=b and t else None
+    local={};remote={}
+    ids=Counter(r.get("id") for r in rows if isinstance(r,dict) and isinstance(r.get("id"),str))
+    mids=Counter(m.get("id") for m in matches if isinstance(m,dict) and isinstance(m.get("id"),str))
+    for r in rows:
+        if not isinstance(r,dict):continue
+        k=identity(r.get("a"),r.get("b"),r.get("start"))
+        if k and k[-1].date().isoformat()==selected_day:local.setdefault(k,[]).append(r)
+    for m in matches:
+        if not isinstance(m,dict):continue
+        a,b,c=(m.get(x) for x in ("team_a","team_b","competition"))
+        if not all(isinstance(x,dict) for x in (a,b,c)):continue
+        k=identity(a.get("name"),b.get("name"),m.get("start_utc"))
+        if k and k[-1].date().isoformat()==selected_day:remote.setdefault(k,[]).append(m)
+    result=[]
+    for k,group in local.items():
+        candidates=remote.get(k,[])
+        if len(group)!=1 or len(candidates)!=1:continue
+        r,m=group[0],candidates[0]
+        a,b,c=(m[x] for x in ("team_a","team_b","competition"))
+        if not isinstance(r.get("id"),str) or not name(r["id"]) or ids[r["id"]]!=1 or mids[m.get("id")]!=1:continue
+        if r.get("sourceConflicts") or r.get("status") not in RESULT_STATUSES or r.get("status")=="cancelled":continue
+        if r.get("gender") not in ("men","women","mixed") or r["gender"]!=m.get("gender") or r.get("discipline") not in ("teams","indoor") or m.get("discipline")!="indoor":continue
+        if not all(isinstance(v,str) and re.fullmatch(p,v) for v,p in ((m.get("id"),r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(c.get("id"),r"cp_[A-Za-z0-9]+"))) or a["id"]==b["id"]:continue
+        l1,l2=name(r.get("competition")),name(c.get("name"))
+        if not l1 or not l2 or l1==l2:continue
+        result.append({"localMatchId":r["id"],"providerMatchId":m["id"],"providerCompetitionId":c["id"],"localCompetition":r["competition"],"providerCompetition":c["name"],"gender":r["gender"],"startUtc":k[-1].isoformat(),"checkedAt":checked,"status":"review_required"})
+    return sorted(result,key=lambda x:(x["startUtc"],x["localMatchId"]))
+
+def retain_alias_reviews(old,new,now):
+    """Keep recent private proposals across rotating query days, bounded to 100."""
+    entries={}
+    for r in (old if isinstance(old,list) else [])+new:
+        if not isinstance(r,dict) or r.get("status")!="review_required":continue
+        t=stamp(r.get("checkedAt"));start=stamp(r.get("startUtc"))
+        a,b=r.get("localMatchId"),r.get("providerMatchId")
+        if not t or not start or not now-dt.timedelta(days=7)<=t<=now or not isinstance(a,str) or not isinstance(b,str):continue
+        k=(a,b,start)
+        if k not in entries or t>=stamp(entries[k]["checkedAt"]):entries[k]=r
+    return sorted(entries.values(),key=lambda r:stamp(r["checkedAt"]),reverse=True)[:100]
+
 def fixture_inventory(rows,matches,selected_day,now):
     """Count structurally valid potential additions, not confirmed new fixtures."""
     counts=Counter()
@@ -576,6 +623,9 @@ def main():
         state["identityGapAnalysis"]=obstacles
         inventory=fixture_inventory(all_rows,matches,selected_day,now)
         state["fixtureInventory"]=inventory
+        alias_reviews=league_alias_candidates(all_rows,matches,selected_day,checked)
+        state["leagueAliasReviews"]=retain_alias_reviews(state.get("leagueAliasReviews"),alias_reviews,dt.datetime.now(dt.timezone.utc))
+        print(json.dumps({"volleyballLeagueAliasReviewCount":len(alias_reviews),"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballFixtureInventory":inventory,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballIdentityGapAnalysis":obstacles,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballCollectionDiagnostics":diagnostics,"queryDate":selected_day}),flush=True)
