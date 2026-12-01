@@ -365,6 +365,22 @@ assert priority({},terminal,now)==0
 assert not complete({'moneyline':[{'period':'match','bookmakers':[{'name':'unknown','selections':{'A':{'price':1.8},'B':{'price':2.1}}}]}]})
 print('PASS: bounded known-start winner recovery priority and elapsed scheduler.')
 
+# Secondary-market recovery uses only recent source evidence, not retained prices.
+secondary=M['secondary_market_priority']
+evidence={'checkedAt':fresh_stamp,'outcomes':{'totals':'advertised_but_unparsed','setHandicap':'partial_or_unnamed_pair','gameHandicap':'source_reports_zero'}}
+old={'lastSourceMarketOutcomes':evidence,'winnerComplete':True,'winnerCheckedAt':fresh_stamp}
+assert secondary(old,now)==5
+assert priority(old,row,now)==priority({'winnerComplete':True,'winnerCheckedAt':fresh_stamp},row,now)+5
+assert secondary({'lastSourceMarketOutcomes':{**evidence,'outcomes':dict.fromkeys(('totals','setHandicap','gameHandicap'),'advertised_but_unparsed')}},now)==9
+assert secondary({'lastSourceMarketOutcomes':{**evidence,'checkedAt':(now-dt.timedelta(days=2)).isoformat()}},now)==0
+assert secondary({'lastSourceMarketOutcomes':{**evidence,'checkedAt':(now+dt.timedelta(minutes=1)).isoformat()}},now)==0
+assert secondary({'lastSourceMarketOutcomes':{**evidence,'checkedAt':'invalid'}},now)==0
+assert secondary({'lastSourceMarketOutcomes':{**evidence,'outcomes':{'totals':[],'setHandicap':'identity_rejected','gameHandicap':'source_reports_zero'}}},now)==0
+assert secondary({'markets':{'totals':1,'handicap':1}},now)==0
+assert priority(old,terminal,now)==0
+print('PASS: bounded evidence-based secondary tennis market recovery, stale and invalid evidence excluded.')
+
+
 # Provider audit never combines partial quotes across sources or observations.
 audit=R['tennis_winner_audit']
 def aq(mid,side,provider='TennisExplorer',stamp=fresh_stamp,**kw):
