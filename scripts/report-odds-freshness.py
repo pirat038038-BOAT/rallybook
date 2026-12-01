@@ -67,22 +67,32 @@ def inplay_summary(records,ids,live_ids,now,archive_present):
 # Complete, comparable prices must be observed together at one named bookmaker.
 # Do not combine opening/closing, different lines, periods, sources or snapshots.
 REQUIRED_SELECTIONS={'moneyline':{'a','b'},'1x2':{'a','x','b'},'doubleChance':{'1x','12','x2'},'handicap':{'a','b'},'totals':{'over','under'},'setHandicap':{'a','b'},'gameHandicap':{'a','b'},'oddEven':{'odd','even'}}
-def complete_fresh_matches(values,market,now):
+def complete_groups(values,market):
  required=REQUIRED_SELECTIONS.get(market)
  if required is None:return None
  groups={}
  for r,t in values:
-  if not 0<=(now-t).total_seconds()<=3600:continue
-  book=named_book(r)
-  if not book or not isinstance(r.get('selection'),str):continue
+  book=named_book(r);price=r.get('price')
+  if not book or not isinstance(r.get('selection'),str) or type(price) not in (int,float) or not 1<price<100000 or r.get('identityVerified') is False or historical(r) or not observation_is_current(r):continue
   sel=r['selection'].strip().casefold()
   if sel not in required:continue
-  dimensions=(r.get('period'),r.get('unit'),r.get('line'),r.get('source'),r.get('provider'))
+  dimensions=(r.get('period'),r.get('unit'),r.get('line'),r.get('source'),r.get('provider'),r.get('sourceMatchId'),r.get('observationBasis'))
   if not dimensions[0] or not dimensions[1]:continue
   if market in ('handicap','totals','setHandicap','gameHandicap') and dimensions[2] in (None,''):continue
+  # A contradictory explicit phase is not an unknown legacy observation.
+  phase,stage=norm(r.get('phase')),norm(r.get('stage'))
+  live={'live','inplay','in_play'};pre={'prematch','pre_match','pre_game','pregame'}
+  if (phase in live or stage in live or r.get('inPlay') is True) and (phase in pre or stage in pre or r.get('inPlay') is False):continue
   key=(r['matchId'],book,t,quote_stage(r),json.dumps(dimensions,sort_keys=True,ensure_ascii=False))
-  groups.setdefault(key,set()).add(sel)
- return {key[0] for key,sides in groups.items() if required<=sides}
+  groups.setdefault(key,{}).setdefault(sel,set()).add(price)
+ return groups
+
+def complete_fresh_matches(values,market,now):
+ required=REQUIRED_SELECTIONS.get(market)
+ if required is None:return None
+ groups=complete_groups([(r,t) for r,t in values if 0<=(now-t).total_seconds()<=3600],market)
+ return {key[0] for key,sides in groups.items() if required<=sides.keys() and all(len(p)==1 for p in sides.values())}
+
 def summarize(records,ids,now):
  rows={m:[] for m in MARKETS}
  for r in records:
