@@ -187,3 +187,17 @@ assert.equal(calInfo.events.length,2);assert.equal(calInfo.dated,1);assert.equal
 assert.equal(S.badmintonEventWatch({schema:1,events:calInfo.events},'2026-12-01',[]).length,1);
 assert.equal(S.badmintonSeasonSummary(calTest,'2027-01-01'),null);
 console.log('PASS: season catalog and explicit missing-date handling');
+
+const lmBase={country:'GB',competition:'League <test>',gender:'men',provider:'ESPN',status:'scheduled',standings:[{rank:1,points:0,views:{overall:{wins:0,draws:0,losses:0}}},null]};
+const lmAlt={rank:2,points:0,wins:0,draws:0,losses:0};
+const lmRows=[lmBase,{...lmBase,status:'live',footballDataStandings:[lmAlt,lmAlt]},{...lmBase,status:'completed'},{...lmBase,provider:'Other',gender:'women'}];
+const lm=S.footballLeagueMonitor(lmRows);
+assert.equal(lm.length,2);
+const lmMen=lm.find(g=>g.provider==='ESPN');
+assert.equal(lmMen.matches,2);assert.equal(lmMen.primary,10);assert.equal(lmMen.recovered,5);assert.equal(lmMen.missing,5);assert.equal(lmMen.coveragePct,75);
+assert.equal(lm.find(g=>g.provider==='Other').coveragePct,50);
+assert(S.footballLeagueMonitorHtml(lmRows).includes('League &lt;test&gt;'));
+assert(S.footballLeagueMonitorHtml(lmRows).includes('75.00%'));
+assert.equal(S.footballLeagueMonitorHtml([]),'');
+assert.equal(S.footballLeagueMonitor([{...lmBase,standings:[{rank:0,points:0,wins:0,draws:0,losses:0},null],form:{records:[[1,2,3],[1,2,3]]}}])[0].primary,4);
+console.log('PASS: football league monitor separates verified fallback, zero counts, source scope and excludes historical form');
