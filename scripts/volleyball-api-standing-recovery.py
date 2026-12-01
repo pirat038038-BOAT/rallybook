@@ -40,7 +40,7 @@ def bind(rows,external,statuses=('scheduled','live')):
         comp=m.get("competition") or {}
         if not all(isinstance(x,dict) for x in (a,b,comp)):continue
         t=stamp(m.get("start_utc"))
-        if not t or not all(isinstance(x,str) and x for x in (a.get("id"),b.get("id"),comp.get("id"),m.get("id"))):continue
+        if not t or not all(isinstance(x,str) and re.fullmatch(p,x) for x,p in ((a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(comp.get("id"),r"cp_[A-Za-z0-9]+"),(m.get("id"),r"mt_[A-Za-z0-9]+"))):continue
         if remote_ids[m["id"]]!=1 or not key(comp.get("name")) or not key(b.get("name")):continue
         if a["id"]==b["id"] or not key(a.get("name")) or key(a.get("name"))==key(b.get("name")):continue
         candidates=[]
@@ -154,8 +154,10 @@ def final_result(m):
     if wins!=[a,b]:return None
     return [str(a),str(b)],parts,1 if a>b else 2
 
-def fill_results(doc,external,checked):
-    links=bind(doc["matches"],external,("scheduled","live","completed","unconfirmed","postponed","cancelled"))
+RESULT_STATUSES=("scheduled","live","completed","unconfirmed","postponed","cancelled")
+
+def fill_results(doc,external,checked,verified_links=None):
+    links=bind(doc["matches"],external,RESULT_STATUSES) if verified_links is None else verified_links
     by_id={}
     for m in external:
         if isinstance(m,dict) and isinstance(m.get("id"),str):
@@ -163,7 +165,7 @@ def fill_results(doc,external,checked):
     changed=0
     for r in doc["matches"]:
         link=links.get(r["id"])
-        if not link or r.get("status") not in ("scheduled","unconfirmed","completed"):continue
+        if not link or r.get("sourceConflicts") or r.get("status") not in ("scheduled","unconfirmed","completed","live"):continue
         matches=by_id.get(link[4],[])
         if len(matches)!=1:continue
         m=matches[0];result=final_result(m)
@@ -172,17 +174,22 @@ def fill_results(doc,external,checked):
         if link[3][0]!=m["team_a"]["id"]:score=score[::-1];parts=parts[::-1];winner=3-winner
         old=r.get("score") or []
         if not isinstance(old,list):continue
-        if any(v not in (None,"") for v in old) and (len(old)!=2 or any(v not in (None,"") and set_count(v)!=int(score[i]) for i,v in enumerate(old))):continue
+        if any(v not in (None,"") for v in old):
+            if len(old)!=2:continue
+            # A live set-win total may advance, but never decrease. Existing
+            # final/unknown-status observations still require exact agreement.
+            if any(v not in (None,"") and (set_count(v) is None or (set_count(v)>int(score[i]) if r.get("status")=="live" else set_count(v)!=int(score[i]))) for i,v in enumerate(old)):continue
         prior=r.get("periodScores") or []
         if not isinstance(prior,list):continue
         if any(prior) and prior!=parts:
             if len(prior)!=2 or any(not isinstance(x,list) for x in prior):continue
             if any(len(side)>len(parts[i]) or any(v not in (None,"") and set_count(v)!=int(parts[i][j]) for j,v in enumerate(side)) for i,side in enumerate(prior)):continue
-        if r.get("winner") not in (None,winner):continue
+        if r.get("winner") is not None and (type(r["winner"]) is not int or r["winner"]!=winner):continue
         if r.get("status")=="completed" and len(old)==2 and all(v not in (None,"") for v in old) and len(prior)==2 and all(isinstance(x,list) and len(x)==len(parts[i]) and all(set_count(v)==int(parts[i][j]) for j,v in enumerate(x)) for i,x in enumerate(prior)) and r.get("winner")==winner:continue
         r.update(status="completed",score=score,periodScores=parts,winner=winner)
         evidence=dict(provider="VolleyballAPI",source=BASE+"/matches/"+m["id"],checkedAt=checked)
-        r["alsoReportedBy"]=[x for x in r.get("alsoReportedBy",[]) if x.get("provider")!="VolleyballAPI"]+[evidence]
+        old_evidence=r.get("alsoReportedBy")
+        r["alsoReportedBy"]=[x for x in (old_evidence if isinstance(old_evidence,list) else []) if isinstance(x,dict) and x.get("provider")!="VolleyballAPI"]+[evidence]
         r["volleyballResultRecovery"]=evidence
         changed+=1
     return changed
@@ -209,9 +216,10 @@ def fetch(path,token,params=None):
     return data,int(remaining) if remaining and remaining.isdigit() else None,int(limit) if limit and limit.isdigit() else None,meta
 
 def needs_result(row,now):
-    if row.get("sourceConflicts") or row.get("status") not in ("scheduled","unconfirmed","completed"):return False
+    if row.get("sourceConflicts") or row.get("status") not in ("scheduled","unconfirmed","completed","live"):return False
     start=stamp(row.get("start"))
     if not start or start>now:return False
+    if row.get("status")=="live":return now-start>=dt.timedelta(hours=3)
     score=row.get("score") or []
     parts=row.get("periodScores") or []
     if row.get("status")!="completed" or type(row.get("winner")) is not int or row.get("winner") not in (1,2):return True
@@ -379,8 +387,9 @@ def main():
         state["collectionDiagnostics"]=diagnostics
         print(json.dumps({"volleyballCollectionDiagnostics":diagnostics,"queryDate":selected_day}),flush=True)
         metadata=META["recover"](all_rows,matches,checked,complete_page)
+        result_links=bind(all_rows,matches,RESULT_STATUSES)
         for path,snapshot in docs.values():
-            n=fill_results(snapshot,matches,checked)
+            n=fill_results(snapshot,matches,checked,result_links)
             if n or metadata:save(path,snapshot)
             recovered+=n
         print(json.dumps({"volleyballResultRecovery":recovered,"volleyballMetadataRecovery":metadata,"queryDate":selected_day}),flush=True)
