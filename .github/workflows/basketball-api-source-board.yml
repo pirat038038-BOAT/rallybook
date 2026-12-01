@@ -1,0 +1,28 @@
+name: Basketball free API source board regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/api-basketball-source-board.py'
+      - 'scripts/api-sports-extra-probe.py'
+      - 'scripts/check-api-basketball-source-board.py'
+      - 'scripts/check-api-basketball-source-board.cjs'
+      - 'dist/sports-daily.js'
+      - '.github/workflows/basketball-api-source-board.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python scripts/check-api-basketball-source-board.py
+      - run: python scripts/check-api-sports-extra-probe.py
+      - run: node scripts/check-api-basketball-source-board.cjs
+      - run: node scripts/check-sports-daily.cjs
