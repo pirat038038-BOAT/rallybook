@@ -106,6 +106,22 @@ def detail_targets(rows,days,hour):
  p,o=rotate(primary),rotate(other)
  return [v for v in (p[:1]+o[:1]+p[1:]+o[1:])][:2]
 
+def board_meta(meta,day):
+ # The API returns local-day metadata only when tz is actually applied.
+ # Never count an empty UTC-day response as an empty Bangkok-day board.
+ if not isinstance(meta,dict) or meta.get('date')!=day or meta.get('sport')!='badminton' or meta.get('tz')!='Asia/Bangkok':
+  raise ValueError('Response sport/date/timezone mismatch')
+ cursor=meta.get('nextCursor')
+ if cursor is not None and (not isinstance(cursor,str) or not cursor):
+  raise ValueError('Invalid cursor')
+ if meta.get('complete') is not True:
+  return cursor,False
+ if cursor:
+  if meta.get('hasNextPage') is False:raise ValueError('Conflicting pagination')
+  return cursor,False
+ if meta.get('hasNextPage') is True:raise ValueError('Missing next page cursor')
+ return None,'nextCursor' in meta or meta.get('hasNextPage') is False
+
 def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
  key=os.environ.get('SPORTSAPI_BADMINTON_KEY','')
  if enabled is None:enabled=bool(key) and os.environ.get('SPORTSAPI_BADMINTON_PUBLICATION_APPROVED')=='true'
@@ -133,14 +149,15 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
    reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
   cursor=None;seen=set();accepted={};conflicts=set();rejected=0;complete=False;reason=''
   # Reserve one request for exact detail when today's board has gaps.
-  while budget>0 and (day==day_order[0] or budget>1):
+  while budget>0 and (day==day_order[0] or budget>1 or not any(detail_gaps(r) for r in rows+list(accepted.values()))):
    if deadline is not None and time.monotonic()+8>deadline:reason='Time budget reached';break
    query={'date':day,'sport':'badminton','tz':'Asia/Bangkok'}
    if cursor:query['cursor']=cursor
    url=BASE+'?'+urllib.parse.urlencode(query);budget-=1
    try:
     payload=fetch(url);meta=payload['meta'];data=payload['data']
-    if meta.get('date')!=day or meta.get('sport')!='badminton' or not isinstance(data,list):raise ValueError('Response identity mismatch')
+    next_cursor,page_complete=board_meta(meta,day)
+    if not isinstance(data,list):raise ValueError('Invalid fixture list')
     checked=dt.datetime.now(TZ).isoformat()
     for x in data:
      try:
@@ -151,10 +168,11 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
        conflicts.add(row['id']);accepted.pop(row['id']);raise ValueError('Duplicate source ID')
       accepted[row['id']]=row
      except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
-    cursor=meta.get('nextCursor')
-    if meta.get('complete') is False:reason='Partial upstream response';break
+    cursor=next_cursor
+    if meta.get('complete') is not True:reason='Partial upstream response';break
     if not cursor:
-     complete=meta.get('hasNextPage') is False or ('nextCursor' in meta and meta.get('nextCursor') is None)
+     complete=page_complete
+     if not complete:reason='Pagination completion not confirmed'
      break
     if not isinstance(cursor,str) or cursor in seen:reason='Invalid pagination';break
     seen.add(cursor)
