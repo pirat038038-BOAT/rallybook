@@ -100,5 +100,30 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(days[-1].isoformat(),"2026-12-09")
         self.assertEqual(days[2].isoformat(),"2026-12-02")
 
+    def test_snapshot_input_health(self):
+        import gzip,json,tempfile
+        with tempfile.TemporaryDirectory() as root:
+            p=Path(root)/"day.json.gz"
+            load=M["load_snapshot"]
+            day="2026-12-01"
+            self.assertEqual(load(p,"daily",day),(None,"missing"))
+            p.write_bytes(b"damaged")
+            self.assertEqual(load(p,"daily",day),(None,"unreadable"))
+            def put(doc):p.write_bytes(gzip.compress(json.dumps(doc).encode()))
+            put([])
+            self.assertEqual(load(p,"archive",day),(None,"invalid_schema"))
+            put(dict(sport="football",date=day,records=[]))
+            self.assertEqual(load(p,"archive",day),(None,"identity_mismatch"))
+            put(dict(sport="volleyball",date=day,matches=[fixture(),fixture()]))
+            self.assertEqual(load(p,"daily",day),(None,"duplicate_fixture"))
+            put(dict(sport="volleyball",date=day,matches=[fixture(),True]))
+            self.assertEqual(load(p,"daily",day),(None,"invalid_fixture"))
+            put(dict(sport="volleyball",date=day,matches=[fixture()]))
+            self.assertEqual(load(p,"daily",day)[1],"ok")
+            put(dict(matches={}))
+            self.assertEqual(load(p,"form",day)[1],"ok")
+            put(dict(date="2026-12-02",matches={}))
+            self.assertEqual(load(p,"form",day),(None,"identity_mismatch"))
+
 if __name__=="__main__":
     unittest.main()

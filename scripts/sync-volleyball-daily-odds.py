@@ -110,6 +110,27 @@ def apply(doc,archive,now):
 def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 
+def load_snapshot(path,kind,date):
+    # Isolate an unreadable optional archive/form; never replace a damaged
+    # canonical daily snapshot with an empty document.
+    if not path.exists():return None,"missing"
+    try:doc=read(path)
+    except (OSError,EOFError,ValueError,TypeError):return None,"unreadable"
+    if not isinstance(doc,dict):return None,"invalid_schema"
+    if kind in ("daily","archive") and (doc.get("sport")!="volleyball" or doc.get("date")!=date):
+        return None,"identity_mismatch"
+    field="records" if kind=="archive" else "matches"
+    values=doc.get(field)
+    if kind=="form":
+        if not isinstance(values,dict):return None,"invalid_schema"
+        # Legacy form documents only contain matches; validate metadata when present.
+        if doc.get("sport","volleyball")!="volleyball" or doc.get("date",date)!=date:return None,"identity_mismatch"
+    elif not isinstance(values,list):return None,"invalid_schema"
+    if kind=="daily":
+        if any(not isinstance(r,dict) or not isinstance(r.get("id"),str) or not r["id"].strip() for r in values):return None,"invalid_fixture"
+        if len({r["id"] for r in values})!=len(values):return None,"duplicate_fixture"
+    return doc,"ok"
+
 def audit_days(now):
     # Inspect existing snapshots only: two previous Bangkok dates and seven
     # future dates, matching the primary daily refresh horizon.
@@ -122,29 +143,26 @@ def main():
         date=day.isoformat()
         daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
         archive=ROOT/"dist/odds-history/volleyball"/(date+".json.gz")
-        if not daily.exists(): continue
-        doc=read(daily)
-        archive_present=archive.exists()
-        if doc.get("sport")!="volleyball" or doc.get("date")!=date:
-            print(json.dumps({"date":date,"auditStatus":"snapshot_identity_mismatch"}),flush=True)
+        doc,daily_status=load_snapshot(daily,"daily",date)
+        if doc is None:
+            if daily_status!="missing":print(json.dumps({"date":date,"auditStatus":daily_status}),flush=True)
             continue
-        archived=read(archive) if archive_present else {"sport":"volleyball","date":date,"records":[]}
-        if archived.get("sport")!="volleyball" or archived.get("date")!=date or not isinstance(archived.get("records"),list):
-            print(json.dumps({"date":date,"auditStatus":"archive_identity_or_schema_mismatch"}),flush=True)
-            archived={"sport":"volleyball","date":date,"records":[]}
-            archive_present=False
+        archived,archive_status=load_snapshot(archive,"archive",date)
+        archive_present=archived is not None
+        if archived is None:archived={"sport":"volleyball","date":date,"records":[]}
         result=apply(doc,archived,now)
         form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
+        form_doc,form_status=load_snapshot(form,"form",date)
         audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]
-        doc["volleyballColumnAudit"]=audit(doc,read(form) if form.exists() else {},now)
-        doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"measuredAt":now.isoformat()}
+        doc["volleyballColumnAudit"]=audit(doc,form_doc or {},now)
+        doc["volleyballArchiveSync"]={**result,"archivePresent":archive_present,"archiveStatus":archive_status,"formStatus":form_status,"measuredAt":now.isoformat()}
         data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
         with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
             tmp=pathlib.Path(f.name)
             f.write(data)
         try: tmp.replace(daily)
         finally: tmp.unlink(missing_ok=True)
-        print(json.dumps({"date":date,**result}),flush=True)
+        print(json.dumps({"date":date,**result,"archiveStatus":archive_status,"formStatus":form_status}),flush=True)
 
 if __name__=="__main__":
     main()
