@@ -54,3 +54,16 @@ future={'days':{(dt.date.fromisoformat(day)+dt.timedelta(days=i)).isoformat():{'
 assert planned(day,future,t)==['2026-11-30','2026-12-01']
 assert planned(day,future,t+dt.timedelta(hours=6))==['2026-11-30','2026-12-01','2026-12-02']
 print('PASS: future date rotation, current-day priority, six-hour cache and unchanged daily/monthly ceilings')
+
+P=runpy.run_path(str(ROOT/'scripts/project-sportapi-ai-board.py'))
+row={'id':'sportapi-ai-football-1','provider':'SportAPI.ai','sourceDate':'2026-12-01','date':'2026-12-01','start':'2026-12-01T08:00:00Z','competition':'League','a':'A','b':'B','status':'completed','score':[2,0]}
+pc={'days':{'2026-12-01':{'checkedAt':t.isoformat(),'matches':[row]},'2026-11-30':{'checkedAt':t.isoformat(),'matches':[]}}}
+assert P['project'](pc,t,False)['days']=={}
+pd=P['project'](pc,t,True)['days']['2026-12-01']
+assert pd['window']=='complete' and len(pd['matches'])==1 and pd['matches'][0]['score']==[2,0]
+assert pd['matches'][0]['time']=='15:00' and 'id' not in pd['matches'][0]
+assert len(pd['sourceCheckedAt'])==2
+assert P['project'](pc,t+dt.timedelta(hours=3),True)['days']['2026-12-01']['window']=='unavailable'
+pc['days']['2026-12-01']['matches']=[row,row]
+assert P['project'](pc,t,True)['days']['2026-12-01']['matches']==[]
+print('PASS: SportAPI.ai gated minimal projection, expiry, duplicate rejection and Thai kickoff')

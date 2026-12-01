@@ -146,6 +146,8 @@ try:
  subprocess.run([sys.executable,'scripts/report-sportapi-ai-overlap.py'],cwd=ROOT,check=True,timeout=30)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional SportAPI.ai overlap diagnostic failed safely:',type(e).__name__,flush=True)
+# Always refresh or clear the publication projection; failure aborts publication.
+subprocess.run([sys.executable,'scripts/project-sportapi-ai-board.py'],cwd=ROOT,check=True,timeout=30)
 refresh_sports_details()
 subprocess.run([sys.executable,'scripts/report-odds-freshness.py'],cwd=ROOT,check=True,timeout=90)
 subprocess.run([sys.executable,'scripts/free-odds-supplement.py'],cwd=ROOT,check=True,timeout=90)
