@@ -72,7 +72,7 @@ jobs:
           else:
               r = json.loads(p.read_text())
               lines += ['| Item | Value |','|---|---|']
-              for k in ('status','reason','requests','usageChecks','httpStatus','errorType'):
+              for k in ('status','reason','mode','requests','usageChecks','httpStatus','errorType'):
                   if k in r:lines.append(f'| {k} | {r[k]} |')
               for k,v in r.get('balance',{}).items():lines.append(f'| {k} (before last data call) | {v} |')
               for k in ('fixtureMatchAudit','extraFixturePageAudit'):
@@ -82,8 +82,13 @@ jobs:
               if 'fixtureSweep' in r:
                   sw = r['fixtureSweep']
                   lines += ['', '### Bounded fixture sweep', '', '| Item | Value |','|---|---|']
-                  for k in ('pages','rowsReturned','validRows','rejectedRows','providerTotal','allReportedRowsObserved'):
+                  for k in ('pages','rowsReturned','validRows','rejectedRows','distinctPositiveFixtureIds','duplicateFixtureIds','rowsWithDuplicateId','providerTotal','allReportedRowsObserved'):
                       lines.append(f'| {k} | {sw.get(k)} |')
+              if 'fixtureSlices' in r:
+                  lines += ['', '### Fixture filters (not additive)', '', '| Filters | Valid rows | Reported total | Complete page |','|---|---|---|---|']
+                  for sw in r['fixtureSlices']:
+                      scope = ', '.join(f'{k}={v}' for k,v in sorted(sw['filters'].items()))
+                      lines.append(f"| {scope} | {sw.get('validRows')} | {sw.get('providerTotal')} | {sw.get('allReportedRowsObserved')} |")
               lines += ['', 'Read-only diagnostic; not a verified website import.']
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
               f.write('\n'.join(lines)+'\n')
