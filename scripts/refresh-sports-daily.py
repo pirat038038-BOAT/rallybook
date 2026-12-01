@@ -329,7 +329,7 @@ def badminton_day_health(day,reports,rows):
  # A successful board for another day or a detail request is not proof
  # of today's schedule. Date-less sources qualify only with rows on this day.
  observed={r.get('provider') for r in rows if r.get('date')==day}
- relevant=[r for r in reports if r.get('date') in (None,day) and r.get('scope')!='season_calendar']
+ relevant=[r for r in reports if r.get('date') in (None,day) and r.get('scope') not in ('season_calendar','reference_catalog')]
  def is_board(r):
   if r.get('scope')=='exact_fixture_detail':return False
   return r.get('date')==day or r.get('provider') in observed
