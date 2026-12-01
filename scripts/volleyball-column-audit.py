@@ -22,11 +22,13 @@ def fresh_pair(row, now):
     try:start=datetime.fromisoformat(row['start'].replace('Z','+00:00'))
     except (KeyError,TypeError,ValueError,AttributeError):return False
     if not start.tzinfo:return False
-    q=row.get('priceInfo') or {}; prices=row.get('prices') or []; sides=q.get('sides') or []
-    if len(prices)!=2 or not all(numeric(v) and 1<v<100000 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return False
+    q=row.get('priceInfo'); prices=row.get('prices')
+    if not isinstance(q,dict) or not isinstance(prices,list):return False
+    sides=q.get('sides')
+    if not isinstance(sides,list) or len(prices)!=2 or not all(numeric(v) and 1<v<100000 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return False
     book=sides[0].get('bookmaker')
     if not isinstance(book,str) or book.strip().casefold() in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') or book!=sides[1].get('bookmaker') or q.get('sameBookmaker') is False:return False
-    if q.get('identityVerified') is False or q.get('sourceConflicts') or [s.get('price') for s in sides]!=prices:return False
+    if q.get('identityVerified') is False or q.get('sourceConflicts') or q.get('conflict') or [s.get('price') for s in sides]!=prices:return False
     try:t=datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
     except (KeyError,TypeError,ValueError,AttributeError):return False
     if not t.tzinfo or not 0<=(now-t).total_seconds()<=3600:return False
