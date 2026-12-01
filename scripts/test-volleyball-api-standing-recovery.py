@@ -304,4 +304,28 @@ class Tests(unittest.TestCase):
             self.assertEqual(M["bind"]([r],[m]),{})
         self.assertEqual(M["bind"]([row(a="Alpha Club"),row(id="other",a="Alpha  Club")],[m]),{})
 
+
+    def test_rolling_request_history(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime(2026,12,1,14,tzinfo=timezone.utc)
+        recent=(now-timedelta(hours=1)).isoformat()
+        expired=(now-timedelta(hours=24)).isoformat()
+        self.assertEqual(M["rolling_requests"]({"lastAttempt":recent},now),[recent,recent])
+        self.assertEqual(M["rolling_requests"]({"requestAttempts":[expired,recent]},now),[recent])
+        for invalid in ("bad",{},[None],["bad"],[(now+timedelta(seconds=1)).isoformat()]):
+            self.assertIsNone(M["rolling_requests"]({"requestAttempts":invalid},now))
+
+    def test_rolling_request_reserve_caps_at_45(self):
+        from datetime import datetime,timezone,timedelta
+        from unittest.mock import patch
+        now=datetime(2026,12,1,14,tzinfo=timezone.utc)
+        recent=(now-timedelta(hours=1)).isoformat()
+        state={"requestAttempts":[recent]*44}
+        with patch.dict(M["reserve_request"].__globals__,{"save_state":lambda s:None}):
+            self.assertTrue(M["reserve_request"](state,now))
+            self.assertEqual(len(state["requestAttempts"]),45)
+            self.assertFalse(M["reserve_request"](state,now))
+            self.assertTrue(M["reserve_request"](state,now+timedelta(hours=24)))
+            self.assertEqual(len(state["requestAttempts"]),1)
+
 if __name__=="__main__":unittest.main()
