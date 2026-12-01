@@ -27,3 +27,15 @@ let standingsHtml=metadata(standing,'standings','12','2026-2027');
 assert(standingsHtml.includes('&lt;East&gt;'));assert(standingsHtml.includes('80.00%'));assert.equal((standingsHtml.match(/80\.00%/g)||[]).length,1);assert(standingsHtml.includes('<td>100</td>'));assert(standingsHtml.includes('<td>-9</td>'));assert(standingsHtml.includes('Free Plan จำกัดสิทธิ์'));assert(!standingsHtml.includes('<script>'));
 assert(!metadata({...standing,tables:[standing.tables[0],standing.tables[0]]},'standings','12','2026-2027').includes('Alpha'));
 console.log('PASS scoped team and standings metadata, valid numeric zero, win percentages, duplicate veto, path safety, retained status and escaped HTML');
+
+const exportRows=c.window.RallybookSports.apiBasketballSourceRows,exportCSV=c.window.RallybookSports.apiBasketballCsv;
+const sourceRow={...row,id:'api-basketball-19',sourceMatchId:'19',a:' =HYPERLINK("x")',b:'Team, B',leagueId:'12',season:'2026-2027',time:'08:00'};
+const records=exportRows({...doc,matches:[sourceRow]},date);
+assert.equal(records.length,2);assert.equal(records[0].length,records[1].length);
+assert.equal(records[1][12],20);assert.equal(records[1][20],null);assert.equal(records[1][22],'19');assert.equal(records[1][25],'API-Basketball');
+assert.equal(exportRows({...doc,matches:[sourceRow,sourceRow]},date).length,1);
+assert.equal(exportRows({...doc,matches:[sourceRow]},'2026-12-02').length,0);
+const csvText=exportCSV(records);
+assert(csvText.startsWith('\uFEFF'));assert(csvText.includes("' =HYPERLINK"));assert(csvText.includes('"Team, B"'));
+assert(exportCSV([[-9,'-9','\t=1','a"b']]).includes('"-9","\'-9","\'\t=1","a""b"'));
+console.log('PASS source-separated CSV, column alignment, duplicates, formula protection and numeric values');
