@@ -294,3 +294,16 @@ assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-03'
 assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{range:'past',status:'finished'})),['Past Open']);
 assert.equal(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{query:'jpn',level:'senior'}).length,0);
 console.log('PASS: season calendar search, date ranges, missing dates, category and sort');
+
+{
+ const now=Date.parse('2026-12-01T08:00:00Z'),stamp=new Date(now).toISOString();
+ const team={rank:1,points:7,wins:2,draws:1,losses:0,played:3,goalsFor:5,goalsAgainst:1,goalDifference:4,rankHistory:[{date:'2026-11-30',rank:3},{date:'2026-12-01',rank:1},{date:'2026-12-02',rank:5}]};
+ const pair={season:'2026/27',checkedAt:stamp,a:team,b:{...team,rank:2,rankHistory:[]}};
+ const r={time:'15:00',competition:'League',a:'A',b:'B',status:'scheduled',checkedAt:stamp,standings:pair};
+ const doc={provider:'SportAPI.ai',enabled:true,checkedAt:stamp,days:{'2026-12-01':{window:'complete',sourceCheckedAt:{'2026-11-30':stamp,'2026-12-01':stamp},matches:[r]}}};
+ const html=S.sportApiFootballBoard(doc,'2026-12-01',now);
+ assert(html.includes('แข่ง 3 · ได้/เสีย 5/1 · GD 4'));
+ assert(html.includes('อันดับที่บันทึก 2 วัน')&&html.includes('<svg role="img"')&&!html.includes('2026-12-02'));
+ assert((html.match(/<circle /g)||[]).length===2);
+ console.log('PASS SportAPI.ai observed ranking chart and goal stats');
+}
