@@ -1,0 +1,23 @@
+name: Badminton cross-source evidence
+on:
+  pull_request:
+    paths:
+      - "scripts/refresh-sports-daily.py"
+      - "scripts/badminton-sportsapi.py"
+      - "scripts/check-badminton-evidence.py"
+      - "scripts/check-badminton-sportsapi-detail.py"
+      - ".github/workflows/badminton-cross-source-evidence.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python scripts/check-badminton-evidence.py
+      - run: python scripts/check-badminton-sportsapi-detail.py
+      - run: python scripts/check-badminton-config.py

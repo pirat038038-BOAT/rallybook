@@ -1,3 +1,4 @@
+import collections
 """Free ESPN daily snapshots, Bangkok dates, retained history on partial failures."""
 import argparse,copy,concurrent.futures,datetime as dt,gzip,json,pathlib,urllib.request,re,runpy,unicodedata,time
 from zoneinfo import ZoneInfo
@@ -231,6 +232,40 @@ def badminton_exact_association(a,b):
  if names(a)!=names(b) or not all(names(a)) or len(set(names(a)))!=2:return False
  if not identity(a.get('competition') or '') or identity(a.get('competition') or '')!=identity(b.get('competition') or ''):return False
  return not any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline'))
+def badminton_reported_sources(row):
+ # A previously merged row can already represent another provider.
+ return {row.get('provider')}|{p.get('provider') for p in row.get('alsoReportedBy',[]) if isinstance(p,dict)}
+def badminton_can_merge(a,b):
+ if not badminton_exact_association(a,b) or a.get('sourceConflicts') or b.get('sourceConflicts'):return False
+ # Avoid merging distinct fixtures from a source already represented.
+ # A repeated observation of the identical source URL is safe.
+ for r,s in ((a,b),(b,a)):
+  if s.get('provider') in badminton_reported_sources(r):
+   if r.get('provider')==s.get('provider'):return False
+   if not any(p.get('provider')==s.get('provider') and p.get('source')==s.get('source') for p in r.get('alsoReportedBy',[]) if isinstance(p,dict)):return False
+ return True
+
+def badminton_duplicate_review(rows):
+ # Review possible duplicates without fuzzy player aliases or changing IDs.
+ # Same exact names + close kickoff is a review signal, never merge evidence.
+ buckets=collections.defaultdict(list)
+ for r in rows:
+  names=sorted(identity(r.get(k) or '') for k in ('a','b'))
+  if all(names) and names[0]!=names[1]:buckets[tuple(names)].append(r)
+ total=0;examples=[]
+ for group in buckets.values():
+  for i,a in enumerate(group):
+   for b in group[i+1:]:
+    if a.get('provider')==b.get('provider'):continue
+    try:
+     x,y=[dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')) for r in (a,b)]
+     if x.tzinfo is None or y.tzinfo is None or abs((x-y).total_seconds())>1800:continue
+    except (ValueError,TypeError,KeyError,AttributeError):continue
+    if any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline')):continue
+    total+=1
+    if len(examples)<50:examples.append({'matchIds':sorted([a['id'],b['id']]),'kickoffDifferenceSeconds':int(abs((x-y).total_seconds())),'sameCompetition':identity(a.get('competition') or '')==identity(b.get('competition') or ''),'reason':'ambiguous_or_unmerged_exact' if badminton_exact_association(a,b) else 'competition_or_kickoff_mismatch'})
+ return {'candidatePairs':total,'examples':examples,'truncated':total>len(examples),'policy':'review_only_no_fuzzy_merge'}
+
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 FOOTBALL_FILL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
 def deduplicate(rows):
@@ -246,8 +281,8 @@ def deduplicate(rows):
   key=(m['date'],m.get('time'),*sorted([identity(m['a']),identity(m['b'])]))
   choices=seen.setdefault(key,[])
   badminton='-badminton-' in m['id']
-  if badminton and m['provider'] in ('BWF import','SportsAPI','Badminton API'):
-   candidates=[x for x in choices if x['provider']!=m['provider'] and badminton_exact_association(x,m)]
+  if badminton:
+   candidates=[x for x in choices if badminton_can_merge(x,m)]
    old=candidates[0] if len(candidates)==1 else None
   elif '-football-' in m['id'] and ('time' in m.get('fieldEvidence',{}) or any('time' in x.get('fieldEvidence',{}) for x in choices)):
    candidates=[x for x in choices if x['provider']!=m['provider'] and FOOTBALL_FILL['key'](m) is not None and FOOTBALL_FILL['key'](m)==FOOTBALL_FILL['key'](x) and FOOTBALL_FILL['compatible'](m,x)]
@@ -272,15 +307,16 @@ def deduplicate(rows):
    elif m['status']=='completed' and old['status'] not in ['completed','cancelled']:
     proofs[(old['provider'],old['source'])]={'provider':old['provider'],'source':old['source'],'checkedAt':old['checkedAt']};old.clear();old.update(m)
    elif old['status']=='completed' and old.get('winner') is None and m['status']=='completed' and m.get('winner') is not None:old['winner']=m['winner']
-   if m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):
+   if not badminton and m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):
     old.update(country=m['country'],countryBasis='league')
     if '-football-' in m['id']:
      old.get('fieldEvidence',{}).pop('country',None)
      evidence=m.get('fieldEvidence',{}).get('country') or FOOTBALL_FILL['proof'](m,'country')
      if FOOTBALL_FILL['valid_evidence'](evidence):old.setdefault('fieldEvidence',{})['country']=evidence
-   for field in ['country','gender','discipline']:
-    if not old.get(field) and m.get(field):old[field]=m[field]
-   old['sourceContexts']=list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
+   if not badminton:
+    for field in ['country','gender','discipline']:
+     if not old.get(field) and m.get(field):old[field]=m[field]
+   old['sourceContexts']=list({(c.get('provider'),c.get('providerMatchId'),c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values()) if badminton else list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=[q for q in quotes if not q.get('rowBinding') or q['rowBinding']=={k:old.get(k) for k in ('id','aId','bId','start')}] if badminton else quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
    old['alsoReportedBy']=[p for p in proofs.values() if p['source']!=old['source']];continue
   choices.append(m);result.append(m)
  for row in result:
@@ -411,9 +447,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
    if sport=='badminton':
+    doc['duplicateReview']=badminton_duplicate_review(clean)
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=badminton_day_health(day.isoformat(),reports[sport],results[sport]);doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
    if sport=='football':doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
+   if sport=='badminton':available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':

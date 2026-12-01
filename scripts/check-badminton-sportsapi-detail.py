@@ -102,3 +102,10 @@ requested=[day,'2026-11-30','2026-12-02','2026-12-03']
 _,health=S['collect'](requested,fetch=empty_board,enabled=True)
 assert set(seen)==set(requested) and len(seen)==4 and all(r['status']=='ok' for r in health)
 print('PASS: timezone confirmation, pagination integrity and unused detail allowance')
+
+# Final game evidence gets priority on alternating hours; metadata still gets a turn.
+completed=S['normalize'](raw,day,checked)
+metadata=dict(completed,id='metadata',status='scheduled',winner=None,score=[None,None],periodScores=[[],[]])
+assert S['detail_targets']([metadata,completed],[day],0)[0]['id']==completed['id']
+assert {S['detail_targets']([metadata,completed],[day],h)[0]['id'] for h in (0,1,3)} <= {metadata['id'],completed['id']}
+print('PASS: completed-game recovery priority within unchanged request cap')
