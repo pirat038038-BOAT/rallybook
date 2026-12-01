@@ -12,15 +12,29 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
-def summarize(payload, day):
+STATUS_MAP = {
+    "Scheduled": "scheduled", "LIVE": "live", "FT": "completed",
+    "AET": "completed", "PENS": "completed", "Postponed": "postponed",
+    "Cancelled": "cancelled", "Suspended": "suspended",
+}
+
+def source_dates_for_bangkok(day):
+    """Source calendar dates intersecting a Bangkok calendar day."""
+    date = dt.date.fromisoformat(day)
+    start = dt.datetime.combine(date, dt.time.min, ZoneInfo("Asia/Bangkok"))
+    end = start + dt.timedelta(days=1) - dt.timedelta(microseconds=1)
+    berlin = ZoneInfo("Europe/Berlin")
+    return sorted({t.astimezone(berlin).date().isoformat() for t in (start, end)})
+
+def normalize_fixtures(payload, day):
+    """Produce source-scoped rows for internal staging only; no canonical merge."""
     if not isinstance(payload, dict) or payload.get("success") is not True or not isinstance(payload.get("data"), list):
         raise ValueError("invalid fixture envelope")
     if payload.get("date", day) != day:
         raise ValueError("calendar date mismatch")
     rows = payload["data"]
     ids = collections.Counter(r.get("id") for r in rows if isinstance(r, dict) and type(r.get("id")) is int)
-    leagues = set()
-    counts = collections.Counter()
+    result = []
     for r in rows:
         if not isinstance(r, dict) or type(r.get("id")) is not int or r["id"] <= 0 or ids[r["id"]] != 1:
             continue
@@ -34,13 +48,30 @@ def summarize(payload, day):
                 continue
         except (KeyError, ValueError, TypeError, AttributeError):
             continue
-        if r.get("status") not in ("Scheduled","LIVE","FT","AET","PENS","Postponed","Cancelled","Suspended"):
+        status = r.get("status")
+        if not isinstance(status, str) or status not in STATUS_MAP:
             continue
-        leagues.add(r["league_id"])
-        counts["valid"] += 1
-        if r["status"] in ("FT","AET","PENS") and all(type(r.get(k)) is int and 0 <= r[k] <= 100 for k in ("home_score","away_score")):
-            counts["finalScores"] += 1
-    return {"received":len(rows),"valid":counts["valid"],"rejected":len(rows)-counts["valid"],"leagues":len(leagues),"finalScores":counts["finalScores"]}
+        local = kickoff.astimezone(ZoneInfo("Asia/Bangkok"))
+        score = [None, None]
+        if status in ("FT", "AET", "PENS") and all(type(r.get(k)) is int and 0 <= r[k] <= 100 for k in ("home_score", "away_score")):
+            score = [r["home_score"], r["away_score"]]
+        result.append({
+            "id": "sportapi-ai-football-" + str(r["id"]),
+            "provider": "SportAPI.ai", "sourceMatchId": r["id"],
+            "sourceLeagueId": r["league_id"], "sourceTeamIds": [r["home_id"], r["away_id"]],
+            "sourceDate": day, "date": local.date().isoformat(), "time": local.strftime("%H:%M"),
+            "start": kickoff.astimezone(dt.timezone.utc).isoformat(),
+            "competition": r["league_name"].strip(), "a": r["home_team"].strip(), "b": r["away_team"].strip(),
+            "status": STATUS_MAP[status], "sourceStatus": status, "score": score,
+        })
+    return result
+
+def summarize(payload, day):
+    rows = normalize_fixtures(payload, day)
+    received = len(payload["data"])
+    return {"received": received, "valid": len(rows), "rejected": received-len(rows),
+            "leagues": len({r["sourceLeagueId"] for r in rows}),
+            "finalScores": sum(r["score"][0] is not None for r in rows)}
 
 def rate_limits(headers):
     result = {}
