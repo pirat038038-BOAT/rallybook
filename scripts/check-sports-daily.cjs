@@ -352,3 +352,26 @@ console.log('PASS: season calendar search, date ranges, missing dates, category 
  const sheet=X.tournamentReportSheets(groups,groups,new Set(groups.map(r=>r.key)),r=>r,'football','2026-12-01')[1].rows;const row=sheet.find(r=>r[3]==='Time League');assert.equal(row.at(-4),'00:00');assert.equal(row.at(-3),'23:10');assert.equal(row.at(-2),2);assert.equal(row.at(-1),4);assert.equal(row.length,sheet[0].length);
  console.log('PASS: tournament kickoff range, Thai midnight, missing time, excluded postponed/cancelled, sorting, aligned footer and export');
 }
+
+{
+ const X=S,base={competition:'Slot League',country:'TH',a:'A',b:'B'};
+ const [g]=X.tournamentGroups([{...base,id:'am',time:'08:00',status:'completed'},{...base,id:'pm',time:'20:00',status:'scheduled'},{...base,id:'cancelled',time:'12:00',status:'cancelled'},{...base,id:'unknown',time:'TBD',status:'scheduled'}]);
+ assert(X.tournamentVisible(g,{timeFrom:'08:00',timeTo:'08:00'}));
+ assert(X.tournamentVisible(g,{timeFrom:'19:00'}));
+ assert(X.tournamentVisible(g,{timeTo:'09:00'}));
+ assert(!X.tournamentVisible(g,{timeFrom:'11:00',timeTo:'15:00'}));
+ assert(!X.tournamentVisible(g,{timeFrom:'20:00',timeTo:'08:00'}));
+ assert(!X.tournamentVisible(g,{timeFrom:'24:00'}));
+ assert(!X.tournamentVisible(g,{timeFrom:'07:00',selectedOnly:true},false));
+ assert(X.tournamentVisible(g,{timeFrom:'07:00',selectedOnly:true},true));
+ const jsText=fs.readFileSync('dist/sports-daily.js','utf8');
+ assert(jsText.includes('if(foot)foot.innerHTML=tournamentFooterHTML(groups,shown.map(e=>e.g),new Set(picked.map(e=>e.g.key)))'));
+ assert(jsText.includes('timeFrom.onchange=timeTo.onchange=apply'));
+ console.log('PASS actual fixture kickoff filter, excludes empty interval/cancelled, one-sided bounds, selection preservation and shared footer redraw');
+}
+
+{
+ const X=S,base={competition:'Proof',country:'TH',a:'A',b:'B'};const [g]=X.tournamentGroups([{...base,id:'ok',time:'09:00',status:'scheduled'},{...base,id:'conflict',time:'12:00',status:'scheduled',sourceConflicts:true},{...base,id:'invalid',time:'13:00',status:'scheduled',timeValid:false},{...base,id:'walk',time:'14:00',status:'walkover'}]);
+ assert.equal(g.timedMatches,1);assert.equal(g.timeEligible,3);assert(!X.tournamentVisible(g,{timeFrom:'11:00'}));assert(X.tournamentVisible(g,{timeTo:'09:00'}));assert.equal(X.tournamentTotals([g]).firstTime,'09:00');
+ console.log('PASS: reconciled time filters preserve main conflict and aggregate guards');
+}
