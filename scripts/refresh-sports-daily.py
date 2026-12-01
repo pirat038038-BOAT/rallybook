@@ -263,13 +263,13 @@ def badminton_retain_final(prior,row):
  if prior.get('sourceConflicts') or a!=b or (old_w is not None and new_w is not None and old_w!=new_w):
   saved=copy.deepcopy(prior)
   conflicts=saved.get('sourceConflicts')
-  if not isinstance(conflicts,list):conflicts=[{'reason':'previously_disputed_result'}]
+  if not isinstance(conflicts,list):conflicts=[{'reason':'previously_disputed_result'}] if conflicts else []
   if a!=b or (old_w is not None and new_w is not None and old_w!=new_w):
    proof={k:copy.deepcopy(row.get(k)) for k in ('provider','source','score','winner','checkedAt')}
    proof['reason']='contradictory_same_source_final'
    # Repeated hourly observations must not grow the conflict log.
    if not any(isinstance(x,dict) and all(x.get(k)==proof.get(k) for k in ('provider','source','score','winner','reason')) for x in conflicts):conflicts.append(proof)
-  saved['sourceConflicts']=conflicts[:50];saved['winner']=None
+  saved['sourceConflicts']=conflicts[-50:];saved['winner']=None
   return saved
  return None
 def badminton_exact_association(a,b):

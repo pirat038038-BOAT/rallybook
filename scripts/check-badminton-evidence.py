@@ -241,3 +241,10 @@ assert retain(prior,dict(new,aId='other')) is None
 assert retain(prior,dict(new,status='live')) is None
 assert retain(prior,dict(new,score=['9','0'])) is None
 print('PASS: preserve original badminton final evidence, bounded contradiction history and no silent resolution')
+
+# Empty or absent legacy conflict containers must not create phantom evidence.
+for empty in (None,False,[],{}):
+ r=retain(dict(prior,sourceConflicts=empty),new)
+ assert len(r['sourceConflicts'])==1 and r['sourceConflicts'][0]['score']==new['score']
+assert retain(dict(prior,sourceConflicts=True),new)['sourceConflicts'][0]['reason']=='previously_disputed_result'
+print('PASS: no phantom previous conflict when original evidence is clean')
