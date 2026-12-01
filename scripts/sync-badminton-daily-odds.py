@@ -12,32 +12,37 @@ def instant(v):
  except (ValueError,TypeError,AttributeError):return None
 def valid(v):return type(v) in (int,float) and 1<v<100000
 def binding(row):return {k:row.get(k) for k in ('id','aId','bId','start')}
-def pairs(rows,records,now):
+def pairs(rows,records,now,diagnostics=None):
+ rejected=collections.Counter();group_rejected=collections.Counter();ambiguous=0
  counts=collections.Counter(r.get('id') for r in rows)
  active={r['id']:r for r in rows if counts[r.get('id')]==1 and r.get('status') in ('scheduled','live') and not r.get('sourceConflicts') and not r.get('supplemental') and all(binding(r).values()) and str(r.get('aId'))!=str(r.get('bId')) and all(str(r.get(k)) not in ('None','0','-1','-2') for k in ('aId','bId'))}
  groups=collections.defaultdict(lambda:collections.defaultdict(set))
  for q in records:
-  if not isinstance(q,dict) or q.get('provider')!='MoviOdds' or q.get('market')!='moneyline' or q.get('unit')!='winner' or q.get('line') not in ('',None) or q.get('observationBasis')!='market_polled_at':continue
+  if not isinstance(q,dict):rejected['invalid_record']+=1;continue
+  if q.get('provider')!='MoviOdds' or q.get('market')!='moneyline' or q.get('unit')!='winner' or q.get('line') not in ('',None):rejected['other_provider_or_market']+=1;continue
+  if q.get('observationBasis')!='market_polled_at':rejected['unverified_observation_basis']+=1;continue
   row=active.get(q.get('matchId'))
-  if not row or q.get('dailyBinding')!=binding(row) or (q.get('a'),q.get('b'))!=(row.get('a'),row.get('b')) or q.get('originalSupplementalMatchId'):continue
+  if not row:rejected['no_eligible_fixture']+=1;continue
+  if q.get('dailyBinding')!=binding(row) or (q.get('a'),q.get('b'))!=(row.get('a'),row.get('b')) or q.get('originalSupplementalMatchId'):rejected['identity_binding']+=1;continue
   start=instant(row.get('start'));t=instant(q.get('checkedAt'));download=instant(q.get('downloadedAt'));quoted=instant(q.get('quotedAt'))
-  if not start or not t or not download or not quoted or not quoted<=t<=download<=now or not 0<=(now-t).total_seconds()<=3600:continue
+  if not start or not t or not download or not quoted or not quoted<=t<=download<=now or not 0<=(now-t).total_seconds()<=3600:rejected['invalid_or_stale_time']+=1;continue
   phase=q.get('phase')
   if row['status']=='scheduled':
-   if not now<start or phase!='source_display' or q.get('period')!='match':continue
+   if not now<start or phase!='source_display' or q.get('period')!='match':rejected['phase_mismatch']+=1;continue
    stage='prematch'
   else:
-   if phase!='live' or q.get('period')!='match-inplay' or t<start:continue
+   if phase!='live' or q.get('period')!='match-inplay' or t<start:rejected['phase_mismatch']+=1;continue
    stage='live'
-  if q.get('source')!='https://moviodds.com/odds?sport=badminton' or q.get('bookmaker')!='bet365' or not q.get('sourceMatchId') or not q.get('sourceSelectionId') or not q.get('sourceMarketGroupId') or any(str(q.get(k)).strip().lower() in ('none','null','0','unknown','') for k in ('sourceMatchId','sourceSelectionId','sourceMarketGroupId')):continue
-  if not valid(q.get('price')) or q.get('selection') not in ('A','B'):continue
+  if q.get('source')!='https://moviodds.com/odds?sport=badminton' or q.get('bookmaker')!='bet365' or not q.get('sourceMatchId') or not q.get('sourceSelectionId') or not q.get('sourceMarketGroupId') or any(str(q.get(k)).strip().lower() in ('none','null','0','unknown','') for k in ('sourceMatchId','sourceSelectionId','sourceMarketGroupId')):rejected['source_book_or_selection_identity']+=1;continue
+  if not valid(q.get('price')) or q.get('selection') not in ('A','B'):rejected['invalid_price_or_side']+=1;continue
   key=(row['id'],str(q['sourceMatchId']),str(q['sourceMarketGroupId']),t,download,stage)
   groups[key][q['selection']].add((q['price'],str(q['sourceSelectionId']),quoted))
  candidates=collections.defaultdict(list)
  for (mid,sid,group,t,download,stage),sides in groups.items():
-  if set(sides)!={'A','B'} or any(len(v)!=1 for v in sides.values()):continue
+  if set(sides)!={'A','B'}:group_rejected['incomplete_pair']+=1;continue
+  if any(len(v)!=1 for v in sides.values()):group_rejected['conflicting_side']+=1;continue
   a,b=[next(iter(sides[s])) for s in ('A','B')]
-  if a[1]==b[1]:continue
+  if a[1]==b[1]:group_rejected['duplicate_selection_id']+=1;continue
   quote={'market':'match_winner','phase':stage,'stage':stage,'checkedAt':t.isoformat(),'provider':'MoviOdds','source':'https://moviodds.com/odds?sport=badminton','sameBookmaker':True,'identityVerified':True,'sourceMatchId':sid,'sourceMarketGroupId':group,'rowBinding':binding(active[mid]),'observationBasis':'market_polled_at','dailyArchiveBridge':True,'sides':[{'bookmaker':'bet365','price':v[0]} for v in (a,b)]}
   candidates[mid].append(quote)
  out={}
@@ -45,10 +50,12 @@ def pairs(rows,records,now):
   latest=max(instant(q['checkedAt']) for q in quotes)
   newest=[q for q in quotes if instant(q['checkedAt'])==latest]
   if len({(q['sourceMatchId'],q['sourceMarketGroupId'],tuple(s['price'] for s in q['sides'])) for q in newest})==1:out[mid]=newest[0]
+  else:ambiguous+=1
+ if diagnostics is not None:diagnostics.update({'archiveRecords':len(records),'eligibleFixtures':len(active),'rejectedRecords':dict(rejected),'rejectedGroups':dict(group_rejected),'ambiguousFixtures':ambiguous,'candidateGroups':sum(len(v) for v in candidates.values())})
  return out
 def apply(doc,archive,now):
  if doc.get('sport')!='badminton' or archive.get('sport')!='badminton' or doc.get('date')!=archive.get('date'):raise ValueError('Snapshot identity mismatch')
- recovered=pairs([r for r in doc['matches'] if r.get('date')==doc['date']],archive['records'],now);changed=0;retained=0;updated=filled=refreshed=0
+ diagnostics={};recovered=pairs([r for r in doc['matches'] if r.get('date')==doc['date']],archive['records'],now,diagnostics);changed=0;retained=0;updated=filled=refreshed=0
  for row in doc['matches']:
   q=recovered.get(row['id'])
   if not q:continue
@@ -65,7 +72,7 @@ def apply(doc,archive,now):
    row['priceInfo']=q;row['prices']=[x['price'] for x in q['sides']];row['priceCheck']={'status':'ok','source':q['source'],'checkedAt':q['checkedAt']};changed+=1;updated+=1
    if verified and compatible:refreshed+=1
    else:filled+=1
- return {'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained,'updatedMatches':updated,'filledMatches':filled,'refreshedMatches':refreshed}
+ return {'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained,'updatedMatches':updated,'filledMatches':filled,'refreshedMatches':refreshed,'priceDiagnostics':diagnostics}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def main():
  now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TH).date();health={'checkedAt':now.isoformat(),'dates':{}}

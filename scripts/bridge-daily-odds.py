@@ -40,6 +40,7 @@ def bridge(doc,archive,sport,day,now):
         result['refreshed']=stats['refreshedMatches']
         result['archiveEvidenceChanged']=stats['changes']>0
         result['newerRetained']=stats['newerRetained']
+        result['priceDiagnostics']=stats['priceDiagnostics']
         result['updatedByProvider']={'MoviOdds':stats['updatedMatches']} if stats['updatedMatches'] else {}
         result['completeRecentAfter']=sum(recent(r) for r in eligible.values())
         result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentAfter']
