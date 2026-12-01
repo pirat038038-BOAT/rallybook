@@ -25,3 +25,6 @@ function error(e){$('message').textContent=e.message||'โหลดไม่ส�
 document.addEventListener('click',event=>{const b=event.target.closest('[data-fav-kind]');if(!b)return;try{const added=C.toggle(b.dataset.favKind,b.dataset.favId);b.setAttribute('aria-pressed',String(added));b.textContent=(added?'★ ':'☆ ')+b.textContent.slice(2)}catch(e){error(e)}});
 try{index=await get('daily/index.json');if(view==='status'){await statusPage();setInterval(()=>{if(!document.hidden)statusPage().catch(error)},120000)}else if(view==='match')await matchPage();else await favoritesPage()}catch(e){error(e)}
 })();
+
+/* Private workspaces are optional; never replace existing sports pages. */
+(()=>{const s=document.createElement('script');s.src='/api/data/private-workspaces.js';s.defer=true;document.head.appendChild(s)})();
