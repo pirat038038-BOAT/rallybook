@@ -642,3 +642,24 @@ print('PASS: honest pair availability, zero-valued season records and applicable
 
 # Verify the actual hourly plan using isolated mocked subprocesses.
 runpy.run_path(str(ROOT/'scripts/check-hourly-pipeline-order.py'))
+
+# Live football recovery must not use pre-match, subperiod, stale-status or
+# last-price-change observations. Scheduled recovery counters stay independent.
+import copy
+live_row={**bridge_fixture(),'status':'live','start':'2026-11-30T11:00:00Z','checkedAt':'2026-11-30T11:50:00Z'}
+live_quotes=[bridge_quote(k,provider='MoviOdds',source='https://moviodds.com/odds?sport=football',period='match-inplay',phase='live',observationBasis='market_polled_at',quotedAt='2026-11-30T11:40:00Z') for k in ('A','X','B')]
+def live_run(quotes,fixture=None):
+    doc={'sport':'football','date':bridge_day,'matches':[copy.deepcopy(live_row if fixture is None else fixture)]}
+    archive={'sport':'football','date':bridge_day,'records':quotes}
+    result=B['live_football_bridge'](doc,archive,bridge_day,bridge_now)
+    return result,doc['matches'][0]
+live_stats,live_result=live_run(live_quotes)
+assert live_stats=={'eligibleLive':1,'candidateLive':1,'updatedLive':1,'completeLiveBefore':0,'completeLiveAfter':1}
+assert live_result['priceInfo']['inPlay'] is True and live_result['priceInfo']['draw']==3.2 and live_result['prices']==[2.1,3.0]
+assert live_result['priceInfo']['checkedAt']=='2026-11-30T11:45:00+00:00'
+assert live_run(live_quotes,live_result)[0]['updatedLive']==0
+for invalid in (live_quotes[:2],live_quotes+[{**live_quotes[0],'price':2.2}], [{**q,'period':'match'} for q in live_quotes], [{**q,'period':'1h-inplay'} for q in live_quotes], [{**q,'phase':'source_display'} for q in live_quotes], [{**q,'phase':'prematch','inPlay':True} for q in live_quotes], [{**q,'quotedAt':'2026-11-30T10:59:00Z'} for q in live_quotes], [{**q,'checkedAt':'2026-11-30T12:01:00Z'} for q in live_quotes], [{**q,'observationBasis':'last_price_change'} for q in live_quotes], [{**q,'sourceMatchId':None} for q in live_quotes], live_quotes+[{**q,'sourceMatchId':'different'} for q in live_quotes], [*live_quotes[:2],{**live_quotes[2],'sourceMatchId':'different'}],[*live_quotes[:2],{**live_quotes[2],'bookmaker':'Other'}],[*live_quotes[:2],{**live_quotes[2],'a':'Beta','b':'Alpha'}]):
+    assert live_run(invalid)[0]['updatedLive']==0
+for invalid_row in ({'status':'completed'},{'status':'scheduled'},{'checkedAt':'2026-11-30T10:00:00Z'},{'checkedAt':'2026-11-30T12:01:00Z'},{'sourceConflicts':True}):
+    assert live_run(live_quotes,{**live_row,**invalid_row})[0]['updatedLive']==0
+print('PASS: strict live football recovery, complete same-book 1X2, post-kickoff confirmation, conflicting IDs and phases rejected')
