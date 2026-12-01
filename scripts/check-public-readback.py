@@ -100,3 +100,25 @@ with tempfile.TemporaryDirectory() as tmp:
  assert proof['standingsMissingMatches']==1 and proof['standingsCoveragePct']==50
  assert proof['dates'][today]['standingsCoveragePct']==50
 print('SportAPI.ai standings readback coverage: active denominator, complete pairs, separate source scope.')
+
+# Shared daily reader verification is independent of optional SportAPI.ai files.
+layout=module['sports_daily_layout_readback']
+with tempfile.TemporaryDirectory() as tmp:
+ reader=pathlib.Path(tmp)/'sports-daily.js'
+ reader.write_text("shown.length?table(shown,sport):;u.searchParams.delete('view');async function start(){syncContinuousDailyShell(document);",encoding='utf-8')
+ p='sports-daily.js'
+ sha=hashlib.sha256(reader.read_bytes()).hexdigest()
+ files={p:(sha,reader.stat().st_size,reader)}
+ proof=layout(files,{p:sha},['sports.html'])
+ assert proof['assetReadbackVerified'] and proof['continuousTableCodePresent']
+ assert proof['legacyShellAdapterPresent'] and proof['nativeHtmlPending']
+ assert not proof['browserRenderingVerified']
+ for hashes in ({},{p:'wrong'}):
+  try:layout(files,hashes,[]);raise AssertionError('Unverified reader accepted')
+  except RuntimeError as e:assert 'not checksum verified' in str(e)
+ reader.write_text('grouped(shown,sport)',encoding='utf-8')
+ sha=hashlib.sha256(reader.read_bytes()).hexdigest()
+ proof=layout({p:(sha,reader.stat().st_size,reader)},{p:sha},[])
+ assert not proof['continuousTableCodePresent'] and not proof['legacyShellAdapterPresent']
+ assert not proof['nativeHtmlPending']
+print('PASS daily table reader checksum evidence, stale reader detection and native shell distinction')
