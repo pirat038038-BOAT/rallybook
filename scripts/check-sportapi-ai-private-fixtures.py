@@ -181,3 +181,26 @@ record(history,{**tab,'leagueId':3,'season':'2027/28'},(t+dt.timedelta(days=100)
 assert '1' not in history['rankHistory']
 assert '2027/28' in history['rankHistory']['3']
 print('PASS: real daily rank observations, same-day update, older observation rejected, retention across leagues')
+
+# Observed results are not a backfill or a canonical match database.
+record_results=M['record_result_day'];prune=M['prune_results']
+h={}
+r={**row,'sourceStatus':'FT','start':'2026-12-01T07:00:00Z'}
+stats={'received':5,'valid':4,'rejected':1}
+record_results(h,'2026-12-01',[r,{**r,'id':'future','start':'2026-12-01T10:00:00Z'},{**r,'id':'live','status':'live'},{**r,'id':'bad','score':[None,0]}],stats,t)
+assert h['days']['2026-12-01']['matches']==[r]
+assert h['days']['2026-12-01']['rejected']==1
+assert prune(h,t)['uniqueFinalMatches']==1
+# Later validated corrections replace the old observation, not append it.
+corrected={**r,'score':[1,1]}
+record_results(h,'2026-12-01',[corrected],stats,t+dt.timedelta(minutes=5))
+record_results(h,'2026-12-01',[r],stats,t)
+assert h['days']['2026-12-01']['matches']==[corrected]
+record_results(h,'2026-12-01',[r,r],stats,t+dt.timedelta(minutes=6))
+assert h['days']['2026-12-01']['matches']==[]
+record_results(h,'2026-12-01',[r],stats,t+dt.timedelta(minutes=7))
+record_results(h,'2026-11-30',[{**r,'sourceDate':'2026-11-30','start':'2026-11-30T10:00:00Z'}],stats,t)
+assert prune(h,t)['ambiguousIds']==1 and prune(h,t)['uniqueFinalMatches']==0
+assert prune(h,t+dt.timedelta(days=90))['sourceDays']==0
+assert M['RESULTS'].parent==ROOT/'data'
+print('PASS: observed football final-score history, future/live/invalid exclusion, corrections, duplicates, private scope and 90-day retention')
