@@ -242,6 +242,10 @@ def sweep_summary(pages):
     # across pages rather than counting duplicate rows as new coverage.
     rows=[r for p in pages for r in p.get('data',[])]
     report=fixtures({'data':rows})
+    ids=Counter(r['id'] for r in rows if isinstance(r,dict) and ident(r.get('id')))
+    report['distinctPositiveFixtureIds']=len(ids)
+    report['duplicateFixtureIds']=sum(n>1 for n in ids.values())
+    report['rowsWithDuplicateId']=sum(n for n in ids.values() if n>1)
     metas=[pagination(p) for p in pages]
     expected=list(range(0,LIMIT*len(pages),LIMIT))
     totals={m['providerTotal'] for m in metas}
@@ -265,6 +269,17 @@ def sweep_summary(pages):
         report[key].pop('round_label',None)
     return report
 
+def fixture_scope_plan(at):
+    # Keep unsplit tour filters as well as narrower draw/gender slices.
+    # Null and mixed records remain eligible in the unfiltered listing;
+    # slices are diagnostic samples, not a disjoint partition of all tennis.
+    scopes=[{'tour':tour} for tour in ('atp','wta','challenger','itf','juniors')]
+    scopes.extend({'tour':tour,'gender':gender,'draw':draw}
+                  for tour in ('challenger','itf') for gender in ('men','women') for draw in ('singles','doubles'))
+    utc=at.astimezone(dt.timezone.utc)
+    idx=(utc.date().toordinal()*16+(utc.hour//3)*2)%len(scopes)
+    return [scopes[idx],scopes[(idx+1)%len(scopes)]]
+
 def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None):
     at=at or dt.datetime.now(dt.timezone.utc)
     hour=at.astimezone(dt.timezone.utc).hour
@@ -282,7 +297,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
         report['requests']+=1
         payload=get(path,params,key,history_approved=history and manual)
         summary=history_summary(payload,params) if kind=='history_sample' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
-        report['endpoints'].append({'family':kind,**summary})
+        report['endpoints'].append({'family':kind,**summary,**({'filters':{k:params[k] for k in ('tour','gender','draw') if k in params}} if kind=='fixtures' else {})})
         return payload
     try:
         if usage_only:
@@ -316,26 +331,19 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
         if manual:report['status']='observed';return report
         live=call('/matches',{'status':'live','limit':LIMIT,'offset':0},'live')
         if live is None:report['status']='partial';return report
-        # Every third UTC hour, use spare slots for a deeper fixture sweep.
-        # Live list is still requested in EVERY hourly run. Other hours
-        # preserve the upcoming list and rotate the final enrichment slot.
+        # Offset pagination in the actual sample duplicated many rows even
+        # with consistent totals. Prefer smaller documented server-side
+        # slices; never sum overlapping scopes into a coverage percentage.
         if hour%3==0 and next_page(f) is not None:
-            report['mode']='hourly_fixture_sweep'
-            pages=[f]
-            while len(pages)<3:
-                offset=next_page(pages[-1],(len(pages)-1)*LIMIT)
-                if offset is None:break
-                page=call('/fixtures',{'limit':LIMIT,'offset':offset},'fixtures')
+            report['mode']='hourly_fixture_slices'
+            report['fixtureSlices']=[]
+            for filters in fixture_scope_plan(at):
+                page=call('/fixtures',{**filters,'limit':LIMIT,'offset':0},'fixtures')
                 if page is None:break
-                pages.append(page)
-                if pagination(page)['offset']!=offset:break
-            report['fixtureSweep']=sweep_summary(pages)
-            combined={'data':[r for page in pages for r in page['data']]}
-            report['fixtureMatchAudit']=fixture_match_audit(combined,[live])
-            if report['requests']<4 and report['fixtureSweep']['allReportedRowsObserved']:
-                u=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming')
-                if u is not None:report['fixtureMatchAudit']=fixture_match_audit(combined,[live,u])
-            report['status']='observed' if report['fixtureSweep']['allReportedRowsObserved'] else 'partial'
+                stats=sweep_summary([page])
+                report['fixtureSlices'].append({'filters':filters,**stats,
+                    'fixtureMatchAudit':fixture_match_audit(page,[live])})
+            report['status']='observed' if len(report['fixtureSlices'])==2 else 'partial'
             return report
         u=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming')
         if u is None:report['status']='partial';return report
@@ -471,11 +479,18 @@ def self_test():
         calls.append((path,params.get('offset')))
         if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
         if path=='/matches':return {'data':[]}
+        if 'tour' in params:return {'data':[],'meta':{'count':0,'total':0,'offset':0,'limit':200,'has_more':False}}
         return page1 if params['offset']==0 else page2
     with patch(__name__+'.get',side_effect=hourly_get):
         sr=collect('fake',at=t.replace(hour=9))
-        assert sr['mode']=='hourly_fixture_sweep' and sr['requests']==4 and sr['fixtureSweep']['allReportedRowsObserved']
-        assert [p for p,_ in calls if p!='/usage']==['/fixtures','/matches','/fixtures','/matches']
+        assert sr['mode']=='hourly_fixture_slices' and sr['requests']==4 and len(sr['fixtureSlices'])==2
+        assert all(s['allReportedRowsObserved'] for s in sr['fixtureSlices'])
+        assert sr['fixtureSlices'][0]['filters']!=sr['fixtureSlices'][1]['filters']
+        assert [p for p,_ in calls if p!='/usage']==['/fixtures','/matches','/fixtures','/fixtures']
+    all_scopes={tuple(sorted(s.items())) for h in range(0,24,3) for s in fixture_scope_plan(t.replace(hour=h))}
+    assert len(all_scopes)==13
+    dup=sweep_summary([page1,{**page2,'data':[{'id':1}]}])
+    assert dup['duplicateFixtureIds']==1 and dup['rowsWithDuplicateId']==2 and dup['distinctPositiveFixtureIds']==200
     calls.clear()
     with patch(__name__+'.get',side_effect=hourly_get):
         sr=collect('fake',at=t.replace(hour=10))
