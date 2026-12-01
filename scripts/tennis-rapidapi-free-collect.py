@@ -249,10 +249,13 @@ def choose_followup(task,first_payload,first_params,t):
     kind,path,params=task
     if kind=='live_odds':
         targets=live_targets(first_payload)
-        if not targets:return calendar_task(t)
+        if not targets:return calendar_task(t) if t.hour in (0,12) else upcoming(t,ahead=1)
         eid,key=targets[(t.toordinal()+t.hour//4)%len(targets)]
-        if (t.toordinal()+t.hour//4)%3==0:
+        mode=(t.toordinal()+t.hour//4)%4
+        if mode==0:
             return ('point_by_point',PREFIX+'extend/api/event/pbp/'+key.replace('-','/'),{})
+        if mode==1:
+            return ('odds_history',PREFIX+'extend/api/event/odds/history/'+str(eid),{'sincetime':int((t-dt.timedelta(hours=6)).timestamp())})
         return ('live_odds',PREFIX+'extend/api/event/recent-odds/get/'+str(eid),{'inplay':'true'})
     if kind in ('prematch_odds','player_profile'):
         # Only spend a pagination request if the provider reports another page.
@@ -267,6 +270,33 @@ def choose_followup(task,first_payload,first_params,t):
             return (kind,PREFIX+tour+'/player/profile/'+pid,{'include':'form,ranking,country'})
         return (kind,PREFIX+'matches/'+key+'/odds',{'type':tour,'source':'today'})
     return task
+
+def history_summary(payload,event_id,t):
+    meta=P['obj'](payload.get('meta'))
+    if payload.get('success') is not True or P['ident'](meta.get('eventId'))!=event_id:
+        raise ValueError('odds history event mismatch')
+    groups=payload.get('result')
+    if not isinstance(groups,dict):raise ValueError('invalid history response')
+    records=Counter();seen=set()
+    for book,markets in groups.items():
+        if not isinstance(markets,dict):continue
+        for market,entries in markets.items():
+            if not isinstance(entries,list):continue
+            for row in entries:
+                if not isinstance(row,dict) or row.get('oddType') not in ('pre','inplay'):continue
+                if not all(P['price'](row.get(k)) for k in ('od1','od2')):continue
+                try:
+                    if isinstance(row.get('addTime'),bool):continue
+                    ts=float(row.get('addTime'))
+                    if not math.isfinite(ts) or not 0<=t.timestamp()-ts<=6*3600:continue
+                except (ValueError,TypeError,OverflowError):continue
+                signature=(book,market,str(row.get('line')),ts,row['oddType'],float(row['od1']),float(row['od2']))
+                if signature in seen:continue
+                seen.add(signature)
+                records[row['oddType']]+=1
+                records['within60Minutes']+=int(t.timestamp()-ts<=3600)
+    return {'uniqueTimestampedPairs':len(seen),'preMatchPairs':records['pre'],'inPlayPairs':records['inplay'],
+            'timestampWithin60Minutes':records['within60Minutes'],'canonicalCoveragePct':None}
 
 def summarize(kind,payload,t):
     if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False:
@@ -335,6 +365,7 @@ def main():
             if kind=='prematch_odds':evidence=prematch_summary(data,path.split('/')[-2])
             elif kind=='player_profile':evidence=profile_summary(data,int(path.rsplit('/',1)[-1]))
             elif kind=='point_by_point':evidence=pbp_summary(data,'-'.join(path.split('/')[-4:]))
+            elif kind=='odds_history':evidence=history_summary(data,int(path.rsplit('/',1)[-1]),now())
             else:evidence=summarize(kind,data,now())
             report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
             if i==0:first_payload,first_params=data,params
@@ -389,7 +420,8 @@ def self_test():
     pm=prematch_summary({'odds':[o,{**o,'id_t_o':'9'}]},'1-2-3-4')
     assert pm['verifiedBookmakerRows']==1 and pm['gamesTotalPairs']==1 and pm['gamesHandicapPairs']==1
     assert 'setsTotalPairs' not in pm and not pm['quoteTimestampVerified']
-    assert choose_followup(('live_odds',None,{}),{'success':True,'results':[]},{},t)[0]=='calendar'
+    assert choose_followup(('live_odds',None,{}),{'success':True,'results':[]},{},t)[0]=='upcoming'
+    assert choose_followup(('live_odds',None,{}),{'success':True,'results':[]},{},t.replace(hour=12))[0]=='calendar'
     assert profile_summary({'data':{'id':12,'height':180,'currentRank':2}},12)['fieldsPresent']['height']
     assert profile_summary({},12)=={'found':False}
     try:profile_summary({'data':{'id':99}},12)
@@ -400,7 +432,12 @@ def self_test():
     try:pbp_summary(pb,'2-1-3-4')
     except ValueError:pass
     else:raise AssertionError('wrong match accepted')
-    print('PASS free Tennis API collector quota, adaptive follow-up, player and point-by-point checks')
+    hist={'success':True,'meta':{'eventId':42},'result':{'Book A':{'Full Time Result':[quote,quote,{**quote,'addTime':str(int(t.timestamp())+5)}]}}}
+    assert history_summary(hist,42,t)=={'uniqueTimestampedPairs':1,'preMatchPairs':0,'inPlayPairs':1,'timestampWithin60Minutes':1,'canonicalCoveragePct':None}
+    try:history_summary(hist,43,t)
+    except ValueError:pass
+    else:raise AssertionError('wrong live event accepted')
+    print('PASS free Tennis API collector quota, adaptive follow-up, player, point-by-point and historical quote checks')
 
 if __name__=='__main__':
     import sys
