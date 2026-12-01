@@ -150,7 +150,11 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
    reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
   cursor=None;seen=set();accepted={};conflicts=set();rejected=0;complete=False;reason=''
   # Reserve one request for exact detail when today's board has gaps.
-  while budget>0 and (day==day_order[0] or budget>1 or not any(detail_gaps(r) for r in rows+list(accepted.values()))):
+  while budget>0:
+   # Preserve one detail call even if today's board has multiple pages.
+   # Without an actual detail gap, spend the full allowance on fixture pages.
+   if budget==1 and any(detail_gaps(r) for r in rows+list(accepted.values())):
+    reason='Page budget reserved for missing-field detail';break
    if deadline is not None and time.monotonic()+8>deadline:reason='Time budget reached';break
    query={'date':day,'sport':'badminton','tz':'Asia/Bangkok'}
    if cursor:query['cursor']=cursor
@@ -185,7 +189,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE):
     break
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
-  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'Time budget' in reason else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
+  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
  # Use at most two extra detail calls, only for actual missing fields.
  # The dated board is always attempted first; never retry a rate-limited source.
  candidates=[r for r in rows if detail_gaps(r)]

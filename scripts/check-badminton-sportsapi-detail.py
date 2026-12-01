@@ -102,3 +102,16 @@ requested=[day,'2026-11-30','2026-12-02','2026-12-03']
 _,health=S['collect'](requested,fetch=empty_board,enabled=True)
 assert set(seen)==set(requested) and len(seen)==4 and all(r['status']=='ok' for r in health)
 print('PASS: timezone confirmation, pagination integrity and unused detail allowance')
+
+# A long current-day board cannot consume the last missing-field detail call.
+requests=[]
+def long_board(url):
+ requests.append(url)
+ if url.endswith('/99'):return {'data':full}
+ return {'data':[raw],'meta':dict(meta,nextCursor=str(len(requests)))}
+rows,health=S['collect']([day,'2026-12-02'],fetch=long_board,enabled=True)
+assert len(requests)==4 and requests[-1].endswith('/99')
+assert health[0]['status']=='partial' and 'reserved' in health[0]['error']
+assert health[1]['status']=='deferred'
+assert health[-1]['filledFields']==3 and rows[0]['round']=='Final'
+print('PASS: multi-page current-day board retains one exact detail request')
