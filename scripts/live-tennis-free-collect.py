@@ -4,6 +4,7 @@ No paid endpoints, public writes, or automatic subscriptions.
 """
 import datetime as dt
 import json
+import math
 import os
 import pathlib
 import re
@@ -45,7 +46,7 @@ def usage(data):
 
 def get(path,params,key):
     # Strict endpoint allowlist; never request history, markets or model APIs.
-    if path not in ('/usage','/fixtures','/matches','/players','/tournaments') and not re.fullmatch(r'/players/[1-9][0-9]*',path):
+    if path not in ('/usage','/fixtures','/matches','/players','/tournaments') and not re.fullmatch(r'/(?:players|matches)/[1-9][0-9]*',path):
         raise ValueError('route not allowed')
     if path=='/matches' and params.get('status') not in ('live','upcoming'):raise ValueError('status not allowed')
     req=urllib.request.Request(BASE+path+('?' +urllib.parse.urlencode(params) if params else ''),
@@ -86,9 +87,24 @@ def fixtures(data):
     return {**report,**fields_report(counts,fields,len(rows)),'byBangkokDate':dict(dates),'byRawTour':dict(tours),
             'statusCounts':dict(statuses),'scope':'one_page; date_only_not_converted; no canonical mapping'}
 
-def matches(data):
+def score_fields(score,at):
+    s=obj(score)
+    def pair(v):return isinstance(v,list) and len(v)==2 and all(integer(n) for n in v)
+    sets=s.get('sets');games=s.get('games');points=s.get('points')
+    valid_games=isinstance(games,list) and len(games)==2 and all(isinstance(g,list) and 1<=len(g)<=5 and all(integer(n) for n in g) for g in games) and len(games[0])==len(games[1])
+    ts=instant(s.get('timestamp'))
+    verdict=s.get('verdict')
+    # A withheld or withdrawn score cannot be considered usable.
+    usable=pair(sets) and valid_games and verdict is None
+    return {'sets':pair(sets),'games':valid_games,'points':isinstance(points,list) and len(points)==2 and all(named(v) for v in points),
+            'server':type(s.get('server')) is int and s['server'] in (1,2),
+            'sequence':ident(s.get('sequence')),'usableScoreShape':usable,
+            'sourceAssertedWithinHour':bool(usable and ts and 0<=(at-ts).total_seconds()<=3600)}
+
+def matches(data,at=None):
     rows,report=unique_rows(data)
-    fields=('tournament','tier','surface','round_code','gender','draw','scheduled_time','score')
+    at=at or dt.datetime.now(dt.timezone.utc)
+    fields=('tournament','tier','surface','round_code','gender','draw','scheduled_time','score','is_qualifying','round_label','tournament_id','playerIDs','sets','games','points','server','sequence','usableScoreShape','sourceAssertedWithinHour')
     counts=Counter(); tiers=Counter(); dates=Counter()
     for r in rows:
         start=instant(r.get('scheduled_time'))
@@ -96,7 +112,15 @@ def matches(data):
         if named(r.get('tier')):tiers[r['tier']]+=1
         for k in fields:
             v=r.get(k)
-            ok=start is not None if k=='scheduled_time' else isinstance(v,dict) and bool(v) if k=='score' else named(v)
+            if k=='scheduled_time':ok=start is not None
+            elif k=='score':ok=isinstance(v,dict) and bool(v)
+            elif k=='is_qualifying':ok=type(v) is bool
+            elif k=='tournament_id':ok=named(v)
+            elif k=='playerIDs':
+                p=obj(r.get('players'));a,b=(obj(p.get(k)).get('id') for k in ('p1','p2'))
+                ok=ident(a) and ident(b) and a!=b
+            elif k in ('sets','games','points','server','sequence','usableScoreShape','sourceAssertedWithinHour'):ok=score_fields(r.get('score'),at)[k]
+            else:ok=named(v)
             if ok:counts[k]+=1
     return {**report,**fields_report(counts,fields,len(rows)),'byTier':dict(tiers),'byBangkokDate':dict(dates),
             'scope':'one_page; score_presence_not_result_validation'}
@@ -112,8 +136,23 @@ def catalogue(data):
 
 def profile(data,pid):
     if data.get('id')!=pid:raise ValueError('player ID mismatch')
-    fields=('name','country','birth_date','height','hand','ranking')
-    return {'playerIdentityConfirmed':True,'fieldPresence':{k:data.get(k) is not None for k in fields},'scope':'current_profile_only'}
+    checked=instant(data.get('ranking_checked_at'))
+    birthday=data.get('birthday')
+    try:birth_ok=isinstance(birthday,str) and dt.date.fromisoformat(birthday)<=dt.datetime.now(dt.timezone.utc).date()
+    except ValueError:birth_ok=False
+    ranked=data.get('ranking_status')=='ranked' and ident(data.get('ranking')) and checked is not None
+    return {'playerIdentityConfirmed':True,'fieldPresence':{'name':named(data.get('name')),'country':named(data.get('country')),
+            'birthday':birth_ok,'hand':data.get('hand') in ('R','L'),'backhand':type(data.get('backhand')) is int and data['backhand'] in (1,2),
+            'verifiedCurrentRank':bool(ranked),'rankingPoints':bool(ranked and integer(data.get('ranking_points')))},
+            'rankingStatus':data.get('ranking_status') if data.get('ranking_status') in ('ranked','unranked','unverified') else None,
+            'scope':'last_checked_current_profile_only; height_and_doubles_rank_not_free'}
+
+def detail(data,mid,at=None):
+    if not ident(data.get('id')) or data['id']!=mid:raise ValueError('match identity mismatch')
+    r=matches({'data':[data]},at)
+    r['status']=data.get('status') if data.get('status') in ('upcoming','live','completed','cancelled') else None
+    r['scope']='single_match; score_shape_not_result_validation'
+    return r
 
 def collect(key,manual=False):
     report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
@@ -126,7 +165,7 @@ def collect(key,manual=False):
         if balance['safeRemaining']<1:return None
         report['requests']+=1
         payload=get(path,params,key)
-        summary=fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else profile(payload,int(path.rsplit('/',1)[-1]))
+        summary=fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
         report['endpoints'].append({'family':kind,**summary})
         return payload
     try:
@@ -146,7 +185,10 @@ def collect(key,manual=False):
         else:
             hour=dt.datetime.now(dt.timezone.utc).hour
             ids=sorted({r[k] for r in rows if isinstance(r,dict) for k in ('player1_id','player2_id') if ident(r.get(k))})
-            if ids and hour%3:call('/players/'+str(ids[hour%len(ids)]),{},'profile')
+            live_rows,_=unique_rows(live)
+            mids=sorted(r['id'] for r in live_rows if r.get('status')=='live')
+            if mids and hour%3==0:call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
+            elif ids and hour%3:call('/players/'+str(ids[hour%len(ids)]),{},'profile')
             else:call('/tournaments',{'limit':LIMIT,'offset':0},'tournaments')
         report['status']='observed'
     except urllib.error.HTTPError as e:
@@ -181,7 +223,22 @@ def self_test():
     assert matches({'data':[]})['coveragePct']['tier'] is None
     assert catalogue({'data':[{'id':'event','country':'THA'}]})['fieldsPresent']['country']==1
     assert profile({'id':1,'name':'Example'},1)['playerIdentityConfirmed']
-    print('PASS Live Tennis FREE quota and schema checks')
+    t=dt.datetime(2026,12,1,10,tzinfo=dt.timezone.utc)
+    sc={'sets':[1,0],'games':[[6,3],[4,4]],'points':['0','0'],'server':1,'sequence':4,'timestamp':'2026-12-01T09:59:00Z'}
+    assert score_fields(sc,t)['sourceAssertedWithinHour']
+    assert not score_fields({**sc,'games':None},t)['usableScoreShape']
+    assert not score_fields({**sc,'games':[[6,3],[4]]},t)['usableScoreShape']
+    assert not score_fields({**sc,'verdict':{'kind':'withdrawn'}},t)['sourceAssertedWithinHour']
+    assert not score_fields({**sc,'timestamp':None},t)['sourceAssertedWithinHour']
+    assert not score_fields({**sc,'timestamp':'2026-12-01T11:00:00Z'},t)['sourceAssertedWithinHour']
+    assert detail({'id':12,'status':'live','score':sc},12,t)['fieldsPresent']['usableScoreShape']==1
+    try:detail({'id':13},12,t)
+    except ValueError:pass
+    else:raise AssertionError('wrong match')
+    pr={'id':7,'birthday':'2000-01-01','ranking':10,'ranking_points':500,'ranking_status':'unranked','ranking_checked_at':'2026-11-30T00:00:00Z'}
+    assert not profile(pr,7)['fieldPresence']['verifiedCurrentRank']
+    assert profile({**pr,'ranking_status':'ranked'},7)['fieldPresence']['verifiedCurrentRank']
+    print('PASS Live Tennis FREE quota, score and profile schema checks')
 
 if __name__=='__main__':
     import sys
