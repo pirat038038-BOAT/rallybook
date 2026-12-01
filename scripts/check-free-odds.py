@@ -601,7 +601,7 @@ print('PASS scoped football league/team variants, ambiguity, orientation, tier, 
 import json
 verified_path=ROOT/'data'/'moviodds-verified-links.json'
 reviewed=json.loads(verified_path.read_text(encoding='utf-8'))['volleyball']
-for sid in ('205429628','205429629'):
+for sid in ('205429628','205429629','205429232','205429233','205429234','205429236','205429237'):
  approval=reviewed[sid];s=approval['source'];f=approval['fixture']
  m={'id':sid,'home':s['home'],'away':s['away'],'league':s['league'],'kickoff_utc':s['kickoffUtc'],'gender':'men'}
  r={'id':approval['matchId'],'a':f['a'],'b':f['b'],'competition':f['competition'],'start':f['startUtc'],'gender':'men'}
@@ -614,4 +614,4 @@ for sid in ('205429628','205429629'):
  assert M['approved_bind'](m,[r,r.copy()],reviewed,'volleyball') is None
  assert M['approved_bind'](m,[{**r,'competition':'Qatar U21'}],reviewed,'volleyball') is None
  assert not M['resolve_board']([m,m.copy()],[r],'volleyball',reviewed)[1]
-print('PASS two reviewed Qatar volleyball fixture links, exact signatures, duplicate and context guards')
+print('PASS seven reviewed Qatar and Portugal volleyball fixture links, exact signatures, duplicate and context guards')
