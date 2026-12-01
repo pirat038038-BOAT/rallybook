@@ -72,12 +72,45 @@ def select_detail_jobs(jobs,old,now,limit=20):
  return [x[4] for x in ready[:limit]],{'eligible':len(jobs),'cooldown':cooldown,'selected':min(limit,len(ready)),'deferredBudget':max(0,len(ready)-limit),'limit':limit,'cooldownMinutes':60}
 
 def clean_name(name):return bool(isinstance(name,str) and name.strip().lower() not in ('','undefined','null','unknown','n/a') and not re.fullmatch(r'\d+\s*(?:ปี|years?|y/o)',name.strip(),re.I) and re.search(r'[^\W\d_]',name,re.UNICODE))
+def recover_unlinked_event(record,doc):
+ # Only inspect explicit tournament links in the identity-verified detail
+ # page's heading/breadcrumb region. Other draw links or navigation do not
+ # prove this match belongs to that edition. No inference from Futures label.
+ if record['tournament'].get('eventIdentity')!='unlinked_source_group':return False
+ links=doc.xpath('//h1//a[@href] | //h2//a[@href] | //*[@class="breadcrumb" or @class="breadcrumbs"]//a[@href]')
+ candidates={}
+ for a in links:
+  href=a.get('href','')
+  m=re.fullmatch(r'/([a-z0-9-]+)/(20[0-9]{2})/(atp-men|wta-women)/?(?:\?type=(?:single|double))?',href)
+  if not m or m[2] not in {record['date'][:4],record['sourceDate'][:4]}:continue
+  name=S['text'](a)
+  if not clean_name(name):continue
+  url=BASE+href
+  flags=a.xpath('.//span[contains(@class,"fl-")]/@class')
+  flag=re.search(r'\bfl-([a-z]{2})\b',flags[0] if flags else '')
+  e={'title':name,'url':url,'country':flag[1].upper() if flag else None,
+     'gender':'women' if m[3]=='wta-women' else 'men',
+     'level':'ITF' if 'ITF' in name.upper() else 'Challenger' if 'challenger' in name.lower() else 'unconfirmed',
+     'surface':None,'prize':None,'currency':None,'eventIdentity':'detail_linked_edition'}
+  e['level']=S['explicit_independent_level'](e) or e['level']
+  # An explicit ITF or Challenger designation is required for a generic
+  # Futures group. URL gender alone does not establish tour level.
+  if e['level']=='unconfirmed':continue
+  candidates[url]=e
+ if len(candidates)!=1:return False
+ event=next(iter(candidates.values()))
+ old=record['tournament']
+ record['tournament']=event
+ record['evidence'].update(eventRecoverySource=record['source'],eventRecoveryPreviousGroup=old.get('sourceGroupLabel'),eventRecoveryMethod='identity-verified match detail heading or breadcrumb link')
+ return True
+
 def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
  body=fetch(record['source']);doc=html.fromstring(body);table=doc.xpath('//table[contains(@class,"gDetail")]')
  if not table:raise ValueError('No match detail scoreboard')
  parser=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
  order,groups=parser['sides'](doc,record['players'])
+ recover_unlinked_event(record,doc)
  table=table[0]
  # Every member is validated by exact profile URL before names, scores or winners change.
  for i,j in enumerate(order):
@@ -257,6 +290,7 @@ def refresh():
    if error:report['detailFailures'].append(error)
    fresh[r['id']]=r
  print('Overdue detail rechecks',len(jobs),'failed',len(report['detailFailures']),flush=True)
+ report['eventRecovery']={'recoveredFromDetail':sum(bool(r['evidence'].get('eventRecoverySource')) for r in fresh.values()),'remainingUnlinked':sum(r['tournament'].get('eventIdentity')=='unlinked_source_group' for r in fresh.values())}
  # Documented primary-source correction: retirement cannot be inferred from a partial score.
  correction=fresh.get('te-3364787')
  if correction and [key(p['url']) for p in correction['players']]==['player/khachanov','player/shapovalov'] and correction['setScores']==[[6,3],[6,7],[1,4]]:
