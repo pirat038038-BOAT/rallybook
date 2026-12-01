@@ -229,7 +229,21 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   cache=read_json(calendar_path,{'schema':1,'seasons':{}})
   if cache.get('schema')!=1 or not isinstance(cache.get('seasons'),dict):raise ValueError('Invalid calendar cache')
   years=[now.astimezone(TZ).year,now.astimezone(TZ).year+1]
+  # Persist attempts independently from successful observations. An unavailable
+  # optional endpoint must not monopolize the second free request each hour.
+  attempts=cache.setdefault('optionalAttempts',{})
+  if not isinstance(attempts,dict):raise ValueError('Invalid optional retry cache')
+  allowed_scopes={f'calendar:{y}' for y in years}|{f'catalog:{k}' for k in CATALOG_URLS}
+  for scope in list(attempts):
+   if scope not in allowed_scopes:attempts.pop(scope)
+  def retry_ready(scope):
+   try:
+    t=dt.datetime.fromisoformat(attempts[scope]);return t.tzinfo is None or t>now or now-t>=dt.timedelta(hours=2)
+   except (KeyError,ValueError,TypeError):return True
+  def record_attempt(scope):
+   attempts[scope]=now.isoformat();save_json(calendar_path,cache)
   def due(year):
+   if not retry_ready(f'calendar:{year}'):return False
    old=cache['seasons'].get(str(year),{})
    try:t=dt.datetime.fromisoformat(old['checkedAt']);return t.tzinfo is None or now-t>=dt.timedelta(hours=6) or t>now
    except (KeyError,ValueError,TypeError):return True
@@ -238,6 +252,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   order=years if int(now.timestamp()//3600)%2==0 else years[::-1]
   year=next((y for y in order if due(y)),None)
   if year is not None and report['status'] in ('ok','partial'):
+   record_attempt(f'calendar:{year}')
    q=calendar_events(get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year})),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
    partial=bool(q['rejected'] or not q['events'])
    old=cache['seasons'].get(str(year),{})
@@ -258,12 +273,14 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    catalogs=cache.setdefault('catalogs',{})
    if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')
    def catalog_due(kind):
+    if not retry_ready(f'catalog:{kind}'):return False
     try:
      stamp=dt.datetime.fromisoformat(catalogs[kind]['checkedAt']);return stamp.tzinfo is None or now-stamp>=dt.timedelta(days=1) or stamp>now
     except (KeyError,ValueError,TypeError):return True
    kind=next((k for k in CATALOG_URLS if catalog_due(k)),None)
    if kind:
     try:
+     record_attempt(f'catalog:{kind}')
      q=catalog_entries(get(CATALOG_URLS[kind]),kind,dt.datetime.now(dt.timezone.utc) if request is None else now)
      catalogs[kind]=q;save_json(calendar_path,cache)
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
