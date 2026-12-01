@@ -628,3 +628,14 @@ bad_b=copy.deepcopy(base_b)
 assert 'periodScores' not in BF['fill'](bad_b,{**other_b,'score':['90','70']})
 assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0,'losses':3},{'rank':2,'wins':3,'losses':0}]},'basketball')==0
 print('PASS: verified basketball column recovery and W/L-only standings')
+
+# Identical daily and aggregate availability criteria; avoid vacuous all([]).
+assert CR['missing_table_fields']({},'basketball')==6
+assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0},{'rank':2,'losses':0}]},'basketball')==2
+for invalid in ({},{'prices':[],'priceInfo':{'provider':'test'}},{'prices':[2],'priceInfo':{'provider':'test'}},{'prices':[2,None],'priceInfo':{'provider':'test'}},{'prices':[True,2],'priceInfo':{'provider':'test'}},{'prices':[float('inf'),2],'priceInfo':{'provider':'test'}},{'prices':[2,2]}):
+    assert not CR['price_pair'](invalid)
+valid_pair={'prices':[1.8,2.1],'priceInfo':{'provider':'test'},'standings':[{'rank':1,'points':0,'wins':0,'draws':0,'losses':0},None]}
+assert CR['price_pair'](valid_pair)
+assert CR['snapshot_counts']([valid_pair,{'prices':[],'priceInfo':{'provider':'test'}}],'football')=={'matches':2,'rankedSides':1,'pricedMatches':1,'missingStandingFields':15}
+assert CR['snapshot_counts']([valid_pair],'badminton')['missingStandingFields']==0
+print('PASS: honest pair availability, zero-valued season records and applicable standings recovery gaps')
