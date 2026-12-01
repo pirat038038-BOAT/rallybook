@@ -329,6 +329,48 @@ def identity_gap_analysis(rows,matches,selected_day):
         counters["possibleExactIdentity"]+=1
     return dict(sorted(counters.items()))
 
+def fixture_inventory(rows,matches,selected_day,now):
+    """Count structurally valid potential additions, not confirmed new fixtures."""
+    counts=Counter()
+    def names(a,b):
+        a,b=key(a),key(b)
+        return tuple(sorted((a,b))) if a and b and a!=b else None
+    local=[]
+    for r in rows:
+        if not isinstance(r,dict):continue
+        p=names(r.get("a"),r.get("b"));t=stamp(r.get("start"))
+        if p and t:local.append((p,t,key(r.get("competition"))))
+    ids=Counter(m.get("id") for m in matches if isinstance(m,dict) and isinstance(m.get("id"),str))
+    valid=[]
+    for m in matches:
+        if not isinstance(m,dict) or m.get("discipline")!="indoor" or m.get("gender") not in ("men","women","mixed"):
+            counts["invalidOrUnsupported"]+=1;continue
+        a,b,c=(m.get(k) for k in ("team_a","team_b","competition"))
+        if not all(isinstance(x,dict) for x in (a,b,c)):
+            counts["invalidOrUnsupported"]+=1;continue
+        t=stamp(m.get("start_utc"));p=names(a.get("name"),b.get("name"));league=key(c.get("name"))
+        if not t or not p or not league or not all(isinstance(x,str) and re.fullmatch(pattern,x) for x,pattern in ((m.get("id"),r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(c.get("id"),r"cp_[A-Za-z0-9]+"))) or a["id"]==b["id"]:
+            counts["invalidOrUnsupported"]+=1;continue
+        if ids[m["id"]]!=1:
+            counts["duplicateProviderId"]+=1;continue
+        valid.append((m,p,t,league))
+    identities=Counter((p,t,league,m["gender"]) for m,p,t,league in valid)
+    for m,p,t,league in valid:
+        if identities[(p,t,league,m["gender"])]!=1:
+            counts["duplicateProviderIdentity"]+=1;continue
+        if t.date().isoformat()!=selected_day:counts["outsideRequestedUtcDay"]+=1
+        # Compare against every loaded Bangkok snapshot, including possible
+        # postponed/rescheduled fixtures and conflicting gender observations.
+        if any(lp==p and lt==t and ll==league for lp,lt,ll in local):
+            counts["existingExactNamesTimeLeague"]+=1;continue
+        if any(lp==p and abs((lt-t).total_seconds())<=86400 for lp,lt,ll in local):
+            counts["possibleRescheduleOrLeagueAlias"]+=1;continue
+        if any(ll==league and abs((lt-t).total_seconds())<=3600 and set(lp)&set(p) for lp,lt,ll in local):
+            counts["possibleTeamAlias"]+=1;continue
+        counts["unmatchedReviewCandidates"]+=1
+        if t>=now:counts["unmatchedFutureReviewCandidates"]+=1
+    return dict(sorted(counts.items()))
+
 def collection_diagnostics(rows,matches,selected_day,now):
     # Count only fixtures in the requested UTC day, not the entire local board.
     relevant=[r for r in rows if stamp(r.get("start")) and stamp(r["start"]).date().isoformat()==selected_day]
@@ -484,7 +526,7 @@ def main():
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
     state.update(lastAttempt=now.isoformat(),dateAttempts=date_attempts,status="attempting",queryDate=selected_day,page=page,queriedPages=[],recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
-    for key in ("collectionDiagnostics","identityGapAnalysis","completeMatchPageEvidence","secondPageStatus","remaining"):
+    for key in ("collectionDiagnostics","identityGapAnalysis","fixtureInventory","completeMatchPageEvidence","secondPageStatus","remaining"):
         state.pop(key,None)
     if not reserve_request(state,now):report_skip("local_rolling_quota_reserve");return
     try:
@@ -532,6 +574,9 @@ def main():
         state["collectionDiagnostics"]=diagnostics
         obstacles=identity_gap_analysis(all_rows,matches,selected_day)
         state["identityGapAnalysis"]=obstacles
+        inventory=fixture_inventory(all_rows,matches,selected_day,now)
+        state["fixtureInventory"]=inventory
+        print(json.dumps({"volleyballFixtureInventory":inventory,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballIdentityGapAnalysis":obstacles,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballCollectionDiagnostics":diagnostics,"queryDate":selected_day}),flush=True)
         metadata=META["recover"](all_rows,matches,checked,complete_page)
