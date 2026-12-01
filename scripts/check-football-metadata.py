@@ -92,3 +92,48 @@ assert R['match_ranks'](idx,{**rank_row,'id':'fake'}) is None
 ties={}
 R['capture'](ties,rank_key,{**rank_table,'rows':[{**x,'rank':2} for x in rank_table['rows']]})
 assert R['match_ranks'](R['index'](ties),rank_row) is None
+
+# Football field recovery: same competition, complete kickoff, unambiguous
+# pair, independent source provenance; never replace existing values or scores.
+FR=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
+fr_base={'id':'espn-football-100','provider':'ESPN','source':'https://www.espn.com/','checkedAt':'2026-11-30T08:00:00Z','date':'2026-11-30','start':'2026-11-30T12:00:00Z','competition':'Premier League','a':'Team A','b':'Team B','time':None,'country':'','status':'scheduled','score':[None,None]}
+fr_source={**fr_base,'id':'scores24-football-200','provider':'Scores24','source':'https://scores24.live/','a':'Team B','b':'Team A','time':'19:00','country':'England','countryBasis':'league','gender':'men','discipline':'teams','round':'Round 10'}
+def fr_test(*rows):
+    values=copy.deepcopy(list(rows))
+    counts=FR['recover'](values)
+    return values,counts
+values,counts=fr_test(fr_base,fr_source)
+assert counts=={'time':1,'country':1,'gender':1,'discipline':1,'round':1}
+assert values[0]['time']=='19:00' and values[0]['country']=='England' and values[0]['score']==[None,None]
+assert values[0]['fieldEvidence']['country']['sourceMatchId']=='scores24-football-200'
+assert fr_base['country']==''
+for changed in ({'competition':'Different league'},{'start':'2026-11-30T12:01:00Z'},{'sourceConflicts':True},{'a':'Other team'}):
+    assert fr_test(fr_base,{**fr_source,**changed})[1]=={}
+assert fr_test({**fr_base,'gender':'women'},fr_source)[1]=={}
+assert fr_test(fr_base,fr_source,{**fr_source,'id':'scores24-football-201'})[1]=={}
+assert 'country' not in fr_test(fr_base,fr_source,{**fr_source,'id':'ai-football-300','provider':'AiScore','country':'Scotland'})[1]
+assert 'time' not in fr_test(fr_base,{**fr_source,'time':'18:00'})[1]
+assert 'country' not in fr_test(fr_base,{**fr_source,'countryBasis':'unknown'})[1]
+assert 'country' not in fr_test(fr_base,{**fr_source,'fieldEvidence':{'country':{'provider':'AiScore'}}})[1]
+row=copy.deepcopy(fr_base)
+FR['fill_prior'](row,values[0])
+assert row['time']=='19:00' and row['fieldEvidence']['country']['provider']=='Scores24'
+assert FR['recover']([row,copy.deepcopy(fr_source)])=={}
+print('PASS: exact football missing-field recovery, conflicting sources, time validation, and preserved provenance')
+
+def fixture_defaults(r):
+    return {'aId':'11','bId':'12','winner':None,'periodScores':[[],[]],'prices':[None,None],'sourceContexts':[],'priceQuotes':[],**r}
+merged=M['deduplicate']([fixture_defaults(fr_base),fixture_defaults(fr_source)])
+assert len(merged)==1 and merged[0]['time']=='19:00'
+assert merged[0]['fieldEvidence']['time']['provider']=='Scores24'
+other=fixture_defaults({**fr_source,'competition':'Different league','id':'ai-football-900','provider':'AiScore','source':'https://www.aiscore.com/'})
+merged=M['deduplicate']([fixture_defaults(fr_base),fixture_defaults(fr_source),other])
+assert len(merged)==2
+assert {r['competition'] for r in merged}=={'Premier League','Different league'}
+
+bad_prior=copy.deepcopy(values[0]);bad_prior['fieldEvidence']['country']={'provider':'Scores24','checkedAt':'invalid'}
+row=copy.deepcopy(fr_base);FR['fill_prior'](row,bad_prior)
+assert not row['country']
+bad_prior['time']='18:00'
+FR['clean_evidence'](bad_prior)
+assert 'time' not in bad_prior['fieldEvidence'] and 'country' not in bad_prior['fieldEvidence']

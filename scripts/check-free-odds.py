@@ -601,17 +601,21 @@ print('PASS scoped football league/team variants, ambiguity, orientation, tier, 
 import json
 verified_path=ROOT/'data'/'moviodds-verified-links.json'
 reviewed=json.loads(verified_path.read_text(encoding='utf-8'))['volleyball']
-for sid in ('205429628','205429629','205429232','205429233','205429234','205429236','205429237'):
- approval=reviewed[sid];s=approval['source'];f=approval['fixture']
- m={'id':sid,'home':s['home'],'away':s['away'],'league':s['league'],'kickoff_utc':s['kickoffUtc'],'gender':'men'}
- r={'id':approval['matchId'],'a':f['a'],'b':f['b'],'competition':f['competition'],'start':f['startUtc'],'gender':'men'}
+assert len(reviewed)>=13
+for sid,approval in reviewed.items():
+ s=approval['source'];f=approval['fixture'];gender=approval['gender']
+ m={'id':sid,'home':s['home'],'away':s['away'],'league':s['league'],'kickoff_utc':s['kickoffUtc'],'gender':gender}
+ r={'id':approval['matchId'],'a':f['a'],'b':f['b'],'competition':f['competition'],'start':f['startUtc'],'gender':gender}
  result=M['approved_bind'](m,[r],reviewed,'volleyball')
  assert result and result['id']==r['id'] and result['_movioddsReversed'] is False
  assert M['resolve_board']([m],[r],'volleyball',reviewed)[1][sid]['id']==r['id']
- assert M['approved_bind']({**m,'gender':'women'},[r],reviewed,'volleyball') is None
+ assert M['approved_bind']({**m,'gender':'men' if gender=='women' else 'women'},[r],reviewed,'volleyball') is None
+ wrong='men' if gender=='women' else 'women'
+ assert M['approved_bind']({**m,'gender':''},[{**r,'gender':wrong}],reviewed,'volleyball') is None
+ assert M['approved_bind']({**m,'gender':wrong},[{**r,'gender':''}],reviewed,'volleyball') is None
  assert M['approved_bind']({**m,'home':m['away'],'away':m['home']},[r],reviewed,'volleyball') is None
  assert M['approved_bind']({**m,'kickoff_utc':'2026-12-02T14:00:00Z'},[r],reviewed,'volleyball') is None
  assert M['approved_bind'](m,[r,r.copy()],reviewed,'volleyball') is None
  assert M['approved_bind'](m,[{**r,'competition':'Qatar U21'}],reviewed,'volleyball') is None
  assert not M['resolve_board']([m,m.copy()],[r],'volleyball',reviewed)[1]
-print('PASS seven reviewed Qatar and Portugal volleyball fixture links, exact signatures, duplicate and context guards')
+print('PASS all reviewed volleyball fixture links, exact signatures, duplicate and context guards')

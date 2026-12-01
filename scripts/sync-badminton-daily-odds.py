@@ -48,7 +48,7 @@ def pairs(rows,records,now):
  return out
 def apply(doc,archive,now):
  if doc.get('sport')!='badminton' or archive.get('sport')!='badminton' or doc.get('date')!=archive.get('date'):raise ValueError('Snapshot identity mismatch')
- recovered=pairs(doc['matches'],archive['records'],now);changed=0;retained=0
+ recovered=pairs([r for r in doc['matches'] if r.get('date')==doc['date']],archive['records'],now);changed=0;retained=0;updated=filled=refreshed=0
  for row in doc['matches']:
   q=recovered.get(row['id'])
   if not q:continue
@@ -62,8 +62,10 @@ def apply(doc,archive,now):
    row['priceQuotes']=[x for x in quotes if not (isinstance(x,dict) and x.get('dailyArchiveBridge') is True and x.get('provider')=='MoviOdds' and x.get('stage')==q['stage'])]+[q];changed+=1
   if verified and compatible and t and instant(q['checkedAt'])<=t<=now and old.get('observationBasis')!='last_price_change':retained+=1;continue
   if row.get('priceInfo')!=q or row.get('prices')!=[x['price'] for x in q['sides']]:
-   row['priceInfo']=q;row['prices']=[x['price'] for x in q['sides']];row['priceCheck']={'status':'ok','source':q['source'],'checkedAt':q['checkedAt']};changed+=1
- return {'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained}
+   row['priceInfo']=q;row['prices']=[x['price'] for x in q['sides']];row['priceCheck']={'status':'ok','source':q['source'],'checkedAt':q['checkedAt']};changed+=1;updated+=1
+   if verified and compatible:refreshed+=1
+   else:filled+=1
+ return {'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained,'updatedMatches':updated,'filledMatches':filled,'refreshedMatches':refreshed}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def main():
  now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TH).date();health={'checkedAt':now.isoformat(),'dates':{}}

@@ -16,7 +16,7 @@ assert len(script_calls(details_fn.body,'build-sports-details.py'))==1
 details_calls=[n for n in hourly_calls(body) if isinstance(n.func,ast.Name) and n.func.id=='refresh_sports_details']
 assert len(details_calls)==1
 detail_line=details_calls[0].lineno
-for script in ('sync-volleyball-daily-odds.py','sync-badminton-daily-odds.py','bridge-daily-odds.py'):
+for script in ('sync-volleyball-daily-odds.py','bridge-daily-odds.py'):
     assert script_calls(body,script) and all(n.lineno<detail_line for n in script_calls(body,script))
 assert all(n.lineno>detail_line for n in script_calls(body,'report-odds-freshness.py'))
 print('PASS: supplemental daily prices precede the single match detail rebuild and freshness report')
@@ -57,7 +57,7 @@ for full in (False,True):
     assert error is None
     assert ('refresh-sports-daily.py' in order)==(not full)
     assert order.count('build-sports-details.py')==1
-    assert order.index('bridge-daily-odds.py')<order.index('sync-volleyball-daily-odds.py')<order.index('sync-badminton-daily-odds.py')<order.index('build-sports-details.py')<order.index('report-odds-freshness.py')
+    assert order.index('bridge-daily-odds.py')<order.index('sync-volleyball-daily-odds.py')<order.index('build-sports-details.py')<order.index('report-odds-freshness.py')
     assert order.index('volleyball-api-standing-recovery.py')<order.index('refresh-football-summaries.py')<order.index('build-sports-details.py')
     for collector in ('free-odds-supplement.py','api-football-supplement.py'):
         assert calls.index((collector,'--reserve'))<calls.index((collector,'--collect'))<order.index('bridge-daily-odds.py')
@@ -65,7 +65,7 @@ for optional in ('free-odds-supplement.py','api-football-supplement.py','api-spo
     calls,error=exercise(fail=(optional,))
     assert error is None and names(calls)[-1]=='report-odds-freshness.py'
     if optional in ('free-odds-supplement.py','api-football-supplement.py'):assert (optional,'--collect') not in calls
-for required in ('refresh-sports-context.py','build-odds-history.py','bridge-daily-odds.py','sync-badminton-daily-odds.py','build-sports-details.py'):
+for required in ('refresh-sports-context.py','build-odds-history.py','bridge-daily-odds.py','build-sports-details.py'):
     calls,error=exercise(fail=(required,))
     assert error==required and names(calls)[-1]==required
     assert 'report-odds-freshness.py' not in names(calls)

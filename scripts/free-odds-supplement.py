@@ -351,7 +351,13 @@ def approved_bind(m,rows,approvals,sport):
  if type(approval.get('reversed')) is not bool:return None
  candidates=[r for r in rows if r['id']==approval.get('matchId') and fixture_signature(r)==approval.get('fixture') and compatible_context(m,r)]
  if len(candidates)!=1:return None
- r=candidates[0];st=instant(m.get('kickoff_utc'));rt=instant(r.get('start'))
+ r=candidates[0]
+ # A reviewed gender is a fixed identity constraint, even when one feed omits it.
+ expected=approval.get('gender')
+ if expected is not None:
+  if expected not in ('men','women','mixed'):return None
+  if any(textkey(x.get('gender')) not in ('',textkey(expected)) for x in (m,r)):return None
+ st=instant(m.get('kickoff_utc'));rt=instant(r.get('start'))
  if not st or not rt or abs((st-rt).total_seconds())>86400:return None
  return {**r,'_movioddsReversed':approval['reversed'],'_movioddsMappingMode':'reviewed_source_id'}
 def resolve_board(matches,rows,sport,approvals):
@@ -468,10 +474,11 @@ def market_row(q,m,row,sport,stamp,reasons=None):
  elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
  if not market or not sel:return reject('market_or_selection_unmapped')
- record=dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id') or ''))
+ record=dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
  if sport=='badminton' and row.get('_movioddsMappingMode') and not row.get('supplemental') and row.get('aId') and row.get('bId') and row.get('start'):
   record['dailyBinding']={k:row.get(k) for k in ('id','aId','bId','start')}
   record['sourceMarketGroupId']=str(q.get('group_id') or '')
+  record['sourceSelectionId']=str(q.get('sel_id') or '')
  return record
 def tennis_rows(doc,date):
  # Existing TennisExplorer compact tuples are the canonical fixture registry.

@@ -33,10 +33,6 @@ on:
       - "scripts/sports-context.py"
       - "scripts/refresh-sports-daily.py"
       - "scripts/badminton-sportsapi.py"
-      - "scripts/sync-badminton-daily-odds.py"
-      - "scripts/bridge-daily-odds.py"
-      - "scripts/check-badminton-evidence.py"
-      - "scripts/check-hourly-pipeline-order.py"
       - "scripts/badminton-yesterday-results.py"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
@@ -124,7 +120,6 @@ jobs:
           node scripts/check-daily-export.cjs
           node scripts/check-odds-trends.cjs
           python scripts/check-hourly-odds.py
-          python scripts/check-badminton-evidence.py
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
           python scripts/check-api-football.py
