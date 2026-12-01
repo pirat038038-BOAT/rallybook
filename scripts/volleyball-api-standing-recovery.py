@@ -355,7 +355,7 @@ def league_alias_candidates(rows,matches,selected_day,checked):
         if len(group)!=1 or len(candidates)!=1:continue
         r,m=group[0],candidates[0]
         a,b,c=(m[x] for x in ("team_a","team_b","competition"))
-        if not isinstance(r.get("id"),str) or not name(r["id"]) or ids[r["id"]]!=1 or mids[m.get("id")]!=1:continue
+        if not isinstance(r.get("id"),str) or not name(r["id"]) or ids[r["id"]]!=1 or not isinstance(m.get("id"),str) or mids[m["id"]]!=1:continue
         if r.get("sourceConflicts") or r.get("status") not in RESULT_STATUSES or r.get("status")=="cancelled":continue
         if r.get("gender") not in ("men","women","mixed") or r["gender"]!=m.get("gender") or r.get("discipline") not in ("teams","indoor") or m.get("discipline")!="indoor":continue
         if not all(isinstance(v,str) and re.fullmatch(p,v) for v,p in ((m.get("id"),r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(c.get("id"),r"cp_[A-Za-z0-9]+"))) or a["id"]==b["id"]:continue
