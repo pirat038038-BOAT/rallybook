@@ -329,3 +329,18 @@ malformed['2026-12-06']={'attemptedAt':(clock+dt.timedelta(days=1)).isoformat()}
 assert rotate(work,today,2,clock,malformed)[1]==dt.date(2026,12,6)
 assert rotate(work,today,7,clock,ledger)==(work,None)
 print('PASS: least-recently-attempted upcoming date fairness under missed and repeated runs')
+
+# Rotating away from D+2 must not make an untouched archive look newly checked.
+nodes=[n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name in ('badminton_write_days','badminton_day_health')]
+exec(compile(ast.Module(body=nodes,type_ignores=[]),'write-days','exec'),scope)
+write_days=scope['badminton_write_days'];window=[today+dt.timedelta(days=n) for n in range(-2,3)];displaced=today+dt.timedelta(days=2);sample=today+dt.timedelta(days=4)
+reports=[{'provider':'Scores24','date':sample.isoformat(),'status':'ok','matches':0},{'provider':'SportsAPI','date':displaced.isoformat(),'status':'deferred'}]
+actual=write_days(window,today,sample,reports,[])
+assert displaced not in actual and sample in actual and today in actual
+assert displaced in write_days(window,today,sample,reports+[{'provider':'SportsAPI','date':displaced.isoformat(),'status':'ok'}],[])
+assert displaced in write_days(window,today,sample,reports,[{'provider':'Scores24','date':displaced.isoformat()}])
+assert sample not in write_days(window,today,sample,[{'provider':'Scores24','date':sample.isoformat(),'status':'failed'}],[])
+assert write_days(window,today,None,[],[])==set(window)
+assert displaced in write_days(window,today,displaced,[],[])
+assert sample in write_days(window,today,sample,[],[{'provider':'Scores24','date':sample.isoformat()}])
+print('PASS: preserve unsampled upcoming snapshots, retain real observed dates and actual attempts')
