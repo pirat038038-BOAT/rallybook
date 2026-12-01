@@ -57,6 +57,53 @@ def winner_source_outcome(result,error=None):
  if type(offers) is int and offers>0:return 'advertised_but_unparsed'
  return 'unconfirmed_no_quotes'
 
+PAIR_MARKETS={'moneyline':('moneyline',None,('A','B')),
+              'totals':('totals',None,('Over','Under')),
+              'setHandicap':('handicap','sets',('A','B')),
+              'gameHandicap':('handicap','games',('A','B')),
+              'oddEven':('oddEven',None,('Odd','Even'))}
+
+def market_source_outcomes(result,error=None):
+ # Audit only the latest source response, BEFORE retention of old quotes.
+ # This is source availability, not the published freshness numerator.
+ if error:
+  reason=winner_source_outcome(None,error)
+  return {m:reason for m in (*PAIR_MARKETS,'correctScore')}
+ markets=result.get('markets',{});statuses=result.get('marketStatus',{})
+ def price(v):
+  p=v.get('price') if isinstance(v,dict) else None
+  return type(p) in (int,float) and 1<p<100000
+ def named_book(b):
+  n=b.get('name')
+  return isinstance(n,str) and n.strip().casefold() not in ('','unknown','not disclosed','not_disclosed','n/a','-','ไม่ระบุ bookmaker')
+ def no_groups(family):
+  n=statuses.get(family,{}).get('reportedOffers')
+  return 'source_reports_zero' if type(n) is int and n==0 else 'advertised_but_unparsed' if type(n) is int and n>0 else 'unconfirmed_no_quotes'
+ out={}
+ for market,(family,unit,required) in PAIR_MARKETS.items():
+  all_groups=markets.get(family,[])
+  groups=[g for g in all_groups if g.get('period')=='match' and (unit is None or g.get('unit')==unit)]
+  if market in ('totals','setHandicap','gameHandicap'):
+   groups=[g for g in groups if g.get('unit') in ('sets','games') and g.get('line') not in (None,'')]
+  if not groups:
+   out[market]='other_scope_or_unconfirmed_unit' if all_groups else no_groups(family)
+   continue
+  out[market]='complete_pair' if any(named_book(b) and all(price(b.get('selections',{}).get(s)) for s in required)
+     for g in groups for b in g.get('bookmakers',[])) else 'partial_or_unnamed_pair'
+ # Best-of-three and best-of-five correct score require different outcome
+ # sets. Count availability only, never claim completeness without format.
+ out['correctScore']='quoted_outcomes' if any(named_book(b) and any(price(v) for v in b.get('selections',{}).values())
+     for g in markets.get('correctScore',[]) if g.get('period')=='match' for b in g.get('bookmakers',[])) else ('partial_or_other_scope' if markets.get('correctScore') else no_groups('correctScore'))
+ return out
+
+def tally_market_outcomes(audit,category,status,outcomes):
+ for market,outcome in outcomes.items():
+  for counters in (audit.setdefault('marketSourceOutcomes',{}),
+    audit.setdefault('marketByCategory',{}).setdefault(category,{}),
+    audit.setdefault('marketByFixtureStatus',{}).setdefault(str(status or 'unknown'),{})):
+   counts=counters.setdefault(market,{})
+   counts[outcome]=counts.get(outcome,0)+1
+
 def tally_source_outcome(audit,category,status,outcome):
  # All attempted rows contribute exactly one outcome; no prices are invented.
  for counts in (audit.setdefault('winnerSourceOutcomes',{}),
@@ -243,6 +290,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if error and error.get('deferred'):continue
     mid,day,row,a,b,category=item;attempted+=1;old=prior.get(mid,{});counts=totals[category];day_counts=days[day];audit=attempted_days.setdefault(day,{'attempted':0,'failed':0,'withPrices':0});audit['attempted']+=1
     tally_source_outcome(audit,category,row[5],winner_source_outcome(result,error))
+    tally_market_outcomes(audit,category,row[5],market_source_outcomes(result,error))
     if error:
      audit['failed']+=1
      prior[mid]={**old,'day':day,'category':category,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};errors.append(error)
