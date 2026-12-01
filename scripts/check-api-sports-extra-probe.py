@@ -249,3 +249,21 @@ assert (key,params,seen,restarted)==(('3',),{'game':'3'},['1','2'],True)
 assert M['volleyball_retry_target'](priority_links,checked,day,{'vb-1','vb-3'})[0]==('2',)
 assert M['volleyball_retry_target'](priority_links,{},day,{'vb-1','vb-3'})[0]==('2',)
 print('PASS skip already covered volleyball games even before rotation ends; expired prices re-enter')
+
+# Basketball date inputs fail independently before the authorized request.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp)/'board.json.gz'
+ assert P['read_input'](I['M']['read'],p,d,'matches')==({},'missing')
+ p.write_bytes(b'bad gzip')
+ assert P['read_input'](I['M']['read'],p,d,'matches')==({},'unreadable')
+ I['M']['save'](p,None)
+ assert P['read_input'](I['M']['read'],p,d,'matches')==({},'wrong_scope')
+ I['M']['save'](p,{'sport':'basketball','date':d2,'matches':[]})
+ assert P['read_input'](I['M']['read'],p,d,'matches')==({},'wrong_scope')
+ I['M']['save'](p,{'sport':'basketball','date':d,'matches':[None]})
+ assert P['read_input'](I['M']['read'],p,d,'matches')==({},'invalid_rows')
+ I['M']['save'](p,{'sport':'basketball','date':d,'records':{}})
+ assert P['read_input'](I['M']['read'],p,d,'records')==({},'invalid_rows')
+ I['M']['save'](p,{'sport':'basketball','date':d,'matches':[]})
+ assert P['read_input'](I['M']['read'],p,d,'matches')[1]=='ok'
+print('PASS basketball corrupt-date isolation and canonical input validation')

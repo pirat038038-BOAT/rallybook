@@ -9,6 +9,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
 G=runpy.run_path(str(ROOT/'scripts/api-basketball-games-recovery.py'))
 I=G['I'];M=G['M'];F=G['F']
+P=runpy.run_path(str(ROOT/'scripts/basketball-api-gap-priority.py'))
 STATUS={'NS':'scheduled','Q1':'live','Q2':'live','Q3':'live','Q4':'live','OT':'live','BT':'live','HT':'live','FT':'completed','AOT':'completed','POST':'postponed','CANC':'cancelled','SUSP':'suspended','AWD':'unconfirmed','ABD':'abandoned'}
 def string(v):
     return v.strip() if isinstance(v,str) and v.strip() else None
@@ -71,8 +72,8 @@ def secondary_date(first,local_now):
     return (today+dt.timedelta(days=delta)).isoformat()
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
-    board=M['read'](p,{})
-    rows=board.get('matches',[]) if board.get('sport')=='basketball' and board.get('date')==day else []
+    board,input_status=P['read_input'](M['read'],p,day,'matches')
+    rows=board.get('matches',[])
     doc=snapshot(games,rows,day,stamp)
     # Retain prior good snapshots on an empty/invalid response, not a fabricated
     # new checkedAt. A nonempty successful source board is independent evidence.
@@ -80,4 +81,4 @@ def publish(dist,games,day,stamp):
     if doc['matches']:M['save'](out,doc)
     recovery=G['apply'](board,games,stamp) if rows else {}
     if any(recovery.get(k,0) for k in ('country','round','periodScores')):M['save'](p,board)
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':bool(doc['matches']),'gameRecovery':recovery}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':bool(doc['matches']),'canonicalInputStatus':input_status,'gameRecovery':recovery}
