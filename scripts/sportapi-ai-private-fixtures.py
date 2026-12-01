@@ -138,11 +138,11 @@ def reserve():
 def quota_ok(q):
     return (q.get("dailyLimit") == 1000 and q.get("monthlyLimit") == 7000 and
             q.get("dailyRemaining", -1) > 20 and q.get("monthlyRemaining", -1) > 100)
-def historical_gap(day, history, stamp, excluded):
+def historical_gap(day, history, stamp, excluded, min_offset=1, max_offset=14):
     """Rotate recent missing dates first; revisit partial evidence after 24 hours."""
     source_today=stamp.astimezone(ZoneInfo("Europe/Berlin")).date()
     choices=[]
-    for offset in range(1,15):
+    for offset in range(max(1,min_offset),min(89,max_offset)+1):
         date=(source_today-dt.timedelta(days=offset)).isoformat()
         if date in excluded:continue
         doc=history.get("days",{}).get(date,{})
@@ -182,8 +182,16 @@ def planned_dates(day, cache, stamp, history=None):
     # Other hours prioritize future coverage. If no future refresh is needed,
     # use the spare slot for an observed-history gap.
     if history is not None and (stamp.astimezone(UTC).hour%4==0 or not choices):
+        # One designated historical window each UTC day explores days 15–90
+        # (89 previous source dates plus today). Other historical windows
+        # continue to prioritize the recent 14 days.
+        if stamp.astimezone(UTC).hour==0:
+            older=historical_gap(day,history,stamp,set(current),15,89)
+            if older:return current+[older]
         gap=historical_gap(day,history,stamp,set(current))
         if gap:return current+[gap]
+        older=historical_gap(day,history,stamp,set(current),15,89)
+        if older:return current+[older]
     # Far-future collection uses only spare slots, or a designated daily
     # rotation once all near-future source dates have been observed.
     # Keep the existing seven-day priority and four-request hourly ceiling.
@@ -424,6 +432,30 @@ def future_coverage(cache,stamp):
     return {"horizonDays":14,"scope":"private source date freshness, not complete world football coverage",
             "days":days}
 
+def historical_coverage(history,stamp):
+    """Count observed source dates, not a claim of complete league results."""
+    today=stamp.astimezone(ZoneInfo("Europe/Berlin")).date()
+    groups={}
+    for lo,hi in ((1,14),(15,30),(31,60),(61,89)):
+        counts={"expectedSourceDays":hi-lo+1,"observedSourceDays":0,
+                "afterDayObserved":0,"partialEvidenceDays":0}
+        for offset in range(lo,hi+1):
+            date=(today-dt.timedelta(days=offset)).isoformat()
+            doc=history.get("days",{}).get(date,{})
+            raw=doc.get("checkedAt")
+            age=age_seconds(raw,stamp)
+            if age is None or age<0 or not isinstance(doc.get("matches"),list):continue
+            counts["observedSourceDays"]+=1
+            checked=dt.datetime.fromisoformat(raw)
+            if checked.astimezone(ZoneInfo("Europe/Berlin")).date()>dt.date.fromisoformat(date):
+                counts["afterDayObserved"]+=1
+            if doc.get("rejected",0)>0 or doc.get("unresolved",0)>0:
+                counts["partialEvidenceDays"]+=1
+        counts["missingSourceDays"]=counts["expectedSourceDays"]-counts["observedSourceDays"]
+        groups[f"{lo}-{hi}"]=counts
+    return {"retentionSourceDays":90,"previousSourceDays":89,"groups":groups,
+            "scope":"observed source dates only; after-day observation does not prove complete results"}
+
 def checkpoint_fixtures(cache,history,report,stamp):
     """Persist successful fixture observations before the next optional request.
 
@@ -438,6 +470,7 @@ def checkpoint_fixtures(cache,history,report,stamp):
         report["dates"].get(d,{}).get("status")=="ok" for d in report["plannedSourceDates"]) else "partial"
     report["resultHistory"]=prune_results(history,stamp)
     report["futureCoverage"]=future_coverage(cache,stamp)
+    report["historicalCoverage"]=historical_coverage(history,stamp)
     save(CACHE,cache)
     save(RESULTS,history)
     save(REPORT,report)
