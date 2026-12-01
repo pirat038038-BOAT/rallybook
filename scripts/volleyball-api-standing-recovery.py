@@ -14,6 +14,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 BASE="https://api.volleyballapi.com/v1"
 TH=ZoneInfo("Asia/Bangkok")
 STATE=ROOT/"data/volleyball-api-recovery-state.json"
+META=runpy.run_path(str(ROOT/"scripts/volleyball-metadata-recovery.py"))
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 
@@ -237,12 +238,13 @@ def main():
     gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
     result_gaps=any(needs_result(row,now) for _,snap in docs.values() for row in snap["matches"])
     yesterday_gaps=any(needs_result(row,now) for date,(_,snap) in docs.items() if date!=day for row in snap["matches"])
-    if not gaps and not result_gaps:return
+    metadata_gaps=any(META["needs_metadata"](row) for row in doc["matches"])
+    if not gaps and not result_gaps and not metadata_gaps:return
     selected_day=query_day(now,yesterday_gaps)
     pages=state.get("pages") or {}
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
-    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,recoveredResults=0,recoveredSides=0)
+    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
     save_state(state)
     try:
         # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
@@ -253,13 +255,18 @@ def main():
         state.update(pages={selected_day:next_page(meta,page),**{k:v for k,v in pages.items() if k!=selected_day and k in (now.date().isoformat(),(now.date()-dt.timedelta(days=1)).isoformat())}},status="matches_checked",remaining=remaining)
         save_state(state)
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
-        recovered=0
+        recovered=metadata=0
+        complete_page=isinstance(meta,dict) and meta.get("page")==1 and meta.get("total_pages")==1 and meta.get("total")==len(matches) and not meta.get("next_cursor")
+        all_rows=[row for _,snapshot in docs.values() for row in snapshot["matches"]]
+        metadata=META["recover"](all_rows,matches,checked,complete_page)
         for path,snapshot in docs.values():
             n=fill_results(snapshot,matches,checked)
-            if n:save(path,snapshot)
+            if n or metadata:save(path,snapshot)
             recovered+=n
         print(json.dumps({"volleyballResultRecovery":recovered,"queryDate":query_day(now,yesterday_gaps)}),flush=True)
-        state["recoveredResults"]=recovered;save_state(state)
+        state.update(recoveredResults=recovered,recoveredMetadata=metadata);save_state(state)
+        # A newly verified gender may make a previously incomplete table match eligible.
+        gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
         if remaining<=5:return
         # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
         all_links=bind(doc['matches'],matches)
