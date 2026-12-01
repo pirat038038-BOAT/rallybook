@@ -200,4 +200,30 @@ class Tests(unittest.TestCase):
         self.assertEqual(result["exactBoundFixtures"],0)
         self.assertEqual(result["exactBoundStandingGaps"],0)
 
+    def test_live_to_verified_final(self):
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        r=row(status="live",score=[1,0],periodScores=[[25],[20]])
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T16:00:00Z"),1)
+        self.assertEqual((r["status"],r["score"],r["winner"]),("completed",["3","0"],1))
+        for conflict in (dict(score=[1,1]),dict(periodScores=[[25],[19]]),dict(winner=True),dict(sourceConflicts=["disputed"])):
+            r=row(**(dict(status="live",score=[1,0],periodScores=[[25],[20]])|conflict))
+            self.assertEqual(M["fill_results"]({"matches":[r]},[m],"2026-11-30T16:00:00Z"),0)
+        r=row(status="live")
+        self.assertEqual(M["fill_results"]({"matches":[r]},[dict(m,sets_complete=False)],"2026-11-30T16:00:00Z"),0)
+
+    def test_stale_live_gap_requires_elapsed_time(self):
+        from datetime import datetime,timezone
+        r=row(status="live")
+        self.assertFalse(M["needs_result"](r,datetime(2026,11,30,14,tzinfo=timezone.utc)))
+        self.assertTrue(M["needs_result"](r,datetime(2026,11,30,15,tzinfo=timezone.utc)))
+
+    def test_global_result_binding_rejects_ambiguous_cross_snapshot_match(self):
+        a=row(id="one")
+        b=row(id="two")
+        m=match(status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        links=M["bind"]([a,b],[m],M["RESULT_STATUSES"])
+        self.assertEqual(links,{})
+        self.assertEqual(M["fill_results"]({"matches":[a]},[m],"2026-11-30T16:00:00Z",links),0)
+        self.assertEqual(M["bind"]([a],[dict(m,id="../other")]),{})
+
 if __name__=="__main__":unittest.main()
