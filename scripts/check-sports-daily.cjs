@@ -268,3 +268,24 @@ console.log('PASS: calendar retained and legacy evidence counts');
  r.status='scheduled';pair.checkedAt='2026-11-29T08:00:00Z';assert(!S.sportApiFootballBoard(doc,'2026-12-01',now).includes('อันดับ 1 · 7 คะแนน'));
  console.log('PASS SportAPI.ai current standings display and historical/expiry guards');
 }
+
+{
+ const doc={sport:'volleyball',date:'2026-12-01',volleyballColumnAudit:{matches:4,checkedAt:'2026-12-01T12:00:00Z',columns:{rankA:{available:1,missing:3,notApplicable:0},periodScores:{available:1,missing:1,notApplicable:2},drawsA:{available:0,missing:0,notApplicable:4},invalid:{available:2,missing:2,notApplicable:2}},sourceRoutes:{rankA:['<unsafe>','VolleyballAPI']}}};
+ const audit=S.volleyballAuditRows(doc);
+ assert.equal(audit.length,3);
+ assert.equal(audit[0].key,'rankA');
+ assert.equal(audit[0].pct,25);
+ assert.equal(audit.find(x=>x.key==='periodScores').pct,50);
+ assert.equal(audit.find(x=>x.key==='drawsA').pct,null);
+ const html=S.volleyballAuditHtml(doc);
+ assert(html.includes('25.00%')&&html.includes('50.00%')&&html.includes('&lt;unsafe&gt;')&&html.includes('data-volleyball-audit-export')&&html.includes('ไม่รวมรายการเสริม'));
+ assert(!html.includes('NaN')&&!html.includes('<unsafe>'));
+ const csv=S.volleyballAuditCsv(doc);
+ assert(csv.includes('"periodScores","1","1","2","2","50.00"'));
+ assert(csv.includes('"drawsA","0","0","4","0",""'));
+ assert.equal(S.volleyballAuditHtml({...doc,sport:'football'}),'');
+ assert.equal(S.volleyballAuditCsv({sport:'volleyball'}),'');
+ assert(!S.dailyMissingColumns([{status:'scheduled'}],'volleyball').some(x=>x.name.startsWith('เสมอ')));
+ assert(S.dailyMissingColumns([{status:'scheduled'}],'football').some(x=>x.name.startsWith('เสมอ')));
+ console.log('PASS volleyball coverage denominator, meter, missing-source escaping, CSV and sport-specific draw exclusions');
+}
