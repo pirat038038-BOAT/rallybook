@@ -28,6 +28,8 @@ on:
       - "scripts/volleyball-api-standing-recovery.py"
       - "scripts/volleyballapi-connection-check.py"
       - "scripts/football-data-free-recovery.py"
+      - "scripts/sportapi-ai-private-fixtures.py"
+      - "scripts/check-sportapi-ai-private-fixtures.py"
       - "scripts/refresh-market-odds.py"
       - "scripts/refresh-sports-context.py"
       - "scripts/refresh-sports-odds-fallback.py"
@@ -102,6 +104,8 @@ jobs:
           TZ: Asia/Bangkok
           VOLLEYBALLAPI_FREE_KEY: ${{ secrets.VOLLEYBALLAPI_FREE_KEY }}
           VOLLEYBALLAPI_PUBLICATION_APPROVED: ${{ vars.VOLLEYBALLAPI_PUBLICATION_APPROVED }}
+          SPORTAPI_AI_FREE_KEY: ${{ secrets.SPORTAPI_AI_FREE_KEY }}
+          SPORTAPI_AI_PRIVATE_COLLECTION_ENABLED: ${{ vars.SPORTAPI_AI_PRIVATE_COLLECTION_ENABLED || 'yes' }}
           FOOTBALLDATA: ${{ secrets.FOOTBALLDATA }}
           FOOTBALLDATA_PUBLICATION_APPROVED: ${{ vars.FOOTBALLDATA_PUBLICATION_APPROVED }}
           API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
@@ -132,6 +136,7 @@ jobs:
           python scripts/check-market-coverage.py
           python scripts/check-free-odds.py
           python scripts/check-api-football.py
+          python scripts/check-sportapi-ai-private-fixtures.py
           python scripts/check-api-sports-extra-probe.py
           python scripts/check-extra-sports.py
           python scripts/check-scores24-markets.py
