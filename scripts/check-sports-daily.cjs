@@ -219,3 +219,13 @@ assert(S.footballLeagueMonitorHtml(lmRows).includes('75.00%'));
 assert.equal(S.footballLeagueMonitorHtml([]),'');
 assert.equal(S.footballLeagueMonitor([{...lmBase,standings:[{rank:0,points:0,wins:0,draws:0,losses:0},null],form:{records:[[1,2,3],[1,2,3]]}}])[0].primary,4);
 console.log('PASS: football league monitor separates verified fallback, zero counts, source scope and excludes historical form');
+
+// Free player discovery: source IDs and name scores are not verified identities.
+const discovery={schema:1,playerSearch:{alpha:{query:'Alpha Test',checkedAt:'2026-12-01T11:00:00Z',bindingStatus:'unverified_candidates',candidates:[{id:'pl_one',name:'Alpha Test',country:'THA',score:100},{id:'pl_two',name:'Alpha T',country:'DEN',score:80},{id:'tr_wrong',name:'Alpha Test',country:'THA',score:100}]},empty:{query:'Beta Test',checkedAt:'2026-12-01T11:00:00Z',bindingStatus:'unverified_candidates',candidates:[]},wrong:{query:'Wrong',checkedAt:'2026-12-01T11:00:00Z',bindingStatus:'verified',candidates:[{id:'pl_wrong',name:'Wrong',score:100}]}}};
+assert.equal(S.badmintonPlayerCandidates(discovery).length,2);
+assert.equal(S.badmintonPlayerCandidates(discovery,'pl_two')[0].country,'DEN');
+assert.equal(S.badmintonPlayerCandidates(discovery,'','THA').length,1);
+assert.equal(S.badmintonPlayerCandidates(discovery,'','',true)[0].id,'pl_one');
+assert(S.badmintonPlayerCandidates(discovery).every(x=>x.bindingStatus==='unverified_candidates'));
+assert.equal(S.badmintonPlayerCandidates({schema:1}).length,0);
+console.log('PASS: badminton cached player search filters and unverified candidate safeguards');
