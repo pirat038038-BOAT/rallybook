@@ -653,3 +653,15 @@ live=[{**r,'period':'match-inplay','phase':'live'} for r in (a,b)]
 assert va([{},{}],live,{},t,{'status':'live','start':'2026-12-01T11:00:00Z'})['state']=='source_current_pair'
 assert va([{},{}],live,{},t,{'status':'live','start':'2026-12-01T11:45:00Z'})['state']=='winner_pair_incomplete_or_unconfirmed'
 print('PASS volleyball matched quote diagnostics; no source quote, rejected markets, stale or incomplete pair, and live scope')
+
+# Volleyball's rejected market layout report exposes categories only.
+shape=M['volleyball_rejected_shape']
+vb={'home':'Example Alpha','away':'Example Beta'}
+s=shape({'group_name':'Winner','side':'H','label':'Example Alpha','line':'To Win','n2':'Example Beta','phase':'prematch'},vb)
+assert s=='winner|match_or_absent|prematch|side=home_marker|label=home_name|line=towin|n2=away_name|handicap=empty'
+s=shape({'group_name':'Line','side':'A','label':'-2.5','line':'Line','period':'set-1','phase':'inplay'},vb)
+assert s=='line|other_period|inplay|side=away_marker|label=numeric|line=line|n2=empty|handicap=empty'
+s=shape({'group_name':'private-text','label':'private-text','side':{'raw':'private-text'},'line':True},vb)
+assert 'private-text' not in s and s.startswith('other_market|')
+assert shape({'group_name':'Correct Set Score','label':'3-1'},vb).find('label=score')>=0
+print('PASS volleyball rejected market layout audit: no raw provider values retained')
