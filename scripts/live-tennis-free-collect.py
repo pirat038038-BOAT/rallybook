@@ -482,7 +482,7 @@ def canonical_fixture_audit(doc,payload,day):
                 if present:available[k]+=1
     return {'scope':'strict_review_only; exact_names_title_minute; no_verified_crosswalk',
             'counts':dict(counts),'candidateMissingFields':dict(gaps),
-            'candidateProviderFieldsPresent':dict(available),'verifiedImports':0}
+            'candidateProviderFieldsPresent':dict(available),'expandedReview':candidate_lanes(doc,rows,day),'verifiedImports':0}
 
 def review_canonical_day(payload,day):
     path=ROOT/'dist/daily/dates'/(day.isoformat()+'.json')
