@@ -296,6 +296,17 @@ def badminton_exact_association(a,b):
  def category(v):
   return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') else None
  return not any(category(a.get(k)) and category(b.get(k)) and category(a.get(k))!=category(b.get(k)) for k in ('gender','discipline'))
+def badminton_prior_compatible(row,prior):
+ # A source ID alone does not prove that previously recovered metadata,
+ # participant aliases and quotes still belong to the observed tournament.
+ if row.get('sourceConflicts') or prior.get('sourceConflicts'):return False
+ if not all(isinstance(row.get(k),str) and row[k].strip() and row[k]==prior.get(k) for k in ('id','provider','source','aId','bId')):return False
+ if not badminton_exact_association(row,prior):return False
+ if any(row.get(k)!=prior.get(k) for k in ('a','b')):return False
+ for key in ('sourceTournamentId','sourceLeagueId'):
+  a,b=row.get(key),prior.get(key)
+  if (a not in (None,'') or b not in (None,'')) and a!=b:return False
+ return True
 def badminton_reported_sources(row):
  # A previously merged row can already represent another provider.
  return {row.get('provider')}|{p.get('provider') for p in row.get('alsoReportedBy',[]) if isinstance(p,dict)}
@@ -521,7 +532,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       continue
     if prior and row.get('provider')=='BWF import' and BWF_IMPORT['stamp'](prior['checkedAt'])>=BWF_IMPORT['stamp'](row['checkedAt']):continue
     if prior and prior['status']=='completed' and row['status'] in ('scheduled','unconfirmed','live'):continue
-    if prior and all(prior.get(k)==row.get(k)for k in ['start','a','b','aId','bId']):
+    if prior and all(prior.get(k)==row.get(k)for k in ['start','a','b','aId','bId']) and (sport!='badminton' or badminton_prior_compatible(row,prior)):
      for field in ['sourceContexts','priceQuotes','alsoReportedBy']:
       row[field]=prior.get(field,[])+row.get(field,[])
      if prior.get('standings'):row['standings']=prior['standings']
