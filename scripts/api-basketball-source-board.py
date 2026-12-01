@@ -16,21 +16,7 @@ def string(v):
 def integer(v):
     return v if type(v) is int and v>0 else None
 def snapshot(games,rows,day,stamp):
-    counts=Counter();candidates=[];raw_by_id={}
-    for raw in games:
-        if not isinstance(raw,dict):counts['invalidIdentity']+=1;continue
-        f=I['fixture'](raw)
-        if not f:counts['invalidIdentity']+=1;continue
-        t=F['instant'](f['kickoff_utc'])
-        if t.astimezone(TZ).date().isoformat()!=day:counts['wrongDate']+=1;continue
-        epoch=raw.get('timestamp')
-        if epoch is not None and (type(epoch) is not int or abs(t.timestamp()-epoch)>1):counts['timestampConflict']+=1;continue
-        teams=raw['teams'];ids=[integer(teams[k].get('id')) for k in ('home','away')]
-        if all(ids) and ids[0]==ids[1] or M['textkey'](f['home'])==M['textkey'](f['away']):counts['invalidIdentity']+=1;continue
-        candidates.append({**f,'sport':M['SPORTS']['basketball']});raw_by_id[f['id']]=raw
-    ids=Counter(f['id'] for f in candidates)
-    counts['duplicateSourceId']=sum(n for n in ids.values() if n>1)
-    sources=[f for f in candidates if ids[f['id']]==1]
+    sources,raw_by_id,counts=I['basketball_games'](games,day)
     _,links,reasons=I['resolve_games'](sources,rows,'basketball')
     row_counts=Counter(r.get('id') for r in rows)
     scoped=M['mapping_index'](rows,'basketball')

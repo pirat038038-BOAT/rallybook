@@ -18,6 +18,30 @@ def fixture(raw):
   return {'id':str(gid),'home':names[0],'away':names[1],'league':names[2],'kickoff_utc':t.isoformat(),
    'leagueId':str(league['id']),'season':str(league.get('season') or ''),'country':(raw.get('country') or {}).get('name'),'status':(raw.get('status') or {}).get('short')}
  except (KeyError,TypeError,ValueError,AttributeError):return None
+def basketball_games(games,day=None):
+ """Validate one API response consistently for source board, fields and odds.
+ Reject every occurrence of a repeated positive ID, even if a sibling is malformed.
+ """
+ counts=Counter()
+ ids=Counter(raw['id'] for raw in games if isinstance(raw,dict) and type(raw.get('id')) is int and raw['id']>0)
+ counts['duplicateSourceId']=sum(n for n in ids.values() if n>1)
+ sources=[];raw_by_id={}
+ for raw in games:
+  if not isinstance(raw,dict):counts['invalidIdentity']+=1;continue
+  gid=raw.get('id')
+  if type(gid) is int and ids[gid]>1:continue
+  f=fixture(raw)
+  if not f or int(f['leagueId'])<=0:counts['invalidIdentity']+=1;continue
+  t=instant(f['kickoff_utc'])
+  if day is not None and t.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=day:counts['wrongDate']+=1;continue
+  epoch=raw.get('timestamp')
+  if epoch is not None and (type(epoch) is not int or abs(t.timestamp()-epoch)>1):counts['timestampConflict']+=1;continue
+  home,away=(raw['teams'][k].get('id') for k in ('home','away'))
+  if (type(home) is int and home>0 and type(away) is int and home==away) or not M['identity'](f['home'],f['away'],f['kickoff_utc']):
+   counts['invalidIdentity']+=1;continue
+  sources.append({**f,'sport':M['SPORTS']['basketball']});raw_by_id[f['id']]=raw
+ return sources,raw_by_id,counts
+
 # Exact league names observed in both authorized 2026-12-01 daily boards.
 # Keep provider league ID and explicit country; do not strip country, youth,
 # gender, division or arbitrary round suffixes from all competitions.
@@ -71,11 +95,11 @@ def resolve_games(sources,primary,sport):
  for sid,row in list(links.items()):
   if targets[row['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
  return valid,links,reasons
-def eligible_links(games,primary,sport):
+def eligible_links(games,primary,sport,day=None):
  # Keep the original exact scoped identity, minute rounding and many-to-one rejection.
- sources=[f for raw in games if (f:=fixture(raw))]
+ sources=basketball_games(games,day)[0] if sport=='basketball' else [f for raw in games if (f:=fixture(raw))]
  valid,links,_=resolve_games([{**f,'sport':M['SPORTS'][sport]} for f in sources],primary,sport)
- return {f['id']:(f,links[f['id']]) for f in valid if f['id'] in links and f['status']=='NS' and str(links[f['id']].get('status') or '').casefold() in ('scheduled','not_started','upcoming')}
+ return {f['id']:(f,links[f['id']]) for f in valid if f['id'] in links and f['status']=='NS' and (sport!='basketball' or links[f['id']].get('date')==instant(f['kickoff_utc']).astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()) and str(links[f['id']].get('status') or '').casefold() in ('scheduled','not_started','upcoming')}
 def quote(bet,value,source,row,book,sport,stamp,updated):
  name=str(bet.get('name') or '').strip().casefold();label=str(value.get('value') or '').strip()
  if value.get('suspended') not in (None,False):return None

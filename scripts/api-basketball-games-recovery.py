@@ -33,20 +33,8 @@ def apply(doc,games,stamp):
     counts=Counter()
     if doc.get('sport')!='basketball' or not isinstance(doc.get('matches'),list):return {}
     day=doc.get('date')
-    raw_by_id={}
-    sources=[]
-    for raw in games:
-        if not isinstance(raw,dict):continue
-        f=I['fixture'](raw)
-        if not f:continue
-        start=F['instant'](f['kickoff_utc'])
-        if start.astimezone(TZ).date().isoformat()!=day:continue
-        # If the source gives both ISO date and epoch, they must agree.
-        epoch=raw.get('timestamp')
-        if epoch is not None and (type(epoch) is not int or abs(start.timestamp()-epoch)>1):
-            counts['timestampConflict']+=1;continue
-        sources.append({**f,'sport':M['SPORTS']['basketball']})
-        raw_by_id[f['id']]=raw
+    sources,raw_by_id,validation=I['basketball_games'](games,day)
+    counts.update(validation)
     _,links,reasons=I['resolve_games'](sources,doc['matches'],'basketball')
     counts['sourceFixtures']=len(sources);counts['matched']=len(links)
     counts['identityRejected']=len(reasons)
