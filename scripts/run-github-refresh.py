@@ -22,6 +22,8 @@ def refresh_hourly_sports(fixtures=True):
  ]
  for script,flags,timeout in (steps if fixtures else steps[1:]):
   if script=='build-sports-details.py':
+   try:subprocess.run([sys.executable,'scripts/volleyball-api-standing-recovery.py'],cwd=ROOT,check=True,timeout=40)
+   except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional volleyball standing recovery failed safely:',type(e).__name__,flush=True)
    try:subprocess.run([sys.executable,'scripts/refresh-football-summaries.py'],cwd=ROOT,check=True,timeout=55)
    except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:print('Optional football summary enrichment failed safely:',type(e).__name__,flush=True)
   print('Hourly multisport:',script,flush=True)
@@ -91,13 +93,13 @@ try:
  subprocess.run([sys.executable,'scripts/api-sports-extra-probe.py'],cwd=ROOT,check=True,timeout=100)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Sports capability probe failed safely:',type(e).__name__,flush=True)
-# Make already imported volleyball price pairs available on the existing daily board.
+# Recover complete verified supplemental prices before measuring current coverage.
+subprocess.run([sys.executable,'scripts/bridge-daily-odds.py'],cwd=ROOT,check=True,timeout=90)
+# Apply volleyball live-price projection and audit the final daily columns.
 try:
  subprocess.run([sys.executable,'scripts/sync-volleyball-daily-odds.py'],cwd=ROOT,check=True,timeout=45)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Volleyball daily odds sync failed safely:',type(e).__name__,flush=True)
-# After optional odds collection, project independently verified badminton pairs.
-# Rebuild detail/quality artifacts so the displayed prices and report agree.
 badminton_files=lambda: {p.name:p.stat().st_mtime_ns for p in (ROOT/'dist/sports-daily/badminton').glob('*.json.gz')}
 before_projection=badminton_files()
 subprocess.run([sys.executable,'scripts/sync-badminton-daily-odds.py'],cwd=ROOT,check=True,timeout=45)

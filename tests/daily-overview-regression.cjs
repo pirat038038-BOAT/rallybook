@@ -15,7 +15,7 @@ function run(html,odds){
  }
  const cut=(a,b)=>{const i=script.indexOf(a),j=script.indexOf(b,i);assert.ok(i>=0&&j>i,'missing section '+a);return script.slice(i,j)};
  const code=cut('const SPORTS=','const $=id')+cut('const WATCH_LIMIT','const matchStates')+cut('function snapshotPriceState','function matchFilter')+cut('function directoryGroups','function directoryFilter')+cut('const PRESET_STORAGE','let presets=[];')+cut('function inspectFixtureQuality','function qualityDraw')+cut('function hourlyHealthModel','let lastHourlyHealth=null;')+cut('function hourlyObservationHistory','let lastObservationHistory=null;');
- const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets,observationPeriods,observationGraph,sportObservationComparison,sportObservationGraph,sportObservationTrend,sportTrendGraph,providerEvidence,providerEfficiencyGraph};')();
+ const H=new Function(code+';return {SPORTS,getRows,filterRows,validDay,planWatchRestore,cleanPreset,parsePresets,planPresetImport,snapshotPriceState,directoryGroups,inspectFixtureQuality,inspectPriceCoverage,qualityRows,qualitySummary,extraColumnGapRows,hourlyHealthModel,hourlyHealthSheets,hourlyObservationHistory,hourlyObservationSheets,observationPeriods,observationGraph,sportObservationComparison,sportObservationGraph,sportObservationTrend,sportTrendGraph,providerEvidence,providerEfficiencyGraph};')();
  let passed=0;
  const check=(name,fn)=>{fn();passed++;console.log('PASS '+name)};
  const date='2026-11-28',now=Date.parse(date+'T01:00:00Z');
@@ -26,6 +26,18 @@ function run(html,odds){
  const watch={kind:'league',sport:'football',title:'League',country:'TH',level:''};
  const wfile=items=>({format:'rallybook-watchlist',version:1,items});
  const pfile=(items,version=1)=>({format:'rallybook-filter-presets',version,items});
+ check('extra column gap report preserves unknown and empty denominators',()=>{
+  const entry={attemptedAt:row.stamp,missingSourceDates:['2026-11-27','invalid'],columnGaps:{country:{eligible:4,missing:1,recovered:2},time:{eligible:0,missing:0,recovered:0},gender:{eligible:2,missing:3,recovered:0}}};
+  const feeds={extra:{cached:true,data:{sports:{baseball:{dates:{[date]:entry}}}}}};
+  const gaps=H.extraColumnGapRows(feeds,date,new Set(['baseball','football']));
+  assert.equal(gaps.length,6);
+  assert.equal(gaps[0].key,'country');assert.equal(gaps[0].coverage,75);
+  assert.equal(gaps[0].cached,true);assert.deepEqual(gaps[0].sourceDays,['2026-11-27']);
+  assert.equal(gaps.find(x=>x.key==='time').coverage,null);
+  assert.equal(gaps.find(x=>x.key==='gender').eligible,null);
+  assert.equal(gaps.find(x=>x.key==='competition').missing,null);
+  assert.equal(H.extraColumnGapRows(feeds,date,new Set()).length,0);
+ });
  check('12 supported dashboard sports',()=>assert.equal(H.SPORTS.length,12));
  check('invalid calendar day rejected',()=>assert.equal(H.validDay('2026-02-30'),false));
  check('index zero distinguished from missing',()=>{const rows=H.getRows({core:{data:{sports:{football:{dates:{[date]:{matches:0,checkedAt:row.stamp}}}}}}},date,now);assert.equal(rows[0].state,'zero');assert.equal(rows[0].matches,0);assert.equal(rows.find(r=>r.id==='basketball').matches,null)});

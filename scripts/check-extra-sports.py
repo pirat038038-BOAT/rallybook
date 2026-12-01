@@ -21,6 +21,48 @@ for sport in M['SLUGS']:
 for kind in ('singles','doubles','teams'):
  row=M['normalize']({**event,'type':kind},league,'tabletennis',checked)
  assert row['discipline']==kind
+# Missing fields are recovered only from the same ordered fixture identity.
+prior=M['normalize']({**event,'type':'singles'},league,'tabletennis',checked)
+prior.update(status='scheduled',score=[None,None],winner=None,gender='women')
+later='2026-11-27T20:00:00+07:00'
+fresh={**prior,'competition':'ยังไม่ยืนยันรายการ','country':'','gender':'','discipline':'','checkedAt':later}
+recovered=M['merge']([prior],[fresh])[0]
+assert all(recovered[k]==prior[k] for k in ('competition','country','gender','discipline'))
+assert recovered['recoveredMetadata']['country']=={'source':prior['source'],'checkedAt':checked}
+assert recovered['checkedAt']==later
+again=M['merge']([recovered],[fresh])[0]
+assert again['recoveredMetadata']['country']['checkedAt']==checked
+assert M['merge']([prior],[{**fresh,'aId':prior['bId'],'bId':prior['aId']}])==[prior]
+changed=M['merge']([prior],[{**fresh,'competition':'Other competition'}])[0]
+assert changed['country']=='' and changed['gender']==''
+assert M['column_gaps']([recovered])['country']=={'eligible':1,'missing':0,'recovered':1}
+assert M['column_gaps']([fresh])['country']['missing']==1
+assert M['column_gaps']([fresh])['finalScore']['eligible']==0
+assert M['column_gaps']([])['country']['eligible']==0
+assert M['column_gaps']([{**fresh,'status':'completed'}])['finalScore']['missing']==1
+assert recovered['prices']==[None,None]
+# Separate fixtures can provide the league country, but never when the
+# league identity differs or sources disagree.
+donor=M['normalize']({**event,'id':124,'type':'singles'},league,'tabletennis',checked)
+target={**prior,'country':''}
+result=M['recover_league_countries']([dict(target)],[donor])[0]
+assert result['country']=='Test Country'
+assert result['recoveredMetadata']['country']['basis']=='same_provider_league'
+assert result['recoveredMetadata']['country']['checkedAt']==checked
+assert M['recover_league_countries']([dict(target)],[donor,{**donor,'country':'Different Country'}])[0]['country']==''
+assert M['recover_league_countries']([dict(target)],[{**donor,'sourceContexts':[]}])[0]['country']==''
+assert M['recover_league_countries']([dict(target)],[{**donor,'countryBasis':'venue'}])[0]['country']==''
+assert M['recover_league_countries']([dict(target)],[{**donor,'sourceConflicts':[{}]}])[0]['country']==''
+assert M['recover_league_countries']([dict(target)],[{**donor,'recoveredMetadata':{'country':{}}}])[0]['country']==''
+# Require both actual source-day segments for each Bangkok date.
+day=dt.date(2026,11,27)
+assert [d.isoformat() for d in M['source_day_plan'](day)]==['2026-11-27','2026-11-26','2026-11-28','2026-11-25']
+reports=[{'date':'2026-11-27','status':'ok'},{'date':'2026-11-26','status':'ok'}]
+assert M['source_day_status'](day,reports,[])==('ok',[])
+assert M['source_day_status'](day,reports[:1],[])==('partial',['2026-11-26'])
+assert M['source_day_status'](day,[{'date':'2026-11-28','status':'ok'}],[])==('unavailable',['2026-11-26','2026-11-27'])
+assert M['source_day_status'](day,[],[row])==('partial',['2026-11-26','2026-11-27'])
+assert M['source_day_status'](day,[{'date':'2026-11-26','status':'partial'}],[])==('partial',['2026-11-26','2026-11-27'])
 with tempfile.TemporaryDirectory() as d:
  p=pathlib.Path(d)/'test.json.gz';M['save'](p,{'matches':[row]});assert M['read'](p,{})=={'matches':[row]}
 print('PASS extra sports: seven categories, source ID, Bangkok rollover, finished scores, discipline, no invented odds, result retention and conflict handling')

@@ -64,8 +64,13 @@ def winner_coverage_gap(row,sport,now):
  stale=False
  for q in offers:
   if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:continue
+  if sport=='badminton' and q.get('identityVerified') is not True:continue
   if any(str(q.get(k) or '').strip().casefold() in ('opening','open','previous','closing','close','final') for k in ('phase','stage')):continue
   if str(q.get('observationBasis') or '').strip().casefold()=='last_price_change':continue
+  if sport=='badminton':
+   phase=str(q.get('phase') or '').strip().casefold();stage=str(q.get('stage') or '').strip().casefold()
+   live=phase in ('live','inplay','in_play') or stage in ('live','inplay','in_play') or q.get('inPlay') is True
+   if row.get('status')=='live' and not live or row.get('status')=='scheduled' and live:continue
   sides=q.get('sides') or []
   if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) and price(s.get('price')) for s in sides):continue
   name=book(sides[0].get('bookmaker'))
@@ -89,7 +94,11 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    attempted=check.get('attemptedAt') or check.get('checkedAt') or ''
    active=str(row.get('status') or '').strip().casefold() in ('scheduled','live','upcoming','not_started')
    gap=winner_coverage_gap(row,sport,now)
-   lane=0 if day==today and active and gap else 1 if day==today and active else 2 if day==today else 3
+   # For badminton, tomorrow's scheduled price gaps are more useful than
+   # terminal matches. Keep current-day recovery first and a regular refresh lane.
+   if sport=='badminton':
+    lane=0 if day==today and active and gap else 1 if day==today and active else 2 if today<day<=today+dt.timedelta(days=2) and active and gap else 3 if today<day<=today+dt.timedelta(days=2) and active else 4 if day==today else 5
+   else:lane=0 if day==today and active and gap else 1 if day==today and active else 2 if day==today else 3
    keys.append((lane,abs((day-today).days),attempted,-gap))
   return min(keys)
  ranked=sorted(targets,key=lambda slug:(priority(targets[slug]),slug))

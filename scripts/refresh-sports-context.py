@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from lxml import html
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'sports-daily';C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));A=runpy.run_path(str(ROOT/'scripts/aiscore-context.py'));P=runpy.run_path(str(ROOT/'scripts/scores24-markets.py'));TZ=ZoneInfo('Asia/Bangkok');CACHE=pathlib.Path('/tmp/rally-sports-context');CACHE.mkdir(exist_ok=True);FETCH_LOCK=threading.Lock();SOURCE_BACKOFF=ROOT/'data/sports-source-backoff.json'
 RANKS=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'))
+RECOVERY=runpy.run_path(str(ROOT/'scripts/daily-column-recovery.py'))
 def read(p):
  b=p.read_bytes();return json.loads(gzip.decompress(b) if p.suffix=='.gz' else b)
 def save(p,x):
@@ -134,7 +135,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     rows_by_sport[sport].setdefault(signature(row),[]).append(row)
     if row.get('sourceContexts'):state.setdefault('contexts',{})[row['id']]={k:row.get(k)for k in ['aId','bId','start','sourceContexts']}
     for ctx in row.get('sourceContexts',[]):
-     if sport!='badminton' and ctx.get('tableKey') and ctx.get('tableEligible')is not False and (not recent or abs((dt.date.fromisoformat(day)-today).days)<=7):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
+     if ctx.get('tableKey') and ctx.get('tableEligible')is not False and (not recent or abs((dt.date.fromisoformat(day)-today).days)<=7):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
   for day in chosen:
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:odds_jobs.append((sport,source_day))
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
@@ -154,7 +155,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
      if error.get('status') in ('failed','partial'):errors.append(error)
     for m in fresh:
      for ctx in m['sourceContexts']:
-      if sport!='badminton' and ctx.get('tableKey'):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
+      if ctx.get('tableKey') and (sport!='badminton' or ctx.get('tableEligible') is True):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
      if sport=='badminton':
       outcome=merge_badminton_board(m,docs,rows_by_sport[sport],state)
       badminton_board_health[outcome]=badminton_board_health.get(outcome,0)+1
@@ -240,7 +241,8 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    if not rows and sport!='badminton':raise ValueError('No verified league-table rows')
    return key,{'sport':sport,'provider':ctx['provider'],'leagueName':(ctx['leagueName'] if 'college' in ctx.get('feed','') else json.loads(b).get('name',ctx['leagueName'])) if ctx['provider']=='ESPN' else ctx['leagueName'],'gender':'women' if 'womens-' in ctx.get('feed','') or '/wnba' in ctx.get('feed','') else 'men' if 'mens-' in ctx.get('feed','') or '/nba' in ctx.get('feed','') else None,'notApplicable':not rows,'rows':rows,'checkedAt':stamp,'source':url},None
   except Exception as e:return key,None,{'source':url,'error':str(e)}
- jobs=sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
+ gap_scores=RECOVERY['table_priority'](docs,today)
+ jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
@@ -249,9 +251,29 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     state['tables'][key]=table
     RANKS['capture'](state,key,table)
    if j%8==0:save(C['STATE'],state);print('Standing tables checked',j,'/',len(jobs),flush=True)
+ # Previous-season tables use a separate cache, never the current standings alias index.
+ previous_path=ROOT/'data/previous-league-tables.json.gz'
+ previous=read(previous_path) if previous_path.exists() else {}
+ previous_checks=state.setdefault('previousTableChecks',{})
+ prior_jobs=RECOVERY['prior_queue'](jobs,previous,previous_checks,dt.datetime.now(TZ),gap_scores,4) if hourly_odds else []
+ def prior_fetch(job):
+  key,ctx,year=job;url='https://site.api.espn.com/apis/v2/sports/'+ctx['feed']+'/standings?season='+str(year)+'&groups=50&limit=1000'
+  try:
+   b,stamp=fetch(url,86400);doc=json.loads(b);rows=C['espn_standings'](doc,ctx['sport'],url,stamp)
+   table=RECOVERY['previous_table'](doc,ctx,year,rows,url,stamp,dt.datetime.now(TZ))
+   return key,table,{'status':'ok' if table else 'unverified_season_or_end','source':url,'checkedAt':stamp}
+  except Exception as e:return key,None,{'status':'failed','source':url,'checkedAt':dt.datetime.now(TZ).isoformat(),'error':str(e)}
+ if prior_jobs:
+  with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+   for key,table,check in pool.map(prior_fetch,prior_jobs):
+    previous_checks[key]=check
+    if table:previous[key]=table
+  save(previous_path,previous)
  save(C['STATE'],state);counts={};daily=read(OUT/'enrichment-health.json').get('dates',{}) if recent and (OUT/'enrichment-health.json').exists() else {}
  for (sport,day),(path,doc)in docs.items():
+  before=RECOVERY['snapshot_counts'](doc['matches'],sport)
   for row in doc['matches']:C['apply'](row,state,sport)
+  after=RECOVERY['snapshot_counts'](doc['matches'],sport)
   actual=[]
   for row in doc['matches']:
    actual.extend(r['checkedAt']for r in row.get('standings',[])if r and r.get('checkedAt'))
@@ -261,17 +283,18 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:
     check=state.get('oddsChecks',{}).get(sport+'|'+source_day,{})
     if check.get('status')=='ok':actual.append(check['checkedAt'])
-  doc['enrichmentAttemptedAt']=dt.datetime.now(TZ).isoformat();doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()) if actual else None;save(path,doc);c=counts.setdefault(sport,{'matches':0,'rankedSides':0,'pricedMatches':0});c['matches']+=len(doc['matches']);c['rankedSides']+=sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']);c['pricedMatches']+=sum(all(p is not None for p in m.get('prices',[]))for m in doc['matches'])
+  doc['enrichmentAttemptedAt']=dt.datetime.now(TZ).isoformat();doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp()) if actual else None;save(path,doc);c=counts.setdefault(sport,{k:0 for k in after})
+  for k,v in after.items():c[k]+=v
   if sport=='badminton':
    # Reflect newly recovered fixtures in the daily index; do not fabricate a
    # successful fixture-provider refresh timestamp or overwrite partial status.
    doc['matches'].sort(key=lambda r:(r.get('time') or '99:99',r['id']))
-   doc['providerCounts']={p:sum(r.get('provider')==p for r in doc['matches']) for p in ('ESPN','Scores24','AiScore','Betapilive')}
+   doc['providerCounts']={p:sum(r.get('provider')==p for r in doc['matches']) for p in ('ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API')}
    index['sports'][sport]['dates'][day]['matches']=len(doc['matches'])
    save(path,doc)
-  daily.setdefault(sport,{})[day]={'matches':len(doc['matches']),'rankedSides':sum(sum(bool(r and r.get('rank') is not None)for r in m.get('standings',[]))for m in doc['matches']),'pricedMatches':sum(bool(m.get('priceInfo'))for m in doc['matches']),'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt']}
+  daily.setdefault(sport,{})[day]={**after,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt'],'contextRecoveryDelta':{'rankedSides':after['rankedSides']-before['rankedSides'],'pricedMatches':after['pricedMatches']-before['pricedMatches'],'missingStandingFields':after['missingStandingFields']-before['missingStandingFields']}}
  save(OUT/'index.json',index)
- report={'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ report={'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'previousSeasonAttempts':len(prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs)},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:

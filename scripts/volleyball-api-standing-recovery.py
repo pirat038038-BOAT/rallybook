@@ -1,0 +1,299 @@
+"""Optional VolleyballAPI.com standing recovery, using exact match identity only.
+
+Free plan: at most two calls per hourly execution, stop on absent quota
+headers or when fewer than five calls remain. No odds endpoint is assumed.
+"""
+import datetime as dt
+import gzip,json,os,pathlib,re,tempfile,time,unicodedata,runpy,email.utils
+from urllib.request import Request,build_opener,HTTPRedirectHandler
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+BASE="https://api.volleyballapi.com/v1"
+TH=ZoneInfo("Asia/Bangkok")
+STATE=ROOT/"data/volleyball-api-recovery-state.json"
+META=runpy.run_path(str(ROOT/"scripts/volleyball-metadata-recovery.py"))
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+
+def stamp(v):
+    try:
+        t=dt.datetime.fromisoformat(v.replace("Z","+00:00"))
+        return t.astimezone(dt.timezone.utc) if t.tzinfo else None
+    except (ValueError,TypeError,AttributeError): return None
+
+def key(v):
+    return unicodedata.normalize("NFC",str(v or "")).casefold().strip()
+
+def bind(rows,external,statuses=('scheduled','live')):
+    """Match exact ordered or reversed team names, start, competition, gender.
+    Do not assume aliases or combine records from distinct leagues."""
+    found={}
+    for m in external:
+        if not isinstance(m,dict) or m.get("discipline")!="indoor":continue
+        a,b=m.get("team_a") or {},m.get("team_b") or {}
+        comp=m.get("competition") or {}
+        t=stamp(m.get("start_utc"))
+        if not t or not all(isinstance(x,str) and x for x in (a.get("id"),b.get("id"),comp.get("id"),m.get("id"))):continue
+        if a["id"]==b["id"] or not key(a.get("name")) or key(a.get("name"))==key(b.get("name")):continue
+        candidates=[]
+        for r in rows:
+            if r.get("status") not in statuses or r.get("sourceConflicts"):continue
+            if r.get("gender") not in ("men","women","mixed") or r["gender"]!=m.get("gender"):continue
+            if key(r.get("competition"))!=key(comp.get("name")) or stamp(r.get("start"))!=t:continue
+            if r.get("discipline") not in ("teams","indoor"):continue
+            names=(key(r.get("a")),key(r.get("b")))
+            if names==(key(a.get("name")),key(b.get("name"))): ids=(a["id"],b["id"])
+            elif names==(key(b.get("name")),key(a.get("name"))): ids=(b["id"],a["id"])
+            else:continue
+            candidates.append((r["id"],ids))
+        if len(candidates)==1:
+            mid,ids=candidates[0]
+            found.setdefault(mid,[]).append((comp["id"],comp.get("season"),m["gender"],ids,m["id"]))
+    return {mid:links[0] for mid,links in found.items() if len(links)==1}
+
+def record(raw,comp,scope,checked,url):
+    if not isinstance(raw,dict):return None
+    vals=[raw.get(k) for k in ("rank","played","won","lost","points")]
+    if any(type(v) is not int or v<0 for v in vals) or vals[0]<1:return None
+    rank,played,wins,losses,points=vals
+    team=raw.get("team") or {}
+    if played!=wins+losses or not team.get("id") or not team.get("name"):return None
+    return dict(teamId=team["id"],name=team["name"],rank=rank,points=points,wins=wins,losses=losses,
+                scope=scope,season=str(comp["season"]),league=comp["name"],gender=comp["gender"],
+                source=url,provider="VolleyballAPI",checkedAt=checked,basis="provider_computed_table",
+                views={"overall":{"played":played,"wins":wins,"draws":0,"losses":losses}})
+
+def complete(s):
+    if not isinstance(s,dict):return False
+    overall=(s.get('views') or {}).get('overall') or {}
+    return all((overall.get(k) if overall.get(k) is not None else s.get(k)) is not None for k in ('wins','losses')) and s.get('rank') is not None and s.get('points') is not None
+
+def fill(doc,links,payload,checked):
+    comp=payload.get("competition") or {}
+    if comp.get("discipline")!="indoor" or comp.get("season") is None:return 0
+    url=BASE+"/competitions/"+str(comp.get("id"))+"/standings"
+    changed=0
+    for r in doc["matches"]:
+        link=links.get(r["id"])
+        if not link or link[:3]!=(comp.get("id"),comp.get("season"),comp.get("gender")):continue
+        pairs=[]
+        for table in payload.get("tables") or []:
+            rows=table.get("rows") or []
+            scope=" / ".join(str(table[k]) for k in ("stage","pool") if table.get(k)) or "league"
+            pair=[]
+            for tid in link[3]:
+                matches=[x for x in rows if (x.get("team") or {}).get("id")==tid]
+                pair.append(record(matches[0],comp,scope,checked,url) if len(matches)==1 else None)
+            if all(pair):pairs.append(pair)
+        if len(pairs)!=1:continue
+        old=list(r.get("standings") or [None,None])
+        if len(old)!=2:continue
+        # Keep coherent source/scope: only replace empty sides, never splice metrics.
+        for i,new in enumerate(pairs[0]):
+            if not old[i] or (not complete(old[i]) and old[i].get('provider')=='VolleyballAPI' and old[i].get('teamId')==new['teamId'] and old[i].get('season')==new['season'] and old[i].get('scope')==new['scope']):
+                old[i]=new
+                changed+=1
+        r["standings"]=old
+    return changed
+
+def set_count(v):
+    if type(v) is int and v>=0:return v
+    if isinstance(v,str) and re.fullmatch(r"[0-9]{1,3}",v):return int(v)
+    return None
+
+def final_result(m):
+    if m.get("status")!="finished" or m.get("sets_complete") is not True:return None
+    score=m.get("score") or {}
+    a,b=score.get("a"),score.get("b")
+    if type(a) is not int or type(b) is not int or min(a,b)<0 or max(a,b)!=3 or min(a,b)>=3:return None
+    if m.get("winner")!=("a" if a>b else "b"):return None
+    sets=m.get("sets")
+    if not isinstance(sets,list) or len(sets)!=a+b:return None
+    wins=[0,0];parts=[[],[]]
+    for i,s in enumerate(sets,1):
+        if not isinstance(s,dict) or s.get("set")!=i or max(wins)>=3:return None
+        x,y=s.get("a"),s.get("b")
+        if type(x) is not int or type(y) is not int or min(x,y)<0:return None
+        target=15 if i==5 else 25
+        if max(x,y)<target or max(x,y)-min(x,y)<2 or (max(x,y)>target and abs(x-y)!=2):return None
+        wins[int(y>x)]+=1
+        parts[0].append(str(x));parts[1].append(str(y))
+    if wins!=[a,b]:return None
+    return [str(a),str(b)],parts,1 if a>b else 2
+
+def fill_results(doc,external,checked):
+    links=bind(doc["matches"],external,("scheduled","live","completed","unconfirmed","postponed","cancelled"))
+    by_id={}
+    for m in external:
+        if isinstance(m,dict) and isinstance(m.get("id"),str):
+            by_id.setdefault(m["id"],[]).append(m)
+    changed=0
+    for r in doc["matches"]:
+        link=links.get(r["id"])
+        if not link or r.get("status") not in ("scheduled","unconfirmed","completed"):continue
+        matches=by_id.get(link[4],[])
+        if len(matches)!=1:continue
+        m=matches[0];result=final_result(m)
+        if not result or not stamp(r.get("start")) or not stamp(checked) or stamp(r["start"])>stamp(checked):continue
+        score,parts,winner=result
+        if link[3][0]!=m["team_a"]["id"]:score=score[::-1];parts=parts[::-1];winner=3-winner
+        old=r.get("score") or []
+        if any(v not in (None,"") for v in old) and (len(old)!=2 or any(v not in (None,"") and set_count(v)!=int(score[i]) for i,v in enumerate(old))):continue
+        prior=r.get("periodScores") or []
+        if any(prior) and prior!=parts:
+            if len(prior)!=2 or any(not isinstance(x,list) for x in prior):continue
+            if any(len(side)>len(parts[i]) or any(v not in (None,"") and set_count(v)!=int(parts[i][j]) for j,v in enumerate(side)) for i,side in enumerate(prior)):continue
+        if r.get("winner") not in (None,winner):continue
+        if r.get("status")=="completed" and len(old)==2 and all(v not in (None,"") for v in old) and len(prior)==2 and all(isinstance(x,list) and len(x)==len(parts[i]) and all(set_count(v)==int(parts[i][j]) for j,v in enumerate(x)) for i,x in enumerate(prior)) and r.get("winner")==winner:continue
+        r.update(status="completed",score=score,periodScores=parts,winner=winner)
+        evidence=dict(provider="VolleyballAPI",source=BASE+"/matches/"+m["id"],checkedAt=checked)
+        r["alsoReportedBy"]=[x for x in r.get("alsoReportedBy",[]) if x.get("provider")!="VolleyballAPI"]+[evidence]
+        r["volleyballResultRecovery"]=evidence
+        changed+=1
+    return changed
+
+def read(p):return json.loads(gzip.decompress(p.read_bytes()))
+def save(p,doc):
+    data=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode(),mtime=0)
+    with tempfile.NamedTemporaryFile(dir=p.parent,delete=False) as f:
+        tmp=pathlib.Path(f.name);f.write(data)
+    try:tmp.replace(p)
+    finally:tmp.unlink(missing_ok=True)
+
+def fetch(path,token,params=None):
+    url=BASE+path+("?"+urlencode(params) if params else "")
+    req=Request(url,headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
+    with build_opener(NoRedirect()).open(req,timeout=12) as res:
+        raw=res.read(8000001)
+        if len(raw)>8000000:raise ValueError("Response too large")
+        envelope=json.loads(raw)
+        data=envelope["data"]
+        meta=envelope.get("meta") or {}
+        remaining=res.headers.get("X-Quota-Remaining")
+        limit=res.headers.get("X-Quota-Limit")
+    return data,int(remaining) if remaining and remaining.isdigit() else None,int(limit) if limit and limit.isdigit() else None,meta
+
+def needs_result(row,now):
+    if row.get("status") not in ("scheduled","unconfirmed","completed"):return False
+    start=stamp(row.get("start"))
+    if not start or start>now:return False
+    score=row.get("score") or []
+    parts=row.get("periodScores") or []
+    return (row.get("status")!="completed" or row.get("winner") not in (1,2) or
+            len(score)!=2 or any(set_count(v) is None for v in score) or
+            len(parts)!=2 or not all(isinstance(v,list) and v for v in parts) or
+            len(parts[0])!=len(parts[1]) or
+            any(set_count(v) is None for side in parts for v in side) or
+            len(parts[0])!=sum(set_count(v) for v in score))
+
+def query_day(now, yesterday_has_gaps):
+    # Free plan exposes only today and yesterday. Rotate the date without
+    # spending additional calls; use UTC for the provider's date allowance.
+    utc=now.astimezone(dt.timezone.utc)
+    return (utc.date()-dt.timedelta(days=1 if yesterday_has_gaps and utc.hour%3==0 else 0)).isoformat()
+
+def retry_deadline(value,now):
+    try:
+        if isinstance(value,str) and value.isdigit() and int(value)>0:
+            return now+dt.timedelta(seconds=int(value))
+        t=email.utils.parsedate_to_datetime(value)
+        if t.tzinfo and t>now:return t.astimezone(dt.timezone.utc)
+    except (ValueError,TypeError,OverflowError,AttributeError):pass
+    return now+dt.timedelta(hours=1)
+
+def next_page(meta,current):
+    # Follow the documented numbered pagination, with a bounded guard.
+    n=meta.get("next_page") if isinstance(meta,dict) else None
+    return n if type(n) is int and n==current+1 and n<=100 else 1
+
+def save_state(state):
+    STATE.parent.mkdir(parents=True,exist_ok=True)
+    tmp=STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+    tmp.replace(STATE)
+
+def main():
+    token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
+    if not token or os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() not in ("yes","true"):return
+    if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main":return
+    now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
+    state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+    retry=stamp(state.get("retryAfter"));attempt=stamp(state.get("lastAttempt"))
+    if (retry and now<retry) or (attempt and 0<=(now-attempt).total_seconds()<3300):
+        print("VolleyballAPI recovery deferred by provider backoff or hourly budget",flush=True)
+        return
+    docs={}
+    for offset in (0,1,2):
+        date=(now.astimezone(TH).date()-dt.timedelta(days=offset)).isoformat()
+        path=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
+        if not path.exists():continue
+        snapshot=read(path)
+        if snapshot.get("sport")=="volleyball" and snapshot.get("date")==date:
+            docs[date]=(path,snapshot)
+    if day not in docs:return
+    p,doc=docs[day]
+    gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
+    result_gaps=any(needs_result(row,now) for _,snap in docs.values() for row in snap["matches"])
+    yesterday_gaps=any(needs_result(row,now) for date,(_,snap) in docs.items() if date!=day for row in snap["matches"])
+    metadata_gaps=any(META["needs_metadata"](row) for row in doc["matches"])
+    if not gaps and not result_gaps and not metadata_gaps:return
+    selected_day=query_day(now,yesterday_gaps)
+    pages=state.get("pages") or {}
+    page=pages.get(selected_day,1)
+    if type(page) is not int or not 1<=page<=100:page=1
+    state.update(lastAttempt=now.isoformat(),status="attempting",queryDate=selected_day,page=page,recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
+    save_state(state)
+    try:
+        # Venue-local date can differ from Bangkok; strict timestamp binding prevents a false join.
+        matches,remaining,limit,meta=fetch("/matches",token,{"date":selected_day,"discipline":"indoor","per_page":50,"page":page})
+        if not isinstance(matches,list) or limit!=50 or remaining is None:
+            state["status"]="invalid_response_or_quota";save_state(state);return
+        # Retain the next page across runs, rather than repeating only the first 50 fixtures.
+        state.update(pages={selected_day:next_page(meta,page),**{k:v for k,v in pages.items() if k!=selected_day and k in (now.date().isoformat(),(now.date()-dt.timedelta(days=1)).isoformat())}},status="matches_checked",remaining=remaining)
+        save_state(state)
+        checked=dt.datetime.now(dt.timezone.utc).isoformat()
+        recovered=metadata=0
+        complete_page=isinstance(meta,dict) and meta.get("page")==1 and meta.get("total_pages")==1 and meta.get("total")==len(matches) and not meta.get("next_cursor")
+        all_rows=[row for _,snapshot in docs.values() for row in snapshot["matches"]]
+        metadata=META["recover"](all_rows,matches,checked,complete_page)
+        for path,snapshot in docs.values():
+            n=fill_results(snapshot,matches,checked)
+            if n or metadata:save(path,snapshot)
+            recovered+=n
+        print(json.dumps({"volleyballResultRecovery":recovered,"queryDate":query_day(now,yesterday_gaps)}),flush=True)
+        state.update(recoveredResults=recovered,recoveredMetadata=metadata);save_state(state)
+        # A newly verified gender may make a previously incomplete table match eligible.
+        gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
+        if remaining<=5:return
+        # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
+        all_links=bind(doc['matches'],matches)
+        gap_ids={r['id'] for r in gaps}
+        links={k:v for k,v in all_links.items() if k in gap_ids}
+        counts={}
+        for v in links.values():counts[v[0]]=counts.get(v[0],0)+1
+        if not counts:return
+        cid=min(counts,key=lambda k:(-counts[k],k))
+        if not re.fullmatch(r"cp_[a-zA-Z0-9]+",cid):return
+        time.sleep(7)
+        data,remaining,_,_=fetch("/competitions/"+cid+"/standings",token)
+        if not isinstance(data,dict) or (data.get("competition") or {}).get("id")!=cid:return
+        checked=dt.datetime.now(dt.timezone.utc).isoformat()
+        n=fill(doc,links,data,checked)
+        if n:
+            doc["volleyballApiStandingRecovery"]={"checkedAt":checked,"filledSides":n}
+            save(p,doc)
+        state.update(status="standings_checked",recoveredSides=n,remaining=remaining);save_state(state)
+        print(json.dumps({"volleyballApiStandingRecovery":n,"matchedFixtures":len(links)}),flush=True)
+    except HTTPError as e:
+        state["status"]="http_"+str(e.code)
+        if e.code==429:state["retryAfter"]=retry_deadline(e.headers.get("Retry-After") if e.headers else None,dt.datetime.now(dt.timezone.utc)).isoformat()
+        save_state(state)
+        print("VolleyballAPI recovery stopped: HTTP "+str(e.code),flush=True)
+    except (ValueError,KeyError,TypeError,TimeoutError,OSError):
+        state["status"]="failed";save_state(state)
+        print("VolleyballAPI recovery stopped safely",flush=True)
+
+if __name__=="__main__":main()

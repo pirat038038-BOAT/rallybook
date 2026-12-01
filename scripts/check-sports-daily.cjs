@@ -22,7 +22,7 @@ for(const sport of ['football','basketball','volleyball','badminton']){
  assert.equal((S.table(rows,sport).match(/<td /g)||[]).length,2*compactHeaders.length);
  const get=h=>cells[headers.indexOf(h)];
  if(sport!=='badminton'){
-   assert(get('ชนะ ทีมA').includes('6 (60%)'));assert(get('ชนะ ทีมB').includes('0 (0%)'));assert(get('เสมอ ทีมB').includes('1 (25%)'));
+   assert(get('ชนะ ทีมA').includes('6 (60%)'));assert(get('ชนะ ทีมB').includes('0 (0%)'));assert(get('เสมอ ทีมB').includes(sport==='volleyball'?'ไม่เกี่ยวข้อง':'1 (25%)'));
    assert(get('อันดับในลีก/ทัวร์นาเมนต์ก่อน ทีม B').includes('#4'));assert(!get('อันดับในลีกปัจจุบัน ทีม B').includes('#4'));
  }
  assert.equal(headers.filter(h=>h.startsWith('AI')).length,1);
@@ -83,4 +83,39 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
   const html=S.table([retained],'basketball');assert(html.includes('1.80')&&html.includes('คงราคาบันทึกเดิม'),status);
  }
  console.log('PASS explicit source-check status labels and retained previously verified price');
+}
+
+{
+ const t='2026-11-30T12:00:00Z',now=Date.parse(t);
+ const age=info=>S.dailyPriceAge(info,now);
+ assert.equal(age({checkedAt:t}),'recent');
+ assert.equal(age({checkedAt:'2026-11-30T10:59:00Z'}),'old');
+ assert.equal(age({checkedAt:t,phase:'close'}),'historical');
+ assert.equal(age({checkedAt:t,observationBasis:'last_price_change'}),'historical');
+ assert.equal(age({checkedAt:'2026-11-30T13:00:00Z'}),'unknown');
+ const row={...rows[0],prices:[2.1,3],priceInfo:{provider:'API-Football',source:'https://www.api-football.com/',checkedAt:t,dailyArchiveBridge:true,sides:[{bookmaker:'Book'},{bookmaker:'Book'}],draw:3.2}};
+ const html=S.table([row],'football');assert(html.includes('จากคลังราคาที่ตรวจสอบแล้ว')&&html.includes('3.20'));
+ console.log('PASS daily price observation age and archive bridge display');
+}
+
+{
+ const fixture={...rows[0],priceInfo:{provider:'Test'}};
+ const cases=[{...fixture,prices:[]},{...fixture,prices:[2]},{...fixture,prices:[2,Infinity]},{...fixture,prices:[2,3]}];
+ assert(S.coverage(cases,{}).includes('มีราคา A/B 1 / 4 คู่'));
+}
+
+{
+ const base={...rows[0],status:'scheduled',date:'2026-11-30',time:'12:00',prices:[2,3],priceInfo:{draw:3.2},standings:[{rank:1,points:0,wins:0,draws:0,losses:0},null],form:{previous:[{rank:2},null],records:[[0,0,0],[1,2,3]]}};
+ const missing=S.dailyMissingColumns([base],'football');
+ const field=name=>missing.find(f=>f.name===name);
+ assert.equal(field('ราคา X').missing,0);
+ assert.equal(field('คะแนนลีก A').missing,0);
+ assert.equal(field('อันดับลีก B').missing,1);
+ assert.equal(field('อันดับฤดูกาลก่อน B').missing,1);
+ assert.equal(field('ชนะ B').missing,0);
+ assert.equal(field('เสมอ A').missing,0);
+ assert(!field('สกอร์'));
+ assert(S.dailyMissingColumns([{...base,status:'completed',score:[0,0]}],'football').some(f=>f.name==='สกอร์'&&f.missing===0));
+ assert(!S.dailyMissingColumns([base],'badminton').some(f=>f.name==='อันดับลีก A'));
+ assert(S.dailyMissingColumnsHtml([base],'football').includes('ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ'));
 }

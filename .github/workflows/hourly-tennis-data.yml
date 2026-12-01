@@ -32,6 +32,8 @@ on:
       - "scripts/check-hourly-odds.py"
       - "scripts/sports-context.py"
       - "scripts/refresh-sports-daily.py"
+      - "scripts/badminton-sportsapi.py"
+      - "scripts/badminton-yesterday-results.py"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
       - "scripts/scores24-markets.py"
@@ -91,6 +93,8 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
+          VOLLEYBALLAPI_FREE_KEY: ${{ secrets.VOLLEYBALLAPI_FREE_KEY }}
+          VOLLEYBALLAPI_PUBLICATION_APPROVED: ${{ vars.VOLLEYBALLAPI_PUBLICATION_APPROVED }}
           API_SPORTS_FREE_KEY: ${{ secrets.API_SPORTS_FREE_KEY }}
           API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED }}
           API_BASKETBALL_FREE_PROBE_APPROVED: ${{ vars.API_BASKETBALL_FREE_PROBE_APPROVED }}
@@ -98,6 +102,10 @@ jobs:
           API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED }}
           API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED: ${{ vars.API_VOLLEYBALL_FREE_AND_PUBLICATION_APPROVED }}
           REFRESH_SCOPE: ${{ inputs.scope || 'hourly' }}
+          BADMINTONAPI_FREE_KEY: ${{ secrets.BADMINTONAPI_FREE_KEY }}
+          BADMINTONAPI_PUBLICATION_APPROVED: ${{ vars.BADMINTONAPI_PUBLICATION_APPROVED }}
+          SPORTSAPI_BADMINTON_KEY: ${{ secrets.SPORTSAPI_BADMINTON_KEY }}
+          SPORTSAPI_BADMINTON_PUBLICATION_APPROVED: ${{ vars.SPORTSAPI_BADMINTON_PUBLICATION_APPROVED }}
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
         run: python scripts/run-github-refresh.py

@@ -521,3 +521,121 @@ assert g['allFixtures']['requiredFreshMatches']==439 and g['allFixtures']['short
 assert g['activeFixtures']['requiredFreshMatches']==275 and g['activeFixtures']['shortfallMatches']==172
 assert G('badminton',status_audit({'matches':[]},'badminton',[],set(),now),True,True)['allFixtures']['status']=='not_measured'
 print('PASS: operational goals, exact integer thresholds, missing archives and empty denominator.')
+
+# Daily archive bridge: publish only complete, current and exact ordered identity.
+B=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
+bridge_now=dt.datetime(2026,11,30,12,tzinfo=dt.timezone.utc)
+bridge_day='2026-11-30'
+def bridge_fixture(mid='event'):
+ return {'id':mid,'date':bridge_day,'status':'scheduled','start':'2026-11-30T14:00:00Z','a':'Alpha','b':'Beta','prices':[None,None]}
+def bridge_quote(sel,**extra):
+ return {**{'matchId':'event','a':'Alpha','b':'Beta','market':'1x2','period':'match','unit':'winner','line':'','selection':sel,'price':{'A':2.1,'X':3.2,'B':3.0}[sel],'provider':'API-Football','bookmaker':'Book','source':'https://www.api-football.com/','checkedAt':'2026-11-30T11:45:00Z','phase':'source_display','observationBasis':'provider_snapshot_update','sourceMatchId':'101'},**extra}
+def bridge_run(quotes,row=None,sport='football'):
+ doc={'sport':sport,'date':bridge_day,'matches':[row if row is not None else bridge_fixture()]}
+ archive={'sport':sport,'date':bridge_day,'records':quotes}
+ return B['bridge'](doc,archive,sport,bridge_day,bridge_now),doc['matches'][0]
+qs=[bridge_quote(sel) for sel in ('A','X','B')]
+stats,row=bridge_run(qs)
+assert stats['updated']==1 and stats['filledOrCompleted']==1
+assert row['prices']==[2.1,3.0] and row['priceInfo']['draw']==3.2
+assert row['priceInfo']['checkedAt']=='2026-11-30T11:45:00+00:00'
+assert bridge_run(qs,row)[0]['updated']==0
+for invalid in [qs[:2],qs+[bridge_quote('A',price=2.2)], [*qs[:2],bridge_quote('B',bookmaker='Other')],[*qs[:2],bridge_quote('B',a='Beta',b='Alpha')],[*qs[:2],bridge_quote('B',checkedAt='2026-11-30T11:46:00Z')],[*qs[:2],bridge_quote('B',observationBasis='last_price_change')],[bridge_quote(k,checkedAt='2026-11-30T10:00:00Z') for k in ('A','X','B')],[bridge_quote(k,phase='live') for k in ('A','X','B')]]:
+ assert bridge_run(invalid)[0]['updated']==0
+for status in ('completed','live','cancelled'):
+ assert bridge_run(qs,{**bridge_fixture(),'status':status})[0]['updated']==0
+assert bridge_run(qs,{**bridge_fixture(),'start':'2026-11-30T11:00:00Z'})[0]['updated']==0
+assert bridge_run(qs,{**bridge_fixture(),'sourceConflicts':True})[0]['updated']==0
+assert bridge_run([bridge_quote(k,market='moneyline',provider='MoviOdds',observationBasis='market_polled_at') for k in ('A','B')],sport='volleyball')[0]['updated']==1
+print('PASS: exact archive-to-daily odds bridge, full 1X2, paired moneyline, freshness and no terminal edits.')
+
+assert row['priceCheck']['status']=='ok'
+assert row['priceCheck']['checkedAt']==row['priceInfo']['checkedAt']
+new_qs=[bridge_quote(k,checkedAt='2026-11-30T11:55:00Z') for k in ('A','X','B')]
+assert bridge_run(new_qs,row)[0]['refreshed']==1
+assert len(row['priceQuotes'])==1
+assert row['priceInfo']['checkedAt']=='2026-11-30T11:55:00+00:00'
+assert bridge_run(qs,row)[0]['updated']==0
+
+recovered,fixture=bridge_run(qs)
+assert recovered['completeRecentBefore']==0 and recovered['completeRecentAfter']==1
+assert recovered['candidateMatches']==1 and recovered['eligibleWithoutRecentPrice']==0
+assert recovered['updatedByProvider']=={'API-Football':1}
+empty,_=bridge_run([])
+assert empty['eligibleScheduled']==1 and empty['eligibleWithoutRecentPrice']==1
+assert empty['candidateMatches']==0 and empty['updatedByProvider']=={}
+
+missing_archive_doc={'sport':'football','date':bridge_day,'matches':[bridge_fixture()]}
+missing_archive=B['bridge'](missing_archive_doc,None,'football',bridge_day,bridge_now)
+assert not missing_archive['archiveAvailable']
+assert missing_archive['eligibleScheduled']==1
+assert missing_archive['completeRecentBefore']==0 and missing_archive['completeRecentAfter']==0
+assert missing_archive['eligibleWithoutRecentPrice']==1
+
+# Missing-field standings recovery: rotation and exact historical season evidence.
+CR=runpy.run_path(str(ROOT/'scripts/daily-column-recovery.py'))
+rec_day=dt.date(2026,11,30)
+rec_row={'status':'scheduled','sourceContexts':[{'tableKey':'a'},{'tableKey':'a'},{'tableKey':'ignore','tableEligible':False}]}
+assert CR['missing_table_fields'](rec_row,'football')==10
+assert CR['missing_table_fields'](rec_row,'badminton')==0
+assert CR['table_priority']({('football','2026-11-30'):(None,{'matches':[rec_row]})},rec_day)=={'a':10}
+jobs=[('a',{'sport':'football'}),('b',{'sport':'football'}),('c',{'sport':'basketball'})]
+ordered=CR['ordered_jobs'](jobs,{'a':10},{})
+assert {k for k,c in ordered}=={'a','b','c'}
+assert [k for k,c in ordered if c['sport']=='football']==['a','b']
+ctx={'provider':'ESPN','sport':'football','seasonYear':2026,'feed':'soccer/eng.1'}
+key='ESPN|soccer/eng.1|2026'
+assert CR['previous_job'](key,ctx,{},bridge_now)==(key,ctx,2025)
+assert CR['previous_job'](key,ctx,{key:{}},bridge_now) is None
+assert CR['previous_job']('wrong',ctx,{},bridge_now) is None
+season_doc={'season':{'year':2025,'displayName':'2025-26','endDate':'2026-05-24T00:00:00Z'}}
+prior_rows=[{'teamId':'1','rank':1,'scope':'League','seasonYear':2025},{'teamId':'2','rank':2,'scope':'League','seasonYear':2025}]
+prior=CR['previous_table'](season_doc,ctx,2025,prior_rows,'https://site.api.espn.com/','2026-11-30T12:00:00Z',bridge_now)
+assert prior['teams']=={'1':[[1,'League']],'2':[[2,'League']]}
+assert prior['end']=='2026-05-24' and prior['currentSeason'] is False
+assert CR['previous_table']({'season':{'year':2025,'displayName':'2025-26'}},ctx,2025,prior_rows,'source','stamp',bridge_now) is None
+assert CR['previous_table'](season_doc,ctx,2026,prior_rows,'source','stamp',bridge_now) is None
+print('PASS missing standings recovery priority and verified previous-season evidence')
+
+nba_ctx={'provider':'ESPN','sport':'basketball','seasonYear':2026,'feed':'basketball/nba'}
+vb_ctx={'provider':'ESPN','sport':'volleyball','seasonYear':2026,'feed':'volleyball/womens-college-volleyball'}
+nba_key='ESPN|basketball/nba|2026'
+vb_key='ESPN|volleyball/womens-college-volleyball|2026'
+assert CR['previous_job'](nba_key,nba_ctx,{},bridge_now)==(nba_key,nba_ctx,2025)
+assert CR['previous_job'](vb_key,vb_ctx,{},bridge_now)==(vb_key,vb_ctx,2025)
+assert CR['previous_job'](nba_key,{**nba_ctx,'sport':'football'},{},bridge_now) is None
+prior_jobs=CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {key:{'checkedAt':'2026-11-30T11:00:00Z'}},bridge_now,{},4)
+assert {j[0] for j in prior_jobs}=={nba_key,vb_key}
+assert len(CR['prior_queue']([(key,ctx),(nba_key,nba_ctx),(vb_key,vb_ctx)],{}, {},bridge_now,{},2))==2
+print('PASS previous-season multi-sport scope, retry interval, and shared request cap')
+
+# Basketball recovery must fill only a missing, compatible field.
+BF=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
+base_b={'id':'espn-basketball-1','provider':'ESPN','source':'https://www.espn.com/game/1','checkedAt':'2026-11-30T14:00:00Z','date':'2026-11-30','start':'2026-11-30T12:00:00Z','a':'A','b':'B','competition':'League','status':'completed','score':['80','70'],'winner':1,'periodScores':[['20'],['15']]}
+other_b={**base_b,'id':'scores24-basketball-1','provider':'Scores24','source':'https://scores24.live/en/basketball/m-1','country':'US','periodScores':[['20','20','20','20'],['15','15','20','20']]}
+import copy
+row_b=copy.deepcopy(base_b)
+assert BF['fill'](row_b,other_b)==['country','periodScores']
+assert row_b['periodScores']==other_b['periodScores']
+assert row_b['fieldEvidence']['periodScores']['provider']=='Scores24'
+assert not BF['fill'](copy.deepcopy(base_b),{**other_b,'competition':'Different'})
+assert not BF['fill'](copy.deepcopy(base_b),{**other_b,'start':'2026-11-30T12:01:00Z'})
+bad_b=copy.deepcopy(base_b);bad_b['periodScores']=[['25'],['15']]
+assert 'periodScores' not in BF['fill'](bad_b,other_b)
+bad_b=copy.deepcopy(base_b)
+assert 'periodScores' not in BF['fill'](bad_b,{**other_b,'periodScores':[['20','20'],['15','15']]})
+bad_b=copy.deepcopy(base_b)
+assert 'periodScores' not in BF['fill'](bad_b,{**other_b,'score':['90','70']})
+assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0,'losses':3},{'rank':2,'wins':3,'losses':0}]},'basketball')==0
+print('PASS: verified basketball column recovery and W/L-only standings')
+
+# Identical daily and aggregate availability criteria; avoid vacuous all([]).
+assert CR['missing_table_fields']({},'basketball')==6
+assert CR['missing_table_fields']({'standings':[{'rank':1,'wins':0},{'rank':2,'losses':0}]},'basketball')==2
+for invalid in ({},{'prices':[],'priceInfo':{'provider':'test'}},{'prices':[2],'priceInfo':{'provider':'test'}},{'prices':[2,None],'priceInfo':{'provider':'test'}},{'prices':[True,2],'priceInfo':{'provider':'test'}},{'prices':[float('inf'),2],'priceInfo':{'provider':'test'}},{'prices':[2,2]}):
+    assert not CR['price_pair'](invalid)
+valid_pair={'prices':[1.8,2.1],'priceInfo':{'provider':'test'},'standings':[{'rank':1,'points':0,'wins':0,'draws':0,'losses':0},None]}
+assert CR['price_pair'](valid_pair)
+assert CR['snapshot_counts']([valid_pair,{'prices':[],'priceInfo':{'provider':'test'}}],'football')=={'matches':2,'rankedSides':1,'pricedMatches':1,'missingStandingFields':15}
+assert CR['snapshot_counts']([valid_pair],'badminton')['missingStandingFields']==0
+print('PASS: honest pair availability, zero-valued season records and applicable standings recovery gaps')
