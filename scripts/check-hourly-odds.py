@@ -702,3 +702,13 @@ assert fd_summary=={'fixtures':3,'activeFixtures':2,'eligibleFixtures':1,'fixtur
 assert FD['inspect_targets']([{'matches':[]}])==({}, {})
 assert FD['missing']({'standings':[{'rank':0,'points':0,'wins':0,'draws':0,'losses':0}]*2})==2
 print('PASS: free API target diagnostics and missing rank zero')
+
+fd_match={'id':123,'competition':{'code':'PL','name':'Premier League'},'utcDate':'2026-12-01T18:00:00Z','homeTeam':{'id':1,'name':'Alpha'},'awayTeam':{'id':2,'name':'Beta'},'status':'FINISHED','score':{'fullTime':{'home':2,'away':0}}}
+fd_day=dt.date(2026,12,1)
+fd_rows=FD['normalize_matches']({'matches':[fd_match]},fd_day,'2026-12-01T20:00:00Z')
+assert len(fd_rows)==1 and fd_rows[0]['date']=='2026-12-02' and fd_rows[0]['time']=='01:00' and fd_rows[0]['score']==[2,0]
+assert FD['normalize_matches']({'matches':[fd_match,fd_match]},fd_day,'stamp')==[]
+assert FD['normalize_matches']({'matches':[{**fd_match,'status':'IN_PLAY'}]},fd_day,'stamp')[0]['score']==[None,None]
+assert FD['normalize_matches']({'matches':[{**fd_match,'competition':{'code':'OTHER','name':'Other'}}]},fd_day,'stamp')==[]
+assert FD['normalize_matches']({'matches':[{**fd_match,'utcDate':'2026-12-01T18:00:00'}]},fd_day,'stamp')==[]
+print('PASS: free matches list, Bangkok date, final score and duplicate identity checks')
