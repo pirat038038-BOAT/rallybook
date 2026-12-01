@@ -140,13 +140,29 @@ def hourly_order(candidates,today,limit):
  current=[x for x in ordered if x[3]==today.isoformat()]
  urgent=sorted([x for x in current if x[-1]>0],key=lambda x:(-x[-1],x[1],x[2]))[:limit//2]
  picked={x[2] for x in urgent}
+ # Today's large boards can consume the entire time budget before tomorrow's
+ # fixtures are reached. Reserve at most one of ten slots for future days,
+ # alternating across dates and preserving oldest-attempt order within each.
+ future_days={}
+ for x in ordered:
+  if today.isoformat()<x[3]<=(today+dt.timedelta(days=3)).isoformat():
+   future_days.setdefault(x[3],[]).append(x)
+ future=[]
+ while future_days and len(future)<limit//10:
+  for day in sorted(future_days):
+   if len(future)>=limit//10:break
+   future.append(future_days[day].pop(0))
+   if not future_days[day]:del future_days[day]
+ picked.update(x[2] for x in future)
  rotation=[x for x in ordered if x[2] not in picked]
  # Interleave rather than draining the urgent lane before the time budget expires.
  out=[]
  for i in range(limit):
-  if i%2==0 and urgent:out.append(urgent.pop(0))
+  if i%10==9 and future:out.append(future.pop(0))
+  elif i%2==0 and urgent:out.append(urgent.pop(0))
   elif rotation:out.append(rotation.pop(0))
   elif urgent:out.append(urgent.pop(0))
+  elif future:out.append(future.pop(0))
   else:break
  return [x[2:-1] for x in out]
 
