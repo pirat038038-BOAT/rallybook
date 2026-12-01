@@ -40,6 +40,7 @@ on:
       - "scripts/goldedge-sports.py"
       - "scripts/check-market-coverage.py"
       - "scripts/free-odds-supplement.py"
+      - "data/moviodds-verified-links.json"
       - "scripts/check-free-odds.py"
       - "scripts/api-football-supplement.py"
       - "scripts/check-api-football.py"
