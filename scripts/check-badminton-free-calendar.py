@@ -118,7 +118,7 @@ print('PASS: optional endpoint failure cooldown, fair free reference rotation an
 
 # Country recovery from an already collected exact provider tournament.
 match={'id':'badmintonapi-badminton-ev_a','provider':'Badminton API','sourceTournamentId':'tr_test','competition':'Synthetic Open','date':'2026-12-03','country':''}
-event=Y['calendar_events'](payload,2026,now)['events'][0]
+event=Y['calendar_events']({'data':[raw],'meta':{'as_of':now.isoformat()}},2026,now)['events'][0]
 cache={'seasons':{'2026':{'events':[event]}}}
 r=dict(match)
 assert Y['recover_calendar_country']([r],cache,now)==1 and r['country']=='THA'
