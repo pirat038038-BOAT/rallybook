@@ -60,5 +60,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(M['recover']([r], [match(round='unknown', pool='ไม่มีข้อมูล')], CHECKED), 0)
         self.assertNotIn('fieldEvidence', r)
 
+
+    def test_identity_whitespace_normalization(self):
+        r=row(a='Alpha\u00a0 Club',competition='Example   League')
+        m=match(team_a={'id':'tm_a','name':'Alpha Club'})
+        self.assertEqual(M['recover']([r],[m],CHECKED),2)
+        self.assertEqual(r['a'],'Alpha\u00a0 Club')
+
+    def test_identity_normalization_does_not_guess(self):
+        m=match(team_a={'id':'tm_a','name':'Alpha Club'})
+        for r in (row(a='AlphaClub'),row(a='Alpha Club U21'),row(a={'name':'Alpha Club'})):
+            self.assertEqual(M['recover']([r],[m],CHECKED),0)
+        self.assertEqual(M['recover']([row(a='Alpha Club'),row(id='other',a='Alpha  Club')],[m],CHECKED),0)
+
 if __name__ == '__main__':
     unittest.main()
