@@ -1,0 +1,83 @@
+"""Keep authorized API-Basketball fixture coverage independently of cross-source joins.
+Do not mix these source IDs with canonical matches or infer missing data.
+"""
+import datetime as dt
+import pathlib,runpy
+from collections import Counter
+from zoneinfo import ZoneInfo
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+TZ=ZoneInfo('Asia/Bangkok')
+G=runpy.run_path(str(ROOT/'scripts/api-basketball-games-recovery.py'))
+I=G['I'];M=G['M'];F=G['F']
+STATUS={'NS':'scheduled','Q1':'live','Q2':'live','Q3':'live','Q4':'live','OT':'live','BT':'live','HT':'live','FT':'completed','AOT':'completed','POST':'postponed','CANC':'cancelled','SUSP':'suspended','AWD':'unconfirmed','ABD':'abandoned'}
+def string(v):
+    return v.strip() if isinstance(v,str) and v.strip() else None
+def integer(v):
+    return v if type(v) is int and v>0 else None
+def snapshot(games,rows,day,stamp):
+    counts=Counter();candidates=[];raw_by_id={}
+    for raw in games:
+        if not isinstance(raw,dict):counts['invalidIdentity']+=1;continue
+        f=I['fixture'](raw)
+        if not f:counts['invalidIdentity']+=1;continue
+        t=F['instant'](f['kickoff_utc'])
+        if t.astimezone(TZ).date().isoformat()!=day:counts['wrongDate']+=1;continue
+        epoch=raw.get('timestamp')
+        if epoch is not None and (type(epoch) is not int or abs(t.timestamp()-epoch)>1):counts['timestampConflict']+=1;continue
+        teams=raw['teams'];ids=[integer(teams[k].get('id')) for k in ('home','away')]
+        if all(ids) and ids[0]==ids[1] or M['textkey'](f['home'])==M['textkey'](f['away']):counts['invalidIdentity']+=1;continue
+        candidates.append({**f,'sport':M['SPORTS']['basketball']});raw_by_id[f['id']]=raw
+    ids=Counter(f['id'] for f in candidates)
+    counts['duplicateSourceId']=sum(n for n in ids.values() if n>1)
+    sources=[f for f in candidates if ids[f['id']]==1]
+    _,links,reasons=M['resolve_board'](sources,rows,'basketball',{})
+    row_counts=Counter(r.get('id') for r in rows)
+    scoped=M['mapping_index'](rows,'basketball')
+    exact={}
+    for row in rows:
+        key=M['identity'](row.get('a'),row.get('b'),row.get('start'))
+        if key:exact.setdefault(key,[]).append(row)
+    out=[]
+    for f in sources:
+        sid=f['id'];raw=raw_by_id[sid];t=F['instant'](f['kickoff_utc']);r=links.get(sid)
+        if r and (row_counts[r['id']]!=1 or r.get('sourceConflicts')):r=None;reasons[sid]='canonical_conflict'
+        reason='matched' if r else reasons.get(sid) or M['mapping_rejection'](f,scoped,exact,'basketball')
+        counts[reason]+=1
+        raw_status=f['status'] if isinstance(f['status'],str) else None
+        status=STATUS.get(raw_status,'unconfirmed')
+        total,periods=G['score_parts'](raw)
+        winner=None
+        if status not in ('completed','live'):total=periods=None
+        if status=='completed':
+            if t>stamp or not total or total[0]==total[1]:status='unconfirmed';total=periods=None
+            else:winner=1 if total[0]>total[1] else 2
+        if status=='live' and t>stamp:status='unconfirmed';total=periods=None
+        teamids=[integer(raw['teams'][k].get('id')) for k in ('home','away')]
+        out.append({'id':'api-basketball-'+sid,'sourceMatchId':sid,'date':day,'time':t.astimezone(TZ).strftime('%H:%M'),'start':t.isoformat(),
+         'a':f['home'],'b':f['away'],'aId':teamids[0],'bId':teamids[1],'competition':f['league'],'leagueId':f['leagueId'],'season':f['season'],
+         'country':string(f.get('country')),'competitionType':string(raw['league'].get('type')),'round':string(raw.get('stage')),
+         'week':string(raw.get('week')) if type(raw.get('week')) is not int else str(raw['week']),'venue':string(raw.get('venue')),
+         'status':status,'sourceStatus':raw_status,'score':total,'periodScores':periods,'winner':winner,'provider':'API-Basketball',
+         'source':G['SOURCE'],'checkedAt':stamp.isoformat(),'canonicalId':r['id'] if r else None,'mappingStatus':reason})
+    out.sort(key=lambda r:(r['start'],r['id']))
+    return {'sport':'basketball','date':day,'provider':'API-Basketball','source':G['SOURCE'],'checkedAt':stamp.isoformat(),'sourceOnly':True,'sourceCount':len(games),'matches':out,'counts':dict(counts)}
+def secondary_date(first,local_now):
+    today=local_now.date()
+    if first!=today.isoformat():return today.isoformat()
+    # Reserve most unused second calls for tomorrow; rotate yesterday and the
+    # next week to recover completed results and longer-range schedules.
+    h=local_now.hour
+    delta=-1 if h%6==0 else 2+h//4 if h%4==3 else 1
+    return (today+dt.timedelta(days=delta)).isoformat()
+def publish(dist,games,day,stamp):
+    p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
+    board=M['read'](p,{})
+    rows=board.get('matches',[]) if board.get('sport')=='basketball' and board.get('date')==day else []
+    doc=snapshot(games,rows,day,stamp)
+    # Retain prior good snapshots on an empty/invalid response, not a fabricated
+    # new checkedAt. A nonempty successful source board is independent evidence.
+    out=dist/'basketball-api'/(day+'.json.gz')
+    if doc['matches']:M['save'](out,doc)
+    recovery=G['apply'](board,games,stamp) if rows else {}
+    if any(recovery.get(k,0) for k in ('country','round','periodScores')):M['save'](p,board)
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':bool(doc['matches']),'gameRecovery':recovery}
