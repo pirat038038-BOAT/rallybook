@@ -246,3 +246,51 @@ assert observed['dateBasis']=='source-date-unknown-time' and observed['prices']=
 assert observed['winner']==2 and observed['score']=='4-6 3-6'
 assert S['parse_page'](body.replace('02. 11. 2026','31. 11. 2026'),'2026-11-02')==[]
 print('PASS: single-digit source clocks, Bangkok midnight/year rollover, DST ambiguity, malformed time and nonfinite prices.')
+
+
+# Recover only explicitly identified tournament editions from the already
+# participant-verified match detail page. No extra source requests.
+recover_event=R['recover_unlinked_event']
+def unlinked_record():
+    row=copy.deepcopy(records[1])
+    row['tournament']=copy.deepcopy(group)
+    row['evidence']={}
+    return row
+r=unlinked_record()
+detail_doc=R['html'].fromstring('<div><h2><a href="/test-open/2026/wta-women/">ITF W15 Test Open <span class="fl-th"></span></a></h2></div>')
+assert recover_event(r,detail_doc)
+assert r['tournament']['level']=='ITF' and r['tournament']['gender']=='women'
+assert r['tournament']['country']=='TH' and r['tournament']['eventIdentity']=='detail_linked_edition'
+assert r['evidence']['eventRecoverySource']==r['source']
+assert r['evidence']['eventRecoveryPreviousGroup']=='Futures 2026'
+for html_source in (
+    '<div><a href="/test/2026/atp-men/">ITF M15 Test</a></div>',
+    '<h2><a href="/test/2025/atp-men/">ITF M15 Test</a></h2>',
+    '<h2><a href="/test/2026/atp-men/">Test</a></h2>',
+    '<h2><a href="/test/2026/atp-men/">ITF M15 Test</a><a href="/other/2026/atp-men/">ITF M25 Other</a></h2>',
+    '<h2><a href="https://example.com/test/2026/atp-men/">ITF M15 Test</a></h2>'):
+    r=unlinked_record()
+    assert not recover_event(r,R['html'].fromstring(html_source))
+    assert r['tournament']==group and r['evidence']=={}
+r=copy.deepcopy(records[0]);assert not recover_event(r,detail_doc)
+print('PASS: explicit detail edition recovery, ambiguous and unrelated event links rejected.')
+
+
+# Once recovered, the edition must survive the next otherwise identical
+# unlinked source listing, but never a changed participant, date or group.
+original=unlinked_record();verified=copy.deepcopy(original)
+assert recover_event(verified,detail_doc)
+ek=R['key'](verified['tournament']['url'])
+keys=[R['key'](p['url']) for p in verified['players']]
+prior_event_row=[verified['id'],verified['time'],ek,*keys,verified['status'],verified['winner'],verified['score'],verified['prices'],verified['round'],verified['discipline'],verified['dateBasis'],verified['sourceDate'],[],[],verified['tournament']['gender'],verified['evidence']]
+retained=unlinked_record()
+assert R['retain_recovered_event'](retained,(verified['date'],prior_event_row),{ek:verified['tournament']})
+assert retained['tournament']==verified['tournament'] and retained['evidence']['eventRecoveryRetained']
+for field,value in [('date','2027-01-01'),('sourceDate','2027-01-01'),('discipline','doubles'),('id','te-wrong')]:
+    r=unlinked_record();r[field]=value
+    assert not R['retain_recovered_event'](r,(verified['date'],prior_event_row),{ek:verified['tournament']})
+r=unlinked_record();r['tournament']['sourceGroupLabel']='another group'
+assert not R['retain_recovered_event'](r,(verified['date'],prior_event_row),{ek:verified['tournament']})
+r=unlinked_record();r['players'][0]['url']='https://www.tennisexplorer.com/player/wrong/'
+assert not R['retain_recovered_event'](r,(verified['date'],prior_event_row),{ek:verified['tournament']})
+print('PASS: verified edition survives identical listing refresh only.')
