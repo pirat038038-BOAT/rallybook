@@ -235,6 +235,7 @@ def simulate_publication(mode):
         for path in ('odds-history/update-health.json','markets/index.json','odds-history/free-quota-plan.json'):
             document(path,{})
         asset('hub-core.js',b'verified reader')
+        asset('sports-daily.js',b"shown.length?table(shown,sport):;u.searchParams.delete('view');async function start(){syncContinuousDailyShell(document);")
         asset('index.html',b'new HTML')
         asset(logical,large)
         old_bytes=archive([{'price':1.5}])
@@ -309,6 +310,10 @@ def simulate_publication(mode):
             report=json.loads(receipt.read_text())
             assert report['dataPublicationVerified'] and report['currentDayPublicationVerified']
             assert report['pendingNativeHtml']==['index.html']
+            layout=report['sportsDailyLayout']
+            assert layout['assetReadbackVerified'] and layout['continuousTableCodePresent'] and layout['legacyShellAdapterPresent']
+            assert not layout['nativeHtmlPending'] and not layout['browserRenderingVerified']
+            assert ('new','sports-daily.js') in verified
             assert not report['pendingHistoricalAssets']
             packed=report['multipartArchives'][logical]
             assert packed['archiveSha256']==hashlib.sha256(large).hexdigest()
