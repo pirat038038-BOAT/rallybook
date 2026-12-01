@@ -403,3 +403,15 @@ assert(rankingHtml.includes('คะแนนสะสม BWF ณ วันแข
 console.log('PASS: BWF points chart, rank bands, exact date age and duplicate conflict protection');
 
 }
+
+// Extra badminton situation metrics use independent verified denominators.
+assert.deepEqual(bm.situations.firstGameWon,{played:1,win:1});
+assert.deepEqual(bm.situations.straight,{played:2,win:1});
+assert.deepEqual(bm.situations.deciding,{played:1,win:1});
+assert.deepEqual(bm.situations.closeGame,{played:4,win:2});
+assert(M.badmintonGameHtml(bm).includes('ชนะในแมตช์ตัดสินเกม 3'));
+assert(M.badmintonGameHtml(bm).includes('เกมสูสีใช้จำนวนเกม'));
+assert.equal(M.badmintonGameModel([bd('awarded',[2,0],[[21,21],[12,12]],1,{statusDetail:'Awarded'})],'A').excluded.nonRegular,1);
+assert.equal(M.badmintonGameModel([bdRows[0],{...bdRows[0],competition:'Different event'}],'A').valid,0);
+assert.equal(M.badmintonGameModel([],'A').situations.deciding.played,0);
+console.log('PASS: first-game conversion, two/three-game performance, close games and inconsistent archive metadata');

@@ -88,3 +88,7 @@ Expose existing canonical daily column gaps in the badminton quality panel, with
 
 ### Exact cached tournament country recovery
 Retain the Badminton API tournament ID in verified yesterday-result rows. Fill a missing country from an already downloaded calendar entry only on unique same-provider ID, equal normalized tournament name, known date interval containing the match, valid provider country code and non-retained individual observation within 24 hours. Preserve original field-level timestamp and source on cross-provider recovery. Legacy/ambiguous entries stay missing. Adds no new provider requests or fabricated results. Actual country gains require qualifying live results.
+
+
+### Badminton game performance situations
+Add first-game conversion, two-game match win rate, deciding-game match win rate and close-game win rate (final margin at most 3 points) to the existing verified 21-point historical analysis. Separate game and match denominators and label overlapping samples. Awarded/default outcomes do not enter these game statistics. Duplicate archive IDs with different date, time, tournament or discipline are conflicting for game analysis. No new data, provider requests or prediction claims.

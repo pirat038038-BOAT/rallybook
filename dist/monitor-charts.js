@@ -164,18 +164,18 @@ function venueFormHtml(m){
 function badmintonGameModel(rows,key){
  const games=[0,1,2].map(()=>({played:0,win:0,for:0,against:0}));
  const results={'2:0':0,'2:1':0,'0:2':0,'1:2':0}, seen=new Map(), conflicts=new Set();
- let eligible=0,valid=0,comeback=0,comebackWins=0,deuce=0,deuceWins=0; const excluded={conflict:0,nonRegular:0,missing:0,invalid:0,mismatch:0}; const points=[];
+ let eligible=0,valid=0,comeback=0,comebackWins=0,deuce=0,deuceWins=0; const situations={firstGameWon:{played:0,win:0},straight:{played:0,win:0},deciding:{played:0,win:0},closeGame:{played:0,win:0}}; const excluded={conflict:0,nonRegular:0,missing:0,invalid:0,mismatch:0}; const points=[];
  const n=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:typeof v==='string'&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;
  for(const r of rows||[]){
   if(!key||!r?.id||!(r.aKey===key||r.bKey===key))continue;
-  const fingerprint=JSON.stringify([r.aKey,r.bKey,r.status,r.statusDetail,r.winner,r.score,r.periodScores,r.sourceConflicts,r.periodScoreConflict]);
+  const fingerprint=JSON.stringify([r.aKey,r.bKey,r.status,r.statusDetail,r.winner,r.score,r.periodScores,r.sourceConflicts,r.periodScoreConflict,r.date,r.start,r.competition,r.discipline]);
   if(seen.has(r.id)&&seen.get(r.id).fingerprint!==fingerprint)conflicts.add(r.id);
   else seen.set(r.id,{r,fingerprint});
  }
  for(const [id,{r}] of seen){
   if(r.status!=='completed')continue;
   eligible++;
-  if(conflicts.has(id)||r.periodScoreConflict||r.aKey===r.bKey||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)){excluded.conflict++;continue} if(/retir|walkover|walk.over|withdraw|abandon|cancel/i.test(r.statusDetail||'')){excluded.nonRegular++;continue}
+  if(conflicts.has(id)||r.periodScoreConflict||r.aKey===r.bKey||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:!!r.sourceConflicts)){excluded.conflict++;continue} if(/retir|walkover|walk.over|withdraw|abandon|cancel|awarded|default/i.test(r.statusDetail||'')){excluded.nonRegular++;continue}
   const side=r.aKey===key?0:1,p=r.periodScores;
   if(!Array.isArray(p)||p.length!==2||!p.every(Array.isArray)||p[0].length!==p[1].length||![2,3].includes(p[0].length)){excluded.missing++;continue}
   const pairs=p[side].map((v,i)=>[n(v),n(p[1-side][i])]);
@@ -184,10 +184,12 @@ function badmintonGameModel(rows,key){
   pairs.forEach(([a,b],i)=>{if(w===2||l===2)ok=false;if(a>b)w++;else l++});
   if(!ok||!(w===2||l===2)||!Array.isArray(r.score)||r.score.length!==2||n(r.score[side])!==w||n(r.score[1-side])!==l||r.winner!==(w===2?side+1:2-side)){excluded.mismatch++;continue}
   valid++;results[w+':'+l]++;points.push({id,date:r.date,start:r.start,for:pairs.reduce((t,p)=>t+p[0],0),against:pairs.reduce((t,p)=>t+p[1],0),outcome:w===2?'win':'loss',competition:r.competition||'',discipline:r.discipline||'',games:pairs.length,firstWin:pairs[0][0]>pairs[0][1]});
+  const matchGroup=pairs.length===2?situations.straight:situations.deciding;matchGroup.played++;matchGroup.win+=Number(w===2);
+  if(pairs[0][0]>pairs[0][1]){situations.firstGameWon.played++;situations.firstGameWon.win+=Number(w===2)}
   if(pairs[0][0]<pairs[0][1]){comeback++;if(w===2)comebackWins++}
-  pairs.forEach(([a,b],i)=>{const g=games[i];g.played++;g.win+=Number(a>b);g.for+=a;g.against+=b;if(Math.min(a,b)>=20){deuce++;deuceWins+=Number(a>b)}});
+  pairs.forEach(([a,b],i)=>{const g=games[i];g.played++;g.win+=Number(a>b);g.for+=a;g.against+=b;if(Math.abs(a-b)<=3){situations.closeGame.played++;situations.closeGame.win+=Number(a>b)}if(Math.min(a,b)>=20){deuce++;deuceWins+=Number(a>b)}});
  }
- points.sort((a,b)=>(Date.parse(a.start)||0)-(Date.parse(b.start)||0)||String(a.id).localeCompare(String(b.id))); return {eligible,valid,excluded,points,results,games:games.map(g=>({...g,winRate:g.played?100*g.win/g.played:null,avgFor:g.played?g.for/g.played:null,avgAgainst:g.played?g.against/g.played:null})),comeback,comebackWins,deuce,deuceWins};
+ points.sort((a,b)=>(Date.parse(a.start)||0)-(Date.parse(b.start)||0)||String(a.id).localeCompare(String(b.id))); return {eligible,valid,excluded,points,results,games:games.map(g=>({...g,winRate:g.played?100*g.win/g.played:null,avgFor:g.played?g.for/g.played:null,avgAgainst:g.played?g.against/g.played:null})),comeback,comebackWins,deuce,deuceWins,situations};
 }
 
 function badmintonPointsHtml(m){
@@ -264,7 +266,7 @@ function badmintonGameHtml(m){
  return '<h4>แบดมินตัน · วิเคราะห์รายเกม (21 คะแนน)</h4><p>แมตช์ที่ตรวจสอบสกอร์ครบ '+m.valid+' / '+m.eligible+' · ไม่รวมสกอร์ที่ไม่สอดคล้องกับรูปแบบนี้</p>'+
  (m.valid?bars('ผลการแข่งขันแยกสกอร์',Object.entries(m.results).map(([label,value])=>({label,value,color:label.startsWith('2')?'#1767c5':'#c53030'})),m.valid):'')+
  '<table><thead><tr><th>เกม</th><th>ชนะ</th><th>คะแนนได้เฉลี่ย</th><th>คะแนนเสียเฉลี่ย</th></tr></thead><tbody>'+m.games.map((g,i)=>'<tr><td>'+(i+1)+'</td><td>'+rate(g.win,g.played)+'</td><td>'+(g.avgFor?.toFixed(2)??'—')+'</td><td>'+(g.avgAgainst?.toFixed(2)??'—')+'</td></tr>').join('')+'</tbody></table>'+badmintonRateChart('อัตราชนะรายเกม',m.games.map((g,i)=>({...g,label:'Game '+(i+1)})))+badmintonRateChart('อัตราชนะในสถานการณ์เฉพาะ',[{label:'Comeback',played:m.comeback,win:m.comebackWins},{label:'Deuce',played:m.deuce,win:m.deuceWins}])+
- '<p>พลิกชนะหลังแพ้เกมแรก: '+rate(m.comebackWins,m.comeback)+' · ชนะเกมดิวซ์: '+rate(m.deuceWins,m.deuce)+'</p>'+badmintonPointsHtml(m)+badmintonGroupsHtml(m);
+ '<p>พลิกชนะหลังแพ้เกมแรก: '+rate(m.comebackWins,m.comeback)+' · ชนะเกมดิวซ์: '+rate(m.deuceWins,m.deuce)+'</p>'+badmintonRateChart('ประสิทธิภาพตามรูปแบบการแข่งขัน',[{label:'ชนะทั้งแมตช์หลังชนะเกมแรก',...m.situations.firstGameWon},{label:'ชนะในแมตช์จบ 2 เกม',...m.situations.straight},{label:'ชนะในแมตช์ตัดสินเกม 3',...m.situations.deciding},{label:'ชนะเกมสูสี (ต่างไม่เกิน 3 คะแนน)',...m.situations.closeGame}])+'<p>สามตัวแรกใช้จำนวนแมตช์เป็นฐาน ส่วนเกมสูสีใช้จำนวนเกม · กลุ่มอาจทับซ้อนกัน</p>'+badmintonPointsHtml(m)+badmintonGroupsHtml(m);
 }
 
 
