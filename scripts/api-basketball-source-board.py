@@ -3,7 +3,7 @@ Do not mix these source IDs with canonical matches or infer missing data.
 """
 import datetime as dt
 import pathlib,runpy
-from collections import Counter
+from collections import Counter,defaultdict
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
@@ -113,6 +113,41 @@ def snapshot_write_decision(old,new,stamp):
     if rejected and old_ids-new_ids:return 'partial_response_retained'
     return 'replace_snapshot'
 
+def mapping_diagnostics(matches,rows,day):
+    """Private aggregate review hints only, never create links or prices."""
+    pairs=defaultdict(list);by_team=defaultdict(list);by_league=defaultdict(list)
+    def names(a,b):
+        a,b=M['textkey'](a),M['textkey'](b)
+        return tuple(sorted((a,b))) if a and b and a!=b else None
+    for row in rows:
+        if row.get('date')!=day or row.get('sourceConflicts'):continue
+        pair=names(row.get('a'),row.get('b'));start=F['instant'](row.get('start'))
+        if not pair or not start or start.astimezone(TZ).date().isoformat()!=day:continue
+        country=M['country_key'](row.get('country'))
+        league=M['league_key'](row.get('competition'),'basketball')
+        item=(start,country,league)
+        pairs[pair].append(item)
+        for team in pair:by_team[team].append(item)
+        if league:by_league[(country,league)].append(item)
+    counts=Counter()
+    for m in matches:
+        if m.get('canonicalId') is not None:counts['matched']+=1;continue
+        pair=names(m.get('a'),m.get('b'));start=F['instant'](m.get('start'))
+        if not pair or not start:counts['invalid_source_identity']+=1;continue
+        country=M['country_key'](m.get('country'))
+        league=M['league_key'](m.get('competition'),'basketball')
+        exact=pairs.get(pair,[])
+        if any(t==start for t,_,_ in exact):reason='same_teams_exact_time_review'
+        elif any(abs((t-start).total_seconds())<60 for t,_,_ in exact):reason='same_teams_minute_rounding_review'
+        elif exact:reason='same_teams_other_time_review'
+        elif country and any(c==country and abs((t-start).total_seconds())<60 for team in pair for t,c,_ in by_team.get(team,[])):
+            reason='one_team_same_country_time_review'
+        elif country and league and any(abs((t-start).total_seconds())<60 for t,_,_ in by_league.get((country,league),[])):
+            reason='same_league_country_time_review'
+        else:reason='no_exact_identity_candidate'
+        counts[reason]+=1
+    return {'canonicalRows':len(rows),'sourceRows':len(matches),'counts':dict(counts),'reviewOnly':True}
+
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
     board,input_status=P['read_input'](M['read'],p,day,'matches')
@@ -127,4 +162,4 @@ def publish(dist,games,day,stamp):
     if saved:M['save'](out,doc)
     recovery=G['apply'](board,games,stamp) if rows else {}
     if any(recovery.get(k,0) for k in ('country','round','periodScores')):M['save'](p,board)
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery}
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
