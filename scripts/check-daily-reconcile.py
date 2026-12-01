@@ -167,3 +167,33 @@ assert R['previous_detail_attempt'](r,retry_prior(r,{'detailAttemptAt':'invalid'
 assert R['previous_detail_attempt'](r,retry_prior(r,{'detailAttemptAt':'2026-12-01T20:00:00'})[1],retry_now) is None
 assert pick([retry_fixture(99,'2026-12-01'),r],{},retry_now,1)[0][0]['id']=='te-99'
 print('PASS: 35-fixture rotation, failure/attempt cooldown, exact 60-minute boundary, identity and legacy timestamp guards.')
+
+
+# A repeated source ID with contradictory evidence is quarantined rather than
+# being resolved by source page traversal order. Existing archive stays untouched.
+import copy
+sample=S['parse_page'](body,'2026-11-02')[0]
+reconcile=R['reconcile_listing_batches']
+repeat=copy.deepcopy(sample);repeat['observedAt']='different fetch timestamp'
+fresh,audit=reconcile([[sample],[repeat]])
+assert list(fresh)==[sample['id']] and audit=={'conflicts':[],'exactRepeats':1}
+for change in ({'sourceDate':'2026-11-03'},{'date':'2026-11-04'},{'time':'12:00'},
+               {'players':sample['players'][::-1]},{'prices':[1.2,4.5]},
+               {'status':'scheduled','winner':None},{'score':'6-0 6-0'},
+               {'tournament':{'url':R['BASE']+'/another-event/'}}):
+ conflicting={**sample,**change}
+ other={**sample,'id':'te-independent'}
+ fresh,audit=reconcile([[sample,other],[conflicting],[repeat]])
+ assert set(fresh)=={'te-independent'} and audit['exactRepeats']==0
+ assert audit['conflicts'][0]['id']==sample['id'] and audit['conflicts'][0]['observations']==3
+ assert reconcile([[conflicting],[sample]])[0]=={}
+ assert sample['id'] not in fresh
+assert reconcile([[],[]])==({}, {'conflicts':[],'exactRepeats':0})
+fresh,audit=reconcile([[sample,repeat]])
+assert len(fresh)==1 and audit['exactRepeats']==1
+# Raw duplicate rows cannot inflate the date-level source freshness proof.
+fresh,audit=reconcile([[sample],[{**sample,'date':'2026-11-04'}]])
+index={'asOf':'2026-11-01','lastSuccessAt':'original'}
+R['update_freshness'](index,[{'sourceDate':sample['sourceDate'],'matches':len(fresh),'rawMatches':2}], 'new','2026-12-01')
+assert index['lastSuccessAt']=='original' and index['asOf']=='2026-11-01'
+print('PASS: conflicting source IDs quarantined, duplicate rows deduplicated, independent rows retained and conflict-only source proof rejected.')

@@ -164,6 +164,28 @@ def listing_transitions(old,fresh):
    if isinstance(v,list):v.sort()
  return {'basis':'Compared re-observed exact match IDs and participant sets only; listing A/B is not a verified current bookmaker market','dates':report}
 
+def listing_signature(record):
+ # Compare only source-observed data; request timestamps are not match identity.
+ return (record['sourceDate'],record['date'],record.get('time'),record.get('dateBasis'),
+  key(record['tournament']['url']),tuple(key(p['url']) for p in record['players']),
+  record['discipline'],record.get('round'),record['status'],record.get('winner'),
+  record.get('score'),record.get('setScores'),record.get('resultSummary'),record.get('prices'))
+
+def reconcile_listing_batches(batches):
+ # No last-page-wins: contradictory sightings of an ID cannot replace archive
+ # evidence or count as newly verified data. Exact repeats collapse harmlessly.
+ grouped={}
+ for rows in batches:
+  for r in rows:grouped.setdefault(r['id'],[]).append(r)
+ accepted={};conflicts=[];repeats=0
+ for mid,rows in grouped.items():
+  signature=listing_signature(rows[0])
+  if any(listing_signature(r)!=signature for r in rows[1:]):
+   conflicts.append({'id':mid,'sourceDates':sorted({r['sourceDate'] for r in rows}),'observations':len(rows)})
+  else:
+   accepted[mid]=rows[0];repeats+=len(rows)-1
+ return accepted,{'conflicts':sorted(conflicts,key=lambda x:x['id']),'exactRepeats':repeats}
+
 def refresh():
  if '--hourly-core' not in sys.argv:refresh_sports()
  index=json.loads((OUT/'index.json').read_text());original_dates=set(index['dates']);docs={};old={};players={};events={};before={};report={'startedAt':STAMP,'timezone':'Asia/Bangkok','sourceFailures':[],'detailFailures':[],'unresolved':[],'nameIssues':[],'duplicateIds':[],'sourcePages':[],'archiveDaysBefore':len(original_dates)}
@@ -185,13 +207,18 @@ def refresh():
    if not rows and day<=TODAY:raise ValueError('No verified dated match rows')
    return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows)}
   except Exception as e:return day,[],{'url':url,'error':str(e)}
- fresh={}
+ batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
   for day,rows,evidence in pool.map(get_day,sorted(dates)):
    if evidence.get('error'):report['sourceFailures'].append(evidence)
    else:report['sourcePages'].append(evidence)
-   for r in rows:fresh[r['id']]=r
- print('Fresh listing match IDs',len(fresh),'failed pages',len(report['sourceFailures']),flush=True)
+   batches.append(rows)
+ fresh,report['listingIdentityAudit']=reconcile_listing_batches(batches)
+ verified_counts={}
+ for r in fresh.values():verified_counts[r['sourceDate']]=verified_counts.get(r['sourceDate'],0)+1
+ for proof in report['sourcePages']:
+  proof['rawMatches']=proof['matches'];proof['matches']=verified_counts.get(proof['sourceDate'],0)
+ print('Fresh listing match IDs',len(fresh),'failed pages',len(report['sourceFailures']),'conflicting IDs',len(report['listingIdentityAudit']['conflicts']),flush=True)
  if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
  report['listingTransitions']=listing_transitions(old,fresh)
  # Detail recheck for unresolved/overdue records in refreshed source lists.
@@ -292,7 +319,7 @@ def refresh():
  assert original_dates<=set(docs)
  update_freshness(index,report['sourcePages'],STAMP,TODAY.isoformat())
  index.update(timezone='Asia/Bangkok',dates=dict(sorted(index['dates'].items())))
- report.update(finishedAt=dt.datetime.now(TZ).isoformat(),freshMatches=len(fresh),overdueDetailsRechecked=len(jobs),archiveDaysAfter=len(docs),archiveMatches=sum(len(d['matches']) for d in docs.values()),today={'date':TODAY.isoformat(),'matches':len(docs.get(TODAY.isoformat(),{}).get('matches',[]))},status='partial' if report['sourceFailures'] or report['detailFailures'] or report['nameIssues'] else 'updated')
+ report.update(finishedAt=dt.datetime.now(TZ).isoformat(),freshMatches=len(fresh),overdueDetailsRechecked=len(jobs),archiveDaysAfter=len(docs),archiveMatches=sum(len(d['matches']) for d in docs.values()),today={'date':TODAY.isoformat(),'matches':len(docs.get(TODAY.isoformat(),{}).get('matches',[]))},status='partial' if report['sourceFailures'] or report['detailFailures'] or report['nameIssues'] or report['listingIdentityAudit']['conflicts'] else 'updated')
  atomic(OUT/'reconciliation-report.json',encode(report));atomic(OUT/'index.json',encode(index))
  print(json.dumps({k:report[k] for k in ['status','freshMatches','overdueDetailsRechecked','archiveDaysAfter','archiveMatches','today']},ensure_ascii=False),flush=True)
  if '--hourly-core' not in sys.argv:
