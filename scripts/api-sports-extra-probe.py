@@ -89,6 +89,7 @@ def fetch(sport,path,params,report,day):
  except (OSError,TimeoutError):raise Stop('connection_error')
  try:p=json.loads(raw)
  except (TypeError,ValueError):raise Stop('invalid_json')
+ if isinstance(p,dict) and isinstance(p.get('errors'),dict) and p['errors'].get('plan'):raise Stop('provider_plan_restricted')
  if not isinstance(p,dict) or p.get('errors') or not isinstance(p.get('response'),list):raise Stop('provider_error_or_invalid_schema')
  return p['response']
 def upcoming_game(rows):
@@ -159,8 +160,11 @@ def collect_import(sport,stamp):
    report['marketGaps']=market_gaps
    target_date=priority['choose_date'](boards,local_now,gaps)
    if target_date is None:
-    report['status']='no_upcoming_canonical_fixture' if not any(gaps.values()) else 'no_missing_or_stale_markets'
-    return report
+    # Even when no pre-match odds need recovery, the already authorized games
+    # endpoint can fill missing fields in today's existing fixtures.
+    if not boards.get(local):
+     report['status']='no_canonical_fixture';return report
+    target_date=local
    # Keep the full canonical board in the matching index: even a completed or
    # fully covered nearby fixture must still be able to veto an ambiguous link.
    primary=boards[target_date]
@@ -169,6 +173,14 @@ def collect_import(sport,stamp):
   else:
    primary=M['read'](D/'sports-daily'/sport/(local+'.json.gz'),{'matches':[]})['matches']
   games=fetch(sport,'/games',{'date':target_date,'timezone':'Asia/Bangkok'},report,day)
+  if sport=='basketball':
+   F=runpy.run_path(str(ROOT/'scripts/api-basketball-games-recovery.py'))
+   path=D/'sports-daily'/sport/(target_date+'.json.gz')
+   board=M['read'](path,{})
+   if board.get('date')==target_date and board.get('sport')==sport:
+    recovery=F['apply'](board,games,now())
+    report['gameRecovery']=recovery
+    if any(recovery.get(k,0) for k in ('country','round','periodScores')):M['save'](path,board)
   links=M['eligible_links'](games,primary,sport)
   if gap_weights is not None:
    links={sid:pair for sid,pair in links.items() if gap_weights.get(pair[1].get('id'),0)>0}
@@ -182,7 +194,13 @@ def collect_import(sport,stamp):
   selected_cursor=priority['cursor_for'](stored,target_date,local) if priority else stored
   key,params,seen=choose_target(links,sport,selected_cursor,target_date,covered,gap_weights)
   if not key:report['status']='no_unchecked_mapped_target';return report
-  odds=fetch(sport,'/odds',params,report,day)
+  try:odds=fetch(sport,'/odds',params,report,day)
+  except Stop as e:
+   if sport=='basketball' and str(e)=='provider_plan_restricted':
+    # Do not re-query an explicitly denied target during the same local day.
+    cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local)
+    save(CURSOR,cursor)
+   raise
   allowed={sid:pair for sid,pair in links.items() if (pair[0]['leagueId'],pair[0]['season'])==key} if len(key)==2 else {key[0]:links[key[0]]}
   counts=M['import_rows'](odds,allowed,sport,now(),D)
   cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local) if priority else {'date':local,'keys':seen+['|'.join(key)]}
