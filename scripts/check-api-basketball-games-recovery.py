@@ -1,0 +1,55 @@
+"""Offline synthetic regression for authorized games-only field recovery."""
+import datetime as dt
+import pathlib
+import runpy
+import unittest
+import copy
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+F=runpy.run_path(str(ROOT/'scripts/api-basketball-games-recovery.py'))
+STAMP=dt.datetime(2026,12,1,3,tzinfo=dt.timezone.utc)
+DAY='2026-12-01'
+def game():
+ return {'id':10,'date':'2026-12-01T00:00:00+07:00','league':{'id':8,'name':'Test League','season':'2027'},'country':{'name':'Test Country'},'stage':'Round 1','teams':{'home':{'name':'Alpha'},'away':{'name':'Beta'}},'status':{'short':'FT'},'scores':{'home':{'quarter_1':20,'quarter_2':20,'quarter_3':20,'quarter_4':20,'over_time':None,'total':80},'away':{'quarter_1':15,'quarter_2':15,'quarter_3':15,'quarter_4':15,'over_time':None,'total':60}}}
+def board():
+ return {'sport':'basketball','date':DAY,'matches':[{'id':'m1','a':'Alpha','b':'Beta','competition':'Test League','date':DAY,'start':'2026-11-30T17:00:00Z','status':'completed','score':['80','60'],'winner':1,'periodScores':[[],[]],'prices':[None,None]}]}
+class Recovery(unittest.TestCase):
+ def test_fill(self):
+  b=board();r=b['matches'][0]
+  c=F['apply'](b,[game()],STAMP)
+  self.assertEqual(c['matched'],1)
+  self.assertEqual(c['periodScores'],1)
+  self.assertEqual(r['country'],'Test Country')
+  self.assertEqual(r['round'],'Round 1')
+  self.assertEqual(r['periodScores'],[['20']*4,['15']*4])
+  self.assertEqual(r['fieldEvidence']['periodScores']['sourceMatchId'],'10')
+  self.assertEqual(r['prices'],[None,None])
+  self.assertEqual(r['score'],['80','60'])
+  self.assertNotIn('periodScores',F['apply'](b,[game()],STAMP))
+ def test_reverse(self):
+  b=board();r=b['matches'][0];r.update(a='Beta',b='Alpha',score=['60','80'],winner=2)
+  self.assertEqual(F['apply'](b,[game()],STAMP)['periodScores'],1)
+  self.assertEqual(r['periodScores'],[['15']*4,['20']*4])
+ def test_reject(self):
+  for mutate in [
+   lambda g:g.update(timestamp=1),
+   lambda g:g['league'].update(name='Other'),
+   lambda g:g['scores']['home'].update(quarter_2=19),
+   lambda g:g['scores']['home'].update(quarter_1=None),
+   lambda g:g['status'].update(short='NS'),
+   lambda g:g['scores']['home'].update(total=81),
+   lambda g:g['scores']['home'].update(over_time=5)]:
+   g=game();mutate(g);b=board();F['apply'](b,[g],STAMP)
+   self.assertEqual(b['matches'][0]['periodScores'],[[],[]])
+  b=board();F['apply'](b,[game(),game()],STAMP)
+  self.assertEqual(b['matches'][0]['periodScores'],[[],[]])
+  b=board();b['matches'][0]['periodScores']=[['21'],['15']]
+  F['apply'](b,[game()],STAMP)
+  self.assertEqual(b['matches'][0]['periodScores'],[['21'],['15']])
+ def test_ot(self):
+  g=game();g['scores']['home'].update(over_time=5,total=85);g['scores']['away'].update(over_time=4,total=64)
+  # Even a valid source breakdown cannot overwrite a differing confirmed final.
+  b=board();F['apply'](b,[g],STAMP);self.assertEqual(b['matches'][0]['periodScores'],[[],[]])
+  b=board();b['matches'][0]['score']=['85','64'];g['status']['short']='AOT'
+  self.assertEqual(F['apply'](b,[g],STAMP)['periodScores'],1)
+  self.assertEqual(b['matches'][0]['periodScores'],[['20']*4+['5'],['15']*4+['4']])
+if __name__=='__main__':unittest.main(verbosity=2)
