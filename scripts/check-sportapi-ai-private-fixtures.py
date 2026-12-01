@@ -204,3 +204,19 @@ assert prune(h,t)['ambiguousIds']==1 and prune(h,t)['uniqueFinalMatches']==0
 assert prune(h,t+dt.timedelta(days=90))['sourceDays']==0
 assert M['RESULTS'].parent==ROOT/'data'
 print('PASS: observed football final-score history, future/live/invalid exclusion, corrections, duplicates, private scope and 90-day retention')
+
+# One spare slot can recover an older result day without increasing the budget.
+gap=M['historical_gap']
+assert gap('2026-12-01',{},t,{'2026-11-30','2026-12-01'})=='2026-11-29'
+gaps={'days':{'2026-11-29':{'checkedAt':t.isoformat()}}}
+assert gap('2026-12-01',gaps,t,{'2026-11-30','2026-12-01'})=='2026-11-28'
+gaps['days']['2026-11-29']['checkedAt']='2026-11-29T15:00:00+00:00'
+assert gap('2026-12-01',gaps,t,{'2026-11-30','2026-12-01'})=='2026-11-29'
+assert planned('2026-12-01',{},t,{})==['2026-11-30','2026-12-01','2026-11-29']
+assert planned('2026-12-01',{},t+dt.timedelta(hours=1),{})==['2026-11-30','2026-12-01','2026-12-02']
+assert planned('2026-12-01',future,t,{})==['2026-11-30','2026-12-01','2026-11-29']
+all_revisited={'days':{(t.date()-dt.timedelta(days=i)).isoformat():{'checkedAt':t.isoformat()} for i in range(1,15)}}
+assert gap('2026-12-01',all_revisited,t,set()) is None
+assert planned('2026-12-01',{},t,all_revisited)==['2026-11-30','2026-12-01','2026-12-02']
+assert len(planned('2026-12-01',{},t,{}))<=3
+print('PASS: recent historical source-day recovery, after-day observation checks, current-date priority and unchanged optional slot budget')
