@@ -96,3 +96,7 @@ Add first-game conversion, two-game match win rate, deciding-game match win rate
 
 ### Cross-provider metadata recovery guards
 Treat placeholder category/metadata values as missing when exact date, kickoff, participant labels and tournament identity agree. Never copy another placeholder; retain known conflicting category guards. Isolate malformed field evidence containers and require a proper best-of-three score pair before recovering game evidence. Awarded outcomes remain excluded from played-game recovery. No extra requests, fuzzy identity matching or fabricated scores.
+
+
+### Regular game coverage and column trends
+Use a dedicated eligibleGames denominator for completed, non-disputed matches excluding non-regular outcomes (including awarded/default); missing or invalid scores in eligible matches remain gaps. Legacy reports retain their original confirmed denominator. Show the last 30 observed daily snapshots for each selected field, without inventing zero-percent values for absent denominators. No API calls or changes to canonical match results.

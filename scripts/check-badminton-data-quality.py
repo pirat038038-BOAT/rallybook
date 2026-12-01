@@ -74,3 +74,13 @@ for score in ([21,15],[2,3],['2','unknown']):
  gaps={x['column']:x for x in Q['column_gaps']([dict(base,score=score)],now)}
  assert gaps['score']['missing']==1
 print('PASS: malformed match-level game counts do not satisfy score coverage')
+
+# Regular-game denominators match column gaps; awarded/default are not missing games.
+regular=[base,dict(base,id='ret',statusDetail='Retired'),dict(base,id='award',statusDetail='Awarded'),dict(base,id='default',statusDetail='Default'),dict(base,id='missing',periodScores=None),dict(base,id='bool',winner=True)]
+s=Q['stats'](regular)
+assert s['eligibleGames']==3 and s['validGames']==1 and s['confirmed']==5
+assert not Q['valid_games'](regular[-1])
+g=next(x for x in Q['column_gaps'](regular,now) if x['column']=='gameScores')
+assert g['eligible']==3 and g['missing']==2
+assert next(x for x in Q['column_gaps']([dict(base,round='TBA')],now) if x['column']=='round')['missing']==1
+print('PASS: consistent regular-game denominators and placeholder coverage')
