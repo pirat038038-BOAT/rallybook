@@ -86,3 +86,17 @@ with tempfile.TemporaryDirectory() as tmp:
  proof=check(f,h,today)
  assert not proof['enabled'] and proof['matches']==0
 print('SportAPI.ai board readback: verify both assets, report disabled/partial states separately from canonical totals.')
+
+with tempfile.TemporaryDirectory() as tmp:
+ board=pathlib.Path(tmp)/'board.json'
+ stamp='2026-11-28T00:00:00Z'
+ team={'rank':1,'points':0,'wins':0,'draws':0,'losses':0}
+ pair={'season':'2026/27','checkedAt':stamp,'a':team,'b':dict(team,rank=2)}
+ rows=[{'status':'scheduled','standings':pair},{'status':'live'},{'status':'completed','standings':pair}]
+ board.write_text(json.dumps({'provider':'SportAPI.ai','enabled':True,'checkedAt':stamp,'days':{today:{'window':'complete','matches':rows}}}))
+ p='sportapi-ai-football-board.json';js='sports-daily.js'
+ proof=check({p:('b',100,board),js:('j',100,None)},{p:'b',js:'j'},today)
+ assert proof['activeMatches']==2 and proof['standingsCompleteMatches']==1
+ assert proof['standingsMissingMatches']==1 and proof['standingsCoveragePct']==50
+ assert proof['dates'][today]['standingsCoveragePct']==50
+print('SportAPI.ai standings readback coverage: active denominator, complete pairs, separate source scope.')
