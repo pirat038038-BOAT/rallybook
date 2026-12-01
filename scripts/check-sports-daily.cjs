@@ -313,3 +313,18 @@ console.log('PASS: season calendar search, date ranges, missing dates, category 
  assert(js.includes("u.searchParams.delete('view')"));
  console.log('PASS continuous daily table across countries and leagues, single header and preserved filters');
 }
+
+{
+ const attributes={},hero={textContent:'รวมหลายลีก แยกตามประเทศและรายการ'};
+ let removed=0;const legacy={closest:s=>s==='label'?{remove(){removed++}}:null};
+ const result={setAttribute(k,v){attributes[k]=v}};
+ const doc={getElementById:id=>id==='sports-view'?legacy:id==='sports-results'?result:null,querySelector:s=>s==='main .hero p'?hero:null};
+ S.syncContinuousDailyShell(doc);
+ assert.equal(removed,1);
+ assert(hero.textContent.includes('แสดงในตารางเดียวต่อเนื่อง'));
+ assert.equal(attributes.tabindex,'0');
+ assert(attributes['aria-label'].includes('เลื่อนแนวนอนได้'));
+ assert.doesNotThrow(()=>S.syncContinuousDailyShell({getElementById:()=>null,querySelector:()=>null}));
+ assert(js.includes('async function start(){syncContinuousDailyShell(document);'));
+ console.log('PASS continuous daily legacy shell migration and accessible shared scroll region');
+}
