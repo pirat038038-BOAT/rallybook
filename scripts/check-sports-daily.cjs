@@ -294,3 +294,22 @@ assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-03'
 assert.deepEqual(seasonNames(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{range:'past',status:'finished'})),['Past Open']);
 assert.equal(S.badmintonSeasonRows(seasonFilterRows,'2026-12-01',{query:'jpn',level:'senior'}).length,0);
 console.log('PASS: season calendar search, date ranges, missing dates, category and sort');
+
+{
+ const mixed=[{...rows[0],id:'first',country:'US',competition:'NCAA'},{...rows[1],id:'second',country:'JP',competition:'SV League'},{...rows[0],id:'third',country:'TH',competition:'Thailand League'}];
+ for(const sport of ['football','basketball','volleyball','badminton','baseball']){
+  const t=S.table(mixed,sport);
+  assert.equal((t.match(/<table\b/g)||[]).length,1);
+  assert.equal((t.match(/<thead>/g)||[]).length,1);
+  assert.equal((t.match(/<tbody>/g)||[]).length,1);
+  assert.equal((t.match(/<tr>/g)||[]).length,mixed.length+1);
+  assert(t.indexOf('NCAA')<t.indexOf('SV League')&&t.indexOf('SV League')<t.indexOf('Thailand League'));
+  assert(!t.includes('sports-country')&&!t.includes('sports-league'));
+  assert.equal(S.filter(mixed,{country:'JP'}).length,1);
+ }
+ assert(!html.includes('id="sports-view"'));
+ assert(!js.includes("$('view')"));
+ assert(js.includes("shown.length?table(shown,sport):"));
+ assert(js.includes("u.searchParams.delete('view')"));
+ console.log('PASS continuous daily table across countries and leagues, single header and preserved filters');
+}
