@@ -186,9 +186,9 @@ function tournamentReportSheets(groups,visible,selected,describe,sport,date){
  const values=g=>['priced','partial','missing'].map(k=>tournamentPriceValue(g,k)==='—'?'':g[k]||0);
  const pct=g=>{const p=tournamentPriceCoverage(g);return p===null?'':Number(p.toFixed(2))};
  const make=(name,rows)=>({name,rows:[heads,...rows.map(g=>{const d=describe(g);return [sport,date,d.countryLabel||g.country,g.title,d.category||'',g.matches,g.scheduled,g.live,g.completed,g.other,...values(g),g.priceUnknown||0,pct(g),selected.has(g.key)?'ใช่':'ไม่',g.firstTime||'',g.lastTime||'',g.timedMatches||0,g.timeEligible||0]})]});
- const chosen=groups.filter(g=>selected.has(g.key)),summary=[['ขอบเขต','รายการ','Match ทั้งหมด','รอแข่ง','Live','จบ','อื่น ๆ','A/B ครบ','ไม่ครบ','ไม่พบ','ไม่ทราบ','Coverage A/B %']];
- for(const [name,rows] of [['ทั้งหมด',groups],['ผลค้นหา',visible],['ที่เลือก',chosen]]){const g=tournamentTotals(rows);summary.push([name,g.items,g.matches,g.scheduled,g.live,g.completed,g.other,...values(g),g.priceUnknown,pct(g)])}
- return [{name:'สรุป',rows:summary},make('รายการทั้งหมด',groups),make('ผลค้นหา',visible),make('รายการที่เลือก',chosen),{name:'นิยาม',rows:[['รายการ','ความหมาย'],['Coverage A/B','คู่ที่มีราคาทั้งสองฝั่งในตารางรายวัน / คู่ทั้งหมด × 100 ไม่ใช่ทุกตลาดหรือราคาสด'],['ไม่พบราคา','ไม่พบราคา A/B ที่ใช้ได้ใน snapshot ไม่ยืนยันว่าต้นทางไม่มีราคา'],['ไม่ทราบ','ไม่รองรับราคา หรือขาดหลักฐานแหล่งราคาที่จำเป็น; ไม่คำนวณ % หากมีคู่ไม่ทราบ'],['ช่วงเวลาเริ่มแข่ง','เวลาไทยตามตารางที่ทราบในวันที่เลือก ไม่รวมคู่เลื่อนหรือยกเลิก; ไม่ใช่เวลาจบ'],['กีฬา',sport],['วันแข่ง',date]]}];
+ const chosen=groups.filter(g=>selected.has(g.key)),summary=[['ขอบเขต','รายการ','Match ทั้งหมด','รอแข่ง','Live','จบ','อื่น ๆ','A/B ครบ','ไม่ครบ','ไม่พบ','ไม่ทราบ','Coverage A/B %','เวลาเริ่มคู่แรก (ไทย)','เวลาเริ่มคู่สุดท้าย (ไทย)','แมตช์ที่ทราบเวลา','แมตช์เข้าเกณฑ์เวลา']];
+ for(const [name,rows] of [['ทั้งหมด',groups],['ผลค้นหา',visible],['ที่เลือก',chosen]]){const g=tournamentTotals(rows);summary.push([name,g.items,g.matches,g.scheduled,g.live,g.completed,g.other,...values(g),g.priceUnknown,pct(g),g.firstTime||'',g.lastTime||'',g.timedMatches||0,g.timeEligible||0])}
+ return [{name:'สรุป',rows:summary},make('รายการทั้งหมด',groups),make('ผลค้นหา',visible),make('รายการที่เลือก',chosen),{name:'นิยาม',rows:[['รายการ','ความหมาย'],['Coverage A/B','คู่ที่มีราคาทั้งสองฝั่งในตารางรายวัน / คู่ทั้งหมด × 100 ไม่ใช่ทุกตลาดหรือราคาสด'],['ไม่พบราคา','ไม่พบราคา A/B ที่ใช้ได้ใน snapshot ไม่ยืนยันว่าต้นทางไม่มีราคา'],['ไม่ทราบ','ไม่รองรับราคา หรือขาดหลักฐานแหล่งราคาที่จำเป็น; ไม่คำนวณ % หากมีคู่ไม่ทราบ'],['ช่วงเวลาเริ่มแข่ง','เวลาไทยตามตารางที่ทราบในวันที่เลือก ไม่รวมคู่เลื่อน ยกเลิก ยุติ หรือ walkover; ไม่ใช้เวลาที่มีข้อขัดแย้งหรือถูกระบุว่าไม่ยืนยัน; ไม่ใช่เวลาจบ'],['กีฬา',sport],['วันแข่ง',date]]}];
 }
 // Shared with daily-overview.html. Preserve watchlisted matches and other
 // sports when modifying league favorites; never alter a corrupted store.
@@ -218,13 +218,18 @@ function tournamentVisible(group,filters={},checked=false){
 }
 function tournamentTotals(groups){
  const totals={items:groups.length,matches:0,scheduled:0,live:0,completed:0,other:0,priced:0,partial:0,missing:0,priceUnknown:0};
- for(const g of groups)for(const k of ['matches','scheduled','live','completed','other','priced','partial','missing','priceUnknown'])totals[k]+=Number(g[k])||0;
+ for(const g of groups){
+  for(const k of ['matches','scheduled','live','completed','other','priced','partial','missing','priceUnknown','timedMatches','timeEligible'])totals[k]=(totals[k]||0)+(Number(g[k])||0);
+  if(g.firstTime&&(!totals.firstTime||g.firstTime<totals.firstTime))totals.firstTime=g.firstTime;
+  if(g.lastTime&&(!totals.lastTime||g.lastTime>totals.lastTime))totals.lastTime=g.lastTime;
+ }
  return totals;
 }
 // Daily boards already provide local Bangkok HH:mm. Never infer an unknown time.
 function tournamentAddKickoff(g,m){
- if(['postponed','cancelled'].includes(m.status))return;
+ if(['postponed','cancelled','abandoned','walkover'].includes(m.status))return;
  g.timeEligible=(g.timeEligible||0)+1;
+ if(m.sourceConflicts||m.timeValid===false)return;
  const t=typeof m.time==='string'?m.time.trim():'';
  if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))return;
  g.timedMatches=(g.timedMatches||0)+1;
@@ -249,7 +254,7 @@ function tournamentSelection(groups,selected,visible,operation){
  return next;
 }
 function tournamentFooterHTML(groups,visible,selected){
- const row=(name,t)=>'<tr><td colspan="3" style="padding:8px">'+name+' · '+t.items+' รายการ</td>'+['matches','timeRange','scheduled','live','completed','other'].map(k=>'<td style="padding:8px;text-align:right">'+(k==='timeRange'?'—':t[k])+'</td>').join('')+['priced','partial','missing'].map(k=>'<td style="padding:8px;text-align:right">'+tournamentPriceValue(t,k)+'</td>').join('')+'<td style="padding:8px;text-align:right">'+t.priceUnknown+'</td><td style="padding:8px;text-align:right">'+tournamentPriceText(t)+'</td><td></td></tr>';
+ const row=(name,t)=>'<tr><td colspan="3" style="padding:8px">'+name+' · '+t.items+' รายการ</td>'+['matches','timeRange','scheduled','live','completed','other'].map(k=>'<td style="padding:8px;text-align:right">'+(k==='timeRange'?tournamentTimeHTML(t):t[k])+'</td>').join('')+['priced','partial','missing'].map(k=>'<td style="padding:8px;text-align:right">'+tournamentPriceValue(t,k)+'</td>').join('')+'<td style="padding:8px;text-align:right">'+t.priceUnknown+'</td><td style="padding:8px;text-align:right">'+tournamentPriceText(t)+'</td><td></td></tr>';
  return row('รวมทั้งหมด',tournamentTotals(groups))+row('รวมผลค้นหารายการ',tournamentTotals(visible))+row('รวมเฉพาะที่เลือก',tournamentTotals(groups.filter(g=>selected===null||selected.has(g.key))));
 }
 function tournamentTableHTML(groups,selected,describe,valueOf,allGroups=groups){
@@ -335,7 +340,7 @@ function bindTournamentSearch(host,groups,describe,onSelection,onShow=()=>{},spo
   for(const g of ordered){const e=byKey.get(g.key);if(e){e.row.style.display=visible(e)?'':'none';const star=e.row.querySelector('[data-tournament-star]');if(star){const saved=favorites.has(g.key);star.textContent=saved?'★':'☆';star.setAttribute('aria-pressed',String(saved));star.setAttribute('aria-label',(saved?'ยกเลิกติดตาม ':'ติดตาม ')+g.title);star.disabled=!watchReady||!tournamentFavorite(g,sport)}body?.appendChild(e.row)}}
   favoriteOnly.disabled=!watchReady;q('favorite-add').disabled=!watchReady||!picked.some(e=>tournamentFavorite(e.g,sport));q('favorite-pick').disabled=!watchReady||!favorites.size;
   const a=tournamentTotals(shown.map(e=>e.g)),b=tournamentTotals(picked.map(e=>e.g)),c=tournamentTotals(groups),foot=host.querySelector('[data-tournament-totals]');
-  const row=(name,t)=>'<tr><td colspan="3" style="padding:8px">'+name+' · '+t.items+' รายการ</td>'+['matches','scheduled','live','completed','other'].map(k=>'<td style="padding:8px;text-align:right">'+t[k]+'</td>') .join('')+['priced','partial','missing'].map(k=>'<td style="padding:8px;text-align:right">'+tournamentPriceValue(t,k)+'</td>').join('')+'<td style="padding:8px;text-align:right">'+t.priceUnknown+'</td><td style="padding:8px;text-align:right">'+tournamentPriceText(t)+'</td><td></td></tr>';
+  const row=(name,t)=>'<tr><td colspan="3" style="padding:8px">'+name+' · '+t.items+' รายการ</td>'+['matches','timeRange','scheduled','live','completed','other'].map(k=>'<td style="padding:8px;text-align:right">'+(k==='timeRange'?tournamentTimeHTML(t):t[k])+'</td>').join('')+['priced','partial','missing'].map(k=>'<td style="padding:8px;text-align:right">'+tournamentPriceValue(t,k)+'</td>').join('')+'<td style="padding:8px;text-align:right">'+t.priceUnknown+'</td><td style="padding:8px;text-align:right">'+tournamentPriceText(t)+'</td><td></td></tr>';
   if(foot)foot.innerHTML=row('รวมทั้งหมด',c)+row('รวมผลค้นหารายการ',a)+row('รวมที่เลือก',b);
   status.textContent='แสดง '+a.items+' / '+c.items+' รายการ ('+a.matches+' Match) · เลือก '+b.items+' รายการ ('+b.matches+' Match) · ค้นหาเฉพาะรายการ ไม่เปลี่ยน Match ที่เลือก';
   q('market-coverage').disabled=!picked.length||!date;q('select-visible').disabled=!shown.length||shown.every(e=>e.box.checked);q('clear-visible').disabled=!shown.some(e=>e.box.checked);const master=host.querySelector('[data-tournament-master]');if(master){master.disabled=!shown.length;master.checked=!!shown.length&&shown.every(e=>e.box.checked);master.indeterminate=shown.some(e=>e.box.checked)&&!master.checked}
