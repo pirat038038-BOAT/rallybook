@@ -187,3 +187,13 @@ assert.equal(calInfo.events.length,2);assert.equal(calInfo.dated,1);assert.equal
 assert.equal(S.badmintonEventWatch({schema:1,events:calInfo.events},'2026-12-01',[]).length,1);
 assert.equal(S.badmintonSeasonSummary(calTest,'2027-01-01'),null);
 console.log('PASS: season catalog and explicit missing-date handling');
+
+// Reference catalogs: search, numeric sorting, missing values last, no fabricated counts.
+const refCat={schema:1,catalogs:{countries:{entries:[{id:'THA',name:'Thailand',players:611,active_players:201,titles:136,titles_by_discipline:{MS:20,WS:50}},{id:'AAA',name:'Alpha',players:7,active_players:0,titles:0,titles_by_discipline:{MS:0}},{id:'ZZZ',name:'Zulu'}]},series:{entries:[{id:'test-open',name:'Test Open',editions:7},{id:'other-open',name:'Other Open',editions:12}]}}};
+assert.equal(S.badmintonReferenceRows(refCat,'countries','tha')[0].id,'THA');
+assert.deepEqual(Array.from(S.badmintonReferenceRows(refCat,'countries','','players','desc'),r=>r.id),['THA','AAA','ZZZ']);
+assert.deepEqual(Array.from(S.badmintonReferenceRows(refCat,'countries','','MS','asc'),r=>r.id),['AAA','THA','ZZZ']);
+assert.equal(S.badmintonReferenceRows(refCat,'countries','Alpha')[0].active_players,0);
+assert.equal(S.badmintonReferenceRows(refCat,'series','','editions','desc')[0].id,'other-open');
+assert.equal(S.badmintonReferenceRows(refCat,'unknown').length,0);
+console.log('PASS: badminton free reference catalog search and sorting');
