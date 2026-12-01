@@ -413,6 +413,28 @@ def badminton_day_health(day,reports,rows):
  status='unavailable' if not good else 'partial' if errors else 'ok'
  return status,errors,relevant
 
+def badminton_write_days(days,today,sample,reports,rows):
+ # A skipped D+2 board should not overwrite its previous date status or
+ # archive timestamp just because the shared hourly window includes it.
+ result=set(days)
+ if sample is None:return result
+ displaced=today+dt.timedelta(days=2)
+ if sample!=displaced:
+  # A date-specific successful/partial fixture feed or newly observed
+  # fixture still justifies a snapshot update on the displaced date.
+  status,_,_=badminton_day_health(displaced.isoformat(),reports,rows)
+  if status=='unavailable' and not any(r.get('date')==displaced.isoformat() for r in rows):
+   result.discard(displaced)
+ if any(r.get('provider')=='Scores24' and r.get('date')==sample.isoformat() and r.get('status') in ('ok','partial') for r in reports):
+  result.add(sample)
+ # A verified fixture observed across the local midnight boundary can
+ # belong to a different date than its board. Keep its actual Bangkok day.
+ for r in rows:
+  if r.get('provider')!='Scores24':continue
+  try:d=dt.date.fromisoformat(r['date'])
+  except (KeyError,ValueError,TypeError):continue
+  if today<=d<=today+dt.timedelta(days=7):result.add(d)
+ return result
 def badminton_board_observations(previous,reports,today,checked):
  # Keep a bounded per-date observation ledger, distinct from the daily
  # archive write time. A skipped or failed board is not a fresh success.
@@ -528,16 +550,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # Only badminton can publish the additional sampled date, and only if
  # its public board actually returned a usable response. Rows crossing
  # Bangkok midnight can also be retained within the seven-day horizon.
- badminton_days=set(days)
- if badminton_sample_day is not None and any(r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat() and r.get('status') in ('ok','partial') for r in reports['badminton']):
-  badminton_days.add(badminton_sample_day)
-  for r in results['badminton']:
-   if r.get('provider')!='Scores24':continue
-   try:d=dt.date.fromisoformat(r['date'])
-   except (KeyError,ValueError,TypeError):continue
-   if today<=d<=today+dt.timedelta(days=7):badminton_days.add(d)
+ badminton_days=badminton_write_days(days,today,badminton_sample_day,reports['badminton'],results['badminton'])
  existing_dates={}
- for day in sorted(badminton_days):
+ for day in sorted(set(days)|badminton_days):
   p=OUT/'badminton'/(day.isoformat()+'.json.gz')
   if p.exists():
    for row in read(p)['matches']:
@@ -546,7 +561,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if row['id'] in existing_dates and existing_dates[row['id']]!={row['date']}:
    bwf_report.setdefault('rejected',[]).append({'matchId':row['id'],'error':'Rescheduled source ID requires archive reconciliation'})
    bwf_report['status']='partial'
-  else:results['badminton'].append(row)
+  else:
+   results['badminton'].append(row)
+   if row.get('date') in {d.isoformat() for d in days}:badminton_days.add(dt.date.fromisoformat(row['date']))
  bwf_report['matches']=sum(r.get('provider')=='BWF import' for r in results['badminton'])
  reports['badminton'].append(bwf_report)
  # Optional providers have already completed in their independent workers.
