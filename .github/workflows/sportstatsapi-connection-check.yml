@@ -1,6 +1,11 @@
 name: SportStatsAPI connection check
 on:
   workflow_dispatch:
+    inputs:
+      private_recovery_preview:
+        description: 'Create private missing-set review artifact (no website publication)'
+        type: boolean
+        default: false
   schedule:
     - cron: '17 */4 * * *'
   pull_request:
@@ -37,5 +42,14 @@ jobs:
       - name: Check volleyball endpoint (one request)
         env:
           SPORTSTATSAPI_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+          SPORTSTATSAPI_PREVIEW: ${{ inputs.private_recovery_preview }}
           SPORTSTATSAPI_FREE_KEY: ${{ secrets.SPORTSTATSAPI_FREE_KEY }}
         run: python scripts/sportstatsapi-connection-check.py
+      - name: Retain optional private review
+        if: github.event_name == 'workflow_dispatch' && inputs.private_recovery_preview == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: volleyball-private-set-review
+          path: ${{ runner.temp }}/sportstatsapi-set-review.json
+          retention-days: 3
+          if-no-files-found: ignore

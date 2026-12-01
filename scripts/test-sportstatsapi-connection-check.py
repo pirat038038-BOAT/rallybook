@@ -113,5 +113,34 @@ class Tests(unittest.TestCase):
         env={"GITHUB_ACTIONS":"true","GITHUB_REF":"refs/heads/main","GITHUB_REPOSITORY":"pirat038038-BOAT/rallybook","GITHUB_EVENT_NAME":"schedule","SPORTSTATSAPI_REPOSITORY_PRIVATE":"false"}
         with patch.dict(os.environ,env,clear=True):
             self.assertEqual(M["main"](),1)
+    def test_private_preview_only_missing_cells(self):
+        m={"sport":"volleyball","match_id":17,"league_id":8,"league_name":"Example League","start_at":"2026-12-01T01:00:00Z","status":"Finished","home_team":{"id":1,"name":"Alpha","score":3},"away_team":{"id":2,"name":"Beta","score":0},"set_scores":{f"s{i}":{"home":25,"away":20} for i in range(1,4)}}
+        row={"id":"x","a":"Beta","b":"Alpha","competition":"Example League","start":"2026-12-01T08:00:00+07:00","status":"completed","score":["0","3"],"winner":2,"periodScores":[["20"],["25",None]]}
+        credits=[{"name":"Example source","licence":"Example terms","attribution":"Example credit"}]
+        meta={"has_more":False,"sources":credits}
+        p={"success":True,"data":[m],"meta":meta}
+        preview={}
+        o=Opener(json.dumps(p).encode())
+        result=M["probe"]("test","2026-12-01",o,local=[row],private_preview=preview)
+        self.assertEqual(result["privatePreviewStatus"],"ready")
+        self.assertEqual(result["proposedMissingCells"],4)
+        self.assertEqual(len(o.requests),1)
+        self.assertEqual(preview["sourceCredits"],credits)
+        self.assertEqual(preview["credit"],"Data: SportStatsAPI")
+        self.assertEqual({(x["side"],x["set"],x["points"]) for x in preview["proposedMissingCells"]},{("A",2,20),("A",3,20),("B",2,25),("B",3,25)})
+        self.assertEqual(row["periodScores"],[["20"],["25",None]])
+        self.assertNotIn("Alpha",json.dumps(result))
+        self.assertNotIn("Example League",json.dumps(result))
+        for badmeta,label in (({"has_more":False},"source_licences_unverified"),({**meta,"sources":[{}]},"source_licences_unverified"),({**meta,"has_more":True},"incomplete_or_warned_source_page"),({**meta,"warnings":["ignored filter"]},"incomplete_or_warned_source_page")):
+            preview={}
+            result=M["probe"]("test","2026-12-01",Opener(json.dumps({**p,"meta":badmeta}).encode()),local=[row],private_preview=preview)
+            self.assertEqual(result["privatePreviewStatus"],label)
+            self.assertEqual(preview,{})
+        preview={}
+        result=M["probe"]("test","2026-12-01",Opener(json.dumps(p).encode()),local=[{**row,"periodScores":[["19"],["25"]]}],private_preview=preview)
+        self.assertEqual(result["proposedMissingCells"],0)
+        self.assertEqual(preview["proposedMissingCells"],[])
+        result=M["probe"]("test","2026-12-01",Opener(json.dumps(p).encode()),local=[row])
+        self.assertNotIn("privatePreviewStatus",result)
 if __name__=="__main__":
     unittest.main()
