@@ -729,3 +729,24 @@ for home,away,a,b,league,comp,start in [
  assert not bind_review(src,[{**dst,'start':(M['instant'](start)+dt.timedelta(minutes=2)).isoformat()}])
  assert not bind_review({**src,'country':'England'},[{**dst,'country':'Brazil'}])
 print('PASS 16 retained football review cases, strict league scopes, venue orientation, duplicate and context guards')
+
+# Six additional League Two candidates observed at the exact same kickoff.
+for home,away,a,b in [
+ ('Barnet','Rotherham','Barnet','Rotherham United'),
+ ('Cheltenham','Rochdale','Cheltenham Town','Rochdale'),
+ ('Chesterfield','Exeter','Chesterfield','Exeter City'),
+ ('Gillingham','Swindon','Gillingham','Swindon Town'),
+ ('Grimsby','Colchester','Grimsby Town','Colchester United'),
+ ('Northampton','Fleetwood Town','Northampton Town','Fleetwood Town')]:
+ src={'home':home,'away':away,'league':'England League 2','kickoff_utc':'2026-12-01T19:45:00Z'}
+ dst={'id':'league-two-case','a':a,'b':b,'competition':'EFL League Two','start':src['kickoff_utc']}
+ def checked_bind(source,rows):
+  return M['smart_bind'](source,M['mapping_index'](rows,'football'),'football')
+ assert checked_bind(src,[dst]),(src,dst)
+ assert checked_bind(src,[{**dst,'a':b,'b':a}])['_movioddsReversed']
+ assert not checked_bind(src,[dst,{**dst,'id':'duplicate'}])
+ assert not checked_bind(src,[{**dst,'competition':'EFL League One'}])
+ assert not checked_bind(src,[{**dst,'competition':'EFL League Two U21'}])
+ assert not checked_bind(src,[{**dst,'competition':'EFL League Two Women'}])
+ assert not checked_bind(src,[{**dst,'start':'2026-12-01T19:47:00Z'}])
+print('PASS six retained League Two cases, orientation, competition qualifiers, ambiguity and time guards')
