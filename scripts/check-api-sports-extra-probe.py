@@ -202,3 +202,41 @@ for payload,reason in [({'errors':{'plan':'not available'},'response':[]},'provi
   except M['Stop'] as e:assert str(e)==reason
  assert report['requests']==1 and report['quotaChecks'][0]['limit']=='missing'
 print('PASS basketball persistent scope cooldown, endpoint recovery and explicit denial classification')
+
+# The same two-call budget also gives metadata a chance while odds are pending.
+orders=[M['basketball_metadata_order'](h,True) for h in range(24)]
+assert sum(bool(x) for x in orders)==6
+assert sum('teams' in x for x in orders)==3
+assert sum('standings' in x for x in orders)==3
+assert M['basketball_metadata_order'](3,True)==()
+assert M['basketball_metadata_order'](2,False)==('leagues','standings','teams')
+assert M['basketball_metadata_order'](1,False)==('leagues',)
+assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
+# Mock collectors: a selected metadata request uses precisely one second call;
+# an already-fresh catalogue and no eligible team scope permit odds fallback.
+mg=M['basketball_metadata'].__globals__
+calls=[];mp={'league':'12','season':'2026-2027'}
+def fake_meta_fetch(sport,path,params,report,day):
+ calls.append((sport,path,params));report['requests']+=1;return []
+fake_module={'choose':lambda *a:mp,'store':lambda *a,**k:{'status':'ok'}}
+fake_leagues={'due':lambda *a:False}
+# 09:00 UTC = 16:00 Bangkok: dedicated team slot.
+with _patch.dict(mg,{'now':lambda:cstamp.replace(hour=9,minute=0),'fetch':fake_meta_fetch}),_patch.object(mg['runpy'],'run_path',return_value=fake_module):
+ report={'requests':1}
+ assert M['basketball_metadata']([],report,'2026-12-01',True,fake_leagues)
+ assert report['requests']==2 and calls==[('basketball','/teams',mp)]
+ assert report['status']=='games_and_team_directory'
+with _patch.dict(mg,{'now':lambda:cstamp.replace(hour=9,minute=0),'fetch':fake_meta_fetch}),_patch.object(mg['runpy'],'run_path',return_value={'choose':lambda *a:None}):
+ report={'requests':1}
+ assert not M['basketball_metadata']([],report,'2026-12-01',True,fake_leagues)
+ assert report['requests']==1
+print('PASS basketball metadata reserved rotation, budget and fallback')
+# Verify a high-volume league cannot starve unchecked smaller scopes.
+for filename,folder,hours in [('api-basketball-team-directory.py','teams',168),('api-basketball-standings.py','standings',6)]:
+ mod=runpy.run_path(str(ROOT/'scripts'/filename))
+ with tempfile.TemporaryDirectory() as tmp:
+  root=pathlib.Path(tmp);games=[{'league':{'id':12,'season':'2026-2027'}}]*20+[{'league':{'id':14,'season':'2026-2027'}}]
+  target=mod['choose'](root,games,cstamp);assert target['league']=='12'
+  mod['M']['save'](mod['path'](root,'12','2026-2027'),{'provider':'API-Basketball','leagueId':'12','season':'2026-2027','status':'ok','attemptedAt':(cstamp-dt.timedelta(hours=hours+1)).isoformat()})
+  assert mod['choose'](root,games,cstamp)['league']=='14'
+print('PASS unchecked league scopes outrank already-observed high-volume leagues')
