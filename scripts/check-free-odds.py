@@ -610,6 +610,9 @@ for sid,approval in reviewed.items():
  assert result and result['id']==r['id'] and result['_movioddsReversed'] is False
  assert M['resolve_board']([m],[r],'volleyball',reviewed)[1][sid]['id']==r['id']
  assert M['approved_bind']({**m,'gender':'men' if gender=='women' else 'women'},[r],reviewed,'volleyball') is None
+ wrong='men' if gender=='women' else 'women'
+ assert M['approved_bind']({**m,'gender':''},[{**r,'gender':wrong}],reviewed,'volleyball') is None
+ assert M['approved_bind']({**m,'gender':wrong},[{**r,'gender':''}],reviewed,'volleyball') is None
  assert M['approved_bind']({**m,'home':m['away'],'away':m['home']},[r],reviewed,'volleyball') is None
  assert M['approved_bind']({**m,'kickoff_utc':'2026-12-02T14:00:00Z'},[r],reviewed,'volleyball') is None
  assert M['approved_bind'](m,[r,r.copy()],reviewed,'volleyball') is None
