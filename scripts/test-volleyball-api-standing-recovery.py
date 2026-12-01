@@ -367,4 +367,35 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["fixture_inventory"]([],[m,match(id="mt_b")],"2026-11-30",now),{"duplicateProviderIdentity":2})
         self.assertEqual(M["fixture_inventory"]([],[m],"2026-11-29",now),{"outsideRequestedUtcDay":1,"unmatchedReviewCandidates":1,"unmatchedFutureReviewCandidates":1})
 
+
+    def test_league_alias_review_does_not_bind_or_modify(self):
+        from copy import deepcopy
+        r=row()
+        m=match(competition={**COMP,"name":"Alternate League"})
+        before=deepcopy(r)
+        checked="2026-11-30T14:00:00Z"
+        reviews=M["league_alias_candidates"]([r],[m],"2026-11-30",checked)
+        self.assertEqual(len(reviews),1)
+        self.assertEqual(reviews[0]["localCompetition"],"Example League")
+        self.assertEqual(reviews[0]["providerCompetitionId"],"cp_a")
+        self.assertEqual(reviews[0]["status"],"review_required")
+        self.assertEqual(M["bind"]([r],[m]),{})
+        self.assertEqual(r,before)
+        for bad in (dict(gender="men"),dict(sourceConflicts=["disputed"]),dict(status="cancelled"),dict(start="2026-11-30T12:01:00Z")):
+            self.assertEqual(M["league_alias_candidates"]([row(**bad)],[m],"2026-11-30",checked),[])
+        self.assertEqual(M["league_alias_candidates"]([r,row(id="other")],[m],"2026-11-30",checked),[])
+        self.assertEqual(M["league_alias_candidates"]([r],[m,match(id="mt_b")],"2026-11-30",checked),[])
+        self.assertEqual(M["league_alias_candidates"]([r],[dict(m,id={})],"2026-11-30",checked),[])
+
+    def test_league_alias_review_retention(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime(2026,12,1,14,tzinfo=timezone.utc)
+        m=match(competition={**COMP,"name":"Alternate League"})
+        recent=M["league_alias_candidates"]([row()],[m],"2026-11-30",(now-timedelta(days=1)).isoformat())
+        old=dict(recent[0],checkedAt=(now-timedelta(days=8)).isoformat())
+        current=dict(recent[0],checkedAt=now.isoformat())
+        self.assertEqual(M["retain_alias_reviews"]([old],recent,now),recent)
+        self.assertEqual(M["retain_alias_reviews"](recent,[current],now),[current])
+        self.assertEqual(M["retain_alias_reviews"]([old],[],now),[])
+
 if __name__=="__main__":unittest.main()
