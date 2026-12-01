@@ -239,3 +239,16 @@ const invalidScore=S.badmintonColumnGaps([{...qaRow,status:'completed',score:['u
 assert.equal(invalidScore.find(x=>x.field==='คะแนน').missing,1);
 assert.equal(invalidScore.find(x=>x.field==='คะแนนรายเกม').eligible,0);
 console.log('PASS: badminton placeholders, invalid score and explicit price time evidence');
+
+{
+ const t=Date.parse('2026-12-01T08:00:00Z'), stamp=new Date(t).toISOString();
+ const r={time:'15:00',competition:'League',a:'<script>',b:'Beta',status:'completed',score:[2,0],checkedAt:stamp};
+ const day={window:'complete',sourceCheckedAt:{'2026-11-30':stamp,'2026-12-01':stamp},matches:[r]};
+ const doc={provider:'SportAPI.ai',enabled:true,checkedAt:stamp,days:{'2026-12-01':day}};
+ const html=S.sportApiFootballBoard(doc,'2026-12-01',t,true);
+ assert(html.includes('SportAPI.ai')&&html.includes('2 : 0')&&html.includes('&lt;script&gt;')&&html.includes('<details open>'));
+ assert(!S.sportApiFootballBoard({...doc,enabled:false},'2026-12-01',t));
+ assert(!S.sportApiFootballBoard(doc,'2026-12-01',t+7200001));
+ assert(!S.sportApiFootballBoard({...doc,days:{'2026-12-01':{...day,matches:[{...r,status:'live'}]}}},'2026-12-01',t).includes('2 : 0'));
+ console.log('PASS SportAPI.ai isolated source board');
+}
