@@ -1,4 +1,4 @@
-"""One manual, authenticated SportStatsAPI volleyball capability check.
+"""Bounded, authenticated SportStatsAPI volleyball capability check.
 
 Official contract: https://sportstatsapi.com/docs/api/volleyball-matches/
 No raw data, credential, payment, publication, or automatic retry.
@@ -26,13 +26,19 @@ def header_count(headers, name, maximum=10**9):
     n = int(value)
     return n if n <= maximum else None
 
-def safe_report(payload, headers):
+def free_daily_limit(now):
+    # Terms sections 7 and 15: shared 100/day through 2026, 30/day
+    # from 2027-01-01. Use actual request time, never the fixture date.
+    return 30 if now.astimezone(dt.timezone.utc).date() >= dt.date(2027,1,1) else 100
+
+def safe_report(payload, headers, now=None):
+    now=now or dt.datetime.now(dt.timezone.utc)
     limit = header_count(headers, "X-Quota-Limit")
     remaining = header_count(headers, "X-Quota-Remaining")
     rate = header_count(headers, "X-RateLimit-Limit")
     delay = header_count(headers, "X-Data-Delay")
     age = header_count(headers, "Age")
-    if limit != 100 or rate != 5 or remaining is None or remaining > limit:
+    if limit != free_daily_limit(now) or rate != 5 or remaining is None or remaining > limit:
         return {"status": "free_plan_not_verified"}
     if not isinstance(payload, dict) or payload.get("success") is not True or not isinstance(payload.get("data"), list):
         return {"status": "invalid_response"}
@@ -53,6 +59,8 @@ def safe_report(payload, headers):
     return {
         "status": "free_key_verified",
         "quotaDaily": limit,
+        "quotaSharedAcrossSports": True,
+        "liveIncludedByFreeTerms": now.astimezone(dt.timezone.utc).date()<dt.date(2027,1,1),
         "remainingToday": remaining,
         "requestsPerMinute": rate,
         "dataDelaySeconds": delay,
@@ -64,13 +72,17 @@ def safe_report(payload, headers):
         "hasMore": meta.get("has_more") is True
     }
 
-def probe(token, day, opener=None, local=None):
+def probe(token, day, opener=None, local=None, now=None):
     if not isinstance(token, str) or not token.strip():
         return {"status": "missing_secret", "requests": 0}
+    now=now or dt.datetime.now(dt.timezone.utc)
     try:
-        day = dt.date.fromisoformat(day).isoformat()
+        date=dt.date.fromisoformat(day)
+        day=date.isoformat()
     except (TypeError, ValueError):
         return {"status": "invalid_date", "requests": 0}
+    if free_daily_limit(now)==30 and abs((date-now.astimezone(dt.timezone.utc).date()).days)>3:
+        return {"status":"outside_free_date_window","requests":0}
     try:
         req = Request(BASE+"?"+urlencode({"date":day,"limit":100}), headers={"Authorization":"Bearer "+token.strip(),"Accept":"application/json"})
         with (opener or build_opener(NoRedirect())).open(req, timeout=15) as res:
@@ -78,7 +90,7 @@ def probe(token, day, opener=None, local=None):
             if len(body) > 2000000:
                 return {"status":"response_too_large","requests":1}
             payload=json.loads(body)
-            report={"requests":1, **safe_report(payload, res.headers)}
+            report={"requests":1, **safe_report(payload, res.headers, now)}
             if report["status"]=="free_key_verified" and local is not None:
                 audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
                 report["coverageDiagnostic"]=audit["compare"](payload["data"],local,day)
@@ -95,14 +107,15 @@ def probe(token, day, opener=None, local=None):
         return {"status":"invalid_response","requests":1}
 
 def main():
-    if (os.environ.get("GITHUB_ACTIONS"),os.environ.get("GITHUB_REF"),os.environ.get("GITHUB_EVENT_NAME"),os.environ.get("GITHUB_REPOSITORY")) != ("true","refs/heads/main","workflow_dispatch","pirat038038-BOAT/rallybook"):
-        print("Manual trusted main branch only.")
+    if (os.environ.get("GITHUB_ACTIONS"),os.environ.get("GITHUB_REF"),os.environ.get("GITHUB_REPOSITORY")) != ("true","refs/heads/main","pirat038038-BOAT/rallybook") or os.environ.get("GITHUB_EVENT_NAME") not in ("workflow_dispatch","schedule") or os.environ.get("SPORTSTATSAPI_REPOSITORY_PRIVATE")!="true":
+        print("Trusted private main branch only.")
         return 1
-    day=dt.datetime.now(dt.timezone.utc).date().isoformat()
+    now=dt.datetime.now(dt.timezone.utc)
+    day=now.date().isoformat()
     audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
     try:local=audit["read_local"](day)
     except (OSError,ValueError,TypeError):local=None
-    result = probe(os.environ.get("SPORTSTATSAPI_FREE_KEY"),day,local=local)
+    result = probe(os.environ.get("SPORTSTATSAPI_FREE_KEY"),day,local=local,now=now)
     result["comparisonDateUtc"]=day
     if local is None:result["localComparison"]="unavailable"
     body = json.dumps(result, indent=2, ensure_ascii=True)

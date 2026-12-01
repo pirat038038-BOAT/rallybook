@@ -1,4 +1,6 @@
 import io
+import datetime as dt
+from unittest.mock import patch
 import json
 import runpy
 import unittest
@@ -6,6 +8,11 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 M=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-connection-check.py")))
+NOW=dt.datetime(2026,12,1,tzinfo=dt.timezone.utc)
+raw_probe=M["probe"]
+raw_report=M["safe_report"]
+M["probe"]=lambda *a,**kw:raw_probe(*a,**({"now":NOW}|kw))
+M["safe_report"]=lambda *a,**kw:raw_report(*a,**({"now":NOW}|kw))
 HEADERS={"X-Quota-Limit":"100","X-Quota-Remaining":"99","X-RateLimit-Limit":"5","X-Data-Delay":"900","Age":"10"}
 PAYLOAD={"success":True,"data":[{"home_team":{"id":1,"name":"private-example-home"},"away_team":{"id":2,"name":"private-example-away"},"start_at":"2026-12-01T01:00:00Z","set_scores":{"s1":{"home":25,"away":20}}}],"meta":{"has_more":False}}
 class Response(io.BytesIO):
@@ -82,5 +89,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(o.requests),1)
         self.assertNotIn("Alpha",json.dumps(result))
         self.assertNotIn("Example League",json.dumps(result))
+    def test_2027_free_plan_change(self):
+        jan=dt.datetime(2027,1,1,tzinfo=dt.timezone.utc)
+        h={**HEADERS,"X-Quota-Limit":"30","X-Quota-Remaining":"29"}
+        self.assertEqual(M["free_daily_limit"](jan),30)
+        self.assertEqual(M["free_daily_limit"](jan-dt.timedelta(seconds=1)),100)
+        self.assertEqual(raw_report(PAYLOAD,HEADERS,jan)["status"],"free_plan_not_verified")
+        self.assertEqual(raw_report(PAYLOAD,h,NOW)["status"],"free_plan_not_verified")
+        result=raw_report(PAYLOAD,h,jan)
+        self.assertEqual(result["status"],"free_key_verified")
+        self.assertFalse(result["liveIncludedByFreeTerms"])
+        self.assertTrue(result["quotaSharedAcrossSports"])
+        for day in ("2026-12-28","2027-01-05"):
+            o=Opener()
+            self.assertEqual(raw_probe("test",day,o,now=jan)["status"],"outside_free_date_window")
+            self.assertEqual(o.requests,[])
+        for day in ("2026-12-29","2027-01-04"):
+            o=Opener(json.dumps(PAYLOAD).encode(),headers=h)
+            self.assertEqual(raw_probe("test",day,o,now=jan)["status"],"free_key_verified")
+            self.assertEqual(len(o.requests),1)
+    def test_main_requires_private_repository(self):
+        import os
+        env={"GITHUB_ACTIONS":"true","GITHUB_REF":"refs/heads/main","GITHUB_REPOSITORY":"pirat038038-BOAT/rallybook","GITHUB_EVENT_NAME":"schedule","SPORTSTATSAPI_REPOSITORY_PRIVATE":"false"}
+        with patch.dict(os.environ,env,clear=True):
+            self.assertEqual(M["main"](),1)
 if __name__=="__main__":
     unittest.main()
