@@ -111,6 +111,25 @@ def tally_source_outcome(audit,category,status,outcome):
                 audit.setdefault('winnerByFixtureStatus',{}).setdefault(str(status or 'unknown'),{})):
   counts[outcome]=counts.get(outcome,0)+1
 
+def secondary_market_priority(old,now):
+ # Prefer recent, explicit evidence of incomplete advertised markets.
+ # Do not count retained groups as current evidence or assume absent markets
+ # exist. Bounded bonus cannot outrank the existing known-start winner lane.
+ evidence=old.get('lastSourceMarketOutcomes')
+ if not isinstance(evidence,dict):return 0
+ try:
+  checked=dt.datetime.fromisoformat(evidence['checkedAt'].replace('Z','+00:00'))
+  age=(now-checked).total_seconds()
+  if not 0<=age<=86400:return 0
+ except (KeyError,ValueError,TypeError,AttributeError):return 0
+ outcomes=evidence.get('outcomes')
+ if not isinstance(outcomes,dict):return 0
+ # A known partial pair merits another check. A confirmed zero, access
+ # failure or unknown scope is not affirmative evidence of an offered pair.
+ weights={'advertised_but_unparsed':3,'partial_or_unnamed_pair':2}
+ return sum(weights.get(outcomes.get(k),0) if isinstance(outcomes.get(k),str) else 0
+            for k in ('totals','setHandicap','gameHandicap'))
+
 def winner_priority(old,row,now):
  # A listing with current start time and both prices is a recovery hint,
  # not market evidence. Untimed rows remain in the normal rotation.
@@ -131,7 +150,7 @@ def winner_priority(old,row,now):
  except (ValueError,TypeError,AttributeError):listing_recent=False
  timed=isinstance(row[1],str) and bool(__import__('re').fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]))
  listing_ab=listing_recent and isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices)
- return missing+(14 if winner_missing else 7 if stale else 0)+(28 if timed and listing_ab and (winner_missing or stale) else 0)
+ return missing+(14 if winner_missing else 7 if stale else 0)+(28 if timed and listing_ab and (winner_missing or stale) else 0)+secondary_market_priority(old,now)
 
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
@@ -306,7 +325,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if error and error.get('deferred'):continue
     mid,day,row,a,b,category=item;attempted+=1;old=prior.get(mid,{});counts=totals[category];day_counts=days[day];audit=attempted_days.setdefault(day,{'attempted':0,'failed':0,'withPrices':0});audit['attempted']+=1
     tally_source_outcome(audit,category,row[5],winner_source_outcome(result,error))
-    tally_market_outcomes(audit,category,row[5],market_source_outcomes(result,error))
+    source_outcomes=market_source_outcomes(result,error)
+    tally_market_outcomes(audit,category,row[5],source_outcomes)
     if error:
      audit['failed']+=1
      prior[mid]={**old,'day':day,'category':category,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};errors.append(error)
@@ -328,6 +348,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
       if groups and not result['markets'][k]:
        result['markets'][k]=groups;result.setdefault('retainedMarkets',{})[k]={'checkedAt':olddata.get('retainedMarkets',{}).get(k,{}).get('checkedAt',olddata['checkedAt']),'sourceHash':olddata.get('retainedMarkets',{}).get(k,{}).get('sourceHash',olddata.get('sourceHash')),'reason':'Latest source check did not return this previously verified market'}
     bookrows=sum(len(g['bookmakers']) for gs in result['markets'].values() for g in gs);metadata={'day':day,'category':category,'status':row[5],'checkedAt':result['checkedAt'],'lastAttemptAt':result['checkedAt'],'quotes':bookrows,'markets':{k:len(v) for k,v in result['markets'].items()},'marketStatus':result.get('marketStatus',{})}
+    metadata['lastSourceMarketOutcomes']={'checkedAt':result['checkedAt'],'outcomes':source_outcomes}
     metadata['winnerComplete']=complete_winner(result['markets'])
     metadata['winnerCheckedAt']=result['checkedAt'] if metadata['winnerComplete'] and 'moneyline' not in result.get('retainedMarkets',{}) else ((result.get('retainedMarkets',{}).get('moneyline') or {}).get('checkedAt') if metadata['winnerComplete'] else None)
     if not old.get('checkedAt'):counts['checked']+=1;day_counts['checked']+=1
