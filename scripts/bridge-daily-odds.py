@@ -11,6 +11,7 @@ def valid_price(v):return type(v) in (int,float) and 1<v<100000
 def complete_existing(row,sport,now):
     q=row.get('priceInfo') or {};s=q.get('sides') or []
     t=R['instant'](q.get('checkedAt'))
+    if sport=='badminton' and (q.get('identityVerified') is not True or q.get('rowBinding') and q['rowBinding']!={k:row.get(k) for k in ('id','aId','bId','start')} or [v.get('price') for v in s if isinstance(v,dict)]!=row.get('prices')):return None
     if not t or t>now or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('market')!='match_winner' or q.get('identityVerified') is False or len(s)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price')) for x in s):return None
     name=R['named_book'](s[0])
     if not name or R['named_book'](s[1])!=name or q.get('sameBookmaker') is False:return None
@@ -30,6 +31,19 @@ def bridge(doc,archive,sport,day,now):
     result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentBefore']
     if not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
     result['archiveAvailable']=True
+    if sport=='badminton':
+        projector=runpy.run_path(str(ROOT/'scripts/sync-badminton-daily-odds.py'))
+        stats=projector['apply'](doc,archive,now)
+        result['candidateMatches']=stats['eligiblePairs']
+        result['updated']=stats['updatedMatches']
+        result['filledOrCompleted']=stats['filledMatches']
+        result['refreshed']=stats['refreshedMatches']
+        result['archiveEvidenceChanged']=stats['changes']>0
+        result['newerRetained']=stats['newerRetained']
+        result['updatedByProvider']={'MoviOdds':stats['updatedMatches']} if stats['updatedMatches'] else {}
+        result['completeRecentAfter']=sum(recent(r) for r in eligible.values())
+        result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentAfter']
+        return result
     market='1x2' if sport=='football' else 'moneyline';required={'A','X','B'} if sport=='football' else {'A','B'}
     groups={}
     for q in archive['records']:
@@ -87,7 +101,7 @@ def main():
             doc=read(path)
             if doc is None:continue
             stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
-            if stats['updated']:
+            if stats['updated'] or stats.get('archiveEvidenceChanged'):
                 doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
             report['sports'][sport][day]=stats
     p=D/'sports-daily/archive-odds-bridge-health.json';tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')));tmp.replace(p)
