@@ -662,6 +662,32 @@ def review_order(m,stamp):
  today=stamp.astimezone(TZ).date()
  return (0 if t.astimezone(TZ).date()==today else 1,abs((t-stamp).total_seconds()),str(m['id']))
 
+def volleyball_rejected_shape(q,m):
+ # Record only categories, never raw provider rows, odds, names or credentials.
+ # These signatures distinguish a wrong market scope from missing side/line
+ # information and are not themselves permission to import a quote.
+ def kind(v):
+  if v is None or v=='':return 'empty'
+  if not isinstance(v,(str,int,float)) or isinstance(v,bool):return 'other'
+  k=textkey(v)
+  if k and k==textkey(m.get('home')):return 'home_name'
+  if k and k==textkey(m.get('away')):return 'away_name'
+  if k in ('h','home'):return 'home_marker'
+  if k in ('a','away'):return 'away_marker'
+  if k in ('o','over'):return 'over'
+  if k in ('u','under'):return 'under'
+  if k in ('towin','winner','line','total'):return k
+  if re.fullmatch(r'\d+[-:]\d+',str(v)):return 'score'
+  if number(v) is not None:return 'numeric'
+  return 'other'
+ names={'winner','match winner','to win match','line','total','correct set score','double result','score after 2 sets','score after 3 sets','team totals','point handicap','set handicap','total points','total sets'}
+ name=str(q.get('group_name') or '').strip().casefold()
+ period=q.get('period')
+ scope='match_or_absent' if period in (None,'','match') else 'other_period'
+ phase=q.get('phase')
+ phase=phase if phase in ('prematch','inplay') else 'unspecified'
+ return '|'.join([name if name in names else 'other_market',scope,phase]+[k+'='+kind(q.get(k)) for k in ('side','label','line','n2','handicap')])
+
 def volleyball_quote_audit(quotes,accepted,rejected,stamp,row):
  # Count source observations, not website price coverage. A missing or
  # unconfirmed current winner quote is never reported as a valid pair.
@@ -783,7 +809,7 @@ def import_board(payload,sport,stamp,dist=D):
   verified.append({'sourceMatchId':str(m['id']),'matchId':row['id'],'mode':mode,'reversed':row['_movioddsReversed'],'sourceLeague':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50]})
   quotes=m.get('quotes')
   if quotes is None:quotes=[]
-  local_rejects=Counter();accepted=[]
+  local_rejects=Counter();accepted=[];rejected_shapes=Counter()
   if not isinstance(quotes,list):
    counts['invalidQuoteContainers']+=1
    if sport=='volleyball':entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
@@ -793,9 +819,13 @@ def import_board(payload,sport,stamp,dist=D):
    counts['quotesSeen']+=1
    record=market_row(q,m,row,sport,stamp,local_rejects)
    if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1;accepted.append(record)
-   else:unknown[str(q.get('group_name','unmapped'))[:100]]+=1
+   else:
+    unknown[str(q.get('group_name','unmapped'))[:100]]+=1
+    if sport=='volleyball':rejected_shapes[volleyball_rejected_shape(q,m)]+=1
   rejected.update(local_rejects)
-  if sport=='volleyball':entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
+  if sport=='volleyball':
+   entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
+   entry['quoteAudit']['rejectedMarketShapes']=dict(rejected_shapes.most_common(20))
  # Review-only fixtures never enter the price archive. Distinct supplemental
  # fixtures have their own ID and never alter a canonical match.
  for date,records in added.items():
@@ -835,7 +865,9 @@ def import_board(payload,sport,stamp,dist=D):
  if dist==D:
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog})
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
- return {**counts,'volleyballMatchedQuoteAudit':dict(quote_audits),'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
+ shape_counts=Counter()
+ for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
+ return {**counts,'volleyballMatchedQuoteAudit':dict(quote_audits),'volleyballRejectedMarketShapes':dict(shape_counts.most_common(30)),'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
