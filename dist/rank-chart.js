@@ -30,15 +30,20 @@ function compactPrize(amount,currency){
 }
 function outcomeChart(rows,options={}){
  const limits=[10,50,100,250,500,1000,Infinity];
- const counts=limits.map(()=>[0,0]);let unknown=0;
- for(const r of rows){if(!Number.isFinite(r[6])||r[6]<1){unknown++;continue}counts[limits.findIndex(limit=>r[6]<=limit)][r[7]?0:1]++;}
+ const counts=limits.map(()=>[0,0]);let unknown=0,unconfirmed=0;
+ for(const r of rows){
+  const outcome=rankMatchOutcome(r[7]);
+  if(!Number.isFinite(r[6])||r[6]<1){unknown++;continue}
+  if(outcome.label==='ยังไม่ยืนยันผล'){unconfirmed++;continue}
+  counts[limits.findIndex(limit=>r[6]<=limit)][outcome.label==='ชนะ'?0:1]++;
+ }
  const lines=counts.map(([w,l],i)=>{
   const n=w+l,rate=n?Math.round(w/n*100):0,label=i===6?'1001+':(i?limits[i-1]+1:1)+'–'+limits[i];
   const button=(value,result='')=>options.playerId?'<button type="button" class="drill-link" data-drill-player="'+options.playerId+'" data-drill-rank="'+i+'"'+(result?' data-drill-result="'+result+'"':'')+(!n||result==='win'&&!w||result==='loss'&&!l?' disabled':'')+'>'+value+'</button>':value;
-  return '<tr><th>'+button(label)+'</th><td><div class="outcome-bar">'+(n?'<i style="width:'+rate+'%"></i>':'')+'</div></td><td>'+button(w,'win')+'</td><td>'+button(l,'loss')+'</td><td>'+button(n?rate+'%':'—')+'</td></tr>';
+  return '<tr><th>'+button(label)+'</th><td><div class="outcome-bar" style="background:'+(n?'#C62828':'#eee')+'">'+(n?'<i style="width:'+rate+'%;background:#0057C2"></i>':'')+'</div></td><td style="color:#0057C2">'+button(w,'win')+'</td><td style="color:#C62828">'+button(l,'loss')+'</td><td>'+button(n?rate+'%':'—')+'</td></tr>';
  }).join('');
  const missing=options.playerId&&unknown?'<button type="button" class="drill-link" data-drill-player="'+options.playerId+'" data-drill-rank="unknown">'+unknown+' แมตช์</button>':unknown+' แมตช์';
- return '<figure class="rank-chart"><figcaption><b>ผลชนะ–แพ้ตามอันดับคู่แข่งตอนแข่ง</b></figcaption><p>สีเขียว = ชนะ · สีส้ม = แพ้ · ไม่มีอันดับคู่แข่ง '+missing+'</p><p class="hint">คลิกช่วงอันดับหรือจำนวนชนะ/แพ้เพื่อดูแมตช์ในกลุ่มนั้น</p><table><thead><tr><th>อันดับคู่แข่ง</th><th>สัดส่วนผล</th><th>ชนะ</th><th>แพ้</th><th>% ชนะ</th></tr></thead><tbody>'+lines+'</tbody></table></figure>';
+ return '<figure class="rank-chart"><figcaption><b>ผลชนะ–แพ้ตามอันดับคู่แข่งตอนแข่ง</b></figcaption><p><b style="color:#0057C2">สีน้ำเงิน = ชนะ</b> · <b style="color:#C62828">สีแดง = แพ้</b> · ไม่มีอันดับคู่แข่ง '+missing+' · ยังไม่ยืนยันผล (มีอันดับ) '+unconfirmed+' แมตช์</p><p class="hint">สัดส่วนคำนวณเฉพาะผลที่ยืนยันแล้ว · คลิกช่วงอันดับหรือจำนวนชนะ/แพ้เพื่อดูแมตช์ในกลุ่มนั้น</p><table><thead><tr><th>อันดับคู่แข่ง</th><th>สัดส่วนผล</th><th>ชนะ</th><th>แพ้</th><th>% ชนะ</th></tr></thead><tbody>'+lines+'</tbody></table></figure>';
 }
 
 // Outcome color is independent of the player's series color. Only explicit
