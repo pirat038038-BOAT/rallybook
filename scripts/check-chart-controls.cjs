@@ -1,4 +1,4 @@
-const fs=require('fs'),vm=require('vm'),assert=require('assert');const events={};const c={document:{addEventListener(type,fn){events[type]=fn}},Map,Date};c.window=c;vm.createContext(c);vm.runInContext(fs.readFileSync('dist/rank-chart.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/chart-controls.js','utf8'),c);const row=(date,rank)=>{const r=[];r[0]=date;r[5]='Opponent';r[6]=rank;r[7]=1;r[8]='6-4';return r};const html=c.compareMatchRankLines([{name:'A'},{name:'B'}],[{rows:[row('2026-01-01',4),row('2026-06-01',6)]},{rows:[row('2026-06-01',8)]}],String);assert(html.includes('data-chart-range'));assert(html.includes('tabindex="0" role="button"'));const body={innerHTML:''},output={textContent:''};const root={dataset:{chartId:'1'},querySelector(s){return s==='output'?output:body}};events.change({target:{value:'30',matches(){return true},closest(){return root}}});assert(!body.innerHTML.includes('2026-01-01'));assert(body.innerHTML.includes('2026-06-01'));events.click({type:'click',target:{closest(){return {closest(){return root},querySelector(){return {textContent:'A · 2026-06-01 · Opponent #6'}}}}}});assert(output.textContent.includes('Opponent #6'));console.log('Chart range filtering, touch/keyboard targets and visible point detail passed');
+const fs=require('fs'),vm=require('vm'),assert=require('assert');const events={};const c={document:{addEventListener(type,fn){events[type]=fn}},Map,Date};c.window=c;vm.createContext(c);vm.runInContext(fs.readFileSync('dist/rank-chart.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/chart-controls.js','utf8'),c);const row=(date,rank)=>{const r=[];r[0]=date;r[5]='Opponent';r[6]=rank;r[7]=1;r[8]='6-4';return r};const html=c.compareMatchRankLines([{name:'A'},{name:'B'}],[{rows:[row('2026-01-01',4),row('2026-06-01',6)]},{rows:[row('2026-06-01',8)]}],String);assert(html.includes('data-chart-range'));assert(html.includes('tabindex="0" role="button"'));const body={innerHTML:''},output={textContent:''};const root={dataset:{chartId:'1'},querySelector(s){return s==='output'?output:body}};events.change({target:{value:'30',matches(s){return s==='[data-chart-range]'},closest(){return root}}});assert(!body.innerHTML.includes('2026-01-01'));assert(body.innerHTML.includes('2026-06-01'));events.click({type:'click',target:{closest(){return {closest(){return root},querySelector(){return {textContent:'A · 2026-06-01 · Opponent #6'}}}}}});assert(output.textContent.includes('Opponent #6'));console.log('Chart range filtering, touch/keyboard targets and visible point detail passed');
 
 
 const won=row('2026-06-02',12),lost=row('2026-06-03',23);lost[7]=0;
@@ -29,3 +29,22 @@ for(const v of [null,undefined,'0','1',2,-1]){
  assert(/<circle\b[^>]*fill="#667085"><title>.*?ยังไม่ยืนยันผล/.test(h));
 }
 console.log('Result markers above series lines; white outline and explicit unknown outcome guard passed');
+
+const datedWin=row('2026-05-01',11),recentWin=row('2026-06-08',21),recentLoss=row('2026-06-10',31),recentUnknown=row('2026-06-12',41),badDate=row('2026-02-30',51);
+recentLoss[7]=0;recentUnknown[7]=null;
+const filterHTML=c.compareMatchRankLines([{name:'A'},{name:'B'}],[{rows:[datedWin,recentWin,badDate]},{rows:[recentLoss,recentUnknown]}],String);
+assert(filterHTML.includes('data-chart-result'));
+assert(!filterHTML.includes('2026-02-30'));
+const filterRoot={dataset:{chartId:filterHTML.match(/data-chart-id="([^"]+)"/)[1]},querySelector(s){return s==='output'?output:body}};
+function selectFilter(kind,value){events.change({target:{value,matches(s){return s===kind},closest(){return filterRoot}}})}
+function renderedMarkers(){return [...body.innerHTML.matchAll(/<(circle|rect)\b[^>]*fill="([^"]+)"[^>]*><title>(.*?)<\/title>/g)]}
+selectFilter('[data-chart-range]','30');assert.equal(renderedMarkers().length,3);
+selectFilter('[data-chart-result]','win');assert.equal(renderedMarkers().length,1);assert(body.innerHTML.includes('2026-06-08'));assert(!body.innerHTML.includes('2026-05-01'));
+selectFilter('[data-chart-result]','loss');assert.equal(renderedMarkers().length,1);assert.equal(renderedMarkers()[0][2],'#C62828');
+selectFilter('[data-chart-result]','unknown');assert.equal(renderedMarkers().length,1);assert.equal(renderedMarkers()[0][2],'#667085');
+selectFilter('[data-chart-range]','all');assert.equal(renderedMarkers().length,1);
+selectFilter('[data-chart-result]','win');assert.equal(renderedMarkers().length,2);
+selectFilter('[data-chart-result]','all');assert.equal(renderedMarkers().length,4);
+assert(!body.innerHTML.includes('2026-02-30'));
+assert(!body.innerHTML.includes('NaN'));
+console.log('Combined date and outcome filters, original date anchor, all-result reset and invalid date exclusion passed');
