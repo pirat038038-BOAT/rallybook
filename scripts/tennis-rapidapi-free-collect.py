@@ -6,6 +6,7 @@ Provider response storage requires separate permission. No retries.
 """
 import datetime as dt
 import json
+import math
 import os
 import pathlib
 import re
@@ -107,8 +108,10 @@ def plan(t,manual=False):
         tour='atp' if (h//4)%2==0 else 'wta'
         page=1+(day.toordinal()+h//8)%4
         second=('rankings',PREFIX+tour+'/ranking/singles',{'pageNo':page,'pageSize':500})
-    else:
+    elif (h//4)%2==0:
         second=upcoming(t,page=1+(h//8)%3,group='doubles',ahead=2)
+    else:
+        second=('prematch_odds',None,{})
     return [first,second]
 
 def quota(headers):
@@ -155,6 +158,51 @@ def live_ids(payload):
             ids.append(eid)
     counts=Counter(ids)
     return sorted(k for k,n in counts.items() if n==1)
+
+def candidate_matches(payload,t):
+    rows=payload.get('matches',[])
+    found=[]
+    for row in rows:
+        if not isinstance(row,dict) or row.get('type') not in ('atp','wta'):continue
+        key=row.get('liveMatchId')
+        if not isinstance(key,str) or not re.fullmatch(r'[0-9]+-[0-9]+-[0-9]+-[0-9]+',key):continue
+        a,b,tour,round_id=map(int,key.split('-'))
+        if min(a,b,tour)<=0 or a==b:continue
+        if (P['ident'](P['obj'](row.get('player1')).get('id')),P['ident'](P['obj'](row.get('player2')).get('id')),P['ident'](P['obj'](row.get('tournament')).get('id')))!=(a,b,tour):continue
+        if str(row.get('roundId'))!=str(round_id):continue
+        try:
+            start=stamp(row['date'].replace('Z','+00:00'))
+        except (KeyError,ValueError,TypeError,AttributeError):continue
+        if not t<=start<=t+dt.timedelta(hours=48):continue
+        o=P['obj'](row.get('odds'))
+        missing=not (P['price'](o.get('k1')) and P['price'](o.get('k2')) and P['price'](o.get('kf1')) and P['price'](o.get('kf2')))
+        found.append((row['type'],key,missing))
+    counts=Counter((x[0],x[1]) for x in found)
+    return sorted((x for x in found if counts[x[:2]]==1),key=lambda x:(not x[2],x[0],x[1]))
+
+def prematch_summary(payload,key):
+    if not isinstance(payload.get('odds'),list):raise ValueError('invalid odds array')
+    a,b,tour,round_id=map(int,key.split('-'))
+    counts=Counter()
+    for row in payload['odds']:
+        if not isinstance(row,dict):continue
+        if {P['ident'](row.get('id1_o')),P['ident'](row.get('id2_o'))}!={a,b}:continue
+        if P['ident'](row.get('id_t_o'))!=tour or str(row.get('id_r_o'))!=str(round_id):continue
+        unit={'Marathonbet':'games','Pinnacle':'sets'}.get(row.get('bookmaker'))
+        if not unit or str(row.get('id_b_o'))!=('1' if unit=='games' else '2'):continue
+        counts['verifiedBookmakerRows']+=1
+        if all(P['price'](row.get(k)) for k in ('k1','k2')):counts['moneylinePairs']+=1
+        try:
+            total=float(row.get('total'))
+            if math.isfinite(total) and total>0 and row.get('totalUnit')==unit and all(P['price'](row.get(k)) for k in ('ktb','ktm')):counts[unit+'TotalPairs']+=1
+        except (ValueError,TypeError):pass
+        try:
+            x,y=float(row.get('f1')),float(row.get('f2'))
+            if math.isfinite(x) and math.isfinite(y) and abs(x+y)<1e-8 and row.get('handicapUnit')==unit and all(P['price'](row.get(k)) for k in ('kf1','kf2')):counts[unit+'HandicapPairs']+=1
+        except (ValueError,TypeError):pass
+        if all(P['price'](row.get(k)) for k in ('k20','k21','k12','k02')):counts['completeBestOfThreeCorrectScoreRows']+=1
+        if all(P['price'](row.get(k)) for k in ('k30','k31','k32','k23','k13','k03')):counts['completeBestOfFiveCorrectScoreRows']+=1
+    return {'rowsReturned':len(payload['odds']),**dict(counts),'quoteTimestampVerified':False,'canonicalCoveragePct':None}
 
 def summarize(kind,payload,t):
     if not isinstance(payload,dict) or payload.get('error') or payload.get('success') is False:
@@ -212,20 +260,26 @@ def main():
         save_json(REPORT/'summary.json',report);print(json.dumps(report));return
     # Spend all reserved slots even if a request fails or the run is cancelled.
     push_ledger(ledger,'Reserve free Tennis API requests')
-    live=[];blocked=False
+    live=[];candidates=[];blocked=False
     for i,(kind,path,params) in enumerate(tasks[:n]):
         if now()-t>dt.timedelta(minutes=5):break
         if kind=='live_odds':
             if not live:break
             path=PREFIX+'extend/api/event/recent-odds/get/'+str(live[(t.toordinal()+t.hour//4)%len(live)])
             params={'inplay':'true'}
+        if kind=='prematch_odds':
+            if not candidates:break
+            tour,match_key,_=candidates[(t.toordinal()+t.hour//4)%len(candidates)]
+            path=PREFIX+'matches/'+match_key+'/odds'
+            params={'type':tour,'source':'today'}
         if i:time.sleep(1)
         report['requests']+=1
         try:
             data,q=get(path,params,key)
-            evidence=summarize(kind,data,now())
+            evidence=prematch_summary(data,match_key) if kind=='prematch_odds' else summarize(kind,data,now())
             report['endpoints'].append({'family':kind,'status':'observed','quota':q,**evidence})
             if kind=='live':live=live_ids(data)
+            if kind=='upcoming':candidates=candidate_matches(data,now())
             if os.environ.get('TENNIS_API_PRIVATE_STORAGE_APPROVED')=='true':
                 save_json(REPORT/('response-'+str(i)+'.json'),{'family':kind,'endpoint':path,'params':params,'retrievedAt':now().isoformat(),'payload':data})
             if not sufficient(q):
@@ -260,7 +314,7 @@ def self_test():
     assert reserve_slots(full,t+dt.timedelta(hours=1),2)==2
     assert reserve_slots({'version':1,'reservations':[],'blockedUntil':(t+dt.timedelta(hours=1)).isoformat()},t,2)==0
     assert len(plan(t))==2 and len(plan(t,True))==1
-    assert {k for h in range(24) for k,_,_ in plan(t.replace(hour=h))}=={'upcoming','results','rankings','live','live_odds'}
+    assert {k for h in range(24) for k,_,_ in plan(t.replace(hour=h))}=={'upcoming','results','rankings','live','live_odds','prematch_odds'}
     assert not sufficient({}) and not sufficient({'x-ratelimit-requests-remaining':2,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
     assert sufficient({'x-ratelimit-requests-remaining':10,'x-rate-limit-rapid-free-plans-hard-limit-remaining':200})
     ev={'id':'42','tourType':'atp','status':'InPlay','matchKey':'1-2-3-4'}
@@ -271,6 +325,10 @@ def self_test():
     payload={'success':True,'result':{'Full Time Result':{'Book A':quote,'Book B':{**quote,'addTime':str(int(t.timestamp())-7200)},'Book C':{**quote,'oddType':'pre'}}}}
     assert summarize('live_odds',payload,t)=={'storedInPlayPairs':2,'timestampWithin60Minutes':1,'canonicalCoveragePct':None}
     assert summarize('results',{'data':[],'hasNextPage':False},t)=={'rowsReturned':0,'hasNextPage':False}
+    o={'id1_o':'2','id2_o':'1','id_t_o':'3','id_r_o':4,'id_b_o':'1','bookmaker':'Marathonbet','k1':2,'k2':1.8,'total':22.5,'totalUnit':'games','ktb':1.9,'ktm':1.9,'f1':-2.5,'f2':2.5,'handicapUnit':'games','kf1':1.9,'kf2':1.9}
+    pm=prematch_summary({'odds':[o,{**o,'id_t_o':'9'}]},'1-2-3-4')
+    assert pm['verifiedBookmakerRows']==1 and pm['gamesTotalPairs']==1 and pm['gamesHandicapPairs']==1
+    assert 'setsTotalPairs' not in pm and not pm['quoteTimestampVerified']
     print('PASS free Tennis API collector quota, rotation, identity, quote shape and header guards')
 
 if __name__=='__main__':
