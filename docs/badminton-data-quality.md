@@ -92,3 +92,7 @@ Retain the Badminton API tournament ID in verified yesterday-result rows. Fill a
 
 ### Badminton game performance situations
 Add first-game conversion, two-game match win rate, deciding-game match win rate and close-game win rate (final margin at most 3 points) to the existing verified 21-point historical analysis. Separate game and match denominators and label overlapping samples. Awarded/default outcomes do not enter these game statistics. Duplicate archive IDs with different date, time, tournament or discipline are conflicting for game analysis. No new data, provider requests or prediction claims.
+
+
+### Cross-provider metadata recovery guards
+Treat placeholder category/metadata values as missing when exact date, kickoff, participant labels and tournament identity agree. Never copy another placeholder; retain known conflicting category guards. Isolate malformed field evidence containers and require a proper best-of-three score pair before recovering game evidence. Awarded outcomes remain excluded from played-game recovery. No extra requests, fuzzy identity matching or fabricated scores.
