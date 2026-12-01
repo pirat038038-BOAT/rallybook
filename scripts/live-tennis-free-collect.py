@@ -159,6 +159,11 @@ def matches(data,at=None):
             if sf['usableScoreShape']:live_quality['usableShape']+=1
             if sf['sourceAssertedWithinHour']:live_quality['recentAssertion']+=1
             if sf['usableScoreShape'] and s.get('corroborated') is True:live_quality['corroborated']+=1
+            if integer(s.get('sources_count')):
+                live_quality['knownSourceCount']+=1
+                if s['sources_count']>=2:live_quality['multipleRecentSources']+=1
+                elif s['sources_count']==0:live_quality['noRecentSources']+=1
+            if integer(s.get('changing_sources_count')) and s['changing_sources_count']==0:live_quality['noScoreChangingSources']+=1
             if sf['usableScoreShape'] and integer(s.get('observed_age_seconds')) and s['observed_age_seconds']<=120:live_quality['confirmedWithin120s']+=1
             if s.get('stale') is True:live_quality['providerStale']+=1
             if s.get('verdict') is not None:live_quality['verdictPresent']+=1
@@ -204,22 +209,26 @@ def profile(data,pid):
 
 def roster_summary(data,at):
     rows,report=unique_rows(data)
-    fields=('name','country','birthday','hand','backhand','profile_version','profile_restated_at')
+    fields=('name','country','birthday','hand','backhand','profile_version','archive_player_id')
     counts=Counter();rank_status=Counter();bands={t:Counter() for t in ('atp','wta')}
     positions={t:set() for t in bands}
-    eligible=0;teams=0;unknown=0
+    eligible=0;teams=0;unknown=0;corrections=Counter()
     for r in rows:
         if r.get('is_doubles_team') is True:
             teams+=1;continue
         if r.get('is_doubles_team') is not False:
             unknown+=1;continue
         eligible+=1
+        version=r.get('profile_version');restated=instant(r.get('profile_restated_at'))
+        if version==1 and r.get('profile_restated_at') is None:corrections['original']+=1
+        elif ident(version) and version>1 and restated and restated<=at:corrections['corrected']+=1
+        else:corrections['unknownOrInconsistent']+=1
         for k,ok in (
             ('name',named(r.get('name'))),('country',named(r.get('country'))),
             ('birthday',bool(date_only(r.get('birthday')) and date_only(r['birthday'])<=at.date())),
             ('hand',r.get('hand') in ('R','L')),('backhand',type(r.get('backhand')) is int and r['backhand'] in (1,2)),
             ('profile_version',ident(r.get('profile_version'))),
-            ('profile_restated_at',bool(instant(r.get('profile_restated_at')) and instant(r['profile_restated_at'])<=at))):
+            ('archive_player_id',ident(r.get('archive_player_id')))):
             if ok:counts[k]+=1
         state=r.get('ranking_status')
         rank_status[state if state in ('ranked','unranked','unverified') else 'unknown']+=1
@@ -232,7 +241,7 @@ def roster_summary(data,at):
         band=next(str(lo)+'-'+str(hi) for lo,hi in ((1,100),(101,300),(301,600),(601,1000),(1001,1500),(1501,1800)) if lo<=rank<=hi)
         bands[tour][band]+=1
     return {**report,'eligibleIndividualPlayers':eligible,'doublesTeams':teams,'unknownPlayerType':unknown,
-            **fields_report(counts,fields,eligible),'rankingStatus':dict(rank_status),
+            **fields_report(counts,fields,eligible),'rankingStatus':dict(rank_status),'profileCorrectionStates':dict(corrections),
             'recentCheckedRankBands':{t:dict(v) for t,v in bands.items()},
             'distinctRecentPositions1to1800':{t:len(v) for t,v in positions.items()},
             'scope':'sampled_roster_page_not_official_rank_list; ranks_not_at_match_date'}
@@ -546,7 +555,11 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
             mids=sorted(r['id'] for r in live_rows if r.get('status')=='live')
             if hour==22:extra=call('/matches',future_window(at),'future_window')
             elif mids and hour%9 in (0,1):extra=call('/matches/'+str(mids[hour%len(mids)]),{},'detail')
-            elif hour%9==4:extra=call('/players',{'limit':LIMIT,'offset':LIMIT*((at.date().toordinal()+hour//9)%9)},'roster')
+            elif hour%9==4:
+                params={'limit':LIMIT,'offset':0}
+                if hour==13:params['restated_since']=(at-dt.timedelta(days=1)).isoformat()
+                else:params['offset']=LIMIT*((at.date().toordinal()+hour//9)%9)
+                extra=call('/players',params,'roster')
             elif ids and hour%9!=7:extra=call('/players/'+str(ids[hour%len(ids)]),{},'profile')
             else:extra=call('/tournaments',{'limit':LIMIT,'offset':0},'tournaments')
         report['status']='observed' if extra is not None else 'partial'
@@ -708,6 +721,12 @@ def self_test():
     assert not round_evidence({'is_qualifying':False,'round_code':'garbage'})
     qq=canonical_fixture_audit(doc,{'data':[dict(src,is_qualifying=True)]},day)
     assert qq['candidateProviderFieldsPresent']=={'surface':1}
+    profiles=roster_summary({'data':[{'id':11,'is_doubles_team':False,'profile_version':1,'profile_restated_at':None},
+        {'id':12,'is_doubles_team':False,'profile_version':2,'profile_restated_at':t.isoformat()},
+        {'id':13,'is_doubles_team':False,'profile_version':2,'profile_restated_at':None}]},t)
+    assert profiles['profileCorrectionStates']=={'original':1,'corrected':1,'unknownOrInconsistent':1}
+    multi=matches({'data':[{'id':12,'status':'live','score':{**sc,'sources_count':2,'changing_sources_count':0}}]},t)
+    assert multi['liveQuality']['multipleRecentSources']==1 and multi['liveQuality']['noScoreChangingSources']==1
     print('PASS Live Tennis FREE quota, pagination, history sample and schema checks')
 
 if __name__=='__main__':
