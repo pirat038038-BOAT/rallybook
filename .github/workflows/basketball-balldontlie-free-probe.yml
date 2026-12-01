@@ -1,5 +1,7 @@
 name: Basketball BALLDONTLIE Free Probe
 on:
+  schedule:
+    - cron: '37 */6 * * *'
   workflow_dispatch:
     inputs:
       league:
@@ -33,7 +35,7 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-balldontlie-basketball-free.py
   probe:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 3

@@ -158,3 +158,13 @@ assert M['volleyball_retry_target'](priority_links,checked,day,{'vb-1','vb-2','v
 assert M['volleyball_retry_target'](priority_links,{'date':day,'keys':['1']},day,{'vb-1'})[0]==('2',)
 assert M['volleyball_retry_target']({},checked,day,set())[0] is None
 print('PASS volleyball retry rotation after missing price response; existing reservation cap unchanged')
+
+# Distinguish missing and non-free quota headers without exposing arbitrary values.
+for headers,reason,limit in [({},'free_plan_headers_unconfirmed','missing'),({'x-ratelimit-requests-limit':'999','x-ratelimit-requests-remaining':'93'},'free_plan_headers_unconfirmed','not_free_100'),({'x-ratelimit-requests-limit':'100','x-ratelimit-requests-remaining':'-1'},'invalid_quota_header','free_100')]:
+ report={}
+ try:M['check_quota'](headers,report,'/odds');raise AssertionError('unsafe quota header accepted')
+ except M['Stop'] as e:assert str(e)==reason
+ assert report['quotaChecks'][0]['limit']==limit and 'remaining' not in report
+report={};M['check_quota']({'x-ratelimit-requests-limit':'100','x-ratelimit-requests-remaining':'93'},report,'/games')
+assert report['remaining']==93 and report['quotaChecks'][0]['remaining']=='valid'
+print('PASS: free quota header diagnostics remain fail closed')

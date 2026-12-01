@@ -62,6 +62,20 @@ def active():
 class Stop(Exception):pass
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):return None
+def check_quota(headers,report,path):
+ # Keep sanitized diagnostics for the actual endpoint; never expose header values
+ # or turn an absent/incorrect free plan header into permission to continue.
+ limit=headers.get('x-ratelimit-requests-limit')
+ remaining=headers.get('x-ratelimit-requests-remaining')
+ check={'endpoint':path,'limit':'missing' if limit is None else 'free_100' if limit=='100' else 'not_free_100',
+        'remaining':'missing' if remaining is None else 'present'}
+ report.setdefault('quotaChecks',[]).append(check)
+ if limit!='100' or remaining is None:raise Stop('free_plan_headers_unconfirmed')
+ try:n=int(remaining)
+ except (ValueError,TypeError):check['remaining']='invalid';raise Stop('invalid_quota_header')
+ if not 0<=n<=100:check['remaining']='invalid';raise Stop('invalid_quota_header')
+ report['remaining']=n
+ check['remaining']='valid'
 def fetch(sport,path,params,report,day):
  extra_ok=False
  if sport=='basketball' and report.get('mode')=='approved_supplement':
@@ -86,11 +100,7 @@ def fetch(sport,path,params,report,day):
    raw=r.read(8000001)
    if len(raw)>8000000:raise Stop('response_limit')
    # Explicit free-plan gate: don't spend a second request if quota is unknown.
-   limit=r.headers.get('x-ratelimit-requests-limit')
-   remaining=r.headers.get('x-ratelimit-requests-remaining')
-   if limit!='100' or remaining is None:raise Stop('free_plan_headers_unconfirmed')
-   try:report['remaining']=int(remaining)
-   except ValueError:raise Stop('invalid_quota_header')
+   check_quota(r.headers,report,path)
  except urllib.error.HTTPError as e:raise Stop('http_'+str(e.code))
  except (OSError,TimeoutError):raise Stop('connection_error')
  try:p=json.loads(raw)

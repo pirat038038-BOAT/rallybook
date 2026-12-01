@@ -4,6 +4,11 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 P=runpy.run_path(str(ROOT/'scripts/probe-balldontlie-basketball-free.py'))
 NOW=dt.datetime(2026,12,1,9,tzinfo=dt.timezone.utc)
 class Probe(unittest.TestCase):
+ def test_scheduled_rotation(self):
+  for hour,scope in [(0,'nba'),(6,'wnba'),(12,'ncaab'),(18,'ncaaw')]:
+   self.assertEqual(P['select_scope']('schedule','',NOW.replace(hour=hour)),scope)
+  self.assertEqual(P['select_scope']('workflow_dispatch','nba',NOW),'nba')
+  with self.assertRaises(P['Stop']):P['select_scope']('pull_request','nba',NOW)
  def test_free_scopes(self):
   for scope in ('nba','wnba','ncaab','ncaaw'):
    paths=[x[1] for x in P['plan'](scope,NOW)]
