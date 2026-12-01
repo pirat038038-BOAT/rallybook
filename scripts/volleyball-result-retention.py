@@ -1,5 +1,6 @@
 """Retain verified final set scores and their provenance across fixture refreshes."""
 import re
+from datetime import datetime
 from copy import deepcopy
 
 def count(v):
@@ -12,7 +13,7 @@ def pair(row):
     if not isinstance(s,list) or len(s)!=2:return None
     a,b=map(count,s)
     if a is None or b is None or max(a,b)!=3 or min(a,b)>=3:return None
-    if row.get("winner")!=(1 if a>b else 2):return None
+    if type(row.get("winner")) is not int or row["winner"]!=(1 if a>b else 2):return None
     return a,b
 
 def full_sets(row):
@@ -29,6 +30,19 @@ def full_sets(row):
         wins[int(y>x)]+=1
     return tuple(wins)==score
 
+def instant(v):
+    try:
+        t=datetime.fromisoformat(v.replace("Z","+00:00"))
+        return t if t.tzinfo else None
+    except (ValueError,TypeError,AttributeError):return None
+
+def valid_proof(proof,start):
+    if not isinstance(proof,dict) or proof.get("provider")!="VolleyballAPI":return False
+    source=proof.get("source")
+    if not isinstance(source,str) or not re.fullmatch(r"https://api\.volleyballapi\.com/v1/matches/mt_[A-Za-z0-9]+",source):return False
+    checked=instant(proof.get("checkedAt"));kickoff=instant(start)
+    return checked is not None and kickoff is not None and checked>=kickoff
+
 def retain(row,prior):
     # Same canonical fixture, same ordered teams and kickoff, same final result.
     if any(not row.get(k) or row.get(k)!=prior.get(k) for k in ("id","start","aId","bId","a","b")):return False
@@ -36,7 +50,7 @@ def retain(row,prior):
     if row.get("sourceConflicts") or prior.get("sourceConflicts"):return False
     if not pair(row) or pair(row)!=pair(prior) or not full_sets(prior):return False
     proof=prior.get("volleyballResultRecovery")
-    if not isinstance(proof,dict) or proof.get("provider")!="VolleyballAPI" or not proof.get("checkedAt") or not isinstance(proof.get("source"),str) or not proof["source"].startswith("https://api.volleyballapi.com/v1/matches/"):return False
+    if not valid_proof(proof,row.get("start")):return False
     parts=row.get("periodScores") or [[],[]]
     old=prior["periodScores"]
     if not isinstance(parts,list) or len(parts)!=2:return False
