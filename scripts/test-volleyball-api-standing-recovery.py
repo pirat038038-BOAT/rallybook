@@ -348,4 +348,23 @@ class Tests(unittest.TestCase):
         state={"dateAttempts":{"2026-11-29":recent,"2026-11-30":"invalid","2026-12-01":(now+timedelta(hours=1)).isoformat()},"lastAttempt":recent,"queryDate":"2026-11-30"}
         self.assertEqual(M["collection_attempts"](state,now),{"2026-11-30":recent})
 
+
+    def test_fixture_inventory_classifies_unmatched_candidates(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,11,tzinfo=timezone.utc)
+        local=row()
+        external=[match(),match(id="mt_b",start_utc="2026-11-30T14:00:00Z"),match(id="mt_c",team_b={"id":"tm_c","name":"Gamma"}),match(id="mt_d",team_a={"id":"tm_c","name":"Gamma"},team_b={"id":"tm_d","name":"Delta"}),match(id="mt_e",discipline="beach")]
+        from copy import deepcopy
+        before=deepcopy(external)
+        self.assertEqual(M["fixture_inventory"]([local],external,"2026-11-30",now),{"existingExactNamesTimeLeague":1,"possibleRescheduleOrLeagueAlias":1,"possibleTeamAlias":1,"unmatchedReviewCandidates":1,"unmatchedFutureReviewCandidates":1,"invalidOrUnsupported":1})
+        self.assertEqual(external,before)
+
+    def test_fixture_inventory_rejects_duplicate_id_or_identity(self):
+        from datetime import datetime,timezone
+        now=datetime(2026,11,30,11,tzinfo=timezone.utc)
+        m=match()
+        self.assertEqual(M["fixture_inventory"]([],[m,m],"2026-11-30",now),{"duplicateProviderId":2})
+        self.assertEqual(M["fixture_inventory"]([],[m,match(id="mt_b")],"2026-11-30",now),{"duplicateProviderIdentity":2})
+        self.assertEqual(M["fixture_inventory"]([],[m],"2026-11-29",now),{"outsideRequestedUtcDay":1,"unmatchedReviewCandidates":1,"unmatchedFutureReviewCandidates":1})
+
 if __name__=="__main__":unittest.main()
