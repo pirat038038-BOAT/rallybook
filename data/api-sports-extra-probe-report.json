@@ -1,12 +1,12 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-01T06:19:43.592064+00:00",
-      "reservedHour": "2026-12-01T06",
-      "requests": 1,
+      "attemptedAt": "2026-12-01T07:59:21.346251+00:00",
+      "reservedHour": "2026-12-01T07",
+      "requests": 2,
       "reserved": 2,
       "mode": "approved_supplement",
-      "status": "no_unchecked_mapped_target",
+      "status": "stopped",
       "marketGaps": {
         "2026-12-01": {
           "moneyline": {
@@ -53,17 +53,37 @@
           }
         }
       },
-      "targetDate": "2026-12-01",
-      "upcomingCanonical": 8,
-      "missingOrStaleMarketWeight": 64,
-      "remaining": 97,
+      "targetDate": "2026-12-02",
+      "upcomingCanonical": 48,
+      "missingOrStaleMarketWeight": 377,
+      "remaining": 96,
+      "sourceBoard": {
+        "sourceCount": 141,
+        "normalized": 141,
+        "matched": 7,
+        "reasons": {
+          "duplicateSourceId": 0,
+          "participant_or_competition_unresolved": 131,
+          "competition_or_context_mismatch": 2,
+          "matched": 7,
+          "ambiguous_scoped_identity": 1
+        },
+        "saved": true,
+        "gameRecovery": {
+          "sourceFixtures": 141,
+          "matched": 7,
+          "identityRejected": 0
+        }
+      },
       "gameRecovery": {
-        "sourceFixtures": 83,
+        "sourceFixtures": 141,
         "matched": 7,
         "identityRejected": 0
       },
-      "gameCount": 83,
-      "matchedUpcoming": 0
+      "gameCount": 141,
+      "matchedUpcoming": 7,
+      "excludedNoAdvertisedOdds": 0,
+      "reason": "free_plan_headers_unconfirmed"
     }
   }
 }
