@@ -128,3 +128,24 @@ rows,report=Y['collect'](now,{'2026-11-30'},fetch=lambda:{'data':[raw],'meta':{'
 assert len(rows)==1 and report['status']=='ok'
 assert Y['collect'](now,{'2026-11-30'},fetch=lambda:{'data':[raw],'meta':{'as_of':'2026-11-29T14:50:00Z'}},enabled=True)[1]['status']=='failed'
 print('PASS: yesterday result fallback and actual UTC to Bangkok conversion')
+
+# All badminton providers use strict association; never collapse different events
+# merely because their labels and minute of kickoff agree.
+import copy
+tree=ast.parse((root/'scripts/refresh-sports-daily.py').read_text())
+names={'badminton_exact_association','badminton_reported_sources','badminton_can_merge','badminton_duplicate_review','badminton_field_fill','deduplicate'}
+scope={'dt':dt,'collections':collections,'copy':copy,'re':re,'identity':lambda v:''.join(c for c in str(v).lower() if c.isalnum()),'CONTEXT':{'select_price':lambda row:row,'reverse_quote':lambda q:None}}
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[]),'badminton-dedup','exec'),scope)
+base={'id':'scores24-badminton-1','provider':'Scores24','source':'https://scores24.live/m-1','checkedAt':'2026-12-01T01:00:00Z','date':'2026-12-01','time':'10:00','start':'2026-12-01T10:00:00+07:00','a':'Alpha','b':'Beta','aId':'1','bId':'2','competition':'Open','gender':'men','discipline':'singles','status':'scheduled','score':[None,None],'prices':[None,None]}
+other=dict(base,id='aiscore-badminton-2',provider='AiScore',source='https://aiscore.com/m-2',country='THA')
+assert len(scope['deduplicate']([base,other]))==1
+different=dict(other,competition='Other Open')
+assert len(scope['deduplicate']([base,different]))==2
+assert scope['badminton_duplicate_review']([base,different])['candidatePairs']==1
+assert len(scope['deduplicate']([base,dict(other,start='2026-12-01T10:00:30+07:00')]))==2
+assert len(scope['deduplicate']([base,dict(other,discipline='doubles')]))==2
+merged=scope['deduplicate']([base,other])[0]
+again=dict(base,id='scores24-badminton-3',source='https://scores24.live/m-3')
+# A previously represented provider with a different event ID is not interchangeable.
+assert not scope['badminton_can_merge'](merged,again)
+print('PASS: strict all-provider identity, review-only duplicates and independent source provenance')

@@ -103,7 +103,13 @@ def detail_targets(rows,days,hour):
   if not n:return []
   offset=hour%n
   return ordered[offset:]+ordered[:offset]
- p,o=rotate(primary),rotate(other)
+ # On alternating hours, prioritize completed results missing validated games.
+ # Retain rotation through all other metadata gaps on the remaining hours.
+ if hour%2==0:
+  final=[r for r in primary if r.get('status')=='completed' and not valid_games(r)]
+  p=rotate(final)+[r for r in rotate(primary) if r not in final]
+ else:p=rotate(primary)
+ o=rotate(other)
  return [v for v in (p[:1]+o[:1]+p[1:]+o[1:])][:2]
 
 def board_meta(meta,day):
