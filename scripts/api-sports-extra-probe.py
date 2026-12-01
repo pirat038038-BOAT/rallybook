@@ -360,13 +360,31 @@ def basketball_reservation_status(stamp,checked,status,result=None):
  # A committed reservation is not evidence that an HTTP request was sent.
  # Keep the last completed collector report independent from this marker.
  doc={'sport':'basketball','reservedAt':stamp.isoformat(),'reservedHour':stamp.strftime('%Y-%m-%dT%H'),'reserved':CAP,'status':status,'recordedAt':checked.isoformat()}
- if status=='expired_before_collection':doc['requests']=0
+ if status in ('expired_before_collection','reservation_git_failed'):doc['requests']=0
  if isinstance(result,dict):
   doc['collectorStatus']=result.get('status')
   doc['requests']=result.get('requests')
   if isinstance(result.get('reason'),str):doc['reason']=result['reason']
   if isinstance(result.get('errorType'),str):doc['errorType']=result['errorType']
  return doc
+
+def persist_reservation(git,stamp,basketball_reserved):
+ # Never send a provider request until the existing ledger push succeeds.
+ # Record only the failed stage, never command output or authentication data.
+ steps=[('config_name',('config','user.name','rallybook-hourly-bot')),
+        ('config_email',('config','user.email','41898282+github-actions[bot]@users.noreply.github.com')),
+        ('stage_ledger',('add',str(LEDGER.relative_to(ROOT))))]
+ if basketball_reserved:steps.append(('stage_marker',('add',str(BASKETBALL_RESERVATION_STATUS.relative_to(ROOT)))))
+ steps.extend([('commit',('commit','-m','Reserve API-Sports extra free quota')),('push',('push','origin','HEAD:main'))])
+ for stage,args in steps:
+  try:git(*args)
+  except (subprocess.CalledProcessError,OSError,subprocess.TimeoutExpired):
+   if basketball_reserved:
+    doc=basketball_reservation_status(stamp,now(),'reservation_git_failed')
+    doc['failedStage']=stage
+    save(BASKETBALL_RESERVATION_STATUS,doc)
+    print('Basketball reservation failed before collection:',stage,flush=True)
+   raise
 
 def main():
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook':return
@@ -381,12 +399,7 @@ def main():
   save(BASKETBALL_RESERVATION_STATUS,basketball_reservation_status(stamp,now(),'reserved_not_confirmed'))
  # Commit and push before any request. Conflict means fail closed.
  def git(*args):subprocess.run(['git',*args],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
- git('config','user.name','rallybook-hourly-bot')
- git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com')
- git('add',str(LEDGER.relative_to(ROOT)))
- if basketball_reserved:git('add',str(BASKETBALL_RESERVATION_STATUS.relative_to(ROOT)))
- git('commit','-m','Reserve API-Sports extra free quota')
- git('push','origin','HEAD:main')
+ persist_reservation(git,stamp,basketball_reserved)
  report=read(REPORT,{'sports':{}})
  for sport in selected+imports:
   checked=now()

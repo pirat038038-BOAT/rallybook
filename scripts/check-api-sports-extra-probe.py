@@ -302,3 +302,30 @@ assert source.index("if basketball_metadata(games,report,day,bool(key),L):return
 assert source.index("  if not key:\n   if sport=='basketball':") < source.index("history=B['spare_history_date']") < source.index("  try:odds=fetch(sport,'/odds'")
 assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
 print('PASS basketball spare history preserves metadata and odds priority and existing quota')
+
+# A rejected reservation push must never become a provider request.
+import subprocess
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);marker_path=root/'marker.json';ledger_path=root/'ledger.json'
+ env=M['persist_reservation'].__globals__
+ with _patch.dict(env,{'ROOT':root,'LEDGER':ledger_path,'BASKETBALL_RESERVATION_STATUS':marker_path,'now':lambda:cstamp}):
+  for failure,stage in [('commit','commit'),('push','push')]:
+   calls=[]
+   def rejected(*args):
+    calls.append(args[0])
+    if args[0]==failure:raise subprocess.CalledProcessError(1,['git',failure])
+   try:M['persist_reservation'](rejected,cstamp,True)
+   except subprocess.CalledProcessError:pass
+   else:raise AssertionError('reservation failure swallowed')
+   marker=M['read'](marker_path,{})
+   assert marker['status']=='reservation_git_failed' and marker['requests']==0 and marker['failedStage']==stage
+   assert calls[-1]==failure
+  marker_path.unlink()
+  calls=[]
+  M['persist_reservation'](lambda *args:calls.append(args[0]),cstamp,True)
+  assert calls==['config','config','add','add','commit','push'] and not marker_path.exists()
+  try:M['persist_reservation'](lambda *args:(_ for _ in ()).throw(OSError('test')),cstamp,False)
+  except OSError:pass
+  else:raise AssertionError('reservation failure swallowed')
+  assert not marker_path.exists()
+print('PASS basketball failed Git reservation stage evidence without retrying or spending quota')
