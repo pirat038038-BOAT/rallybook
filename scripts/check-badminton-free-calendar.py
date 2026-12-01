@@ -54,3 +54,26 @@ assert events['badmintonapi-tr_unknown']['series']=='test-open' and events['badm
 invalid=Y['calendar_events'](dict(payload,data=[dict(raw,end='2026-01-01')]),2026,now)
 assert invalid['rejectionReasons']=={'Invalid calendar interval':1}
 print('PASS: undated tournament metadata retained without inventing intervals')
+
+# Idle reference budget can seed a free, explicitly unbound player directory.
+names=Y['search_names']([{'discipline':'singles','status':'scheduled','a':'Alpha Test','b':'Beta Test'},{'discipline':'doubles','status':'scheduled','a':'A / B','b':'C / D'},{'discipline':'singles','status':'scheduled','a':'TBD','b':'Unknown'}])
+assert names==['Alpha Test','Beta Test']
+response={'data':[{'kind':'player','id':'pl_test','name':'Alpha Test','country':'THA','score':100},{'kind':'player','id':'pl_other','name':'Alpha T','country':None,'score':75}],'meta':{'as_of':now.isoformat()}}
+found=Y['player_search'](response,'Alpha Test',now)
+assert found['bindingStatus']=='unverified_candidates' and len(found['candidates'])==2
+assert Y['choose_player_query'](names,{'alpha test':found},now)=='Beta Test'
+assert Y['choose_player_query'](['Alpha Test'],{'alpha test':found},now+dt.timedelta(days=7))=='Alpha Test'
+try:Y['player_search'](dict(response,data=[dict(response['data'][0],id='tr_wrong')]),'Alpha Test',now)
+except ValueError:pass
+else:raise AssertionError('Wrong entity kind accepted')
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';stamp=now.isoformat()
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}}})
+ calls=[]
+ def lookup(url):
+  calls.append(url)
+  return response if '/search?' in url else {'data':[],'meta':{'as_of':stamp}}
+ _,reports=Y['collect_free'](now,{'2026-12-01'},cache,p/'quota.json',lookup,player_names=names)
+ assert len(calls)==2 and 'kind=player' in calls[1] and reports[-1]['scope']=='player_search'
+ assert Y['read_json'](cache,{})['playerSearch']['alpha test']['bindingStatus']=='unverified_candidates'
+print('PASS: free player search, one idle slot, cached candidates only')
