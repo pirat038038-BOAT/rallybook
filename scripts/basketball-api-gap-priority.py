@@ -15,6 +15,7 @@ def instant(value):
     except (AttributeError,ValueError,TypeError):return None
 
 def upcoming(rows,day,now):
+    rows=[r for r in rows if isinstance(r,dict) and type(r.get('id')) in (str,int) and r['id']]
     counts=Counter(r.get('id') for r in rows)
     return {r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (t:=instant(r.get('start'))) and t>now}
 
@@ -22,10 +23,14 @@ def grades(rows,records,day,now):
     fixtures=upcoming(rows,day,now)
     groups=defaultdict(lambda:defaultdict(set))
     for q in records:
-        if not isinstance(q,dict) or q.get('matchId') not in fixtures:continue
+        # Malformed upstream/archive fields must not abort the entire hourly recovery.
+        if not isinstance(q,dict) or type(q.get('matchId')) not in (str,int) or q.get('matchId') not in fixtures:continue
+        if any(not isinstance(q.get(k),str) for k in ('market','selection','phase')):continue
+        if any(q.get(k) is not None and not isinstance(q.get(k),str) for k in ('stage','observationBasis')):continue
+        if q.get('sourceMatchId') is not None and type(q.get('sourceMatchId')) not in (str,int):continue
         r=fixtures[q['matchId']];market=q.get('market')
         if market not in EXPECTED or q.get('selection') not in EXPECTED[market] or q.get('period')!='match' or q.get('a')!=r['a'] or q.get('b')!=r['b'] or q.get('identityVerified') is False:continue
-        if q.get('phase') not in ('source_display','current','prematch','pre_match') or q.get('inPlay') is True or str(q.get('stage') or '').lower() in ('live','inplay','in_play','open','opening','close','closing','previous','final'):continue
+        if q.get('phase') not in ('source_display','current','prematch','pre_match') or q.get('inPlay') is True or str(q.get('stage') or '').strip().lower().replace('-','_').replace(' ','_') in ('live','inplay','in_play','open','opening','close','closing','previous','final'):continue
         line=q.get('line');unit=q.get('unit')
         if market=='moneyline':
             if unit!='winner' or line not in (None,''):continue
