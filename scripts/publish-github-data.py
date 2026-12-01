@@ -216,6 +216,23 @@ def publication_readback_hashes(files, paths, plan):
  result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
  return result
 
+def sportapi_board_readback(files, hashes, today):
+ """Report only checksum-verified assets, not browser rendering or unique matches."""
+ path='sportapi-ai-football-board.json'
+ if path not in files:return None
+ required=(path,'sports-daily.js')
+ if any(p not in hashes or hashes[p]!=files[p][0] for p in required):
+  raise RuntimeError('SportAPI.ai board assets not checksum verified')
+ doc=json.loads(files[path][2].read_text())
+ if doc.get('provider')!='SportAPI.ai' or not isinstance(doc.get('days'),dict):
+  raise RuntimeError('Invalid SportAPI.ai board projection')
+ day=doc['days'].get(today,{})
+ return {'enabled':doc.get('enabled') is True,'checkedAt':doc.get('checkedAt'),
+  'date':today,'matches':len(day.get('matches',[])), 'window':day.get('window','unavailable'),
+  'dates':{k:{'matches':len(v.get('matches',[])),'window':v.get('window')} for k,v in doc['days'].items()},
+  'sha256':hashes[path],'readerSha256':hashes['sports-daily.js'],'assetReadbackVerified':True,
+  'scope':'separate source rows; not canonical counts or browser rendering'}
+
 def main():
  with tempfile.TemporaryDirectory(prefix='rallybook-publish-') as staging:
   publish(pathlib.Path(staging))
@@ -243,6 +260,7 @@ def publish(staging):
  mandatory.update({'odds-history/update-health.json','markets/index.json','odds-history/free-quota-plan.json'})
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
+ if 'sportapi-ai-football-board.json' in files:mandatory.update({'sportapi-ai-football-board.json','sports-daily.js'})
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
  if missing:raise RuntimeError('Public history/assets disappeared locally; refusing publication: '+str(sorted(missing)[:5]))
@@ -294,6 +312,8 @@ def publish(staging):
    'attemptedAt':doc.get('attemptedAt'),'connectionStatus':doc.get('connectionStatus'),
    'sha256':files[f'sports-daily/{sport}/{today}.json.gz'][0],'readbackVerified':True}
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
+ sportapi=sportapi_board_readback(files,hashes,today)
+ if sportapi is not None:summary['sportApiAiFootballBoard']=sportapi
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
  summary['oddsReadbackVerified']=not pending_history
  summary['currentDayOddsReadbackVerified']=True
