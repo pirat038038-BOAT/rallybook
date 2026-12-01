@@ -44,7 +44,7 @@ def snapshot(games,rows,day,stamp):
          'a':f['home'],'b':f['away'],'aId':teamids[0],'bId':teamids[1],'competition':f['league'],'leagueId':f['leagueId'],'season':f['season'],
          'country':string(f.get('country')),'competitionType':string(raw['league'].get('type')),'round':string(raw.get('stage')),
          'week':string(raw.get('week')) if type(raw.get('week')) is not int else str(raw['week']),'venue':string(raw.get('venue')),
-         'status':status,'sourceStatus':raw_status,'score':total,'periodScores':periods,'winner':winner,'provider':'API-Basketball',
+         'status':status,'sourceStatus':raw_status,'score':total,'scoreBasis':G['total_basis'](raw,total),'periodScores':periods,'winner':winner,'provider':'API-Basketball',
          'source':G['SOURCE'],'checkedAt':stamp.isoformat(),'canonicalId':r['id'] if r else None,'mappingStatus':reason})
     out.sort(key=lambda r:(r['start'],r['id']))
     return {'sport':'basketball','date':day,'provider':'API-Basketball','source':G['SOURCE'],'checkedAt':stamp.isoformat(),'sourceOnly':True,'sourceCount':len(games),'matches':out,'counts':dict(counts)}

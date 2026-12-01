@@ -33,6 +33,15 @@ class SourceBoard(unittest.TestCase):
   self.assertEqual(doc['counts']['duplicateSourceId'],2)
   self.assertEqual([r['sourceMatchId'] for r in doc['matches']],['20'])
   self.assertEqual(doc['counts'].get('matched',0),0)
+ def test_final_total_from_complete_quarters(self):
+  g=G['game']();g['scores']['home']['total']=None;g['scores']['away']['total']=None
+  r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
+  self.assertEqual(r['score'],[80,60]);self.assertEqual(r['winner'],1)
+  self.assertEqual(r['scoreBasis'],'complete_period_sum')
+  g['scores']['home']['quarter_1']=None
+  r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
+  self.assertEqual(r['status'],'unconfirmed');self.assertIsNone(r['score'])
+  self.assertIsNone(r['scoreBasis'])
  def test_persist_and_retain(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')

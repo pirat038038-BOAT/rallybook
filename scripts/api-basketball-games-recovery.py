@@ -18,17 +18,35 @@ def score_parts(raw):
     sides=[scores.get(k) for k in ('home','away')]
     if not all(isinstance(s,dict) for s in sides):return None,None
     total=[F['points'](s.get('total')) for s in sides]
-    if any(v is None for v in total):return None,None
-    # Never infer a quarter or half from an incomplete source breakdown.
+    reported=total if all(v is not None for v in total) else None
+    # Only a complete, mutually consistent breakdown can recover an absent
+    # final total. Never interpret a malformed supplied total as absent.
     periods=[[F['points'](s.get('quarter_'+str(i))) for i in range(1,5)] for s in sides]
-    if any(v is None for side in periods for v in side):return total,None
+    if any(v is None for side in periods for v in side):return reported,None
     ot=[F['points'](s.get('over_time')) for s in sides]
     if any(s.get('over_time') is not None for s in sides):
-        if any(v is None for v in ot):return total,None
+        if any(v is None for v in ot):return reported,None
         if any(ot):
             for side,v in zip(periods,ot):side.append(v)
-    if [sum(s) for s in periods]!=total:return total,None
-    return total,periods
+    sums=[sum(s) for s in periods]
+    if reported is not None:return (reported,periods) if sums==reported else (reported,None)
+    status=raw.get('status')
+    short=status.get('short') if isinstance(status,dict) else None
+    if short not in ('FT','AOT'):return None,None
+    if any(s.get('total') is not None and v is None for s,v in zip(sides,total)):return None,None
+    if any(v is not None and v!=n for v,n in zip(total,sums)):return None,None
+    if any(n>=10000 for n in sums) or sums[0]==sums[1]:return None,None
+    regulation=[sum(s[:4]) for s in periods]
+    # FT needs a non-tied regular result and no positive OT. AOT needs a
+    # tied regulation score and an explicit nonzero OT breakdown on both sides.
+    if short=='FT' and (len(periods[0])!=4 or regulation[0]==regulation[1]):return None,None
+    if short=='AOT' and (len(periods[0])!=5 or regulation[0]!=regulation[1]):return None,None
+    return sums,periods
+
+def total_basis(raw,total):
+    if total is None:return None
+    return 'complete_period_sum' if any(raw['scores'][k].get('total') is None for k in ('home','away')) else 'provider_reported'
+
 def apply(doc,games,stamp):
     counts=Counter()
     if doc.get('sport')!='basketball' or not isinstance(doc.get('matches'),list):return {}
@@ -63,4 +81,5 @@ def apply(doc,games,stamp):
         before=row.get('periodScores') or [[],[]]
         if not isinstance(before,list) or len(before)!=2 or not all(isinstance(a,list) and len(a)<=len(b) and all(F['points'](x)==y for x,y in zip(a,b)) for a,b in zip(before,periods)):continue
         put('periodScores',[[str(v) for v in side] for side in periods])
+        row['fieldEvidence']['periodScores']['totalBasis']=total_basis(raw,total)
     return dict(counts)
