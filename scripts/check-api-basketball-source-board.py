@@ -42,6 +42,33 @@ class SourceBoard(unittest.TestCase):
   r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
   self.assertEqual(r['status'],'unconfirmed');self.assertIsNone(r['score'])
   self.assertIsNone(r['scoreBasis'])
+ def test_completed_regulation_half_scores(self):
+  g=G['game']()
+  r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
+  self.assertEqual(r['halfScores'],[[40,30],[40,30]])
+  self.assertEqual(r['halfScoreBasis'],'verified_quarter_sum')
+  g['scores']['home']['total']=None
+  self.assertEqual(B['snapshot']([g],[],DAY,STAMP)['matches'][0]['halfScores'],[[40,30],[40,30]])
+  # A valid overtime game has a regulation tie, with OT excluded from H2.
+  g['status']['short']='AOT'
+  g['scores']['home'].update(quarter_1=25,quarter_2=15,quarter_3=20,quarter_4=20,over_time=5,total=85)
+  g['scores']['away'].update(quarter_1=10,quarter_2=20,quarter_3=25,quarter_4=25,over_time=2,total=82)
+  r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
+  self.assertEqual(r['halfScores'],[[40,30],[40,50]])
+  self.assertEqual(r['score'],[85,82])
+  # An inconsistent AOT regulation total, missing quarter or live result
+  # must not be interpreted as a confirmed half.
+  for mutation in (lambda x:x['scores']['away'].update(quarter_1=9,total=81),
+                   lambda x:x['scores']['away'].update(quarter_1=None),
+                   lambda x:x['status'].update(short='Q4'),
+                   lambda x:x['status'].update(short='FT')):
+   bad=copy.deepcopy(g);mutation(bad)
+   r=B['snapshot']([bad],[],DAY,STAMP)['matches'][0]
+   self.assertIsNone(r['halfScores']);self.assertIsNone(r['halfScoreBasis'])
+  for short in ('NS','HT','POST'):
+   bad=G['game']();bad['status']['short']=short
+   self.assertIsNone(B['snapshot']([bad],[],DAY,STAMP)['matches'][0]['halfScores'])
+  self.assertIsNone(B['snapshot']([G['game']()],[],DAY,STAMP-dt.timedelta(days=1))['matches'][0]['halfScores'])
  def test_persist_and_retain(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
