@@ -56,6 +56,28 @@ class Recovery(unittest.TestCase):
   b=board();before=copy.deepcopy(b)
   self.assertEqual(F['apply'](b,[g],STAMP)['invalidIdentity'],1)
   self.assertEqual(b,before)
+ def test_missing_api_totals_recover_confirmed_quarters(self):
+  for missing in ('home','away','both'):
+   g=game()
+   for k in ('home','away'):
+    if missing in (k,'both'):g['scores'][k]['total']=None
+   b=board();r=b['matches'][0]
+   self.assertEqual(F['apply'](b,[g],STAMP)['periodScores'],1)
+   self.assertEqual(r['score'],['80','60'])
+   self.assertEqual(r['fieldEvidence']['periodScores']['totalBasis'],'complete_period_sum')
+  g=game();g['scores']['home']['total']=None;g['scores']['away']['total']=61
+  self.assertEqual(F['score_parts'](g),(None,None))
+  g=game();g['scores']['home']['total']='bad'
+  self.assertEqual(F['score_parts'](g),(None,None))
+  for status in ('NS','Q4','AOT'):
+   g=game();g['scores']['home']['total']=None;g['status']['short']=status
+   self.assertEqual(F['score_parts'](g),(None,None))
+  g=game();g['status']['short']='AOT'
+  for k,ot in [('home',5),('away',2)]:
+   g['scores'][k].update(quarter_1=20,quarter_2=20,quarter_3=20,quarter_4=20,over_time=ot,total=None)
+  self.assertEqual(F['score_parts'](g),([85,82],[[20]*4+[5],[20]*4+[2]]))
+  g['scores']['away']['over_time']=None
+  self.assertEqual(F['score_parts'](g),(None,None))
  def test_ot(self):
   g=game();g['scores']['home'].update(over_time=5,total=85);g['scores']['away'].update(over_time=4,total=64)
   # Even a valid source breakdown cannot overwrite a differing confirmed final.
