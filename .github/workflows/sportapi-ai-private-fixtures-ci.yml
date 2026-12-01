@@ -1,0 +1,20 @@
+name: SportAPI.ai private fixture quota regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/sportapi-ai-private-fixtures.py'
+      - 'scripts/check-sportapi-ai-private-fixtures.py'
+      - 'scripts/sportapi-ai-connection-check.py'
+      - 'scripts/run-github-refresh.py'
+      - '.github/workflows/hourly-tennis-data.yml'
+      - '.github/workflows/sportapi-ai-private-fixtures-ci.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/check-sportapi-ai-private-fixtures.py
+      - run: python -m py_compile scripts/run-github-refresh.py scripts/sportapi-ai-private-fixtures.py
