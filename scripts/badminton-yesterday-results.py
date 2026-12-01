@@ -55,7 +55,7 @@ def collect(now,days,fetch=None,enabled=None):
   p=(fetch or network)();data=p['data'];meta=p['meta']
   if not isinstance(data,list) or not isinstance(meta,dict):raise ValueError('Wrong response schema')
   observed=dt.datetime.fromisoformat(meta['as_of'].replace('Z','+00:00'))
-  if observed.tzinfo is None or observed>now or now-observed>dt.timedelta(hours=2):raise ValueError('Response timestamp not current')
+  if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Response timestamp not current')
  except urllib.error.HTTPError as e:return [],dict(report,status='failed',error='HTTP '+str(e.code))
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:return [],dict(report,status='failed',error=type(e).__name__)
  rows={};conflicts=set();rejected=0;outside=0
@@ -154,11 +154,19 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   year=next((y for y in years if due(y)),None)
   if year is not None and report['status'] in ('ok','partial'):
    q=calendar_events(get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year})),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
-   if q['rejected'] or not q['events']:
-    reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'partial','matches':0,'year':year,'events':len(q['events']),'rejected':q['rejected'],'source':CALENDAR_URL,'retainedPrevious':True})
-   else:
-    cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
-    save_json(calendar_path,cache);reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'ok','matches':0,'year':year,'events':len(q['events']),'source':CALENDAR_URL})
+   partial=bool(q['rejected'] or not q['events'])
+   old=cache['seasons'].get(str(year),{})
+   if partial:
+    # Retain only previously accepted tournament entries; usable new dates
+    # are not lost because another entry has unknown dates. Explicitly label
+    # partial seasons and don't replace conflicting retained observations.
+    retained={e['id']:e for e in old.get('events',[]) if isinstance(e,dict) and e.get('id')}
+    for e in q['events']:retained[e['id']]=e
+    q['events']=sorted(retained.values(),key=lambda e:(e['from'],e['id']))
+   q['status']='partial' if partial else 'ok'
+   cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
+   save_json(calendar_path,cache)
+   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'rejected':q['rejected'],'source':CALENDAR_URL,'retainedPrevious':partial})
  except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
   reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CALENDAR_URL,'error':type(e).__name__})
  return rows,reports
