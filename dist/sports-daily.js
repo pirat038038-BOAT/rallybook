@@ -264,13 +264,28 @@ function sportApiFootballBoard(doc,date,now=Date.now(),open=false){
  const rows=day.matches.filter(r=>{const t=Date.parse(r?.checkedAt);return Number.isFinite(t)&&t<=now&&now-t<=maxAge&&typeof r.a==='string'&&typeof r.b==='string'&&typeof r.competition==='string'&&/^\d{2}:\d{2}$/.test(r.time)&&['scheduled','live','completed','postponed','cancelled','suspended'].includes(r.status)});
  const sourceStamps=Object.values(day.sourceCheckedAt||{});const full=day.window==='complete'&&sourceStamps.length===2&&sourceStamps.every(v=>{const t=Date.parse(v);return Number.isFinite(t)&&t<=now&&now-t<=maxAge})&&rows.length===day.matches.length;
  const label=full?'ตรวจครบสองวันต้นทาง ณ รอบเก็บ':'ข้อมูลบางส่วนหรือยังไม่พร้อม';
- const standingsCell=(r,side)=>{
+ const validStanding=(r,side)=>{
   const pair=r.standings,t=Date.parse(pair?.checkedAt),v=pair?.[side];
-  if(!['scheduled','live'].includes(r.status)||!Number.isFinite(t)||t>now||now-t>86400000||typeof pair.season!=='string'||!v||!['rank','points','wins','draws','losses'].every(k=>Number.isInteger(v[k]))||v.rank<1||['wins','draws','losses'].some(k=>v[k]<0))return '—';
+  if(!['scheduled','live'].includes(r.status)||!Number.isFinite(t)||t>now||now-t>86400000||typeof pair.season!=='string'||!v||!['rank','points','wins','draws','losses'].every(k=>Number.isInteger(v[k]))||v.rank<1||['wins','draws','losses'].some(k=>v[k]<0))return false;
+  return true;
+ };
+ const standingsCell=(r,side)=>{
+  if(!validStanding(r,side))return '—';
+  const pair=r.standings,t=Date.parse(pair.checkedAt),v=pair[side];
   return 'อันดับ '+v.rank+' · '+v.points+' คะแนน<br>ช/ส/พ '+v.wins+'/'+v.draws+'/'+v.losses+'<br><small>'+esc(pair.season)+' · '+esc(new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</small>';
  };
 
- return '<details'+(open?' open':'')+'><summary>SportAPI.ai · '+rows.length+' แมตช์ (แยกจากยอดหลัก)</summary><p>'+label+' · ไม่ใช่การนับการแข่งขันทั่วโลกหรือการถ่ายทอดสด · ไม่รวมยอดหรือราคาในตารางหลัก · อันดับและสถิติเป็นตารางคะแนนปัจจุบัน ไม่ใช่อันดับย้อนหลัง ณ วันแข่ง</p><div class="sports-table-wrap"><table class="detail-table"><thead><tr><th>เวลาไทย</th><th>ลีก</th><th>ทีม A</th><th>อันดับ/คะแนน/WDL A</th><th>ทีม B</th><th>อันดับ/คะแนน/WDL B</th><th>สถานะต้นทาง</th><th>ผลจบ</th><th>เวลาตรวจ (ไทย)</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.time)+'</td><td>'+esc(r.competition)+'</td><td>'+esc(r.a)+'</td><td>'+standingsCell(r,'a')+'</td><td>'+esc(r.b)+'</td><td>'+standingsCell(r,'b')+'</td><td>'+esc(r.status)+'</td><td>'+(r.status==='completed'&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>Number.isInteger(v)&&v>=0&&v<=100)?esc(r.score.join(' : ')):'—')+'</td><td>'+esc(new Date(r.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</td></tr>').join('')+'</tbody></table></div><small>'+sourceLink('https://sportapi.ai/','Football data by SportAPI.ai')+'</small></details>';
+ const groups=new Map();
+ for(const r of rows){
+  if(!['scheduled','live'].includes(r.status))continue;
+  const g=groups.get(r.competition)||{active:0,complete:0};
+  g.active++;if(validStanding(r,'a')&&validStanding(r,'b'))g.complete++;
+  groups.set(r.competition,g);
+ }
+ const active=[...groups.values()].reduce((n,g)=>n+g.active,0),covered=[...groups.values()].reduce((n,g)=>n+g.complete,0);
+ const pct=(a,b)=>b?(100*a/b).toFixed(2)+'%':'—';
+ const monitor='<details><summary>Monitoring ตารางคะแนน SportAPI.ai · '+covered+'/'+active+' · '+pct(covered,active)+'</summary><p>เฉพาะแมตช์รอแข่ง/กำลังแข่งจาก SportAPI.ai ที่แสดงได้ในวันนี้หรือวันที่เลือก · ต้องมีอันดับ คะแนน และ WDL ครบทั้งสองทีม · ไม่ใช่ Coverage ราคา</p><div class="sports-table-wrap"><table class="detail-table"><thead><tr><th>ลีก</th><th>แมตช์ที่ตรวจ</th><th>มีข้อมูลครบ</th><th>ยังขาด</th><th>Coverage</th></tr></thead><tbody>'+[...groups.entries()].sort((a,b)=>(b[1].active-b[1].complete)-(a[1].active-a[1].complete)||a[0].localeCompare(b[0])).map(([name,g])=>'<tr><td>'+esc(name)+'</td><td>'+g.active+'</td><td>'+g.complete+'</td><td>'+(g.active-g.complete)+'</td><td>'+pct(g.complete,g.active)+'</td></tr>').join('')+'</tbody></table></div></details>';
+ return '<details'+(open?' open':'')+'><summary>SportAPI.ai · '+rows.length+' แมตช์ (แยกจากยอดหลัก)</summary><p>'+label+' · ไม่ใช่การนับการแข่งขันทั่วโลกหรือการถ่ายทอดสด · ไม่รวมยอดหรือราคาในตารางหลัก · อันดับและสถิติเป็นตารางคะแนนปัจจุบัน ไม่ใช่อันดับย้อนหลัง ณ วันแข่ง</p><div class="sports-table-wrap"><table class="detail-table"><thead><tr><th>เวลาไทย</th><th>ลีก</th><th>ทีม A</th><th>อันดับ/คะแนน/WDL A</th><th>ทีม B</th><th>อันดับ/คะแนน/WDL B</th><th>สถานะต้นทาง</th><th>ผลจบ</th><th>เวลาตรวจ (ไทย)</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.time)+'</td><td>'+esc(r.competition)+'</td><td>'+esc(r.a)+'</td><td>'+standingsCell(r,'a')+'</td><td>'+esc(r.b)+'</td><td>'+standingsCell(r,'b')+'</td><td>'+esc(r.status)+'</td><td>'+(r.status==='completed'&&Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>Number.isInteger(v)&&v>=0&&v<=100)?esc(r.score.join(' : ')):'—')+'</td><td>'+esc(new Date(r.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</td></tr>').join('')+'</tbody></table></div><small>'+sourceLink('https://sportapi.ai/','Football data by SportAPI.ai')+'</small>'+monitor+'</details>';
 }
 function footballDataBoard(doc,date,now=Date.now()){
  const t=Date.parse(doc?.checkedAt);
