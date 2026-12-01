@@ -228,10 +228,20 @@ def save_state(state):
     tmp.write_text(json.dumps(state,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     tmp.replace(STATE)
 
+def recovery_gate(env):
+    if env.get("GITHUB_ACTIONS")!="true" or env.get("GITHUB_REF")!="refs/heads/main":return "not_main_actions"
+    if not env.get("VOLLEYBALLAPI_FREE_KEY","").strip():return "missing_secret"
+    if env.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() not in ("yes","true"):return "publication_not_approved"
+    return "ready"
+
+def report_skip(reason):
+    # Private Actions logs only. Never print credentials or raw responses.
+    print("VolleyballAPI recovery skipped: "+reason,flush=True)
+
 def main():
-    token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
-    if not token or os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() not in ("yes","true"):return
-    if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main":return
+    gate=recovery_gate(os.environ)
+    if gate!="ready":report_skip(gate);return
+    token=os.environ["VOLLEYBALLAPI_FREE_KEY"].strip()
     now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
     state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     retry=stamp(state.get("retryAfter"));attempt=stamp(state.get("lastAttempt"))
@@ -246,13 +256,14 @@ def main():
         snapshot=read(path)
         if snapshot.get("sport")=="volleyball" and snapshot.get("date")==date:
             docs[date]=(path,snapshot)
-    if day not in docs:return
+    if day not in docs:report_skip("missing_current_day_snapshot");return
     p,doc=docs[day]
     gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
     result_gaps=any(needs_result(row,now) for _,snap in docs.values() for row in snap["matches"])
     yesterday_gaps=any(needs_result(row,now) for date,(_,snap) in docs.items() if date!=day for row in snap["matches"])
     metadata_gaps=any(META["needs_metadata"](row) for row in doc["matches"])
-    if not gaps and not result_gaps and not metadata_gaps:return
+    if not gaps and not result_gaps and not metadata_gaps:report_skip("no_recoverable_gaps");return
+    print(json.dumps({"volleyballStandingGapMatches":len(gaps),"volleyballResultGaps":result_gaps,"volleyballMetadataGaps":metadata_gaps}),flush=True)
     selected_day=query_day(now,yesterday_gaps)
     pages=state.get("pages") or {}
     page=pages.get(selected_day,1)
@@ -280,14 +291,14 @@ def main():
         state.update(recoveredResults=recovered,recoveredMetadata=metadata);save_state(state)
         # A newly verified gender may make a previously incomplete table match eligible.
         gaps=[r for r in doc["matches"] if r.get("status") in ("scheduled","live") and not all(complete(s) for s in (r.get("standings") or [None,None]))]
-        if remaining<=5:return
+        if remaining<=5:report_skip("provider_quota_reserve");return
         # Bind against every daily row to reject ambiguous matches, even if another row has no gap.
         all_links=bind(doc['matches'],matches)
         gap_ids={r['id'] for r in gaps}
         links={k:v for k,v in all_links.items() if k in gap_ids}
         counts={}
         for v in links.values():counts[v[0]]=counts.get(v[0],0)+1
-        if not counts:return
+        if not counts:report_skip("no_exact_standing_target");return
         attempts=state.get("standingAttempts")
         attempts=attempts if isinstance(attempts,dict) else {}
         cid=choose_competition(counts,attempts,now)
@@ -300,7 +311,8 @@ def main():
         data,remaining,limit,_=fetch("/competitions/"+cid+"/standings",token)
         if limit!=50 or remaining is None:
             state["status"]="invalid_standings_quota";save_state(state);return
-        if not isinstance(data,dict) or (data.get("competition") or {}).get("id")!=cid:return
+        if not isinstance(data,dict) or (data.get("competition") or {}).get("id")!=cid:
+            state.update(status="invalid_standings_identity",remaining=remaining);save_state(state);return
         checked=dt.datetime.now(dt.timezone.utc).isoformat()
         n=fill(doc,links,data,checked)
         if n:
