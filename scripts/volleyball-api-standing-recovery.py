@@ -436,6 +436,50 @@ def team_spelling_key(value):
     text="".join(ch for ch in unicodedata.normalize("NFD",text) if unicodedata.category(ch)!="Mn")
     return " ".join(re.sub(r"[.\-‐‑–—'’]", " ",text).split())
 
+def official_fixture_metadata(rows,reviews,confirmations,checked):
+    """Use separately checked official schedules to fill only missing scope.
+    The mapping is fixture-specific, never a permanent league/team alias.
+    """
+    counts=Counter(confirmedFixtures=0,recoveredFields=0)
+    now=stamp(checked)
+    if not now or not isinstance(reviews,list) or not isinstance(confirmations,list):return dict(counts)
+    fields=("localMatchId","providerMatchId","providerCompetitionId","localTeams","providerTeams","providerTeamIds","localCompetition","providerCompetition","startUtc","gender")
+    local_ids=Counter(r.get("id") for r in rows if isinstance(r,dict) and isinstance(r.get("id"),str))
+    manifest_ids=Counter(c.get("localMatchId") for c in confirmations if isinstance(c,dict) and isinstance(c.get("localMatchId"),str))
+    manifest_remote=Counter(c.get("providerMatchId") for c in confirmations if isinstance(c,dict) and isinstance(c.get("providerMatchId"),str))
+    for c in confirmations:
+        if not isinstance(c,dict) or c.get("scope")!="fixture_only" or c.get("discipline")!="indoor" or c.get("gender") not in ("men","women","mixed"):continue
+        lid,mid=c.get("localMatchId"),c.get("providerMatchId")
+        if not isinstance(lid,str) or not isinstance(mid,str) or not re.fullmatch(r"mt_[A-Za-z0-9]+",mid) or local_ids[lid]!=1 or manifest_ids[lid]!=1 or manifest_remote[mid]!=1:continue
+        official=c.get("officialSource")
+        if not isinstance(official,str) or not re.fullmatch(r"https://(?:www\.)?(?:portailfvwb\.be|trentinovolley\.it|lubevolley\.it|praiaclube\.org\.br)/[^\s<>]+",official):continue
+        try:verified=dt.date.fromisoformat(c.get("verifiedDate"))
+        except (ValueError,TypeError):continue
+        if not now.date()-dt.timedelta(days=2)<=verified<=now.date():continue
+        candidates=[x for x in reviews if isinstance(x,dict) and x.get("status")=="review_required" and all(x.get(k)==c.get(k) for k in fields)]
+        if len(candidates)!=1:continue
+        observed=stamp(candidates[0].get("checkedAt"));kickoff=stamp(c.get("startUtc"))
+        if not observed or not kickoff or not now-dt.timedelta(hours=48)<=observed<=now:continue
+        p,q=c.get("localTeams"),c.get("providerTeams")
+        if not all(isinstance(v,list) and len(v)==2 and all(isinstance(x,str) and key(x) for x in v) for v in (p,q)):continue
+        if len(set(map(key,p)))!=2 or set(map(key,p))!=set(map(key,q)):continue
+        matching=[r for r in rows if isinstance(r,dict) and stamp(r.get("start"))==kickoff and {key(r.get("a")),key(r.get("b"))}==set(map(key,p))]
+        if len(matching)!=1:continue
+        r=matching[0]
+        if r.get("id")!=lid or [r.get("a"),r.get("b")]!=p or r.get("competition")!=c.get("localCompetition") or r.get("sourceConflicts") or r.get("status") not in ("scheduled","live","completed","unconfirmed"):continue
+        if not META["missing"](r.get("gender")) and r["gender"]!=c["gender"]:continue
+        if not META["missing"](r.get("discipline")) and r["discipline"] not in ("teams","indoor"):continue
+        evidence=r.get("fieldEvidence")
+        if evidence is not None and not isinstance(evidence,dict):continue
+        counts["confirmedFixtures"]+=1
+        for field,value in (("gender",c["gender"]),("discipline","teams")):
+            if not META["missing"](r.get(field)) or (evidence and field in evidence):continue
+            if r.get("fieldEvidence") is None:r["fieldEvidence"]={}
+            r[field]=value
+            r["fieldEvidence"][field]={"provider":"VolleyballAPI","source":BASE+"/matches/"+mid,"checkedAt":observed.isoformat(),"officialCorroboration":official,"associationBasis":"official_fixture_schedule"}
+            counts["recoveredFields"]+=1
+    return dict(counts)
+
 def corroborated_metadata(rows,matches,selected_day,checked,complete_page):
     """Match finished fixtures with a different league label or a minor team
     spelling variation only when independent complete set scores corroborate
@@ -813,7 +857,14 @@ def main():
         print(json.dumps({"volleyballFixtureInventory":inventory,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballIdentityGapAnalysis":obstacles,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballCollectionDiagnostics":diagnostics,"queryDate":selected_day}),flush=True)
-        metadata=META["recover"](all_rows,matches,checked,complete_page)
+        try:
+            manifest=json.loads((ROOT/"data/volleyball-official-fixture-confirmations.json").read_text(encoding="utf-8"))
+            confirmations=manifest.get("records",[]) if isinstance(manifest,dict) and manifest.get("schemaVersion")==1 else []
+        except (OSError,ValueError,TypeError):confirmations=[]
+        official=official_fixture_metadata(all_rows,state.get("sourceIdentityReviews"),confirmations,checked)
+        state["officialFixtureMetadata"]=official
+        print(json.dumps({"volleyballOfficialFixtureMetadata":official,"queryDate":selected_day}),flush=True)
+        metadata=official["recoveredFields"]+META["recover"](all_rows,matches,checked,complete_page)
         corroborated=corroborated_metadata(all_rows,matches,selected_day,checked,complete_page)
         metadata+=corroborated["recoveredFields"]
         state["corroboratedMetadata"]=corroborated
