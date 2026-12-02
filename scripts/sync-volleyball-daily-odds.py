@@ -32,13 +32,15 @@ def stage(r):
     pre=p in ("prematch","pre_match","pre_game","pregame") or s in ("prematch","pre_match","pre_game","pregame") or r.get("inPlay") is False
     return "conflict" if live and pre else "live" if live else "prematch" if pre else "unknown"
 
-def pairs(matches,records,now):
+def pairs(matches,records,now,diagnostics=None):
     counts=Counter(m["id"] for m in matches)
     index={m["id"]:m for m in matches if counts[m["id"]]==1 and m.get("status") in ("scheduled","live") and not m.get("sourceConflicts")}
     groups=defaultdict(lambda:defaultdict(set))
+    seen=set(); eligible=set(); incomplete=set(); conflicting=set()
     for r in records:
         if not isinstance(r,dict) or r.get("market")!="moneyline" or r.get("period") not in ("match","match-inplay") or r.get("unit")!="winner" or r.get("line") not in ("",None):
             continue
+        if isinstance(r.get("matchId"),str) and r["matchId"] in counts:seen.add(r["matchId"])
         if r.get("identityVerified") is False or r.get("sourceConflicts") or r.get("conflict"):continue
         m=index.get(r.get("matchId"))
         if not m or not m.get("a") or not m.get("b") or m["a"]==m["b"] or (r.get("a"),r.get("b"))!=(m.get("a"),m.get("b")):
@@ -73,21 +75,37 @@ def pairs(matches,records,now):
         if basis is not None and not isinstance(basis,str):continue
         key=(m["id"],t,provider,source,book.strip(),st,r["period"],str(sid or ""),basis or "")
         groups[key][side].add(p)
+        eligible.add(m['id'])
     best={}
     for (mid,t,provider,source,book,st,period,sid,basis),sides in sorted(groups.items()):
-        if set(sides)!={"A","B"} or any(len(v)!=1 for v in sides.values()): continue
+        if any(len(v)!=1 for v in sides.values()):
+            conflicting.add(mid);continue
+        if set(sides)!={"A","B"}:
+            incomplete.add(mid);continue
         q=dict(market="match_winner",phase=st,checkedAt=t.isoformat(),provider=provider,source=source,
                sameBookmaker=True,sides=[dict(bookmaker=book,price=next(iter(sides[s]))) for s in ("A","B")],
                observationBasis="archive_verified_pair")
         if sid:q["sourceMatchId"]=sid
         if basis:q["archiveObservationBasis"]=basis
         if mid not in best or t>instant(best[mid]["checkedAt"]): best[mid]=q
+    if diagnostics is not None:
+        active={m['id'] for m in matches if m.get('status') in ('scheduled','live')}
+        reasons=Counter()
+        for mid in active:
+            reason=('eligibleArchivePair' if mid in best else 'fixtureIdentityConflict' if mid not in index else
+                    'noMatchWinnerArchiveRecords' if mid not in seen else
+                    'allRecordsRejectedByEligibility' if mid not in eligible else
+                    'conflictingEligibleGroup' if mid in conflicting else
+                    'incompleteEligibleGroup' if mid in incomplete else 'otherUnpairedGroup')
+            reasons[reason]+=1
+        diagnostics.update({k:reasons[k] for k in ('eligibleArchivePair','fixtureIdentityConflict','noMatchWinnerArchiveRecords','allRecordsRejectedByEligibility','conflictingEligibleGroup','incompleteEligibleGroup','otherUnpairedGroup')})
     return best
 
 def apply(doc,archive,now):
     if doc.get("sport")!="volleyball" or archive.get("sport")!="volleyball" or doc.get("date")!=archive.get("date"):
         raise ValueError("Snapshot identity mismatch")
-    found=pairs(doc["matches"],archive["records"],now)
+    gaps={}
+    found=pairs(doc["matches"],archive["records"],now,gaps)
     changed=0
     fresh_pair=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["fresh_pair"]
     for m in doc["matches"]:
@@ -105,7 +123,8 @@ def apply(doc,archive,now):
     live={m["id"] for m in doc["matches"] if m.get("status")=="live"}
     return {"eligiblePairs":len(found),"changed":changed,"activeFixtures":len(active),
             "activeWithArchivePair":len(active.intersection(found)),
-            "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found))}
+            "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found)),
+            "activeArchiveGapReasons":gaps}
 
 def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
