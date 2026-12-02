@@ -719,3 +719,41 @@ assert new[date]['pagesExpected']==2 and new[date]['followupPageOrder']==[2] and
 assert beta['volleyball_followup_order'](3,saved[date])==[2,3]
 assert 'status' not in saved[date] and 'matches' not in saved[date]
 print('PASS: persistent badminton page ordering hints survive failures and deferrals without restamping or claiming coverage')
+
+# Current-day Betapilive follow-ups must finish before another date can
+# consume the shared budget; independent early public jobs remain parallel.
+wave_node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='current_beta_wave')
+wave_scope={}
+exec(compile(ast.Module(body=[wave_node],type_ignores=[]),'beta-wave','exec'),wave_scope)
+wave=wave_scope['current_beta_wave']
+day=dt.date(2026,12,2);next_day=day+dt.timedelta(days=1)
+sports=('football','basketball','volleyball','badminton')
+current=[('beta',s,None,None,day) for s in sports]
+independent=[('ai',s,None,None,None) for s in sports]
+later=[('beta','badminton',None,None,next_day),('scores24','badminton',None,None,day),('beta','football',None,None,next_day)]
+jobs=current+independent+later
+class FakeFuture:
+ def __init__(self,fn,job,pool):self.fn=fn;self.job=job;self.pool=pool
+ def result(self):
+  self.pool.finished.append(self.job)
+  return self.fn(self.job)
+class FakePool:
+ def __init__(self):self.submitted=[];self.finished=[];self.batches=[]
+ def submit(self,fn,job):
+  self.submitted.append(job)
+  return FakeFuture(fn,job,self)
+ def map(self,fn,items):
+  self.batches.append(list(items))
+  if self.submitted:
+   assert all(j in self.finished for j in current)
+   assert self.submitted==current+independent
+   assert not any(j in self.finished for j in independent)
+  return map(fn,items)
+pool=FakePool()
+assert list(wave(jobs,day,lambda j:j,pool))==jobs
+assert pool.batches==[later] and len(pool.submitted)==8
+pool=FakePool()
+assert list(wave(later,day,lambda j:j,pool))==later and not pool.submitted
+# Same jobs and same shared request limit; the barrier cannot add a request.
+assert sorted(map(str,jobs))==sorted(map(str,pool.batches[0]+current+independent))
+print('PASS: all current-day Betapilive boards finish before later dated requests; independent first-wave jobs preserved')
