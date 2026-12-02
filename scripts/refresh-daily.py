@@ -195,11 +195,18 @@ def recover_unlinked_event(record,doc):
   code=re.match(r'^(?:ITF\s+)?(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100))\b(?=\s|[-:])',name,re.I)
   if code:
    expected='men' if code[1][0].upper()=='M' else 'women'
-   if expected!=e['gender']:continue
+   # Contradictory explicit edition evidence cannot be ignored in favor
+   # of another candidate on the same page.
+   if expected!=e['gender']:return False
    if e['level']=='unconfirmed':e['level']='ITF'
+   elif e['level']!='ITF':return False
   # Explicit tour evidence is required for a generic Futures group.
   # URL gender alone does not establish tour level.
   if e['level']=='unconfirmed':continue
+  prior_candidate=candidates.get(url)
+  if prior_candidate and (prior_candidate['level']!=e['level'] or prior_candidate['gender']!=e['gender'] or (prior_candidate['country'] and e['country'] and prior_candidate['country']!=e['country'])):return False
+  # Repeated breadcrumbs must not discard a previously explicit country.
+  if prior_candidate and prior_candidate['country'] and not e['country']:e['country']=prior_candidate['country']
   candidates[url]=e
  if len(candidates)!=1:return False
  event=next(iter(candidates.values()))
