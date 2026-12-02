@@ -309,6 +309,28 @@ def basketball_special_scope(f,row,scope):
   return M['textkey'](row.get('gender')) in ('','men','male','m')
  return True
 
+def basketball_espn_ncaa_context(row):
+ # The expanded ESPN Division I feed has explicit gender and league context
+ # even where venue country is missing. Do not fabricate venue country.
+ if row.get('competition')=="NCAA Men's Basketball":gender,slug='men','mens-college-basketball'
+ elif row.get('competition')=="NCAA Women's Basketball":gender,slug='women','womens-college-basketball'
+ else:return None
+ if row.get('gender')!=gender or M['country_key'](row.get('country')) not in ('','US'):return None
+ if row.get('sourceConflicts'):return None
+ contexts=row.get('sourceContexts')
+ if not isinstance(contexts,list):return None
+ candidates=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in ('basketball/mens-college-basketball','basketball/womens-college-basketball')]
+ if len(candidates)!=1:return None
+ c=candidates[0];year=c.get('seasonYear');ids=c.get('teamIds')
+ if type(year) is not int or not 1901<=year<=2100:return None
+ if c.get('feed')!='basketball/'+slug or c.get('leagueSlug')!=slug or c.get('leagueName')!=row['competition']:return None
+ if c.get('tableKey')!='ESPN|basketball/'+slug+'|'+str(year):return None
+ if not isinstance(ids,list) or len(ids)!=2 or not all(isinstance(v,str) and re.fullmatch(r'[1-9][0-9]*',v) for v in ids) or ids[0]==ids[1]:return None
+ return gender,str(year-1)+'-'+str(year)
+def basketball_espn_ncaa_scope(f,row):
+ scope=(M['country_key'](f.get('country')),f.get('leagueId'),f.get('league'))
+ expected={('US','116','NCAA'):'men',('US','423','NCAA Women'):'women'}.get(scope)
+ return bool(expected and basketball_espn_ncaa_context(row)==(expected,f.get('season')))
 def basketball_alias_proposals(valid,primary):
  proposals={}
  for f in valid:
@@ -337,8 +359,9 @@ def basketball_alias_proposals(valid,primary):
    if forward!=reverse:candidates.append((row,reverse))
   if len(candidates)!=1:continue
   row,reverse=candidates[0]
-  if row.get('competition') not in BASKETBALL_SCOPED_LEAGUES.get(scope,()) or not basketball_special_scope(f,row,scope):continue
-  if M['country_key'](row.get('country'))!=scope[0] or not M['compatible_context'](f,row):continue
+  espn=basketball_espn_ncaa_scope(f,row)
+  if not espn and (row.get('competition') not in BASKETBALL_SCOPED_LEAGUES.get(scope,()) or not basketball_special_scope(f,row,scope)):continue
+  if (not espn and M['country_key'](row.get('country'))!=scope[0]) or not M['compatible_context'](f,row):continue
   if row.get('date')!=t.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat() or row.get('sourceConflicts'):continue
   if scope[0]=='US' and scope[1] in ('116','20') and M['textkey'](row.get('gender')) not in ('','men','male','m'):continue
   if scope==('US','423','NCAA Women') and not basketball_ncaa_gender_ok(f,row):continue
@@ -383,14 +406,15 @@ def resolve_games(sources,primary,sport):
   if not row.get('id') or row_counts[row['id']]!=1 or row.get('sourceConflicts') or base_proposals[row['id']]-{sid}:continue
   start=instant(f.get('kickoff_utc'))
   if not start or row.get('date')!=start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat():continue
+  espn=basketball_espn_ncaa_scope(f,row)
   explicit=bool(names and row.get('competition') in names)
   reserved_alias=any(c==country and label==f.get('league') and row.get('competition') in labels for (c,_,label),labels in BASKETBALL_SCOPED_LEAGUES.items())
   qualified=not reserved_alias and basketball_country_qualified_league(f,row)
-  if M['country_key'](row.get('country'))!=country or not (explicit or qualified) or not M['compatible_context'](f,row):continue
+  if (not espn and M['country_key'](row.get('country'))!=country) or not (explicit or qualified or espn) or not M['compatible_context'](f,row):continue
   if explicit and not basketball_special_scope(f,row,(country,f.get('leagueId'),f.get('league'))):continue
   # For the general exact country-prefix case, the league ID must also be
   # unambiguous among this response's identical league labels and countries.
-  if not explicit and len({g.get('leagueId') for g in valid if M['country_key'](g.get('country'))==country and g.get('league')==f.get('league')})!=1:continue
+  if not explicit and not espn and len({g.get('leagueId') for g in valid if M['country_key'](g.get('country'))==country and g.get('league')==f.get('league')})!=1:continue
   # Only equivalent confirmed lifecycle states. Do not resolve a reschedule
   # or source disagreement by changing status or ignoring the conflict.
   status=f.get('status');canonical=str(row.get('status') or '').casefold()
@@ -398,7 +422,12 @@ def resolve_games(sources,primary,sport):
   home,away=M['textkey'](f['home']),M['textkey'](f['away'])
   a,b=M['textkey'](row['a']),M['textkey'](row['b'])
   if (home,away) not in ((a,b),(b,a)) or home==away:continue
-  links[sid]={**row,'_movioddsReversed':home==b,'_movioddsMappingMode':'api_basketball_country_league_exact' if explicit else 'api_basketball_country_qualified_exact'}
+  if espn and status in ('FT','AOT'):
+   total=f.get('reportedTotal');score=row.get('score')
+   if not isinstance(total,list) or len(total)!=2 or any(type(v) is not int or not 0<=v<10000 for v in total) or total[0]==total[1]:continue
+   if not isinstance(score,list) or len(score)!=2 or not all(type(v) is int or isinstance(v,str) and v.isascii() and v.isdecimal() and len(v)<5 for v in score):continue
+   if (total[::-1] if home==b else total)!=[int(v) for v in score]:continue
+  links[sid]={**row,'_movioddsReversed':home==b,'_movioddsMappingMode':'api_basketball_espn_ncaa_context_exact' if espn else 'api_basketball_country_league_exact' if explicit else 'api_basketball_country_qualified_exact'}
  # Add explicit observed aliases only after the original resolver. Preserve
  # all existing ambiguity vetoes and reject competing proposals.
  aliases=basketball_alias_proposals(valid,primary)

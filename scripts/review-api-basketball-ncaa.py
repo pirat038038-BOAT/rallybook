@@ -80,7 +80,7 @@ def unresolved_review(f,eligible,group):
 
 def review(source,canonical,day):
     source=[r for r in source if r.get('leagueId') in ('116','423') and M['country_key'](r.get('country'))=='US']
-    canonical=[r for r in canonical if r.get('date')==day and not r.get('sourceConflicts') and M['country_key'](r.get('country'))=='US' and ncaa_category(r)]
+    canonical=[r for r in canonical if r.get('date')==day and not r.get('sourceConflicts') and (M['country_key'](r.get('country'))=='US' or I['basketball_espn_ncaa_context'](r)) and ncaa_category(r)]
     sources=[{'id':r['sourceMatchId'],'home':r['a'],'away':r['b'],'homeId':r.get('aId'),'awayId':r.get('bId'),'league':r['competition'],'leagueId':r['leagueId'],'season':r.get('season'),'country':r.get('country'),'kickoff_utc':r['start'],'status':r.get('sourceStatus'),'reportedTotal':r.get('score') if r.get('scoreBasis')=='provider_reported' else None,'sport':M['SPORTS']['basketball']} for r in source]
     # The full resolver must see the full canonical board (caller passes it
     # separately to avoid a false claim of a unique cross-league mapping).
