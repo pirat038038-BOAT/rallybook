@@ -197,5 +197,32 @@ class Tests(unittest.TestCase):
             self.assertFalse(M["complete_source_page"]({**p,"meta":{**p["meta"],**change}}))
         self.assertFalse(M["complete_source_page"]({"data":[{}],"meta":{}}))
 
+
+    def test_display_name_matching_and_reverse_score_orientation(self):
+        A=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
+        m={"sport":"volleyball","code":"m4fti","league_code":"l4wq","league_name":"Example League","start_at":"2026-12-01T01:00:00Z","status":"Finished","status_code":"final","home_team":{"code":"t2s","name":"Alpha","display_name":"Alpha Club","score":3},"away_team":{"code":"t9k","name":"Beta","display_name":"Beta Club","score":0},"set_scores":{f"s{i}":{"home":25,"away":20} for i in range(1,4)}}
+        r={"id":"x","a":"Beta Club","b":"Alpha Club","competition":"Example League","start":"2026-12-01T08:00:00+07:00","status":"completed","score":["0","3"],"winner":2,"periodScores":[["20"],["25",None]]}
+        preview=[]
+        result=A["compare"]([m],[r],"2026-12-01",preview)
+        self.assertEqual(result["uniqueExactMatches"],1)
+        self.assertEqual(result["displayNameMatches"],1)
+        self.assertEqual(result["potentialFinalSetRecovery"],1)
+        self.assertEqual({(x["side"],x["set"],x["points"]) for x in preview},{("A",2,20),("A",3,20),("B",2,25),("B",3,25)})
+        second={**r,"id":"y","a":"Beta","b":"Alpha"}
+        self.assertEqual(A["compare"]([m],[r,second],"2026-12-01")["sourceMultiLocalAmbiguity"],2)
+        self.assertEqual(A["compare"]([m],[r,second],"2026-12-01")["uniqueExactMatches"],0)
+        bad={**m,"code":None}
+        preview=[]
+        result=A["compare"]([bad],[r],"2026-12-01",preview)
+        self.assertEqual(result["nameOnlyReviewMatches"],1)
+        self.assertEqual(result["sourceNameOnlyRows"],1)
+        self.assertEqual(result["uniqueExactMatches"],0)
+        self.assertEqual(preview,[])
+        self.assertEqual(A["compare"]([m,bad],[r],"2026-12-01")["ambiguousMatches"],1)
+        overlap={**m,"away_team":{**m["away_team"],"display_name":"Alpha Club"}}
+        self.assertEqual(A["compare"]([overlap],[r],"2026-12-01")["sourceNameIdentityValid"],0)
+        for change in ({"competition":"Other League"},{"start":"2026-12-01T08:01:00+07:00"}):
+            self.assertEqual(A["compare"]([m],[{**r,**change}],"2026-12-01")["uniqueExactMatches"],0)
+
 if __name__=="__main__":
     unittest.main()
