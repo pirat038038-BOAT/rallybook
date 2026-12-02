@@ -1,7 +1,7 @@
 """Free-tier odds supplement: one board per sport/hour, tennis as a supplement, no paid calls.
 Reserve before network access using the serialized main workflow. Source rights
 and free-plan confirmation are explicit opt-ins. No secrets in public output."""
-import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io,hashlib
+import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io,hashlib,tempfile
 from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
@@ -45,15 +45,75 @@ def verify_reservation_head():
  if not reservation_head_current(local,remote):
   # No quota ledger has been changed; do not consume a slot in a stale checkout.
   raise ReservationError('Reservation preflight: main advanced; no quota reserved',75)
+def quota_snapshot_path():
+ return TICKET.with_name(TICKET.stem+'-ledger.json')
+
+def quota_snapshot(ledger):
+ save(quota_snapshot_path(),{'run':os.environ.get('GITHUB_RUN_ID'),'attempt':os.environ.get('GITHUB_RUN_ATTEMPT'),'ledger':ledger})
+
+def report_ledger():
+ snapshot=read(quota_snapshot_path(),{})
+ if os.environ.get('GITHUB_RUN_ID') and snapshot.get('run')==os.environ.get('GITHUB_RUN_ID') and snapshot.get('attempt')==os.environ.get('GITHUB_RUN_ATTEMPT'):
+  return snapshot['ledger']
+ return read(LEDGER,{'slots':{}})
+
+def reserve_on_current_main():
+ # A concurrent code merge must not force a dirty refresh to checkout or
+ # rebase unverified data. Build a ledger-only commit on the fetched tip,
+ # using an isolated Git index. Normal non-force push is the atomic gate.
+ def git(*args,env=None,input=None):
+  return subprocess.run(['git',*args],cwd=ROOT,env=env,input=input,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=45).stdout
+ git('fetch','--no-tags','origin','refs/heads/main')
+ tip=git('rev-parse','FETCH_HEAD').strip()
+ if not re.fullmatch(r'[0-9a-f]{40}',tip):
+  raise ReservationError('Invalid fetched main tip; no provider call',75)
+ # Do not apply an older collector's quota or permission logic when its code
+ # or workflow has changed since checkout.
+ for path in ('scripts/free-odds-supplement.py','.github/workflows/hourly-tennis-data.yml'):
+  if git('show','HEAD:'+path)!=git('show',tip+':'+path):
+   raise ReservationError('Reservation policy changed; no provider call',75)
+ rel=str(LEDGER.relative_to(ROOT))
+ ledger=json.loads(git('show',tip+':'+rel))
+ last=json.loads(git('show',tip+':data/free-odds-last-attempt.json'))
+ slots=ledger.get('slots') if isinstance(ledger,dict) else None
+ if not isinstance(slots,dict) or any(not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}',k) or not isinstance(v,list) or any(s not in SPORTS for s in v) or len(v)!=len(set(v)) for k,v in slots.items()):
+  raise ReservationError('Invalid remote quota ledger; no provider call',75)
+ t=now()
+ if last.get('blockedMonth')==slot(t)[:7]:
+  quota_snapshot(ledger);return t,[]
+ sports=reserve_slots(ledger,t)
+ if not sports:
+  quota_snapshot(ledger);return t,[]
+ with tempfile.TemporaryDirectory() as folder:
+  env={**os.environ,'GIT_INDEX_FILE':str(pathlib.Path(folder)/'index'),
+   'GIT_AUTHOR_NAME':'rallybook-hourly-bot','GIT_AUTHOR_EMAIL':'41898282+github-actions[bot]@users.noreply.github.com',
+   'GIT_COMMITTER_NAME':'rallybook-hourly-bot','GIT_COMMITTER_EMAIL':'41898282+github-actions[bot]@users.noreply.github.com'}
+  git('read-tree',tip,env=env)
+  blob=git('hash-object','-w','--stdin',env=env,input=json.dumps(ledger,ensure_ascii=False,separators=(',',':'))).strip()
+  git('update-index','--cacheinfo','100644,'+blob+','+rel,env=env)
+  tree=git('write-tree',env=env).strip()
+  commit=git('commit-tree',tree,'-p',tip,'-m','Reserve free odds request slots',env=env).strip()
+  try:git('push','origin',commit+':refs/heads/main',env=env)
+  except subprocess.CalledProcessError as e:
+   raise ReservationError('Isolated reservation push rejected or unconfirmed; no provider call',76) from e
+ quota_snapshot(ledger)
+ return t,sports
+
 def reserve():
  TICKET.unlink(missing_ok=True)
+ quota_snapshot_path().unlink(missing_ok=True)
  if not enabled():print('Free supplement disabled: missing free key or publication approval');return
  last=read(ROOT/'data/free-odds-last-attempt.json',{})
  if last.get('blockedMonth')==slot(now())[:7]:print('Free supplement paused after provider rate limit until next UTC month');return
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Only serialized main workflow can reserve requests')
  t=now();ledger=read(LEDGER,{'slots':{}});sports=reserve_slots(ledger,t)
  if not sports:return
- verify_reservation_head()
+ try:verify_reservation_head()
+ except ReservationError as e:
+  if e.exit_code!=75:raise
+  t,sports=reserve_on_current_main()
+  if sports:save(TICKET,{'slot':slot(t),'sports':sports,'run':os.environ.get('GITHUB_RUN_ID'),'attempt':os.environ.get('GITHUB_RUN_ATTEMPT')})
+  return
  # The later non-force push remains the authoritative race-safe gate.
  # Never retry a possibly committed reservation or issue an API call without a ticket.
  save(LEDGER,ledger)
@@ -1357,7 +1417,7 @@ def recovery_report(coverage_report,day,stamp,dist=D):
   out[sport]=recovery_queue(fixtures,history['records'],list(s['marketCoverage']),stamp)
  return out
 def report_plan():
- t=now();ledger=read(LEDGER,{'slots':{}});month=slot(t)[:7]
+ t=now();ledger=report_ledger();month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
  cov=coverage(audit)
  overlay_status='ok';overlay_counts={}
