@@ -943,3 +943,32 @@ for home,away,kickoff,ids in [
   bad=M['mapping_index']([rows[0],{**rows[1],'id':invalid}],'football')
   assert M['football_duplicate_evidence'](source,bad)['classification']=='unknown_namespace'
 print('PASS three observed DFB Pokal Scores24 namespaces and ambiguity quarantine')
+
+# The Bangkok-date audit is additive and never changes canonical identities.
+date_audit=M['football_date_coverage']
+stamp=M['instant']('2026-12-02T08:01:00Z')
+rows=[
+ {'kickoffUtc':'2026-11-30T16:59:59Z','state':'unmatched'},
+ {'kickoffUtc':'2026-11-30T17:00:00Z','state':'matched'},
+ {'kickoffUtc':'2026-12-01T17:00:00Z','state':'matched'},
+ {'kickoffUtc':'2026-12-02T16:59:59Z','state':'review_only'},
+ {'kickoffUtc':'2026-12-02T17:00:00Z','state':'supplemental'},
+ {'kickoffUtc':'2026-12-05T16:59:59Z','state':'unmatched'},
+ {'kickoffUtc':'2026-12-05T17:00:00Z','state':'unmatched'},
+ {'kickoffUtc':'2026-12-09T17:00:00Z','state':'unmatched'},
+ {'kickoffUtc':'2026-12-02T12:00:00','state':'unmatched'},
+ {'kickoffUtc':None,'state':'unmatched'}]
+before=[dict(row) for row in rows]
+audit=date_audit(rows,stamp)
+assert rows==before
+assert audit['referenceDate']=='2026-12-02' and audit['timezone']=='Asia/Bangkok'
+assert audit['overlayWindow']=={'total':5,'states':{'matched':2,'review_only':1,'supplemental':1,'unmatched':1},'canonicalPct':40.0,'canonicalOrSupplementalPct':60.0}
+assert audit['byDate']['2026-12-02']['total']==2
+assert audit['byHorizon']['before_overlay_window']['total']==1
+assert audit['byHorizon']['next_4_to_7_days']['total']==1
+assert audit['byHorizon']['next_8_plus_days']['total']==1
+assert audit['byHorizon']['invalid_kickoff']['total']==2
+assert sum(x['total'] for x in audit['byHorizon'].values())==len(rows)
+assert sum(x['total'] for x in audit['byDate'].values())==8
+assert date_audit([],stamp)['overlayWindow']['canonicalPct'] is None
+print('PASS football Bangkok date, overlay boundaries, invalid timestamps and denominator conservation')
