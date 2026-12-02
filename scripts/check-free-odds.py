@@ -865,3 +865,19 @@ e=M['football_duplicate_evidence'](src,M['mapping_index']([r1,r1],'football'))
 assert e['candidateCount']==2 and e['distinctIds']==1
 assert not M['football_duplicate_evidence']({**src,'gender':'men'},M['mapping_index']([r1,{**r2,'gender':'women'}],'football'))
 print('PASS football duplicate review evidence; no automatic merging')
+
+# Provider namespaces are diagnostic only; all ambiguous fixtures remain blocked.
+for ids,classification,counts,unknown in [
+ (['espn-football-1','betapilive-football-2'],'cross_provider_candidates',{'espn':1,'betapilive':1},0),
+ (['betapilive-football-1','betapilive-football-2'],'same_provider_multiple_ids',{'betapilive':2},0),
+ (['espn-football-1','betapilive-football-2','betapilive-football-3'],'same_provider_multiple_ids',{'espn':1,'betapilive':2},0),
+ (['espn-football-1','espn-football-1'],'repeated_canonical_id',{'espn':1},0),
+ (['espn-football-1','other-fixture-2'],'unknown_namespace',{'espn':1},1),
+ (['api-football-football-1','thesportsdb-football-2'],'cross_provider_candidates',{'api-football':1,'thesportsdb':1},0)]:
+ rows=[{**r1,'id':mid} for mid in ids]
+ idx=M['mapping_index'](rows,'football')
+ e=M['football_duplicate_evidence'](src,idx)
+ assert e['classification']==classification,(ids,e)
+ assert e['providerIdCounts']==counts and e['unknownIdCount']==unknown
+ assert M['smart_bind'](src,idx,'football') is None
+print('PASS football duplicate provider namespace classification and quarantine')
