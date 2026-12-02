@@ -32,47 +32,60 @@ def stage(r):
     pre=p in ("prematch","pre_match","pre_game","pregame") or s in ("prematch","pre_match","pre_game","pregame") or r.get("inPlay") is False
     return "conflict" if live and pre else "live" if live else "prematch" if pre else "unknown"
 
-def pairs(matches,records,now,diagnostics=None):
+def pairs(matches,records,now,diagnostics=None,rejection_details=None):
     counts=Counter(m["id"] for m in matches)
     index={m["id"]:m for m in matches if counts[m["id"]]==1 and m.get("status") in ("scheduled","live") and not m.get("sourceConflicts")}
     groups=defaultdict(lambda:defaultdict(set))
     seen=set(); eligible=set(); incomplete=set(); conflicting=set()
+    rejected=defaultdict(Counter)
+    def reject(record,reason):
+        mid=record.get('matchId')
+        if rejection_details is not None and isinstance(mid,str) and mid in index:rejected[mid][reason]+=1
     for r in records:
         if not isinstance(r,dict) or r.get("market")!="moneyline" or r.get("period") not in ("match","match-inplay") or r.get("unit")!="winner" or r.get("line") not in ("",None):
             continue
         if isinstance(r.get("matchId"),str) and r["matchId"] in counts:seen.add(r["matchId"])
-        if r.get("identityVerified") is False or r.get("sourceConflicts") or r.get("conflict"):continue
+        if r.get("identityVerified") is False or r.get("sourceConflicts") or r.get("conflict"):
+            reject(r,"recordIdentityConflict");continue
         m=index.get(r.get("matchId"))
         if not m or not m.get("a") or not m.get("b") or m["a"]==m["b"] or (r.get("a"),r.get("b"))!=(m.get("a"),m.get("b")):
-            continue
+            reject(r,"fixtureSidesMismatch");continue
         if any(norm(r.get(k)) in HISTORICAL for k in ("phase","stage")) or norm(r.get("observationBasis"))=="last_price_change":
-            continue
+            reject(r,"historicalObservation");continue
         st=stage(r)
         if st=="conflict" or (r.get("period")=="match-inplay" and st!="live") or (m["status"]=="live" and st!="live") or (m["status"]=="scheduled" and st not in ("prematch","unknown")):
-            continue
+            reject(r,"stageMismatch");continue
         t=instant(r.get("checkedAt"))
         if not t or not 0<=(now-t).total_seconds()<=3600:
-            continue
+            reject(r,"invalidOrFutureTimestamp" if not t or t>now else "staleObservation");continue
         start=instant(m.get("start"))
-        if not start:continue
-        if m["status"]=="scheduled" and now>=start:continue
-        if m["status"]=="live" and t<start:continue
+        if not start:
+            reject(r,"invalidKickoff");continue
+        if m["status"]=="scheduled" and now>=start:
+            reject(r,"scheduledPastKickoff");continue
+        if m["status"]=="live" and t<start:
+            reject(r,"liveBeforeKickoff");continue
         book=r.get("bookmaker")
         if not isinstance(book,str) or norm(book) in ("","unknown","ไม่ระบุ_bookmaker","not_disclosed","n/a","-"):
-            continue
+            reject(r,"unnamedBookmaker");continue
         source,provider=r.get("source"),r.get("provider")
-        if not isinstance(source,str) or not isinstance(provider,str) or not provider.strip(): continue
+        if not isinstance(source,str) or not isinstance(provider,str) or not provider.strip():
+            reject(r,"invalidSource");continue
         try:
             u=urlsplit(source)
-            if u.scheme!="https" or not u.hostname or u.username or u.password: continue
+            if u.scheme!="https" or not u.hostname or u.username or u.password:
+                reject(r,"invalidSource");continue
         except ValueError:
-            continue
+            reject(r,"invalidSource");continue
         p,side=r.get("price"),r.get("selection")
-        if type(p) not in (int,float) or not 1<p<100000 or side not in ("A","B"): continue
+        if type(p) not in (int,float) or not 1<p<100000 or side not in ("A","B"):
+            reject(r,"invalidPriceOrSelection");continue
         sid=r.get("sourceMatchId")
-        if sid is not None and not isinstance(sid,(str,int)):continue
+        if sid is not None and not isinstance(sid,(str,int)):
+            reject(r,"invalidSourceMatchId");continue
         basis=r.get("observationBasis")
-        if basis is not None and not isinstance(basis,str):continue
+        if basis is not None and not isinstance(basis,str):
+            reject(r,"invalidObservationBasis");continue
         key=(m["id"],t,provider,source,book.strip(),st,r["period"],str(sid or ""),basis or "")
         groups[key][side].add(p)
         eligible.add(m['id'])
@@ -99,13 +112,23 @@ def pairs(matches,records,now,diagnostics=None):
                     'incompleteEligibleGroup' if mid in incomplete else 'otherUnpairedGroup')
             reasons[reason]+=1
         diagnostics.update({k:reasons[k] for k in ('eligibleArchivePair','fixtureIdentityConflict','noMatchWinnerArchiveRecords','allRecordsRejectedByEligibility','conflictingEligibleGroup','incompleteEligibleGroup','otherUnpairedGroup')})
+    if rejection_details is not None:
+        # Only fixtures for which every candidate failed an existing gate.
+        # First failing gate per record; a fixture may have several reasons.
+        mids=(seen & set(index))-eligible
+        records_by_reason=Counter();fixtures_by_reason=Counter()
+        for mid in mids:
+            records_by_reason.update(rejected[mid])
+            fixtures_by_reason.update(rejected[mid].keys())
+        rejection_details.update(fixtures=len(mids),recordsByFirstRejectedGate=dict(sorted(records_by_reason.items())),
+                                 fixturesByRejectedGate=dict(sorted(fixtures_by_reason.items())))
     return best
 
 def apply(doc,archive,now):
     if doc.get("sport")!="volleyball" or archive.get("sport")!="volleyball" or doc.get("date")!=archive.get("date"):
         raise ValueError("Snapshot identity mismatch")
-    gaps={}
-    found=pairs(doc["matches"],archive["records"],now,gaps)
+    gaps={};rejections={}
+    found=pairs(doc["matches"],archive["records"],now,gaps,rejections)
     changed=0
     fresh_pair=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["fresh_pair"]
     for m in doc["matches"]:
@@ -124,7 +147,7 @@ def apply(doc,archive,now):
     return {"eligiblePairs":len(found),"changed":changed,"activeFixtures":len(active),
             "activeWithArchivePair":len(active.intersection(found)),
             "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found)),
-            "activeArchiveGapReasons":gaps}
+            "activeArchiveGapReasons":gaps,"activeArchiveRejectionDetails":rejections}
 
 def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
