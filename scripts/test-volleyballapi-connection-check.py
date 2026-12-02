@@ -51,6 +51,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["probe"]("test",Opener(error=URLError("private error")))["status"],"connection_failed")
     def test_exhausted(self):
         self.assertEqual(M["safe_report"](response(calls={"today":50,"this_month":50}))["remaining"],0)
+    def test_private_main_context(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"event.json"
+            env={"GITHUB_ACTIONS":"true","GITHUB_REF":"refs/heads/main",
+                 "GITHUB_REPOSITORY":"pirat038038-BOAT/rallybook","GITHUB_EVENT_PATH":str(path)}
+            context=M["private_main_context"]
+            self.assertFalse(context(env))
+            for repo,expected in [
+                ({"full_name":env["GITHUB_REPOSITORY"],"private":True,"visibility":"private"},True),
+                ({"full_name":env["GITHUB_REPOSITORY"],"private":True},True),
+                ({"full_name":env["GITHUB_REPOSITORY"],"private":False,"visibility":"public"},False),
+                ({"full_name":env["GITHUB_REPOSITORY"],"private":True,"visibility":"public"},False),
+                ({"full_name":env["GITHUB_REPOSITORY"],"private":"true"},False),
+                ({"full_name":"other/repo","private":True},False),
+                ({},False)]:
+                path.write_text(json.dumps({"repository":repo}),encoding="utf-8")
+                self.assertEqual(context(env),expected)
+            path.write_text(json.dumps({"repository":{"full_name":env["GITHUB_REPOSITORY"],"private":True}}),encoding="utf-8")
+            self.assertFalse(context(dict(env,GITHUB_REF="refs/heads/test")))
+            self.assertFalse(context(dict(env,GITHUB_ACTIONS="false")))
+            path.write_text("not json",encoding="utf-8")
+            self.assertFalse(context(env))
     def test_no_redirect(self):
         self.assertIsNone(M["NoRedirect"]().redirect_request(None,None,302,"",{},"https://other.invalid"))
 
