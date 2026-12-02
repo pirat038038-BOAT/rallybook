@@ -1,12 +1,12 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "46829550074-1-c5bece59c2c44dd2",
-  "commit": "f290aeef0c79522f1ad4435d62e7df7500692c92",
-  "changedFiles": 147,
+  "revision": "46830835114-1-11fd0214a8ca4a1a",
+  "commit": "9df110b2432dc1574aeeaec92212ab497bbad977",
+  "changedFiles": 149,
   "readbackFiles": 169,
   "verifiedThrough": "2026-12-02",
-  "sourceUpdatedAt": "2026-12-02T14:10:42.471136+07:00",
-  "activatedAt": "2026-12-02T07:16:35.834Z",
+  "sourceUpdatedAt": "2026-12-02T14:17:48.792394+07:00",
+  "activatedAt": "2026-12-02T07:24:23.962Z",
   "workRequired": true,
   "dataPublicationVerified": true,
   "currentDayPublicationVerified": true,
@@ -74,37 +74,37 @@
     "football": {
       "date": "2026-12-02",
       "matches": 225,
-      "attemptedAt": "2026-12-02T14:11:31.896009+07:00",
+      "attemptedAt": "2026-12-02T14:18:47.812489+07:00",
       "connectionStatus": "partial",
-      "sha256": "536e539f3bbaa266a90b8ad09f4cc4a873ea41fa1023bd59a7368bd3e0907453",
+      "sha256": "1a19f2f833671195f2e7252bbc144b00deeefbe4c3b8dd6ba8e2a69472e96d7e",
       "readbackVerified": true
     },
     "basketball": {
       "date": "2026-12-02",
       "matches": 144,
-      "attemptedAt": "2026-12-02T14:11:31.896009+07:00",
+      "attemptedAt": "2026-12-02T14:18:47.812489+07:00",
       "connectionStatus": "partial",
-      "sha256": "caccdb9bc0b06c365f82b27fbff438fdffc66eb434120ab09723652aace9fe5b",
+      "sha256": "cbd4c2df7a1325ca2b4a59177d52836e2479fd831c9e5181456c4d8257864383",
       "readbackVerified": true
     },
     "volleyball": {
       "date": "2026-12-02",
       "matches": 98,
-      "attemptedAt": "2026-12-02T14:11:31.896009+07:00",
+      "attemptedAt": "2026-12-02T14:18:47.812489+07:00",
       "connectionStatus": "partial",
-      "sha256": "1ade73f0e6383d09ac29c0642c02d15c3a18c1a69d2b4486364fb8b6593e41f8",
+      "sha256": "c960315f3ce0792dc9b82763c7dd8cf1480749d3778dca49cd39ee130959f886",
       "readbackVerified": true
     },
     "badminton": {
       "date": "2026-12-02",
       "matches": 184,
-      "attemptedAt": "2026-12-02T14:11:31.896009+07:00",
+      "attemptedAt": "2026-12-02T14:18:47.812489+07:00",
       "connectionStatus": "partial",
-      "sha256": "711aaf4d22c97c6382cd96dc26bfd67a5099ff2810f69cecdeacb5baad3df7c6",
+      "sha256": "f213bf8de04cb8b870e041a17ed5d24b66af9d6f0557832aa7abe3d33356314a",
       "readbackVerified": true
     }
   },
-  "sportsIndexUpdatedAt": "2026-12-02T14:11:31.896009+07:00",
+  "sportsIndexUpdatedAt": "2026-12-02T14:18:47.812489+07:00",
   "sportsDailyLayout": {
     "readerSha256": "d6c80efeda75d8643b5b9822b30089a133b1fdd31bc59182e8281a2c3ea463e5",
     "assetReadbackVerified": true,
@@ -115,7 +115,7 @@
   },
   "sportApiAiFootballBoard": {
     "enabled": true,
-    "checkedAt": "2026-12-02T07:14:08.286230+00:00",
+    "checkedAt": "2026-12-02T07:21:39.756651+00:00",
     "date": "2026-12-02",
     "matches": 69,
     "window": "complete",
@@ -189,18 +189,18 @@
         "standingsCoveragePct": 4.41
       }
     },
-    "sha256": "107258cca86f71524b69cd9957d88029f04da8e9caadcabe64bab5f271a46435",
+    "sha256": "e99ee29447a434e121a131a3753de1b4dd78374dd45e48799bfcf456a987afa6",
     "readerSha256": "d6c80efeda75d8643b5b9822b30089a133b1fdd31bc59182e8281a2c3ea463e5",
     "assetReadbackVerified": true,
     "scope": "separate source rows; not canonical counts or browser rendering"
   },
   "oddsFreshness": {
     "date": "2026-12-02",
-    "generatedAt": "2026-12-02T14:14:14.067578+07:00",
+    "generatedAt": "2026-12-02T14:21:47.390452+07:00",
     "targetIntervalMinutes": 60,
     "sports": {
       "tennis": {
-        "matches": 567,
+        "matches": 573,
         "markets": {
           "1x2": {
             "matchesWithRecordedPrices": 0,
@@ -229,16 +229,16 @@
             "status": "no_verified_current_prices"
           },
           "moneyline": {
-            "matchesWithRecordedPrices": 445,
-            "matchesWithFreshPrices": 442,
-            "matchesWithFreshNamedBookmaker": 442,
-            "freshQuoteRecords": 6490,
+            "matchesWithRecordedPrices": 467,
+            "matchesWithFreshPrices": 463,
+            "matchesWithFreshNamedBookmaker": 463,
+            "freshQuoteRecords": 6684,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 442,
-            "completeFreshCoveragePct": 77.95,
+            "matchesWithCompleteFreshPrices": 463,
+            "completeFreshCoveragePct": 80.8,
             "completeFreshCoverageTargetPct": 80,
-            "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T06:43:10.582667+00:00",
+            "completeFreshCoverageStatus": "meets_target",
+            "latestObservedAt": "2026-12-02T14:19:35.257699+07:00",
             "status": "fresh"
           },
           "handicap": {
@@ -255,55 +255,55 @@
             "status": "no_verified_current_prices"
           },
           "totals": {
-            "matchesWithRecordedPrices": 263,
-            "matchesWithFreshPrices": 261,
-            "matchesWithFreshNamedBookmaker": 261,
-            "freshQuoteRecords": 5586,
+            "matchesWithRecordedPrices": 271,
+            "matchesWithFreshPrices": 269,
+            "matchesWithFreshNamedBookmaker": 269,
+            "freshQuoteRecords": 5676,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 261,
-            "completeFreshCoveragePct": 46.03,
+            "matchesWithCompleteFreshPrices": 269,
+            "completeFreshCoveragePct": 46.95,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T06:43:10.582667+00:00",
+            "latestObservedAt": "2026-12-02T14:19:35.257699+07:00",
             "status": "fresh"
           },
           "setHandicap": {
-            "matchesWithRecordedPrices": 261,
-            "matchesWithFreshPrices": 259,
-            "matchesWithFreshNamedBookmaker": 259,
-            "freshQuoteRecords": 2838,
+            "matchesWithRecordedPrices": 269,
+            "matchesWithFreshPrices": 267,
+            "matchesWithFreshNamedBookmaker": 267,
+            "freshQuoteRecords": 2886,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 259,
-            "completeFreshCoveragePct": 45.68,
+            "matchesWithCompleteFreshPrices": 267,
+            "completeFreshCoveragePct": 46.6,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T13:40:17.139901+07:00",
+            "latestObservedAt": "2026-12-02T14:19:35.257699+07:00",
             "status": "fresh"
           },
           "gameHandicap": {
-            "matchesWithRecordedPrices": 247,
-            "matchesWithFreshPrices": 247,
-            "matchesWithFreshNamedBookmaker": 247,
-            "freshQuoteRecords": 4850,
+            "matchesWithRecordedPrices": 255,
+            "matchesWithFreshPrices": 255,
+            "matchesWithFreshNamedBookmaker": 255,
+            "freshQuoteRecords": 4910,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 247,
-            "completeFreshCoveragePct": 43.56,
+            "matchesWithCompleteFreshPrices": 255,
+            "completeFreshCoveragePct": 44.5,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T06:43:10.582667+00:00",
+            "latestObservedAt": "2026-12-02T14:19:35.257699+07:00",
             "status": "fresh"
           },
           "correctScore": {
-            "matchesWithRecordedPrices": 241,
-            "matchesWithFreshPrices": 239,
-            "matchesWithFreshNamedBookmaker": 239,
-            "freshQuoteRecords": 2588,
+            "matchesWithRecordedPrices": 244,
+            "matchesWithFreshPrices": 242,
+            "matchesWithFreshNamedBookmaker": 242,
+            "freshQuoteRecords": 2612,
             "matchesWithConflictingFreshQuotes": null,
             "matchesWithCompleteFreshPrices": null,
             "completeFreshCoveragePct": null,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "not_measured",
-            "latestObservedAt": "2026-12-02T13:40:17.139901+07:00",
+            "latestObservedAt": "2026-12-02T14:19:34.584943+07:00",
             "status": "fresh"
           },
           "oddEven": {
@@ -325,7 +325,7 @@
           "stageRecords": {
             "inplay": 58,
             "prematch": 0,
-            "unknown": 516362
+            "unknown": 517021
           },
           "inplayCurrentObservations": 58,
           "freshQuotes": 2,
@@ -396,41 +396,41 @@
         "primaryCoverageAudit": {
           "market": "moneyline",
           "allFixtures": {
-            "matches": 567,
-            "completeFreshMatches": 442,
-            "coveragePct": 77.95,
+            "matches": 573,
+            "completeFreshMatches": 463,
+            "coveragePct": 80.8,
             "targetPct": 80,
-            "shortfallMatches": 12
+            "shortfallMatches": 0
           },
           "byStatus": {
             "completed": {
-              "matches": 130,
-              "completeFreshMatches": 111,
-              "coveragePct": 85.38,
+              "matches": 132,
+              "completeFreshMatches": 113,
+              "coveragePct": 85.61,
               "targetPct": 80,
               "shortfallMatches": 0
             },
             "scheduled": {
-              "matches": 417,
-              "completeFreshMatches": 315,
-              "coveragePct": 75.54,
+              "matches": 422,
+              "completeFreshMatches": 334,
+              "coveragePct": 79.15,
               "targetPct": 80,
-              "shortfallMatches": 19
+              "shortfallMatches": 4
             },
             "unconfirmed": {
-              "matches": 20,
+              "matches": 19,
               "completeFreshMatches": 16,
-              "coveragePct": 80.0,
+              "coveragePct": 84.21,
               "targetPct": 80,
               "shortfallMatches": 0
             }
           },
           "activeFixtures": {
-            "matches": 417,
-            "completeFreshMatches": 315,
-            "coveragePct": 75.54,
+            "matches": 422,
+            "completeFreshMatches": 334,
+            "coveragePct": 79.15,
             "targetPct": 80,
-            "shortfallMatches": 19
+            "shortfallMatches": 4
           },
           "basis": "All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported."
         },
@@ -440,42 +440,42 @@
           "fixturePresent": true,
           "archivePresent": true,
           "allFixtures": {
-            "matches": 567,
-            "completeFreshMatches": 442,
-            "coveragePct": 77.95,
-            "requiredFreshMatches": 511,
-            "shortfallMatches": 69,
+            "matches": 573,
+            "completeFreshMatches": 463,
+            "coveragePct": 80.8,
+            "requiredFreshMatches": 516,
+            "shortfallMatches": 53,
             "status": "below_target"
           },
           "activeFixtures": {
-            "matches": 417,
-            "completeFreshMatches": 315,
-            "coveragePct": 75.54,
-            "requiredFreshMatches": 376,
-            "shortfallMatches": 61,
+            "matches": 422,
+            "completeFreshMatches": 334,
+            "coveragePct": 79.15,
+            "requiredFreshMatches": 380,
+            "shortfallMatches": 46,
             "status": "below_target"
           },
           "byStatus": {
             "completed": {
-              "matches": 130,
-              "completeFreshMatches": 111,
-              "coveragePct": 85.38,
-              "requiredFreshMatches": 117,
+              "matches": 132,
+              "completeFreshMatches": 113,
+              "coveragePct": 85.61,
+              "requiredFreshMatches": 119,
               "shortfallMatches": 6,
               "status": "below_target"
             },
             "scheduled": {
-              "matches": 417,
-              "completeFreshMatches": 315,
-              "coveragePct": 75.54,
-              "requiredFreshMatches": 376,
-              "shortfallMatches": 61,
+              "matches": 422,
+              "completeFreshMatches": 334,
+              "coveragePct": 79.15,
+              "requiredFreshMatches": 380,
+              "shortfallMatches": 46,
               "status": "below_target"
             },
             "unconfirmed": {
-              "matches": 20,
+              "matches": 19,
               "completeFreshMatches": 16,
-              "coveragePct": 80.0,
+              "coveragePct": 84.21,
               "requiredFreshMatches": 18,
               "shortfallMatches": 2,
               "status": "below_target"
@@ -485,15 +485,15 @@
         "winnerAudit": {
           "matchesWithConflictingQuotes": 0,
           "gapReasons": {
-            "noValidCurrentObservation": 122,
+            "noValidCurrentObservation": 106,
             "partialOrUnpairedOnly": 0,
-            "completeButStale": 3
+            "completeButStale": 4
           },
-          "fixtureCount": 567,
-          "completeFreshMatches": 442,
-          "completeStaleMatches": 3,
-          "missingCompleteMatches": 122,
-          "coveragePct": 77.95,
+          "fixtureCount": 573,
+          "completeFreshMatches": 463,
+          "completeStaleMatches": 4,
+          "missingCompleteMatches": 106,
+          "coveragePct": 80.8,
           "targetPct": 80,
           "stretchTargetPct": 91.2,
           "providers": {
@@ -502,8 +502,8 @@
               "exclusiveFreshMatches": 0
             },
             "tennisexplorer": {
-              "freshMatches": 442,
-              "exclusiveFreshMatches": 434
+              "freshMatches": 463,
+              "exclusiveFreshMatches": 455
             }
           },
           "recoveryMatchIds": [
@@ -519,22 +519,29 @@
             "te-3392345",
             "te-3392461",
             "te-3392465",
+            "te-3392477",
+            "te-3392481",
+            "te-3392539",
             "te-3392569",
             "te-3392571",
+            "te-3392577",
             "te-3392579",
             "te-3392581",
             "te-3392583",
+            "te-3392591",
             "te-3392663",
             "te-3392667",
+            "te-3392673",
             "te-3392755",
             "te-3393033",
             "te-3393073",
+            "te-3393079",
+            "te-3393087",
             "te-3393193",
             "te-3393195",
             "te-3393345",
             "te-3393371",
             "te-3393459",
-            "te-3393463",
             "te-3393501",
             "te-3393505",
             "te-3393511",
@@ -542,7 +549,7 @@
             "te-3393573",
             "te-3393603",
             "te-3393605",
-            "te-3393609",
+            "te-3393611",
             "te-3393645",
             "te-3393661",
             "te-3393663",
@@ -564,6 +571,8 @@
             "te-3394003",
             "te-3394005",
             "te-3394053",
+            "te-3394071",
+            "te-3394073",
             "te-3394081",
             "te-3394083",
             "te-3394085",
@@ -571,7 +580,6 @@
             "te-3394103",
             "te-3394141",
             "te-3394153",
-            "te-3394167",
             "te-3394207",
             "te-3394209",
             "te-3394241",
@@ -580,77 +588,54 @@
             "te-3394271",
             "te-3394279",
             "te-3394281",
-            "te-3394283",
             "te-3394287",
-            "te-3394289",
-            "te-3394291",
-            "te-3394293",
             "te-3394295",
-            "te-3394297",
             "te-3394299",
-            "te-3394301",
             "te-3394303",
             "te-3394305",
-            "te-3394307",
             "te-3394309",
-            "te-3394311",
             "te-3394313",
-            "te-3394319",
             "te-3394321",
-            "te-3394327",
-            "te-3394329",
             "te-3394367",
             "te-3394369",
             "te-3394371",
             "te-3394373",
-            "te-3394377",
-            "te-3394381",
             "te-3394393",
             "te-3394411",
             "te-3394413",
-            "te-3394423",
             "te-3394429",
             "te-3394431",
-            "te-3394433",
             "te-3394435",
             "te-3394437",
             "te-3394439",
-            "te-3394441",
             "te-3394443",
             "te-3394445",
-            "te-3394447",
-            "te-3394449",
             "te-3394451",
             "te-3394455",
             "te-3394457",
-            "te-3394459",
-            "te-3394461",
             "te-3394463",
-            "te-3394465",
-            "te-3394467",
-            "te-3394469",
             "te-3394471",
             "te-3394509",
             "te-3394521"
           ],
           "byDiscipline": {
             "doubles": {
-              "matches": 112,
-              "completeFreshMatches": 69,
-              "coveragePct": 61.61
+              "matches": 119,
+              "completeFreshMatches": 68,
+              "coveragePct": 57.14
             },
             "singles": {
-              "matches": 455,
-              "completeFreshMatches": 373,
-              "coveragePct": 81.98
+              "matches": 454,
+              "completeFreshMatches": 395,
+              "coveragePct": 87.0
             }
           },
-          "requiredFreshMatches": 454,
-          "targetMet": false,
-          "targetShortfallMatches": 12,
-          "stretchRequiredFreshMatches": 518,
+          "requiredFreshMatches": 459,
+          "targetMet": true,
+          "targetShortfallMatches": 0,
+          "stretchRequiredFreshMatches": 523,
           "stretchTargetMet": false,
-          "stretchShortfallMatches": 76,
+          "stretchShortfallMatches": 60,
           "duplicateAudit": {
             "repeatedFixtureIds": [],
             "candidateGroups": [],
@@ -687,7 +672,6 @@
             "te-3390411",
             "te-3390425",
             "te-3390433",
-            "te-3390435",
             "te-3391177",
             "te-3391179",
             "te-3391189",
@@ -727,7 +711,9 @@
             "te-3392461",
             "te-3392463",
             "te-3392465",
+            "te-3392477",
             "te-3392479",
+            "te-3392481",
             "te-3392495",
             "te-3392497",
             "te-3392499",
@@ -742,6 +728,7 @@
             "te-3392531",
             "te-3392533",
             "te-3392535",
+            "te-3392539",
             "te-3392553",
             "te-3392555",
             "te-3392557",
@@ -754,9 +741,11 @@
             "te-3392571",
             "te-3392573",
             "te-3392575",
+            "te-3392577",
             "te-3392579",
             "te-3392581",
             "te-3392583",
+            "te-3392591",
             "te-3392593",
             "te-3392595",
             "te-3392637",
@@ -771,6 +760,7 @@
             "te-3392661",
             "te-3392663",
             "te-3392667",
+            "te-3392673",
             "te-3392679",
             "te-3392681",
             "te-3392683",
@@ -834,6 +824,8 @@
             "te-3393039",
             "te-3393073",
             "te-3393077",
+            "te-3393079",
+            "te-3393087",
             "te-3393089",
             "te-3393091",
             "te-3393093",
@@ -914,7 +906,6 @@
             "te-3393449",
             "te-3393453",
             "te-3393459",
-            "te-3393463",
             "te-3393475",
             "te-3393477",
             "te-3393481",
@@ -951,8 +942,7 @@
             "te-3393597",
             "te-3393603",
             "te-3393605",
-            "te-3393609",
-            "te-3393619",
+            "te-3393611",
             "te-3393633",
             "te-3393641",
             "te-3393643",
@@ -1098,6 +1088,8 @@
             "te-3394065",
             "te-3394067",
             "te-3394069",
+            "te-3394071",
+            "te-3394073",
             "te-3394075",
             "te-3394077",
             "te-3394079",
@@ -1141,7 +1133,6 @@
             "te-3394157",
             "te-3394159",
             "te-3394163",
-            "te-3394167",
             "te-3394177",
             "te-3394193",
             "te-3394195",
@@ -1227,58 +1218,58 @@
             "te-3394521"
           ],
           "recoveryComparison": {
-            "comparableMatches": 567,
-            "recovered": 0,
+            "comparableMatches": 562,
+            "recovered": 23,
             "regressed": 0,
-            "stillMissing": 125,
-            "newFixtures": 0,
-            "removedFixtures": 1
+            "stillMissing": 99,
+            "newFixtures": 11,
+            "removedFixtures": 5
           },
-          "comparisonGeneratedAt": "2026-12-02T14:06:08.836263+07:00"
+          "comparisonGeneratedAt": "2026-12-02T14:14:14.067578+07:00"
         },
         "marketRecoveryAudit": {
           "moneyline": {
-            "matches": 567,
-            "completeFreshMatches": 442,
-            "coveragePct": 77.95,
-            "shortfallMatches": 12,
-            "status": "below_target",
+            "matches": 573,
+            "completeFreshMatches": 463,
+            "coveragePct": 80.8,
+            "shortfallMatches": 0,
+            "status": "meets_target",
             "gapReasons": {
-              "noValidNamedObservation": 122,
+              "noValidNamedObservation": 106,
               "partialOrConflictingOnly": 0,
-              "completeButStale": 3
+              "completeButStale": 4
             },
             "byStatus": {
               "completed": {
-                "matches": 130,
-                "completeFreshMatches": 111,
-                "coveragePct": 85.38,
+                "matches": 132,
+                "completeFreshMatches": 113,
+                "coveragePct": 85.61,
                 "shortfallMatches": 0
               },
               "scheduled": {
-                "matches": 417,
-                "completeFreshMatches": 315,
-                "coveragePct": 75.54,
-                "shortfallMatches": 19
+                "matches": 422,
+                "completeFreshMatches": 334,
+                "coveragePct": 79.15,
+                "shortfallMatches": 4
               },
               "unconfirmed": {
-                "matches": 20,
+                "matches": 19,
                 "completeFreshMatches": 16,
-                "coveragePct": 80.0,
+                "coveragePct": 84.21,
                 "shortfallMatches": 0
               }
             },
             "byDiscipline": {
               "doubles": {
-                "matches": 112,
-                "completeFreshMatches": 69,
-                "coveragePct": 61.61,
-                "shortfallMatches": 21
+                "matches": 119,
+                "completeFreshMatches": 68,
+                "coveragePct": 57.14,
+                "shortfallMatches": 28
               },
               "singles": {
-                "matches": 455,
-                "completeFreshMatches": 373,
-                "coveragePct": 81.98,
+                "matches": 454,
+                "completeFreshMatches": 395,
+                "coveragePct": 87.0,
                 "shortfallMatches": 0
               }
             },
@@ -1288,16 +1279,72 @@
                 "exclusiveFreshMatches": 0
               },
               "tennisexplorer": {
-                "freshMatches": 442,
-                "exclusiveFreshMatches": 434
+                "freshMatches": 463,
+                "exclusiveFreshMatches": 455
               }
             }
           },
           "totals": {
-            "matches": 567,
-            "completeFreshMatches": 261,
-            "coveragePct": 46.03,
-            "shortfallMatches": 193,
+            "matches": 573,
+            "completeFreshMatches": 269,
+            "coveragePct": 46.95,
+            "shortfallMatches": 190,
+            "status": "below_target",
+            "gapReasons": {
+              "noValidNamedObservation": 302,
+              "partialOrConflictingOnly": 0,
+              "completeButStale": 2
+            },
+            "byStatus": {
+              "completed": {
+                "matches": 132,
+                "completeFreshMatches": 49,
+                "coveragePct": 37.12,
+                "shortfallMatches": 57
+              },
+              "scheduled": {
+                "matches": 422,
+                "completeFreshMatches": 217,
+                "coveragePct": 51.42,
+                "shortfallMatches": 121
+              },
+              "unconfirmed": {
+                "matches": 19,
+                "completeFreshMatches": 3,
+                "coveragePct": 15.79,
+                "shortfallMatches": 13
+              }
+            },
+            "byDiscipline": {
+              "doubles": {
+                "matches": 119,
+                "completeFreshMatches": 18,
+                "coveragePct": 15.13,
+                "shortfallMatches": 78
+              },
+              "singles": {
+                "matches": 454,
+                "completeFreshMatches": 251,
+                "coveragePct": 55.29,
+                "shortfallMatches": 113
+              }
+            },
+            "providers": {
+              "moviodds": {
+                "freshMatches": 6,
+                "exclusiveFreshMatches": 0
+              },
+              "tennisexplorer": {
+                "freshMatches": 269,
+                "exclusiveFreshMatches": 263
+              }
+            }
+          },
+          "setHandicap": {
+            "matches": 573,
+            "completeFreshMatches": 267,
+            "coveragePct": 46.6,
+            "shortfallMatches": 192,
             "status": "below_target",
             "gapReasons": {
               "noValidNamedObservation": 304,
@@ -1306,144 +1353,88 @@
             },
             "byStatus": {
               "completed": {
-                "matches": 130,
+                "matches": 132,
                 "completeFreshMatches": 49,
-                "coveragePct": 37.69,
-                "shortfallMatches": 55
+                "coveragePct": 37.12,
+                "shortfallMatches": 57
               },
               "scheduled": {
-                "matches": 417,
-                "completeFreshMatches": 209,
-                "coveragePct": 50.12,
-                "shortfallMatches": 125
-              },
-              "unconfirmed": {
-                "matches": 20,
-                "completeFreshMatches": 3,
-                "coveragePct": 15.0,
-                "shortfallMatches": 13
-              }
-            },
-            "byDiscipline": {
-              "doubles": {
-                "matches": 112,
-                "completeFreshMatches": 18,
-                "coveragePct": 16.07,
-                "shortfallMatches": 72
-              },
-              "singles": {
-                "matches": 455,
-                "completeFreshMatches": 243,
-                "coveragePct": 53.41,
-                "shortfallMatches": 121
-              }
-            },
-            "providers": {
-              "moviodds": {
-                "freshMatches": 6,
-                "exclusiveFreshMatches": 0
-              },
-              "tennisexplorer": {
-                "freshMatches": 261,
-                "exclusiveFreshMatches": 255
-              }
-            }
-          },
-          "setHandicap": {
-            "matches": 567,
-            "completeFreshMatches": 259,
-            "coveragePct": 45.68,
-            "shortfallMatches": 195,
-            "status": "below_target",
-            "gapReasons": {
-              "noValidNamedObservation": 306,
-              "partialOrConflictingOnly": 0,
-              "completeButStale": 2
-            },
-            "byStatus": {
-              "completed": {
-                "matches": 130,
-                "completeFreshMatches": 49,
-                "coveragePct": 37.69,
-                "shortfallMatches": 55
-              },
-              "scheduled": {
-                "matches": 417,
-                "completeFreshMatches": 207,
-                "coveragePct": 49.64,
-                "shortfallMatches": 127
-              },
-              "unconfirmed": {
-                "matches": 20,
-                "completeFreshMatches": 3,
-                "coveragePct": 15.0,
-                "shortfallMatches": 13
-              }
-            },
-            "byDiscipline": {
-              "doubles": {
-                "matches": 112,
-                "completeFreshMatches": 18,
-                "coveragePct": 16.07,
-                "shortfallMatches": 72
-              },
-              "singles": {
-                "matches": 455,
-                "completeFreshMatches": 241,
-                "coveragePct": 52.97,
+                "matches": 422,
+                "completeFreshMatches": 215,
+                "coveragePct": 50.95,
                 "shortfallMatches": 123
+              },
+              "unconfirmed": {
+                "matches": 19,
+                "completeFreshMatches": 3,
+                "coveragePct": 15.79,
+                "shortfallMatches": 13
+              }
+            },
+            "byDiscipline": {
+              "doubles": {
+                "matches": 119,
+                "completeFreshMatches": 18,
+                "coveragePct": 15.13,
+                "shortfallMatches": 78
+              },
+              "singles": {
+                "matches": 454,
+                "completeFreshMatches": 249,
+                "coveragePct": 54.85,
+                "shortfallMatches": 115
               }
             },
             "providers": {
               "tennisexplorer": {
-                "freshMatches": 259,
-                "exclusiveFreshMatches": 259
+                "freshMatches": 267,
+                "exclusiveFreshMatches": 267
               }
             }
           },
           "gameHandicap": {
-            "matches": 567,
-            "completeFreshMatches": 247,
-            "coveragePct": 43.56,
-            "shortfallMatches": 207,
+            "matches": 573,
+            "completeFreshMatches": 255,
+            "coveragePct": 44.5,
+            "shortfallMatches": 204,
             "status": "below_target",
             "gapReasons": {
-              "noValidNamedObservation": 320,
+              "noValidNamedObservation": 318,
               "partialOrConflictingOnly": 0,
               "completeButStale": 0
             },
             "byStatus": {
               "completed": {
-                "matches": 130,
+                "matches": 132,
                 "completeFreshMatches": 49,
-                "coveragePct": 37.69,
-                "shortfallMatches": 55
+                "coveragePct": 37.12,
+                "shortfallMatches": 57
               },
               "scheduled": {
-                "matches": 417,
-                "completeFreshMatches": 195,
-                "coveragePct": 46.76,
-                "shortfallMatches": 139
+                "matches": 422,
+                "completeFreshMatches": 203,
+                "coveragePct": 48.1,
+                "shortfallMatches": 135
               },
               "unconfirmed": {
-                "matches": 20,
+                "matches": 19,
                 "completeFreshMatches": 3,
-                "coveragePct": 15.0,
+                "coveragePct": 15.79,
                 "shortfallMatches": 13
               }
             },
             "byDiscipline": {
               "doubles": {
-                "matches": 112,
+                "matches": 119,
                 "completeFreshMatches": 1,
-                "coveragePct": 0.89,
-                "shortfallMatches": 89
+                "coveragePct": 0.84,
+                "shortfallMatches": 95
               },
               "singles": {
-                "matches": 455,
-                "completeFreshMatches": 246,
-                "coveragePct": 54.07,
-                "shortfallMatches": 118
+                "matches": 454,
+                "completeFreshMatches": 254,
+                "coveragePct": 55.95,
+                "shortfallMatches": 110
               }
             },
             "providers": {
@@ -1452,37 +1443,37 @@
                 "exclusiveFreshMatches": 0
               },
               "tennisexplorer": {
-                "freshMatches": 247,
-                "exclusiveFreshMatches": 241
+                "freshMatches": 255,
+                "exclusiveFreshMatches": 249
               }
             }
           },
           "oddEven": {
-            "matches": 567,
+            "matches": 573,
             "completeFreshMatches": 0,
             "coveragePct": 0.0,
-            "shortfallMatches": 454,
+            "shortfallMatches": 459,
             "status": "below_target",
             "gapReasons": {
-              "noValidNamedObservation": 567,
+              "noValidNamedObservation": 573,
               "partialOrConflictingOnly": 0,
               "completeButStale": 0
             },
             "byStatus": {
               "completed": {
-                "matches": 130,
+                "matches": 132,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
-                "shortfallMatches": 104
+                "shortfallMatches": 106
               },
               "scheduled": {
-                "matches": 417,
+                "matches": 422,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
-                "shortfallMatches": 334
+                "shortfallMatches": 338
               },
               "unconfirmed": {
-                "matches": 20,
+                "matches": 19,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
                 "shortfallMatches": 16
@@ -1490,13 +1481,13 @@
             },
             "byDiscipline": {
               "doubles": {
-                "matches": 112,
+                "matches": 119,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
-                "shortfallMatches": 90
+                "shortfallMatches": 96
               },
               "singles": {
-                "matches": 455,
+                "matches": 454,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
                 "shortfallMatches": 364
@@ -1513,7 +1504,7 @@
             "matchesWithRecordedPrices": 90,
             "matchesWithFreshPrices": 37,
             "matchesWithFreshNamedBookmaker": 37,
-            "freshQuoteRecords": 366,
+            "freshQuoteRecords": 330,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 31,
             "completeFreshCoveragePct": 13.78,
@@ -1552,7 +1543,7 @@
             "matchesWithRecordedPrices": 76,
             "matchesWithFreshPrices": 30,
             "matchesWithFreshNamedBookmaker": 30,
-            "freshQuoteRecords": 194,
+            "freshQuoteRecords": 168,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 28,
             "completeFreshCoveragePct": 12.44,
@@ -1565,7 +1556,7 @@
             "matchesWithRecordedPrices": 51,
             "matchesWithFreshPrices": 30,
             "matchesWithFreshNamedBookmaker": 30,
-            "freshQuoteRecords": 158,
+            "freshQuoteRecords": 146,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 30,
             "completeFreshCoveragePct": 13.33,
@@ -1615,12 +1606,12 @@
           },
           "oddEven": {
             "matchesWithRecordedPrices": 48,
-            "matchesWithFreshPrices": 19,
-            "matchesWithFreshNamedBookmaker": 19,
-            "freshQuoteRecords": 38,
+            "matchesWithFreshPrices": 18,
+            "matchesWithFreshNamedBookmaker": 18,
+            "freshQuoteRecords": 36,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 19,
-            "completeFreshCoveragePct": 8.44,
+            "matchesWithCompleteFreshPrices": 18,
+            "completeFreshCoveragePct": 8.0,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-12-02T06:43:22.563997+00:00",
@@ -1632,7 +1623,7 @@
           "stageRecords": {
             "inplay": 973,
             "prematch": 0,
-            "unknown": 172665
+            "unknown": 172693
           },
           "inplayCurrentObservations": 973,
           "freshQuotes": 55,
@@ -1823,7 +1814,7 @@
             "matchesWithRecordedPrices": 9,
             "matchesWithFreshPrices": 9,
             "matchesWithFreshNamedBookmaker": 8,
-            "freshQuoteRecords": 170,
+            "freshQuoteRecords": 136,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 1,
             "completeFreshCoveragePct": 0.69,
@@ -2137,7 +2128,7 @@
             "matchesWithRecordedPrices": 27,
             "matchesWithFreshPrices": 18,
             "matchesWithFreshNamedBookmaker": 6,
-            "freshQuoteRecords": 214,
+            "freshQuoteRecords": 172,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 4,
             "completeFreshCoveragePct": 4.08,
@@ -2421,7 +2412,7 @@
             "matchesWithRecordedPrices": 6,
             "matchesWithFreshPrices": 6,
             "matchesWithFreshNamedBookmaker": 0,
-            "freshQuoteRecords": 60,
+            "freshQuoteRecords": 48,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 0,
             "completeFreshCoveragePct": 0.0,
@@ -2521,7 +2512,7 @@
           "freshMatches": 0,
           "freshPrimaryMatches": 0,
           "freshNonPrimaryMatches": 0,
-          "freshLiveFixtureMatches": 7,
+          "freshLiveFixtureMatches": 6,
           "freshLiveFixturesWithInplayOdds": 0,
           "freshLiveFixtureCoveragePct": 0.0,
           "coverageTargetPct": 80,
@@ -2593,18 +2584,18 @@
           },
           "byStatus": {
             "completed": {
-              "matches": 36,
+              "matches": 37,
               "completeFreshMatches": 0,
               "coveragePct": 0.0,
               "targetPct": 80,
-              "shortfallMatches": 29
+              "shortfallMatches": 30
             },
             "live": {
-              "matches": 7,
+              "matches": 6,
               "completeFreshMatches": 0,
               "coveragePct": 0.0,
               "targetPct": 80,
-              "shortfallMatches": 6
+              "shortfallMatches": 5
             },
             "scheduled": {
               "matches": 139,
@@ -2622,11 +2613,11 @@
             }
           },
           "activeFixtures": {
-            "matches": 146,
+            "matches": 145,
             "completeFreshMatches": 0,
             "coveragePct": 0.0,
             "targetPct": 80,
-            "shortfallMatches": 117
+            "shortfallMatches": 116
           },
           "basis": "All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported."
         },
@@ -2644,28 +2635,28 @@
             "status": "below_target"
           },
           "activeFixtures": {
-            "matches": 146,
+            "matches": 145,
             "completeFreshMatches": 0,
             "coveragePct": 0.0,
-            "requiredFreshMatches": 117,
-            "shortfallMatches": 117,
+            "requiredFreshMatches": 116,
+            "shortfallMatches": 116,
             "status": "below_target"
           },
           "byStatus": {
             "completed": {
-              "matches": 36,
+              "matches": 37,
               "completeFreshMatches": 0,
               "coveragePct": 0.0,
-              "requiredFreshMatches": 29,
-              "shortfallMatches": 29,
+              "requiredFreshMatches": 30,
+              "shortfallMatches": 30,
               "status": "below_target"
             },
             "live": {
-              "matches": 7,
+              "matches": 6,
               "completeFreshMatches": 0,
               "coveragePct": 0.0,
-              "requiredFreshMatches": 6,
-              "shortfallMatches": 6,
+              "requiredFreshMatches": 5,
+              "shortfallMatches": 5,
               "status": "below_target"
             },
             "scheduled": {
@@ -2690,891 +2681,1605 @@
     },
     "note": "Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Complete fresh coverage requires all expected selections at one named bookmaker, same observation time, period, unit, line and source; denominator is all distinct daily fixture IDs, not worldwide fixtures or only active matches. Correct score completeness is not measured. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.",
     "tennisAttempt": {
-      "lastAttemptAt": "2026-12-02T14:11:59.123860+07:00",
-      "finishedAt": "2026-12-02T14:12:04.383167+07:00",
+      "lastAttemptAt": "2026-12-02T14:19:14.947128+07:00",
+      "finishedAt": "2026-12-02T14:19:42.018873+07:00",
       "refreshMode": "hourly",
-      "eligibleThisRun": 8,
-      "attemptedThisRun": 8,
-      "failedThisRun": 8,
+      "eligibleThisRun": 124,
+      "attemptedThisRun": 124,
+      "failedThisRun": 0,
       "attemptedByDate": {
-        "2026-12-01": {
-          "attempted": 8,
-          "failed": 8,
-          "withPrices": 0,
+        "2026-12-02": {
+          "attempted": 67,
+          "failed": 0,
+          "withPrices": 35,
           "winnerSourceOutcomes": {
-            "identity_rejected": 8
+            "complete_ab": 34,
+            "source_reports_zero": 33
           },
           "winnerByCategory": {
             "men-singles": {
-              "identity_rejected": 3
-            },
-            "men-doubles": {
-              "identity_rejected": 2
-            },
-            "unconfirmed-doubles": {
-              "identity_rejected": 2
+              "complete_ab": 12,
+              "source_reports_zero": 11
             },
             "women-singles": {
-              "identity_rejected": 1
+              "source_reports_zero": 10,
+              "complete_ab": 11
+            },
+            "unconfirmed-singles": {
+              "complete_ab": 10,
+              "source_reports_zero": 5
+            },
+            "women-doubles": {
+              "complete_ab": 1,
+              "source_reports_zero": 1
+            },
+            "unconfirmed-doubles": {
+              "source_reports_zero": 6
             }
           },
           "winnerByFixtureStatus": {
+            "scheduled": {
+              "complete_ab": 34,
+              "source_reports_zero": 31
+            },
+            "completed": {
+              "source_reports_zero": 1
+            },
             "unconfirmed": {
-              "identity_rejected": 8
+              "source_reports_zero": 1
             }
           },
           "marketSourceOutcomes": {
             "moneyline": {
-              "identity_rejected": 8
+              "complete_pair": 34,
+              "source_reports_zero": 33
             },
             "totals": {
-              "identity_rejected": 8
+              "source_reports_zero": 59,
+              "complete_pair": 8
             },
             "setHandicap": {
-              "identity_rejected": 8
+              "source_reports_zero": 59,
+              "complete_pair": 8
             },
             "gameHandicap": {
-              "identity_rejected": 8
+              "source_reports_zero": 59,
+              "complete_pair": 8
             },
             "oddEven": {
-              "identity_rejected": 8
+              "unconfirmed_no_quotes": 67
             },
             "correctScore": {
-              "identity_rejected": 8
+              "source_reports_zero": 64,
+              "quoted_outcomes": 3
             }
           },
           "marketByCategory": {
             "men-singles": {
               "moneyline": {
-                "identity_rejected": 3
+                "complete_pair": 12,
+                "source_reports_zero": 11
               },
               "totals": {
-                "identity_rejected": 3
+                "source_reports_zero": 23
               },
               "setHandicap": {
-                "identity_rejected": 3
+                "source_reports_zero": 23
               },
               "gameHandicap": {
-                "identity_rejected": 3
+                "source_reports_zero": 23
               },
               "oddEven": {
-                "identity_rejected": 3
+                "unconfirmed_no_quotes": 23
               },
               "correctScore": {
-                "identity_rejected": 3
-              }
-            },
-            "men-doubles": {
-              "moneyline": {
-                "identity_rejected": 2
-              },
-              "totals": {
-                "identity_rejected": 2
-              },
-              "setHandicap": {
-                "identity_rejected": 2
-              },
-              "gameHandicap": {
-                "identity_rejected": 2
-              },
-              "oddEven": {
-                "identity_rejected": 2
-              },
-              "correctScore": {
-                "identity_rejected": 2
-              }
-            },
-            "unconfirmed-doubles": {
-              "moneyline": {
-                "identity_rejected": 2
-              },
-              "totals": {
-                "identity_rejected": 2
-              },
-              "setHandicap": {
-                "identity_rejected": 2
-              },
-              "gameHandicap": {
-                "identity_rejected": 2
-              },
-              "oddEven": {
-                "identity_rejected": 2
-              },
-              "correctScore": {
-                "identity_rejected": 2
+                "source_reports_zero": 23
               }
             },
             "women-singles": {
               "moneyline": {
-                "identity_rejected": 1
+                "source_reports_zero": 10,
+                "complete_pair": 11
               },
               "totals": {
-                "identity_rejected": 1
+                "source_reports_zero": 21
               },
               "setHandicap": {
-                "identity_rejected": 1
+                "source_reports_zero": 21
               },
               "gameHandicap": {
-                "identity_rejected": 1
+                "source_reports_zero": 21
               },
               "oddEven": {
-                "identity_rejected": 1
+                "unconfirmed_no_quotes": 21
               },
               "correctScore": {
-                "identity_rejected": 1
+                "source_reports_zero": 21
+              }
+            },
+            "unconfirmed-singles": {
+              "moneyline": {
+                "complete_pair": 10,
+                "source_reports_zero": 5
+              },
+              "totals": {
+                "complete_pair": 8,
+                "source_reports_zero": 7
+              },
+              "setHandicap": {
+                "complete_pair": 8,
+                "source_reports_zero": 7
+              },
+              "gameHandicap": {
+                "complete_pair": 8,
+                "source_reports_zero": 7
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 15
+              },
+              "correctScore": {
+                "quoted_outcomes": 3,
+                "source_reports_zero": 12
+              }
+            },
+            "women-doubles": {
+              "moneyline": {
+                "complete_pair": 1,
+                "source_reports_zero": 1
+              },
+              "totals": {
+                "source_reports_zero": 2
+              },
+              "setHandicap": {
+                "source_reports_zero": 2
+              },
+              "gameHandicap": {
+                "source_reports_zero": 2
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 2
+              },
+              "correctScore": {
+                "source_reports_zero": 2
+              }
+            },
+            "unconfirmed-doubles": {
+              "moneyline": {
+                "source_reports_zero": 6
+              },
+              "totals": {
+                "source_reports_zero": 6
+              },
+              "setHandicap": {
+                "source_reports_zero": 6
+              },
+              "gameHandicap": {
+                "source_reports_zero": 6
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 6
+              },
+              "correctScore": {
+                "source_reports_zero": 6
               }
             }
           },
           "marketByFixtureStatus": {
-            "unconfirmed": {
+            "scheduled": {
               "moneyline": {
-                "identity_rejected": 8
+                "complete_pair": 34,
+                "source_reports_zero": 31
               },
               "totals": {
-                "identity_rejected": 8
+                "source_reports_zero": 57,
+                "complete_pair": 8
               },
               "setHandicap": {
-                "identity_rejected": 8
+                "source_reports_zero": 57,
+                "complete_pair": 8
               },
               "gameHandicap": {
-                "identity_rejected": 8
+                "source_reports_zero": 57,
+                "complete_pair": 8
               },
               "oddEven": {
-                "identity_rejected": 8
+                "unconfirmed_no_quotes": 65
               },
               "correctScore": {
-                "identity_rejected": 8
+                "source_reports_zero": 62,
+                "quoted_outcomes": 3
+              }
+            },
+            "completed": {
+              "moneyline": {
+                "source_reports_zero": 1
+              },
+              "totals": {
+                "source_reports_zero": 1
+              },
+              "setHandicap": {
+                "source_reports_zero": 1
+              },
+              "gameHandicap": {
+                "source_reports_zero": 1
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 1
+              },
+              "correctScore": {
+                "source_reports_zero": 1
+              }
+            },
+            "unconfirmed": {
+              "moneyline": {
+                "source_reports_zero": 1
+              },
+              "totals": {
+                "source_reports_zero": 1
+              },
+              "setHandicap": {
+                "source_reports_zero": 1
+              },
+              "gameHandicap": {
+                "source_reports_zero": 1
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 1
+              },
+              "correctScore": {
+                "source_reports_zero": 1
+              }
+            }
+          }
+        },
+        "2026-12-01": {
+          "attempted": 5,
+          "failed": 0,
+          "withPrices": 0,
+          "winnerSourceOutcomes": {
+            "source_reports_zero": 5
+          },
+          "winnerByCategory": {
+            "men-singles": {
+              "source_reports_zero": 2
+            },
+            "women-singles": {
+              "source_reports_zero": 3
+            }
+          },
+          "winnerByFixtureStatus": {
+            "completed": {
+              "source_reports_zero": 5
+            }
+          },
+          "marketSourceOutcomes": {
+            "moneyline": {
+              "source_reports_zero": 5
+            },
+            "totals": {
+              "source_reports_zero": 5
+            },
+            "setHandicap": {
+              "source_reports_zero": 5
+            },
+            "gameHandicap": {
+              "source_reports_zero": 5
+            },
+            "oddEven": {
+              "unconfirmed_no_quotes": 5
+            },
+            "correctScore": {
+              "source_reports_zero": 5
+            }
+          },
+          "marketByCategory": {
+            "men-singles": {
+              "moneyline": {
+                "source_reports_zero": 2
+              },
+              "totals": {
+                "source_reports_zero": 2
+              },
+              "setHandicap": {
+                "source_reports_zero": 2
+              },
+              "gameHandicap": {
+                "source_reports_zero": 2
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 2
+              },
+              "correctScore": {
+                "source_reports_zero": 2
+              }
+            },
+            "women-singles": {
+              "moneyline": {
+                "source_reports_zero": 3
+              },
+              "totals": {
+                "source_reports_zero": 3
+              },
+              "setHandicap": {
+                "source_reports_zero": 3
+              },
+              "gameHandicap": {
+                "source_reports_zero": 3
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 3
+              },
+              "correctScore": {
+                "source_reports_zero": 3
               }
             }
           },
-          "identityRejectReasons": {
-            "scoreboard_missing": 8
+          "marketByFixtureStatus": {
+            "completed": {
+              "moneyline": {
+                "source_reports_zero": 5
+              },
+              "totals": {
+                "source_reports_zero": 5
+              },
+              "setHandicap": {
+                "source_reports_zero": 5
+              },
+              "gameHandicap": {
+                "source_reports_zero": 5
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 5
+              },
+              "correctScore": {
+                "source_reports_zero": 5
+              }
+            }
+          }
+        },
+        "2026-12-03": {
+          "attempted": 52,
+          "failed": 0,
+          "withPrices": 31,
+          "winnerSourceOutcomes": {
+            "source_reports_zero": 21,
+            "complete_ab": 31
+          },
+          "winnerByCategory": {
+            "women-singles": {
+              "source_reports_zero": 12,
+              "complete_ab": 8
+            },
+            "unconfirmed-singles": {
+              "complete_ab": 15,
+              "source_reports_zero": 1
+            },
+            "unconfirmed-doubles": {
+              "source_reports_zero": 1
+            },
+            "men-singles": {
+              "complete_ab": 8,
+              "source_reports_zero": 7
+            }
+          },
+          "winnerByFixtureStatus": {
+            "scheduled": {
+              "source_reports_zero": 21,
+              "complete_ab": 31
+            }
+          },
+          "marketSourceOutcomes": {
+            "moneyline": {
+              "source_reports_zero": 21,
+              "complete_pair": 31
+            },
+            "totals": {
+              "source_reports_zero": 42,
+              "complete_pair": 10
+            },
+            "setHandicap": {
+              "source_reports_zero": 42,
+              "complete_pair": 10
+            },
+            "gameHandicap": {
+              "source_reports_zero": 42,
+              "complete_pair": 10
+            },
+            "oddEven": {
+              "unconfirmed_no_quotes": 52
+            },
+            "correctScore": {
+              "source_reports_zero": 49,
+              "quoted_outcomes": 3
+            }
+          },
+          "marketByCategory": {
+            "women-singles": {
+              "moneyline": {
+                "source_reports_zero": 12,
+                "complete_pair": 8
+              },
+              "totals": {
+                "source_reports_zero": 20
+              },
+              "setHandicap": {
+                "source_reports_zero": 20
+              },
+              "gameHandicap": {
+                "source_reports_zero": 20
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 20
+              },
+              "correctScore": {
+                "source_reports_zero": 20
+              }
+            },
+            "unconfirmed-singles": {
+              "moneyline": {
+                "complete_pair": 15,
+                "source_reports_zero": 1
+              },
+              "totals": {
+                "complete_pair": 10,
+                "source_reports_zero": 6
+              },
+              "setHandicap": {
+                "complete_pair": 10,
+                "source_reports_zero": 6
+              },
+              "gameHandicap": {
+                "complete_pair": 10,
+                "source_reports_zero": 6
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 16
+              },
+              "correctScore": {
+                "quoted_outcomes": 3,
+                "source_reports_zero": 13
+              }
+            },
+            "unconfirmed-doubles": {
+              "moneyline": {
+                "source_reports_zero": 1
+              },
+              "totals": {
+                "source_reports_zero": 1
+              },
+              "setHandicap": {
+                "source_reports_zero": 1
+              },
+              "gameHandicap": {
+                "source_reports_zero": 1
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 1
+              },
+              "correctScore": {
+                "source_reports_zero": 1
+              }
+            },
+            "men-singles": {
+              "moneyline": {
+                "complete_pair": 8,
+                "source_reports_zero": 7
+              },
+              "totals": {
+                "source_reports_zero": 15
+              },
+              "setHandicap": {
+                "source_reports_zero": 15
+              },
+              "gameHandicap": {
+                "source_reports_zero": 15
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 15
+              },
+              "correctScore": {
+                "source_reports_zero": 15
+              }
+            }
+          },
+          "marketByFixtureStatus": {
+            "scheduled": {
+              "moneyline": {
+                "source_reports_zero": 21,
+                "complete_pair": 31
+              },
+              "totals": {
+                "source_reports_zero": 42,
+                "complete_pair": 10
+              },
+              "setHandicap": {
+                "source_reports_zero": 42,
+                "complete_pair": 10
+              },
+              "gameHandicap": {
+                "source_reports_zero": 42,
+                "complete_pair": 10
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 52
+              },
+              "correctScore": {
+                "source_reports_zero": 49,
+                "quoted_outcomes": 3
+              }
+            }
           }
         }
       },
-      "plannedThisRun": 8,
+      "plannedThisRun": 124,
       "deferredThisRun": 0,
       "sourceBackoffUntil": null,
       "hourlyEligibilityPolicy": "elapsed_55m_success_60m_failure",
       "sourceBackoffActive": false,
       "lastNonemptyHourlyAttempt": {
-        "lastAttemptAt": "2026-12-02T14:11:59.123860+07:00",
-        "finishedAt": "2026-12-02T14:12:04.383167+07:00",
+        "lastAttemptAt": "2026-12-02T14:19:14.947128+07:00",
+        "finishedAt": "2026-12-02T14:19:42.018873+07:00",
         "refreshMode": "hourly",
-        "eligibleThisRun": 8,
-        "attemptedThisRun": 8,
-        "failedThisRun": 8,
+        "eligibleThisRun": 124,
+        "attemptedThisRun": 124,
+        "failedThisRun": 0,
         "attemptedByDate": {
-          "2026-12-01": {
-            "attempted": 8,
-            "failed": 8,
-            "withPrices": 0,
+          "2026-12-02": {
+            "attempted": 67,
+            "failed": 0,
+            "withPrices": 35,
             "winnerSourceOutcomes": {
-              "identity_rejected": 8
+              "complete_ab": 34,
+              "source_reports_zero": 33
             },
             "winnerByCategory": {
               "men-singles": {
-                "identity_rejected": 3
-              },
-              "men-doubles": {
-                "identity_rejected": 2
-              },
-              "unconfirmed-doubles": {
-                "identity_rejected": 2
+                "complete_ab": 12,
+                "source_reports_zero": 11
               },
               "women-singles": {
-                "identity_rejected": 1
+                "source_reports_zero": 10,
+                "complete_ab": 11
+              },
+              "unconfirmed-singles": {
+                "complete_ab": 10,
+                "source_reports_zero": 5
+              },
+              "women-doubles": {
+                "complete_ab": 1,
+                "source_reports_zero": 1
+              },
+              "unconfirmed-doubles": {
+                "source_reports_zero": 6
               }
             },
             "winnerByFixtureStatus": {
+              "scheduled": {
+                "complete_ab": 34,
+                "source_reports_zero": 31
+              },
+              "completed": {
+                "source_reports_zero": 1
+              },
               "unconfirmed": {
-                "identity_rejected": 8
+                "source_reports_zero": 1
               }
             },
             "marketSourceOutcomes": {
               "moneyline": {
-                "identity_rejected": 8
+                "complete_pair": 34,
+                "source_reports_zero": 33
               },
               "totals": {
-                "identity_rejected": 8
+                "source_reports_zero": 59,
+                "complete_pair": 8
               },
               "setHandicap": {
-                "identity_rejected": 8
+                "source_reports_zero": 59,
+                "complete_pair": 8
               },
               "gameHandicap": {
-                "identity_rejected": 8
+                "source_reports_zero": 59,
+                "complete_pair": 8
               },
               "oddEven": {
-                "identity_rejected": 8
+                "unconfirmed_no_quotes": 67
               },
               "correctScore": {
-                "identity_rejected": 8
+                "source_reports_zero": 64,
+                "quoted_outcomes": 3
               }
             },
             "marketByCategory": {
               "men-singles": {
                 "moneyline": {
-                  "identity_rejected": 3
+                  "complete_pair": 12,
+                  "source_reports_zero": 11
                 },
                 "totals": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 23
                 },
                 "setHandicap": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 23
                 },
                 "gameHandicap": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 23
                 },
                 "oddEven": {
-                  "identity_rejected": 3
+                  "unconfirmed_no_quotes": 23
                 },
                 "correctScore": {
-                  "identity_rejected": 3
-                }
-              },
-              "men-doubles": {
-                "moneyline": {
-                  "identity_rejected": 2
-                },
-                "totals": {
-                  "identity_rejected": 2
-                },
-                "setHandicap": {
-                  "identity_rejected": 2
-                },
-                "gameHandicap": {
-                  "identity_rejected": 2
-                },
-                "oddEven": {
-                  "identity_rejected": 2
-                },
-                "correctScore": {
-                  "identity_rejected": 2
-                }
-              },
-              "unconfirmed-doubles": {
-                "moneyline": {
-                  "identity_rejected": 2
-                },
-                "totals": {
-                  "identity_rejected": 2
-                },
-                "setHandicap": {
-                  "identity_rejected": 2
-                },
-                "gameHandicap": {
-                  "identity_rejected": 2
-                },
-                "oddEven": {
-                  "identity_rejected": 2
-                },
-                "correctScore": {
-                  "identity_rejected": 2
+                  "source_reports_zero": 23
                 }
               },
               "women-singles": {
                 "moneyline": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 10,
+                  "complete_pair": 11
                 },
                 "totals": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 21
                 },
                 "setHandicap": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 21
                 },
                 "gameHandicap": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 21
                 },
                 "oddEven": {
-                  "identity_rejected": 1
+                  "unconfirmed_no_quotes": 21
                 },
                 "correctScore": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 21
+                }
+              },
+              "unconfirmed-singles": {
+                "moneyline": {
+                  "complete_pair": 10,
+                  "source_reports_zero": 5
+                },
+                "totals": {
+                  "complete_pair": 8,
+                  "source_reports_zero": 7
+                },
+                "setHandicap": {
+                  "complete_pair": 8,
+                  "source_reports_zero": 7
+                },
+                "gameHandicap": {
+                  "complete_pair": 8,
+                  "source_reports_zero": 7
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 15
+                },
+                "correctScore": {
+                  "quoted_outcomes": 3,
+                  "source_reports_zero": 12
+                }
+              },
+              "women-doubles": {
+                "moneyline": {
+                  "complete_pair": 1,
+                  "source_reports_zero": 1
+                },
+                "totals": {
+                  "source_reports_zero": 2
+                },
+                "setHandicap": {
+                  "source_reports_zero": 2
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 2
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 2
+                },
+                "correctScore": {
+                  "source_reports_zero": 2
+                }
+              },
+              "unconfirmed-doubles": {
+                "moneyline": {
+                  "source_reports_zero": 6
+                },
+                "totals": {
+                  "source_reports_zero": 6
+                },
+                "setHandicap": {
+                  "source_reports_zero": 6
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 6
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 6
+                },
+                "correctScore": {
+                  "source_reports_zero": 6
                 }
               }
             },
             "marketByFixtureStatus": {
-              "unconfirmed": {
+              "scheduled": {
                 "moneyline": {
-                  "identity_rejected": 8
+                  "complete_pair": 34,
+                  "source_reports_zero": 31
                 },
                 "totals": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 57,
+                  "complete_pair": 8
                 },
                 "setHandicap": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 57,
+                  "complete_pair": 8
                 },
                 "gameHandicap": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 57,
+                  "complete_pair": 8
                 },
                 "oddEven": {
-                  "identity_rejected": 8
+                  "unconfirmed_no_quotes": 65
                 },
                 "correctScore": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 62,
+                  "quoted_outcomes": 3
+                }
+              },
+              "completed": {
+                "moneyline": {
+                  "source_reports_zero": 1
+                },
+                "totals": {
+                  "source_reports_zero": 1
+                },
+                "setHandicap": {
+                  "source_reports_zero": 1
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 1
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 1
+                },
+                "correctScore": {
+                  "source_reports_zero": 1
+                }
+              },
+              "unconfirmed": {
+                "moneyline": {
+                  "source_reports_zero": 1
+                },
+                "totals": {
+                  "source_reports_zero": 1
+                },
+                "setHandicap": {
+                  "source_reports_zero": 1
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 1
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 1
+                },
+                "correctScore": {
+                  "source_reports_zero": 1
+                }
+              }
+            }
+          },
+          "2026-12-01": {
+            "attempted": 5,
+            "failed": 0,
+            "withPrices": 0,
+            "winnerSourceOutcomes": {
+              "source_reports_zero": 5
+            },
+            "winnerByCategory": {
+              "men-singles": {
+                "source_reports_zero": 2
+              },
+              "women-singles": {
+                "source_reports_zero": 3
+              }
+            },
+            "winnerByFixtureStatus": {
+              "completed": {
+                "source_reports_zero": 5
+              }
+            },
+            "marketSourceOutcomes": {
+              "moneyline": {
+                "source_reports_zero": 5
+              },
+              "totals": {
+                "source_reports_zero": 5
+              },
+              "setHandicap": {
+                "source_reports_zero": 5
+              },
+              "gameHandicap": {
+                "source_reports_zero": 5
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 5
+              },
+              "correctScore": {
+                "source_reports_zero": 5
+              }
+            },
+            "marketByCategory": {
+              "men-singles": {
+                "moneyline": {
+                  "source_reports_zero": 2
+                },
+                "totals": {
+                  "source_reports_zero": 2
+                },
+                "setHandicap": {
+                  "source_reports_zero": 2
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 2
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 2
+                },
+                "correctScore": {
+                  "source_reports_zero": 2
+                }
+              },
+              "women-singles": {
+                "moneyline": {
+                  "source_reports_zero": 3
+                },
+                "totals": {
+                  "source_reports_zero": 3
+                },
+                "setHandicap": {
+                  "source_reports_zero": 3
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 3
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 3
+                },
+                "correctScore": {
+                  "source_reports_zero": 3
                 }
               }
             },
-            "identityRejectReasons": {
-              "scoreboard_missing": 8
+            "marketByFixtureStatus": {
+              "completed": {
+                "moneyline": {
+                  "source_reports_zero": 5
+                },
+                "totals": {
+                  "source_reports_zero": 5
+                },
+                "setHandicap": {
+                  "source_reports_zero": 5
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 5
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 5
+                },
+                "correctScore": {
+                  "source_reports_zero": 5
+                }
+              }
+            }
+          },
+          "2026-12-03": {
+            "attempted": 52,
+            "failed": 0,
+            "withPrices": 31,
+            "winnerSourceOutcomes": {
+              "source_reports_zero": 21,
+              "complete_ab": 31
+            },
+            "winnerByCategory": {
+              "women-singles": {
+                "source_reports_zero": 12,
+                "complete_ab": 8
+              },
+              "unconfirmed-singles": {
+                "complete_ab": 15,
+                "source_reports_zero": 1
+              },
+              "unconfirmed-doubles": {
+                "source_reports_zero": 1
+              },
+              "men-singles": {
+                "complete_ab": 8,
+                "source_reports_zero": 7
+              }
+            },
+            "winnerByFixtureStatus": {
+              "scheduled": {
+                "source_reports_zero": 21,
+                "complete_ab": 31
+              }
+            },
+            "marketSourceOutcomes": {
+              "moneyline": {
+                "source_reports_zero": 21,
+                "complete_pair": 31
+              },
+              "totals": {
+                "source_reports_zero": 42,
+                "complete_pair": 10
+              },
+              "setHandicap": {
+                "source_reports_zero": 42,
+                "complete_pair": 10
+              },
+              "gameHandicap": {
+                "source_reports_zero": 42,
+                "complete_pair": 10
+              },
+              "oddEven": {
+                "unconfirmed_no_quotes": 52
+              },
+              "correctScore": {
+                "source_reports_zero": 49,
+                "quoted_outcomes": 3
+              }
+            },
+            "marketByCategory": {
+              "women-singles": {
+                "moneyline": {
+                  "source_reports_zero": 12,
+                  "complete_pair": 8
+                },
+                "totals": {
+                  "source_reports_zero": 20
+                },
+                "setHandicap": {
+                  "source_reports_zero": 20
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 20
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 20
+                },
+                "correctScore": {
+                  "source_reports_zero": 20
+                }
+              },
+              "unconfirmed-singles": {
+                "moneyline": {
+                  "complete_pair": 15,
+                  "source_reports_zero": 1
+                },
+                "totals": {
+                  "complete_pair": 10,
+                  "source_reports_zero": 6
+                },
+                "setHandicap": {
+                  "complete_pair": 10,
+                  "source_reports_zero": 6
+                },
+                "gameHandicap": {
+                  "complete_pair": 10,
+                  "source_reports_zero": 6
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 16
+                },
+                "correctScore": {
+                  "quoted_outcomes": 3,
+                  "source_reports_zero": 13
+                }
+              },
+              "unconfirmed-doubles": {
+                "moneyline": {
+                  "source_reports_zero": 1
+                },
+                "totals": {
+                  "source_reports_zero": 1
+                },
+                "setHandicap": {
+                  "source_reports_zero": 1
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 1
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 1
+                },
+                "correctScore": {
+                  "source_reports_zero": 1
+                }
+              },
+              "men-singles": {
+                "moneyline": {
+                  "complete_pair": 8,
+                  "source_reports_zero": 7
+                },
+                "totals": {
+                  "source_reports_zero": 15
+                },
+                "setHandicap": {
+                  "source_reports_zero": 15
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 15
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 15
+                },
+                "correctScore": {
+                  "source_reports_zero": 15
+                }
+              }
+            },
+            "marketByFixtureStatus": {
+              "scheduled": {
+                "moneyline": {
+                  "source_reports_zero": 21,
+                  "complete_pair": 31
+                },
+                "totals": {
+                  "source_reports_zero": 42,
+                  "complete_pair": 10
+                },
+                "setHandicap": {
+                  "source_reports_zero": 42,
+                  "complete_pair": 10
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 42,
+                  "complete_pair": 10
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 52
+                },
+                "correctScore": {
+                  "source_reports_zero": 49,
+                  "quoted_outcomes": 3
+                }
+              }
             }
           }
         },
-        "plannedThisRun": 8,
+        "plannedThisRun": 124,
         "deferredThisRun": 0
       },
       "lastHourlyAttemptByFixtureDate": {
         "2026-12-01": {
-          "lastAttemptAt": "2026-12-02T14:11:59.123860+07:00",
-          "finishedAt": "2026-12-02T14:12:04.383167+07:00",
+          "lastAttemptAt": "2026-12-02T14:19:14.947128+07:00",
+          "finishedAt": "2026-12-02T14:19:42.018873+07:00",
           "audit": {
-            "attempted": 8,
-            "failed": 8,
+            "attempted": 5,
+            "failed": 0,
             "withPrices": 0,
             "winnerSourceOutcomes": {
-              "identity_rejected": 8
+              "source_reports_zero": 5
             },
             "winnerByCategory": {
               "men-singles": {
-                "identity_rejected": 3
-              },
-              "men-doubles": {
-                "identity_rejected": 2
-              },
-              "unconfirmed-doubles": {
-                "identity_rejected": 2
+                "source_reports_zero": 2
               },
               "women-singles": {
-                "identity_rejected": 1
+                "source_reports_zero": 3
               }
             },
             "winnerByFixtureStatus": {
-              "unconfirmed": {
-                "identity_rejected": 8
+              "completed": {
+                "source_reports_zero": 5
               }
             },
             "marketSourceOutcomes": {
               "moneyline": {
-                "identity_rejected": 8
+                "source_reports_zero": 5
               },
               "totals": {
-                "identity_rejected": 8
+                "source_reports_zero": 5
               },
               "setHandicap": {
-                "identity_rejected": 8
+                "source_reports_zero": 5
               },
               "gameHandicap": {
-                "identity_rejected": 8
+                "source_reports_zero": 5
               },
               "oddEven": {
-                "identity_rejected": 8
+                "unconfirmed_no_quotes": 5
               },
               "correctScore": {
-                "identity_rejected": 8
+                "source_reports_zero": 5
               }
             },
             "marketByCategory": {
               "men-singles": {
                 "moneyline": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 2
                 },
                 "totals": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 2
                 },
                 "setHandicap": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 2
                 },
                 "gameHandicap": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 2
                 },
                 "oddEven": {
-                  "identity_rejected": 3
+                  "unconfirmed_no_quotes": 2
                 },
                 "correctScore": {
-                  "identity_rejected": 3
-                }
-              },
-              "men-doubles": {
-                "moneyline": {
-                  "identity_rejected": 2
-                },
-                "totals": {
-                  "identity_rejected": 2
-                },
-                "setHandicap": {
-                  "identity_rejected": 2
-                },
-                "gameHandicap": {
-                  "identity_rejected": 2
-                },
-                "oddEven": {
-                  "identity_rejected": 2
-                },
-                "correctScore": {
-                  "identity_rejected": 2
-                }
-              },
-              "unconfirmed-doubles": {
-                "moneyline": {
-                  "identity_rejected": 2
-                },
-                "totals": {
-                  "identity_rejected": 2
-                },
-                "setHandicap": {
-                  "identity_rejected": 2
-                },
-                "gameHandicap": {
-                  "identity_rejected": 2
-                },
-                "oddEven": {
-                  "identity_rejected": 2
-                },
-                "correctScore": {
-                  "identity_rejected": 2
+                  "source_reports_zero": 2
                 }
               },
               "women-singles": {
                 "moneyline": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 3
                 },
                 "totals": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 3
                 },
                 "setHandicap": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 3
                 },
                 "gameHandicap": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 3
                 },
                 "oddEven": {
-                  "identity_rejected": 1
+                  "unconfirmed_no_quotes": 3
                 },
                 "correctScore": {
-                  "identity_rejected": 1
+                  "source_reports_zero": 3
                 }
               }
             },
             "marketByFixtureStatus": {
-              "unconfirmed": {
+              "completed": {
                 "moneyline": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 5
                 },
                 "totals": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 5
                 },
                 "setHandicap": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 5
                 },
                 "gameHandicap": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 5
                 },
                 "oddEven": {
-                  "identity_rejected": 8
+                  "unconfirmed_no_quotes": 5
                 },
                 "correctScore": {
-                  "identity_rejected": 8
+                  "source_reports_zero": 5
                 }
               }
-            },
-            "identityRejectReasons": {
-              "scoreboard_missing": 8
             }
           }
         },
         "2026-12-02": {
-          "lastAttemptAt": "2026-12-02T13:54:30.242463+07:00",
-          "finishedAt": "2026-12-02T13:54:35.787096+07:00",
+          "lastAttemptAt": "2026-12-02T14:19:14.947128+07:00",
+          "finishedAt": "2026-12-02T14:19:42.018873+07:00",
           "audit": {
-            "attempted": 5,
-            "failed": 4,
-            "withPrices": 0,
+            "attempted": 67,
+            "failed": 0,
+            "withPrices": 35,
             "winnerSourceOutcomes": {
-              "source_reports_zero": 1,
-              "identity_rejected": 4
+              "complete_ab": 34,
+              "source_reports_zero": 33
             },
             "winnerByCategory": {
               "men-singles": {
-                "source_reports_zero": 1,
-                "identity_rejected": 1
+                "complete_ab": 12,
+                "source_reports_zero": 11
               },
-              "men-doubles": {
-                "identity_rejected": 3
+              "women-singles": {
+                "source_reports_zero": 10,
+                "complete_ab": 11
+              },
+              "unconfirmed-singles": {
+                "complete_ab": 10,
+                "source_reports_zero": 5
+              },
+              "women-doubles": {
+                "complete_ab": 1,
+                "source_reports_zero": 1
+              },
+              "unconfirmed-doubles": {
+                "source_reports_zero": 6
               }
             },
             "winnerByFixtureStatus": {
               "scheduled": {
-                "source_reports_zero": 1,
-                "identity_rejected": 4
+                "complete_ab": 34,
+                "source_reports_zero": 31
+              },
+              "completed": {
+                "source_reports_zero": 1
+              },
+              "unconfirmed": {
+                "source_reports_zero": 1
               }
             },
             "marketSourceOutcomes": {
               "moneyline": {
-                "source_reports_zero": 1,
-                "identity_rejected": 4
+                "complete_pair": 34,
+                "source_reports_zero": 33
               },
               "totals": {
-                "source_reports_zero": 1,
-                "identity_rejected": 4
+                "source_reports_zero": 59,
+                "complete_pair": 8
               },
               "setHandicap": {
-                "source_reports_zero": 1,
-                "identity_rejected": 4
+                "source_reports_zero": 59,
+                "complete_pair": 8
               },
               "gameHandicap": {
-                "source_reports_zero": 1,
-                "identity_rejected": 4
+                "source_reports_zero": 59,
+                "complete_pair": 8
               },
               "oddEven": {
-                "unconfirmed_no_quotes": 1,
-                "identity_rejected": 4
+                "unconfirmed_no_quotes": 67
               },
               "correctScore": {
-                "source_reports_zero": 1,
-                "identity_rejected": 4
+                "source_reports_zero": 64,
+                "quoted_outcomes": 3
               }
             },
             "marketByCategory": {
               "men-singles": {
                 "moneyline": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 1
+                  "complete_pair": 12,
+                  "source_reports_zero": 11
                 },
                 "totals": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 1
+                  "source_reports_zero": 23
                 },
                 "setHandicap": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 1
+                  "source_reports_zero": 23
                 },
                 "gameHandicap": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 1
+                  "source_reports_zero": 23
                 },
                 "oddEven": {
-                  "unconfirmed_no_quotes": 1,
-                  "identity_rejected": 1
+                  "unconfirmed_no_quotes": 23
                 },
                 "correctScore": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 1
+                  "source_reports_zero": 23
                 }
               },
-              "men-doubles": {
+              "women-singles": {
                 "moneyline": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 10,
+                  "complete_pair": 11
                 },
                 "totals": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 21
                 },
                 "setHandicap": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 21
                 },
                 "gameHandicap": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 21
                 },
                 "oddEven": {
-                  "identity_rejected": 3
+                  "unconfirmed_no_quotes": 21
                 },
                 "correctScore": {
-                  "identity_rejected": 3
+                  "source_reports_zero": 21
+                }
+              },
+              "unconfirmed-singles": {
+                "moneyline": {
+                  "complete_pair": 10,
+                  "source_reports_zero": 5
+                },
+                "totals": {
+                  "complete_pair": 8,
+                  "source_reports_zero": 7
+                },
+                "setHandicap": {
+                  "complete_pair": 8,
+                  "source_reports_zero": 7
+                },
+                "gameHandicap": {
+                  "complete_pair": 8,
+                  "source_reports_zero": 7
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 15
+                },
+                "correctScore": {
+                  "quoted_outcomes": 3,
+                  "source_reports_zero": 12
+                }
+              },
+              "women-doubles": {
+                "moneyline": {
+                  "complete_pair": 1,
+                  "source_reports_zero": 1
+                },
+                "totals": {
+                  "source_reports_zero": 2
+                },
+                "setHandicap": {
+                  "source_reports_zero": 2
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 2
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 2
+                },
+                "correctScore": {
+                  "source_reports_zero": 2
+                }
+              },
+              "unconfirmed-doubles": {
+                "moneyline": {
+                  "source_reports_zero": 6
+                },
+                "totals": {
+                  "source_reports_zero": 6
+                },
+                "setHandicap": {
+                  "source_reports_zero": 6
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 6
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 6
+                },
+                "correctScore": {
+                  "source_reports_zero": 6
                 }
               }
             },
             "marketByFixtureStatus": {
               "scheduled": {
                 "moneyline": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 4
+                  "complete_pair": 34,
+                  "source_reports_zero": 31
                 },
                 "totals": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 4
+                  "source_reports_zero": 57,
+                  "complete_pair": 8
                 },
                 "setHandicap": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 4
+                  "source_reports_zero": 57,
+                  "complete_pair": 8
                 },
                 "gameHandicap": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 4
+                  "source_reports_zero": 57,
+                  "complete_pair": 8
                 },
                 "oddEven": {
-                  "unconfirmed_no_quotes": 1,
-                  "identity_rejected": 4
+                  "unconfirmed_no_quotes": 65
                 },
                 "correctScore": {
-                  "source_reports_zero": 1,
-                  "identity_rejected": 4
+                  "source_reports_zero": 62,
+                  "quoted_outcomes": 3
+                }
+              },
+              "completed": {
+                "moneyline": {
+                  "source_reports_zero": 1
+                },
+                "totals": {
+                  "source_reports_zero": 1
+                },
+                "setHandicap": {
+                  "source_reports_zero": 1
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 1
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 1
+                },
+                "correctScore": {
+                  "source_reports_zero": 1
+                }
+              },
+              "unconfirmed": {
+                "moneyline": {
+                  "source_reports_zero": 1
+                },
+                "totals": {
+                  "source_reports_zero": 1
+                },
+                "setHandicap": {
+                  "source_reports_zero": 1
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 1
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 1
+                },
+                "correctScore": {
+                  "source_reports_zero": 1
                 }
               }
-            },
-            "identityRejectReasons": {
-              "scoreboard_missing": 4
             }
           }
         },
         "2026-12-03": {
-          "lastAttemptAt": "2026-12-02T13:37:55.052716+07:00",
-          "finishedAt": "2026-12-02T13:41:31.421668+07:00",
+          "lastAttemptAt": "2026-12-02T14:19:14.947128+07:00",
+          "finishedAt": "2026-12-02T14:19:42.018873+07:00",
           "audit": {
-            "attempted": 134,
+            "attempted": 52,
             "failed": 0,
-            "withPrices": 114,
+            "withPrices": 31,
             "winnerSourceOutcomes": {
-              "complete_ab": 113,
-              "source_reports_zero": 20,
-              "partial_or_nonmatch_ab": 1
+              "source_reports_zero": 21,
+              "complete_ab": 31
             },
             "winnerByCategory": {
               "women-singles": {
-                "complete_ab": 23,
-                "source_reports_zero": 2
-              },
-              "men-singles": {
-                "complete_ab": 30,
-                "source_reports_zero": 2
+                "source_reports_zero": 12,
+                "complete_ab": 8
               },
               "unconfirmed-singles": {
-                "source_reports_zero": 4,
-                "partial_or_nonmatch_ab": 1,
-                "complete_ab": 20
-              },
-              "women-doubles": {
-                "source_reports_zero": 8,
-                "complete_ab": 22
+                "complete_ab": 15,
+                "source_reports_zero": 1
               },
               "unconfirmed-doubles": {
-                "complete_ab": 10,
-                "source_reports_zero": 3
-              },
-              "men-doubles": {
-                "complete_ab": 8,
                 "source_reports_zero": 1
+              },
+              "men-singles": {
+                "complete_ab": 8,
+                "source_reports_zero": 7
               }
             },
             "winnerByFixtureStatus": {
               "scheduled": {
-                "complete_ab": 113,
-                "source_reports_zero": 20,
-                "partial_or_nonmatch_ab": 1
+                "source_reports_zero": 21,
+                "complete_ab": 31
               }
             },
             "marketSourceOutcomes": {
               "moneyline": {
-                "complete_pair": 113,
-                "source_reports_zero": 20,
-                "partial_or_unnamed_pair": 1
+                "source_reports_zero": 21,
+                "complete_pair": 31
               },
               "totals": {
-                "source_reports_zero": 71,
-                "complete_pair": 62,
-                "partial_or_unnamed_pair": 1
+                "source_reports_zero": 42,
+                "complete_pair": 10
               },
               "setHandicap": {
-                "source_reports_zero": 70,
-                "complete_pair": 60,
-                "other_scope_or_unconfirmed_unit": 4
+                "source_reports_zero": 42,
+                "complete_pair": 10
               },
               "gameHandicap": {
-                "source_reports_zero": 70,
-                "complete_pair": 55,
-                "other_scope_or_unconfirmed_unit": 9
+                "source_reports_zero": 42,
+                "complete_pair": 10
               },
               "oddEven": {
-                "unconfirmed_no_quotes": 134
+                "unconfirmed_no_quotes": 52
               },
               "correctScore": {
-                "source_reports_zero": 73,
-                "quoted_outcomes": 61
+                "source_reports_zero": 49,
+                "quoted_outcomes": 3
               }
             },
             "marketByCategory": {
               "women-singles": {
                 "moneyline": {
-                  "complete_pair": 23,
-                  "source_reports_zero": 2
+                  "source_reports_zero": 12,
+                  "complete_pair": 8
                 },
                 "totals": {
-                  "source_reports_zero": 10,
-                  "complete_pair": 15
+                  "source_reports_zero": 20
                 },
                 "setHandicap": {
-                  "source_reports_zero": 10,
-                  "complete_pair": 15
+                  "source_reports_zero": 20
                 },
                 "gameHandicap": {
-                  "source_reports_zero": 10,
-                  "complete_pair": 14,
-                  "other_scope_or_unconfirmed_unit": 1
+                  "source_reports_zero": 20
                 },
                 "oddEven": {
-                  "unconfirmed_no_quotes": 25
+                  "unconfirmed_no_quotes": 20
                 },
                 "correctScore": {
-                  "source_reports_zero": 11,
-                  "quoted_outcomes": 14
-                }
-              },
-              "men-singles": {
-                "moneyline": {
-                  "complete_pair": 30,
-                  "source_reports_zero": 2
-                },
-                "totals": {
-                  "complete_pair": 21,
-                  "source_reports_zero": 11
-                },
-                "setHandicap": {
-                  "complete_pair": 21,
-                  "source_reports_zero": 11
-                },
-                "gameHandicap": {
-                  "complete_pair": 21,
-                  "source_reports_zero": 11
-                },
-                "oddEven": {
-                  "unconfirmed_no_quotes": 32
-                },
-                "correctScore": {
-                  "quoted_outcomes": 21,
-                  "source_reports_zero": 11
+                  "source_reports_zero": 20
                 }
               },
               "unconfirmed-singles": {
                 "moneyline": {
-                  "source_reports_zero": 4,
-                  "partial_or_unnamed_pair": 1,
-                  "complete_pair": 20
+                  "complete_pair": 15,
+                  "source_reports_zero": 1
                 },
                 "totals": {
-                  "source_reports_zero": 10,
-                  "complete_pair": 15
+                  "complete_pair": 10,
+                  "source_reports_zero": 6
                 },
                 "setHandicap": {
-                  "source_reports_zero": 9,
-                  "complete_pair": 13,
-                  "other_scope_or_unconfirmed_unit": 3
+                  "complete_pair": 10,
+                  "source_reports_zero": 6
                 },
                 "gameHandicap": {
-                  "source_reports_zero": 9,
-                  "complete_pair": 16
+                  "complete_pair": 10,
+                  "source_reports_zero": 6
                 },
                 "oddEven": {
-                  "unconfirmed_no_quotes": 25
+                  "unconfirmed_no_quotes": 16
                 },
                 "correctScore": {
-                  "source_reports_zero": 10,
-                  "quoted_outcomes": 15
-                }
-              },
-              "women-doubles": {
-                "moneyline": {
-                  "source_reports_zero": 8,
-                  "complete_pair": 22
-                },
-                "totals": {
-                  "source_reports_zero": 26,
-                  "complete_pair": 3,
-                  "partial_or_unnamed_pair": 1
-                },
-                "setHandicap": {
-                  "source_reports_zero": 26,
-                  "complete_pair": 3,
-                  "other_scope_or_unconfirmed_unit": 1
-                },
-                "gameHandicap": {
-                  "source_reports_zero": 26,
-                  "complete_pair": 3,
-                  "other_scope_or_unconfirmed_unit": 1
-                },
-                "oddEven": {
-                  "unconfirmed_no_quotes": 30
-                },
-                "correctScore": {
-                  "source_reports_zero": 26,
-                  "quoted_outcomes": 4
+                  "quoted_outcomes": 3,
+                  "source_reports_zero": 13
                 }
               },
               "unconfirmed-doubles": {
                 "moneyline": {
-                  "complete_pair": 10,
-                  "source_reports_zero": 3
-                },
-                "totals": {
-                  "source_reports_zero": 12,
-                  "complete_pair": 1
-                },
-                "setHandicap": {
-                  "source_reports_zero": 12,
-                  "complete_pair": 1
-                },
-                "gameHandicap": {
-                  "source_reports_zero": 12,
-                  "complete_pair": 1
-                },
-                "oddEven": {
-                  "unconfirmed_no_quotes": 13
-                },
-                "correctScore": {
-                  "source_reports_zero": 13
-                }
-              },
-              "men-doubles": {
-                "moneyline": {
-                  "complete_pair": 8,
                   "source_reports_zero": 1
                 },
                 "totals": {
-                  "source_reports_zero": 2,
-                  "complete_pair": 7
+                  "source_reports_zero": 1
                 },
                 "setHandicap": {
-                  "source_reports_zero": 2,
-                  "complete_pair": 7
+                  "source_reports_zero": 1
                 },
                 "gameHandicap": {
-                  "source_reports_zero": 2,
-                  "other_scope_or_unconfirmed_unit": 7
+                  "source_reports_zero": 1
                 },
                 "oddEven": {
-                  "unconfirmed_no_quotes": 9
+                  "unconfirmed_no_quotes": 1
                 },
                 "correctScore": {
-                  "source_reports_zero": 2,
-                  "quoted_outcomes": 7
+                  "source_reports_zero": 1
+                }
+              },
+              "men-singles": {
+                "moneyline": {
+                  "complete_pair": 8,
+                  "source_reports_zero": 7
+                },
+                "totals": {
+                  "source_reports_zero": 15
+                },
+                "setHandicap": {
+                  "source_reports_zero": 15
+                },
+                "gameHandicap": {
+                  "source_reports_zero": 15
+                },
+                "oddEven": {
+                  "unconfirmed_no_quotes": 15
+                },
+                "correctScore": {
+                  "source_reports_zero": 15
                 }
               }
             },
             "marketByFixtureStatus": {
               "scheduled": {
                 "moneyline": {
-                  "complete_pair": 113,
-                  "source_reports_zero": 20,
-                  "partial_or_unnamed_pair": 1
+                  "source_reports_zero": 21,
+                  "complete_pair": 31
                 },
                 "totals": {
-                  "source_reports_zero": 71,
-                  "complete_pair": 62,
-                  "partial_or_unnamed_pair": 1
+                  "source_reports_zero": 42,
+                  "complete_pair": 10
                 },
                 "setHandicap": {
-                  "source_reports_zero": 70,
-                  "complete_pair": 60,
-                  "other_scope_or_unconfirmed_unit": 4
+                  "source_reports_zero": 42,
+                  "complete_pair": 10
                 },
                 "gameHandicap": {
-                  "source_reports_zero": 70,
-                  "complete_pair": 55,
-                  "other_scope_or_unconfirmed_unit": 9
+                  "source_reports_zero": 42,
+                  "complete_pair": 10
                 },
                 "oddEven": {
-                  "unconfirmed_no_quotes": 134
+                  "unconfirmed_no_quotes": 52
                 },
                 "correctScore": {
-                  "source_reports_zero": 73,
-                  "quoted_outcomes": 61
+                  "source_reports_zero": 49,
+                  "quoted_outcomes": 3
                 }
               }
             }
@@ -3740,6 +4445,6 @@
   },
   "oddsReadbackVerified": true,
   "currentDayOddsReadbackVerified": true,
-  "readbackAt": "2026-12-02T07:17:26.101421+00:00",
-  "runId": "46829550074"
+  "readbackAt": "2026-12-02T07:25:11.201489+00:00",
+  "runId": "46830835114"
 }
