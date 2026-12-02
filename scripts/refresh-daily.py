@@ -281,8 +281,10 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
  # A failed or empty lookup is not a verified event and cools down for a day.
  excluded={r['id'] for r in result_jobs};ready=[];eligible=0;cooldown=0
  for r in fresh.values():
-  if r['tournament'].get('eventIdentity')!='unlinked_source_group' or r['id'] in excluded:continue
-  eligible+=1;previous=old.get(r['id']);stamp=None
+  if r['tournament'].get('eventIdentity')!='unlinked_source_group':continue
+  # Preserve exact-fixture retry evidence even when this match enters the
+  # result queue. Exclusion affects selection only, not saved evidence.
+  previous=old.get(r['id']);stamp=None
   if previous and previous[0]==r['date']:
    prior=previous[1]
    if len(prior)>16 and isinstance(prior[16],dict) and prior[0]==r['id'] and prior[12]==r['sourceDate'] and prior[10]==r['discipline'] and prior[2]==key(r['tournament']['url']) and set(prior[3:5])=={key(p['url']) for p in r['players']}:
@@ -293,6 +295,8 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
       reason=prior[16].get('eventOnlyReason')
       if isinstance(reason,str):r['evidence']['eventOnlyReason']=reason
     except (KeyError,TypeError,ValueError):pass
+  if r['id'] in excluded:continue
+  eligible+=1
   # A verified page lacking any edition link is unlikely to change within
   # a day. Rotate to untested fixtures first, and retry these in 72 hours.
   # Other errors and ambiguous evidence retain the existing 24-hour gate.
