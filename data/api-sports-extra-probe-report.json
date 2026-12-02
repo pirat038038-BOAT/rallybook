@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-02T07:05:44.973704+00:00",
-      "reservedHour": "2026-12-02T07",
+      "attemptedAt": "2026-12-02T08:01:26.874563+00:00",
+      "reservedHour": "2026-12-02T08",
       "requests": 2,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -63,9 +63,9 @@
           "oddsArchive": "ok"
         }
       },
-      "targetDate": "2026-12-03",
-      "upcomingCanonical": 130,
-      "missingOrStaleMarketWeight": 1023,
+      "targetDate": "2026-12-02",
+      "upcomingCanonical": 30,
+      "missingOrStaleMarketWeight": 240,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -73,68 +73,63 @@
           "remaining": "valid"
         },
         {
-          "endpoint": "/standings",
+          "endpoint": "/games",
           "limit": "missing",
           "remaining": "missing"
         }
       ],
-      "remaining": 98,
+      "remaining": 97,
       "sourceBoard": {
-        "sourceCount": 232,
-        "normalized": 232,
-        "matched": 18,
+        "sourceCount": 139,
+        "normalized": 139,
+        "matched": 31,
         "reasons": {
           "duplicateSourceId": 0,
-          "participant_or_competition_unresolved": 211,
-          "matched": 18,
-          "competition_or_context_mismatch": 2,
-          "ambiguous_scoped_identity": 1
+          "participant_or_competition_unresolved": 103,
+          "matched": 31,
+          "competition_or_context_mismatch": 3,
+          "ambiguous_scoped_identity": 1,
+          "context_conflict": 1
         },
         "saved": true,
-        "sourceSnapshotStatus": "new_snapshot",
-        "previousSourceInputStatus": "missing",
+        "sourceSnapshotStatus": "replace_snapshot",
+        "previousSourceInputStatus": "ok",
         "canonicalInputStatus": "ok",
         "gameRecovery": {
           "duplicateSourceId": 0,
-          "sourceFixtures": 232,
-          "matched": 18,
-          "identityRejected": 0
+          "sourceFixtures": 139,
+          "matched": 31,
+          "identityRejected": 0,
+          "periodScores": 11
         },
         "mappingDiagnostics": {
-          "canonicalRows": 130,
-          "sourceRows": 232,
+          "canonicalRows": 144,
+          "sourceRows": 139,
           "counts": {
             "one_team_same_country_time_review": 16,
-            "no_exact_identity_candidate": 178,
-            "matched": 18,
-            "same_league_country_time_review": 17,
-            "same_teams_exact_time_review": 3
+            "matched": 31,
+            "no_exact_identity_candidate": 86,
+            "same_league_country_time_review": 1,
+            "same_teams_exact_time_review": 5
           },
           "reviewOnly": true
         }
       },
       "gameRecovery": {
         "duplicateSourceId": 0,
-        "sourceFixtures": 232,
-        "matched": 18,
-        "identityRejected": 0
+        "sourceFixtures": 139,
+        "matched": 31,
+        "identityRejected": 0,
+        "periodScores": 11
       },
-      "gameCount": 232,
-      "matchedUpcoming": 18,
-      "excludedNoAdvertisedOdds": 0,
+      "gameCount": 139,
+      "matchedUpcoming": 13,
+      "excludedNoAdvertisedOdds": 1,
       "oddsBackoff": {
         "reason": "repeated_distinct_scope_plan_denials",
         "until": "2026-12-03T00:00:19.858000+00:00"
       },
-      "excludedOddsCooldown": 18,
-      "standings": {
-        "status": "plan_restricted",
-        "leagueId": "116",
-        "season": "2026-2027",
-        "tables": 0,
-        "rows": 0,
-        "retainedTables": 0
-      },
+      "excludedOddsCooldown": 12,
       "reason": "provider_plan_restricted"
     }
   }
