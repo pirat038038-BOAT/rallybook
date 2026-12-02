@@ -161,3 +161,36 @@ with tempfile.TemporaryDirectory() as td:
         assert net.call_count==1
         assert json.loads(access['SOURCE_BACKOFF'].read_text())['scores24.live']['retryAfter']>time.time()
 print('PASS: HTTP 403 access cooldown, 429 behavior, longer pause retention and distinct market failure reasons')
+
+# Per-day, per-status canonical fixture counts must not treat repeated
+# provider contexts, terminal events or future rows as today's price gaps.
+scope_node=next(n for n in ast.parse((root/'refresh-sports-context.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_exact_market_scope')
+scope_test={}
+exec(compile(ast.Module(body=[scope_node],type_ignores=[]),'scope-test','exec'),scope_test)
+day=dt.date(2026,12,2)
+def fixture(id,status):return {'id':id,'status':status}
+docs={
+ ('badminton','2026-12-02'):(None,{'matches':[fixture('a','scheduled'),fixture('b','live'),fixture('c','completed'),fixture('d','scheduled'),fixture('e','live')]}),
+ ('badminton','2026-12-03'):(None,{'matches':[fixture('a','scheduled')]}),
+ ('badminton','2026-12-01'):(None,{'matches':[fixture('past','completed')]}),
+ ('volleyball','2026-12-02'):(None,{'matches':[fixture('other','scheduled')]})}
+observations={
+ ('2026-12-02','a'):{'no_markets'},
+ ('2026-12-02','b'):{'bookmaker_not_disclosed','source_backoff'},
+ ('2026-12-02','c'):{'no_markets'},
+ ('2026-12-02','e'):{'named_same_bookmaker_pair'},
+ ('2026-12-03','a'):{'missing_winner_side'}}
+report=scope_test['badminton_exact_market_scope'](docs,day,observations)
+dates=report['dates'];today=dates[day.isoformat()]['byStatus']
+assert today['scheduled']=={'fixtures':2,'withExactTarget':1,'reasonCounts':{'no_markets':1,'not_targeted':1}}
+assert today['live']=={'fixtures':2,'withExactTarget':2,'reasonCounts':{'multiple_binding_outcomes':1,'named_same_bookmaker_pair':1}}
+assert today['other']=={'fixtures':1,'withExactTarget':1,'reasonCounts':{'no_markets':1}}
+assert dates['2026-12-03']['scope']=='future' and dates['2026-12-03']['byStatus']['scheduled']['reasonCounts']=={'missing_winner_side':1}
+assert dates['2026-12-01']['scope']=='historical'
+assert len(dates)==3
+for d in dates.values():
+ for c in d['byStatus'].values():
+  assert sum(c['reasonCounts'].values())==c['fixtures']
+  assert c['withExactTarget']==c['fixtures']-c['reasonCounts'].get('not_targeted',0)
+assert report['policy']=='unique_archive_rows_per_day_not_complete_price_coverage'
+print('PASS: exact badminton fixture scope, daily active and terminal partitions, duplicate binding outcomes and unchanged price eligibility')
