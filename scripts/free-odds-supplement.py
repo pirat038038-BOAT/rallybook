@@ -225,6 +225,31 @@ TEAM_ALIASES['football'].setdefault('eflleagueone',[]).extend([
  ('Doncaster Rovers','Doncaster')])
 TEAM_ALIASES['football']['premierleague'].extend([
  ('Coventry City','Coventry'),('Ipswich Town','Ipswich')])
+# December 2 retained same-kickoff, single-candidate review cases.
+# Keep aliases scoped to the exact competition; no phase or gender stripping.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'serbiacup':'serbiancup','scotlandpremiership':'spflpremiership',
+ 'republicofnorthmacedoniafirstleague':'northmacedoniafirstleague'})
+TEAM_ALIASES['football']['premierleague'].extend([
+ ('Hull City','Hull'),('Nottingham Forest','Nottm Forest'),('Leeds United','Leeds')])
+TEAM_ALIASES['football'].setdefault('vietnamvleague2',[]).append(
+ ('Becamex Ho Chi Minh City','Becamex HCMC'))
+TEAM_ALIASES['football'].setdefault('azerbaijancup',[]).extend([
+ ('Shafa Baku','FC Shafa'),('Gabala','FK Qabala'),
+ ('Shahdag Qusar','FK Sahdag Qusar'),('Ganjabasar','Ganjabasar FK'),
+ ('Shamakhi','Shamakhi FK'),('Sumqayit','Sumgayit'),('Qarabag','FK Qarabag')])
+TEAM_ALIASES['football'].setdefault('serbiancup',[]).extend([
+ ('Zemun','FK Zemun'),('Cukaricki','FK Cukaricki'),
+ ('Macva Sabac','FK Macva Sabac'),('Novi Pazar','FK Novi Pazar'),
+ ('Radnik Surdulica','FK Radnik Surdulica'),('Graficar Beograd','FK Graficar Beograd'),
+ ('Teleoptik','FK Teleoptik Zemun')])
+TEAM_ALIASES['football'].setdefault('northmacedoniafirstleague',[]).extend([
+ ('Skendija','Shkendija Tetovo'),('Arsimi','Aresimi 1973'),
+ ('Vardar','Vardar Skopje'),('Bashkimi Kumanovo','KF Bashkimi')])
+TEAM_ALIASES['football'].setdefault('spflpremiership',[]).append(('Dundee United','Dundee Utd'))
+TEAM_ALIASES['football'].setdefault('brazilseriea',[]).extend([
+ ('Athletico-PR','Athletico Paranaense'),('Atlético-MG','Atletico Mineiro'),
+ ('Red Bull Bragantino','Bragantino')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
