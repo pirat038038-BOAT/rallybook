@@ -1024,3 +1024,26 @@ assert date_inventory({'quotes':1},'2026-11-27')==({'quotes':1},False)
 assert not M['hourly_eligible'](moved,now.date(),now.date(),now)
 assert M['hourly_eligible'](moved,now.date(),now.date(),now+dt.timedelta(hours=1))
 print('PASS: moved-date inventory exclusion preserves historical data and retry clocks.')
+
+# Football four-market gaps retain separate complete-set eligibility and
+# exclude terminal or contradictory statuses from the diagnostic active set.
+market_now=dt.datetime(2026,12,2,12,0,tzinfo=dt.timezone.utc)
+market_fixture={'matches':[{'id':'a','status':'scheduled'},{'id':'b','status':'live'},{'id':'c','status':'completed'},{'id':'d','status':'scheduled'},{'id':'d','status':'completed'}]}
+market_ids={'a','b','c','d'}
+def market_quotes(mid,market,sides,line='',minutes=5):
+ return [dict(matchId=mid,market=market,selection=side,price=1.9,bookmaker='Test bookmaker',provider='Test provider',period='match',unit='goals',line=line,checkedAt=(market_now-dt.timedelta(minutes=minutes)).isoformat()) for side in sides]
+market_records=market_quotes('a','1x2',['A','X','B'])+market_quotes('b','doubleChance',['1X','12','X2'])+market_quotes('a','handicap',['A','B'],-0.5)+market_quotes('b','totals',['Over','Under'],2.5,61)+market_quotes('c','totals',['Over','Under'],2.5)+market_quotes('d','1x2',['A','X','B'])
+market_records+=market_quotes('b','handicap',['A'],-0.5)+market_quotes('b','handicap',['B'],-1.5)
+goals=R['football_market_goals'](market_fixture,market_records,market_ids,market_now,True,True)
+assert set(goals)=={'1x2','doubleChance','handicap','totals'}
+for market,expected in [('1x2',2),('doubleChance',1),('handicap',1),('totals',1)]:
+ assert goals[market]['allFixtures']['matches']==4 and goals[market]['allFixtures']['completeFreshMatches']==expected
+ assert goals[market]['allFixtures']['requiredFreshMatches']==4
+ assert goals[market]['activeFixtures']['matches']==2
+ assert goals[market]['activeFixtures']['requiredFreshMatches']==2
+ assert goals[market]['activeFixtures']['completeFreshMatches']==(0 if market=='totals' else 1)
+ assert goals[market]['byStatus']['conflicting']['matches']==1
+assert goals['1x2']==R['primary_goal']('football',R['primary_coverage_audit'](market_fixture,'football',market_records,market_ids,market_now),True,True)
+missing=R['football_market_goals'](market_fixture,[],market_ids,market_now,True,False)
+assert all(v['activeFixtures']['completeFreshMatches'] is None for v in missing.values())
+print('PASS football four-market all/active gaps, stale prices, mixed lines, conflicting statuses and absent archives')
