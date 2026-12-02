@@ -58,32 +58,36 @@ def apply_exact_metadata(event,observation):
     # A prize/currency pair is indivisible. Never mix currencies or silently
     # overwrite a conflicting verified field from another source.
     changed=0
-    if observation.get('surface') in COURTS and observation.get('surfaceSource') and not verified_surface(event):
-        if event.get('surface') not in (None,'',observation['surface']) and event.get('surface') in COURTS:return 0
-        event.update(surface=observation['surface'],surfaceSource=observation['surfaceSource'])
-        if observation.get('venue') in ('I','O'):event['venue']=observation['venue']
-        changed+=1
-    if valid_prize(observation) and observation.get('prizeSource') and not valid_prize(event):
-        event.update(prize=observation['prize'],currency=observation['currency'],prizeSource=observation['prizeSource'],metadataSource=observation['prizeSource'])
-        changed+=1
+    if observation.get('surface') in COURTS and observation.get('surfaceSource'):
+        if not verified_surface(event) or (event.get('surface')==observation['surface'] and not event.get('surfaceSource')):
+            event.update(surface=observation['surface'],surfaceSource=observation['surfaceSource'])
+            if observation.get('venue') in ('I','O'):event['venue']=observation['venue']
+            changed+=1
+    if valid_prize(observation) and observation.get('prizeSource'):
+        if not valid_prize(event) or (event.get('prize')==observation['prize'] and event.get('currency')==observation['currency'] and not event.get('prizeSource')):
+            event.update(prize=observation['prize'],currency=observation['currency'],prizeSource=observation['prizeSource'],metadataSource=observation['prizeSource'])
+            changed+=1
     return changed
 
 def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None):
-    # Use current/nearby dated fixtures only, with one lookup per exact
+    # Cover current and historical dated fixtures, with one lookup per exact
     # edition, a bounded batch and retry clock saved in the dated records.
     # Missing or unlinked fixtures remain in coverage denominators.
     fetcher=fetcher or fetch
     if overrides is None:
         overrides=json.loads((ROOT/'scripts/event-metadata-overrides.json').read_text())
     report={'before':metadata_coverage(documents),'limit':limit,'attempts':[],'filledFields':0,'cooldown':0,'deferred':0}
-    groups={};weights={}
+    groups={};weights={};recent=set();today=now.date().isoformat();cutoff=(now.date()-dt.timedelta(days=7)).isoformat()
+    today_docs=[d for d in documents if d.get('date')==today]
+    report['todayBefore']=metadata_coverage(today_docs)
     for d in documents:
         for row in d.get('matches',[]):
             e=d.get('events',{}).get(row[2],{});u=exact_edition(e)
             if not u:continue
             if u not in groups:groups[u]={}
             groups[u][id(e)]=e
-            weights[u]=weights.get(u,0)+(3 if d.get('date')==now.date().isoformat() else 1)
+            weights[u]=weights.get(u,0)+(3 if d.get('date')==today else 1)
+            if d.get('date','')>=cutoff:recent.add(u)
     ready=[]
     for u,group in groups.items():
         records=list(group.values())
@@ -111,7 +115,14 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None):
             report['cooldown']+=1;continue
         ready.append((last.timestamp() if last else float('-inf'),-weights[u],u))
     ready.sort();report['deferred']=max(0,len(ready)-limit)
-    selected=[v[2] for v in ready[:limit]]
+    # Reserve two of eight requests for historical editions; unused slots
+    # transfer to the other queue. Current fixtures retain priority.
+    near=[v for v in ready if v[2] in recent];history=[v for v in ready if v[2] not in recent]
+    reserve=min(2,limit//4,len(history));chosen=near[:limit-reserve]+history[:reserve]
+    remaining=[v for v in near[limit-reserve:]+history[reserve:] if v not in chosen]
+    chosen+=remaining[:max(0,limit-len(chosen))]
+    selected=[v[2] for v in chosen]
+    report['recentSelected']=sum(u in recent for u in selected);report['historicalSelected']=sum(u not in recent for u in selected)
     def retrieve(u):
         try:return u,fetcher(u,'event')
         except Exception:return u,{'error':'request_failed'}
@@ -127,6 +138,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None):
             report['filledFields']+=n
             report['attempts'].append({'edition':u,'outcome':'filled' if n else 'no_verified_missing_fields' if accepted else 'request_or_identity_failed','fieldsFilled':n})
     report['after']=metadata_coverage(documents)
+    report['todayAfter']=metadata_coverage(today_docs)
     return report
 
 def enrich(documents, profiles=False):
