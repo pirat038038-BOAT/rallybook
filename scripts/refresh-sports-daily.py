@@ -48,6 +48,18 @@ def ncaa_event_identity(event):
   start=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
   if start.utcoffset() is None:raise ValueError('naive timestamp')
  except (ValueError,OverflowError):raise ValueError('invalid_start_time') from None
+def ncaa_final_consistent(event,row):
+ if row.get('status')!='completed':return
+ scores=row.get('score')
+ if not isinstance(scores,list) or len(scores)!=2 or not all(isinstance(s,str) and re.fullmatch(r'[0-9]{1,4}',s) for s in scores):
+  raise ValueError('invalid_final_score')
+ a,b=map(int,scores)
+ if a==b:raise ValueError('invalid_final_score')
+ winner=1 if a>b else 2
+ people=event['competitions'][0]['competitors']
+ reported=[1 if p['homeAway']=='home' else 2 for p in people if p.get('winner') is True]
+ if len(reported)>1 or (reported and reported[0]!=winner) or row.get('winner') not in (None,winner):
+  raise ValueError('final_winner_conflict')
 def ncaa_scoreboard_rows(doc,feed,label,checked):
  # A malformed or duplicate event must not invalidate other valid fixtures.
  events=doc.get('events')
@@ -75,9 +87,10 @@ def ncaa_scoreboard_rows(doc,feed,label,checked):
    row['gender']=expected
    if not row.get('aId') or not row.get('bId') or str(row['aId'])==str(row['bId']):
     raise ValueError('invalid_team_identity')
+   ncaa_final_consistent(event,row)
    rows.append(row)
   except (KeyError,TypeError,ValueError,IndexError,AttributeError,OverflowError) as e:
-   rejected.append({'id':eid,'error':type(e).__name__ if str(e) not in ('feed_gender_conflict','invalid_team_identity','invalid_competition_identity','invalid_start_time') else str(e)})
+   rejected.append({'id':eid,'error':type(e).__name__ if str(e) not in ('feed_gender_conflict','invalid_team_identity','invalid_competition_identity','invalid_start_time','invalid_final_score','final_winner_conflict') else str(e)})
  return rows,rejected
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)

@@ -26,7 +26,7 @@ board_fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==
 def normalize(event,sport,label,checked,feed,meta):
  if event.get('malformed'):raise AttributeError('bad nested field')
  return {'id':'espn-basketball-'+event['id'],'gender':event.get('gender',''),'aId':'1','bId':'1' if event.get('sameTeam') else '2'}
-scope={'collections':collections,'re':re,'normalize':normalize,'ncaa_event_identity':lambda event:None}
+scope={'collections':collections,'re':re,'normalize':normalize,'ncaa_event_identity':lambda event:None,'ncaa_final_consistent':lambda event,row:None}
 exec(compile(ast.Module(body=[board_fn],type_ignores=[]),str(path),'exec'),scope)
 board={'events':[{'id':'11'},{'id':'12','gender':'women'},None,{'id':'13'},{'id':'13','malformed':True},{'id':'14','malformed':True},{'id':'15','sameTeam':True},{'id':'16','gender':'men'}]}
 rows,rejected=scope['ncaa_scoreboard_rows'](board,'basketball/womens-college-basketball','NCAA women','stamp')
@@ -65,3 +65,36 @@ try:
 except ValueError as e:assert str(e)=='NCAA feed league mismatch'
 else:raise AssertionError('opposite league accepted')
 print('PASS strict source event identity, two distinct ordered sides, nested team IDs, explicit timezone and feed league consistency')
+
+# Exercise real NCAA normalization, with only the external odds dependency stubbed.
+from zoneinfo import ZoneInfo
+scope.update(TZ=ZoneInfo('Asia/Bangkok'),CONTEXT={'espn_quotes':lambda *args:[]})
+for name in ('normalize','ncaa_final_consistent'):
+ node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==name)
+ exec(compile(ast.Module(body=[node],type_ignores=[]),str(path),'exec'),scope)
+feed='basketball/womens-college-basketball'
+meta={'slug':'womens-college-basketball','name':"NCAA Women's Basketball",'season':{'year':2027}}
+event={'id':'100','date':'2026-12-02T20:30:00Z','competitions':[{'altGameNote':'Conference Challenge','status':{'type':{'state':'pre','completed':False}},'competitors':[{'id':'2','homeAway':'away','team':{'id':'2','displayName':'Away'},'score':'0'},{'id':'1','homeAway':'home','team':{'id':'1','displayName':'Home'},'score':'0'}]}]}
+rows,rejected=scope['ncaa_scoreboard_rows']({'leagues':[meta],'events':[event]},feed,'NCAA women','stamp')
+assert not rejected and len(rows)==1
+r=rows[0]
+assert (r['a'],r['b'],r['date'],r['time'],r['gender'])==('Home','Away','2026-12-03','03:30','women')
+assert r['score']==[None,None] and r['winner'] is None
+assert r['sourceContexts'][0]['tableKey']=='ESPN|basketball/womens-college-basketball|2027'
+finished=deepcopy(event);finished['id']='101';c=finished['competitions'][0]
+c['status']['type']={'state':'post','completed':True,'name':'STATUS_FINAL'}
+c['competitors'][0].update(score='62',winner=False);c['competitors'][1].update(score='75',winner=True)
+conflict=deepcopy(finished);conflict['id']='102'
+conflict['competitions'][0]['competitors'][0]['winner']=True
+conflict['competitions'][0]['competitors'][1]['winner']=False
+both=deepcopy(finished);both['id']='103';both['competitions'][0]['competitors'][0]['winner']=True
+tied=deepcopy(finished);tied['id']='104';tied['competitions'][0]['competitors'][0]['score']='75'
+invalid=deepcopy(finished);invalid['id']='105';invalid['competitions'][0]['competitors'][0]['score']=''
+unknown=deepcopy(finished);unknown['id']='106'
+for p in unknown['competitions'][0]['competitors']:p.pop('winner',None)
+rows,rejected=scope['ncaa_scoreboard_rows']({'leagues':[meta],'events':[finished,conflict,both,tied,invalid,unknown]},feed,'NCAA women','stamp')
+assert [r['id'] for r in rows]==['espn-basketball-101','espn-basketball-106']
+assert rows[0]['score']==['75','62'] and rows[0]['winner']==1
+assert rows[1]['winner'] is None
+assert [r['error'] for r in rejected]==['final_winner_conflict','final_winner_conflict','invalid_final_score','invalid_final_score']
+print('PASS NCAA normalizer integration: Bangkok date, side ordering, season/gender, valid final and quarantine conflicting or invalid final')
