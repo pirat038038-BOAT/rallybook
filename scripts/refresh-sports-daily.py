@@ -584,6 +584,40 @@ def badminton_board_observations(previous,reports,today,checked):
    entry['lastUsableRows']=report.get('matches')
   # Do not convert a failed attempt or an empty page into worldwide coverage.
  return dict(sorted(result.items()))
+def badminton_source_history(previous,reports,today,checked):
+ # A quota deferral must not erase the last usable observation. Keep this
+ # separate from current source health; retained fixtures are not fresh.
+ allowed={'Scores24','SportsAPI','Betapilive','AiScore','Badminton API','BWF import'}
+ scopes={'board','yesterday UTC results only','yesterday_result_detail','exact_fixture_detail'}
+ dates={(today+dt.timedelta(days=n)).isoformat() for n in range(-7,8)}
+ old=previous if isinstance(previous,dict) else {}
+ result={}
+ for key,value in old.items():
+  if not isinstance(value,dict) or value.get('provider') not in allowed or value.get('scope') not in scopes or value.get('date') not in dates|{None}:continue
+  result[key]=copy.deepcopy(value)
+ for r in reports:
+  provider=r.get('provider');day=r.get('date');scope=r.get('scope') or 'board'
+  if provider not in allowed or scope not in scopes or day not in dates|{None}:continue
+  status=r.get('status')
+  if status not in ('ok','partial','failed','deferred','not_configured'):continue
+  key='|'.join((provider,day or '-',scope))
+  entry=result.setdefault(key,{'provider':provider,'date':day,'scope':scope})
+  entry.update(attemptedAt=checked,status=status)
+  # A deferred or failed call, or a partial response with no accepted
+  # rows, is never a new usable observation.
+  count=r.get('matches')
+  if status in ('ok','partial') and type(count) is int and (count>0 or status=='ok' and scope=='board' and day is not None and count==0):
+   stamp=r.get('checkedAt') or checked
+   try:
+    instant=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+    limit=dt.datetime.fromisoformat(checked.replace('Z','+00:00'))
+    if instant.tzinfo is None or limit.tzinfo is None or instant>limit+dt.timedelta(minutes=10):continue
+    prior=entry.get('lastUsableAt')
+    if prior and instant<dt.datetime.fromisoformat(prior.replace('Z','+00:00')):continue
+   except (TypeError,ValueError,AttributeError):continue
+   entry.update(lastUsableAt=stamp,lastUsableRows=count,lastUsableStatus=status)
+ return dict(sorted(result.items()))
+
 def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None):
  # Hourly collection normally ends at D+2. Reuse that one badminton
  # public-board slot to sample D+2..D+7, keeping D0/D+1 and history.
@@ -765,6 +799,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
+   state['sports'][sport]['sourceObservationHistory']=badminton_source_history(old.get('sourceObservationHistory'),reports[sport],today,checked)
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':7,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':
