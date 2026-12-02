@@ -71,25 +71,35 @@ def participant_shapes(x):
    counts[kind]=counts.get(kind,0)+1
  return counts
 
-def detail_candidate(x,now,days):
- # Only yesterday's individual results with explicit string participants
- # are eligible. Do not infer identities from initial abbreviations.
- if not isinstance(x,dict) or x.get('status')!='finished' or x.get('team_event') is not False:return False
- if not isinstance(x.get('id'),str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,80}',x['id']):return False
+def detail_eligibility(x,now,days):
+ # Fixed reason labels only; never report raw player names, IDs or values.
+ if not isinstance(x,dict):return 'row_shape'
+ if x.get('status')!='finished' or x.get('team_event') is not False:return 'not_individual_finished'
+ if not isinstance(x.get('id'),str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,80}',x['id']):return 'event_id'
  category=x.get('discipline')
- if not isinstance(category,str) or category not in CATEGORIES:return False
- try:
-  stamp=dt.datetime.fromisoformat(x['start'].replace('Z','+00:00'))
-  if stamp.tzinfo is None or stamp.astimezone(dt.timezone.utc).date()!=now.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1) or stamp.astimezone(TZ).date().isoformat() not in days:return False
-  sides=[x[k]['players'] for k in ('side1','side2')]
-  n=CATEGORIES[category][2]
-  if not all(isinstance(p,list) and len(p)==n for p in sides):return False
-  # Don't spend a detail slot when the summary has invalid scores or tournament identity.
-  validated_result(x)
-  tour=x['tournament']
-  if not isinstance(tour,dict) or not isinstance(tour.get('id'),str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',tour['id']) or not isinstance(tour.get('name'),str) or not tour['name'].strip():return False
-  return any(isinstance(v,str) for p in sides for v in p) and all((isinstance(v,str) and (bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v)) or bool(player_name(v)))) or (isinstance(v,dict) and isinstance(v.get('id'),str) and bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v['id'])) and bool(player_name(v.get('name')))) for p in sides for v in p)
- except (KeyError,ValueError,TypeError,AttributeError):return False
+ if not isinstance(category,str) or category not in CATEGORIES:return 'discipline'
+ try:stamp=dt.datetime.fromisoformat(x['start'].replace('Z','+00:00'))
+ except (KeyError,ValueError,TypeError,AttributeError):return 'start_format'
+ if stamp.tzinfo is None:return 'start_timezone'
+ if stamp.astimezone(dt.timezone.utc).date()!=now.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1):return 'outside_yesterday_utc'
+ if stamp.astimezone(TZ).date().isoformat() not in days:return 'outside_local_window'
+ try:sides=[x[k]['players'] for k in ('side1','side2')]
+ except (KeyError,TypeError,AttributeError):return 'side_shape'
+ n=CATEGORIES[category][2]
+ if not all(isinstance(p,list) and len(p)==n for p in sides):return 'side_count'
+ try:validated_result(x)
+ except KeyError:return 'missing_score_field'
+ except (TypeError,AttributeError):return 'invalid_score_type'
+ except ValueError as e:
+  return {'Invalid result':'invalid_match_score','Missing complete game scores':'incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement'}.get(str(e),'invalid_score_value')
+ tour=x.get('tournament')
+ if not isinstance(tour,dict) or not isinstance(tour.get('id'),str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',tour['id']) or not isinstance(tour.get('name'),str) or not tour['name'].strip():return 'tournament_identity'
+ if not any(isinstance(v,str) for p in sides for v in p):return 'no_string_participant'
+ if not all((isinstance(v,str) and (bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v)) or bool(player_name(v)))) or (isinstance(v,dict) and isinstance(v.get('id'),str) and bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v['id'])) and bool(player_name(v.get('name')))) for p in sides for v in p):return 'participant_identity'
+ return 'eligible'
+
+def detail_candidate(x,now,days):
+ return detail_eligibility(x,now,days)=='eligible'
 
 def detail_attempt_key(row):
  # Persist only a hash of the provider event ID, never the raw candidate.
@@ -252,7 +262,14 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
   counts={}
   for x in data:
    if isinstance(x,dict) and isinstance(x.get('id'),str):counts[x['id']]=counts.get(x['id'],0)+1
-  detail_candidates.extend(x for x in data if detail_candidate(x,observed,days) and counts[x['id']]==1 and 'badmintonapi-badminton-'+x['id'] not in rows and 'badmintonapi-badminton-'+x['id'] not in conflicts)
+  eligibility={}
+  for x in data:
+   ident=x.get('id') if isinstance(x,dict) else None
+   if isinstance(ident,str) and 'badmintonapi-badminton-'+ident in rows:continue
+   reason='duplicate_event_observation' if isinstance(ident,str) and counts[ident]!=1 else detail_eligibility(x,observed,days)
+   if reason=='eligible':detail_candidates.append(x)
+   eligibility[reason]=eligibility.get(reason,0)+1
+  report['detailEligibilityReasons']=dict(sorted(eligibility.items()))
  accepted=[r for r in rows.values() if r['date'] in days]
  incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
  return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),rejectedParticipantTypes=dict(sorted(shapes.items())),rejectedParticipantStringTypes=dict(sorted(string_types.items())),referenceRecoveredMatches=sum(bool(r.get('playerIdentityEvidence')) for r in accepted),detailCandidateMatches=len(detail_candidates) if detail_candidates is not None else None,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
