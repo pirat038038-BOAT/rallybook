@@ -571,4 +571,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(r["periodScores"],[["20"]*3,["25"]*3])
         self.assertEqual(r["competition"],"Example League")
 
+    def test_confirmed_standing_page_target_preserves_snapshot_and_quota_choice(self):
+        from copy import deepcopy
+        checked="2026-11-30T11:00:00Z"
+        day="2026-11-30"
+        r=row(gender=None,discipline=None)
+        m=match(competition={**COMP,"name":"Alternate League"},status="scheduled")
+        review=M["source_review_candidates"]([r],[m],day,checked)[0]
+        c={**review,"scope":"fixture_only","discipline":"indoor","officialSource":"https://www.portailfvwb.be/games/123","verifiedDate":day}
+        before=deepcopy(r)
+        choose=M["official_standing_page_targets"]
+        self.assertEqual(M["unmatched_next_page"]([r],[m],{"next_page":2},1,49),2)
+        self.assertEqual(choose([r],[m],day,checked,[],[c]),{"m":("cp_a",2026,"women",("tm_a","tm_b"),"mt_a")})
+        self.assertEqual(r,before)
+        full={"rank":1,"points":6,"wins":2,"losses":0}
+        self.assertEqual(choose([dict(r,standings=[full,full])],[m],day,checked,[],[c]),{})
+        self.assertEqual(choose([dict(r,status="completed")],[m],day,checked,[],[c]),{})
+        self.assertEqual(choose([r],[m,dict(m,id="mt_b")],day,checked,[],[c]),{})
+        self.assertEqual(choose([r],[dict(m,competition={**m["competition"],"season":None})],day,checked,[],[c]),{})
+        self.assertEqual(choose([r],[m],day,checked,[],[]),{})
+        self.assertEqual(choose([r],[m],day,checked,[],[dict(c,verifiedDate="2026-11-20")]),{})
+
 if __name__=="__main__":unittest.main()
