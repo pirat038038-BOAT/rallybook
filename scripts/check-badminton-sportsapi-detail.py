@@ -311,3 +311,28 @@ for count in (0,True,'1'):
  rows,health=S['collect']([day],fetch=lambda url:{'data':[full],'meta':dict(meta,count=count)},enabled=True)
  assert not rows and health[0]['status']=='failed'
 print('PASS: SportsAPI page count validation, all disputed observations accounted for, identical duplicate handling')
+
+
+# Distinct explicit pair rosters can establish doubles, but conflicting
+# title/kind evidence or repeated athletes cannot establish a valid match.
+pair=dict(full,home={'id':10,'name':'Test A / Test C','kind':'pair'},
+          away={'id':20,'name':'Test B / Test D','kind':'pair'},
+          league={'id':7,'name':'Test Mixed Doubles'},
+          homeMembers=[{'id':1},{'id':3}],awayMembers=[{'id':2},{'id':4}])
+r=S['normalize'](pair,day,checked)
+assert r['discipline']=='doubles' and r['gender']=='mixed'
+unknown=dict(pair,home={'id':10,'name':'Pair A'},away={'id':20,'name':'Pair B'},league={'id':7,'name':'Test Open'})
+assert S['normalize'](unknown,day,checked)['discipline']=='doubles'
+assert S['normalize'](dict(unknown,homeMembers=[{'id':1}],awayMembers=[{'id':2}]),day,checked)['discipline']==''
+assert S['normalize'](dict(unknown,homeMembers=[{'id':True},{'id':3}]),day,checked)['discipline']==''
+for bad in (dict(pair,homeMembers=[{'id':1},{'id':1}]),
+            dict(pair,awayMembers=[{'id':2},{'id':3}]),
+            dict(pair,league={'id':7,'name':'Test Men Singles'}),
+            dict(pair,home=dict(pair['home'],kind='individual')),
+            dict(full,homeMembers=[{'id':1},{'id':3}],awayMembers=[{'id':2},{'id':4}])):
+ try:S['normalize'](bad,day,checked)
+ except ValueError:pass
+ else:raise AssertionError('Contradictory badminton participants accepted')
+rows,health=S['collect']([day],fetch=lambda url:{'data':[pair,dict(pair,id=101,awayMembers=[{'id':2},{'id':3}])],'meta':dict(meta,count=2)},enabled=True)
+assert len(rows)==1 and health[0]['rejected']==1 and health[0]['status']=='partial'
+print('PASS: explicit badminton pair membership, category conflicts and partial roster guards')
