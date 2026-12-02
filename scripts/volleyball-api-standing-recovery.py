@@ -453,7 +453,7 @@ def official_fixture_metadata(rows,reviews,confirmations,checked,approved=None):
         lid,mid=c.get("localMatchId"),c.get("providerMatchId")
         if not isinstance(lid,str) or not isinstance(mid,str) or not re.fullmatch(r"mt_[A-Za-z0-9]+",mid) or local_ids[lid]!=1 or manifest_ids[lid]!=1 or manifest_remote[mid]!=1:continue
         official=c.get("officialSource")
-        if not isinstance(official,str) or not re.fullmatch(r"https://(?:www\.)?(?:portailfvwb\.be|trentinovolley\.it|lubevolley\.it|praiaclube\.org\.br)/[^\s<>]+",official):continue
+        if not isinstance(official,str) or not re.fullmatch(r"https://(?:www\.)?(?:portailfvwb\.be|trentinovolley\.it|lubevolley\.it|praiaclube\.org\.br|cvf\.cz|primevolleyballleague\.com)/[^\s<>]+",official):continue
         try:verified=dt.date.fromisoformat(c.get("verifiedDate"))
         except (ValueError,TypeError):continue
         if not now.date()-dt.timedelta(days=2)<=verified<=now.date():continue

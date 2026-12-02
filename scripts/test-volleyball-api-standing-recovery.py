@@ -592,4 +592,21 @@ class Tests(unittest.TestCase):
         self.assertEqual(choose([r],[m],day,checked,[],[]),{})
         self.assertEqual(choose([r],[m],day,checked,[],[dict(c,verifiedDate="2026-11-20")]),{})
 
+    def test_new_official_fixture_sources_are_exact_hosts(self):
+        checked="2026-11-30T11:00:00Z"
+        m=match(competition={**COMP,"name":"Alternate League"},status="scheduled")
+        urls=("https://www.cvf.cz/extraliga/extraliga-muzi/vysledky?gameId=923823",
+              "https://primevolleyballleague.com/schedule",
+              "https://cvf.cz.evil.example/game",
+              "https://primevolleyballleague.com.evil.example/schedule",
+              "http://www.cvf.cz/game")
+        for index,url in enumerate(urls):
+            r=row(gender=None,discipline=None)
+            reviews=M["source_review_candidates"]([r],[m],"2026-11-30",checked)
+            c={**reviews[0],"scope":"fixture_only","discipline":"indoor","officialSource":url,"verifiedDate":"2026-11-30"}
+            result=M["official_fixture_metadata"]([r],reviews,[c],checked)
+            self.assertEqual(result["confirmedFixtures"],int(index<2))
+            self.assertEqual(result["recoveredFields"],2 if index<2 else 0)
+            self.assertEqual(r["competition"],"Example League")
+
 if __name__=="__main__":unittest.main()
