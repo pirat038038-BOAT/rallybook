@@ -384,22 +384,7 @@ def badminton_initial_review(rows):
     if a['provider']==b['provider'] or b['provider'] in badminton_reported_sources(a) or a['provider'] in badminton_reported_sources(b):continue
     # Require explicit singles evidence; exact association also checks title
     # category contradictions, including unknown structured category fields.
-    if not any(r.get('discipline')=='singles' or re.search(r'(?:[,.]\s*|\s+)(?:(?:men|women)\s+)?singles
-    # Reuse exact association's category and kickoff guard independently
-    # of the candidate name spelling, without changing either source row.
-    if not badminton_exact_association(a,dict(b,a=a['a'],b=a['b'])):continue
-    aligned=[]
-    for reverse in (False,True):
-     sides=('b','a') if reverse else ('a','b')
-     signals=[match_name(a[k],b[j]) for k,j in zip(('a','b'),sides)]
-     if all(signals) and 'initial' in signals:aligned.append(reverse)
-    if len(aligned)!=1:continue
-    reverse=aligned[0]
-    candidates.append({'matchIds':[a['id'],b['id']],'providers':[a['provider'],b['provider']],'reversed':reverse,'reason':'surname_initial_review_only'})
-    counts[(a['id'],b['provider'])]+=1;counts[(b['id'],a['provider'])]+=1
- unique=[p for p in candidates if counts[(p['matchIds'][0],p['providers'][1])]==counts[(p['matchIds'][1],p['providers'][0])]==1]
- return {'candidatePairs':len(candidates),'uniqueReviewPairs':len(unique),'ambiguousPairs':len(candidates)-len(unique),'examples':unique[:50],'truncated':len(unique)>50,'policy':'review_only_no_automatic_alias_or_merge'}
-,r['competition'].strip(),re.I) for r in (a,b)):continue
+    if not any(r.get('discipline')=='singles' or re.search(r'(?:[,.]\s*|\s+)(?:(?:men|women)\s+)?singles$',r['competition'].strip(),re.I) for r in (a,b)):continue
     if a['id']==b['id']:continue
     # Reuse exact association's category and kickoff guard independently
     # of the candidate name spelling, without changing either source row.
