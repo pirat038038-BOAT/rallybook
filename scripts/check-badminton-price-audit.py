@@ -65,10 +65,14 @@ scope.update(S={'SLUG':{'badminton':'badminton'},'normalize':normalize,
              queries=lambda body:[query],
              C={'identity':lambda x:x,'merge_offers':lambda *args:None},
              signature=lambda r:(r['start'],*sorted([r['a'],r['b']])))
-rejected=[]
-assert len(scope['odds_page'](b'','badminton','2026-12-02','s','t',rejected))==2
+rejected=[];odds_audit={}
+assert len(scope['odds_page'](b'','badminton','2026-12-02','s','t',rejected,odds_audit))==2
 assert len(rejected)==1
-print('PASS: conflicting odds-board fixtures quarantined')
+assert odds_audit['acceptedFixtures']==2 and odds_audit['conflictingFixtureIds']==1
+assert odds_audit['openFixtures']==2 and odds_audit['fixturesWithVerifiedPairs']==1
+assert odds_audit['noMarkets']==1 and odds_audit['winnerMarketRecords']==2
+assert odds_audit['policy']=='accepted_odds_board_rows_only_no_inferred_prices'
+print('PASS: conflicting odds-board fixtures quarantined and price gap diagnostics verified')
 incoming=dict(row,priceQuotes=quotes(dict(raw,markets=markets),row,'s','t'))
 for changes,expect in (
     ({},'quotes_recovered'),
