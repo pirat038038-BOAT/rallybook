@@ -1,5 +1,6 @@
 """DataSportsAPI badminton shadow adapter; no production writes or API calls on import."""
 import ast
+import copy
 import datetime as dt
 import gzip
 import re
@@ -118,8 +119,8 @@ def overlap(rows, archive, day):
     if not isinstance(archive, dict) or archive.get('date') != day or archive.get('sport') != 'badminton' or not isinstance(archive.get('matches'), list):
         return {'status':'archive_unavailable'}
     tree = ast.parse(pathlib.Path(__file__).with_name('refresh-sports-daily.py').read_text())
-    names = {'identity','badminton_name_key','badminton_competition_key','badminton_exact_association','badminton_reported_sources','badminton_can_merge','badminton_prior_compatible'}
-    scope = {'dt':dt,'re':re,'unicodedata':unicodedata}
+    names = {'identity','badminton_name_key','badminton_competition_key','badminton_exact_association','badminton_reported_sources','badminton_can_merge','badminton_prior_compatible','badminton_field_fill'}
+    scope = {'dt':dt,'re':re,'unicodedata':unicodedata,'copy':copy}
     exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names], type_ignores=[]),'canonical_identity','exec'),scope)
     exact = scope['badminton_exact_association']
     key = scope['badminton_name_key']
@@ -140,8 +141,59 @@ def overlap(rows, archive, day):
     unique = ambiguous = unmatched = blocked = existing = 0
     fields = ('country','round','gender','discipline')
     gaps = Counter()
+    result_gaps = Counter()
     def known(v):
         return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','tba','null','none','ไม่ระบุ','ไม่มีข้อมูล')
+    def final_result(r):
+        score=r.get('score')
+        winner=r.get('winner')
+        if (r.get('status')!='completed' or r.get('sourceConflicts') or
+            re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(r.get('statusDetail') or ''),re.I) or
+            type(winner) is not int or winner not in (1,2) or
+            not isinstance(score,list) or len(score)!=2 or
+            not all(re.fullmatch(r'[0-2]',str(v)) for v in score)):
+            return None
+        values=list(map(str,score))
+        if values[winner-1]!='2' or values[2-winner] not in ('0','1'):
+            return None
+        return values,winner
+    def result_audit(a,b):
+        # Align to the archived A/B order; use the production field recovery
+        # policy on copies, never publish a score or overwrite evidence.
+        source,target=copy.deepcopy(a),copy.deepcopy(b)
+        if key(source.get('a'))==key(target.get('b')):
+            for field in ('score','periodScores'):
+                if isinstance(source.get(field),list) and len(source[field])==2:
+                    source[field]=source[field][::-1]
+            if type(source.get('winner')) is int and source['winner'] in (1,2):
+                source['winner']=3-source['winner']
+            source['a'],source['b']=source['b'],source['a']
+            source['aId'],source['bId']=source.get('bId'),source.get('aId')
+        incoming=final_result(source);old=final_result(target)
+        if incoming is None:
+            if source.get('statusDetail')=='summary_finished_unverified':
+                result_gaps['summaryFinalUnverified']+=1
+            return
+        result_gaps['verifiedSourceFinals']+=1
+        if target.get('periodScoreConflict') or source.get('periodScoreConflict'):
+            result_gaps['blockedPeriodConflicts']+=1
+            return
+        if old is None:
+            if target.get('status') in ('scheduled','live','unconfirmed') and not target.get('sourceConflicts'):
+                result_gaps['possibleFinalStatusReview']+=1
+            else:
+                result_gaps['blockedFinalStatus']+=1
+            return
+        if incoming!=old:
+            result_gaps['conflictingFinalResults']+=1
+            return
+        result_gaps['agreeingFinalResults']+=1
+        before=copy.deepcopy(target.get('periodScores'))
+        scope['badminton_field_fill'](target,source)
+        if target.get('periodScoreConflict'):
+            result_gaps['conflictingGameScores']+=1
+        elif target.get('periodScores')!=before and S['valid_games'](target):
+            result_gaps['possibleGameScoreRecovery']+=1
     for a, candidates in zip(rows,edges):
         if not candidates:
             unmatched += 1
@@ -153,6 +205,7 @@ def overlap(rows, archive, day):
             b = old[candidates[0]]
             if same_provider(a,b):existing += 1
             else:unique += 1
+            result_audit(a,b)
             for field in fields:
                 if known(a.get(field)) and not known(b.get(field)):
                     gaps[field] += 1
@@ -160,6 +213,7 @@ def overlap(rows, archive, day):
                 previewRows=len(rows),uniqueExactPairs=unique,ambiguousPreviewRows=ambiguous,
                 unmatchedPreviewRows=unmatched,blockedIdentityRows=blocked,existingSourceRows=existing,
                 possibleMissingFieldRecovery={k:gaps[k] for k in fields},
+                resultReview={k:result_gaps[k] for k in ('verifiedSourceFinals','summaryFinalUnverified','possibleFinalStatusReview','blockedFinalStatus','blockedPeriodConflicts','conflictingFinalResults','agreeingFinalResults','conflictingGameScores','possibleGameScoreRecovery')},
                 policy='no_auto_merge_or_novel_fixture_claim')
 
 def archive_overlap(rows, day, root=None):
@@ -228,7 +282,22 @@ def self_test():
     result=overlap(full,dict(archive,matches=[own]),day)
     assert result['existingSourceRows']==1 and result['uniqueExactPairs']==0
     assert overlap(full,dict(archive,matches=[dict(own,aId='changed')]),day)['blockedIdentityRows']==1
-    print('PASS: DataSportsAPI shadow adapter identity, local dates, partial pages, scores and quarantine; exact overlap and source binding guards')
+    # Archive sides are reversed: incoming 2:0 becomes 0:2.
+    reversed_final=dict(candidate,score=['0','2'],winner=2,periodScores=[[],[]])
+    result=overlap(full,dict(archive,matches=[reversed_final]),day)['resultReview']
+    assert result['agreeingFinalResults']==1 and result['possibleGameScoreRecovery']==1
+    result=overlap(full,dict(archive,matches=[dict(reversed_final,score=['2','0'],winner=1)]),day)['resultReview']
+    assert result['conflictingFinalResults']==1 and result['possibleGameScoreRecovery']==0
+    result=overlap(full,dict(archive,matches=[dict(reversed_final,periodScores=[['16','18'],['21','21']])]),day)['resultReview']
+    assert result['conflictingGameScores']==1
+    result=overlap(full,dict(archive,matches=[dict(reversed_final,periodScoreConflict=True)]),day)['resultReview']
+    assert result['blockedPeriodConflicts']==1
+    result=overlap(full,dict(archive,matches=[dict(reversed_final,status='scheduled',score=[None,None],winner=None)]),day)['resultReview']
+    assert result['possibleFinalStatusReview']==1 and result['possibleGameScoreRecovery']==0
+    compact,_=preview([page([summary])],day,checked,mode='summary')
+    assert overlap(compact,dict(archive,matches=[reversed_final]),day)['resultReview']['summaryFinalUnverified']==1
+    assert reversed_final['periodScores']==[[],[]]
+    print('PASS: DataSportsAPI shadow adapter identity, local dates, partial pages, scores and quarantine; exact overlap, source binding and final result audit')
 
 if __name__=='__main__':
     self_test()
