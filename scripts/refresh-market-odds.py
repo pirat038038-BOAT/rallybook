@@ -21,9 +21,22 @@ def read_verified_cache(path,ttl,players,mid,clock):
   return M['parse'](body,players,mid,dt.datetime.fromtimestamp(stamp,TZ).isoformat())
  except Exception:return None
 
+def elapsed_attempt(old,now):
+ # Missing timestamps may be new work; malformed or future timestamps
+ # cannot establish that the retry window has elapsed.
+ stamp=(old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt')
+ if not stamp:return float('inf')
+ try:
+  previous=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+  if previous.tzinfo is None or now.tzinfo is None:return None
+  age=(now-previous).total_seconds()
+  return age if age>=0 else None
+ except (ValueError,TypeError,AttributeError,OverflowError):return None
+
 def eligible(old,row,day,today,now):
  if not old:return True
- stamp=old.get('lastAttemptAt') or old.get('checkedAt');age=(now-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else 1e10
+ age=elapsed_attempt(old,now)
+ if age is None:return False
  if old.get('lastError'):return age>=3600
  terminal=row[5] in ['completed','retired','walkover','cancelled'];complete=all(old.get('markets',{}).get(k) for k in CORE)
  wait=30*86400 if terminal and complete else 7*86400 if day<today-dt.timedelta(days=14) else 86400 if terminal else 3600
@@ -35,14 +48,8 @@ def hourly_eligible(old,day,today,now):
  # scheduling jitter for successful checks, but give failures a full hour.
  # The provider Retry-After gate remains independent and authoritative.
  if not today-dt.timedelta(days=1)<=day<=today+dt.timedelta(days=3):return False
- stamp=(old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt')
- if not stamp:return True
- try:
-  previous=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
-  if previous.tzinfo is None or now.tzinfo is None:return False
-  age=(now-previous).total_seconds()
-  return age>=(3600 if (old or {}).get('lastError') else 3300)
- except (ValueError,TypeError,AttributeError):return False
+ age=elapsed_attempt(old,now)
+ return age is not None and age>=(3600 if (old or {}).get('lastError') else 3300)
 
 def complete_winner(markets):
  # Both valid prices must belong to the same bookmaker and full match.
@@ -354,7 +361,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     # Cache I/O failure must not discard valid source evidence.
     try:cache.write_bytes(gzip.compress(body,compresslevel=1,mtime=0))
     except OSError:pass
-   result.update(day=day,discipline=row[10],category=category,status=row[5]);return item,result,None
+   result.update(day=day,discipline=row[10],category=category,status=row[5],lastAttemptAt=dt.datetime.now(TZ).isoformat());return item,result,None
   except Exception as e:
    error={'id':mid,'source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
    if isinstance(e,M['ParticipantIdentityError']):error['identityEvidence']=e.identity_evidence
@@ -401,7 +408,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     olddata=bundle(day)['matches'].get(mid)
     # Only retain old markets with verified unchanged A/B orientation.
     retain_previous_markets(result,olddata)
-    bookrows=sum(len(g['bookmakers']) for gs in result['markets'].values() for g in gs);metadata={'day':day,'category':category,'status':row[5],'checkedAt':result['checkedAt'],'lastAttemptAt':result['checkedAt'],'quotes':bookrows,'markets':{k:len(v) for k,v in result['markets'].items()},'marketStatus':result.get('marketStatus',{})}
+    bookrows=sum(len(g['bookmakers']) for gs in result['markets'].values() for g in gs);metadata={'day':day,'category':category,'status':row[5],'checkedAt':result['checkedAt'],'lastAttemptAt':result['lastAttemptAt'],'quotes':bookrows,'markets':{k:len(v) for k,v in result['markets'].items()},'marketStatus':result.get('marketStatus',{})}
     metadata['lastSourceMarketOutcomes']={'checkedAt':result['checkedAt'],'outcomes':source_outcomes}
     metadata['winnerComplete']=complete_winner(result['markets'])
     metadata['winnerCheckedAt']=result['checkedAt'] if metadata['winnerComplete'] and 'moneyline' not in result.get('retainedMarkets',{}) else ((result.get('retainedMarkets',{}).get('moneyline') or {}).get('checkedAt') if metadata['winnerComplete'] else None)
