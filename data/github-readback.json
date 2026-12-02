@@ -1,12 +1,12 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "46786866066-1-b637567698fe4f49",
-  "commit": "c5817529043661fc959c6602de2f04d5166b36be",
-  "changedFiles": 183,
-  "readbackFiles": 197,
+  "revision": "46792572914-1-f367baaf91544620",
+  "commit": "e9faaf2bc39ff90844a69ffba28e097defccac8a",
+  "changedFiles": 166,
+  "readbackFiles": 180,
   "verifiedThrough": "2026-12-02",
-  "sourceUpdatedAt": "2026-12-02T08:33:28.528399+07:00",
-  "activatedAt": "2026-12-02T01:41:01.106Z",
+  "sourceUpdatedAt": "2026-12-02T09:07:16.720109+07:00",
+  "activatedAt": "2026-12-02T02:14:02.124Z",
   "workRequired": true,
   "dataPublicationVerified": true,
   "currentDayPublicationVerified": true,
@@ -62,37 +62,37 @@
     "football": {
       "date": "2026-12-02",
       "matches": 225,
-      "attemptedAt": "2026-12-02T08:34:32.334799+07:00",
+      "attemptedAt": "2026-12-02T09:08:18.078139+07:00",
       "connectionStatus": "partial",
-      "sha256": "5b1704683258d4fb532e5454dda86d45f5f159d7591d635e56fcebea7fffe876",
+      "sha256": "aea873d4e92ffc0f03c25df33255a8201a727dc592a6ddd63a900bd929326055",
       "readbackVerified": true
     },
     "basketball": {
       "date": "2026-12-02",
       "matches": 148,
-      "attemptedAt": "2026-12-02T08:34:32.334799+07:00",
+      "attemptedAt": "2026-12-02T09:08:18.078139+07:00",
       "connectionStatus": "partial",
-      "sha256": "3730a325279e5aed670cf3a70af5d229095e694b130c3bb5472ba7b25c7944a8",
+      "sha256": "9cfd2c2d6f2d2c1fb2eed783db3adbc4765341754b44fad14c92e51e5ed6b8c8",
       "readbackVerified": true
     },
     "volleyball": {
       "date": "2026-12-02",
       "matches": 95,
-      "attemptedAt": "2026-12-02T08:34:32.334799+07:00",
+      "attemptedAt": "2026-12-02T09:08:18.078139+07:00",
       "connectionStatus": "partial",
-      "sha256": "44aaebbc9fc1b18354759e54d51263f4f797498df0ec54ca59b0f2b9845cf172",
+      "sha256": "107c054338ce826e51453d173ba8213933154272746c2aa2161d14f2f1ce0c2b",
       "readbackVerified": true
     },
     "badminton": {
       "date": "2026-12-02",
       "matches": 174,
-      "attemptedAt": "2026-12-02T08:34:32.334799+07:00",
+      "attemptedAt": "2026-12-02T09:08:18.078139+07:00",
       "connectionStatus": "partial",
-      "sha256": "6897e56cf6689005404f1e517ae19d21839d360d82007136635f6683683c6e88",
+      "sha256": "dab94e6181a7ea3a162f1b747f192765aad11e35c528658ecb1a71b7c00d70f9",
       "readbackVerified": true
     }
   },
-  "sportsIndexUpdatedAt": "2026-12-02T08:34:32.334799+07:00",
+  "sportsIndexUpdatedAt": "2026-12-02T09:08:18.078139+07:00",
   "sportsDailyLayout": {
     "readerSha256": "d6c80efeda75d8643b5b9822b30089a133b1fdd31bc59182e8281a2c3ea463e5",
     "assetReadbackVerified": true,
@@ -103,7 +103,7 @@
   },
   "sportApiAiFootballBoard": {
     "enabled": true,
-    "checkedAt": "2026-12-02T01:38:15.119423+00:00",
+    "checkedAt": "2026-12-02T02:11:11.337617+00:00",
     "date": "2026-12-02",
     "matches": 69,
     "window": "complete",
@@ -121,74 +121,74 @@
         "standingsCoveragePct": 21.43
       },
       "2026-12-03": {
-        "matches": 69,
-        "window": "complete",
-        "activeMatches": 69,
-        "standingsCompleteMatches": 11,
-        "standingsMissingMatches": 58,
-        "standingsCoveragePct": 15.94
+        "matches": 37,
+        "window": "partial",
+        "activeMatches": 37,
+        "standingsCompleteMatches": 10,
+        "standingsMissingMatches": 27,
+        "standingsCoveragePct": 27.03
       },
       "2026-12-04": {
-        "matches": 35,
-        "window": "complete",
-        "activeMatches": 35,
-        "standingsCompleteMatches": 4,
-        "standingsMissingMatches": 31,
-        "standingsCoveragePct": 11.43
+        "matches": 22,
+        "window": "partial",
+        "activeMatches": 22,
+        "standingsCompleteMatches": 2,
+        "standingsMissingMatches": 20,
+        "standingsCoveragePct": 9.09
       },
       "2026-12-05": {
         "matches": 231,
         "window": "complete",
         "activeMatches": 225,
-        "standingsCompleteMatches": 14,
-        "standingsMissingMatches": 211,
-        "standingsCoveragePct": 6.22
+        "standingsCompleteMatches": 19,
+        "standingsMissingMatches": 206,
+        "standingsCoveragePct": 8.44
       },
       "2026-12-06": {
         "matches": 162,
         "window": "complete",
         "activeMatches": 160,
-        "standingsCompleteMatches": 18,
-        "standingsMissingMatches": 142,
-        "standingsCoveragePct": 11.25
+        "standingsCompleteMatches": 22,
+        "standingsMissingMatches": 138,
+        "standingsCoveragePct": 13.75
       },
       "2026-12-07": {
         "matches": 47,
         "window": "complete",
         "activeMatches": 47,
-        "standingsCompleteMatches": 5,
-        "standingsMissingMatches": 42,
-        "standingsCoveragePct": 10.64
+        "standingsCompleteMatches": 6,
+        "standingsMissingMatches": 41,
+        "standingsCoveragePct": 12.77
       },
       "2026-12-08": {
-        "matches": 21,
-        "window": "partial",
-        "activeMatches": 21,
-        "standingsCompleteMatches": 0,
-        "standingsMissingMatches": 21,
-        "standingsCoveragePct": 0.0
+        "matches": 29,
+        "window": "complete",
+        "activeMatches": 29,
+        "standingsCompleteMatches": 4,
+        "standingsMissingMatches": 25,
+        "standingsCoveragePct": 13.79
       },
       "2026-12-09": {
-        "matches": 0,
-        "window": "unavailable",
-        "activeMatches": 0,
-        "standingsCompleteMatches": 0,
-        "standingsMissingMatches": 0,
-        "standingsCoveragePct": null
+        "matches": 62,
+        "window": "partial",
+        "activeMatches": 58,
+        "standingsCompleteMatches": 1,
+        "standingsMissingMatches": 57,
+        "standingsCoveragePct": 1.72
       }
     },
-    "sha256": "afd4ff0e3aa8e161a3e3d3a59c5a73f6e17bde0d565422611187a56e15097ecc",
+    "sha256": "8788967a7721be20f1badbe8ec8e4275e6f2e1165e591afd32e62f7fb42cdb2b",
     "readerSha256": "d6c80efeda75d8643b5b9822b30089a133b1fdd31bc59182e8281a2c3ea463e5",
     "assetReadbackVerified": true,
     "scope": "separate source rows; not canonical counts or browser rendering"
   },
   "oddsFreshness": {
     "date": "2026-12-02",
-    "generatedAt": "2026-12-02T08:38:23.599846+07:00",
+    "generatedAt": "2026-12-02T09:11:19.068293+07:00",
     "targetIntervalMinutes": 60,
     "sports": {
       "tennis": {
-        "matches": 522,
+        "matches": 521,
         "markets": {
           "1x2": {
             "matchesWithRecordedPrices": 0,
@@ -217,13 +217,13 @@
             "status": "no_verified_current_prices"
           },
           "moneyline": {
-            "matchesWithRecordedPrices": 433,
-            "matchesWithFreshPrices": 430,
-            "matchesWithFreshNamedBookmaker": 430,
-            "freshQuoteRecords": 5695,
+            "matchesWithRecordedPrices": 432,
+            "matchesWithFreshPrices": 429,
+            "matchesWithFreshNamedBookmaker": 429,
+            "freshQuoteRecords": 5669,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 430,
-            "completeFreshCoveragePct": 82.38,
+            "matchesWithCompleteFreshPrices": 429,
+            "completeFreshCoveragePct": 82.34,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "meets_target",
             "latestObservedAt": "2026-12-02T01:37:38.718780+00:00",
@@ -243,49 +243,49 @@
             "status": "no_verified_current_prices"
           },
           "totals": {
-            "matchesWithRecordedPrices": 250,
-            "matchesWithFreshPrices": 248,
-            "matchesWithFreshNamedBookmaker": 248,
-            "freshQuoteRecords": 5078,
+            "matchesWithRecordedPrices": 249,
+            "matchesWithFreshPrices": 247,
+            "matchesWithFreshNamedBookmaker": 247,
+            "freshQuoteRecords": 5070,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 248,
-            "completeFreshCoveragePct": 47.51,
+            "matchesWithCompleteFreshPrices": 247,
+            "completeFreshCoveragePct": 47.41,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-12-02T01:37:33.801109+00:00",
             "status": "fresh"
           },
           "setHandicap": {
-            "matchesWithRecordedPrices": 238,
-            "matchesWithFreshPrices": 236,
-            "matchesWithFreshNamedBookmaker": 236,
-            "freshQuoteRecords": 2630,
+            "matchesWithRecordedPrices": 237,
+            "matchesWithFreshPrices": 235,
+            "matchesWithFreshNamedBookmaker": 235,
+            "freshQuoteRecords": 2626,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 236,
-            "completeFreshCoveragePct": 45.21,
+            "matchesWithCompleteFreshPrices": 235,
+            "completeFreshCoveragePct": 45.11,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-12-02T08:25:03.148823+07:00",
             "status": "fresh"
           },
           "gameHandicap": {
-            "matchesWithRecordedPrices": 237,
-            "matchesWithFreshPrices": 237,
-            "matchesWithFreshNamedBookmaker": 237,
-            "freshQuoteRecords": 4664,
+            "matchesWithRecordedPrices": 236,
+            "matchesWithFreshPrices": 236,
+            "matchesWithFreshNamedBookmaker": 236,
+            "freshQuoteRecords": 4658,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 237,
-            "completeFreshCoveragePct": 45.4,
+            "matchesWithCompleteFreshPrices": 236,
+            "completeFreshCoveragePct": 45.3,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
             "latestObservedAt": "2026-12-02T01:37:33.801109+00:00",
             "status": "fresh"
           },
           "correctScore": {
-            "matchesWithRecordedPrices": 224,
-            "matchesWithFreshPrices": 222,
-            "matchesWithFreshNamedBookmaker": 222,
-            "freshQuoteRecords": 2404,
+            "matchesWithRecordedPrices": 223,
+            "matchesWithFreshPrices": 221,
+            "matchesWithFreshNamedBookmaker": 221,
+            "freshQuoteRecords": 2396,
             "matchesWithConflictingFreshQuotes": null,
             "matchesWithCompleteFreshPrices": null,
             "completeFreshCoveragePct": null,
@@ -384,39 +384,39 @@
         "primaryCoverageAudit": {
           "market": "moneyline",
           "allFixtures": {
-            "matches": 522,
-            "completeFreshMatches": 430,
-            "coveragePct": 82.38,
+            "matches": 521,
+            "completeFreshMatches": 429,
+            "coveragePct": 82.34,
             "targetPct": 80,
             "shortfallMatches": 0
           },
           "byStatus": {
             "completed": {
-              "matches": 92,
-              "completeFreshMatches": 86,
-              "coveragePct": 93.48,
+              "matches": 93,
+              "completeFreshMatches": 87,
+              "coveragePct": 93.55,
               "targetPct": 80,
               "shortfallMatches": 0
             },
             "scheduled": {
-              "matches": 415,
-              "completeFreshMatches": 331,
-              "coveragePct": 79.76,
+              "matches": 412,
+              "completeFreshMatches": 329,
+              "coveragePct": 79.85,
               "targetPct": 80,
               "shortfallMatches": 1
             },
             "unconfirmed": {
-              "matches": 15,
+              "matches": 16,
               "completeFreshMatches": 13,
-              "coveragePct": 86.67,
+              "coveragePct": 81.25,
               "targetPct": 80,
               "shortfallMatches": 0
             }
           },
           "activeFixtures": {
-            "matches": 415,
-            "completeFreshMatches": 331,
-            "coveragePct": 79.76,
+            "matches": 412,
+            "completeFreshMatches": 329,
+            "coveragePct": 79.85,
             "targetPct": 80,
             "shortfallMatches": 1
           },
@@ -428,44 +428,44 @@
           "fixturePresent": true,
           "archivePresent": true,
           "allFixtures": {
-            "matches": 522,
-            "completeFreshMatches": 430,
-            "coveragePct": 82.38,
-            "requiredFreshMatches": 470,
+            "matches": 521,
+            "completeFreshMatches": 429,
+            "coveragePct": 82.34,
+            "requiredFreshMatches": 469,
             "shortfallMatches": 40,
             "status": "below_target"
           },
           "activeFixtures": {
-            "matches": 415,
-            "completeFreshMatches": 331,
-            "coveragePct": 79.76,
-            "requiredFreshMatches": 374,
-            "shortfallMatches": 43,
+            "matches": 412,
+            "completeFreshMatches": 329,
+            "coveragePct": 79.85,
+            "requiredFreshMatches": 371,
+            "shortfallMatches": 42,
             "status": "below_target"
           },
           "byStatus": {
             "completed": {
-              "matches": 92,
-              "completeFreshMatches": 86,
-              "coveragePct": 93.48,
-              "requiredFreshMatches": 83,
+              "matches": 93,
+              "completeFreshMatches": 87,
+              "coveragePct": 93.55,
+              "requiredFreshMatches": 84,
               "shortfallMatches": 0,
               "status": "meets_target"
             },
             "scheduled": {
-              "matches": 415,
-              "completeFreshMatches": 331,
-              "coveragePct": 79.76,
-              "requiredFreshMatches": 374,
-              "shortfallMatches": 43,
+              "matches": 412,
+              "completeFreshMatches": 329,
+              "coveragePct": 79.85,
+              "requiredFreshMatches": 371,
+              "shortfallMatches": 42,
               "status": "below_target"
             },
             "unconfirmed": {
-              "matches": 15,
+              "matches": 16,
               "completeFreshMatches": 13,
-              "coveragePct": 86.67,
-              "requiredFreshMatches": 14,
-              "shortfallMatches": 1,
+              "coveragePct": 81.25,
+              "requiredFreshMatches": 15,
+              "shortfallMatches": 2,
               "status": "below_target"
             }
           }
@@ -477,11 +477,11 @@
             "partialOrUnpairedOnly": 0,
             "completeButStale": 3
           },
-          "fixtureCount": 522,
-          "completeFreshMatches": 430,
+          "fixtureCount": 521,
+          "completeFreshMatches": 429,
           "completeStaleMatches": 3,
           "missingCompleteMatches": 89,
-          "coveragePct": 82.38,
+          "coveragePct": 82.34,
           "targetPct": 80,
           "stretchTargetPct": 91.2,
           "providers": {
@@ -490,8 +490,8 @@
               "exclusiveFreshMatches": 0
             },
             "tennisexplorer": {
-              "freshMatches": 430,
-              "exclusiveFreshMatches": 425
+              "freshMatches": 429,
+              "exclusiveFreshMatches": 424
             }
           },
           "recoveryMatchIds": [
@@ -595,15 +595,15 @@
               "coveragePct": 62.18
             },
             "singles": {
-              "matches": 403,
-              "completeFreshMatches": 356,
-              "coveragePct": 88.34
+              "matches": 402,
+              "completeFreshMatches": 355,
+              "coveragePct": 88.31
             }
           },
-          "requiredFreshMatches": 418,
+          "requiredFreshMatches": 417,
           "targetMet": true,
           "targetShortfallMatches": 0,
-          "stretchRequiredFreshMatches": 477,
+          "stretchRequiredFreshMatches": 476,
           "stretchTargetMet": false,
           "stretchShortfallMatches": 47,
           "duplicateAudit": {
@@ -873,7 +873,6 @@
             "te-3393445",
             "te-3393447",
             "te-3393449",
-            "te-3393451",
             "te-3393453",
             "te-3393455",
             "te-3393459",
@@ -1137,20 +1136,20 @@
             "te-3394257"
           ],
           "recoveryComparison": {
-            "comparableMatches": 522,
+            "comparableMatches": 521,
             "recovered": 0,
             "regressed": 0,
             "stillMissing": 92,
             "newFixtures": 0,
             "removedFixtures": 1
           },
-          "comparisonGeneratedAt": "2026-12-02T08:29:12.770129+07:00"
+          "comparisonGeneratedAt": "2026-12-02T08:38:23.599846+07:00"
         },
         "marketRecoveryAudit": {
           "moneyline": {
-            "matches": 522,
-            "completeFreshMatches": 430,
-            "coveragePct": 82.38,
+            "matches": 521,
+            "completeFreshMatches": 429,
+            "coveragePct": 82.34,
             "shortfallMatches": 0,
             "status": "meets_target",
             "gapReasons": {
@@ -1160,21 +1159,21 @@
             },
             "byStatus": {
               "completed": {
-                "matches": 92,
-                "completeFreshMatches": 86,
-                "coveragePct": 93.48,
+                "matches": 93,
+                "completeFreshMatches": 87,
+                "coveragePct": 93.55,
                 "shortfallMatches": 0
               },
               "scheduled": {
-                "matches": 415,
-                "completeFreshMatches": 331,
-                "coveragePct": 79.76,
+                "matches": 412,
+                "completeFreshMatches": 329,
+                "coveragePct": 79.85,
                 "shortfallMatches": 1
               },
               "unconfirmed": {
-                "matches": 15,
+                "matches": 16,
                 "completeFreshMatches": 13,
-                "coveragePct": 86.67,
+                "coveragePct": 81.25,
                 "shortfallMatches": 0
               }
             },
@@ -1186,9 +1185,9 @@
                 "shortfallMatches": 22
               },
               "singles": {
-                "matches": 403,
-                "completeFreshMatches": 356,
-                "coveragePct": 88.34,
+                "matches": 402,
+                "completeFreshMatches": 355,
+                "coveragePct": 88.31,
                 "shortfallMatches": 0
               }
             },
@@ -1198,15 +1197,15 @@
                 "exclusiveFreshMatches": 0
               },
               "tennisexplorer": {
-                "freshMatches": 430,
-                "exclusiveFreshMatches": 425
+                "freshMatches": 429,
+                "exclusiveFreshMatches": 424
               }
             }
           },
           "totals": {
-            "matches": 522,
-            "completeFreshMatches": 248,
-            "coveragePct": 47.51,
+            "matches": 521,
+            "completeFreshMatches": 247,
+            "coveragePct": 47.41,
             "shortfallMatches": 170,
             "status": "below_target",
             "gapReasons": {
@@ -1216,22 +1215,22 @@
             },
             "byStatus": {
               "completed": {
-                "matches": 92,
+                "matches": 93,
                 "completeFreshMatches": 43,
-                "coveragePct": 46.74,
-                "shortfallMatches": 31
+                "coveragePct": 46.24,
+                "shortfallMatches": 32
               },
               "scheduled": {
-                "matches": 415,
-                "completeFreshMatches": 202,
-                "coveragePct": 48.67,
-                "shortfallMatches": 130
+                "matches": 412,
+                "completeFreshMatches": 201,
+                "coveragePct": 48.79,
+                "shortfallMatches": 129
               },
               "unconfirmed": {
-                "matches": 15,
+                "matches": 16,
                 "completeFreshMatches": 3,
-                "coveragePct": 20.0,
-                "shortfallMatches": 9
+                "coveragePct": 18.75,
+                "shortfallMatches": 10
               }
             },
             "byDiscipline": {
@@ -1242,9 +1241,9 @@
                 "shortfallMatches": 78
               },
               "singles": {
-                "matches": 403,
-                "completeFreshMatches": 230,
-                "coveragePct": 57.07,
+                "matches": 402,
+                "completeFreshMatches": 229,
+                "coveragePct": 56.97,
                 "shortfallMatches": 93
               }
             },
@@ -1254,15 +1253,15 @@
                 "exclusiveFreshMatches": 0
               },
               "tennisexplorer": {
-                "freshMatches": 248,
-                "exclusiveFreshMatches": 243
+                "freshMatches": 247,
+                "exclusiveFreshMatches": 242
               }
             }
           },
           "setHandicap": {
-            "matches": 522,
-            "completeFreshMatches": 236,
-            "coveragePct": 45.21,
+            "matches": 521,
+            "completeFreshMatches": 235,
+            "coveragePct": 45.11,
             "shortfallMatches": 182,
             "status": "below_target",
             "gapReasons": {
@@ -1272,22 +1271,22 @@
             },
             "byStatus": {
               "completed": {
-                "matches": 92,
+                "matches": 93,
                 "completeFreshMatches": 43,
-                "coveragePct": 46.74,
-                "shortfallMatches": 31
+                "coveragePct": 46.24,
+                "shortfallMatches": 32
               },
               "scheduled": {
-                "matches": 415,
-                "completeFreshMatches": 190,
-                "coveragePct": 45.78,
-                "shortfallMatches": 142
+                "matches": 412,
+                "completeFreshMatches": 189,
+                "coveragePct": 45.87,
+                "shortfallMatches": 141
               },
               "unconfirmed": {
-                "matches": 15,
+                "matches": 16,
                 "completeFreshMatches": 3,
-                "coveragePct": 20.0,
-                "shortfallMatches": 9
+                "coveragePct": 18.75,
+                "shortfallMatches": 10
               }
             },
             "byDiscipline": {
@@ -1298,23 +1297,23 @@
                 "shortfallMatches": 78
               },
               "singles": {
-                "matches": 403,
-                "completeFreshMatches": 218,
-                "coveragePct": 54.09,
+                "matches": 402,
+                "completeFreshMatches": 217,
+                "coveragePct": 53.98,
                 "shortfallMatches": 105
               }
             },
             "providers": {
               "tennisexplorer": {
-                "freshMatches": 236,
-                "exclusiveFreshMatches": 236
+                "freshMatches": 235,
+                "exclusiveFreshMatches": 235
               }
             }
           },
           "gameHandicap": {
-            "matches": 522,
-            "completeFreshMatches": 237,
-            "coveragePct": 45.4,
+            "matches": 521,
+            "completeFreshMatches": 236,
+            "coveragePct": 45.3,
             "shortfallMatches": 181,
             "status": "below_target",
             "gapReasons": {
@@ -1324,22 +1323,22 @@
             },
             "byStatus": {
               "completed": {
-                "matches": 92,
+                "matches": 93,
                 "completeFreshMatches": 43,
-                "coveragePct": 46.74,
-                "shortfallMatches": 31
+                "coveragePct": 46.24,
+                "shortfallMatches": 32
               },
               "scheduled": {
-                "matches": 415,
-                "completeFreshMatches": 191,
-                "coveragePct": 46.02,
-                "shortfallMatches": 141
+                "matches": 412,
+                "completeFreshMatches": 190,
+                "coveragePct": 46.12,
+                "shortfallMatches": 140
               },
               "unconfirmed": {
-                "matches": 15,
+                "matches": 16,
                 "completeFreshMatches": 3,
-                "coveragePct": 20.0,
-                "shortfallMatches": 9
+                "coveragePct": 18.75,
+                "shortfallMatches": 10
               }
             },
             "byDiscipline": {
@@ -1350,9 +1349,9 @@
                 "shortfallMatches": 95
               },
               "singles": {
-                "matches": 403,
-                "completeFreshMatches": 236,
-                "coveragePct": 58.56,
+                "matches": 402,
+                "completeFreshMatches": 235,
+                "coveragePct": 58.46,
                 "shortfallMatches": 87
               }
             },
@@ -1362,40 +1361,40 @@
                 "exclusiveFreshMatches": 0
               },
               "tennisexplorer": {
-                "freshMatches": 237,
-                "exclusiveFreshMatches": 232
+                "freshMatches": 236,
+                "exclusiveFreshMatches": 231
               }
             }
           },
           "oddEven": {
-            "matches": 522,
+            "matches": 521,
             "completeFreshMatches": 0,
             "coveragePct": 0.0,
-            "shortfallMatches": 418,
+            "shortfallMatches": 417,
             "status": "below_target",
             "gapReasons": {
-              "noValidNamedObservation": 522,
+              "noValidNamedObservation": 521,
               "partialOrConflictingOnly": 0,
               "completeButStale": 0
             },
             "byStatus": {
               "completed": {
-                "matches": 92,
+                "matches": 93,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
-                "shortfallMatches": 74
+                "shortfallMatches": 75
               },
               "scheduled": {
-                "matches": 415,
+                "matches": 412,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
-                "shortfallMatches": 332
+                "shortfallMatches": 330
               },
               "unconfirmed": {
-                "matches": 15,
+                "matches": 16,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
-                "shortfallMatches": 12
+                "shortfallMatches": 13
               }
             },
             "byDiscipline": {
@@ -1406,10 +1405,10 @@
                 "shortfallMatches": 96
               },
               "singles": {
-                "matches": 403,
+                "matches": 402,
                 "completeFreshMatches": 0,
                 "coveragePct": 0.0,
-                "shortfallMatches": 323
+                "shortfallMatches": 322
               }
             },
             "providers": {}
@@ -1421,15 +1420,15 @@
         "markets": {
           "1x2": {
             "matchesWithRecordedPrices": 61,
-            "matchesWithFreshPrices": 9,
-            "matchesWithFreshNamedBookmaker": 9,
-            "freshQuoteRecords": 87,
+            "matchesWithFreshPrices": 10,
+            "matchesWithFreshNamedBookmaker": 10,
+            "freshQuoteRecords": 135,
             "matchesWithConflictingFreshQuotes": 0,
-            "matchesWithCompleteFreshPrices": 3,
-            "completeFreshCoveragePct": 1.33,
+            "matchesWithCompleteFreshPrices": 4,
+            "completeFreshCoveragePct": 1.78,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T01:37:52.550508+00:00",
+            "latestObservedAt": "2026-12-02T09:08:31.021010+07:00",
             "status": "fresh"
           },
           "doubleChance": {
@@ -1462,13 +1461,13 @@
             "matchesWithRecordedPrices": 47,
             "matchesWithFreshPrices": 4,
             "matchesWithFreshNamedBookmaker": 4,
-            "freshQuoteRecords": 10,
+            "freshQuoteRecords": 14,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 4,
             "completeFreshCoveragePct": 1.78,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T01:37:38.716433+00:00",
+            "latestObservedAt": "2026-12-02T09:08:18.078139+07:00",
             "status": "fresh"
           },
           "totals": {
@@ -1542,16 +1541,16 @@
           "stageRecords": {
             "inplay": 719,
             "prematch": 0,
-            "unknown": 143180
+            "unknown": 143268
           },
           "inplayCurrentObservations": 719,
           "freshQuotes": 42,
           "freshMatches": 6,
           "freshPrimaryMatches": 1,
           "freshNonPrimaryMatches": 5,
-          "freshLiveFixtureMatches": 2,
+          "freshLiveFixtureMatches": 3,
           "freshLiveFixturesWithInplayOdds": 1,
-          "freshLiveFixtureCoveragePct": 50.0,
+          "freshLiveFixtureCoveragePct": 33.33,
           "coverageTargetPct": 80,
           "markets": {
             "1x2": {
@@ -1614,10 +1613,10 @@
           "market": "1x2",
           "allFixtures": {
             "matches": 225,
-            "completeFreshMatches": 3,
-            "coveragePct": 1.33,
+            "completeFreshMatches": 4,
+            "coveragePct": 1.78,
             "targetPct": 80,
-            "shortfallMatches": 177
+            "shortfallMatches": 176
           },
           "byStatus": {
             "cancelled": {
@@ -1635,26 +1634,26 @@
               "shortfallMatches": 70
             },
             "live": {
-              "matches": 2,
-              "completeFreshMatches": 1,
-              "coveragePct": 50.0,
+              "matches": 3,
+              "completeFreshMatches": 2,
+              "coveragePct": 66.67,
               "targetPct": 80,
               "shortfallMatches": 1
             },
             "scheduled": {
-              "matches": 134,
+              "matches": 133,
               "completeFreshMatches": 2,
-              "coveragePct": 1.49,
+              "coveragePct": 1.5,
               "targetPct": 80,
-              "shortfallMatches": 106
+              "shortfallMatches": 105
             }
           },
           "activeFixtures": {
             "matches": 136,
-            "completeFreshMatches": 3,
-            "coveragePct": 2.21,
+            "completeFreshMatches": 4,
+            "coveragePct": 2.94,
             "targetPct": 80,
-            "shortfallMatches": 106
+            "shortfallMatches": 105
           },
           "basis": "All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported."
         },
@@ -1665,18 +1664,18 @@
           "archivePresent": true,
           "allFixtures": {
             "matches": 225,
-            "completeFreshMatches": 3,
-            "coveragePct": 1.33,
+            "completeFreshMatches": 4,
+            "coveragePct": 1.78,
             "requiredFreshMatches": 180,
-            "shortfallMatches": 177,
+            "shortfallMatches": 176,
             "status": "below_target"
           },
           "activeFixtures": {
             "matches": 136,
-            "completeFreshMatches": 3,
-            "coveragePct": 2.21,
+            "completeFreshMatches": 4,
+            "coveragePct": 2.94,
             "requiredFreshMatches": 109,
-            "shortfallMatches": 106,
+            "shortfallMatches": 105,
             "status": "below_target"
           },
           "byStatus": {
@@ -1697,19 +1696,19 @@
               "status": "below_target"
             },
             "live": {
-              "matches": 2,
-              "completeFreshMatches": 1,
-              "coveragePct": 50.0,
-              "requiredFreshMatches": 2,
+              "matches": 3,
+              "completeFreshMatches": 2,
+              "coveragePct": 66.67,
+              "requiredFreshMatches": 3,
               "shortfallMatches": 1,
               "status": "below_target"
             },
             "scheduled": {
-              "matches": 134,
+              "matches": 133,
               "completeFreshMatches": 2,
-              "coveragePct": 1.49,
-              "requiredFreshMatches": 108,
-              "shortfallMatches": 106,
+              "coveragePct": 1.5,
+              "requiredFreshMatches": 107,
+              "shortfallMatches": 105,
               "status": "below_target"
             }
           }
@@ -1748,13 +1747,13 @@
             "matchesWithRecordedPrices": 9,
             "matchesWithFreshPrices": 9,
             "matchesWithFreshNamedBookmaker": 8,
-            "freshQuoteRecords": 68,
+            "freshQuoteRecords": 102,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 2,
             "completeFreshCoveragePct": 1.35,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T08:34:46.243933+07:00",
+            "latestObservedAt": "2026-12-02T09:08:31.015035+07:00",
             "status": "fresh"
           },
           "handicap": {
@@ -1841,14 +1840,14 @@
           "stageRecords": {
             "inplay": 154,
             "prematch": 0,
-            "unknown": 11374
+            "unknown": 11444
           },
           "inplayCurrentObservations": 154,
           "freshQuotes": 68,
           "freshMatches": 19,
           "freshPrimaryMatches": 0,
           "freshNonPrimaryMatches": 19,
-          "freshLiveFixtureMatches": 14,
+          "freshLiveFixtureMatches": 16,
           "freshLiveFixturesWithInplayOdds": 0,
           "freshLiveFixtureCoveragePct": 0.0,
           "coverageTargetPct": 80,
@@ -1920,18 +1919,18 @@
           },
           "byStatus": {
             "completed": {
-              "matches": 8,
+              "matches": 10,
               "completeFreshMatches": 0,
               "coveragePct": 0.0,
               "targetPct": 80,
-              "shortfallMatches": 7
+              "shortfallMatches": 8
             },
             "live": {
-              "matches": 16,
+              "matches": 18,
               "completeFreshMatches": 1,
-              "coveragePct": 6.25,
+              "coveragePct": 5.56,
               "targetPct": 80,
-              "shortfallMatches": 12
+              "shortfallMatches": 14
             },
             "postponed": {
               "matches": 17,
@@ -1941,11 +1940,11 @@
               "shortfallMatches": 14
             },
             "scheduled": {
-              "matches": 106,
+              "matches": 102,
               "completeFreshMatches": 1,
-              "coveragePct": 0.94,
+              "coveragePct": 0.98,
               "targetPct": 80,
-              "shortfallMatches": 84
+              "shortfallMatches": 81
             },
             "unconfirmed": {
               "matches": 1,
@@ -1956,11 +1955,11 @@
             }
           },
           "activeFixtures": {
-            "matches": 122,
+            "matches": 120,
             "completeFreshMatches": 2,
-            "coveragePct": 1.64,
+            "coveragePct": 1.67,
             "targetPct": 80,
-            "shortfallMatches": 96
+            "shortfallMatches": 94
           },
           "basis": "All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported."
         },
@@ -1978,28 +1977,28 @@
             "status": "below_target"
           },
           "activeFixtures": {
-            "matches": 122,
+            "matches": 120,
             "completeFreshMatches": 2,
-            "coveragePct": 1.64,
-            "requiredFreshMatches": 98,
-            "shortfallMatches": 96,
+            "coveragePct": 1.67,
+            "requiredFreshMatches": 96,
+            "shortfallMatches": 94,
             "status": "below_target"
           },
           "byStatus": {
             "completed": {
-              "matches": 8,
+              "matches": 10,
               "completeFreshMatches": 0,
               "coveragePct": 0.0,
-              "requiredFreshMatches": 7,
-              "shortfallMatches": 7,
+              "requiredFreshMatches": 8,
+              "shortfallMatches": 8,
               "status": "below_target"
             },
             "live": {
-              "matches": 16,
+              "matches": 18,
               "completeFreshMatches": 1,
-              "coveragePct": 6.25,
-              "requiredFreshMatches": 13,
-              "shortfallMatches": 12,
+              "coveragePct": 5.56,
+              "requiredFreshMatches": 15,
+              "shortfallMatches": 14,
               "status": "below_target"
             },
             "postponed": {
@@ -2011,11 +2010,11 @@
               "status": "below_target"
             },
             "scheduled": {
-              "matches": 106,
+              "matches": 102,
               "completeFreshMatches": 1,
-              "coveragePct": 0.94,
-              "requiredFreshMatches": 85,
-              "shortfallMatches": 84,
+              "coveragePct": 0.98,
+              "requiredFreshMatches": 82,
+              "shortfallMatches": 81,
               "status": "below_target"
             },
             "unconfirmed": {
@@ -2062,13 +2061,13 @@
             "matchesWithRecordedPrices": 27,
             "matchesWithFreshPrices": 17,
             "matchesWithFreshNamedBookmaker": 5,
-            "freshQuoteRecords": 84,
+            "freshQuoteRecords": 126,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 3,
             "completeFreshCoveragePct": 3.16,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T08:34:46.241664+07:00",
+            "latestObservedAt": "2026-12-02T09:08:30.997686+07:00",
             "status": "fresh"
           },
           "handicap": {
@@ -2155,7 +2154,7 @@
           "stageRecords": {
             "inplay": 0,
             "prematch": 0,
-            "unknown": 3232
+            "unknown": 3274
           },
           "inplayCurrentObservations": 0,
           "freshQuotes": 0,
@@ -2346,13 +2345,13 @@
             "matchesWithRecordedPrices": 6,
             "matchesWithFreshPrices": 6,
             "matchesWithFreshNamedBookmaker": 0,
-            "freshQuoteRecords": 24,
+            "freshQuoteRecords": 36,
             "matchesWithConflictingFreshQuotes": 0,
             "matchesWithCompleteFreshPrices": 0,
             "completeFreshCoveragePct": 0.0,
             "completeFreshCoverageTargetPct": 80,
             "completeFreshCoverageStatus": "below_target",
-            "latestObservedAt": "2026-12-02T08:34:46.514854+07:00",
+            "latestObservedAt": "2026-12-02T09:08:31.256947+07:00",
             "status": "fresh"
           },
           "handicap": {
@@ -2439,7 +2438,7 @@
           "stageRecords": {
             "inplay": 0,
             "prematch": 0,
-            "unknown": 44
+            "unknown": 56
           },
           "inplayCurrentObservations": 0,
           "freshQuotes": 0,
@@ -2585,8 +2584,8 @@
     },
     "note": "Actual price observations in the preceding 60 minutes, not fixture fetch or attempted market timestamps. Opening/previous/final quotes and explicitly marked last-price-change times are not counted as current. Complete fresh coverage requires all expected selections at one named bookmaker, same observation time, period, unit, line and source; denominator is all distinct daily fixture IDs, not worldwide fixtures or only active matches. Correct score completeness is not measured. Missing markets stay unknown. In-play coverage denominator is fresh fixtures explicitly reported live; numerator requires fresh explicitly tagged in-play odds, not worldwide coverage. No denominator or missing archive yields null.",
     "tennisAttempt": {
-      "lastAttemptAt": "2026-12-02T08:35:13.185769+07:00",
-      "finishedAt": "2026-12-02T08:35:17.851319+07:00",
+      "lastAttemptAt": "2026-12-02T09:08:57.142536+07:00",
+      "finishedAt": "2026-12-02T09:09:01.216127+07:00",
       "refreshMode": "hourly",
       "eligibleThisRun": 0,
       "attemptedThisRun": 0,
@@ -4737,6 +4736,6 @@
   },
   "oddsReadbackVerified": true,
   "currentDayOddsReadbackVerified": true,
-  "readbackAt": "2026-12-02T01:41:58.444164+00:00",
-  "runId": "46786866066"
+  "readbackAt": "2026-12-02T02:15:01.921127+00:00",
+  "runId": "46792572914"
 }
