@@ -124,6 +124,22 @@ def target_conflicts(targets):
     ids[sid].add((slug,identity));slugs[slug].add((sid,identity));canonical[row['id']].add((sid,slug))
  return {slug for slug,values in slugs.items() if len(values)!=1 or any(len(ids[sid])!=1 or len(canonical[identity[0]])!=1 for sid,identity in values)}
 
+def badminton_market_gap(raw,q):
+ # Diagnostic only; preserve the existing quote and eligibility policies.
+ # Each accepted response receives one mutually exclusive reason.
+ markets=raw.get('markets')
+ if markets is None or markets==[]:return 'no_markets'
+ if not isinstance(markets,list):return 'invalid_market_container'
+ selections={k:[m for m in markets if isinstance(m,dict) and m.get('name')==k] for k in ('w1','w2')}
+ if not any(selections.values()):return 'no_winner_market'
+ if any(len(v)>1 and any(m!=v[0] for m in v[1:]) for v in selections.values()):return 'conflicting_winner_selections'
+ if not all(selections.values()):return 'missing_winner_side'
+ if not all(type(v[0].get('value')) in (int,float) and 1<v[0]['value']<100000 for v in selections.values()):return 'invalid_winner_price'
+ if q is None:return 'invalid_identity_or_market'
+ if any(not isinstance(side.get('bookmaker'),str) or side['bookmaker'].strip().casefold() in ('','unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd','ไม่ระบุ bookmaker') for side in q['sides']):return 'bookmaker_not_disclosed'
+ if q.get('sameBookmaker') is not True:return 'different_bookmakers'
+ return 'named_same_bookmaker_pair'
+
 def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
  # Report an attempted response separately from a verified quote. Missing
  # rows are not successes, and conflicting duplicate payloads fail closed.
@@ -147,5 +163,12 @@ def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
      check['status']='ok' if q else 'no_price'
     except (KeyError,TypeError,ValueError,AttributeError):
      check['status']='invalid_identity_or_market'
+   if sport=='badminton':
+    status=check['status']
+    # Identity conflicts take precedence over market-shape diagnostics.
+    if status in ('missing_response','ambiguous_identity','conflicting_response'):reason=status
+    elif status=='invalid_identity_or_market':reason='invalid_identity_or_market'
+    else:reason=badminton_market_gap(returned[slug][0],q)
+    check['priceGapReason']=reason
    results.append((row,ctx,q,check))
  return results
