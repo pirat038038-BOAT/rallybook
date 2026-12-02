@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Private fixture-specific corroboration and local duplicate review; all six CEV fixtures already have local candidates. No production import, automatic binding, global aliases, scores or odds.",
+  "records": [
+    {
+      "providerMatchId": "mt_zvqb149n",
+      "providerTeamIds": [
+        "tm_gk4k7js3",
+        "tm_r4ftnpv2"
+      ],
+      "providerTeams": [
+        "Roeselare W",
+        "Maccabi Ashdod W"
+      ],
+      "providerCompetitionId": "cp_7tyh69wf",
+      "providerCompetition": "Challenge Cup Women",
+      "providerCheckedAt": "2026-12-02T06:43:57.119663+00:00",
+      "officialMatchId": "88229",
+      "officialTeams": [
+        "Darta Bevo ROESELARE",
+        "Maccabi ASHDOD"
+      ],
+      "officialCompetition": "CEV Volleyball Challenge Cup 2027 | Women",
+      "round": "16th Finals",
+      "venueCountry": "BEL",
+      "venue": "REO Arena ROESELARE",
+      "venueLocalStart": "2026-12-02T20:00:00+01:00",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "startBangkok": "2026-12-03T02:00:00+07:00",
+      "gender": "women",
+      "discipline": "indoor",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88229",
+      "verifiedDate": "2026-12-02",
+      "status": "existing_fixture_mapping_review",
+      "officialMatchCode": "CHCW 68",
+      "localCandidates": [
+        {
+          "id": "betapilive-volleyball-6b064bfacdd963bcfc3912fb",
+          "teams": [
+            "Bevo Roeselare (Women)",
+            "Maccabi Ashdod (Women)"
+          ],
+          "competition": "CEV Challenge Cup. Women",
+          "provider": "Betapilive",
+          "startUtc": "2026-12-02T19:00:00+00:00",
+          "gender": "women",
+          "status": "scheduled"
+        }
+      ]
+    },
+    {
+      "providerMatchId": "mt_zq940a34",
+      "providerTeamIds": [
+        "tm_1fgj665n",
+        "tm_bxn0k6xf"
+      ],
+      "providerTeams": [
+        "Vallefoglia W",
+        "AEK W"
+      ],
+      "providerCompetitionId": "cp_7tyh69wf",
+      "providerCompetition": "Challenge Cup Women",
+      "providerCheckedAt": "2026-12-02T06:43:57.119663+00:00",
+      "officialMatchId": "88234",
+      "officialTeams": [
+        "Megabox group VALLEFOGLIA",
+        "AEK ATHENS"
+      ],
+      "officialCompetition": "CEV Volleyball Challenge Cup 2027 | Women",
+      "round": "16th Finals",
+      "venueCountry": "ITA",
+      "venue": "PalaMegabox PESARO",
+      "venueLocalStart": "2026-12-02T20:00:00+01:00",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "startBangkok": "2026-12-03T02:00:00+07:00",
+      "gender": "women",
+      "discipline": "indoor",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88234",
+      "verifiedDate": "2026-12-02",
+      "status": "existing_fixture_mapping_review",
+      "officialMatchCode": "CHCW 78",
+      "localCandidates": [
+        {
+          "id": "betapilive-volleyball-6b064bfacdd963bcfc3912f9",
+          "teams": [
+            "Vallefoglia (Women)",
+            "AEK Athens (Women)"
+          ],
+          "competition": "CEV Challenge Cup. Women",
+          "provider": "Betapilive",
+          "startUtc": "2026-12-02T19:00:00+00:00",
+          "gender": "women",
+          "status": "scheduled"
+        }
+      ]
+    },
+    {
+      "providerMatchId": "mt_qpfdhxsc",
+      "providerTeamIds": [
+        "tm_641maa8e",
+        "tm_4t7m2605"
+      ],
+      "providerTeams": [
+        "Vandoeuvre W",
+        "OTP Banka Branik W"
+      ],
+      "providerCompetitionId": "cp_sn5kqv3c",
+      "providerCompetition": "CEV Cup Women",
+      "providerCheckedAt": "2026-12-02T06:43:57.119663+00:00",
+      "officialMatchId": "87633",
+      "officialTeams": [
+        "Vandoeuvre NANCY VB",
+        "OTP Banka Branik MARIBOR"
+      ],
+      "officialCompetition": "CEV Volleyball Cup 2027 | Women",
+      "round": "16th Finals",
+      "venueCountry": "FRA",
+      "venue": "Parc des Sports des Nations VANDOEUVRE-LES-NANCY",
+      "venueLocalStart": "2026-12-02T20:00:00+01:00",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "startBangkok": "2026-12-03T02:00:00+07:00",
+      "gender": "women",
+      "discipline": "indoor",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=87633",
+      "verifiedDate": "2026-12-02",
+      "status": "existing_fixture_mapping_review",
+      "officialMatchCode": "CCW 08",
+      "localCandidates": [
+        {
+          "id": "betapilive-volleyball-6b064bd1cdd963bcfc3912b2",
+          "teams": [
+            "Vandoeuvre Nancy Volley (Women)",
+            "Branik Maribor (Women)"
+          ],
+          "competition": "CEV Cup. Women",
+          "provider": "Betapilive",
+          "startUtc": "2026-12-02T19:00:00+00:00",
+          "gender": "women",
+          "status": "scheduled"
+        }
+      ]
+    },
+    {
+      "providerMatchId": "mt_5af9q0b1",
+      "providerTeamIds": [
+        "tm_xttxdvej",
+        "tm_1r1sdcm6"
+      ],
+      "providerTeams": [
+        "Sliedrecht W",
+        "GEN-I Volley NG W"
+      ],
+      "providerCompetitionId": "cp_7tyh69wf",
+      "providerCompetition": "Challenge Cup Women",
+      "providerCheckedAt": "2026-12-02T06:43:57.119663+00:00",
+      "officialMatchId": "88233",
+      "officialTeams": [
+        "SLIEDRECHT Sport",
+        "GEN-I Volley NOVA GORICA"
+      ],
+      "officialCompetition": "CEV Volleyball Challenge Cup 2027 | Women",
+      "round": "16th Finals",
+      "venueCountry": "NED",
+      "venue": "Sporthal De Basis SLIEDRECHT",
+      "venueLocalStart": "2026-12-02T20:00:00+01:00",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "startBangkok": "2026-12-03T02:00:00+07:00",
+      "gender": "women",
+      "discipline": "indoor",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88233",
+      "verifiedDate": "2026-12-02",
+      "status": "existing_fixture_mapping_review",
+      "officialMatchCode": "CHCW 76",
+      "localCandidates": [
+        {
+          "id": "betapilive-volleyball-6b064bfacdd963bcfc3912fc",
+          "teams": [
+            "Sliedrecht (Women)",
+            "GEN-I Volley (Women)"
+          ],
+          "competition": "CEV Challenge Cup. Women",
+          "provider": "Betapilive",
+          "startUtc": "2026-12-02T19:00:00+00:00",
+          "gender": "women",
+          "status": "scheduled"
+        }
+      ]
+    },
+    {
+      "providerMatchId": "mt_455xrgaw",
+      "providerTeamIds": [
+        "tm_a4q7ahqq",
+        "tm_q9ycteyr"
+      ],
+      "providerTeams": [
+        "Dudingen W",
+        "Dynamo Apeldoorn W"
+      ],
+      "providerCompetitionId": "cp_7tyh69wf",
+      "providerCompetition": "Challenge Cup Women",
+      "providerCheckedAt": "2026-12-02T06:43:57.119663+00:00",
+      "officialMatchId": "88231",
+      "officialTeams": [
+        "Volley DÜDINGEN Power Cats",
+        "Draisma Dynamo APELDOORN"
+      ],
+      "officialCompetition": "CEV Volleyball Challenge Cup 2027 | Women",
+      "round": "16th Finals",
+      "venueCountry": "SUI",
+      "venue": "Leimacker DUEDINGEN",
+      "venueLocalStart": "2026-12-02T20:00:00+01:00",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "startBangkok": "2026-12-03T02:00:00+07:00",
+      "gender": "women",
+      "discipline": "indoor",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88231",
+      "verifiedDate": "2026-12-02",
+      "status": "existing_fixture_mapping_review",
+      "officialMatchCode": "CHCW 72",
+      "localCandidates": [
+        {
+          "id": "betapilive-volleyball-6b064bfacdd963bcfc3912fa",
+          "teams": [
+            "TSV Dudingen (Women)",
+            "Draisma Dynamo Apeldoorn (Women)"
+          ],
+          "competition": "CEV Challenge Cup. Women",
+          "provider": "Betapilive",
+          "startUtc": "2026-12-02T19:00:00+00:00",
+          "gender": "women",
+          "status": "scheduled"
+        }
+      ]
+    },
+    {
+      "providerMatchId": "mt_g4ya5yd6",
+      "providerTeamIds": [
+        "tm_4bs299xw",
+        "tm_dwd7zzbz"
+      ],
+      "providerTeams": [
+        "Novara W",
+        "Rzeszow W"
+      ],
+      "providerCompetitionId": "cp_mkv1k7ew",
+      "providerCompetition": "Champions League Women",
+      "providerCheckedAt": "2026-12-02T06:43:57.119663+00:00",
+      "officialMatchId": "87384",
+      "officialTeams": [
+        "Igor Gorgonzola NOVARA",
+        "KS Developres RZESZÓW"
+      ],
+      "officialCompetition": "CEV Champions League Volley 2027 | Women",
+      "round": "Pool B",
+      "venueCountry": "ITA",
+      "venue": "Pala Igor Gorgonzola NOVARA",
+      "venueLocalStart": "2026-12-02T20:30:00+01:00",
+      "startUtc": "2026-12-02T19:30:00+00:00",
+      "startBangkok": "2026-12-03T02:30:00+07:00",
+      "gender": "women",
+      "discipline": "indoor",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=87384",
+      "verifiedDate": "2026-12-02",
+      "status": "multiple_local_rows_duplicate_review_required",
+      "officialMatchCode": "CLVW 28",
+      "localCandidates": [
+        {
+          "id": "betapilive-volleyball-6b064bbbcdd963bcfc391282",
+          "teams": [
+            "Igor Novara (Women)",
+            "KS DevelopRes Rzeszow (Women)"
+          ],
+          "competition": "CEV Champions League. Women",
+          "provider": "Betapilive",
+          "startUtc": "2026-12-02T19:30:00+00:00",
+          "gender": "women",
+          "status": "scheduled"
+        },
+        {
+          "id": "scores24-volleyball-75554252",
+          "teams": [
+            "Gorgonzola Novara (W)",
+            "Developres Rzeszow (W)"
+          ],
+          "competition": "Champions League, women",
+          "provider": "Scores24",
+          "startUtc": "2026-12-02T19:30:00+00:00",
+          "gender": "women",
+          "status": "scheduled"
+        }
+      ]
+    }
+  ],
+  "localReview": {
+    "baseCommit": "57e509719a8652f87f6e10ba4fb09a04da5b1d17",
+    "snapshotBlobs": [
+      {
+        "date": "2026-12-02",
+        "sha": "3d8b527f0042b9b87cde5303882db2a3921ef7e5",
+        "matches": 98
+      },
+      {
+        "date": "2026-12-03",
+        "sha": "de38646c3ae1648007bb1939fa043be8de86a28d",
+        "matches": 77
+      },
+      {
+        "date": "2026-12-04",
+        "sha": "cba43cb6b00fb035d40e4806ed81add2fbf86029",
+        "matches": 26
+      }
+    ],
+    "method": "Read and decompress retained gzip snapshots; manually corroborate team aliases against official CEV match pages and UTC kickoff, gender and competition. No automatic alias approval.",
+    "officialFixturesReviewed": 6,
+    "existingUniqueCandidates": 5,
+    "multipleLocalRows": 1,
+    "newFixturesApproved": 0,
+    "priorDayRematchExcluded": "Bevo Roeselare–Maccabi Ashdod (2026-12-02 02:00 ICT), not the 2026-12-03 02:00 ICT fixture."
+  }
+}
