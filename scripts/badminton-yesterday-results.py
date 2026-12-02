@@ -14,18 +14,25 @@ def player_name(value):
  if not 3<=len(name)<=100 or not any(c.isalpha() for c in name) or any(c in name for c in '/\\<>') or name.casefold() in ('unknown','bye','tbd','tba','not available','n/a','null','none','ไม่ระบุ','ไม่มีข้อมูล'):return ''
  return name
 def normalize(x,now):
+ if not isinstance(x,dict):raise ValueError('Invalid result row shape')
  if x.get('status')!='finished' or x.get('team_event') is not False:raise ValueError('Not a confirmed individual event')
  mid=x['id']
  if not isinstance(mid,str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,80}',mid):raise ValueError('Invalid event id')
- category=x['discipline'];gender,discipline,n=CATEGORIES[category]
- start=dt.datetime.fromisoformat(x['start'].replace('Z','+00:00'))
+ category=x['discipline']
+ if not isinstance(category,str):raise ValueError('Invalid discipline type')
+ gender,discipline,n=CATEGORIES[category]
+ raw_start=x['start']
+ if not isinstance(raw_start,str):raise ValueError('Invalid start type')
+ start=dt.datetime.fromisoformat(raw_start.replace('Z','+00:00'))
  if start.tzinfo is None or start>now:raise ValueError('Missing actual scheduled start instant')
  start=start.astimezone(TZ)
  def side(v):
+  if not isinstance(v,dict):raise ValueError('Invalid side shape')
   p=v['players']
   if not isinstance(p,list) or len(p)!=n:raise ValueError('Invalid side count')
   ids=[];names=[]
   for person in p:
+   if not isinstance(person,dict):raise ValueError('Invalid participant shape')
    i,name=person['id'],person['name']
    if not isinstance(i,str) or not re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',i) or not player_name(name):raise ValueError('Missing participant identity')
    ids.append(i);names.append(player_name(name))
@@ -33,7 +40,9 @@ def normalize(x,now):
   return ids,names
  ai,an=side(x['side1']);bi,bn=side(x['side2'])
  if set(ai)&set(bi):raise ValueError('Overlapping participants')
- tour=x['tournament'];name=tour['name']
+ tour=x['tournament']
+ if not isinstance(tour,dict):raise ValueError('Invalid tournament shape')
+ name=tour['name']
  if not isinstance(name,str) or not name.strip() or not isinstance(tour['id'],str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',tour['id']):raise ValueError('Unknown tournament')
  sets=x['sets'];games=x['games'];winner=x['winner']
  if type(winner) is not int or winner not in (1,2) or not isinstance(sets,list) or len(sets)!=2 or any(type(v) is not int for v in sets) or sets[winner-1]!=2 or sets[2-winner] not in (0,1):raise ValueError('Invalid result')
@@ -86,7 +95,7 @@ def collect(now,days,fetch=None,enabled=None):
     field=e.args[0] if e.args else None
     reason={'discipline':'missing_or_unknown_discipline','start':'missing_start','tournament':'missing_tournament','side1':'missing_side','side2':'missing_side','sets':'missing_match_score','games':'missing_game_scores','winner':'missing_winner','players':'missing_players','id':'missing_id','name':'missing_name'}.get(field,'missing_or_unknown_field') if isinstance(field,str) else 'missing_or_unknown_field'
    elif isinstance(e,ValueError):
-    reason={'Not a confirmed individual event':'not_confirmed_individual_event','Invalid event id':'invalid_event_id','Missing actual scheduled start instant':'unverified_start','Invalid side count':'invalid_side_count','Missing participant identity':'invalid_participant_identity','Repeated participant':'repeated_participant','Overlapping participants':'overlapping_participants','Unknown tournament':'invalid_tournament','Invalid result':'invalid_match_result','Missing complete game scores':'missing_or_incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement','Conflicting ID':'conflicting_source_id'}.get(str(e),'invalid_field_value')
+    reason={'Not a confirmed individual event':'not_confirmed_individual_event','Invalid event id':'invalid_event_id','Missing actual scheduled start instant':'unverified_start','Invalid side count':'invalid_side_count','Missing participant identity':'invalid_participant_identity','Repeated participant':'repeated_participant','Overlapping participants':'overlapping_participants','Unknown tournament':'invalid_tournament','Invalid result':'invalid_match_result','Missing complete game scores':'missing_or_incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement','Invalid result row shape':'invalid_row_shape','Invalid discipline type':'invalid_discipline_type','Invalid start type':'invalid_start_type','Invalid side shape':'invalid_side_shape','Invalid participant shape':'invalid_participant_shape','Invalid tournament shape':'invalid_tournament_shape','Conflicting ID':'conflicting_source_id'}.get(str(e),'invalid_field_value')
    reasons[reason]=reasons.get(reason,0)+1
  # Detect duplicates even when one observation lies outside the requested days.
  accepted=[r for r in rows.values() if r['date'] in days]
