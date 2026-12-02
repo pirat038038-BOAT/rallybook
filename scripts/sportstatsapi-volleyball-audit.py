@@ -4,6 +4,7 @@ No mutation or persistence of raw provider rows. Optional private review records
 import datetime as dt
 import gzip
 import json
+import re
 import unicodedata
 from collections import Counter,defaultdict
 from pathlib import Path
@@ -31,18 +32,44 @@ def identifier(value):
     if isinstance(value,str) and value.isascii() and value.isdigit() and 1<=len(value)<=18 and value[0]!="0":return int(value)
     return None
 
+def public_code(value,prefix):
+    # SportStatsAPI keys issued from 2026-10-14 use opaque public codes.
+    # Preserve codes verbatim; never decode, invent, or convert them into IDs.
+    return value if isinstance(value,str) and re.fullmatch(prefix+r"[a-z0-9]{1,24}",value) else None
+
+def fixture_ids(row):
+    a,b=row.get("home_team"),row.get("away_team")
+    if not isinstance(a,dict) or not isinstance(b,dict):return None
+    match_codes=[public_code(row.get(k),"m") for k in ("code","match_code") if k in row]
+    if match_codes and (None in match_codes or len(set(match_codes))!=1):return None
+    codes=(match_codes[0] if match_codes else None,public_code(row.get("league_code"),"l"),public_code(a.get("code"),"t"),public_code(b.get("code"),"t"))
+    numeric=(identifier(row.get("match_id")),identifier(row.get("league_id")),identifier(a.get("id")),identifier(b.get("id")))
+    # Select one complete namespace; do not mix partial code and numeric fields.
+    if all(v is not None for v in codes):return codes if codes[2]!=codes[3] else None
+    if any(k in row for k in ("code","match_code","league_code")) or "code" in a or "code" in b:return None
+    return numeric if all(v is not None for v in numeric) and numeric[2]!=numeric[3] else None
+
+def match_keys(row):
+    keys={public_code(row.get(k),"m") for k in ("code","match_code")}
+    keys.add(identifier(row.get("match_id")))
+    return keys-{None}
+
 def identity_schema(rows):
     """Aggregate shape failures without emitting provider rows or names."""
     counts=Counter()
     for r in rows:
         if not isinstance(r,dict):counts["invalidRow"]+=1;continue
         if r.get("sport")!="volleyball":counts["sportMismatchOrAbsent"]+=1
+        resolved=fixture_ids(r)
+        if resolved:counts["completeCodeIdentity" if isinstance(resolved[0],str) else "completeNumericIdentity"]+=1
+        else:counts["unresolvedIdentity"]+=1
         for field in ("home_team","away_team"):
             team=r.get(field)
             if not isinstance(team,dict):counts[field+"NotObject"]+=1;continue
             value=team.get("id")
             if identifier(value) is None:counts[field+"IdMissingOrInvalid"]+=1
-            elif isinstance(value,str):counts[field+"IdDecimalString"]+=1
+            if public_code(team.get("code"),"t"):counts[field+"PublicCodeValid"]+=1
+            if identifier(value) is not None and isinstance(value,str):counts[field+"IdDecimalString"]+=1
             if not norm(team.get("name")):counts[field+"NameMissing"]+=1
             if not norm(team.get("name")) and norm(team.get("display_name")):counts[field+"DisplayNameOnly"]+=1
         for field in ("match_id","league_id"):
@@ -60,7 +87,7 @@ def identity(a,b,league,start):
 
 def final_sets(m):
     """Conservative best-of-five final. Reject partial, placeholder and contradictory scores."""
-    if m.get("status")!="Finished" or m.get("status_code") not in (None,"finished","completed"):return None
+    if m.get("status")!="Finished" or m.get("status_code") not in (None,"finished","completed","final"):return None
     a,b=m.get("home_team"),m.get("away_team")
     if not isinstance(a,dict) or not isinstance(b,dict):return None
     score=(integer(a.get("score")),integer(b.get("score")))
@@ -88,13 +115,11 @@ def compare(rows,local,day,preview=None):
     for r in rows:
         if not isinstance(r,dict) or r.get("sport")!="volleyball":continue
         a,b=r.get("home_team"),r.get("away_team")
-        if not all(isinstance(x,dict) and identifier(x.get("id")) is not None for x in (a,b)):continue
-        if identifier(a["id"])==identifier(b["id"]) or identifier(r.get("league_id")) is None:continue
-        if identifier(r.get("match_id")) is None:continue
+        if fixture_ids(r) is None:continue
         k=identity(a.get("name"),b.get("name"),r.get("league_name"),r.get("start_at"))
         if k and in_day(k[-1]):src[k].append(r);result["sourceIdentityValid"]+=1
     ids=Counter(r.get("id") for r in local if isinstance(r,dict) and isinstance(r.get("id"),str))
-    remote_ids=Counter(identifier(r.get("match_id")) for r in rows if isinstance(r,dict) and identifier(r.get("match_id")) is not None)
+    remote_ids=Counter(k for r in rows if isinstance(r,dict) for k in match_keys(r))
     for r in local:
         if not isinstance(r,dict) or not in_day(instant(r.get("start"))):continue
         result["localFixtures"]+=1
@@ -103,7 +128,7 @@ def compare(rows,local,day,preview=None):
     for k,group in dst.items():
         candidates=src.get(k,[])
         if not candidates:continue
-        if len(group)!=1 or len(candidates)!=1 or ids[group[0].get("id")]!=1 or remote_ids[identifier(candidates[0]["match_id"])]!=1 or group[0].get("sourceConflicts"):
+        if len(group)!=1 or len(candidates)!=1 or ids[group[0].get("id")]!=1 or any(remote_ids[k]!=1 for k in match_keys(candidates[0])) or group[0].get("sourceConflicts"):
             result["ambiguousMatches"]+=len(group);continue
         r,m=group[0],candidates[0]
         result["uniqueExactMatches"]+=1
@@ -131,7 +156,7 @@ def compare(rows,local,day,preview=None):
                 for i,side in enumerate(old):
                     for j,value in enumerate(parts[i]):
                         if j>=len(side) or side[j] in (None,""):
-                            preview.append({"matchId":r["id"],"startUtc":k[-1].isoformat(),"competition":r["competition"],"teamA":r["a"],"teamB":r["b"],"set":j+1,"side":"AB"[i],"points":value,"providerMatchId":identifier(m["match_id"])})
+                            preview.append({"matchId":r["id"],"startUtc":k[-1].isoformat(),"competition":r["competition"],"teamA":r["a"],"teamB":r["b"],"set":j+1,"side":"AB"[i],"points":value,"providerMatchId":fixture_ids(m)[0]})
     result["unmatchedLocal"]=result["localFixtures"]-result["uniqueExactMatches"]
     return dict(result)
 
