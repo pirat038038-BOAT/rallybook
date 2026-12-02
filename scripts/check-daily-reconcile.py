@@ -1004,3 +1004,31 @@ assert conflicting=={'surface':None,'venue':None}
 assert parse_summary(summary_doc('<div><table><tr><td>(1,500 $, hard, women)</td></tr></table></div>'),'women')=={'surface':None,'venue':None}
 assert parse_summary(summary_doc('<div>Unrelated information</div><h2>Draw</h2><p>(15,000 $, hard, women)</p>'),'women')=={'surface':None,'venue':None}
 print('PASS: adjacent edition summaries, gender and conflict guards, no round payout inference.')
+
+# Reviewed source crosswalks resolve formerly ambiguous indoor-only editions.
+# The URL key includes the year and tour; doubles share the same exact edition.
+verified_cases=[
+ ('selva-gardena-itf','wta-women','women',40000,'USD','W-ITF-ITA-2026-031'),
+ ('lousada-2-itf','wta-women','women',15000,'USD','W-ITF-POR-2026-019'),
+ ('trnava-challenger','atp-men','men',56700,'EUR','ATP 3177'),
+ ('chisinau-2-challenger','atp-men','men',56700,'EUR','ATP 3145'),
+]
+import json
+overrides=json.loads((pathlib.Path(__file__).with_name('event-metadata-overrides.json')).read_text())
+records={};rows=[]
+for slug,tour,gender,prize,currency,official_id in verified_cases:
+ u=f'https://www.tennisexplorer.com/{slug}/2026/{tour}/'
+ assert overrides[u]['officialId']==official_id
+ for suffix in ('','?type=double'):
+  k=slug+suffix
+  records[k]={'url':u+suffix,'gender':gender,'surface':None,'venue':'I','prize':prize,'currency':currency}
+  rows.append([k,None,k])
+ old=slug+'-2025'
+ records[old]={'url':u.replace('/2026/','/2025/'),'gender':gender,'surface':None}
+ rows.append([old,None,old])
+doc={'date':'2026-12-02','events':records,'matches':rows}
+result=E['hourly_metadata']([doc],retry_now,limit=0,overrides=overrides,retained=({},{}))
+assert result['after']['both']==8 and not result['attempts']
+assert all(records[slug]['surface']=='HARD' and records[slug]['venue']=='I' and records[slug]['currency']==currency for slug,_,_,_,currency,_ in verified_cases)
+assert all(records[slug+'-2025']['surface'] is None for slug,*_ in verified_cases)
+print('PASS: reviewed official ITF/European and corroborated Challenger metadata, both draws and exact-year guards.')

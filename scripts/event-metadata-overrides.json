@@ -96,5 +96,53 @@
     "metadataSource": "https://www.tennisexplorer.com/melilla-itf/2026/wta-women/",
     "verifiedOn": "2026-12-02",
     "verificationNote": "Exact 2026 tournament heading and explicit tournament summary; no indoor/outdoor assumption."
+  },
+  "https://www.tennisexplorer.com/selva-gardena-itf/2026/wta-women/": {
+    "surface": "HARD",
+    "venue": "I",
+    "prize": 40000,
+    "currency": "USD",
+    "surfaceSource": "https://www.world.tennis/en/tournament/w50-selva-gardena/ita/2026/w-itf-ita-2026-031/",
+    "prizeSource": "https://www.world.tennis/en/tournament/w50-selva-gardena/ita/2026/w-itf-ita-2026-031/",
+    "metadataSource": "https://www.world.tennis/en/tournament/w50-selva-gardena/ita/2026/w-itf-ita-2026-031/",
+    "verifiedOn": "2026-12-02",
+    "officialId": "W-ITF-ITA-2026-031",
+    "verificationNote": "Reviewed same named 2026 edition and competition week 2026-11-30 to 2026-12-06. Explicit physical hard court and indoor venue, not inferred from indoor-only source."
+  },
+  "https://www.tennisexplorer.com/lousada-2-itf/2026/wta-women/": {
+    "surface": "HARD",
+    "venue": "I",
+    "prize": 15000,
+    "currency": "USD",
+    "surfaceSource": "https://www.world.tennis/en/tournament/w15-lousada/por/2026/w-itf-por-2026-019/",
+    "prizeSource": "https://www.world.tennis/en/tournament/w15-lousada/por/2026/w-itf-por-2026-019/",
+    "metadataSource": "https://www.world.tennis/en/tournament/w15-lousada/por/2026/w-itf-por-2026-019/",
+    "verifiedOn": "2026-12-02",
+    "officialId": "W-ITF-POR-2026-019",
+    "verificationNote": "Reviewed same named 2026 edition and competition week 2026-11-30 to 2026-12-06. Explicit physical hard court and indoor venue, not inferred from indoor-only source."
+  },
+  "https://www.tennisexplorer.com/trnava-challenger/2026/atp-men/": {
+    "surface": "HARD",
+    "venue": "I",
+    "prize": 56700,
+    "currency": "EUR",
+    "surfaceSource": "https://www.tenniseurope.org/calendarevent/92654/Trnava",
+    "prizeSource": "https://www.tennisexplorer.com/trnava-challenger/2026/atp-men/",
+    "metadataSource": "https://www.tennisexplorer.com/trnava-challenger/2026/atp-men/",
+    "verifiedOn": "2026-12-02",
+    "officialId": "ATP 3177",
+    "verificationNote": "Reviewed same named 2026 edition and competition week 2026-11-30 to 2026-12-06. Explicit physical hard court and indoor venue, not inferred from indoor-only source."
+  },
+  "https://www.tennisexplorer.com/chisinau-2-challenger/2026/atp-men/": {
+    "surface": "HARD",
+    "venue": "I",
+    "prize": 56700,
+    "currency": "EUR",
+    "surfaceSource": "https://www.coretennis.net/majic/pageServer/0t0100000d/en/tid/135334/Tournament-Info.html",
+    "prizeSource": "https://www.tennisexplorer.com/chisinau-2-challenger/2026/atp-men/?phase=main",
+    "metadataSource": "https://www.tennisexplorer.com/chisinau-2-challenger/2026/atp-men/?phase=main",
+    "verifiedOn": "2026-12-02",
+    "officialId": "ATP 3145",
+    "verificationNote": "Reviewed same named 2026 edition and competition week 2026-11-30 to 2026-12-06. Explicit physical hard court and indoor venue, not inferred from indoor-only source."
   }
 }
