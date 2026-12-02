@@ -485,3 +485,26 @@ target=dict(base,country='',alsoReportedBy=current['alsoReportedBy'])
 scope['badminton_field_fill'](target,source)
 assert target['country']==''
 print('PASS: same-source archive refresh mapping reconciliation and disputed field recovery guard')
+
+# Preserve source-specific last usable timestamps when free quota is exhausted,
+# without treating a fresh archive write or rejected response as a new result.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_source_history')
+import copy
+source_scope={'dt':dt,'copy':copy}
+exec(compile(ast.Module(body=[node],type_ignores=[]),'source-observation-history','exec'),source_scope)
+source_history=source_scope[node.name]
+day=dt.date(2026,12,2);t1='2026-12-02T10:00:00+07:00';t2='2026-12-02T11:00:00+07:00';t3='2026-12-02T12:00:00+07:00'
+sa={'provider':'SportsAPI','date':day.isoformat(),'status':'ok','matches':86}
+ba={'provider':'Badminton API','date':None,'scope':'yesterday UTC results only','status':'partial','matches':2,'checkedAt':t1}
+one=source_history({},[sa,ba],day,t1)
+a_key='SportsAPI|2026-12-02|board';b_key='Badminton API|-|yesterday UTC results only'
+assert one[a_key]['lastUsableRows']==86 and one[b_key]['lastUsableRows']==2
+two=source_history(one,[dict(sa,status='deferred',matches=0),dict(ba,matches=0,checkedAt=t2)],day,t2)
+assert two[a_key]['status']=='deferred' and two[a_key]['attemptedAt']==t2 and two[a_key]['lastUsableAt']==t1
+assert two[b_key]['lastUsableAt']==t1 and two[b_key]['lastUsableRows']==2
+assert one[a_key]['status']=='ok'
+three=source_history(two,[dict(sa,matches=0),dict(ba,matches=3,checkedAt='2026-12-02T09:00:00+07:00'),dict(sa,scope='player_search'),dict(sa,date='2026-12-10')],day,t3)
+assert three[a_key]['lastUsableAt']==t3 and three[a_key]['lastUsableRows']==0
+assert three[b_key]['lastUsableAt']==t1 and len(three)==2
+assert a_key not in source_history(three,[],day+dt.timedelta(days=8),t3)
+print('PASS: source observation history, quota deferrals, rejected rows, empty dated boards and bounded dates')
