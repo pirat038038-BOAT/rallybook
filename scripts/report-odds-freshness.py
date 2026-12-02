@@ -217,11 +217,11 @@ def fixture_duplicate_audit(fixture):
   groups.setdefault(key,set()).add(mid)
  candidates=[sorted(v,key=str) for v in groups.values() if len(v)>1]
  return {'repeatedFixtureIds':sorted(repeated,key=str),'candidateGroups':sorted(candidates,key=str),'candidateGroupCount':len(candidates),'candidateMatchCount':len(set().union(*(set(v) for v in candidates)))}
-def primary_coverage_audit(fixture,sport,records,ids,now):
+def primary_coverage_audit(fixture,sport,records,ids,now,market=None):
  # Use the same complete-set rule as the headline report. Every fixture ID
  # belongs to exactly one status bucket; conflicting duplicate statuses are
  # explicitly unknown rather than counted twice or silently resolved.
- market='1x2' if sport=='football' else 'moneyline'
+ market=market or ('1x2' if sport=='football' else 'moneyline')
  states={mid:set() for mid in ids}
  known={'scheduled','live','completed','retired','walkover','cancelled','postponed','unconfirmed'}
  for row in fixture.get('matches',[]):
@@ -269,6 +269,12 @@ def primary_goal(sport,audit,fixture_present,archive_present):
   'allFixtures':goal(audit['allFixtures']),'activeFixtures':goal(audit['activeFixtures']),
   'byStatus':{k:goal(v) for k,v in audit['byStatus'].items()}}
 
+def football_market_goals(fixture,records,ids,now,fixture_present,archive_present):
+ # Same strict complete-set eligibility and official daily denominator as
+ # primary coverage. Active/live/scheduled subsets are diagnostics only.
+ return {market:primary_goal('football',primary_coverage_audit(fixture,'football',records,ids,now,market),fixture_present,archive_present)
+  for market in ('1x2','doubleChance','handicap','totals')}
+
 def build():
  now=dt.datetime.now(TZ);day=now.date().isoformat()
  report={'date':day,'generatedAt':now.isoformat(),'targetIntervalMinutes':60,'sports':{},
@@ -288,6 +294,8 @@ def build():
   report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
   report['sports'][sport]['primaryCoverageAudit']=primary_coverage_audit(fixture,sport,history['records'],ids,now)
   report['sports'][sport]['primaryCoverageGoal']=primary_goal(sport,report['sports'][sport]['primaryCoverageAudit'],fixture_path.is_file(),archive.is_file())
+  if sport=='football':
+   report['sports'][sport]['marketCoverageGoals']=football_market_goals(fixture,history['records'],ids,now,fixture_path.is_file(),archive.is_file())
   if sport=='tennis':
    audit=tennis_winner_audit(history['records'],ids,now)
    categories={}
