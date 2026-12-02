@@ -102,6 +102,19 @@ class Review(unittest.TestCase):
             self.assertEqual(I['resolve_games']([f],[{**r,'start':DAY+'T04:00:00+00:00'}],'basketball')[1],{})
             self.assertEqual(I['resolve_games']([f],[{**r,'status':'postponed'}],'basketball')[1],{})
             self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
+    def test_dec3_school_crosswalk(self):
+        I=R['I']
+        for league,label,hid,aid,a,b,ca,cb,comp,gender in [
+            ('116','NCAA',186,2169,'Georgetown','UMass Lowell','Georgetown Hoyas','UMass Lowell River Hawks','National Collegiate Athletic Association (NCAA)','men'),
+            ('423','NCAA Women',7208,8169,'Tulsa Golden Hurricane W','Oklahoma Baptist W','Tulsa Golden Hurricane (Women)','Oklahoma Baptist (Zh)','WNCAA','women'),
+            ('423','NCAA Women',6853,7142,'Dartmouth W','Siena W','Dartmouth Big Green (Women)','Siena (Women)','WNCAA','women')]:
+            f={'id':'1','leagueId':league,'league':label,'country':'USA','home':a,'away':b,'homeId':hid,'awayId':aid,'kickoff_utc':START,'status':'NS','reportedTotal':None,'sport':I['M']['SPORTS']['basketball']}
+            r=row(10,ca,cb,gender);r.update(competition=comp,status='scheduled',score=None)
+            self.assertIn('1',I['resolve_games']([f],[r],'basketball')[1])
+            self.assertEqual(I['resolve_games']([{**f,'awayId':999999}],[r],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[{**r,'gender':'men' if gender=='women' else 'women'}],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[{**r,'status':'postponed'}],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
     def test_conflict_and_date(self):
         r=row(10,'Example State Wildcats','Example College','men');r['sourceConflicts']=['test']
         report=R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)
