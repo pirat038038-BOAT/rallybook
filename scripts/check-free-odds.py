@@ -741,3 +741,21 @@ for src,dst in [[{"home":"Quy Nhon United","away":"Becamex HCMC","league":"Vietn
  assert not bind_dec2(src,[{**dst,'competition':dst['competition']+' Women'}])
  assert not bind_dec2(src,[{**dst,'start':(M['instant'](dst['start'])+dt.timedelta(minutes=2)).isoformat()}])
 print('PASS December 2 scoped football identity cases and ambiguity guards')
+
+# Football coverage audit: supplemental is not canonical; every row counted.
+audit=M['football_mapping_audit']([
+ {'league':'A','state':'matched'},
+ {'league':'A','state':'supplemental','reason':'missing'},
+ {'league':'B','state':'review_only','mappingDiagnostic':'ambiguous'},
+ {'league':'B','state':'unmatched','mappingDiagnostic':'ambiguous'},
+ {'league':'B','state':'matched'}])
+assert audit['total']==5 and audit['canonicalPct']==40.0
+assert audit['canonicalOrSupplementalPct']==60.0
+assert audit['targetCanonicalCount']==4 and audit['gapTo80Pct']==2
+assert audit['unresolvedReasons']=={'missing':1,'ambiguous':2}
+assert audit['leagues'][0]['league']=='B'
+assert sum(x['total'] for x in audit['leagues'])==5
+empty=M['football_mapping_audit']([])
+assert empty['canonicalPct'] is None and empty['gapTo80Pct']==0
+assert M['football_mapping_audit']([{'state':'matched'}])['gapTo80Pct']==0
+print('PASS football coverage audit denominators, priority and empty board')
