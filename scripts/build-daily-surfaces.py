@@ -28,8 +28,8 @@ def build():
         key = edition(event.get('url'))
         court = event.get('surface')
         # Older TennisExplorer imports classified an indoor venue as hard.
-        if key and court in COURTS and not (event.get('venue') == 'I' and court == 'HARD'):
-            candidates[key][court] = event.get('metadataSource') or event.get('url')
+        if key and court in COURTS and not (event.get('venue') == 'I' and court == 'HARD' and not event.get('surfaceSource')):
+            candidates[key][court] = event.get('surfaceSource') or event.get('metadataSource') or event.get('url')
     for file in sorted((DAILY / 'dates').glob('*.json.gz')):
         for event in json.loads(gzip.decompress(file.read_bytes()))['events'].values():
             add(event)
