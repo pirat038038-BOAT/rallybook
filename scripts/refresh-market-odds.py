@@ -6,6 +6,21 @@ def read(path):
  b=path.read_bytes();return json.loads(gzip.decompress(b) if path.suffix=='.gz' else b)
 def save(path,obj):
  path.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode();tmp=path.with_suffix(path.suffix+'.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if path.suffix=='.gz' else b);tmp.replace(path)
+def read_verified_cache(path,ttl,players,mid,clock):
+ # Only a parseable exact-participant response is reusable. Preserve its
+ # observation time; a failed cached page must not block a fresh request.
+ if ttl<=0:return None
+ try:
+  stamp=path.stat().st_mtime
+  if not 0<=clock-stamp<ttl:return None
+  if path.suffix=='.gz':
+   with gzip.open(path,'rb') as stream:body=stream.read(10000001)
+  else:
+   with path.open('rb') as stream:body=stream.read(10000001)
+  if len(body)>10000000:return None
+  return M['parse'](body,players,mid,dt.datetime.fromtimestamp(stamp,TZ).isoformat())
+ except Exception:return None
+
 def eligible(old,row,day,today,now):
  if not old:return True
  stamp=old.get('lastAttemptAt') or old.get('checkedAt');age=(now-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else 1e10
@@ -321,9 +336,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   try:
    sourcefile=cache if cache.exists() else oldcache
    ttl=0 if hourly else 1800 if day>=today.isoformat() else 86400
-   if sourcefile.exists() and time.time()-sourcefile.stat().st_mtime<ttl:
-    body=gzip.decompress(sourcefile.read_bytes()) if sourcefile.suffix=='.gz' else sourcefile.read_bytes();checked=dt.datetime.fromtimestamp(sourcefile.stat().st_mtime,TZ).isoformat()
-   else:
+   result=read_verified_cache(sourcefile,ttl,[a,b],mid,time.time())
+   if result is None:
     with backoff_lock:
      if backoff>time.time():return item,None,{'deferred':True}
     try:
@@ -334,8 +348,13 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
       with backoff_lock:backoff=max(backoff,until)
      raise
     if len(body)>10000000:raise ValueError('Source response too large')
-    cache.write_bytes(gzip.compress(body,compresslevel=1,mtime=0));checked=dt.datetime.now(TZ).isoformat()
-   result=M['parse'](body,[a,b],mid,checked);result.update(day=day,discipline=row[10],category=category,status=row[5]);return item,result,None
+    checked=dt.datetime.now(TZ).isoformat()
+    result=M['parse'](body,[a,b],mid,checked)
+    # Do not cache denied, malformed or identity-rejected responses.
+    # Cache I/O failure must not discard valid source evidence.
+    try:cache.write_bytes(gzip.compress(body,compresslevel=1,mtime=0))
+    except OSError:pass
+   result.update(day=day,discipline=row[10],category=category,status=row[5]);return item,result,None
   except Exception as e:
    error={'id':mid,'source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
    if isinstance(e,M['ParticipantIdentityError']):error['identityEvidence']=e.identity_evidence
