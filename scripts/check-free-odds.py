@@ -1093,3 +1093,31 @@ summary=M['football_double_chance_summary'](catalog,dt.date(2026,12,2))
 assert summary['allMatched']['matchedFixtures']==2 and summary['todayMatched']['matchedFixtures']==1
 assert summary['allMatched']['sourceExactQuotes']==5 and summary['todayMatched']['confirmedRecentQuotes']==3
 print('PASS football exact Double Chance source coverage, combined market exclusion, rejected/stale/partial quotes and Bangkok date isolation')
+
+# Live diagnostics show unmapped selections but not the original labels.
+# Keep bounded, non-sensitive selection shape evidence without altering odds.
+shape=M['football_double_chance_shape']
+q=dc_quote('Home FC or Draw',side='1X',n2='1',line='Double Chance')
+s=shape(q,dc_match)
+assert s=='match_or_absent|prematch|label=home_name_draw|side=1x|n2=home_marker|line=market_marker|handicap=empty'
+assert 'label=away_name_draw' in shape(dc_quote('Draw or Away FC'),dc_match)
+assert 'label=both_team_names' in shape(dc_quote('Home FC or Away FC'),dc_match)
+assert 'label=home_draw' in shape(dc_quote('Home / Tie'),dc_match)
+assert 'label=x2' in shape(dc_quote('2X'),dc_match)
+assert 'label=12' in shape(dc_quote('21'),dc_match)
+assert 'label=other' in shape(dc_quote('DO_NOT_PUBLISH'),dc_match)
+assert 'DO_NOT_PUBLISH' not in shape(dc_quote('DO_NOT_PUBLISH',side={'secret':'DO_NOT_PUBLISH'}),dc_match)
+assert 'Home FC' not in s and 'dc-1' not in s
+assert 'label=draw_marker' in shape(dc_quote('Draw'),dc_match)
+assert 'label=away_marker' in shape(dc_quote('2'),dc_match)
+assert 'other_period' in shape(dc_quote('1X',period='half-1'),dc_match)
+# A newly recognized shape is still rejected by the unchanged parser.
+assert M['market_row'](q,dc_match,dc_row,'football',dc_stamp) is None
+bound=M['bounded_double_chance_shapes']
+assert bound({'b':2,'a':2,'c':1},2)=={'counts':{'a':2,'b':2},'otherCount':1}
+e={'state':'matched','kickoffUtc':'2026-12-02T12:00:00Z','doubleChanceAudit':{**bad,'unmappedSelectionShapes':{'counts':{s:2},'otherCount':1}}}
+e2={'state':'matched','kickoffUtc':'2026-12-03T12:00:00Z','doubleChanceAudit':{**bad,'unmappedSelectionShapes':{'counts':{s:3},'otherCount':2}}}
+summary=M['football_double_chance_summary']([e,e2],dt.date(2026,12,2))
+assert summary['allMatched']['unmappedSelectionShapes']=={'counts':{s:5},'otherCount':3}
+assert summary['todayMatched']['unmappedSelectionShapes']=={'counts':{s:2},'otherCount':1}
+print('PASS bounded Double Chance selection shape evidence, non-sensitive categories and unchanged price acceptance')

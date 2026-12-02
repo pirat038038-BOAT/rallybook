@@ -1022,6 +1022,40 @@ def volleyball_quote_audit(quotes,accepted,rejected,stamp,row):
  else:info['state']='winner_pair_incomplete_or_unconfirmed'
  return info
 
+def football_double_chance_shape(q,m):
+ # Diagnostic categories only. Never expose raw strings, team names, odds
+ # or provider IDs. A selection shape is not authorization to import it.
+ def kind(v):
+  if v is None or v=='':return 'empty'
+  if not isinstance(v,(str,int,float)) or isinstance(v,bool):return 'other'
+  raw=str(v).strip().casefold();k=textkey(raw)
+  h=textkey(m.get('home'));a=textkey(m.get('away'))
+  if h and a and h!=a:
+   if k==h:return 'home_name'
+   if k==a:return 'away_name'
+   for token in ('draw','tie','x'):
+    if k in (h+token,token+h,h+'or'+token,token+'or'+h,h+'and'+token,token+'and'+h):return 'home_name_draw'
+    if k in (a+token,token+a,a+'or'+token,token+'or'+a,a+'and'+token,token+'and'+a):return 'away_name_draw'
+   if k in (h+a,a+h,h+'or'+a,a+'or'+h):return 'both_team_names'
+  # Keep single outcome codes separate from double chance combinations.
+  for name,values in (
+   ('1x',{'1x','x1'}),('x2',{'x2','2x'}),('12',{'12','21'}),
+   ('home_draw',{'homeordraw','draworhome','homedraw','drawhome','homeortie','tieorhome','hometie','tiehome'}),
+   ('away_draw',{'awayordraw','draworaway','awaydraw','drawaway','awayortie','tieoraway','awaytie','tieaway'}),
+   ('home_away',{'homeoraway','awayorhome','homeaway','awayhome','nodraw','notie'}),
+   ('home_marker',{'h','home','1'}),('away_marker',{'a','away','2'}),('draw_marker',{'x','draw','tie'}),
+   ('market_marker',{'doublechance'})):
+   if k in values:return name
+  if number(v) is not None:return 'numeric'
+  return 'other'
+ period='match_or_absent' if q.get('period') in (None,'','match') else 'other_period'
+ phase=q.get('phase');phase=phase if phase in ('prematch','inplay') else 'unspecified'
+ return '|'.join([period,phase]+[field+'='+kind(q.get(field)) for field in ('label','side','n2','line','handicap')])
+
+def bounded_double_chance_shapes(shapes,limit):
+ rows=sorted(shapes.items(),key=lambda kv:(-kv[1],kv[0]))
+ return {'counts':dict(rows[:limit]),'otherCount':sum(v for _,v in rows[limit:])}
+
 def football_double_chance_audit(quotes,accepted,source_counts,rejected,stamp):
  # A combined Double Chance/Goals Range market is not ordinary Double Chance.
  # Measure only existing canonical bindings; this never relaxes market_row.
@@ -1042,11 +1076,13 @@ def football_double_chance_audit(quotes,accepted,source_counts,rejected,stamp):
 
 def football_double_chance_summary(catalog,day):
  def summarize(entries):
-  states=Counter();reasons=Counter();counts=Counter()
+  states=Counter();reasons=Counter();counts=Counter();shapes=Counter();overflow=0
   for e in entries:
    audit=e['doubleChanceAudit'];states[audit['state']]+=1;reasons.update(audit['rejectedExactQuotes'])
+   shape=audit.get('unmappedSelectionShapes',{});shapes.update(shape.get('counts',{}));overflow+=shape.get('otherCount',0)
    for k in ('sourceExactQuotes','sourceCombinedQuotes','acceptedFullMatchQuotes','confirmedRecentQuotes'):counts[k]+=audit[k]
-  return {'matchedFixtures':len(entries),'states':dict(states),'rejectedExactQuotes':dict(reasons),**{k:counts[k] for k in ('sourceExactQuotes','sourceCombinedQuotes','acceptedFullMatchQuotes','confirmedRecentQuotes')}}
+  shape_report=bounded_double_chance_shapes(shapes,32);shape_report['otherCount']+=overflow
+  return {'unmappedSelectionShapes':shape_report,'matchedFixtures':len(entries),'states':dict(states),'rejectedExactQuotes':dict(reasons),**{k:counts[k] for k in ('sourceExactQuotes','sourceCombinedQuotes','acceptedFullMatchQuotes','confirmedRecentQuotes')}}
  entries=[e for e in catalog if e.get('state')=='matched' and 'doubleChanceAudit' in e]
  today=[e for e in entries if (t:=instant(e.get('kickoffUtc'))) and t.astimezone(TZ).date()==day]
  return {'date':day.isoformat(),'allMatched':summarize(entries),'todayMatched':summarize(today),
@@ -1153,7 +1189,7 @@ def import_board(payload,sport,stamp,dist=D):
   quotes=m.get('quotes')
   if quotes is None:quotes=[]
   local_rejects=Counter();accepted=[];rejected_shapes=Counter()
-  dc_source=Counter();dc_rejected=Counter()
+  dc_source=Counter();dc_rejected=Counter();dc_shapes=Counter()
   if not isinstance(quotes,list):
    counts['invalidQuoteContainers']+=1
    if sport=='volleyball':entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
@@ -1167,6 +1203,7 @@ def import_board(payload,sport,stamp,dist=D):
     individual=Counter()
     record=market_row(q,m,row,sport,stamp,individual)
     dc_rejected.update(individual);local_rejects.update(individual)
+    if individual.get('market_or_selection_unmapped'):dc_shapes[football_double_chance_shape(q,m)]+=1
    else:
     if sport=='football' and str(q.get('group_name','')).strip().casefold()=='double chance/goals range':dc_source['combined']+=1
     record=market_row(q,m,row,sport,stamp,local_rejects)
@@ -1175,7 +1212,9 @@ def import_board(payload,sport,stamp,dist=D):
     unknown[str(q.get('group_name','unmapped'))[:100]]+=1
     if sport=='volleyball':rejected_shapes[volleyball_rejected_shape(q,m)]+=1
   rejected.update(local_rejects)
-  if sport=='football':entry['doubleChanceAudit']=football_double_chance_audit(quotes,accepted,dc_source,dc_rejected,stamp)
+  if sport=='football':
+   entry['doubleChanceAudit']=football_double_chance_audit(quotes,accepted,dc_source,dc_rejected,stamp)
+   entry['doubleChanceAudit']['unmappedSelectionShapes']=bounded_double_chance_shapes(dc_shapes,16)
   if sport=='volleyball':
    entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
    entry['quoteAudit']['rejectedMarketShapes']=dict(rejected_shapes.most_common(20))
