@@ -100,10 +100,12 @@ refresh_hourly_sports(fixtures=not full)
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
 subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
 subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=180)
+moviodds_stage='reserve'
 try:
  # Reserve in the actual collection hour, after the primary fixture/market pass.
  # Reservation remains committed before any network request; failed push means no call.
  subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--reserve'],cwd=ROOT,check=True,timeout=90)
+ moviodds_stage='collect'
  subprocess.run([sys.executable,'scripts/free-odds-supplement.py','--collect'],cwd=ROOT,check=True,timeout=240)
 except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  # Optional source must not block the already verified primary sports.
@@ -113,6 +115,9 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  try:prior=json.loads(failure_path.read_text())
  except (OSError,ValueError):prior={}
  prior.update(latestSkippedAt=dt.datetime.now(dt.timezone.utc).isoformat(),latestSkipReason='collector_'+type(e).__name__)
+ prior['latestFailureStage']=moviodds_stage
+ prior['latestFailureType']=type(e).__name__
+ prior['latestFailureExitCode']=e.returncode if isinstance(e,subprocess.CalledProcessError) else None
  tmp=failure_path.with_suffix('.tmp');tmp.write_text(json.dumps(prior,ensure_ascii=False));tmp.replace(failure_path)
 try:
  # Private diagnostics and approved collection share the existing persisted budget.
