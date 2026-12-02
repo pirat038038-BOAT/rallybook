@@ -185,6 +185,55 @@ def compare(rows,local,day,preview=None):
     result["unmatchedLocal"]=result["localFixtures"]-result["uniqueExactMatches"]
     return dict(result)
 
+def matching_obstacles(rows,local,day):
+    """One reason per source row, using name variants and UTC instants.
+    Near matches are diagnostics, never a replacement for verified identity.
+    """
+    counts=Counter()
+    board=[]
+    for r in local:
+        if not isinstance(r,dict):continue
+        k=identity(r.get("a"),r.get("b"),r.get("competition"),r.get("start"))
+        if k and k[-1].date().isoformat()==day:board.append((k,r))
+    ids=Counter(x.get("id") for _,x in board if isinstance(x.get("id"),str))
+    remote_ids=Counter(k for r in rows if isinstance(r,dict) for k in match_keys(r))
+    for r in rows:
+        if not isinstance(r,dict) or r.get("sport")!="volleyball" or fixture_ids(r) is None:
+            counts["invalidSourceIdentity"]+=1;continue
+        keys=source_identities(r)
+        if not keys:
+            counts["invalidSourceNamesOrTime"]+=1;continue
+        t=next(iter(keys))[-1]
+        if t.date().isoformat()!=day:
+            counts["outsideUtcDay"]+=1;continue
+        if any(remote_ids[k]!=1 for k in match_keys(r)):
+            counts["duplicateSourceIdentity"]+=1;continue
+        league=norm(r.get("league_name"))
+        pairs={k[:2] for k in keys}
+        teams={v for p in pairs for v in p}
+        exact=[(k,x) for k,x in board if k in keys]
+        if exact:
+            counts["exactCandidate" if len(exact)==1 and isinstance(exact[0][1].get("id"),str) and ids[exact[0][1]["id"]]==1 and not exact[0][1].get("sourceConflicts") else "ambiguousOrDisputedExactCandidate"]+=1
+            continue
+        same_pair=[k for k,_ in board if k[:2] in pairs]
+        if any(k[-1]==t for k in same_pair):
+            counts["bothTeamsAndTimeLeagueDiffers"]+=1;continue
+        if any(k[2]==league and abs((k[-1]-t).total_seconds())<=3600 for k in same_pair):
+            counts["bothTeamsLeagueKickoffWithinHour"]+=1;continue
+        if same_pair:
+            counts["bothTeamsOtherTimeOrLeague"]+=1;continue
+        same_scope=[k for k,_ in board if k[2]==league and k[-1]==t]
+        if any(teams.intersection(k[:2]) for k in same_scope):
+            counts["oneTeamLeagueAndTime"]+=1;continue
+        if same_scope:
+            counts["leagueAndTimeOnly"]+=1;continue
+        if any(k[-1]==t and teams.intersection(k[:2]) for k,_ in board):
+            counts["oneTeamAndTimeLeagueDiffers"]+=1;continue
+        if any(k[2]==league for k,_ in board):
+            counts["leagueOnlyOrDifferentKickoff"]+=1;continue
+        counts["noComparableIdentity"]+=1
+    return dict(sorted(counts.items()))
+
 def read_local(day,root=None):
     root=Path(root) if root else Path(__file__).resolve().parents[1]
     start=dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc)

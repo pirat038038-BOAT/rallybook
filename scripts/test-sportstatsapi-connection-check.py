@@ -224,5 +224,27 @@ class Tests(unittest.TestCase):
         for change in ({"competition":"Other League"},{"start":"2026-12-01T08:01:00+07:00"}):
             self.assertEqual(A["compare"]([m],[{**r,**change}],"2026-12-01")["uniqueExactMatches"],0)
 
+
+    def test_matching_obstacles_are_diagnostic_only(self):
+        A=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
+        m={"sport":"volleyball","code":"m4fti","league_code":"l4wq","league_name":"Example League","start_at":"2026-12-01T01:00:00Z","home_team":{"code":"t2s","name":"Alpha","display_name":"Alpha Club"},"away_team":{"code":"t9k","name":"Beta"}}
+        r={"id":"x","a":"Alpha Club","b":"Beta","competition":"Example League","start":"2026-12-01T08:00:00+07:00"}
+        for change,reason in (({},"exactCandidate"),({"competition":"Other League"},"bothTeamsAndTimeLeagueDiffers"),({"start":"2026-12-01T08:15:00+07:00"},"bothTeamsLeagueKickoffWithinHour"),({"start":"2026-12-01T10:00:00+07:00"},"bothTeamsOtherTimeOrLeague"),({"b":"Gamma"},"oneTeamLeagueAndTime"),({"a":"Gamma","b":"Delta"},"leagueAndTimeOnly"),({"b":"Gamma","competition":"Other League"},"oneTeamAndTimeLeagueDiffers"),({"a":"Gamma","b":"Delta","start":"2026-12-01T10:00:00+07:00"},"leagueOnlyOrDifferentKickoff"),({"a":"Gamma","b":"Delta","competition":"Other League"},"noComparableIdentity"),({"sourceConflicts":["x"]},"ambiguousOrDisputedExactCandidate")):
+            local=[{**r,**change}]
+            self.assertEqual(A["matching_obstacles"]([m],local,"2026-12-01"),{reason:1})
+            if reason!="exactCandidate":
+                self.assertEqual(A["compare"]([m],local,"2026-12-01")["uniqueExactMatches"],0)
+        self.assertEqual(A["matching_obstacles"]([m,m],[r],"2026-12-01"),{"duplicateSourceIdentity":2})
+        self.assertEqual(A["matching_obstacles"]([m],[r],"2026-12-02"),{"outsideUtcDay":1})
+        self.assertEqual(A["matching_obstacles"]([{**m,"code":None}],[r],"2026-12-01"),{"invalidSourceIdentity":1})
+        p={"success":True,"data":[m],"meta":{}}
+        o=Opener(json.dumps(p).encode())
+        report=M["probe"]("test","2026-12-01",o,local=[r])
+        self.assertIsNone(report["hasMoreExplicit"])
+        self.assertFalse(report["pageCompletenessVerified"])
+        self.assertEqual(report["matchingObstacleDiagnostic"],{"exactCandidate":1})
+        self.assertNotIn("Alpha",json.dumps(report))
+        self.assertEqual(len(o.requests),1)
+
 if __name__=="__main__":
     unittest.main()
