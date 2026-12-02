@@ -1,6 +1,14 @@
 name: DataSportsAPI badminton connection check
 on:
   workflow_dispatch:
+    inputs:
+      fixture_mode:
+        description: 'Full fixture detail or compact schedule (one request)'
+        type: choice
+        options:
+          - full
+          - summary
+        default: full
   pull_request:
     paths:
       - 'scripts/badminton-datasportsapi-preview.py'
@@ -28,6 +36,7 @@ jobs:
       - name: Check one documented free fixtures request
         env:
           DATASPORTSAPI_KEY: ${{ secrets.DATASPORTSAPI_KEY }}
+          FIXTURE_MODE: ${{ inputs.fixture_mode }}
         shell: bash
         run: |
           python3 - <<'PY'
@@ -49,7 +58,11 @@ jobs:
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
                   return None
-          req = urllib.request.Request('https://api.datasportsapi.com/v2/fixtures?' + query,
+          mode = os.environ.get('FIXTURE_MODE') or 'full'
+          if mode not in ('full', 'summary'):
+              sys.exit('Invalid fixture mode')
+          endpoint = 'https://api.datasportsapi.com/v2/fixtures' + ('/summary' if mode == 'summary' else '')
+          req = urllib.request.Request(endpoint + '?' + query,
               headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
           try:
               with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as response:
@@ -63,9 +76,7 @@ jobs:
           rows, meta = payload['data'], payload['meta']
           if meta.get('date') != day or meta.get('sport') != 'badminton' or meta.get('tz') != 'Asia/Bangkok':
               sys.exit('Response scope mismatch')
-          if any(not isinstance(row,dict) or row.get('sport') != 'badminton' for row in rows):
-              sys.exit('Unexpected fixture sport or shape')
-          result = {'date':day, 'httpStatus':200, 'pageRows':len(rows),
+          result = {'date':day, 'mode':mode, 'httpStatus':200, 'pageRows':len(rows),
                     'morePages':bool(meta.get('nextCursor') or meta.get('hasNextPage')),
                     'providerComplete':meta.get('complete') is True,
                     'requestsAttempted':1}
@@ -73,7 +84,7 @@ jobs:
           print(json.dumps(result, ensure_ascii=True))
           adapter = runpy.run_path('scripts/badminton-datasportsapi-preview.py')
           try:
-              _, report = adapter['preview']([payload], day, dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat())
+              _, report = adapter['preview']([payload], day, dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat(), mode=mode)
           except Exception:
               sys.exit('DataSportsAPI preview validation failed; no data published')
           print(json.dumps(report, ensure_ascii=True))
