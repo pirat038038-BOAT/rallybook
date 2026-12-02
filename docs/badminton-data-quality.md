@@ -184,3 +184,6 @@ Keep explicit source match, ordered participant and available tournament/league 
 
 ### Free result rejection diagnosis
 The December 2 result report showed 12 received, 12 rejected, and no accepted rows. Preserve the strict validation and existing single request, but expose fixed-vocabulary rejection reason counts (missing fields, identity, category, time, match/game result, and conflicting source ID). Never publish raw exception text or source payload values. This allows the next actual response to distinguish schema issues from missing or invalid sporting evidence; it does not imply the rejected records are recoverable. Offline regression added.
+
+### Initial-name candidate review
+Port the review-only portion of #391 after the result diagnostics were merged in #393. Require matching timezone-aware kickoff, normalized competition, compatible category and explicit singles evidence, with bilateral uniqueness per provider and no disputed source bindings. Exclude cancelled or unconfirmed fixtures and already represented providers. Daily snapshots and index expose review counts; no guessed aliases, automatic merges, extra provider requests or changes to other sports. Offline regression cases cover reversal, ambiguity, missing category and conflicts.
