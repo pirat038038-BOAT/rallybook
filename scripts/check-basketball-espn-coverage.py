@@ -19,3 +19,23 @@ for feed in ('basketball/mens-college-basketball','basketball/womens-college-bas
 calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='espn_scoreboard_url']
 assert len(calls)==1
 print('PASS explicit NCAA Division I group for both genders, unchanged NBA/WNBA and other sports, existing request count')
+
+# Test the NCAA-only board parser with explicit synthetic event normalization.
+import collections,re
+board_fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='ncaa_scoreboard_rows')
+def normalize(event,sport,label,checked,feed,meta):
+ if event.get('malformed'):raise AttributeError('bad nested field')
+ return {'id':'espn-basketball-'+event['id'],'gender':event.get('gender',''),'aId':'1','bId':'1' if event.get('sameTeam') else '2'}
+scope={'collections':collections,'re':re,'normalize':normalize}
+exec(compile(ast.Module(body=[board_fn],type_ignores=[]),str(path),'exec'),scope)
+board={'events':[{'id':'11'},{'id':'12','gender':'women'},None,{'id':'13'},{'id':'13','malformed':True},{'id':'14','malformed':True},{'id':'15','sameTeam':True},{'id':'16','gender':'men'}]}
+rows,rejected=scope['ncaa_scoreboard_rows'](board,'basketball/womens-college-basketball','NCAA women','stamp')
+assert [r['id'] for r in rows]==['espn-basketball-11','espn-basketball-12']
+assert all(r['gender']=='women' for r in rows)
+assert len(rejected)==6
+assert sum(r['error']=='duplicate_event_id' for r in rejected)==2
+assert any(r['error']=='feed_gender_conflict' for r in rejected)
+assert any(r['error']=='invalid_team_identity' for r in rejected)
+rows,rejected=scope['ncaa_scoreboard_rows']({'events':[{'id':'21'},{'id':'22','gender':'women'}]},'basketball/mens-college-basketball','NCAA men','stamp')
+assert len(rows)==1 and rows[0]['gender']=='men' and len(rejected)==1
+print('PASS NCAA partial response isolation, duplicate event rejection and feed-scoped gender evidence')

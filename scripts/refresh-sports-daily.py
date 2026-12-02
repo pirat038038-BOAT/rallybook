@@ -21,6 +21,35 @@ def espn_scoreboard_url(feed,day):
  if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
   url+='&groups=50'
  return url
+def ncaa_scoreboard_rows(doc,feed,label,checked):
+ # A malformed or duplicate event must not invalidate other valid fixtures.
+ events=doc.get('events')
+ if not isinstance(events,list):raise ValueError('Invalid ESPN events')
+ league_meta=(doc.get('leagues') or [{}])[0]
+ if not isinstance(league_meta,dict):raise ValueError('Invalid ESPN league metadata')
+ expected='women' if feed=='basketball/womens-college-basketball' else 'men'
+ counts=collections.Counter()
+ for event in events:
+  if isinstance(event,dict) and isinstance(event.get('id'),str) and re.fullmatch(r'[1-9][0-9]*',event['id']):
+   counts[event['id']]+=1
+ rows=[];rejected=[]
+ for event in events:
+  eid=event.get('id') if isinstance(event,dict) else None
+  if not isinstance(eid,str) or not re.fullmatch(r'[1-9][0-9]*',eid):
+   rejected.append({'id':'','error':'invalid_event_id'});continue
+  if counts[eid]!=1:
+   rejected.append({'id':eid,'error':'duplicate_event_id'});continue
+  try:
+   row=normalize(event,'basketball',league_meta.get('name') or label,checked,feed,league_meta)
+   if row.get('gender') not in ('',None,expected):raise ValueError('feed_gender_conflict')
+   # altGameNote may replace a gendered league label; feed provides explicit gender.
+   row['gender']=expected
+   if not row.get('aId') or not row.get('bId') or str(row['aId'])==str(row['bId']):
+    raise ValueError('invalid_team_identity')
+   rows.append(row)
+  except (KeyError,TypeError,ValueError,IndexError,AttributeError,OverflowError) as e:
+   rejected.append({'id':eid,'error':type(e).__name__ if str(e) not in ('feed_gender_conflict','invalid_team_identity') else str(e)})
+ return rows,rejected
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)
 def football_match_events(competition,team_ids):
@@ -730,10 +759,13 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    else:
     url=espn_scoreboard_url(feed,day);doc=get(url);events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
-    rows=[];rejected=[]
-    for event in events:
-     try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]))
-     except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
+    if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
+     rows,rejected=ncaa_scoreboard_rows(doc,feed,label,checked)
+    else:
+     rows=[];rejected=[]
+     for event in events:
+      try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]))
+      except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
      report['requestedGroup']=50
