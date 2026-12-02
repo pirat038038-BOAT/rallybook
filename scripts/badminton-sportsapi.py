@@ -285,7 +285,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
  for day in day_order:
   if budget<=0:
    reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
-  cursor=None;seen=set();accepted={};conflicts=set();rejected=0;complete=False;reason=''
+  cursor=None;seen=set();accepted={};conflicts=set();occurrences={};rejected=0;received=0;duplicates=0;complete=False;reason=''
   # Reserve one request for exact detail when today's board has gaps.
   while budget>0:
    # Keep a detail call for an actual gap, including on a multi-page today board.
@@ -299,15 +299,24 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     payload=fetch(url);meta=payload['meta'];data=payload['data']
     next_cursor,page_complete=board_meta(meta,day)
     if not isinstance(data,list):raise ValueError('Invalid fixture list')
+    if 'count' in meta and (type(meta['count']) is not int or meta['count']!=len(data)):raise ValueError('Page count mismatch')
+    received+=len(data)
     checked=dt.datetime.now(TZ).isoformat()
     for x in data:
      try:
       row=normalize(x,day,checked)
       if x.get('stale') is True:raise ValueError('Stale upstream fixture; retain previous evidence')
-      if row['id'] in conflicts:raise ValueError('Conflicting source ID')
-      if row['id'] in accepted and fixture_content(accepted[row['id']])!=fixture_content(row):
-       conflicts.add(row['id']);accepted.pop(row['id']);raise ValueError('Duplicate source ID')
-      accepted[row['id']]=row
+      ident=row['id']
+      occurrences[ident]=occurrences.get(ident,0)+1
+      if ident in conflicts:rejected+=1;continue
+      if ident in accepted:
+       if fixture_content(accepted[ident])!=fixture_content(row):
+        conflicts.add(ident);accepted.pop(ident)
+        duplicates-=occurrences[ident]-2
+        rejected+=occurrences[ident]
+        continue
+       duplicates+=1
+      accepted[ident]=row
      except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
     cursor=next_cursor
     if meta.get('complete') is not True:reason='Partial upstream response';break
@@ -325,7 +334,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     break
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
-  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason else 'failed',matches=len(accepted),rejected=rejected,error=reason or ('Page budget reached' if not complete else None),source=BASE))
+  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason else 'failed',matches=len(accepted),received=received,rejected=rejected,identicalDuplicates=duplicates,conflictingIds=len(conflicts),error=reason or ('Page budget reached' if not complete else None),source=BASE))
  # Use at most two extra detail calls, only for actual missing fields.
  # The dated board is always attempted first; never retry a rate-limited source.
  candidates=[r for r in rows if detail_gaps(r)]
