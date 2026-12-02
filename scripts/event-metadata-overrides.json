@@ -36,5 +36,65 @@
     "metadataSource": "https://www.tennisexplorer.com/quito-wta/2026/wta-women/",
     "verifiedOn": "2026-12-02",
     "verificationNote": "Exact Quito 2026 edition. WTA confirms outdoor clay and USD 115000 commitment; TennisExplorer calendar publishes USD 115000 prize money."
+  },
+  "https://www.tennisexplorer.com/gurugram-2-itf/2026/wta-women/": {
+    "surface": "HARD",
+    "prize": 15000,
+    "currency": "USD",
+    "surfaceSource": "https://www.tennisexplorer.com/gurugram-2-itf/2026/wta-women/?phase=main",
+    "prizeSource": "https://www.tennisexplorer.com/gurugram-2-itf/2026/wta-women/?phase=main",
+    "metadataSource": "https://www.tennisexplorer.com/gurugram-2-itf/2026/wta-women/?phase=main",
+    "verifiedOn": "2026-12-02",
+    "verificationNote": "Exact 2026 tournament heading and explicit tournament summary; no indoor/outdoor assumption."
+  },
+  "https://www.tennisexplorer.com/boca-raton-5-itf/2026/wta-women/": {
+    "surface": "CLAY",
+    "prize": 30000,
+    "currency": "USD",
+    "surfaceSource": "https://www.tennisexplorer.com/boca-raton-5-itf/2026/wta-women/",
+    "prizeSource": "https://www.tennisexplorer.com/boca-raton-5-itf/2026/wta-women/",
+    "metadataSource": "https://www.tennisexplorer.com/boca-raton-5-itf/2026/wta-women/",
+    "verifiedOn": "2026-12-02",
+    "verificationNote": "Exact 2026 tournament heading and explicit tournament summary; no indoor/outdoor assumption."
+  },
+  "https://www.tennisexplorer.com/punta-cana-itf/2026/wta-women/": {
+    "surface": "CLAY",
+    "prize": 40000,
+    "currency": "USD",
+    "surfaceSource": "https://www.tennisexplorer.com/punta-cana-itf/2026/wta-women/",
+    "prizeSource": "https://www.tennisexplorer.com/punta-cana-itf/2026/wta-women/",
+    "metadataSource": "https://www.tennisexplorer.com/punta-cana-itf/2026/wta-women/",
+    "verifiedOn": "2026-12-02",
+    "verificationNote": "Exact 2026 tournament heading and explicit tournament summary; no indoor/outdoor assumption."
+  },
+  "https://www.tennisexplorer.com/hersonissos-7-challenger/2026/atp-men/": {
+    "surface": "HARD",
+    "prize": 56700,
+    "currency": "EUR",
+    "surfaceSource": "https://www.tennisexplorer.com/hersonissos-7-challenger/2026/atp-men/",
+    "prizeSource": "https://www.tennisexplorer.com/hersonissos-7-challenger/2026/atp-men/",
+    "metadataSource": "https://www.tennisexplorer.com/hersonissos-7-challenger/2026/atp-men/",
+    "verifiedOn": "2026-12-02",
+    "verificationNote": "Exact 2026 tournament heading and explicit tournament summary; no indoor/outdoor assumption."
+  },
+  "https://www.tennisexplorer.com/soma-bay-2-challenger/2026/atp-men/": {
+    "surface": "HARD",
+    "prize": 63000,
+    "currency": "USD",
+    "surfaceSource": "https://www.tennisexplorer.com/soma-bay-2-challenger/2026/atp-men/",
+    "prizeSource": "https://www.tennisexplorer.com/soma-bay-2-challenger/2026/atp-men/",
+    "metadataSource": "https://www.tennisexplorer.com/soma-bay-2-challenger/2026/atp-men/",
+    "verifiedOn": "2026-12-02",
+    "verificationNote": "Exact 2026 tournament heading and explicit tournament summary; no indoor/outdoor assumption."
+  },
+  "https://www.tennisexplorer.com/melilla-itf/2026/wta-women/": {
+    "surface": "CLAY",
+    "prize": 15000,
+    "currency": "USD",
+    "surfaceSource": "https://www.tennisexplorer.com/melilla-itf/2026/wta-women/",
+    "prizeSource": "https://www.tennisexplorer.com/melilla-itf/2026/wta-women/",
+    "metadataSource": "https://www.tennisexplorer.com/melilla-itf/2026/wta-women/",
+    "verifiedOn": "2026-12-02",
+    "verificationNote": "Exact 2026 tournament heading and explicit tournament summary; no indoor/outdoor assumption."
   }
 }
