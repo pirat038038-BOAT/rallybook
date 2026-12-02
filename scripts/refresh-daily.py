@@ -64,12 +64,15 @@ def previous_detail_attempt(record,prior,now):
  if record['id']!=prior[0] or record['sourceDate']!=prior[12] or record['discipline']!=prior[10]:return None
  if key(record['tournament']['url'])!=prior[2] or set(key(p['url']) for p in record['players'])!=set(prior[3:5]):return None
  proof=prior[16]
+ # Use the newest valid observation, not the first populated legacy field.
+ # A newer successful detail check must not be bypassed by an older attempt.
+ stamps=[]
  for value in (proof.get('detailAttemptAt'),proof.get('detailCheckedAt')):
   try:
    t=dt.datetime.fromisoformat(value)
-   if t.tzinfo is not None and t<=now:return t
+   if t.tzinfo is not None and t<=now:stamps.append(t)
   except (TypeError,ValueError):pass
- return None
+ return max(stamps,default=None)
 
 def normalize_unverified_terminal(record):
  # A source retirement/walkover marker without an explicit winner is
@@ -120,7 +123,9 @@ def select_detail_jobs(jobs,old,now,limit=20):
  ready=[];cooldown=0;extended=0
  for r in jobs:
   previous=old.get(r['id'])
-  t=previous_detail_attempt(r,previous[1] if previous else None,now)
+  # Do not carry cooldown across a moved Bangkok date even when the source
+  # date, participants and tournament still match.
+  t=previous_detail_attempt(r,previous[1],now) if previous and previous[0]==r['date'] else None
   wait=detail_retry_minutes(r,previous,now)
   if t is not None and now-t<dt.timedelta(minutes=wait):
    cooldown+=1
@@ -600,7 +605,8 @@ def refresh():
  report['detailAlreadyVerified']=preserved
  # Retain retry timing separately from score evidence when a listing is reread.
  for r in jobs:
-  t=previous_detail_attempt(r,old.get(r['id'],(None,None))[1],NOW)
+  prior_attempt=old.get(r['id'])
+  t=previous_detail_attempt(r,prior_attempt[1],NOW) if prior_attempt and prior_attempt[0]==r['date'] else None
   if t is not None:
    r['evidence']['detailAttemptAt']=t.isoformat()
    previous=old[r['id']]
