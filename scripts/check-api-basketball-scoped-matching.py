@@ -45,6 +45,33 @@ class Scope(unittest.TestCase):
   self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'m2'}],'basketball'),{})
   g['country']['name']='World';r.update(country='World',competition='World. Test League')
   self.assertEqual(I['eligible_links']([g],[r],'basketball'),{})
+ def test_observed_team_id_aliases(self):
+  g,r=sample();g['league'].update(id=116,name='NCAA');g['country']['name']='USA'
+  g['teams']={'home':{'id':1916,'name':'Fordham'},'away':{'id':1837,'name':'Boston University'}}
+  r.update(country='United States',competition='National Collegiate Athletic Association (NCAA)',a='Boston University',b='Fordham Rams')
+  link=I['eligible_links']([g],[r],'basketball')[str(g['id'])][1]
+  self.assertTrue(link['_movioddsReversed'])
+  self.assertEqual(link['_movioddsMappingMode'],'api_basketball_observed_team_id_alias')
+  for field,value in [('country','Canada'),('competition','NCAA Women'),('gender','women'),('b','Fordham Rams U21'),('status','postponed'),('start','2026-12-01T21:45:01+07:00')]:
+   self.assertEqual(I['eligible_links']([g],[{**r,field:value}],'basketball'),{},field)
+  for bad in (None,1917,True):
+   altered=copy.deepcopy(g);altered['teams']['home']['id']=bad
+   self.assertEqual(I['eligible_links']([altered],[r],'basketball'),{})
+  self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'duplicate'}],'basketball'),{})
+  other=copy.deepcopy(g);other['id']+=1
+  self.assertEqual(I['eligible_links']([g,other],[r],'basketball'),{})
+ def test_observed_completed_alias_requires_result_agreement(self):
+  g,r=sample();g['country']['name']='Israel';g['league'].update(id=239,name='Liga Leumit')
+  g['teams']={'home':{'id':683,'name':'Ironi Nahariya'},'away':{'id':2723,'name':'Elitzur Maccabi Netanya'}}
+  g['status']['short']='FT';g['scores']={'home':{'total':80},'away':{'total':87}}
+  r.update(country='Israel',competition='Israel. Liga Leumit',a='Elitzur Netanya',b='Ironi Nahariya',status='completed',score=['87','80'])
+  self.assertEqual(B['snapshot']([g],[r],DAY,STAMP)['counts']['matched'],1)
+  r['score']=['87','81']
+  self.assertIsNone(B['snapshot']([g],[r],DAY,STAMP)['matches'][0]['canonicalId'])
+ def test_observed_taiwan_league(self):
+  g,r=sample();g['country']['name']='Taiwan';g['league'].update(id=403,name='P. League+')
+  r.update(country='Taiwan',competition='Taiwan Championship. P League+')
+  self.assertTrue(I['eligible_links']([g],[r],'basketball'))
  def test_completed_g_league(self):
   g,r=sample();g.update(id=517034,date='2026-12-01T07:00:00+07:00',country={'name':'USA'},league={'id':20,'name':'NBA - G League','season':'2026-2027'},teams={'home':{'name':'College Park Skyhawks'},'away':{'name':'Maine Celtics'}},status={'short':'FT'},scores={'home':{'quarter_1':20,'quarter_2':20,'quarter_3':20,'quarter_4':20,'total':80},'away':{'quarter_1':15,'quarter_2':15,'quarter_3':15,'quarter_4':15,'total':60}})
   r.update(start=g['date'],country='United States',competition='NBA. G-League. Preliminary Round',a='College Park Skyhawks',b='Maine Celtics',status='completed',score=['80','60'],winner=1,periodScores=[[],[]])

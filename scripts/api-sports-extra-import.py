@@ -39,7 +39,9 @@ def basketball_games(games,day=None):
   home,away=(raw['teams'][k].get('id') for k in ('home','away'))
   if (type(home) is int and home>0 and type(away) is int and home==away) or not M['identity'](f['home'],f['away'],f['kickoff_utc']):
    counts['invalidIdentity']+=1;continue
-  sources.append({**f,'sport':M['SPORTS']['basketball']});raw_by_id[f['id']]=raw
+  scores=raw.get('scores')
+  total=[scores[k].get('total') if isinstance(scores.get(k),dict) else None for k in ('home','away')] if isinstance(scores,dict) else None
+  sources.append({**f,'sport':M['SPORTS']['basketball'],'homeId':home,'awayId':away,'reportedTotal':total});raw_by_id[f['id']]=raw
  return sources,raw_by_id,counts
 
 # Exact league names observed in both authorized 2026-12-01 daily boards.
@@ -50,6 +52,10 @@ BASKETBALL_SCOPED_LEAGUES={
  ('US','20','NBA - G League'):('NBA. G-League. Preliminary Round',),
  ('IL','239','Liga Leumit'):('Israel. Liga Leumit',),
  ('LT','61','NKL'):('Lithuania. NKL',),
+ ('TW','403','P. League+'):('Taiwan Championship. P League+',),
+ ('US','116','NCAA'):('National Collegiate Athletic Association (NCAA)',),
+ ('FI','37','Korisliiga'):('Finland. Korisliiga',),
+ ('SI','163','Slovenian Cup'):('Slovenian Cup',),
 }
 def basketball_country_qualified_league(f,row):
  # A country-qualified display label is not a new league alias. Require a
@@ -65,6 +71,67 @@ def basketball_country_qualified_league(f,row):
   for sep in ('. ',': ',' - '):
    if competition.strip().casefold()==(prefix.strip()+sep+league.strip()).casefold():return True
  return False
+
+# Observed Dec 2 authorized boards, reviewed individually rather than
+# deriving generic nickname/abbreviation rules. ID + exact provider name +
+# country + league ID + canonical competition required. No fuzzy auto-links.
+BASKETBALL_TEAM_ALIASES={
+ ('FI','37','Korisliiga'):{495:('Salon Vilpas','Salon Vilpas Vikings')},
+ ('US','20','NBA - G League'):{255:('Delaware Blue Coats','Delaware Blue Coasts')},
+ ('IL','239','Liga Leumit'):{2723:('Elitzur Maccabi Netanya','Elitzur Netanya'),2735:('Ramat Hasharon','AS Ramat Hasharon')},
+ ('LB','409','Division 1'):{6358:('Homenetmen Beirut','Homentmen')},
+ ('US','116','NCAA'):{
+  1916:('Fordham','Fordham Rams'),1892:('East Carolina','East Carolina Pirates'),
+  1820:('Army','Army Black Knights'),1885:('Delaware State','Delaware State Hornets'),
+  223:('West Virginia','West Virginia Mountaineers'),2165:('UCF Knights','Central Florida Golden Knights'),
+  2073:('Penn State','Penn State Nittany Lions'),2072:('Penn','Penn Quakers'),
+  2026:('N. Carolina Central','North Carolina Central Eagles'),1839:('Bradley','Bradley Braves'),
+  2030:('Nebraska O.','Nebraska-Omaha Mavericks'),2134:('Stephen F. Austin','Stephen F. Austin Lumberjacks'),
+  1933:('Hawaii','Hawaii Rainbow Warriors')},
+ ('SI','163','Slovenian Cup'):{1096:('Polzela','Hopsi Polzela'),1095:('Terme Olimia Podčetrtek','Podcetrtek')},
+}
+def basketball_alias_proposals(valid,primary):
+ proposals={}
+ for f in valid:
+  scope=(M['country_key'](f.get('country')),f.get('leagueId'),f.get('league'))
+  aliases=BASKETBALL_TEAM_ALIASES.get(scope,{})
+  if not aliases:continue
+  t=instant(f.get('kickoff_utc'))
+  if not t:continue
+  accepted=[]
+  for side in ('home','away'):
+   raw=f.get(side);key=M['textkey'](raw);tid=f.get(side+'Id')
+   alias=aliases.get(tid) if type(tid) is int else None
+   # An observed alias is not valid for a changed or missing provider ID.
+   if any(M['textkey'](v[0])==key for v in aliases.values()) and (not alias or M['textkey'](alias[0])!=key):
+    accepted=[];break
+   accepted.append({key,M['textkey'](alias[1])} if alias and M['textkey'](alias[0])==key else {key})
+  if len(accepted)!=2 or accepted[0]&accepted[1] or not all(accepted):continue
+  if not any(len(s)>1 for s in accepted):continue
+  candidates=[]
+  for row in primary:
+   u=instant(row.get('start'))
+   if u!=t:continue
+   x,y=(M['textkey'](row.get(k)) for k in ('a','b'))
+   if x==y:continue
+   forward=x in accepted[0] and y in accepted[1];reverse=y in accepted[0] and x in accepted[1]
+   if forward!=reverse:candidates.append((row,reverse))
+  if len(candidates)!=1:continue
+  row,reverse=candidates[0]
+  if row.get('competition') not in BASKETBALL_SCOPED_LEAGUES.get(scope,()):continue
+  if M['country_key'](row.get('country'))!=scope[0] or not M['compatible_context'](f,row):continue
+  if row.get('date')!=t.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat() or row.get('sourceConflicts'):continue
+  if scope[0]=='US' and scope[1] in ('116','20') and M['textkey'](row.get('gender')) not in ('','men','male','m'):continue
+  state=str(row.get('status') or '').casefold()
+  if f.get('status')=='NS' and state in ('scheduled','not_started','upcoming'):pass
+  elif f.get('status') in ('FT','AOT') and state=='completed':
+   total=f.get('reportedTotal');score=row.get('score')
+   if not isinstance(total,list) or len(total)!=2 or any(type(v) is not int or not 0<=v<10000 for v in total) or total[0]==total[1]:continue
+   if not isinstance(score,list) or len(score)!=2 or not all(type(v) is int or isinstance(v,str) and v.isascii() and v.isdecimal() for v in score):continue
+   if (total[::-1] if reverse else total)!=[int(v) for v in score]:continue
+  else:continue
+  proposals[str(f['id'])]={**row,'_movioddsReversed':reverse,'_movioddsMappingMode':'api_basketball_observed_team_id_alias'}
+ return proposals
 
 def resolve_games(sources,primary,sport):
  valid,links,reasons=M['resolve_board'](sources,primary,sport,{})
@@ -111,6 +178,15 @@ def resolve_games(sources,primary,sport):
   a,b=M['textkey'](row['a']),M['textkey'](row['b'])
   if (home,away) not in ((a,b),(b,a)) or home==away:continue
   links[sid]={**row,'_movioddsReversed':home==b,'_movioddsMappingMode':'api_basketball_country_league_exact' if explicit else 'api_basketball_country_qualified_exact'}
+ # Add explicit observed aliases only after the original resolver. Preserve
+ # all existing ambiguity vetoes and reject competing proposals.
+ aliases=basketball_alias_proposals(valid,primary)
+ alias_targets=Counter(r['id'] for r in aliases.values())
+ for sid,row in aliases.items():
+  if sid in links or sid in reasons or counts[sid]!=1:continue
+  if row_counts[row['id']]!=1 or alias_targets[row['id']]!=1 or base_proposals[row['id']]-{sid}:continue
+  if any(other!=sid and bound['id']==row['id'] for other,bound in links.items()):continue
+  links[sid]=row
  targets=Counter(r['id'] for r in links.values())
  for sid,row in list(links.items()):
   if targets[row['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
