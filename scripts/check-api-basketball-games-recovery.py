@@ -25,6 +25,40 @@ class Recovery(unittest.TestCase):
   self.assertEqual(r['prices'],[None,None])
   self.assertEqual(r['score'],['80','60'])
   self.assertNotIn('periodScores',F['apply'](b,[game()],STAMP))
+ def test_verified_canonical_halves(self):
+  b=board();r=b['matches'][0]
+  r['periodScores']=[['20']*4,['15']*4]
+  c=F['apply'](b,[game()],STAMP)
+  self.assertNotIn('periodScores',c)
+  self.assertEqual(c['halfScores'],1)
+  self.assertEqual(r['halfScores'],[[40,30],[40,30]])
+  self.assertEqual(r['halfScoreBasis'],'verified_quarter_sum')
+  self.assertTrue(r['fieldEvidence']['halfScores']['overtimeExcluded'])
+  self.assertEqual(r['fieldEvidence']['halfScores']['sourceMatchId'],'10')
+  self.assertNotIn('halfScores',F['apply'](b,[game()],STAMP))
+  self.assertEqual(r['score'],['80','60'])
+  self.assertEqual(r['prices'],[None,None])
+ def test_half_overtime_and_reversal(self):
+  g=game();g['status']['short']='AOT'
+  for side,ot in [('home',5),('away',2)]:
+   g['scores'][side].update(quarter_1=19,quarter_2=21,quarter_3=18,quarter_4=22,over_time=ot,total=80+ot)
+  b=board();r=b['matches'][0]
+  r.update(a='Beta',b='Alpha',score=['82','85'],winner=2)
+  self.assertEqual(F['apply'](b,[g],STAMP)['halfScores'],1)
+  self.assertEqual(r['halfScores'],[[40,40],[40,40]])
+  self.assertEqual(r['periodScores'],[['19','21','18','22','2'],['19','21','18','22','5']])
+  self.assertEqual(r['score'],['82','85'])
+ def test_half_conflicts_not_overwritten(self):
+  for field,value in [('periodScores',[['21','19','20','20'],['15']*4]),
+                      ('halfScores',[[41,30],[39,30]]),('halfScoreConflict',True),
+                      ('periodScoreConflict',True),('score',['81','60'])]:
+   b=board();r=b['matches'][0];r[field]=value
+   c=F['apply'](b,[game()],STAMP)
+   self.assertNotIn('halfScores',c,field)
+   self.assertEqual(r[field],value)
+  for short in ('NS','AOT'):
+   g=game();g['status']['short']=short
+   b=board();self.assertNotIn('halfScores',F['apply'](b,[g],STAMP))
  def test_reverse(self):
   b=board();r=b['matches'][0];r.update(a='Beta',b='Alpha',score=['60','80'],winner=2)
   self.assertEqual(F['apply'](b,[game()],STAMP)['periodScores'],1)
