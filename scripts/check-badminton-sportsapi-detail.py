@@ -336,3 +336,22 @@ for bad in (dict(pair,homeMembers=[{'id':1},{'id':1}]),
 rows,health=S['collect']([day],fetch=lambda url:{'data':[pair,dict(pair,id=101,awayMembers=[{'id':2},{'id':3}])],'meta':dict(meta,count=2)},enabled=True)
 assert len(rows)==1 and health[0]['rejected']==1 and health[0]['status']=='partial'
 print('PASS: explicit badminton pair membership, category conflicts and partial roster guards')
+
+# Explicit regular final totals are not sufficient when complete numbered
+# games prove a different series score or winner. Preserve the fixture,
+# quarantine disputed game evidence, and do not schedule result recovery.
+opposite=dict(full,homeScore={'current':2,'periods':{'period1':15,'period2':17}},awayScore={'current':0,'periods':{'period1':21,'period2':21}})
+wrong_total=dict(full,homeScore={'current':2,'periods':{'period1':21,'period2':19,'period3':21}},awayScore={'current':0,'periods':{'period1':15,'period2':21,'period3':17}})
+for fixture in (opposite,wrong_total,dict(opposite,winner=None),dict(full,winner='away'),dict(full,homeScore=dict(full['homeScore'],current=1)),dict(full,homeScore=dict(full['homeScore'],current='2'))):
+ row=S['normalize'](fixture,day,checked)
+ assert row['status']=='unconfirmed' and row['winner'] is None
+ assert row['periodScoreConflict'] is True and row['periodScores']==[[],[]]
+ assert not S['game_gap'](row) and not S['winner_gap'](row)
+ assert 'score' not in row.get('fieldEvidence',{})
+ assert S['recover_detail'](row,full,checked)==0
+assert S['valid_games'](S['normalize'](full,day,checked))
+assert S['game_gap'](S['normalize'](raw,day,checked))
+assert S['valid_games'](S['normalize'](no_total,day,checked))
+assert S['winner_gap'](S['normalize'](missing,day,checked))
+assert S['HOURLY_CAP']==4 and S['DAILY_CAP']==90
+print('PASS: contradictory complete regular games quarantine result evidence without extra detail requests')
