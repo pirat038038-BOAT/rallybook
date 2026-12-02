@@ -362,7 +362,7 @@ let v=E.evaluate(doc,q);assert.equal(v.count,30);assert.equal(v.train[0].n,15);a
 const changed={...doc,matches:rows.map((r,i)=>i>=20?{...r,winner:r.winner===1?2:1,score:[r.score[1],r.score[0]]}:r)};assert.equal(E.evaluate(changed,q).selected,v.selected);assert.deepEqual(E.evaluate(changed,q).train,v.train);
 const same={sport:'football',matches:Array.from({length:8},(_,i)=>({...make('2026-11-01',i),start:'2026-11-01T'+String(i+8).padStart(2,'0')+':00:00+07:00'}))};assert.equal(E.evaluate(same,q).train[0].n,0);
 assert.equal(E.evaluate({...doc,matches:[...rows,rows[0]]},q).excludedDuplicates,2);
-assert.equal(E.eligible({...rows[0],sourceConflicts:true},q),false);assert.equal(E.eligible({...rows[0],statusDetail:'Walkover'},q),false);assert.equal(E.eligible({...rows[0],score:[1,1]},q),false);
+assert.equal(E.eligible({...rows[0],score:rows[0].score.map(String)},q),true);assert.equal(E.eligible({...rows[0],score:['','2']},q),false);assert.equal(E.eligible({...rows[0],sourceConflicts:true},q),false);assert.equal(E.eligible({...rows[0],statusDetail:'Walkover'},q),false);assert.equal(E.eligible({...rows[0],score:[1,1]},q),false);
 assert.equal(E.evaluate({...doc,matches:rows.slice(0,3)},q).selected,null);assert.throws(()=>E.evaluate(doc,{...q,split:q.from}));assert.throws(()=>E.evaluate(doc,{...q,sport:'tennis'}));
 console.log('PASS sports-only Elo RC: chronological daily batches, verified archive identity, no same-day or holdout leakage, duplicates, result conflicts, minimum sample and scope');
 }
