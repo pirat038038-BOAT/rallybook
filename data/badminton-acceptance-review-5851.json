@@ -8,9 +8,12 @@
   "rankingDate": "2026-11-03",
   "observedOn": "2026-12-02",
   "publicationEnabled": false,
-  "scope": "Partial transcription of visible pages 6, 9, 14 and 17 of the 20-page report. Page 1 could not be accessed; no full report completeness claim. Acceptance rank is historical, not a confirmed draw entry, result or current ranking. Draw and seeding matches are internal exact-ID comparisons to retained review datasets; not independent re-verification of those datasets. Null means unreported.",
+  "scope": "Partial transcription of selected visible pages of the 20-page report. Page 1 and page 3 could not be accessed in the latest verification; page 2 contains MS main positions 29–48 and qualifying positions 1–24. Page 7 contains WS qualifying positions 4–16, reserves, and withdrawal records continued onto page 8; page 8 contains removed entries. Earlier pages 6, 9, 14 and 17 remain retained partial research. No full-page or whole-report completeness claim. Entry status observations are separate from match status and do not create, cancel, or reschedule fixtures. Historical rankings, draw and seed comparisons use category and exact member IDs against retained review data, not independent re-verification. Null means unreported.",
   "pagesReviewed": [
+    2,
     6,
+    7,
+    8,
     9,
     14,
     17
@@ -23,6 +26,1037 @@
     "XD": 33
   },
   "entries": [
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 29,
+      "sourcePage": 2,
+      "memberIds": [
+        "84591"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 544,
+      "points": 2000,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 33
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 30,
+      "sourcePage": 2,
+      "memberIds": [
+        "55575"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 552,
+      "points": 1940,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 6
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 31,
+      "sourcePage": 2,
+      "memberIds": [
+        "97264"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 561,
+      "points": 1850,
+      "notionalProtectedPoints": null,
+      "tournaments": 6,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 16
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 32,
+      "sourcePage": 2,
+      "memberIds": [
+        "66847"
+      ],
+      "countryCode": "IND",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 563,
+      "points": 1840,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 63
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 33,
+      "sourcePage": 2,
+      "memberIds": [
+        "18810"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 626,
+      "points": 1490,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 43
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 34,
+      "sourcePage": 2,
+      "memberIds": [
+        "48032"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 643,
+      "points": 1380,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 47
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 35,
+      "sourcePage": 2,
+      "memberIds": [
+        "86225"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 675,
+      "points": 1270,
+      "notionalProtectedPoints": null,
+      "tournaments": 6,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 51
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 36,
+      "sourcePage": 2,
+      "memberIds": [
+        "94576"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 724,
+      "points": 1070,
+      "notionalProtectedPoints": null,
+      "tournaments": 7,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 19
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 37,
+      "sourcePage": 2,
+      "memberIds": [
+        "84346"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 758,
+      "points": 950,
+      "notionalProtectedPoints": null,
+      "tournaments": 6,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 10
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 38,
+      "sourcePage": 2,
+      "memberIds": [
+        "48628"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 770,
+      "points": 920,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 23
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 39,
+      "sourcePage": 2,
+      "memberIds": [
+        "60694"
+      ],
+      "countryCode": "INA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 837,
+      "points": 880,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 4
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 40,
+      "sourcePage": 2,
+      "memberIds": [
+        "92492"
+      ],
+      "countryCode": "INA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 847,
+      "points": 820,
+      "notionalProtectedPoints": null,
+      "tournaments": 7,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 32
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 41,
+      "sourcePage": 2,
+      "memberIds": [
+        "96829"
+      ],
+      "countryCode": "IND",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 860,
+      "points": 760,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 15
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 42,
+      "sourcePage": 2,
+      "memberIds": [
+        "99633"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 870,
+      "points": 720,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 34
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 43,
+      "sourcePage": 2,
+      "memberIds": [
+        "56339"
+      ],
+      "countryCode": "IND",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 870,
+      "points": 720,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 46
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 44,
+      "sourcePage": 2,
+      "memberIds": [
+        "27340"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 870,
+      "points": 720,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 31
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 45,
+      "sourcePage": 2,
+      "memberIds": [
+        "81003"
+      ],
+      "countryCode": "INA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 890,
+      "points": 690,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 57
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 46,
+      "sourcePage": 2,
+      "memberIds": [
+        "67185"
+      ],
+      "countryCode": "USA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 904,
+      "points": 630,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 28
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 47,
+      "sourcePage": 2,
+      "memberIds": [
+        "32489"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 956,
+      "points": 550,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 58
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "main",
+      "position": 48,
+      "sourcePage": 2,
+      "memberIds": [
+        "59720"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1066,
+      "points": 410,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 1,
+        "slot": 38
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 1,
+      "sourcePage": 2,
+      "memberIds": [
+        "96593"
+      ],
+      "countryCode": "INA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1085,
+      "points": 360,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 1
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 682,
+        "points": 1280,
+        "rankImprovement": 403,
+        "pointsChange": 920,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 1
+      }
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 2,
+      "sourcePage": 2,
+      "memberIds": [
+        "25095"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1085,
+      "points": 360,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 5
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 1122,
+        "points": 360,
+        "rankImprovement": -37,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 1
+      }
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 3,
+      "sourcePage": 2,
+      "memberIds": [
+        "32402"
+      ],
+      "countryCode": "BRU",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1199,
+      "points": 340,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 32
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 852,
+        "points": 870,
+        "rankImprovement": 347,
+        "pointsChange": 530,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 1
+      }
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 4,
+      "sourcePage": 2,
+      "memberIds": [
+        "76823"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1201,
+      "points": 340,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 8
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 5,
+      "sourcePage": 2,
+      "memberIds": [
+        "91162"
+      ],
+      "countryCode": "COL",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1227,
+      "points": 320,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 21
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 6,
+      "sourcePage": 2,
+      "memberIds": [
+        "77291"
+      ],
+      "countryCode": "INA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1259,
+      "points": 270,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 28
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 1088,
+        "points": 440,
+        "rankImprovement": 171,
+        "pointsChange": 170,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 1
+      }
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 7,
+      "sourcePage": 2,
+      "memberIds": [
+        "87364"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1259,
+      "points": 270,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 29
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 8,
+      "sourcePage": 2,
+      "memberIds": [
+        "63659"
+      ],
+      "countryCode": "IND",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1283,
+      "points": 240,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 26
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 9,
+      "sourcePage": 2,
+      "memberIds": [
+        "35501"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1291,
+      "points": 230,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 11
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 10,
+      "sourcePage": 2,
+      "memberIds": [
+        "58412"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1308,
+      "points": 220,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 6
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 11,
+      "sourcePage": 2,
+      "memberIds": [
+        "94544"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1318,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 31
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 12,
+      "sourcePage": 2,
+      "memberIds": [
+        "33876"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1318,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 15
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 13,
+      "sourcePage": 2,
+      "memberIds": [
+        "21573"
+      ],
+      "countryCode": "GER",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1318,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 24
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 969,
+        "points": 570,
+        "rankImprovement": 349,
+        "pointsChange": 360,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 1
+      }
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 14,
+      "sourcePage": 2,
+      "memberIds": [
+        "93154"
+      ],
+      "countryCode": "IND",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1318,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 20
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 1109,
+        "points": 380,
+        "rankImprovement": 209,
+        "pointsChange": 170,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 1
+      }
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 15,
+      "sourcePage": 2,
+      "memberIds": [
+        "27871"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1318,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 19
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 16,
+      "sourcePage": 2,
+      "memberIds": [
+        "38797"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1318,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 2
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 17,
+      "sourcePage": 2,
+      "memberIds": [
+        "46537"
+      ],
+      "countryCode": "MAS",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1318,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 9
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 969,
+        "points": 570,
+        "rankImprovement": 349,
+        "pointsChange": 360,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 1
+      }
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 18,
+      "sourcePage": 2,
+      "memberIds": [
+        "32157"
+      ],
+      "countryCode": "GER",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1364,
+      "points": 200,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 10
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 19,
+      "sourcePage": 2,
+      "memberIds": [
+        "45747"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1399,
+      "points": 170,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 27
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 20,
+      "sourcePage": 2,
+      "memberIds": [
+        "27245"
+      ],
+      "countryCode": "USA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1421,
+      "points": 170,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 30
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 21,
+      "sourcePage": 2,
+      "memberIds": [
+        "19078"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1645,
+      "points": 100,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 18
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 22,
+      "sourcePage": 2,
+      "memberIds": [
+        "81988"
+      ],
+      "countryCode": "IND",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1645,
+      "points": 100,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 3
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 23,
+      "sourcePage": 2,
+      "memberIds": [
+        "83812"
+      ],
+      "countryCode": "LAO",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1645,
+      "points": 100,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 4
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MS",
+      "section": "qualifying",
+      "position": 24,
+      "sourcePage": 2,
+      "memberIds": [
+        "45162"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1645,
+      "points": 100,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 2,
+        "slot": 17
+      },
+      "seedingComparison": null
+    },
     {
       "category": "WS",
       "section": "main",
@@ -679,6 +1713,472 @@
         "source": "data/badminton-seeding-review-5851.json",
         "sourcePage": 2
       }
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 4,
+      "sourcePage": 7,
+      "memberIds": [
+        "61412"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 484,
+      "points": 1920,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 5
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 483,
+        "points": 1920,
+        "rankImprovement": 1,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 5,
+      "sourcePage": 7,
+      "memberIds": [
+        "76559"
+      ],
+      "countryCode": "TPE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 519,
+      "points": 1610,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 10
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 6,
+      "sourcePage": 7,
+      "memberIds": [
+        "70376"
+      ],
+      "countryCode": "JPN",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 536,
+      "points": 1520,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 9
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 7,
+      "sourcePage": 7,
+      "memberIds": [
+        "99966"
+      ],
+      "countryCode": "JPN",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 569,
+      "points": 1370,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 6
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 8,
+      "sourcePage": 7,
+      "memberIds": [
+        "94804"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 835,
+      "points": 550,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 3
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 9,
+      "sourcePage": 7,
+      "memberIds": [
+        "18461"
+      ],
+      "countryCode": "NZL",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 914,
+      "points": 410,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 16
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 467,
+        "points": 2140,
+        "rankImprovement": 447,
+        "pointsChange": 1730,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 10,
+      "sourcePage": 7,
+      "memberIds": [
+        "37163"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1102,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 14
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 11,
+      "sourcePage": 7,
+      "memberIds": [
+        "43927"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1102,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 4
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 12,
+      "sourcePage": 7,
+      "memberIds": [
+        "22944"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1102,
+      "points": 210,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 11
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 13,
+      "sourcePage": 7,
+      "memberIds": [
+        "18476"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1188,
+      "points": 100,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 15
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 14,
+      "sourcePage": 7,
+      "memberIds": [
+        "99582"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1188,
+      "points": 100,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 8
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 15,
+      "sourcePage": 7,
+      "memberIds": [
+        "40932"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 7
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 16,
+      "sourcePage": 7,
+      "memberIds": [
+        "45457"
+      ],
+      "countryCode": "THA",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 13
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 1,
+      "sourcePage": 7,
+      "memberIds": [
+        "93742"
+      ],
+      "countryCode": "IND",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 2,
+      "sourcePage": 7,
+      "memberIds": [
+        "36331"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 3,
+      "sourcePage": 7,
+      "memberIds": [
+        "33765"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 4,
+      "sourcePage": 7,
+      "memberIds": [
+        "39647"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 5,
+      "sourcePage": 7,
+      "memberIds": [
+        "16060"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 6,
+      "sourcePage": 7,
+      "memberIds": [
+        "31803"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 7,
+      "sourcePage": 7,
+      "memberIds": [
+        "42943"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 8,
+      "sourcePage": 7,
+      "memberIds": [
+        "39245"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "reserves",
+      "position": 9,
+      "sourcePage": 7,
+      "memberIds": [
+        "28665"
+      ],
+      "countryCode": "VIE",
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": null,
+      "tournaments": null,
+      "drawReference": null,
+      "seedingComparison": null
     },
     {
       "category": "MD",
@@ -1577,5 +3077,469 @@
       },
       "seedingComparison": null
     }
-  ]
+  ],
+  "entryStatusObservations": [
+    {
+      "category": "WS",
+      "memberIds": [
+        "61472"
+      ],
+      "countryCode": "MYA",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-05T12:27:00+08:00",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "99836"
+      ],
+      "countryCode": "THA",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-08T22:37:00+08:00",
+      "rank": 1188,
+      "points": 100,
+      "tournaments": 1,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "77860"
+      ],
+      "countryCode": "MAS",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-10T14:11:00+08:00",
+      "rank": 1232,
+      "points": 70,
+      "tournaments": 1,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "59482"
+      ],
+      "countryCode": "AIN",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-12T08:08:00+08:00",
+      "rank": 442,
+      "points": 2390,
+      "tournaments": 3,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "61029"
+      ],
+      "countryCode": "AIN",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-12T08:08:00+08:00",
+      "rank": 892,
+      "points": 460,
+      "tournaments": 2,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "17411"
+      ],
+      "countryCode": "VIE",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-14T23:44:00+08:00",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "25812"
+      ],
+      "countryCode": "IND",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-17T14:42:00+08:00",
+      "rank": 1232,
+      "points": 70,
+      "tournaments": 1,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "63796"
+      ],
+      "countryCode": "INA",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-17T23:34:00+08:00",
+      "rank": 487,
+      "points": 1870,
+      "tournaments": 7,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "49972"
+      ],
+      "countryCode": "IND",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-20T14:02:00+08:00",
+      "rank": 1125,
+      "points": 170,
+      "tournaments": 1,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "94615"
+      ],
+      "countryCode": "IND",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-21T15:25:00+08:00",
+      "rank": 344,
+      "points": 3740,
+      "tournaments": 5,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "88105"
+      ],
+      "countryCode": "IND",
+      "status": "withdrawn",
+      "sourcePage": 7,
+      "changedAt": "2026-11-22T18:36:00+08:00",
+      "rank": 1125,
+      "points": 170,
+      "tournaments": 1,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "99201"
+      ],
+      "countryCode": "SRI",
+      "status": "withdrawn",
+      "sourcePage": 8,
+      "changedAt": "2026-11-23T22:19:00+08:00",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "81268"
+      ],
+      "countryCode": "IND",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-07-09",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "82605"
+      ],
+      "countryCode": "KOR",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-07-20",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "86057"
+      ],
+      "countryCode": "KOR",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-07-20",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "55657"
+      ],
+      "countryCode": "KOR",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-07-20",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "65038"
+      ],
+      "countryCode": "KOR",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-07-20",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "64541"
+      ],
+      "countryCode": "KOR",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-07-20",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "89473"
+      ],
+      "countryCode": "TPE",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-07-22",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "40968"
+      ],
+      "countryCode": "USA",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-09-25",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "41310"
+      ],
+      "countryCode": "TPE",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-09-29",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "86742"
+      ],
+      "countryCode": "TPE",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-09-29",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "27926"
+      ],
+      "countryCode": "TPE",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-09-29",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "57339"
+      ],
+      "countryCode": "NOK",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-03",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "66362"
+      ],
+      "countryCode": "THA",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-14",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "62928"
+      ],
+      "countryCode": "THA",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-14",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "86083"
+      ],
+      "countryCode": "CYP",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-15",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "63779"
+      ],
+      "countryCode": "THA",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-16",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "56816"
+      ],
+      "countryCode": "THA",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-16",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "22307"
+      ],
+      "countryCode": "USA",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-19",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "19119"
+      ],
+      "countryCode": "MAS",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-22",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "67427"
+      ],
+      "countryCode": "IND",
+      "status": "removed",
+      "sourcePage": 8,
+      "changedDate": "2026-10-30",
+      "rank": null,
+      "points": null,
+      "tournaments": null,
+      "rankingDate": "2026-11-03"
+    }
+  ],
+  "latestSourceCheck": {
+    "date": "2026-12-02",
+    "verifiedPagesThisPass": [
+      2,
+      7,
+      8
+    ],
+    "unavailablePages": [
+      1,
+      3
+    ],
+    "entryRowsAdded": 66,
+    "statusObservationsAdded": 32
+  }
 }
