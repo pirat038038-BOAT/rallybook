@@ -176,3 +176,7 @@ Validate non-placeholder ordered participants, match identity and kickoff input;
 
 ### Explicit cross-provider badminton name formatting
 The published 2026-12-02 archive showed Betapilive full given-name-first labels, Scores24 comma-delimited surname-first labels, and SportsAPI initial abbreviations and category suffixes. Normalize only explicit comma-delimited full-name formatting and terminal singles/doubles/mixed competition category labels; do not infer initials or change kickoff times. Category evidence from titles and structured fields must agree. Check uniqueness against both providers' original observations before merging, preserve side-aligned source fixture and participant identifiers for new links. No new provider calls, no UI or other-sport changes. Existing abbreviations and differing kickoff times remain unresolved rather than guessed.
+
+
+### Source mapping retention on merged fixtures
+Keep explicit source match, ordered participant and available tournament/league identifiers when exact matches are merged, including when a completed observation replaces a scheduled canonical row. Preserve inherited source links from both observations; reverse inherited participant ID pairs with A/B reversal. Conflicting inherited bindings are marked instead of selecting an arbitrary ID. These links are fixture-scoped evidence, not a global player alias registry. No new requests or abbreviation guesses. Offline regressions added.
