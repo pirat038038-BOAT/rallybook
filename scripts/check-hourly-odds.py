@@ -970,3 +970,20 @@ for proof in (None,[],[[],[]],[[1],['bad']],snapshot['participantProof'][::-1]):
 assert not same_fixture(None,'te-test','2026-11-27','singles',players)
 assert same_fixture(snapshot,'te-test','2026-11-27','singles',players)
 print('PASS: failed market retention requires exact ordered participant, date, match ID and discipline proof.')
+
+
+# Explicit source evidence of an advertised or partial A/B market deserves
+# a bounded bonus, without bypassing cooldown or rewarding absent markets.
+advertised=M['advertised_winner_priority']
+for state,bonus in [('advertised_but_unparsed',18),('partial_or_unnamed_pair',12),('source_reports_zero',0),('identity_rejected',0),('complete_pair',0),('unconfirmed_no_quotes',0),([],0)]:
+ old={'lastSourceMarketOutcomes':{'checkedAt':fresh_stamp,'outcomes':{'moneyline':state}}}
+ assert advertised(old,now)==bonus
+ assert priority(old,unknown,now)==priority({},unknown,now)+bonus
+ assert priority(old,terminal,now)==0
+ assert advertised({**old,'lastError':'HTTP Error 429'},now)==0
+ assert advertised({**old,'winnerComplete':True},now)==0
+for stamp in ('invalid',(now-dt.timedelta(days=2)).isoformat(),(now+dt.timedelta(minutes=1)).isoformat()):
+ assert advertised({'lastSourceMarketOutcomes':{'checkedAt':stamp,'outcomes':{'moneyline':'advertised_but_unparsed'}}},now)==0
+assert advertised({'markets':{'moneyline':1}},now)==0
+assert not M['hourly_eligible']({'lastAttemptAt':fresh_stamp},now.date(),now.date(),now)
+print('PASS: advertised or partial source winner evidence receives bounded recovery priority while missing, stale and failed evidence does not.')
