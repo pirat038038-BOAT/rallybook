@@ -80,7 +80,11 @@ def unresolved_detail_candidates(fresh,old,now):
  # detail budget on pending listings that cannot invalidate a known result.
  jobs=[];preserved=0
  for r in fresh.values():
-  if r['status'] not in ('scheduled','live','unconfirmed') or not overdue(r['date'],r['time'],now):continue
+  if r['status'] not in ('scheduled','live','unconfirmed'):continue
+  # Explicit source terminal markers with missing winner evidence need
+  # recovery even before the six-hour overdue threshold or known start.
+  terminal_hint=r['status']=='unconfirmed' and r.get('evidence',{}).get('listingUnconfirmedTerminalStatus') in ('RETIRED','WALKOVER')
+  if not terminal_hint and not overdue(r['date'],r['time'],now):continue
   previous=old.get(r['id'])
   if previous and previous[0]==r['date'] and retain_verified_terminal(r,previous[1]):
    preserved+=1
