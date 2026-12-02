@@ -859,3 +859,19 @@ selected,plan=R['event_only_jobs'](candidates,{},[candidates['te-diverse-4']],re
 assert [v['tournament']['sourceGroupLabel'] for v in selected]==['A','C','D','E']
 assert plan['eligible']==7
 print('PASS: event-only group diversity, spare-slot fill and result-queue exclusion.')
+
+# Audit exact observed attempts, retaining original group on successful recovery.
+candidate=unlinked_record()
+original=dict(candidate['tournament'])
+candidate['tournament']={'url':R['BASE']+'/verified-open/2026/wta-women/'}
+audit=R['event_only_attempt_record'](candidate,original,True,None,'recovered')
+assert audit['id']==candidate['id'] and audit['source']==candidate['source']
+assert audit['sourceGroupLabel']==original['sourceGroupLabel']
+assert audit['sourceGroupPage']==original['sourceGroupPage']
+assert audit['outcome']=='recovered' and audit['recoveredEditionUrl']==candidate['tournament']['url']
+for error,reason,outcome in ((None,'no_edition_link','unresolved'),('timeout','request_or_parse_failed','failed')):
+ audit=R['event_only_attempt_record'](candidate,original,False,error,reason)
+ assert audit['outcome']==outcome and audit['reason']==reason and audit['recoveredEditionUrl'] is None
+selected,plan=R['event_only_jobs'](candidates,{},[],retry_now,limit=4)
+assert plan['deferredBudget']==4
+print('PASS: exact event-only attempt audit and deferred budget without additional requests.')
