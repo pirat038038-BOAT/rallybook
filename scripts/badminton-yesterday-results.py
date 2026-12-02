@@ -64,14 +64,20 @@ def collect(now,days,fetch=None,enabled=None):
   if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Response timestamp not current')
  except urllib.error.HTTPError as e:return [],dict(report,status='failed',error='HTTP '+str(e.code))
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:return [],dict(report,status='failed',error=type(e).__name__)
- rows={};conflicts=set();rejected=0;outside=0;reasons={}
+ rows={};conflicts=set();rejected=0;outside=0;reasons={};seen_counts={}
  for x in data:
   try:
    row=normalize(x,observed);mid=row['id']
    if row['date'] not in days:outside+=1
    if mid in conflicts:raise ValueError('Conflicting ID')
-   if mid in rows and rows[mid]!=row:conflicts.add(mid);rows.pop(mid);raise ValueError('Conflicting ID')
-   rows[mid]=row
+   if mid in rows and rows[mid]!=row:
+    # Quarantine every observation for this ID, including prior exact repeats.
+    # The conflicting new row is counted by the exception handler below.
+    conflicts.add(mid);rows.pop(mid)
+    prior=seen_counts.pop(mid);rejected+=prior
+    reasons['conflicting_source_id']=reasons.get('conflicting_source_id',0)+prior
+    raise ValueError('Conflicting ID')
+   rows[mid]=row;seen_counts[mid]=seen_counts.get(mid,0)+1
   except (ValueError,TypeError,KeyError,AttributeError) as e:
    rejected+=1
    # Report only a fixed vocabulary, never raw upstream values or errors.
