@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/check-daily-overview-live.yml'
+      - 'dist/index.html'
+      - 'dist/daily-overview.html'
+      - 'dist/sports.html'
+      - 'dist/rallybook-systems.html'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +21,8 @@ jobs:
           python - <<'PY'
           import os, urllib.request, urllib.error
           from html.parser import HTMLParser
-          URL = 'https://rallybook-wta-th.primebead25.chatgpt.site/daily-overview.html'
+          ORIGIN = 'https://rallybook-wta-th.primebead25.chatgpt.site'
+          URL = ORIGIN + '/daily-overview.html'
           class Page(HTMLParser):
               def __init__(self):
                   super().__init__()
@@ -45,7 +50,21 @@ jobs:
           except Exception as error:
               result=f'FAIL: {type(error).__name__}: {error}. No change to sports data.'
           print(result)
+          # Separate page deployment failures from origin-wide failures.
+          diagnostics = []
+          for path in ('/', '/sports.html', '/rallybook-systems.html'):
+              try:
+                  request = urllib.request.Request(ORIGIN + path, headers={'Cache-Control':'no-cache','Accept':'text/html','User-Agent':'Rallybook-DailyOverview-Check/1'})
+                  with opener.open(request, timeout=15) as res:
+                      diagnostics.append(f'{path}: HTTP {res.status}, {res.headers.get_content_type()}')
+              except urllib.error.HTTPError as error:
+                  diagnostics.append(f'{path}: HTTP {error.code}')
+              except Exception as error:
+                  diagnostics.append(f'{path}: {type(error).__name__}')
+          for line in diagnostics:
+              print(line)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
               out.write('### Daily Overview native page check\n'+result+'\n')
+              out.write('\n'.join('- '+line for line in diagnostics)+'\n')
           if not result.startswith('PASS:'): raise SystemExit(1)
           PY
