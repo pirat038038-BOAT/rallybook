@@ -72,16 +72,39 @@ def unresolved_detail_candidates(fresh,old,now):
   else:jobs.append(r)
  return jobs,preserved
 
+def detail_listing_fingerprint(record):
+ # Only source-observed listing fields; exclude observation time and
+ # retained/detail-derived score evidence. A changed listing can reset
+ # the extended wait, not the mandatory one-hour minimum.
+ fields=(record['date'],record['sourceDate'],record['time'],record['status'],
+         record.get('score'),record.get('setScores'),record.get('resultSummary'),
+         record.get('round'),key(record['tournament']['url']),
+         [key(p['url']) for p in record['players']],record['discipline'])
+ return hashlib.sha256(encode(fields)).hexdigest()
+
+def detail_retry_minutes(record,previous,now):
+ if not previous or previous[0]!=record['date'] or record['date']>=now.date().isoformat():return 60
+ if previous_detail_attempt(record,previous[1],now) is None:return 60
+ proof=previous[1][16]
+ if proof.get('detailLastOutcome')=='still_unresolved' and proof.get('detailListingFingerprint')==detail_listing_fingerprint(record):
+  return 180
+ return 60
+
 def select_detail_jobs(jobs,old,now,limit=20):
  # Rotate least recently attempted matches first; newer fixtures win ties.
  # Failed requests also cool down so repeated push runs cannot starve others.
- ready=[];cooldown=0
+ ready=[];cooldown=0;extended=0
  for r in jobs:
-  t=previous_detail_attempt(r,old.get(r['id'],(None,None))[1],now)
-  if t is not None and now-t<dt.timedelta(minutes=60):cooldown+=1;continue
+  previous=old.get(r['id'])
+  t=previous_detail_attempt(r,previous[1] if previous else None,now)
+  wait=detail_retry_minutes(r,previous,now)
+  if t is not None and now-t<dt.timedelta(minutes=wait):
+   cooldown+=1
+   if wait>60 and now-t>=dt.timedelta(minutes=60):extended+=1
+   continue
   ready.append((t.timestamp() if t is not None else float('-inf'),-dt.date.fromisoformat(r['date']).toordinal(),r['time'] or '99:99',r['id'],r))
  ready.sort(key=lambda x:x[:4])
- return [x[4] for x in ready[:limit]],{'eligible':len(jobs),'cooldown':cooldown,'selected':min(limit,len(ready)),'deferredBudget':max(0,len(ready)-limit),'limit':limit,'cooldownMinutes':60}
+ return [x[4] for x in ready[:limit]],{'eligible':len(jobs),'cooldown':cooldown,'selected':min(limit,len(ready)),'deferredBudget':max(0,len(ready)-limit),'limit':limit,'cooldownMinutes':60,'unchangedHistoricalCooldownMinutes':180,'extendedCooldown':extended}
 
 def detail_outcome(record,error=None):
  # A successful HTTP response is not necessarily a recovered result.
@@ -357,11 +380,18 @@ def refresh():
  # Retain retry timing separately from score evidence when a listing is reread.
  for r in jobs:
   t=previous_detail_attempt(r,old.get(r['id'],(None,None))[1],NOW)
-  if t is not None:r['evidence']['detailAttemptAt']=t.isoformat()
+  if t is not None:
+   r['evidence']['detailAttemptAt']=t.isoformat()
+   previous=old[r['id']]
+   proof=previous[1][16]
+   if previous[0]==r['date'] and proof.get('detailListingFingerprint')==detail_listing_fingerprint(r):
+    r['evidence']['detailListingFingerprint']=proof['detailListingFingerprint']
+    r['evidence']['detailLastOutcome']=proof.get('detailLastOutcome')
  if '--hourly-core' in sys.argv:jobs,report['detailRetryPlan']=select_detail_jobs(jobs,old,NOW)
  detail_attempts={}
  def check(r):
   r['evidence']['detailAttemptAt']=dt.datetime.now(TZ).isoformat()
+  r['evidence']['detailListingFingerprint']=detail_listing_fingerprint(r)
   try:return detail(r),None
   except Exception as e:
    error={'id':r['id'],'url':r['source'],'error':str(e)}
@@ -372,6 +402,7 @@ def refresh():
   for r,error in pool.map(check,jobs):
    if error:report['detailFailures'].append(error)
    outcome=detail_outcome(r,error)
+   r['evidence']['detailLastOutcome']=outcome
    detail_attempts[r['id']]={'date':r['date'],'category':(r['tournament'].get('gender') or 'unconfirmed')+'-'+r['discipline'],'outcome':outcome}
    fresh[r['id']]=r
  report['detailRecovery']=detail_recovery_summary(detail_attempts)
