@@ -384,3 +384,35 @@ try:
 finally:
  detail_fn.__globals__['fetch']=original_fetch
 print('PASS: strict detail-only set-score recovery, A/B reversal, conflicting scores and explicit status safeguards.')
+
+
+# A previously unproductive, unchanged past fixture cools down longer,
+# while changed evidence and current-day fixtures retain the normal retry.
+historical=retry_fixture(900,'2026-11-30')
+historical.update(status='scheduled',score='',setScores=[],resultSummary=['',''])
+fingerprint=R['detail_listing_fingerprint'](historical)
+prior=retry_prior(historical,{'detailAttemptAt':retry_now.isoformat(),
+                              'detailLastOutcome':'still_unresolved',
+                              'detailListingFingerprint':fingerprint})
+ledger={historical['id']:prior}
+after_hour=retry_now+dt.timedelta(hours=1)
+assert R['detail_retry_minutes'](historical,prior,after_hour)==180
+selected,stats=pick([historical],ledger,after_hour)
+assert not selected and stats['extendedCooldown']==1 and stats['cooldown']==1
+assert pick([historical],ledger,retry_now+dt.timedelta(minutes=179))[0]==[]
+assert pick([historical],ledger,retry_now+dt.timedelta(hours=3))[0]==[historical]
+changed={**historical,'score':'6-4','setScores':[[6,4]],'resultSummary':['1','0']}
+assert R['detail_retry_minutes'](changed,prior,after_hour)==60
+assert pick([changed],ledger,after_hour)[0]==[changed]
+assert pick([changed],ledger,retry_now+dt.timedelta(minutes=59))[0]==[]
+today_record={**historical,'date':'2026-12-01','sourceDate':'2026-12-01'}
+today_prior=retry_prior(today_record,{'detailAttemptAt':retry_now.isoformat(),
+                                    'detailLastOutcome':'still_unresolved',
+                                    'detailListingFingerprint':R['detail_listing_fingerprint'](today_record)})
+assert R['detail_retry_minutes'](today_record,today_prior,after_hour)==60
+for failure in ('identity_rejected','request_or_parse_failed',None):
+ p=retry_prior(historical,{'detailAttemptAt':retry_now.isoformat(),'detailLastOutcome':failure,'detailListingFingerprint':fingerprint})
+ assert R['detail_retry_minutes'](historical,p,after_hour)==60
+new_record={**historical,'id':'te-never-checked'}
+assert pick([historical,new_record],ledger,after_hour,1)[0]==[new_record]
+print('PASS: unchanged historical retry cooldown, fresh evidence resets, current-day protection and request-budget rotation.')
