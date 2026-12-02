@@ -141,6 +141,16 @@ def recover_result_detail(original,payload,now,days):
  row['fieldEvidence']={k:{'provider':PROVIDER,'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id']} for k in ('periodScores','discipline','gender')}
  return row
 
+def detail_failure_reason(exc):
+ # Only fixed categories, not arbitrary exception messages or payload values.
+ if isinstance(exc,urllib.error.HTTPError):return 'http_error'
+ if isinstance(exc,KeyError):return 'missing_detail_field'
+ if isinstance(exc,(TypeError,AttributeError)):return 'invalid_detail_field_type'
+ if isinstance(exc,ValueError):
+  return {'Unverified detail timestamp':'unverified_timestamp','Unverified detail scope':'scope_mismatch','Conflicting detail result':'result_mismatch','Conflicting detail tournament':'tournament_mismatch','Conflicting detail start':'start_mismatch','Conflicting detail participant':'participant_mismatch','Invalid participant shape':'detail_participant_shape','Missing participant identity':'detail_participant_identity','Invalid result row shape':'detail_row_shape','Missing complete game scores':'detail_missing_games','Invalid game':'detail_invalid_game','Game/result disagreement':'detail_game_result_mismatch','Invalid result':'detail_invalid_result'}.get(str(exc),'invalid_detail_value')
+ if isinstance(exc,OSError):return 'connection_error'
+ return 'detail_unavailable'
+
 def player_reference_index(cache,now):
  # A search hit is not a verified alias for the search query. However, the
  # provider's own explicitly reported stable ID can identify its own player.
@@ -562,6 +572,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
      reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':row['date'],'status':'ok','matches':1,'source':URL,'candidateMatches':len(candidates)})
     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
      report['detailRecoveryStatus']='request_deferred' if isinstance(e,Deferred) else 'detail_not_verified'
+     report['detailFailureReason']='request_deferred' if isinstance(e,Deferred) else detail_failure_reason(e)
      reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':None,'status':'deferred' if isinstance(e,Deferred) else 'partial','matches':0,'source':URL,'candidateMatches':len(candidates),'error':'HTTP '+str(e.code) if isinstance(e,urllib.error.HTTPError) else type(e).__name__})
    else:
     if candidates:report['detailRecoveryStatus']='retry_cooldown' if not retry_ready('result_detail') else 'event_retry_cooldown'
