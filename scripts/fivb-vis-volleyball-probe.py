@@ -26,13 +26,15 @@ class NoRedirect(HTTPRedirectHandler):
 def build_query(day):
     day = dt.date.fromisoformat(day)
     root = ET.Element("Request", Type="GetVolleyMatchList",
-                      Fields="No NoTournament NoTeamA NoTeamB DateTimeUtc ScheduleInfo Status Format MatchPointsA MatchPointsB DeletedDT")
+                      Fields="No NoTournament NoTeamA NoTeamB DateTimeUtc ScheduleInfo Status Format MatchPointsA MatchPointsB DeletedDT CountryCode NbSets " +
+                             " ".join(f"PointsTeam{side}Set{i}" for i in range(1,8) for side in ("A","B")))
     # Source date filter may use venue-local dates. Include adjacent dates in
     # one bounded request; count only confirmed timestamps on the Bangkok day.
     ET.SubElement(root, "Filter", FirstDate=(day-dt.timedelta(days=1)).isoformat(),
                   LastDate=(day+dt.timedelta(days=1)).isoformat())
     for name in ("TeamA", "TeamB", "Tournament"):
-        ET.SubElement(root, "Relation", Name=name, Fields="Code Name")
+        fields = "Code Name Gender CountryCode Season" if name == "Tournament" else "Code Name"
+        ET.SubElement(root, "Relation", Name=name, Fields=fields)
     return urlencode({"Request": ET.tostring(root, encoding="unicode")}).encode("ascii")
 
 def positive(value):
@@ -65,7 +67,9 @@ def analyze(raw, day):
     ids = Counter(row.get("No") for row in rows)
     out = Counter(returnedRows=len(rows), validIdentityRows=0, duplicateIdRows=0,
                   invalidIdentityRows=0, bangkokDayRows=0, adjacentOrOtherDayRows=0,
-                  matchPointFieldsPresent=0, statusFieldsPresent=0)
+                  matchPointFieldsPresent=0, statusFieldsPresent=0, setPointPairsPresentRows=0,
+                  incompleteSetPointRows=0, genderFieldsPresent=0, countryFieldsPresent=0,
+                  seasonFieldsPresent=0)
     for row in rows:
         mid = row.get("No")
         if not positive(mid):
@@ -91,6 +95,21 @@ def analyze(raw, day):
         out["bangkokDayRows" if t.astimezone(TH).date().isoformat() == day else "adjacentOrOtherDayRows"] += 1
         if all(re.fullmatch(r"[0-9]{1,3}", row.get(k) or "") for k in ("MatchPointsA","MatchPointsB")):
             out["matchPointFieldsPresent"] += 1
+        pairs = 0
+        incomplete = False
+        for i in range(1,8):
+            x,y = (row.get(f"PointsTeam{side}Set{i}") for side in ("A","B"))
+            if x in (None,"") and y in (None,""):
+                continue
+            if all(re.fullmatch(r"[0-9]{1,3}", v or "") for v in (x,y)):
+                pairs += 1
+            else:
+                incomplete = True
+        if pairs: out["setPointPairsPresentRows"] += 1
+        if incomplete: out["incompleteSetPointRows"] += 1
+        if (league.get("Gender") or "").strip(): out["genderFieldsPresent"] += 1
+        if re.fullmatch(r"[A-Z]{3}", row.get("CountryCode") or league.get("CountryCode") or ""): out["countryFieldsPresent"] += 1
+        if (league.get("Season") or "").strip(): out["seasonFieldsPresent"] += 1
         if (row.get("Status") or "").strip():
             out["statusFieldsPresent"] += 1
     return {"status":"response_validated", "queryDate":day, "sourceDateWindowDays":3, **dict(out),
