@@ -13,6 +13,7 @@ on:
     paths:
       - 'scripts/badminton-datasportsapi-preview.py'
       - 'scripts/badminton-sportsapi.py'
+      - 'scripts/refresh-sports-daily.py'
       - '.github/workflows/datasportsapi-badminton-check.yml'
 permissions:
   contents: read
@@ -84,8 +85,13 @@ jobs:
           print(json.dumps(result, ensure_ascii=True))
           adapter = runpy.run_path('scripts/badminton-datasportsapi-preview.py')
           try:
-              _, report = adapter['preview']([payload], day, dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat(), mode=mode)
+              normalized, report = adapter['preview']([payload], day, dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat(), mode=mode)
           except Exception:
               sys.exit('DataSportsAPI preview validation failed; no data published')
           print(json.dumps(report, ensure_ascii=True))
+          audit = adapter['archive_overlap'](normalized, day)
+          print(json.dumps({'canonicalOverlap':audit}, ensure_ascii=True))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
+              out.write('### DataSportsAPI badminton preview\n\n')
+              out.write('```json\n'+json.dumps({'preview':report,'canonicalOverlap':audit},indent=2,ensure_ascii=True)+'\n```\n')
           PY
