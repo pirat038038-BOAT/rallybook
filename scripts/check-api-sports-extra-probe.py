@@ -403,3 +403,42 @@ with tempfile.TemporaryDirectory() as tmp:
  else:raise AssertionError('divergent reservation must stop')
  assert g(runner,'rev-parse','HEAD').stdout==before
 print('PASS API-Sports reservation fast-forward before quota planning; dirty overlap and divergence fail closed')
+
+# Extended calendar denials are recorded only for actual requests and distinct
+# D+2..30 dates. Never infer that today, tomorrow, history or metadata is denied.
+t=dt.datetime.fromisoformat('2026-12-02T04:00:00+00:00')
+record=M['calendar_denial_result'];pause=M['calendar_denial_pause']
+state=record({},'2026-12-07',t,'provider_plan_restricted')
+assert pause(state,t) is None
+assert pause(record(state,'2026-12-07',t+dt.timedelta(hours=1),'provider_plan_restricted'),t+dt.timedelta(hours=1)) is None
+for d in ('2026-12-01','2026-12-02','2026-12-03','2027-01-02'):
+ assert record(state,d,t,'provider_plan_restricted')==state
+assert record(state,'2026-12-10',t,'http_429')==state
+later=t+dt.timedelta(hours=8)
+state=record(state,'2026-12-10',later,'provider_plan_restricted')
+assert pause(state,later)==t+dt.timedelta(hours=24)
+# Once the older evidence expires, two distinct recent denials no longer exist.
+assert pause(state,t+dt.timedelta(hours=24)) is None
+assert pause(record(state,'2026-12-10',later,'ok'),later) is None
+assert pause({'2026-12-10':'bad','2026-12-11':(later+dt.timedelta(hours=1)).isoformat()},later) is None
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);attempt_path=root/'attempts.json';denial_path=root/'denials.json'
+ globals_=M['secondary_basketball_games'].__globals__
+ def reject(sport,path,params,report,day):
+  report['requests']+=1
+  raise M['Stop']('provider_plan_restricted')
+ def expired(*args):raise M['Stop']('reservation_expired')
+ B={'record_calendar_attempt':lambda attempts,date,stamp:{date:stamp.isoformat()}}
+ with _patch.dict(globals_,{'now':lambda:t,'fetch':reject,'BASKETBALL_CALENDAR_ATTEMPTS':attempt_path,'BASKETBALL_CALENDAR_DENIALS':denial_path}):
+  report={'requests':1}
+  try:M['secondary_basketball_games']('basketball','2026-12-07',report,'2026-12-02',B,{}, {})
+  except M['Stop']:pass
+  assert report['requests']==2 and M['read'](denial_path,{})=={'2026-12-07':t.isoformat()}
+  assert M['read'](attempt_path,{})=={'2026-12-07':t.isoformat()}
+  with _patch.dict(globals_,{'fetch':expired}):
+   report={'requests':1};prior=denial_path.read_bytes()
+   try:M['secondary_basketball_games']('basketball','2026-12-10',report,'2026-12-02',B,{}, {})
+   except M['Stop']:pass
+   assert report['requests']==1 and denial_path.read_bytes()==prior
+assert M['CAP']==2
+print('PASS distinct extended calendar denials, rolling 24-hour evidence, successful recovery and no reservation-expired pseudo-attempts')
