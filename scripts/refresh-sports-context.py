@@ -100,6 +100,9 @@ def merge_badminton_board(m,docs,rows_by_signature,state):
  # Source identity may already exist in another date or with corrected participants.
  all_rows=[r for (_,d),(p,doc) in docs.items() if doc.get('sport')=='badminton' for r in doc['matches']]
  source_id=m['id'];original=m['sourceContexts'][0]
+ def disputed(r):
+  return bool(r.get('sourceConflicts') or any(isinstance(p,dict) and p.get('provider')=='Scores24' and p.get('mappingConflict') for p in r.get('alsoReportedBy',[]) or []))
+ if disputed(m):return 'identity_conflict'
  def linked(r):
   return r.get('id')==source_id or any(x.get('provider')=='Scores24' and str(x.get('providerMatchId'))==str(original['providerMatchId']) for x in r.get('sourceContexts',[]))
  bound=[r for r in all_rows if linked(r)]
@@ -114,7 +117,17 @@ def merge_badminton_board(m,docs,rows_by_signature,state):
   row=m
   docs[key][1]['matches'].append(row);rows_by_signature.setdefault(sig,[]).append(row)
   return 'fixture_recovered'
- if row.get('sourceConflicts') or any(row.get(k) and m.get(k) and row[k]!=m[k] for k in ('gender','discipline')):return 'identity_conflict'
+ if disputed(row) or any(row.get(k) and m.get(k) and row[k]!=m[k] for k in ('gender','discipline')):return 'identity_conflict'
+ # The signature index is a discovery aid, not full kickoff proof:
+ # it rounds timestamps to whole seconds and does not include the local date.
+ try:
+  x,y=[dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')) for r in (row,m)]
+  if x.tzinfo is None or y.tzinfo is None or x!=y or row.get('date')!=m.get('date'):return 'identity_conflict'
+ except (KeyError,TypeError,ValueError,AttributeError):return 'identity_conflict'
+ # Competition identifiers are provider-local; a conflicting recorded slug
+ # must not attach a new quote to a prior fixture even with the same event ID.
+ contexts=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and str(c.get('providerMatchId'))==str(original.get('providerMatchId'))]
+ if any(c.get('leagueSlug') and original.get('leagueSlug') and c['leagueSlug']!=original['leagueSlug'] for c in contexts):return 'identity_conflict'
  if row.get('status') not in ('scheduled','live') or m.get('status') not in ('scheduled','live'):return 'not_active'
  same=C['identity'](m['a'])==C['identity'](row['a']) and C['identity'](m['b'])==C['identity'](row['b'])
  reverse=C['identity'](m['a'])==C['identity'](row['b']) and C['identity'](m['b'])==C['identity'](row['a'])
