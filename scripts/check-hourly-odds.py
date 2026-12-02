@@ -987,3 +987,23 @@ for stamp in ('invalid',(now-dt.timedelta(days=2)).isoformat(),(now+dt.timedelta
 assert advertised({'markets':{'moneyline':1}},now)==0
 assert not M['hourly_eligible']({'lastAttemptAt':fresh_stamp},now.date(),now.date(),now)
 print('PASS: advertised or partial source winner evidence receives bounded recovery priority while missing, stale and failed evidence does not.')
+
+
+# A recent explicit zero-offer response should not consume the same urgent
+# winner-recovery priority as an untested or advertised missing pair.
+zero=M['recent_zero_winner']
+zero_old={'lastSourceMarketOutcomes':{'checkedAt':fresh_stamp,'outcomes':{'moneyline':'source_reports_zero'}}}
+missing_listing=list(unknown);missing_listing[16]={'freshPrices':[None,None],'checkedAt':fresh_stamp}
+assert zero(zero_old,now)
+assert priority(zero_old,missing_listing,now)==priority({},missing_listing,now)-14
+assert priority(zero_old,missing_listing,now)>0
+assert priority(zero_old,unknown,now)==priority({},unknown,now)
+assert priority(zero_old,terminal,now)==0
+assert not zero({**zero_old,'lastError':'network'},now)
+assert not zero({**zero_old,'winnerComplete':True},now)
+for stamp in ('invalid','2026-11-27T11:00:00',(now+dt.timedelta(minutes=1)).isoformat(),(now-dt.timedelta(hours=4)).isoformat()):
+ old={'lastSourceMarketOutcomes':{'checkedAt':stamp,'outcomes':{'moneyline':'source_reports_zero'}}}
+ assert not zero(old,now)
+ assert priority(old,missing_listing,now)==priority({},missing_listing,now)
+assert M['hourly_eligible']({**zero_old,'lastAttemptAt':(now-dt.timedelta(hours=1)).isoformat()},now.date(),now.date(),now)
+print('PASS: recent source-zero odds lower urgent priority only, preserving listing hints and hourly eligibility.')
