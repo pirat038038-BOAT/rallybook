@@ -65,6 +65,21 @@ class Tests(unittest.TestCase):
         self.assertEqual(report["seasonFieldsPresent"],1)
         self.assertFalse(report["publication"])
 
+    def test_status_counts_use_target_bangkok_day_only(self):
+        def item(mid,status,time="2026-12-01T18:00:00Z"):
+            return row(mid,time).replace('Status="1"',f'Status="{status}"')
+        final=item("3","25").replace('MatchPointsA="0"','PointsTeamASet1="25" PointsTeamBSet1="20" MatchPointsA="3"')
+        incomplete=item("4","24").replace('MatchPointsA="0"','PointsTeamASet1="25" MatchPointsA="3"')
+        report=M["analyze"](response(item("1","4"),item("2","5"),final,incomplete,
+                                     item("5","99"),item("6","25","2026-12-02T18:00:00Z")),DAY)
+        self.assertEqual(report["targetDayScheduledRows"],1)
+        self.assertEqual(report["targetDayLiveRows"],1)
+        self.assertEqual(report["targetDayFinishedRows"],2)
+        self.assertEqual(report["targetDayUnknownStatusRows"],1)
+        self.assertEqual(report["targetDayFinishedWithSetPairs"],1)
+        self.assertFalse(report["finalScoreVerified"])
+        self.assertFalse(report["publication"])
+
     def test_rejects_unexpected_xml(self):
         for body in (b'<html/>', b'<Error/>', b'<VolleyballMatches NbItems="1"/>',
                      b'<!DOCTYPE x><VolleyballMatches NbItems="0"/>',
