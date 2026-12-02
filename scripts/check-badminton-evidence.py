@@ -611,3 +611,37 @@ live=game_row([ordered[0],{'type':2,'value':'11:9'}],isFinished=False,isLive=Tru
 assert live['status']=='live' and live['periodScores']==[['21','11'],['15','9']]
 assert game_row(ordered,isFinished=False,status={'name':'not started'})['periodScores']==[[],[]]
 print('PASS: numbered Scores24 badminton games, contiguous prefixes, duplicate conflicts and live game scores')
+
+
+# Diagnostic counts use the existing board response only, never generate
+# missing prices or count quarantined fixtures as verified coverage.
+price_markets=[{'name':'w1','value':1.8,'bookmaker':{'name':'Book A'}},{'name':'w2','value':2.1,'bookmaker':{'name':'Book A'}}]
+price_fixture=dict(fixture24,isFinished=False,status={'name':'scheduled'},markets=price_markets)
+price_row=s24['normalize'](price_fixture,league24,'badminton',t1)
+def price_audit(markets):
+ counters={}
+ q=s24['badminton_board_quotes'](dict(price_fixture,markets=markets),price_row,'https://example.invalid',t1,counters)
+ return q,counters
+q,c=price_audit(price_markets)
+assert len(q)==1 and c['openFixtures']==1 and c['fixturesWithVerifiedPairs']==1
+for markets,key in ((None,'noMarkets'),(17,'invalidMarketContainer'),([{'name':'other'}],'noWinnerMarket'),
+                     ([{'name':'w1','value':1.8}],'missingBookmakerRecords'),
+                     ([dict(price_markets[0],phase='opening')],'nonCurrentRecords'),
+                     ([dict(price_markets[0],value=True)],'invalidPriceRecords'),
+                     ([price_markets[0]],'incompleteBookmakerGroups'),
+                     (price_markets+[dict(price_markets[0],value=1.9)],'conflictingBookmakerGroups')):
+ q,c=price_audit(markets)
+ assert not q and c[key]==1
+assert 'fixturesWithVerifiedPairs' not in c
+board_rows=[price_fixture,price_fixture,dict(price_fixture,id=102,markets=None),
+            dict(price_fixture,id=103),dict(price_fixture,id=103,matchDate='2026-12-01T03:00:00Z')]
+test_state={'queries':[{'queryKey':[{'_id':'sportLeagues','path':{'sportSlug':'badminton'},'query':{'date_between[]':['2026-12-01 00:00','2026-12-01 23:59']}}],'state':{'data':{'data':[{'league':league24,'matches':board_rows}]}}}]}
+test_body='window.__REACT_QUERY_STATE__=JSON.parse('+_json.dumps(_json.dumps(test_state))+')'
+with mock.patch('urllib.request.urlopen') as net:
+ net.return_value.__enter__.return_value.read.return_value=test_body.encode()
+ rows,report=s24['fetch']('badminton','2026-12-01',t1)
+ assert net.call_count==1 and len(rows)==2
+ audit=report['priceGapAudit']
+ assert audit['openFixtures']==2 and audit['fixturesWithVerifiedPairs']==1 and audit['noMarkets']==1
+ assert audit['winnerMarketRecords']==2
+print('PASS: badminton price-gap audit excludes duplicate and quarantined fixtures and uses existing board request only')
