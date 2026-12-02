@@ -1,0 +1,1118 @@
+{
+  "schema": 1,
+  "kind": "official_seeding_review",
+  "bwfTournamentId": "5851",
+  "source": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf",
+  "drawSource": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Draw-Report.pdf",
+  "reportVersion": 1,
+  "rankingDate": "2026-11-24",
+  "observedOn": "2026-12-02",
+  "publicationEnabled": false,
+  "scope": "Historical rankings and points as printed for seeded entries only; doubles ranks belong to the pair, not individual members; missing rank and points are null, not zero. Not a current world ranking list, match result, or confirmed live fixture.",
+  "entries": [
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 1,
+      "memberIds": [
+        "86723"
+      ],
+      "rank": 112,
+      "points": 18190,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 2,
+      "memberIds": [
+        "70870"
+      ],
+      "rank": 116,
+      "points": 17446,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 64,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 3,
+      "memberIds": [
+        "69529"
+      ],
+      "rank": 200,
+      "points": 9730,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 17,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 4,
+      "memberIds": [
+        "69006"
+      ],
+      "rank": 204,
+      "points": 9470,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 48,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 5,
+      "memberIds": [
+        "69345"
+      ],
+      "rank": 207,
+      "points": 9300,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 40,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 6,
+      "memberIds": [
+        "75283"
+      ],
+      "rank": 209,
+      "points": 9170,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 56,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 7,
+      "memberIds": [
+        "75565"
+      ],
+      "rank": 228,
+      "points": 8250,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 9,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 8,
+      "memberIds": [
+        "68289"
+      ],
+      "rank": 234,
+      "points": 7980,
+      "notionalProtectedPoints": null,
+      "tournaments": 7,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 25,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 9,
+      "memberIds": [
+        "14107"
+      ],
+      "rank": 259,
+      "points": 7270,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 21,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 10,
+      "memberIds": [
+        "68473"
+      ],
+      "rank": 267,
+      "points": 6960,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 29,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 11,
+      "memberIds": [
+        "92103"
+      ],
+      "rank": 276,
+      "points": 6730,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 5,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 12,
+      "memberIds": [
+        "88815"
+      ],
+      "rank": 285,
+      "points": 6510,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 44,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 13,
+      "memberIds": [
+        "65045"
+      ],
+      "rank": 287,
+      "points": 6350,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 13,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 14,
+      "memberIds": [
+        "63171"
+      ],
+      "rank": 316,
+      "points": 5490.406,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 52,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 15,
+      "memberIds": [
+        "57236"
+      ],
+      "rank": 318,
+      "points": 5460,
+      "notionalProtectedPoints": null,
+      "tournaments": 6,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 36,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "seed": 16,
+      "memberIds": [
+        "75876"
+      ],
+      "rank": 324,
+      "points": 5260,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 1,
+      "drawSlot": 60,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "qualification",
+      "seed": 1,
+      "memberIds": [
+        "96593"
+      ],
+      "rank": 682,
+      "points": 1280,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 2,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "qualification",
+      "seed": 2,
+      "memberIds": [
+        "32402"
+      ],
+      "rank": 852,
+      "points": 870,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 2,
+      "drawSlot": 32,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "qualification",
+      "seed": 3,
+      "memberIds": [
+        "21573"
+      ],
+      "rank": 969,
+      "points": 570,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 2,
+      "drawSlot": 24,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "qualification",
+      "seed": 4,
+      "memberIds": [
+        "46537"
+      ],
+      "rank": 969,
+      "points": 570,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 2,
+      "drawSlot": 9,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "qualification",
+      "seed": 5,
+      "memberIds": [
+        "95144"
+      ],
+      "rank": 982,
+      "points": 550,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 2,
+      "drawSlot": 13,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "qualification",
+      "seed": 6,
+      "memberIds": [
+        "77291"
+      ],
+      "rank": 1088,
+      "points": 440,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 2,
+      "drawSlot": 28,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "qualification",
+      "seed": 7,
+      "memberIds": [
+        "93154"
+      ],
+      "rank": 1109,
+      "points": 380,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 2,
+      "drawSlot": 20,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MS",
+      "round": "qualification",
+      "seed": 8,
+      "memberIds": [
+        "25095"
+      ],
+      "rank": 1122,
+      "points": 360,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 1,
+      "drawPage": 2,
+      "drawSlot": 5,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "seed": 1,
+      "memberIds": [
+        "59241",
+        "66798"
+      ],
+      "rank": 90,
+      "points": 18980,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 1,
+      "drawPage": 5,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "seed": 2,
+      "memberIds": [
+        "76272",
+        "95341"
+      ],
+      "rank": 184,
+      "points": 8790,
+      "notionalProtectedPoints": 17580,
+      "tournaments": 5,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 5,
+      "drawSlot": 32,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "seed": 3,
+      "memberIds": [
+        "79697",
+        "92758"
+      ],
+      "rank": 266,
+      "points": 5750,
+      "notionalProtectedPoints": 11500,
+      "tournaments": 5,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 5,
+      "drawSlot": 9,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "seed": 4,
+      "memberIds": [
+        "58528",
+        "77460"
+      ],
+      "rank": 294,
+      "points": 5110,
+      "notionalProtectedPoints": 10220,
+      "tournaments": 4,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 5,
+      "drawSlot": 24,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "seed": 5,
+      "memberIds": [
+        "84731",
+        "93585"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 7523,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 5,
+      "drawSlot": 5,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "seed": 6,
+      "memberIds": [
+        "36938",
+        "94544"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 5880,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 5,
+      "drawSlot": 13,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "seed": 7,
+      "memberIds": [
+        "64452",
+        "79505"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 4800,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 5,
+      "drawSlot": 28,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "seed": 8,
+      "memberIds": [
+        "39784",
+        "94093"
+      ],
+      "rank": 637,
+      "points": 1542,
+      "notionalProtectedPoints": 3084,
+      "tournaments": 3,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 5,
+      "drawSlot": 20,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "qualification",
+      "seed": 1,
+      "memberIds": [
+        "11315",
+        "87678"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 3680,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 6,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "MD",
+      "round": "qualification",
+      "seed": 2,
+      "memberIds": [
+        "22213",
+        "34802"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 680,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 6,
+      "drawSlot": 16,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "main_draw",
+      "seed": 1,
+      "memberIds": [
+        "71455"
+      ],
+      "rank": 94,
+      "points": 20730,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 3,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "main_draw",
+      "seed": 2,
+      "memberIds": [
+        "86296"
+      ],
+      "rank": 187,
+      "points": 9710,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 3,
+      "drawSlot": 32,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "main_draw",
+      "seed": 3,
+      "memberIds": [
+        "69394"
+      ],
+      "rank": 191,
+      "points": 9290,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 3,
+      "drawSlot": 24,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "main_draw",
+      "seed": 4,
+      "memberIds": [
+        "98961"
+      ],
+      "rank": 202,
+      "points": 8810,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 3,
+      "drawSlot": 9,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "main_draw",
+      "seed": 5,
+      "memberIds": [
+        "83422"
+      ],
+      "rank": 208,
+      "points": 8580,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 3,
+      "drawSlot": 13,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "main_draw",
+      "seed": 6,
+      "memberIds": [
+        "35949"
+      ],
+      "rank": 215,
+      "points": 8240,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 3,
+      "drawSlot": 20,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "main_draw",
+      "seed": 7,
+      "memberIds": [
+        "39798"
+      ],
+      "rank": 218,
+      "points": 7940,
+      "notionalProtectedPoints": null,
+      "tournaments": 7,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 3,
+      "drawSlot": 5,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "main_draw",
+      "seed": 8,
+      "memberIds": [
+        "99381"
+      ],
+      "rank": 225,
+      "points": 7600,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 3,
+      "drawSlot": 28,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "qualification",
+      "seed": 1,
+      "memberIds": [
+        "77731"
+      ],
+      "rank": 412,
+      "points": 2850,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 4,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "qualification",
+      "seed": 2,
+      "memberIds": [
+        "18461"
+      ],
+      "rank": 467,
+      "points": 2140,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 4,
+      "drawSlot": 16,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "qualification",
+      "seed": 3,
+      "memberIds": [
+        "63432"
+      ],
+      "rank": 470,
+      "points": 2110,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 4,
+      "drawSlot": 12,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WS",
+      "round": "qualification",
+      "seed": 4,
+      "memberIds": [
+        "61412"
+      ],
+      "rank": 483,
+      "points": 1920,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "rankingDate": "2026-11-24",
+      "rankScope": "individual_category",
+      "sourcePage": 2,
+      "drawPage": 4,
+      "drawSlot": 5,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WD",
+      "round": "main_draw",
+      "seed": 1,
+      "memberIds": [
+        "97908",
+        "98557"
+      ],
+      "rank": 91,
+      "points": 18110,
+      "notionalProtectedPoints": null,
+      "tournaments": 9,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 7,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WD",
+      "round": "main_draw",
+      "seed": 2,
+      "memberIds": [
+        "79396",
+        "99455"
+      ],
+      "rank": 144,
+      "points": 10160,
+      "notionalProtectedPoints": null,
+      "tournaments": 8,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 2,
+      "drawPage": 7,
+      "drawSlot": 32,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WD",
+      "round": "main_draw",
+      "seed": 3,
+      "memberIds": [
+        "83733",
+        "88648"
+      ],
+      "rank": 266,
+      "points": 4740,
+      "notionalProtectedPoints": 9480,
+      "tournaments": 4,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 7,
+      "drawSlot": 9,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "WD",
+      "round": "main_draw",
+      "seed": 4,
+      "memberIds": [
+        "29591",
+        "98961"
+      ],
+      "rank": 270,
+      "points": 4640,
+      "notionalProtectedPoints": 9280,
+      "tournaments": 3,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 7,
+      "drawSlot": 24,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "seed": 1,
+      "memberIds": [
+        "69529",
+        "83422"
+      ],
+      "rank": 197,
+      "points": 7470,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 8,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "seed": 2,
+      "memberIds": [
+        "64173",
+        "77937"
+      ],
+      "rank": 217,
+      "points": 6710,
+      "notionalProtectedPoints": null,
+      "tournaments": 8,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 8,
+      "drawSlot": 32,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "seed": 3,
+      "memberIds": [
+        "49639",
+        "80766"
+      ],
+      "rank": 362,
+      "points": 3230,
+      "notionalProtectedPoints": 6460,
+      "tournaments": 4,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 8,
+      "drawSlot": 9,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "seed": 4,
+      "memberIds": [
+        "65709",
+        "78747"
+      ],
+      "rank": 449,
+      "points": 2440,
+      "notionalProtectedPoints": 4880,
+      "tournaments": 2,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 8,
+      "drawSlot": 24,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "seed": 5,
+      "memberIds": [
+        "77572",
+        "87888"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 12333,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 8,
+      "drawSlot": 28,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "seed": 6,
+      "memberIds": [
+        "66798",
+        "90291"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 11130,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 8,
+      "drawSlot": 20,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "seed": 7,
+      "memberIds": [
+        "59241",
+        "99622"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 6540,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 8,
+      "drawSlot": 5,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "seed": 8,
+      "memberIds": [
+        "42192",
+        "82936"
+      ],
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 6080,
+      "tournaments": null,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 8,
+      "drawSlot": 13,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "qualification",
+      "seed": 1,
+      "memberIds": [
+        "22944",
+        "29698"
+      ],
+      "rank": 1496,
+      "points": 210,
+      "notionalProtectedPoints": 420,
+      "tournaments": 1,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 9,
+      "drawSlot": 1,
+      "associationBasis": "exact_category_round_member_ids"
+    },
+    {
+      "category": "XD",
+      "round": "qualification",
+      "seed": 2,
+      "memberIds": [
+        "28286",
+        "33050"
+      ],
+      "rank": 1538,
+      "points": 170,
+      "notionalProtectedPoints": 340,
+      "tournaments": 1,
+      "rankingDate": "2026-11-24",
+      "rankScope": "pair_category",
+      "sourcePage": 3,
+      "drawPage": 9,
+      "drawSlot": 16,
+      "associationBasis": "exact_category_round_member_ids"
+    }
+  ]
+}
