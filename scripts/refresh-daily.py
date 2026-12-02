@@ -192,7 +192,11 @@ def recover_unlinked_event(record,doc):
   # Some source edition headings use the official event code without the
   # word ITF. Accept only a leading, bounded code and compatible URL gender.
   # Do not classify bare city names, prize figures or generic Futures labels.
-  code=re.match(r'^(?:ITF\s+)?(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100))\b(?=\s|[-:])',name,re.I)
+  # An explicit but unsupported numeric edition code must not fall back
+  # to generic ITF classification merely because the prefix says ITF.
+  raw_code=re.match(r'^(?:ITF\s+)?([MW][0-9]+)\b',name,re.I)
+  code=re.match(r'^(?:ITF\s+)?(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100))\b(?=\s|[-:]|$)',name,re.I)
+  if raw_code and not code:return False
   if code:
    expected='men' if code[1][0].upper()=='M' else 'women'
    # Contradictory explicit edition evidence cannot be ignored in favor
