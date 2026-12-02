@@ -35,12 +35,16 @@ def reservation_head_current(local,remote):
  if not isinstance(local,str) or not isinstance(remote,str):return False
  sha=local.strip()
  return bool(re.fullmatch(r'[0-9a-f]{40}',sha)) and remote.split()==[sha,'refs/heads/main']
+class ReservationError(RuntimeError):
+ def __init__(self,reason,exit_code):
+  super().__init__(reason);self.exit_code=exit_code
+
 def verify_reservation_head():
  local=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True,timeout=15)
  remote=subprocess.check_output(['git','ls-remote','--exit-code','origin','refs/heads/main'],cwd=ROOT,text=True,timeout=20)
  if not reservation_head_current(local,remote):
   # No quota ledger has been changed; do not consume a slot in a stale checkout.
-  raise RuntimeError('Reservation preflight: main advanced; no quota reserved')
+  raise ReservationError('Reservation preflight: main advanced; no quota reserved',75)
 def reserve():
  TICKET.unlink(missing_ok=True)
  if not enabled():print('Free supplement disabled: missing free key or publication approval');return
@@ -57,7 +61,11 @@ def reserve():
  # reservation; an intervening push fails safely without making network calls.
  def git(*args):subprocess.run(['git',*args],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
  git('config','user.name','rallybook-hourly-bot');git('config','user.email','41898282+github-actions[bot]@users.noreply.github.com')
- git('add',str(LEDGER.relative_to(ROOT)));git('commit','-m','Reserve free odds request slots');git('push','origin','HEAD:main')
+ git('add',str(LEDGER.relative_to(ROOT)));git('commit','-m','Reserve free odds request slots')
+ try:git('push','origin','HEAD:main')
+ except subprocess.CalledProcessError as e:
+  # Never create a ticket or retry a push whose result may be uncertain.
+  raise ReservationError('Reservation push rejected or unconfirmed; no provider call',76) from e
  save(TICKET,{'slot':slot(t),'sports':sports,'run':os.environ.get('GITHUB_RUN_ID'),'attempt':os.environ.get('GITHUB_RUN_ATTEMPT')})
 def textkey(v):return ''.join(c for c in unicodedata.normalize('NFKD',str(v or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
 def instant(v):
@@ -1338,7 +1346,11 @@ def report_plan():
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
 if __name__=='__main__':
  import sys
- if '--reserve' in sys.argv:reserve()
+ if '--reserve' in sys.argv:
+  try:reserve()
+  except ReservationError as e:
+   print('MoviOdds reservation rejected:',str(e),flush=True)
+   sys.exit(e.exit_code)
  elif '--collect' in sys.argv:
   result=collect();previous=read(ROOT/'data/free-odds-last-attempt.json',{})
   if previous.get('blockedMonth')==slot(now())[:7]:result['blockedMonth']=previous['blockedMonth']
