@@ -170,6 +170,27 @@ def merge_badminton_board(m,docs,rows_by_signature,state):
  if quotes:
   C['merge_offers'](state,row['id'],quotes);row['priceQuotes']=row.get('priceQuotes',[])+quotes
  return 'quotes_recovered' if quotes else 'no_complete_quote'
+def badminton_exact_market_scope(docs,today,observations):
+ # Separate the daily fixture denominator from batch bindings spanning
+ # historical and future dates. Count each canonical row once, not each
+ # source context. A response is not proof of a complete fresh price.
+ result={}
+ for (sport,day),(_,doc) in sorted(docs.items()):
+  if sport!='badminton':continue
+  cohorts={k:{'fixtures':0,'withExactTarget':0,'reasonCounts':{}} for k in ('scheduled','live','other')}
+  for row in doc['matches']:
+   status=row.get('status');bucket=cohorts[status if status in ('scheduled','live') else 'other']
+   bucket['fixtures']+=1
+   key=(day,row['id'])
+   reasons=observations.get(key,set())
+   if not reasons:reason='not_targeted'
+   else:
+    bucket['withExactTarget']+=1
+    reason=next(iter(reasons)) if len(reasons)==1 else 'multiple_binding_outcomes'
+   counts=bucket['reasonCounts'];counts[reason]=counts.get(reason,0)+1
+  result[day]={'scope':'today' if day==today.isoformat() else 'historical' if day<today.isoformat() else 'future','byStatus':cohorts}
+ return {'policy':'unique_archive_rows_per_day_not_complete_price_coverage','dates':result}
+
 def refresh(seconds=130,recent=False,hourly_odds=False):
  start=time.monotonic();today=dt.datetime.now(TZ).date();state=C['read_state']();errors=[];docs={};table_jobs={};odds_jobs=[];rows_by_sport={};index=read(OUT/'index.json')
  for sport,meta in index['sports'].items():
@@ -249,6 +270,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    return job,data,stamp,None
   except Exception as e:return job,[],None,{'source':P['BASE'],'error':str(e)}
  market_health={sport:{'plannedSlugs':0,'responseSlugs':0,'verifiedQuotes':0,'statuses':{}} for sport in index['sports']}
+ badminton_market_observations={}
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
   for job,data,stamp,error in pool.map(market_fetch,market_jobs):
    sport,slugs,targets,conflicts=job;health=market_health[sport]
@@ -265,6 +287,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
       if sport=='badminton':
        state['marketChecks'][row['id']]['priceGapReason']=reason
        gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
+       badminton_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
     continue
    health['responseSlugs']+=len({raw['slug'] for raw in data if isinstance(raw,dict) and isinstance(raw.get('slug'),str) and raw['slug'] in slugs})
    for row,ctx,q,check in P['resolve_batch'](data,sport,slugs,targets,stamp,conflicts):
@@ -273,9 +296,11 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     if sport=='badminton':
      reason=check.get('priceGapReason','unclassified')
      gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
+     badminton_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
     if q:
      health['verifiedQuotes']+=1
      row['priceQuotes']=row.get('priceQuotes',[])+[q];C['merge_offers'](state,row['id'],[q])
+ if 'badminton' in market_health:market_health['badminton']['fixtureScope']=badminton_exact_market_scope(docs,today,badminton_market_observations)
  save(C['STATE'],state);print('Public exact-event market batches checked',len(market_jobs),flush=True)
  if hourly_odds:start=time.monotonic()
  # Explicit current NCAA/NBA tables also serve unique official school aliases across providers.
