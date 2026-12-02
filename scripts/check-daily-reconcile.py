@@ -439,3 +439,30 @@ try:
 finally:
  detail_fn.__globals__['fetch']=original_fetch
 print('PASS: verified explicit terminal winner, reversed sides, conflicting/missing winner and retry eligibility.')
+
+
+# Missing winner on a fresh terminal listing must not bypass detail recovery.
+normalize=R['normalize_unverified_terminal']
+for label in ('retired','walkover'):
+ r=pending_result()
+ r.update(status=label,winner=None)
+ assert normalize(r) is True
+ assert r['status']=='unconfirmed' and r['winner'] is None
+ assert r['evidence']['listingUnconfirmedTerminalStatus']==label.upper()
+ assert r['evidence']['statusCode']=='UNCONFIRMED'
+ assert R['unresolved_detail_candidates']({r['id']:r},{},retry_now)[0]==[r]
+ assert normalize(r) is False
+ r=pending_result()
+ r.update(status=label,winner=2)
+ assert normalize(r) is False and r['winner']==2 and r['status']==label
+for label in ('cancelled','postponed','scheduled','completed'):
+ r=pending_result()
+ r.update(status=label)
+ assert normalize(r) is False and r['status']==label
+r=pending_result()
+r.update(status='retired',winner=None)
+normalize(r)
+fingerprint=R['detail_listing_fingerprint'](r)
+r['evidence']['listingUnconfirmedTerminalStatus']='WALKOVER'
+assert R['detail_listing_fingerprint'](r)!=fingerprint
+print('PASS: fresh listings with unknown terminal winner remain eligible, confirmed winners are preserved, and terminal label changes reset retry evidence.')
