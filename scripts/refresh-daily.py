@@ -168,19 +168,26 @@ def retain_recovered_event(record,previous,events):
  record['evidence']['eventRecoveryRetained']=True
  return True
 
-def recover_unlinked_event(record,doc):
+def recover_unlinked_event(record,doc,diagnostic=None):
  # Only inspect explicit tournament links in the identity-verified detail
  # page's heading/breadcrumb region. Other draw links or navigation do not
  # prove this match belongs to that edition. No inference from Futures label.
- if record['tournament'].get('eventIdentity')!='unlinked_source_group':return False
+ def reject(reason):
+  if diagnostic is not None:diagnostic['reason']=reason
+  return False
+ if record['tournament'].get('eventIdentity')!='unlinked_source_group':return reject('already_linked')
  links=doc.xpath('//h1//a[@href] | //h2//a[@href] | //*[@class="breadcrumb" or @class="breadcrumbs"]//a[@href]')
- candidates={}
+ candidates={};edition_links=0;dated_links=0;named_links=0
  for a in links:
   href=a.get('href','')
   m=re.fullmatch(r'/([a-z0-9-]+)/(20[0-9]{2})/(atp-men|wta-women)/?(?:\?type=(?:single|double))?',href)
-  if not m or m[2] not in {record['date'][:4],record['sourceDate'][:4]}:continue
+  if not m:continue
+  edition_links+=1
+  if m[2] not in {record['date'][:4],record['sourceDate'][:4]}:continue
+  dated_links+=1
   name=S['text'](a)
   if not clean_name(name):continue
+  named_links+=1
   url=BASE+href
   flags=a.xpath('.//span[contains(@class,"fl-")]/@class')
   flag=re.search(r'\bfl-([a-z]{2})\b',flags[0] if flags else '')
@@ -196,32 +203,35 @@ def recover_unlinked_event(record,doc):
   # to generic ITF classification merely because the prefix says ITF.
   raw_code=re.match(r'^(?:ITF\s+)?([MW][0-9]+)\b',name,re.I)
   code=re.match(r'^(?:ITF\s+)?(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100))\b(?=\s|[-:]|$)',name,re.I)
-  if raw_code and not code:return False
+  if raw_code and not code:return reject('unsupported_edition_code')
   if code:
    expected='men' if code[1][0].upper()=='M' else 'women'
    # Contradictory explicit edition evidence cannot be ignored in favor
    # of another candidate on the same page.
-   if expected!=e['gender']:return False
+   if expected!=e['gender']:return reject('edition_gender_conflict')
    if e['level']=='unconfirmed':e['level']='ITF'
-   elif e['level']!='ITF':return False
+   elif e['level']!='ITF':return reject('edition_level_conflict')
    e['itfEditionCode']=code[1].upper()
   # Explicit tour evidence is required for a generic Futures group.
   # URL gender alone does not establish tour level.
   if e['level']=='unconfirmed':continue
   prior_candidate=candidates.get(url)
-  if prior_candidate and (prior_candidate['level']!=e['level'] or prior_candidate['gender']!=e['gender'] or (prior_candidate['country'] and e['country'] and prior_candidate['country']!=e['country'])):return False
+  if prior_candidate and (prior_candidate['level']!=e['level'] or prior_candidate['gender']!=e['gender'] or (prior_candidate['country'] and e['country'] and prior_candidate['country']!=e['country'])):return reject('conflicting_edition_metadata')
   # Two different explicit codes for the same URL are conflicting evidence.
-  if prior_candidate and prior_candidate.get('itfEditionCode') and e.get('itfEditionCode') and prior_candidate['itfEditionCode']!=e['itfEditionCode']:return False
+  if prior_candidate and prior_candidate.get('itfEditionCode') and e.get('itfEditionCode') and prior_candidate['itfEditionCode']!=e['itfEditionCode']:return reject('conflicting_edition_codes')
   # Repeated breadcrumbs must not discard previously explicit metadata.
   if prior_candidate and prior_candidate['country'] and not e['country']:e['country']=prior_candidate['country']
   if prior_candidate and prior_candidate.get('itfEditionCode') and not e.get('itfEditionCode'):
    e['itfEditionCode']=prior_candidate['itfEditionCode'];e['title']=prior_candidate['title']
   candidates[url]=e
- if len(candidates)!=1:return False
+ if len(candidates)>1:return reject('ambiguous_edition_links')
+ if not candidates:
+  return reject('no_edition_link' if not edition_links else 'edition_year_mismatch' if not dated_links else 'missing_edition_name' if not named_links else 'unconfirmed_tour_level')
  event=next(iter(candidates.values()))
  old=record['tournament']
  record['tournament']=event
  record['evidence'].update(eventRecoverySource=record['source'],eventRecoveryPreviousGroup=old.get('sourceGroupLabel'),eventRecoveryMethod='identity-verified match detail heading or breadcrumb link')
+ if diagnostic is not None:diagnostic['reason']='recovered'
  return True
 
 def enrich_explicit_itf_sublevel(event):
@@ -286,13 +296,13 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
  ready.sort(key=lambda x:x[:3])
  return [x[3] for x in ready[:limit]],{'eligible':eligible,'cooldown':cooldown,'selected':min(limit,len(ready)),'limit':limit}
 
-def event_only_detail(record):
+def event_only_detail(record,diagnostic=None):
  # Verify participants exactly as in result recovery, but never alter
  # scores, winner, status, names or prices for an event-only lookup.
  doc=html.fromstring(fetch(record['source']))
  parser=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
  parser['sides'](doc,record['players'])
- return recover_unlinked_event(record,doc)
+ return recover_unlinked_event(record,doc,diagnostic)
 
 def verified_detail_score(cell,order,record):
  # Accept only a complete, explicitly delimited set-score list in the
@@ -553,14 +563,18 @@ def refresh():
    r['evidence']['detailLastOutcome']=outcome
    detail_attempts[r['id']]={'date':r['date'],'category':(r['tournament'].get('gender') or 'unconfirmed')+'-'+r['discipline'],'outcome':outcome}
    fresh[r['id']]=r
- report['eventOnlyRecovery']={'attempted':0,'recovered':0,'unresolved':0,'failed':0}
+ report['eventOnlyRecovery']={'attempted':0,'recovered':0,'unresolved':0,'failed':0,'reasons':{}}
  def check_event(r):
   r['evidence']['eventOnlyAttemptAt']=dt.datetime.now(TZ).isoformat()
-  try:return r,event_only_detail(r),None
-  except Exception as e:return r,False,str(e)
+  diagnostic={}
+  try:return r,event_only_detail(r,diagnostic),None,diagnostic.get('reason','unknown')
+  except Exception as e:
+   identity=getattr(e,'identity_evidence',None)
+   return r,False,str(e),'identity_rejected' if isinstance(identity,dict) else 'request_or_parse_failed'
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-  for r,recovered,error in pool.map(check_event,event_jobs):
+  for r,recovered,error,reason in pool.map(check_event,event_jobs):
    stats=report['eventOnlyRecovery'];stats['attempted']+=1
+   stats['reasons'][reason]=stats['reasons'].get(reason,0)+1
    if error is not None:
     stats['failed']+=1
     report['detailFailures'].append({'id':r['id'],'url':r['source'],'error':error,'purpose':'event-only'})

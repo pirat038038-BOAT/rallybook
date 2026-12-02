@@ -691,3 +691,22 @@ for changes in (
 candidate={'title':'M25 Test Open','level':'ITF','gender':'men','url':'https://www.tennisexplorer.com/test-open/2027/atp-men/?type=double'}
 assert enrich_code(candidate) and candidate['itfEditionCode']=='M25'
 print('PASS: linked source titles recover exact ITF codes locally, without promoting unlinked or contradictory evidence.')
+
+
+# Report actionable rejection reasons without changing archive evidence.
+for markup,reason in (
+ ('<h2>Futures</h2>','no_edition_link'),
+ ('<h2><a href="/test/2025/atp-men/">ITF M15 Test</a></h2>','edition_year_mismatch'),
+ ('<h2><a href="/test/2026/atp-men/">Unknown</a></h2>','missing_edition_name'),
+ ('<h2><a href="/test/2026/atp-men/">Test Open</a></h2>','unconfirmed_tour_level'),
+ ('<h2><a href="/test/2026/wta-women/">W125 Test Open</a></h2>','unsupported_edition_code'),
+ ('<h2><a href="/test/2026/atp-men/">W15 Test Open</a></h2>','edition_gender_conflict'),
+ ('<h2><a href="/test/2026/wta-women/">W15 UTR Series</a></h2>','edition_level_conflict'),
+ ('<h2><a href="/test/2026/wta-women/">W15 Test Open</a><a href="/test/2026/wta-women/">W35 Test Open</a></h2>','conflicting_edition_codes'),
+ ('<h2><a href="/test/2026/wta-women/">W15 Test Open</a><a href="/other/2026/wta-women/">W35 Other Open</a></h2>','ambiguous_edition_links')):
+ candidate=unlinked_record();before=copy.deepcopy(candidate);diagnostic={}
+ assert not recover_event(candidate,R['html'].fromstring(markup),diagnostic)
+ assert diagnostic=={'reason':reason} and candidate==before
+candidate=unlinked_record();diagnostic={}
+assert recover_event(candidate,detail_doc,diagnostic) and diagnostic=={'reason':'recovered'}
+print('PASS: actionable event recovery rejection diagnostics preserve match evidence.')
