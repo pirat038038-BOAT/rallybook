@@ -745,3 +745,29 @@ for changes in ({'level':'WTA'},{'gender':'men'},{'eventIdentity':'unlinked_sour
 assert heading_code(event,None) is None
 assert heading_code({'level':'ITF','gender':'men','url':'https://www.tennisexplorer.com/test-open/2027/atp-men/'},{'url':'https://www.tennisexplorer.com/test-open/2027/atp-men/','title':'M25 Test Open 2027'})=='M25'
 print('PASS: exact edition metadata heading supplies missing ITF code without guessing from prize or changing identity.')
+
+
+# Repeated verified pages without edition links receive a longer retry
+# interval; other outcomes retain the original 24-hour retry policy.
+candidate=unlinked_record()
+candidate.update(id='te-event-retry',date=retry_now.date().isoformat(),sourceDate=retry_now.date().isoformat())
+saved=copy.deepcopy(prior_event_row)
+saved[0]=candidate['id'];saved[2]=R['key'](candidate['tournament']['url'])
+saved[3:5]=[R['key'](p['url']) for p in candidate['players']]
+saved[10]=candidate['discipline'];saved[12]=candidate['sourceDate']
+saved[16]={'eventOnlyAttemptAt':retry_now.isoformat(),'eventOnlyReason':'no_edition_link'}
+ledger={candidate['id']:(candidate['date'],saved)}
+for hours in (0,24,48,71):
+ assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now+dt.timedelta(hours=hours))[0]==[]
+assert candidate['evidence']['eventOnlyReason']=='no_edition_link'
+assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now+dt.timedelta(hours=72))[0]==[candidate]
+for reason in ('ambiguous_edition_links','request_or_parse_failed','identity_rejected'):
+ saved[16]['eventOnlyReason']=reason
+ assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now+dt.timedelta(hours=24))[0]==[candidate]
+ assert candidate['evidence']['eventOnlyReason']==reason
+saved[16]['eventOnlyReason']='no_edition_link'
+saved[3]='player/wrong'
+fresh_candidate=copy.deepcopy(candidate);fresh_candidate['evidence']={}
+assert R['event_only_jobs']({candidate['id']:fresh_candidate},ledger,[],retry_now)[0]==[fresh_candidate]
+assert 'eventOnlyReason' not in fresh_candidate['evidence']
+print('PASS: event-only no-link retry is bounded, exact-identity scoped, and preserves other retry intervals.')
