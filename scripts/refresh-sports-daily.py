@@ -746,6 +746,36 @@ def badminton_source_history(previous,reports,today,checked):
    entry.update(lastUsableAt=stamp,lastUsableRows=count,lastUsableStatus=status)
  return dict(sorted(result.items()))
 
+def badminton_beta_page_history(previous,reports,today,checked):
+ # Preserve bounded exact-date ordering hints across deferred/failed runs.
+ # These are not current board health or proof that an old page is fresh.
+ days={(today+dt.timedelta(days=n)).isoformat() for n in range(-7,8)}
+ def hint(r):
+  if not isinstance(r,dict):return None
+  n=r.get('pagesExpected')
+  if type(n) is not int or not 1<=n<=100:return None
+  proofs=r.get('pageProofs')
+  if not isinstance(proofs,list) or not proofs:return None
+  safe=[];seen=set()
+  for p in proofs:
+   if not isinstance(p,dict) or type(p.get('page')) is not int or not 1<=p['page']<=n or p['page'] in seen or type(p.get('retainedObservation')) is not bool:return None
+   seen.add(p['page']);safe.append({'page':p['page'],'retainedObservation':p['retainedObservation']})
+  if 1 not in seen:return None
+  order=r.get('followupPageOrder')
+  if not isinstance(order,list) or not all(type(v) is int for v in order) or sorted(order)!=list(range(2,n+1)):order=list(range(2,n+1))
+  return {'pagesExpected':n,'pageProofs':safe,'followupPageOrder':order}
+ output={}
+ if isinstance(previous,dict):
+  for day,r in previous.items():
+   if day in days:
+    h=hint(r)
+    if h is not None:output[day]={**h,'lastBoardAttemptAt':r.get('lastBoardAttemptAt')}
+ for r in reports:
+  if not isinstance(r,dict) or r.get('provider')!='Betapilive' or r.get('date') not in days or r.get('status') not in ('ok','partial'):continue
+  h=hint(r)
+  if h is not None:output[r['date']]={**h,'lastBoardAttemptAt':checked}
+ return dict(sorted(output.items()))
+
 def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None):
  # Hourly collection normally ends at D+2. Reuse that one badminton
  # public-board slot to sample D+2..D+7, keeping D0/D+1 and history.
@@ -794,7 +824,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
- for board_sport in ('volleyball','badminton'):
+ previous_bad=state['sports'].get('badminton',{})
+ for date,hint in badminton_beta_page_history(previous_bad.get('betaPageHistory'),previous_bad.get('sources',[]),today,state.get('updatedAt') or checked).items():
+  beta_prior[('badminton',date)]=hint
+ for board_sport in ('volleyball',):
   for report in state['sports'].get(board_sport,{}).get('sources',[]):
    if isinstance(report,dict) and report.get('provider')=='Betapilive' and report.get('status') in ('ok','partial') and isinstance(report.get('date'),str):
     beta_prior[(board_sport,report['date'])]=report
@@ -945,6 +978,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
    state['sports'][sport]['sourceObservationHistory']=badminton_source_history(old.get('sourceObservationHistory'),reports[sport],today,checked)
+   prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
+   state['sports'][sport]['betaPageHistory']=badminton_beta_page_history(prior_hints,reports[sport],today,checked)
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':7,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':
