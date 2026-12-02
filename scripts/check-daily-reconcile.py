@@ -1032,3 +1032,24 @@ assert result['after']['both']==8 and not result['attempts']
 assert all(records[slug]['surface']=='HARD' and records[slug]['venue']=='I' and records[slug]['currency']==currency for slug,_,_,_,currency,_ in verified_cases)
 assert all(records[slug+'-2025']['surface'] is None for slug,*_ in verified_cases)
 print('PASS: reviewed official ITF/European and corroborated Challenger metadata, both draws and exact-year guards.')
+
+# A later incomplete tournament record must not regress a verified earlier
+# day or misattribute a preserved prize/currency to a different source.
+keep_event=R['retain_dated_event_metadata']
+url='https://www.tennisexplorer.com/test-2026/2026/wta-women/'
+fresh={'url':url,'gender':'women','surface':None,'prize':None,'currency':None}
+dated={**fresh,'surface':'HARD','venue':'I','surfaceSource':'official-surface','prize':15000,'currency':'USD','prizeSource':'official-prize','metadataSource':'official-prize'}
+latest={**fresh,'surface':'CLAY','surfaceSource':'later-surface','prize':30000,'currency':'EUR','prizeSource':'later-prize','metadataSource':'later-prize'}
+result=keep_event(fresh,dated,latest)
+assert (result['surface'],result['venue'],result['surfaceSource'])==('HARD','I','official-surface')
+assert (result['prize'],result['currency'],result['prizeSource'],result['metadataSource'])==(15000,'USD','official-prize','official-prize')
+partial={**dated,'prize':None,'currency':None}
+result=keep_event(fresh,partial,latest)
+assert result['surface']=='HARD' and result['prize']==30000 and result['currency']=='EUR' and result['prizeSource']=='later-prize'
+legacy={**dated,'surfaceSource':None}
+assert keep_event(fresh,legacy,latest)['surface']=='CLAY'
+assert keep_event(fresh,{**dated,'url':url.replace('/2026/','/2025/')},latest)['prize']==30000
+assert keep_event(fresh,{**dated,'gender':'men'},None)['prize'] is None
+assert keep_event(fresh,{**dated,'prizeSource':None,'metadataSource':None},latest).get('prizeSource') is None
+assert fresh['prize'] is None and dated['prize']==15000 and latest['prize']==30000
+print('PASS: preserve dated surface and prize evidence as atomic bundles, reject mismatched year/gender and prevent source regression.')
