@@ -2,21 +2,48 @@
 import runpy,pathlib,json,urllib.request,re,concurrent.futures,datetime as dt,tempfile,os
 from lxml import html
 M=runpy.run_path(str(pathlib.Path(__file__).with_name('explorer-data.py')));text=M['text'];BASE=M['BASE'];CACHE=M['CACHE'];OUT=pathlib.Path('/tmp/rally-explorer-meta');OUT.mkdir(exist_ok=True)
+def edition_identity(url):
+ if not isinstance(url,str):return None
+ m=re.fullmatch(r'https://www\.tennisexplorer\.com/([a-z0-9-]+)/(20[0-9]{2})/(atp-men|wta-women)/?(?:\?type=(?:single|double))?',url)
+ return m.groups() if m else None
+
+def parse_event_fields(line):
+ # Only the edition summary, never round payouts or inferred tier values.
+ court_map={'various surfaces':'MIXED','clay':'CLAY','grass':'GRASS','hard':'HARD','carpet':'CARPET'}
+ courts={v for k,v in court_map.items() if re.search(r'\b'+k+r'\b',line,re.I)}
+ result={'surface':next(iter(courts)) if len(courts)==1 else None,
+         'venue':'I' if re.search(r'\bindoors?\b',line,re.I) else 'O' if re.search(r'\boutdoors?\b',line,re.I) else None}
+ # Summary tokens are comma-separated, but comma-grouped currency is one token.
+ amounts=[]
+ for token in re.split(r',\s+',line.strip().strip('()')):
+  m=re.fullmatch(r'(?:prize money:\s*)?([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,3}(?:[ .][0-9]{3})+|[0-9]+)(?:\.([0-9]{1,2}))?\s*([$€£])',token.strip(),re.I)
+  if m:amounts.append(m.groups())
+ if len(amounts)==1 and sum(line.count(c) for c in '$€£')==1:
+  whole,decimal,symbol=amounts[0]
+  value=float(re.sub(r'[, .]','',whole)+('.'+decimal if decimal else ''))
+  if 0<value<1e9:result.update(prize=value,currency={'$':'USD','€':'EUR','£':'GBP'}[symbol])
+ return result
+
 def fetch(url,kind,refresh=False):
  path=OUT/(kind+'-'+re.sub('[^a-zA-Z0-9]+','_',url.removeprefix(BASE))+'.json')
  if path.exists() and not refresh:
   try:
    cached=json.loads(path.read_text())
-   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=4) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
+   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=5) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
   except (OSError,ValueError):pass
  try:
   fetch_url=url
-  try:body=urllib.request.urlopen(fetch_url,timeout=18).read()
+  def read(target):
+   with urllib.request.urlopen(target,timeout=18) as response:
+    if kind=='event' and edition_identity(url) and edition_identity(response.geturl())!=edition_identity(url):
+     raise ValueError('Tournament metadata redirected to a different edition')
+    return response.read()
+  try:body=read(fetch_url)
   except OSError:
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
-   body=urllib.request.urlopen(fetch_url,timeout=18).read()
-  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':4}
+   body=read(fetch_url)
+  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':5}
   if kind=='event':
    h=doc.xpath('//h1')
    if not h:raise ValueError('Tournament metadata page has no verified heading')
@@ -24,9 +51,7 @@ def fetch(url,kind,refresh=False):
    edition=re.search(r'/(20\d{2})/',url)
    if edition and edition[1] not in result['title']:raise ValueError('Tournament edition heading does not match requested year')
    box=doc.xpath('//h1/following-sibling::div[1]');line=text(box[0]) if box else '';country=re.search(r'\(([^()]*)\)$',result['title']);result['hostName']=country[1] if country else None
-   result['surface']=next((v for k,v in [('various surfaces','MIXED'),('clay','CLAY'),('grass','GRASS'),('hard','HARD'),('carpet','CARPET')] if k in line.lower()),None);result['venue']='I' if 'indoors' in line.lower() else None
-   money=re.search(r'([\d, .]+)\s*([$€£])',line)
-   if money:result.update(prize=float(money[1].replace(',','').replace(' ','')),currency={'$':'USD','€':'EUR','£':'GBP'}[money[2]])
+   result.update(parse_event_fields(line))
    point=next((text(r.xpath('./td')[-1]) for r in doc.xpath('//table[contains(@class,"moneydetails")]//tr') if r.xpath('./td') and text(r.xpath('./td')[0]).lower()=='winner'),None)
    result['winnerPoints']=int(point) if point and point.isdigit() else None;result['rounds']={}
    for r in doc.xpath('//table[contains(@class,"result")]//tr'):

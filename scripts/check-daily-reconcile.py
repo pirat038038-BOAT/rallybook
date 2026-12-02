@@ -893,3 +893,53 @@ for invalid in ((retry_now+dt.timedelta(minutes=1)).isoformat(),'invalid','2026-
 moved={**candidate,'date':(dt.date.fromisoformat(candidate['date'])+dt.timedelta(days=1)).isoformat()}
 assert pick([moved],{candidate['id']:p},retry_now)[0]==[moved]
 print('PASS: newest valid detail timestamp, exact cooldown boundary and moved local date isolation.')
+
+# Tournament metadata must be available on --fast hourly runs. Offline tests
+# use the observed Angers summary format and verified exact edition crosswalk.
+M=runpy.run_path(str(pathlib.Path(__file__).with_name('enrich-schedule.py')))
+parse_fields=M['parse_event_fields']
+assert parse_fields('(100,000 €, indoors, women)')=={'surface':None,'venue':'I','prize':100000.0,'currency':'EUR'}
+assert parse_fields('(30,000 $, hard, indoors, men)')['surface']=='HARD'
+assert parse_fields('(15,000 $, clay, outdoors, women)')['venue']=='O'
+for malformed in ('(-100,000 €, indoors)','(100-200 €, indoors)','(100,00 €, indoors)','(100 € , 200 $, indoors)'):
+ assert 'prize' not in parse_fields(malformed)
+assert M['edition_identity']('https://www.tennisexplorer.com/angers/2026/wta-women/')==M['edition_identity']('https://www.tennisexplorer.com/angers/2026/wta-women/?type=double')
+assert M['edition_identity']('https://example.org/angers/2026/wta-women/') is None
+url='https://www.tennisexplorer.com/angers/2026/wta-women/'
+base={'url':url,'gender':'women','surface':None,'prize':None,'currency':None,'venue':'I'}
+other={**base,'url':url.replace('2026','2025')}
+generic={**base,'eventIdentity':'unlinked_source_group'}
+doc={'date':retry_now.date().isoformat(),'events':{'a':base,'b':other,'c':generic},'matches':[['a1',None,'a'],['a2',None,'a'],['b1',None,'b'],['c1',None,'c']]}
+calls=[]
+def metadata_fetch(u,kind):
+ calls.append(u)
+ return {'url':u,'source':u,'surface':'CLAY','prize':15000,'currency':'USD'}
+result=E['hourly_metadata']([doc],retry_now,limit=1,fetcher=metadata_fetch)
+assert base['prize']==100000 and base['currency']=='EUR' and base['surface']=='HARD'
+assert base['surfaceSource']=='https://www.wtatennis.com/tournaments/2056/angers/2026/'
+assert calls==[other['url']] and generic['surface'] is None
+assert result['before']['both']==0 and result['after']['both']==3 and result['after']['matches']==4
+missing={**other,'surface':None,'prize':None,'currency':None,'surfaceSource':None,'prizeSource':None}
+doc2={'date':doc['date'],'events':{'b':missing},'matches':[['b1',None,'b']]}
+result=E['hourly_metadata']([doc2],retry_now+dt.timedelta(hours=1),fetcher=metadata_fetch,overrides={})
+assert result['cooldown']==1 and not result['attempts']
+result=E['hourly_metadata']([doc2],retry_now+dt.timedelta(hours=6),fetcher=lambda u,k:{'url':u,'source':url,'surface':'HARD','prize':999,'currency':'USD'},overrides={})
+assert result['attempts'][0]['outcome']=='request_or_identity_failed' and missing['prize'] is None
+print('PASS: exact tournament prize and surface recovery, currency integrity, unlinked guard, cooldown and coverage.')
+
+# Historical queue receives reserved capacity without exceeding total budget.
+def sample_meta(i,day):
+ e={'url':f'https://www.tennisexplorer.com/meta-test-{i}/2026/wta-women/','gender':'women','surface':None,'prize':None}
+ return {'date':day,'events':{'e':e},'matches':[[str(i),None,'e']]}
+samples=[sample_meta(i,retry_now.date().isoformat() if i<10 else '2026-01-01') for i in range(15)]
+result=E['hourly_metadata'](samples,retry_now,limit=8,fetcher=metadata_fetch,overrides={})
+assert result['recentSelected']==6 and result['historicalSelected']==2 and len(result['attempts'])==8
+assert result['todayAfter']['both']==6 and result['after']['both']==8
+assert result['deferred']==7
+# An unverified indoor=hard legacy value can be corrected using explicit
+# clay evidence; a conflicting already-verified field is preserved.
+legacy={'surface':'HARD','venue':'I','prize':None}
+observation={'surface':'CLAY','venue':'I','surfaceSource':url,'prize':15000,'currency':'USD','prizeSource':url}
+assert E['apply_exact_metadata'](legacy,observation)==2 and legacy['surface']=='CLAY'
+assert E['apply_exact_metadata'](legacy,{**observation,'surface':'GRASS','prize':20000})==0
+print('PASS: bounded archive rotation, current-day coverage and explicit correction of ambiguous legacy indoor surface.')

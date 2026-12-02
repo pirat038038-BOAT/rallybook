@@ -27,6 +27,120 @@ def explicit_heading_code(event, observation):
     if event.get('itfEditionCode') not in (None,'',code):return None
     return code
 
+COURTS={'HARD','CLAY','GRASS','CARPET','MIXED'}
+def exact_edition(event):
+    if event.get('eventIdentity')=='unlinked_source_group':return None
+    url=event.get('url')
+    if not isinstance(url,str):return None
+    m=re.fullmatch(r'https://www\.tennisexplorer\.com/[a-z0-9-]+/20[0-9]{2}/(atp-men|wta-women)/?(?:\?type=(?:single|double))?',url)
+    if not m or event.get('gender')!=('women' if m[1]=='wta-women' else 'men'):return None
+    return canonical(url)
+
+def valid_prize(event):
+    p=event.get('prize')
+    return type(p) in (int,float) and 0<p<1e9 and event.get('currency') in ('USD','EUR','GBP','AUD','CAD','CHF','JPY','CNY')
+
+def verified_surface(event):
+    return event.get('surface') in COURTS and not (event.get('surface')=='HARD' and event.get('venue')=='I' and not event.get('surfaceSource'))
+
+def metadata_coverage(documents):
+    counts={'matches':0,'surface':0,'prize':0,'both':0,'unlinkedOrInvalidEdition':0}
+    for doc in documents:
+        for row in doc.get('matches',[]):
+            e=doc.get('events',{}).get(row[2],{})
+            surface=verified_surface(e);prize=valid_prize(e)
+            counts['matches']+=1;counts['surface']+=int(surface);counts['prize']+=int(prize)
+            counts['both']+=int(surface and prize)
+            counts['unlinkedOrInvalidEdition']+=int(exact_edition(e) is None)
+    return counts
+
+def apply_exact_metadata(event,observation):
+    # A prize/currency pair is indivisible. Never mix currencies or silently
+    # overwrite a conflicting verified field from another source.
+    changed=0
+    if observation.get('surface') in COURTS and observation.get('surfaceSource'):
+        if not verified_surface(event) or (event.get('surface')==observation['surface'] and not event.get('surfaceSource')):
+            event.update(surface=observation['surface'],surfaceSource=observation['surfaceSource'])
+            if observation.get('venue') in ('I','O'):event['venue']=observation['venue']
+            changed+=1
+    if valid_prize(observation) and observation.get('prizeSource'):
+        if not valid_prize(event) or (event.get('prize')==observation['prize'] and event.get('currency')==observation['currency'] and not event.get('prizeSource')):
+            event.update(prize=observation['prize'],currency=observation['currency'],prizeSource=observation['prizeSource'],metadataSource=observation['prizeSource'])
+            changed+=1
+    return changed
+
+def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None):
+    # Cover current and historical dated fixtures, with one lookup per exact
+    # edition, a bounded batch and retry clock saved in the dated records.
+    # Missing or unlinked fixtures remain in coverage denominators.
+    fetcher=fetcher or fetch
+    if overrides is None:
+        overrides=json.loads((ROOT/'scripts/event-metadata-overrides.json').read_text())
+    report={'before':metadata_coverage(documents),'limit':limit,'attempts':[],'filledFields':0,'cooldown':0,'deferred':0}
+    groups={};weights={};recent=set();today=now.date().isoformat();cutoff=(now.date()-dt.timedelta(days=7)).isoformat()
+    today_docs=[d for d in documents if d.get('date')==today]
+    report['todayBefore']=metadata_coverage(today_docs)
+    for d in documents:
+        for row in d.get('matches',[]):
+            e=d.get('events',{}).get(row[2],{});u=exact_edition(e)
+            if not u:continue
+            if u not in groups:groups[u]={}
+            groups[u][id(e)]=e
+            weights[u]=weights.get(u,0)+(3 if d.get('date')==today else 1)
+            if d.get('date','')>=cutoff:recent.add(u)
+    ready=[]
+    for u,group in groups.items():
+        records=list(group.values())
+        # Explicit per-field source overrides are manually verified exact
+        # edition crosswalks. Legacy overrides without field sources are
+        # not elevated to new proof.
+        override=overrides.get(u,{})
+        for e in records:report['filledFields']+=apply_exact_metadata(e,override)
+        # Reuse only mutually consistent, explicitly sourced fields.
+        surfaces={(e['surface'],e.get('venue'),e['surfaceSource']) for e in records if verified_surface(e) and e.get('surfaceSource')}
+        prizes={(e['prize'],e['currency'],e['prizeSource']) for e in records if valid_prize(e) and e.get('prizeSource')}
+        cached={}
+        if len(surfaces)==1:cached.update(zip(('surface','venue','surfaceSource'),next(iter(surfaces))))
+        if len(prizes)==1:cached.update(zip(('prize','currency','prizeSource'),next(iter(prizes))))
+        for e in records:report['filledFields']+=apply_exact_metadata(e,cached)
+        if all(verified_surface(e) and valid_prize(e) for e in records):continue
+        times=[]
+        for e in records:
+            try:
+                t=dt.datetime.fromisoformat(e.get('metadataAttemptAt',''))
+                if t.tzinfo and t<=now:times.append(t)
+            except (TypeError,ValueError):pass
+        last=max(times,default=None)
+        if last and now-last<dt.timedelta(hours=6):
+            report['cooldown']+=1;continue
+        ready.append((last.timestamp() if last else float('-inf'),-weights[u],u))
+    ready.sort();report['deferred']=max(0,len(ready)-limit)
+    # Reserve two of eight requests for historical editions; unused slots
+    # transfer to the other queue. Current fixtures retain priority.
+    near=[v for v in ready if v[2] in recent];history=[v for v in ready if v[2] not in recent]
+    reserve=min(2,limit//4,len(history));chosen=near[:limit-reserve]+history[:reserve]
+    remaining=[v for v in near[limit-reserve:]+history[reserve:] if v not in chosen]
+    chosen+=remaining[:max(0,limit-len(chosen))]
+    selected=[v[2] for v in chosen]
+    report['recentSelected']=sum(u in recent for u in selected);report['historicalSelected']=sum(u not in recent for u in selected)
+    def retrieve(u):
+        try:return u,fetcher(u,'event')
+        except Exception:return u,{'error':'request_failed'}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        for u,r in pool.map(retrieve,selected):
+            records=list(groups[u].values())
+            for e in records:e['metadataAttemptAt']=now.isoformat()
+            accepted=isinstance(r,dict) and not r.get('error') and r.get('url')==u and exact_edition({'url':r.get('source'),'gender':records[0]['gender']})==u
+            n=0
+            if accepted:
+                observed={**r,'surfaceSource':r['source'],'prizeSource':r['source']}
+                for e in records:n+=apply_exact_metadata(e,observed)
+            report['filledFields']+=n
+            report['attempts'].append({'edition':u,'outcome':'filled' if n else 'no_verified_missing_fields' if accepted else 'request_or_identity_failed','fieldsFilled':n})
+    report['after']=metadata_coverage(documents)
+    report['todayAfter']=metadata_coverage(today_docs)
+    return report
+
 def enrich(documents, profiles=False):
     events={}; shared={}
     for d in documents:

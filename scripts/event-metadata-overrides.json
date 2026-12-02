@@ -1,1 +1,40 @@
-{"https://www.tennisexplorer.com/utr-pro-tennis-series-5/2026/atp-men/":{"prize":10000,"currency":"USD","surface":"MIXED","hostName":"European Union","metadataSource":"https://www.tennisexplorer.com/utr-pro-tennis-series-5/2026/atp-men/","verifiedOn":"2026-11-02"},"https://www.tennisexplorer.com/utr-pro-tennis-series-3/2026/atp-men/":{"prize":10000,"currency":"USD","surface":"MIXED","hostName":"USA","metadataSource":"https://noproxy.tennisexplorer.com/utr-pro-tennis-series-3/2026/atp-men/","verifiedOn":"2026-11-02"}}
+{
+  "https://www.tennisexplorer.com/utr-pro-tennis-series-5/2026/atp-men/": {
+    "prize": 10000,
+    "currency": "USD",
+    "surface": "MIXED",
+    "hostName": "European Union",
+    "metadataSource": "https://www.tennisexplorer.com/utr-pro-tennis-series-5/2026/atp-men/",
+    "verifiedOn": "2026-11-02"
+  },
+  "https://www.tennisexplorer.com/utr-pro-tennis-series-3/2026/atp-men/": {
+    "prize": 10000,
+    "currency": "USD",
+    "surface": "MIXED",
+    "hostName": "USA",
+    "metadataSource": "https://noproxy.tennisexplorer.com/utr-pro-tennis-series-3/2026/atp-men/",
+    "verifiedOn": "2026-11-02"
+  },
+  "https://www.tennisexplorer.com/angers/2026/wta-women/": {
+    "surface": "HARD",
+    "venue": "I",
+    "surfaceSource": "https://www.wtatennis.com/tournaments/2056/angers/2026/",
+    "prize": 100000,
+    "currency": "EUR",
+    "prizeSource": "https://www.tennisexplorer.com/angers/2026/wta-women/",
+    "metadataSource": "https://www.tennisexplorer.com/angers/2026/wta-women/",
+    "verifiedOn": "2026-12-02",
+    "verificationNote": "Exact 2026 Angers edition; WTA confirms indoor hard and USD 115000 total commitment, TennisExplorer reports EUR 100000. Retain the reported EUR amount, do not sum or convert."
+  },
+  "https://www.tennisexplorer.com/quito-wta/2026/wta-women/": {
+    "surface": "CLAY",
+    "venue": "O",
+    "surfaceSource": "https://www.wtatennis.com/tournaments/1118/quito-open-quito-ecu/2026",
+    "prize": 115000,
+    "currency": "USD",
+    "prizeSource": "https://www.tennisexplorer.com/quito-wta/2026/wta-women/",
+    "metadataSource": "https://www.tennisexplorer.com/quito-wta/2026/wta-women/",
+    "verifiedOn": "2026-12-02",
+    "verificationNote": "Exact Quito 2026 edition. WTA confirms outdoor clay and USD 115000 commitment; TennisExplorer calendar publishes USD 115000 prize money."
+  }
+}
