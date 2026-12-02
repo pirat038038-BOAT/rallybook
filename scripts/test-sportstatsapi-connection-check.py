@@ -162,5 +162,40 @@ class Tests(unittest.TestCase):
         self.assertEqual(result["identitySchemaDiagnostic"]["match_idDecimalString"],1)
         self.assertNotIn("Alpha",json.dumps(result))
 
+
+    def test_codes_only_fixture_and_private_set_preview(self):
+        A=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
+        m={"sport":"volleyball","code":"m4fti","league_code":"l4wq","league_name":"Example League","start_at":"2026-12-01T01:00:00Z","status":"Finished","status_code":"final","home_team":{"code":"t2s","name":"Alpha","score":3},"away_team":{"code":"t9k","name":"Beta","score":0},"set_scores":{f"s{i}":{"home":25,"away":20} for i in range(1,4)}}
+        r={"id":"x","a":"Beta","b":"Alpha","competition":"Example League","start":"2026-12-01T08:00:00+07:00","status":"completed","score":["0","3"],"winner":2,"periodScores":[["20"],["25",None]]}
+        self.assertEqual(A["fixture_ids"](m),("m4fti","l4wq","t2s","t9k"))
+        self.assertEqual(A["fixture_ids"]({**m,"match_code":"m4fti"}),A["fixture_ids"](m))
+        self.assertIsNone(A["fixture_ids"]({**m,"match_code":"m907w"}))
+        self.assertIsNone(A["fixture_ids"]({**m,"away_team":{"code":"t2s","name":"Beta"}}))
+        self.assertIsNone(A["fixture_ids"]({**m,"away_team":{"id":9,"name":"Beta"}}))
+        self.assertIsNone(A["fixture_ids"]({**m,"league_code":"../bad"}))
+        self.assertEqual(A["compare"]([m,m],[r],"2026-12-01")["ambiguousMatches"],1)
+        self.assertEqual(A["compare"]([m,{**m,"code":"m907w"}],[r],"2026-12-01")["ambiguousMatches"],1)
+        self.assertEqual(A["compare"]([m],[r],"2026-12-01")["potentialFinalSetRecovery"],1)
+        payload={"success":True,"data":[m],"meta":{"offset":0,"total":1,"limit":100,"sources":[{"name":"Example","licence":"Example terms","attribution":"Example credit"}]}}
+        preview={}
+        report=M["probe"]("test","2026-12-01",Opener(json.dumps(payload).encode()),local=[r],private_preview=preview)
+        self.assertEqual(report["withTeamIdentifiers"],1)
+        self.assertEqual(report["withCompleteFixtureIdentity"],1)
+        self.assertEqual(report["withCodeFixtureIdentity"],1)
+        self.assertEqual(report["identitySchemaDiagnostic"]["completeCodeIdentity"],1)
+        self.assertTrue(report["coverageDiagnostic"]["sourcePageComplete"])
+        self.assertEqual(report["privatePreviewStatus"],"ready")
+        self.assertEqual(report["proposedMissingCells"],4)
+        self.assertTrue(all(x["providerMatchId"]=="m4fti" for x in preview["proposedMissingCells"]))
+        self.assertEqual(r["periodScores"],[["20"],["25",None]])
+        self.assertNotIn("m4fti",json.dumps(report))
+
+    def test_offset_pagination_requires_complete_evidence(self):
+        p={"data":[{}],"meta":{"offset":0,"total":1,"limit":100}}
+        self.assertTrue(M["complete_source_page"](p))
+        for change in ({"offset":1},{"total":2},{"limit":0},{"has_more":True},{"next_cursor":"more"},{"warnings":["ignored"]},{"total":True}):
+            self.assertFalse(M["complete_source_page"]({**p,"meta":{**p["meta"],**change}}))
+        self.assertFalse(M["complete_source_page"]({"data":[{}],"meta":{}}))
+
 if __name__=="__main__":
     unittest.main()
