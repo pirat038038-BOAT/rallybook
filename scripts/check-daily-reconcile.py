@@ -988,3 +988,19 @@ assert result['todayGapsAfter']['byLevel']['unconfirmed']['missingIdentity']==1
 assert result['todayAfter']['both']==25
 assert len(result['attempts'])==8
 print('PASS: actual daily metadata gaps by level, missing identity separation and priority with bounded historical rotation.')
+
+# Tournament summary extraction: a header's adjacent metadata can be
+# wrapped in different HTML elements, but round payout tables are never
+# a substitute for the total purse and wrong-gender summaries are rejected.
+parse_summary=M['parse_event_summary']
+def summary_doc(markup):
+ return R['html'].fromstring('<main><h1>Example 2026</h1>'+markup+'</main>').xpath('//h1')[0]
+assert parse_summary(summary_doc('<div>Edition information</div><p>(15,000 $, hard, women)</p>'),'women')=={'surface':'HARD','venue':None,'prize':15000.0,'currency':'USD'}
+assert parse_summary(summary_doc('<span>(56,700 €, indoors, men)</span>'),'men')=={'surface':None,'venue':'I','prize':56700.0,'currency':'EUR'}
+assert parse_summary(summary_doc('<p>15,000 $, clay, women</p>'),'women')['surface']=='CLAY'
+assert parse_summary(summary_doc('<p>(15,000 $, clay, men)</p>'),'women')=={'surface':None,'venue':None}
+conflicting=parse_summary(summary_doc('<p>(15,000 $, clay, women)</p><div>(30,000 $, hard, women)</div>'),'women')
+assert conflicting=={'surface':None,'venue':None}
+assert parse_summary(summary_doc('<div><table><tr><td>(1,500 $, hard, women)</td></tr></table></div>'),'women')=={'surface':None,'venue':None}
+assert parse_summary(summary_doc('<div>Unrelated information</div><h2>Draw</h2><p>(15,000 $, hard, women)</p>'),'women')=={'surface':None,'venue':None}
+print('PASS: adjacent edition summaries, gender and conflict guards, no round payout inference.')
