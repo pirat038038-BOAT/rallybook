@@ -331,6 +331,132 @@ def basketball_espn_ncaa_scope(f,row):
  scope=(M['country_key'](f.get('country')),f.get('leagueId'),f.get('league'))
  expected={('US','116','NCAA'):'men',('US','423','NCAA Women'):'women'}.get(scope)
  return bool(expected and basketball_espn_ncaa_context(row)==(expected,f.get('season')))
+# Exact, individually reviewed ESPN display aliases from Dec 1–3 retained
+# boards. These are additional provider-specific names, not replacements
+# for the existing canonical alias dictionary.
+BASKETBALL_ESPN_TEAM_ALIASES={
+ ('US','116','NCAA'):{
+  180:("Clemson","Clemson Tigers"),
+  181:("Colorado","Colorado Buffaloes"),
+  188:("Hofstra","Hofstra Pride"),
+  194:("NC State","NC State Wolfpack"),
+  196:("Norfolk State","Norfolk State Spartans"),
+  197:("Providence","Providence Friars"),
+  208:("Brown","Brown Bears"),
+  214:("Grand Canyon","Grand Canyon Lopes"),
+  218:("South Florida","South Florida Bulls"),
+  226:("Charleston Southern","Charleston Southern Buccaneers"),
+  229:("East Tennessee St","East Tennessee State Buccaneers"),
+  230:("Florida Atlantic","Florida Atlantic Owls"),
+  243:("Seattle","Seattle U Redhawks"),
+  1500:("George Washington","George Washington Revolutionaries"),
+  1806:("Alabama A&M","Alabama A&M Bulldogs"),
+  1818:("Arkansas-Pine Bluff","Arkansas-Pine Bluff Golden Lions"),
+  1822:("Auburn","Auburn Tigers"),
+  1843:("Bryant University","Bryant Bulldogs"),
+  1850:("California","California Golden Bears"),
+  1866:("Citadel","The Citadel Bulldogs"),
+  1867:("Cleveland State","Cleveland State Vikings"),
+  1870:("Colorado State","Colorado State Rams"),
+  1871:("Columbia","Columbia Lions"),
+  1894:("Eastern Illinois","Eastern Illinois Panthers"),
+  1898:("Ecclesia","Ecclesia Royals"),
+  1914:("Florida State","Florida State Seminoles"),
+  1945:("Illinois State","Illinois State Redbirds"),
+  1959:("Kansas","Kansas Jayhawks"),
+  1983:("Marquette","Marquette Golden Eagles"),
+  1999:("Middle Tenn. St.","Middle Tennessee Blue Raiders"),
+  2006:("Missouri","Missouri Tigers"),
+  2041:("North Dakota","North Dakota Fighting Hawks"),
+  2049:("Northern Iowa","Northern Iowa Panthers"),
+  2053:("Northwestern","Northwestern Wildcats"),
+  2054:("Northwestern St.","Northwestern State Demons"),
+  2059:("Oklahoma","Oklahoma Sooners"),
+  2060:("Oklahoma State","Oklahoma State Cowboys"),
+  2062:("Ole Miss","Ole Miss Rebels"),
+  2065:("Oregon","Oregon Ducks"),
+  2079:("Pittsburgh","Pittsburgh Panthers"),
+  2091:("Rhode Island","Rhode Island Rams"),
+  2093:("Rider","Rider Broncs"),
+  2098:("SE Louisiana","SE Louisiana Lions"),
+  2116:("South Carolina","South Carolina Gamecocks"),
+  2127:("St. John's (N.Y.)","St. John's Red Storm"),
+  2128:("St. Louis Billikens","Saint Louis Billikens"),
+  2130:("St. Marys (CA)","Saint Mary's Gaels"),
+  2137:("Syracuse","Syracuse Orange"),
+  2140:("Temple","Temple Owls"),
+  2141:("Tennessee","Tennessee Volunteers"),
+  2143:("Tennessee Tech","Tennessee Tech Golden Eagles"),
+  2166:("UCLA","UCLA Bruins"),
+  2174:("UT Arlington","UT Arlington Mavericks"),
+  2177:("UTEP","UTEP Miners"),
+  2179:("UConn","UConn Huskies"),
+  2188:("Villanova","Villanova Wildcats"),
+  2190:("Virginia Tech","Virginia Tech Hokies"),
+  2191:("Wagner","Wagner Seahawks"),
+  2214:("Wisconsin","Wisconsin Badgers"),
+  2218:("Youngstown State","Youngstown State Penguins"),
+  3332:("Virginia-Lynchburg","Virginia Lynchburg Dragons"),
+  3334:("Waldorf College","Waldorf Warriors"),
+  5628:("Florida International","Florida International Panthers"),
+  5866:("Stonehill","Stonehill Skyhawks"),
+ },
+ ('US','423','NCAA Women'):{
+  6729:("Air Force W","Air Force Falcons"),
+  6732:("Alabama State W","Alabama State Lady Hornets"),
+  6737:("Alcorn State W","Alcorn State Lady Braves"),
+  6740:("American University W","American University Eagles"),
+  6750:("Arkansas-Pine Bluff W","Arkansas-Pine Bluff Golden Lions"),
+  6757:("Ball State W","Ball State Cardinals"),
+  6779:("Bowling Green W","Bowling Green Falcons"),
+  6806:("Carolina University W","Carolina University Bruins"),
+  6808:("Central Arkansas W","Central Arkansas Sugar Bears"),
+  6818:("Chattanooga Mocs W","Chattanooga Mocs"),
+  6847:("Cornell W","Cornell Big Red"),
+  6851:("Dakota Wesleyan W","Dakota Wesleyan Tigers"),
+  6853:("Dartmouth W","Dartmouth Big Green"),
+  6880:("Evansville W","Evansville Purple Aces"),
+  6887:("Florida A&M W","Florida A&M Rattlers"),
+  6953:("Kansas State W","Kansas State Wildcats"),
+  6959:("King Tornado W","King (TN) Tornado"),
+  6977:("Lindenwood W","Lindenwood Lions"),
+  6985:("Louisiana's Ragin' Cajuns W","Louisiana Ragin' Cajuns"),
+  6996:("Maryland W","Maryland Terrapins"),
+  7002:("Md.-East. Shore W","Maryland Eastern Shore Hawks"),
+  7028:("Morehead State W","Morehead State Eagles"),
+  7033:("Mount St. Mary's W","Mount St. Mary's Mountaineers"),
+  7035:("N. Carolina Central W","North Carolina Central Eagles"),
+  7043:("Nevada W","Nevada Wolf Pack"),
+  7047:("New Mexico State W","New Mexico State Aggies"),
+  7053:("North Alabama W","North Alabama Lions"),
+  7083:("Oklahoma State W","Oklahoma State Cowgirls"),
+  7087:("Oral Roberts W","Oral Roberts Golden Eagles"),
+  7122:("SE Missouri State W","Southeast Missouri State Redhawks"),
+  7128:("Saint Marys Gaels W","Saint Mary's Gaels"),
+  7142:("Siena W","Siena Saints"),
+  7151:("South Dakota State Jackrabbits W","South Dakota State Jackrabbits"),
+  7152:("South Dakota W","South Dakota Coyotes"),
+  7153:("South Florida W","South Florida Bulls"),
+  7155:("Southern Illinois W","Southern Illinois Salukis"),
+  7164:("St. Bonaventure W","St. Bonaventure Bonnies"),
+  7167:("St. Louis Billikens W","Saint Louis Billikens"),
+  7176:("Stetson W","Stetson Hatters"),
+  7197:("Texas Tech W","Texas Tech Lady Raiders"),
+  7199:("Texas Southern W","Texas Southern Tigers"),
+  7226:("UNC Wilmington W","UNC Wilmington Seahawks"),
+  7256:("Washington Adventist W","Washington Adventist Shock"),
+  7257:("Washington State W","Washington State Cougars"),
+  7268:("Western Michigan W","Western Michigan Broncos"),
+  7283:("Wisconsin Badgers W","Wisconsin Badgers"),
+  7300:("N. Carolina A&T W","North Carolina A&T Aggies"),
+  7625:("Auburn-Montgomery W","Auburn Montgomery Senators"),
+  7645:("Chadron S. W","Chadron State Eagles"),
+  7721:("New Haven Chargers W","New Haven Chargers"),
+  8084:("Rust Bearcats W","Rust Bearcats"),
+  8095:("Waldorf W","Waldorf Warriors"),
+  8159:("Hannibal-LaGrange W","Hannibal LaGrange Trojans"),
+ },
+}
 def basketball_alias_proposals(valid,primary):
  proposals={}
  for f in valid:
@@ -339,27 +465,37 @@ def basketball_alias_proposals(valid,primary):
   if not aliases:continue
   t=instant(f.get('kickoff_utc'))
   if not t:continue
-  accepted=[]
+  accepted=[];espn_accepted=[];espn_ids_ok=True
+  espn_aliases=BASKETBALL_ESPN_TEAM_ALIASES.get(scope,{})
   for side in ('home','away'):
    raw=f.get(side);key=M['textkey'](raw);tid=f.get(side+'Id')
    alias=aliases.get(tid) if type(tid) is int else None
    # An observed alias is not valid for a changed or missing provider ID.
    if any(M['textkey'](v[0])==key for v in aliases.values()) and (not alias or M['textkey'](alias[0])!=key):
     accepted=[];break
-   accepted.append({key,M['textkey'](alias[1])} if alias and M['textkey'](alias[0])==key else {key})
+   names={key,M['textkey'](alias[1])} if alias and M['textkey'](alias[0])==key else {key}
+   accepted.append(names)
+   extra=espn_aliases.get(tid) if type(tid) is int else None
+   if any(M['textkey'](v[0])==key for v in espn_aliases.values()) and (not extra or M['textkey'](extra[0])!=key):
+    espn_ids_ok=False
+   espn_accepted.append(names|{M['textkey'](extra[1])} if extra and M['textkey'](extra[0])==key else set(names))
   if len(accepted)!=2 or accepted[0]&accepted[1] or not all(accepted):continue
-  if not any(len(s)>1 for s in accepted):continue
+  if not espn_ids_ok or espn_accepted[0]&espn_accepted[1]:espn_accepted=accepted
+  if not any(len(s)>1 for s in espn_accepted):continue
   candidates=[]
   for row in primary:
    u=instant(row.get('start'))
    if u!=t:continue
    x,y=(M['textkey'](row.get(k)) for k in ('a','b'))
    if x==y:continue
-   forward=x in accepted[0] and y in accepted[1];reverse=y in accepted[0] and x in accepted[1]
-   if forward!=reverse:candidates.append((row,reverse))
+   forward=x in espn_accepted[0] and y in espn_accepted[1];reverse=y in espn_accepted[0] and x in espn_accepted[1]
+   if forward!=reverse:
+    legacy=(y in accepted[0] and x in accepted[1]) if reverse else (x in accepted[0] and y in accepted[1])
+    candidates.append((row,reverse,not legacy))
   if len(candidates)!=1:continue
-  row,reverse=candidates[0]
+  row,reverse,espn_only=candidates[0]
   espn=basketball_espn_ncaa_scope(f,row)
+  if espn_only and not espn:continue
   if not espn and (row.get('competition') not in BASKETBALL_SCOPED_LEAGUES.get(scope,()) or not basketball_special_scope(f,row,scope)):continue
   if (not espn and M['country_key'](row.get('country'))!=scope[0]) or not M['compatible_context'](f,row):continue
   if row.get('date')!=t.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat() or row.get('sourceConflicts'):continue
