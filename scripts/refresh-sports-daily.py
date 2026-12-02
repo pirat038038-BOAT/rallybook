@@ -791,19 +791,20 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    jobs.append(('scores24',sport,None,None,day))
    for feed,label in feeds:jobs.append(('espn',sport,feed,label,day))
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'))
- # Reuse only the prior exact-date volleyball board report as an ordering
+ # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
- volleyball_beta_prior={}
- for report in state['sports'].get('volleyball',{}).get('sources',[]):
-  if isinstance(report,dict) and report.get('provider')=='Betapilive' and report.get('status') in ('ok','partial') and isinstance(report.get('date'),str):
-   volleyball_beta_prior[report['date']]=report
+ beta_prior={}
+ for board_sport in ('volleyball','badminton'):
+  for report in state['sports'].get(board_sport,{}).get('sources',[]):
+   if isinstance(report,dict) and report.get('provider')=='Betapilive' and report.get('status') in ('ok','partial') and isinstance(report.get('date'),str):
+    beta_prior[(board_sport,report['date'])]=report
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
   try:
    if time.monotonic()>deadline:raise TimeoutError('Deferred to next hourly update: time budget reached')
    if provider=='ai':rows,report=EXPANDED['aiscore_fetch'](sport)
    elif provider=='beta':
-    if sport=='volleyball':rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=volleyball_beta_prior.get(day.isoformat()))
+    if sport in ('volleyball','badminton'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
     else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
    elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
    else:
