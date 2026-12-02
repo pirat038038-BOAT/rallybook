@@ -341,3 +341,47 @@ with tempfile.TemporaryDirectory() as td:
  assert len(retained)==1 and list(retained)[0] in (Y['detail_attempt_key'](summary),Y['detail_attempt_key'](second))
  assert 'ev_diag' not in str(retained) and 'ev_second' not in str(retained)
 print('PASS: strict summary eligibility, hashed per-event retry rotation and unchanged free call budget')
+
+# Exact provider IDs in a result can use the provider's own player search
+# identity, never infer a binding from the original query or candidate score.
+reference_entry={'source':Y['SEARCH_URL'],'checkedAt':stamp,'bindingStatus':'unverified_candidates','query':'unrelated name','candidates':[{'id':'pl_a','name':'Player A'},{'id':'pl_b','name':'Player B'}]}
+cache_data={'schema':1,'playerSearch':{'unrelated':reference_entry}}
+index=Y['player_reference_index'](cache_data,clock)
+assert set(index)=={'pl_a','pl_b'}
+id_summary=dict(match,side1={'players':['pl_a']},side2={'players':['pl_b']})
+rows,report=Y['collect'](clock,day,fetch=lambda:{'data':[id_summary],'meta':{'as_of':stamp}},enabled=True,player_reference=index)
+assert len(rows)==1 and rows[0]['aId']=='pl_a' and rows[0]['a']=='Player A' and rows[0]['winner']==1
+assert len(rows[0]['playerIdentityEvidence'])==2 and rows[0]['playerIdentityEvidence'][0]['associationBasis']=='exact_provider_player_id'
+assert report['referenceRecoveredMatches']==1 and not report['rejected']
+# String names, unresolved IDs, stale references and conflicting names
+# cannot recover a match; do not infer identity even for exact query names.
+for bad in (dict(id_summary,side2={'players':['Player B']}),dict(id_summary,side2={'players':['pl_missing']})):
+ rows,report=Y['collect'](clock,day,fetch=lambda:{'data':[bad],'meta':{'as_of':stamp}},enabled=True,player_reference=index)
+ assert not rows and report['rejected']==1
+ assert 'pl_missing' not in str(report)
+conflicting=dict(reference_entry,candidates=[{'id':'pl_a','name':'Different Player'}])
+assert set(Y['player_reference_index']({'schema':1,'playerSearch':{'a':reference_entry,'b':conflicting}},clock))=={'pl_b'}
+assert not Y['player_reference_index'](cache_data,clock+dt.timedelta(days=8))
+assert not Y['player_reference_index'](cache_data,clock-dt.timedelta(seconds=1))
+assert not Y['player_reference_index']({'schema':1,'playerSearch':{'a':dict(reference_entry,source='https://example.invalid')}},clock)
+# Mixed identities and bad scores retain the original strict guards.
+for bad in (dict(id_summary,games=[]),dict(id_summary,side2={'players':['pl_a']})):
+ rows,report=Y['collect'](clock,day,fetch=lambda:{'data':[bad],'meta':{'as_of':stamp}},enabled=True,player_reference=index)
+ assert not rows and report['rejected']==1
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[]
+ Y['save_json'](cache,dict(cache_data,seasons={'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},catalogs={'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}}))
+ def reference_fetch(url):
+  calls.append(url)
+  return {'data':[id_summary] if url==Y['URL'] else [],'meta':{'as_of':stamp}}
+ rows,reports=Y['collect_free'](clock,day,cache,p/'quota.json',reference_fetch)
+ assert len(rows)==1 and reports[0]['referenceRecoveredMatches']==1 and reports[0]['referencePlayerIds']==2
+ assert len(calls)<=2 and not any('/events/' in u for u in calls)
+print('PASS: exact provider ID cache recovery, conflict and freshness guards, no additional requests')
+
+assert Y['detail_failure_reason'](ValueError('Invalid participant shape'))=='detail_participant_shape'
+assert Y['detail_failure_reason'](ValueError('Conflicting detail participant'))=='participant_mismatch'
+assert Y['detail_failure_reason'](ValueError('sensitive unrecognized value'))=='invalid_detail_value'
+assert Y['detail_failure_reason'](KeyError('private_key_name'))=='missing_detail_field'
+assert Y['detail_failure_reason'](urllib.error.HTTPError('https://example.invalid',403,'private',{},None))=='http_error'
+print('PASS: specific bounded detail rejection reasons')
