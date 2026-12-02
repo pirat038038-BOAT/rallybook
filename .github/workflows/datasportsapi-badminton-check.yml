@@ -9,9 +9,14 @@ on:
           - full
           - summary
         default: full
+      date_offset:
+        description: 'Bangkok day offset (-7 through +7; provider entitlement applies)'
+        type: string
+        default: '0'
   pull_request:
     paths:
       - 'scripts/badminton-datasportsapi-preview.py'
+      - 'scripts/badminton-datasportsapi-probe.py'
       - 'scripts/badminton-sportsapi.py'
       - 'scripts/refresh-sports-daily.py'
       - '.github/workflows/datasportsapi-badminton-check.yml'
@@ -27,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-datasportsapi-preview.py
+      - run: python3 scripts/badminton-datasportsapi-probe.py --self-test
   probe:
     if: github.event_name == 'workflow_dispatch'
     needs: offline
@@ -38,60 +44,5 @@ jobs:
         env:
           DATASPORTSAPI_KEY: ${{ secrets.DATASPORTSAPI_KEY }}
           FIXTURE_MODE: ${{ inputs.fixture_mode }}
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import datetime as dt
-          import json
-          import os
-          import runpy
-          import sys
-          import urllib.error
-          import urllib.parse
-          import urllib.request
-          from zoneinfo import ZoneInfo
-          
-          key = os.environ.get('DATASPORTSAPI_KEY', '').strip()
-          if not key:
-              sys.exit('DATASPORTSAPI_KEY is missing')
-          day = dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
-          query = urllib.parse.urlencode({'sport':'badminton','date':day,'tz':'Asia/Bangkok'})
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, *args, **kwargs):
-                  return None
-          mode = os.environ.get('FIXTURE_MODE') or 'full'
-          if mode not in ('full', 'summary'):
-              sys.exit('Invalid fixture mode')
-          endpoint = 'https://api.datasportsapi.com/v2/fixtures' + ('/summary' if mode == 'summary' else '')
-          req = urllib.request.Request(endpoint + '?' + query,
-              headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
-          try:
-              with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as response:
-                  payload = json.loads(response.read(8_000_000))
-          except urllib.error.HTTPError as exc:
-              sys.exit('DataSportsAPI HTTP '+str(exc.code)+'; no retry attempted')
-          except Exception:
-              sys.exit('DataSportsAPI connection or JSON validation failed')
-          if not isinstance(payload, dict) or not isinstance(payload.get('data'),list) or not isinstance(payload.get('meta'),dict):
-              sys.exit('Unexpected response envelope')
-          rows, meta = payload['data'], payload['meta']
-          if meta.get('date') != day or meta.get('sport') != 'badminton' or meta.get('tz') != 'Asia/Bangkok':
-              sys.exit('Response scope mismatch')
-          result = {'date':day, 'mode':mode, 'httpStatus':200, 'pageRows':len(rows),
-                    'morePages':bool(meta.get('nextCursor') or meta.get('hasNextPage')),
-                    'providerComplete':meta.get('complete') is True,
-                    'requestsAttempted':1}
-          # Never print credentials, raw payload, source fixture IDs or cursor.
-          print(json.dumps(result, ensure_ascii=True))
-          adapter = runpy.run_path('scripts/badminton-datasportsapi-preview.py')
-          try:
-              normalized, report = adapter['preview']([payload], day, dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat(), mode=mode)
-          except Exception:
-              sys.exit('DataSportsAPI preview validation failed; no data published')
-          print(json.dumps(report, ensure_ascii=True))
-          audit = adapter['archive_overlap'](normalized, day)
-          print(json.dumps({'canonicalOverlap':audit}, ensure_ascii=True))
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
-              out.write('### DataSportsAPI badminton preview\n\n')
-              out.write('```json\n'+json.dumps({'preview':report,'canonicalOverlap':audit},indent=2,ensure_ascii=True)+'\n```\n')
-          PY
+          DATE_OFFSET: ${{ inputs.date_offset }}
+        run: python3 scripts/badminton-datasportsapi-probe.py
