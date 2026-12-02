@@ -200,13 +200,18 @@ def recover_unlinked_event(record,doc):
    if expected!=e['gender']:return False
    if e['level']=='unconfirmed':e['level']='ITF'
    elif e['level']!='ITF':return False
+   e['itfEditionCode']=code[1].upper()
   # Explicit tour evidence is required for a generic Futures group.
   # URL gender alone does not establish tour level.
   if e['level']=='unconfirmed':continue
   prior_candidate=candidates.get(url)
   if prior_candidate and (prior_candidate['level']!=e['level'] or prior_candidate['gender']!=e['gender'] or (prior_candidate['country'] and e['country'] and prior_candidate['country']!=e['country'])):return False
-  # Repeated breadcrumbs must not discard a previously explicit country.
+  # Two different explicit codes for the same URL are conflicting evidence.
+  if prior_candidate and prior_candidate.get('itfEditionCode') and e.get('itfEditionCode') and prior_candidate['itfEditionCode']!=e['itfEditionCode']:return False
+  # Repeated breadcrumbs must not discard previously explicit metadata.
   if prior_candidate and prior_candidate['country'] and not e['country']:e['country']=prior_candidate['country']
+  if prior_candidate and prior_candidate.get('itfEditionCode') and not e.get('itfEditionCode'):
+   e['itfEditionCode']=prior_candidate['itfEditionCode'];e['title']=prior_candidate['title']
   candidates[url]=e
  if len(candidates)!=1:return False
  event=next(iter(candidates.values()))
