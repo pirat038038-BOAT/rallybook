@@ -42,6 +42,31 @@ def badminton_board_games(raw,status,scores,winner):
  if status=='completed' and (any(w>v for w,v in zip(wins,scores)) or max(wins)==2 and (wins!=scores or winner!=wins.index(2)+1)):
   return [[],[]],True
  return parts,False
+def volleyball_board_sets(raw,status,scores,winner):
+ # Numbered set records are not necessarily presented in chronological order.
+ # Never shift a later set into a missing position or accept a duplicate conflict.
+ if status not in ('live','completed') or not isinstance(raw,list):return [[],[]],False
+ sets={}
+ for item in raw:
+  if not isinstance(item,dict):continue
+  kind=str(item.get('type',''))
+  if kind not in ('1','2','3','4','5'):continue
+  value=re.fullmatch(r'(\d{1,3}):(\d{1,3})',str(item.get('value','')))
+  if not value:return [[],[]],False
+  n=int(kind);points=tuple(map(int,value.groups()))
+  if n in sets and sets[n]!=points:return [[],[]],True
+  sets[n]=points
+ if not sets or sorted(sets)!=list(range(1,len(sets)+1)):return [[],[]],False
+ ordered=[sets[n] for n in sorted(sets)]
+ # A completed match requires the explicit set totals to reconcile exactly.
+ # Do not impose a particular point target on other competition formats.
+ if status=='completed':
+  if not isinstance(scores,list) or len(scores)!=2 or not all(type(x) is int and 0<=x<=3 for x in scores):return [[],[]],False
+  if len(ordered)!=sum(scores):return [[],[]],False
+  wins=[sum(a>b for a,b in ordered),sum(b>a for a,b in ordered)]
+  if any(abs(a-b)<2 for a,b in ordered) or wins!=scores or winner not in (1,2) or wins[winner-1]<=wins[2-winner]:return [[],[]],True
+ return [[str(p[i]) for p in ordered] for i in (0,1)],False
+
 def normalize(m,league,sport,checked):
  if sport=='badminton':
   if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid badminton fixture')
@@ -65,6 +90,7 @@ def normalize(m,league,sport,checked):
  periods=[r for r in (m.get('resultScores',[]) if sport!='badminton' else []) if str(r.get('type','')).isdigit() and re.fullmatch(r'\d+:\d+',str(r.get('value','')))];parts=[[r['value'].split(':')[i] for r in periods] for i in range(2)];name=league.get('name') or m.get('uniqueTournamentName') or 'ยังไม่ยืนยันรายการ';gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[DS]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[DS]\b',name,re.I) else ''
  period_conflict=False
  if sport=='badminton':parts,period_conflict=badminton_board_games(m.get('resultScores'),status,scores,winner)
+ if sport=='volleyball':parts,period_conflict=volleyball_board_sets(m.get('resultScores'),status,scores,winner)
  return {**({'periodScoreConflict':True} if period_conflict else {}),'id':'scores24-'+sport+'-'+str(m['id']),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':stamp,'a':teams[0]['name'],'b':teams[1]['name'],'aId':str(teams[0]['id']),'bId':str(teams[1]['id']),'competition':name,'country':league.get('country',{}).get('name',''),'countryBasis':'league','gender':gender,'discipline':m.get('type') if m.get('type') in ('singles','doubles') else 'teams' if sport!='badminton' else 'doubles' if re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if re.search(r'singles|\b[MW]S\b',name,re.I) else '','status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':parts,'prices':[None,None],'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'provider':'Scores24','checkedAt':checked,'sourceContexts':[{'provider':'Scores24','providerMatchId':str(m['id']),'sourceTeamIds':[str(t['id'])for t in teams],'teamIds':[str(t['id'])for t in teams],'leagueName':name,'leagueSlug':league.get('slug') or m.get('leagueSlug'),'tableKey':'Scores24|'+sport+'|'+str(league.get('slug') or m.get('leagueSlug')),'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug']}]}
 def badminton_board_quotes(raw,row,source,checked,audit=None):
  """Only complete, unambiguous same-bookmaker W1/W2 from the verified match row."""
