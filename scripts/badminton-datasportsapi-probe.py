@@ -27,12 +27,49 @@ def quota_headers(headers):
     # Only known numeric values. Do not print arbitrary provider header values.
     result = {}
     for name, field in (('RateLimit-Limit','limit'),('RateLimit-Remaining','remaining'),
+                        ('RateLimit-Reset','resetSeconds'),
                         ('X-RateLimit-Limit','xLimit'),('X-RateLimit-Remaining','xRemaining'),
                         ('Retry-After','retryAfterSeconds')):
         raw = headers.get(name)
         if isinstance(raw,str) and raw.isascii() and raw.isdecimal() and len(raw)<=10:
             result[field] = int(raw)
     return result
+
+ERROR_CODES = {
+    401: {'unauthorized':'authentication_failed'},
+    403: {'endpoint_not_in_plan':'endpoint_not_in_plan',
+          'history_not_in_plan':'history_not_in_plan',
+          'ip_not_allowed':'ip_not_allowed'},
+    429: {'quota_exceeded':'quota_exceeded','rate_limited':'rate_limited'},
+}
+
+def error_status(exc):
+    fallback={401:'authentication_failed',403:'access_denied',429:'rate_limited'}.get(exc.code,'http_error')
+    try:
+        body=exc.read(16385)
+        if len(body)>16384:return fallback
+        value=json.loads(body)
+        error=value.get('error')
+        code=error.get('code') if isinstance(error,dict) else None
+        return ERROR_CODES.get(exc.code,{}).get(code,fallback) if isinstance(code,str) else fallback
+    except (OSError,ValueError,TypeError,AttributeError):
+        return fallback
+
+def quota_advice(headers, now, status):
+    # Quota is account-wide, not a separate allocation for each sport.
+    info={'scope':'shared_account','automaticRequestsEnabled':False,
+          'planningDailyLimit':100,'planningRequestsPerMinute':10}
+    remaining=headers.get('remaining')
+    if remaining is not None:info['remaining']=remaining
+    waits=[]
+    if status in ('rate_limited','quota_exceeded'):
+        waits.append(max(60,headers.get('retryAfterSeconds',0)))
+    if remaining==0 or status=='quota_exceeded':
+        midnight=dt.datetime.combine(now.astimezone(dt.timezone.utc).date()+dt.timedelta(days=1),dt.time(),tzinfo=dt.timezone.utc)
+        waits.append(headers.get('resetSeconds',max(1,int((midnight-now).total_seconds()))))
+    if waits:
+        info['notBefore']=(now+dt.timedelta(seconds=max(1,*waits))).astimezone(dt.timezone.utc).isoformat()
+    return info
 
 def probe(key, mode, offset, now=None, opener=None):
     now = now or dt.datetime.now(TZ)
@@ -57,8 +94,9 @@ def probe(key, mode, offset, now=None, opener=None):
                 return dict(report,status='response_too_large')
             payload=json.loads(body)
     except urllib.error.HTTPError as exc:
-        status={401:'authentication_failed',403:'access_denied',429:'rate_limited'}.get(exc.code,'http_error')
-        return dict(report,status=status,httpStatus=exc.code,quotaHeaders=quota_headers(exc.headers or {}))
+        status=error_status(exc)
+        headers=quota_headers(exc.headers or {})
+        return dict(report,status=status,httpStatus=exc.code,quotaHeaders=headers,quotaAdvice=quota_advice(headers,now,status))
     except (OSError,ValueError,TypeError):
         return dict(report,status='connection_or_json_failed')
     try:
@@ -66,7 +104,8 @@ def probe(key, mode, offset, now=None, opener=None):
     except (ValueError,TypeError,KeyError,AttributeError):
         return dict(report,status='response_validation_failed')
     audit=P['archive_overlap'](rows,day)
-    return dict(report,status='preview_ok' if preview['boardComplete'] else 'preview_partial',preview=preview,canonicalOverlap=audit)
+    status='preview_ok' if preview['boardComplete'] else 'preview_partial'
+    return dict(report,status=status,preview=preview,canonicalOverlap=audit,quotaAdvice=quota_advice(report.get('quotaHeaders',{}),now,status))
 
 def main():
     try:
@@ -110,6 +149,18 @@ def self_test():
     assert r['status']=='preview_ok' and r['preview']['accepted']==0 and r['quotaHeaders']['remaining']==99
     def malformed(req,timeout):return Response(b'{}')
     assert probe('synthetic-secret','full',0,now,malformed)['status']=='response_validation_failed'
+    def denied(req,timeout):
+        body=io.BytesIO(json.dumps({'error':{'code':'history_not_in_plan','message':'private raw message'}}).encode())
+        raise urllib.error.HTTPError(req.full_url,403,'denied',{},body)
+    r=probe('synthetic-secret','full',-7,now,denied)
+    assert r['status']=='history_not_in_plan' and 'private raw message' not in json.dumps(r)
+    def exhausted(req,timeout):
+        body=io.BytesIO(b'{"error":{"code":"quota_exceeded"}}')
+        raise urllib.error.HTTPError(req.full_url,429,'blocked',{'RateLimit-Remaining':'0','RateLimit-Reset':'7200','Retry-After':'120'},body)
+    r=probe('synthetic-secret','summary',0,now,exhausted)
+    assert r['status']=='quota_exceeded' and r['quotaAdvice']['scope']=='shared_account'
+    assert dt.datetime.fromisoformat(r['quotaAdvice']['notBefore'])==now+dt.timedelta(hours=2)
+    assert r['requestsAttempted']==1 and not r['quotaAdvice']['automaticRequestsEnabled']
     print('PASS: bounded DataSportsAPI probe date scope, one attempt, redacted rate limits and response guards')
 
 if __name__=='__main__':
