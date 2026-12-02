@@ -730,3 +730,18 @@ assert counts=={'matches':7,'pricedAB':3,'listingAB':2,'listingABMissing':3,'lis
 assert R['level_counts']([])=={}
 assert counts['listingAB']+counts['listingABMissing']+counts['listingABUnknown']==counts['matches']
 print('PASS: valid stored and last observed listing A/B coverage are distinct, invalid/partial pairs stay in denominator.')
+
+
+# Reuse already-fetched edition metadata without additional calls.
+E=runpy.run_path(str(pathlib.Path(__file__).with_name('enrich-daily.py')))
+heading_code=E['explicit_heading_code']
+event={'title':'ITF Test Open','level':'ITF','gender':'women','url':'https://www.tennisexplorer.com/test-open/2026/wta-women/?type=double'}
+obs={'url':'https://www.tennisexplorer.com/test-open/2026/wta-women/','title':'ITF W35 Test Open 2026'}
+assert heading_code(event,obs)=='W35'
+for changes in ({'title':'ITF Test Open 2026 35,000 $'},{'title':'W35 Test Open 2025'},{'title':'W125 Test Open 2026'},{'title':'M25 Test Open 2026'},{'title':'W35 UTR Series 2026'},{'url':'https://www.tennisexplorer.com/other/2026/wta-women/'},{'url':'https://example.com/test-open/2026/wta-women/'},{'error':'network'}):
+ assert heading_code(event,{**obs,**changes}) is None
+for changes in ({'level':'WTA'},{'gender':'men'},{'eventIdentity':'unlinked_source_group'},{'itfEditionCode':'W15'}):
+ assert heading_code({**event,**changes},obs) is None
+assert heading_code(event,None) is None
+assert heading_code({'level':'ITF','gender':'men','url':'https://www.tennisexplorer.com/test-open/2027/atp-men/'},{'url':'https://www.tennisexplorer.com/test-open/2027/atp-men/','title':'M25 Test Open 2027'})=='M25'
+print('PASS: exact edition metadata heading supplies missing ITF code without guessing from prize or changing identity.')
