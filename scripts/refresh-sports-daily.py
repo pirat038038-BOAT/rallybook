@@ -372,6 +372,15 @@ def badminton_can_merge(a,b):
    # non-conflicting archived match ID before reusing a provider binding.
    links=[p for p in r.get('alsoReportedBy',[]) if isinstance(p,dict) and p.get('provider')==s.get('provider') and p.get('source')==s.get('source')]
    if len(links)!=1 or links[0].get('mappingConflict') or not s.get('id') or links[0].get('sourceMatchId')!=s['id']:return False
+   proof=links[0]
+   # A repeated provider fixture ID is not sufficient if its explicit
+   # participant or competition binding has changed. Compare side IDs
+   # in the archived canonical orientation, never across providers.
+   archived=proof.get('teamIds')
+   current=[s.get('aId'),s.get('bId')]
+   if badminton_name_key(r.get('a'))==badminton_name_key(s.get('b')):current=current[::-1]
+   if isinstance(archived,list) and len(archived)==2 and any(x not in (None,'') and y not in (None,'') and x!=y for x,y in zip(archived,current)):return False
+   if any(proof.get(k) not in (None,'') and s.get(k) not in (None,'') and proof[k]!=s[k] for k in ('sourceLeagueId','sourceTournamentId')):return False
  return True
 
 def badminton_initial_review(rows):
