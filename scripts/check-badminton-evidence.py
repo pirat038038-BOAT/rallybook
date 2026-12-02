@@ -508,3 +508,27 @@ assert three[a_key]['lastUsableAt']==t3 and three[a_key]['lastUsableRows']==0
 assert three[b_key]['lastUsableAt']==t1 and len(three)==2
 assert a_key not in source_history(three,[],day+dt.timedelta(days=8),t3)
 print('PASS: source observation history, quota deferrals, rejected rows, empty dated boards and bounded dates')
+
+
+# Explicit doubles partner reordering is a review signal, not proof that
+# two providers refer to the same fixture or individual player identities.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_doubles_order_review')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'doubles-review','exec'),scope)
+review=scope['badminton_doubles_order_review']
+pair_a=dict(base,a='Given Alpha / Other Beta',b='First Gamma / Last Delta',discipline='doubles',competition='Test Masters')
+pair_b=dict(other,a='Other Beta + Given Alpha',b='Last Delta + First Gamma',discipline='doubles',competition='Test Masters Men Doubles')
+result=review([pair_a,pair_b])
+assert result['uniqueReviewPairs']==1 and not result['examples'][0]['reversed']
+assert len(scope['deduplicate']([pair_a,pair_b]))==2
+result=review([pair_a,dict(pair_b,a=pair_b['b'],b=pair_b['a'])])
+assert result['uniqueReviewPairs']==1 and result['examples'][0]['reversed']
+assert review([pair_a,pair_b,dict(pair_b,id='aiscore-badminton-99')])['ambiguousPairs']==2
+for bad in (dict(pair_b,a='O. Beta + Given Alpha'),dict(pair_b,a='Given Alpha + Given Alpha'),
+            dict(pair_b,b='Given Alpha + Last Delta'),dict(pair_b,discipline='singles'),
+            dict(pair_b,gender='women'),dict(pair_b,competition='Other Open Men Doubles'),
+            dict(pair_b,start='2026-12-01T10:00:30+07:00'),dict(pair_b,status='withdrawn'),
+            dict(pair_b,sourceConflicts=[{}]),dict(pair_b,alsoReportedBy=[{'provider':'Third','mappingConflict':True}])):
+ assert review([pair_a,bad])['candidatePairs']==0
+assert review([dict(pair_a,alsoReportedBy=[{'provider':pair_b['provider']}]),pair_b])['candidatePairs']==0
+assert review([pair_a,dict(pair_b,a=pair_a['a'],b=pair_a['b'])])['candidatePairs']==0
+print('PASS: doubles full-name pair order review, bilateral uniqueness, exact kickoff, category and conflict guards')
