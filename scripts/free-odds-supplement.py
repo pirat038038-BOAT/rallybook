@@ -257,6 +257,22 @@ SPORT_LEAGUE_ALIASES['football'].update({
  'paraguaydivisionprofesional':'paraguayanprimera'})
 TEAM_ALIASES['football'].setdefault('honduranliganacional',[]).extend([
  ('UPNFM','Lobos UPNFM'),('FC Motagua','Motagua')])
+# AFC provider labels: only the explicitly observed parent/child scopes.
+# Add parent keys to the index without changing the stored group or region.
+SPORT_LEAGUE_ALIASES['football'].update({'afcchampionsleague2':'afcchampionsleaguetwo'})
+FOOTBALL_PARENT_SCOPES={
+ 'afcchampionsleaguetwogroup'+g:'afcchampionsleaguetwo' for g in 'efgh'}
+FOOTBALL_PARENT_SCOPES.update({
+ 'afcchampionsleagueeliteeastregion':'afcchampionsleagueelite',
+ 'afcchampionsleagueeliteleaguestage':'afcchampionsleagueelite'})
+TEAM_ALIASES['football'].setdefault('afcchampionsleaguetwo',[]).extend([
+ ('The Cong-Viettel FC','Viettel FC','Viettel'),('FC Seoul','Seoul'),
+ ('Adelaide United FC','Adelaide United'),('Shanghai Shenhua FC','Shanghai Shenhua'),
+ ('PKR Svay Rieng','Svay Rieng FC'),('Tai Po FC','Tai Po'),
+ ('Phnom Penh Crown FC','Phnom Penh Crown'),('Kitchee SC','Kitchee'),
+ ('Kuching City','Kuching City FC')])
+TEAM_ALIASES['football'].setdefault('afcchampionsleagueelite',[]).extend([
+ ('Jeonbuk Hyundai Motors','Jeonbuk Motors'),('Port FC','Port')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -270,6 +286,12 @@ def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
  names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
  keys={league_key(n,sport) for n in names if n}
+ if sport=='football':
+  # Only allow a parent scope when no other explicit competition scope
+  # contradicts it. Preserve ambiguity when multiple fixtures share a parent.
+  primary=league_key(row.get('competition'),sport)
+  parent=FOOTBALL_PARENT_SCOPES.get(primary)
+  if parent:keys.add(parent)
  # Never qualify using a source country or a country inferred from the league.
  scoped=COUNTRY_LEAGUES.get(sport,{}).get(country_key(row.get('country')),{})
  keys.update(scoped[k] for k in list(keys) if k in scoped)
