@@ -563,3 +563,30 @@ for msg in ('Conservative source request budget reached; deferred to next hour',
 assert classify(TimeoutError('network timed out'))=='failed'
 assert classify(ValueError('Conservative source request budget reached'))=='failed'
 print('PASS: public badminton source deferrals, true page timestamps, cache retention and freshness history')
+
+
+# A missing second page must not mark the freshly loaded first page as
+# retained cache. Explicitly report the observed page and row shortfalls.
+missing_url=base_url+'?page=2'
+def first_only(url):
+ if url==missing_url:
+  beta['SOURCE_ERRORS'][url]='Conservative source request budget reached; deferred to next hour'
+  raise TimeoutError(beta['SOURCE_ERRORS'][url])
+ return page1,stamp1
+with mock.patch.dict(beta['beta_fetch'].__globals__,{'request':first_only,'beta_extract':lambda body,*args:body,'SOURCE_ERRORS':{}}):
+ partial_rows,partial_report=beta['beta_fetch']('badminton','2026-12-02')
+assert partial_rows and partial_report['status']=='partial'
+assert partial_report['missingPages']==[2] and partial_report['missingPageCount']==1
+assert partial_report['retainedPages']==[] and not partial_report['retainedObservation']
+assert partial_report['pageCoveragePct']==50.0
+assert partial_report['advertisedRowShortfall']==4-len(partial_rows)
+assert partial_report['checkedAt']==stamp1
+ledger=source_history({},[partial_report],day,t3)
+# The observed stamp is retained when eligible, not the later archive time.
+assert ledger[beta_key]['lastUsableAt']==stamp1
+with mock.patch.dict(beta['beta_fetch'].__globals__,{'request':beta_request,'beta_extract':lambda body,*args:body,'SOURCE_ERRORS':{missing_url:'Source temporarily unavailable: HTTP 503'}}):
+ _,retained_report=beta['beta_fetch']('badminton','2026-12-02')
+assert retained_report['retainedPages']==[2] and retained_report['missingPages']==[]
+assert retained_report['retainedObservation'] and retained_report['pageCoveragePct']==100.0
+assert retained_report['status']=='partial'
+print('PASS: distinguish missing versus retained badminton pages and preserve genuine partial observations')
