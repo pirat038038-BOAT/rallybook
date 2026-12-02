@@ -329,6 +329,23 @@ TEAM_ALIASES['football'].setdefault('usamls',[]).extend([
 SPORT_LEAGUE_ALIASES['football'].update({'womensinternationalmatch':'womensinternationalfriendly'})
 FOOTBALL_PARENT_SCOPES.update({'concacafwchampionshipplayin':'concacafchampionshipwomen'})
 FOOTBALL_WOMEN_SCOPES={'womensinternationalfriendly','concacafchampionshipwomen'}
+# Retained December 2 evidence: explicit competition stages and league names.
+FOOTBALL_PARENT_SCOPES.update({
+ 'argentinenacionalbsemifinals':'argentinanacionalb',
+ 'swedishallsvenskanprorelround2':'swedishallsvenskanprorel',
+ 'ligaaufuruguayachampionshipplayofffinals':'uruguaygrandfinals'})
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'indonesialeaguecup':'indonesiacup',
+ 'ligamx':'mexicoligamx',
+ 'saudiproleague':'saudiarabiaproleague'})
+TEAM_ALIASES['football'].setdefault('argentinanacionalb',[]).append(('CA Atlanta','Atlanta'))
+TEAM_ALIASES['football'].setdefault('mexicoligamx',[]).append(('Chivas Guadalajara','Guadalajara'))
+TEAM_ALIASES['football'].setdefault('saudiarabiaproleague',[]).extend([
+ ('Al Shabab Riyadh','Al Shabab'),('Al Ittifaq Dammam','Al Ettifaq'),
+ ('Al Taawon Buraidah','Al Taawoun'),('Al Hilal Riyadh','Al Hilal'),
+ ('Al Draih','Al Diriyah')])
+TEAM_ALIASES['football'].setdefault('uruguaygrandfinals',[]).append(('Liverpool Montevideo','Liverpool'))
+TEAM_ALIASES['football'].setdefault('bolivianligaprofesional',[]).append(('Club Aurora','Aurora'))
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
