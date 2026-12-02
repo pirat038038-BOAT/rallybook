@@ -57,6 +57,26 @@ class Review(unittest.TestCase):
         self.assertIn('527367',I['resolve_games']([f],[r],'basketball')[1])
         self.assertEqual(I['resolve_games']([f],[{**r,'score':['70','55']}],'basketball')[1],{})
         self.assertEqual(I['resolve_games']([f],[{**r,'gender':'women'}],'basketball')[1],{})
+    def test_extended_review_time_difference_and_women_markers(self):
+        f={'home':'North Dakota State W','away':'South Dakota State W','kickoff_utc':START,'status':'FT','reportedTotal':[70,62]}
+        r=row(10,'South Dakota State Jackrabbits (Women)','North Dakota State Bison (Women)','women')
+        r.update(competition='WNCAA',start=DAY+'T05:00:00+00:00',status='completed',score=['62','70'])
+        result=R['unresolved_review'](f,[r],'women')
+        self.assertEqual(result['reason'],'time_difference_review')
+        self.assertEqual(result['candidateCount'],1)
+        self.assertTrue(result['candidates'][0]['sameFinal'])
+        self.assertTrue(result['candidates'][0]['reversed'])
+        self.assertEqual(result['candidates'][0]['deltaSeconds'],7200)
+        self.assertEqual(R['unresolved_review'](f,[r,{**r,'id':'11'}],'women')['reason'],'ambiguous_extended_candidates')
+        self.assertEqual(R['ncaa_category']({'competition':'WNCAA','gender':''}),'women')
+        self.assertEqual(R['ncaa_category']({'competition':'WNCAA','gender':'men'}),'conflict')
+    def test_extended_review_never_score_only_or_generic_school(self):
+        f={'home':'Central W','away':'University W','kickoff_utc':START,'status':'FT','reportedTotal':[70,62]}
+        r=row(10,'Central College (Women)','University State (Women)','women')
+        r.update(competition='WNCAA',status='completed',score=['70','62'])
+        self.assertEqual(R['unresolved_review'](f,[r],'women')['reason'],'no_school_or_score_anchor')
+        self.assertEqual(R['school_anchor']('Ohio State W','Ohio (Women)','women'),0)
+        self.assertEqual(R['school_anchor']('Washington State','Washington','men'),1)
     def test_conflict_and_date(self):
         r=row(10,'Example State Wildcats','Example College','men');r['sourceConflicts']=['test']
         report=R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)
