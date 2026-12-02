@@ -105,7 +105,23 @@ def probe(key, mode, offset, now=None, opener=None):
         return dict(report,status='response_validation_failed')
     audit=P['archive_overlap'](rows,day)
     status='preview_ok' if preview['boardComplete'] else 'preview_partial'
-    return dict(report,status=status,preview=preview,canonicalOverlap=audit,quotaAdvice=quota_advice(report.get('quotaHeaders',{}),now,status))
+    # The next integration decision must be based on usable provider rows
+    # and unique, verified recovery opportunities, not HTTP success alone.
+    if not preview['accepted']:
+        readiness='no_usable_fixtures'
+    elif audit.get('status')!='review_only':
+        readiness='archive_unavailable'
+    elif not preview['boardComplete']:
+        readiness='partial_board_review_only'
+    elif audit.get('ambiguousPreviewRows') or audit.get('blockedIdentityRows'):
+        readiness='identity_review_required'
+    elif audit.get('rowsWithVerifiedMetadataRecovery') or audit.get('resultReview',{}).get('possibleGameScoreRecovery'):
+        readiness='verified_field_dry_run_available'
+    elif audit.get('uniqueExactPairs') or audit.get('existingSourceRows'):
+        readiness='exact_overlap_no_verified_field_gain'
+    else:
+        readiness='unmatched_fixture_review_required'
+    return dict(report,status=status,preview=preview,canonicalOverlap=audit,quotaAdvice=quota_advice(report.get('quotaHeaders',{}),now,status),integrationReadiness=readiness)
 
 def trusted_manual_context(env):
     return all(env.get(k)==v for k,v in {
@@ -159,6 +175,7 @@ def self_test():
         return Response(json.dumps(payload).encode())
     r=probe('synthetic-secret','full',0,now,good)
     assert r['status']=='preview_ok' and r['preview']['accepted']==0 and r['quotaHeaders']['remaining']==99
+    assert r['integrationReadiness']=='no_usable_fixtures' and not r['publicationEnabled']
     def malformed(req,timeout):return Response(b'{}')
     assert probe('synthetic-secret','full',0,now,malformed)['status']=='response_validation_failed'
     def denied(req,timeout):
