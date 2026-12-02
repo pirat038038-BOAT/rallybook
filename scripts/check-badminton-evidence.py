@@ -408,6 +408,16 @@ print('PASS: retain source fixture, tournament and side-aligned inherited mappin
 r=scope['deduplicate']([base,reverse])[0]
 assert scope['badminton_can_merge'](r,reverse)
 assert not scope['badminton_can_merge'](r,dict(reverse,id='sportsapi-badminton-11'))
+assert not scope['badminton_can_merge'](r,dict(reverse,aId='changed-side'))
+assert not scope['badminton_can_merge'](r,dict(reverse,bId='changed-side'))
+aligned=dict(reverse,a=reverse['b'],b=reverse['a'],aId=reverse['bId'],bId=reverse['aId'])
+assert scope['badminton_can_merge'](r,aligned)
+assert not scope['badminton_can_merge'](r,dict(aligned,aId='changed-side'))
+for key in ('sourceLeagueId','sourceTournamentId'):
+ archived=scope['deduplicate']([base,dict(reverse,**{key:'edition-1'})])[0]
+ assert scope['badminton_can_merge'](archived,dict(reverse,**{key:'edition-1'}))
+ assert not scope['badminton_can_merge'](archived,dict(reverse,**{key:'edition-2'}))
+ assert len(scope['deduplicate']([archived,dict(reverse,**{key:'edition-2'})]))==2
 third={'provider':'Third','source':'https://example.invalid/shared-board','checkedAt':stamp1,'sourceMatchId':'third-badminton-1','teamIds':['third-a','third-b'],'sourceTournamentId':'edition-1'}
 left=dict(base,alsoReportedBy=[third])
 right=dict(other,alsoReportedBy=[dict(third,sourceTournamentId='edition-2')],status='completed',score=['2','0'],winner=1)
@@ -423,9 +433,11 @@ for a,b in ((dict(base,alsoReportedBy=[proof]),dict(other,alsoReportedBy=[third]
  assert p['mappingConflict'] and 'sourceMatchId' not in p
 # A complete direct ID cannot silently overwrite inherited conflicting IDs.
 inherited={'provider':base['provider'],'source':base['source'],'checkedAt':stamp1,'sourceMatchId':base['id'],'teamIds':['wrong','2']}
-r=scope['deduplicate']([base,dict(other,alsoReportedBy=[inherited],status='completed',score=['2','0'],winner=1)])[0]
-p=next(p for p in r['alsoReportedBy'] if p['provider']==base['provider'])
-assert p['mappingConflict'] and 'teamIds' not in p
+contradictory=dict(other,alsoReportedBy=[inherited],status='completed',score=['2','0'],winner=1)
+assert not scope['badminton_can_merge'](base,contradictory)
+separate=scope['deduplicate']([base,contradictory])
+assert len(separate)==2 and {v['id'] for v in separate}=={base['id'],other['id']}
+assert next(v for v in separate if v['id']==base['id'])['status']==base['status']
 print('PASS: sticky badminton mapping conflicts, source board identity and canonical promotion')
 
 # Initial-name candidates are review only. Exact fixture linkage is unchanged.
