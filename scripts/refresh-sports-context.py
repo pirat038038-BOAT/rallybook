@@ -36,6 +36,23 @@ def extend_host_backoff(limits,host,until):
  record['retryAfter']=until
  return until
 
+def source_access_pause(host,code,retry_after,now):
+ # A forbidden Scores24 enrichment request is an access denial, not an
+ # empty odds market. Pause this host's enrichment requests for at least
+ # one hour, honoring longer provider instructions. Never change endpoint,
+ # headers or credentials in an attempt to bypass the denial.
+ if code==403 and host=='scores24.live':return max(now+3600,retry_after_deadline(retry_after,now))
+ if code==429:return retry_after_deadline(retry_after,now)
+ return None
+
+def market_failure_reason(error):
+ message=str(error or '')
+ if message.startswith('HTTP Error 403:'):return 'access_forbidden'
+ if message.startswith('HTTP Error 429:'):return 'rate_limited'
+ if message.startswith('Source Retry-After is active'):return 'source_backoff'
+ if 'deferred by time budget' in message.lower():return 'time_budget'
+ return 'request_failed'
+
 def fetch(url,ttl=1800):
  p=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.gz')
  if p.exists() and time.time()-p.stat().st_mtime<ttl:return gzip.decompress(p.read_bytes()),dt.datetime.fromtimestamp(p.stat().st_mtime,TZ).isoformat()
@@ -46,8 +63,8 @@ def fetch(url,ttl=1800):
  try:
   with urllib.request.urlopen(url,timeout=9)as r:body=r.read(10000001)
  except urllib.error.HTTPError as error:
-  if error.code==429:
-   until=retry_after_deadline(error.headers.get('Retry-After'),time.time())
+  until=source_access_pause(host,error.code,error.headers.get('Retry-After'),time.time())
+  if until is not None:
    with FETCH_LOCK:
     limits=json.loads(SOURCE_BACKOFF.read_text())if SOURCE_BACKOFF.exists()else {}
     extend_host_backoff(limits,host,until)
@@ -239,11 +256,15 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    if error:
     errors.append(error)
     at=dt.datetime.now(TZ).isoformat()
-    status='deferred' if 'budget' in str(error.get('error','')).lower() else 'failed'
+    reason=market_failure_reason(error.get('error'))
+    status='deferred' if reason in ('source_backoff','time_budget') else 'failed'
     for slug in slugs:
      for row,ctx in targets[slug]:
       state.setdefault('marketChecks',{})[row['id']]={'status':status,'source':ctx['source'],'checkedAt':at,'attemptedAt':at}
       health['statuses'][status]=health['statuses'].get(status,0)+1
+      if sport=='badminton':
+       state['marketChecks'][row['id']]['priceGapReason']=reason
+       gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
     continue
    health['responseSlugs']+=len({raw['slug'] for raw in data if isinstance(raw,dict) and isinstance(raw.get('slug'),str) and raw['slug'] in slugs})
    for row,ctx,q,check in P['resolve_batch'](data,sport,slugs,targets,stamp,conflicts):

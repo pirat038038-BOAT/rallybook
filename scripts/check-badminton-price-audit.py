@@ -121,3 +121,43 @@ other=dict(event,sport_slug='volleyball',markets=markets)
 _,_,q,check=P['resolve_batch']([other],'volleyball',['example'],target,'t')[0]
 assert q and 'priceGapReason' not in check
 print('PASS: 14 exact-event badminton price-gap diagnostics; quote policy and other sports unchanged')
+
+# Exercise the actual fetch boundary without network, credentials or repo
+# data. A denied host cannot cause repeated requests in the same cooldown.
+import email.utils
+import gzip
+import hashlib
+import tempfile
+import threading
+import time
+import urllib.error
+from zoneinfo import ZoneInfo
+names={'retry_after_deadline','extend_host_backoff','source_access_pause','market_failure_reason','fetch'}
+tree=ast.parse((root/'refresh-sports-context.py').read_text())
+nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
+assert {n.name for n in nodes}==names
+access={'dt':dt,'math':math,'email':email,'json':json,'gzip':gzip,'hashlib':hashlib,
+        'time':time,'urllib':urllib,'FETCH_LOCK':threading.Lock(),'TZ':ZoneInfo('Asia/Bangkok')}
+exec(compile(ast.Module(body=nodes,type_ignores=[]),'access-offline','exec'),access)
+pause=access['source_access_pause']
+assert pause('scores24.live',403,None,100)==3700
+assert pause('scores24.live',403,'60',100)==3700
+assert pause('scores24.live',403,'7200',100)==7300
+assert pause('scores24.live',429,'60',100)==160
+assert pause('another.example',403,None,100) is None
+assert access['extend_host_backoff']({'scores24.live':{'retryAfter':9000}},'scores24.live',3700)==9000
+for message,expected in [('HTTP Error 403: Forbidden','access_forbidden'),('HTTP Error 429: Too Many Requests','rate_limited'),('Source Retry-After is active; retaining previous evidence','source_backoff'),('Public markets deferred by time budget','time_budget'),('network failure','request_failed')]:
+    assert access['market_failure_reason'](message)==expected
+with tempfile.TemporaryDirectory() as td:
+    access.update(CACHE=pathlib.Path(td),SOURCE_BACKOFF=pathlib.Path(td)/'backoff.json')
+    with patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError('https://scores24.live/en/badminton/odds',403,'Forbidden',{},None)) as net:
+        try:access['fetch']('https://scores24.live/en/badminton/odds',0)
+        except urllib.error.HTTPError:pass
+        else:raise AssertionError('Expected denial')
+        for url in ('https://scores24.live/en/badminton/odds?date=2026-12-02','https://scores24.live/rapi/localized/matches/markets?lang=en'):
+            try:access['fetch'](url,0)
+            except TimeoutError as exc:assert access['market_failure_reason'](str(exc))=='source_backoff'
+            else:raise AssertionError('Denied source called again')
+        assert net.call_count==1
+        assert json.loads(access['SOURCE_BACKOFF'].read_text())['scores24.live']['retryAfter']>time.time()
+print('PASS: HTTP 403 access cooldown, 429 behavior, longer pause retention and distinct market failure reasons')
