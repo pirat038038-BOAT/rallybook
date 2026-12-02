@@ -861,3 +861,27 @@ body='<div>'+correct+'<div id="oddsMenu-2-data">'+market_table('Total Games','22
 groups=P['parse'](body.encode(),players,'te-test',fresh_stamp)['markets']['totals']
 assert {(g['period'],g['unit'],g['line']) for g in groups}=={('match','games','22.5'),('match','unconfirmed','23.5'),('set-1','games','9.5')}
 print('PASS: current-main scope reconciliation and heading isolation across tables.')
+
+
+# A source conflict is distinct from an ordinary missing market.
+r=current_market()
+r['conflictingSelectionsRejected']={'moneyline':2}
+assert retain_markets(r,prior_market)==0
+assert r['markets']['moneyline']==[]
+assert 'retainedMarkets' not in r
+r=current_market()
+r['conflictingSelectionsRejected']={'totals':1}
+assert retain_markets(r,prior_market)==1
+assert r['markets']['totals']==[{'id':'fresh-total'}]
+r=current_market()
+r['conflictingSelectionsRejected']={'moneyline':0}
+assert retain_markets(r,prior_market)==1
+# Verify real parser output when both selections disagree.
+both=parse_rows(oddsrow(1.8,2.1)+oddsrow(1.9,2.2))
+assert both['conflictingSelectionsRejected']=={'moneyline':2}
+assert both['markets']['moneyline']==[]
+r=current_market()
+r['conflictingSelectionsRejected']=both['conflictingSelectionsRejected']
+assert retain_markets(r,prior_market)==0
+assert prior_market['markets']['moneyline']==[{'id':'old-winner'}]
+print('PASS: conflicting source quotes cannot resurrect old markets; unrelated markets retain original provenance.')
