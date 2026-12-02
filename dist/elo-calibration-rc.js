@@ -8,8 +8,8 @@ function eligible(r,q){
  if(new Date(Date.parse(r.start)+7*3600000).toISOString().slice(0,10)!==r.date)return false;
  if(r.gender!==q.gender||(q.sport==='badminton'&&r.discipline!==q.discipline))return false;
  if(/retir|walk.?over|withdraw|abandon|cancel|forfeit|penalt|awarded/i.test(String(r.statusDetail||'')))return false;
- if(!Array.isArray(r.score)||r.score.length!==2||!r.score.every(v=>Number.isSafeInteger(v)&&v>=0))return false;
- const w=r.score[0]>r.score[1]?1:r.score[0]<r.score[1]?2:'draw';
+ if(!Array.isArray(r.score)||r.score.length!==2||!r.score.every(v=>(typeof v==='number'||typeof v==='string'&&/^\d+$/.test(v))&&Number.isSafeInteger(Number(v))&&Number(v)>=0))return false;
+ const [sa,sb]=r.score.map(Number);const w=sa>sb?1:sa<sb?2:'draw';
  return r.winner===w&&(w!=='draw'||q.sport==='football');
 }
 function options(doc,sport){
