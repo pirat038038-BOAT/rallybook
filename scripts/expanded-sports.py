@@ -92,7 +92,15 @@ def beta_normalize(game,stage,sport,checked):
  if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
  a,b=game['home'],game['away']
  if not a.get('id') or not b.get('id') or a['id']==b['id'] or not a.get('title') or not b.get('title'):raise ValueError('Unverified A/B identity')
+ if sport=='badminton':
+  if not isinstance(game.get('id'),str) or not game['id'].strip() or not isinstance(game.get('slug'),str) or not game['slug'].strip():raise ValueError('Unverified badminton match identity')
+  for side in (a,b):
+   if not isinstance(side.get('id'),(str,int)) or isinstance(side['id'],bool) or not str(side['id']).strip() or not isinstance(side.get('title'),str) or side['title'].strip().casefold() in ('','unknown','n/a','-','tbd','tba','null','none','bye','ไม่ระบุ','ไม่มีข้อมูล'):raise ValueError('Unverified badminton participant')
+  if str(a['id'])==str(b['id']):raise ValueError('Duplicate badminton participant')
+  if type(game.get('startsAt')) not in (int,float):raise ValueError('Invalid badminton kickoff')
  start=dt.datetime.fromtimestamp(game['startsAt'],dt.timezone.utc).astimezone(TZ);raw=game['status'];status={'finished':'completed','scheduled':'scheduled','live':'live','in_progress':'live','postponed':'postponed','cancelled':'cancelled','canceled':'cancelled','interrupted':'unconfirmed'}.get(raw,'unconfirmed');scores=[game.get('scoreHome'),game.get('scoreAway')] if status in ['completed','live'] else [None,None];status,winner=outcome(sport,status,scores,game.get('winner'));league=stage.get('title') or game['stage']['title'];disc='doubles' if sport=='badminton' and re.search('doubles|mixed',league,re.I) else 'teams' if sport!='badminton' else ''
+ if sport=='badminton' and status=='completed' and (not all(type(v) is int for v in scores) or sorted(scores) not in ([0,2],[1,2]) or isinstance(game.get('winner'),bool)):
+  status='unconfirmed';winner=None
  return {'id':'betapilive-'+sport+'-'+game['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':a['title'],'b':b['title'],'aId':a['id'],'bId':b['id'],'competition':league,'country':stage.get('tournament',{}).get('country',{}).get('title',''),'countryBasis':'league','gender':gender(league),'discipline':disc,'status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':[[],[]],'prices':[None,None],'source':BETA+'/'+sport+'/match/'+game['slug']+'-'+game['id'],'provider':'Betapilive','checkedAt':checked}
 
 def beta_fetch(sport,day,deadline=None):
@@ -107,14 +115,25 @@ def beta_fetch(sport,day,deadline=None):
   for page,data,error in pool.map(next_page,range(2,pages+1)):
    if error:failures.append({'page':page,'error':error})
    else:loaded[page]=data
- rows={};rejected=[];page_proofs=[]
+ rows={};rejected=[];page_proofs=[];conflicts=set()
  for page,(data,stamp) in sorted(loaded.items()):
   page_proofs.append({'page':page,'startIndex':data.get('startIndex'),'checkedAt':stamp})
   for group in data['stages']:
    for game in group['games']:
     try:
-     row=beta_normalize(game,group['stage'],sport,stamp);rows[row['id']]=row
-    except (KeyError,TypeError,ValueError) as e:rejected.append({'id':str(game.get('id')),'error':str(e)})
+     row=beta_normalize(game,group['stage'],sport,stamp);ident=row['id']
+     if sport=='badminton':
+      if ident in conflicts:raise ValueError('Conflicting badminton source ID')
+      if ident in rows:
+       prior=rows[ident]
+       if {k:v for k,v in prior.items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
+        rows.pop(ident);conflicts.add(ident);raise ValueError('Conflicting badminton source ID')
+       # Keep the newer observation of identical content, never restamp it.
+       if prior['checkedAt']>=row['checkedAt']:continue
+     rows[ident]=row
+    except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError) as e:
+     if sport!='badminton' and isinstance(e,(AttributeError,OverflowError,OSError)):raise
+     rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
  for url,error in list(SOURCE_ERRORS.items()):
   if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
  complete=not failures and not rejected and len(rows)==int(first['gamesCount'])
