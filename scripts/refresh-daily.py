@@ -288,19 +288,22 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
   if previous and previous[0]==r['date']:
    prior=previous[1]
    if len(prior)>16 and isinstance(prior[16],dict) and prior[0]==r['id'] and prior[12]==r['sourceDate'] and prior[10]==r['discipline'] and prior[2]==key(r['tournament']['url']) and set(prior[3:5])=={key(p['url']) for p in r['players']}:
-    try:
-     t=dt.datetime.fromisoformat(prior[16]['eventOnlyAttemptAt'])
-     if t.tzinfo is not None and t<=now:
-      stamp=t;r['evidence']['eventOnlyAttemptAt']=t.isoformat()
-      reason=prior[16].get('eventOnlyReason')
-      if isinstance(reason,str):r['evidence']['eventOnlyReason']=reason
-    except (KeyError,TypeError,ValueError):pass
+    for lane in ('eventOnly','eventDetail'):
+     try:
+      t=dt.datetime.fromisoformat(prior[16][lane+'AttemptAt'])
+      if t.tzinfo is not None and t<=now:
+       r['evidence'][lane+'AttemptAt']=t.isoformat()
+       reason=prior[16].get(lane+'Reason')
+       if isinstance(reason,str):r['evidence'][lane+'Reason']=reason
+       if stamp is None or t>stamp:
+        stamp=t;latest_reason=reason
+     except (KeyError,TypeError,ValueError):pass
   if r['id'] in excluded:continue
   eligible+=1
   # A verified page lacking any edition link is unlikely to change within
   # a day. Rotate to untested fixtures first, and retry these in 72 hours.
   # Other errors and ambiguous evidence retain the existing 24-hour gate.
-  wait=72 if r['evidence'].get('eventOnlyReason')=='no_edition_link' else 24
+  wait=72 if stamp is not None and latest_reason=='no_edition_link' else 24
   if stamp is not None and now-stamp<dt.timedelta(hours=wait):cooldown+=1;continue
   ready.append((stamp.timestamp() if stamp else float('-inf'),-dt.date.fromisoformat(r['date']).toordinal(),r['id'],r))
  ready.sort(key=lambda x:x[:3])
@@ -348,7 +351,13 @@ def detail(record):
  if not table:raise ValueError('No match detail scoreboard')
  parser=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
  order,groups=parser['sides'](doc,record['players'])
- recover_unlinked_event(record,doc)
+ if record['tournament'].get('eventIdentity')=='unlinked_source_group':
+  diagnostic={}
+  recover_unlinked_event(record,doc,diagnostic)
+  # Result detail already examined this exact fixture's edition evidence.
+  # Share its retry clock with the separate event-only queue, not its stats.
+  record['evidence']['eventDetailAttemptAt']=dt.datetime.now(TZ).isoformat()
+  record['evidence']['eventDetailReason']=diagnostic.get('reason','unknown')
  table=table[0]
  # Every member is validated by exact profile URL before names, scores or winners change.
  for i,j in enumerate(order):
