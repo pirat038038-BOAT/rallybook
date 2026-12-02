@@ -198,5 +198,32 @@ class SuperlegaRoundTests(unittest.TestCase):
         r=dict(fixture46["rows"][0],start=fixture46["startUtc"],status="scheduled")
         self.assertEqual(recover(dict(sport="volleyball",date="2026-12-04",matches=[r]),manifest,now)["roundFilled"],1)
 
+class CevRoundTests(unittest.TestCase):
+    def test_ceV_verified_rounds(self):
+        import copy,json
+        manifest=json.loads((Path(__file__).resolve().parents[1]/"data/volleyball-cev-official-rounds-20261202.json").read_text())
+        now=dt.datetime(2026,12,2,15,tzinfo=dt.timezone.utc)
+        recover=M["recover_cev_round"]
+        rows=[dict(b,start=f["startUtc"],status="scheduled",round="") for f in manifest["fixtures"] for b in f["rows"]]
+        doc=dict(sport="volleyball",date="2026-12-03",matches=rows)
+        baseline=copy.deepcopy(doc)
+        result=recover(doc,manifest,now)
+        self.assertEqual((result["reviewedRows"],result["matchedRows"],result["roundFilled"]),(7,7,7))
+        self.assertEqual(len(doc["matches"]),7)
+        self.assertEqual(sum(r["round"]=="16th Finals" for r in rows),5)
+        self.assertEqual(sum(r["round"]=="Pool B" for r in rows),2)
+        self.assertEqual(recover(doc,manifest,now)["roundFilled"],0)
+        for change in (dict(aId="wrong"),dict(start="2026-12-01T19:00:00Z"),dict(gender="men"),dict(round="Final"),dict(sourceConflicts=["disputed"]),dict(status="postponed"),dict(fieldEvidence={"round":{"provider":"Other"}})):
+            sample=copy.deepcopy(baseline["matches"][0]);sample.update(change)
+            d=dict(sport="volleyball",date="2026-12-03",matches=[sample]);before=copy.deepcopy(d)
+            self.assertEqual(recover(d,manifest,now)["roundFilled"],0)
+            self.assertEqual(d,before)
+        sample=copy.deepcopy(baseline["matches"][0])
+        duplicate=dict(sport="volleyball",date="2026-12-03",matches=[sample,copy.deepcopy(sample)])
+        self.assertEqual(recover(duplicate,manifest,now)["matchedRows"],0)
+        self.assertEqual(recover(copy.deepcopy(baseline),manifest,now+dt.timedelta(days=3))["matchedRows"],0)
+        invalid=copy.deepcopy(manifest);invalid["fixtures"][0]["officialSource"]="https://example.com"
+        self.assertEqual(recover(copy.deepcopy(baseline),invalid,now)["roundFilled"],6)
+
 if __name__=="__main__":
     unittest.main()
