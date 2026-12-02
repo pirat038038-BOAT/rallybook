@@ -1,0 +1,538 @@
+{
+  "schema": 1,
+  "kind": "official_draw_review",
+  "event": "FELET Vietnam International Series 2026",
+  "bwfTournamentId": "5851",
+  "source": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Draw-Report.pdf",
+  "sourceEvent": "https://badmintonasia.org/calendar/felet-vietnam-international-series-2026/",
+  "drawPrintedDate": "2026-11-24",
+  "drawPrintedTimeLocal": "17:15:20",
+  "observedOn": "2026-12-02",
+  "publicationEnabled": false,
+  "orderOfPlayVerified": false,
+  "scope": "Qualification bracket member IDs, country codes and draw positions transcribed from pages 2 and 4. Draw pairings are not confirmed played matches or scheduled kickoff times. No name aliases, results, odds or cross-provider ID bindings inferred.",
+  "groups": [
+    {
+      "category": "MS",
+      "round": "qualification",
+      "sourcePage": 2,
+      "entries": [
+        {
+          "slot": 1,
+          "bwfMemberId": "96593",
+          "countryCode": "INA"
+        },
+        {
+          "slot": 2,
+          "bwfMemberId": "38797",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 3,
+          "bwfMemberId": "81988",
+          "countryCode": "IND"
+        },
+        {
+          "slot": 4,
+          "bwfMemberId": "83812",
+          "countryCode": "LAO"
+        },
+        {
+          "slot": 5,
+          "bwfMemberId": "25095",
+          "countryCode": "MAS"
+        },
+        {
+          "slot": 6,
+          "bwfMemberId": "58412",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 7,
+          "bwfMemberId": "85927",
+          "countryCode": "TPE"
+        },
+        {
+          "slot": 8,
+          "bwfMemberId": "76823",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 9,
+          "bwfMemberId": "46537",
+          "countryCode": "MAS"
+        },
+        {
+          "slot": 10,
+          "bwfMemberId": "32157",
+          "countryCode": "GER"
+        },
+        {
+          "slot": 11,
+          "bwfMemberId": "35501",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 12,
+          "bwfMemberId": "65079",
+          "countryCode": "IND"
+        },
+        {
+          "slot": 13,
+          "bwfMemberId": "95144",
+          "countryCode": "BRU"
+        },
+        {
+          "slot": 14,
+          "bwfMemberId": "47236",
+          "countryCode": "IND"
+        },
+        {
+          "slot": 15,
+          "bwfMemberId": "33876",
+          "countryCode": "TPE"
+        },
+        {
+          "slot": 16,
+          "bwfMemberId": "24004",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 17,
+          "bwfMemberId": "45162",
+          "countryCode": "TPE"
+        },
+        {
+          "slot": 18,
+          "bwfMemberId": "19078",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 19,
+          "bwfMemberId": "27871",
+          "countryCode": "MAS"
+        },
+        {
+          "slot": 20,
+          "bwfMemberId": "93154",
+          "countryCode": "IND"
+        },
+        {
+          "slot": 21,
+          "bwfMemberId": "91162",
+          "countryCode": "COL"
+        },
+        {
+          "slot": 22,
+          "bwfMemberId": "91812",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 23,
+          "bwfMemberId": "31447",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 24,
+          "bwfMemberId": "21573",
+          "countryCode": "GER"
+        },
+        {
+          "slot": 25,
+          "bwfMemberId": "92244",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 26,
+          "bwfMemberId": "63659",
+          "countryCode": "IND"
+        },
+        {
+          "slot": 27,
+          "bwfMemberId": "45747",
+          "countryCode": "TPE"
+        },
+        {
+          "slot": 28,
+          "bwfMemberId": "77291",
+          "countryCode": "INA"
+        },
+        {
+          "slot": 29,
+          "bwfMemberId": "87364",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 30,
+          "bwfMemberId": "27245",
+          "countryCode": "USA"
+        },
+        {
+          "slot": 31,
+          "bwfMemberId": "94544",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 32,
+          "bwfMemberId": "32402",
+          "countryCode": "BRU"
+        }
+      ],
+      "pairings": [
+        {
+          "qualifierSlot": "Q1",
+          "aSlot": 1,
+          "bSlot": 2,
+          "aMemberId": "96593",
+          "bMemberId": "38797",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q2",
+          "aSlot": 3,
+          "bSlot": 4,
+          "aMemberId": "81988",
+          "bMemberId": "83812",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q3",
+          "aSlot": 5,
+          "bSlot": 6,
+          "aMemberId": "25095",
+          "bMemberId": "58412",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q4",
+          "aSlot": 7,
+          "bSlot": 8,
+          "aMemberId": "85927",
+          "bMemberId": "76823",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q5",
+          "aSlot": 9,
+          "bSlot": 10,
+          "aMemberId": "46537",
+          "bMemberId": "32157",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q6",
+          "aSlot": 11,
+          "bSlot": 12,
+          "aMemberId": "35501",
+          "bMemberId": "65079",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q7",
+          "aSlot": 13,
+          "bSlot": 14,
+          "aMemberId": "95144",
+          "bMemberId": "47236",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q8",
+          "aSlot": 15,
+          "bSlot": 16,
+          "aMemberId": "33876",
+          "bMemberId": "24004",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q9",
+          "aSlot": 17,
+          "bSlot": 18,
+          "aMemberId": "45162",
+          "bMemberId": "19078",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q10",
+          "aSlot": 19,
+          "bSlot": 20,
+          "aMemberId": "27871",
+          "bMemberId": "93154",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q11",
+          "aSlot": 21,
+          "bSlot": 22,
+          "aMemberId": "91162",
+          "bMemberId": "91812",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q12",
+          "aSlot": 23,
+          "bSlot": 24,
+          "aMemberId": "31447",
+          "bMemberId": "21573",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q13",
+          "aSlot": 25,
+          "bSlot": 26,
+          "aMemberId": "92244",
+          "bMemberId": "63659",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q14",
+          "aSlot": 27,
+          "bSlot": 28,
+          "aMemberId": "45747",
+          "bMemberId": "77291",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q15",
+          "aSlot": 29,
+          "bSlot": 30,
+          "aMemberId": "87364",
+          "bMemberId": "27245",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q16",
+          "aSlot": 31,
+          "bSlot": 32,
+          "aMemberId": "94544",
+          "bMemberId": "32402",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        }
+      ]
+    },
+    {
+      "category": "WS",
+      "round": "qualification",
+      "sourcePage": 4,
+      "entries": [
+        {
+          "slot": 1,
+          "bwfMemberId": "77731",
+          "countryCode": "SUI"
+        },
+        {
+          "slot": 2,
+          "bwfMemberId": "71648",
+          "countryCode": "JPN"
+        },
+        {
+          "slot": 3,
+          "bwfMemberId": "94804",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 4,
+          "bwfMemberId": "43927",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 5,
+          "bwfMemberId": "61412",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 6,
+          "bwfMemberId": "99966",
+          "countryCode": "JPN"
+        },
+        {
+          "slot": 7,
+          "bwfMemberId": "40932",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 8,
+          "bwfMemberId": "99582",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 9,
+          "bwfMemberId": "70376",
+          "countryCode": "JPN"
+        },
+        {
+          "slot": 10,
+          "bwfMemberId": "76559",
+          "countryCode": "TPE"
+        },
+        {
+          "slot": 11,
+          "bwfMemberId": "22944",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 12,
+          "bwfMemberId": "63432",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 13,
+          "bwfMemberId": "45457",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 14,
+          "bwfMemberId": "37163",
+          "countryCode": "VIE"
+        },
+        {
+          "slot": 15,
+          "bwfMemberId": "18476",
+          "countryCode": "THA"
+        },
+        {
+          "slot": 16,
+          "bwfMemberId": "18461",
+          "countryCode": "NZL"
+        }
+      ],
+      "pairings": [
+        {
+          "qualifierSlot": "Q1",
+          "aSlot": 1,
+          "bSlot": 2,
+          "aMemberId": "77731",
+          "bMemberId": "71648",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q2",
+          "aSlot": 3,
+          "bSlot": 4,
+          "aMemberId": "94804",
+          "bMemberId": "43927",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q3",
+          "aSlot": 5,
+          "bSlot": 6,
+          "aMemberId": "61412",
+          "bMemberId": "99966",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q4",
+          "aSlot": 7,
+          "bSlot": 8,
+          "aMemberId": "40932",
+          "bMemberId": "99582",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q5",
+          "aSlot": 9,
+          "bSlot": 10,
+          "aMemberId": "70376",
+          "bMemberId": "76559",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q6",
+          "aSlot": 11,
+          "bSlot": 12,
+          "aMemberId": "22944",
+          "bMemberId": "63432",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q7",
+          "aSlot": 13,
+          "bSlot": 14,
+          "aMemberId": "45457",
+          "bMemberId": "37163",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        },
+        {
+          "qualifierSlot": "Q8",
+          "aSlot": 15,
+          "bSlot": 16,
+          "aMemberId": "18476",
+          "bMemberId": "18461",
+          "matchId": null,
+          "start": null,
+          "result": null,
+          "status": "draw_only"
+        }
+      ]
+    }
+  ]
+}
