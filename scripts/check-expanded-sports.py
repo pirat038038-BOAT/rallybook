@@ -37,4 +37,25 @@ with tempfile.TemporaryDirectory() as tmp:
  finally:G['urllib'].request.urlopen=real_open
  # Test pagination failure with independent fake data rather than a live API.
  G2=E['beta_fetch'].__globals__;G2['request']=lambda url:(b'page2' if '?page=2' in url else b'page1','2026-11-16T00:00:00+07:00');G2['SOURCE_ERRORS']={};G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':2,'gamesCount':0,'startIndex':page-1,'stages':[]};rows,report=E['beta_fetch']('football','2026-11-16');assert report['pagesLoaded']==2 and report['pagesExpected']==2
+ # Volleyball follow-up requests are serial and retain actual page times.
+ import threading
+ owner=threading.get_ident();calls=[]
+ def volleyball_request(url):
+  assert threading.get_ident()==owner
+  page=int(url.split('?page=')[-1]) if '?page=' in url else 1
+  calls.append(page)
+  if page==2:
+   G2['SOURCE_ERRORS'][url]='Source returned HTTP 429; respecting Retry-After'
+   return b'retained','2026-11-16T00:00:00+07:00'
+  if page==3:
+   raise TimeoutError('Source frequency limit; retry after provider deadline')
+  return b'fresh','2026-11-16T01:00:00+07:00'
+ G2['request']=volleyball_request;G2['SOURCE_ERRORS']={}
+ G2['beta_extract']=lambda body,sport,day,page=1:{'pageCount':3,'gamesCount':67,'startIndex':(page-1)*50,'stages':[]}
+ rows,report=E['beta_fetch']('volleyball','2026-11-16')
+ assert calls==[1,2,3] and report['status']=='partial'
+ assert report['pagesLoaded']==2 and report['missingPages']==[3] and report['retainedPages']==[2]
+ assert report['missingPageCount']==1 and report['pageCoveragePct']==66.67
+ assert report['checkedAt']=='2026-11-16T00:00:00+07:00' and report['retainedObservation']
+ assert report['advertisedRowShortfall']==67 and report['pageCoveragePolicy']=='loaded_pages_not_worldwide_fixture_coverage'
 print('PASS: three broad real lists, 24 future badminton fixtures, exact source sport/date/IDs, Bangkok rollover, all-page loading, reversed A/B, conflict preservation and rate-limit respect')
