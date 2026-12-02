@@ -148,5 +148,17 @@ def beta_fetch(sport,day,deadline=None):
   # Keep actual page observation times, including retained cache pages.
   # A mixed-age board cannot claim every row was checked at refresh time.
   report['checkedAt']=min((p['checkedAt'] for p in page_proofs),key=lambda v:dt.datetime.fromisoformat(v.replace('Z','+00:00')))
-  report['retainedObservation']=any(url==base or url.startswith(base+'?') for url in SOURCE_ERRORS)
+  # A failed page with no retained body is missing, not cached.
+  # Distinguish fresh partial coverage from a retained observation.
+  for proof in page_proofs:
+   page=proof['page'];url=base if page==1 else base+'?page='+str(page)
+   proof['retainedObservation']=url in SOURCE_ERRORS
+  report['retainedPages']=[p['page'] for p in page_proofs if p['retainedObservation']]
+  report['missingPages']=[p for p in range(1,pages+1) if p not in loaded]
+  report['retainedObservation']=bool(report['retainedPages'])
+  report['missingPageCount']=len(report['missingPages'])
+  report['pageCoveragePct']=round(100*len(loaded)/pages,2) if pages>0 else None
+  advertised=first['gamesCount']
+  report['advertisedRowShortfall']=max(0,advertised-len(rows)) if type(advertised) is int and advertised>=0 else None
+  report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
  return list(rows.values()),report
