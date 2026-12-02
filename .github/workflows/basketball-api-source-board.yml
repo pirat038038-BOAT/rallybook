@@ -7,6 +7,8 @@ on:
       - 'scripts/api-basketball-games-recovery.py'
       - 'scripts/check-api-basketball-scoped-matching.py'
       - 'scripts/replay-api-basketball-matching.py'
+      - 'scripts/review-api-basketball-ncaa.py'
+      - 'scripts/check-api-basketball-ncaa-review.py'
       - 'scripts/api-basketball-standings.py'
       - 'scripts/check-api-basketball-standings.py'
       - 'scripts/api-basketball-team-directory.py'
@@ -36,6 +38,8 @@ jobs:
           node-version: '22'
       - run: python scripts/check-api-basketball-source-board.py
       - run: python scripts/check-api-basketball-scoped-matching.py
+      - run: python scripts/check-api-basketball-ncaa-review.py
+      - run: python scripts/review-api-basketball-ncaa.py
       - name: Fetch exact baseline for controlled basketball replay
         env:
           BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
