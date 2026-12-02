@@ -348,3 +348,39 @@ assert summary['byDate']['2026-12-01']=={'completed':1,'still_unresolved':1}
 assert summary['byCategory']['men-doubles']=={'identity_rejected':1,'postponed':1}
 assert R['detail_recovery_summary']({})['attempted']==0
 print('PASS: actual tennis detail recovery outcomes, failure separation, category/date totals and empty batches.')
+
+
+# Detail-only complete score recovery requires an explicit set tally, every
+# set completed, no contradictory listing score and exact A/B orientation.
+def detail_cell(raw):
+ return R['html'].fromstring('<td class="gScore">'+raw+'</td>')
+verify_score=R['verified_detail_score']
+candidate=pending_result()
+assert verify_score(detail_cell('2:0 (6-4, 6-3)'),[0,1],candidate)=={'pairs':[[6,4],[6,3]],'summary':['2','0'],'winner':1}
+assert verify_score(detail_cell('2:0 (6-4, 6-3)'),[1,0],candidate)=={'pairs':[[4,6],[3,6]],'summary':['0','2'],'winner':2}
+for raw in ('2:0 (6-4, 4-3)','1:0 (6-4)','2:1 (6-4, 6-3)','2:0 (6-4, 6-3) extra','2:0 (6-4 6-3)','2:0 (6-4, 6-3, 1-0)'):
+ assert verify_score(detail_cell(raw),[0,1],candidate) is None
+candidate.update(setScores=[[4,6],[3,6]],score='4-6 3-6')
+assert verify_score(detail_cell('2:0 (6-4, 6-3)'),[0,1],candidate) is None
+assert verify_score(detail_cell('2:0 (6-4, 6-3)'),[1,0],candidate)['winner']==2
+# Exercise the actual detail reader without making network requests.
+detail_fn=R['detail']
+original_fetch=detail_fn.__globals__['fetch']
+def mock_detail(score,attrs='',reverse=False):
+ a,b=('beta','alpha') if reverse else ('alpha','beta')
+ return ('<table class="gDetail"><thead><tr><th class="plName"><a href="/player/'+a+'/">'+a+'</a></th><th class="plName"><a href="/player/'+b+'/">'+b+'</a></th></tr></thead><tbody><tr><td class="gScore" '+attrs+'>'+score+'</td></tr></tbody></table>').encode()
+try:
+ for reverse in (False,True):
+  detail_fn.__globals__['fetch']=lambda url:mock_detail('2:0 (6-4, 6-3)',reverse=reverse)
+  result=detail_fn(pending_result())
+  assert result['status']=='completed' and result['winner']==(2 if reverse else 1)
+  assert result['score']==('4-6 3-6' if reverse else '6-4 6-3')
+  assert result['evidence']['detailScoreRecovered'] is True
+ for raw,attrs in [('2:0 (6-4, 4-3)',''),('2:0 (6-4, 6-3)','data-status="LIVE"'),('2:0 (6-4, 6-3)','data-status="CANCELLED"')]:
+  detail_fn.__globals__['fetch']=lambda url:mock_detail(raw,attrs)
+  result=detail_fn(pending_result())
+  assert not result['evidence'].get('detailScoreRecovered') and not result['setScores']
+  assert result['winner'] is None
+finally:
+ detail_fn.__globals__['fetch']=original_fetch
+print('PASS: strict detail-only set-score recovery, A/B reversal, conflicting scores and explicit status safeguards.')
