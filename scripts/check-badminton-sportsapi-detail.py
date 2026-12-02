@@ -249,3 +249,41 @@ assert row['country']=='Testland' and row['round']=='Final'
 assert S['detail_signature'](complete)!=S['detail_signature'](dict(complete,periodScoreConflict=True))
 assert S['detail_signature'](complete)!=S['detail_signature'](dict(complete,statusDetail='retired'))
 print('PASS: strict SportsAPI game evidence and useful detail requests only')
+
+
+# Missing explicit winner can use the existing exact-detail slot, but a
+# contradictory winner or irregular result never becomes a recovery candidate.
+missing=dict(raw,winner=None,round={'name':'Final'},venue={'country':{'name':'Testland'}})
+row=S['normalize'](missing,day,checked)
+assert row['status']=='unconfirmed' and row['winner'] is None and S['winner_gap'](row)
+assert S['detail_gaps'](row)==1 and S['detail_targets']([row],[day],0)==[row]
+assert S['recover_detail'](row,full,checked)==1
+assert row['status']=='completed' and row['winner']==1 and S['valid_games'](row)
+assert row['fieldEvidence']['winner']['basis']=='exact_regular_result_detail'
+assert not S['winner_gap'](row) and 'sourceWinnerMissing' not in row
+for bad in (dict(missing,winner='away'),dict(missing,stale=True),dict(missing,awarded=True),
+            dict(missing,status={'type':'finished','finish':'retired'}),
+            dict(missing,homeScore={'current':1},awayScore={'current':1}),
+            dict(missing,homeScore={'current':0,'periods':{'period1':21,'period2':21}},
+                 awayScore={'current':2,'periods':{'period1':15,'period2':17}})):
+ assert not S['winner_gap'](S['normalize'](bad,day,checked))
+for detail in (dict(full,winner=None),dict(full,winner='away'),dict(full,awarded=True),
+               dict(full,homeScore={'current':2,'periods':{'period1':21,'period2':21}},
+                    awayScore={'current':0,'periods':{'period1':16,'period2':17}}),
+               dict(full,homeScore={'current':2,'periods':{'period1':21,'period2':19,'period3':21}},
+                    awayScore={'current':1,'periods':{'period1':15,'period2':21,'period3':17}})):
+ candidate=S['normalize'](missing,day,checked)
+ assert S['recover_detail'](candidate,detail,checked)==0
+ assert candidate['status']=='unconfirmed' and candidate['winner'] is None
+for flags in ({'sourceConflicts':[{}]},{'periodScoreConflict':True}):
+ candidate=dict(S['normalize'](missing,day,checked),**flags)
+ assert not S['winner_gap'](candidate)
+ assert S['recover_detail'](candidate,full,checked)==0
+calls=[]
+def missing_board(url):
+ calls.append(url)
+ return {'data':full} if url.endswith('/99') else {'data':[missing],'meta':dict(meta,date=day)}
+rows,health=S['collect']([day],fetch=missing_board,enabled=True)
+assert len(calls)==2 and rows[0]['winner']==1 and health[-1]['filledFields']==1
+assert S['HOURLY_CAP']==4 and S['DAILY_CAP']==90
+print('PASS: explicit missing winner recovery, matching game prefixes, conflict rejection and unchanged detail quota')
