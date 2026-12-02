@@ -287,3 +287,27 @@ rows,health=S['collect']([day],fetch=missing_board,enabled=True)
 assert len(calls)==2 and rows[0]['winner']==1 and health[-1]['filledFields']==1
 assert S['HOURLY_CAP']==4 and S['DAILY_CAP']==90
 print('PASS: explicit missing winner recovery, matching game prefixes, conflict rejection and unchanged detail quota')
+
+
+# Every observation of a disputed source ID must be counted as rejected,
+# including identical repeats before and after the contradictory page.
+clean=dict(full,id=100)
+conflicting=dict(full,homeScore={'current':2,'periods':{'period1':21,'period2':21}},
+                 awayScore={'current':0,'periods':{'period1':16,'period2':17}})
+calls=[]
+def disputed_pages(url):
+ calls.append(url)
+ if len(calls)==1:
+  return {'data':[full,full,clean],'meta':dict(meta,count=3,nextCursor='second')}
+ return {'data':[conflicting,full],'meta':dict(meta,count=2)}
+rows,health=S['collect']([day],fetch=disputed_pages,enabled=True)
+assert len(calls)==2 and [r['id'] for r in rows]==['sportsapi-badminton-100']
+assert health[0]['received']==5 and health[0]['rejected']==4 and health[0]['conflictingIds']==1
+assert health[0]['identicalDuplicates']==0 and health[0]['status']=='partial'
+rows,health=S['collect']([day],fetch=lambda url:{'data':[full,full,clean],'meta':dict(meta,count=3)},enabled=True)
+assert len(rows)==2 and health[0]['received']==3 and health[0]['identicalDuplicates']==1
+assert health[0]['rejected']==0 and health[0]['status']=='ok'
+for count in (0,True,'1'):
+ rows,health=S['collect']([day],fetch=lambda url:{'data':[full],'meta':dict(meta,count=count)},enabled=True)
+ assert not rows and health[0]['status']=='failed'
+print('PASS: SportsAPI page count validation, all disputed observations accounted for, identical duplicate handling')
