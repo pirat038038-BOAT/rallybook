@@ -355,6 +355,23 @@ def mapping_rejection(m,scoped_index,exact_index,sport):
  if exact_index.get(exact):return 'competition_or_context_mismatch'
  if scoped:return 'kickoff_outside_window'
  return 'participant_or_competition_unresolved'
+def football_mapping_audit(catalog):
+ # Distinguish canonical links from supplemental fixtures and unresolved rows.
+ # Group by original provider league and diagnostic, never guess identities.
+ states=Counter();reasons=Counter();leagues=defaultdict(Counter)
+ for e in catalog:
+  state=e.get('state','unknown');league=e.get('league') or '(missing league)'
+  states[state]+=1;leagues[league][state]+=1
+  if state!='matched':
+   reasons[e.get('mappingDiagnostic') or e.get('reason') or 'unknown']+=1
+ total=len(catalog)
+ def pct(n,d):return round(100*n/d,2) if d else None
+ ranked=[]
+ for league,c in leagues.items():
+  n=sum(c.values())
+  ranked.append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'canonicalPct':pct(c['matched'],n)})
+ ranked.sort(key=lambda r:(-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))
+ return {'total':total,'states':dict(states),'canonicalPct':pct(states['matched'],total),'canonicalOrSupplementalPct':pct(states['matched']+states['supplemental'],total),'targetCanonicalCount':(4*total+4)//5,'gapTo80Pct':max(0,(4*total+4)//5-states['matched']),'unresolvedReasons':dict(reasons),'leagues':ranked}
 def review_candidates(m,rows,sport):
  # Suggestions only. Limit output and do not publish provider raw payloads.
  start=instant(m.get('kickoff_utc'))
@@ -917,7 +934,9 @@ def import_board(payload,sport,stamp,dist=D):
  # Separate private evidence store, not a master fixture rewrite. Every
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
-  save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog})
+  mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
+  if sport=='football':mapping_doc['coverageAudit']=football_mapping_audit(catalog)
+  save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
