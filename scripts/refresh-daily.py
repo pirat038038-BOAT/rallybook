@@ -486,14 +486,17 @@ def refresh():
    detail_attempts[r['id']]={'date':r['date'],'category':(r['tournament'].get('gender') or 'unconfirmed')+'-'+r['discipline'],'outcome':outcome}
    fresh[r['id']]=r
  report['eventOnlyRecovery']={'attempted':0,'recovered':0,'unresolved':0,'failed':0}
- for r in event_jobs:
+ def check_event(r):
   r['evidence']['eventOnlyAttemptAt']=dt.datetime.now(TZ).isoformat()
-  stats=report['eventOnlyRecovery'];stats['attempted']+=1
-  try:
-   stats['recovered' if event_only_detail(r) else 'unresolved']+=1
-  except Exception as e:
-   stats['failed']+=1
-   report['detailFailures'].append({'id':r['id'],'url':r['source'],'error':str(e),'purpose':'event-only'})
+  try:return r,event_only_detail(r),None
+  except Exception as e:return r,False,str(e)
+ with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+  for r,recovered,error in pool.map(check_event,event_jobs):
+   stats=report['eventOnlyRecovery'];stats['attempted']+=1
+   if error is not None:
+    stats['failed']+=1
+    report['detailFailures'].append({'id':r['id'],'url':r['source'],'error':error,'purpose':'event-only'})
+   else:stats['recovered' if recovered else 'unresolved']+=1
  report['detailRecovery']=detail_recovery_summary(detail_attempts)
  print('Overdue detail rechecks',len(jobs),'failed',len(report['detailFailures']),flush=True)
  report['eventRecovery']={'recoveredFromDetail':sum(bool(r['evidence'].get('eventRecoverySource')) and not r['evidence'].get('eventRecoveryRetained') for r in fresh.values()),'retainedFromPrior':sum(bool(r['evidence'].get('eventRecoveryRetained')) for r in fresh.values()),'remainingUnlinked':sum(r['tournament'].get('eventIdentity')=='unlinked_source_group' for r in fresh.values())}
