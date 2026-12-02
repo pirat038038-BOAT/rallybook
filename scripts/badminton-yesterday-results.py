@@ -141,7 +141,50 @@ def recover_result_detail(original,payload,now,days):
  row['fieldEvidence']={k:{'provider':PROVIDER,'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id']} for k in ('periodScores','discipline','gender')}
  return row
 
-def collect(now,days,fetch=None,enabled=None,detail_candidates=None):
+def player_reference_index(cache,now):
+ # A search hit is not a verified alias for the search query. However, the
+ # provider's own explicitly reported stable ID can identify its own player.
+ # Never bind by matching the query string, name or search score alone.
+ index={};conflicts=set()
+ if not isinstance(cache,dict) or cache.get('schema')!=1 or not isinstance(cache.get('playerSearch'),dict):return {}
+ for entry in cache['playerSearch'].values():
+  if not isinstance(entry,dict) or entry.get('source')!=SEARCH_URL or entry.get('bindingStatus')!='unverified_candidates' or not isinstance(entry.get('candidates'),list):continue
+  try:
+   stamp=dt.datetime.fromisoformat(entry['checkedAt'])
+   if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(days=7):continue
+  except (KeyError,TypeError,ValueError):continue
+  for p in entry['candidates']:
+   if not isinstance(p,dict):continue
+   ident=p.get('id');name=player_name(p.get('name'))
+   if not isinstance(ident,str) or not re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',ident) or not name:continue
+   if ident in conflicts:continue
+   if ident in index and index[ident]['name']!=name:
+    conflicts.add(ident);index.pop(ident);continue
+   if ident not in index or stamp>dt.datetime.fromisoformat(index[ident]['checkedAt']):
+    index[ident]={'id':ident,'name':name,'source':SEARCH_URL,'checkedAt':stamp.isoformat()}
+ return index
+
+def normalize_with_reference(x,now,reference):
+ # Resolve only exact provider ID strings, and require complete identity
+ # on both sides before accepting the unchanged result validation rules.
+ if not isinstance(x,dict):return normalize(x,now)
+ sides={};proofs=[]
+ for key in ('side1','side2'):
+  v=x.get(key)
+  if not isinstance(v,dict) or not isinstance(v.get('players'),list):return normalize(x,now)
+  players=[]
+  for p in v['players']:
+   if isinstance(p,str) and re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',p) and p in reference:
+    ref=reference[p]
+    players.append({'id':p,'name':ref['name']})
+    proofs.append(dict(ref,side=key,associationBasis='exact_provider_player_id'))
+   else:players.append(p)
+  sides[key]=dict(v,players=players)
+ row=normalize(dict(x,**sides),now)
+ if proofs:row['playerIdentityEvidence']=sorted(proofs,key=lambda p:(p['side'],p['id']))
+ return row
+
+def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_reference=None):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  approved=os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')=='true'
  if enabled is None:enabled=bool(key.strip()) and approved
@@ -159,10 +202,11 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None):
   if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Response timestamp not current')
  except urllib.error.HTTPError as e:return [],dict(report,status='failed',error='HTTP '+str(e.code))
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:return [],dict(report,status='failed',error=type(e).__name__)
- rows={};conflicts=set();rejected=0;outside=0;reasons={};seen_counts={};shapes={}
+ rows={};conflicts=set();rejected=0;outside=0;reasons={};seen_counts={};shapes={};string_types={}
  for x in data:
   try:
-   row=normalize(x,observed);mid=row['id']
+   row=normalize_with_reference(x,observed,player_reference) if player_reference else normalize(x,observed)
+   mid=row['id']
    if row['date'] not in days:outside+=1
    if mid in conflicts:raise ValueError('Conflicting ID')
    if mid in rows and rows[mid]!=row:
@@ -185,6 +229,13 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None):
    reasons[reason]=reasons.get(reason,0)+1
    if reason=='invalid_participant_shape':
     for kind,count in participant_shapes(x).items():shapes[kind]=shapes.get(kind,0)+count
+    for side in ('side1','side2'):
+     v=x.get(side) if isinstance(x,dict) else None
+     if not isinstance(v,dict) or not isinstance(v.get('players'),list):continue
+     for p in v['players']:
+      if isinstance(p,str):
+       kind='provider_player_id' if re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',p) else 'other_string'
+       string_types[kind]=string_types.get(kind,0)+1
  # Detect duplicates even when one observation lies outside the requested days.
  if detail_candidates is not None:
   # Do not recover a rejected source ID when another observation exists.
@@ -194,7 +245,7 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None):
   detail_candidates.extend(x for x in data if detail_candidate(x,observed,days) and counts[x['id']]==1 and 'badmintonapi-badminton-'+x['id'] not in rows and 'badmintonapi-badminton-'+x['id'] not in conflicts)
  accepted=[r for r in rows.values() if r['date'] in days]
  incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
- return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),rejectedParticipantTypes=dict(sorted(shapes.items())),detailCandidateMatches=len(detail_candidates) if detail_candidates is not None else None,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
+ return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),rejectedParticipantTypes=dict(sorted(shapes.items())),rejectedParticipantStringTypes=dict(sorted(string_types.items())),referenceRecoveredMatches=sum(bool(r.get('playerIdentityEvidence')) for r in accepted),detailCandidateMatches=len(detail_candidates) if detail_candidates is not None else None,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
 
 
 # Free results and calendar share a conservative persistent local UTC quota.
@@ -413,9 +464,12 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    raise
  get=request or network
  candidates=[]
- try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True,detail_candidates=candidates)
+ try:reference=player_reference_index(read_json(calendar_path,{'schema':1}),now)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):reference={}
+ try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True,detail_candidates=candidates,player_reference=reference)
  except Deferred as e:rows,report=[],{'provider':PROVIDER,'date':None,'scope':'yesterday UTC results only','status':'deferred','matches':0,'error':str(e)}
  reports=[report]
+ report['referencePlayerIds']=len(reference)
  report['detailRecoveryStatus']='eligible' if candidates else 'no_eligible_candidates' if report.get('status') in ('ok','partial') else 'results_unavailable'
  # Do not mark an optional endpoint attempted when the provider has already
  # declared the budget exhausted. Preserve all stored reference observations.
