@@ -60,6 +60,15 @@ def previous_detail_attempt(record,prior,now):
   except (TypeError,ValueError):pass
  return None
 
+def normalize_unverified_terminal(record):
+ # A source retirement/walkover marker without an explicit winner is
+ # useful status evidence, but not a verified result. Keep it retryable.
+ if record.get('status') not in ('retired','walkover') or record.get('winner') in (1,2):return False
+ record['evidence']['listingUnconfirmedTerminalStatus']=S['STATUS_CODES'][record['status']]
+ record.update(status='unconfirmed',winner=None)
+ record['evidence']['statusCode']='UNCONFIRMED'
+ return True
+
 def unresolved_detail_candidates(fresh,old,now):
  # Preserve verified terminal evidence first; do not waste the limited
  # detail budget on pending listings that cannot invalidate a known result.
@@ -78,7 +87,7 @@ def detail_listing_fingerprint(record):
  # the extended wait, not the mandatory one-hour minimum.
  fields=(record['date'],record['sourceDate'],record['time'],record['status'],
          record.get('score'),record.get('setScores'),record.get('resultSummary'),
-         record.get('round'),key(record['tournament']['url']),
+         record.get('round'),record.get('evidence',{}).get('listingUnconfirmedTerminalStatus'),key(record['tournament']['url']),
          [key(p['url']) for p in record['players']],record['discipline'])
  return hashlib.sha256(encode(fields)).hexdigest()
 
@@ -394,7 +403,10 @@ def refresh():
   proof['rawMatches']=proof['matches'];proof['matches']=verified_counts.get(proof['sourceDate'],0)
  print('Fresh listing match IDs',len(fresh),'failed pages',len(report['sourceFailures']),'conflicting IDs',len(report['listingIdentityAudit']['conflicts']),flush=True)
  if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
- for r in fresh.values():retain_recovered_event(r,old.get(r['id']),events)
+ report['listingUnconfirmedTerminal']=0
+ for r in fresh.values():
+  retain_recovered_event(r,old.get(r['id']),events)
+  report['listingUnconfirmedTerminal']+=int(normalize_unverified_terminal(r))
  report['listingTransitions']=listing_transitions(old,fresh)
  # Detail recheck for unresolved/overdue records in refreshed source lists.
  jobs,preserved=unresolved_detail_candidates(fresh,old,NOW)
