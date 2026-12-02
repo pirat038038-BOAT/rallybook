@@ -105,7 +105,9 @@ def recovery_preview(payload,local,day,audit,now):
     if not complete_source_page(payload):return None,"incomplete_or_warned_source_page"
     cells=[]
     counts=audit["compare"](payload["data"],local,day,preview=cells)
-    return {"schemaVersion":1,"purpose":"personal_review_only_not_imported","credit":"Data: SportStatsAPI","creditUrl":"https://sportstatsapi.com","sourceCredits":credits,"checkedAt":now.isoformat(),"dateUtc":day,"matchesWithPotentialRecovery":counts["potentialFinalSetRecovery"],"proposedMissingCells":cells},"ready"
+    league_reviews=[]
+    audit["league_label_review"](payload["data"],local,day,preview=league_reviews)
+    return {"schemaVersion":2,"leagueIdentityReviews":league_reviews,"purpose":"personal_review_only_not_imported","credit":"Data: SportStatsAPI","creditUrl":"https://sportstatsapi.com","sourceCredits":credits,"checkedAt":now.isoformat(),"dateUtc":day,"matchesWithPotentialRecovery":counts["potentialFinalSetRecovery"],"proposedMissingCells":cells},"ready"
 
 def probe(token, day, opener=None, local=None, now=None, private_preview=None):
     if not isinstance(token, str) or not token.strip():
@@ -131,6 +133,7 @@ def probe(token, day, opener=None, local=None, now=None, private_preview=None):
                 report["coverageDiagnostic"]=audit["compare"](payload["data"],local,day)
                 report["identitySchemaDiagnostic"]=audit["identity_schema"](payload["data"])
                 report["matchingObstacleDiagnostic"]=audit["matching_obstacles"](payload["data"],local,day)
+                report["leagueLabelReviewDiagnostic"]=audit["league_label_review"](payload["data"],local,day)
                 report["coverageDiagnostic"]["sourcePageComplete"]=complete_source_page(payload)
                 if private_preview is not None:
                     proposed,status=recovery_preview(payload,local,day,audit,now)
@@ -138,6 +141,7 @@ def probe(token, day, opener=None, local=None, now=None, private_preview=None):
                     if proposed is not None:
                         private_preview.update(proposed)
                         report["proposedMissingCells"]=len(proposed["proposedMissingCells"])
+                        report["leagueIdentityReviewCount"]=len(proposed["leagueIdentityReviews"])
             return report
     except HTTPError as e:
         out = {"status":{401:"unauthorized",402:"payment_required_stop",403:"forbidden",429:"rate_limited"}.get(e.code,"http_error"),"httpStatus":e.code,"requests":1}

@@ -234,6 +234,57 @@ def matching_obstacles(rows,local,day):
         counts["noComparableIdentity"]+=1
     return dict(sorted(counts.items()))
 
+def league_label_review(rows,local,day,preview=None):
+    """Review exact two-team/kickoff anchors when league labels differ.
+    A provider-supplied local league context may explain the difference.
+    Never convert this diagnostic into an exact match or recovered score.
+    """
+    counts=Counter(uniqueLeagueReviewCandidates=0,ambiguousLeagueCandidates=0,primaryContextLabelMatches=0,unresolvedLeagueLabels=0)
+    def clean(v):
+        return isinstance(v,str) and 0<len(v.strip())<=200 and not re.search(r"[\x00-\x1f<>]",v)
+    def local_context_leagues(r):
+        # Only the primary ESPN context tied to the same ordered team IDs
+        # and source URL. Do not treat an unrelated league feed as an alias.
+        if r.get("provider")!="ESPN" or not isinstance(r.get("source"),str) or not r["source"].startswith("https://www.espn.com/"):return set()
+        ids=[str(r[k]) for k in ("aId","bId") if type(r.get(k)) in (str,int) and str(r[k]).strip()]
+        if len(ids)!=2 or ids[0]==ids[1]:return set()
+        contexts=r.get("sourceContexts")
+        if not isinstance(contexts,list):return set()
+        labels=set()
+        for c in contexts:
+            if not isinstance(c,dict) or c.get("provider")!="ESPN" or c.get("source")!=r["source"]:continue
+            team_ids=c.get("teamIds")
+            if not isinstance(team_ids,list) or len(team_ids)!=2 or any(type(v) not in (str,int) for v in team_ids) or list(map(str,team_ids))!=ids:continue
+            if clean(c.get("leagueName")):labels.add(norm(c["leagueName"]))
+        return labels if len(labels)==1 else set()
+    src=defaultdict(list);dst=defaultdict(list)
+    for i,m in enumerate(rows):
+        if not isinstance(m,dict) or m.get("sport")!="volleyball":continue
+        for k in {(x[:2],x[-1]) for x in source_identities(m) if x[-1].date().isoformat()==day}:src[k].append((i,m))
+    for r in local:
+        if not isinstance(r,dict):continue
+        k=identity(r.get("a"),r.get("b"),r.get("competition"),r.get("start"))
+        if k and k[-1].date().isoformat()==day:dst[(k[:2],k[-1])].append(r)
+    degree=Counter(i for k,group in dst.items() for i,_ in src.get(k,[]) for _r in group)
+    local_ids=Counter(r.get("id") for r in local if isinstance(r,dict) and isinstance(r.get("id"),str))
+    remote_ids=Counter(k for m in rows if isinstance(m,dict) for k in match_keys(m))
+    for k,group in dst.items():
+        candidates=src.get(k,[])
+        if not candidates:continue
+        if not any(norm(m.get("league_name"))!=norm(r.get("competition")) for _,m in candidates for r in group):continue
+        if len(group)!=1 or len(candidates)!=1 or degree[candidates[0][0]]!=1:
+            counts["ambiguousLeagueCandidates"]+=len(group);continue
+        r=group[0];m=candidates[0][1];ids=fixture_ids(m)
+        if norm(m.get("league_name"))==norm(r.get("competition")):continue
+        if not clean(r.get("id")) or local_ids[r["id"]]!=1 or r.get("sourceConflicts") or r.get("status") in ("cancelled","canceled","withdrawn","postponed") or ids is None or any(remote_ids[x]!=1 for x in match_keys(m)):continue
+        if not all(clean(v) for v in (r.get("a"),r.get("b"),r.get("competition"),m.get("league_name"))):continue
+        counts["uniqueLeagueReviewCandidates"]+=1
+        context_match=norm(m["league_name"]) in local_context_leagues(r)
+        counts["primaryContextLabelMatches" if context_match else "unresolvedLeagueLabels"]+=1
+        if preview is not None:
+            preview.append({"localMatchId":r["id"],"providerMatchId":ids[0],"providerLeagueId":ids[1],"localCompetition":r["competition"],"providerCompetition":m["league_name"],"startUtc":k[-1].isoformat(),"primaryContextLabelMatches":context_match,"status":"review_required"})
+    return dict(counts)
+
 def read_local(day,root=None):
     root=Path(root) if root else Path(__file__).resolve().parents[1]
     start=dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc)

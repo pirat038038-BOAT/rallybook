@@ -246,5 +246,45 @@ class Tests(unittest.TestCase):
         self.assertNotIn("Alpha",json.dumps(report))
         self.assertEqual(len(o.requests),1)
 
+
+    def test_league_label_review_uses_primary_context_without_binding(self):
+        A=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
+        m={"sport":"volleyball","code":"m4fti","league_code":"l4wq","league_name":"Example League","start_at":"2026-12-01T01:00:00Z","home_team":{"code":"t2s","name":"Alpha"},"away_team":{"code":"t9k","name":"Beta"}}
+        r={"id":"x","a":"Alpha","b":"Beta","competition":"Alternate League","start":"2026-12-01T08:00:00+07:00","provider":"ESPN","source":"https://www.espn.com/game/1","aId":1,"bId":2,"status":"scheduled","sourceContexts":[{"provider":"ESPN","source":"https://www.espn.com/game/1","teamIds":["1","2"],"leagueName":"Example League"}]}
+        preview=[]
+        result=A["league_label_review"]([m],[r],"2026-12-01",preview)
+        self.assertEqual(result["uniqueLeagueReviewCandidates"],1)
+        self.assertEqual(result["primaryContextLabelMatches"],1)
+        self.assertEqual(preview[0]["providerLeagueId"],"l4wq")
+        self.assertEqual(preview[0]["status"],"review_required")
+        self.assertEqual(A["compare"]([m],[r],"2026-12-01")["uniqueExactMatches"],0)
+        for change in ({"sourceContexts":[]},{"aId":3},{"source":"https://www.espn.com/game/2"},{"sourceContexts":[{**r["sourceContexts"][0],"teamIds":["2","1"]}]},{"sourceContexts":r["sourceContexts"]+[{**r["sourceContexts"][0],"leagueName":"Other"}]}):
+            result=A["league_label_review"]([m],[{**r,**change}],"2026-12-01")
+            self.assertEqual(result["primaryContextLabelMatches"],0)
+            self.assertEqual(result["unresolvedLeagueLabels"],1)
+        for local,remote in (([r,{**r,"id":"y"}],[m]),([r],[m,{**m,"code":"m907w"}]),([r],[m,{**m,"code":None}]),([{**r,"sourceConflicts":["x"]}],[m]),([{**r,"status":"cancelled"}],[m])):
+            self.assertEqual(A["league_label_review"](remote,local,"2026-12-01")["uniqueLeagueReviewCandidates"],0)
+        self.assertNotIn("Alpha",json.dumps(result))
+
+    def test_league_review_private_preview_requires_complete_page_and_credit(self):
+        m={"sport":"volleyball","code":"m4fti","league_code":"l4wq","league_name":"Example League","start_at":"2026-12-01T01:00:00Z","home_team":{"code":"t2s","name":"Alpha"},"away_team":{"code":"t9k","name":"Beta"}}
+        r={"id":"x","a":"Alpha","b":"Beta","competition":"Alternate League","start":"2026-12-01T08:00:00+07:00","status":"scheduled"}
+        meta={"offset":0,"total":1,"limit":100,"sources":[{"name":"Example","licence":"Example terms","attribution":"Example credit"}]}
+        p={"success":True,"data":[m],"meta":meta}
+        preview={}
+        report=M["probe"]("test","2026-12-01",Opener(json.dumps(p).encode()),local=[r],private_preview=preview)
+        self.assertEqual(report["leagueLabelReviewDiagnostic"]["uniqueLeagueReviewCandidates"],1)
+        self.assertEqual(report["leagueIdentityReviewCount"],1)
+        self.assertEqual(preview["schemaVersion"],2)
+        self.assertEqual(preview["leagueIdentityReviews"][0]["providerMatchId"],"m4fti")
+        self.assertNotIn("m4fti",json.dumps(report))
+        self.assertEqual(preview["proposedMissingCells"],[])
+        for badmeta in ({**meta,"total":2},{**meta,"sources":[]}):
+            preview={}
+            report=M["probe"]("test","2026-12-01",Opener(json.dumps({**p,"meta":badmeta}).encode()),local=[r],private_preview=preview)
+            self.assertEqual(preview,{})
+            self.assertEqual(report["leagueLabelReviewDiagnostic"]["uniqueLeagueReviewCandidates"],1)
+            self.assertNotIn("leagueIdentityReviewCount",report)
+
 if __name__=="__main__":
     unittest.main()
