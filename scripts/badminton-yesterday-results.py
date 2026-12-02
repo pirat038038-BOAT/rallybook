@@ -55,6 +55,18 @@ def normalize(x,now):
   wins[int(g[1]>g[0])]+=1
  if wins!=sets:raise ValueError('Game/result disagreement')
  return dict(id='badmintonapi-badminton-'+mid,provider=PROVIDER,source='https://api.badmintonapi.com/v1/events/'+mid,checkedAt=now.isoformat(),date=start.date().isoformat(),time=start.strftime('%H:%M'),start=start.isoformat(),a=' / '.join(an),b=' / '.join(bn),aId='+'.join(sorted(ai)),bId='+'.join(sorted(bi)),competition=name,sourceTournamentId=tour['id'],sourcePlayers=sorted([{'id':i,'name':n} for i,n in zip(ai+bi,an+bn)],key=lambda p:p['id']),gender=gender,discipline=discipline,country='',round='',status='completed',statusDetail='finished',score=list(map(str,sets)),winner=winner,periodScores=[[str(g[i]) for g in games] for i in (0,1)],prices=[None,None],priceQuotes=[],sourceContexts=[])
+def participant_shapes(x):
+ # Fixed type buckets only; do not expose names, IDs or upstream keys.
+ counts={}
+ for key in ('side1','side2'):
+  side=x.get(key) if isinstance(x,dict) else None
+  players=side.get('players') if isinstance(side,dict) else None
+  if not isinstance(players,list):continue
+  for p in players:
+   kind='object' if isinstance(p,dict) else 'string' if isinstance(p,str) else 'null' if p is None else 'boolean' if isinstance(p,bool) else 'number' if isinstance(p,(int,float)) else 'array' if isinstance(p,list) else 'other'
+   counts[kind]=counts.get(kind,0)+1
+ return counts
+
 def detail_candidate(x,now,days):
  # Only yesterday's individual results with explicit string participants
  # are eligible. Do not infer identities from initial abbreviations.
@@ -117,7 +129,7 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None):
   if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Response timestamp not current')
  except urllib.error.HTTPError as e:return [],dict(report,status='failed',error='HTTP '+str(e.code))
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:return [],dict(report,status='failed',error=type(e).__name__)
- rows={};conflicts=set();rejected=0;outside=0;reasons={};seen_counts={}
+ rows={};conflicts=set();rejected=0;outside=0;reasons={};seen_counts={};shapes={}
  for x in data:
   try:
    row=normalize(x,observed);mid=row['id']
@@ -141,6 +153,8 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None):
    elif isinstance(e,ValueError):
     reason={'Not a confirmed individual event':'not_confirmed_individual_event','Invalid event id':'invalid_event_id','Missing actual scheduled start instant':'unverified_start','Invalid side count':'invalid_side_count','Missing participant identity':'invalid_participant_identity','Repeated participant':'repeated_participant','Overlapping participants':'overlapping_participants','Unknown tournament':'invalid_tournament','Invalid result':'invalid_match_result','Missing complete game scores':'missing_or_incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement','Invalid result row shape':'invalid_row_shape','Invalid discipline type':'invalid_discipline_type','Invalid start type':'invalid_start_type','Invalid side shape':'invalid_side_shape','Invalid participant shape':'invalid_participant_shape','Invalid tournament shape':'invalid_tournament_shape','Conflicting ID':'conflicting_source_id'}.get(str(e),'invalid_field_value')
    reasons[reason]=reasons.get(reason,0)+1
+   if reason=='invalid_participant_shape':
+    for kind,count in participant_shapes(x).items():shapes[kind]=shapes.get(kind,0)+count
  # Detect duplicates even when one observation lies outside the requested days.
  if detail_candidates is not None:
   # Do not recover a rejected source ID when another observation exists.
@@ -150,7 +164,7 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None):
   detail_candidates.extend(x for x in data if detail_candidate(x,observed,days) and counts[x['id']]==1 and 'badmintonapi-badminton-'+x['id'] not in rows and 'badmintonapi-badminton-'+x['id'] not in conflicts)
  accepted=[r for r in rows.values() if r['date'] in days]
  incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
- return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
+ return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),rejectedParticipantTypes=dict(sorted(shapes.items())),detailCandidateMatches=len(detail_candidates) if detail_candidates is not None else None,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
 
 
 # Free results and calendar share a conservative persistent local UTC quota.
@@ -372,9 +386,11 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
  try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True,detail_candidates=candidates)
  except Deferred as e:rows,report=[],{'provider':PROVIDER,'date':None,'scope':'yesterday UTC results only','status':'deferred','matches':0,'error':str(e)}
  reports=[report]
+ report['detailRecoveryStatus']='eligible' if candidates else 'no_eligible_candidates' if report.get('status') in ('ok','partial') else 'results_unavailable'
  # Do not mark an optional endpoint attempted when the provider has already
  # declared the budget exhausted. Preserve all stored reference observations.
  if request is None and (blocked or remaining==0 or minute==0):
+  if candidates:report['detailRecoveryStatus']='provider_budget_deferred'
   reports.append({'provider':PROVIDER,'scope':'reference_catalog','date':None,'status':'deferred','matches':0,'error':'Provider request budget unavailable'})
   try:
    cache=read_json(calendar_path,{'schema':1,'seasons':{}})
@@ -410,6 +426,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   order=years if int(now.timestamp()//3600)%2==0 else years[::-1]
   year=next((y for y in order if due(y)),None)
   if year is not None and report['status'] in ('ok','partial'):
+   if candidates:report['detailRecoveryStatus']='calendar_priority'
    record_attempt(f'calendar:{year}')
    q=calendar_events(get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year})),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
    partial=bool(q['rejected'] or q['paginationIncomplete'] or not q['events'])
@@ -438,6 +455,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    kind=next((k for k in CATALOG_URLS if catalog_due(k)),None)
    if kind:
     try:
+     if candidates:report['detailRecoveryStatus']='catalog_priority'
      record_attempt(f'catalog:{kind}')
      q=catalog_entries(get(CATALOG_URLS[kind]),kind,dt.datetime.now(dt.timezone.utc) if request is None else now)
      catalogs[kind]=q;save_json(calendar_path,cache)
@@ -452,10 +470,13 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
      record_attempt('result_detail')
      row=recover_result_detail(candidate,get('https://api.badmintonapi.com/v1/events/'+candidate['id']),dt.datetime.now(dt.timezone.utc) if request is None else now,days)
      rows.append(row)
+     report['detailRecoveryStatus']='recovered';report['detailRecoveredMatches']=1
      reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':row['date'],'status':'ok','matches':1,'source':URL,'candidateMatches':len(candidates)})
     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
-     reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':None,'status':'deferred' if isinstance(e,Deferred) else 'partial','matches':0,'source':URL,'candidateMatches':len(candidates),'error':type(e).__name__})
+     report['detailRecoveryStatus']='request_deferred' if isinstance(e,Deferred) else 'detail_not_verified'
+     reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':None,'status':'deferred' if isinstance(e,Deferred) else 'partial','matches':0,'source':URL,'candidateMatches':len(candidates),'error':'HTTP '+str(e.code) if isinstance(e,urllib.error.HTTPError) else type(e).__name__})
    else:
+    if candidates:report['detailRecoveryStatus']='retry_cooldown'
     search=cache.setdefault('playerSearch',{})
     if not isinstance(search,dict):raise ValueError('Invalid player search cache')
     player_attempts=cache.setdefault('playerSearchAttempts',{})

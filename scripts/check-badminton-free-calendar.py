@@ -291,3 +291,24 @@ with tempfile.TemporaryDirectory() as td:
  rows,reports=Y['collect_free'](clock,day,cache,p/'quota.json',detail_fetch)
  assert len(calls)==3 and not rows
 print('PASS: bounded yesterday detail recovery, exact source/participant proof, stale/conflict guards and shared optional budget')
+
+# Participant diagnostics reveal only fixed types and counts, not raw labels.
+candidates=[]
+bad_shapes=[dict(match,id='ev_number',side1={'players':[123]}),dict(match,id='ev_null',side1={'players':[None]}),dict(match,id='ev_array',side1={'players':[['raw-private-value']]}),summary]
+rows,report=Y['collect'](clock,day,fetch=lambda:{'data':bad_shapes,'meta':{'as_of':stamp}},enabled=True,detail_candidates=candidates)
+assert not rows and report['rejected']==4 and report['detailCandidateMatches']==1
+assert report['rejectedParticipantTypes']=={'array':1,'null':1,'number':1,'object':3,'string':2}
+assert 'raw-private-value' not in str(report) and 'pl_a' not in str(report)
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[]
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}}})
+ def detail_fetch(url):
+  calls.append(url)
+  if '/events/' in url:raise urllib.error.HTTPError(url,403,'private-provider-error',{},None)
+  return {'data':[summary],'meta':{'as_of':stamp}}
+ rows,reports=Y['collect_free'](clock,day,cache,p/'quota.json',detail_fetch)
+ assert not rows and len(calls)==2 and reports[0]['detailRecoveryStatus']=='detail_not_verified'
+ assert reports[-1]['error']=='HTTP 403' and 'private-provider-error' not in str(reports)
+ rows,reports=Y['collect_free'](clock,day,cache,p/'quota.json',detail_fetch)
+ assert len(calls)==3 and reports[0]['detailRecoveryStatus']=='retry_cooldown'
+print('PASS: participant type diagnostics, detail status and HTTP errors without raw values or extra calls')
