@@ -72,7 +72,9 @@ def safe_report(payload, headers, now=None):
         "withCodeFixtureIdentity": sum(bool(ids and isinstance(ids[0],str)) for r in rows for ids in [audit["fixture_ids"](r)]),
         "withStartTime": sum(valid_start(r) for r in rows),
         "withSetScoreObjects": sum(isinstance(r.get("set_scores"), dict) and bool(r["set_scores"]) for r in rows),
-        "hasMore": meta.get("has_more") is True
+        "hasMore": meta.get("has_more") is True,
+        "hasMoreExplicit": meta.get("has_more") if type(meta.get("has_more")) is bool else None,
+        "pageCompletenessVerified": complete_source_page(payload)
     }
 
 def source_credits(meta):
@@ -128,6 +130,7 @@ def probe(token, day, opener=None, local=None, now=None, private_preview=None):
                 audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
                 report["coverageDiagnostic"]=audit["compare"](payload["data"],local,day)
                 report["identitySchemaDiagnostic"]=audit["identity_schema"](payload["data"])
+                report["matchingObstacleDiagnostic"]=audit["matching_obstacles"](payload["data"],local,day)
                 report["coverageDiagnostic"]["sourcePageComplete"]=complete_source_page(payload)
                 if private_preview is not None:
                     proposed,status=recovery_preview(payload,local,day,audit,now)
