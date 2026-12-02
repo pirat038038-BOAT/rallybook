@@ -601,3 +601,17 @@ candidate=unlinked_record()
 doc=R['html'].fromstring('<h2><a href="/test-open/2026/wta-women/">W15 Test Open</a><a href="/other-open/2026/wta-women/">W35 Other Open</a></h2>')
 assert not recover_event(candidate,doc)
 print('PASS: explicit ITF edition codes recover only gender-compatible and unambiguous tournament links.')
+
+
+# Conflicting explicit heading evidence cannot be silently dropped.
+for markup in (
+ '<h2><a href="/test/2026/atp-men/">W15 Test Open</a><a href="/other/2026/wta-women/">W15 Other Open</a></h2>',
+ '<h2><a href="/test/2026/wta-women/">W15 Test Open</a><a href="/test/2026/wta-women/">Challenger Test Open</a></h2>',
+ '<h2><a href="/test/2026/wta-women/">W15 Test Open <span class="fl-th"></span></a><a href="/test/2026/wta-women/">W15 Test Open <span class="fl-jp"></span></a></h2>'):
+ candidate=unlinked_record()
+ assert not recover_event(candidate,R['html'].fromstring(markup))
+ assert candidate['tournament']==group
+candidate=unlinked_record()
+doc=R['html'].fromstring('<h2><a href="/test/2026/wta-women/">W15 Test Open <span class="fl-th"></span></a><a href="/test/2026/wta-women/">W15 Test Open</a></h2>')
+assert recover_event(candidate,doc) and candidate['tournament']['country']=='TH'
+print('PASS: contradictory heading evidence is rejected and repeated compatible headings preserve explicit country.')
