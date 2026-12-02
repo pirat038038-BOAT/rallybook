@@ -74,7 +74,7 @@ def retained_edition_evidence(surfaces,calendar):
     # source observations. Reuse without a request, never by city/name alone.
     direct={};dated={}
     for url,r in surfaces.items():
-        if not isinstance(r,dict) or r.get('direct') is not True or r.get('surface') not in COURTS:continue
+        if not isinstance(url,str) or not isinstance(r,dict) or r.get('direct') is not True or r.get('surface') not in COURTS:continue
         gender='women' if '/wta-women/' in url else 'men'
         u=exact_edition({'url':url,'gender':gender})
         if u!=url or exact_edition({'url':r.get('source'),'gender':gender})!=u:continue
@@ -88,7 +88,7 @@ def retained_edition_evidence(surfaces,calendar):
         start=e.get('startDate');end=e.get('endDate');source=e.get('metadataSource')
         try:
             a=dt.date.fromisoformat(start);b=dt.date.fromisoformat(end)
-            if not 0<=(b-a).days<=31 or str(a.year) not in u:continue
+            if not 0<=(b-a).days<=31 or f'/{a.year}/' not in u:continue
         except (TypeError,ValueError):continue
         if not isinstance(source,str):continue
         official=bool(re.fullmatch(r'https://api\.wtatennis\.com/tennis/tournaments\?[^#]+',source)) and e.get('gender')=='women' and e.get('endDateBasis')=='official_calendar'
@@ -152,6 +152,10 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
         for e in d.get('events',{}).values():
             u=exact_edition(e)
             if not u:continue
+            # Prefer the reviewed exact-edition override (e.g. Angers EUR
+            # prize versus WTA USD commitment) over retained calendar values.
+            n=apply_exact_metadata(e,overrides.get(u,{}))
+            report['filledFields']+=n
             n=apply_exact_metadata(e,local_metadata_for_day(u,d.get('date',''),direct,dated))
             report['retainedEvidenceFields']+=n
             report['filledFields']+=n
