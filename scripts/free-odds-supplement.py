@@ -1022,6 +1022,36 @@ def volleyball_quote_audit(quotes,accepted,rejected,stamp,row):
  else:info['state']='winner_pair_incomplete_or_unconfirmed'
  return info
 
+def football_double_chance_audit(quotes,accepted,source_counts,rejected,stamp):
+ # A combined Double Chance/Goals Range market is not ordinary Double Chance.
+ # Measure only existing canonical bindings; this never relaxes market_row.
+ info={'sourceExactQuotes':source_counts['exact'],'sourceCombinedQuotes':source_counts['combined'],
+  'rejectedExactQuotes':dict(rejected),'acceptedFullMatchQuotes':0,'confirmedRecentQuotes':0}
+ if not isinstance(quotes,list):
+  info['state']='invalid_quote_container';return info
+ dc=[r for r in accepted if r.get('market')=='doubleChance' and r.get('period') in ('match','match-inplay')]
+ info['acceptedFullMatchQuotes']=len(dc)
+ current=[r for r in dc if r.get('observationBasis')=='market_polled_at' and (t:=instant(r.get('checkedAt'))) and 0<=(stamp-t).total_seconds()<=3600]
+ info['confirmedRecentQuotes']=len(current)
+ if not source_counts['exact']:info['state']='combined_only' if source_counts['combined'] else 'no_exact_market'
+ elif not dc:info['state']='no_accepted_full_match_quotes'
+ elif not current:info['state']='no_recent_confirmed_quotes'
+ elif complete_market_ids(current,{r['matchId'] for r in current}).get('doubleChance'):info['state']='source_recent_complete_set'
+ else:info['state']='source_recent_partial_or_conflicting'
+ return info
+
+def football_double_chance_summary(catalog,day):
+ def summarize(entries):
+  states=Counter();reasons=Counter();counts=Counter()
+  for e in entries:
+   audit=e['doubleChanceAudit'];states[audit['state']]+=1;reasons.update(audit['rejectedExactQuotes'])
+   for k in ('sourceExactQuotes','sourceCombinedQuotes','acceptedFullMatchQuotes','confirmedRecentQuotes'):counts[k]+=audit[k]
+  return {'matchedFixtures':len(entries),'states':dict(states),'rejectedExactQuotes':dict(reasons),**{k:counts[k] for k in ('sourceExactQuotes','sourceCombinedQuotes','acceptedFullMatchQuotes','confirmedRecentQuotes')}}
+ entries=[e for e in catalog if e.get('state')=='matched' and 'doubleChanceAudit' in e]
+ today=[e for e in entries if (t:=instant(e.get('kickoffUtc'))) and t.astimezone(TZ).date()==day]
+ return {'date':day.isoformat(),'allMatched':summarize(entries),'todayMatched':summarize(today),
+  'basis':'Canonical bindings only; source observations before archive limits, not website coverage.'}
+
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
@@ -1123,19 +1153,29 @@ def import_board(payload,sport,stamp,dist=D):
   quotes=m.get('quotes')
   if quotes is None:quotes=[]
   local_rejects=Counter();accepted=[];rejected_shapes=Counter()
+  dc_source=Counter();dc_rejected=Counter()
   if not isinstance(quotes,list):
    counts['invalidQuoteContainers']+=1
    if sport=='volleyball':entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
+   if sport=='football':entry['doubleChanceAudit']=football_double_chance_audit(quotes,accepted,dc_source,dc_rejected,stamp)
    continue
   for q in quotes:
    if not isinstance(q,dict):continue
    counts['quotesSeen']+=1
-   record=market_row(q,m,row,sport,stamp,local_rejects)
+   if sport=='football' and str(q.get('group_name','')).strip().casefold()=='double chance':
+    dc_source['exact']+=1
+    individual=Counter()
+    record=market_row(q,m,row,sport,stamp,individual)
+    dc_rejected.update(individual);local_rejects.update(individual)
+   else:
+    if sport=='football' and str(q.get('group_name','')).strip().casefold()=='double chance/goals range':dc_source['combined']+=1
+    record=market_row(q,m,row,sport,stamp,local_rejects)
    if record:added[rows_by_id[row['id']]].append(record);counts['quotesAccepted']+=1;accepted.append(record)
    else:
     unknown[str(q.get('group_name','unmapped'))[:100]]+=1
     if sport=='volleyball':rejected_shapes[volleyball_rejected_shape(q,m)]+=1
   rejected.update(local_rejects)
+  if sport=='football':entry['doubleChanceAudit']=football_double_chance_audit(quotes,accepted,dc_source,dc_rejected,stamp)
   if sport=='volleyball':
    entry['quoteAudit']=volleyball_quote_audit(quotes,accepted,local_rejects,stamp,row)
    entry['quoteAudit']['rejectedMarketShapes']=dict(rejected_shapes.most_common(20))
@@ -1181,6 +1221,7 @@ def import_board(payload,sport,stamp,dist=D):
    mapping_doc['coverageAudit']=football_mapping_audit(catalog)
    mapping_doc['dateCoverage']=football_date_coverage(catalog,stamp)
    mapping_doc['duplicateReview']=football_duplicate_review_report(catalog)
+   mapping_doc['doubleChanceAudit']=football_double_chance_summary(catalog,day)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
