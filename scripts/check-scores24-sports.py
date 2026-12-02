@@ -12,3 +12,24 @@ q=json.loads((ROOT/'data/scores24-fixtures/badminton.json').read_text());g=q['st
 row['isFinished']=True;row['status']['name']='ended';row['resultScore']='1:0';assert S['normalize'](row,g['league'],'badminton','stamp')['status']=='unconfirmed'
 a={'id':'a','date':'2026-11-15','time':'12:00','competition':'NBA','a':'Boston Celtics','b':'New York Knicks','provider':'ESPN','source':'one','checkedAt':'now','status':'completed','score':['100','90']};b={**a,'id':'b','provider':'Scores24','source':'two'};assert len(R['deduplicate']([a,b]))==1;assert len(R['deduplicate']([a,{**b,'competition':'Other League'}]))==1;assert len(R['deduplicate']([a,{**b,'a':'Another Team'}]))==2
 print('PASS: three real public source fixtures; exact sport/date/participant proof; no page-script execution; terminal-score guards; conservative cross-provider deduplication')
+
+# Volleyball numbered set records must retain their original positions.
+sets=S['volleyball_board_sets']
+raw=[{'type':'3','value':'25:23'},{'type':'1','value':'25:17'},{'type':'2','value':'25:21'},{'type':'FT','value':'3:0'}]
+expected=[['25','25','25'],['17','21','23']]
+assert sets(raw,'completed',[3,0],1)==(expected,False)
+assert sets(raw+[raw[0]],'completed',[3,0],1)==(expected,False)
+assert sets(raw+[{'type':'1','value':'20:25'}],'completed',[3,0],1)==([[],[]],True)
+assert sets(raw[:2],'completed',[3,0],1)==([[],[]],False)
+assert sets(raw,'completed',[2,1],1)==([[],[]],True)
+assert sets(raw,'scheduled',[None,None],None)==([[],[]],False)
+assert sets([{'type':'1','value':'20:19'}],'live',[0,0],None)==([['20'],['19']],False)
+assert sets([{'type':'2','value':'20:19'}],'live',[1,0],None)==([[],[]],False)
+assert sets([{'type':'1','value':'30:29'}],'completed',[1,0],1)==([[],[]],True)
+q=json.loads((ROOT/'data/scores24-fixtures/volleyball.json').read_text())
+g=q['state']['data']['data'][0];row=copy.deepcopy(g['matches'][0])
+assert S['normalize'](row,g['league'],'volleyball','stamp')['periodScores']==expected
+row['resultScores']=raw+[{'type':'1','value':'20:25'}]
+m=S['normalize'](row,g['league'],'volleyball','stamp')
+assert m['periodScoreConflict'] and m['periodScores']==[[],[]]
+print('PASS: explicit volleyball set order, gaps, duplicates, final reconciliation and retained public source fixture')
