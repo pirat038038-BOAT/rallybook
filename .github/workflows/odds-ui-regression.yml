@@ -23,6 +23,8 @@ on:
       - "scripts/check-chart-controls.cjs"
       - "dist/chart-controls.js"
       - "dist/rank-chart.js"
+      - "scripts/check-doubles-ui.cjs"
+      - "dist/doubles.js"
       - "scripts/check-surface-stats.cjs"
       - "dist/surface-stats.js"
       - "dist/drilldown.js"
@@ -137,6 +139,7 @@ jobs:
       - run: node scripts/check-career-ui.cjs
       - run: node scripts/check-chart-controls.cjs
       - run: node scripts/check-surface-stats.cjs
+      - run: node scripts/check-doubles-ui.cjs
       - run: node scripts/check-tennis-history-colors.cjs
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
