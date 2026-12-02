@@ -1,7 +1,7 @@
 """Optional Badminton API free yesterday-results fallback.
 Official documented endpoint; never invent times, scores, players or odds.
 """
-import datetime as dt,json,os,pathlib,re,urllib.request,urllib.error,urllib.parse
+import datetime as dt,hashlib,json,os,pathlib,re,urllib.request,urllib.error,urllib.parse
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
@@ -13,6 +13,19 @@ def player_name(value):
  name=' '.join(value.split())
  if not 3<=len(name)<=100 or not any(c.isalpha() for c in name) or any(c in name for c in '/\\<>') or name.casefold() in ('unknown','bye','tbd','tba','not available','n/a','null','none','ไม่ระบุ','ไม่มีข้อมูล'):return ''
  return name
+def validated_result(x):
+ sets=x['sets'];games=x['games'];winner=x['winner']
+ if type(winner) is not int or winner not in (1,2) or not isinstance(sets,list) or len(sets)!=2 or any(type(v) is not int for v in sets) or sets[winner-1]!=2 or sets[2-winner] not in (0,1):raise ValueError('Invalid result')
+ if not isinstance(games,list) or len(games) not in (2,3):raise ValueError('Missing complete game scores')
+ wins=[0,0]
+ for g in games:
+  if not isinstance(g,list) or len(g)!=2 or any(type(v) is not int or v<0 for v in g) or max(wins)==2:raise ValueError('Invalid game')
+  hi,lo=max(g),min(g)
+  if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):raise ValueError('Invalid game')
+  wins[int(g[1]>g[0])]+=1
+ if wins!=sets:raise ValueError('Game/result disagreement')
+ return sets,games,winner
+
 def normalize(x,now):
  if not isinstance(x,dict):raise ValueError('Invalid result row shape')
  if x.get('status')!='finished' or x.get('team_event') is not False:raise ValueError('Not a confirmed individual event')
@@ -44,16 +57,7 @@ def normalize(x,now):
  if not isinstance(tour,dict):raise ValueError('Invalid tournament shape')
  name=tour['name']
  if not isinstance(name,str) or not name.strip() or not isinstance(tour['id'],str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',tour['id']):raise ValueError('Unknown tournament')
- sets=x['sets'];games=x['games'];winner=x['winner']
- if type(winner) is not int or winner not in (1,2) or not isinstance(sets,list) or len(sets)!=2 or any(type(v) is not int for v in sets) or sets[winner-1]!=2 or sets[2-winner] not in (0,1):raise ValueError('Invalid result')
- if not isinstance(games,list) or len(games) not in (2,3):raise ValueError('Missing complete game scores')
- wins=[0,0]
- for g in games:
-  if not isinstance(g,list) or len(g)!=2 or any(type(v) is not int or v<0 for v in g) or max(wins)==2:raise ValueError('Invalid game')
-  hi,lo=max(g),min(g)
-  if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):raise ValueError('Invalid game')
-  wins[int(g[1]>g[0])]+=1
- if wins!=sets:raise ValueError('Game/result disagreement')
+ sets,games,winner=validated_result(x)
  return dict(id='badmintonapi-badminton-'+mid,provider=PROVIDER,source='https://api.badmintonapi.com/v1/events/'+mid,checkedAt=now.isoformat(),date=start.date().isoformat(),time=start.strftime('%H:%M'),start=start.isoformat(),a=' / '.join(an),b=' / '.join(bn),aId='+'.join(sorted(ai)),bId='+'.join(sorted(bi)),competition=name,sourceTournamentId=tour['id'],sourcePlayers=sorted([{'id':i,'name':n} for i,n in zip(ai+bi,an+bn)],key=lambda p:p['id']),gender=gender,discipline=discipline,country='',round='',status='completed',statusDetail='finished',score=list(map(str,sets)),winner=winner,periodScores=[[str(g[i]) for g in games] for i in (0,1)],prices=[None,None],priceQuotes=[],sourceContexts=[])
 def participant_shapes(x):
  # Fixed type buckets only; do not expose names, IDs or upstream keys.
@@ -80,8 +84,34 @@ def detail_candidate(x,now,days):
   sides=[x[k]['players'] for k in ('side1','side2')]
   n=CATEGORIES[category][2]
   if not all(isinstance(p,list) and len(p)==n for p in sides):return False
-  return any(isinstance(v,str) for p in sides for v in p) and all(isinstance(v,(str,dict)) for p in sides for v in p)
+  # Don't spend a detail slot when the summary has invalid scores or tournament identity.
+  validated_result(x)
+  tour=x['tournament']
+  if not isinstance(tour,dict) or not isinstance(tour.get('id'),str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',tour['id']) or not isinstance(tour.get('name'),str) or not tour['name'].strip():return False
+  return any(isinstance(v,str) for p in sides for v in p) and all((isinstance(v,str) and (bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v)) or bool(player_name(v)))) or (isinstance(v,dict) and isinstance(v.get('id'),str) and bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v['id'])) and bool(player_name(v.get('name')))) for p in sides for v in p)
  except (KeyError,ValueError,TypeError,AttributeError):return False
+
+def detail_attempt_key(row):
+ # Persist only a hash of the provider event ID, never the raw candidate.
+ return hashlib.sha256(row['id'].encode('utf-8')).hexdigest()
+
+def detail_attempt_selection(candidates,attempts,now):
+ # Give never-attempted events priority; retry failures only after six hours.
+ # The global two-hour slot cooldown remains independent.
+ valid={}
+ for key,value in attempts.items():
+  try:
+   if not isinstance(key,str) or not re.fullmatch(r'[0-9a-f]{64}',key):continue
+   stamp=dt.datetime.fromisoformat(value)
+   if stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<dt.timedelta(days=1):valid[key]=stamp
+  except (TypeError,ValueError):continue
+ eligible=[]
+ for row in candidates:
+  key=detail_attempt_key(row);stamp=valid.get(key)
+  if stamp is None or now-stamp>=dt.timedelta(hours=6):eligible.append((stamp.timestamp() if stamp else 0,key,row))
+ eligible.sort(key=lambda item:(item[0],item[1]))
+ retained={k:v.isoformat() for k,v in sorted(valid.items(),key=lambda item:item[1],reverse=True)[:1000]}
+ return eligible[0][2] if eligible else None,retained,len(eligible)
 
 def recover_result_detail(original,payload,now,days):
  # The documented individual-event endpoint is free for yesterday.
@@ -408,6 +438,10 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   attempts=cache.setdefault('optionalAttempts',{})
   if not isinstance(attempts,dict):raise ValueError('Invalid optional retry cache')
   allowed_scopes={f'calendar:{y}' for y in years}|{f'catalog:{k}' for k in CATALOG_URLS}|{'result_detail'}
+  detail_attempts=cache.get('resultDetailAttempts',{})
+  if not isinstance(detail_attempts,dict):raise ValueError('Invalid detail retry cache')
+  candidate,detail_attempts,eligible_count=detail_attempt_selection(candidates,detail_attempts,now)
+  report['detailEligibleUncooledMatches']=eligible_count
   for scope in list(attempts):
    if scope not in allowed_scopes:attempts.pop(scope)
   def retry_ready(scope):
@@ -462,11 +496,11 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CATALOG_URLS[kind],'error':type(e).__name__})
-   elif candidates and retry_ready('result_detail'):
-    # Use the existing optional slot, only after calendar/catalog work.
-    # A two-hour cooldown leaves alternate slots for player search.
-    candidate=sorted(candidates,key=lambda x:x['id'])[int(now.timestamp()//7200)%len(candidates)]
+   elif candidate is not None and retry_ready('result_detail'):
+    # Use the same optional slot; record the individual attempt before I/O.
     try:
+     detail_attempts[detail_attempt_key(candidate)]=now.isoformat()
+     cache['resultDetailAttempts']=dict(sorted(detail_attempts.items(),key=lambda item:item[1],reverse=True)[:1000])
      record_attempt('result_detail')
      row=recover_result_detail(candidate,get('https://api.badmintonapi.com/v1/events/'+candidate['id']),dt.datetime.now(dt.timezone.utc) if request is None else now,days)
      rows.append(row)
@@ -476,7 +510,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
      report['detailRecoveryStatus']='request_deferred' if isinstance(e,Deferred) else 'detail_not_verified'
      reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':None,'status':'deferred' if isinstance(e,Deferred) else 'partial','matches':0,'source':URL,'candidateMatches':len(candidates),'error':'HTTP '+str(e.code) if isinstance(e,urllib.error.HTTPError) else type(e).__name__})
    else:
-    if candidates:report['detailRecoveryStatus']='retry_cooldown'
+    if candidates:report['detailRecoveryStatus']='retry_cooldown' if not retry_ready('result_detail') else 'event_retry_cooldown'
     search=cache.setdefault('playerSearch',{})
     if not isinstance(search,dict):raise ValueError('Invalid player search cache')
     player_attempts=cache.setdefault('playerSearchAttempts',{})

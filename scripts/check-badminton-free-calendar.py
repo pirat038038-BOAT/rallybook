@@ -312,3 +312,32 @@ with tempfile.TemporaryDirectory() as td:
  rows,reports=Y['collect_free'](clock,day,cache,p/'quota.json',detail_fetch)
  assert len(calls)==3 and reports[0]['detailRecoveryStatus']=='retry_cooldown'
 print('PASS: participant type diagnostics, detail status and HTTP errors without raw values or extra calls')
+
+# Don't use the free detail request on rows whose other evidence is invalid.
+for bad in (dict(summary,winner=True),dict(summary,games=[]),dict(summary,tournament={'id':'unknown','name':'Test'}),dict(summary,side1={'players':['unknown']}),dict(summary,side2={'players':[{'id':'pl_b','name':''}]})):
+ assert not Y['detail_candidate'](bad,clock,day)
+assert Y['detail_candidate'](summary,clock,day)
+second=dict(summary,id='ev_second')
+candidate,attempts,count=Y['detail_attempt_selection']([summary,second],{},clock)
+assert candidate in (summary,second) and count==2 and not attempts
+first_key=Y['detail_attempt_key'](candidate)
+attempts[first_key]=stamp
+next_candidate,attempts,count=Y['detail_attempt_selection']([summary,second],attempts,clock+dt.timedelta(hours=2))
+assert next_candidate!=candidate and count==1 and len(attempts)==1
+attempts[Y['detail_attempt_key'](next_candidate)]=(clock+dt.timedelta(hours=2)).isoformat()
+assert Y['detail_attempt_selection']([summary,second],attempts,clock+dt.timedelta(hours=4))[0] is None
+assert Y['detail_attempt_selection']([summary,second],attempts,clock+dt.timedelta(hours=6))[0]==candidate
+assert not Y['detail_attempt_selection']([],dict(attempts,invalid=stamp),clock+dt.timedelta(days=2))[1]
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[]
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}}})
+ def detail_fetch(url):
+  calls.append(url)
+  if '/events/' in url:raise urllib.error.HTTPError(url,403,'private-provider-error',{},None)
+  return {'data':[summary,second],'meta':{'as_of':stamp}}
+ rows,reports=Y['collect_free'](clock,day,cache,p/'quota.json',detail_fetch)
+ assert not rows and len(calls)==2 and reports[0]['detailEligibleUncooledMatches']==2
+ retained=Y['read_json'](cache,{})['resultDetailAttempts']
+ assert len(retained)==1 and list(retained)[0] in (Y['detail_attempt_key'](summary),Y['detail_attempt_key'](second))
+ assert 'ev_diag' not in str(retained) and 'ev_second' not in str(retained)
+print('PASS: strict summary eligibility, hashed per-event retry rotation and unchanged free call budget')
