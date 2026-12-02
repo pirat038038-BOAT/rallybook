@@ -168,5 +168,35 @@ class SyncTests(unittest.TestCase):
             put(dict(date="2026-12-02",matches={}))
             self.assertEqual(load(p,"form",day),(None,"identity_mismatch"))
 
+class SuperlegaRoundTests(unittest.TestCase):
+    def test_exact_reviewed_round_recovery(self):
+        import copy,json
+        manifest=json.loads((Path(__file__).resolve().parents[1]/"data/volleyball-superlega-official-round8-20261202.json").read_text())
+        now=dt.datetime(2026,12,2,14,tzinfo=dt.timezone.utc)
+        recover=M["recover_superlega_round"]
+        rows=[dict(b,start=f["startUtc"],status="scheduled",gender="",round="") for f in manifest["fixtures"] for b in f["rows"] if f["matchNumber"]!=46]
+        doc=dict(sport="volleyball",date="2026-12-03",matches=rows)
+        # Ten provider rows for five official fixtures; never remove duplicates.
+        baseline=copy.deepcopy(doc)
+        result=recover(doc,manifest,now)
+        self.assertEqual((result["matchedRows"],result["genderFilled"],result["roundFilled"]),(10,10,10))
+        self.assertEqual(len(doc["matches"]),10)
+        self.assertTrue(all(r["gender"]=="men" and r["fieldEvidence"]["round"]["officialMatchNumber"] in (43,44,45,47,48) for r in rows))
+        self.assertEqual(recover(doc,manifest,now)["roundFilled"],0)
+        for kw in (dict(aId="wrong"),dict(start="2026-12-02T19:01:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["disputed"]),dict(status="postponed")):
+            sample=copy.deepcopy(baseline["matches"][0]);sample.update(kw)
+            sample_doc=dict(sport="volleyball",date="2026-12-03",matches=[sample])
+            before=copy.deepcopy(sample_doc)
+            self.assertEqual(recover(sample_doc,manifest,now)["roundFilled"],0)
+            self.assertEqual(sample_doc,before)
+        sample=copy.deepcopy(baseline["matches"][0])
+        dup=dict(sport="volleyball",date="2026-12-03",matches=[sample,copy.deepcopy(sample)])
+        self.assertEqual(recover(dup,manifest,now)["matchedRows"],0)
+        self.assertEqual(recover(copy.deepcopy(baseline),manifest,now+dt.timedelta(hours=49))["matchedRows"],0)
+        self.assertEqual(recover(dict(baseline,date="2026-12-04"),manifest,now)["matchedRows"],0)
+        fixture46=next(f for f in manifest["fixtures"] if f["matchNumber"]==46)
+        r=dict(fixture46["rows"][0],start=fixture46["startUtc"],status="scheduled")
+        self.assertEqual(recover(dict(sport="volleyball",date="2026-12-04",matches=[r]),manifest,now)["roundFilled"],1)
+
 if __name__=="__main__":
     unittest.main()
