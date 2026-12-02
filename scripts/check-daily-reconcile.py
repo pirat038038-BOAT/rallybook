@@ -591,6 +591,7 @@ for code,gender in [('M15','atp-men'),('M25','atp-men'),('W15','wta-women'),('W3
  doc=R['html'].fromstring('<h2><a href="/test-open/2026/'+gender+'/">'+code+' Test Open</a></h2>')
  assert recover_event(candidate,doc)
  assert candidate['tournament']['level']=='ITF'
+ assert candidate['tournament']['itfEditionCode']==code
  assert candidate['tournament']['gender']==('men' if code.startswith('M') else 'women')
 for code,gender in [('W15','atp-men'),('M25','wta-women'),('ITF W15','atp-men'),('W125','wta-women'),('M150','atp-men'),('Test W15','wta-women'),('Futures 2026','atp-men'),('25K','atp-men')]:
  candidate=unlinked_record()
@@ -615,3 +616,17 @@ candidate=unlinked_record()
 doc=R['html'].fromstring('<h2><a href="/test/2026/wta-women/">W15 Test Open <span class="fl-th"></span></a><a href="/test/2026/wta-women/">W15 Test Open</a></h2>')
 assert recover_event(candidate,doc) and candidate['tournament']['country']=='TH'
 print('PASS: contradictory heading evidence is rejected and repeated compatible headings preserve explicit country.')
+
+
+# A repeated edition link must preserve exact ITF sublevel evidence and
+# must not choose between conflicting explicit codes for the same URL.
+candidate=unlinked_record()
+doc=R['html'].fromstring('<h2><a href="/test/2026/wta-women/">W15 Test Open</a><a href="/test/2026/wta-women/">W35 Test Open</a></h2>')
+assert not recover_event(candidate,doc) and candidate['tournament']==group
+for labels in [('W15 Test Open','ITF Test Open'),('ITF Test Open','W15 Test Open')]:
+ candidate=unlinked_record()
+ doc=R['html'].fromstring('<h2>'+''.join('<a href="/test/2026/wta-women/">'+label+'</a>' for label in labels)+'</h2>')
+ assert recover_event(candidate,doc)
+ assert candidate['tournament']['itfEditionCode']=='W15'
+ assert candidate['tournament']['title']=='W15 Test Open'
+print('PASS: exact ITF edition code survives generic repeated links; contradictory codes are rejected.')
