@@ -666,3 +666,25 @@ assert sublevels=={'W15':{'matches':2,'pricedAB':1,'formats':{'singles':1,'doubl
  'unconfirmed':{'matches':3,'pricedAB':1,'formats':{'singles':3}}}
 assert R['itf_sublevel_counts']([])=={}
 print('PASS: ITF sublevel counts preserve unknowns, reject invalid prices and exclude independent tours.')
+
+
+# Existing linked ITF editions can acquire explicit sublevels locally.
+enrich_code=R['enrich_explicit_itf_sublevel']
+event={'title':'ITF W35 Test Open','level':'ITF','gender':'women','url':'https://www.tennisexplorer.com/test-open/2026/wta-women/'}
+candidate=copy.deepcopy(event)
+assert enrich_code(candidate)
+assert candidate['itfEditionCode']=='W35' and candidate['itfEditionCodeSource']=='explicit linked edition title'
+assert not enrich_code(candidate)
+for changes in (
+ {'title':'ITF 25K Test Open'},{'title':'ITF W125 Test Open'},
+ {'title':'ITF M25 Test Open'},{'gender':'men'},
+ {'url':'https://www.tennisexplorer.com/test-open/2026/atp-men/'},
+ {'url':'https://example.com/test-open/2026/wta-women/'},
+ {'eventIdentity':'unlinked_source_group'},{'level':'WTA'},
+ {'title':'ITF W35 UTR Series'},{'itfEditionCode':'W15'}):
+ candidate={**event,**changes}
+ before=copy.deepcopy(candidate)
+ assert not enrich_code(candidate) and candidate==before
+candidate={'title':'M25 Test Open','level':'ITF','gender':'men','url':'https://www.tennisexplorer.com/test-open/2027/atp-men/?type=double'}
+assert enrich_code(candidate) and candidate['itfEditionCode']=='M25'
+print('PASS: linked source titles recover exact ITF codes locally, without promoting unlinked or contradictory evidence.')

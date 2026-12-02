@@ -224,6 +224,28 @@ def recover_unlinked_event(record,doc):
  record['evidence'].update(eventRecoverySource=record['source'],eventRecoveryPreviousGroup=old.get('sourceGroupLabel'),eventRecoveryMethod='identity-verified match detail heading or breadcrumb link')
  return True
 
+def enrich_explicit_itf_sublevel(event):
+ # A linked, classified ITF edition may already carry its exact code in
+ # the source title. Recover this without a new detail request. Never
+ # promote an unlinked group or infer a code from prize amounts.
+ if event.get('eventIdentity')=='unlinked_source_group' or event.get('level')!='ITF' or S['explicit_independent_level'](event):return False
+ url=event.get('url')
+ if not isinstance(url,str):return False
+ m=re.fullmatch(r'https://www\.tennisexplorer\.com/[a-z0-9-]+/20[0-9]{2}/(atp-men|wta-women)/?(?:\?type=(?:single|double))?',url)
+ if not m:return False
+ title=event.get('title')
+ if not isinstance(title,str):return False
+ code=re.match(r'^(?:ITF\s+)?(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100))\b(?=\s|[-:]|$)',title.strip(),re.I)
+ if not code:return False
+ code=code[1].upper()
+ gender='men' if code.startswith('M') else 'women'
+ if event.get('gender')!=gender or m[1]!=('atp-men' if gender=='men' else 'wta-women'):return False
+ if event.get('itfEditionCode') not in (None,'',code):return False
+ if event.get('itfEditionCode')==code:return False
+ event['itfEditionCode']=code
+ event['itfEditionCodeSource']='explicit linked edition title'
+ return True
+
 def itf_sublevel_counts(docs):
  # Separate verified sublevel coverage from generic ITF totals. Do not
  # infer an edition code from prize money or a gender-incompatible label.
@@ -594,12 +616,14 @@ def refresh():
  try:
   if '--fast' not in sys.argv:metadata['enrich'](changed_docs)
  except Exception as e:report.setdefault('enrichmentErrors',[]).append(str(e))
+ report['itfTitleCodeRecovery']={'eventDayRecords':0}
  for date,doc in docs.items():
   # Correct independent tour levels on stored event metadata without changing match IDs or results.
   for event in doc['events'].values():
    explicit=S['explicit_independent_level'](event)
    if explicit and event.get('level')!=explicit:
     event.setdefault('sourceLevel',event.get('level'));event['level']=explicit
+   report['itfTitleCodeRecovery']['eventDayRecords']+=int(enrich_explicit_itf_sublevel(event))
   if before.get(date)!=encode(doc):
    doc.update(asOf=TODAY.isoformat(),updatedAt=STAMP);doc['matches'].sort(key=lambda r:(r[1] or '99:99',r[2],r[0]));atomic(OUT/'dates'/(date+'.json.gz'),gzip.compress(encode(doc),mtime=0))
   rows=doc['matches'];index['dates'][date]={'matches':len(rows),'priced':sum(all(r[8]) for r in rows),'tournaments':len({r[2] for r in rows})}
