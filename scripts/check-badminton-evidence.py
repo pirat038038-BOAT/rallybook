@@ -51,6 +51,17 @@ scope={'S':{'SLUG':{'badminton':'badminton'},'normalize':normalize_fixture,'badm
 exec(compile(ast.Module(body=[node],type_ignores=[]),str(root),'exec'),scope)
 rejected=[]
 assert [x['id'] for x in scope['odds_page'](b'', 'badminton','2026-12-01','source','stamp',rejected)]==['a','c'] and len(rejected)==1
+# A duplicated ID with different fixture/price evidence is not safe to
+# bind even when the first observation was individually valid.
+board_query=scope['queries'](b'')[0]
+board_query['state']['data']['data'][0]['matches']=[{'id':'a'},{'id':'a'},{'id':'b'},{'id':'b','score':'changed'},{'id':'b'},{'id':'c'}]
+scope['queries']=lambda body:[board_query]
+scope['S']['normalize']=lambda m,league,sport,checked:dict(m)
+rejected=[]
+assert [x['id'] for x in scope['odds_page'](b'', 'badminton','2026-12-01','source','stamp',rejected)]==['a','c']
+assert len(rejected)==2 and all(x['id']=='b' for x in rejected)
+print('PASS: badminton odds-board identical duplicates removed and conflicting IDs quarantined before price binding')
+
 # Prefer a verified named pair over a newer unverified or mixed quote.
 tree=ast.parse((root/'scripts/sports-context.py').read_text())
 nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('badminton_verified_pair','select_price')]
