@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -34,7 +36,9 @@ jobs:
           node-version: '22'
       - run: python scripts/check-api-basketball-source-board.py
       - run: python scripts/check-api-basketball-scoped-matching.py
-      - run: python scripts/replay-api-basketball-matching.py
+      - run: python scripts/replay-api-basketball-matching.py --baseline "$BASELINE_SHA" --require-no-regression
+        env:
+          BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
       - run: python scripts/check-api-basketball-standings.py
       - run: python scripts/check-api-basketball-team-directory.py
       - run: python scripts/check-api-basketball-league-capabilities.py
