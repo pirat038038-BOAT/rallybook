@@ -838,3 +838,24 @@ for href in ('https://www.tennisexplorer.com.evil.test/test-open/2026/wta-women/
 candidate=unlinked_record()
 assert not recover_event(candidate,R['html'].fromstring('<div class="not-breadcrumb"><a href="/test-open/2026/wta-women/">ITF W15 Test Open</a></div>'))
 print('PASS: exact same-origin edition link normalization and breadcrumb token matching preserve source guards.')
+
+
+# Diversify the event-only lookup budget across distinct source groups.
+# This is scheduling only: group membership never verifies an edition.
+candidates={}
+for idx,label in enumerate(('A','A','A','A','B','C','D','E')):
+ candidate=unlinked_record()
+ candidate.update(id=f'te-diverse-{idx}',date=retry_now.date().isoformat(),sourceDate=retry_now.date().isoformat())
+ candidate['tournament'].update(sourceGroupLabel=label,url=group['url']+'-'+label)
+ candidates[candidate['id']]=candidate
+selected,plan=R['event_only_jobs'](candidates,{},[],retry_now,limit=4)
+assert [v['tournament']['sourceGroupLabel'] for v in selected]==['A','B','C','D']
+assert plan['readyGroups']==5 and plan['selectedGroups']==4
+same_group={k:v for k,v in candidates.items() if v['tournament']['sourceGroupLabel']=='A'}
+selected,plan=R['event_only_jobs'](same_group,{},[],retry_now,limit=4)
+assert len(selected)==4 and plan['readyGroups']==1 and plan['selectedGroups']==1
+assert all(v['tournament']['eventIdentity']=='unlinked_source_group' for v in selected)
+selected,plan=R['event_only_jobs'](candidates,{},[candidates['te-diverse-4']],retry_now,limit=4)
+assert [v['tournament']['sourceGroupLabel'] for v in selected]==['A','C','D','E']
+assert plan['eligible']==7
+print('PASS: event-only group diversity, spare-slot fill and result-queue exclusion.')
