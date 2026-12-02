@@ -885,3 +885,21 @@ r['conflictingSelectionsRejected']=both['conflictingSelectionsRejected']
 assert retain_markets(r,prior_market)==0
 assert prior_market['markets']['moneyline']==[{'id':'old-winner'}]
 print('PASS: conflicting source quotes cannot resurrect old markets; unrelated markets retain original provenance.')
+
+
+# Decimal comma/point and trailing zeros represent the same explicit line.
+assert P['numeric_line'](' +2,50 ')=='2.5'
+assert P['numeric_line']('-0.00')=='0'
+assert P['numeric_line']('0 / 0.5') is None
+assert P['flip_line']('-1,5')=='1.5'
+assert P['flip_line']('+2.50')=='-2.5'
+assert P['flip_line']('0')=='0'
+body='<div>'+correct+'<div id="oddsMenu-2-data">'+market_table('Total Games','22,50')+market_table('Total Games','22.5')+'</div></div>'
+groups=P['parse'](body.encode(),players,'te-test',fresh_stamp)['markets']['totals']
+assert len(groups)==1 and groups[0]['line']=='22.5'
+# Historical odds must obey the same finite range as displayed prices.
+cell=P['html'].fromstring('<td><div class="odds-in">1.9<div class="odds-change-div"><table><tr><td>01.12. 12:00</td><td>1.9</td></tr><tr><td>01.12. 11:00</td><td>NaN</td></tr><tr><td>01.12. 10:00</td><td>inf</td></tr><tr><td>01.12. 09:00</td><td>2.0</td></tr><tr><td>Opening odds</td></tr><tr><td>01.12. 08:00</td><td>100000</td></tr></table></div></div></td>')
+quote=P['value'](cell)
+assert quote['price']==1.9 and quote['previous']['price']==2.0
+assert quote['opening'] is None
+print('PASS: decimal odds-line normalization, reverse orientation and finite historical quotes.')
