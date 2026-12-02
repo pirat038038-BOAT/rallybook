@@ -49,6 +49,22 @@ class Tests(unittest.TestCase):
         self.assertEqual(report["validIdentityRows"],1)
         self.assertEqual(report["invalidIdentityRows"],2)
 
+    def test_documented_metadata_and_set_field_availability(self):
+        xml = ET.fromstring(parse_qs(M["build_query"](DAY).decode())["Request"][0])
+        self.assertIn("PointsTeamBSet7", xml.get("Fields").split())
+        self.assertIn("Gender", xml.find("Relation[@Name='Tournament']").get("Fields").split())
+        first = row().replace('Status="1"', 'Status="1" PointsTeamASet1="25" PointsTeamBSet1="20"')
+        first = first.replace('Name="Example League"', 'Name="Example League" Gender="1" CountryCode="THA" Season="2026"')
+        second = row("2").replace('Status="1"', 'Status="1" PointsTeamASet2="25"')
+        report = M["analyze"](response(first,second),DAY)
+        self.assertEqual(report["validIdentityRows"],2)
+        self.assertEqual(report["setPointPairsPresentRows"],1)
+        self.assertEqual(report["incompleteSetPointRows"],1)
+        self.assertEqual(report["genderFieldsPresent"],1)
+        self.assertEqual(report["countryFieldsPresent"],1)
+        self.assertEqual(report["seasonFieldsPresent"],1)
+        self.assertFalse(report["publication"])
+
     def test_rejects_unexpected_xml(self):
         for body in (b'<html/>', b'<Error/>', b'<VolleyballMatches NbItems="1"/>',
                      b'<!DOCTYPE x><VolleyballMatches NbItems="0"/>',
