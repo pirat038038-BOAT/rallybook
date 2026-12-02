@@ -273,6 +273,33 @@ TEAM_ALIASES['football'].setdefault('afcchampionsleaguetwo',[]).extend([
  ('Kuching City','Kuching City FC')])
 TEAM_ALIASES['football'].setdefault('afcchampionsleagueelite',[]).extend([
  ('Jeonbuk Hyundai Motors','Jeonbuk Motors'),('Port FC','Port')])
+# Observed December 2 cup/league stage scopes. Keep the original stage label.
+# Match generic source competitions only; never strip arbitrary qualifiers.
+FOOTBALL_PARENT_SCOPES.update({
+ 'colombianprimeraasemifinals':'colombiaprimeraa',
+ 'copadelreysecondround':'spaincopadelrey',
+ 'knvbbekersecondround':'netherlandscup',
+ 'germancuproundof16':'germanydfbpokal',
+ 'copachilesemifinals':'chilecup',
+ 'copaargentinafinal':'argentinacup'})
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'dfbpokal':'germanydfbpokal','netherlandsknvbbeker':'netherlandscup'})
+TEAM_ALIASES['football'].setdefault('spaincopadelrey',[]).extend([
+ ('Sant Andreu','UE Sant Andreu'),('Atlético Paso','CD Atletico Paso'),
+ ('Coria','CD Coria'),('Real Jaen CF','Real Jaen'),
+ ('Ceuta','AD Ceuta'),('Club Portugalete','Portugalete'),
+ ('Deportivo de A Coruna','Deportivo A Coruna','Deportivo'),
+ ('UD Almeria','Almeria'),('Cultural y Deportiva Leonesa','Cultural Leonesa'),
+ ('Castellón','CD Castellon'),('CD Sabadell','Sabadell'),
+ ('Sporting de Gijon','Sporting Gijon'),('Zamora CF','Zamora'),
+ ('Real Valladolid','Valladolid'),('Celta Vigo','Celta'),
+ ('Sestao River Club','Sestao River','Sestao')])
+TEAM_ALIASES['football'].setdefault('netherlandscup',[]).extend([
+ ('FC Eindhoven','Eindhoven'),('FC Twente','Twente')])
+TEAM_ALIASES['football'].setdefault('germanydfbpokal',[]).extend([
+ ('Bayer 04 Leverkusen','Bayer Leverkusen'),('RB Leipzig','RasenBallsport Leipzig'),
+ ('1. Kaiserslautern','Kaiserslautern'),('SC Freiburg','Freiburg'),
+ ('VfL Bochum','Bochum'),('FC Augsburg','Augsburg')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
