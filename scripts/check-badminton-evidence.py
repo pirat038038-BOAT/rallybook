@@ -532,3 +532,34 @@ for bad in (dict(pair_b,a='O. Beta + Given Alpha'),dict(pair_b,a='Given Alpha + 
 assert review([dict(pair_a,alsoReportedBy=[{'provider':pair_b['provider']}]),pair_b])['candidatePairs']==0
 assert review([pair_a,dict(pair_b,a=pair_a['a'],b=pair_a['b'])])['candidatePairs']==0
 print('PASS: doubles full-name pair order review, bilateral uniqueness, exact kickoff, category and conflict guards')
+
+
+# Preserve true observation times when a public board falls back to cache.
+base_url=beta['BETA']+'/badminton/2026-12-02'
+with mock.patch.dict(beta['beta_fetch'].__globals__,{'request':beta_request,'beta_extract':lambda body,*args:body,'SOURCE_ERRORS':{base_url:'Conservative source request budget reached; deferred to next hour'}}):
+ cached_rows,cached_report=beta['beta_fetch']('badminton','2026-12-02')
+assert cached_rows and cached_report['status']=='partial'
+assert cached_report['retainedObservation'] is True
+assert cached_report['checkedAt']==min((stamp1,stamp2),key=dt.datetime.fromisoformat)
+import hashlib
+ai_scope={'AI':'https://www.aiscore.com','hashlib':hashlib,'SOURCE_ERRORS':{'https://www.aiscore.com/en/today-matches/badminton':'Source temporarily unavailable: HTTP 403'},'request':lambda url:(b'cached',t1),'aiscore_extract':lambda body,sport,checked:([{'id':'test'}],{'provider':'AiScore','status':'ok','checkedAt':checked})}
+node=next(n for n in ast.parse((root/'scripts/expanded-sports.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='aiscore_fetch')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'ai-offline','exec'),ai_scope)
+_,ai_report=ai_scope['aiscore_fetch']('badminton')
+assert ai_report['status']=='partial' and ai_report['retainedObservation'] and ai_report['checkedAt']==t1 and ai_report['matches']==1
+_,other_report=ai_scope['aiscore_fetch']('football')
+assert other_report['status']=='ok' and 'retainedObservation' not in other_report
+old_beta={'provider':'Betapilive','date':day.isoformat(),'status':'ok','matches':30,'checkedAt':t1}
+beta_key='Betapilive|2026-12-02|board'
+ledger=source_history({},[old_beta],day,t1)
+ledger=source_history(ledger,[dict(old_beta,status='partial',matches=40,checkedAt=t2,retainedObservation=True)],day,t2)
+assert ledger[beta_key]['attemptedAt']==t2 and ledger[beta_key]['lastUsableAt']==t1 and ledger[beta_key]['lastUsableRows']==30
+assert not any('lastUsableAt' in v for v in source_history({},[ai_report],day,t2).values())
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_public_failure_status')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'public-failure','exec'),source_scope)
+classify=source_scope[node.name]
+for msg in ('Conservative source request budget reached; deferred to next hour','Source frequency limit; retry after 2026-12-02T12:00:00+07:00','Source returned HTTP 429; respecting Retry-After','Deferred to next hourly update: time budget reached','Page deferred to next hourly update'):
+ assert classify(TimeoutError(msg))=='deferred'
+assert classify(TimeoutError('network timed out'))=='failed'
+assert classify(ValueError('Conservative source request budget reached'))=='failed'
+print('PASS: public badminton source deferrals, true page timestamps, cache retention and freshness history')
