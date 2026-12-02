@@ -107,7 +107,19 @@ def probe(key, mode, offset, now=None, opener=None):
     status='preview_ok' if preview['boardComplete'] else 'preview_partial'
     return dict(report,status=status,preview=preview,canonicalOverlap=audit,quotaAdvice=quota_advice(report.get('quotaHeaders',{}),now,status))
 
+def trusted_manual_context(env):
+    return all(env.get(k)==v for k,v in {
+        'GITHUB_ACTIONS':'true',
+        'GITHUB_REPOSITORY':'pirat038038-BOAT/rallybook',
+        'GITHUB_REF':'refs/heads/main',
+        'GITHUB_EVENT_NAME':'workflow_dispatch',
+        'DATASPORTSAPI_REPOSITORY_PRIVATE':'true',
+    }.items())
+
 def main():
+    if not trusted_manual_context(os.environ):
+        print('Trusted private main manual workflow only')
+        return 1
     try:
         report=probe(os.environ.get('DATASPORTSAPI_KEY',''),os.environ.get('FIXTURE_MODE') or 'full',int(os.environ.get('DATE_OFFSET') or '0'))
     except (ValueError,TypeError):
@@ -161,7 +173,14 @@ def self_test():
     assert r['status']=='quota_exceeded' and r['quotaAdvice']['scope']=='shared_account'
     assert dt.datetime.fromisoformat(r['quotaAdvice']['notBefore'])==now+dt.timedelta(hours=2)
     assert r['requestsAttempted']==1 and not r['quotaAdvice']['automaticRequestsEnabled']
-    print('PASS: bounded DataSportsAPI probe date scope, one attempt, redacted rate limits and response guards')
+    trusted={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'pirat038038-BOAT/rallybook',
+             'GITHUB_REF':'refs/heads/main','GITHUB_EVENT_NAME':'workflow_dispatch',
+             'DATASPORTSAPI_REPOSITORY_PRIVATE':'true'}
+    assert trusted_manual_context(trusted)
+    for k in trusted:
+        assert not trusted_manual_context(dict(trusted,**{k:'other'}))
+    assert not trusted_manual_context({})
+    print('PASS: bounded DataSportsAPI probe date scope, one attempt, redacted rate limits, trusted context and response guards')
 
 if __name__=='__main__':
     import sys
