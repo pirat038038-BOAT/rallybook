@@ -110,6 +110,20 @@ class Scope(unittest.TestCase):
     changed=copy.deepcopy(g);changed['teams']['home']['id']=999999;changed['teams']['away']['id']=999998
     self.assertEqual(I['eligible_links']([changed],[r],'basketball'),{})
     self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'duplicate'}],'basketball'),{})
+ def test_exact_international_competition_labels(self):
+  for country,lid,league,label,home,away in [
+   ('United Kingdom',108,'SLB','Great Britain. Super League','London Lions','Caledonia Gladiators'),
+   ('Taiwan',403,'P. League+','TAYVAN: P. League+','Taoyuan Pauian Pilots','Fubon Braves')]:
+   with self.subTest(league=league):
+    g,r=sample();g['country']['name']=country;g['league'].update(id=lid,name=league)
+    g['teams']={'home':{'id':1,'name':home},'away':{'id':2,'name':away}}
+    r.update(country=country,competition=label,a=home,b=away,gender='men')
+    self.assertIn(str(g['id']),I['eligible_links']([g],[r],'basketball'))
+    for field,value in [('country','Japan'),('gender','women'),('competition',label+' Women'),('status','postponed'),('start','2026-12-01T21:45:01+07:00')]:
+     self.assertEqual(I['eligible_links']([g],[{**r,field:value}],'basketball'),{},field)
+    bad=copy.deepcopy(g);bad['league']['id']=999999
+    self.assertEqual(I['eligible_links']([bad],[r],'basketball'),{})
+    self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'duplicate'}],'basketball'),{})
  def test_completed_g_league(self):
   g,r=sample();g.update(id=517034,date='2026-12-01T07:00:00+07:00',country={'name':'USA'},league={'id':20,'name':'NBA - G League','season':'2026-2027'},teams={'home':{'name':'College Park Skyhawks'},'away':{'name':'Maine Celtics'}},status={'short':'FT'},scores={'home':{'quarter_1':20,'quarter_2':20,'quarter_3':20,'quarter_4':20,'total':80},'away':{'quarter_1':15,'quarter_2':15,'quarter_3':15,'quarter_4':15,'total':60}})
   r.update(start=g['date'],country='United States',competition='NBA. G-League. Preliminary Round',a='College Park Skyhawks',b='Maine Celtics',status='completed',score=['80','60'],winner=1,periodScores=[[],[]])

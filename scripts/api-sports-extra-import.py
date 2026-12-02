@@ -52,7 +52,10 @@ BASKETBALL_SCOPED_LEAGUES={
  ('US','20','NBA - G League'):('NBA. G-League. Preliminary Round',),
  ('IL','239','Liga Leumit'):('Israel. Liga Leumit',),
  ('LT','61','NKL'):('Lithuania. NKL',),
- ('TW','403','P. League+'):('Taiwan Championship. P League+',),
+ ('TW','403','P. League+'):('Taiwan Championship. P League+','TAYVAN: P. League+'),
+ # SLB is the British men's top tier; exact observed Dec 3 label only.
+ # https://basketballengland.co.uk/get-involved/leagues/leagues/super-league-basketball/super-league-basketball-men
+ ('GB','108','SLB'):('Great Britain. Super League',),
  ('US','116','NCAA'):('National Collegiate Athletic Association (NCAA)',),
  ('US','423','NCAA Women'):('WNCAA',),
  ('FI','37','Korisliiga'):('Finland. Korisliiga',),
@@ -300,6 +303,8 @@ def basketball_special_scope(f,row,scope):
   return f.get('season')=='2026' and M['textkey'](row.get('gender')) in ('','men','male','m')
  if scope==('europe','360','EuroCup Women'):
   return M['textkey'](row.get('gender')) in ('women','female','w')
+ if scope==('GB','108','SLB') or (scope==('TW','403','P. League+') and row.get('competition')=='TAYVAN: P. League+'):
+  return M['textkey'](row.get('gender')) in ('','men','male','m')
  if scope in {("CZ","32","NBL"),("SK","87","Extraliga"),("europe","203","ABA League 2"),("europe","204","Latvia-Estonian League"),("SE","93","Basketligan"),("europe","201","FIBA Europe Cup"),("FR","9","French Cup"),("BR","26","NBB")}:
   return M['textkey'](row.get('gender')) in ('','men','male','m')
  return True
