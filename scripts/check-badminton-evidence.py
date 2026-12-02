@@ -590,3 +590,24 @@ assert retained_report['retainedPages']==[2] and retained_report['missingPages']
 assert retained_report['retainedObservation'] and retained_report['pageCoveragePct']==100.0
 assert retained_report['status']=='partial'
 print('PASS: distinguish missing versus retained badminton pages and preserve genuine partial observations')
+
+
+# Numbered Scores24 badminton game evidence must not be shifted by
+# source ordering, gaps, duplicate entries or contradictory final totals.
+league24={'name':'Test Men Singles','slug':'test'}
+def game_row(values,**changes):
+ return s24['normalize'](dict(fixture24,resultScores=values,**changes),league24,'badminton',t1)
+ordered=[{'type':1,'value':'21:15'},{'type':2,'value':'21:17'}]
+assert game_row(ordered[::-1])['periodScores']==[['21','21'],['15','17']]
+assert game_row(ordered+[ordered[0]])['periodScores']==[['21','21'],['15','17']]
+assert game_row(ordered[:1])['periodScores']==[['21'],['15']]
+for bad in ([ordered[1]], [{'type':1,'value':'31:15'}],[{'type':1,'value':'21:20'}],None):
+ assert game_row(bad)['periodScores']==[[],[]]
+for bad in (ordered+[{'type':2,'value':'21:18'}],ordered+[{'type':3,'value':'21:12'}],
+            [{'type':1,'value':'15:21'},{'type':2,'value':'17:21'}]):
+ row=game_row(bad)
+ assert row['periodScores']==[[],[]] and row['periodScoreConflict'] and row['winner']==1
+live=game_row([ordered[0],{'type':2,'value':'11:9'}],isFinished=False,isLive=True,status={'name':'live'},resultScore='1:0')
+assert live['status']=='live' and live['periodScores']==[['21','11'],['15','9']]
+assert game_row(ordered,isFinished=False,status={'name':'not started'})['periodScores']==[[],[]]
+print('PASS: numbered Scores24 badminton games, contiguous prefixes, duplicate conflicts and live game scores')
