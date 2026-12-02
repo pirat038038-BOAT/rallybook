@@ -83,6 +83,27 @@ def select_detail_jobs(jobs,old,now,limit=20):
  ready.sort(key=lambda x:x[:4])
  return [x[4] for x in ready[:limit]],{'eligible':len(jobs),'cooldown':cooldown,'selected':min(limit,len(ready)),'deferredBudget':max(0,len(ready)-limit),'limit':limit,'cooldownMinutes':60}
 
+def detail_outcome(record,error=None):
+ # A successful HTTP response is not necessarily a recovered result.
+ # Count only the terminal state established by the actual detail check.
+ if error:
+  return 'identity_rejected' if error.get('identityReason') else 'request_or_parse_failed'
+ status=record.get('status')
+ if status in ('completed','retired','walkover','cancelled','postponed'):
+  if status in ('completed','retired','walkover') and record.get('winner') not in (1,2):return 'still_unresolved'
+  return status
+ return 'still_unresolved'
+
+def detail_recovery_summary(attempts):
+ by_date={};by_outcome={};by_category={}
+ for attempt in attempts.values():
+  outcome=attempt['outcome']
+  for counts in (by_outcome,by_date.setdefault(attempt['date'],{}),by_category.setdefault(attempt['category'],{})):
+   counts[outcome]=counts.get(outcome,0)+1
+ return {'attempted':len(attempts),'outcomes':by_outcome,'byDate':dict(sorted(by_date.items())),'byCategory':by_category,
+         'terminalRecovered':sum(by_outcome.get(s,0) for s in ('completed','retired','walkover','cancelled','postponed')),
+         'basis':'Actual detail attempts only; listing refreshes and preserved prior results are excluded'}
+
 def clean_name(name):return bool(isinstance(name,str) and name.strip().lower() not in ('','undefined','null','unknown','n/a') and not re.fullmatch(r'\d+\s*(?:ปี|years?|y/o)',name.strip(),re.I) and re.search(r'[^\W\d_]',name,re.UNICODE))
 def retain_recovered_event(record,previous,events):
  if record['tournament'].get('eventIdentity')!='unlinked_source_group' or not previous:return False
@@ -311,14 +332,22 @@ def refresh():
   t=previous_detail_attempt(r,old.get(r['id'],(None,None))[1],NOW)
   if t is not None:r['evidence']['detailAttemptAt']=t.isoformat()
  if '--hourly-core' in sys.argv:jobs,report['detailRetryPlan']=select_detail_jobs(jobs,old,NOW)
+ detail_attempts={}
  def check(r):
   r['evidence']['detailAttemptAt']=dt.datetime.now(TZ).isoformat()
   try:return detail(r),None
-  except Exception as e:return r,{'id':r['id'],'url':r['source'],'error':str(e)}
+  except Exception as e:
+   error={'id':r['id'],'url':r['source'],'error':str(e)}
+   identity=getattr(e,'identity_evidence',None)
+   if isinstance(identity,dict) and identity.get('reason'):error['identityReason']=identity['reason']
+   return r,error
  with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
   for r,error in pool.map(check,jobs):
    if error:report['detailFailures'].append(error)
+   outcome=detail_outcome(r,error)
+   detail_attempts[r['id']]={'date':r['date'],'category':(r['tournament'].get('gender') or 'unconfirmed')+'-'+r['discipline'],'outcome':outcome}
    fresh[r['id']]=r
+ report['detailRecovery']=detail_recovery_summary(detail_attempts)
  print('Overdue detail rechecks',len(jobs),'failed',len(report['detailFailures']),flush=True)
  report['eventRecovery']={'recoveredFromDetail':sum(bool(r['evidence'].get('eventRecoverySource')) and not r['evidence'].get('eventRecoveryRetained') for r in fresh.values()),'retainedFromPrior':sum(bool(r['evidence'].get('eventRecoveryRetained')) for r in fresh.values()),'remainingUnlinked':sum(r['tournament'].get('eventIdentity')=='unlinked_source_group' for r in fresh.values())}
  # Documented primary-source correction: retirement cannot be inferred from a partial score.
@@ -359,7 +388,7 @@ def refresh():
    if row[5] in ('scheduled','live','unconfirmed') and overdue(date,row[1]):
     row[5]='unconfirmed';row[6]=None
     evidence=row[16] or {};evidence.update(statusCode='UNCONFIRMED',reason=evidence.get('reason') or 'Overdue archive entry requires fresh source verification');row[16]=evidence
-    report['unresolved'].append({'date':date,'id':row[0],'source':BASE+'/match-detail/?id='+row[0].removeprefix('te-'),'freshlyChecked':row[0] in fresh})
+    report['unresolved'].append({'date':date,'id':row[0],'source':BASE+'/match-detail/?id='+row[0].removeprefix('te-'),'freshlyChecked':row[0] in fresh,'listingObservedThisRun':row[0] in fresh,'detailAttemptedThisRun':row[0] in detail_attempts,'detailOutcomeThisRun':detail_attempts.get(row[0],{}).get('outcome')})
    if row[5] in ('cancelled','postponed'):row[6]=None
    if row[6] not in (None,1,2):raise ValueError('Invalid winner '+row[0])
    if len(row[8])!=2 or any(v is not None and (not isinstance(v,(int,float)) or v<=1) for v in row[8]):raise ValueError('Invalid A/B odds '+row[0])
