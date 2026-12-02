@@ -64,7 +64,7 @@ def collect(now,days,fetch=None,enabled=None):
   if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Response timestamp not current')
  except urllib.error.HTTPError as e:return [],dict(report,status='failed',error='HTTP '+str(e.code))
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:return [],dict(report,status='failed',error=type(e).__name__)
- rows={};conflicts=set();rejected=0;outside=0
+ rows={};conflicts=set();rejected=0;outside=0;reasons={}
  for x in data:
   try:
    row=normalize(x,observed);mid=row['id']
@@ -72,11 +72,16 @@ def collect(now,days,fetch=None,enabled=None):
    if mid in conflicts:raise ValueError('Conflicting ID')
    if mid in rows and rows[mid]!=row:conflicts.add(mid);rows.pop(mid);raise ValueError('Conflicting ID')
    rows[mid]=row
-  except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
+  except (ValueError,TypeError,KeyError,AttributeError) as e:
+   rejected+=1
+   # Report bounded schema/validation categories, never raw provider values.
+   allowed={'Not a confirmed individual event','Invalid event id','Missing actual scheduled start instant','Invalid side count','Missing participant identity','Repeated participant','Overlapping participants','Unknown tournament','Invalid result','Missing complete game scores','Invalid game','Game/result disagreement','Conflicting ID'}
+   reason=str(e) if isinstance(e,ValueError) and str(e) in allowed else 'Invalid or missing schema field'
+   reasons[reason]=reasons.get(reason,0)+1
  # Detect duplicates even when one observation lies outside the requested days.
  accepted=[r for r in rows.values() if r['date'] in days]
  incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
- return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
+ return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=reasons,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
 
 
 # Free results and calendar share a conservative persistent local UTC quota.
