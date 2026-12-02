@@ -482,7 +482,7 @@ def football_duplicate_evidence(m,index):
  # of a distinct provider or a shared event identity.
  providers=defaultdict(set)
  for mid in ids:
-  provider=next((p for p in ('espn','betapilive','api-football','thesportsdb') if mid.startswith(p+'-football-')),'unknown')
+  provider=next((p for p in ('espn','betapilive','api-football','thesportsdb','scores24') if mid.startswith(p+'-football-')),'unknown')
   providers[provider].add(mid)
  known={p:len(v) for p,v in sorted(providers.items()) if p!='unknown'}
  classification=('repeated_canonical_id' if len(ids)<len(rows) else
