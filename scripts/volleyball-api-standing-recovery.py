@@ -897,6 +897,13 @@ def connection_preflight(token,approved):
 
 def main():
     if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main" or os.environ.get("GITHUB_REPOSITORY")!="pirat038038-BOAT/rallybook":return
+    # This collector persists individual source identity review records. The
+    # old publication flag alone does not authorize exposing private reviews
+    # or quota information after a repository visibility change.
+    check=runpy.run_path(str(ROOT/"scripts/volleyballapi-connection-check.py"))
+    if not check["private_main_context"](os.environ):
+        report_skip("private_review_repository_required")
+        return
     token=os.environ.get("VOLLEYBALLAPI_FREE_KEY")
     approved=os.environ.get("VOLLEYBALLAPI_PUBLICATION_APPROVED","").lower() in ("yes","true")
     now=dt.datetime.now(dt.timezone.utc);day=now.astimezone(TH).date().isoformat()
