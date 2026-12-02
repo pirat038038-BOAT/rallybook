@@ -822,3 +822,19 @@ saved[16]['eventOnlyAttemptAt']=(retry_now+dt.timedelta(hours=1)).isoformat()
 saved[16]['eventOnlyReason']='ambiguous_edition_links'
 assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now+dt.timedelta(hours=25))[0]==[candidate]
 print('PASS: verified result-detail edition checks share cooldown without double counting event-only attempts.')
+
+
+# Same-origin absolute and relative links to the identical edition are
+# equivalent, including a breadcrumb with multiple CSS classes.
+candidate=unlinked_record();diagnostic={}
+doc=R['html'].fromstring('<nav class="layout breadcrumb compact"><a href="https://www.tennisexplorer.com/test-open/2026/wta-women">ITF W15 Test Open</a><a href="/test-open/2026/wta-women/">ITF W15 Test Open</a></nav>')
+assert recover_event(candidate,doc,diagnostic)
+assert candidate['tournament']['url']=='https://www.tennisexplorer.com/test-open/2026/wta-women/'
+assert diagnostic['reason']=='recovered'
+for href in ('https://www.tennisexplorer.com.evil.test/test-open/2026/wta-women/','https://www.tennisexplorer.com@evil.test/test-open/2026/wta-women/','//evil.test/test-open/2026/wta-women/','/test-open/2026/wta-women/?redirect=x','/test-open/2026/wta-women/#other'):
+ candidate=unlinked_record();before=copy.deepcopy(candidate);diagnostic={}
+ assert not recover_event(candidate,R['html'].fromstring('<h2><a href="'+href+'">ITF W15 Test Open</a></h2>'),diagnostic)
+ assert candidate==before and diagnostic['reason']=='no_edition_link'
+candidate=unlinked_record()
+assert not recover_event(candidate,R['html'].fromstring('<div class="not-breadcrumb"><a href="/test-open/2026/wta-women/">ITF W15 Test Open</a></div>'))
+print('PASS: exact same-origin edition link normalization and breadcrumb token matching preserve source guards.')
