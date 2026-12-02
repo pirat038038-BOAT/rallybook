@@ -294,3 +294,32 @@ assert not R['retain_recovered_event'](r,(verified['date'],prior_event_row),{ek:
 r=unlinked_record();r['players'][0]['url']='https://www.tennisexplorer.com/player/wrong/'
 assert not R['retain_recovered_event'](r,(verified['date'],prior_event_row),{ek:verified['tournament']})
 print('PASS: verified edition survives identical listing refresh only.')
+
+
+# Already verified terminal matches must not consume limited overdue
+# detail slots simply because the listing temporarily reverts to pending.
+resolved=S['parse_page'](body,'2026-11-02')[0]
+terminal_row=[resolved['id'],resolved['time'],R['key'](resolved['tournament']['url']),*[R['key'](p['url']) for p in resolved['players']],resolved['status'],resolved['winner'],resolved['score'],resolved['prices'],resolved['round'],resolved['discipline'],resolved['dateBasis'],resolved['sourceDate'],[],[],resolved['tournament']['gender'],resolved['evidence']]
+def pending_result():
+ v=copy.deepcopy(resolved)
+ v.update(status='scheduled',winner=None,score='',setScores=[])
+ return v
+pending_record=pending_result()
+other_record={**pending_result(),'id':'te-unresolved'}
+source_records={v['id']:v for v in (pending_record,other_record)}
+prior_results={resolved['id']:(resolved['date'],terminal_row)}
+remaining,preserved=R['unresolved_detail_candidates'](source_records,prior_results,retry_now)
+assert preserved==1 and [v['id'] for v in remaining]==['te-unresolved']
+assert pending_record['status']=='completed' and pending_record['winner']==resolved['winner']
+assert pending_record['evidence']['terminalPreservedFrom']==terminal_row[16]
+for changes in ({'discipline':'doubles'},{'date':'2026-11-04'},{'sourceDate':'2026-11-04'},
+                {'tournament':{**resolved['tournament'],'url':resolved['tournament']['url']+'?type=double'}}):
+ candidate={**pending_result(),**changes}
+ remaining,preserved=R['unresolved_detail_candidates']({candidate['id']:candidate},prior_results,retry_now)
+ assert preserved==0 and remaining==[candidate]
+ assert candidate['status']=='scheduled'
+invalid_terminal=copy.deepcopy(terminal_row);invalid_terminal[7]='6-4'
+candidate=pending_result()
+remaining,preserved=R['unresolved_detail_candidates']({candidate['id']:candidate},{candidate['id']:(candidate['date'],invalid_terminal)},retry_now)
+assert preserved==0 and remaining==[candidate]
+print('PASS: overdue detail slots exclude verified terminal regressions only for exact fixture identity and valid scores.')
