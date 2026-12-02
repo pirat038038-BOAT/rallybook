@@ -78,6 +78,33 @@ def complete_game_counts(sides):
   if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return None
   wins[int(b>a)]+=1
  return wins if max(wins)==2 else None
+def participant_category(raw,a,b,name):
+ # Explicit member IDs are provider-local. Require distinct athletes within
+ # each pair and across opponents; never infer two athletes from a label.
+ kinds=[a.get('kind'),b.get('kind')]
+ claims=set()
+ if re.search(r'\bdoubles\b|\b[MWX]D\b',name,re.I):claims.add('doubles')
+ if re.search(r'\bsingles\b|\b[MW]S\b',name,re.I):claims.add('singles')
+ for kind in kinds:
+  if kind=='pair':claims.add('doubles')
+  elif kind=='individual':claims.add('singles')
+ members=[raw.get('homeMembers'),raw.get('awayMembers')]
+ known=[]
+ for value in members:
+  if value is None or value==[]:known.append(None);continue
+  if not isinstance(value,list) or len(value) not in (1,2) or not all(isinstance(p,dict) and integer(p.get('id')) and p['id']>0 for p in value):
+   # Partial or malformed optional arrays are not category evidence.
+   known.append(None);continue
+  ids=[p['id'] for p in value]
+  if len(set(ids))!=len(ids):raise ValueError('Repeated pair member')
+  known.append(ids)
+ if all(v is not None for v in known):
+  if set(known[0]) & set(known[1]):raise ValueError('Shared opposing member')
+  # A complete two-by-two member roster supports doubles. A one-member
+  # list can be a partial roster, so do not infer singles from it.
+  if all(len(v)==2 for v in known):claims.add('doubles')
+ if len(claims)>1:raise ValueError('Conflicting participant category')
+ return next(iter(claims),'')
 def normalize(x,day,checked):
  if x.get('sport')!='badminton' or not integer(x.get('id')) or x['id']==0:raise ValueError('Wrong sport or event ID')
  a,b=x['home'],x['away'];league=x['league']
@@ -88,10 +115,8 @@ def normalize(x,day,checked):
  start=start.astimezone(TZ)
  if start.date().isoformat()!=day:raise ValueError('Wrong Bangkok date')
  name=league['name'];gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[SD]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[SD]\b',name,re.I) else ''
- kind=[a.get('kind'),b.get('kind')]
- members=[x.get('homeMembers'),x.get('awayMembers')]
- if all(isinstance(v,list) and len(v)==2 and all(isinstance(p,dict) and integer(p.get('id')) and p['id']>0 for p in v) for v in members):kind=['pair','pair']
- disc='doubles' if kind==['pair','pair'] or re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if kind==['individual','individual'] or re.search(r'singles|\b[MW]S\b',name,re.I) else ''
+ disc=participant_category(x,a,b,name)
+
  status=x['status'];raw=status.get('type');finish=status.get('finish');state={'notstarted':'scheduled','inprogress':'live','finished':'completed','postponed':'postponed','canceled':'cancelled'}.get(raw,'unconfirmed')
  if x.get('stale') is True or x.get('awarded') is True:state='unconfirmed'
  scores=[None,None];periods=[[],[]];winner=None;score_recovered=False;winner_gap=False
