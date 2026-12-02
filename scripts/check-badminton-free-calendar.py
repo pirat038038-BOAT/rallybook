@@ -407,3 +407,40 @@ candidates=[]
 rows,report=Y['collect'](clock,day,fetch=lambda:{'data':[summary,summary],'meta':{'as_of':stamp}},enabled=True,detail_candidates=candidates)
 assert not candidates and report['detailEligibilityReasons']=={'duplicate_event_observation':2}
 print('PASS: exact detail eligibility reason counts without relaxing result validation')
+
+# Both live collectors pace the persistent UTC ledger across repeated runs.
+# Local caps remain 45 and 90; no extra free quota is assumed.
+S=runpy.run_path(str(pathlib.Path(__file__).with_name('badminton-sportsapi.py')))
+for scope,fn,cap,per_hour,exception,backoff in (
+ (Y,'reserve',45,2,Y['Deferred'],'record_backoff'),
+ (S,'reserve_request',90,4,S['QuotaDeferred'],'record_rate_limit')):
+ with tempfile.TemporaryDirectory() as td:
+  path=pathlib.Path(td)/'quota.json'
+  first=dt.datetime(2026,12,2,0,0,tzinfo=dt.timezone.utc)
+  total=0
+  for hour in range(24):
+   current=first+dt.timedelta(hours=hour)
+   spent=0
+   for _ in range(10):
+    try:
+     total=scope[fn](path,current,paced=True)
+     spent+=1
+    except exception:break
+   assert spent<=per_hour and total<=cap*(hour+1)//24
+  assert total==cap
+  assert scope[fn](path,first+dt.timedelta(days=1),paced=True)==1
+  # Persist hour counts through a provider cooldown write.
+  current=first+dt.timedelta(days=1)
+  scope[backoff](path,current,'7200')
+  state=Y['read_json'](path,{})
+  assert state['hourAttempts']==1 and state['attempts']==1
+  try:scope[fn](path,current+dt.timedelta(minutes=30),paced=True)
+  except exception:pass
+  else:raise AssertionError('Provider cooldown bypassed')
+  assert scope[fn](path,current+dt.timedelta(hours=2),paced=True)==2
+  # Upgrade a pre-pacing ledger without resetting already spent daily quota.
+  Y['save_json'](path,{'date':'2026-12-02','attempts':cap})
+  try:scope[fn](path,first+dt.timedelta(hours=7),paced=True)
+  except exception:pass
+  else:raise AssertionError('Exhausted existing ledger bypassed')
+print('PASS: persistent hourly quota pacing for both badminton free APIs')
