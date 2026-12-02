@@ -710,3 +710,23 @@ for markup,reason in (
 candidate=unlinked_record();diagnostic={}
 assert recover_event(candidate,detail_doc,diagnostic) and diagnostic=={'reason':'recovered'}
 print('PASS: actionable event recovery rejection diagnostics preserve match evidence.')
+
+
+# Count valid stored pairs independently from last observed listing evidence.
+def coverage_row(stored,observed=None,discipline='singles'):
+ row=[None]*17;row[2]='event';row[8]=stored;row[10]=discipline;row[15]='women'
+ row[16]={} if observed is None else {'freshPrices':observed}
+ return row
+doc={'events':{'event':{'title':'ITF W35 Test','level':'ITF','gender':'women'}},'matches':[
+ coverage_row([1.8,2.1],[1.8,2.1]),
+ coverage_row([1.8,2.1],[None,None],'doubles'),
+ coverage_row([1.8,2.1]),
+ coverage_row([float('inf'),2.1],[float('inf'),2.1]),
+ coverage_row([True,2.1],[1.9,None]),
+ coverage_row([1.8],None),
+ coverage_row([None,None],[1.8,2.1])]}
+counts=R['level_counts']([doc])['ITF']
+assert counts=={'matches':7,'pricedAB':3,'listingAB':2,'listingABMissing':3,'listingABUnknown':2,'storedABWithoutListingPair':2,'formats':{'singles':6,'doubles':1},'genders':{'women':7}}
+assert R['level_counts']([])=={}
+assert counts['listingAB']+counts['listingABMissing']+counts['listingABUnknown']==counts['matches']
+print('PASS: valid stored and last observed listing A/B coverage are distinct, invalid/partial pairs stay in denominator.')
