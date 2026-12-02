@@ -1,16 +1,30 @@
 name: DataSportsAPI badminton connection check
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/badminton-datasportsapi-preview.py'
+      - 'scripts/badminton-sportsapi.py'
+      - '.github/workflows/datasportsapi-badminton-check.yml'
 permissions:
   contents: read
 concurrency:
   group: datasportsapi-badminton-probe
   cancel-in-progress: false
 jobs:
-  probe:
+  offline:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-datasportsapi-preview.py
+  probe:
+    if: github.event_name == 'workflow_dispatch'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
       - name: Check one documented free fixtures request
         env:
           DATASPORTSAPI_KEY: ${{ secrets.DATASPORTSAPI_KEY }}
@@ -20,6 +34,7 @@ jobs:
           import datetime as dt
           import json
           import os
+          import runpy
           import sys
           import urllib.error
           import urllib.parse
@@ -56,4 +71,10 @@ jobs:
                     'requestsAttempted':1}
           # Never print credentials, raw payload, source fixture IDs or cursor.
           print(json.dumps(result, ensure_ascii=True))
+          adapter = runpy.run_path('scripts/badminton-datasportsapi-preview.py')
+          try:
+              _, report = adapter['preview']([payload], day, dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat())
+          except Exception:
+              sys.exit('DataSportsAPI preview validation failed; no data published')
+          print(json.dumps(report, ensure_ascii=True))
           PY
