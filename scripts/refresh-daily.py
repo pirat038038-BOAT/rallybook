@@ -189,9 +189,33 @@ def recover_unlinked_event(record,doc):
      'level':'ITF' if 'ITF' in name.upper() else 'Challenger' if 'challenger' in name.lower() else 'unconfirmed',
      'surface':None,'prize':None,'currency':None,'eventIdentity':'detail_linked_edition'}
   e['level']=S['explicit_independent_level'](e) or e['level']
-  # An explicit ITF or Challenger designation is required for a generic
-  # Futures group. URL gender alone does not establish tour level.
+  # Some source edition headings use the official event code without the
+  # word ITF. Accept only a leading, bounded code and compatible URL gender.
+  # Do not classify bare city names, prize figures or generic Futures labels.
+  # An explicit but unsupported numeric edition code must not fall back
+  # to generic ITF classification merely because the prefix says ITF.
+  raw_code=re.match(r'^(?:ITF\s+)?([MW][0-9]+)\b',name,re.I)
+  code=re.match(r'^(?:ITF\s+)?(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100))\b(?=\s|[-:]|$)',name,re.I)
+  if raw_code and not code:return False
+  if code:
+   expected='men' if code[1][0].upper()=='M' else 'women'
+   # Contradictory explicit edition evidence cannot be ignored in favor
+   # of another candidate on the same page.
+   if expected!=e['gender']:return False
+   if e['level']=='unconfirmed':e['level']='ITF'
+   elif e['level']!='ITF':return False
+   e['itfEditionCode']=code[1].upper()
+  # Explicit tour evidence is required for a generic Futures group.
+  # URL gender alone does not establish tour level.
   if e['level']=='unconfirmed':continue
+  prior_candidate=candidates.get(url)
+  if prior_candidate and (prior_candidate['level']!=e['level'] or prior_candidate['gender']!=e['gender'] or (prior_candidate['country'] and e['country'] and prior_candidate['country']!=e['country'])):return False
+  # Two different explicit codes for the same URL are conflicting evidence.
+  if prior_candidate and prior_candidate.get('itfEditionCode') and e.get('itfEditionCode') and prior_candidate['itfEditionCode']!=e['itfEditionCode']:return False
+  # Repeated breadcrumbs must not discard previously explicit metadata.
+  if prior_candidate and prior_candidate['country'] and not e['country']:e['country']=prior_candidate['country']
+  if prior_candidate and prior_candidate.get('itfEditionCode') and not e.get('itfEditionCode'):
+   e['itfEditionCode']=prior_candidate['itfEditionCode'];e['title']=prior_candidate['title']
   candidates[url]=e
  if len(candidates)!=1:return False
  event=next(iter(candidates.values()))
