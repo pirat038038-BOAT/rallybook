@@ -539,10 +539,27 @@ with tempfile.TemporaryDirectory() as tmp:
  initial={'slots':{}};ledger_path.write_text(__import__('json').dumps(initial));before=ledger_path.read_bytes()
  with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n','b'*40+'\trefs/heads/main\n']) as preflight,patch.object(subprocess,'run') as git:
   try:M['reserve']();raise AssertionError('Stale checkout reserved quota')
-  except RuntimeError as e:assert 'main advanced' in str(e)
+  except M['ReservationError'] as e:assert 'main advanced' in str(e) and e.exit_code==75
   assert preflight.call_count==2 and not git.called
   assert ledger_path.read_bytes()==before and not ticket.exists()
 print('PASS: stale checkout preflight rejects remote mismatch before quota ledger write or ticket creation.')
+
+# A failed push must never create a collection ticket or retry a possibly
+# committed reservation. Its stable exit code distinguishes it from stale HEAD.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);ledger_path=p/'ledger.json';ticket=p/'ticket.json'
+ ledger_path.write_text(__import__('json').dumps({'slots':{}}))
+ calls=[]
+ def reject_push(args,**kwargs):
+  calls.append(args)
+  if args[1]=='push':raise subprocess.CalledProcessError(1,args)
+ with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n',remote]),patch.object(subprocess,'run',side_effect=reject_push):
+  try:M['reserve']();raise AssertionError('Failed push unexpectedly returned')
+  except M['ReservationError'] as e:assert e.exit_code==76 and 'no provider call' in str(e)
+  assert not ticket.exists()
+  assert sum(c[1]=='push' for c in calls)==1
+print('PASS: failed quota push returns distinct exit code and never creates a request ticket.')
+
 
 
 # Reconstruct four observed review-only candidates; no live odds are assumed.
