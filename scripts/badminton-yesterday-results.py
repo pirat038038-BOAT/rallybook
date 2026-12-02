@@ -55,7 +55,51 @@ def normalize(x,now):
   wins[int(g[1]>g[0])]+=1
  if wins!=sets:raise ValueError('Game/result disagreement')
  return dict(id='badmintonapi-badminton-'+mid,provider=PROVIDER,source='https://api.badmintonapi.com/v1/events/'+mid,checkedAt=now.isoformat(),date=start.date().isoformat(),time=start.strftime('%H:%M'),start=start.isoformat(),a=' / '.join(an),b=' / '.join(bn),aId='+'.join(sorted(ai)),bId='+'.join(sorted(bi)),competition=name,sourceTournamentId=tour['id'],sourcePlayers=sorted([{'id':i,'name':n} for i,n in zip(ai+bi,an+bn)],key=lambda p:p['id']),gender=gender,discipline=discipline,country='',round='',status='completed',statusDetail='finished',score=list(map(str,sets)),winner=winner,periodScores=[[str(g[i]) for g in games] for i in (0,1)],prices=[None,None],priceQuotes=[],sourceContexts=[])
-def collect(now,days,fetch=None,enabled=None):
+def detail_candidate(x,now,days):
+ # Only yesterday's individual results with explicit string participants
+ # are eligible. Do not infer identities from initial abbreviations.
+ if not isinstance(x,dict) or x.get('status')!='finished' or x.get('team_event') is not False:return False
+ if not isinstance(x.get('id'),str) or not re.fullmatch(r'ev_[A-Za-z0-9_-]{1,80}',x['id']):return False
+ category=x.get('discipline')
+ if not isinstance(category,str) or category not in CATEGORIES:return False
+ try:
+  stamp=dt.datetime.fromisoformat(x['start'].replace('Z','+00:00'))
+  if stamp.tzinfo is None or stamp.astimezone(dt.timezone.utc).date()!=now.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1) or stamp.astimezone(TZ).date().isoformat() not in days:return False
+  sides=[x[k]['players'] for k in ('side1','side2')]
+  n=CATEGORIES[category][2]
+  if not all(isinstance(p,list) and len(p)==n for p in sides):return False
+  return any(isinstance(v,str) for p in sides for v in p) and all(isinstance(v,(str,dict)) for p in sides for v in p)
+ except (KeyError,ValueError,TypeError,AttributeError):return False
+
+def recover_result_detail(original,payload,now,days):
+ # The documented individual-event endpoint is free for yesterday.
+ # Accept only a complete, independently normalized result for the same
+ # source event with matching time, tournament, category, and game scores.
+ observed=dt.datetime.fromisoformat(payload['meta']['as_of'].replace('Z','+00:00'))
+ if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Unverified detail timestamp')
+ detail=payload['data']
+ row=normalize(detail,observed)
+ if not detail_candidate(original,now,days) or row['date'] not in days:raise ValueError('Unverified detail scope')
+ if any(original.get(k)!=detail.get(k) for k in ('id','discipline','status','team_event','sets','games','winner')):raise ValueError('Conflicting detail result')
+ if original['tournament']['id']!=detail['tournament']['id']:raise ValueError('Conflicting detail tournament')
+ if dt.datetime.fromisoformat(original['start'].replace('Z','+00:00'))!=dt.datetime.fromisoformat(detail['start'].replace('Z','+00:00')):raise ValueError('Conflicting detail start')
+ for k in ('side1','side2'):
+  # Match each explicit member in the same side exactly to an ID or
+  # complete name; require a unique one-to-one association, not initials.
+  remaining=list(detail[k]['players'])
+  for p in original[k]['players']:
+   if isinstance(p,dict):
+    matches=[v for v in remaining if p.get('id')==v['id'] and player_name(p.get('name'))==player_name(v['name'])]
+   else:
+    matches=[v for v in remaining if p==v['id'] or (player_name(p) and player_name(p).casefold()==player_name(v['name']).casefold())]
+   if len(matches)!=1:raise ValueError('Conflicting detail participant')
+   remaining.remove(matches[0])
+ # Validate original score types too (Python otherwise equates bool and int).
+ normalize(dict(original,side1=detail['side1'],side2=detail['side2']),observed)
+ row['fieldEvidence']={k:{'provider':PROVIDER,'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id']} for k in ('periodScores','discipline','gender')}
+ return row
+
+def collect(now,days,fetch=None,enabled=None,detail_candidates=None):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  approved=os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')=='true'
  if enabled is None:enabled=bool(key.strip()) and approved
@@ -98,6 +142,12 @@ def collect(now,days,fetch=None,enabled=None):
     reason={'Not a confirmed individual event':'not_confirmed_individual_event','Invalid event id':'invalid_event_id','Missing actual scheduled start instant':'unverified_start','Invalid side count':'invalid_side_count','Missing participant identity':'invalid_participant_identity','Repeated participant':'repeated_participant','Overlapping participants':'overlapping_participants','Unknown tournament':'invalid_tournament','Invalid result':'invalid_match_result','Missing complete game scores':'missing_or_incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement','Invalid result row shape':'invalid_row_shape','Invalid discipline type':'invalid_discipline_type','Invalid start type':'invalid_start_type','Invalid side shape':'invalid_side_shape','Invalid participant shape':'invalid_participant_shape','Invalid tournament shape':'invalid_tournament_shape','Conflicting ID':'conflicting_source_id'}.get(str(e),'invalid_field_value')
    reasons[reason]=reasons.get(reason,0)+1
  # Detect duplicates even when one observation lies outside the requested days.
+ if detail_candidates is not None:
+  # Do not recover a rejected source ID when another observation exists.
+  counts={}
+  for x in data:
+   if isinstance(x,dict) and isinstance(x.get('id'),str):counts[x['id']]=counts.get(x['id'],0)+1
+  detail_candidates.extend(x for x in data if detail_candidate(x,observed,days) and counts[x['id']]==1 and 'badmintonapi-badminton-'+x['id'] not in rows and 'badmintonapi-badminton-'+x['id'] not in conflicts)
  accepted=[r for r in rows.values() if r['date'] in days]
  incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
  return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
@@ -318,7 +368,8 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
     except (OSError,ValueError,TypeError):raise Deferred('Provider rate limit; unable to persist cooldown') from None
    raise
  get=request or network
- try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True)
+ candidates=[]
+ try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True,detail_candidates=candidates)
  except Deferred as e:rows,report=[],{'provider':PROVIDER,'date':None,'scope':'yesterday UTC results only','status':'deferred','matches':0,'error':str(e)}
  reports=[report]
  # Do not mark an optional endpoint attempted when the provider has already
@@ -340,7 +391,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   # optional endpoint must not monopolize the second free request each hour.
   attempts=cache.setdefault('optionalAttempts',{})
   if not isinstance(attempts,dict):raise ValueError('Invalid optional retry cache')
-  allowed_scopes={f'calendar:{y}' for y in years}|{f'catalog:{k}' for k in CATALOG_URLS}
+  allowed_scopes={f'calendar:{y}' for y in years}|{f'catalog:{k}' for k in CATALOG_URLS}|{'result_detail'}
   for scope in list(attempts):
    if scope not in allowed_scopes:attempts.pop(scope)
   def retry_ready(scope):
@@ -393,6 +444,17 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'deferred' if isinstance(e,Deferred) else 'failed','matches':0,'source':CATALOG_URLS[kind],'error':type(e).__name__})
+   elif candidates and retry_ready('result_detail'):
+    # Use the existing optional slot, only after calendar/catalog work.
+    # A two-hour cooldown leaves alternate slots for player search.
+    candidate=sorted(candidates,key=lambda x:x['id'])[int(now.timestamp()//7200)%len(candidates)]
+    try:
+     record_attempt('result_detail')
+     row=recover_result_detail(candidate,get('https://api.badmintonapi.com/v1/events/'+candidate['id']),dt.datetime.now(dt.timezone.utc) if request is None else now,days)
+     rows.append(row)
+     reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':row['date'],'status':'ok','matches':1,'source':URL,'candidateMatches':len(candidates)})
+    except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
+     reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':None,'status':'deferred' if isinstance(e,Deferred) else 'partial','matches':0,'source':URL,'candidateMatches':len(candidates),'error':type(e).__name__})
    else:
     search=cache.setdefault('playerSearch',{})
     if not isinstance(search,dict):raise ValueError('Invalid player search cache')

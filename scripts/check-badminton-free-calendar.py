@@ -254,3 +254,40 @@ assert len(rows)==1 and report['rejected']==6
 assert report['rejectionReasons']=={'invalid_row_shape':1,'invalid_discipline_type':1,'invalid_start_type':1,'invalid_side_shape':1,'invalid_participant_shape':1,'invalid_tournament_shape':1}
 assert 'raw-provider-value' not in str(report)
 print('PASS: bounded malformed result shape diagnostics, no source payload disclosure')
+
+# Use only the existing idle free reference slot for independently verified
+# detail recovery of a rejected string-participant result from yesterday UTC.
+clock=now+dt.timedelta(days=1);stamp=clock.isoformat();day={'2026-12-01'}
+summary=dict(match,side1={'players':['pl_a']},side2={'players':['Player B']})
+detail={'data':match,'meta':{'as_of':stamp}}
+assert Y['recover_result_detail'](summary,detail,clock,day)['id']=='badmintonapi-badminton-ev_diag'
+assert not Y['detail_candidate'](summary,now,day)
+for bad in (dict(match,id='ev_other'),dict(match,games=[[21,16],[21,17]]),dict(match,side1={'players':[{'id':'pl_wrong','name':'Other Player'}]}),dict(match,side2={'players':['Player B']}),dict(match,tournament={'id':'tr_wrong','name':'Wrong'}),dict(match,start='2026-12-01T02:00:00Z')):
+ try:Y['recover_result_detail'](summary,dict(detail,data=bad),clock,day)
+ except (ValueError,TypeError,KeyError,AttributeError):pass
+ else:raise AssertionError('Unverified detail accepted')
+for original in (dict(summary,winner=True),dict(summary,side2={'players':['B. P.']})):
+ try:Y['recover_result_detail'](original,detail,clock,day)
+ except (ValueError,TypeError,KeyError,AttributeError):pass
+ else:raise AssertionError('Unverified summary accepted')
+try:Y['recover_result_detail'](summary,dict(detail,meta={'as_of':(clock-dt.timedelta(hours=3)).isoformat()}),clock,day)
+except ValueError:pass
+else:raise AssertionError('Stale detail accepted')
+for records in ([summary,summary],[summary,match]):
+ candidates=[]
+ Y['collect'](clock,day,fetch=lambda:{'data':records,'meta':{'as_of':stamp}},enabled=True,detail_candidates=candidates)
+ assert not candidates
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[]
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}}})
+ def detail_fetch(url):
+  calls.append(url)
+  if '/events/' in url:return detail
+  return {'data':[summary],'meta':{'as_of':stamp}}
+ rows,reports=Y['collect_free'](clock,day,cache,p/'quota.json',detail_fetch)
+ assert len(calls)==2 and calls[-1].endswith('/events/ev_diag') and len(rows)==1
+ assert reports[0]['rejected']==1 and reports[-1]['scope']=='yesterday_result_detail' and reports[-1]['matches']==1
+ assert 'ev_diag' not in str(reports)
+ rows,reports=Y['collect_free'](clock,day,cache,p/'quota.json',detail_fetch)
+ assert len(calls)==3 and not rows
+print('PASS: bounded yesterday detail recovery, exact source/participant proof, stale/conflict guards and shared optional budget')
