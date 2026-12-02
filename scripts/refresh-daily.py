@@ -708,7 +708,7 @@ def refresh():
   if '--fast' not in sys.argv:metadata['enrich'](changed_docs)
   # The normal scheduled workflow always passes --fast; enrich tournament
   # fields independently within a small source budget even on that path.
-  report['tournamentMetadataRecovery']=metadata['hourly_metadata'](changed_docs,NOW)
+  report['tournamentMetadataRecovery']=metadata['hourly_metadata'](list(docs.values()),NOW)
  except Exception as e:report.setdefault('enrichmentErrors',[]).append(str(e))
  report['itfTitleCodeRecovery']={'eventDayRecords':0}
  for date,doc in docs.items():
