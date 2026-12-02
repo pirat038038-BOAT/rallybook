@@ -187,3 +187,7 @@ The December 2 result report showed 12 received, 12 rejected, and no accepted ro
 
 ### Initial-name candidate review
 Port the review-only portion of #391 after the result diagnostics were merged in #393. Require matching timezone-aware kickoff, normalized competition, compatible category and explicit singles evidence, with bilateral uniqueness per provider and no disputed source bindings. Exclude cancelled or unconfirmed fixtures and already represented providers. Daily snapshots and index expose review counts; no guessed aliases, automatic merges, extra provider requests or changes to other sports. Offline regression cases cover reversal, ambiguity, missing category and conflicts.
+
+
+### DataSportsAPI account-wide quota and access diagnostics
+The manual badminton probe reads documented numeric RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset and Retry-After headers. It distinguishes documented plan, history, IP, rate and quota errors using a fixed code allowlist; raw error messages and credentials are never included. Quota is shared across all sports on the account. Plan for 100 requests/day total and 10/minute, not 100 per sport; the temporary beta allowance is not assumed. Free quota resets at UTC midnight (07:00 Bangkok). The reported notBefore is advisory, not a persisted reservation or automatic retry. Production collection remains disabled until live response validation and shared quota coordination are established. Source: https://datasportsapi.com/docs/limits/ .
