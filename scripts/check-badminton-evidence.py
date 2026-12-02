@@ -402,3 +402,28 @@ reverse=dict(base,id='sportsapi-badminton-10',provider='SportsAPI',source='https
 r=scope['deduplicate']([base,reverse])[0];p={v['provider']:v for v in r['alsoReportedBy']}
 assert p['SportsAPI']['teamIds']==['s-a','s-b'] and p['Third']['teamIds']==['third-a','third-b']
 print('PASS: retain source fixture, tournament and side-aligned inherited mapping evidence')
+
+# A board URL is not a fixture ID. A changed or conflicted archived binding
+# must not authorize a second merge, even when participants and kickoff agree.
+r=scope['deduplicate']([base,reverse])[0]
+assert scope['badminton_can_merge'](r,reverse)
+assert not scope['badminton_can_merge'](r,dict(reverse,id='sportsapi-badminton-11'))
+third={'provider':'Third','source':'https://example.invalid/shared-board','checkedAt':stamp1,'sourceMatchId':'third-badminton-1','teamIds':['third-a','third-b'],'sourceTournamentId':'edition-1'}
+left=dict(base,alsoReportedBy=[third])
+right=dict(other,alsoReportedBy=[dict(third,sourceTournamentId='edition-2')],status='completed',score=['2','0'],winner=1)
+r=scope['deduplicate']([left,right])[0]
+proof=next(p for p in r['alsoReportedBy'] if p['provider']=='Third')
+assert proof['mappingConflict'] and 'sourceMatchId' not in proof and 'teamIds' not in proof
+assert not scope['badminton_can_merge'](r,dict(base,provider='Third',source=third['source'],id=third['sourceMatchId']))
+# A prior conflict from either input remains sticky after canonical promotion.
+for a,b in ((dict(base,alsoReportedBy=[proof]),dict(other,alsoReportedBy=[third])),(dict(base,alsoReportedBy=[third]),dict(other,alsoReportedBy=[proof]))):
+ result=scope['deduplicate']([a,b])
+ assert len(result)==1
+ p=next(p for p in result[0]['alsoReportedBy'] if p['provider']=='Third')
+ assert p['mappingConflict'] and 'sourceMatchId' not in p
+# A complete direct ID cannot silently overwrite inherited conflicting IDs.
+inherited={'provider':base['provider'],'source':base['source'],'checkedAt':stamp1,'sourceMatchId':base['id'],'teamIds':['wrong','2']}
+r=scope['deduplicate']([base,dict(other,alsoReportedBy=[inherited],status='completed',score=['2','0'],winner=1)])[0]
+p=next(p for p in r['alsoReportedBy'] if p['provider']==base['provider'])
+assert p['mappingConflict'] and 'teamIds' not in p
+print('PASS: sticky badminton mapping conflicts, source board identity and canonical promotion')

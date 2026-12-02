@@ -338,7 +338,10 @@ def badminton_can_merge(a,b):
  for r,s in ((a,b),(b,a)):
   if s.get('provider') in badminton_reported_sources(r):
    if r.get('provider')==s.get('provider'):return False
-   if not any(p.get('provider')==s.get('provider') and p.get('source')==s.get('source') for p in r.get('alsoReportedBy',[]) if isinstance(p,dict)):return False
+   # Board URLs can be shared by different fixtures. Require an explicit,
+   # non-conflicting archived match ID before reusing a provider binding.
+   links=[p for p in r.get('alsoReportedBy',[]) if isinstance(p,dict) and p.get('provider')==s.get('provider') and p.get('source')==s.get('source')]
+   if len(links)!=1 or links[0].get('mappingConflict') or not s.get('id') or links[0].get('sourceMatchId')!=s['id']:return False
  return True
 
 def badminton_duplicate_review(rows):
@@ -408,24 +411,32 @@ def deduplicate(rows):
    contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}
    if badminton:
-    # Keep inherited links from both rows when exact groups are combined.
-    # A source URL cannot silently change its already-established ordered
-    # participant binding. Drop conflicting ID evidence rather than choose.
-    for p in m.get('alsoReportedBy',[]):
-     if not isinstance(p,dict) or not p.get('provider') or not p.get('source'):continue
+    # Reconcile every inherited and direct observation using the same
+    # conflict-sticky rule, including when a completed row is promoted.
+    proofs={}
+    def add_proof(p):
+     if not isinstance(p,dict) or not p.get('provider') or not p.get('source'):return
      k=(p['provider'],p['source']);existing=proofs.get(k)
-     if existing is None:proofs[k]=copy.deepcopy(p)
-     elif any(existing.get(field) and p.get(field) and existing[field]!=p[field] for field in ('sourceMatchId','teamIds')):
-      proofs[k]={'provider':k[0],'source':k[1],'checkedAt':existing.get('checkedAt'),'mappingConflict':True}
-     elif not existing.get('mappingConflict') and p.get('sourceMatchId') and p.get('teamIds') and not existing.get('sourceMatchId'):
-      proofs[k]=copy.deepcopy(p)
-    proofs[(m['provider'],m['source'])].update(sourceMatchId=m['id'],teamIds=[m.get('aId'),m.get('bId')],associationBasis='exact_kickoff_and_explicit_name_format')
-    proofs[(m['provider'],m['source'])].update(sourceLeagueId=m.get('sourceLeagueId'),sourceTournamentId=m.get('sourceTournamentId'))
+     if existing is None:existing={}
+     fields=('sourceMatchId','sourceLeagueId','sourceTournamentId')
+     old_ids=existing.get('teamIds');new_ids=p.get('teamIds')
+     old_ids=old_ids if isinstance(old_ids,list) and len(old_ids)==2 else [None,None]
+     new_ids=new_ids if isinstance(new_ids,list) and len(new_ids)==2 else [None,None]
+     if existing.get('mappingConflict') or p.get('mappingConflict') or any(existing.get(field) and p.get(field) and existing[field]!=p[field] for field in fields) or any(a and b and a!=b for a,b in zip(old_ids,new_ids)):
+      proofs[k]={'provider':k[0],'source':k[1],'checkedAt':existing.get('checkedAt') or p.get('checkedAt'),'mappingConflict':True}
+      return
+     merged=copy.deepcopy(existing or p)
+     for field in fields+('associationBasis','checkedAt'):
+      if not merged.get(field) and p.get(field):merged[field]=p[field]
+     if any(old_ids+new_ids):merged['teamIds']=[a or b for a,b in zip(old_ids,new_ids)]
+     proofs[k]=merged
+    for row in (old,m):
+     for p in row.get('alsoReportedBy',[]):add_proof(p)
+     add_proof({'provider':row['provider'],'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'teamIds':[row.get('aId'),row.get('bId')],'associationBasis':'exact_kickoff_and_explicit_name_format','sourceLeagueId':row.get('sourceLeagueId'),'sourceTournamentId':row.get('sourceTournamentId')})
    conflict=old['status']=='completed' and m['status']=='completed' and old['score']!=m['score']
    if conflict:old.setdefault('sourceConflicts',[]).append({'provider':m['provider'],'score':m['score'],'source':m['source']});old['winner']=None
    elif m['status']=='completed' and old['status'] not in ['completed','cancelled']:
-    proofs[(old['provider'],old['source'])]={'provider':old['provider'],'source':old['source'],'checkedAt':old['checkedAt']}
-    if badminton:proofs[(old['provider'],old['source'])].update(sourceMatchId=old['id'],teamIds=[old.get('aId'),old.get('bId')],associationBasis='exact_kickoff_and_explicit_name_format',sourceLeagueId=old.get('sourceLeagueId'),sourceTournamentId=old.get('sourceTournamentId'))
+    if not badminton:proofs[(old['provider'],old['source'])]={'provider':old['provider'],'source':old['source'],'checkedAt':old['checkedAt']}
     old.clear();old.update(m)
    elif old['status']=='completed' and old.get('winner') is None and m['status']=='completed' and m.get('winner') is not None:old['winner']=m['winner']
    if not badminton and m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):
@@ -438,7 +449,7 @@ def deduplicate(rows):
     for field in ['country','gender','discipline']:
      if not old.get(field) and m.get(field):old[field]=m[field]
    old['sourceContexts']=list({(c.get('provider'),c.get('providerMatchId'),c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values()) if badminton else list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=[q for q in quotes if not q.get('rowBinding') or q['rowBinding']=={k:old.get(k) for k in ('id','aId','bId','start')}] if badminton else quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
-   old['alsoReportedBy']=[p for p in proofs.values() if p['source']!=old['source']];continue
+   old['alsoReportedBy']=[p for p in proofs.values() if (p.get('mappingConflict') or (p['provider'],p['source'])!=(old['provider'],old['source']))] if badminton else [p for p in proofs.values() if p['source']!=old['source']];continue
   choices.append(m);result.append(m)
  for row in result:
   if '-football-' in row['id']:FOOTBALL_FILL['clean_evidence'](row)
