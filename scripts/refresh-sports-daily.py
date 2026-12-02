@@ -14,6 +14,84 @@ FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม 
 def read(p):return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
 def save(p,d):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(d,ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);tmp.replace(p)
+def espn_scoreboard_url(feed,day):
+ # Explicit Division I scope: ESPN's default college board may be Top 25.
+ # Preserve the existing request count and all other sports' URLs.
+ url='https://site.api.espn.com/apis/site/v2/sports/'+feed+'/scoreboard?dates='+day.strftime('%Y%m%d')+'&limit=1000'
+ if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
+  url+='&groups=50'
+ return url
+def ncaa_event_identity(event):
+ # Reject ambiguous sides and naive dates before generic normalization.
+ def positive_id(value):
+  return isinstance(value,str) and re.fullmatch(r'[1-9][0-9]*',value) is not None
+ competitions=event.get('competitions')
+ if not isinstance(competitions,list) or len(competitions)!=1 or not isinstance(competitions[0],dict):
+  raise ValueError('invalid_competition_identity')
+ people=competitions[0].get('competitors')
+ if not isinstance(people,list) or len(people)!=2 or not all(isinstance(p,dict) for p in people):
+  raise ValueError('invalid_team_identity')
+ if {p.get('homeAway') for p in people}!={'home','away'}:
+  raise ValueError('invalid_team_identity')
+ for p in people:
+  team=p.get('team')
+  if not positive_id(p.get('id')) or not isinstance(team,dict) or not isinstance(team.get('displayName'),str) or not team['displayName'].strip():
+   raise ValueError('invalid_team_identity')
+  if team.get('id') is not None and team['id']!=p['id']:
+   raise ValueError('invalid_team_identity')
+ if people[0]['id']==people[1]['id']:
+  raise ValueError('invalid_team_identity')
+ stamp=event.get('date')
+ if not isinstance(stamp,str):
+  raise ValueError('invalid_start_time')
+ try:
+  start=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+  if start.utcoffset() is None:raise ValueError('naive timestamp')
+ except (ValueError,OverflowError):raise ValueError('invalid_start_time') from None
+def ncaa_final_consistent(event,row):
+ if row.get('status')!='completed':return
+ scores=row.get('score')
+ if not isinstance(scores,list) or len(scores)!=2 or not all(isinstance(s,str) and re.fullmatch(r'[0-9]{1,4}',s) for s in scores):
+  raise ValueError('invalid_final_score')
+ a,b=map(int,scores)
+ if a==b:raise ValueError('invalid_final_score')
+ winner=1 if a>b else 2
+ people=event['competitions'][0]['competitors']
+ reported=[1 if p['homeAway']=='home' else 2 for p in people if p.get('winner') is True]
+ if len(reported)>1 or (reported and reported[0]!=winner) or row.get('winner') not in (None,winner):
+  raise ValueError('final_winner_conflict')
+def ncaa_scoreboard_rows(doc,feed,label,checked):
+ # A malformed or duplicate event must not invalidate other valid fixtures.
+ events=doc.get('events')
+ if not isinstance(events,list):raise ValueError('Invalid ESPN events')
+ league_meta=(doc.get('leagues') or [{}])[0]
+ if not isinstance(league_meta,dict):raise ValueError('Invalid ESPN league metadata')
+ if league_meta.get('slug') and league_meta['slug']!=feed.split('/',1)[1]:raise ValueError('NCAA feed league mismatch')
+ expected='women' if feed=='basketball/womens-college-basketball' else 'men'
+ counts=collections.Counter()
+ for event in events:
+  if isinstance(event,dict) and isinstance(event.get('id'),str) and re.fullmatch(r'[1-9][0-9]*',event['id']):
+   counts[event['id']]+=1
+ rows=[];rejected=[]
+ for event in events:
+  eid=event.get('id') if isinstance(event,dict) else None
+  if not isinstance(eid,str) or not re.fullmatch(r'[1-9][0-9]*',eid):
+   rejected.append({'id':'','error':'invalid_event_id'});continue
+  if counts[eid]!=1:
+   rejected.append({'id':eid,'error':'duplicate_event_id'});continue
+  try:
+   ncaa_event_identity(event)
+   row=normalize(event,'basketball',league_meta.get('name') or label,checked,feed,league_meta)
+   if row.get('gender') not in ('',None,expected):raise ValueError('feed_gender_conflict')
+   # altGameNote may replace a gendered league label; feed provides explicit gender.
+   row['gender']=expected
+   if not row.get('aId') or not row.get('bId') or str(row['aId'])==str(row['bId']):
+    raise ValueError('invalid_team_identity')
+   ncaa_final_consistent(event,row)
+   rows.append(row)
+  except (KeyError,TypeError,ValueError,IndexError,AttributeError,OverflowError) as e:
+   rejected.append({'id':eid,'error':type(e).__name__ if str(e) not in ('feed_gender_conflict','invalid_team_identity','invalid_competition_identity','invalid_start_time','invalid_final_score','final_winner_conflict') else str(e)})
+ return rows,rejected
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)
 def football_match_events(competition,team_ids):
@@ -721,13 +799,19 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    elif provider=='beta':rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
    elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
    else:
-    url='https://site.api.espn.com/apis/site/v2/sports/'+feed+'/scoreboard?dates='+day.strftime('%Y%m%d')+'&limit=1000';doc=get(url);events=doc.get('events')
+    url=espn_scoreboard_url(feed,day);doc=get(url);events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
-    rows=[];rejected=[]
-    for event in events:
-     try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]))
-     except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
+    if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
+     rows,rejected=ncaa_scoreboard_rows(doc,feed,label,checked)
+    else:
+     rows=[];rejected=[]
+     for event in events:
+      try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]))
+      except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
+    if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
+     report['requestedGroup']=50
+     report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
  # Reserve independent workers for optional badminton providers. They have

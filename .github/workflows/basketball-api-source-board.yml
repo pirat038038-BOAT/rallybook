@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/api-basketball-source-board.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/check-basketball-espn-coverage.py'
       - 'scripts/api-sports-extra-import.py'
       - 'scripts/api-basketball-games-recovery.py'
       - 'scripts/check-api-basketball-scoped-matching.py'
@@ -36,6 +38,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: python scripts/check-basketball-espn-coverage.py
       - run: python scripts/check-api-basketball-source-board.py
       - run: python scripts/check-api-basketball-scoped-matching.py
       - run: python scripts/check-api-basketball-ncaa-review.py

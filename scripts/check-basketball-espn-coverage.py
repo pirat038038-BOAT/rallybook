@@ -1,0 +1,100 @@
+"""Verify NCAA scope without network calls or importing the multi-sport runner."""
+import ast,datetime as dt,pathlib
+from urllib.parse import urlparse,parse_qs
+path=pathlib.Path(__file__).with_name('refresh-sports-daily.py')
+tree=ast.parse(path.read_text())
+fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='espn_scoreboard_url')
+ns={}
+exec(compile(ast.Module(body=[fn],type_ignores=[]),str(path),'exec'),ns)
+day=dt.date(2026,12,3)
+for feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball','basketball/nba','basketball/wnba','soccer/all','volleyball/womens-college-volleyball'):
+ url=ns['espn_scoreboard_url'](feed,day)
+ p=urlparse(url);q=parse_qs(p.query)
+ assert p.scheme=='https' and p.netloc=='site.api.espn.com'
+ assert p.path=='/apis/site/v2/sports/'+feed+'/scoreboard'
+ expected={'dates':['20261203'],'limit':['1000']}
+ if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):expected['groups']=['50']
+ assert q==expected,(feed,q)
+# Check the real collector uses the tested URL builder once per existing job.
+calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='espn_scoreboard_url']
+assert len(calls)==1
+print('PASS explicit NCAA Division I group for both genders, unchanged NBA/WNBA and other sports, existing request count')
+
+# Test the NCAA-only board parser with explicit synthetic event normalization.
+import collections,re
+board_fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='ncaa_scoreboard_rows')
+def normalize(event,sport,label,checked,feed,meta):
+ if event.get('malformed'):raise AttributeError('bad nested field')
+ return {'id':'espn-basketball-'+event['id'],'gender':event.get('gender',''),'aId':'1','bId':'1' if event.get('sameTeam') else '2'}
+scope={'collections':collections,'re':re,'normalize':normalize,'ncaa_event_identity':lambda event:None,'ncaa_final_consistent':lambda event,row:None}
+exec(compile(ast.Module(body=[board_fn],type_ignores=[]),str(path),'exec'),scope)
+board={'events':[{'id':'11'},{'id':'12','gender':'women'},None,{'id':'13'},{'id':'13','malformed':True},{'id':'14','malformed':True},{'id':'15','sameTeam':True},{'id':'16','gender':'men'}]}
+rows,rejected=scope['ncaa_scoreboard_rows'](board,'basketball/womens-college-basketball','NCAA women','stamp')
+assert [r['id'] for r in rows]==['espn-basketball-11','espn-basketball-12']
+assert all(r['gender']=='women' for r in rows)
+assert len(rejected)==6
+assert sum(r['error']=='duplicate_event_id' for r in rejected)==2
+assert any(r['error']=='feed_gender_conflict' for r in rejected)
+assert any(r['error']=='invalid_team_identity' for r in rejected)
+rows,rejected=scope['ncaa_scoreboard_rows']({'events':[{'id':'21'},{'id':'22','gender':'women'}]},'basketball/mens-college-basketball','NCAA men','stamp')
+assert len(rows)==1 and rows[0]['gender']=='men' and len(rejected)==1
+print('PASS NCAA partial response isolation, duplicate event rejection and feed-scoped gender evidence')
+
+# Test actual identity gate independently from network and the generic parser.
+identity_fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='ncaa_event_identity')
+scope['dt']=dt
+exec(compile(ast.Module(body=[identity_fn],type_ignores=[]),str(path),'exec'),scope)
+from copy import deepcopy
+good={'id':'31','date':'2026-12-03T01:00:00Z','competitions':[{'competitors':[
+ {'id':'1','homeAway':'home','team':{'id':'1','displayName':'Home'}},
+ {'id':'2','homeAway':'away','team':{'id':'2','displayName':'Away'}}]}]}
+scope['ncaa_event_identity'](good)
+bad=[]
+for i in range(5):
+ event=deepcopy(good);event['id']=str(32+i);bad.append(event)
+bad[0]['date']='2026-12-03T01:00:00'
+bad[1]['competitions'][0]['competitors'][1]['homeAway']='home'
+bad[2]['competitions'][0]['competitors'][1]['team']['id']='9'
+bad[3]['competitions'].append(deepcopy(good['competitions'][0]))
+bad[4]['competitions'][0]['competitors'][0]['team']['displayName']=' '
+rows,rejected=scope['ncaa_scoreboard_rows']({'events':[good,*bad]},'basketball/mens-college-basketball','NCAA men','stamp')
+assert len(rows)==1 and rows[0]['id']=='espn-basketball-31'
+assert [r['error'] for r in rejected]==['invalid_start_time','invalid_team_identity','invalid_team_identity','invalid_competition_identity','invalid_team_identity']
+try:
+ scope['ncaa_scoreboard_rows']({'leagues':[{'slug':'womens-college-basketball'}],'events':[good]},'basketball/mens-college-basketball','NCAA men','stamp')
+except ValueError as e:assert str(e)=='NCAA feed league mismatch'
+else:raise AssertionError('opposite league accepted')
+print('PASS strict source event identity, two distinct ordered sides, nested team IDs, explicit timezone and feed league consistency')
+
+# Exercise real NCAA normalization, with only the external odds dependency stubbed.
+from zoneinfo import ZoneInfo
+scope.update(TZ=ZoneInfo('Asia/Bangkok'),CONTEXT={'espn_quotes':lambda *args:[]})
+for name in ('normalize','ncaa_final_consistent'):
+ node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==name)
+ exec(compile(ast.Module(body=[node],type_ignores=[]),str(path),'exec'),scope)
+feed='basketball/womens-college-basketball'
+meta={'slug':'womens-college-basketball','name':"NCAA Women's Basketball",'season':{'year':2027}}
+event={'id':'100','date':'2026-12-02T20:30:00Z','competitions':[{'altGameNote':'Conference Challenge','status':{'type':{'state':'pre','completed':False}},'competitors':[{'id':'2','homeAway':'away','team':{'id':'2','displayName':'Away'},'score':'0'},{'id':'1','homeAway':'home','team':{'id':'1','displayName':'Home'},'score':'0'}]}]}
+rows,rejected=scope['ncaa_scoreboard_rows']({'leagues':[meta],'events':[event]},feed,'NCAA women','stamp')
+assert not rejected and len(rows)==1
+r=rows[0]
+assert (r['a'],r['b'],r['date'],r['time'],r['gender'])==('Home','Away','2026-12-03','03:30','women')
+assert r['score']==[None,None] and r['winner'] is None
+assert r['sourceContexts'][0]['tableKey']=='ESPN|basketball/womens-college-basketball|2027'
+finished=deepcopy(event);finished['id']='101';c=finished['competitions'][0]
+c['status']['type']={'state':'post','completed':True,'name':'STATUS_FINAL'}
+c['competitors'][0].update(score='62',winner=False);c['competitors'][1].update(score='75',winner=True)
+conflict=deepcopy(finished);conflict['id']='102'
+conflict['competitions'][0]['competitors'][0]['winner']=True
+conflict['competitions'][0]['competitors'][1]['winner']=False
+both=deepcopy(finished);both['id']='103';both['competitions'][0]['competitors'][0]['winner']=True
+tied=deepcopy(finished);tied['id']='104';tied['competitions'][0]['competitors'][0]['score']='75'
+invalid=deepcopy(finished);invalid['id']='105';invalid['competitions'][0]['competitors'][0]['score']=''
+unknown=deepcopy(finished);unknown['id']='106'
+for p in unknown['competitions'][0]['competitors']:p.pop('winner',None)
+rows,rejected=scope['ncaa_scoreboard_rows']({'leagues':[meta],'events':[finished,conflict,both,tied,invalid,unknown]},feed,'NCAA women','stamp')
+assert [r['id'] for r in rows]==['espn-basketball-101','espn-basketball-106']
+assert rows[0]['score']==['75','62'] and rows[0]['winner']==1
+assert rows[1]['winner'] is None
+assert [r['error'] for r in rejected]==['final_winner_conflict','final_winner_conflict','invalid_final_score','invalid_final_score']
+print('PASS NCAA normalizer integration: Bangkok date, side ordering, season/gender, valid final and quarantine conflicting or invalid final')
