@@ -825,3 +825,39 @@ r=current_market();r.update(discipline='doubles',participantProof=[[pc,pa],[pd,p
 assert retain_markets(r,doubles)==1
 assert 'retainedMarkets' not in prior_market
 print('PASS: retained tennis markets require exact ordered participant proof and original observation time.')
+
+
+# Source market labels and repeated conflicting rows must not fabricate a pair.
+scope=P['market_scope']
+assert scope('totals','1st Set - Total Games')==('set-1','games')
+assert scope('totals','2nd Set')==('set-2','unconfirmed')
+assert scope('handicap','Handicap Games')==('match','games')
+assert scope('handicap','Handicap Sets')==('match','sets')
+assert scope('moneyline','Home/Away')==('match','winner')
+assert scope('correctScore','Correct Score')==('match','score')
+def oddsrow(a,b):
+ return '<tr><td><a><span class="t">Book A</span></a></td><td class="k1"><div class="odds-in">'+str(a)+'</div></td><td class="k2"><div class="odds-in">'+str(b)+'</div></td></tr>'
+def parse_rows(rows):
+ body='<div>'+correct+'<div id="oddsMenu-1-data"><table>'+rows+'</table></div></div>'
+ return P['parse'](body.encode(),players,'te-test',fresh_stamp)
+same=parse_rows(oddsrow(1.8,2.1)+oddsrow(1.8,2.1))
+assert same['conflictingSelectionsRejected']=={}
+assert set(same['markets']['moneyline'][0]['bookmakers'][0]['selections'])=={'A','B'}
+clash=parse_rows(oddsrow(1.8,2.1)+oddsrow(1.9,2.1)+oddsrow(1.8,2.1))
+assert clash['conflictingSelectionsRejected']=={'moneyline':1}
+assert set(clash['markets']['moneyline'][0]['bookmakers'][0]['selections'])=={'B'}
+assert not M['complete_winner'](clash['markets'])
+print('PASS: explicit set scope, duplicate price handling and conflict quarantine.')
+
+assert scope('totals','Set 2 - Games')==('set-2','games')
+assert scope('handicap','Handicap +2 Sets')==('match','sets')
+assert scope('handicap','1st Set - Handicap +2 Games')==('set-1','games')
+assert scope('totals','Total 2 Sets')==('match','sets')
+assert scope('totals','3rd Set - Total Games')==('set-3','games')
+# A second table without a heading cannot inherit a confirmed unit.
+def market_table(heading,line):
+ return '<table>'+('<tr class="odds-type"><td>'+heading+'</td></tr>' if heading else '')+'<tr><td><a><span class="t">Book A</span></a></td><td>'+line+'</td><td class="k1"><div class="odds-in">1.9</div></td><td class="k2"><div class="odds-in">1.9</div></td></tr></table>'
+body='<div>'+correct+'<div id="oddsMenu-2-data">'+market_table('Total Games','22.5')+market_table('','23.5')+market_table('1st Set - Total Games','9.5')+'</div></div>'
+groups=P['parse'](body.encode(),players,'te-test',fresh_stamp)['markets']['totals']
+assert {(g['period'],g['unit'],g['line']) for g in groups}=={('match','games','22.5'),('match','unconfirmed','23.5'),('set-1','games','9.5')}
+print('PASS: current-main scope reconciliation and heading isolation across tables.')
