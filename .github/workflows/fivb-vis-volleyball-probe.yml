@@ -1,0 +1,38 @@
+name: FIVB VIS volleyball probe
+on:
+  pull_request:
+    paths:
+      - 'scripts/fivb-vis-volleyball-probe.py'
+      - 'scripts/test-fivb-vis-volleyball-probe.py'
+      - '.github/workflows/fivb-vis-volleyball-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fivb-vis-volleyball-${{ github.event_name }}
+  cancel-in-progress: false
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test parser and request gates
+        run: python3 scripts/test-fivb-vis-volleyball-probe.py
+  private-live-probe:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'pirat038038-BOAT/rallybook' && github.event.repository.private == true
+    needs: offline-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check public match-list capability (one request, aggregate only)
+        env:
+          FIVB_PRIVATE_REPO: 'true'
+          FIVB_VIS_APP_ID: ${{ secrets.FIVB_VIS_APP_ID }}
+          FIVB_VIS_PROBE_APPROVED: ${{ vars.FIVB_VIS_PROBE_APPROVED }}
+        run: python3 scripts/fivb-vis-volleyball-probe.py
