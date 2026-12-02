@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "records": [
+    {
+      "localMatchId": "betapilive-volleyball-6b064b94cdd963bcfc391256",
+      "providerMatchId": "mt_hzq3wp9h",
+      "providerCompetitionId": "cp_ve4vj7m6",
+      "localTeams": [
+        "Maaseik",
+        "Menen"
+      ],
+      "providerTeams": [
+        "Maaseik",
+        "Menen"
+      ],
+      "providerTeamIds": [
+        "tm_xyqce4f9",
+        "tm_jmkkcm4b"
+      ],
+      "localCompetition": "Belgium Championship",
+      "providerCompetition": "Volley League",
+      "startUtc": "2026-12-02T19:30:00+00:00",
+      "gender": "men",
+      "discipline": "indoor",
+      "officialSource": "https://www.portailfvwb.be/games/2967027",
+      "verifiedDate": "2026-12-02",
+      "scope": "fixture_only"
+    },
+    {
+      "localMatchId": "betapilive-volleyball-6b064c56cdd963bcfc3913a0",
+      "providerMatchId": "mt_p98hxzbh",
+      "providerCompetitionId": "cp_hp1txpy2",
+      "localTeams": [
+        "Trentino",
+        "Padova"
+      ],
+      "providerTeams": [
+        "Trentino",
+        "Padova"
+      ],
+      "providerTeamIds": [
+        "tm_andsvgf8",
+        "tm_7w5zptd6"
+      ],
+      "localCompetition": "Italy. Superlega",
+      "providerCompetition": "SuperLega",
+      "startUtc": "2026-12-02T19:30:00+00:00",
+      "gender": "men",
+      "discipline": "indoor",
+      "officialSource": "https://www.trentinovolley.it/it/news-superlega/superlega-via-alla-prevendita-per-le-sfide-con-padova-2-dicembre-e-monza-13-novembre/",
+      "verifiedDate": "2026-12-02",
+      "scope": "fixture_only"
+    },
+    {
+      "localMatchId": "betapilive-volleyball-6b064c56cdd963bcfc3913a1",
+      "providerMatchId": "mt_qzd042jz",
+      "providerCompetitionId": "cp_tvbz8dw9",
+      "localTeams": [
+        "Cisterna Volley",
+        "Cucine Lube Civitanova"
+      ],
+      "providerTeams": [
+        "Cisterna Volley",
+        "Cucine Lube Civitanova"
+      ],
+      "providerTeamIds": [
+        "tm_68zkqzq6",
+        "tm_s7ev3n05"
+      ],
+      "localCompetition": "Italy. Superlega",
+      "providerCompetition": "Lega Pallavolo Serie A Maschile 2026/2027",
+      "startUtc": "2026-12-02T19:30:00+00:00",
+      "gender": "men",
+      "discipline": "indoor",
+      "officialSource": "https://www.lubevolley.it/news/2026-12-01-turno-infrasettimanale-lube-di-scena-mercoledi-a-cisterna-ore-2030-per-l8-di-superlega/",
+      "verifiedDate": "2026-12-02",
+      "scope": "fixture_only"
+    },
+    {
+      "localMatchId": "betapilive-volleyball-6ae8ff337762417de8afa5f0",
+      "providerMatchId": "mt_ycxwbbyb",
+      "providerCompetitionId": "cp_sk8whs96",
+      "localTeams": [
+        "Praia Clube",
+        "Minas"
+      ],
+      "providerTeams": [
+        "Praia Clube",
+        "Minas"
+      ],
+      "providerTeamIds": [
+        "tm_atwecnqd",
+        "tm_bkeadyyk"
+      ],
+      "localCompetition": "Brazil. SuperLiga",
+      "providerCompetition": "SuperLiga",
+      "startUtc": "2026-12-02T21:30:00+00:00",
+      "gender": "men",
+      "discipline": "indoor",
+      "officialSource": "https://praiaclube.org.br/praia-clube-uberlandia-volei-reencontra-o-itambe-minas-em-uberlandia-pela-superliga-masculina/",
+      "verifiedDate": "2026-12-02",
+      "scope": "fixture_only"
+    }
+  ]
+}
