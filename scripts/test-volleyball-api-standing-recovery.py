@@ -469,4 +469,36 @@ class Tests(unittest.TestCase):
         for local,remote in (([row(),row(id="other",b="Gamma")],[m]),([row()],[m,match(id="mt_c",team_b={"id":"tm_c","name":"Gamma"})]),([row()],[m,dict(m,id={})]),([row(gender="men")],[m]),([row(discipline="beach")],[m]),([row(sourceConflicts=["x"])],[m]),([row(status="cancelled")],[m]),([row(competition="Other")],[m]),([row(start="2026-11-30T12:01:00Z")],[m]),([row()],[dict(m,gender="men")]),([row()],[dict(m,discipline="beach")])):
             self.assertEqual(M["source_review_candidates"](local,remote,"2026-11-30",checked),[])
 
+
+    def test_unmatched_fixture_reviews_keep_only_individual_unresolved_identities(self):
+        from copy import deepcopy
+        m=match(id="mt_c",team_a={"id":"tm_c","name":"Gamma"},team_b={"id":"tm_d","name":"Delta"},status="scheduled")
+        checked="2026-11-30T11:00:00Z"
+        before=deepcopy(m)
+        reviews=M["unmatched_fixture_reviews"]([row()],[m],"2026-11-30",checked)
+        self.assertEqual(len(reviews),1)
+        self.assertEqual(reviews[0]["providerMatchId"],"mt_c")
+        self.assertEqual(reviews[0]["status"],"unmatched_review_required")
+        self.assertEqual(reviews[0]["source"],"https://api.volleyballapi.com/v1/matches/mt_c")
+        self.assertNotIn("score",reviews[0])
+        self.assertNotIn("prices",reviews[0])
+        self.assertEqual(m,before)
+        for local,remote in (([row(a="Gamma",b="Delta")],[m]),([row(a="Gámma",b="Delta",competition="Other")],[m]),([row(a="Gamma")],[m]),([row()],[m,m]),([row()],[m,dict(m,id="mt_d")]),([row()],[dict(m,discipline="beach")]),([row()],[dict(m,status="unknown")]),([row()],[dict(m,competition={**COMP,"gender":"men"})]),([row()],[dict(m,team_a={"id":"tm_c","name":"<bad>"})])):
+            self.assertEqual(M["unmatched_fixture_reviews"](local,remote,"2026-11-30",checked),[])
+
+    def test_unmatched_fixture_reviews_retention_across_pages(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime(2026,11,30,14,tzinfo=timezone.utc)
+        m=match(id="mt_c",team_a={"id":"tm_c","name":"Gamma"},team_b={"id":"tm_d","name":"Delta"},status="scheduled")
+        n=match(id="mt_e",team_a={"id":"tm_e","name":"Epsilon"},team_b={"id":"tm_f","name":"Zeta"},status="scheduled")
+        old=M["unmatched_fixture_reviews"]([],[m],"2026-11-30",(now-timedelta(hours=1)).isoformat())
+        new=M["unmatched_fixture_reviews"]([],[n],"2026-11-30",now.isoformat())
+        self.assertEqual(M["retain_unmatched_fixture_reviews"](old,new,[n],now),new+old)
+        self.assertEqual(M["retain_unmatched_fixture_reviews"](old,[],[m],now),[])
+        self.assertEqual(M["retain_unmatched_fixture_reviews"](old,[],[],now+timedelta(hours=48)),[])
+        updated=M["unmatched_fixture_reviews"]([],[dict(m,status="finished")],"2026-11-30",now.isoformat())
+        self.assertEqual(M["retain_unmatched_fixture_reviews"](old,updated,[m],now),updated)
+        many=[dict(old[0],providerMatchId=f"mt_{i}") for i in range(350)]
+        self.assertEqual(len(M["retain_unmatched_fixture_reviews"](many,[],[],now)),300)
+
 if __name__=="__main__":unittest.main()
