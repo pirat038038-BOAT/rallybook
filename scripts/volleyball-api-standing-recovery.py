@@ -364,6 +364,58 @@ def league_alias_candidates(rows,matches,selected_day,checked):
         result.append({"localMatchId":r["id"],"providerMatchId":m["id"],"providerCompetitionId":c["id"],"localCompetition":r["competition"],"providerCompetition":c["name"],"gender":r["gender"],"startUtc":k[-1].isoformat(),"checkedAt":checked,"status":"review_required"})
     return sorted(result,key=lambda x:(x["startUtc"],x["localMatchId"]))
 
+def source_review_candidates(rows,matches,selected_day,checked):
+    """Fixture-specific review queue for unresolved identities, not bindings.
+    Require a unique two-team/time or one-team/league/time anchor in both
+    directions. Missing gender is a review reason, never implicit agreement.
+    """
+    def clean(v):
+        return isinstance(v,str) and 0<len(v.strip())<=200 and not re.search(r"[\x00-\x1f<>]",v)
+    def info(a,b,league,start):
+        if not all(clean(x) for x in (a,b,league)):return None
+        t=stamp(start);p=(key(a),key(b))
+        return (p,key(league),t) if t and t.date().isoformat()==selected_day and p[0]!=p[1] else None
+    locals_=[];sources=[]
+    ids=Counter(r.get("id") for r in rows if isinstance(r,dict) and isinstance(r.get("id"),str))
+    mids=Counter(m.get("id") for m in matches if isinstance(m,dict) and isinstance(m.get("id"),str))
+    for r in rows:
+        if not isinstance(r,dict):continue
+        ident=info(r.get("a"),r.get("b"),r.get("competition"),r.get("start"))
+        if ident:locals_.append((r,ident))
+    for m in matches:
+        if not isinstance(m,dict):continue
+        a,b,c=(m.get(k) for k in ("team_a","team_b","competition"))
+        if not all(isinstance(v,dict) for v in (a,b,c)):continue
+        ident=info(a.get("name"),b.get("name"),c.get("name"),m.get("start_utc"))
+        if ident:sources.append((m,ident))
+    edges=[];local_degree=Counter();source_degree=Counter()
+    for i,(r,(p,l,t)) in enumerate(locals_):
+        for j,(m,(q,league,start)) in enumerate(sources):
+            if t!=start:continue
+            shared=len(set(p)&set(q))
+            if shared!=2 and not (shared==1 and l==league):continue
+            # Count even otherwise unusable observations as ambiguity blockers.
+            edges.append((i,j,shared,l==league))
+            local_degree[i]+=1;source_degree[j]+=1
+    out=[]
+    for i,j,shared,same_league in edges:
+        if local_degree[i]!=1 or source_degree[j]!=1:continue
+        r,(p,l,t)=locals_[i];m,(q,league,start)=sources[j]
+        a,b,c=(m[k] for k in ("team_a","team_b","competition"))
+        if not clean(r.get("id")) or ids[r["id"]]!=1 or r.get("sourceConflicts") or r.get("status") not in RESULT_STATUSES or r.get("status")=="cancelled":continue
+        if not all(isinstance(v,str) and re.fullmatch(pattern,v) for v,pattern in ((m.get("id"),r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(c.get("id"),r"cp_[A-Za-z0-9]+"))) or a["id"]==b["id"] or mids[m["id"]]!=1:continue
+        if m.get("discipline")!="indoor" or m.get("gender") not in ("men","women","mixed") or c.get("gender") not in (None,m["gender"]) or c.get("discipline") not in (None,"indoor"):continue
+        if not META["missing"](r.get("gender")) and r["gender"]!=m["gender"]:continue
+        if not META["missing"](r.get("discipline")) and r["discipline"] not in ("teams","indoor"):continue
+        reasons=[]
+        if shared==1:reasons.append("team_name_difference")
+        if not same_league:reasons.append("league_name_difference")
+        if META["missing"](r.get("gender")):reasons.append("local_gender_missing")
+        if META["missing"](r.get("discipline")):reasons.append("local_discipline_missing")
+        if not reasons:continue
+        out.append({"localMatchId":r["id"],"providerMatchId":m["id"],"providerCompetitionId":c["id"],"localTeams":[r["a"],r["b"]],"providerTeams":[a["name"],b["name"]],"providerTeamIds":[a["id"],b["id"]],"localCompetition":r["competition"],"providerCompetition":c["name"],"gender":m["gender"],"startUtc":t.isoformat(),"checkedAt":checked,"reasons":reasons,"status":"review_required"})
+    return sorted(out,key=lambda x:(x["startUtc"],x["localMatchId"]))
+
 def retain_alias_reviews(old,new,now):
     """Keep recent private proposals across rotating query days, bounded to 100."""
     entries={}
@@ -694,6 +746,9 @@ def main():
         state["fixtureInventory"]=inventory
         alias_reviews=league_alias_candidates(all_rows,matches,selected_day,checked)
         state["leagueAliasReviews"]=retain_alias_reviews(state.get("leagueAliasReviews"),alias_reviews,dt.datetime.now(dt.timezone.utc))
+        review=source_review_candidates(all_rows,matches,selected_day,checked)
+        state["sourceIdentityReviews"]=retain_alias_reviews(state.get("sourceIdentityReviews"),review,dt.datetime.now(dt.timezone.utc))
+        print(json.dumps({"volleyballSourceIdentityReviewCount":len(review),"reasonCounts":dict(Counter(reason for entry in review for reason in entry["reasons"])),"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballLeagueAliasReviewCount":len(alias_reviews),"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballFixtureInventory":inventory,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballIdentityGapAnalysis":obstacles,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
