@@ -14,6 +14,13 @@ FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม 
 def read(p):return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
 def save(p,d):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(d,ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);tmp.replace(p)
+def espn_scoreboard_url(feed,day):
+ # Explicit Division I scope: ESPN's default college board may be Top 25.
+ # Preserve the existing request count and all other sports' URLs.
+ url='https://site.api.espn.com/apis/site/v2/sports/'+feed+'/scoreboard?dates='+day.strftime('%Y%m%d')+'&limit=1000'
+ if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
+  url+='&groups=50'
+ return url
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)
 def football_match_events(competition,team_ids):
@@ -721,13 +728,16 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    elif provider=='beta':rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
    elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
    else:
-    url='https://site.api.espn.com/apis/site/v2/sports/'+feed+'/scoreboard?dates='+day.strftime('%Y%m%d')+'&limit=1000';doc=get(url);events=doc.get('events')
+    url=espn_scoreboard_url(feed,day);doc=get(url);events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
     rows=[];rejected=[]
     for event in events:
      try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0]))
      except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
+    if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
+     report['requestedGroup']=50
+     report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
  # Reserve independent workers for optional badminton providers. They have
