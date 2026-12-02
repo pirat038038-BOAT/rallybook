@@ -19,7 +19,7 @@ class Review(unittest.TestCase):
     def test_ncaa_gender_guard_all_paths(self):
         I=R['I'];g=source(1,'116','Example State','Example College')
         def normalized(s):
-            return {'id':s['sourceMatchId'],'leagueId':s['leagueId'],'league':s['competition'],'country':s['country'],'home':s['a'],'away':s['b'],'kickoff_utc':s['start'],'status':s['sourceStatus'],'sport':'API-Basketball'}
+            return {'id':s['sourceMatchId'],'leagueId':s['leagueId'],'league':s['competition'],'country':s['country'],'home':s['a'],'away':s['b'],'kickoff_utc':s['start'],'status':s['sourceStatus'],'sport':I['M']['SPORTS']['basketball']}
         f=normalized(g)
         for label in ('NCAA','National Collegiate Athletic Association (NCAA)'):
             r=row(10,g['a'],g['b'],'women');r['competition']=label
