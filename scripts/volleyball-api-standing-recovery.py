@@ -539,6 +539,63 @@ def fixture_inventory(rows,matches,selected_day,now):
         if t>=now:counts["unmatchedFutureReviewCandidates"]+=1
     return dict(sorted(counts.items()))
 
+def unmatched_fixture_reviews(rows,matches,selected_day,checked):
+    """Keep minimal provider fixture identities for private review, not import.
+    Use conservative name/league/time collision checks; a candidate can still
+    be a duplicate under an unknown alias. Never store results or odds here.
+    """
+    checked_time=stamp(checked)
+    if not checked_time:return []
+    def clean(v):
+        return isinstance(v,str) and 0<len(v.strip())<=200 and not re.search(r"[\x00-\x1f<>]",v)
+    def names(a,b):
+        a,b=team_spelling_key(a),team_spelling_key(b)
+        return tuple(sorted((a,b))) if a and b and a!=b else None
+    local=[]
+    for r in rows:
+        if not isinstance(r,dict):continue
+        p,t=names(r.get("a"),r.get("b")),stamp(r.get("start"))
+        if p and t:local.append((p,t,key(r.get("competition"))))
+    ids=Counter(m.get("id") for m in matches if isinstance(m,dict) and isinstance(m.get("id"),str))
+    candidates=[]
+    for m in matches:
+        if not isinstance(m,dict) or m.get("discipline")!="indoor" or m.get("gender") not in ("men","women","mixed"):continue
+        a,b,c=(m.get(k) for k in ("team_a","team_b","competition"))
+        if not all(isinstance(v,dict) for v in (a,b,c)):continue
+        if not all(clean(v.get("name")) for v in (a,b,c)):continue
+        if not all(isinstance(v,str) and re.fullmatch(p,v) for v,p in ((m.get("id"),r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(c.get("id"),r"cp_[A-Za-z0-9]+"))) or a["id"]==b["id"] or ids[m["id"]]!=1:continue
+        if c.get("gender") not in (None,m["gender"]) or c.get("discipline") not in (None,"indoor"):continue
+        t,p,league=stamp(m.get("start_utc")),names(a["name"],b["name"]),key(c["name"])
+        if not t or not p or not league:continue
+        candidates.append((m,p,t,league))
+    identities=Counter((p,t,league) for m,p,t,league in candidates)
+    out=[]
+    for m,p,t,league in candidates:
+        if identities[(p,t,league)]!=1:continue
+        if any(lp==p and abs((lt-t).total_seconds())<=86400 for lp,lt,ll in local):continue
+        if any(ll==league and abs((lt-t).total_seconds())<=3600 and set(lp)&set(p) for lp,lt,ll in local):continue
+        if m.get("status") not in ("scheduled","live","finished","awarded","cancelled"):continue
+        a,b,c=(m[k] for k in ("team_a","team_b","competition"))
+        out.append({"providerMatchId":m["id"],"providerTeamIds":[a["id"],b["id"]],"providerTeams":[a["name"],b["name"]],"providerCompetitionId":c["id"],"providerCompetition":c["name"],"gender":m["gender"],"discipline":"indoor","startUtc":t.isoformat(),"providerStatus":m["status"],"queryDate":selected_day,"checkedAt":checked,"status":"unmatched_review_required","source":BASE+"/matches/"+m["id"]})
+    return sorted(out,key=lambda r:(r["startUtc"],r["providerMatchId"]))
+
+def retain_unmatched_fixture_reviews(old,new,observed,now):
+    """Retain individual observations across pages for 48 hours, maximum 300.
+    A later observation of the same ID supersedes the earlier one, including
+    when it no longer qualifies. Never infer complete pagination from this list.
+    """
+    observed_ids={m.get("id") for m in observed if isinstance(m,dict) and isinstance(m.get("id"),str)}
+    entries={}
+    for r in (old if isinstance(old,list) else []):
+        if not isinstance(r,dict) or r.get("status")!="unmatched_review_required":continue
+        mid=r.get("providerMatchId");t=stamp(r.get("checkedAt"))
+        if not isinstance(mid,str) or not re.fullmatch(r"mt_[A-Za-z0-9]+",mid) or mid in observed_ids or not t or not now-dt.timedelta(hours=48)<=t<=now:continue
+        if mid not in entries or t>stamp(entries[mid]["checkedAt"]):entries[mid]=r
+    for r in new:
+        if isinstance(r,dict) and isinstance(r.get("providerMatchId"),str) and stamp(r.get("checkedAt")) and now-dt.timedelta(hours=48)<=stamp(r["checkedAt"])<=now:
+            entries[r["providerMatchId"]]=r
+    return sorted(entries.values(),key=lambda r:(stamp(r["checkedAt"]),r["providerMatchId"]),reverse=True)[:300]
+
 def collection_diagnostics(rows,matches,selected_day,now):
     # Count only fixtures in the requested UTC day, not the entire local board.
     relevant=[r for r in rows if stamp(r.get("start")) and stamp(r["start"]).date().isoformat()==selected_day]
@@ -744,6 +801,9 @@ def main():
         state["identityGapAnalysis"]=obstacles
         inventory=fixture_inventory(all_rows,matches,selected_day,now)
         state["fixtureInventory"]=inventory
+        unmatched=unmatched_fixture_reviews(all_rows,matches,selected_day,checked)
+        state["unmatchedFixtureReviews"]=retain_unmatched_fixture_reviews(state.get("unmatchedFixtureReviews"),unmatched,matches,dt.datetime.now(dt.timezone.utc))
+        print(json.dumps({"volleyballUnmatchedFixtureReviews":len(unmatched),"retainedReviewCount":len(state["unmatchedFixtureReviews"]),"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         alias_reviews=league_alias_candidates(all_rows,matches,selected_day,checked)
         state["leagueAliasReviews"]=retain_alias_reviews(state.get("leagueAliasReviews"),alias_reviews,dt.datetime.now(dt.timezone.utc))
         review=source_review_candidates(all_rows,matches,selected_day,checked)
