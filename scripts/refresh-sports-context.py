@@ -59,8 +59,8 @@ def queries(body):
  m=re.search(rb'window\.__REACT_QUERY_STATE__=JSON\.parse\(("(?:[^"\\]|\\.)*")\)',body)
  if not m:raise ValueError('No public match hydration')
  return json.loads(json.loads(m[1].decode()))['queries']
-def odds_page(body,sport,day,url,checked,rejected=None):
- wanted=[];accepted={};conflicts=set()
+def odds_page(body,sport,day,url,checked,rejected=None,price_audit=None):
+ wanted=[];accepted={};conflicts=set();audits={}
  for q in queries(body):
   key=q['queryKey'][0]
   if key.get('_id')!='sportLeagues':continue
@@ -71,18 +71,27 @@ def odds_page(body,sport,day,url,checked,rejected=None):
    for m in group.get('matches',[]):
     try:
      row=S['normalize'](m,group['league'],sport,checked)
-     row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked) if sport=='badminton' else C['score24_quotes'](m,url,checked)
+     audit={}
+     if sport=='badminton':
+      row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked,audit) if price_audit is not None else S['badminton_board_quotes'](m,row,url,checked)
+     else:row['priceQuotes']=C['score24_quotes'](m,url,checked)
      if sport=='badminton':
       ident=row['id']
       if ident in conflicts:raise ValueError('Conflicting badminton odds-board fixture ID')
       if ident in accepted and accepted[ident]!=row:
        accepted.pop(ident);conflicts.add(ident)
        raise ValueError('Conflicting badminton odds-board fixture ID')
-      accepted[ident]=row
+      accepted[ident]=row;audits[ident]=audit
      else:wanted.append(row)
     except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
      if sport!='badminton' or rejected is None:raise
      rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(exc)})
+  if sport=='badminton' and price_audit is not None:
+   for ident in accepted:
+    for k,n in audits[ident].items():price_audit[k]=price_audit.get(k,0)+n
+   price_audit['acceptedFixtures']=len(accepted)
+   price_audit['conflictingFixtureIds']=len(conflicts)
+   price_audit['policy']='accepted_odds_board_rows_only_no_inferred_prices'
   return list(accepted.values()) if sport=='badminton' else wanted
  raise ValueError('Requested odds sport/day not confirmed')
 def standings_page(body,sport,slug,url,checked):
@@ -164,7 +173,11 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   sport,day=job;url='https://scores24.live/en/'+S['SLUG'][sport]+'/odds?date='+day
   try:
    if time.monotonic()-start>=seconds:raise TimeoutError('Odds check deferred by time budget')
-   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rejected=[];rows=odds_page(b,sport,day,url,stamp,rejected);return job,rows,{'status':'partial' if rejected else 'ok','source':url,'checkedAt':stamp,'matches':len(rows),'rejected':rejected}
+   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rejected=[];audit={} if sport=='badminton' else None
+   rows=odds_page(b,sport,day,url,stamp,rejected,audit)
+   report={'status':'partial' if rejected else 'ok','source':url,'checkedAt':stamp,'matches':len(rows),'rejected':rejected}
+   if audit is not None:report['priceGapAudit']=audit
+   return job,rows,report
   except Exception as e:return job,[],{'status':'failed','source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
  for offset in range(0,len(odds_jobs),24):
   if time.monotonic()-start>=seconds:break
