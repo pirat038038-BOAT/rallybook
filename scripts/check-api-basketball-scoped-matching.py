@@ -72,6 +72,27 @@ class Scope(unittest.TestCase):
   g,r=sample();g['country']['name']='Taiwan';g['league'].update(id=403,name='P. League+')
   r.update(country='Taiwan',competition='Taiwan Championship. P League+')
   self.assertTrue(I['eligible_links']([g],[r],'basketball'))
+ def test_observed_philippines_playoff_alias(self):
+  g,r=sample();g['country']['name']='Philippines';g['league'].update(id=426,name='MPBL',season='2026')
+  g['teams']={'home':{'id':7371,'name':'Quezon Huskers'},'away':{'id':7347,'name':'Abra Weavers'}}
+  r.update(country='Philippines',competition='Philippines. MPBL (Play-off)',a='Quezon Huskers',b='Abra Solid North Weavers')
+  self.assertTrue(I['eligible_links']([g],[r],'basketball'))
+  for value in ('2025','2027',''):
+   other=copy.deepcopy(g);other['league']['season']=value
+   self.assertEqual(I['eligible_links']([other],[r],'basketball'),{})
+  for field,value in [('competition','Philippines. MPBL Women'),('gender','women'),('status','postponed'),('country','Taiwan')]:
+   self.assertEqual(I['eligible_links']([g],[{**r,field:value}],'basketball'),{})
+ def test_observed_eurocup_women_aliases(self):
+  g,r=sample();g['country']['name']='Europe';g['league'].update(id=360,name='EuroCup Women')
+  g['teams']={'home':{'id':3725,'name':'Panseraikos W'},'away':{'id':1165,'name':'Ensino W'}}
+  r.update(country='Europe',competition='EuroCup. Women',a='Ensino Lugo (Women)',b='Panserraikos (Women)',gender='women')
+  links=I['eligible_links']([g],[r],'basketball')
+  self.assertTrue(links[str(g['id'])][1]['_movioddsReversed'])
+  for field,value in [('gender','men'),('gender',''),('country','World'),('competition','EuroCup'),('a','Ensino Lugo U21 (Women)')]:
+   self.assertEqual(I['eligible_links']([g],[{**r,field:value}],'basketball'),{})
+  other=copy.deepcopy(g);other['teams']['home']['id']=3726
+  self.assertEqual(I['eligible_links']([other],[r],'basketball'),{})
+  self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'duplicate'}],'basketball'),{})
  def test_completed_g_league(self):
   g,r=sample();g.update(id=517034,date='2026-12-01T07:00:00+07:00',country={'name':'USA'},league={'id':20,'name':'NBA - G League','season':'2026-2027'},teams={'home':{'name':'College Park Skyhawks'},'away':{'name':'Maine Celtics'}},status={'short':'FT'},scores={'home':{'quarter_1':20,'quarter_2':20,'quarter_3':20,'quarter_4':20,'total':80},'away':{'quarter_1':15,'quarter_2':15,'quarter_3':15,'quarter_4':15,'total':60}})
   r.update(start=g['date'],country='United States',competition='NBA. G-League. Preliminary Round',a='College Park Skyhawks',b='Maine Celtics',status='completed',score=['80','60'],winner=1,periodScores=[[],[]])

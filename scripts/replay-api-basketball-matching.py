@@ -22,6 +22,12 @@ def replay(day,baseline=None):
     prior={r['sourceMatchId']:r['canonicalId'] for r in src['matches'] if r.get('canonicalId')}
     new={sid:r['id'] for sid,r in links.items()}
     result={'date':day,'sourceRows':len(source),'canonicalRows':len(can['matches']),'previousSnapshotMatched':len(prior),'replayedMatched':len(new),'added':len(new.keys()-prior.keys()),'lost':len(prior.keys()-new.keys()),'changed':sum(new[sid]!=prior[sid] for sid in prior.keys()&new.keys()),'modes':dict(Counter(r['_movioddsMappingMode'] for r in links.values())),'newSourceIds':sorted(new.keys()-prior.keys())}
+    scopes={}
+    for r in source:
+        key=(r.get('country') or 'unknown',r.get('leagueId') or '',r.get('league') or 'unknown')
+        entry=scopes.setdefault(key,{'source':0,'matched':0})
+        entry['source']+=1;entry['matched']+=int(r['id'] in new)
+    result['unmatchedScopes']=[{'country':k[0],'leagueId':k[1],'league':k[2],**v,'unmatched':v['source']-v['matched']} for k,v in sorted(scopes.items(),key=lambda item:(-(item[1]['source']-item[1]['matched']),item[0])) if v['source']>v['matched']][:20]
     if baseline:
         _,old_links,_=baseline(copy.deepcopy(source),copy.deepcopy(can['matches']),'basketball')
         old={sid:(r['id'],r.get('_movioddsReversed')) for sid,r in old_links.items()}
