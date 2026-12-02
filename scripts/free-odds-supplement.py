@@ -959,6 +959,11 @@ def import_board(payload,sport,stamp,dist=D):
    reason='missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch'
    unmatched[reason]+=1;entry['reason']=reason
    diagnostic=mapping_rejection(m,scoped_index,index,sport);mapping_diagnostics[diagnostic]+=1;entry['mappingDiagnostic']=diagnostic
+   if sport=='football':
+    evidence=football_duplicate_evidence(m,scoped_index)
+    if evidence:
+     entry['duplicateEvidence']=evidence
+     entry['state']='review_only'
    start=instant(m.get('kickoff_utc'))
    if start and start.astimezone(TZ).date()==day:today_diagnostics[diagnostic]+=1
    if start and review_scans<300 and len(review)<200:
@@ -1052,7 +1057,10 @@ def import_board(payload,sport,stamp,dist=D):
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
   mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
-  if sport=='football':mapping_doc['coverageAudit']=football_mapping_audit(catalog)
+  if sport=='football':
+   mapping_doc['coverageAudit']=football_mapping_audit(catalog)
+   duplicate_queue=[{k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','duplicateEvidence')} for e in catalog if e.get('duplicateEvidence')]
+   mapping_doc['duplicateReview']={'total':len(duplicate_queue),'allExactKickoff':sum(e['duplicateEvidence']['allExactKickoff'] for e in duplicate_queue),'withSourceConflicts':sum(e['duplicateEvidence']['hasSourceConflicts'] for e in duplicate_queue),'entries':duplicate_queue}
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
