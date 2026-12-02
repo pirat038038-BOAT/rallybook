@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 
@@ -56,10 +57,27 @@ def probe(token, opener=None):
     except (TypeError, ValueError):
         return {"status":"invalid_response"}
 
+def private_main_context(env):
+    """Read the runner event's repository visibility; unknown is not private."""
+    if (env.get("GITHUB_ACTIONS")!="true" or env.get("GITHUB_REF")!="refs/heads/main"
+            or env.get("GITHUB_REPOSITORY")!="pirat038038-BOAT/rallybook"):
+        return False
+    path=env.get("GITHUB_EVENT_PATH")
+    if not path:return False
+    try:
+        with Path(path).open("rb") as fh:
+            raw=fh.read(2_000_001)
+        if len(raw)>2_000_000:return False
+        event=json.loads(raw)
+    except (OSError,ValueError,TypeError):return False
+    repo=event.get("repository") if isinstance(event,dict) else None
+    return (isinstance(repo,dict) and repo.get("full_name")==env["GITHUB_REPOSITORY"]
+            and repo.get("private") is True and repo.get("visibility") in (None,"private"))
+
 def main():
-    # Only allow an explicit manual run from the trusted default branch.
-    if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("GITHUB_REF")!="refs/heads/main" or os.environ.get("GITHUB_EVENT_NAME")!="workflow_dispatch":
-        print("Connection test restricted to manual main branch runs.")
+    # Connection summaries include account-specific quota; never run publicly.
+    if not private_main_context(os.environ) or os.environ.get("GITHUB_EVENT_NAME")!="workflow_dispatch":
+        print("Connection test restricted to manual private main branch runs.")
         return 1
     result = probe(os.environ.get("VOLLEYBALLAPI_FREE_KEY"))
     summary = json.dumps(result, ensure_ascii=True, indent=2)
