@@ -59,13 +59,23 @@ def value(cell):
   if len(cells)<2 or not re.fullmatch(r'\d\d\.\d\d\.\s*\d\d:\d\d',text(cells[0])):continue
   try:p=float(text(cells[1]).replace(',','.'))
   except ValueError:continue
-  if p<=1:continue
+  if not 1<p<100000:continue
   item={'time':text(cells[0]),'price':p}
   if opened:opening=item
   else:changes.append(item)
  prior=changes[1] if len(changes)>1 and abs(changes[0]['price']-price)<0.00001 else None
  return {'price':price,'time':changes[0]['time'] if changes and abs(changes[0]['price']-price)<0.00001 else None,'previous':prior,'delta':round(price-prior['price'],4) if prior else None,'opening':opening,'timezone':'unconfirmed'}
-def flip_line(s):return re.sub(r'[+-]?\d+(?:\.\d+)?',lambda m:format(-float(m[0]),'g'),s)
+def numeric_line(s):
+ # Only normalize a single explicit decimal. Never reinterpret split or
+ # text-labelled lines as a single number.
+ if not re.fullmatch(r'[+-]?\d+(?:[.,]\d+)?',s.strip()):return None
+ from decimal import Decimal
+ n=Decimal(s.strip().replace(',','.'))
+ return '0' if not n else format(n.normalize(),'f')
+def flip_line(s):
+ normalized=numeric_line(s)
+ if normalized is not None:return normalized[1:] if normalized.startswith('-') else ('-'+normalized if normalized!='0' else '0')
+ return re.sub(r'[+-]?\d+(?:\.\d+)?',lambda m:format(-float(m[0]),'g'),s)
 def market_scope(family,heading):
  # Interpret only explicit source labels; a set number identifies a period,
  # not the unit of measurement (e.g. "1st Set - Total Games").
@@ -102,6 +112,9 @@ def parse(body,players,mid,checked_at):
     if not brands:continue
     book=text(brands[0]);line=text(cells[1]) if family!='moneyline' and len(cells)>1 else ''
     period,unit=market_scope(family,heading)
+    if family in ('totals','handicap'):
+     normalized=numeric_line(line)
+     if normalized is not None:line=normalized
     if family=='handicap' and reverse:line=flip_line(line)
     outcome=None
     if family=='correctScore':
