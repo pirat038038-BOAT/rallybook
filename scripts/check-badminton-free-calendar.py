@@ -222,3 +222,13 @@ with tempfile.TemporaryDirectory() as td:
  conflict=Y['calendar_events']({'data':[raw,dict(raw,name='Different')],'meta':{'as_of':stamp,'next_cursor':'more'}},2026,now)
  assert conflict['events']==[] and conflict['conflictingIds']==1 and conflict['paginationIncomplete']
 print('PASS: preserve valid partial calendar entries, retained timestamps and duplicate quarantine within existing call budget')
+
+# Result reject reasons must identify the real blocker without publishing raw
+# provider payloads, arbitrary exception messages or additional API requests.
+match={'id':'ev_diag','status':'finished','team_event':False,'discipline':'MS','start':'2026-12-01T01:00:00Z','tournament':{'id':'tr_test','name':'Test'},'side1':{'players':[{'id':'pl_a','name':'Player A'}]},'side2':{'players':[{'id':'pl_b','name':'Player B'}]},'sets':[2,0],'games':[[21,15],[21,17]],'winner':1}
+invalid=[dict(match,team_event=True),dict(match,discipline='unknown_secret_like_value'),dict(match,games=[]),dict(match,sets=[1,0]),dict(match,start='2026-12-01'),dict(match,side1={'players':[]}),dict(match,games=[[21,20],[21,17]])]
+rows,report=Y['collect'](now,{'2026-12-01'},fetch=lambda:{'data':[match,*invalid],'meta':{'as_of':now.isoformat()}},enabled=True)
+assert len(rows)==1 and report['received']==8 and report['rejected']==7
+assert report['rejectionReasons']=={'not_confirmed_individual_event':1,'missing_or_unknown_field':1,'missing_or_incomplete_games':1,'invalid_match_result':1,'unverified_start':1,'invalid_side_count':1,'invalid_game_score':1}
+assert sum(report['rejectionReasons'].values())==report['rejected'] and 'unknown_secret_like_value' not in str(report)
+print('PASS: bounded result-rejection diagnostics without exposing raw values')

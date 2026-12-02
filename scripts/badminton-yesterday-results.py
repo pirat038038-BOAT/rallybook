@@ -64,7 +64,7 @@ def collect(now,days,fetch=None,enabled=None):
   if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Response timestamp not current')
  except urllib.error.HTTPError as e:return [],dict(report,status='failed',error='HTTP '+str(e.code))
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:return [],dict(report,status='failed',error=type(e).__name__)
- rows={};conflicts=set();rejected=0;outside=0
+ rows={};conflicts=set();rejected=0;outside=0;reasons={}
  for x in data:
   try:
    row=normalize(x,observed);mid=row['id']
@@ -72,11 +72,20 @@ def collect(now,days,fetch=None,enabled=None):
    if mid in conflicts:raise ValueError('Conflicting ID')
    if mid in rows and rows[mid]!=row:conflicts.add(mid);rows.pop(mid);raise ValueError('Conflicting ID')
    rows[mid]=row
-  except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
+  except (ValueError,TypeError,KeyError,AttributeError) as e:
+   rejected+=1
+   # Report only a fixed vocabulary, never raw upstream values or errors.
+   reason='malformed_field'
+   if isinstance(e,KeyError):
+    field=e.args[0] if e.args else None
+    reason={'discipline':'missing_or_unknown_discipline','start':'missing_start','tournament':'missing_tournament','side1':'missing_side','side2':'missing_side','sets':'missing_match_score','games':'missing_game_scores','winner':'missing_winner','players':'missing_players','id':'missing_id','name':'missing_name'}.get(field,'missing_or_unknown_field') if isinstance(field,str) else 'missing_or_unknown_field'
+   elif isinstance(e,ValueError):
+    reason={'Not a confirmed individual event':'not_confirmed_individual_event','Invalid event id':'invalid_event_id','Missing actual scheduled start instant':'unverified_start','Invalid side count':'invalid_side_count','Missing participant identity':'invalid_participant_identity','Repeated participant':'repeated_participant','Overlapping participants':'overlapping_participants','Unknown tournament':'invalid_tournament','Invalid result':'invalid_match_result','Missing complete game scores':'missing_or_incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement','Conflicting ID':'conflicting_source_id'}.get(str(e),'invalid_field_value')
+   reasons[reason]=reasons.get(reason,0)+1
  # Detect duplicates even when one observation lies outside the requested days.
  accepted=[r for r in rows.values() if r['date'] in days]
  incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
- return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
+ return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
 
 
 # Free results and calendar share a conservative persistent local UTC quota.

@@ -180,3 +180,7 @@ The published 2026-12-02 archive showed Betapilive full given-name-first labels,
 
 ### Source mapping retention on merged fixtures
 Keep explicit source match, ordered participant and available tournament/league identifiers when exact matches are merged, including when a completed observation replaces a scheduled canonical row. Preserve inherited source links from both observations; reverse inherited participant ID pairs with A/B reversal. Conflicting inherited bindings are marked instead of selecting an arbitrary ID. These links are fixture-scoped evidence, not a global player alias registry. No new requests or abbreviation guesses. Offline regressions added.
+
+
+### Free result rejection diagnosis
+The December 2 result report showed 12 received, 12 rejected, and no accepted rows. Preserve the strict validation and existing single request, but expose fixed-vocabulary rejection reason counts (missing fields, identity, category, time, match/game result, and conflicting source ID). Never publish raw exception text or source payload values. This allows the next actual response to distinguish schema issues from missing or invalid sporting evidence; it does not imply the rejected records are recoverable. Offline regression added.
