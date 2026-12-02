@@ -132,3 +132,49 @@ for invalid in ({**goal,'targetPct':90},{**goal,'archivePresent':False},{**goal,
  hx={**h,'sports':{'football':{**h['sports']['football'],'primaryCoverageGoal':invalid}}}
  assert 'primaryCoverageGoal' not in M['snapshot'](hx,[],now)['sports']['football']
 print('PASS: project goal monitoring history, validated partitions and legacy compatibility.')
+
+# Isolated quota reservations appear in monitoring before the final rebase.
+import os
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);data=root/'data';runtime=root/'runner'
+ local={'slots':{'2026-11-27T11':['football']}}
+ remote={'slots':{**local['slots'],'2026-11-27T12':['football','tennis']}}
+ M['save'](data/'free-odds-quota.json',local)
+ path=runtime/'rallybook-free-odds-ticket-ledger.json'
+ snap={'run':'123','attempt':'2','ledger':remote}
+ with patch.dict(os.environ,{'GITHUB_RUN_ID':'123','GITHUB_RUN_ATTEMPT':'2','RUNNER_TEMP':str(runtime)}):
+  assert M['movi_monitor_ledger'](data,now)==local
+  M['save'](path,snap)
+  assert M['build'](root,now)['quotas'][0]['reservedUtcDay']==3
+  assert M['load'](data/'free-odds-quota.json')==local
+  M['save'](path,{**snap,'attempt':'1'})
+  assert M['movi_monitor_ledger'](data,now)==local
+  M['save'](path,{**snap,'ledger':{'slots':{'2026-11-27T12':['tennis']}}})
+  assert M['movi_monitor_ledger'](data,now) is None
+  M['save'](path,{**snap,'ledger':{'slots':{'2026-11-27T12':['football','football']}}})
+  assert M['movi_monitor_ledger'](data,now) is None
+  path.write_text('bad json')
+  assert M['movi_monitor_ledger'](data,now) is None
+print('PASS: same-run isolated quota snapshot, unchanged local ledger, invalid and stale snapshot guards.')
+
+# New failure metadata must not masquerade as a fresh successful collection.
+prior={**movi,'attemptedAt':(now-dt.timedelta(hours=4)).isoformat(),
+       'latestSkippedAt':(now-dt.timedelta(minutes=3)).isoformat(),
+       'latestSkipReason':'collector_CalledProcessError','latestFailureStage':'reserve',
+       'latestFailureExitCode':75,'rawError':'DO_NOT_PUBLISH'}
+failure=M['movi_latest_failure'](prior,now)
+assert failure['category']=='stale_main_or_policy_changed' and failure['ageMinutes']==3
+assert M['movi_latest_failure']({**prior,'latestFailureExitCode':76},now)['category']=='reservation_push_unconfirmed'
+assert M['movi_latest_failure']({**prior,'latestSkippedAt':prior['attemptedAt']},now) is None
+assert M['movi_latest_failure']({**prior,'latestSkippedAt':(now+dt.timedelta(seconds=1)).isoformat()},now) is None
+assert M['movi_latest_failure']({**prior,'latestSkipReason':'no_reserved_slot'},now) is None
+assert 'DO_NOT_PUBLISH' not in json.dumps(failure)
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp)
+ M['save'](root/'data/free-odds-last-attempt.json',prior)
+ result=M['build'](root,now)
+ assert result['latestCollectorFailure']==failure
+ assert all(x['attemptFreshness']=='stale' for x in result['efficiency'])
+ assert 'DO_NOT_PUBLISH' not in json.dumps(result)
+print('PASS: separate newer collector failure, historical success timestamps and safe aggregate output.')
