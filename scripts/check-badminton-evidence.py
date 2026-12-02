@@ -101,7 +101,7 @@ import copy
 import unicodedata
 D={'dt':dt,'copy':copy,'re':re,'unicodedata':unicodedata}
 tree=ast.parse((root/'scripts/refresh-sports-daily.py').read_text())
-nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('identity','badminton_exact_association','badminton_field_fill')]
+nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('identity','badminton_name_key','badminton_competition_key','badminton_exact_association','badminton_field_fill')]
 exec(compile(ast.Module(body=nodes,type_ignores=[]),str(root),'exec'),D)
 a={'id':'scores24-badminton-1','a':'Test A','b':'Test B','start':'2026-12-01T09:00:00+07:00','date':'2026-12-01','competition':'Test Men Singles','gender':'men','discipline':'','country':'','round':'','status':'completed','winner':1,'score':['2','0'],'periodScores':[[],[]]}
 b=dict(a,id='sportsapi-badminton-2',provider='SportsAPI',source='https://example.invalid/2',checkedAt='2026-12-01T12:00:00+07:00',discipline='singles',country='Testland',round='Final',periodScores=[['21','21'],['15','17']])
@@ -133,7 +133,7 @@ print('PASS: yesterday result fallback and actual UTC to Bangkok conversion')
 # merely because their labels and minute of kickoff agree.
 import copy
 tree=ast.parse((root/'scripts/refresh-sports-daily.py').read_text())
-names={'badminton_exact_association','badminton_reported_sources','badminton_can_merge','badminton_duplicate_review','badminton_field_fill','deduplicate'}
+names={'badminton_name_key','badminton_competition_key','badminton_exact_association','badminton_reported_sources','badminton_can_merge','badminton_duplicate_review','badminton_field_fill','deduplicate'}
 scope={'dt':dt,'collections':collections,'copy':copy,'re':re,'identity':lambda v:''.join(c for c in str(v).lower() if c.isalnum()),'CONTEXT':{'select_price':lambda row:row,'reverse_quote':lambda q:None}}
 exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[]),'badminton-dedup','exec'),scope)
 base={'id':'scores24-badminton-1','provider':'Scores24','source':'https://scores24.live/m-1','checkedAt':'2026-12-01T01:00:00Z','date':'2026-12-01','time':'10:00','start':'2026-12-01T10:00:00+07:00','a':'Alpha','b':'Beta','aId':'1','bId':'2','competition':'Open','gender':'men','discipline':'singles','status':'scheduled','score':[None,None],'prices':[None,None]}
@@ -374,3 +374,16 @@ with mock.patch.dict(beta['beta_fetch'].__globals__,{'request':beta_request,'bet
 assert len(calls)==2 and {r['id'] for r in rows}=={'betapilive-badminton-100','betapilive-badminton-102'} and report['status']=='partial' and len(report['rejected'])==2
 assert all(r['checkedAt']==stamp2 for r in rows)
 print('PASS: Betapilive badminton strict participant/result validation and duplicate-page isolation')
+
+# Actual observed provider formatting patterns (synthetic participant names).
+full_names=dict(base,a='Given Alpha',b='Other Beta',competition='Test Masters',discipline='singles')
+comma_names=dict(other,a='Alpha, Given',b='Beta, Other',competition='Test Masters, Singles',discipline='singles')
+assert scope['badminton_exact_association'](full_names,comma_names)
+merged_names=scope['deduplicate']([full_names,comma_names]);assert len(merged_names)==1
+assert merged_names[0]['alsoReportedBy'][0]['sourceMatchId'] in (full_names['id'],comma_names['id'])
+for bad in (dict(comma_names,a='Alpha G.'),dict(comma_names,competition='Test Masters 2027, Singles'),dict(comma_names,competition='Test Masters, Doubles'),dict(comma_names,start='2026-12-01T10:10:00+07:00')):
+ assert not scope['badminton_exact_association'](full_names,bad)
+assert len(scope['deduplicate']([full_names,comma_names,dict(comma_names,id='aiscore-badminton-3',source='https://aiscore.com/m-3')]))==3
+assert len(scope['deduplicate']([full_names,dict(comma_names,a=comma_names['b'],b=comma_names['a'],aId='2',bId='1')]))==1
+assert not scope['badminton_exact_association'](dict(full_names,gender='women'),dict(comma_names,competition='Test Masters Men Singles',gender=''))
+print('PASS: explicit comma-name and tournament category formatting, exact kickoff and bilateral uniqueness')

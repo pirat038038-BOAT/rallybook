@@ -282,6 +282,21 @@ def badminton_retain_final(prior,row):
   saved['sourceConflicts']=conflicts[-50:];saved['winner']=None
   return saved
  return None
+def badminton_name_key(value):
+ # A comma explicitly denotes surname, given names; no inferred initials.
+ if not isinstance(value,str):return ''
+ v=value.strip()
+ if v.count(',')==1 and '/' not in v and '+' not in v and '&' not in v:
+  surname,given=(x.strip() for x in v.split(','))
+  if surname and given and all(len(x.rstrip('.'))>1 for x in given.split()):
+   v=given+' '+surname
+ return identity(v)
+def badminton_competition_key(value):
+ # Remove only an explicit terminal category label, not year or geography.
+ if not isinstance(value,str):return ''
+ v=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)\s+)?(?:singles|doubles)$','',value.strip(),flags=re.I)
+ v=re.sub(r'[,.]\s*mixed$','',v,flags=re.I)
+ return identity(v)
 def badminton_exact_association(a,b):
  # Names, complete kickoff, competition and known category must agree.
  # No fuzzy matching or name-only binding. Unknown fields may be filled.
@@ -290,12 +305,18 @@ def badminton_exact_association(a,b):
   x,y=[dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')) for r in (a,b)]
   if x.tzinfo is None or y.tzinfo is None or x!=y:return False
  except (ValueError,TypeError,AttributeError):return False
- names=lambda r:sorted(identity(r.get(k) or '') for k in ('a','b'))
+ names=lambda r:sorted(badminton_name_key(r.get(k)) for k in ('a','b'))
  if names(a)!=names(b) or not all(names(a)) or len(set(names(a)))!=2:return False
- if not identity(a.get('competition') or '') or identity(a.get('competition') or '')!=identity(b.get('competition') or ''):return False
+ if not badminton_competition_key(a.get('competition')) or badminton_competition_key(a.get('competition'))!=badminton_competition_key(b.get('competition')):return False
  def category(v):
   return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') else None
- return not any(category(a.get(k)) and category(b.get(k)) and category(a.get(k))!=category(b.get(k)) for k in ('gender','discipline'))
+ def categories(r):
+  v=str(r.get('competition') or '').strip().lower()
+  title=re.search(r'(?:[,.]\s*|\s+)(?:(men|women|mixed)\s+)?(singles|doubles)$',v)
+  explicit={'gender':title[1] if title else 'mixed' if re.search(r'[,.]\s*mixed$',v) else None,'discipline':title[2] if title else None}
+  return {k:{x for x in (category(r.get(k)),explicit[k]) if x} for k in explicit}
+ ca,cb=categories(a),categories(b)
+ return all(len(ca[k]|cb[k])<=1 for k in ca)
 def badminton_prior_compatible(row,prior):
  # A source ID alone does not prove that previously recovered metadata,
  # participant aliases and quotes still belong to the observed tournament.
@@ -325,7 +346,7 @@ def badminton_duplicate_review(rows):
  # Same exact names + close kickoff is a review signal, never merge evidence.
  buckets=collections.defaultdict(list)
  for r in rows:
-  names=sorted(identity(r.get(k) or '') for k in ('a','b'))
+  names=sorted(badminton_name_key(r.get(k)) for k in ('a','b'))
   if all(names) and names[0]!=names[1]:buckets[tuple(names)].append(r)
  total=0;examples=[]
  for group in buckets.values():
@@ -338,7 +359,7 @@ def badminton_duplicate_review(rows):
     except (ValueError,TypeError,KeyError,AttributeError):continue
     if any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline')):continue
     total+=1
-    if len(examples)<50:examples.append({'matchIds':sorted([a['id'],b['id']]),'kickoffDifferenceSeconds':int(abs((x-y).total_seconds())),'sameCompetition':identity(a.get('competition') or '')==identity(b.get('competition') or ''),'reason':'ambiguous_or_unmerged_exact' if badminton_exact_association(a,b) else 'competition_or_kickoff_mismatch'})
+    if len(examples)<50:examples.append({'matchIds':sorted([a['id'],b['id']]),'kickoffDifferenceSeconds':int(abs((x-y).total_seconds())),'sameCompetition':badminton_competition_key(a.get('competition'))==badminton_competition_key(b.get('competition')),'reason':'ambiguous_or_unmerged_exact' if badminton_exact_association(a,b) else 'competition_or_kickoff_mismatch'})
  return {'candidatePairs':total,'examples':examples,'truncated':total>len(examples),'policy':'review_only_no_fuzzy_merge'}
 
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
@@ -353,19 +374,23 @@ def deduplicate(rows):
  for original in sorted(rows,key=lambda m:(m['provider'] in ('BWF import','SportsAPI','Badminton API'),m['provider']!='ESPN',m['id'])):
   m=copy.deepcopy(original)
   if '-basketball-' in m['id']:BASKETBALL_FILL['explicit_category'](m)
-  key=(m['date'],m.get('time'),*sorted([identity(m['a']),identity(m['b'])]))
-  choices=seen.setdefault(key,[])
   badminton='-badminton-' in m['id']
+  name_key=badminton_name_key if badminton else identity
+  key=(m['date'],m.get('time'),*sorted([name_key(m['a']),name_key(m['b'])]))
+  choices=seen.setdefault(key,[])
   if badminton:
    candidates=[x for x in choices if badminton_can_merge(x,m)]
    old=candidates[0] if len(candidates)==1 else None
+   if old is not None:
+    # Check original observations in both providers, not just preceding rows.
+    if any(r['id'] not in (old['id'],m['id']) and r.get('provider') in (old['provider'],m['provider']) and (badminton_exact_association(r,m) or badminton_exact_association(r,old)) for r in rows):old=None
   elif '-football-' in m['id'] and ('time' in m.get('fieldEvidence',{}) or any('time' in x.get('fieldEvidence',{}) for x in choices)):
    candidates=[x for x in choices if x['provider']!=m['provider'] and FOOTBALL_FILL['key'](m) is not None and FOOTBALL_FILL['key'](m)==FOOTBALL_FILL['key'](x) and FOOTBALL_FILL['compatible'](m,x)]
    old=candidates[0] if len(candidates)==1 else None
   else:
    old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender'])),None)
   if old:
-   if identity(m['a'])==identity(old['b']) and identity(m['b'])==identity(old['a']):
+   if name_key(m['a'])==name_key(old['b']) and name_key(m['b'])==name_key(old['a']):
     m={**m,'a':old['a'],'b':old['b'],'aId':m.get('bId'),'bId':m.get('aId'),'score':m['score'][::-1],'periodScores':m.get('periodScores',[[],[]])[::-1],'prices':m.get('prices',[None,None])[::-1],'winner':3-m['winner'] if m.get('winner') in (1,2) else m.get('winner')}
     for ctx in m.get('sourceContexts',[]):ctx['teamIds']=ctx['teamIds'][::-1]
     for quote in m.get('priceQuotes',[]):
@@ -377,6 +402,7 @@ def deduplicate(rows):
     BASKETBALL_FILL['fill'](old,m);BASKETBALL_FILL['fill'](m,old)
    contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}
+   if badminton:proofs[(m['provider'],m['source'])].update(sourceMatchId=m['id'],teamIds=[m.get('aId'),m.get('bId')],associationBasis='exact_kickoff_and_explicit_name_format')
    conflict=old['status']=='completed' and m['status']=='completed' and old['score']!=m['score']
    if conflict:old.setdefault('sourceConflicts',[]).append({'provider':m['provider'],'score':m['score'],'source':m['source']});old['winner']=None
    elif m['status']=='completed' and old['status'] not in ['completed','cancelled']:
