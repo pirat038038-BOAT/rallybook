@@ -58,6 +58,25 @@ class Review(unittest.TestCase):
         self.assertEqual(I['resolve_games']([f],[legacy,alternate],'basketball')[1]['1']['id'],before['1']['id'])
         self.assertEqual(I['resolve_games']([f],[alternate],'basketball')[1]['1']['id'],'11')
         self.assertEqual(I['resolve_games']([f],[alternate,{**alternate,'id':'12'}],'basketball')[1],{})
+    def test_extended_school_anchor_reviewed_aliases(self):
+        I=R['I']
+        f={'id':'1','leagueId':'116','league':'NCAA','country':'USA','season':'2026-2027',
+           'home':'Western Michigan','away':'Buffalo','homeId':2202,'awayId':1845,
+           'kickoff_utc':START,'status':'NS','sport':I['M']['SPORTS']['basketball']}
+        r=row(10,'Western Michigan Broncos','Buffalo Bulls','men')
+        label="NCAA Men's Basketball";slug='mens-college-basketball'
+        ctx={'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'leagueName':label,'seasonYear':2027,'tableKey':'ESPN|basketball/'+slug+'|2027','teamIds':['101','102']}
+        r.update(competition=label,country='',status='scheduled',sourceContexts=[ctx])
+        self.assertIn('1',I['resolve_games']([f],[r],'basketball')[1])
+        for field,value in [('sourceContexts',[]),('status','postponed'),('gender','women'),('country','Canada')]:
+            self.assertEqual(I['resolve_games']([f],[{**r,field:value}],'basketball')[1],{},field)
+        self.assertEqual(I['resolve_games']([{**f,'homeId':999999}],[r],'basketball')[1],{})
+        self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
+        w={**f,'leagueId':'423','league':'NCAA Women','home':'Navy W','away':'Old Dominion W','homeId':7039,'awayId':7084,'status':'FT','reportedTotal':[83,79]}
+        wl="NCAA Women's Basketball";ws='womens-college-basketball'
+        wr={**r,'a':'Navy Midshipmen','b':'Old Dominion Monarchs','gender':'women','competition':wl,'status':'completed','score':['83','79'],'sourceContexts':[{**ctx,'feed':'basketball/'+ws,'leagueSlug':ws,'leagueName':wl,'tableKey':'ESPN|basketball/'+ws+'|2027'}]}
+        self.assertIn('1',I['resolve_games']([w],[wr],'basketball')[1])
+        self.assertEqual(I['resolve_games']([w],[{**wr,'score':['83','78']}],'basketball')[1],{})
     def test_scope_and_hints(self):
         report=R['evaluate']([source(1,'116','Example State','Example College'),source(2,'423','Example State W','Example College W')],[row(10,'Example State Wildcats','Example College','men')],DAY)
         self.assertTrue(report['reviewOnly'])
