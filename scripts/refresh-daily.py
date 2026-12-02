@@ -311,7 +311,20 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
   if stamp is not None and now-stamp<dt.timedelta(hours=wait):cooldown+=1;continue
   ready.append((stamp.timestamp() if stamp else float('-inf'),-dt.date.fromisoformat(r['date']).toordinal(),r['id'],r))
  ready.sort(key=lambda x:x[:3])
- return [x[3] for x in ready[:limit]],{'eligible':eligible,'cooldown':cooldown,'selected':min(limit,len(ready)),'limit':limit}
+ # Explore different exact source groups before spending multiple slots
+ # on the same generic heading. A group is not an identified tournament.
+ # Preserve oldest-first ordering within each group and fill spare slots.
+ groups={};deferred=[];selected=[]
+ def group_key(item):
+  r=item[3];event=r['tournament']
+  return (r['sourceDate'],event.get('sourceGroupPage') or '',event.get('sourceGroupLabel') or event.get('url') or '')
+ for item in ready:
+  g=group_key(item)
+  if g not in groups:groups[g]=item
+  else:deferred.append(item)
+ selected=list(groups.values())[:limit]
+ if len(selected)<limit:selected.extend(deferred[:limit-len(selected)])
+ return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected})}
 
 def event_only_detail(record,diagnostic=None):
  # Verify participants exactly as in result recovery, but never alter
