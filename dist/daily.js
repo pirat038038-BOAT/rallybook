@@ -25,7 +25,7 @@ function rank(p,date,value){if(p.members?.length)return p.members.map(m=>'<span 
 function money(e){
  const known=mensTournamentPrizes[(e.url||'').split('?')[0]];
  if(known)return '<a href="'+esc(known[2])+'" target="_blank" rel="noopener">'+esc(compactPrize(known[0],known[1]))+'</a><small>'+esc(known[3])+'</small>';
- return e.prize>0&&e.currency?(e.metadataSource?'<a href="'+esc(e.metadataSource)+'" target="_blank" rel="noopener">'+esc(compactPrize(e.prize,e.currency))+'</a>':esc(compactPrize(e.prize,e.currency))):'ยังไม่พบยอดยืนยัน';
+ return e.prize>0&&e.currency?((e.prizeSource||e.metadataSource)?'<a href="'+esc(e.prizeSource||e.metadataSource)+'" target="_blank" rel="noopener">'+esc(compactPrize(e.prize,e.currency))+'</a>':esc(compactPrize(e.prize,e.currency))):'ยังไม่พบยอดยืนยัน';
 }
 // Use an explicit tier first. For 2026 women's events only, these USD amounts
 // each map to one tier in the site's historical records. Mark those as estimates.
@@ -74,8 +74,8 @@ function verifiedStatus(status,date,time,checkedAt){if(!time&&date<TODAY&&['sche
 function unpack(tuple,date,sourceRegistry=registry){const [id,time,eventKey,a,b,rawStatus,winner,score,prices,round,discipline,basis,sourceDate,ranks,ages,matchGender,verification]=tuple;const archived=sourceRegistry.events[eventKey]||{};
 const edition=(archived.url||'').split('?')[0].replace(/\/?$/, '/');
 const linked=editionSurfaces[edition];
-const surface=(archived.venue==='I' && archived.surface==='HARD' ? null : archived.surface) || linked?.surface;
-const event={...archived,surface,surfaceSource:surface===linked?.surface ? linked?.source : archived.metadataSource || archived.url};const status=verifiedStatus(rawStatus,date,time,verification?.checkedAt);return {id,date,time,event:{...event,watchLevel:archived.level||'',level:dailyLevel(event),estimatedTier:itfTier(event).estimated,gender:matchGender||event.gender},a:{...(sourceRegistry.players[a]||{}),url:sourceRegistry.players[a]?.url||'https://www.tennisexplorer.com/'+a+'/'},b:{...(sourceRegistry.players[b]||{}),url:sourceRegistry.players[b]?.url||'https://www.tennisexplorer.com/'+b+'/'},status,winner:status==='unconfirmed'||status==='cancelled'||status==='postponed'?null:winner,score:score||'',prices:prices||[null,null],round:round==='QUAL'?'รอบคัดเลือก':round==='JUNIOR'?'เยาวชน':round,discipline,basis,sourceDate,ranks:ranks||[],ages:ages||[],verification}}
+const surface=(archived.venue==='I' && archived.surface==='HARD' && !archived.surfaceSource ? null : archived.surface) || linked?.surface;
+const event={...archived,surface,surfaceSource:archived.surfaceSource || (surface===linked?.surface ? linked?.source : archived.metadataSource || archived.url)};const status=verifiedStatus(rawStatus,date,time,verification?.checkedAt);return {id,date,time,event:{...event,watchLevel:archived.level||'',level:dailyLevel(event),estimatedTier:itfTier(event).estimated,gender:matchGender||event.gender},a:{...(sourceRegistry.players[a]||{}),url:sourceRegistry.players[a]?.url||'https://www.tennisexplorer.com/'+a+'/'},b:{...(sourceRegistry.players[b]||{}),url:sourceRegistry.players[b]?.url||'https://www.tennisexplorer.com/'+b+'/'},status,winner:status==='unconfirmed'||status==='cancelled'||status==='postponed'?null:winner,score:score||'',prices:prices||[null,null],round:round==='QUAL'?'รอบคัดเลือก':round==='JUNIOR'?'เยาวชน':round,discipline,basis,sourceDate,ranks:ranks||[],ages:ages||[],verification}}
 function partialOdds(prices,winner,url){return prices.map((n,i)=>typeof n==='number'&&n>1?'<td class="odds'+(winner?(winner===i+1?' odds-won':' odds-lost'):'')+'"><strong>'+new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:3}).format(n)+'</strong><a href="'+url+'" target="_blank" rel="noopener">ราคาตามต้นทาง ↗</a></td>':'<td class="odds missing">ยังไม่มีราคายืนยัน</td>').join('')}
 
 function supplementalTennisRow(m,date){
