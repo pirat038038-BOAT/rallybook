@@ -346,6 +346,8 @@ TEAM_ALIASES['football'].setdefault('saudiarabiaproleague',[]).extend([
  ('Al Draih','Al Diriyah')])
 TEAM_ALIASES['football'].setdefault('uruguaygrandfinals',[]).append(('Liverpool Montevideo','Liverpool'))
 TEAM_ALIASES['football'].setdefault('bolivianligaprofesional',[]).append(('Club Aurora','Aurora'))
+# Explicit Turkish dotless-i spelling variants from retained cup fixtures.
+TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
