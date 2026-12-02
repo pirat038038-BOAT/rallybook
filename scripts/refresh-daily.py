@@ -176,11 +176,15 @@ def recover_unlinked_event(record,doc,diagnostic=None):
   if diagnostic is not None:diagnostic['reason']=reason
   return False
  if record['tournament'].get('eventIdentity')!='unlinked_source_group':return reject('already_linked')
- links=doc.xpath('//h1//a[@href] | //h2//a[@href] | //*[@class="breadcrumb" or @class="breadcrumbs"]//a[@href]')
+ # Breadcrumb classes can coexist with layout classes. Match whole tokens.
+ links=doc.xpath('//h1//a[@href] | //h2//a[@href] | //*[contains(concat(" ",normalize-space(@class)," ")," breadcrumb ") or contains(concat(" ",normalize-space(@class)," ")," breadcrumbs ")]//a[@href]')
  candidates={};edition_links=0;dated_links=0;named_links=0
  for a in links:
-  href=a.get('href','')
-  m=re.fullmatch(r'/([a-z0-9-]+)/(20[0-9]{2})/(atp-men|wta-women)/?(?:\?type=(?:single|double))?',href)
+  href=a.get('href','').strip()
+  # Accept explicit same-origin absolute links, never arbitrary hosts,
+  # redirect parameters, fragments or encoded path aliases.
+  if href.startswith(BASE+'/'):href=href[len(BASE):]
+  m=re.fullmatch(r'/([a-z0-9-]+)/(20[0-9]{2})/(atp-men|wta-women)/?(?:\?type=(single|double))?',href)
   if not m:continue
   edition_links+=1
   if m[2] not in {record['date'][:4],record['sourceDate'][:4]}:continue
@@ -188,7 +192,7 @@ def recover_unlinked_event(record,doc,diagnostic=None):
   name=S['text'](a)
   if not clean_name(name):continue
   named_links+=1
-  url=BASE+href
+  url=BASE+'/'+m[1]+'/'+m[2]+'/'+m[3]+'/'+('?type='+m[4] if m[4] else '')
   flags=a.xpath('.//span[contains(@class,"fl-")]/@class')
   flag=re.search(r'\bfl-([a-z]{2})\b',flags[0] if flags else '')
   e={'title':name,'url':url,'country':flag[1].upper() if flag else None,
