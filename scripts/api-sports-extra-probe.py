@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import re
 import subprocess
 import runpy
 import time
@@ -392,6 +393,33 @@ def basketball_reservation_status(stamp,checked,status,result=None):
   if isinstance(result.get('errorType'),str):doc['errorType']=result['errorType']
  return doc
 
+def reservation_preflight(root=ROOT):
+ # Refresh only via a proven fast-forward BEFORE reading quota. The hourly
+ # runner may have uncommitted verified data; never stash, reset, rebase,
+ # merge divergent commits or overwrite an overlapping dirty file.
+ def git(*args):
+  return subprocess.run(['git',*args],cwd=root,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=30).stdout.strip()
+ git('diff','--cached','--quiet')
+ ledger=str(LEDGER.relative_to(ROOT));marker=str(BASKETBALL_RESERVATION_STATUS.relative_to(ROOT))
+ git('ls-files','--error-unmatch',ledger,marker)
+ git('diff','--quiet','HEAD','--',ledger,marker)
+ local=git('rev-parse','HEAD')
+ remote=git('ls-remote','--exit-code','origin','refs/heads/main').split()
+ if len(remote)!=2 or remote[1]!='refs/heads/main' or not re.fullmatch(r'[0-9a-f]{40}',remote[0]):raise RuntimeError('invalid main ref')
+ if local==remote[0]:return 'current'
+ git('fetch','--no-tags','origin','refs/heads/main')
+ target=git('rev-parse','FETCH_HEAD')
+ if not re.fullmatch(r'[0-9a-f]{40}',target):raise RuntimeError('invalid fetched main ref')
+ git('merge-base','--is-ancestor',local,target)
+ # The running collector must not be replaced underneath its own code.
+ git('diff','--quiet',local,target,'--','scripts/api-sports-extra-probe.py')
+ git('merge','--ff-only','--no-autostash',target)
+ if git('rev-parse','HEAD')!=target:raise RuntimeError('main fast-forward not confirmed')
+ git('diff','--cached','--quiet')
+ git('diff','--quiet','HEAD','--',ledger,marker)
+ print('API-Sports quota preflight: fast-forwarded to current main',flush=True)
+ return 'fast_forwarded'
+
 def persist_reservation(git,stamp,basketball_reserved):
  # Never send a provider request until the existing ledger push succeeds.
  # Record only the failed stage, never command output or authentication data.
@@ -414,6 +442,22 @@ def main():
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook':return
  public=public_sports();approved=[s for s in active() if s not in public]
  if not approved and not public:return
+ # The shared API-Sports ledger must be read from the updated checkout.
+ # Keep the final non-force push as the authoritative gate; never retry it.
+ if 'basketball' in public:
+  try:reservation_preflight()
+  except (subprocess.CalledProcessError,OSError,subprocess.TimeoutExpired,RuntimeError):
+   checked=now()
+   doc=basketball_reservation_status(checked,checked,'reservation_git_failed')
+   doc.update(failedStage='preflight',reserved=0,planned=CAP)
+   # Do not replace a remote reservation marker when the local ledger or
+   # marker is already dirty; report this attempt only in the private log.
+   print('Basketball reservation failed before collection: preflight; requests=0',flush=True)
+   try:
+    clean=subprocess.run(['git','diff','--quiet','HEAD','--',str(LEDGER.relative_to(ROOT)),str(BASKETBALL_RESERVATION_STATUS.relative_to(ROOT))],cwd=ROOT,timeout=10,check=False)
+    if clean.returncode==0:save(BASKETBALL_RESERVATION_STATUS,doc)
+   except (OSError,subprocess.TimeoutExpired):pass
+   raise
  stamp=now();ledger=read(LEDGER,{'days':{}})
  selected=plan(ledger,stamp,approved);imports=reserve_import_slots(ledger,stamp,public)
  if not selected and not imports:return
