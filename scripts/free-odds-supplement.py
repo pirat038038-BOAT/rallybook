@@ -346,6 +346,8 @@ TEAM_ALIASES['football'].setdefault('saudiarabiaproleague',[]).extend([
  ('Al Draih','Al Diriyah')])
 TEAM_ALIASES['football'].setdefault('uruguaygrandfinals',[]).append(('Liverpool Montevideo','Liverpool'))
 TEAM_ALIASES['football'].setdefault('bolivianligaprofesional',[]).append(('Club Aurora','Aurora'))
+# Explicit Turkish dotless-i spelling variants from retained cup fixtures.
+TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -459,6 +461,19 @@ def mapping_rejection(m,scoped_index,exact_index,sport):
  if exact_index.get(exact):return 'competition_or_context_mismatch'
  if scoped:return 'kickoff_outside_window'
  return 'participant_or_competition_unresolved'
+def football_duplicate_evidence(m,index):
+ # Exact scoped identity clusters are review evidence, not permission to merge.
+ league=league_key(m.get('league'),'football');start=instant(m.get('kickoff_utc'))
+ h,a=(team_key(m.get(k),'football',league) for k in ('home','away'))
+ if not league or not start or not h or not a or h==a:return None
+ rows=[r for r in index.get((league,tuple(sorted((h,a)))),[]) if compatible_context(m,r) and instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
+ if len(rows)<2:return None
+ exact=[r for r in rows if instant(r['start'])==start]
+ ids=sorted({str(r['id']) for r in rows})
+ return {'candidateIds':ids,'candidateCount':len(rows),'exactKickoffCount':len(exact),
+  'distinctIds':len(ids),'allExactKickoff':len(exact)==len(rows),
+  'hasSourceConflicts':any(bool(r.get('sourceConflicts')) for r in rows),
+  'status':'review_required'}
 def football_mapping_audit(catalog):
  # Distinguish canonical links from supplemental fixtures and unresolved rows.
  # Group by original provider league and diagnostic, never guess identities.
@@ -946,6 +961,11 @@ def import_board(payload,sport,stamp,dist=D):
    reason='missing_identity' if not key else 'league_or_ambiguous' if index.get(key) else 'participant_or_kickoff_mismatch'
    unmatched[reason]+=1;entry['reason']=reason
    diagnostic=mapping_rejection(m,scoped_index,index,sport);mapping_diagnostics[diagnostic]+=1;entry['mappingDiagnostic']=diagnostic
+   if sport=='football':
+    evidence=football_duplicate_evidence(m,scoped_index)
+    if evidence:
+     entry['duplicateEvidence']=evidence
+     entry['state']='review_only'
    start=instant(m.get('kickoff_utc'))
    if start and start.astimezone(TZ).date()==day:today_diagnostics[diagnostic]+=1
    if start and review_scans<300 and len(review)<200:
@@ -1039,7 +1059,10 @@ def import_board(payload,sport,stamp,dist=D):
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
   mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
-  if sport=='football':mapping_doc['coverageAudit']=football_mapping_audit(catalog)
+  if sport=='football':
+   mapping_doc['coverageAudit']=football_mapping_audit(catalog)
+   duplicate_queue=[{k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','duplicateEvidence')} for e in catalog if e.get('duplicateEvidence')]
+   mapping_doc['duplicateReview']={'total':len(duplicate_queue),'allExactKickoff':sum(e['duplicateEvidence']['allExactKickoff'] for e in duplicate_queue),'withSourceConflicts':sum(e['duplicateEvidence']['hasSourceConflicts'] for e in duplicate_queue),'entries':duplicate_queue}
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
