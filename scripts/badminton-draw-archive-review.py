@@ -116,6 +116,7 @@ def review(draw,names,archives):
                   ambiguousDrawPair=0,matchedArchiveRows=0,uniqueReviewPairs=0,
                   ambiguousArchivePairs=0)
     candidates=collections.defaultdict(list)
+    title_review=collections.Counter()
     dates=set()
     for archive in archives:
         day=dt.date.fromisoformat(archive['date'])
@@ -124,7 +125,12 @@ def review(draw,names,archives):
         dates.add(day);counts['archiveDates']+=1
         for row in archive['matches']:
             counts['archiveRows']+=1
-            if not isinstance(row,dict) or row.get('date')!=day.isoformat() or not event_matches(row):continue
+            if not isinstance(row,dict) or row.get('date')!=day.isoformat():continue
+            title=key(row.get('competition'))
+            if not event_matches(row):
+                if re.search(r'\b(?:vietnam|viet nam|felet|hue)\b',title):
+                    title_review[title[:200]]+=1
+                continue
             counts['eventRows']+=1
             if row.get('sourceConflicts') or any(isinstance(p,dict) and p.get('mappingConflict') for p in row.get('alsoReportedBy',[]) or []):
                 counts['disputedRows']+=1;continue
@@ -146,6 +152,7 @@ def review(draw,names,archives):
         if len(rows)==1 and isinstance(rows[0]['archiveId'],str) and rows[0]['archiveId']:
             counts['uniqueReviewPairs']+=1;result.append(rows[0])
         else:counts['ambiguousArchivePairs']+=1
+    counts['unmatchedEventTitleReview']=[{'normalizedTitle':title,'rows':n} for title,n in sorted(title_review.items(),key=lambda item:(-item[1],item[0]))[:25]]
     return {'kind':'retained_draw_archive_name_review','eventId':EVENT,'publicationEnabled':False,
             'scope':'Exact printed full labels and category within explicit event title/date; no verified cross-provider ID, kickoff or result. Underlying PDF not independently rechecked.',
             'counts':counts,'candidates':result}
