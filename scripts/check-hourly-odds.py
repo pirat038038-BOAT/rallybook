@@ -1007,3 +1007,20 @@ for stamp in ('invalid','2026-11-27T11:00:00',(now+dt.timedelta(minutes=1)).isof
  assert priority(old,missing_listing,now)==priority({},missing_listing,now)
 assert M['hourly_eligible']({**zero_old,'lastAttemptAt':(now-dt.timedelta(hours=1)).isoformat()},now.date(),now.date(),now)
 print('PASS: recent source-zero odds lower urgent priority only, preserving listing hints and hourly eligibility.')
+
+
+# Moved fixture dates cannot inherit current inventory from the old date,
+# even when no new detail request has been made yet.
+date_inventory=M['current_date_inventory']
+old={'day':'2026-11-26','checkedAt':fresh_stamp,'lastAttemptAt':fresh_stamp,
+ 'lastError':'network','quotes':2,'winnerComplete':True,'winnerCheckedAt':fresh_stamp,
+ 'markets':{'moneyline':1},'lastSourceMarketOutcomes':{'checkedAt':fresh_stamp}}
+moved,excluded=date_inventory(old,'2026-11-27')
+assert excluded and moved=={'lastAttemptAt':fresh_stamp,'lastError':'network'}
+assert old['quotes']==2 and old['day']=='2026-11-26'
+assert date_inventory(old,'2026-11-26')==(old,False)
+assert date_inventory(None,'2026-11-27')==(None,False)
+assert date_inventory({'quotes':1},'2026-11-27')==({'quotes':1},False)
+assert not M['hourly_eligible'](moved,now.date(),now.date(),now)
+assert M['hourly_eligible'](moved,now.date(),now.date(),now+dt.timedelta(hours=1))
+print('PASS: moved-date inventory exclusion preserves historical data and retry clocks.')
