@@ -181,11 +181,29 @@ def cooldown_active(entry,stamp):
   checked=dt.datetime.fromisoformat(entry['checkedAt'])
   return checked.tzinfo is not None and 0<=(stamp-checked).total_seconds()<ODDS_COOLDOWN_HOURS[entry['reason']]*3600
  except (KeyError,TypeError,ValueError):return False
+def repeated_plan_denial_pause(state,stamp):
+ # Three distinct league/season denials in 24 hours indicate that further
+ # odds probes are unlikely to help. Pause only the odds endpoint until
+ # 24 hours after the newest denial, never claim all leagues are restricted.
+ entries=state.get('scopes',{}) if isinstance(state,dict) else {}
+ if not isinstance(entries,dict):return None
+ times=[]
+ for key,entry in entries.items():
+  if not isinstance(key,str) or len(key.split('|'))!=2 or not all(key.split('|')):continue
+  if not isinstance(entry,dict) or entry.get('reason')!='provider_plan_restricted':continue
+  try:t=dt.datetime.fromisoformat(entry['checkedAt'])
+  except (KeyError,TypeError,ValueError):continue
+  if t.tzinfo is not None and 0<=(stamp-t).total_seconds()<48*3600:times.append(t)
+ if not times:return None
+ latest=max(times);until=latest+dt.timedelta(hours=24)
+ if stamp>=until or sum(0<=(latest-t).total_seconds()<86400 for t in times)<3:return None
+ return until
+
 def available_odds_links(links,state,stamp):
  if not isinstance(state,dict):state={}
  entries=state.get('scopes',{})
  if not isinstance(entries,dict):entries={}
- if cooldown_active(state.get('endpoint'),stamp):return {}
+ if cooldown_active(state.get('endpoint'),stamp) or repeated_plan_denial_pause(state,stamp):return {}
  return {sid:pair for sid,pair in links.items() if not cooldown_active(entries.get(cooldown_key(pair[0])),stamp)}
 def record_odds_stop(state,key,reason,stamp):
  if not isinstance(state,dict):state={}
@@ -296,6 +314,9 @@ def collect_import(sport,stamp):
    links={sid:pair for sid,pair in links.items() if L['coverage'](D,pair[0]['leagueId'],pair[0]['season'],now()).get('odds') is not False}
    report['excludedNoAdvertisedOdds']=before-len(links)
    odds_state=read(BASKETBALL_ODDS_COOLDOWN,{})
+   pause=repeated_plan_denial_pause(odds_state,now())
+   if pause:
+    report['oddsBackoff']={'reason':'repeated_distinct_scope_plan_denials','until':pause.isoformat()}
    before=len(links)
    links=available_odds_links(links,odds_state,now())
    report['excludedOddsCooldown']=before-len(links)
@@ -342,7 +363,10 @@ def collect_import(sport,stamp):
   try:odds=fetch(sport,'/odds',params,report,day)
   except Stop as e:
    if sport=='basketball' and str(e) in ODDS_COOLDOWN_HOURS:
-    save(BASKETBALL_ODDS_COOLDOWN,record_odds_stop(odds_state,key,str(e),now()))
+    odds_state=record_odds_stop(odds_state,key,str(e),now())
+    save(BASKETBALL_ODDS_COOLDOWN,odds_state)
+    pause=repeated_plan_denial_pause(odds_state,now())
+    if pause:report['oddsBackoff']={'reason':'repeated_distinct_scope_plan_denials','until':pause.isoformat()}
     if str(e)=='provider_plan_restricted':
      cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local)
      save(CURSOR,cursor)
