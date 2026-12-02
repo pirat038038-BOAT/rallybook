@@ -325,6 +325,10 @@ TEAM_ALIASES['football'].setdefault('greecegammaethniki',[]).extend([
  ('AERA Afantou','AER Afantou'),('Apollon Smyrni','Apollon Smirnis')])
 TEAM_ALIASES['football'].setdefault('usamls',[]).extend([
  ('New England Revolution','New England'),('Philadelphia Union','Philadelphia')])
+# National-team women markers are equivalent only within explicit women scopes.
+SPORT_LEAGUE_ALIASES['football'].update({'womensinternationalmatch':'womensinternationalfriendly'})
+FOOTBALL_PARENT_SCOPES.update({'concacafwchampionshipplayin':'concacafchampionshipwomen'})
+FOOTBALL_WOMEN_SCOPES={'womensinternationalfriendly','concacafchampionshipwomen'}
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -350,6 +354,8 @@ def league_keys(row,sport=None):
  return keys
 def team_key(name,sport,league):
  key=textkey(name)
+ if sport=='football' and league in FOOTBALL_WOMEN_SCOPES:
+  key=textkey(re.sub(r'\s*\((?:w|women)\)\s*$','',str(name or ''),flags=re.I))
  # Only equivalent terminal women markers in an explicitly women's league.
  if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen') or (sport=='volleyball' and league=='brazilsuperligawomen'):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
