@@ -436,7 +436,7 @@ def team_spelling_key(value):
     text="".join(ch for ch in unicodedata.normalize("NFD",text) if unicodedata.category(ch)!="Mn")
     return " ".join(re.sub(r"[.\-‐‑–—'’]", " ",text).split())
 
-def official_fixture_metadata(rows,reviews,confirmations,checked):
+def official_fixture_metadata(rows,reviews,confirmations,checked,approved=None):
     """Use separately checked official schedules to fill only missing scope.
     The mapping is fixture-specific, never a permanent league/team alias.
     """
@@ -472,6 +472,7 @@ def official_fixture_metadata(rows,reviews,confirmations,checked):
         evidence=r.get("fieldEvidence")
         if evidence is not None and not isinstance(evidence,dict):continue
         counts["confirmedFixtures"]+=1
+        if approved is not None:approved.append(c)
         for field,value in (("gender",c["gender"]),("discipline","teams")):
             if not META["missing"](r.get(field)) or (evidence and field in evidence):continue
             if r.get("fieldEvidence") is None:r["fieldEvidence"]={}
@@ -479,6 +480,51 @@ def official_fixture_metadata(rows,reviews,confirmations,checked):
             r["fieldEvidence"][field]={"provider":"VolleyballAPI","source":BASE+"/matches/"+mid,"checkedAt":observed.isoformat(),"officialCorroboration":official,"associationBasis":"official_fixture_schedule"}
             counts["recoveredFields"]+=1
     return dict(counts)
+
+def official_fixture_links(rows,matches,approved):
+    """Use a fixture-specific official confirmation only with a fresh provider
+    observation matching every reviewed ID, label and UTC start. No generic
+    alias reuse. Reject even invalid competing observations on the same pair.
+    """
+    links={}
+    for c in approved:
+        lid,mid=c["localMatchId"],c["providerMatchId"]
+        local=[r for r in rows if isinstance(r,dict) and r.get("id")==lid]
+        remote=[m for m in matches if isinstance(m,dict) and m.get("id")==mid]
+        if len(local)!=1 or len(remote)!=1:continue
+        r,m=local[0],remote[0]
+        t=stamp(c["startUtc"])
+        p=c["localTeams"];q=c["providerTeams"];team_ids=c["providerTeamIds"]
+        if not t or stamp(r.get("start"))!=t or [r.get("a"),r.get("b")]!=p or r.get("competition")!=c["localCompetition"]:continue
+        if r.get("sourceConflicts") or r.get("status") not in ("scheduled","live","completed","unconfirmed") or r.get("gender")!=c["gender"] or r.get("discipline") not in ("teams","indoor"):continue
+        if stamp(m.get("start_utc"))!=t or m.get("gender")!=c["gender"] or m.get("discipline")!="indoor" or m.get("status") not in ("scheduled","live","finished"):continue
+        a,b,comp=(m.get(k) for k in ("team_a","team_b","competition"))
+        if not all(isinstance(v,dict) for v in (a,b,comp)):continue
+        if [a.get("name"),b.get("name")]!=q or [a.get("id"),b.get("id")]!=team_ids or comp.get("id")!=c["providerCompetitionId"] or comp.get("name")!=c["providerCompetition"]:continue
+        if comp.get("gender") not in (None,c["gender"]) or comp.get("discipline") not in (None,"indoor"):continue
+        if not all(isinstance(v,str) and re.fullmatch(pat,v) for v,pat in ((mid,r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(comp.get("id"),r"cp_[A-Za-z0-9]+"))) or a["id"]==b["id"]:continue
+        pair={key(v) for v in p}
+        if len(pair)!=2 or pair!={key(v) for v in q}:continue
+        rivals=[]
+        for other in matches:
+            if not isinstance(other,dict) or stamp(other.get("start_utc"))!=t:continue
+            oa,ob=other.get("team_a"),other.get("team_b")
+            if isinstance(oa,dict) and isinstance(ob,dict) and {key(oa.get("name")),key(ob.get("name"))}==pair:rivals.append(other)
+        if len(rivals)!=1:continue
+        ordered=(a["id"],b["id"]) if key(p[0])==key(q[0]) else (b["id"],a["id"])
+        links[lid]=(comp["id"],comp.get("season"),c["gender"],ordered,mid)
+    return links
+
+def merge_fixture_links(exact,official):
+    """Exclude conflicts across independently approved and exact associations."""
+    merged={}
+    conflicts=set()
+    for lid in set(exact)|set(official):
+        if lid in exact and lid in official and exact[lid]!=official[lid]:
+            conflicts.update((exact[lid][4],official[lid][4]));continue
+        merged[lid]=exact[lid] if lid in exact else official[lid]
+    counts=Counter(v[4] for v in merged.values())
+    return {k:v for k,v in merged.items() if v[4] not in conflicts and counts[v[4]]==1}
 
 def corroborated_metadata(rows,matches,selected_day,checked,complete_page):
     """Match finished fixtures with a different league label or a minor team
@@ -795,7 +841,7 @@ def main():
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
     state.update(lastAttempt=now.isoformat(),dateAttempts=date_attempts,status="attempting",queryDate=selected_day,page=page,queriedPages=[],recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
-    for key in ("collectionDiagnostics","identityGapAnalysis","fixtureInventory","corroboratedMetadata","completeMatchPageEvidence","secondPageStatus","remaining"):
+    for key in ("collectionDiagnostics","identityGapAnalysis","fixtureInventory","corroboratedMetadata","officialFixtureMetadata","officialFixtureLiveLinks","completeMatchPageEvidence","secondPageStatus","remaining"):
         state.pop(key,None)
     if not reserve_request(state,now):report_skip("local_rolling_quota_reserve");return
     try:
@@ -861,7 +907,8 @@ def main():
             manifest=json.loads((ROOT/"data/volleyball-official-fixture-confirmations.json").read_text(encoding="utf-8"))
             confirmations=manifest.get("records",[]) if isinstance(manifest,dict) and manifest.get("schemaVersion")==1 else []
         except (OSError,ValueError,TypeError):confirmations=[]
-        official=official_fixture_metadata(all_rows,state.get("sourceIdentityReviews"),confirmations,checked)
+        approved=[]
+        official=official_fixture_metadata(all_rows,state.get("sourceIdentityReviews"),confirmations,checked,approved=approved)
         state["officialFixtureMetadata"]=official
         print(json.dumps({"volleyballOfficialFixtureMetadata":official,"queryDate":selected_day}),flush=True)
         metadata=official["recoveredFields"]+META["recover"](all_rows,matches,checked,complete_page)
@@ -869,7 +916,10 @@ def main():
         metadata+=corroborated["recoveredFields"]
         state["corroboratedMetadata"]=corroborated
         print(json.dumps({"volleyballCorroboratedMetadata":corroborated,"queryDate":selected_day}),flush=True)
-        result_links=bind(all_rows,matches,RESULT_STATUSES)
+        official_links=official_fixture_links(all_rows,matches,approved)
+        result_links=merge_fixture_links(bind(all_rows,matches,RESULT_STATUSES),official_links)
+        state["officialFixtureLiveLinks"]=sum(result_links.get(k)==v for k,v in official_links.items())
+        print(json.dumps({"volleyballOfficialFixtureLiveLinks":state["officialFixtureLiveLinks"],"queryDate":selected_day}),flush=True)
         for path,snapshot in docs.values():
             n=fill_results(snapshot,matches,checked,result_links)
             if n or metadata:save(path,snapshot)
@@ -878,7 +928,9 @@ def main():
         state.update(recoveredResults=recovered,recoveredMetadata=metadata);save_state(state)
         if used_second:report_skip("second_match_page_used_standing_slot");return
         if remaining<=5:report_skip("provider_quota_reserve");return
-        links,counts=standing_targets(all_rows,matches)
+        gap_ids={r["id"] for r in standing_gaps(all_rows)}
+        links={k:v for k,v in result_links.items() if k in gap_ids and v[1] is not None}
+        counts=Counter(v[0] for v in links.values())
         if not counts:report_skip("no_exact_standing_target");return
         attempts=state.get("standingAttempts")
         attempts=attempts if isinstance(attempts,dict) else {}
