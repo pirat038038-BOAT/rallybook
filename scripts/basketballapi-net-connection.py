@@ -26,6 +26,24 @@ def request(key,path):
  except (OSError,ValueError):return 'response_error',None
 
 def integer(v):return type(v) is int and v>=0
+def safe_id(value,prefix):
+ return isinstance(value,str) and value.startswith(prefix) and 3<len(value)<=128 and value[3:].isascii() and value[3:].isalnum()
+def kickoff(value):
+ if not isinstance(value,str):return None
+ try:
+  stamp=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+  return stamp if stamp.tzinfo is not None else None
+ except ValueError:return None
+def within_window(data,today):
+ window=data.get('window')
+ if window is None:return True
+ if not isinstance(window,dict):return False
+ try:
+  day=dt.date.fromisoformat(today)
+  lower=dt.date.fromisoformat(window['from']) if window.get('from') else None
+  upper=dt.date.fromisoformat(window['to']) if window.get('to') else None
+  return (lower is None or lower<=day) and (upper is None or day<=upper)
+ except (ValueError,TypeError):return False
 
 def run(key,fetch=request,today=None):
  report={'provider':'BasketballAPI.net','mode':'manual_read_only','calls':0}
@@ -40,22 +58,30 @@ def run(key,fetch=request,today=None):
  report['remainingBefore']=data['remaining']
  if data['remaining']<1:return {**report,'status':'no_remaining_quota'}
  today=today or dt.datetime.now(dt.timezone.utc).date().isoformat()
+ if not within_window(data,today):return {**report,'status':'date_outside_account_window'}
  status,doc=fetch(key,'/games?per_page=50&date='+today);report['calls']+=1
  if status!='ok':return {**report,'status':status}
  meta=doc.get('meta') if isinstance(doc,dict) else None
  rows=doc.get('data') if isinstance(doc,dict) else None
  if not isinstance(meta,dict) or meta.get('plan')!='Free key' or not isinstance(rows,list) or len(rows)>50:
   return {**report,'status':'invalid_games_response'}
- counts=Counter()
+ counts=Counter();ids=Counter();competitions=set()
+ for r in rows:
+  if isinstance(r,dict) and safe_id(r.get('id'),'gm_'):ids[r['id']]+=1
  for r in rows:
   if not isinstance(r,dict):counts['invalid']+=1;continue
   counts['rows']+=1
-  if all(isinstance(r.get(k),dict) and isinstance(r[k].get('id'),str) and bool(r[k]['id']) and isinstance(r[k].get('name'),str) and bool(r[k]['name']) for k in ('home','away','competition')):
+  if not safe_id(r.get('id'),'gm_'):counts['invalidGameId']+=1;continue
+  if ids[r['id']]>1:counts['duplicateGameId']+=1;continue
+  if all(isinstance(r.get(k),dict) and safe_id(r[k].get('id'),prefix) and isinstance(r[k].get('name'),str) and bool(r[k]['name'].strip()) for k,prefix in (('home','tm_'),('away','tm_'),('competition','cp_'))) and r['home']['id']!=r['away']['id']:
    counts['identityFields']+=1
+   competitions.add(r['competition']['id'])
+  else:counts['invalidIdentity']+=1
   if r.get('status')=='final' and integer(r.get('home_score')) and integer(r.get('away_score')):counts['finalScore']+=1
   if r.get('status')=='scheduled':counts['scheduled']+=1
-  if isinstance(r.get('tip_off'),str):counts['kickoffField']+=1
- report.update(status='ok',date=today,pageCounts=dict(counts),hasMore=bool(meta.get('next_cursor') or meta.get('next_page')))
+  if kickoff(r.get('tip_off')):counts['kickoffField']+=1
+  else:counts['invalidKickoff']+=1
+ report.update(status='ok',date=today,pageCounts=dict(counts),distinctCompetitions=len(competitions),hasMore=bool(meta.get('next_cursor') or meta.get('next_page')))
  if integer(meta.get('total')):report['reportedTotal']=meta['total']
  return report
 
