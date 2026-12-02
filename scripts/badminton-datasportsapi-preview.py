@@ -1,5 +1,9 @@
 """DataSportsAPI badminton shadow adapter; no production writes or API calls on import."""
+import ast
 import datetime as dt
+import gzip
+import re
+import unicodedata
 import json
 import pathlib
 import runpy
@@ -107,6 +111,57 @@ def preview(pages, day, checked, mode='full'):
                   publicationEnabled=False)
     return rows, report
 
+
+def overlap(rows, archive, day):
+    # Read-only comparison using the exact canonical identity policy, without
+    # loading its network collectors or writing to the existing database.
+    if not isinstance(archive, dict) or archive.get('date') != day or archive.get('sport') != 'badminton' or not isinstance(archive.get('matches'), list):
+        return {'status':'archive_unavailable'}
+    tree = ast.parse(pathlib.Path(__file__).with_name('refresh-sports-daily.py').read_text())
+    names = {'identity','badminton_name_key','badminton_competition_key','badminton_exact_association'}
+    scope = {'dt':dt,'re':re,'unicodedata':unicodedata}
+    exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names], type_ignores=[]),'canonical_identity','exec'),scope)
+    exact = scope['badminton_exact_association']
+    key = scope['badminton_name_key']
+    old = [r for r in archive['matches'] if isinstance(r,dict) and r.get('date')==day and isinstance(r.get('id'),str)]
+    def disputed(r):
+        return bool(r.get('sourceConflicts') or any(isinstance(p,dict) and p.get('mappingConflict') for p in r.get('alsoReportedBy',[]) or []))
+    def safe(a,b):
+        return not disputed(a) and not disputed(b) and exact(a,b)
+    edges = [[j for j,b in enumerate(old) if safe(a,b)] for a in rows]
+    incoming = Counter(j for candidates in edges for j in candidates)
+    unique = ambiguous = unmatched = 0
+    fields = ('country','round','gender','discipline')
+    gaps = Counter()
+    def known(v):
+        return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','tba','null','none','ไม่ระบุ','ไม่มีข้อมูล')
+    for a, candidates in zip(rows,edges):
+        if not candidates:
+            unmatched += 1
+        elif len(candidates)!=1 or incoming[candidates[0]]!=1:
+            ambiguous += 1
+        else:
+            unique += 1
+            b = old[candidates[0]]
+            for field in fields:
+                if known(a.get(field)) and not known(b.get(field)):
+                    gaps[field] += 1
+    return dict(status='review_only',archiveRows=len(old),archiveAttemptedAt=archive.get('attemptedAt'),
+                previewRows=len(rows),uniqueExactPairs=unique,ambiguousPreviewRows=ambiguous,
+                unmatchedPreviewRows=unmatched,possibleMissingFieldRecovery={k:gaps[k] for k in fields},
+                policy='no_auto_merge_or_novel_fixture_claim')
+
+def archive_overlap(rows, day, root=None):
+    root = pathlib.Path(root) if root is not None else pathlib.Path(__file__).resolve().parents[1]
+    if dt.date.fromisoformat(day).isoformat()!=day:
+        raise ValueError('invalid_date')
+    try:
+        with gzip.open(root/'dist'/'sports-daily'/'badminton'/(day+'.json.gz'),'rt',encoding='utf-8') as f:
+            archive = json.load(f)
+    except (OSError,ValueError):
+        return {'status':'archive_unavailable'}
+    return overlap(rows, archive, day)
+
 def self_test():
     day='2026-12-02'
     checked=day+'T12:00:00+07:00'
@@ -139,7 +194,17 @@ def self_test():
     assert r['validFinalGames']==0 and rows[0]['periodScores']==[[],[]]
     rows,r=preview([page([dict(summary,status='notstarted',homeScore=None,awayScore=None)])],day,checked,mode='summary')
     assert rows[0]['status']=='scheduled'
-    print('PASS: DataSportsAPI shadow adapter identity, local dates, partial pages, scores and quarantine')
+    full,_=preview([page([raw])],day,checked)
+    candidate=dict(full[0],provider='Scores24',id='scores24-badminton-1',a=full[0]['b'],b=full[0]['a'],country='')
+    full[0]['country']='Thailand'
+    archive=dict(sport='badminton',date=day,matches=[candidate])
+    audit=overlap(full,archive,day)
+    assert audit['uniqueExactPairs']==1 and audit['possibleMissingFieldRecovery']['country']==1
+    assert overlap(full,dict(archive,matches=[candidate,dict(candidate,id='other-badminton-2')]),day)['ambiguousPreviewRows']==1
+    assert overlap(full,dict(archive,matches=[dict(candidate,sourceConflicts=[{}])]),day)['unmatchedPreviewRows']==1
+    assert overlap(full,dict(archive,date='2026-12-01'),day)['status']=='archive_unavailable'
+    assert overlap(full+[dict(full[0],id='datasportsapi-badminton-42')],archive,day)['ambiguousPreviewRows']==2
+    print('PASS: DataSportsAPI shadow adapter identity, local dates, partial pages, scores and quarantine; exact overlap audit')
 
 if __name__=='__main__':
     self_test()
