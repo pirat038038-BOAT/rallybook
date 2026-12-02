@@ -225,6 +225,38 @@ TEAM_ALIASES['football'].setdefault('eflleagueone',[]).extend([
  ('Doncaster Rovers','Doncaster')])
 TEAM_ALIASES['football']['premierleague'].extend([
  ('Coventry City','Coventry'),('Ipswich Town','Ipswich')])
+# December 2 retained same-kickoff, single-candidate review cases.
+# Keep aliases scoped to the exact competition; no phase or gender stripping.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'serbiacup':'serbiancup','scotlandpremiership':'spflpremiership',
+ 'republicofnorthmacedoniafirstleague':'northmacedoniafirstleague'})
+TEAM_ALIASES['football']['premierleague'].extend([
+ ('Hull City','Hull'),('Nottingham Forest','Nottm Forest'),('Leeds United','Leeds')])
+TEAM_ALIASES['football'].setdefault('vietnamvleague2',[]).append(
+ ('Becamex Ho Chi Minh City','Becamex HCMC'))
+TEAM_ALIASES['football'].setdefault('azerbaijancup',[]).extend([
+ ('Shafa Baku','FC Shafa'),('Gabala','FK Qabala'),
+ ('Shahdag Qusar','FK Sahdag Qusar'),('Ganjabasar','Ganjabasar FK'),
+ ('Shamakhi','Shamakhi FK'),('Sumqayit','Sumgayit'),('Qarabag','FK Qarabag')])
+TEAM_ALIASES['football'].setdefault('serbiancup',[]).extend([
+ ('Zemun','FK Zemun'),('Cukaricki','FK Cukaricki'),
+ ('Macva Sabac','FK Macva Sabac'),('Novi Pazar','FK Novi Pazar'),
+ ('Radnik Surdulica','FK Radnik Surdulica'),('Graficar Beograd','FK Graficar Beograd'),
+ ('Teleoptik','FK Teleoptik Zemun')])
+TEAM_ALIASES['football'].setdefault('northmacedoniafirstleague',[]).extend([
+ ('Skendija','Shkendija Tetovo'),('Arsimi','Aresimi 1973'),
+ ('Vardar','Vardar Skopje'),('Bashkimi Kumanovo','KF Bashkimi')])
+TEAM_ALIASES['football'].setdefault('spflpremiership',[]).append(('Dundee United','Dundee Utd'))
+TEAM_ALIASES['football'].setdefault('brazilseriea',[]).extend([
+ ('Athletico-PR','Athletico Paranaense'),('Atlético-MG','Atletico Mineiro'),
+ ('Red Bull Bragantino','Bragantino')])
+# Further retained same-kickoff cases, with exact country/competition scope.
+# Do not collapse generic group, playoff, or cup-round labels.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'hondurasliganacional':'honduranliganacional',
+ 'paraguaydivisionprofesional':'paraguayanprimera'})
+TEAM_ALIASES['football'].setdefault('honduranliganacional',[]).extend([
+ ('UPNFM','Lobos UPNFM'),('FC Motagua','Motagua')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -330,6 +362,23 @@ def mapping_rejection(m,scoped_index,exact_index,sport):
  if exact_index.get(exact):return 'competition_or_context_mismatch'
  if scoped:return 'kickoff_outside_window'
  return 'participant_or_competition_unresolved'
+def football_mapping_audit(catalog):
+ # Distinguish canonical links from supplemental fixtures and unresolved rows.
+ # Group by original provider league and diagnostic, never guess identities.
+ states=Counter();reasons=Counter();leagues=defaultdict(Counter)
+ for e in catalog:
+  state=e.get('state','unknown');league=e.get('league') or '(missing league)'
+  states[state]+=1;leagues[league][state]+=1
+  if state!='matched':
+   reasons[e.get('mappingDiagnostic') or e.get('reason') or 'unknown']+=1
+ total=len(catalog)
+ def pct(n,d):return round(100*n/d,2) if d else None
+ ranked=[]
+ for league,c in leagues.items():
+  n=sum(c.values())
+  ranked.append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'canonicalPct':pct(c['matched'],n)})
+ ranked.sort(key=lambda r:(-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))
+ return {'total':total,'states':dict(states),'canonicalPct':pct(states['matched'],total),'canonicalOrSupplementalPct':pct(states['matched']+states['supplemental'],total),'targetCanonicalCount':(4*total+4)//5,'gapTo80Pct':max(0,(4*total+4)//5-states['matched']),'unresolvedReasons':dict(reasons),'leagues':ranked}
 def review_candidates(m,rows,sport):
  # Suggestions only. Limit output and do not publish provider raw payloads.
  start=instant(m.get('kickoff_utc'))
@@ -892,7 +941,9 @@ def import_board(payload,sport,stamp,dist=D):
  # Separate private evidence store, not a master fixture rewrite. Every
  # mapping is independently revalidated on the next board; never trust ID alone.
  if dist==D:
-  save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),{'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog})
+  mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
+  if sport=='football':mapping_doc['coverageAudit']=football_mapping_audit(catalog)
+  save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
