@@ -470,7 +470,19 @@ def football_duplicate_evidence(m,index):
  if len(rows)<2:return None
  exact=[r for r in rows if instant(r['start'])==start]
  ids=sorted({str(r['id']) for r in rows})
- return {'candidateIds':ids,'candidateCount':len(rows),'exactKickoffCount':len(exact),
+ # Classify only known ID namespaces. Unknown namespaces are never evidence
+ # of a distinct provider or a shared event identity.
+ providers=defaultdict(set)
+ for mid in ids:
+  provider=next((p for p in ('espn','betapilive','api-football','thesportsdb') if mid.startswith(p+'-football-')),'unknown')
+  providers[provider].add(mid)
+ known={p:len(v) for p,v in sorted(providers.items()) if p!='unknown'}
+ classification=('repeated_canonical_id' if len(ids)<len(rows) else
+  'unknown_namespace' if 'unknown' in providers else
+  'same_provider_multiple_ids' if any(n>1 for n in known.values()) else
+  'cross_provider_candidates')
+ return {'providerIdCounts':known,'unknownIdCount':len(providers.get('unknown',set())),
+  'classification':classification,'candidateIds':ids,'candidateCount':len(rows),'exactKickoffCount':len(exact),
   'distinctIds':len(ids),'allExactKickoff':len(exact)==len(rows),
   'hasSourceConflicts':any(bool(r.get('sourceConflicts')) for r in rows),
   'status':'review_required'}
