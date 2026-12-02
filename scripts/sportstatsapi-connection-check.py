@@ -48,8 +48,9 @@ def safe_report(payload, headers, now=None):
     meta = payload.get("meta")
     if not isinstance(meta, dict):
         return {"status": "invalid_response"}
+    audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
     def team_ok(team):
-        return isinstance(team, dict) and type(team.get("id")) is int and team["id"] > 0 and isinstance(team.get("name"), str) and bool(team["name"].strip())
+        return isinstance(team,dict) and (audit["identifier"](team.get("id")) is not None or audit["public_code"](team.get("code"),"t") is not None) and isinstance(team.get("name"),str) and bool(team["name"].strip())
     def valid_start(r):
         try:
             t = dt.datetime.fromisoformat(r["start_at"].replace("Z", "+00:00"))
@@ -67,6 +68,8 @@ def safe_report(payload, headers, now=None):
         "responseAgeSeconds": age,
         "returnedMatches": len(rows),
         "withTeamIdentifiers": sum(team_ok(r.get("home_team")) and team_ok(r.get("away_team")) for r in rows),
+        "withCompleteFixtureIdentity": sum(audit["fixture_ids"](r) is not None for r in rows),
+        "withCodeFixtureIdentity": sum(bool(ids and isinstance(ids[0],str)) for r in rows for ids in [audit["fixture_ids"](r)]),
         "withStartTime": sum(valid_start(r) for r in rows),
         "withSetScoreObjects": sum(isinstance(r.get("set_scores"), dict) and bool(r["set_scores"]) for r in rows),
         "hasMore": meta.get("has_more") is True
@@ -83,11 +86,21 @@ def source_credits(meta):
         credits.append({k:s[k] for k in ("name","licence","attribution")})
     return credits
 
+def complete_source_page(payload):
+    meta=payload.get("meta")
+    rows=payload.get("data")
+    if not isinstance(meta,dict) or not isinstance(rows,list) or meta.get("warnings") or meta.get("next_cursor"):return False
+    if "offset" in meta and (type(meta["offset"]) is not int or meta["offset"]!=0):return False
+    if "total" in meta and (type(meta["total"]) is not int or meta["total"]!=len(rows)):return False
+    if meta.get("has_more") is False:return True
+    # Offset-paginated endpoints may omit has_more (cursor lists use it).
+    return "has_more" not in meta and type(meta.get("offset")) is int and meta["offset"]==0 and type(meta.get("total")) is int and meta["total"]==len(rows) and type(meta.get("limit")) is int and len(rows)<=meta["limit"]<=100
+
 def recovery_preview(payload,local,day,audit,now):
     meta=payload["meta"]
     credits=source_credits(meta)
     if credits is None:return None,"source_licences_unverified"
-    if meta.get("has_more") is not False or meta.get("warnings") or meta.get("next_cursor"):return None,"incomplete_or_warned_source_page"
+    if not complete_source_page(payload):return None,"incomplete_or_warned_source_page"
     cells=[]
     counts=audit["compare"](payload["data"],local,day,preview=cells)
     return {"schemaVersion":1,"purpose":"personal_review_only_not_imported","credit":"Data: SportStatsAPI","creditUrl":"https://sportstatsapi.com","sourceCredits":credits,"checkedAt":now.isoformat(),"dateUtc":day,"matchesWithPotentialRecovery":counts["potentialFinalSetRecovery"],"proposedMissingCells":cells},"ready"
@@ -115,7 +128,7 @@ def probe(token, day, opener=None, local=None, now=None, private_preview=None):
                 audit=runpy.run_path(str(Path(__file__).with_name("sportstatsapi-volleyball-audit.py")))
                 report["coverageDiagnostic"]=audit["compare"](payload["data"],local,day)
                 report["identitySchemaDiagnostic"]=audit["identity_schema"](payload["data"])
-                report["coverageDiagnostic"]["sourcePageComplete"]=report["hasMore"] is False and payload["meta"].get("has_more") is False
+                report["coverageDiagnostic"]["sourcePageComplete"]=complete_source_page(payload)
                 if private_preview is not None:
                     proposed,status=recovery_preview(payload,local,day,audit,now)
                     report["privatePreviewStatus"]=status
