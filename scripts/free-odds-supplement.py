@@ -459,6 +459,19 @@ def mapping_rejection(m,scoped_index,exact_index,sport):
  if exact_index.get(exact):return 'competition_or_context_mismatch'
  if scoped:return 'kickoff_outside_window'
  return 'participant_or_competition_unresolved'
+def football_duplicate_evidence(m,index):
+ # Exact scoped identity clusters are review evidence, not permission to merge.
+ league=league_key(m.get('league'),'football');start=instant(m.get('kickoff_utc'))
+ h,a=(team_key(m.get(k),'football',league) for k in ('home','away'))
+ if not league or not start or not h or not a or h==a:return None
+ rows=[r for r in index.get((league,tuple(sorted((h,a)))),[]) if compatible_context(m,r) and instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
+ if len(rows)<2:return None
+ exact=[r for r in rows if instant(r['start'])==start]
+ ids=sorted({str(r['id']) for r in rows})
+ return {'candidateIds':ids,'candidateCount':len(rows),'exactKickoffCount':len(exact),
+  'distinctIds':len(ids),'allExactKickoff':len(exact)==len(rows),
+  'hasSourceConflicts':any(bool(r.get('sourceConflicts')) for r in rows),
+  'status':'review_required'}
 def football_mapping_audit(catalog):
  # Distinguish canonical links from supplemental fixtures and unresolved rows.
  # Group by original provider league and diagnostic, never guess identities.
