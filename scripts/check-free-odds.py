@@ -1054,3 +1054,42 @@ with tempfile.TemporaryDirectory() as tmp:
   assert not ticket.exists() and local_git(origin,'rev-parse','main')==policy_head
   assert local_git(work,'status','--porcelain')==original_status
 print('PASS: isolated current-main reservation preserves dirty worktree and index; same-hour and changed-policy guards')
+
+# Distinguish genuine Double Chance from a combined goal-range offer.
+# Test only observations already processed by the existing quote parser.
+dc_stamp=M['instant']('2026-12-02T12:49:00Z')
+dc_match={'id':'dc-1','home':'Home FC','away':'Away FC','league':'Test League','kickoff_utc':'2026-12-02T15:00:00Z',
+ 'group_status':{'dc':{'polled_at':dc_stamp.isoformat()}}}
+dc_row={'id':'fixture-dc','a':'Home FC','b':'Away FC','competition':'Test League','start':dc_match['kickoff_utc']}
+def dc_quote(label,**extra):
+ return {'fixture_id':'dc-1','phase':'prematch','ts':(dc_stamp-dt.timedelta(minutes=10)).isoformat(),'odds_dec':1.8,'suspended':False,'group_name':'Double Chance','group_id':'dc','label':label,**extra}
+def dc_audit(quotes,match=dc_match):
+ source=__import__('collections').Counter();rejected=__import__('collections').Counter();accepted=[]
+ for q in quotes:
+  if q['group_name']=='Double Chance':
+   source['exact']+=1
+   r=M['market_row'](q,match,dc_row,'football',dc_stamp,rejected)
+  else:
+   source['combined']+=1
+   r=M['market_row'](q,match,dc_row,'football',dc_stamp)
+  if r:accepted.append(r)
+ return M['football_double_chance_audit'](quotes,accepted,source,rejected,dc_stamp)
+triplet=[dc_quote(s) for s in ('1X','12','X2')]
+complete=dc_audit(triplet)
+assert complete['state']=='source_recent_complete_set' and complete['confirmedRecentQuotes']==3
+assert dc_audit(triplet[:2])['state']=='source_recent_partial_or_conflicting'
+assert dc_audit(triplet+[dc_quote('1X',odds_dec=2.0)])['state']=='source_recent_partial_or_conflicting'
+assert dc_audit(triplet,{**dc_match,'group_status':{}})['state']=='no_recent_confirmed_quotes'
+assert dc_audit([dc_quote('1X',group_name='Double Chance/Goals Range')])['state']=='combined_only'
+bad=dc_audit([dc_quote('1X',suspended=True),dc_quote('invalid')])
+assert bad['state']=='no_accepted_full_match_quotes'
+assert bad['rejectedExactQuotes']=={'suspended':1,'market_or_selection_unmapped':1}
+assert dc_audit([])['state']=='no_exact_market'
+assert M['football_double_chance_audit']({},[],__import__('collections').Counter(),{},dc_stamp)['state']=='invalid_quote_container'
+catalog=[{'state':'matched','kickoffUtc':'2026-12-02T16:00:00Z','doubleChanceAudit':complete},
+ {'state':'matched','kickoffUtc':'2026-12-02T17:00:00Z','doubleChanceAudit':bad},
+ {'state':'review_only','kickoffUtc':'2026-12-02T12:00:00Z','doubleChanceAudit':complete}]
+summary=M['football_double_chance_summary'](catalog,dt.date(2026,12,2))
+assert summary['allMatched']['matchedFixtures']==2 and summary['todayMatched']['matchedFixtures']==1
+assert summary['allMatched']['sourceExactQuotes']==5 and summary['todayMatched']['confirmedRecentQuotes']==3
+print('PASS football exact Double Chance source coverage, combined market exclusion, rejected/stale/partial quotes and Bangkok date isolation')
