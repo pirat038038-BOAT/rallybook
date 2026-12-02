@@ -381,7 +381,11 @@ with tempfile.TemporaryDirectory() as tmp:
  assert M['reservation_preflight'](runner)=='fast_forwarded'
  assert (runner/'independent.txt').read_text()=='verified local data'
  remote_ledger=M['read'](runner/ledger_rel,{})
- assert M['plan'](remote_ledger,stamp,['basketball'])==[]
+ reservation_stamp=dt.datetime(2026,11,28,1,tzinfo=dt.timezone.utc)
+ assert remote_ledger['days']['2026-11-28']['basketball']==2
+ assert M['plan'](remote_ledger,reservation_stamp,['basketball'])==[]
+ assert M['reserve_import_slots'](remote_ledger,reservation_stamp,['basketball'])==['basketball']
+ assert M['reserve_import_slots'](remote_ledger,reservation_stamp,['basketball'])==[]
  # A concurrent change to the dirty data file must not be overwritten.
  (writer/'independent.txt').write_text('remote data')
  g(writer,'add','.');g(writer,'commit','-m','overlap');g(writer,'push','origin','main')
