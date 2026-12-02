@@ -174,7 +174,7 @@ def verified_detail_score(cell,order,record):
 
 def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
- body=fetch(record['source']);doc=html.fromstring(body);table=doc.xpath('//table[contains(@class,"gDetail")]')
+ body=fetch(record['source']);doc=html.fromstring(body);table=doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]')
  if not table:raise ValueError('No match detail scoreboard')
  parser=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
  order,groups=parser['sides'](doc,record['players'])
