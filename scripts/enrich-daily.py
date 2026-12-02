@@ -9,6 +9,24 @@ fetch=runpy.run_path(str(ROOT/'scripts/enrich-schedule.py'))['fetch']
 FIELDS=('surface','prize','currency','venue','hostName','metadataSource','level')
 def canonical(url):
     return url.split('?')[0].rstrip('/')+'/'
+def explicit_heading_code(event, observation):
+    # Reuse the edition heading already returned by the existing metadata
+    # request, not prize money or a guessed tour. Do not promote unlinked groups.
+    if event.get('eventIdentity')=='unlinked_source_group' or event.get('level')!='ITF':return None
+    if not isinstance(observation,dict) or observation.get('error'):return None
+    url=event.get('url');source=observation.get('url');title=observation.get('title')
+    if not all(isinstance(v,str) for v in (url,source,title)):return None
+    edition=re.fullmatch(r'https://www\.tennisexplorer\.com/[a-z0-9-]+/(20[0-9]{2})/(atp-men|wta-women)/?(?:\?type=(?:single|double))?',url)
+    if not edition or canonical(url)!=canonical(source):return None
+    if not re.search(r'\b'+edition[1]+r'\b',title):return None
+    code=re.match(r'^(?:ITF\s+)?(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100))\b(?=\s|[-:]|$)',title.strip(),re.I)
+    if not code:return None
+    if re.search(r'\b(?:UTR|junior|wheelchair|exhibition|challenger|WTA)\b',title,re.I):return None
+    code=code[1].upper();gender='men' if code.startswith('M') else 'women'
+    if event.get('gender')!=gender or edition[2]!=('atp-men' if gender=='men' else 'wta-women'):return None
+    if event.get('itfEditionCode') not in (None,'',code):return None
+    return code
+
 def enrich(documents, profiles=False):
     events={}; shared={}
     for d in documents:
@@ -29,7 +47,7 @@ def enrich(documents, profiles=False):
         for url,meta in json.loads(overrides.read_text()).items():
             shared.setdefault(canonical(url),{}).update({k:v for k,v in meta.items() if k in FIELDS})
     urls=sorted({canonical(e['url']) for e in events.values() if e.get('eventIdentity')!='unlinked_source_group' and 'tennisexplorer.com/' in e['url'] and (not shared.get(canonical(e['url']),{}).get('surface') or not shared.get(canonical(e['url']),{}).get('prize'))})
-    failures=[]
+    failures=[];heading_observations={}
     def retrieve(u):
         r=fetch(u,'event')
         if r.get('error'):r=fetch(u,'event')
@@ -37,6 +55,7 @@ def enrich(documents, profiles=False):
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
         for i,r in enumerate(pool.map(retrieve,urls)):
             if r.get('error'):failures.append(r['url']);continue
+            heading_observations[canonical(r['url'])]=r
             shared.setdefault(canonical(r['url']),{}).update({k:v for k,v in r.items() if k in FIELDS and v is not None and (k!='level' or v not in ('ATP','WTA','Challenger','ITF'))})
             if r.get('surface') or r.get('prize'):shared[canonical(r['url'])]['metadataSource']=r.get('source',r['url'])
             if (i+1)%50==0:print('Tournament metadata',i+1,'/',len(urls),flush=True)
@@ -44,6 +63,10 @@ def enrich(documents, profiles=False):
     for d in documents:
         for e in d.get('events',{}).values():
             if e.get('eventIdentity')=='unlinked_source_group':continue
+            observation=heading_observations.get(canonical(e['url']))
+            code=explicit_heading_code(e,observation)
+            if code and not e.get('itfEditionCode'):
+                e.update(itfEditionCode=code,itfEditionCodeSource='verified edition metadata heading');changed+=1
             for k,v in shared.get(canonical(e['url']),{}).items():
                 if e.get(k) is None or (k=='level' and e.get(k) in ('ATP','WTA','Challenger','ITF')):e[k]=v;changed+=1
     print('Metadata fields filled',changed,'fetch errors',len(failures),flush=True)
