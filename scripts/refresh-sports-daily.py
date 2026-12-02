@@ -834,6 +834,27 @@ def volleyball_page_hints(previous,reports,today,now):
   accept(day,report,report.get('checkedAt'))
  return result
 
+def current_beta_wave(jobs,today,fetch,pool):
+ # Complete each sport's current-day board (including follow-up pages)
+ # before any other date can compete for the shared hourly Beta budget.
+ # Keep the first four independent public jobs running concurrently.
+ # No extra requests, new workers, or changes to provider limits.
+ current=[j for j in jobs if j[0]=='beta' and j[4]==today]
+ if not current:
+  yield from pool.map(fetch,jobs);return
+ rest=[j for j in jobs if not (j[0]=='beta' and j[4]==today)]
+ early=[j for j in rest if j[0]!='beta'][:max(0,8-len(current))]
+ remaining=list(rest)
+ for job in early:remaining.remove(job)
+ wave=[pool.submit(fetch,j) for j in current]
+ independent=[pool.submit(fetch,j) for j in early]
+ for future in wave:yield future.result()
+ # Submit the original remaining work as soon as all current boards
+ # finish, even if an independent early job is still running.
+ later=pool.map(fetch,remaining)
+ for future in independent:yield future.result()
+ yield from later
+
 def refresh(center=None,back=3,ahead=7,seconds=150):
  now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
  # Interleave providers and dates, giving today's/tomorrow's coverage first priority.
@@ -901,7 +922,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   sa_job=optional.submit(SPORTSAPI['collect'],optional_days,deadline=deadline)
   ba_job=optional.submit(BADMINTONAPI['collect_free'],dt.datetime.now(TZ),{day.isoformat() for day in days},player_names=prior_names)
   with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-   for i,(sport,rows,report) in enumerate(pool.map(fetch,jobs),1):
+   for i,(sport,rows,report) in enumerate(current_beta_wave(jobs,today,fetch,pool),1):
     results[sport].extend(rows);reports[sport].append(report)
     if i%40==0:print('Sports source checks',i,'/',len(jobs),flush=True)
   for provider,job in [('SportsAPI',sa_job),('Badminton API',ba_job)]:
