@@ -3,7 +3,7 @@ Only documented zero-cost endpoints. Never publish provider data or print keys.
 The workflow has no deployment, billing, subscription, or repository-write action.
 """
 import datetime as dt
-import json,os,time,urllib.request,urllib.parse,urllib.error
+import json,os,time,urllib.request,urllib.parse,urllib.error,pathlib,runpy
 from zoneinfo import ZoneInfo
 
 BASE='https://api.balldontlie.io'
@@ -79,8 +79,9 @@ def select_scope(event,requested,stamp):
  raise Stop('invalid_scope_or_event')
 def main():
  event=os.environ.get('GITHUB_EVENT_NAME')
- if os.environ.get('GITHUB_ACTIONS')!='true' or event not in ('workflow_dispatch','schedule') or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook':
-  raise SystemExit('Main-branch capability probe only')
+ guard=runpy.run_path(str(pathlib.Path(__file__).with_name('basketball-private-context.py')))['private_main_context']
+ if not guard(os.environ,('workflow_dispatch','schedule')):
+  raise SystemExit('Private main basketball capability probe required')
  stamp=dt.datetime.now(dt.timezone.utc)
  scope=select_scope(event,os.environ.get('BDL_SCOPE',''),stamp)
  report=probe(scope,os.environ.get('BALLDONTLIE_FREE_KEY'),stamp)

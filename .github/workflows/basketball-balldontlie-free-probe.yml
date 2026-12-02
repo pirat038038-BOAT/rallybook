@@ -16,6 +16,7 @@ on:
           - wnba
   pull_request:
     paths:
+      - 'scripts/basketball-private-context.py'
       - 'scripts/probe-balldontlie-basketball-free.py'
       - 'scripts/check-balldontlie-basketball-free.py'
       - '.github/workflows/basketball-balldontlie-free-probe.yml'
@@ -35,7 +36,7 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-balldontlie-basketball-free.py
   probe:
-    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' && github.repository == 'pirat038038-BOAT/rallybook' && github.event.repository.private == true
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 3
