@@ -466,3 +466,34 @@ fingerprint=R['detail_listing_fingerprint'](r)
 r['evidence']['listingUnconfirmedTerminalStatus']='WALKOVER'
 assert R['detail_listing_fingerprint'](r)!=fingerprint
 print('PASS: fresh listings with unknown terminal winner remain eligible, confirmed winners are preserved, and terminal label changes reset retry evidence.')
+
+
+# A scoreless walkover with a verified winner must survive pending listings.
+walkover=copy.deepcopy(terminal_row)
+walkover[5:8]=['walkover',2,'']
+walkover[16]={'statusCode':'WALKOVER','detailExplicitWinner':2}
+for reverse in (False,True):
+ candidate=pending_result()
+ if reverse:candidate['players'].reverse()
+ remaining,preserved=R['unresolved_detail_candidates']({candidate['id']:candidate},{candidate['id']:(candidate['date'],walkover)},retry_now)
+ assert remaining==[] and preserved==1
+ assert candidate['status']=='walkover' and candidate['winner']==(1 if reverse else 2)
+ assert candidate['score']=='' and candidate['setScores']==[]
+ assert candidate['evidence']['terminalPreservedFrom']==walkover[16]
+ # The next refresh must preserve the same result in its saved orientation.
+ saved=copy.deepcopy(walkover)
+ saved[3:5]=[R['key'](p['url']) for p in candidate['players']]
+ saved[6]=candidate['winner'];saved[16]=candidate['evidence']
+ again=pending_result()
+ assert R['retain_verified_terminal'](again,saved) and again['winner']==2
+for patch in ({5:'walkover',6:None},{16:{}},{16:{'statusCode':'WALKOVER','detailExplicitWinner':1}},{7:'6-4'},{3:'player/wrong'},{12:'2026-11-04'}):
+ bad=copy.deepcopy(walkover)
+ for idx,value in patch.items():bad[idx]=value
+ candidate=pending_result()
+ assert not R['retain_verified_terminal'](candidate,bad)
+candidate=pending_result();candidate.update(score='6-4',setScores=[[6,4]])
+assert not R['retain_verified_terminal'](candidate,walkover)
+for state in ('cancelled','retired','completed'):
+ candidate=pending_result();candidate['status']=state
+ assert not R['retain_verified_terminal'](candidate,walkover)
+print('PASS: verified scoreless walkover preservation, repeated A/B reversal, and conflicting or incomplete evidence rejection.')
