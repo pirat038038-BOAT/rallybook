@@ -129,6 +129,9 @@ def retain_previous_markets(result,previous):
  count=0
  for k,groups in previous.get('markets',{}).items():
   if k not in result['markets'] or not groups or result['markets'][k]:continue
+  # An explicitly contradictory source response is not simple absence.
+  # Never revive an entire old family after its current quotes were rejected.
+  if result.get('conflictingSelectionsRejected',{}).get(k):continue
   prior=previous.get('retainedMarkets',{}).get(k,{})
   checked=prior.get('checkedAt') or previous.get('checkedAt')
   try:
@@ -357,6 +360,11 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     tally_source_outcome(audit,category,row[5],winner_source_outcome(result,error))
     source_outcomes=market_source_outcomes(result,error)
     tally_market_outcomes(audit,category,row[5],source_outcomes)
+    if result:
+     for family,n in result.get('conflictingSelectionsRejected',{}).items():
+      if type(n) is int and n>0:
+       for counters in (audit.setdefault('conflictingSelectionsRejected',{}),audit.setdefault('conflictsByCategory',{}).setdefault(category,{})):
+        counters[family]=counters.get(family,0)+n
     if error:
      audit['failed']+=1
      prior[mid]={**old,'day':day,'category':category,'lastAttemptAt':error['checkedAt'],'lastError':error['error']};errors.append(error)
@@ -380,7 +388,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     metadata['winnerCheckedAt']=result['checkedAt'] if metadata['winnerComplete'] and 'moneyline' not in result.get('retainedMarkets',{}) else ((result.get('retainedMarkets',{}).get('moneyline') or {}).get('checkedAt') if metadata['winnerComplete'] else None)
     if not old.get('checkedAt'):counts['checked']+=1;day_counts['checked']+=1
     if any(groups and k not in result.get('retainedMarkets',{}) for k,groups in result['markets'].items()):audit['withPrices']+=1
-    if bookrows and not old.get('quotes'):counts['withPrices']+=1;day_counts['available']+=1
+    delta=int(bool(bookrows))-int(bool(old.get('quotes')))
+    counts['withPrices']+=delta;day_counts['available']+=delta
     for k,n in metadata['markets'].items():counts[k]+=int(bool(n))-int(bool(old.get('markets',{}).get(k)))
     prior[mid]=metadata;bundle(day)['matches'][mid]=result;dirty.add(day)
   flush();print(json.dumps({'attempted':attempted,'known':len(prior),'withPrices':sum(bool(v.get('quotes')) for v in prior.values()),'errors':len(errors),'seconds':round(time.monotonic()-start)}),flush=True)
