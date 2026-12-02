@@ -149,6 +149,51 @@ def apply(doc,archive,now):
             "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found)),
             "activeArchiveGapReasons":gaps,"activeArchiveRejectionDetails":rejections}
 
+def recover_superlega_round(doc,manifest,now):
+    # Manually corroborated, fixture-specific evidence only. Never bind a
+    # league alias globally or collapse two source rows for one fixture.
+    result={"reviewedRows":0,"matchedRows":0,"genderFilled":0,"roundFilled":0,"conflictingRows":0}
+    if not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
+    if (manifest.get("sport"),manifest.get("season"),manifest.get("gender"),manifest.get("round"),manifest.get("source"))!=("volleyball","2026/27","men","Regular Season - Round 8","https://ww2.legavolley.it/Calendario.asp"):return result
+    stamp=instant(manifest.get("checkedAt"))
+    if not stamp or not 0<=(now-stamp).total_seconds()<=172800:return result
+    fixtures=manifest.get("fixtures")
+    if not isinstance(fixtures,list):return result
+    bindings=defaultdict(list)
+    for fixture in fixtures:
+        if not isinstance(fixture,dict) or type(fixture.get("matchNumber")) is not int or not 43<=fixture["matchNumber"]<=48:continue
+        start=instant(fixture.get("startUtc"))
+        if not start or start.astimezone(TH).date().isoformat()!=doc.get("date"):continue
+        if not isinstance(fixture.get("rows"),list):continue
+        for binding in fixture["rows"]:
+            if isinstance(binding,dict) and isinstance(binding.get("id"),str):bindings[binding["id"]].append((binding,fixture,start))
+    counts=Counter(m["id"] for m in doc["matches"])
+    result["reviewedRows"]=len(bindings)
+    for row in doc["matches"]:
+        mid=row["id"]; candidates=bindings.get(mid,[])
+        if len(candidates)!=1 or counts[mid]!=1:continue
+        binding,fixture,start=candidates[0]
+        fields=("id","provider","a","b","aId","bId","competition","country","discipline")
+        if any(not isinstance(binding.get(k),str) or not binding[k] or row.get(k)!=binding[k] for k in fields):continue
+        if binding["provider"] not in ("Betapilive","Scores24") or binding["country"]!="Italy" or binding["discipline"]!="teams" or instant(row.get("start"))!=start:continue
+        if row.get("sourceConflicts") or row.get("status") not in ("scheduled","live","completed"):continue
+        evidence=row.get("fieldEvidence")
+        if evidence is not None and not isinstance(evidence,dict):continue
+        values={"gender":"men","round":manifest["round"]}
+        def missing(v):return v is None or isinstance(v,str) and v.strip().casefold() in ("","-","—","unknown","n/a","tbd","ไม่ระบุ","ไม่มีข้อมูล")
+        if any(not missing(row.get(k)) and row[k]!=v for k,v in values.items()):
+            result["conflictingRows"]+=1;continue
+        result["matchedRows"]+=1
+        for k,v in values.items():
+            if not missing(row.get(k)):continue
+            row[k]=v
+            if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
+            row["fieldEvidence"][k]={"provider":"Lega Pallavolo Serie A","source":manifest["source"],
+                "corroboratingSource":manifest.get("corroboratingSource"),"checkedAt":manifest["checkedAt"],
+                "officialMatchNumber":fixture["matchNumber"],"season":"2026/27","identityBasis":"exact_reviewed_provider_fixture"}
+            result[k+"Filled"]+=1
+    return result
+
 def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 
@@ -181,6 +226,8 @@ def audit_days(now):
 
 def main():
     now=dt.datetime.now(dt.timezone.utc)
+    try:superlega=json.loads((ROOT/"data/volleyball-superlega-official-round8-20261202.json").read_text())
+    except (OSError,ValueError):superlega=None
     for day in audit_days(now):
         date=day.isoformat()
         daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
@@ -193,6 +240,7 @@ def main():
         archive_present=archived is not None
         if archived is None:archived={"sport":"volleyball","date":date,"records":[]}
         result=apply(doc,archived,now)
+        doc['volleyballOfficialRoundRecovery']=recover_superlega_round(doc,superlega,now)
         form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
         form_doc,form_status=load_snapshot(form,"form",date)
         audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]

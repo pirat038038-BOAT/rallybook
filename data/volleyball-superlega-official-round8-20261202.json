@@ -1,0 +1,183 @@
+{
+  "sport": "volleyball",
+  "competition": "SuperLega Credem Banca",
+  "season": "2026/27",
+  "gender": "men",
+  "round": "Regular Season - Round 8",
+  "checkedAt": "2026-12-02T20:30:03+07:00",
+  "source": "https://ww2.legavolley.it/Calendario.asp",
+  "corroboratingSource": "https://it.volleyballworld.com/volleyball/competitions/superlega/news/superlega-2026-27-8a-giornata-calendario-orari-e-dove-vedere-il-volley-maschilesuperlega-2026-27-8-giornata-calendario-dove-vedere",
+  "localSnapshotCommit": "592047818aab9c55bf7cdcf0d2432f37aac8450f",
+  "policy": "Exact manually reviewed provider row identities, never global team aliases; do not merge duplicate provider rows",
+  "fixtures": [
+    {
+      "matchNumber": 43,
+      "startUtc": "2026-12-02T19:00:00Z",
+      "home": "Rana Verona",
+      "away": "Tinet Prata di Pordenone",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064c56cdd963bcfc39139e",
+          "provider": "Betapilive",
+          "a": "Verona",
+          "b": "Prata di Pordenone",
+          "aId": "5ab12796494765f3ca242988",
+          "bId": "5b570ccdb3cf6d8f7f9e6882",
+          "competition": "Italy. Superlega",
+          "country": "Italy",
+          "discipline": "teams"
+        },
+        {
+          "id": "scores24-volleyball-73076864",
+          "provider": "Scores24",
+          "a": "Verona Volley",
+          "b": "Tinet Prata Di Pordenone",
+          "aId": "24223",
+          "bId": "1374864",
+          "competition": "SuperLega",
+          "country": "Italy",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "matchNumber": 44,
+      "startUtc": "2026-12-02T19:30:00Z",
+      "home": "Itas Trentino",
+      "away": "Pallavolo Padova",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064c56cdd963bcfc3913a0",
+          "provider": "Betapilive",
+          "a": "Trentino",
+          "b": "Padova",
+          "aId": "5ab12771494765f3ca242663",
+          "bId": "5ab95894494765f3ca849944",
+          "competition": "Italy. Superlega",
+          "country": "Italy",
+          "discipline": "teams"
+        },
+        {
+          "id": "scores24-volleyball-73076866",
+          "provider": "Scores24",
+          "a": "Trentino Volley",
+          "b": "Pallavolo Padova",
+          "aId": "24221",
+          "bId": "24218",
+          "competition": "SuperLega",
+          "country": "Italy",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "matchNumber": 45,
+      "startUtc": "2026-12-02T19:00:00Z",
+      "home": "Valsa Group Modena",
+      "away": "Acqua Sant'Anna Cuneo",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6afcaa79cdd963bcfc285118",
+          "provider": "Betapilive",
+          "a": "Modena",
+          "b": "Cuneo",
+          "aId": "5ab7ef39494765f3ca755643",
+          "bId": "5f2c36c9b1b47b36c05b4172",
+          "competition": "Italy. Superlega",
+          "country": "Italy",
+          "discipline": "teams"
+        },
+        {
+          "id": "scores24-volleyball-73076868",
+          "provider": "Scores24",
+          "a": "Modena Volley",
+          "b": "Cuneo Volley",
+          "aId": "24229",
+          "bId": "466813",
+          "competition": "SuperLega",
+          "country": "Italy",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "matchNumber": 46,
+      "startUtc": "2026-12-03T19:45:00Z",
+      "home": "Gas Sales Bluenergy Piacenza",
+      "away": "Vero Volley Monza",
+      "rows": [
+        {
+          "id": "scores24-volleyball-74019334",
+          "provider": "Scores24",
+          "a": "Gas Sales Piacenza",
+          "b": "Monza",
+          "aId": "466829",
+          "bId": "116354",
+          "competition": "SuperLega",
+          "country": "Italy",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "matchNumber": 47,
+      "startUtc": "2026-12-02T19:00:00Z",
+      "home": "Allianz Milano",
+      "away": "Sir Susa Scai Perugia",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064c56cdd963bcfc39139f",
+          "provider": "Betapilive",
+          "a": "Power Volley Milano",
+          "b": "Sir Susa Scai Perugia",
+          "aId": "5ab95894494765f3ca849942",
+          "bId": "5ab12771494765f3ca242618",
+          "competition": "Italy. Superlega",
+          "country": "Italy",
+          "discipline": "teams"
+        },
+        {
+          "id": "scores24-volleyball-73076872",
+          "provider": "Scores24",
+          "a": "Power Volley Milano",
+          "b": "Perugia Umbria Volley",
+          "aId": "116356",
+          "bId": "78583",
+          "competition": "SuperLega",
+          "country": "Italy",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "matchNumber": 48,
+      "startUtc": "2026-12-02T19:30:00Z",
+      "home": "Cisterna Volley",
+      "away": "Cucine Lube Civitanova",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064c56cdd963bcfc3913a1",
+          "provider": "Betapilive",
+          "a": "Cisterna Volley",
+          "b": "Cucine Lube Civitanova",
+          "aId": "5ab12778494765f3ca2426c4",
+          "bId": "5ab12771494765f3ca242615",
+          "competition": "Italy. Superlega",
+          "country": "Italy",
+          "discipline": "teams"
+        },
+        {
+          "id": "scores24-volleyball-73076874",
+          "provider": "Scores24",
+          "a": "TOP Volley Cisterna",
+          "b": "Volley Civitanova",
+          "aId": "36808",
+          "bId": "24222",
+          "competition": "SuperLega",
+          "country": "Italy",
+          "discipline": "teams"
+        }
+      ]
+    }
+  ]
+}
