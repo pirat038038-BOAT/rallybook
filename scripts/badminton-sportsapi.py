@@ -25,14 +25,23 @@ def quota_state(path,now):
 def save_quota(path,state):
  path.parent.mkdir(parents=True,exist_ok=True)
  tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(state)+'\n');tmp.replace(path)
-def reserve_request(path,now):
+def reserve_request(path,now,paced=False):
  # Charge each attempt before sending. Preserve provider backoff across runs,
  # including a Retry-After crossing the local ledger's UTC-day reset.
  day,state,until=quota_state(path,now)
  if until is not None and until>now:raise QuotaDeferred('Provider rate limit cooldown until '+until.isoformat())
  count=state['attempts'] if state['date']==day else 0
  if count>=DAILY_CAP:raise QuotaDeferred('Local daily request limit reached')
- save_quota(path,{'date':day,'attempts':count+1})
+ # Persist the UTC-hour usage as well as the daily total. Frequent manual
+ # or shared refreshes cannot exhaust tomorrow's remaining hourly allocation.
+ hour=now.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H')
+ hourly=state.get('hourAttempts',0) if state.get('hour')==hour else 0
+ if type(hourly) is not int or hourly<0:raise ValueError('Invalid hourly quota ledger')
+ if paced:
+  ceiling=DAILY_CAP*(now.astimezone(dt.timezone.utc).hour+1)//24
+  if count>=ceiling:raise QuotaDeferred('Local paced daily quota reserved for later hours')
+  if hourly>=HOURLY_CAP:raise QuotaDeferred('Local hourly request limit reached')
+ save_quota(path,{'date':day,'attempts':count+1,'hour':hour,'hourAttempts':hourly+1})
  return count+1
 def record_rate_limit(path,now,retry_after=None):
  day,state,previous=quota_state(path,now)
@@ -45,7 +54,9 @@ def record_rate_limit(path,now,retry_after=None):
    if hinted.tzinfo is not None:until=max(until,hinted)
   except (ValueError,TypeError,OverflowError):pass
  if previous is not None:until=max(until,previous)
- save_quota(path,{'date':day,'attempts':state['attempts'] if state['date']==day else 0,'cooldownUntil':until.astimezone(dt.timezone.utc).isoformat()})
+ record={'date':day,'attempts':state['attempts'] if state['date']==day else 0,'cooldownUntil':until.astimezone(dt.timezone.utc).isoformat()}
+ if state['date']==day and 'hour' in state:record.update(hour=state['hour'],hourAttempts=state.get('hourAttempts',0))
+ save_quota(path,record)
  return until
 def integer(v):return type(v) is int and v>=0
 def metadata_text(v):
@@ -231,7 +242,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
  def network(url):
   nonlocal remaining
   if remaining is not None and remaining<=0:raise QuotaDeferred('Provider remaining quota exhausted')
-  reserve_request(quota_path,dt.datetime.now(dt.timezone.utc))
+  reserve_request(quota_path,dt.datetime.now(dt.timezone.utc),paced=True)
   req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
   try:
    with urllib.request.urlopen(req,timeout=8) as res:
