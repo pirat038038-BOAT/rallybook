@@ -60,7 +60,7 @@ def queries(body):
  if not m:raise ValueError('No public match hydration')
  return json.loads(json.loads(m[1].decode()))['queries']
 def odds_page(body,sport,day,url,checked,rejected=None):
- wanted=[]
+ wanted=[];accepted={};conflicts=set()
  for q in queries(body):
   key=q['queryKey'][0]
   if key.get('_id')!='sportLeagues':continue
@@ -72,11 +72,18 @@ def odds_page(body,sport,day,url,checked,rejected=None):
     try:
      row=S['normalize'](m,group['league'],sport,checked)
      row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked) if sport=='badminton' else C['score24_quotes'](m,url,checked)
-     wanted.append(row)
+     if sport=='badminton':
+      ident=row['id']
+      if ident in conflicts:raise ValueError('Conflicting badminton odds-board fixture ID')
+      if ident in accepted and accepted[ident]!=row:
+       accepted.pop(ident);conflicts.add(ident)
+       raise ValueError('Conflicting badminton odds-board fixture ID')
+      accepted[ident]=row
+     else:wanted.append(row)
     except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
      if sport!='badminton' or rejected is None:raise
      rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(exc)})
-  return wanted
+  return list(accepted.values()) if sport=='badminton' else wanted
  raise ValueError('Requested odds sport/day not confirmed')
 def standings_page(body,sport,slug,url,checked):
  for q in queries(body):
