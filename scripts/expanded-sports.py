@@ -77,7 +77,13 @@ def aiscore_extract(body,sport,checked):
   except (KeyError,TypeError,ValueError,IndexError) as e:rejected.append({'id':str(m.get('id')),'error':str(e)})
  return rows,{'provider':'AiScore','status':'partial' if rejected else 'ok','events':len(rows),'listedMatches':len(data),'rejected':rejected,'source':AI+'/en/today-matches/'+sport,'checkedAt':checked,'coverage':'All fixtures in the public today list, not a worldwide guarantee'}
 def aiscore_fetch(sport):
- url=AI+'/en/today-matches/'+sport;body,checked=request(url);rows,report=aiscore_extract(body,sport,checked);report['sourceHash']=hashlib.sha256(body).hexdigest();return rows,report
+ url=AI+'/en/today-matches/'+sport;body,checked=request(url);rows,report=aiscore_extract(body,sport,checked);report['sourceHash']=hashlib.sha256(body).hexdigest()
+ if sport=='badminton':
+  report['matches']=len(rows)
+  if url in SOURCE_ERRORS:
+   report['status']='partial';report['retainedObservation']=True
+   report['error']=SOURCE_ERRORS[url]
+ return rows,report
 
 def beta_extract(body,sport,day,page=1):
  doc=html.fromstring(body);nodes=doc.xpath('//script[@id="__NUXT_DATA__" and @type="application/json"]')
@@ -137,4 +143,10 @@ def beta_fetch(sport,day,deadline=None):
  for url,error in list(SOURCE_ERRORS.items()):
   if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
  complete=not failures and not rejected and len(rows)==int(first['gamesCount'])
- return list(rows.values()),{'provider':'Betapilive','date':day,'status':'ok' if complete else 'partial','source':base,'matches':len(rows),'advertisedMatches':first['gamesCount'],'pagesExpected':pages,'pagesLoaded':len(loaded),'pageProofs':page_proofs,'errors':failures,'rejected':rejected,'coverage':'Every accessible dated public page; partial page/count failures are explicit'}
+ report={'provider':'Betapilive','date':day,'status':'ok' if complete else 'partial','source':base,'matches':len(rows),'advertisedMatches':first['gamesCount'],'pagesExpected':pages,'pagesLoaded':len(loaded),'pageProofs':page_proofs,'errors':failures,'rejected':rejected,'coverage':'Every accessible dated public page; partial page/count failures are explicit'}
+ if sport=='badminton':
+  # Keep actual page observation times, including retained cache pages.
+  # A mixed-age board cannot claim every row was checked at refresh time.
+  report['checkedAt']=min((p['checkedAt'] for p in page_proofs),key=lambda v:dt.datetime.fromisoformat(v.replace('Z','+00:00')))
+  report['retainedObservation']=any(url==base or url.startswith(base+'?') for url in SOURCE_ERRORS)
+ return list(rows.values()),report
