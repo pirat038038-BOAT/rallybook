@@ -23,17 +23,6 @@ def parse_event_fields(line):
   value=float(re.sub(r'[, .]','',whole)+('.'+decimal if decimal else ''))
   if 0<value<1e9:result.update(prize=value,currency={'$':'USD','€':'EUR','£':'GBP'}[symbol])
  return result
- except Exception as e:return {'url':url,'error':str(e)}
-if __name__=='__main__':
- records=[r for f in CACHE.glob('*.json') for r in json.loads(f.read_text())['matches'] if '2026-11-01'<=r['date']<='2026-11-10'];events=sorted(set(r['tournament']['url'] for r in records));players=sorted(set(p['url'] for r in records if r['discipline']=='singles' for p in r['players']));jobs=[(u,'event') for u in events]+[(u,'player') for u in players];print('jobs',len(events),len(players),flush=True)
- done=bad=0
- with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
-  for r in ex.map(lambda j:fetch(*j),jobs):
-   done+=1;bad+=bool(r.get('error'))
-   if done%50==0 or r.get('error'):print('metadata',done,'/',len(jobs),'errors',bad,r.get('error',''),flush=True)
- print('metadata done',done,'errors',bad,flush=True)
-:'USD','€':'EUR','£':'GBP'}[symbol])
- return result
 
 def fetch(url,kind,refresh=False):
  path=OUT/(kind+'-'+re.sub('[^a-zA-Z0-9]+','_',url.removeprefix(BASE))+'.json')
@@ -46,7 +35,7 @@ def fetch(url,kind,refresh=False):
   fetch_url=url
   def read(target):
    with urllib.request.urlopen(target,timeout=18) as response:
-    if kind=='event' and edition_identity(response.geturl())!=edition_identity(url):
+    if kind=='event' and edition_identity(url) and edition_identity(response.geturl())!=edition_identity(url):
      raise ValueError('Tournament metadata redirected to a different edition')
     return response.read()
   try:body=read(fetch_url)
@@ -62,9 +51,7 @@ def fetch(url,kind,refresh=False):
    edition=re.search(r'/(20\d{2})/',url)
    if edition and edition[1] not in result['title']:raise ValueError('Tournament edition heading does not match requested year')
    box=doc.xpath('//h1/following-sibling::div[1]');line=text(box[0]) if box else '';country=re.search(r'\(([^()]*)\)$',result['title']);result['hostName']=country[1] if country else None
-   result['surface']=next((v for k,v in [('various surfaces','MIXED'),('clay','CLAY'),('grass','GRASS'),('hard','HARD'),('carpet','CARPET')] if k in line.lower()),None);result['venue']='I' if 'indoors' in line.lower() else None
-   money=re.search(r'([\d, .]+)\s*([$€£])',line)
-   if money:result.update(prize=float(money[1].replace(',','').replace(' ','')),currency={'$':'USD','€':'EUR','£':'GBP'}[money[2]])
+   result.update(parse_event_fields(line))
    point=next((text(r.xpath('./td')[-1]) for r in doc.xpath('//table[contains(@class,"moneydetails")]//tr') if r.xpath('./td') and text(r.xpath('./td')[0]).lower()=='winner'),None)
    result['winnerPoints']=int(point) if point and point.isdigit() else None;result['rounds']={}
    for r in doc.xpath('//table[contains(@class,"result")]//tr'):
