@@ -189,8 +189,16 @@ def recover_unlinked_event(record,doc):
      'level':'ITF' if 'ITF' in name.upper() else 'Challenger' if 'challenger' in name.lower() else 'unconfirmed',
      'surface':None,'prize':None,'currency':None,'eventIdentity':'detail_linked_edition'}
   e['level']=S['explicit_independent_level'](e) or e['level']
-  # An explicit ITF or Challenger designation is required for a generic
-  # Futures group. URL gender alone does not establish tour level.
+  # Some source edition headings use the official event code without the
+  # word ITF. Accept only a leading, bounded code and compatible URL gender.
+  # Do not classify bare city names, prize figures or generic Futures labels.
+  code=re.match(r'^(?:ITF\s+)?(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100))\b(?=\s|[-:])',name,re.I)
+  if code:
+   expected='men' if code[1][0].upper()=='M' else 'women'
+   if expected!=e['gender']:continue
+   if e['level']=='unconfirmed':e['level']='ITF'
+  # Explicit tour evidence is required for a generic Futures group.
+  # URL gender alone does not establish tour level.
   if e['level']=='unconfirmed':continue
   candidates[url]=e
  if len(candidates)!=1:return False
