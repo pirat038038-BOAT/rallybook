@@ -24,12 +24,42 @@ def parse_event_fields(line):
   if 0<value<1e9:result.update(prize=value,currency={'$':'USD','€':'EUR','£':'GBP'}[symbol])
  return result
 
+def parse_event_summary(heading,gender):
+ # Restrict extraction to the edition header's adjacent metadata blocks.
+ # A missing summary never authorizes reading prize tables or match payouts.
+ expected='women' if gender=='women' else 'men'
+ candidates=[]
+ for node in heading.xpath('following-sibling::*[position()<=3]'):
+  if node.tag not in ('div','p','span') or node.xpath('.//table|.//h1|.//h2|.//h3'):break
+  line=text(node).strip()
+  if len(line)>250:break
+  for summary in re.findall(r'\(([^()]*)\)',line):
+   if not re.search(r',\s*'+expected+r'\s*$',summary,re.I):continue
+   candidates.append(parse_event_fields(summary))
+ # Reject conflicting values independently. A missing value is not a conflict.
+ if candidates:
+  out={}
+  for field in ('surface','venue'):
+   values={r[field] for r in candidates if r.get(field)}
+   out[field]=next(iter(values)) if len(values)==1 else None
+  prizes={(r['prize'],r['currency']) for r in candidates if r.get('prize') and r.get('currency')}
+  if len(prizes)==1:out['prize'],out['currency']=next(iter(prizes))
+  return out
+ # Legacy unparenthesized summaries must still be a bounded adjacent
+ # metadata block ending in the expected gender, not arbitrary text.
+ first=heading.xpath('following-sibling::*[1]')
+ if first and first[0].tag in ('div','p','span') and not first[0].xpath('.//table|.//h1|.//h2|.//h3'):
+  line=text(first[0]).strip()
+  if len(line)<=250 and re.search(r',\s*'+expected+r'\s*$',line,re.I):
+   return parse_event_fields(line)
+ return {'surface':None,'venue':None}
+
 def fetch(url,kind,refresh=False):
  path=OUT/(kind+'-'+re.sub('[^a-zA-Z0-9]+','_',url.removeprefix(BASE))+'.json')
  if path.exists() and not refresh:
   try:
    cached=json.loads(path.read_text())
-   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=5) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
+   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=6) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
   except (OSError,ValueError):pass
  try:
   fetch_url=url
@@ -43,7 +73,7 @@ def fetch(url,kind,refresh=False):
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
    body=read(fetch_url)
-  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':5}
+  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':6}
   if kind=='event':
    h=doc.xpath('//h1')
    if not h:raise ValueError('Tournament metadata page has no verified heading')
@@ -51,7 +81,9 @@ def fetch(url,kind,refresh=False):
    edition=re.search(r'/(20\d{2})/',url)
    if edition and edition[1] not in result['title']:raise ValueError('Tournament edition heading does not match requested year')
    box=doc.xpath('//h1/following-sibling::div[1]');line=text(box[0]) if box else '';country=re.search(r'\(([^()]*)\)$',result['title']);result['hostName']=country[1] if country else None
-   result.update(parse_event_fields(line))
+   identity=edition_identity(url)
+   if identity:result.update(parse_event_summary(h[0],'women' if identity[2]=='wta-women' else 'men'))
+   else:result.update(parse_event_fields(line))
    point=next((text(r.xpath('./td')[-1]) for r in doc.xpath('//table[contains(@class,"moneydetails")]//tr') if r.xpath('./td') and text(r.xpath('./td')[0]).lower()=='winner'),None)
    result['winnerPoints']=int(point) if point and point.isdigit() else None;result['rounds']={}
    for r in doc.xpath('//table[contains(@class,"result")]//tr'):
