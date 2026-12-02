@@ -16,6 +16,24 @@ class Review(unittest.TestCase):
         r=row(10,'Example State','Example College','women')
         report=R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)
         self.assertEqual(report['ncaa']['men']['counts'],{'no_canonical_scope':1})
+    def test_ncaa_gender_guard_all_paths(self):
+        I=R['I'];g=source(1,'116','Example State','Example College')
+        def normalized(s):
+            return {'id':s['sourceMatchId'],'leagueId':s['leagueId'],'league':s['competition'],'country':s['country'],'home':s['a'],'away':s['b'],'kickoff_utc':s['start'],'status':s['sourceStatus'],'sport':'API-Basketball'}
+        f=normalized(g)
+        for label in ('NCAA','National Collegiate Athletic Association (NCAA)'):
+            r=row(10,g['a'],g['b'],'women');r['competition']=label
+            _,links,reasons=I['resolve_games']([f],[r],'basketball')
+            self.assertEqual(links,{})
+            self.assertEqual(reasons.get('1'),'ncaa_gender_conflict')
+            r['gender']='men'
+            self.assertIn('1',I['resolve_games']([f],[r],'basketball')[1])
+        w=normalized(source(2,'423','Example State','Example College'))
+        self.assertFalse(I['basketball_ncaa_gender_ok'](w,{'competition':'NCAA','gender':''}))
+        self.assertFalse(I['basketball_ncaa_gender_ok'](w,{'competition':'NCAA Women','gender':'men'}))
+        self.assertTrue(I['basketball_ncaa_gender_ok'](w,{'competition':'NCAA Women','gender':''}))
+        self.assertTrue(I['basketball_ncaa_gender_ok'](w,{'competition':'NCAA','gender':'women'}))
+        self.assertFalse(I['basketball_ncaa_gender_ok'](f,{'competition':'NCAA Women','gender':'men'}))
     def test_conflict_and_date(self):
         r=row(10,'Example State Wildcats','Example College','men');r['sourceConflicts']=['test']
         report=R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)

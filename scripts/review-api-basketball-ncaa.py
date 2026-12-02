@@ -15,8 +15,11 @@ def ncaa_category(row):
     gender=M['textkey'](row.get('gender'))
     if 'ncaa' not in name and 'nationalcollegiateathleticassociation' not in name:return None
     # No inferred women's identity from a men's nickname.
-    if any(x in name for x in ('women','female')) or gender in ('women','female','w'):return 'women'
-    if gender in ('men','male','m'):return 'men'
+    label_women=any(x in name for x in ('women','female'))
+    label_men=not label_women and (name.endswith('men') or name.endswith('male'))
+    if label_women and gender in ('men','male','m') or label_men and gender in ('women','female','w'):return 'conflict'
+    if label_women or gender in ('women','female','w'):return 'women'
+    if label_men or gender in ('men','male','m'):return 'men'
     if name in ('ncaa','nationalcollegiateathleticassociationncaa','nationalcollegiateathleticassociation'):return 'unmarked'
     return 'other'
 def similarity(a,b):

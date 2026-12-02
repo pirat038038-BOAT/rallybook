@@ -94,6 +94,21 @@ BASKETBALL_TEAM_ALIASES={
  ('PH','426','MPBL'):{7347:('Abra Weavers','Abra Solid North Weavers')},
  ('europe','360','EuroCup Women'):{3725:('Panseraikos W','Panserraikos (Women)'),1165:('Ensino W','Ensino Lugo (Women)')},
 }
+def basketball_ncaa_gender_ok(f,row):
+ # NCAA provider league IDs explicitly distinguish the two competitions.
+ # Apply to every binding path, including the shared exact-name resolver.
+ if M['country_key'](f.get('country'))!='US' or f.get('leagueId') not in ('116','423'):return True
+ expected='men' if f['leagueId']=='116' else 'women'
+ gender=M['textkey'](row.get('gender'))
+ label=M['textkey'](row.get('competition'))
+ explicit_gender='women' if gender in ('women','female','w') else 'men' if gender in ('men','male','m') else None
+ label_gender='women' if 'women' in label or 'female' in label else 'men' if label.endswith('men') or label.endswith('male') else None
+ if gender and explicit_gender is None:return False
+ if explicit_gender and explicit_gender!=expected or label_gender and label_gender!=expected:return False
+ # Unmarked historical NCAA men's labels remain valid; women's links
+ # require a positive gender marker rather than an assumed team identity.
+ return expected=='men' or explicit_gender=='women' or label_gender=='women'
+
 def basketball_special_scope(f,row,scope):
  # These two observed labels are not generic regional or playoff rules.
  # Require the observed season for the MPBL stage and explicit women's
@@ -202,6 +217,12 @@ def resolve_games(sources,primary,sport):
   if row_counts[row['id']]!=1 or alias_targets[row['id']]!=1 or base_proposals[row['id']]-{sid}:continue
   if any(other!=sid and bound['id']==row['id'] for other,bound in links.items()):continue
   links[sid]=row
+ # Keep the ambiguity checks intact, then reject contradictory gender
+ # evidence even when the shared exact resolver had already linked a row.
+ by_id={str(f['id']):f for f in valid}
+ for sid,row in list(links.items()):
+  if not basketball_ncaa_gender_ok(by_id[sid],row):
+   del links[sid];reasons[sid]='ncaa_gender_conflict'
  targets=Counter(r['id'] for r in links.values())
  for sid,row in list(links.items()):
   if targets[row['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
