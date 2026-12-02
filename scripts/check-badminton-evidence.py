@@ -133,7 +133,7 @@ print('PASS: yesterday result fallback and actual UTC to Bangkok conversion')
 # merely because their labels and minute of kickoff agree.
 import copy
 tree=ast.parse((root/'scripts/refresh-sports-daily.py').read_text())
-names={'badminton_name_key','badminton_competition_key','badminton_exact_association','badminton_reported_sources','badminton_can_merge','badminton_duplicate_review','badminton_field_fill','deduplicate'}
+names={'badminton_name_key','badminton_competition_key','badminton_exact_association','badminton_merge_proofs','badminton_archive_links','badminton_reported_sources','badminton_can_merge','badminton_duplicate_review','badminton_field_fill','deduplicate'}
 scope={'dt':dt,'collections':collections,'copy':copy,'re':re,'identity':lambda v:''.join(c for c in str(v).lower() if c.isalnum()),'CONTEXT':{'select_price':lambda row:row,'reverse_quote':lambda q:None}}
 exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[]),'badminton-dedup','exec'),scope)
 base={'id':'scores24-badminton-1','provider':'Scores24','source':'https://scores24.live/m-1','checkedAt':'2026-12-01T01:00:00Z','date':'2026-12-01','time':'10:00','start':'2026-12-01T10:00:00+07:00','a':'Alpha','b':'Beta','aId':'1','bId':'2','competition':'Open','gender':'men','discipline':'singles','status':'scheduled','score':[None,None],'prices':[None,None]}
@@ -449,3 +449,27 @@ assert review([long,dict(short,status='withdrawn')])['candidatePairs']==0
 assert review([dict(long,alsoReportedBy=[{'provider':'Third','mappingConflict':True}]),short])['candidatePairs']==0
 assert review([long,dict(short,id=long['id'])])['candidatePairs']==0
 print('PASS: review-only initial aliases, bilateral uniqueness, explicit singles evidence and disputed identity guards')
+
+# Repeated refreshes of the same canonical source must not grow alias
+# lists or silently clear conflicts, even when there is no new cross-source row.
+link={'provider':'Third','source':'https://example.invalid/archive','checkedAt':stamp1,'sourceMatchId':'third-badminton-1','teamIds':['third-a','third-b']}
+current=dict(base,alsoReportedBy=[link])
+prior=dict(base,alsoReportedBy=[copy.deepcopy(link)])
+for _ in range(5):
+ current['alsoReportedBy']=scope['badminton_archive_links'](current,prior)
+ assert len(current['alsoReportedBy'])==1 and current['alsoReportedBy'][0]['sourceMatchId']==link['sourceMatchId']
+prior['alsoReportedBy']=[dict(link,teamIds=['different','third-b'])]
+current['alsoReportedBy']=scope['badminton_archive_links'](current,prior)
+assert len(current['alsoReportedBy'])==1 and current['alsoReportedBy'][0]['mappingConflict']
+assert scope['deduplicate']([current])[0]['alsoReportedBy']==current['alsoReportedBy']
+# Existing field evidence cannot be copied from a disputed association.
+field={'provider':'Third','source':link['source'],'checkedAt':stamp1}
+target=dict(base,country='')
+source=dict(other,country='THA',fieldEvidence={'country':field},alsoReportedBy=current['alsoReportedBy'])
+scope['badminton_field_fill'](target,source)
+assert target['country']==''
+source=dict(other,country='THA',fieldEvidence={'country':field},alsoReportedBy=[link])
+target=dict(base,country='',alsoReportedBy=current['alsoReportedBy'])
+scope['badminton_field_fill'](target,source)
+assert target['country']==''
+print('PASS: same-source archive refresh mapping reconciliation and disputed field recovery guard')
