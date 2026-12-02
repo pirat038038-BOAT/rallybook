@@ -385,3 +385,25 @@ assert Y['detail_failure_reason'](ValueError('sensitive unrecognized value'))=='
 assert Y['detail_failure_reason'](KeyError('private_key_name'))=='missing_detail_field'
 assert Y['detail_failure_reason'](urllib.error.HTTPError('https://example.invalid',403,'private',{},None))=='http_error'
 print('PASS: specific bounded detail rejection reasons')
+
+# Production reported 24 participant strings but no eligible detail rows.
+# Identify the next blocker without changing acceptance or request limits.
+cases=[(dict(summary,id='ev_no_games',games=[]),'incomplete_games'),
+       (dict(summary,id='ev_bad_game',games=[[21,20],[21,17]]),'invalid_game_score'),
+       (dict(summary,id='ev_bad_winner',winner=True),'invalid_match_score'),
+       (dict(summary,id='ev_bad_tour',tournament={'id':'bad','name':'Test'}),'tournament_identity'),
+       (dict(summary,id='ev_bad_name',side1={'players':['unknown']}),'participant_identity'),
+       (dict(summary,id='ev_bad_start',start='2026-12-01'),'start_timezone'),
+       (dict(summary,id='ev_outside',start='2026-11-30T01:00:00Z'),'outside_yesterday_utc')]
+for row,reason in cases:
+ assert Y['detail_eligibility'](row,clock,day)==reason
+ assert not Y['detail_candidate'](row,clock,day)
+candidates=[]
+rows,report=Y['collect'](clock,day,fetch=lambda:{'data':[summary,*[row for row,reason in cases]],'meta':{'as_of':stamp}},enabled=True,detail_candidates=candidates)
+assert not rows and candidates==[summary]
+assert report['detailEligibilityReasons']==dict([('eligible',1)]+[(reason,1) for row,reason in cases])
+assert 'ev_no_games' not in str(report) and 'unknown' not in str(report['detailEligibilityReasons'])
+candidates=[]
+rows,report=Y['collect'](clock,day,fetch=lambda:{'data':[summary,summary],'meta':{'as_of':stamp}},enabled=True,detail_candidates=candidates)
+assert not candidates and report['detailEligibilityReasons']=={'duplicate_event_observation':2}
+print('PASS: exact detail eligibility reason counts without relaxing result validation')
