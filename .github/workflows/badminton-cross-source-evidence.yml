@@ -5,6 +5,7 @@ on:
       - "scripts/refresh-sports-daily.py"
       - "scripts/refresh-sports-context.py"
       - "scripts/scores24-sports.py"
+      - "scripts/scores24-markets.py"
       - "scripts/check-badminton-price-audit.py"
       - "scripts/badminton-sportsapi.py"
       - "scripts/check-badminton-evidence.py"

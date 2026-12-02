@@ -249,6 +249,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    for row,ctx,q,check in P['resolve_batch'](data,sport,slugs,targets,stamp,conflicts):
     state.setdefault('marketChecks',{})[row['id']]=check
     status=check['status'];health['statuses'][status]=health['statuses'].get(status,0)+1
+    if sport=='badminton':
+     reason=check.get('priceGapReason','unclassified')
+     gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
     if q:
      health['verifiedQuotes']+=1
      row['priceQuotes']=row.get('priceQuotes',[])+[q];C['merge_offers'](state,row['id'],[q])

@@ -87,3 +87,37 @@ for changes,expect in (
     idx={scope['signature'](m):[prior]}
     assert scope['merge_badminton_board'](m,docs,idx,{})==expect,changes
 print('PASS: six exact fixture binding cases')
+
+# Real exact-event resolver, synthetic response data. Diagnosis must not
+# change the original quote, status or number of resolved bindings.
+import runpy
+P=runpy.run_path(str(root/'scores24-markets.py'))
+ctx={'source':'https://scores24.live/en/badminton/m-example','providerMatchId':'42','sourceTeamIds':['a','b'],'teamIds':['a','b']}
+target={'example':[(row,ctx)]}
+event={'id':42,'slug':'example','sport_slug':'badminton'}
+cases=[
+ (dict(event,markets=[]),'no_markets','no_price'),
+ (dict(event,markets=17),'invalid_market_container','invalid_identity_or_market'),
+ (dict(event,markets=[{'name':'other'}]),'no_winner_market','no_price'),
+ (dict(event,markets=[markets[0]]),'missing_winner_side','no_price'),
+ (dict(event,markets=[dict(markets[0],value=True),markets[1]]),'invalid_winner_price','no_price'),
+ (dict(event,markets=markets+[dict(markets[0],value=1.9)]),'conflicting_winner_selections','invalid_identity_or_market'),
+ (dict(event,markets=[dict(markets[0],bookmaker=None),markets[1]]),'bookmaker_not_disclosed','ok'),
+ (dict(event,markets=[dict(markets[0],bookmaker={'name':'none'}),markets[1]]),'bookmaker_not_disclosed','ok'),
+ (dict(event,markets=[dict(markets[0],bookmaker={'name':'Book B'}),markets[1]]),'different_bookmakers','ok'),
+ (dict(event,markets=markets),'named_same_bookmaker_pair','ok'),
+ (dict(event,id=43,markets=[]),'invalid_identity_or_market','invalid_identity_or_market')]
+for payload,reason,status in cases:
+    resolved=P['resolve_batch']([payload],'badminton',['example'],target,'t')
+    assert len(resolved)==1
+    _,_,q,check=resolved[0]
+    assert check['priceGapReason']==reason and check['status']==status,(reason,check)
+    assert bool(q)==(status=='ok')
+    if q:assert q==P['quote'](payload,'badminton',ctx,'t')
+for data,conflicts,reason in (([],None,'missing_response'),([dict(event,markets=markets)],{'example'},'ambiguous_identity'),([dict(event,markets=markets),dict(event,markets=[])],None,'conflicting_response')):
+    _,_,q,check=P['resolve_batch'](data,'badminton',['example'],target,'t',conflicts)[0]
+    assert not q and check['priceGapReason']==reason
+other=dict(event,sport_slug='volleyball',markets=markets)
+_,_,q,check=P['resolve_batch']([other],'volleyball',['example'],target,'t')[0]
+assert q and 'priceGapReason' not in check
+print('PASS: 14 exact-event badminton price-gap diagnostics; quote policy and other sports unchanged')
