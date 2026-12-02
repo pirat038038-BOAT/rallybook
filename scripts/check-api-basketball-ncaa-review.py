@@ -87,6 +87,22 @@ class Review(unittest.TestCase):
         self.assertEqual(result['extendedExamples'][0]['candidateCount'],1)
         self.assertTrue(result['extendedExamples'][0]['candidates'][0]['sameFinal'])
         self.assertEqual(result['counts'],{'no_nearby_canonical_fixture':1})
+    def test_second_observed_crosswalk(self):
+        I=R['I']
+        cases=[
+            ('116','NCAA',1505,'UMKC',2075,'Peru State','Kansas City Roos','Peru State','National Collegiate Athletic Association (NCAA)','men','FT',[102,57]),
+            ('423','NCAA Women',7210,'UAB W',7034,'Murray State W','UAB Blazers (Women)','Murray State Racers (Women)','WNCAA','women','FT',[81,86]),
+            ('116','NCAA',2039,'North Carolina',177,'Arkansas','North Carolina Tar Heels','Arkansas Razorbacks','National Collegiate Athletic Association (NCAA)','men','NS',None),
+            ('423','NCAA Women',7197,'Texas Tech W',7199,'Texas Southern W','Texas Tech Red Raiders (Women)','Texas Southern Tigers (Women)','WNCAA','women','NS',None)]
+        for league,label,hid,h,aid,a,ca,cb,comp,gender,state,total in cases:
+            f={'id':'1','leagueId':league,'league':label,'country':'USA','homeId':hid,'awayId':aid,'home':h,'away':a,'kickoff_utc':START,'status':state,'reportedTotal':total,'sport':I['M']['SPORTS']['basketball']}
+            r=row(10,ca,cb,gender)
+            r.update(competition=comp,status='completed' if total else 'scheduled',score=total)
+            self.assertIn('1',I['resolve_games']([f],[r],'basketball')[1])
+            self.assertEqual(I['resolve_games']([f],[{**r,'status':'postponed'}],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([{**f,'homeId':999999}],[r],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[{**r,'start':DAY+'T05:00:00+00:00'}],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
     def test_conflict_and_date(self):
         r=row(10,'Example State Wildcats','Example College','men');r['sourceConflicts']=['test']
         report=R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)
