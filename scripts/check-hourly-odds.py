@@ -903,3 +903,31 @@ quote=P['value'](cell)
 assert quote['price']==1.9 and quote['previous']['price']==2.0
 assert quote['opening'] is None
 print('PASS: decimal odds-line normalization, reverse orientation and finite historical quotes.')
+
+
+# A cached source body is reusable only after current participant verification.
+import tempfile,os
+with tempfile.TemporaryDirectory() as tmp:
+ cache_path=M['pathlib'].Path(tmp)/'test.html.gz'
+ clock=M['time'].time()
+ original=('<div>'+correct+'<div id="oddsMenu-1-data"><table>'+oddsrow(1.8,2.1)+'</table></div></div>').encode()
+ def put_cache(body,stamp=clock-60):
+  cache_path.write_bytes(M['gzip'].compress(body))
+  os.utime(cache_path,(stamp,stamp))
+ put_cache(original)
+ cached=M['read_verified_cache'](cache_path,1800,players,'te-test',clock)
+ assert cached is not None and M['complete_winner'](cached['markets'])
+ assert abs((M['dt'].datetime.fromisoformat(cached['checkedAt']).timestamp())-(clock-60))<0.001
+ assert M['read_verified_cache'](cache_path,0,players,'te-test',clock) is None
+ assert M['read_verified_cache'](cache_path,30,players,'te-test',clock) is None
+ assert M['read_verified_cache'](cache_path,1800,[players[0],{'url':P['BASE']+'/player/gamma/'}],'te-test',clock) is None
+ put_cache(b'<html><p>Access denied</p></html>')
+ assert M['read_verified_cache'](cache_path,1800,players,'te-test',clock) is None
+ put_cache(original,clock+60)
+ assert M['read_verified_cache'](cache_path,1800,players,'te-test',clock) is None
+ put_cache(b'x'*10000001)
+ assert M['read_verified_cache'](cache_path,1800,players,'te-test',clock) is None
+ cache_path.write_bytes(b'broken gzip')
+ os.utime(cache_path,(clock-60,clock-60))
+ assert M['read_verified_cache'](cache_path,1800,players,'te-test',clock) is None
+print('PASS: verified cache reuse, original timestamps, identity rejection, size limits and hourly bypass.')
