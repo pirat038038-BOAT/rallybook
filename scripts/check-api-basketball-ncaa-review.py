@@ -34,6 +34,29 @@ class Review(unittest.TestCase):
         self.assertTrue(I['basketball_ncaa_gender_ok'](w,{'competition':'NCAA Women','gender':''}))
         self.assertTrue(I['basketball_ncaa_gender_ok'](w,{'competition':'NCAA','gender':'women'}))
         self.assertFalse(I['basketball_ncaa_gender_ok'](f,{'competition':'NCAA Women','gender':'men'}))
+    def test_observed_ncaa_women_crosswalk(self):
+        I=R['I']
+        f={'id':'530521','leagueId':'423','league':'NCAA Women','country':'USA',
+           'home':'Sacred Heart Pioneers W','away':'Holy Cross W','homeId':7126,'awayId':6923,
+           'kickoff_utc':START,'status':'FT','reportedTotal':[55,61],'sport':I['M']['SPORTS']['basketball']}
+        r=row(10,'Holy Cross Crusaders (Women)','Sacred Heart Pioneers (Women)','women')
+        r.update(competition='WNCAA',status='completed',score=['61','55'])
+        self.assertTrue(I['resolve_games']([f],[r],'basketball')[1]['530521']['_movioddsReversed'])
+        for field,value in [('gender','men'),('competition','NCAA'),('score',['61','54']),('status','postponed')]:
+            self.assertEqual(I['resolve_games']([f],[{**r,field:value}],'basketball')[1],{},field)
+        self.assertEqual(I['resolve_games']([{**f,'awayId':6924}],[r],'basketball')[1],{})
+        self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
+        self.assertTrue(I['basketball_ncaa_gender_ok'](f,{'competition':'WNCAA','gender':''}))
+    def test_observed_ncaa_men_crosswalk(self):
+        I=R['I']
+        f={'id':'527367','leagueId':'116','league':'NCAA','country':'USA',
+           'home':'Kennesaw State','away':'Florida A&M','homeId':1963,'awayId':1910,
+           'kickoff_utc':START,'status':'FT','reportedTotal':[70,54],'sport':I['M']['SPORTS']['basketball']}
+        r=row(10,'Kennesaw State Owls','Florida A&M Rattlers','men')
+        r.update(status='completed',score=['70','54'])
+        self.assertIn('527367',I['resolve_games']([f],[r],'basketball')[1])
+        self.assertEqual(I['resolve_games']([f],[{**r,'score':['70','55']}],'basketball')[1],{})
+        self.assertEqual(I['resolve_games']([f],[{**r,'gender':'women'}],'basketball')[1],{})
     def test_conflict_and_date(self):
         r=row(10,'Example State Wildcats','Example College','men');r['sourceConflicts']=['test']
         report=R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)
