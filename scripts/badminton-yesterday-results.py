@@ -296,12 +296,21 @@ def quota_state(path,now):
   until=dt.datetime.fromisoformat(state['cooldownUntil'])
   if until.tzinfo is None:raise ValueError('Invalid cooldown timezone')
  return day,state,until
-def reserve(path,now):
+def reserve(path,now,paced=False):
  day,state,until=quota_state(path,now)
  if until is not None and until>now:raise Deferred('Provider cooldown until '+until.isoformat())
  count=state['attempts'] if state['date']==day else 0
  if count>=FREE_CAP:raise Deferred('Local free daily quota reserved')
- save_json(path,{'date':day,'attempts':count+1})
+ # Persist the UTC-hour usage as well as the daily total. Frequent manual
+ # or shared refreshes cannot exhaust tomorrow's remaining hourly allocation.
+ hour=now.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H')
+ hourly=state.get('hourAttempts',0) if state.get('hour')==hour else 0
+ if type(hourly) is not int or hourly<0:raise ValueError('Invalid hourly quota ledger')
+ if paced:
+  ceiling=FREE_CAP*(now.astimezone(dt.timezone.utc).hour+1)//24
+  if count>=ceiling:raise Deferred('Local paced daily quota reserved for later hours')
+  if hourly>=2:raise Deferred('Local hourly request limit reached')
+ save_json(path,{'date':day,'attempts':count+1,'hour':hour,'hourAttempts':hourly+1})
  return count+1
 def record_backoff(path,now,retry_after=None,daily_exhausted=False):
  day,state,previous=quota_state(path,now)
@@ -314,7 +323,9 @@ def record_backoff(path,now,retry_after=None,daily_exhausted=False):
    if hinted.tzinfo is not None:until=max(until,hinted)
   except (ValueError,TypeError,OverflowError):pass
  if previous is not None:until=max(previous,until)
- save_json(path,{'date':day,'attempts':state['attempts'] if state['date']==day else 0,'cooldownUntil':until.astimezone(dt.timezone.utc).isoformat()})
+ record={'date':day,'attempts':state['attempts'] if state['date']==day else 0,'cooldownUntil':until.astimezone(dt.timezone.utc).isoformat()}
+ if state['date']==day and 'hour' in state:record.update(hour=state['hour'],hourAttempts=state.get('hourAttempts',0))
+ save_json(path,record)
  return until
 def calendar_date(value):
  if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):raise ValueError('Calendar requires actual dates')
@@ -470,7 +481,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
  def network(url):
   nonlocal remaining,minute,blocked
   if blocked or remaining is not None and remaining<=0 or minute is not None and minute<=0:raise Deferred('Provider quota unavailable')
-  reserve(ledger_path,dt.datetime.now(dt.timezone.utc))
+  reserve(ledger_path,dt.datetime.now(dt.timezone.utc),paced=True)
   req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
   try:
    with urllib.request.urlopen(req,timeout=7) as res:
