@@ -5,7 +5,7 @@
   "provider": "Badminton Asia",
   "source": "https://badmintonasia.org/calendar/",
   "publicationEnabled": false,
-  "scope": "Officially advertised tournament date windows and identifiers, not individual match fixtures, results, booked participants, live odds or confirmed redistribution entitlement.",
+  "scope": "Advertised event windows and published metadata; null fields remain unknown. No match-level schedules, results, odds or redistribution authorization.",
   "events": [
     {
       "bwfTournamentId": "5776",
@@ -19,13 +19,53 @@
       "prizeMoneyUSD": 15000,
       "ageGroups": [
         "U19",
-        "U17"
+        "U17",
+        "U15",
+        "U13"
       ],
       "source": "https://badmintonasia.org/calendar/woncheon-yonex-miryang-korea-junior-international-challenge-2026/",
       "bwfInfoUrl": "https://bwfbadminton.com/tournament/5776/woncheon-yonex-korea-junior-international-challenge-2026/info",
       "entryUrl": "https://bwf.tournamentsoftware.com/tournament/12232678-31BC-4E7F-9919-38E185527ED6",
-      "verification": "federation_calendar_listing",
-      "orderOfPlayVerified": false
+      "verification": "federation_event_page",
+      "orderOfPlayVerified": false,
+      "categoriesByAge": {
+        "U19": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U17": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U15": [
+          "MS",
+          "WS",
+          "MD",
+          "WD"
+        ],
+        "U13": [
+          "MS",
+          "WS",
+          "MD",
+          "WD"
+        ]
+      },
+      "keyDates": {
+        "entryDeadlineDate": "2026-11-03",
+        "mqRankingDate": "2026-11-03",
+        "withdrawalDeadlineDate": "2026-11-23",
+        "seedingRankingDate": "2026-11-24",
+        "drawReportDate": "2026-11-24",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "eventDateStatus": "advertised"
     },
     {
       "bwfTournamentId": "5851",
@@ -41,8 +81,19 @@
       "source": "https://badmintonasia.org/calendar/felet-vietnam-international-series-2026/",
       "bwfInfoUrl": "https://bwfbadminton.com/tournament/5851/felet-vietnam-international-series-2026/info",
       "entryUrl": "https://bwf.tournamentsoftware.com/tournament/1F6D30A3-B1E9-4E46-A98F-82E4345642A5",
-      "verification": "federation_calendar_listing",
-      "orderOfPlayVerified": false
+      "verification": "federation_event_page",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-11-03",
+        "mqRankingDate": "2026-11-03",
+        "withdrawalDeadlineDate": "2026-11-23",
+        "seedingRankingDate": "2026-11-24",
+        "drawReportDate": "2026-11-24",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "calendarNote": "Source labels this event NEW DATE.",
+      "eventDateStatus": "advertised"
     },
     {
       "bwfTournamentId": "5866",
@@ -65,8 +116,54 @@
       "source": "https://badmintonasia.org/calendar/0g-ai-singapore-junior-international-series-2026/",
       "bwfInfoUrl": "https://bwfbadminton.com/tournament/5866/singapore-junior-international-series-2026/infox",
       "entryUrl": "https://bwf.tournamentsoftware.com/tournament/02167364-0215-4B0E-B35D-FE584A54F7C4",
-      "verification": "federation_calendar_listing",
-      "orderOfPlayVerified": false
+      "verification": "federation_event_page",
+      "orderOfPlayVerified": false,
+      "categoriesByAge": {
+        "U19": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U17": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U15": [
+          "MS",
+          "WS",
+          "MD",
+          "WD"
+        ],
+        "U13": [
+          "MS",
+          "WS",
+          "MD",
+          "WD"
+        ],
+        "U11": [
+          "MS",
+          "WS"
+        ],
+        "U9": [
+          "MS",
+          "WS"
+        ]
+      },
+      "keyDates": {
+        "entryDeadlineDate": "2026-11-10",
+        "mqRankingDate": "2026-11-10",
+        "withdrawalDeadlineDate": "2026-11-30",
+        "seedingRankingDate": "2026-12-01",
+        "drawReportDate": "2026-12-01",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "eventDateStatus": "advertised"
     },
     {
       "bwfTournamentId": "5740",
@@ -85,8 +182,34 @@
       "source": "https://badmintonasia.org/calendar/chailease-%E2%80%A7-joinhome-victor-taipei-junior-international-series-2026/",
       "bwfInfoUrl": "https://bwfbadminton.com/tournament/5740/chailease-joinhome-victor-taipei-junior-international-series-2026/info",
       "entryUrl": "https://bwf.tournamentsoftware.com/tournament/12F0B1E5-1F7F-45CE-A1E7-675D4A663AF2",
-      "verification": "federation_calendar_listing",
-      "orderOfPlayVerified": false
+      "verification": "federation_event_page",
+      "orderOfPlayVerified": false,
+      "categoriesByAge": {
+        "U19": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U17": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ]
+      },
+      "keyDates": {
+        "entryDeadlineDate": "2026-11-10",
+        "mqRankingDate": "2026-11-10",
+        "withdrawalDeadlineDate": "2026-11-30",
+        "seedingRankingDate": "2026-12-01",
+        "drawReportDate": "2026-12-01",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "eventDateStatus": "advertised"
     },
     {
       "bwfTournamentId": "5849",
@@ -102,8 +225,18 @@
       "source": "https://badmintonasia.org/calendar/yonex-sunrise-bangladesh-international-challenge-2026/",
       "bwfInfoUrl": "https://bwfbadminton.com/tournament/5849/yonex-sunrise-bangladesh-international-challenge-2026/info",
       "entryUrl": "https://bwf.tournamentsoftware.com/tournament/C44D736D-B784-46E7-A25D-F12837129F6A",
-      "verification": "federation_calendar_listing",
-      "orderOfPlayVerified": false
+      "verification": "federation_event_page",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-11-17",
+        "mqRankingDate": "2026-11-17",
+        "withdrawalDeadlineDate": "2026-12-07",
+        "seedingRankingDate": "2026-12-08",
+        "drawReportDate": "2026-12-08",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "eventDateStatus": "advertised"
     },
     {
       "bwfTournamentId": "5850",
@@ -119,8 +252,18 @@
       "source": "https://badmintonasia.org/calendar/yonex-sunrise-bangladesh-international-series-2026/",
       "bwfInfoUrl": "https://bwfbadminton.com/tournament/5850/yonex-sunrise-bangladesh-international-series-2026/info",
       "entryUrl": "https://bwf.tournamentsoftware.com/tournament/FC9DE1C7-AF95-45C9-B865-7E9874D9A0F1",
-      "verification": "federation_calendar_listing",
-      "orderOfPlayVerified": false
+      "verification": "federation_event_page",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-11-24",
+        "mqRankingDate": "2026-11-24",
+        "withdrawalDeadlineDate": "2026-12-14",
+        "seedingRankingDate": "2026-12-15",
+        "drawReportDate": "2026-12-15",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "eventDateStatus": "advertised"
     },
     {
       "bwfTournamentId": "6029",
@@ -136,8 +279,25 @@
       "source": "https://badmintonasia.org/calendar/badminton-asia-mixed-team-championship-2027/",
       "bwfInfoUrl": "https://bwfbadminton.com/tournament/6029/badminton-asia-mixed-team-championships-2027/info",
       "entryUrl": "https://bwf.tournamentsoftware.com/sport/tournament.aspx?id=C66F4995-40FE-4279-B2C9-4669610642D4",
-      "verification": "federation_calendar_listing",
-      "orderOfPlayVerified": false
+      "verification": "federation_event_page",
+      "orderOfPlayVerified": false,
+      "teamTieCategories": [
+        "MS",
+        "WS",
+        "MD",
+        "WD",
+        "XD"
+      ],
+      "keyDates": {
+        "teamEntryDeadlineDate": "2026-12-01",
+        "playerEntryDeadlineDate": null,
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "sourceWarnings": [
+        "Player-name deadline is printed as Friday, 29 December 2026; weekday and calendar date disagree. Leave deadline unresolved."
+      ],
+      "eventDateStatus": "advertised"
     },
     {
       "bwfTournamentId": "5994",
@@ -153,8 +313,318 @@
       "source": "https://badmintonasia.org/calendar/35th-iran-fajr-international-challenge-2027/",
       "bwfInfoUrl": "https://bwfbadminton.com/tournament/5994/35th-iran-fajr-international-challenge-2027/info",
       "entryUrl": "https://bwf.tournamentsoftware.com/tournament/B742CD18-7C05-462C-89B0-AB8803C84C59",
+      "verification": "federation_event_page",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-12-29",
+        "mqRankingDate": "2026-12-29",
+        "withdrawalDeadlineDate": "2027-01-18",
+        "seedingRankingDate": "2027-01-19",
+        "drawReportDate": "2027-01-20",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "eventDateStatus": "advertised"
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "CIPUTRA HANOI – YONEX SUNRISE Vietnam International Challenge 2027",
+      "startDate": "2027-03-16",
+      "endDate": "2027-03-21",
+      "city": "Hanoi",
+      "country": "Vietnam",
+      "level": "International Challenge",
+      "prizeMoneyUSD": null,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/ciputra-hanoi-yonex-sunrise-vietnam-international-challenge-2027/",
+      "evidenceSource": "https://badmintonasia.org/calendar/ciputra-hanoi-yonex-sunrise-vietnam-international-challenge-2027/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2027-02-16",
+        "mqRankingDate": "2027-02-16",
+        "withdrawalDeadlineDate": "2027-03-08",
+        "seedingRankingDate": "2027-03-09",
+        "drawReportDate": "2027-03-10",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      }
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "Indonesia International Challenge I 2027",
+      "startDate": "2027-03-23",
+      "endDate": "2027-03-28",
+      "city": null,
+      "country": "Indonesia",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/indonesia-international-challenge-i-2026/",
+      "evidenceSource": "https://badmintonasia.org/calendar/indonesia-international-challenge-i-2026/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2027-02-23",
+        "mqRankingDate": "2027-02-23",
+        "withdrawalDeadlineDate": "2027-03-15",
+        "seedingRankingDate": "2027-03-16",
+        "drawReportDate": "2027-03-17",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "venueStatus": "TBC"
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "Badminton Asia Championships 2027",
+      "startDate": "2027-04-06",
+      "endDate": "2027-04-11",
+      "city": "Ningbo",
+      "country": "China",
+      "level": null,
+      "prizeMoneyUSD": null,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/badminton-asia-championships-2027/",
+      "evidenceSource": "https://badmintonasia.org/calendar/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
       "verification": "federation_calendar_listing",
-      "orderOfPlayVerified": false
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": null,
+      "sourceWarnings": [
+        "Individual event page inaccessible; only calendar-list fields retained."
+      ]
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "LI-NING Pathum Thani U13 U15 U17 International Junior 2027",
+      "startDate": "2027-05-18",
+      "endDate": "2027-05-23",
+      "city": "Pathum Thani",
+      "country": "Thailand",
+      "level": null,
+      "prizeMoneyUSD": 8100,
+      "ageGroups": [
+        "U13",
+        "U15",
+        "U17"
+      ],
+      "source": "https://badmintonasia.org/calendar/li-ning-pathum-thani-u13-u15-u17-international-junior-2027/",
+      "evidenceSource": "https://badmintonasia.org/calendar/li-ning-pathum-thani-u13-u15-u17-international-junior-2027/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2027-04-20",
+        "mqRankingDate": "2027-04-20",
+        "withdrawalDeadlineDate": "2027-05-10",
+        "seedingRankingDate": "2027-05-11",
+        "drawReportDate": "2027-05-12",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "categoriesByAge": {
+        "U13": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U15": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U17": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ]
+      }
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "TOYOTA Phuket International Challenge 2027",
+      "startDate": "2027-05-25",
+      "endDate": "2027-05-30",
+      "city": "Phuket",
+      "country": "Thailand",
+      "level": null,
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/toyota-phuket-international-challenge-2027/",
+      "evidenceSource": "https://badmintonasia.org/calendar/toyota-phuket-international-challenge-2027/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2027-04-27",
+        "mqRankingDate": "2027-04-27",
+        "withdrawalDeadlineDate": null,
+        "seedingRankingDate": "2027-05-18",
+        "drawReportDate": "2027-05-19",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "sourceWarnings": [
+        "Withdrawal date printed as 17 May 2026, before 2027 entry deadline; left unresolved."
+      ]
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "Badminton Asia Junior Championships 2027",
+      "startDate": "2027-07-16",
+      "endDate": "2027-07-25",
+      "city": "Kudus",
+      "country": "Indonesia",
+      "level": null,
+      "prizeMoneyUSD": null,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/badminton-asia-junior-championships-2026-2/",
+      "evidenceSource": "https://badmintonasia.org/calendar/page/2/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_calendar_listing",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": null,
+      "sourceWarnings": [
+        "Individual event page inaccessible; only calendar-list fields retained."
+      ]
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "Badminton Asia Para Badminton Championships 2027",
+      "startDate": "2027-08-02",
+      "endDate": "2027-08-08",
+      "city": "Korat",
+      "country": "Thailand",
+      "level": "Badminton Asia Major Events",
+      "prizeMoneyUSD": null,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/badminton-asia-para-badminton-championships-2027/",
+      "evidenceSource": "https://badmintonasia.org/calendar/badminton-asia-para-badminton-championships-2027/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": null
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "Indonesia International Challenge II 2027",
+      "startDate": "2027-08-10",
+      "endDate": "2027-08-15",
+      "city": null,
+      "country": "Indonesia",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/indonesia-international-challenge-ii-2027/",
+      "evidenceSource": "https://badmintonasia.org/calendar/indonesia-international-challenge-ii-2027/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2027-07-13",
+        "mqRankingDate": "2027-07-13",
+        "withdrawalDeadlineDate": "2027-08-02",
+        "seedingRankingDate": "2027-08-03",
+        "drawReportDate": "2027-08-04",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "venueStatus": "TBC"
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "Korea International Challenge 2027 (1)",
+      "startDate": "2027-08-31",
+      "endDate": "2027-09-05",
+      "city": null,
+      "country": "Korea",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/korea-international-challenge-2027-1/",
+      "evidenceSource": "https://badmintonasia.org/calendar/korea-international-challenge-2027-1/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2027-08-03",
+        "mqRankingDate": "2027-08-03",
+        "withdrawalDeadlineDate": "2027-08-23",
+        "seedingRankingDate": "2027-08-24",
+        "drawReportDate": "2027-08-25",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "venueStatus": "TBC"
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "Korea International Challenge 2027 (2)",
+      "startDate": "2027-10-26",
+      "endDate": "2027-10-31",
+      "city": null,
+      "country": "Korea",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/korea-international-challenge-2027-2/",
+      "evidenceSource": "https://badmintonasia.org/calendar/korea-international-challenge-2027-2/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "advertised",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2027-09-28",
+        "mqRankingDate": "2027-09-28",
+        "withdrawalDeadlineDate": "2027-10-18",
+        "seedingRankingDate": "2027-10-19",
+        "drawReportDate": "2027-10-20",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "venueStatus": "TBC"
     }
+  ],
+  "calendarSources": [
+    "https://badmintonasia.org/calendar/",
+    "https://badmintonasia.org/calendar/page/2/"
   ]
 }
