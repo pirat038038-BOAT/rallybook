@@ -427,3 +427,25 @@ r=scope['deduplicate']([base,dict(other,alsoReportedBy=[inherited],status='compl
 p=next(p for p in r['alsoReportedBy'] if p['provider']==base['provider'])
 assert p['mappingConflict'] and 'teamIds' not in p
 print('PASS: sticky badminton mapping conflicts, source board identity and canonical promotion')
+
+# Initial-name candidates are review only. Exact fixture linkage is unchanged.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_initial_review')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'initial-review','exec'),scope)
+review=scope['badminton_initial_review']
+long=dict(base,a='Given Alpha',b='Other Beta',competition='Test Masters')
+short=dict(other,a='Alpha G.',b='Beta O.',competition='Test Masters, Singles')
+assert review([long,short])['uniqueReviewPairs']==1
+assert len(scope['deduplicate']([long,short]))==2
+assert review([long,dict(short,a='Alpha, Given',b='Beta, Other')])['candidatePairs']==0
+assert review([long,dict(short,start='2026-12-01T10:01:00+07:00')])['candidatePairs']==0
+assert review([long,dict(short,competition='Test Masters Women Singles')])['candidatePairs']==0
+assert review([long,short,dict(short,id='aiscore-badminton-9')])['ambiguousPairs']==2
+assert review([long,dict(short,a='Beta O.',b='Alpha G.')])['examples'][0]['reversed'] is True
+assert review([long,dict(short,discipline='doubles')])['candidatePairs']==0
+assert review([dict(long,alsoReportedBy=[{'provider':short['provider']}]),short])['candidatePairs']==0
+assert review([dict(long,discipline=''),dict(short,discipline='',competition='Test Masters')])['candidatePairs']==0
+assert review([dict(long,discipline='unknown'),dict(short,discipline='singles')])['candidatePairs']==1
+assert review([long,dict(short,status='withdrawn')])['candidatePairs']==0
+assert review([dict(long,alsoReportedBy=[{'provider':'Third','mappingConflict':True}]),short])['candidatePairs']==0
+assert review([long,dict(short,id=long['id'])])['candidatePairs']==0
+print('PASS: review-only initial aliases, bilateral uniqueness, explicit singles evidence and disputed identity guards')

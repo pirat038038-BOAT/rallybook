@@ -344,6 +344,62 @@ def badminton_can_merge(a,b):
    if len(links)!=1 or links[0].get('mappingConflict') or not s.get('id') or links[0].get('sourceMatchId')!=s['id']:return False
  return True
 
+def badminton_initial_review(rows):
+ # Candidate discovery only. The explicit surname + first initial format
+ # is useful for triage but does not establish a permanent player identity.
+ def forms(value):
+  if not isinstance(value,str) or any(c in value for c in '/+&'):return set()
+  v=value.strip()
+  short=re.fullmatch(r'(.+?)\s+([^\W\d_])\.',v,re.UNICODE)
+  if short:
+   return {(identity(short[1]),identity(short[2]),'short')}
+  if v.count(',')==1:
+   surname,given=[s.strip() for s in v.split(',')]
+  elif ',' not in v and len(v.split())>=2:
+   given,surname=v.rsplit(None,1)
+  else:return set()
+  if not surname or not given or not given[0].isalpha() or len(given.split()[0].rstrip('.'))<2:return set()
+  return {(identity(surname),identity(given[0]),'full')}
+ def match_name(a,b):
+  if badminton_name_key(a)==badminton_name_key(b) and badminton_name_key(a):return 'exact'
+  if any(x[:2]==y[:2] and x[2]!=y[2] for x in forms(a) for y in forms(b)):return 'initial'
+  return None
+ buckets=collections.defaultdict(list)
+ for r in rows:
+  if r.get('sourceConflicts') or r.get('gender')=='mixed' or r.get('discipline')=='doubles':continue
+  if r.get('status') in ('cancelled','canceled','postponed','withdrawn','unconfirmed'):continue
+  if any(isinstance(p,dict) and p.get('mappingConflict') for p in r.get('alsoReportedBy',[]) or []):continue
+  if any(not isinstance(r.get(k),str) or not r[k].strip() for k in ('id','provider','date','start','a','b','competition')):continue
+  try:
+   start=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
+   if start.tzinfo is None:continue
+  except (TypeError,ValueError):continue
+  competition=badminton_competition_key(r['competition'])
+  if not competition:continue
+  buckets[(r['date'],start,competition)].append(r)
+ candidates=[];counts=collections.Counter()
+ for group in buckets.values():
+  for i,a in enumerate(group):
+   for b in group[i+1:]:
+    if a['provider']==b['provider'] or b['provider'] in badminton_reported_sources(a) or a['provider'] in badminton_reported_sources(b):continue
+    # Require explicit singles evidence; exact association also checks title
+    # category contradictions, including unknown structured category fields.
+    if not any(r.get('discipline')=='singles' or re.search(r'(?:[,.]\s*|\s+)(?:(?:men|women)\s+)?singles$',r['competition'].strip(),re.I) for r in (a,b)):continue
+    if a['id']==b['id']:continue
+    # Reuse exact association's category and kickoff guard independently
+    # of the candidate name spelling, without changing either source row.
+    if not badminton_exact_association(a,dict(b,a=a['a'],b=a['b'])):continue
+    aligned=[]
+    for reverse in (False,True):
+     sides=('b','a') if reverse else ('a','b')
+     signals=[match_name(a[k],b[j]) for k,j in zip(('a','b'),sides)]
+     if all(signals) and 'initial' in signals:aligned.append(reverse)
+    if len(aligned)!=1:continue
+    reverse=aligned[0]
+    candidates.append({'matchIds':[a['id'],b['id']],'providers':[a['provider'],b['provider']],'reversed':reverse,'reason':'surname_initial_review_only'})
+    counts[(a['id'],b['provider'])]+=1;counts[(b['id'],a['provider'])]+=1
+ unique=[p for p in candidates if counts[(p['matchIds'][0],p['providers'][1])]==counts[(p['matchIds'][1],p['providers'][0])]==1]
+ return {'candidatePairs':len(candidates),'uniqueReviewPairs':len(unique),'ambiguousPairs':len(candidates)-len(unique),'examples':unique[:50],'truncated':len(unique)>50,'policy':'review_only_no_automatic_alias_or_merge'}
 def badminton_duplicate_review(rows):
  # Review possible duplicates without fuzzy player aliases or changing IDs.
  # Same exact names + close kickoff is a review signal, never merge evidence.
@@ -679,10 +735,13 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
    if sport=='badminton':
     doc['duplicateReview']=badminton_duplicate_review(clean)
+    doc['initialAliasReview']=badminton_initial_review(clean)
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=badminton_day_health(day.isoformat(),reports[sport],results[sport]);doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
    if sport=='football':doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
-   if sport=='badminton':available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
+   if sport=='badminton':
+    available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
+    available[day.isoformat()]['initialAliasReviewPairs']=doc['initialAliasReview']['uniqueReviewPairs']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
