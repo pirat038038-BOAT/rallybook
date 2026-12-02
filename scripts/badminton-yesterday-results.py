@@ -94,6 +94,8 @@ def recover_result_detail(original,payload,now,days):
     matches=[v for v in remaining if p==v['id'] or (player_name(p) and player_name(p).casefold()==player_name(v['name']).casefold())]
    if len(matches)!=1:raise ValueError('Conflicting detail participant')
    remaining.remove(matches[0])
+ # Validate original score types too (Python otherwise equates bool and int).
+ normalize(dict(original,side1=detail['side1'],side2=detail['side2']),observed)
  row['fieldEvidence']={k:{'provider':PROVIDER,'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id']} for k in ('periodScores','discipline','gender')}
  return row
 
