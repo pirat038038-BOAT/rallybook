@@ -10,8 +10,993 @@
   "observedOn": "2026-12-02",
   "publicationEnabled": false,
   "orderOfPlayVerified": false,
-  "scope": "Qualification bracket member IDs, country codes and draw positions transcribed from pages 2 and 4. Draw pairings are not confirmed played matches or scheduled kickoff times. No name aliases, results, odds or cross-provider ID bindings inferred.",
+  "scope": "All nine draw-report pages: opening-round and qualification slots, BWF member IDs and country codes. Qualifier placeholders and byes are explicit and are not published as confirmed matches. No kickoff, results, odds, name aliases or cross-provider ID bindings inferred.",
   "groups": [
+    {
+      "category": "MS",
+      "round": "main_draw",
+      "sourcePage": 1,
+      "entries": [
+        {
+          "slot": 1,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "86723",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "type": "qualifier",
+          "qualifierSlot": "Q1"
+        },
+        {
+          "slot": 3,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "79814",
+              "countryCode": "SRI"
+            }
+          ]
+        },
+        {
+          "slot": 4,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "60694",
+              "countryCode": "INA"
+            }
+          ]
+        },
+        {
+          "slot": 5,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "92103",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 6,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "55575",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 7,
+          "type": "qualifier",
+          "qualifierSlot": "Q6"
+        },
+        {
+          "slot": 8,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "90017",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 9,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "75565",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 10,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "84346",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 11,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "70362",
+              "countryCode": "MYA"
+            }
+          ]
+        },
+        {
+          "slot": 12,
+          "type": "qualifier",
+          "qualifierSlot": "Q9"
+        },
+        {
+          "slot": 13,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "65045",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 14,
+          "type": "qualifier",
+          "qualifierSlot": "Q12"
+        },
+        {
+          "slot": 15,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "96829",
+              "countryCode": "IND"
+            }
+          ]
+        },
+        {
+          "slot": 16,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "97264",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 17,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "69529",
+              "countryCode": "AUS"
+            }
+          ]
+        },
+        {
+          "slot": 18,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "95954",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 19,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "94576",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 20,
+          "type": "qualifier",
+          "qualifierSlot": "Q5"
+        },
+        {
+          "slot": 21,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "14107",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 22,
+          "type": "qualifier",
+          "qualifierSlot": "Q11"
+        },
+        {
+          "slot": 23,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "48628",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 24,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "86121",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 25,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "68289",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 26,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "89890",
+              "countryCode": "IND"
+            }
+          ]
+        },
+        {
+          "slot": 27,
+          "type": "qualifier",
+          "qualifierSlot": "Q3"
+        },
+        {
+          "slot": 28,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "67185",
+              "countryCode": "USA"
+            }
+          ]
+        },
+        {
+          "slot": 29,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "68473",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 30,
+          "type": "qualifier",
+          "qualifierSlot": "Q7"
+        },
+        {
+          "slot": 31,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "27340",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 32,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "92492",
+              "countryCode": "INA"
+            }
+          ]
+        },
+        {
+          "slot": 33,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "84591",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 34,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "99633",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 35,
+          "type": "qualifier",
+          "qualifierSlot": "Q10"
+        },
+        {
+          "slot": 36,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "57236",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 37,
+          "type": "qualifier",
+          "qualifierSlot": "Q14"
+        },
+        {
+          "slot": 38,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "59720",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 39,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "96232",
+              "countryCode": "PHI"
+            }
+          ]
+        },
+        {
+          "slot": 40,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "69345",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 41,
+          "type": "qualifier",
+          "qualifierSlot": "Q4"
+        },
+        {
+          "slot": 42,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "81329",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 43,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "18810",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 44,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "88815",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 45,
+          "type": "qualifier",
+          "qualifierSlot": "Q13"
+        },
+        {
+          "slot": 46,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "56339",
+              "countryCode": "IND"
+            }
+          ]
+        },
+        {
+          "slot": 47,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "48032",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 48,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "69006",
+              "countryCode": "INA"
+            }
+          ]
+        },
+        {
+          "slot": 49,
+          "type": "qualifier",
+          "qualifierSlot": "Q15"
+        },
+        {
+          "slot": 50,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "75366",
+              "countryCode": "IND"
+            }
+          ]
+        },
+        {
+          "slot": 51,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "86225",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 52,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "63171",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 53,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "79898",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 54,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "77460",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 55,
+          "type": "qualifier",
+          "qualifierSlot": "Q8"
+        },
+        {
+          "slot": 56,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "75283",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 57,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "81003",
+              "countryCode": "INA"
+            }
+          ]
+        },
+        {
+          "slot": 58,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "32489",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 59,
+          "type": "qualifier",
+          "qualifierSlot": "Q2"
+        },
+        {
+          "slot": 60,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "75876",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 61,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "95100",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 62,
+          "type": "qualifier",
+          "qualifierSlot": "Q16"
+        },
+        {
+          "slot": 63,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "66847",
+              "countryCode": "IND"
+            }
+          ]
+        },
+        {
+          "slot": 64,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "70870",
+              "countryCode": "MYA"
+            }
+          ]
+        }
+      ],
+      "pairings": [
+        {
+          "aSlot": 1,
+          "bSlot": 2,
+          "aMemberIds": [
+            "86723"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 3,
+          "bSlot": 4,
+          "aMemberIds": [
+            "79814"
+          ],
+          "bMemberIds": [
+            "60694"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 5,
+          "bSlot": 6,
+          "aMemberIds": [
+            "92103"
+          ],
+          "bMemberIds": [
+            "55575"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 7,
+          "bSlot": 8,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "90017"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 9,
+          "bSlot": 10,
+          "aMemberIds": [
+            "75565"
+          ],
+          "bMemberIds": [
+            "84346"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 11,
+          "bSlot": 12,
+          "aMemberIds": [
+            "70362"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 13,
+          "bSlot": 14,
+          "aMemberIds": [
+            "65045"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 15,
+          "bSlot": 16,
+          "aMemberIds": [
+            "96829"
+          ],
+          "bMemberIds": [
+            "97264"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 17,
+          "bSlot": 18,
+          "aMemberIds": [
+            "69529"
+          ],
+          "bMemberIds": [
+            "95954"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 19,
+          "bSlot": 20,
+          "aMemberIds": [
+            "94576"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 21,
+          "bSlot": 22,
+          "aMemberIds": [
+            "14107"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 23,
+          "bSlot": 24,
+          "aMemberIds": [
+            "48628"
+          ],
+          "bMemberIds": [
+            "86121"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 25,
+          "bSlot": 26,
+          "aMemberIds": [
+            "68289"
+          ],
+          "bMemberIds": [
+            "89890"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 27,
+          "bSlot": 28,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "67185"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 29,
+          "bSlot": 30,
+          "aMemberIds": [
+            "68473"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 31,
+          "bSlot": 32,
+          "aMemberIds": [
+            "27340"
+          ],
+          "bMemberIds": [
+            "92492"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 33,
+          "bSlot": 34,
+          "aMemberIds": [
+            "84591"
+          ],
+          "bMemberIds": [
+            "99633"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 35,
+          "bSlot": 36,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "57236"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 37,
+          "bSlot": 38,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "59720"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 39,
+          "bSlot": 40,
+          "aMemberIds": [
+            "96232"
+          ],
+          "bMemberIds": [
+            "69345"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 41,
+          "bSlot": 42,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "81329"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 43,
+          "bSlot": 44,
+          "aMemberIds": [
+            "18810"
+          ],
+          "bMemberIds": [
+            "88815"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 45,
+          "bSlot": 46,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "56339"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 47,
+          "bSlot": 48,
+          "aMemberIds": [
+            "48032"
+          ],
+          "bMemberIds": [
+            "69006"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 49,
+          "bSlot": 50,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "75366"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 51,
+          "bSlot": 52,
+          "aMemberIds": [
+            "86225"
+          ],
+          "bMemberIds": [
+            "63171"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 53,
+          "bSlot": 54,
+          "aMemberIds": [
+            "79898"
+          ],
+          "bMemberIds": [
+            "77460"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 55,
+          "bSlot": 56,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "75283"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 57,
+          "bSlot": 58,
+          "aMemberIds": [
+            "81003"
+          ],
+          "bMemberIds": [
+            "32489"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 59,
+          "bSlot": 60,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "75876"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 61,
+          "bSlot": 62,
+          "aMemberIds": [
+            "95100"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 63,
+          "bSlot": 64,
+          "aMemberIds": [
+            "66847"
+          ],
+          "bMemberIds": [
+            "70870"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        }
+      ]
+    },
     {
       "category": "MS",
       "round": "qualification",
@@ -359,6 +1344,503 @@
     },
     {
       "category": "WS",
+      "round": "main_draw",
+      "sourcePage": 3,
+      "entries": [
+        {
+          "slot": 1,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "71455",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "29591",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 3,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "90253",
+              "countryCode": "HKG"
+            }
+          ]
+        },
+        {
+          "slot": 4,
+          "type": "qualifier",
+          "qualifierSlot": "Q8"
+        },
+        {
+          "slot": 5,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "39798",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 6,
+          "type": "qualifier",
+          "qualifierSlot": "Q5"
+        },
+        {
+          "slot": 7,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "72277",
+              "countryCode": "IND"
+            }
+          ]
+        },
+        {
+          "slot": 8,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "42192",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 9,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "98961",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 10,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "63506",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 11,
+          "type": "qualifier",
+          "qualifierSlot": "Q1"
+        },
+        {
+          "slot": 12,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "80803",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 13,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "83422",
+              "countryCode": "AUS"
+            }
+          ]
+        },
+        {
+          "slot": 14,
+          "type": "qualifier",
+          "qualifierSlot": "Q3"
+        },
+        {
+          "slot": 15,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "46277",
+              "countryCode": "IND"
+            }
+          ]
+        },
+        {
+          "slot": 16,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "88648",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 17,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "79688",
+              "countryCode": "IND"
+            }
+          ]
+        },
+        {
+          "slot": 18,
+          "type": "qualifier",
+          "qualifierSlot": "Q6"
+        },
+        {
+          "slot": 19,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "22679",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 20,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "35949",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 21,
+          "type": "qualifier",
+          "qualifierSlot": "Q4"
+        },
+        {
+          "slot": 22,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "86757",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 23,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "66266",
+              "countryCode": "HKG"
+            }
+          ]
+        },
+        {
+          "slot": 24,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "69394",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 25,
+          "type": "qualifier",
+          "qualifierSlot": "Q2"
+        },
+        {
+          "slot": 26,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "77937",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 27,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "84142",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 28,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "99381",
+              "countryCode": "INA"
+            }
+          ]
+        },
+        {
+          "slot": 29,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "93354",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 30,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "23634",
+              "countryCode": "JPN"
+            }
+          ]
+        },
+        {
+          "slot": 31,
+          "type": "qualifier",
+          "qualifierSlot": "Q7"
+        },
+        {
+          "slot": 32,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "86296",
+              "countryCode": "TPE"
+            }
+          ]
+        }
+      ],
+      "pairings": [
+        {
+          "aSlot": 1,
+          "bSlot": 2,
+          "aMemberIds": [
+            "71455"
+          ],
+          "bMemberIds": [
+            "29591"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 3,
+          "bSlot": 4,
+          "aMemberIds": [
+            "90253"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 5,
+          "bSlot": 6,
+          "aMemberIds": [
+            "39798"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 7,
+          "bSlot": 8,
+          "aMemberIds": [
+            "72277"
+          ],
+          "bMemberIds": [
+            "42192"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 9,
+          "bSlot": 10,
+          "aMemberIds": [
+            "98961"
+          ],
+          "bMemberIds": [
+            "63506"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 11,
+          "bSlot": 12,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "80803"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 13,
+          "bSlot": 14,
+          "aMemberIds": [
+            "83422"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 15,
+          "bSlot": 16,
+          "aMemberIds": [
+            "46277"
+          ],
+          "bMemberIds": [
+            "88648"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 17,
+          "bSlot": 18,
+          "aMemberIds": [
+            "79688"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 19,
+          "bSlot": 20,
+          "aMemberIds": [
+            "22679"
+          ],
+          "bMemberIds": [
+            "35949"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 21,
+          "bSlot": 22,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "86757"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 23,
+          "bSlot": 24,
+          "aMemberIds": [
+            "66266"
+          ],
+          "bMemberIds": [
+            "69394"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 25,
+          "bSlot": 26,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "77937"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 27,
+          "bSlot": 28,
+          "aMemberIds": [
+            "84142"
+          ],
+          "bMemberIds": [
+            "99381"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 29,
+          "bSlot": 30,
+          "aMemberIds": [
+            "93354"
+          ],
+          "bMemberIds": [
+            "23634"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 31,
+          "bSlot": 32,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "86296"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        }
+      ]
+    },
+    {
+      "category": "WS",
       "round": "qualification",
       "sourcePage": 4,
       "entries": [
@@ -531,6 +2013,2405 @@
           "start": null,
           "result": null,
           "status": "draw_only"
+        }
+      ]
+    },
+    {
+      "category": "MD",
+      "round": "main_draw",
+      "sourcePage": 5,
+      "entries": [
+        {
+          "slot": 1,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "59241",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "66798",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "type": "qualifier",
+          "qualifierSlot": "Q3"
+        },
+        {
+          "slot": 3,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "45162",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "48032",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 4,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "74740",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "44349",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 5,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "84731",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "93585",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 6,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "97873",
+              "countryCode": "SGP"
+            },
+            {
+              "bwfMemberId": "40635",
+              "countryCode": "SGP"
+            }
+          ]
+        },
+        {
+          "slot": 7,
+          "type": "qualifier",
+          "qualifierSlot": "Q2"
+        },
+        {
+          "slot": 8,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "35250",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "76823",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 9,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "92758",
+              "countryCode": "LAO"
+            },
+            {
+              "bwfMemberId": "79697",
+              "countryCode": "LAO"
+            }
+          ]
+        },
+        {
+          "slot": 10,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "92551",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "68319",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 11,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "44459",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "28417",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 12,
+          "type": "qualifier",
+          "qualifierSlot": "Q5"
+        },
+        {
+          "slot": 13,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "94544",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "36938",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 14,
+          "type": "qualifier",
+          "qualifierSlot": "Q6"
+        },
+        {
+          "slot": 15,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "33876",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "32489",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 16,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "48786",
+              "countryCode": "MAS"
+            },
+            {
+              "bwfMemberId": "70995",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 17,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "48703",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "26801",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 18,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "82936",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "58412",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 19,
+          "type": "qualifier",
+          "qualifierSlot": "Q1"
+        },
+        {
+          "slot": 20,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "39784",
+              "countryCode": "MYA"
+            },
+            {
+              "bwfMemberId": "94093",
+              "countryCode": "MYA"
+            }
+          ]
+        },
+        {
+          "slot": 21,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "46638",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "64173",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 22,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "59720",
+              "countryCode": "MAS"
+            },
+            {
+              "bwfMemberId": "90017",
+              "countryCode": "MAS"
+            }
+          ]
+        },
+        {
+          "slot": 23,
+          "type": "qualifier",
+          "qualifierSlot": "Q4"
+        },
+        {
+          "slot": 24,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "58528",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "77460",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 25,
+          "type": "qualifier",
+          "qualifierSlot": "Q8"
+        },
+        {
+          "slot": 26,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "40007",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "19078",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 27,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "18898",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "47603",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 28,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "64452",
+              "countryCode": "SGP"
+            },
+            {
+              "bwfMemberId": "79505",
+              "countryCode": "SGP"
+            }
+          ]
+        },
+        {
+          "slot": 29,
+          "type": "qualifier",
+          "qualifierSlot": "Q7"
+        },
+        {
+          "slot": 30,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "29698",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "38797",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 31,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "80766",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "40715",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 32,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "76272",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "95341",
+              "countryCode": "TPE"
+            }
+          ]
+        }
+      ],
+      "pairings": [
+        {
+          "aSlot": 1,
+          "bSlot": 2,
+          "aMemberIds": [
+            "59241",
+            "66798"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 3,
+          "bSlot": 4,
+          "aMemberIds": [
+            "45162",
+            "48032"
+          ],
+          "bMemberIds": [
+            "74740",
+            "44349"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 5,
+          "bSlot": 6,
+          "aMemberIds": [
+            "84731",
+            "93585"
+          ],
+          "bMemberIds": [
+            "97873",
+            "40635"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 7,
+          "bSlot": 8,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "35250",
+            "76823"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 9,
+          "bSlot": 10,
+          "aMemberIds": [
+            "92758",
+            "79697"
+          ],
+          "bMemberIds": [
+            "92551",
+            "68319"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 11,
+          "bSlot": 12,
+          "aMemberIds": [
+            "44459",
+            "28417"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 13,
+          "bSlot": 14,
+          "aMemberIds": [
+            "94544",
+            "36938"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 15,
+          "bSlot": 16,
+          "aMemberIds": [
+            "33876",
+            "32489"
+          ],
+          "bMemberIds": [
+            "48786",
+            "70995"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 17,
+          "bSlot": 18,
+          "aMemberIds": [
+            "48703",
+            "26801"
+          ],
+          "bMemberIds": [
+            "82936",
+            "58412"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 19,
+          "bSlot": 20,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "39784",
+            "94093"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 21,
+          "bSlot": 22,
+          "aMemberIds": [
+            "46638",
+            "64173"
+          ],
+          "bMemberIds": [
+            "59720",
+            "90017"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 23,
+          "bSlot": 24,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "58528",
+            "77460"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 25,
+          "bSlot": 26,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "40007",
+            "19078"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 27,
+          "bSlot": 28,
+          "aMemberIds": [
+            "18898",
+            "47603"
+          ],
+          "bMemberIds": [
+            "64452",
+            "79505"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 29,
+          "bSlot": 30,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "29698",
+            "38797"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 31,
+          "bSlot": 32,
+          "aMemberIds": [
+            "80766",
+            "40715"
+          ],
+          "bMemberIds": [
+            "76272",
+            "95341"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        }
+      ]
+    },
+    {
+      "category": "MD",
+      "round": "qualification",
+      "sourcePage": 6,
+      "entries": [
+        {
+          "slot": 1,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "87678",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "11315",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "type": "bye"
+        },
+        {
+          "slot": 3,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "70222",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "60604",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 4,
+          "type": "bye"
+        },
+        {
+          "slot": 5,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "39169",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "63075",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 6,
+          "type": "bye"
+        },
+        {
+          "slot": 7,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "45747",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "49475",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 8,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "31447",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "48745",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 9,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "29883",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "46284",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 10,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "85081",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "32793",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 11,
+          "type": "bye"
+        },
+        {
+          "slot": 12,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "44599",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "35252",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 13,
+          "type": "bye"
+        },
+        {
+          "slot": 14,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "44447",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "43705",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 15,
+          "type": "bye"
+        },
+        {
+          "slot": 16,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "22213",
+              "countryCode": "IND"
+            },
+            {
+              "bwfMemberId": "34802",
+              "countryCode": "IND"
+            }
+          ]
+        }
+      ],
+      "pairings": [
+        {
+          "aSlot": 1,
+          "bSlot": 2,
+          "qualifierSlot": "Q1",
+          "aMemberIds": [
+            "87678",
+            "11315"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 3,
+          "bSlot": 4,
+          "qualifierSlot": "Q2",
+          "aMemberIds": [
+            "70222",
+            "60604"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 5,
+          "bSlot": 6,
+          "qualifierSlot": "Q3",
+          "aMemberIds": [
+            "39169",
+            "63075"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 7,
+          "bSlot": 8,
+          "qualifierSlot": "Q4",
+          "aMemberIds": [
+            "45747",
+            "49475"
+          ],
+          "bMemberIds": [
+            "31447",
+            "48745"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 9,
+          "bSlot": 10,
+          "qualifierSlot": "Q5",
+          "aMemberIds": [
+            "29883",
+            "46284"
+          ],
+          "bMemberIds": [
+            "85081",
+            "32793"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 11,
+          "bSlot": 12,
+          "qualifierSlot": "Q6",
+          "aMemberIds": [],
+          "bMemberIds": [
+            "44599",
+            "35252"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 13,
+          "bSlot": 14,
+          "qualifierSlot": "Q7",
+          "aMemberIds": [],
+          "bMemberIds": [
+            "44447",
+            "43705"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 15,
+          "bSlot": 16,
+          "qualifierSlot": "Q8",
+          "aMemberIds": [],
+          "bMemberIds": [
+            "22213",
+            "34802"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        }
+      ]
+    },
+    {
+      "category": "WD",
+      "round": "main_draw",
+      "sourcePage": 7,
+      "entries": [
+        {
+          "slot": 1,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "98557",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "97908",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "type": "bye"
+        },
+        {
+          "slot": 3,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "39647",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "16060",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 4,
+          "type": "bye"
+        },
+        {
+          "slot": 5,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "16435",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "98333",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 6,
+          "type": "bye"
+        },
+        {
+          "slot": 7,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "76559",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "21914",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 8,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "44726",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "22463",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 9,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "83733",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "88648",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 10,
+          "type": "bye"
+        },
+        {
+          "slot": 11,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "73211",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "29936",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 12,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "24061",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "80299",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 13,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "22944",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "37163",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 14,
+          "type": "bye"
+        },
+        {
+          "slot": 15,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "40932",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "36331",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 16,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "72741",
+              "countryCode": "SGP"
+            },
+            {
+              "bwfMemberId": "97698",
+              "countryCode": "SGP"
+            }
+          ]
+        },
+        {
+          "slot": 17,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "99966",
+              "countryCode": "JPN"
+            },
+            {
+              "bwfMemberId": "23634",
+              "countryCode": "JPN"
+            }
+          ]
+        },
+        {
+          "slot": 18,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "28665",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "83121",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 19,
+          "type": "bye"
+        },
+        {
+          "slot": 20,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "90291",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "99622",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 21,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "77937",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "71455",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 22,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "18476",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "45457",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 23,
+          "type": "bye"
+        },
+        {
+          "slot": 24,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "29591",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "98961",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 25,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "67430",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "97962",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 26,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "86757",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "39854",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 27,
+          "type": "bye"
+        },
+        {
+          "slot": 28,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "37933",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "24271",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 29,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "86296",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "40974",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 30,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "16022",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "49639",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 31,
+          "type": "bye"
+        },
+        {
+          "slot": 32,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "79396",
+              "countryCode": "SGP"
+            },
+            {
+              "bwfMemberId": "99455",
+              "countryCode": "SGP"
+            }
+          ]
+        }
+      ],
+      "pairings": [
+        {
+          "aSlot": 1,
+          "bSlot": 2,
+          "aMemberIds": [
+            "98557",
+            "97908"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 3,
+          "bSlot": 4,
+          "aMemberIds": [
+            "39647",
+            "16060"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 5,
+          "bSlot": 6,
+          "aMemberIds": [
+            "16435",
+            "98333"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 7,
+          "bSlot": 8,
+          "aMemberIds": [
+            "76559",
+            "21914"
+          ],
+          "bMemberIds": [
+            "44726",
+            "22463"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 9,
+          "bSlot": 10,
+          "aMemberIds": [
+            "83733",
+            "88648"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 11,
+          "bSlot": 12,
+          "aMemberIds": [
+            "73211",
+            "29936"
+          ],
+          "bMemberIds": [
+            "24061",
+            "80299"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 13,
+          "bSlot": 14,
+          "aMemberIds": [
+            "22944",
+            "37163"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 15,
+          "bSlot": 16,
+          "aMemberIds": [
+            "40932",
+            "36331"
+          ],
+          "bMemberIds": [
+            "72741",
+            "97698"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 17,
+          "bSlot": 18,
+          "aMemberIds": [
+            "99966",
+            "23634"
+          ],
+          "bMemberIds": [
+            "28665",
+            "83121"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 19,
+          "bSlot": 20,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "90291",
+            "99622"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 21,
+          "bSlot": 22,
+          "aMemberIds": [
+            "77937",
+            "71455"
+          ],
+          "bMemberIds": [
+            "18476",
+            "45457"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 23,
+          "bSlot": 24,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "29591",
+            "98961"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 25,
+          "bSlot": 26,
+          "aMemberIds": [
+            "67430",
+            "97962"
+          ],
+          "bMemberIds": [
+            "86757",
+            "39854"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 27,
+          "bSlot": 28,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "37933",
+            "24271"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 29,
+          "bSlot": 30,
+          "aMemberIds": [
+            "86296",
+            "40974"
+          ],
+          "bMemberIds": [
+            "16022",
+            "49639"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 31,
+          "bSlot": 32,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "79396",
+            "99455"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        }
+      ]
+    },
+    {
+      "category": "XD",
+      "round": "main_draw",
+      "sourcePage": 8,
+      "entries": [
+        {
+          "slot": 1,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "69529",
+              "countryCode": "AUS"
+            },
+            {
+              "bwfMemberId": "83422",
+              "countryCode": "AUS"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "79505",
+              "countryCode": "SGP"
+            },
+            {
+              "bwfMemberId": "97698",
+              "countryCode": "SGP"
+            }
+          ]
+        },
+        {
+          "slot": 3,
+          "type": "qualifier",
+          "qualifierSlot": "Q2"
+        },
+        {
+          "slot": 4,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "47603",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "33765",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 5,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "59241",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "99622",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 6,
+          "type": "qualifier",
+          "qualifierSlot": "Q5"
+        },
+        {
+          "slot": 7,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "24004",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "18476",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 8,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "31447",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "83121",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 9,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "80766",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "49639",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 10,
+          "type": "qualifier",
+          "qualifierSlot": "Q7"
+        },
+        {
+          "slot": 11,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "85927",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "86296",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 12,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "26801",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "40932",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 13,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "82936",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "42192",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 14,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "92551",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "29936",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 15,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "40715",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "16022",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 16,
+          "type": "qualifier",
+          "qualifierSlot": "Q4"
+        },
+        {
+          "slot": 17,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "64452",
+              "countryCode": "SGP"
+            },
+            {
+              "bwfMemberId": "79396",
+              "countryCode": "SGP"
+            }
+          ]
+        },
+        {
+          "slot": 18,
+          "type": "qualifier",
+          "qualifierSlot": "Q1"
+        },
+        {
+          "slot": 19,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "68037",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "83733",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 20,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "66798",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "90291",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 21,
+          "type": "qualifier",
+          "qualifierSlot": "Q8"
+        },
+        {
+          "slot": 22,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "48745",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "28665",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 23,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "58528",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "39854",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 24,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "65709",
+              "countryCode": "INA"
+            },
+            {
+              "bwfMemberId": "78747",
+              "countryCode": "INA"
+            }
+          ]
+        },
+        {
+          "slot": 25,
+          "type": "qualifier",
+          "qualifierSlot": "Q6"
+        },
+        {
+          "slot": 26,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "68319",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "73211",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 27,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "40635",
+              "countryCode": "SGP"
+            },
+            {
+              "bwfMemberId": "99455",
+              "countryCode": "SGP"
+            }
+          ]
+        },
+        {
+          "slot": 28,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "87888",
+              "countryCode": "THA"
+            },
+            {
+              "bwfMemberId": "77572",
+              "countryCode": "THA"
+            }
+          ]
+        },
+        {
+          "slot": 29,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "48703",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "36331",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 30,
+          "type": "qualifier",
+          "qualifierSlot": "Q3"
+        },
+        {
+          "slot": 31,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "27340",
+              "countryCode": "MAS"
+            },
+            {
+              "bwfMemberId": "77731",
+              "countryCode": "SUI"
+            }
+          ]
+        },
+        {
+          "slot": 32,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "64173",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "77937",
+              "countryCode": "VIE"
+            }
+          ]
+        }
+      ],
+      "pairings": [
+        {
+          "aSlot": 1,
+          "bSlot": 2,
+          "aMemberIds": [
+            "69529",
+            "83422"
+          ],
+          "bMemberIds": [
+            "79505",
+            "97698"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 3,
+          "bSlot": 4,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "47603",
+            "33765"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 5,
+          "bSlot": 6,
+          "aMemberIds": [
+            "59241",
+            "99622"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 7,
+          "bSlot": 8,
+          "aMemberIds": [
+            "24004",
+            "18476"
+          ],
+          "bMemberIds": [
+            "31447",
+            "83121"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 9,
+          "bSlot": 10,
+          "aMemberIds": [
+            "80766",
+            "49639"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 11,
+          "bSlot": 12,
+          "aMemberIds": [
+            "85927",
+            "86296"
+          ],
+          "bMemberIds": [
+            "26801",
+            "40932"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 13,
+          "bSlot": 14,
+          "aMemberIds": [
+            "82936",
+            "42192"
+          ],
+          "bMemberIds": [
+            "92551",
+            "29936"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 15,
+          "bSlot": 16,
+          "aMemberIds": [
+            "40715",
+            "16022"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 17,
+          "bSlot": 18,
+          "aMemberIds": [
+            "64452",
+            "79396"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 19,
+          "bSlot": 20,
+          "aMemberIds": [
+            "68037",
+            "83733"
+          ],
+          "bMemberIds": [
+            "66798",
+            "90291"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 21,
+          "bSlot": 22,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "48745",
+            "28665"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 23,
+          "bSlot": 24,
+          "aMemberIds": [
+            "58528",
+            "39854"
+          ],
+          "bMemberIds": [
+            "65709",
+            "78747"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 25,
+          "bSlot": 26,
+          "aMemberIds": [],
+          "bMemberIds": [
+            "68319",
+            "73211"
+          ],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 27,
+          "bSlot": 28,
+          "aMemberIds": [
+            "40635",
+            "99455"
+          ],
+          "bMemberIds": [
+            "87888",
+            "77572"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 29,
+          "bSlot": 30,
+          "aMemberIds": [
+            "48703",
+            "36331"
+          ],
+          "bMemberIds": [],
+          "status": "qualifier_unresolved",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 31,
+          "bSlot": 32,
+          "aMemberIds": [
+            "27340",
+            "77731"
+          ],
+          "bMemberIds": [
+            "64173",
+            "77937"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        }
+      ]
+    },
+    {
+      "category": "XD",
+      "round": "qualification",
+      "sourcePage": 9,
+      "entries": [
+        {
+          "slot": 1,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "29698",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "22944",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 2,
+          "type": "bye"
+        },
+        {
+          "slot": 3,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "70995",
+              "countryCode": "MAS"
+            },
+            {
+              "bwfMemberId": "90571",
+              "countryCode": "SGP"
+            }
+          ]
+        },
+        {
+          "slot": 4,
+          "type": "bye"
+        },
+        {
+          "slot": 5,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "44349",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "98333",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 6,
+          "type": "bye"
+        },
+        {
+          "slot": 7,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "49475",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "21914",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 8,
+          "type": "bye"
+        },
+        {
+          "slot": 9,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "74740",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "16435",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 10,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "45747",
+              "countryCode": "TPE"
+            },
+            {
+              "bwfMemberId": "40974",
+              "countryCode": "TPE"
+            }
+          ]
+        },
+        {
+          "slot": 11,
+          "type": "bye"
+        },
+        {
+          "slot": 12,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "38797",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "37163",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 13,
+          "type": "bye"
+        },
+        {
+          "slot": 14,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "40007",
+              "countryCode": "VIE"
+            },
+            {
+              "bwfMemberId": "44726",
+              "countryCode": "VIE"
+            }
+          ]
+        },
+        {
+          "slot": 15,
+          "type": "bye"
+        },
+        {
+          "slot": 16,
+          "type": "participant",
+          "members": [
+            {
+              "bwfMemberId": "28286",
+              "countryCode": "IND"
+            },
+            {
+              "bwfMemberId": "33050",
+              "countryCode": "IND"
+            }
+          ]
+        }
+      ],
+      "pairings": [
+        {
+          "aSlot": 1,
+          "bSlot": 2,
+          "qualifierSlot": "Q1",
+          "aMemberIds": [
+            "29698",
+            "22944"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 3,
+          "bSlot": 4,
+          "qualifierSlot": "Q2",
+          "aMemberIds": [
+            "70995",
+            "90571"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 5,
+          "bSlot": 6,
+          "qualifierSlot": "Q3",
+          "aMemberIds": [
+            "44349",
+            "98333"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 7,
+          "bSlot": 8,
+          "qualifierSlot": "Q4",
+          "aMemberIds": [
+            "49475",
+            "21914"
+          ],
+          "bMemberIds": [],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 9,
+          "bSlot": 10,
+          "qualifierSlot": "Q5",
+          "aMemberIds": [
+            "74740",
+            "16435"
+          ],
+          "bMemberIds": [
+            "45747",
+            "40974"
+          ],
+          "status": "draw_only",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 11,
+          "bSlot": 12,
+          "qualifierSlot": "Q6",
+          "aMemberIds": [],
+          "bMemberIds": [
+            "38797",
+            "37163"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 13,
+          "bSlot": 14,
+          "qualifierSlot": "Q7",
+          "aMemberIds": [],
+          "bMemberIds": [
+            "40007",
+            "44726"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
+        },
+        {
+          "aSlot": 15,
+          "bSlot": 16,
+          "qualifierSlot": "Q8",
+          "aMemberIds": [],
+          "bMemberIds": [
+            "28286",
+            "33050"
+          ],
+          "status": "bye_not_match",
+          "matchId": null,
+          "start": null,
+          "result": null
         }
       ]
     }
