@@ -94,7 +94,7 @@ def normalize(x,day,checked):
  disc='doubles' if kind==['pair','pair'] or re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if kind==['individual','individual'] or re.search(r'singles|\b[MW]S\b',name,re.I) else ''
  status=x['status'];raw=status.get('type');finish=status.get('finish');state={'notstarted':'scheduled','inprogress':'live','finished':'completed','postponed':'postponed','canceled':'cancelled'}.get(raw,'unconfirmed')
  if x.get('stale') is True or x.get('awarded') is True:state='unconfirmed'
- scores=[None,None];periods=[[],[]];winner=None;score_recovered=False
+ scores=[None,None];periods=[[],[]];winner=None;score_recovered=False;winner_gap=False
  if state in ('live','completed'):
   sides=[x.get('homeScore') or {},x.get('awayScore') or {}]
   values=[v.get('current') for v in sides]
@@ -109,12 +109,19 @@ def normalize(x,day,checked):
    if counts is not None and any(v is None for v in values) and counts[win-1]==2 and all(v is None or integer(v) and v==counts[i] for i,v in enumerate(values)):
     scores=counts;score_recovered=True
    if finish=='regular' and win and scores[win-1]==2 and scores[2-win] in (0,1):winner=win
-   else:state='unconfirmed'
+   else:
+    state='unconfirmed'
+    # Only a genuinely absent winner with explicit regular final totals
+    # warrants a detail query. A conflicting reported winner is not a gap.
+    if finish=='regular' and x.get('winner') is None and sorted(str(v) for v in scores) in (['0','2'],['1','2']):
+     observed=complete_game_counts(sides)
+     winner_gap=observed is None or observed==scores
  venue=x.get('venue') or {};country=venue.get('country') or {};basis='venue'
  if not isinstance(country,dict) or not metadata_text(country.get('name')):country=league.get('country') or {};basis='league'
  country=metadata_text(country.get('name')) if isinstance(country,dict) else ''
  rnd=x.get('round') or {};rnd=metadata_text(rnd.get('name')) if isinstance(rnd,dict) else ''
  row=dict(id='sportsapi-badminton-'+str(x['id']),provider=PROVIDER,source='https://api.sportsapi.app/v2/fixtures/'+str(x['id']),checkedAt=checked,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),a=a['name'],b=b['name'],aId=str(a['id']),bId=str(b['id']),competition=name,country=country,countryBasis=basis,gender=gender,discipline=disc,round=rnd,status=state,statusDetail='awarded' if x.get('awarded') is True else str(finish or raw or ''),sourceLeagueId=str(league['id']),sourceResultOnly=x.get('finalResultOnly') is True,score=[str(v) if v is not None else None for v in scores],winner=winner,periodScores=periods,prices=[None,None],priceQuotes=[],sourceContexts=[])
+ if winner_gap:row['sourceWinnerMissing']=True
  if score_recovered:
   row['fieldEvidence']={'score':{'provider':PROVIDER,'source':row['source'],'checkedAt':checked,'sourceMatchId':row['id'],'basis':'complete_regular_game_counts'}}
  return row
@@ -134,8 +141,11 @@ def game_gap(row):
  # non-regular result automatically. Other independently missing fields
  # remain eligible for recovery.
  return row.get('status')=='completed' and type(row.get('winner')) is int and row.get('winner') in (1,2) and not row.get('sourceConflicts') and not row.get('periodScoreConflict') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(row.get('statusDetail') or ''),re.I) and not valid_games(row)
+def winner_gap(row):
+ score=row.get('score')
+ return row.get('sourceWinnerMissing') is True and row.get('status')=='unconfirmed' and row.get('statusDetail')=='regular' and row.get('winner') is None and isinstance(score,list) and len(score)==2 and all(isinstance(v,str) for v in score) and sorted(score) in (['0','2'],['1','2']) and not row.get('sourceConflicts') and not row.get('periodScoreConflict')
 def detail_gaps(row):
- return sum(not metadata_text(row.get(k)) for k in ('country','round','gender','discipline'))+int(game_gap(row))
+ return sum(not metadata_text(row.get(k)) for k in ('country','round','gender','discipline'))+int(game_gap(row) or winner_gap(row))
 
 def recover_detail(row,raw,checked):
  # Same SportsAPI ID, ordered participants, competition ID and kickoff.
@@ -150,6 +160,14 @@ def recover_detail(row,raw,checked):
   if not metadata_text(row.get(k)) and metadata_text(detail.get(k)):
    row[k]=detail[k];row.setdefault('fieldEvidence',{})[k]=dict(proof);filled+=1
    if k=='country':row['countryBasis']=detail['countryBasis']
+ if winner_gap(row) and row.get('score')==detail.get('score') and valid_games(detail):
+  old=row.get('periodScores') or [[],[]];new=detail['periodScores']
+  if isinstance(old,list) and len(old)==2 and all(isinstance(x,list) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,new)):
+   row.update(status='completed',winner=detail['winner'],periodScores=new,statusDetail=detail['statusDetail'])
+   row.pop('sourceWinnerMissing',None)
+   for field in ('winner','status','periodScores'):
+    row.setdefault('fieldEvidence',{})[field]=dict(proof,basis='exact_regular_result_detail')
+   filled+=1
  if game_gap(row) and row.get('winner')==detail.get('winner') and row.get('score')==detail.get('score') and valid_games(detail):
   old=row.get('periodScores') or [[],[]];new=detail['periodScores']
   if len(old)==2 and all(isinstance(x,list) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,new)):
@@ -171,7 +189,7 @@ def detail_targets(rows,days,hour):
  # On alternating hours, prioritize completed results missing validated games.
  # Retain rotation through all other metadata gaps on the remaining hours.
  if hour%2==0:
-  final=[r for r in primary if game_gap(r)]
+  final=[r for r in primary if game_gap(r) or winner_gap(r)]
   p=rotate(final)+[r for r in rotate(primary) if r not in final]
  else:p=rotate(primary)
  o=rotate(other)
@@ -196,7 +214,7 @@ def board_meta(meta,day):
 def detail_signature(row):
  # A changed identity, kickoff, status, score or set evidence invalidates
  # the old no-improvement cooldown. Never bind cached data across fixtures.
- values=[row.get(k) for k in ('id','aId','bId','sourceLeagueId','start','status','statusDetail','winner','score','periodScores','periodScoreConflict','sourceConflicts','country','round','gender','discipline')]
+ values=[row.get(k) for k in ('id','aId','bId','sourceLeagueId','start','status','statusDetail','winner','score','periodScores','sourceWinnerMissing','periodScoreConflict','sourceConflicts','country','round','gender','discipline')]
  return hashlib.sha256(json.dumps(values,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
 def detail_eligible(row,history,now):
  if not detail_gaps(row):return False
