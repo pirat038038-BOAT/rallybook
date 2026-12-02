@@ -501,4 +501,36 @@ class Tests(unittest.TestCase):
         many=[dict(old[0],providerMatchId=f"mt_{i}") for i in range(350)]
         self.assertEqual(len(M["retain_unmatched_fixture_reviews"](many,[],[],now)),300)
 
+
+    def test_official_fixture_metadata_requires_exact_review_and_preserves_identity(self):
+        checked="2026-11-30T11:00:00Z"
+        r=row(gender=None,discipline=None)
+        m=match(competition={**COMP,"name":"Alternate League"})
+        reviews=M["source_review_candidates"]([r],[m],"2026-11-30",checked)
+        self.assertEqual(len(reviews),1)
+        c={**reviews[0],"scope":"fixture_only","discipline":"indoor","officialSource":"https://www.portailfvwb.be/games/123","verifiedDate":"2026-11-30"}
+        result=M["official_fixture_metadata"]([r],reviews,[c],checked)
+        self.assertEqual(result,{"confirmedFixtures":1,"recoveredFields":2})
+        self.assertEqual(r["gender"],"women")
+        self.assertEqual(r["discipline"],"teams")
+        self.assertEqual(r["competition"],"Example League")
+        self.assertEqual(r["fieldEvidence"]["gender"]["officialCorroboration"],c["officialSource"])
+        self.assertEqual(M["official_fixture_metadata"]([r],reviews,[c],checked)["recoveredFields"],0)
+        self.assertEqual(M["bind"]([r],[m],M["RESULT_STATUSES"]),{})
+
+    def test_official_fixture_metadata_rejects_changed_or_ambiguous_scope(self):
+        checked="2026-11-30T11:00:00Z"
+        r=row(gender=None,discipline=None)
+        m=match(competition={**COMP,"name":"Alternate League"})
+        reviews=M["source_review_candidates"]([r],[m],"2026-11-30",checked)
+        c={**reviews[0],"scope":"fixture_only","discipline":"indoor","officialSource":"https://www.portailfvwb.be/games/123","verifiedDate":"2026-11-30"}
+        for changes in (dict(start="2026-11-30T12:01:00Z"),dict(gender="men"),dict(discipline="beach"),dict(status="cancelled"),dict(sourceConflicts=["x"]),dict(competition="Other"),dict(a="Other")):
+            self.assertEqual(M["official_fixture_metadata"]([row(**(dict(gender=None,discipline=None)|changes))],reviews,[c],checked)["confirmedFixtures"],0)
+        for altered in (dict(officialSource="https://example.org/fixture"),dict(providerMatchId="mt_other"),dict(verifiedDate="2026-11-20"),dict(scope="league_alias")):
+            self.assertEqual(M["official_fixture_metadata"]([r],reviews,[{**c,**altered}],checked)["confirmedFixtures"],0)
+        self.assertEqual(M["official_fixture_metadata"]([r],reviews,[c,c],checked)["confirmedFixtures"],0)
+        self.assertEqual(M["official_fixture_metadata"]([r],[],[c],checked)["confirmedFixtures"],0)
+        self.assertEqual(M["official_fixture_metadata"]([r,row(id="other")],reviews,[c],checked)["confirmedFixtures"],0)
+        self.assertEqual(M["official_fixture_metadata"]([r],reviews,[c],"2026-12-03T11:00:00Z")["confirmedFixtures"],0)
+
 if __name__=="__main__":unittest.main()
