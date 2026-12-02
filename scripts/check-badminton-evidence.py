@@ -30,7 +30,7 @@ assert not S['badminton_board_quotes'](dict(raw,markets=[raw['markets'][0],dict(
 assert not S['badminton_board_quotes'](dict(raw,markets=[dict(raw['markets'][0],phase='opening'),raw['markets'][1]]),row,'s','t')
 tree=ast.parse((root/'scripts/refresh-sports-context.py').read_text())
 node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='merge_badminton_board')
-scope={'json':json,'signature':lambda r:(r['start'],*sorted([r['a'],r['b']])), 'C':{'identity':lambda x:x,'merge_offers':lambda *args:None}}
+scope={'json':json,'dt':dt,'signature':lambda r:(r['start'],*sorted([r['a'],r['b']])), 'C':{'identity':lambda x:x,'merge_offers':lambda *args:None}}
 exec(compile(ast.Module(body=[node],type_ignores=[]),str(root),'exec'),scope)
 recover=scope[node.name]
 m=dict(row,provider='Scores24',date='2026-11-30',start='2026-11-30T12:00:00Z',a='A',b='B',sourceContexts=[{'provider':'Scores24','providerMatchId':'42','teamIds':['a','b']}],priceQuotes=quotes)
@@ -39,6 +39,24 @@ assert recover(m,docs,idx,{})=='fixture_recovered' and len(doc['matches'])==1
 assert recover(m,docs,idx,{})=='quotes_recovered' and len(doc['matches'])==1
 assert recover(dict(m,start='2026-11-30T13:00:00Z'),docs,idx,{})=='identity_conflict'
 assert recover(dict(m,id='scores24-badminton-43',sourceContexts=[{'provider':'Scores24','providerMatchId':'43','teamIds':['a','b']}]),docs,idx,{})=='unbound_alias'
+# Explicit archive binding must still agree on exact timestamp, local
+# date and known provider competition even with the same index signature.
+ctx={'provider':'Scores24','providerMatchId':'42','teamIds':['a','b'],'leagueSlug':'open-a'}
+archived=dict(m,sourceContexts=[ctx],priceQuotes=[])
+new=dict(archived,priceQuotes=quotes)
+def try_binding(prior,incoming):
+ local_docs={('badminton',incoming['date']):(None,{'sport':'badminton','matches':[prior]})}
+ index={scope['signature'](incoming):[prior]}
+ result=recover(incoming,local_docs,index,{})
+ return result
+assert try_binding(archived,new)=='quotes_recovered'
+assert try_binding(dict(archived,start='2026-11-30T12:00:00.500Z'),new)=='identity_conflict'
+assert try_binding(dict(archived,date='2026-12-01'),new)=='identity_conflict'
+assert try_binding(dict(archived,sourceContexts=[dict(ctx,leagueSlug='open-b')]),new)=='identity_conflict'
+assert try_binding(dict(archived,alsoReportedBy=[{'provider':'Scores24','mappingConflict':True}]),new)=='identity_conflict'
+assert try_binding(archived,dict(new,sourceConflicts=[{}]))=='identity_conflict'
+print('PASS: exact odds-board binding rejects timestamp, local-date and source competition conflicts')
+
 print('PASS: daily badminton same-bookmaker quotes and odds-board fixture recovery')
 
 # Preserve usable rows if one badminton odds-board record is malformed.
@@ -51,6 +69,17 @@ scope={'S':{'SLUG':{'badminton':'badminton'},'normalize':normalize_fixture,'badm
 exec(compile(ast.Module(body=[node],type_ignores=[]),str(root),'exec'),scope)
 rejected=[]
 assert [x['id'] for x in scope['odds_page'](b'', 'badminton','2026-12-01','source','stamp',rejected)]==['a','c'] and len(rejected)==1
+# A duplicated ID with different fixture/price evidence is not safe to
+# bind even when the first observation was individually valid.
+board_query=scope['queries'](b'')[0]
+board_query['state']['data']['data'][0]['matches']=[{'id':'a'},{'id':'a'},{'id':'b'},{'id':'b','score':'changed'},{'id':'b'},{'id':'c'}]
+scope['queries']=lambda body:[board_query]
+scope['S']['normalize']=lambda m,league,sport,checked:dict(m)
+rejected=[]
+assert [x['id'] for x in scope['odds_page'](b'', 'badminton','2026-12-01','source','stamp',rejected)]==['a','c']
+assert len(rejected)==2 and all(x['id']=='b' for x in rejected)
+print('PASS: badminton odds-board identical duplicates removed and conflicting IDs quarantined before price binding')
+
 # Prefer a verified named pair over a newer unverified or mixed quote.
 tree=ast.parse((root/'scripts/sports-context.py').read_text())
 nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('badminton_verified_pair','select_price')]
@@ -611,3 +640,37 @@ live=game_row([ordered[0],{'type':2,'value':'11:9'}],isFinished=False,isLive=Tru
 assert live['status']=='live' and live['periodScores']==[['21','11'],['15','9']]
 assert game_row(ordered,isFinished=False,status={'name':'not started'})['periodScores']==[[],[]]
 print('PASS: numbered Scores24 badminton games, contiguous prefixes, duplicate conflicts and live game scores')
+
+
+# Diagnostic counts use the existing board response only, never generate
+# missing prices or count quarantined fixtures as verified coverage.
+price_markets=[{'name':'w1','value':1.8,'bookmaker':{'name':'Book A'}},{'name':'w2','value':2.1,'bookmaker':{'name':'Book A'}}]
+price_fixture=dict(fixture24,isFinished=False,status={'name':'scheduled'},markets=price_markets)
+price_row=s24['normalize'](price_fixture,league24,'badminton',t1)
+def price_audit(markets):
+ counters={}
+ q=s24['badminton_board_quotes'](dict(price_fixture,markets=markets),price_row,'https://example.invalid',t1,counters)
+ return q,counters
+q,c=price_audit(price_markets)
+assert len(q)==1 and c['openFixtures']==1 and c['fixturesWithVerifiedPairs']==1
+for markets,key in ((None,'noMarkets'),(17,'invalidMarketContainer'),([{'name':'other'}],'noWinnerMarket'),
+                     ([{'name':'w1','value':1.8}],'missingBookmakerRecords'),
+                     ([dict(price_markets[0],phase='opening')],'nonCurrentRecords'),
+                     ([dict(price_markets[0],value=True)],'invalidPriceRecords'),
+                     ([price_markets[0]],'incompleteBookmakerGroups'),
+                     (price_markets+[dict(price_markets[0],value=1.9)],'conflictingBookmakerGroups')):
+ q,c=price_audit(markets)
+ assert not q and c[key]==1
+assert 'fixturesWithVerifiedPairs' not in c
+board_rows=[price_fixture,price_fixture,dict(price_fixture,id=102,markets=None),
+            dict(price_fixture,id=103),dict(price_fixture,id=103,matchDate='2026-12-01T03:00:00Z')]
+test_state={'queries':[{'queryKey':[{'_id':'sportLeagues','path':{'sportSlug':'badminton'},'query':{'date_between[]':['2026-12-01 00:00','2026-12-01 23:59']}}],'state':{'data':{'data':[{'league':league24,'matches':board_rows}]}}}]}
+test_body='window.__REACT_QUERY_STATE__=JSON.parse('+_json.dumps(_json.dumps(test_state))+')'
+with mock.patch('urllib.request.urlopen') as net:
+ net.return_value.__enter__.return_value.read.return_value=test_body.encode()
+ rows,report=s24['fetch']('badminton','2026-12-01',t1)
+ assert net.call_count==1 and len(rows)==2
+ audit=report['priceGapAudit']
+ assert audit['openFixtures']==2 and audit['fixturesWithVerifiedPairs']==1 and audit['noMarkets']==1
+ assert audit['winnerMarketRecords']==2
+print('PASS: badminton price-gap audit excludes duplicate and quarantined fixtures and uses existing board request only')

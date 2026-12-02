@@ -59,8 +59,8 @@ def queries(body):
  m=re.search(rb'window\.__REACT_QUERY_STATE__=JSON\.parse\(("(?:[^"\\]|\\.)*")\)',body)
  if not m:raise ValueError('No public match hydration')
  return json.loads(json.loads(m[1].decode()))['queries']
-def odds_page(body,sport,day,url,checked,rejected=None):
- wanted=[]
+def odds_page(body,sport,day,url,checked,rejected=None,price_audit=None):
+ wanted=[];accepted={};conflicts=set();audits={}
  for q in queries(body):
   key=q['queryKey'][0]
   if key.get('_id')!='sportLeagues':continue
@@ -71,12 +71,28 @@ def odds_page(body,sport,day,url,checked,rejected=None):
    for m in group.get('matches',[]):
     try:
      row=S['normalize'](m,group['league'],sport,checked)
-     row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked) if sport=='badminton' else C['score24_quotes'](m,url,checked)
-     wanted.append(row)
+     audit={}
+     if sport=='badminton':
+      row['priceQuotes']=S['badminton_board_quotes'](m,row,url,checked,audit) if price_audit is not None else S['badminton_board_quotes'](m,row,url,checked)
+     else:row['priceQuotes']=C['score24_quotes'](m,url,checked)
+     if sport=='badminton':
+      ident=row['id']
+      if ident in conflicts:raise ValueError('Conflicting badminton odds-board fixture ID')
+      if ident in accepted and accepted[ident]!=row:
+       accepted.pop(ident);conflicts.add(ident)
+       raise ValueError('Conflicting badminton odds-board fixture ID')
+      accepted[ident]=row;audits[ident]=audit
+     else:wanted.append(row)
     except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
      if sport!='badminton' or rejected is None:raise
      rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(exc)})
-  return wanted
+  if sport=='badminton' and price_audit is not None:
+   for ident in accepted:
+    for k,n in audits[ident].items():price_audit[k]=price_audit.get(k,0)+n
+   price_audit['acceptedFixtures']=len(accepted)
+   price_audit['conflictingFixtureIds']=len(conflicts)
+   price_audit['policy']='accepted_odds_board_rows_only_no_inferred_prices'
+  return list(accepted.values()) if sport=='badminton' else wanted
  raise ValueError('Requested odds sport/day not confirmed')
 def standings_page(body,sport,slug,url,checked):
  for q in queries(body):
@@ -93,6 +109,9 @@ def merge_badminton_board(m,docs,rows_by_signature,state):
  # Source identity may already exist in another date or with corrected participants.
  all_rows=[r for (_,d),(p,doc) in docs.items() if doc.get('sport')=='badminton' for r in doc['matches']]
  source_id=m['id'];original=m['sourceContexts'][0]
+ def disputed(r):
+  return bool(r.get('sourceConflicts') or any(isinstance(p,dict) and p.get('provider')=='Scores24' and p.get('mappingConflict') for p in r.get('alsoReportedBy',[]) or []))
+ if disputed(m):return 'identity_conflict'
  def linked(r):
   return r.get('id')==source_id or any(x.get('provider')=='Scores24' and str(x.get('providerMatchId'))==str(original['providerMatchId']) for x in r.get('sourceContexts',[]))
  bound=[r for r in all_rows if linked(r)]
@@ -107,7 +126,17 @@ def merge_badminton_board(m,docs,rows_by_signature,state):
   row=m
   docs[key][1]['matches'].append(row);rows_by_signature.setdefault(sig,[]).append(row)
   return 'fixture_recovered'
- if row.get('sourceConflicts') or any(row.get(k) and m.get(k) and row[k]!=m[k] for k in ('gender','discipline')):return 'identity_conflict'
+ if disputed(row) or any(row.get(k) and m.get(k) and row[k]!=m[k] for k in ('gender','discipline')):return 'identity_conflict'
+ # The signature index is a discovery aid, not full kickoff proof:
+ # it rounds timestamps to whole seconds and does not include the local date.
+ try:
+  x,y=[dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')) for r in (row,m)]
+  if x.tzinfo is None or y.tzinfo is None or x!=y or row.get('date')!=m.get('date'):return 'identity_conflict'
+ except (KeyError,TypeError,ValueError,AttributeError):return 'identity_conflict'
+ # Competition identifiers are provider-local; a conflicting recorded slug
+ # must not attach a new quote to a prior fixture even with the same event ID.
+ contexts=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and str(c.get('providerMatchId'))==str(original.get('providerMatchId'))]
+ if any(c.get('leagueSlug') and original.get('leagueSlug') and c['leagueSlug']!=original['leagueSlug'] for c in contexts):return 'identity_conflict'
  if row.get('status') not in ('scheduled','live') or m.get('status') not in ('scheduled','live'):return 'not_active'
  same=C['identity'](m['a'])==C['identity'](row['a']) and C['identity'](m['b'])==C['identity'](row['b'])
  reverse=C['identity'](m['a'])==C['identity'](row['b']) and C['identity'](m['b'])==C['identity'](row['a'])
@@ -144,7 +173,11 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   sport,day=job;url='https://scores24.live/en/'+S['SLUG'][sport]+'/odds?date='+day
   try:
    if time.monotonic()-start>=seconds:raise TimeoutError('Odds check deferred by time budget')
-   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rejected=[];rows=odds_page(b,sport,day,url,stamp,rejected);return job,rows,{'status':'partial' if rejected else 'ok','source':url,'checkedAt':stamp,'matches':len(rows),'rejected':rejected}
+   b,stamp=fetch(url,900 if day>=(today-dt.timedelta(days=2)).isoformat() else 86400);rejected=[];audit={} if sport=='badminton' else None
+   rows=odds_page(b,sport,day,url,stamp,rejected,audit)
+   report={'status':'partial' if rejected else 'ok','source':url,'checkedAt':stamp,'matches':len(rows),'rejected':rejected}
+   if audit is not None:report['priceGapAudit']=audit
+   return job,rows,report
   except Exception as e:return job,[],{'status':'failed','source':url,'error':str(e),'checkedAt':dt.datetime.now(TZ).isoformat()}
  for offset in range(0,len(odds_jobs),24):
   if time.monotonic()-start>=seconds:break
