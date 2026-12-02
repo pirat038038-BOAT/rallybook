@@ -25,8 +25,20 @@ jobs:
           sparse-checkout-cone-mode: false
           fetch-depth: 1
           lfs: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Test parser and request gates
-        run: python3 scripts/test-fivb-vis-volleyball-probe.py
+        shell: bash
+        run: |
+          set +e
+          python scripts/test-fivb-vis-volleyball-probe.py -v 2>&1 | tee /tmp/fivb-vis-tests.txt
+          code=${PIPESTATUS[0]}
+          echo '### FIVB VIS offline regression tests' >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+          tail -80 /tmp/fivb-vis-tests.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
   private-live-probe:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'pirat038038-BOAT/rallybook' && github.event.repository.private == true
     needs: offline-tests
@@ -42,6 +54,9 @@ jobs:
           sparse-checkout-cone-mode: false
           fetch-depth: 1
           lfs: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Check public match-list capability (one request, aggregate only)
         env:
           FIVB_PRIVATE_REPO: 'true'
