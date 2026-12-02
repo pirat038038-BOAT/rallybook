@@ -245,3 +245,12 @@ assert report['rejected']==4 and report['rejectionReasons']=={'conflicting_sourc
 rows,report=Y['collect'](now,{'2026-12-01'},fetch=lambda:{'data':[match,match,other],'meta':{'as_of':now.isoformat()}},enabled=True)
 assert len(rows)==2 and report['rejected']==0 and report['rejectionReasons']=={}
 print('PASS: all quarantined result observations counted; identical-only repeats remain valid')
+
+# The observed API returned twelve generic malformed_field failures.
+# Distinguish invalid container/type shapes without disclosing upstream values.
+malformed=[None,dict(match,discipline=[]),dict(match,start=None),dict(match,side1=None),dict(match,side1={'players':['raw-provider-value']}),dict(match,tournament=None)]
+rows,report=Y['collect'](now,{'2026-12-01'},fetch=lambda:{'data':[match,*malformed],'meta':{'as_of':now.isoformat()}},enabled=True)
+assert len(rows)==1 and report['rejected']==6
+assert report['rejectionReasons']=={'invalid_row_shape':1,'invalid_discipline_type':1,'invalid_start_type':1,'invalid_side_shape':1,'invalid_participant_shape':1,'invalid_tournament_shape':1}
+assert 'raw-provider-value' not in str(report)
+print('PASS: bounded malformed result shape diagnostics, no source payload disclosure')
