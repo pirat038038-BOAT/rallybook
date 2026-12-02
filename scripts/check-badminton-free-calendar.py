@@ -378,3 +378,10 @@ with tempfile.TemporaryDirectory() as td:
  assert len(rows)==1 and reports[0]['referenceRecoveredMatches']==1 and reports[0]['referencePlayerIds']==2
  assert len(calls)<=2 and not any('/events/' in u for u in calls)
 print('PASS: exact provider ID cache recovery, conflict and freshness guards, no additional requests')
+
+assert Y['detail_failure_reason'](ValueError('Invalid participant shape'))=='detail_participant_shape'
+assert Y['detail_failure_reason'](ValueError('Conflicting detail participant'))=='participant_mismatch'
+assert Y['detail_failure_reason'](ValueError('sensitive unrecognized value'))=='invalid_detail_value'
+assert Y['detail_failure_reason'](KeyError('private_key_name'))=='missing_detail_field'
+assert Y['detail_failure_reason'](urllib.error.HTTPError('https://example.invalid',403,'private',{},None))=='http_error'
+print('PASS: specific bounded detail rejection reasons')
