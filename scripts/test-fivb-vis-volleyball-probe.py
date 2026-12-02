@@ -18,17 +18,18 @@ def response(*rows):
     return (f'<VolleyballMatches NbItems="{len(rows)}">'+''.join(rows)+'</VolleyballMatches>').encode()
 
 class Tests(unittest.TestCase):
-    def test_request_has_one_day_filter_and_relations(self):
+    def test_request_has_bounded_adjacent_date_filter_and_relations(self):
         q = parse_qs(M["build_query"](DAY).decode())
         xml = ET.fromstring(q["Request"][0])
         self.assertEqual(xml.get("Type"), "GetVolleyMatchList")
-        self.assertEqual(xml.find("Filter").attrib, {"FirstDate":DAY,"LastDate":DAY})
+        self.assertEqual(xml.find("Filter").attrib, {"FirstDate":"2026-12-01","LastDate":"2026-12-03"})
         self.assertEqual([r.get("Name") for r in xml.findall("Relation")], ["TeamA","TeamB","Tournament"])
 
     def test_counts_and_timezone_without_asserting_results(self):
         report = M["analyze"](response(row(), row("2", "2026-12-02T18:00:00Z"),
                                      row("3"),row("3"),row("4", team_b="11"),
                                      row("5", "2026-12-02T12:00:00")), DAY)
+        self.assertEqual(report["sourceDateWindowDays"],3)
         self.assertEqual(report["returnedRows"],6)
         self.assertEqual(report["validIdentityRows"],2)
         self.assertEqual(report["bangkokDayRows"],1)
@@ -39,6 +40,14 @@ class Tests(unittest.TestCase):
         self.assertFalse(report["publication"])
         self.assertFalse(report["coverageProven"])
         self.assertEqual(M["analyze"](response(),DAY)["returnedRows"],0)
+
+    def test_deleted_and_conflicting_team_ids(self):
+        deleted = row().replace('Status="1"', 'Status="1" DeletedDT="2026-12-02T00:00:00Z"')
+        mismatch = row("2").replace('Status="1"', 'Status="1" NoTeamA="999"')
+        consistent = row("3").replace('Status="1"', 'Status="1" NoTeamA="11" NoTeamB="12"')
+        report = M["analyze"](response(deleted, mismatch, consistent), DAY)
+        self.assertEqual(report["validIdentityRows"],1)
+        self.assertEqual(report["invalidIdentityRows"],2)
 
     def test_rejects_unexpected_xml(self):
         for body in (b'<html/>', b'<Error/>', b'<VolleyballMatches NbItems="1"/>',
