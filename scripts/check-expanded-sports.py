@@ -58,4 +58,18 @@ with tempfile.TemporaryDirectory() as tmp:
  assert report['missingPageCount']==1 and report['pageCoveragePct']==66.67
  assert report['checkedAt']=='2026-11-16T00:00:00+07:00' and report['retainedObservation']
  assert report['advertisedRowShortfall']==67 and report['pageCoveragePolicy']=='loaded_pages_not_worldwide_fixture_coverage'
+ # Previous exact-date missing and retained pages take precedence.
+ order=E['volleyball_followup_order']
+ assert order(3,None)==[2,3]
+ assert order(3,{'pagesExpected':4,'followupPageOrder':[3,2]})==[2,3]
+ assert order(3,{'pagesExpected':3,'followupPageOrder':[2,3],'pageProofs':[{'page':2,'retainedObservation':False}]})==[3,2]
+ assert order(3,{'pagesExpected':3,'followupPageOrder':[3,2],'pageProofs':[{'page':3,'retainedObservation':True}]})==[2,3]
+ assert order(3,{'pagesExpected':3,'followupPageOrder':[2,3],'pageProofs':[]})==[3,2]
+ assert order(4,{'pagesExpected':4,'followupPageOrder':[3,3,2]})==[2,3,4]
+ assert order(1,{'pagesExpected':1,'followupPageOrder':[]})==[]
+ calls.clear();G2['SOURCE_ERRORS']={}
+ prior={'pagesExpected':3,'followupPageOrder':[2,3],'pageProofs':[{'page':2,'retainedObservation':False}]}
+ rows,report=E['beta_fetch']('volleyball','2026-11-16',previous=prior)
+ assert calls==[1,3,2] and report['followupPageOrder']==[3,2]
+ assert report['missingPages']==[3] and report['retainedPages']==[2]
 print('PASS: three broad real lists, 24 future badminton fixtures, exact source sport/date/IDs, Bangkok rollover, all-page loading, reversed A/B, conflict preservation and rate-limit respect')
