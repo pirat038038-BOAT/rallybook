@@ -352,3 +352,17 @@ console.log('PASS: season calendar search, date ranges, missing dates, category 
  const sheet=X.tournamentReportSheets(groups,groups,new Set(groups.map(r=>r.key)),r=>r,'football','2026-12-01')[1].rows;const row=sheet.find(r=>r[3]==='Time League');assert.equal(row.at(-4),'00:00');assert.equal(row.at(-3),'23:10');assert.equal(row.at(-2),2);assert.equal(row.at(-1),4);assert.equal(row.length,sheet[0].length);
  console.log('PASS: tournament kickoff range, Thai midnight, missing time, excluded postponed/cancelled, sorting, aligned footer and export');
 }
+
+{
+const E=require('../dist/elo-calibration-rc.js'),assert=require('node:assert/strict');
+const make=(date,i,w=1)=>({id:'m'+i,date,start:date+'T10:00:00+07:00',aKey:'A',bKey:'B',a:'A',b:'B',status:'completed',provider:'Test',gender:'men',score:w===1?[2,0]:[0,2],winner:w});
+const rows=Array.from({length:30},(_,i)=>make('2026-11-'+String(i+1).padStart(2,'0'),i,i%3?1:2));
+const doc={sport:'football',matches:rows},q={sport:'football',provider:'Test',gender:'men',discipline:'',from:'2026-11-01',split:'2026-11-21',to:'2026-11-30'};
+let v=E.evaluate(doc,q);assert.equal(v.count,30);assert.equal(v.train[0].n,15);assert.equal(v.holdoutN,10);assert(v.selected!==null&&v.holdout!==null);assert.equal(E.options(doc,'football')[0].n,30);
+const changed={...doc,matches:rows.map((r,i)=>i>=20?{...r,winner:r.winner===1?2:1,score:[r.score[1],r.score[0]]}:r)};assert.equal(E.evaluate(changed,q).selected,v.selected);assert.deepEqual(E.evaluate(changed,q).train,v.train);
+const same={sport:'football',matches:Array.from({length:8},(_,i)=>({...make('2026-11-01',i),start:'2026-11-01T'+String(i+8).padStart(2,'0')+':00:00+07:00'}))};assert.equal(E.evaluate(same,q).train[0].n,0);
+assert.equal(E.evaluate({...doc,matches:[...rows,rows[0]]},q).excludedDuplicates,2);
+assert.equal(E.eligible({...rows[0],sourceConflicts:true},q),false);assert.equal(E.eligible({...rows[0],statusDetail:'Walkover'},q),false);assert.equal(E.eligible({...rows[0],score:[1,1]},q),false);
+assert.equal(E.evaluate({...doc,matches:rows.slice(0,3)},q).selected,null);assert.throws(()=>E.evaluate(doc,{...q,split:q.from}));assert.throws(()=>E.evaluate(doc,{...q,sport:'tennis'}));
+console.log('PASS sports-only Elo RC: chronological daily batches, verified archive identity, no same-day or holdout leakage, duplicates, result conflicts, minimum sample and scope');
+}
