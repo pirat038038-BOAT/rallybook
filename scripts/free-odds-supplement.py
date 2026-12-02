@@ -250,6 +250,13 @@ TEAM_ALIASES['football'].setdefault('spflpremiership',[]).append(('Dundee United
 TEAM_ALIASES['football'].setdefault('brazilseriea',[]).extend([
  ('Athletico-PR','Athletico Paranaense'),('Atlético-MG','Atletico Mineiro'),
  ('Red Bull Bragantino','Bragantino')])
+# Further retained same-kickoff cases, with exact country/competition scope.
+# Do not collapse generic group, playoff, or cup-round labels.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'hondurasliganacional':'honduranliganacional',
+ 'paraguaydivisionprofesional':'paraguayanprimera'})
+TEAM_ALIASES['football'].setdefault('honduranliganacional',[]).extend([
+ ('UPNFM','Lobos UPNFM'),('FC Motagua','Motagua')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
