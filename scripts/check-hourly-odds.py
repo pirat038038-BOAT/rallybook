@@ -931,3 +931,24 @@ with tempfile.TemporaryDirectory() as tmp:
  os.utime(cache_path,(clock-60,clock-60))
  assert M['read_verified_cache'](cache_path,1800,players,'te-test',clock) is None
 print('PASS: verified cache reuse, original timestamps, identity rejection, size limits and hourly bypass.')
+
+
+# An invalid saved timestamp must not crash the archive refresh or allow
+# a premature retry. A cache observation is not the latest attempt time.
+archive_eligible=M['eligible']
+clock_row=[None]*11;clock_row[5]='scheduled'
+clock_day=now.date()
+for stamp in ('invalid','2026-11-27T11:00:00', (now+dt.timedelta(minutes=5)).isoformat(),123):
+ record={'lastAttemptAt':stamp}
+ assert M['elapsed_attempt'](record,now) is None
+ assert not archive_eligible(record,clock_row,clock_day,clock_day,now)
+ assert not M['hourly_eligible'](record,clock_day,clock_day,now)
+record={'checkedAt':(now-dt.timedelta(days=2)).isoformat(),'lastAttemptAt':(now-dt.timedelta(minutes=5)).isoformat()}
+assert not archive_eligible(record,clock_row,clock_day,clock_day,now)
+assert not M['hourly_eligible'](record,clock_day,clock_day,now)
+record['lastAttemptAt']=(now-dt.timedelta(hours=1)).isoformat()
+assert archive_eligible(record,clock_row,clock_day,clock_day,now)
+assert M['hourly_eligible'](record,clock_day,clock_day,now)
+assert archive_eligible({},clock_row,clock_day,clock_day,now)
+assert M['elapsed_attempt']({'checkedAt':(now-dt.timedelta(hours=1)).astimezone(dt.timezone.utc).isoformat().replace('+00:00','Z')},now)==3600
+print('PASS: archive and hourly retry clocks share validated elapsed time and honor latest attempt over quote observation.')
