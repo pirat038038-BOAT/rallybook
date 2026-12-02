@@ -1,0 +1,147 @@
+{
+  "sport": "volleyball",
+  "season": "2027",
+  "gender": "women",
+  "checkedDate": "2026-12-02",
+  "localSnapshotCommit": "6a316fbafcdecde03941938d483cc2220ef9acb8",
+  "policy": "Public CEV fixture-specific round evidence; no score import, no alias rules, no duplicate merging.",
+  "fixtures": [
+    {
+      "officialMatchId": "88229",
+      "officialMatchCode": "CHCW 68",
+      "officialCompetition": "CEV Volleyball Challenge Cup 2027 | Women",
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88229",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064bfacdd963bcfc3912fb",
+          "provider": "Betapilive",
+          "a": "Bevo Roeselare (Women)",
+          "b": "Maccabi Ashdod (Women)",
+          "aId": "5d9c86cfdc49007c512f804f",
+          "bId": "6ad697fc7762417de8902fd7",
+          "competition": "CEV Challenge Cup. Women",
+          "gender": "women",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "officialMatchId": "88234",
+      "officialMatchCode": "CHCW 78",
+      "officialCompetition": "CEV Volleyball Challenge Cup 2027 | Women",
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88234",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064bfacdd963bcfc3912f9",
+          "provider": "Betapilive",
+          "a": "Vallefoglia (Women)",
+          "b": "AEK Athens (Women)",
+          "aId": "5f4d09abb1b47b36c0cd5463",
+          "bId": "5abfe43a494765f3ca3848dd",
+          "competition": "CEV Challenge Cup. Women",
+          "gender": "women",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "officialMatchId": "87633",
+      "officialMatchCode": "CCW 08",
+      "officialCompetition": "CEV Volleyball Cup 2027 | Women",
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=87633",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064bd1cdd963bcfc3912b2",
+          "provider": "Betapilive",
+          "a": "Vandoeuvre Nancy Volley (Women)",
+          "b": "Branik Maribor (Women)",
+          "aId": "5ab2ad2f494765f3ca382fed",
+          "bId": "5ab13172494765f3ca253830",
+          "competition": "CEV Cup. Women",
+          "gender": "women",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "officialMatchId": "88233",
+      "officialMatchCode": "CHCW 76",
+      "officialCompetition": "CEV Volleyball Challenge Cup 2027 | Women",
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88233",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064bfacdd963bcfc3912fc",
+          "provider": "Betapilive",
+          "a": "Sliedrecht (Women)",
+          "b": "GEN-I Volley (Women)",
+          "aId": "5ab3b826494765f3ca4284ba",
+          "bId": "5abfeaae494765f3ca44a81c",
+          "competition": "CEV Challenge Cup. Women",
+          "gender": "women",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "officialMatchId": "88231",
+      "officialMatchCode": "CHCW 72",
+      "officialCompetition": "CEV Volleyball Challenge Cup 2027 | Women",
+      "round": "16th Finals",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88231",
+      "startUtc": "2026-12-02T19:00:00+00:00",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064bfacdd963bcfc3912fa",
+          "provider": "Betapilive",
+          "a": "TSV Dudingen (Women)",
+          "b": "Draisma Dynamo Apeldoorn (Women)",
+          "aId": "5ab28796494765f3ca35b117",
+          "bId": "5abfe65f494765f3ca3d1042",
+          "competition": "CEV Challenge Cup. Women",
+          "gender": "women",
+          "discipline": "teams"
+        }
+      ]
+    },
+    {
+      "officialMatchId": "87384",
+      "officialMatchCode": "CLVW 28",
+      "officialCompetition": "CEV Champions League Volley 2027 | Women",
+      "round": "Pool B",
+      "officialSource": "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=87384",
+      "startUtc": "2026-12-02T19:30:00+00:00",
+      "rows": [
+        {
+          "id": "betapilive-volleyball-6b064bbbcdd963bcfc391282",
+          "provider": "Betapilive",
+          "a": "Igor Novara (Women)",
+          "b": "KS DevelopRes Rzeszow (Women)",
+          "aId": "5ab12786494765f3ca242843",
+          "bId": "5ab291b7494765f3ca367dea",
+          "competition": "CEV Champions League. Women",
+          "gender": "women",
+          "discipline": "teams"
+        },
+        {
+          "id": "scores24-volleyball-75554252",
+          "provider": "Scores24",
+          "a": "Gorgonzola Novara (W)",
+          "b": "Developres Rzeszow (W)",
+          "aId": "115129",
+          "bId": "175926",
+          "competition": "Champions League, women",
+          "gender": "women",
+          "discipline": "teams"
+        }
+      ]
+    }
+  ]
+}
