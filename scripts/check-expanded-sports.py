@@ -88,4 +88,26 @@ with tempfile.TemporaryDirectory() as tmp:
  assert hints({},[{**board,'pageProofs':[{'page':1},{'page':1}]}],day,now)=={}
  assert hints({},[{**board,'provider':'Scores24'}],day,now)=={}
  assert hints(saved,[{**board,'checkedAt':'2026-11-16T00:00:00+07:00','followupPageOrder':[3,2]}],day,now)==saved
+ # Volleyball: duplicate fixture IDs cannot silently replace identity,
+ # scores or kickoff across separately observed pages.
+ game={'id':'vb1','sportId':6,'slug':'alpha-beta','home':{'id':'a','title':'Alpha'},'away':{'id':'b','title':'Beta'},'startsAt':1794780000,'status':'scheduled'}
+ stage={'title':'Example League'}
+ def board(games,page):
+  return {'pageCount':3,'gamesCount':3,'startIndex':(page-1)*50,'stages':[{'stage':stage,'games':games}]}
+ G2['SOURCE_ERRORS']={}
+ G2['request']=lambda url:(b'page','2026-11-16T0'+str(int(url.split('?page=')[-1]) if '?page=' in url else 1)+':00:00+07:00')
+ distinct={**game,'id':'vb2','slug':'other','home':{'id':'c','title':'Gamma'}}
+ changed={**game,'startsAt':game['startsAt']+60}
+ boards={1:board([game,distinct],1),2:board([changed,{'id':'bad','sportId':6,'home':None,'away':{}}],2),3:board([game],3)}
+ G2['beta_extract']=lambda body,sport,day,page=1:boards[page]
+ rows,report=E['beta_fetch']('volleyball','2026-11-16')
+ assert [r['id'] for r in rows]==['betapilive-volleyball-vb2']
+ assert report['status']=='partial' and report['conflictingSourceIds']==1 and len(report['rejected'])==3
+ boards[2]=board([game],2)
+ rows,report=E['beta_fetch']('volleyball','2026-11-16')
+ assert len(rows)==2 and report['conflictingSourceIds']==0
+ assert next(r for r in rows if r['id'].endswith('vb1'))['checkedAt']=='2026-11-16T03:00:00+07:00'
+ for bad in ({**game,'id':''},{**game,'home':{'id':True,'title':'Alpha'}},{**game,'away':{'id':'b','title':'TBD'}},{**game,'startsAt':True}):
+  try:E['beta_normalize'](bad,stage,'volleyball','stamp');raise AssertionError('Malformed volleyball identity accepted')
+  except ValueError:pass
 print('PASS: three broad real lists, 24 future badminton fixtures, exact source sport/date/IDs, Bangkok rollover, all-page loading, reversed A/B, conflict preservation and rate-limit respect')
