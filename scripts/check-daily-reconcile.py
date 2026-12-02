@@ -497,3 +497,22 @@ for state in ('cancelled','retired','completed'):
  candidate=pending_result();candidate['status']=state
  assert not R['retain_verified_terminal'](candidate,walkover)
 print('PASS: verified scoreless walkover preservation, repeated A/B reversal, and conflicting or incomplete evidence rejection.')
+
+
+# Explicit terminal listing evidence can occur before start or without a start.
+# Normal upcoming and live fixtures remain subject to the six-hour gate.
+for label in ('retired','walkover'):
+ for time in ('23:59',None):
+  candidate=pending_result()
+  candidate.update(date=retry_now.date().isoformat(),time=time,status=label,winner=None)
+  assert R['normalize_unverified_terminal'](candidate)
+  assert not R['overdue'](candidate['date'],candidate['time'],retry_now)
+  assert R['unresolved_detail_candidates']({candidate['id']:candidate},{},retry_now)==([candidate],0)
+  selected,stats=R['select_detail_jobs']([candidate],{},retry_now,limit=1)
+  assert selected==[candidate] and stats['selected']==1
+for state in ('scheduled','live','unconfirmed'):
+ candidate=pending_result()
+ candidate.update(date=retry_now.date().isoformat(),time=None,status=state,winner=None)
+ candidate['evidence'].pop('listingUnconfirmedTerminalStatus',None)
+ assert R['unresolved_detail_candidates']({candidate['id']:candidate},{},retry_now)==([],0)
+print('PASS: explicit unresolved terminal listings enter recovery before the overdue gate; ordinary pending fixtures do not.')
