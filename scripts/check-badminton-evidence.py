@@ -387,3 +387,18 @@ assert len(scope['deduplicate']([full_names,comma_names,dict(comma_names,id='ais
 assert len(scope['deduplicate']([full_names,dict(comma_names,a=comma_names['b'],b=comma_names['a'],aId='2',bId='1')]))==1
 assert not scope['badminton_exact_association'](dict(full_names,gender='women'),dict(comma_names,competition='Test Masters Men Singles',gender=''))
 print('PASS: explicit comma-name and tournament category formatting, exact kickoff and bilateral uniqueness')
+
+# Source fixture, participant and tournament IDs survive a completed-row
+# promotion, and inherited links follow the canonical A/B orientation.
+left=dict(base,sourceLeagueId='league-left',sourceTournamentId='edition-left')
+right=dict(other,id='sportsapi-badminton-20',provider='SportsAPI',status='completed',winner=1,score=['2','0'],sourceLeagueId='league-right',sourceTournamentId='edition-right',alsoReportedBy=[{'provider':'Third','source':'https://example.invalid/third','checkedAt':stamp1,'sourceMatchId':'third-badminton-1','teamIds':['third-a','third-b']}])
+result=scope['deduplicate']([left,right]);assert len(result)==1
+r=result[0];assert r['status']=='completed'
+p={v['provider']:v for v in r['alsoReportedBy']}
+assert p['Scores24']['sourceMatchId']==left['id'] and p['Scores24']['sourceLeagueId']=='league-left' and p['Scores24']['teamIds']==['1','2']
+assert p['Third']['teamIds']==['third-a','third-b']
+# Force the second input to sort later, with a reversed source orientation.
+reverse=dict(base,id='sportsapi-badminton-10',provider='SportsAPI',source='https://example.invalid/sportsapi',a=base['b'],b=base['a'],aId='s-b',bId='s-a',alsoReportedBy=[{'provider':'Third','source':'https://example.invalid/third','checkedAt':stamp1,'sourceMatchId':'third-badminton-1','teamIds':['third-b','third-a']}])
+r=scope['deduplicate']([base,reverse])[0];p={v['provider']:v for v in r['alsoReportedBy']}
+assert p['SportsAPI']['teamIds']==['s-a','s-b'] and p['Third']['teamIds']==['third-a','third-b']
+print('PASS: retain source fixture, tournament and side-aligned inherited mapping evidence')
