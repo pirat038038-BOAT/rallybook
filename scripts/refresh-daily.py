@@ -437,8 +437,9 @@ def listing_transitions(old,fresh):
  return {'basis':'Compared re-observed exact match IDs and participant sets only; listing A/B is not a verified current bookmaker market','dates':report}
 
 def retain_match_metadata(row,previous):
- # Match-date ranking must not be reused after a reschedule. Prices are
- # retained as historical display only for the exact same event and draw.
+ # Match-date rankings and listing quotes must not be reused after a
+ # reschedule. Retain historical display prices only for the exact fixture
+ # and both original local/source dates.
  if not previous:return
  previous_day,prior=previous
  if len(prior)<16 or len(row)<17 or row[0]!=prior[0] or row[2]!=prior[2] or row[10]!=prior[10] or len(set(row[3:5]))!=2 or set(row[3:5])!=set(prior[3:5]):return
@@ -446,13 +447,14 @@ def retain_match_metadata(row,previous):
  # A partial source pair must not be combined with a different observation
  # into a synthetic complete A/B pair. Keep an old pair only if both new
  # prices are absent, and mark it explicitly as retained.
- if isinstance(row[8],list) and len(row[8])==2 and all(v is None for v in row[8]) and isinstance(prior[8],list) and len(prior[8])==2:
+ same_dates=previous_day==row[16].get('matchLocalDate') and row[12]==prior[12]
+ if same_dates and isinstance(row[8],list) and len(row[8])==2 and all(v is None for v in row[8]) and isinstance(prior[8],list) and len(prior[8])==2 and all(v is None or (type(v) in (int,float) and 1<v<100000) for v in prior[8]):
   row[8]=[prior[8][j] for j in order]
   if any(v is not None for v in row[8]):
    proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
    row[16]['retainedListingPricesFrom']=proof.get('retainedListingPricesFrom') or proof.get('checkedAt')
  if row[12]==prior[12]:row[9]=row[9] or prior[9]
- if previous_day==row[16].get('matchLocalDate') and row[12]==prior[12]:
+ if same_dates:
   for field in (13,14):
    if isinstance(prior[field],list) and len(prior[field])==2:row[field]=[prior[field][j] for j in order]
 
