@@ -865,3 +865,43 @@ e=M['football_duplicate_evidence'](src,M['mapping_index']([r1,r1],'football'))
 assert e['candidateCount']==2 and e['distinctIds']==1
 assert not M['football_duplicate_evidence']({**src,'gender':'men'},M['mapping_index']([r1,{**r2,'gender':'women'}],'football'))
 print('PASS football duplicate review evidence; no automatic merging')
+
+# Provider namespaces are diagnostic only; all ambiguous fixtures remain blocked.
+for ids,classification,counts,unknown in [
+ (['espn-football-1','betapilive-football-2'],'cross_provider_candidates',{'espn':1,'betapilive':1},0),
+ (['betapilive-football-1','betapilive-football-2'],'same_provider_multiple_ids',{'betapilive':2},0),
+ (['espn-football-1','betapilive-football-2','betapilive-football-3'],'same_provider_multiple_ids',{'espn':1,'betapilive':2},0),
+ (['espn-football-1','espn-football-1'],'repeated_canonical_id',{'espn':1},0),
+ (['espn-football-1','other-fixture-2'],'unknown_namespace',{'espn':1},1),
+ (['api-football-football-1','thesportsdb-football-2'],'cross_provider_candidates',{'api-football':1,'thesportsdb':1},0)]:
+ rows=[{**r1,'id':mid} for mid in ids]
+ idx=M['mapping_index'](rows,'football')
+ e=M['football_duplicate_evidence'](src,idx)
+ assert e['classification']==classification,(ids,e)
+ assert e['providerIdCounts']==counts and e['unknownIdCount']==unknown
+ assert M['smart_bind'](src,idx,'football') is None
+print('PASS football duplicate provider namespace classification and quarantine')
+
+# Duplicate report counts must agree with its entries without promoting review candidates.
+report=M['football_duplicate_review_report']
+catalog=[]
+for sid,league,ids,conflict in [
+ ('source-1','England Premier League',['espn-football-1','betapilive-football-2'],False),
+ ('source-2','England Premier League',['betapilive-football-3','betapilive-football-4'],True),
+ ('source-3','Spain La Liga',['espn-football-5','other-fixture-6'],False)]:
+ source={**src,'league':league}
+ candidates=[{**r1,'id':mid,'competition':league} for mid in ids]
+ if conflict:candidates[1].update(start='2026-12-02T10:30:00Z',sourceConflicts=['kickoff'])
+ evidence=M['football_duplicate_evidence'](source,M['mapping_index'](candidates,'football'))
+ assert evidence and evidence['status']=='review_required'
+ catalog.append(dict(sourceMatchId=sid,home=src['home'],away=src['away'],league=league,kickoffUtc=src['kickoff_utc'],state='review_only',duplicateEvidence=evidence))
+catalog.append(dict(sourceMatchId='source-4',state='matched'))
+summary=report(catalog)
+assert summary['total']==3 and summary['allExactKickoff']==2 and summary['withSourceConflicts']==1
+assert summary['byClassification']=={'cross_provider_candidates':1,'same_provider_multiple_ids':1,'unknown_namespace':1}
+assert summary['byLeague']=={'England Premier League':2,'Spain La Liga':1}
+assert sum(summary['byClassification'].values())==sum(summary['byLeague'].values())==len(summary['entries'])
+assert all(e['duplicateEvidence']['status']=='review_required' for e in summary['entries'])
+assert [e['sourceMatchId'] for e in summary['entries']]==['source-1','source-2','source-3']
+assert report([])=={'total':0,'allExactKickoff':0,'withSourceConflicts':0,'byClassification':{},'byLeague':{},'entries':[]}
+print('PASS football duplicate review report counts, league grouping and empty catalog')

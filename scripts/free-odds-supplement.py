@@ -470,10 +470,30 @@ def football_duplicate_evidence(m,index):
  if len(rows)<2:return None
  exact=[r for r in rows if instant(r['start'])==start]
  ids=sorted({str(r['id']) for r in rows})
- return {'candidateIds':ids,'candidateCount':len(rows),'exactKickoffCount':len(exact),
+ # Classify only known ID namespaces. Unknown namespaces are never evidence
+ # of a distinct provider or a shared event identity.
+ providers=defaultdict(set)
+ for mid in ids:
+  provider=next((p for p in ('espn','betapilive','api-football','thesportsdb') if mid.startswith(p+'-football-')),'unknown')
+  providers[provider].add(mid)
+ known={p:len(v) for p,v in sorted(providers.items()) if p!='unknown'}
+ classification=('repeated_canonical_id' if len(ids)<len(rows) else
+  'unknown_namespace' if 'unknown' in providers else
+  'same_provider_multiple_ids' if any(n>1 for n in known.values()) else
+  'cross_provider_candidates')
+ return {'providerIdCounts':known,'unknownIdCount':len(providers.get('unknown',set())),
+  'classification':classification,'candidateIds':ids,'candidateCount':len(rows),'exactKickoffCount':len(exact),
   'distinctIds':len(ids),'allExactKickoff':len(exact)==len(rows),
   'hasSourceConflicts':any(bool(r.get('sourceConflicts')) for r in rows),
   'status':'review_required'}
+def football_duplicate_review_report(catalog):
+ queue=[{k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','duplicateEvidence')} for e in catalog if e.get('duplicateEvidence')]
+ categories=Counter(e['duplicateEvidence']['classification'] for e in queue)
+ league_counts=Counter(e['league'] for e in queue)
+ return {'total':len(queue),'allExactKickoff':sum(e['duplicateEvidence']['allExactKickoff'] for e in queue),
+  'withSourceConflicts':sum(e['duplicateEvidence']['hasSourceConflicts'] for e in queue),
+  'byClassification':dict(sorted(categories.items())),'byLeague':dict(sorted(league_counts.items())),
+  'entries':queue}
 def football_mapping_audit(catalog):
  # Distinguish canonical links from supplemental fixtures and unresolved rows.
  # Group by original provider league and diagnostic, never guess identities.
@@ -1061,8 +1081,7 @@ def import_board(payload,sport,stamp,dist=D):
   mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
   if sport=='football':
    mapping_doc['coverageAudit']=football_mapping_audit(catalog)
-   duplicate_queue=[{k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','duplicateEvidence')} for e in catalog if e.get('duplicateEvidence')]
-   mapping_doc['duplicateReview']={'total':len(duplicate_queue),'allExactKickoff':sum(e['duplicateEvidence']['allExactKickoff'] for e in duplicate_queue),'withSourceConflicts':sum(e['duplicateEvidence']['hasSourceConflicts'] for e in duplicate_queue),'entries':duplicate_queue}
+   mapping_doc['duplicateReview']=football_duplicate_review_report(catalog)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
