@@ -70,3 +70,35 @@ for required in ('refresh-sports-context.py','build-odds-history.py','bridge-dai
     assert error==required and names(calls)[-1]==required
     assert 'report-odds-freshness.py' not in names(calls)
 print('PASS: hourly/full plans, optional provider failure isolation, and mandatory-stage fail-closed behavior (mocked subprocesses; no network)')
+
+# Distinguish reservation from collection failures using the real orchestration
+# block, while preserving the last successful report and never retrying calls.
+movi_try=next(n for n in body if isinstance(n,ast.Try) and script_calls(n.body,'free-odds-supplement.py'))
+stage_init=next(n for n in body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='moviodds_stage' for t in n.targets))
+movi_plan=compile(ast.Module(body=[stage_init,movi_try],type_ignores=[]),'moviodds-offline','exec')
+for stage in ('reserve','collect'):
+    for error_type in ('exit','timeout'):
+        calls=[]
+        def fail_stage(args,**kwargs):
+            action=args[-1];calls.append(action)
+            if action=='--'+stage:
+                if error_type=='exit':raise subprocess.CalledProcessError(7,args)
+                raise subprocess.TimeoutExpired(args,kwargs['timeout'])
+            return SimpleNamespace(returncode=0)
+        with tempfile.TemporaryDirectory() as folder:
+            root=pathlib.Path(folder);(root/'data').mkdir()
+            path=root/'data/free-odds-last-attempt.json'
+            prior={'attemptedAt':'2026-12-02T08:00:31+00:00','status':'attempted','sports':{'football':{'matched':133}}}
+            path.write_text(json.dumps(prior))
+            fake=SimpleNamespace(run=fail_stage,TimeoutExpired=subprocess.TimeoutExpired,CalledProcessError=subprocess.CalledProcessError)
+            exec(movi_plan,{'ROOT':root,'subprocess':fake,'sys':sys,'dt':dt,'json':json})
+            updated=json.loads(path.read_text())
+            assert all(updated[k]==v for k,v in prior.items())
+            assert updated['latestFailureStage']==stage
+            expected='CalledProcessError' if error_type=='exit' else 'TimeoutExpired'
+            assert updated['latestFailureType']==expected
+            assert updated['latestFailureExitCode']==(7 if error_type=='exit' else None)
+            assert updated['latestSkipReason']=='collector_'+expected
+            assert updated['latestSkippedAt']
+            assert calls==(['--reserve'] if stage=='reserve' else ['--reserve','--collect'])
+print('PASS: MoviOdds reserve/collect exit and timeout diagnostics; previous data preserved and no retries')
