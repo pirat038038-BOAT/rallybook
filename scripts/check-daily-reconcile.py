@@ -926,3 +926,20 @@ assert result['cooldown']==1 and not result['attempts']
 result=E['hourly_metadata']([doc2],retry_now+dt.timedelta(hours=6),fetcher=lambda u,k:{'url':u,'source':url,'surface':'HARD','prize':999,'currency':'USD'},overrides={})
 assert result['attempts'][0]['outcome']=='request_or_identity_failed' and missing['prize'] is None
 print('PASS: exact tournament prize and surface recovery, currency integrity, unlinked guard, cooldown and coverage.')
+
+# Historical queue receives reserved capacity without exceeding total budget.
+def sample_meta(i,day):
+ e={'url':f'https://www.tennisexplorer.com/meta-test-{i}/2026/wta-women/','gender':'women','surface':None,'prize':None}
+ return {'date':day,'events':{'e':e},'matches':[[str(i),None,'e']]}
+samples=[sample_meta(i,retry_now.date().isoformat() if i<10 else '2026-01-01') for i in range(15)]
+result=E['hourly_metadata'](samples,retry_now,limit=8,fetcher=metadata_fetch,overrides={})
+assert result['recentSelected']==6 and result['historicalSelected']==2 and len(result['attempts'])==8
+assert result['todayAfter']['both']==6 and result['after']['both']==8
+assert result['deferred']==7
+# An unverified indoor=hard legacy value can be corrected using explicit
+# clay evidence; a conflicting already-verified field is preserved.
+legacy={'surface':'HARD','venue':'I','prize':None}
+observation={'surface':'CLAY','venue':'I','surfaceSource':url,'prize':15000,'currency':'USD','prizeSource':url}
+assert E['apply_exact_metadata'](legacy,observation)==2 and legacy['surface']=='CLAY'
+assert E['apply_exact_metadata'](legacy,{**observation,'surface':'GRASS','prize':20000})==0
+print('PASS: bounded archive rotation, current-day coverage and explicit correction of ambiguous legacy indoor surface.')
