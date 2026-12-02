@@ -63,6 +63,28 @@ class SyncTests(unittest.TestCase):
         r=apply([m,fixture(id="missing"),fixture(id="finished",status="completed")],[quote("A",phase="live",period="match-inplay"),quote("B",phase="live",period="match-inplay")])
         self.assertEqual((r["activeFixtures"],r["activeWithArchivePair"],r["liveFixtures"],r["liveWithArchivePair"]),(2,1,1,1))
 
+    def test_active_archive_gap_reasons(self):
+        rows=[fixture(id=i) for i in ("pair","empty","stale","partial","conflict","identity")]
+        rows[-1]["sourceConflicts"]=["disputed"]
+        rows.append(fixture(id="closed",status="completed"))
+        records=[quote("A",matchId="pair"),quote("B",matchId="pair"),
+                 quote("A",matchId="stale",checkedAt="2026-11-30T13:00:00Z"),
+                 quote("B",matchId="stale",checkedAt="2026-11-30T13:00:00Z"),
+                 quote("A",matchId="partial"),
+                 quote("A",matchId="conflict"),quote("A",matchId="conflict",price=2.2),quote("B",matchId="conflict"),
+                 quote("A",matchId="identity"),quote("B",matchId="identity"),
+                 quote("A",matchId="closed"),quote("B",matchId="closed")]
+        result=apply(rows,records)
+        reasons=result["activeArchiveGapReasons"]
+        self.assertEqual(reasons,dict(eligibleArchivePair=1,fixtureIdentityConflict=1,
+            noMatchWinnerArchiveRecords=1,allRecordsRejectedByEligibility=1,
+            conflictingEligibleGroup=1,incompleteEligibleGroup=1,otherUnpairedGroup=0))
+        self.assertEqual(sum(reasons.values()),result["activeFixtures"])
+        self.assertEqual(result["changed"],1)
+        self.assertEqual(rows[0]["prices"],[1.9,1.9])
+        self.assertTrue(all(row["prices"]==[None,None] for row in rows[1:]))
+        self.assertEqual(M["pairs"](rows,records,NOW),M["pairs"](rows,records,NOW,{}))
+
     def test_conflicted_identity(self):
         for m in (fixture(sourceConflicts=["disputed"]),fixture(a="Beta",b="Beta")):
             self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],0)
