@@ -376,6 +376,57 @@ def retain_alias_reviews(old,new,now):
         if k not in entries or t>=stamp(entries[k]["checkedAt"]):entries[k]=r
     return sorted(entries.values(),key=lambda r:stamp(r["checkedAt"]),reverse=True)[:100]
 
+def corroborated_metadata(rows,matches,selected_day,checked,complete_page):
+    """Match a finished fixture despite a different league label only when
+    independent complete final and per-set scores corroborate the identity.
+    Never create a reusable league alias or import a new result on this path.
+    """
+    counts=Counter(matchedFixtures=0,recoveredFields=0)
+    if not complete_page or not stamp(checked):return dict(counts)
+    def identity(a,b,start):
+        a,b=key(a),key(b);t=stamp(start)
+        return (*sorted((a,b)),t) if a and b and a!=b and t and t.date().isoformat()==selected_day else None
+    local={};remote={}
+    local_ids=Counter(r.get("id") for r in rows if isinstance(r,dict) and isinstance(r.get("id"),str))
+    remote_ids=Counter(m.get("id") for m in matches if isinstance(m,dict) and isinstance(m.get("id"),str))
+    for r in rows:
+        if not isinstance(r,dict):continue
+        k=identity(r.get("a"),r.get("b"),r.get("start"))
+        if k:local.setdefault(k,[]).append(r)
+    for m in matches:
+        if not isinstance(m,dict):continue
+        a,b=m.get("team_a"),m.get("team_b")
+        if not isinstance(a,dict) or not isinstance(b,dict):continue
+        k=identity(a.get("name"),b.get("name"),m.get("start_utc"))
+        if k:remote.setdefault(k,[]).append(m)
+    for k,group in local.items():
+        candidates=remote.get(k,[])
+        if len(group)!=1 or len(candidates)!=1:continue
+        r,m=group[0],candidates[0]
+        a,b,c=m["team_a"],m["team_b"],m.get("competition")
+        if not isinstance(c,dict) or not key(c.get("name")) or not key(r.get("competition")) or key(c["name"])==key(r["competition"]):continue
+        if not isinstance(r.get("id"),str) or not r["id"].strip() or local_ids[r["id"]]!=1:continue
+        if not all(isinstance(v,str) and re.fullmatch(p,v) for v,p in ((m.get("id"),r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(c.get("id"),r"cp_[A-Za-z0-9]+"))) or a["id"]==b["id"] or remote_ids[m["id"]]!=1:continue
+        if r.get("status")!="completed" or r.get("sourceConflicts") or r.get("volleyballResultRecovery") or r.get("provider") not in ("ESPN","Scores24","AiScore","Betapilive"):continue
+        if m.get("discipline")!="indoor" or m.get("gender") not in ("men","women","mixed") or c.get("gender") not in (None,m["gender"]) or c.get("discipline") not in (None,"indoor"):continue
+        if not META["missing"](r.get("gender")) and r["gender"]!=m["gender"]:continue
+        if not META["missing"](r.get("discipline")) and r["discipline"] not in ("teams","indoor"):continue
+        if k[-1]>stamp(checked):continue
+        result=final_result(m)
+        if not result:continue
+        score,parts,winner=result
+        if key(r["a"])!=key(a["name"]):score=score[::-1];parts=parts[::-1];winner=3-winner
+        prior=r.get("score");sets=r.get("periodScores")
+        if not isinstance(prior,list) or len(prior)!=2 or list(map(set_count,prior))!=list(map(int,score)):continue
+        if type(r.get("winner")) is not int or r["winner"]!=winner:continue
+        if not isinstance(sets,list) or len(sets)!=2 or any(not isinstance(side,list) or len(side)!=len(parts[i]) or list(map(set_count,side))!=list(map(int,parts[i])) for i,side in enumerate(sets)):continue
+        counts["matchedFixtures"]+=1
+        # Fixture-specific evidence only; retain local league label. Do not use
+        # this association for standings, prices, or other scheduled fixtures.
+        candidate={**m,"competition":{**c,"name":r["competition"]}}
+        counts["recoveredFields"]+=META["recover"]([r],[candidate],checked,True)
+    return dict(counts)
+
 def fixture_inventory(rows,matches,selected_day,now):
     """Count structurally valid potential additions, not confirmed new fixtures."""
     counts=Counter()
@@ -573,7 +624,7 @@ def main():
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
     state.update(lastAttempt=now.isoformat(),dateAttempts=date_attempts,status="attempting",queryDate=selected_day,page=page,queriedPages=[],recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
-    for key in ("collectionDiagnostics","identityGapAnalysis","fixtureInventory","completeMatchPageEvidence","secondPageStatus","remaining"):
+    for key in ("collectionDiagnostics","identityGapAnalysis","fixtureInventory","corroboratedMetadata","completeMatchPageEvidence","secondPageStatus","remaining"):
         state.pop(key,None)
     if not reserve_request(state,now):report_skip("local_rolling_quota_reserve");return
     try:
@@ -630,6 +681,10 @@ def main():
         print(json.dumps({"volleyballIdentityGapAnalysis":obstacles,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballCollectionDiagnostics":diagnostics,"queryDate":selected_day}),flush=True)
         metadata=META["recover"](all_rows,matches,checked,complete_page)
+        corroborated=corroborated_metadata(all_rows,matches,selected_day,checked,complete_page)
+        metadata+=corroborated["recoveredFields"]
+        state["corroboratedMetadata"]=corroborated
+        print(json.dumps({"volleyballCorroboratedMetadata":corroborated,"queryDate":selected_day}),flush=True)
         result_links=bind(all_rows,matches,RESULT_STATUSES)
         for path,snapshot in docs.values():
             n=fill_results(snapshot,matches,checked,result_links)
