@@ -329,3 +329,26 @@ with tempfile.TemporaryDirectory() as tmp:
   else:raise AssertionError('reservation failure swallowed')
   assert not marker_path.exists()
 print('PASS basketball failed Git reservation stage evidence without retrying or spending quota')
+
+# Distinct plan denials are actual provider evidence, not proof all scopes are
+# unavailable. Pause endpoint probing temporarily while preserving scope cooldown.
+start=dt.datetime.fromisoformat('2026-12-01T12:04:00+00:00')
+state={}
+for i,(league,hour) in enumerate((('409',0),('12',6),('20',12))):
+ t=start+dt.timedelta(hours=hour)
+ state=M['record_odds_stop'](state,(league,'2026-2027'),'provider_plan_restricted',t)
+ if i<2:assert M['repeated_plan_denial_pause'](state,t) is None
+latest=start+dt.timedelta(hours=12);until=latest+dt.timedelta(hours=24)
+assert M['repeated_plan_denial_pause'](state,latest)==until
+assert M['repeated_plan_denial_pause'](state,until-dt.timedelta(seconds=1))==until
+assert M['available_odds_links'](candidates,state,until-dt.timedelta(seconds=1))=={}
+assert M['repeated_plan_denial_pause'](state,until) is None
+assert set(M['available_odds_links'](candidates,state,until))=={'2'}
+assert M['repeated_plan_denial_pause'](state,start) is None
+for invalid in (None,[],{'scopes':None},{'scopes':{'bad':{'reason':'provider_plan_restricted','checkedAt':latest.isoformat()}}}):
+ assert M['repeated_plan_denial_pause'](invalid,latest) is None
+# Repeated failures in the same scope do not count as distinct observations.
+single={}
+for i in range(3):single=M['record_odds_stop'](single,('12','2026-2027'),'provider_plan_restricted',start+dt.timedelta(hours=i))
+assert M['repeated_plan_denial_pause'](single,start+dt.timedelta(hours=2)) is None
+print('PASS basketball temporary odds backoff after three distinct recent scope denials')
