@@ -795,3 +795,30 @@ next_record['evidence']={}
 assert R['event_only_jobs']({candidate['id']:next_record},ledger,[next_record],retry_now)[0]==[]
 assert 'eventOnlyAttemptAt' not in next_record['evidence']
 print('PASS: result-queue exclusion preserves only exact-fixture event retry evidence.')
+
+
+# Verified result details also inspect edition links, without a second request.
+candidate=pending_result()
+candidate['tournament']=copy.deepcopy(group)
+try:
+ detail_fn.__globals__['fetch']=lambda url:mock_detail('2:0 (6-4, 6-3)')
+ result=detail_fn(candidate)
+ assert result['status']=='completed'
+ assert result['evidence']['eventDetailReason']=='no_edition_link'
+ assert result['evidence']['eventDetailAttemptAt']
+finally:
+ detail_fn.__globals__['fetch']=original_fetch
+candidate=unlinked_record()
+candidate.update(id='te-event-detail-shared',date=retry_now.date().isoformat(),sourceDate=retry_now.date().isoformat())
+saved=copy.deepcopy(prior_event_row)
+saved[0]=candidate['id'];saved[2]=R['key'](candidate['tournament']['url'])
+saved[3:5]=[R['key'](p['url']) for p in candidate['players']]
+saved[10]=candidate['discipline'];saved[12]=candidate['sourceDate']
+saved[16]={'eventDetailAttemptAt':retry_now.isoformat(),'eventDetailReason':'no_edition_link'}
+ledger={candidate['id']:(candidate['date'],saved)}
+assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now+dt.timedelta(hours=48))[0]==[]
+assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now+dt.timedelta(hours=72))[0]==[candidate]
+saved[16]['eventOnlyAttemptAt']=(retry_now+dt.timedelta(hours=1)).isoformat()
+saved[16]['eventOnlyReason']='ambiguous_edition_links'
+assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now+dt.timedelta(hours=25))[0]==[candidate]
+print('PASS: verified result-detail edition checks share cooldown without double counting event-only attempts.')
