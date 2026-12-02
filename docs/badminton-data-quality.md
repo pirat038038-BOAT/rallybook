@@ -164,3 +164,7 @@ Use the persisted per-date Scores24 attemptedAt ledger to choose the never-attem
 
 ### Preserve unsampled upcoming snapshot timestamps
 When the hourly badminton Scores24 D+2 slot rotates to another date, do not rewrite the displaced date's daily archive or status unless another usable dated fixture feed or a newly observed fixture provides evidence for that date. A successful empty sampled board still records its source observation; failed samples do not create new archives. Preserve genuine Bangkok-date spillovers and retain the BWF source identity check across the original window. Other sports and wider/manual windows are unchanged. No extra calls. Offline regressions cover the displaced date, successful alternative sources, failed sampled boards and cross-midnight fixtures.
+
+
+### SportsAPI detail game-gap eligibility
+Align the SportsAPI collector's game validation with the archive rules: strict integer winner, no awarded/retired/other irregular or disputed result. Do not request a detail solely to clear a game-score dispute or an ineligible result; still allow independent missing metadata to be filled. A changed conflict or finish status invalidates the old detail attempt signature. No extra requests and no other sports changed. Offline regression covers invalid winners, disputes, non-regular results and metadata-only recovery.

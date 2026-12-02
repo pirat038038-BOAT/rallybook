@@ -109,7 +109,7 @@ def normalize(x,day,checked):
  return row
 def valid_games(row):
  p=row.get('periodScores')
- if row.get('status')!='completed' or row.get('winner') not in (1,2) or not isinstance(p,list) or len(p)!=2 or not all(isinstance(s,list) for s in p) or len(p[0])!=len(p[1]) or len(p[0]) not in (2,3):return False
+ if row.get('status')!='completed' or type(row.get('winner')) is not int or row.get('winner') not in (1,2) or row.get('sourceConflicts') or row.get('periodScoreConflict') or re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(row.get('statusDetail') or ''),re.I) or not isinstance(p,list) or len(p)!=2 or not all(isinstance(s,list) for s in p) or len(p[0])!=len(p[1]) or len(p[0]) not in (2,3):return False
  wins=[0,0]
  for a,b in zip(*p):
   if not all(re.fullmatch(r'[0-9]+',str(v)) for v in (a,b)) or max(wins)==2:return False
@@ -118,8 +118,13 @@ def valid_games(row):
   wins[int(b>a)]+=1
  return list(map(str,wins))==row.get('score') and wins[row['winner']-1]==2
 
+def game_gap(row):
+ # Do not spend an exact-detail slot trying to clear a disputed or
+ # non-regular result automatically. Other independently missing fields
+ # remain eligible for recovery.
+ return row.get('status')=='completed' and type(row.get('winner')) is int and row.get('winner') in (1,2) and not row.get('sourceConflicts') and not row.get('periodScoreConflict') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|default|awarded',str(row.get('statusDetail') or ''),re.I) and not valid_games(row)
 def detail_gaps(row):
- return sum(not metadata_text(row.get(k)) for k in ('country','round','gender','discipline'))+int(row.get('status')=='completed' and not valid_games(row))
+ return sum(not metadata_text(row.get(k)) for k in ('country','round','gender','discipline'))+int(game_gap(row))
 
 def recover_detail(row,raw,checked):
  # Same SportsAPI ID, ordered participants, competition ID and kickoff.
@@ -134,7 +139,7 @@ def recover_detail(row,raw,checked):
   if not metadata_text(row.get(k)) and metadata_text(detail.get(k)):
    row[k]=detail[k];row.setdefault('fieldEvidence',{})[k]=dict(proof);filled+=1
    if k=='country':row['countryBasis']=detail['countryBasis']
- if row.get('status')==detail.get('status')=='completed' and row.get('winner')==detail.get('winner') and row.get('score')==detail.get('score') and not valid_games(row) and valid_games(detail):
+ if game_gap(row) and row.get('winner')==detail.get('winner') and row.get('score')==detail.get('score') and valid_games(detail):
   old=row.get('periodScores') or [[],[]];new=detail['periodScores']
   if len(old)==2 and all(isinstance(x,list) and [str(v) for v in x]==[str(v) for v in y[:len(x)]] for x,y in zip(old,new)):
    row['periodScores']=new;row.setdefault('fieldEvidence',{})['periodScores']=dict(proof);filled+=1
@@ -155,7 +160,7 @@ def detail_targets(rows,days,hour):
  # On alternating hours, prioritize completed results missing validated games.
  # Retain rotation through all other metadata gaps on the remaining hours.
  if hour%2==0:
-  final=[r for r in primary if r.get('status')=='completed' and not valid_games(r)]
+  final=[r for r in primary if game_gap(r)]
   p=rotate(final)+[r for r in rotate(primary) if r not in final]
  else:p=rotate(primary)
  o=rotate(other)
@@ -180,7 +185,7 @@ def board_meta(meta,day):
 def detail_signature(row):
  # A changed identity, kickoff, status, score or set evidence invalidates
  # the old no-improvement cooldown. Never bind cached data across fixtures.
- values=[row.get(k) for k in ('id','aId','bId','sourceLeagueId','start','status','winner','score','periodScores','country','round','gender','discipline')]
+ values=[row.get(k) for k in ('id','aId','bId','sourceLeagueId','start','status','statusDetail','winner','score','periodScores','periodScoreConflict','sourceConflicts','country','round','gender','discipline')]
  return hashlib.sha256(json.dumps(values,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
 def detail_eligible(row,history,now):
  if not detail_gaps(row):return False
