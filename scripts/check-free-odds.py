@@ -537,7 +537,7 @@ g=M['reserve'].__globals__
 with tempfile.TemporaryDirectory() as tmp:
  p=pathlib.Path(tmp);ledger_path=p/'ledger.json';ticket=p/'ticket.json'
  initial={'slots':{}};ledger_path.write_text(__import__('json').dumps(initial));before=ledger_path.read_bytes()
- with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n','b'*40+'\trefs/heads/main\n']) as preflight,patch.object(subprocess,'run') as git:
+ with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n','b'*40+'\trefs/heads/main\n']) as preflight,patch.object(subprocess,'run') as git,patch.dict(g,{'reserve_on_current_main':lambda: (_ for _ in ()).throw(M['ReservationError']('main advanced; recovery rejected',75))}):
   try:M['reserve']();raise AssertionError('Stale checkout reserved quota')
   except M['ReservationError'] as e:assert 'main advanced' in str(e) and e.exit_code==75
   assert preflight.call_count==2 and not git.called
@@ -1007,3 +1007,50 @@ for sport in ('football','basketball','volleyball','badminton'):
    conflict=M['import_board']({'matches':[payload['matches'][0],duplicate]},sport,reference,dist)
    assert conflict['matched']==0 and conflict['unmatchedReasons']['multiple_source_ids_for_fixture']==2
 print('PASS football canonical +7 day coverage, wrong-date guard, no overlay expansion, sport isolation and ambiguity')
+
+# Real local Git repositories exercise the stale-main transaction with no
+# provider network, including a dirty worktree and a staged unrelated change.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);origin=p/'origin.git';writer=p/'writer';work=p/'work'
+ def local_git(root,*args):
+  return subprocess.check_output(['git',*args],cwd=root,text=True,stderr=subprocess.PIPE).strip()
+ local_git(p,'init','--bare','--initial-branch=main',str(origin))
+ local_git(p,'clone',str(origin),str(writer))
+ local_git(writer,'config','user.name','Offline Test')
+ local_git(writer,'config','user.email','test@example.invalid')
+ for path,content in [('scripts/free-odds-supplement.py','policy'),('.github/workflows/hourly-tennis-data.yml','workflow'),('data/free-odds-quota.json','{"slots":{}}'),('data/free-odds-last-attempt.json','{}'),('dist/fixture.txt','original')]:
+  target=writer/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_text(content)
+ local_git(writer,'add','.');local_git(writer,'commit','-m','Initial')
+ local_git(writer,'push','origin','main')
+ local_git(p,'clone',str(origin),str(work))
+ original_head=local_git(work,'rev-parse','HEAD')
+ (work/'dist/fixture.txt').write_text('unverified refresh')
+ (work/'staged.txt').write_text('unrelated staged file');local_git(work,'add','staged.txt')
+ original_status=local_git(work,'status','--porcelain')
+ (writer/'other-code.txt').write_text('concurrent change')
+ local_git(writer,'add','.');local_git(writer,'commit','-m','Concurrent source change');local_git(writer,'push','origin','main')
+ remote_before=local_git(writer,'rev-parse','HEAD')
+ ledger_path=work/'data/free-odds-quota.json';ticket=p/'ticket.json'
+ with patch.dict(g,{'ROOT':work,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main','GITHUB_RUN_ID':'offline','GITHUB_RUN_ATTEMPT':'1'}):
+  M['reserve']()
+  result=M['read'](ticket,{})
+  assert len(result['sports'])==5 and result['slot']==M['slot'](now)
+  remote_after=local_git(origin,'rev-parse','main')
+  assert local_git(origin,'rev-parse','main^')==remote_before
+  assert local_git(origin,'diff-tree','--no-commit-id','--name-only','-r','main')=='data/free-odds-quota.json'
+  assert len(M['report_ledger']()['slots'][M['slot'](now)])==5
+  assert local_git(work,'rev-parse','HEAD')==original_head
+  assert local_git(work,'status','--porcelain')==original_status
+  assert ledger_path.read_text()=='{"slots":{}}' and (work/'dist/fixture.txt').read_text()=='unverified refresh'
+  M['reserve']()
+  assert not ticket.exists() and local_git(origin,'rev-parse','main')==remote_after
+  local_git(writer,'pull','--ff-only','origin','main')
+  (writer/'scripts/free-odds-supplement.py').write_text('changed reservation policy')
+  local_git(writer,'add','.');local_git(writer,'commit','-m','Policy change');local_git(writer,'push','origin','main')
+  policy_head=local_git(origin,'rev-parse','main')
+  with patch.dict(g,{'now':lambda:now+dt.timedelta(hours=1)}):
+   try:M['reserve']();raise AssertionError('Changed policy allowed a reservation')
+   except M['ReservationError'] as e:assert e.exit_code==75 and 'policy changed' in str(e)
+  assert not ticket.exists() and local_git(origin,'rev-parse','main')==policy_head
+  assert local_git(work,'status','--porcelain')==original_status
+print('PASS: isolated current-main reservation preserves dirty worktree and index; same-hour and changed-policy guards')
