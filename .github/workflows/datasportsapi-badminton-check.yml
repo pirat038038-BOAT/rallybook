@@ -23,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: datasportsapi-badminton-probe
+  group: datasportsapi-account-probe
   cancel-in-progress: false
 jobs:
   offline:
@@ -34,7 +34,7 @@ jobs:
       - run: python3 scripts/badminton-datasportsapi-preview.py
       - run: python3 scripts/badminton-datasportsapi-probe.py --self-test
   probe:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -43,6 +43,7 @@ jobs:
       - name: Check one documented free fixtures request
         env:
           DATASPORTSAPI_KEY: ${{ secrets.DATASPORTSAPI_KEY }}
+          DATASPORTSAPI_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
           FIXTURE_MODE: ${{ inputs.fixture_mode }}
           DATE_OFFSET: ${{ inputs.date_offset }}
         run: python3 scripts/badminton-datasportsapi-probe.py
