@@ -77,6 +77,16 @@ class Review(unittest.TestCase):
         self.assertEqual(R['unresolved_review'](f,[r],'women')['reason'],'no_school_or_score_anchor')
         self.assertEqual(R['school_anchor']('Ohio State W','Ohio (Women)','women'),0)
         self.assertEqual(R['school_anchor']('Washington State','Washington','men'),1)
+    def test_extended_review_is_included_in_report(self):
+        s=source(1,'423','North Dakota State W','South Dakota State W')
+        s.update(sourceStatus='FT',score=[70,62],scoreBasis='provider_reported')
+        r=row(10,'South Dakota State Jackrabbits (Women)','North Dakota State Bison (Women)','women')
+        r.update(competition='WNCAA',start=DAY+'T05:00:00+00:00',status='completed',score=['62','70'])
+        result=R['evaluate']([s],[r],DAY)['ncaa']['women']
+        self.assertEqual(result['extendedReviewCounts'],{'time_difference_review':1})
+        self.assertEqual(result['extendedExamples'][0]['candidateCount'],1)
+        self.assertTrue(result['extendedExamples'][0]['candidates'][0]['sameFinal'])
+        self.assertEqual(result['counts'],{'no_nearby_canonical_fixture':1})
     def test_conflict_and_date(self):
         r=row(10,'Example State Wildcats','Example College','men');r['sourceConflicts']=['test']
         report=R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)

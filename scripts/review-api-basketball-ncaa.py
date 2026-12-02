@@ -94,7 +94,7 @@ def evaluate(src,can,day):
     for league,group in [('116','men'),('423','women')]:
         scope=[f for f in sources if f['leagueId']==league]
         eligible=[r for r in rows if ncaa_category(r)==group or group=='men' and ncaa_category(r)=='unmarked']
-        counts=Counter();examples=[]
+        counts=Counter();examples=[];extended_counts=Counter();extended_examples=[]
         for f in scope:
             if f['id'] in links:counts['matched']+=1;continue
             t=M['instant'](f.get('kickoff_utc'))
@@ -123,7 +123,12 @@ def evaluate(src,can,day):
             elif not eligible:counts['no_canonical_scope']+=1
             elif near:counts['nearby_but_no_identity_hint']+=1
             else:counts['no_nearby_canonical_fixture']+=1
-        results[group]={'sourceRows':len(scope),'canonicalScopeRows':len(eligible),'counts':dict(counts),'examples':examples[:35]}
+            if not hints:
+                extra=unresolved_review(f,eligible,group)
+                extended_counts[extra['reason']]+=1
+                extended_examples.append({'sourceId':f['id'],'sourceTeamIds':[f['homeId'],f['awayId']],'sourceTeams':[f['home'],f['away']],'sourceStart':f['kickoff_utc'],'sourceStatus':f['status'],'sourceTotal':f['reportedTotal'],**extra})
+        extended_examples.sort(key=lambda e:(not bool(e['candidateCount']),e['candidateCount']!=1,e['sourceId']))
+        results[group]={'sourceRows':len(scope),'canonicalScopeRows':len(eligible),'counts':dict(counts),'examples':examples[:35],'extendedReviewCounts':dict(extended_counts),'extendedExamples':extended_examples[:25]}
     return {'date':day,'reviewOnly':True,'canonicalCategories':dict(categories),'ncaa':results}
 if __name__=='__main__':
     dist=ROOT/'dist'
