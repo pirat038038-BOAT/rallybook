@@ -109,7 +109,19 @@ def beta_normalize(game,stage,sport,checked):
   status='unconfirmed';winner=None
  return {'id':'betapilive-'+sport+'-'+game['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':a['title'],'b':b['title'],'aId':a['id'],'bId':b['id'],'competition':league,'country':stage.get('tournament',{}).get('country',{}).get('title',''),'countryBasis':'league','gender':gender(league),'discipline':disc,'status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':[[],[]],'prices':[None,None],'source':BETA+'/'+sport+'/match/'+game['slug']+'-'+game['id'],'provider':'Betapilive','checkedAt':checked}
 
-def beta_fetch(sport,day,deadline=None):
+def volleyball_followup_order(pages, previous=None):
+ # Page 1 is always fetched first to validate the current board size.
+ order=list(range(2,pages+1))
+ if not isinstance(previous,dict) or previous.get('pagesExpected')!=pages:return order
+ proofs=previous.get('pageProofs')
+ fresh={p['page'] for p in proofs if isinstance(p,dict) and type(p.get('page')) is int and p.get('retainedObservation') is False} if isinstance(proofs,list) else set()
+ last=previous.get('followupPageOrder')
+ # Rotate ties across actual completed board reports, not additional calls.
+ if isinstance(last,list) and all(type(p) is int for p in last) and len(last)==len(order) and sorted(last)==order and last:
+  order=last[1:]+last[:1]
+ return sorted(order,key=lambda p:p in fresh)
+
+def beta_fetch(sport,day,deadline=None,previous=None):
  base=BETA+'/'+sport+'/'+day;body,checked=request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
  if pages>100:raise ValueError('Unexpected pagination bound')
  def next_page(page):
@@ -125,7 +137,8 @@ def beta_fetch(sport,day,deadline=None):
   # Serialize only this board's follow-up pages so any Retry-After observed
   # on page 2 is respected before page 3 can reserve a request. Existing
   # cache, shared 8/hour cap and backoff remain authoritative.
-  for page in range(2,pages+1):accept_page(next_page(page))
+  order=volleyball_followup_order(pages,previous)
+  for page in order:accept_page(next_page(page))
  else:
   with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
    for result in pool.map(next_page,range(2,pages+1)):accept_page(result)
@@ -169,4 +182,5 @@ def beta_fetch(sport,day,deadline=None):
   advertised=first['gamesCount']
   report['advertisedRowShortfall']=max(0,advertised-len(rows)) if type(advertised) is int and advertised>=0 else None
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
+  if sport=='volleyball':report['followupPageOrder']=order
  return list(rows.values()),report
