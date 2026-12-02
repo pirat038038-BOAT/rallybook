@@ -398,4 +398,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["retain_alias_reviews"](recent,[current],now),[current])
         self.assertEqual(M["retain_alias_reviews"]([old],[],now),[])
 
+
+    def test_corroborated_fixture_metadata_different_league(self):
+        m=match(competition={**COMP,"name":"Alternate League"},status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)],round="Final",pool="A")
+        r=row(provider="Scores24",status="completed",gender=None,discipline=None,score=["3","0"],winner=1,periodScores=[["25"]*3,["20"]*3])
+        checked="2026-11-30T14:00:00Z"
+        self.assertEqual(M["corroborated_metadata"]([r],[m],"2026-11-30",checked,True),{"matchedFixtures":1,"recoveredFields":4})
+        self.assertEqual((r["gender"],r["discipline"],r["round"],r["pool"]),("women","teams","Final","A"))
+        self.assertEqual(r["competition"],"Example League")
+        self.assertEqual(r["score"],["3","0"])
+        self.assertEqual(r["fieldEvidence"]["round"]["source"],"https://api.volleyballapi.com/v1/matches/mt_a")
+        self.assertEqual(M["bind"]([r],[m],M["RESULT_STATUSES"]),{})
+        rev=row(provider="ESPN",status="completed",a="Beta",b="Alpha",score=["0","3"],winner=2,periodScores=[["20"]*3,["25"]*3])
+        self.assertEqual(M["corroborated_metadata"]([rev],[m],"2026-11-30",checked,True),{"matchedFixtures":1,"recoveredFields":2})
+
+    def test_corroborated_metadata_rejects_unverified_or_ambiguous_result(self):
+        m=match(competition={**COMP,"name":"Alternate League"},status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)],round="Final")
+        base=dict(provider="Scores24",status="completed",score=["3","0"],winner=1,periodScores=[["25"]*3,["20"]*3])
+        checked="2026-11-30T14:00:00Z"
+        for change in (dict(provider="VolleyballAPI"),dict(volleyballResultRecovery={"provider":"VolleyballAPI"}),dict(winner=True),dict(gender="men"),dict(discipline="beach"),dict(sourceConflicts=["disputed"]),dict(periodScores=[["25"]*3,["20","20","19"]]),dict(periodScores=[[],[]]),dict(status="scheduled"),dict(start="2026-11-30T12:01:00Z")):
+            r=row(**(base|change))
+            self.assertEqual(M["corroborated_metadata"]([r],[m],"2026-11-30",checked,True),{"matchedFixtures":0,"recoveredFields":0})
+            self.assertNotIn("round",r)
+        for local,remote,complete in (([row(**base)],[m],False),([row(**base),row(**(base|{"id":"m2"}))],[m],True),([row(**base)],[m,dict(m,id="mt_b")],True),([row(**base)],[dict(m,sets_complete=False)],True)):
+            self.assertEqual(M["corroborated_metadata"](local,remote,"2026-11-30",checked,complete),{"matchedFixtures":0,"recoveredFields":0})
+
 if __name__=="__main__":unittest.main()
