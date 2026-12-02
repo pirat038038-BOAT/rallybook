@@ -72,4 +72,19 @@ with tempfile.TemporaryDirectory() as tmp:
  rows,report=E['beta_fetch']('volleyball','2026-11-16',previous=prior)
  assert calls==[1,3,2] and report['followupPageOrder']==[3,2]
  assert report['missingPages']==[3] and report['retainedPages']==[2]
+ # Retain only bounded exact-date pagination hints across deferred requests.
+ hints=M['volleyball_page_hints'];day=dt.date(2026,11,16)
+ now=dt.datetime.fromisoformat('2026-11-16T02:00:00+07:00')
+ board={'provider':'Betapilive','status':'partial','date':day.isoformat(),'pagesExpected':3,'checkedAt':'2026-11-16T01:00:00+07:00','pageProofs':[{'page':1,'retainedObservation':False},{'page':2,'retainedObservation':False}],'followupPageOrder':[2,3]}
+ saved=hints({},[board],day,now)
+ assert saved[day.isoformat()]['followupPageOrder']==[2,3]
+ failed={'provider':'Betapilive','status':'failed','date':day.isoformat(),'error':'quota deferred'}
+ assert hints(saved,[failed],day,now)==saved
+ assert E['volleyball_followup_order'](3,saved[day.isoformat()])==[3,2]
+ assert hints(saved,[],day,now+dt.timedelta(hours=49))=={}
+ assert hints({},[{**board,'checkedAt':'2026-11-16T03:00:00+07:00'}],day,now)=={}
+ assert hints({},[{**board,'date':'2026-12-01'}],day,now)=={}
+ assert hints({},[{**board,'pageProofs':[{'page':2}]}],day,now)=={}
+ assert hints({},[{**board,'pageProofs':[{'page':1},{'page':1}]}],day,now)=={}
+ assert hints({},[{**board,'provider':'Scores24'}],day,now)=={}
 print('PASS: three broad real lists, 24 future badminton fixtures, exact source sport/date/IDs, Bangkok rollover, all-page loading, reversed A/B, conflict preservation and rate-limit respect')
