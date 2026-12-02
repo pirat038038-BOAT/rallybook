@@ -1067,7 +1067,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
   if sport=='football':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
-   state['sports'][sport]['coverage']=available and read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage']) if today.isoformat() in available else doc['coverage']
+   if today in days:state['sports'][sport]['coverage']=read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':7,'policy':'one_existing_espn_scoreboard_slot'}
   if sport=='volleyball':
