@@ -69,7 +69,64 @@ def apply_exact_metadata(event,observation):
             changed+=1
     return changed
 
-def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None):
+def retained_edition_evidence(surfaces,calendar):
+    # The existing direct surface index and verified calendar already hold
+    # source observations. Reuse without a request, never by city/name alone.
+    direct={};dated={}
+    for url,r in surfaces.items():
+        if not isinstance(url,str) or not isinstance(r,dict) or r.get('direct') is not True or r.get('surface') not in COURTS:continue
+        gender='women' if '/wta-women/' in url else 'men'
+        u=exact_edition({'url':url,'gender':gender})
+        if u!=url or exact_edition({'url':r.get('source'),'gender':gender})!=u:continue
+        direct[u]={'surface':r['surface'],'surfaceSource':r['source']}
+    for e in calendar:
+        u=exact_edition(e)
+        if not u:continue
+        # A series URL may represent multiple weekly events. Require a
+        # verified dated interval even for ordinary named editions.
+        if re.search(r'\butr\b|/utr-',str(e.get('title',''))+' '+u,re.I):continue
+        start=e.get('startDate');end=e.get('endDate');source=e.get('metadataSource')
+        try:
+            a=dt.date.fromisoformat(start);b=dt.date.fromisoformat(end)
+            if not 0<=(b-a).days<=31 or f'/{a.year}/' not in u:continue
+        except (TypeError,ValueError):continue
+        if not isinstance(source,str):continue
+        official=bool(re.fullmatch(r'https://api\.wtatennis\.com/tennis/tournaments\?[^#]+',source)) and e.get('gender')=='women' and e.get('endDateBasis')=='official_calendar'
+        if not official and exact_edition({'url':source,'gender':e['gender']})!=u:continue
+        observed={}
+        # Legacy same-site indoor hard may be inferred, so only trust it
+        # with a direct surface record, explicit field source or WTA proof.
+        if verified_surface(e) or (official and e.get('surface') in COURTS):
+            observed.update(surface=e['surface'],surfaceSource=e.get('surfaceSource') or source,venue=e.get('venue'))
+        if valid_prize(e):observed.update(prize=e['prize'],currency=e['currency'],prizeSource=e.get('prizeSource') or source)
+        if observed:dated.setdefault(u,[]).append((start,end,observed))
+    return direct,dated
+
+def local_metadata_for_day(url,day,direct,dated):
+    candidates=[r for a,b,r in dated.get(url,[]) if a<=day<=b]
+    if url in direct:candidates.append(direct[url])
+    out={}
+    surfaces={r['surface'] for r in candidates if r.get('surface') in COURTS}
+    prizes={(r['prize'],r['currency']) for r in candidates if valid_prize(r)}
+    if len(surfaces)==1:
+        surface=next(iter(surfaces))
+        r=next(r for r in candidates if r.get('surface')==surface)
+        out.update(surface=surface,surfaceSource=r['surfaceSource'])
+        venues={v['venue'] for v in candidates if v.get('surface')==surface and v.get('venue') in ('I','O')}
+        if len(venues)==1:out['venue']=next(iter(venues))
+    if len(prizes)==1:
+        p,c=next(iter(prizes));r=next(r for r in candidates if (r.get('prize'),r.get('currency'))==(p,c))
+        out.update(prize=p,currency=c,prizeSource=r['prizeSource'])
+    return out
+
+def load_retained_evidence():
+    try:
+        surfaces=json.loads((ROOT/'dist/daily/edition-surfaces.json').read_text())
+        calendar=json.loads((ROOT/'dist/daily/tournaments.json').read_text())['events']
+        return retained_edition_evidence(surfaces,calendar)
+    except (OSError,ValueError,KeyError,TypeError):return {},{}
+
+def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=None):
     # Cover current and historical dated fixtures, with one lookup per exact
     # edition, a bounded batch and retry clock saved in the dated records.
     # Missing or unlinked fixtures remain in coverage denominators.
@@ -88,6 +145,20 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None):
             groups[u][id(e)]=e
             weights[u]=weights.get(u,0)+(3 if d.get('date')==today else 1)
             if d.get('date','')>=cutoff:recent.add(u)
+    direct,dated=retained if retained is not None else load_retained_evidence()
+    report['retainedEvidenceFields']=0
+    # Apply only to dated records inside the verified calendar interval.
+    for d in documents:
+        for e in d.get('events',{}).values():
+            u=exact_edition(e)
+            if not u:continue
+            # Prefer the reviewed exact-edition override (e.g. Angers EUR
+            # prize versus WTA USD commitment) over retained calendar values.
+            n=apply_exact_metadata(e,overrides.get(u,{}))
+            report['filledFields']+=n
+            n=apply_exact_metadata(e,local_metadata_for_day(u,d.get('date',''),direct,dated))
+            report['retainedEvidenceFields']+=n
+            report['filledFields']+=n
     ready=[]
     for u,group in groups.items():
         records=list(group.values())

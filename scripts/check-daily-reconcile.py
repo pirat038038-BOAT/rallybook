@@ -914,16 +914,16 @@ calls=[]
 def metadata_fetch(u,kind):
  calls.append(u)
  return {'url':u,'source':u,'surface':'CLAY','prize':15000,'currency':'USD'}
-result=E['hourly_metadata']([doc],retry_now,limit=1,fetcher=metadata_fetch)
+result=E['hourly_metadata']([doc],retry_now,limit=1,fetcher=metadata_fetch,retained=({},{}) )
 assert base['prize']==100000 and base['currency']=='EUR' and base['surface']=='HARD'
 assert base['surfaceSource']=='https://www.wtatennis.com/tournaments/2056/angers/2026/'
 assert calls==[other['url']] and generic['surface'] is None
 assert result['before']['both']==0 and result['after']['both']==3 and result['after']['matches']==4
 missing={**other,'surface':None,'prize':None,'currency':None,'surfaceSource':None,'prizeSource':None}
 doc2={'date':doc['date'],'events':{'b':missing},'matches':[['b1',None,'b']]}
-result=E['hourly_metadata']([doc2],retry_now+dt.timedelta(hours=1),fetcher=metadata_fetch,overrides={})
+result=E['hourly_metadata']([doc2],retry_now+dt.timedelta(hours=1),fetcher=metadata_fetch,overrides={},retained=({},{}))
 assert result['cooldown']==1 and not result['attempts']
-result=E['hourly_metadata']([doc2],retry_now+dt.timedelta(hours=6),fetcher=lambda u,k:{'url':u,'source':url,'surface':'HARD','prize':999,'currency':'USD'},overrides={})
+result=E['hourly_metadata']([doc2],retry_now+dt.timedelta(hours=6),fetcher=lambda u,k:{'url':u,'source':url,'surface':'HARD','prize':999,'currency':'USD'},overrides={},retained=({},{}))
 assert result['attempts'][0]['outcome']=='request_or_identity_failed' and missing['prize'] is None
 print('PASS: exact tournament prize and surface recovery, currency integrity, unlinked guard, cooldown and coverage.')
 
@@ -932,7 +932,7 @@ def sample_meta(i,day):
  e={'url':f'https://www.tennisexplorer.com/meta-test-{i}/2026/wta-women/','gender':'women','surface':None,'prize':None}
  return {'date':day,'events':{'e':e},'matches':[[str(i),None,'e']]}
 samples=[sample_meta(i,retry_now.date().isoformat() if i<10 else '2026-01-01') for i in range(15)]
-result=E['hourly_metadata'](samples,retry_now,limit=8,fetcher=metadata_fetch,overrides={})
+result=E['hourly_metadata'](samples,retry_now,limit=8,fetcher=metadata_fetch,overrides={},retained=({},{}))
 assert result['recentSelected']==6 and result['historicalSelected']==2 and len(result['attempts'])==8
 assert result['todayAfter']['both']==6 and result['after']['both']==8
 assert result['deferred']==7
@@ -943,3 +943,24 @@ observation={'surface':'CLAY','venue':'I','surfaceSource':url,'prize':15000,'cur
 assert E['apply_exact_metadata'](legacy,observation)==2 and legacy['surface']=='CLAY'
 assert E['apply_exact_metadata'](legacy,{**observation,'surface':'GRASS','prize':20000})==0
 print('PASS: bounded archive rotation, current-day coverage and explicit correction of ambiguous legacy indoor surface.')
+
+# Reuse retained WTA official calendar and direct surface evidence only
+# for the exact edition and valid date interval, with conflict rejection.
+u='https://www.tennisexplorer.com/courmayeur-wta/2026/wta-women/'
+official='https://api.wtatennis.com/tennis/tournaments?from=2026-11-01&to=2026-12-31&pageSize=100'
+cal={'url':u,'gender':'women','title':'Courmayeur WTA','startDate':'2026-10-26','endDate':'2026-11-01','endDateBasis':'official_calendar','metadataSource':official,'surface':'HARD','venue':'I','prize':115000,'currency':'USD'}
+direct,dated=E['retained_edition_evidence']({},[cal])
+assert E['local_metadata_for_day'](u,'2026-10-28',direct,dated)=={'surface':'HARD','surfaceSource':official,'venue':'I','prize':115000,'currency':'USD','prizeSource':official}
+assert E['local_metadata_for_day'](u,'2026-11-02',direct,dated)=={}
+assert E['local_metadata_for_day'](u.replace('2026','2025'),'2026-10-28',direct,dated)=={}
+direct,dated=E['retained_edition_evidence']({u:{'direct':True,'surface':'CLAY','source':u}},[cal])
+assert 'surface' not in E['local_metadata_for_day'](u,'2026-10-28',direct,dated)
+assert E['local_metadata_for_day'](u,'2026-10-28',direct,dated)['prize']==115000
+direct,dated=E['retained_edition_evidence']({},[cal,{**cal,'prize':100000,'currency':'EUR'}])
+assert 'prize' not in E['local_metadata_for_day'](u,'2026-10-28',direct,dated)
+for bad in ({**cal,'gender':'men'},{**cal,'endDateBasis':'guessed'},{**cal,'endDate':'2026-12-31'},{**cal,'eventIdentity':'unlinked_source_group'}):
+ assert E['retained_edition_evidence']({},[bad])==({}, {})
+doc3={'date':'2026-10-28','events':{'e':{'url':u,'gender':'women'}},'matches':[['x',None,'e']]}
+result=E['hourly_metadata']([doc3],retry_now,limit=0,overrides={},retained=E['retained_edition_evidence']({},[cal]))
+assert result['retainedEvidenceFields']==2 and result['after']['both']==1 and not result['attempts']
+print('PASS: retained exact calendar and direct surface evidence, no extra requests, date/gender/year guards and conflicts.')
