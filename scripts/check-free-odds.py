@@ -922,3 +922,24 @@ assert all(e['duplicateEvidence']['status']=='review_required' for e in summary[
 assert [e['sourceMatchId'] for e in summary['entries']]==['source-1','source-2','source-3']
 assert report([])=={'total':0,'allExactKickoff':0,'withSourceConflicts':0,'byClassification':{},'byLeague':{},'entries':[]}
 print('PASS football duplicate review report counts, league grouping and empty catalog')
+
+# Three retained DFB Pokal review-only records include Scores24 IDs.
+# Reconstruct exact scoped candidates with their observed provider IDs;
+# classification is not identity approval and must not attach prices.
+for home,away,kickoff,ids in [
+ ('Bayer Leverkusen','RB Leipzig','2026-12-02T17:00:00Z',['espn-football-401932936','scores24-football-ts_jw2r09h5l0xwrz8','betapilive-football-6ae85c677762417de8ae7ff5']),
+ ('Kaiserslautern','SC Freiburg','2026-12-02T17:00:00Z',['espn-football-401932917','betapilive-football-6aeb5231cdd963bcfc07b4e5','scores24-football-ts_318q66h8ogvoqo9']),
+ ('Bochum','Augsburg','2026-12-02T19:45:00Z',['scores24-football-ts_dn1m1gh940nemoe','betapilive-football-6ae85c917762417de8ae8038','espn-football-401932918'])]:
+ source=dict(home=home,away=away,league='Germany DFB Pokal',kickoff_utc=kickoff)
+ rows=[dict(id=mid,a=home,b=away,competition='Germany DFB Pokal',start=kickoff) for mid in ids]
+ idx=M['mapping_index'](rows,'football')
+ evidence=M['football_duplicate_evidence'](source,idx)
+ assert evidence['classification']=='cross_provider_candidates'
+ assert evidence['providerIdCounts']=={'espn':1,'betapilive':1,'scores24':1}
+ assert evidence['unknownIdCount']==0 and evidence['allExactKickoff']
+ assert M['smart_bind'](source,idx,'football') is None
+ # Prefix matching must not recognize another sport or a lookalike namespace.
+ for invalid in ('scores24-tennis-1','scores24fake-football-1'):
+  bad=M['mapping_index']([rows[0],{**rows[1],'id':invalid}],'football')
+  assert M['football_duplicate_evidence'](source,bad)['classification']=='unknown_namespace'
+print('PASS three observed DFB Pokal Scores24 namespaces and ambiguity quarantine')
