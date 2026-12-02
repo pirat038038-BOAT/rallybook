@@ -536,3 +536,49 @@ for field in ('listingUnconfirmedTerminalStatus','detailUnconfirmedTerminalStatu
  R['restore_verified_round'](candidate,prior_qualifier)
  assert candidate['round']=='Q1' and candidate['status']=='unconfirmed' and candidate['winner'] is None
 print('PASS: conflicting explicit terminal evidence remains unresolved, matching verified walkovers survive, and round restoration cannot infer a contradictory winner.')
+
+
+# Event-only recovery covers known-result and upcoming unlinked fixtures
+# without taking more than four slots or sharing the result queue.
+event_candidates={}
+for n in range(8):
+ candidate=unlinked_record()
+ candidate.update(id='te-event-'+str(n),date=retry_now.date().isoformat(),sourceDate=retry_now.date().isoformat())
+ event_candidates[candidate['id']]=candidate
+excluded=[event_candidates['te-event-0']]
+selected,plan=R['event_only_jobs'](event_candidates,{},excluded,retry_now)
+assert len(selected)==4 and plan['eligible']==7 and excluded[0] not in selected
+assert len(R['select_detail_jobs'](batch,{},retry_now,limit=20-len(selected))[0])+len(selected)==20
+candidate=event_candidates['te-event-1']
+saved=copy.deepcopy(prior_event_row)
+saved[0]=candidate['id'];saved[2]=R['key'](candidate['tournament']['url'])
+saved[3:5]=[R['key'](p['url']) for p in candidate['players']]
+saved[10]=candidate['discipline'];saved[12]=candidate['sourceDate']
+saved[16]={'eventOnlyAttemptAt':retry_now.isoformat()}
+ledger={candidate['id']:(candidate['date'],saved)}
+assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now)[0]==[]
+assert candidate['evidence']['eventOnlyAttemptAt']==retry_now.isoformat()
+assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now+dt.timedelta(hours=24))[0]==[candidate]
+saved[3]='player/wrong'
+assert R['event_only_jobs']({candidate['id']:candidate},ledger,[],retry_now)[0]==[candidate]
+# Exercise actual participant-verified event-only reader. Its successful
+# metadata recovery must leave the listing result and prices untouched.
+candidate=unlinked_record()
+candidate['players']=copy.deepcopy(resolved['players'])
+event_fn=R['event_only_detail'];original_event_fetch=event_fn.__globals__['fetch']
+before={k:copy.deepcopy(candidate[k]) for k in ('status','winner','score','setScores','prices','players')}
+try:
+ event_fn.__globals__['fetch']=lambda url: b'<div><h2><a href="/test-open/2026/wta-women/">ITF W15 Test Open</a></h2>'+mock_detail('2:0 (6-4, 6-3)')+b'</div>'
+ assert event_fn(candidate)
+ assert candidate['tournament']['eventIdentity']=='detail_linked_edition'
+ assert all(candidate[k]==v for k,v in before.items())
+ candidate=unlinked_record()
+ candidate['players'][0]['url']=S['BASE']+'/player/wrong/'
+ try:
+  event_fn(candidate)
+ except ValueError:pass
+ else:raise AssertionError('Wrong participant was accepted')
+ assert candidate['tournament']['eventIdentity']=='unlinked_source_group'
+finally:
+ event_fn.__globals__['fetch']=original_event_fetch
+print('PASS: bounded event-only detail recovery, 24-hour exact-fixture cooldown and unchanged result/price evidence.')
