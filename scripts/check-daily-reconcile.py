@@ -875,3 +875,21 @@ for error,reason,outcome in ((None,'no_edition_link','unresolved'),('timeout','r
 selected,plan=R['event_only_jobs'](candidates,{},[],retry_now,limit=4)
 assert plan['deferredBudget']==4
 print('PASS: exact event-only attempt audit and deferred budget without additional requests.')
+
+# Newer valid detail check must govern cooldown even when the older attempt
+# timestamp also exists; invalid future/naive values cannot extend it.
+candidate=retry_fixture(123)
+older=retry_now-dt.timedelta(minutes=70)
+newer=retry_now-dt.timedelta(minutes=10)
+p=retry_prior(candidate,{'detailAttemptAt':older.isoformat(),'detailCheckedAt':newer.isoformat()})
+assert R['previous_detail_attempt'](candidate,p[1],retry_now)==newer
+assert pick([candidate],{candidate['id']:p},retry_now)[0]==[]
+assert pick([candidate],{candidate['id']:p},retry_now+dt.timedelta(minutes=50))[0]==[candidate]
+p_reverse=retry_prior(candidate,{'detailAttemptAt':newer.isoformat(),'detailCheckedAt':older.isoformat()})
+assert R['previous_detail_attempt'](candidate,p_reverse[1],retry_now)==newer
+for invalid in ((retry_now+dt.timedelta(minutes=1)).isoformat(),'invalid','2026-12-01T20:00:00'):
+ p_bad=retry_prior(candidate,{'detailAttemptAt':older.isoformat(),'detailCheckedAt':invalid})
+ assert R['previous_detail_attempt'](candidate,p_bad[1],retry_now)==older
+moved={**candidate,'date':(dt.date.fromisoformat(candidate['date'])+dt.timedelta(days=1)).isoformat()}
+assert pick([moved],{candidate['id']:p},retry_now)[0]==[moved]
+print('PASS: newest valid detail timestamp, exact cooldown boundary and moved local date isolation.')
