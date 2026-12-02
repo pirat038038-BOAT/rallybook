@@ -13,6 +13,35 @@ def extract(body,sport,day):
   if not isinstance(groups,list):raise ValueError('Invalid public match groups')
   return groups
  raise ValueError('Public page does not confirm requested sport/date')
+def badminton_board_games(raw,status,scores,winner):
+ # Use explicit numbered games only. Preserve a valid contiguous prefix;
+ # never shift a missing game into another game's position.
+ if status not in ('completed','live'):return [[],[]],False
+ if not isinstance(raw,list):return [[],[]],False
+ games={}
+ for item in raw:
+  if not isinstance(item,dict):continue
+  kind=str(item.get('type',''))
+  if kind not in ('1','2','3'):continue
+  match=re.fullmatch(r'(\d{1,2}):(\d{1,2})',str(item.get('value','')))
+  if not match:return [[],[]],False
+  points=tuple(map(int,match.groups()))
+  if max(points)>30:return [[],[]],False
+  i=int(kind)
+  if i in games and games[i]!=points:return [[],[]],True
+  games[i]=points
+ if not games or sorted(games)!=list(range(1,len(games)+1)):return [[],[]],False
+ wins=[0,0];parts=[[],[]]
+ for i in sorted(games):
+  a,b=games[i];hi,lo=max(a,b),min(a,b)
+  if max(wins)==2:return [[],[]],True
+  final=(hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))
+  if not final and (status=='completed' or i!=max(games)):return [[],[]],False
+  if final:wins[int(b>a)]+=1
+  parts[0].append(str(a));parts[1].append(str(b))
+ if status=='completed' and (any(w>v for w,v in zip(wins,scores)) or max(wins)==2 and (wins!=scores or winner!=wins.index(2)+1)):
+  return [[],[]],True
+ return parts,False
 def normalize(m,league,sport,checked):
  if sport=='badminton':
   if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid badminton fixture')
@@ -33,8 +62,10 @@ def normalize(m,league,sport,checked):
   elif sport in ('badminton','volleyball') and (max(scores)!=(2 if sport=='badminton' else 3) or min(scores)>=max(scores)):status='unconfirmed';winner=None
   elif winner not in (1,2) and sport=='football' and scores[0]==scores[1]:winner='draw'
   elif winner not in (1,2) or scores[winner-1]<=scores[2-winner]:status='unconfirmed';winner=None
- periods=[r for r in m.get('resultScores',[]) if str(r.get('type','')).isdigit() and re.fullmatch(r'\d+:\d+',str(r.get('value','')))];parts=[[r['value'].split(':')[i] for r in periods] for i in range(2)];name=league.get('name') or m.get('uniqueTournamentName') or 'ยังไม่ยืนยันรายการ';gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[DS]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[DS]\b',name,re.I) else ''
- return {'id':'scores24-'+sport+'-'+str(m['id']),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':stamp,'a':teams[0]['name'],'b':teams[1]['name'],'aId':str(teams[0]['id']),'bId':str(teams[1]['id']),'competition':name,'country':league.get('country',{}).get('name',''),'countryBasis':'league','gender':gender,'discipline':m.get('type') if m.get('type') in ('singles','doubles') else 'teams' if sport!='badminton' else 'doubles' if re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if re.search(r'singles|\b[MW]S\b',name,re.I) else '','status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':parts,'prices':[None,None],'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'provider':'Scores24','checkedAt':checked,'sourceContexts':[{'provider':'Scores24','providerMatchId':str(m['id']),'sourceTeamIds':[str(t['id'])for t in teams],'teamIds':[str(t['id'])for t in teams],'leagueName':name,'leagueSlug':league.get('slug') or m.get('leagueSlug'),'tableKey':'Scores24|'+sport+'|'+str(league.get('slug') or m.get('leagueSlug')),'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug']}]}
+ periods=[r for r in (m.get('resultScores',[]) if sport!='badminton' else []) if str(r.get('type','')).isdigit() and re.fullmatch(r'\d+:\d+',str(r.get('value','')))];parts=[[r['value'].split(':')[i] for r in periods] for i in range(2)];name=league.get('name') or m.get('uniqueTournamentName') or 'ยังไม่ยืนยันรายการ';gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[DS]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[DS]\b',name,re.I) else ''
+ period_conflict=False
+ if sport=='badminton':parts,period_conflict=badminton_board_games(m.get('resultScores'),status,scores,winner)
+ return {**({'periodScoreConflict':True} if period_conflict else {}),'id':'scores24-'+sport+'-'+str(m['id']),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':stamp,'a':teams[0]['name'],'b':teams[1]['name'],'aId':str(teams[0]['id']),'bId':str(teams[1]['id']),'competition':name,'country':league.get('country',{}).get('name',''),'countryBasis':'league','gender':gender,'discipline':m.get('type') if m.get('type') in ('singles','doubles') else 'teams' if sport!='badminton' else 'doubles' if re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if re.search(r'singles|\b[MW]S\b',name,re.I) else '','status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':parts,'prices':[None,None],'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'provider':'Scores24','checkedAt':checked,'sourceContexts':[{'provider':'Scores24','providerMatchId':str(m['id']),'sourceTeamIds':[str(t['id'])for t in teams],'teamIds':[str(t['id'])for t in teams],'leagueName':name,'leagueSlug':league.get('slug') or m.get('leagueSlug'),'tableKey':'Scores24|'+sport+'|'+str(league.get('slug') or m.get('leagueSlug')),'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug']}]}
 def badminton_board_quotes(raw,row,source,checked):
  """Only complete, unambiguous same-bookmaker W1/W2 from the verified match row."""
  if str(raw.get('id'))!=row.get('id','').removeprefix('scores24-badminton-'):return []
