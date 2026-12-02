@@ -224,6 +224,26 @@ def recover_unlinked_event(record,doc):
  record['evidence'].update(eventRecoverySource=record['source'],eventRecoveryPreviousGroup=old.get('sourceGroupLabel'),eventRecoveryMethod='identity-verified match detail heading or breadcrumb link')
  return True
 
+def itf_sublevel_counts(docs):
+ # Separate verified sublevel coverage from generic ITF totals. Do not
+ # infer an edition code from prize money or a gender-incompatible label.
+ totals={}
+ for doc in docs:
+  for row in doc['matches']:
+   event=doc['events'][row[2]]
+   if (S['explicit_independent_level'](event) or event.get('level'))!='ITF':continue
+   code=event.get('itfEditionCode')
+   gender=event.get('gender')
+   if not isinstance(code,str) or not re.fullmatch(r'M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100)',code) or gender!=('men' if code.startswith('M') else 'women'):
+    code='unconfirmed'
+   c=totals.setdefault(code,{'matches':0,'pricedAB':0,'formats':{}})
+   c['matches']+=1
+   prices=row[8]
+   c['pricedAB']+=int(isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices))
+   format=row[10] or 'unknown'
+   c['formats'][format]=c['formats'].get(format,0)+1
+ return totals
+
 def event_only_jobs(fresh,old,result_jobs,now,limit=4):
  # Give unlinked editions outside the result queue a small independent lane.
  # A failed or empty lookup is not a verified event and cools down for a day.
@@ -599,6 +619,7 @@ def refresh():
   return totals
  years=sorted({day[:4] for day in docs})
  level_report={'generatedAt':STAMP,'date':TODAY.isoformat(),'basis':'TennisExplorer retained dated match records only; supplemental MoviOdds excluded; no worldwide coverage claim','today':level_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'todayListingTimeCoverage':listing_time_coverage(docs.get(TODAY.isoformat(),{})),'years':{y:level_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
+ level_report['itfSublevels']={'basis':'Explicit gender-compatible ITF edition codes; all other ITF records remain unconfirmed','today':itf_sublevel_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'years':{y:itf_sublevel_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
  atomic(OUT/'level-coverage.json',encode(level_report))
  assert original_dates<=set(docs)
  update_freshness(index,report['sourcePages'],STAMP,TODAY.isoformat())
