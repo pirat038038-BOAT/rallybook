@@ -172,6 +172,50 @@ def volleyball_retry_target(links,cursor,day,covered_ids):
 # denial is never retried immediately or treated as successful market coverage.
 BASKETBALL_ODDS_COOLDOWN=ROOT/'data/api-basketball-odds-cooldown.json'
 BASKETBALL_CALENDAR_ATTEMPTS=ROOT/'data/api-basketball-calendar-attempts.json'
+BASKETBALL_CALENDAR_DENIALS=ROOT/'data/api-basketball-calendar-denials.json'
+def extended_future_date(day,stamp):
+ try:
+  delta=(dt.date.fromisoformat(day)-stamp.astimezone(TZ).date()).days
+  return 2<=delta<=30
+ except (ValueError,TypeError,OverflowError):return False
+def recent_calendar_denials(state,stamp):
+ # Only explicit, distinct dates denied by /games during the last 24h.
+ # Classify the date relative to the time of its actual request.
+ if not isinstance(state,dict):return {}
+ out={}
+ for day,value in state.items():
+  try:t=dt.datetime.fromisoformat(value)
+  except (ValueError,TypeError):continue
+  if t.tzinfo is None or not 0<=(stamp-t).total_seconds()<86400 or not extended_future_date(day,t):continue
+  out[day]=t.isoformat()
+ return out
+def calendar_denial_pause(state,stamp):
+ observed=recent_calendar_denials(state,stamp)
+ if len(observed)<2:return None
+ return max(dt.datetime.fromisoformat(t) for t in observed.values())+dt.timedelta(hours=24)
+def calendar_denial_result(state,day,stamp,reason):
+ out=recent_calendar_denials(state,stamp)
+ if extended_future_date(day,stamp):
+  if reason=='provider_plan_restricted':out[day]=stamp.isoformat()
+  elif reason=='ok':out.pop(day,None)
+ return out
+def secondary_basketball_games(sport,date,report,day,B,attempts,denials):
+ before=report['requests'];reason=None
+ # Freeze the selected calendar day and record only actual HTTP attempts.
+ requested=now()
+ try:
+  rows=fetch(sport,'/games',{'date':date,'timezone':'Asia/Bangkok'},report,day)
+  reason='ok'
+  return rows
+ except Stop as e:
+  reason=str(e)
+  raise
+ finally:
+  if report['requests']>before:
+   save(BASKETBALL_CALENDAR_ATTEMPTS,B['record_calendar_attempt'](attempts,date,now()))
+   if extended_future_date(date,requested) and reason in ('ok','provider_plan_restricted'):
+    save(BASKETBALL_CALENDAR_DENIALS,calendar_denial_result(denials,date,requested,reason))
+
 ODDS_COOLDOWN_HOURS={'provider_plan_restricted':168,'free_plan_headers_unconfirmed':6,'invalid_quota_header':6,'http_429':1}
 def cooldown_key(source):
  league=source.get('leagueId');season=source.get('season')
@@ -331,17 +375,18 @@ def collect_import(sport,stamp):
   if sport=='basketball':
    try:calendar_attempts=read(BASKETBALL_CALENDAR_ATTEMPTS,{})
    except (OSError,ValueError):calendar_attempts={}
-   calendar_date=B['reserved_calendar_date'](D,target_date,now().astimezone(TZ),calendar_attempts)
+   try:calendar_denials=read(BASKETBALL_CALENDAR_DENIALS,{})
+   except (OSError,ValueError):calendar_denials={}
+   local_now=now().astimezone(TZ)
+   calendar_pause=calendar_denial_pause(calendar_denials,local_now)
+   if calendar_pause:report['calendarBackoff']={'reason':'repeated_extended_future_plan_denials','until':calendar_pause.isoformat()}
+   calendar_date=B['reserved_calendar_date'](D,target_date,local_now,calendar_attempts)
+   if calendar_pause and extended_future_date(calendar_date,local_now):calendar_date=None
    if calendar_date:
     # Replace, never add to, the existing second request. The ordinary quota,
     # reservation expiry and free-plan gates in fetch still apply.
     report['reservedCalendarDate']=calendar_date
-    before=report['requests']
-    try:
-     second_games=fetch(sport,'/games',{'date':calendar_date,'timezone':'Asia/Bangkok'},report,day)
-    finally:
-     if report['requests']>before:
-      save(BASKETBALL_CALENDAR_ATTEMPTS,B['record_calendar_attempt'](calendar_attempts,calendar_date,now()))
+    second_games=secondary_basketball_games(sport,calendar_date,report,day,B,calendar_attempts,calendar_denials)
     report['secondarySourceBoard']={'date':calendar_date,**B['publish'](D,second_games,calendar_date,now())}
     report['status']='games_and_reserved_calendar'
     return report
@@ -352,11 +397,9 @@ def collect_import(sport,stamp):
     history=B['spare_history_date'](D,target_date,local_now,calendar_attempts)
     second=history or B['secondary_date'](target_date,local_now)
     if history:report['spareHistoricalDate']=history
-    before=report['requests']
-    try:second_games=fetch(sport,'/games',{'date':second,'timezone':'Asia/Bangkok'},report,day)
-    finally:
-     if report['requests']>before:
-      save(BASKETBALL_CALENDAR_ATTEMPTS,B['record_calendar_attempt'](calendar_attempts,second,now()))
+    if calendar_pause and extended_future_date(second,local_now):
+     second=(local_now.date()+dt.timedelta(days=1)).isoformat()
+    second_games=secondary_basketball_games(sport,second,report,day,B,calendar_attempts,calendar_denials)
     report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
     report['status']='games_and_spare_history' if history else 'games_only_no_mapped_odds_target'
    else:report['status']='no_unchecked_mapped_target'
