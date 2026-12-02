@@ -502,6 +502,31 @@ def football_duplicate_review_report(catalog):
   'withSourceConflicts':sum(e['duplicateEvidence']['hasSourceConflicts'] for e in queue),
   'byClassification':dict(sorted(categories.items())),'byLeague':dict(sorted(league_counts.items())),
   'entries':queue}
+def football_date_coverage(catalog,stamp):
+ # Report the Bangkok-date denominator separately from the entire provider board.
+ # The overlay window is -1..+3; outside it is not proof of missing canonical data.
+ days=defaultdict(Counter);windows=defaultdict(Counter)
+ base=stamp.astimezone(TZ).date()
+ for row in catalog:
+  kickoff=instant(row.get('kickoffUtc'));state=row.get('state','unknown')
+  if kickoff is None:
+   windows['invalid_kickoff'][state]+=1;continue
+  date=kickoff.astimezone(TZ).date();offset=(date-base).days
+  days[date.isoformat()][state]+=1
+  bucket=('before_overlay_window' if offset< -1 else 'previous_day' if offset==-1 else
+   'today' if offset==0 else 'next_1_to_3_days' if offset<=3 else
+   'next_4_to_7_days' if offset<=7 else 'next_8_plus_days')
+  windows[bucket][state]+=1
+ def summarize(c):
+  total=sum(c.values())
+  return {'total':total,'states':dict(sorted(c.items())),
+   'canonicalPct':round(100*c['matched']/total,2) if total else None,
+   'canonicalOrSupplementalPct':round(100*(c['matched']+c['supplemental'])/total,2) if total else None}
+ inside=Counter()
+ for key in ('previous_day','today','next_1_to_3_days'):inside.update(windows[key])
+ return {'timezone':'Asia/Bangkok','referenceDate':base.isoformat(),
+  'overlayWindow':summarize(inside),'byDate':{k:summarize(c) for k,c in sorted(days.items())},
+  'byHorizon':{k:summarize(c) for k,c in sorted(windows.items())}}
 def football_mapping_audit(catalog):
  # Distinguish canonical links from supplemental fixtures and unresolved rows.
  # Group by original provider league and diagnostic, never guess identities.
@@ -1089,6 +1114,7 @@ def import_board(payload,sport,stamp,dist=D):
   mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
   if sport=='football':
    mapping_doc['coverageAudit']=football_mapping_audit(catalog)
+   mapping_doc['dateCoverage']=football_date_coverage(catalog,stamp)
    mapping_doc['duplicateReview']=football_duplicate_review_report(catalog)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
