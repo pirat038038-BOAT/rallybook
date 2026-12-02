@@ -352,3 +352,50 @@ single={}
 for i in range(3):single=M['record_odds_stop'](single,('12','2026-2027'),'provider_plan_restricted',start+dt.timedelta(hours=i))
 assert M['repeated_plan_denial_pause'](single,start+dt.timedelta(hours=2)) is None
 print('PASS basketball temporary odds backoff after three distinct recent scope denials')
+
+# Real local Git repositories: no network or providers. A dirty independent
+# data file survives a remote advance, but overlapping edits and divergent
+# commits fail closed. Quota is read after the fast-forward.
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);origin=root/'origin.git';writer=root/'writer';runner=root/'runner'
+ def g(cwd,*args,check=True):
+  return subprocess.run(['git',*args],cwd=cwd,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=check)
+ g(root,'init','--bare','--initial-branch=main',str(origin))
+ g(root,'clone',str(origin),str(writer))
+ for who in (writer,):
+  g(who,'config','user.name','Test');g(who,'config','user.email','test@example.invalid')
+ ledger_rel=M['LEDGER'].relative_to(ROOT);marker_rel=M['BASKETBALL_RESERVATION_STATUS'].relative_to(ROOT)
+ (writer/ledger_rel).parent.mkdir(parents=True)
+ (writer/ledger_rel).write_text('{"days":{}}')
+ (writer/marker_rel).write_text('{}')
+ (writer/'independent.txt').write_text('old')
+ g(writer,'add','.');g(writer,'commit','-m','base');g(writer,'push','origin','main')
+ # Match a shallow Actions checkout and a detached HEAD.
+ g(root,'clone','--depth=1',origin.as_uri(),str(runner))
+ g(runner,'checkout','--detach')
+ g(runner,'config','user.name','Test');g(runner,'config','user.email','test@example.invalid')
+ assert M['reservation_preflight'](runner)=='current'
+ (runner/'independent.txt').write_text('verified local data')
+ (writer/ledger_rel).write_text('{"days":{"2026-11-28":{"basketball":2}}}')
+ g(writer,'add','.');g(writer,'commit','-m','remote quota');g(writer,'push','origin','main')
+ assert M['reservation_preflight'](runner)=='fast_forwarded'
+ assert (runner/'independent.txt').read_text()=='verified local data'
+ remote_ledger=M['read'](runner/ledger_rel,{})
+ assert M['plan'](remote_ledger,stamp,['basketball'])==[]
+ # A concurrent change to the dirty data file must not be overwritten.
+ (writer/'independent.txt').write_text('remote data')
+ g(writer,'add','.');g(writer,'commit','-m','overlap');g(writer,'push','origin','main')
+ before=g(runner,'rev-parse','HEAD').stdout
+ try:M['reservation_preflight'](runner)
+ except subprocess.CalledProcessError:pass
+ else:raise AssertionError('dirty overlap must stop')
+ assert g(runner,'rev-parse','HEAD').stdout==before
+ assert (runner/'independent.txt').read_text()=='verified local data'
+ # A stale/divergent local reservation must not be automatically rebased.
+ g(runner,'add','independent.txt');g(runner,'commit','-m','local divergence')
+ before=g(runner,'rev-parse','HEAD').stdout
+ try:M['reservation_preflight'](runner)
+ except subprocess.CalledProcessError:pass
+ else:raise AssertionError('divergent reservation must stop')
+ assert g(runner,'rev-parse','HEAD').stdout==before
+print('PASS API-Sports reservation fast-forward before quota planning; dirty overlap and divergence fail closed')
