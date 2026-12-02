@@ -609,4 +609,40 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["recoveredFields"],2 if index<2 else 0)
             self.assertEqual(r["competition"],"Example League")
 
+    def test_cev_review_diagnostics_do_not_bind_or_mutate(self):
+        from copy import deepcopy
+        checked="2026-11-30T11:00:00Z"
+        r=row(a="Alpha Club",b="Beta Club",provider="Betapilive")
+        m=match(status="scheduled")
+        candidate={"id":"m","teams":[r["a"],r["b"]],"competition":r["competition"],
+                   "provider":"Betapilive","startUtc":r["start"],"gender":"women"}
+        c={"providerMatchId":"mt_a","officialMatchId":"123","providerTeams":["Alpha","Beta"],
+           "providerTeamIds":["tm_a","tm_b"],"providerCompetitionId":"cp_a",
+           "providerCompetition":"Example League","officialTeams":["Official Alpha","Official Beta"],
+           "officialSource":"https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=123",
+           "gender":"women","discipline":"indoor","status":"existing_fixture_mapping_review",
+           "startUtc":r["start"],"startBangkok":"2026-11-30T19:00:00+07:00",
+           "venueLocalStart":"2026-11-30T13:00:00+01:00","providerCheckedAt":checked,
+           "verifiedDate":"2026-11-30","localCandidates":[candidate]}
+        doc={"schemaVersion":1,"records":[c]}
+        before=deepcopy((r,m,doc))
+        check=M["cev_review_diagnostics"]
+        self.assertEqual(check([r],[m],doc,checked)["currentUniqueReview"],1)
+        self.assertEqual((r,m,doc),before)
+        self.assertEqual(M["bind"]([r],[m]),{})
+        self.assertEqual(check([r],[],doc,checked)["notObserved"],1)
+        self.assertEqual(check([r],[m,m],doc,checked)["providerChangedOrAmbiguous"],1)
+        self.assertEqual(check([r],[dict(m,status="cancelled")],doc,checked)["providerChangedOrAmbiguous"],1)
+        self.assertEqual(check([r],[dict(m,team_a={"id":"tm_other","name":"Alpha"})],doc,checked)["providerChangedOrAmbiguous"],1)
+        self.assertEqual(check([dict(r,a="Changed")],[m],doc,checked)["localChangedOrMissing"],1)
+        self.assertEqual(check([r],[m],doc,"2026-12-03T11:00:00Z")["expiredReview"],1)
+        self.assertEqual(check([r],[m],dict(doc,records=[dict(c,officialSource="https://example.org/123")]),checked)["invalidReview"],1)
+        self.assertEqual(check([r],[m],dict(doc,records=[c,c]),checked)["invalidReview"],2)
+        duplicate=dict(r,id="other")
+        self.assertEqual(check([r,duplicate],[m],doc,checked)["localDuplicateReview"],1)
+        other=dict(candidate,id="other")
+        conflict=dict(c,status="multiple_local_rows_duplicate_review_required",localCandidates=[candidate,other])
+        self.assertEqual(check([r,duplicate],[m],dict(doc,records=[conflict]),checked)["localDuplicateReview"],1)
+        self.assertEqual(check([r],[m],dict(doc,records=[conflict]),checked)["localChangedOrMissing"],1)
+
 if __name__=="__main__":unittest.main()

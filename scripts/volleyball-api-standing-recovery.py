@@ -687,6 +687,79 @@ def retain_unmatched_fixture_reviews(old,new,observed,now):
             entries[r["providerMatchId"]]=r
     return sorted(entries.values(),key=lambda r:(stamp(r["checkedAt"]),r["providerMatchId"]),reverse=True)[:300]
 
+def cev_review_diagnostics(rows,matches,manifest,checked):
+    """Revalidate the private CEV review against current observations only.
+    This is not a binding or import path; an unresolved alias or a missing
+    provider page never authorizes creating/deleting a fixture.
+    """
+    out=Counter(reviewed=0,notObserved=0,providerChangedOrAmbiguous=0,
+                localChangedOrMissing=0,localDuplicateReview=0,
+                currentUniqueReview=0,invalidReview=0,expiredReview=0)
+    now=stamp(checked)
+    if not now or not isinstance(manifest,dict) or manifest.get("schemaVersion")!=1:return dict(out)
+    records=manifest.get("records")
+    if not isinstance(records,list) or len(records)>100:return dict(out)
+    remote_ids=Counter(c.get("providerMatchId") for c in records if isinstance(c,dict) and isinstance(c.get("providerMatchId"),str))
+    official_ids=Counter(c.get("officialMatchId") for c in records if isinstance(c,dict) and isinstance(c.get("officialMatchId"),str))
+    local_ids=Counter(v.get("id") for v in rows if isinstance(v,dict) and isinstance(v.get("id"),str))
+    def valid_id(value,pattern):
+        return isinstance(value,str) and re.fullmatch(pattern,value) is not None
+    def pair(value):
+        return isinstance(value,list) and len(value)==2 and all(isinstance(v,str) and key(v) for v in value) and key(value[0])!=key(value[1])
+    for c in records:
+        out["reviewed"]+=1
+        if not isinstance(c,dict):out["invalidReview"]+=1;continue
+        mid,oid=c.get("providerMatchId"),c.get("officialMatchId")
+        p,ids=c.get("providerTeams"),c.get("providerTeamIds")
+        t=stamp(c.get("startUtc"));observed=stamp(c.get("providerCheckedAt"))
+        candidates=c.get("localCandidates")
+        if (not valid_id(mid,r"mt_[A-Za-z0-9]+") or not valid_id(oid,r"[0-9]+")
+                or remote_ids[mid]!=1 or official_ids[oid]!=1 or not pair(p)
+                or not isinstance(ids,list) or len(ids)!=2 or not all(valid_id(i,r"tm_[A-Za-z0-9]+") for i in ids) or ids[0]==ids[1]
+                or not valid_id(c.get("providerCompetitionId"),r"cp_[A-Za-z0-9]+") or not key(c.get("providerCompetition"))
+                or c.get("officialSource")!="https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID="+oid
+                or c.get("gender")!="women" or c.get("discipline")!="indoor"
+                or c.get("status") not in ("existing_fixture_mapping_review","multiple_local_rows_duplicate_review_required")
+                or not t or not observed or stamp(c.get("startBangkok"))!=t or stamp(c.get("venueLocalStart"))!=t
+                or not isinstance(candidates,list) or not 1<=len(candidates)<=10):
+            out["invalidReview"]+=1;continue
+        try:verified=dt.date.fromisoformat(c.get("verifiedDate"))
+        except (ValueError,TypeError):out["invalidReview"]+=1;continue
+        if not now-dt.timedelta(hours=48)<=observed<=now or not now.date()-dt.timedelta(days=2)<=verified<=now.date():
+            out["expiredReview"]+=1;continue
+        remote=[m for m in matches if isinstance(m,dict) and m.get("id")==mid]
+        if not remote:out["notObserved"]+=1;continue
+        if len(remote)!=1:out["providerChangedOrAmbiguous"]+=1;continue
+        m=remote[0];a,b,comp=(m.get(k) for k in ("team_a","team_b","competition"))
+        if (not all(isinstance(v,dict) for v in (a,b,comp)) or stamp(m.get("start_utc"))!=t
+                or m.get("gender")!="women" or m.get("discipline")!="indoor" or m.get("status") not in ("scheduled","live","finished")
+                or [a.get("name"),b.get("name")]!=p or [a.get("id"),b.get("id")]!=ids
+                or comp.get("id")!=c["providerCompetitionId"] or comp.get("name")!=c["providerCompetition"]
+                or comp.get("gender") not in (None,"women") or comp.get("discipline") not in (None,"indoor")):
+            out["providerChangedOrAmbiguous"]+=1;continue
+        known=set();name_pairs=[set(map(key,p))]
+        if pair(c.get("officialTeams")):name_pairs.append(set(map(key,c["officialTeams"])))
+        good=True
+        for v in candidates:
+            if not isinstance(v,dict) or not isinstance(v.get("id"),str) or not pair(v.get("teams")) or v["id"] in known or stamp(v.get("startUtc"))!=t or v.get("gender")!="women":
+                good=False;break
+            lid=v["id"];known.add(lid);name_pairs.append(set(map(key,v["teams"])))
+            local=[r for r in rows if isinstance(r,dict) and r.get("id")==lid]
+            if local_ids[lid]!=1 or len(local)!=1:good=False;break
+            rr=local[0]
+            if ([rr.get("a"),rr.get("b")]!=v["teams"] or rr.get("competition")!=v.get("competition")
+                    or rr.get("provider")!=v.get("provider") or stamp(rr.get("start"))!=t
+                    or rr.get("gender")!="women" or rr.get("discipline") not in ("teams","indoor")
+                    or rr.get("sourceConflicts") or rr.get("status") not in ("scheduled","live","completed","unconfirmed")):
+                good=False;break
+        if not good:out["localChangedOrMissing"]+=1;continue
+        rival=any(isinstance(r,dict) and isinstance(r.get("id"),str) and r["id"] not in known and stamp(r.get("start"))==t and {key(r.get("a")),key(r.get("b"))} in name_pairs for r in rows)
+        # A known duplicate remains unresolved even if its rows agree exactly.
+        if rival or len(known)!=1 or c["status"]=="multiple_local_rows_duplicate_review_required":
+            out["localDuplicateReview"]+=1;continue
+        out["currentUniqueReview"]+=1
+    return dict(out)
+
 def collection_diagnostics(rows,matches,selected_day,now):
     # Count only fixtures in the requested UTC day, not the entire local board.
     relevant=[r for r in rows if stamp(r.get("start")) and stamp(r["start"]).date().isoformat()==selected_day]
@@ -859,7 +932,7 @@ def main():
     page=pages.get(selected_day,1)
     if type(page) is not int or not 1<=page<=100:page=1
     state.update(lastAttempt=now.isoformat(),dateAttempts=date_attempts,status="attempting",queryDate=selected_day,page=page,queriedPages=[],recoveredResults=0,recoveredSides=0,recoveredMetadata=0)
-    for key in ("collectionDiagnostics","identityGapAnalysis","fixtureInventory","corroboratedMetadata","officialFixtureMetadata","officialFixtureLiveLinks","completeMatchPageEvidence","secondPageStatus","remaining"):
+    for key in ("collectionDiagnostics","identityGapAnalysis","fixtureInventory","corroboratedMetadata","officialFixtureMetadata","officialFixtureLiveLinks","cevReviewDiagnostics","completeMatchPageEvidence","secondPageStatus","remaining"):
         state.pop(key,None)
     if not reserve_request(state,now):report_skip("local_rolling_quota_reserve");return
     try:
@@ -916,6 +989,11 @@ def main():
         all_rows=[row for _,snapshot in docs.values() for row in snapshot["matches"]]
         diagnostics=collection_diagnostics(all_rows,matches,selected_day,now)
         state["collectionDiagnostics"]=diagnostics
+        try:
+            cev=json.loads((ROOT/"data/volleyball-cev-fixture-review-20261202.json").read_text(encoding="utf-8"))
+        except (OSError,ValueError,TypeError):cev={}
+        state["cevReviewDiagnostics"]=cev_review_diagnostics(all_rows,matches,cev,checked)
+        print(json.dumps({"volleyballCevReviewDiagnostics":state["cevReviewDiagnostics"],"diagnosticOnly":True}),flush=True)
         obstacles=identity_gap_analysis(all_rows,matches,selected_day)
         state["identityGapAnalysis"]=obstacles
         inventory=fixture_inventory(all_rows,matches,selected_day,now)
