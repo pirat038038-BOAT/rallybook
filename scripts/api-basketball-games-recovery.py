@@ -90,9 +90,27 @@ def apply(doc,games,stamp):
         if total is None or periods is None:continue
         if reversed_:total.reverse();periods.reverse()
         old=F['final'](row)
-        if old!=total or row.get('periodScoreConflict') or F['periods'](row,old):continue
-        before=row.get('periodScores') or [[],[]]
-        if not isinstance(before,list) or len(before)!=2 or not all(isinstance(a,list) and len(a)<=len(b) and all(F['points'](x)==y for x,y in zip(a,b)) for a,b in zip(before,periods)):continue
-        put('periodScores',[[str(v) for v in side] for side in periods])
-        row['fieldEvidence']['periodScores']['totalBasis']=total_basis(raw,total)
+        if old!=total or row.get('periodScoreConflict'):continue
+        existing=F['periods'](row,old)
+        if existing is not None:
+            # An independently complete but different breakdown is not a
+            # license to derive a second, conflicting halftime result.
+            if existing!=periods:continue
+        else:
+            before=row.get('periodScores') or [[],[]]
+            if not isinstance(before,list) or len(before)!=2 or not all(isinstance(a,list) and len(a)<=len(b) and all(F['points'](x)==y for x,y in zip(a,b)) for a,b in zip(before,periods)):continue
+            put('periodScores',[[str(v) for v in side] for side in periods])
+            row['fieldEvidence']['periodScores']['totalBasis']=total_basis(raw,total)
+        # The independent source board already derives regulation halves.
+        # Reuse exactly that verification for the matched canonical game,
+        # even if its quarter breakdown was complete before this refresh.
+        halves=half_scores(status['short'],total,periods)
+        if halves is None or row.get('halfScoreConflict'):continue
+        prior=row.get('halfScores')
+        if prior is not None and prior!=[] and prior!=[[],[]]:
+            # Preserve all existing nonempty values, including contradictions.
+            continue
+        put('halfScores',halves)
+        row['halfScoreBasis']='verified_quarter_sum'
+        row['fieldEvidence']['halfScores'].update(totalBasis=total_basis(raw,total),periodBasis='verified_quarter_sum',overtimeExcluded=True)
     return dict(counts)
