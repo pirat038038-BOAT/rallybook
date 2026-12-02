@@ -19,7 +19,7 @@ jobs:
           python-version: '3.11'
       - run: python scripts/test-volleyballapi-connection-check.py -v
   private-connection-test:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'pirat038038-BOAT/rallybook' && github.event.repository.private == true
     needs: offline-tests
     runs-on: ubuntu-latest
     timeout-minutes: 3
