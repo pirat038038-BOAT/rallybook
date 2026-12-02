@@ -442,4 +442,31 @@ class Tests(unittest.TestCase):
         self.assertNotEqual(M["team_spelling_key"]("Alpha U21"),M["team_spelling_key"]("Alpha"))
         self.assertNotEqual(M["team_spelling_key"]("ทีม ก"),M["team_spelling_key"]("ทีม ก้"))
 
+
+    def test_source_identity_reviews_cover_missing_scope_and_team_alias(self):
+        from copy import deepcopy
+        r=row(gender=None,discipline=None)
+        m=match(competition={**COMP,"name":"Alternate League"})
+        checked="2026-11-30T14:00:00Z"
+        before=deepcopy(r)
+        reviews=M["source_review_candidates"]([r],[m],"2026-11-30",checked)
+        self.assertEqual(len(reviews),1)
+        self.assertEqual(reviews[0]["reasons"],["league_name_difference","local_gender_missing","local_discipline_missing"])
+        self.assertEqual(reviews[0]["providerMatchId"],"mt_a")
+        self.assertEqual(reviews[0]["status"],"review_required")
+        self.assertEqual(r,before)
+        self.assertEqual(M["bind"]([r],[m],M["RESULT_STATUSES"]),{})
+        one=match(team_b={"id":"tm_b","name":"Beta Club"})
+        reviews=M["source_review_candidates"]([row()],[one],"2026-11-30",checked)
+        self.assertEqual(len(reviews),1)
+        self.assertEqual(reviews[0]["reasons"],["team_name_difference"])
+        self.assertEqual(reviews[0]["providerTeamIds"],["tm_a","tm_b"])
+        self.assertEqual(M["source_review_candidates"]([row()],[match()],"2026-11-30",checked),[])
+
+    def test_source_identity_reviews_require_unique_bidirectional_anchor(self):
+        checked="2026-11-30T14:00:00Z"
+        m=match(team_b={"id":"tm_b","name":"Beta Club"})
+        for local,remote in (([row(),row(id="other",b="Gamma")],[m]),([row()],[m,match(id="mt_c",team_b={"id":"tm_c","name":"Gamma"})]),([row()],[m,dict(m,id={})]),([row(gender="men")],[m]),([row(discipline="beach")],[m]),([row(sourceConflicts=["x"])],[m]),([row(status="cancelled")],[m]),([row(competition="Other")],[m]),([row(start="2026-11-30T12:01:00Z")],[m]),([row()],[dict(m,gender="men")]),([row()],[dict(m,discipline="beach")])):
+            self.assertEqual(M["source_review_candidates"](local,remote,"2026-11-30",checked),[])
+
 if __name__=="__main__":unittest.main()
