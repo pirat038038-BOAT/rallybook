@@ -47,6 +47,17 @@ def utc_time(value):
     except (ValueError, AttributeError, TypeError, OverflowError):
         return None
 
+def status_group(value):
+    # FIVB VolleyMatchStatus: 1–4 preparation, 5–23 play/interval,
+    # 24 finished, 25–27 official/corrected/closed. Unknown stays unknown.
+    if not isinstance(value,str) or not re.fullmatch(r"[0-9]{1,2}",value):
+        return "unknown"
+    n=int(value)
+    if 1<=n<=4:return "scheduled"
+    if 5<=n<=23:return "live"
+    if 24<=n<=27:return "finished"
+    return "unknown"
+
 def analyze(raw, day):
     day = dt.date.fromisoformat(day).isoformat()
     if not isinstance(raw, bytes) or len(raw) > MAX_BYTES:
@@ -69,7 +80,9 @@ def analyze(raw, day):
                   invalidIdentityRows=0, bangkokDayRows=0, adjacentOrOtherDayRows=0,
                   matchPointFieldsPresent=0, statusFieldsPresent=0, setPointPairsPresentRows=0,
                   incompleteSetPointRows=0, genderFieldsPresent=0, countryFieldsPresent=0,
-                  seasonFieldsPresent=0)
+                  seasonFieldsPresent=0, targetDayScheduledRows=0, targetDayLiveRows=0,
+                  targetDayFinishedRows=0, targetDayUnknownStatusRows=0,
+                  targetDayFinishedWithSetPairs=0)
     for row in rows:
         mid = row.get("No")
         if not positive(mid):
@@ -92,7 +105,12 @@ def analyze(raw, day):
             out["invalidIdentityRows"] += 1
             continue
         out["validIdentityRows"] += 1
-        out["bangkokDayRows" if t.astimezone(TH).date().isoformat() == day else "adjacentOrOtherDayRows"] += 1
+        target=t.astimezone(TH).date().isoformat() == day
+        out["bangkokDayRows" if target else "adjacentOrOtherDayRows"] += 1
+        group=status_group(row.get("Status"))
+        if target:
+            out[{"scheduled":"targetDayScheduledRows","live":"targetDayLiveRows",
+                 "finished":"targetDayFinishedRows","unknown":"targetDayUnknownStatusRows"}[group]] += 1
         if all(re.fullmatch(r"[0-9]{1,3}", row.get(k) or "") for k in ("MatchPointsA","MatchPointsB")):
             out["matchPointFieldsPresent"] += 1
         pairs = 0
@@ -107,13 +125,15 @@ def analyze(raw, day):
                 incomplete = True
         if pairs: out["setPointPairsPresentRows"] += 1
         if incomplete: out["incompleteSetPointRows"] += 1
+        if target and group=="finished" and pairs and not incomplete:
+            out["targetDayFinishedWithSetPairs"] += 1
         if (league.get("Gender") or "").strip(): out["genderFieldsPresent"] += 1
         if re.fullmatch(r"[A-Z]{3}", row.get("CountryCode") or league.get("CountryCode") or ""): out["countryFieldsPresent"] += 1
         if (league.get("Season") or "").strip(): out["seasonFieldsPresent"] += 1
         if (row.get("Status") or "").strip():
             out["statusFieldsPresent"] += 1
     return {"status":"response_validated", "queryDate":day, "sourceDateWindowDays":3, **dict(out),
-            "publication":False, "coverageProven":False, "requests":1}
+            "publication":False, "coverageProven":False, "finalScoreVerified":False, "requests":1}
 
 def trusted_context(env):
     return (env.get("GITHUB_ACTIONS") == "true"
