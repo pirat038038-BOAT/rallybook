@@ -376,15 +376,23 @@ def retain_alias_reviews(old,new,now):
         if k not in entries or t>=stamp(entries[k]["checkedAt"]):entries[k]=r
     return sorted(entries.values(),key=lambda r:stamp(r["checkedAt"]),reverse=True)[:100]
 
+def team_spelling_key(value):
+    # Only formatting differences in Latin-script names: never remove words,
+    # age/gender suffixes, club identifiers or non-Latin combining marks.
+    text=key(value)
+    if not text or any(ch.isalpha() and "LATIN" not in unicodedata.name(ch,"") for ch in text):return text
+    text="".join(ch for ch in unicodedata.normalize("NFD",text) if unicodedata.category(ch)!="Mn")
+    return " ".join(re.sub(r"[.\-‐‑–—'’]", " ",text).split())
+
 def corroborated_metadata(rows,matches,selected_day,checked,complete_page):
-    """Match a finished fixture despite a different league label only when
-    independent complete final and per-set scores corroborate the identity.
-    Never create a reusable league alias or import a new result on this path.
+    """Match finished fixtures with a different league label or a minor team
+    spelling variation only when independent complete set scores corroborate
+    identity. Never create reusable aliases or import a new result.
     """
     counts=Counter(matchedFixtures=0,recoveredFields=0)
     if not complete_page or not stamp(checked):return dict(counts)
     def identity(a,b,start):
-        a,b=key(a),key(b);t=stamp(start)
+        a,b=team_spelling_key(a),team_spelling_key(b);t=stamp(start)
         return (*sorted((a,b)),t) if a and b and a!=b and t and t.date().isoformat()==selected_day else None
     local={};remote={}
     local_ids=Counter(r.get("id") for r in rows if isinstance(r,dict) and isinstance(r.get("id"),str))
@@ -404,7 +412,16 @@ def corroborated_metadata(rows,matches,selected_day,checked,complete_page):
         if len(group)!=1 or len(candidates)!=1:continue
         r,m=group[0],candidates[0]
         a,b,c=m["team_a"],m["team_b"],m.get("competition")
-        if not isinstance(c,dict) or not key(c.get("name")) or not key(r.get("competition")) or key(c["name"])==key(r["competition"]):continue
+        if not isinstance(c,dict) or not key(c.get("name")) or not key(r.get("competition")):continue
+        reversed_sides=team_spelling_key(r.get("a"))!=team_spelling_key(a.get("name"))
+        ordered=(b,a) if reversed_sides else (a,b)
+        exact_sides=(key(r.get("a"))==key(ordered[0].get("name")),key(r.get("b"))==key(ordered[1].get("name")))
+        same_league=key(c["name"])==key(r["competition"])
+        if all(exact_sides) and same_league:continue
+        if not all(exact_sides):
+            # One independently exact team anchor and the original competition
+            # are mandatory; do not relax team and league identity together.
+            if not any(exact_sides) or not same_league or r.get("gender") not in ("men","women","mixed") or r.get("discipline") not in ("teams","indoor"):continue
         if not isinstance(r.get("id"),str) or not r["id"].strip() or local_ids[r["id"]]!=1:continue
         if not all(isinstance(v,str) and re.fullmatch(p,v) for v,p in ((m.get("id"),r"mt_[A-Za-z0-9]+"),(a.get("id"),r"tm_[A-Za-z0-9]+"),(b.get("id"),r"tm_[A-Za-z0-9]+"),(c.get("id"),r"cp_[A-Za-z0-9]+"))) or a["id"]==b["id"] or remote_ids[m["id"]]!=1:continue
         if r.get("status")!="completed" or r.get("sourceConflicts") or r.get("volleyballResultRecovery") or r.get("provider") not in ("ESPN","Scores24","AiScore","Betapilive"):continue
@@ -415,7 +432,7 @@ def corroborated_metadata(rows,matches,selected_day,checked,complete_page):
         result=final_result(m)
         if not result:continue
         score,parts,winner=result
-        if key(r["a"])!=key(a["name"]):score=score[::-1];parts=parts[::-1];winner=3-winner
+        if reversed_sides:score=score[::-1];parts=parts[::-1];winner=3-winner
         prior=r.get("score");sets=r.get("periodScores")
         if not isinstance(prior,list) or len(prior)!=2 or list(map(set_count,prior))!=list(map(int,score)):continue
         if type(r.get("winner")) is not int or r["winner"]!=winner:continue
@@ -423,7 +440,8 @@ def corroborated_metadata(rows,matches,selected_day,checked,complete_page):
         counts["matchedFixtures"]+=1
         # Fixture-specific evidence only; retain local league label. Do not use
         # this association for standings, prices, or other scheduled fixtures.
-        candidate={**m,"competition":{**c,"name":r["competition"]}}
+        local_a,local_b=(r["b"],r["a"]) if reversed_sides else (r["a"],r["b"])
+        candidate={**m,"competition":{**c,"name":r["competition"]},"team_a":{**a,"name":local_a},"team_b":{**b,"name":local_b}}
         counts["recoveredFields"]+=META["recover"]([r],[candidate],checked,True)
     return dict(counts)
 

@@ -423,4 +423,23 @@ class Tests(unittest.TestCase):
         for local,remote,complete in (([row(**base)],[m],False),([row(**base),row(**(base|{"id":"m2"}))],[m],True),([row(**base)],[m,dict(m,id="mt_b")],True),([row(**base)],[dict(m,sets_complete=False)],True)):
             self.assertEqual(M["corroborated_metadata"](local,remote,"2026-11-30",checked,complete),{"matchedFixtures":0,"recoveredFields":0})
 
+
+    def test_corroborated_team_spelling_with_exact_opponent(self):
+        m=match(team_a={"id":"tm_a","name":"Álpha-Club"},status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)],round="Final",pool="A")
+        base=dict(provider="Scores24",status="completed",a="Alpha Club",score=["3","0"],winner=1,periodScores=[["25"]*3,["20"]*3])
+        checked="2026-11-30T14:00:00Z"
+        r=row(**base)
+        self.assertEqual(M["corroborated_metadata"]([r],[m],"2026-11-30",checked,True),{"matchedFixtures":1,"recoveredFields":2})
+        self.assertEqual(r["a"],"Alpha Club")
+        self.assertEqual(r["round"],"Final")
+        self.assertEqual(r["score"],["3","0"])
+        self.assertEqual(M["bind"]([r],[m],M["RESULT_STATUSES"]),{})
+        rev=row(**(base|dict(a="Beta",b="Alpha Club",winner=2,score=["0","3"],periodScores=[["20"]*3,["25"]*3])))
+        self.assertEqual(M["corroborated_metadata"]([rev],[m],"2026-11-30",checked,True),{"matchedFixtures":1,"recoveredFields":2})
+        for change in (dict(competition="Other"),dict(gender=None),dict(discipline=None),dict(a="Alpha Club U21"),dict(b="Béta"),dict(periodScores=[["25"]*3,["20","20","19"]])):
+            self.assertEqual(M["corroborated_metadata"]([row(**(base|change))],[m],"2026-11-30",checked,True),{"matchedFixtures":0,"recoveredFields":0})
+        self.assertEqual(M["corroborated_metadata"]([row(**base),row(**(base|dict(id="m2",a="Álpha-Club")) )],[m],"2026-11-30",checked,True),{"matchedFixtures":0,"recoveredFields":0})
+        self.assertNotEqual(M["team_spelling_key"]("Alpha U21"),M["team_spelling_key"]("Alpha"))
+        self.assertNotEqual(M["team_spelling_key"]("ทีม ก"),M["team_spelling_key"]("ทีม ก้"))
+
 if __name__=="__main__":unittest.main()
