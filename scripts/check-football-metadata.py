@@ -137,3 +137,38 @@ assert not row['country']
 bad_prior['time']='18:00'
 FR['clean_evidence'](bad_prior)
 assert 'time' not in bad_prior['fieldEvidence'] and 'country' not in bad_prior['fieldEvidence']
+
+# Reuse exactly one ESPN future board request, without altering other jobs.
+import datetime as dt
+day=dt.date(2026,12,2);stamp=dt.datetime(2026,12,2,13,30,tzinfo=dt.timezone.utc)
+jobs=[('espn','football','soccer/all','Football',day+dt.timedelta(days=i)) for i in range(3)]
+jobs += [('scores24','football',None,None,day+dt.timedelta(days=2)),('espn','basketball','basketball/nba','NBA',day+dt.timedelta(days=2))]
+old={};visited=set()
+for i in range(6):
+ planned,selected=M['football_upcoming_jobs'](jobs,day,2,stamp,old)
+ assert len(planned)==len(jobs) and planned[:2]==jobs[:2] and planned[3:]==jobs[3:]
+ assert planned[2][-1]==selected and selected not in visited
+ visited.add(selected)
+ old=M['football_upcoming_observations'](old,[{'provider':'ESPN','feed':'soccer/all','date':selected.isoformat(),'status':'failed'}],day,stamp.isoformat())
+assert visited=={day+dt.timedelta(days=n) for n in range(2,8)}
+assert M['football_upcoming_jobs'](jobs,day,7,stamp,old)==(jobs,None)
+assert M['football_upcoming_jobs'](jobs[:2],day,2,stamp,old)==(jobs[:2],None)
+selected=day+dt.timedelta(days=4)
+ok={'provider':'ESPN','feed':'soccer/all','date':selected.isoformat(),'status':'ok','accepted':3}
+old=M['football_upcoming_observations'](old,[ok],day,stamp.isoformat())
+later=stamp+dt.timedelta(hours=1)
+old=M['football_upcoming_observations'](old,[{**ok,'status':'failed'}],day,later.isoformat())
+assert old[selected.isoformat()]['lastAccepted']==3 and old[selected.isoformat()]['lastUsableAt']==stamp.isoformat()
+assert old[selected.isoformat()]['attemptedAt']==later.isoformat()
+# A future row needs valid exact identity and Bangkok kickoff date.
+base_days=[day+dt.timedelta(days=i) for i in range(-2,3)]
+row={'id':'espn-football-42','provider':'ESPN','date':'2026-12-06','start':'2026-12-05T18:00:00Z','a':'Home','b':'Away','aId':'1','bId':'2','status':'scheduled'}
+normal={**row,'id':'espn-football-43','date':'2026-12-02','start':'2026-12-02T12:00:00Z'}
+valid,extra=M['football_future_rows']([normal,row],base_days,day,{})
+assert valid==[normal,row] and extra=={selected}
+for invalid in ({**row,'provider':'Scores24'},{**row,'start':'2026-12-05T12:00:00Z'},{**row,'start':'2026-12-06T12:00:00'},{**row,'aId':'2'},{**row,'status':'unconfirmed'},{**row,'date':'2026-12-10','start':'2026-12-10T12:00:00Z'}):
+ assert M['football_future_rows']([normal,invalid],base_days,day,{})==([normal],set())
+assert M['football_future_rows']([row],base_days,day,{'espn-football-42':{'2026-12-05'}})==([],set())
+assert M['football_future_rows']([row,{**row,'date':'2026-12-07','start':'2026-12-07T12:00:00Z'}],base_days,day,{})==([],set())
+assert M['football_future_rows']([],base_days,day,{})==([],set())
+print('PASS football upcoming ESPN rotation, fixed request count, date evidence, retained attempts and duplicate-day quarantine')

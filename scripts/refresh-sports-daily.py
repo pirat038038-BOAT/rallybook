@@ -776,6 +776,58 @@ def badminton_beta_page_history(previous,reports,today,checked):
   if h is not None:output[r['date']]={**h,'lastBoardAttemptAt':checked}
  return dict(sorted(output.items()))
 
+def football_upcoming_jobs(jobs,today,ahead,now,observations=None):
+ # Reuse one existing ESPN scoreboard slot; D0/D1 and other providers
+ # stay in place. Rotate by least recently attempted exact board date.
+ if ahead!=2:return jobs,None
+ original=next((j for j in jobs if j[0:3]==('espn','football','soccer/all') and j[4]==today+dt.timedelta(days=2)),None)
+ if original is None:return jobs,None
+ cycle=int(now.timestamp()//3600)%6
+ candidates=[today+dt.timedelta(days=2+(cycle+n)%6) for n in range(6)]
+ old=observations if isinstance(observations,dict) else {}
+ def attempted(day):
+  try:
+   t=dt.datetime.fromisoformat(old[day.isoformat()]['attemptedAt'].replace('Z','+00:00'))
+   return t.timestamp() if t.tzinfo and t<=now else float('-inf')
+  except (KeyError,TypeError,ValueError,AttributeError,OverflowError):return float('-inf')
+ selected=min(candidates,key=attempted)
+ result=list(jobs);result[result.index(original)]=(*original[:4],selected)
+ return result,selected
+
+def football_upcoming_observations(previous,reports,today,checked):
+ dates={(today+dt.timedelta(days=n)).isoformat() for n in range(2,8)}
+ result={d:copy.deepcopy(v) for d,v in (previous.items() if isinstance(previous,dict) else []) if d in dates and isinstance(v,dict)}
+ for r in reports:
+  day=r.get('date')
+  if r.get('provider')!='ESPN' or r.get('feed')!='soccer/all' or day not in dates:continue
+  entry=result.setdefault(day,{})
+  entry.update(attemptedAt=checked,status=r.get('status'))
+  if r.get('status') in ('ok','partial'):
+   entry.update(lastUsableAt=checked,lastAccepted=r.get('accepted'))
+ return result
+
+def football_future_rows(rows,days,today,prior_dates):
+ # Only exact dated ESPN observations may extend the normal write window.
+ # Do not publish empty, failed, or inferred far-date snapshots.
+ base={d.isoformat() for d in days}
+ result=[];extra=set()
+ seen={}
+ for r in rows:
+  if isinstance(r,dict) and r.get('id') and r.get('date'):
+   seen.setdefault(r['id'],set()).add(r['date'])
+ for r in rows:
+  if r.get('date') in base:
+   result.append(r);continue
+  try:
+   day=dt.date.fromisoformat(r['date']);t=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
+  except (KeyError,ValueError,TypeError,AttributeError):continue
+  mid=r.get('id');date=day.isoformat()
+  if not (today<day<=today+dt.timedelta(days=7) and r.get('provider')=='ESPN' and isinstance(mid,str) and re.fullmatch(r'espn-football-[0-9]+',mid) and t.tzinfo and t.astimezone(TZ).date()==day and r.get('status')=='scheduled'):continue
+  if not all(isinstance(r.get(k),(str,int)) and str(r[k]).strip() for k in ('aId','bId','a','b')) or str(r['aId'])==str(r['bId']):continue
+  if seen.get(mid)!= {date} or prior_dates.get(mid,set())-{date}:continue
+  result.append(r);extra.add(day)
+ return result,extra
+
 def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None):
  # Hourly collection normally ends at D+2. Reuse that one badminton
  # public-board slot to sample D+2..D+7, keeping D0/D+1 and history.
@@ -848,6 +900,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if day!=today:jobs.append(('beta',sport,None,None,day))
    jobs.append(('scores24',sport,None,None,day))
    for feed,label in feeds:jobs.append(('espn',sport,feed,label,day))
+ jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'))
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'))
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
@@ -882,7 +935,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
    return sport,rows,report
-  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
+  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
  # Reserve independent workers for optional badminton providers. They have
  # their own bounded requests and share the existing overall refresh deadline.
  # This prevents the last public board task from starving their entire window.
@@ -934,10 +987,18 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if row.get('date') in {d.isoformat() for d in days}:badminton_days.add(dt.date.fromisoformat(row['date']))
  bwf_report['matches']=sum(r.get('provider')=='BWF import' for r in results['badminton'])
  reports['badminton'].append(bwf_report)
+ # Preserve exact far-date ESPN observations without touching other sports.
+ football_prior_dates={}
+ for offset in range(-7,8):
+  date=(today+dt.timedelta(days=offset)).isoformat();p=OUT/'football'/(date+'.json.gz')
+  if p.exists():
+   for r in read(p).get('matches',[]):
+    if r.get('provider')=='ESPN':football_prior_dates.setdefault(r['id'],set()).add(date)
+ results['football'],football_extra=football_future_rows(results['football'],days,today,football_prior_dates)
  # Optional providers have already completed in their independent workers.
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
-  for day in sorted(badminton_days) if sport=='badminton' else days:
+  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
     if row['date']!=day.isoformat():continue
@@ -994,6 +1055,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     doc['initialAliasReview']=badminton_initial_review(clean)
     doc['doublesOrderReview']=badminton_doubles_order_review(clean)
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=badminton_day_health(day.isoformat(),reports[sport],results[sport]);doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
+   if sport=='football' and day in football_extra:
+    doc['connectionStatus']='partial'
+    doc['coverage']='ESPN observed upcoming fixtures only; other providers not checked for this date'
    if sport=='football':doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
    if sport=='badminton':
@@ -1001,6 +1065,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     available[day.isoformat()]['initialAliasReviewPairs']=doc['initialAliasReview']['uniqueReviewPairs']
     available[day.isoformat()]['doublesOrderReviewPairs']=doc['doublesOrderReview']['uniqueReviewPairs']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
+  if sport=='football':
+   state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
+   if today in days:state['sports'][sport]['coverage']=read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
+   state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
+   if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':7,'policy':'one_existing_espn_scoreboard_slot'}
   if sport=='volleyball':
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
