@@ -810,3 +810,20 @@ for home,away,league,kickoff,candidates in [["Kahramanmaras Istiklal Spor","Erzu
  assert not regional_bind(src,[{**dst,'start':(M['instant'](dst['start'])+dt.timedelta(minutes=2)).isoformat()}])
  assert not regional_bind({**src,'league':'Unrelated Competition'},rows)
 print('PASS retained regional football stage identities and ambiguity guards')
+
+# Explicit women's national-team scopes: preserve gender and kickoff boundaries.
+for home,away,league,kickoff,candidates in [["Indonesia (W)","Bhutan (W)","Women’s International Friendly","2026-12-02T08:30:00Z",[["espn-football-401936959","Bhutan","Indonesia","Women's International Friendly","2026-12-02T08:30Z"]]],["Australia (W)","Colombia (W)","Women’s International Match","2026-12-02T08:35:00Z",[["espn-football-401929255","Australia","Colombia","Women's International Friendly","2026-12-02T08:35Z"]]],["Montenegro (W)","Moldova (W)","Women’s International Match","2026-12-02T12:00:00Z",[["espn-football-401931517","Montenegro","Moldova","Women's International Friendly","2026-12-02T12:00Z"]]],["El Salvador (W)","Costa Rica (W)","CONCACAF Championship Women","2026-12-02T18:00:00Z",[["espn-football-401917875","El Salvador","Costa Rica","Concacaf W Championship, Play-In","2026-12-02T18:00Z"]]],["Panama (W)","Haiti (W)","CONCACAF Championship Women","2026-12-02T21:30:00Z",[["espn-football-401917874","Panama","Haiti","Concacaf W Championship, Play-In","2026-12-02T21:30Z"]]]]:
+ src=dict(home=home,away=away,league=league,kickoff_utc=kickoff)
+ rows=[dict(zip(('id','a','b','competition','start'),c)) for c in candidates]
+ def women_bind(s,rs):return M['smart_bind'](s,M['mapping_index'](rs,'football'),'football')
+ dst=rows[0]
+ bound=women_bind(src,rows)
+ assert bound,(src,rows)
+ assert bound['_movioddsReversed']==(M['team_key'](home,'football',M['league_key'](league,'football'))==M['team_key'](dst['b'],'football',M['league_key'](league,'football')))
+ assert not women_bind(src,[{**dst,'competition':'International Friendly'}])
+ assert not women_bind(src,[{**dst,'competition':dst['competition']+' U21'}])
+ assert not women_bind({**src,'gender':'women'},[{**dst,'gender':'men'}])
+ assert not women_bind(src,[dst,{**dst,'id':'duplicate'}])
+ assert not women_bind(src,[{**dst,'start':(M['instant'](dst['start'])+dt.timedelta(minutes=2)).isoformat()}])
+ assert M['team_key'](home,'football','internationalfriendly')!=M['team_key'](home.replace(' (W)',''),'football','internationalfriendly')
+print('PASS retained women football identities and scope guards')
