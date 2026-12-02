@@ -8,6 +8,507 @@
   "scope": "Advertised event windows and published metadata; null fields remain unknown. No match-level schedules, results, odds or redistribution authorization.",
   "events": [
     {
+      "bwfTournamentId": "5855",
+      "tournamentSoftwareId": "7477A72D-6EFB-4DA0-B0E4-7AD64CFC1DDB",
+      "name": "POLYTRON Surabaya International Challenge 2026",
+      "startDate": "2026-09-22",
+      "endDate": "2026-09-27",
+      "city": "Surabaya",
+      "country": "Indonesia",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/polytron-surabaya-international-challenge-2026/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5855/polytron-surabaya-international-challenge-2026/info",
+      "entryUrl": "https://bwf.tournamentsoftware.com/tournament/7477A72D-6EFB-4DA0-B0E4-7AD64CFC1DDB",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-08-25",
+        "mqRankingDate": "2026-08-25",
+        "withdrawalDeadlineDate": "2026-09-14",
+        "seedingRankingDate": "2026-09-15",
+        "drawReportDate": "2026-09-15",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      }
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "3rd Iran International Future Series Khazar (Caspian) Cup 2026",
+      "startDate": "2026-10-19",
+      "endDate": "2026-10-22",
+      "city": null,
+      "country": "Iran",
+      "level": "Future Series",
+      "prizeMoneyUSD": null,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/3rd-iran-international-future-series-khazar-caspian-cup-2026/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "cancelled",
+      "orderOfPlayVerified": false,
+      "keyDates": null,
+      "venueStatus": "TBC"
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "1st Qatar Junior International Series 2026",
+      "startDate": "2026-10-21",
+      "endDate": "2026-10-24",
+      "city": "Doha",
+      "country": "Qatar",
+      "level": "International Series",
+      "prizeMoneyUSD": null,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/1st-qatar-junior-international-series-2026/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "cancelled",
+      "orderOfPlayVerified": false,
+      "keyDates": null
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "1st Qatar Future Series 2026",
+      "startDate": "2026-10-27",
+      "endDate": "2026-10-31",
+      "city": "Doha",
+      "country": "Qatar",
+      "level": "Future Series",
+      "prizeMoneyUSD": null,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/1st-qatar-future-series-2026/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "cancelled",
+      "orderOfPlayVerified": false,
+      "keyDates": null
+    },
+    {
+      "bwfTournamentId": "5217",
+      "tournamentSoftwareId": "EB7F8F48-4940-451F-B2E5-4DA6B7C55CD4",
+      "name": "KBA DIAMOND JUBILEE India International Challenge 2026",
+      "startDate": "2026-10-27",
+      "endDate": "2026-11-01",
+      "city": "Bengaluru, Karnataka",
+      "country": "India",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 25000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/chhattisgarh-india-international-challenge-2026/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5217/kba-diamond-jubilee-india-international-challenge-2026/info",
+      "entryUrl": "https://bwf.tournamentsoftware.com/tournament/EB7F8F48-4940-451F-B2E5-4DA6B7C55CD4",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-09-29",
+        "mqRankingDate": "2026-09-29",
+        "withdrawalDeadlineDate": "2026-10-19",
+        "seedingRankingDate": "2026-10-20",
+        "drawReportDate": "2026-10-20",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "calendarNote": "Change of location"
+    },
+    {
+      "bwfTournamentId": "5315",
+      "tournamentSoftwareId": "B9441CEA-E9CD-4933-A4C2-7E0E894C1C5F",
+      "name": "Telangana India International Challenge 2026",
+      "startDate": "2026-11-03",
+      "endDate": "2026-11-08",
+      "city": "Hyderabad, Telangana",
+      "country": "India",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 25000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/infosys-foundation-india-international-challenge-2026-2/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5315/telengana-india-international-challenge-2026/info",
+      "entryUrl": "https://bwf.tournamentsoftware.com/tournament/B9441CEA-E9CD-4933-A4C2-7E0E894C1C5F",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-10-06",
+        "mqRankingDate": "2026-10-06",
+        "withdrawalDeadlineDate": "2026-10-26",
+        "seedingRankingDate": "2026-10-27",
+        "drawReportDate": "2026-10-27",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "venue": "KOTAK Pullela Gopichand Badminton Academy, Gachibowli",
+      "calendarNote": "Venue changed from Gachibowli Indoor Stadium"
+    },
+    {
+      "bwfTournamentId": "5853",
+      "tournamentSoftwareId": "B785EB08-F3C5-4A45-B0AF-A4FEC105A2C7",
+      "name": "WANG WENJIAO CUP Nan’an China International Challenge 2026",
+      "startDate": "2026-11-03",
+      "endDate": "2026-11-08",
+      "city": "Nanan, Fujian",
+      "country": "China",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/wang-wenjiao-cup-nanan-china-international-challenge-2026/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5853/wang-wenjiao-cup-nan’an-china-international-challenge-2026/info",
+      "entryUrl": "https://bwf.tournamentsoftware.com/tournament/B785EB08-F3C5-4A45-B0AF-A4FEC105A2C7",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-10-06",
+        "mqRankingDate": "2026-10-06",
+        "withdrawalDeadlineDate": "2026-10-26",
+        "seedingRankingDate": "2026-10-27",
+        "drawReportDate": "2026-10-27",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      }
+    },
+    {
+      "bwfTournamentId": "5777",
+      "tournamentSoftwareId": "3700743C-D415-4F56-A38B-B93C1B412F69",
+      "name": "YONEX BTY Junior International Series 2026",
+      "startDate": "2026-11-03",
+      "endDate": "2026-11-08",
+      "city": "Bangkok",
+      "country": "Thailand",
+      "level": "Junior International Series",
+      "prizeMoneyUSD": 13500,
+      "ageGroups": [
+        "U19",
+        "U17",
+        "U15",
+        "U13"
+      ],
+      "source": "https://badmintonasia.org/calendar/yonex-bty-junior-international-series-2026/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5777/yonex-bty-junior-international-series-2026/results/",
+      "entryUrl": "https://bwf.tournamentsoftware.com/tournament/3700743C-D415-4F56-A38B-B93C1B412F69",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-10-06",
+        "mqRankingDate": "2026-10-06",
+        "withdrawalDeadlineDate": "2026-10-26",
+        "seedingRankingDate": "2026-10-27",
+        "drawReportDate": "2026-10-27",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "categoriesByAge": {
+        "U19": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U17": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U15": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U13": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ]
+      }
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "Badminton Asia West Asia Regional Championships 2026",
+      "startDate": "2026-11-05",
+      "endDate": "2026-11-12",
+      "city": "Manama",
+      "country": "Bahrain",
+      "level": null,
+      "prizeMoneyUSD": null,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/badminton-asia-west-asia-regional-championships-2026/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_calendar_listing",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": null,
+      "evidenceSource": "https://badmintonasia.org/calendar/list/page/2/?eventDisplay=past&tribe-bar-date=2027-03-01",
+      "sourceWarnings": [
+        "Event detail page inaccessible; calendar listing only."
+      ]
+    },
+    {
+      "bwfTournamentId": null,
+      "tournamentSoftwareId": null,
+      "name": "MILKLIFE Indonesia Junior International Series 2026",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-15",
+      "city": "Kudus",
+      "country": "Indonesia",
+      "level": "Junior International Series",
+      "prizeMoneyUSD": 22000,
+      "ageGroups": [
+        "U19",
+        "U17",
+        "U15",
+        "U13"
+      ],
+      "source": "https://badmintonasia.org/calendar/milklife-indonesia-junior-international-series-2026/",
+      "bwfInfoUrl": null,
+      "entryUrl": null,
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-10-13",
+        "mqRankingDate": "2026-10-13",
+        "withdrawalDeadlineDate": "2026-11-02",
+        "seedingRankingDate": "2026-11-03",
+        "drawReportDate": "2026-11-03",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "categoriesByAge": {
+        "U19": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U17": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U15": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U13": [
+          "MS",
+          "WS",
+          "MD",
+          "WD"
+        ]
+      },
+      "subEvents": [
+        {
+          "ageGroups": [
+            "U19"
+          ],
+          "bwfTournamentId": "5868",
+          "tournamentSoftwareId": "0A139D7F-48D7-4FB6-BCB7-74D2BD7FA8CC",
+          "bwfInfoUrl": "https://bwfbadminton.com/tournament/5868/milklife-indonesia-junior-international-series-2026/info",
+          "entryUrl": "https://bwf.tournamentsoftware.com/tournament/0A139D7F-48D7-4FB6-BCB7-74D2BD7FA8CC"
+        },
+        {
+          "ageGroups": [
+            "U17",
+            "U15",
+            "U13"
+          ],
+          "bwfTournamentId": "6078",
+          "tournamentSoftwareId": "2CDA8244-3296-4B36-AF2C-3D33992BB139",
+          "bwfInfoUrl": "https://bwfbadminton.com/tournament/6078/milklife-indonesia-junior-international-series-2026-u17-u15-u13/info",
+          "entryUrl": "https://bwf.tournamentsoftware.com/tournament/2CDA8244-3296-4B36-AF2C-3D33992BB139"
+        }
+      ]
+    },
+    {
+      "bwfTournamentId": "5774",
+      "tournamentSoftwareId": "5D585AFD-D53A-4696-B836-4A2A0436F573",
+      "name": "LI-NING Pathumthani Junior International Challenge 2026",
+      "startDate": "2026-11-16",
+      "endDate": "2026-11-22",
+      "city": "Pathumthani",
+      "country": "Thailand",
+      "level": "Junior International Challenge",
+      "prizeMoneyUSD": 13500,
+      "ageGroups": [
+        "U19",
+        "U17",
+        "U15",
+        "U13"
+      ],
+      "source": "https://badmintonasia.org/calendar/li-ning-pathumthani-junior-international-challenge-2026/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5774/mith-yonex-pathumthani-junior-international-challenge-2026/info",
+      "entryUrl": "https://bwf.tournamentsoftware.com/sport/acceptancelist.aspx?id=5d585afd-d53a-4696-b836-4a2a0436f573",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-10-20",
+        "mqRankingDate": "2026-10-20",
+        "withdrawalDeadlineDate": "2026-10-26",
+        "seedingRankingDate": "2026-11-10",
+        "drawReportDate": "2026-11-10",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "categoriesByAge": {
+        "U19": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U17": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U15": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ],
+        "U13": [
+          "MS",
+          "WS",
+          "MD",
+          "WD",
+          "XD"
+        ]
+      }
+    },
+    {
+      "bwfTournamentId": "5879",
+      "tournamentSoftwareId": "5E4CE205-E545-4C80-925A-533ACE439FA3",
+      "name": "VICTOR Badminton Asia Senior Championships 2026",
+      "startDate": "2026-11-16",
+      "endDate": "2026-11-22",
+      "city": "Gwangju",
+      "country": "Korea",
+      "level": "Badminton Asia Major Events",
+      "prizeMoneyUSD": null,
+      "ageGroups": [
+        "30+",
+        "35+",
+        "40+",
+        "45+",
+        "50+",
+        "55+",
+        "60+",
+        "65+",
+        "70+",
+        "75+"
+      ],
+      "source": "https://badmintonasia.org/calendar/badminton-asia-senior-championships-2026/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5879/badminton-asia-senior-championships-2026/info",
+      "entryUrl": "https://bwf.tournamentsoftware.com/tournament/5E4CE205-E545-4C80-925A-533ACE439FA3",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-10-27",
+        "mqRankingDate": null,
+        "withdrawalDeadlineDate": null,
+        "seedingRankingDate": "2026-10-27",
+        "drawReportDate": "2026-11-10",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "sourceWarnings": [
+        "Withdrawal deadline printed as 9 November 2025; not inferred."
+      ]
+    },
+    {
+      "bwfTournamentId": "5576",
+      "tournamentSoftwareId": "1806295D-B897-410B-B11B-37E90B95FD4C",
+      "name": "POLYTRON Yogyakarta International Challenge 2026",
+      "startDate": "2026-11-17",
+      "endDate": "2026-11-22",
+      "city": "Yogyakarta",
+      "country": "Indonesia",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/polytron-yogyakarta-international-challenge-2026/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5576/polytron-yogyakarta-international-challenge-2026/info",
+      "entryUrl": "https://bwf.tournamentsoftware.com/tournament/1806295D-B897-410B-B11B-37E90B95FD4C",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-10-20",
+        "mqRankingDate": "2026-10-20",
+        "withdrawalDeadlineDate": null,
+        "seedingRankingDate": "2026-11-10",
+        "drawReportDate": "2026-11-10",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "sourceWarnings": [
+        "Withdrawal deadline printed as 9 November 2025; not inferred."
+      ]
+    },
+    {
+      "bwfTournamentId": "5714",
+      "tournamentSoftwareId": "E9F1B393-813B-4CCF-8A4C-FA7747D96647",
+      "name": "TOYOTA International Challenge 2026",
+      "startDate": "2026-11-24",
+      "endDate": "2026-11-29",
+      "city": "Bangkok",
+      "country": "Thailand",
+      "level": "International Challenge",
+      "prizeMoneyUSD": 20000,
+      "ageGroups": [],
+      "source": "https://badmintonasia.org/calendar/toyota-international-challenge-2026/",
+      "bwfInfoUrl": "https://bwfbadminton.com/tournament/5714/toyota-international-challenge-2026/info",
+      "entryUrl": "https://bwf.tournamentsoftware.com/tournament/E9F1B393-813B-4CCF-8A4C-FA7747D96647",
+      "verification": "federation_event_page",
+      "eventDateStatus": "past_advertised_window",
+      "orderOfPlayVerified": false,
+      "keyDates": {
+        "entryDeadlineDate": "2026-10-27",
+        "mqRankingDate": "2026-10-27",
+        "withdrawalDeadlineDate": null,
+        "seedingRankingDate": "2026-11-17",
+        "drawReportDate": "2026-11-17",
+        "deadlineTimezone": "+08:00",
+        "deadlineLocalTime": "23:59"
+      },
+      "calendarNote": "Change of location",
+      "sourceWarnings": [
+        "Withdrawal deadline printed as 16 November 2025; not inferred."
+      ]
+    },
+    {
       "bwfTournamentId": "5776",
       "tournamentSoftwareId": "12232678-31BC-4E7F-9919-38E185527ED6",
       "name": "WONCHEON YONEX Miryang Korea Junior International Challenge 2026",
@@ -395,16 +896,17 @@
       "prizeMoneyUSD": null,
       "ageGroups": [],
       "source": "https://badmintonasia.org/calendar/badminton-asia-championships-2027/",
-      "evidenceSource": "https://badmintonasia.org/calendar/",
+      "evidenceSource": "https://badmintonasia.org/calendar/badminton-asia-championships-2027/",
       "bwfInfoUrl": null,
       "entryUrl": null,
-      "verification": "federation_calendar_listing",
+      "verification": "federation_event_page",
       "eventDateStatus": "advertised",
       "orderOfPlayVerified": false,
       "keyDates": null,
       "sourceWarnings": [
-        "Individual event page inaccessible; only calendar-list fields retained."
-      ]
+        "Event page has no published entry, prize or draw dates."
+      ],
+      "organizer": "Chinese Badminton Association (CBA)"
     },
     {
       "bwfTournamentId": null,
@@ -558,7 +1060,7 @@
         "mqRankingDate": "2027-07-13",
         "withdrawalDeadlineDate": "2027-08-02",
         "seedingRankingDate": "2027-08-03",
-        "drawReportDate": "2027-08-04",
+        "drawReportDate": "2027-08-03",
         "deadlineTimezone": "+08:00",
         "deadlineLocalTime": "23:59"
       },
@@ -587,7 +1089,7 @@
         "mqRankingDate": "2027-08-03",
         "withdrawalDeadlineDate": "2027-08-23",
         "seedingRankingDate": "2027-08-24",
-        "drawReportDate": "2027-08-25",
+        "drawReportDate": "2027-08-24",
         "deadlineTimezone": "+08:00",
         "deadlineLocalTime": "23:59"
       },
@@ -625,6 +1127,8 @@
   ],
   "calendarSources": [
     "https://badmintonasia.org/calendar/",
-    "https://badmintonasia.org/calendar/page/2/"
+    "https://badmintonasia.org/calendar/page/2/",
+    "https://badmintonasia.org/calendar/list/?eventDisplay=past&tribe-bar-date=2027-03-01",
+    "https://badmintonasia.org/calendar/list/page/2/?eventDisplay=past&tribe-bar-date=2027-03-01"
   ]
 }
