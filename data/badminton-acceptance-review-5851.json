@@ -1,0 +1,1581 @@
+{
+  "schema": 1,
+  "kind": "official_acceptance_rank_review",
+  "bwfTournamentId": "5851",
+  "source": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf",
+  "sourceEvent": "https://badmintonasia.org/calendar/felet-vietnam-international-series-2026/",
+  "reportVersion": 2,
+  "rankingDate": "2026-11-03",
+  "observedOn": "2026-12-02",
+  "publicationEnabled": false,
+  "scope": "Partial transcription of visible pages 6, 9, 14 and 17 of the 20-page report. Page 1 could not be accessed; no full report completeness claim. Acceptance rank is historical, not a confirmed draw entry, result or current ranking. Draw and seeding matches are internal exact-ID comparisons to retained review datasets; not independent re-verification of those datasets. Null means unreported.",
+  "pagesReviewed": [
+    6,
+    9,
+    14,
+    17
+  ],
+  "totalSourcePages": 20,
+  "reportedActiveEntries": {
+    "WS": 49,
+    "MD": 34,
+    "WD": 23,
+    "XD": 33
+  },
+  "entries": [
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 1,
+      "sourcePage": 6,
+      "memberIds": [
+        "71455"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 93,
+      "points": 20730,
+      "notionalProtectedPoints": null,
+      "tournaments": 14,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 1
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 94,
+        "points": 20730,
+        "rankImprovement": -1,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 2,
+      "sourcePage": 6,
+      "memberIds": [
+        "86296"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 206,
+      "points": 8420,
+      "notionalProtectedPoints": null,
+      "tournaments": 9,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 32
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 187,
+        "points": 9710,
+        "rankImprovement": 19,
+        "pointsChange": 1290,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 3,
+      "sourcePage": 6,
+      "memberIds": [
+        "83422"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 217,
+      "points": 7710,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 13
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 208,
+        "points": 8580,
+        "rankImprovement": 9,
+        "pointsChange": 870,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 4,
+      "sourcePage": 6,
+      "memberIds": [
+        "39798"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 222,
+      "points": 7430,
+      "notionalProtectedPoints": null,
+      "tournaments": 6,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 5
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 218,
+        "points": 7940,
+        "rankImprovement": 4,
+        "pointsChange": 510,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 5,
+      "sourcePage": 6,
+      "memberIds": [
+        "69394"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 223,
+      "points": 7400,
+      "notionalProtectedPoints": null,
+      "tournaments": 9,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 24
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 191,
+        "points": 9290,
+        "rankImprovement": 32,
+        "pointsChange": 1890,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 6,
+      "sourcePage": 6,
+      "memberIds": [
+        "77937"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 225,
+      "points": 7370,
+      "notionalProtectedPoints": null,
+      "tournaments": 7,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 26
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 7,
+      "sourcePage": 6,
+      "memberIds": [
+        "98961"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 227,
+      "points": 7290,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 9
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 202,
+        "points": 8810,
+        "rankImprovement": 25,
+        "pointsChange": 1520,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 8,
+      "sourcePage": 6,
+      "memberIds": [
+        "35949"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 231,
+      "points": 7190,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 20
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 215,
+        "points": 8240,
+        "rankImprovement": 16,
+        "pointsChange": 1050,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 9,
+      "sourcePage": 6,
+      "memberIds": [
+        "99381"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 236,
+      "points": 7000,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 28
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 225,
+        "points": 7600,
+        "rankImprovement": 11,
+        "pointsChange": 600,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 10,
+      "sourcePage": 6,
+      "memberIds": [
+        "79688"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 250,
+      "points": 6470,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 17
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 11,
+      "sourcePage": 6,
+      "memberIds": [
+        "80803"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 272,
+      "points": 5850,
+      "notionalProtectedPoints": null,
+      "tournaments": 9,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 12
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 12,
+      "sourcePage": 6,
+      "memberIds": [
+        "93354"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 289,
+      "points": 5130,
+      "notionalProtectedPoints": null,
+      "tournaments": 6,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 29
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 13,
+      "sourcePage": 6,
+      "memberIds": [
+        "23634"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 296,
+      "points": 5000,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 30
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 14,
+      "sourcePage": 6,
+      "memberIds": [
+        "86757"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 323,
+      "points": 4390,
+      "notionalProtectedPoints": null,
+      "tournaments": 7,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 22
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 15,
+      "sourcePage": 6,
+      "memberIds": [
+        "29591"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 352,
+      "points": 3590,
+      "notionalProtectedPoints": null,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 2
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 16,
+      "sourcePage": 6,
+      "memberIds": [
+        "66266"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 356,
+      "points": 3505,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 23
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 17,
+      "sourcePage": 6,
+      "memberIds": [
+        "42192"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 360,
+      "points": 3480,
+      "notionalProtectedPoints": null,
+      "tournaments": 6,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 8
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 18,
+      "sourcePage": 6,
+      "memberIds": [
+        "88648"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 362,
+      "points": 3460,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 16
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 19,
+      "sourcePage": 6,
+      "memberIds": [
+        "22679"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 363,
+      "points": 3450,
+      "notionalProtectedPoints": null,
+      "tournaments": 7,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 19
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 20,
+      "sourcePage": 6,
+      "memberIds": [
+        "63506"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 393,
+      "points": 2990,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 10
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 21,
+      "sourcePage": 6,
+      "memberIds": [
+        "90253"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 421,
+      "points": 2620,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 3
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 22,
+      "sourcePage": 6,
+      "memberIds": [
+        "72277"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 429,
+      "points": 2480,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 7
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 23,
+      "sourcePage": 6,
+      "memberIds": [
+        "46277"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 430,
+      "points": 2470,
+      "notionalProtectedPoints": null,
+      "tournaments": 5,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 15
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "main",
+      "position": 24,
+      "sourcePage": 6,
+      "memberIds": [
+        "84142"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 431,
+      "points": 2460,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 3,
+        "slot": 27
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 1,
+      "sourcePage": 6,
+      "memberIds": [
+        "71648"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 455,
+      "points": 2220,
+      "notionalProtectedPoints": null,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 2
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 2,
+      "sourcePage": 6,
+      "memberIds": [
+        "63432"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 466,
+      "points": 2110,
+      "notionalProtectedPoints": null,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 12
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 470,
+        "points": 2110,
+        "rankImprovement": -4,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WS",
+      "section": "qualifying",
+      "position": 3,
+      "sourcePage": 6,
+      "memberIds": [
+        "77731"
+      ],
+      "rankScope": "individual_category",
+      "rankingDate": "2026-11-03",
+      "rank": 483,
+      "points": 1930,
+      "notionalProtectedPoints": null,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "qualification",
+        "page": 4,
+        "slot": 1
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 412,
+        "points": 2850,
+        "rankImprovement": 71,
+        "pointsChange": 920,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 1,
+      "sourcePage": 9,
+      "memberIds": [
+        "59241",
+        "66798"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 88,
+      "points": 18980,
+      "notionalProtectedPoints": null,
+      "tournaments": 11,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 1
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 90,
+        "points": 18980,
+        "rankImprovement": -2,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 1
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 2,
+      "sourcePage": 9,
+      "memberIds": [
+        "58528",
+        "77460"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 286,
+      "points": 5110,
+      "notionalProtectedPoints": 10220,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 24
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 294,
+        "points": 5110,
+        "rankImprovement": -8,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 3,
+      "sourcePage": 9,
+      "memberIds": [
+        "79697",
+        "92758"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 301,
+      "points": 4830,
+      "notionalProtectedPoints": 9660,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 9
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 266,
+        "points": 5750,
+        "rankImprovement": 35,
+        "pointsChange": 920,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 4,
+      "sourcePage": 9,
+      "memberIds": [
+        "76272",
+        "95341"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 310,
+      "points": 4480,
+      "notionalProtectedPoints": 8960,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 32
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 184,
+        "points": 8790,
+        "rankImprovement": 126,
+        "pointsChange": 4310,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 5,
+      "sourcePage": 9,
+      "memberIds": [
+        "84731",
+        "93585"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 7523,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 5
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": null,
+        "points": null,
+        "rankImprovement": null,
+        "pointsChange": null,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 6,
+      "sourcePage": 9,
+      "memberIds": [
+        "36938",
+        "94544"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 5880,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 13
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": null,
+        "points": null,
+        "rankImprovement": null,
+        "pointsChange": null,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 7,
+      "sourcePage": 9,
+      "memberIds": [
+        "39784",
+        "94093"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 628,
+      "points": 1542,
+      "notionalProtectedPoints": 3084,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 20
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 637,
+        "points": 1542,
+        "rankImprovement": -9,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 8,
+      "sourcePage": 9,
+      "memberIds": [
+        "64452",
+        "79505"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 2200,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 28
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": null,
+        "points": null,
+        "rankImprovement": null,
+        "pointsChange": null,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 9,
+      "sourcePage": 9,
+      "memberIds": [
+        "35250",
+        "76823"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 1987,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 8
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 10,
+      "sourcePage": 9,
+      "memberIds": [
+        "40715",
+        "80766"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 1680,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 31
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "MD",
+      "section": "main",
+      "position": 11,
+      "sourcePage": 9,
+      "memberIds": [
+        "68319",
+        "92551"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 1059,
+      "points": 790,
+      "notionalProtectedPoints": 1580,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 5,
+        "slot": 10
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 1,
+      "sourcePage": 14,
+      "memberIds": [
+        "97908",
+        "98557"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 74,
+      "points": 20310,
+      "notionalProtectedPoints": null,
+      "tournaments": 10,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 1
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 91,
+        "points": 18110,
+        "rankImprovement": -17,
+        "pointsChange": -2200,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 2,
+      "sourcePage": 14,
+      "memberIds": [
+        "24061",
+        "80299"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 16367,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 12
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 3,
+      "sourcePage": 14,
+      "memberIds": [
+        "79396",
+        "99455"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 164,
+      "points": 7870,
+      "notionalProtectedPoints": 13117,
+      "tournaments": 6,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 32
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 144,
+        "points": 10160,
+        "rankImprovement": 20,
+        "pointsChange": 2290,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 2
+      }
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 4,
+      "sourcePage": 14,
+      "memberIds": [
+        "83733",
+        "88648"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 257,
+      "points": 4740,
+      "notionalProtectedPoints": 9480,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 9
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 266,
+        "points": 4740,
+        "rankImprovement": -9,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 5,
+      "sourcePage": 14,
+      "memberIds": [
+        "29591",
+        "98961"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 261,
+      "points": 4640,
+      "notionalProtectedPoints": 9280,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 24
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 270,
+        "points": 4640,
+        "rankImprovement": -9,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 6,
+      "sourcePage": 14,
+      "memberIds": [
+        "40974",
+        "86296"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 6080,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 29
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 7,
+      "sourcePage": 14,
+      "memberIds": [
+        "16022",
+        "49639"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 407,
+      "points": 2760,
+      "notionalProtectedPoints": 5520,
+      "tournaments": 3,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 30
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 8,
+      "sourcePage": 14,
+      "memberIds": [
+        "72741",
+        "97698"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 4932,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 16
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 9,
+      "sourcePage": 14,
+      "memberIds": [
+        "29936",
+        "73211"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 540,
+      "points": 1840,
+      "notionalProtectedPoints": 3680,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 11
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "WD",
+      "section": "main",
+      "position": 10,
+      "sourcePage": 14,
+      "memberIds": [
+        "71455",
+        "77937"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 694,
+      "points": 1290,
+      "notionalProtectedPoints": 2580,
+      "tournaments": 1,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 7,
+        "slot": 21
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 1,
+      "sourcePage": 17,
+      "memberIds": [
+        "77572",
+        "87888"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 12333,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 28
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": null,
+        "points": null,
+        "rankImprovement": null,
+        "pointsChange": null,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 2,
+      "sourcePage": 17,
+      "memberIds": [
+        "66798",
+        "90291"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 11130,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 20
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": null,
+        "points": null,
+        "rankImprovement": null,
+        "pointsChange": null,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 3,
+      "sourcePage": 17,
+      "memberIds": [
+        "64173",
+        "77937"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 203,
+      "points": 6710,
+      "notionalProtectedPoints": null,
+      "tournaments": 8,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 32
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 217,
+        "points": 6710,
+        "rankImprovement": -14,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 4,
+      "sourcePage": 17,
+      "memberIds": [
+        "59241",
+        "99622"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 6540,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 5
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": null,
+        "points": null,
+        "rankImprovement": null,
+        "pointsChange": null,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 5,
+      "sourcePage": 17,
+      "memberIds": [
+        "49639",
+        "80766"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 357,
+      "points": 3230,
+      "notionalProtectedPoints": 6460,
+      "tournaments": 4,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 9
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 362,
+        "points": 3230,
+        "rankImprovement": -5,
+        "pointsChange": 0,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 6,
+      "sourcePage": 17,
+      "memberIds": [
+        "69529",
+        "83422"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 216,
+      "points": 6200,
+      "notionalProtectedPoints": null,
+      "tournaments": 8,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 1
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": 197,
+        "points": 7470,
+        "rankImprovement": 19,
+        "pointsChange": 1270,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 7,
+      "sourcePage": 17,
+      "memberIds": [
+        "42192",
+        "82936"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 6080,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 13
+      },
+      "seedingComparison": {
+        "rankingDate": "2026-11-24",
+        "rank": null,
+        "points": null,
+        "rankImprovement": null,
+        "pointsChange": null,
+        "associationBasis": "exact_category_and_member_ids",
+        "source": "data/badminton-seeding-review-5851.json",
+        "sourcePage": 3
+      }
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 8,
+      "sourcePage": 17,
+      "memberIds": [
+        "64452",
+        "79396"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 6000,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 17
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 9,
+      "sourcePage": 17,
+      "memberIds": [
+        "79505",
+        "97698"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 5200,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 2
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 10,
+      "sourcePage": 17,
+      "memberIds": [
+        "40635",
+        "99455"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 4855,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 27
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 11,
+      "sourcePage": 17,
+      "memberIds": [
+        "29936",
+        "92551"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": null,
+      "points": null,
+      "notionalProtectedPoints": 3900,
+      "tournaments": null,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 14
+      },
+      "seedingComparison": null
+    },
+    {
+      "category": "XD",
+      "section": "main",
+      "position": 12,
+      "sourcePage": 17,
+      "memberIds": [
+        "68037",
+        "83733"
+      ],
+      "rankScope": "pair_category",
+      "rankingDate": "2026-11-03",
+      "rank": 544,
+      "points": 1920,
+      "notionalProtectedPoints": 3840,
+      "tournaments": 2,
+      "drawReference": {
+        "round": "main_draw",
+        "page": 8,
+        "slot": 19
+      },
+      "seedingComparison": null
+    }
+  ]
+}
