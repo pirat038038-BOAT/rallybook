@@ -1,0 +1,59 @@
+name: DataSportsAPI badminton connection check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: datasportsapi-badminton-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check one documented free fixtures request
+        env:
+          DATASPORTSAPI_KEY: ${{ secrets.DATASPORTSAPI_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from zoneinfo import ZoneInfo
+          
+          key = os.environ.get('DATASPORTSAPI_KEY', '').strip()
+          if not key:
+              sys.exit('DATASPORTSAPI_KEY is missing')
+          day = dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
+          query = urllib.parse.urlencode({'sport':'badminton','date':day,'tz':'Asia/Bangkok'})
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          req = urllib.request.Request('https://api.datasportsapi.com/v2/fixtures?' + query,
+              headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as response:
+                  payload = json.loads(response.read(8_000_000))
+          except urllib.error.HTTPError as exc:
+              sys.exit('DataSportsAPI HTTP '+str(exc.code)+'; no retry attempted')
+          except Exception:
+              sys.exit('DataSportsAPI connection or JSON validation failed')
+          if not isinstance(payload, dict) or not isinstance(payload.get('data'),list) or not isinstance(payload.get('meta'),dict):
+              sys.exit('Unexpected response envelope')
+          rows, meta = payload['data'], payload['meta']
+          if meta.get('date') != day or meta.get('sport') != 'badminton' or meta.get('tz') != 'Asia/Bangkok':
+              sys.exit('Response scope mismatch')
+          if any(not isinstance(row,dict) or row.get('sport') != 'badminton' for row in rows):
+              sys.exit('Unexpected fixture sport or shape')
+          result = {'date':day, 'httpStatus':200, 'pageRows':len(rows),
+                    'morePages':bool(meta.get('nextCursor') or meta.get('hasNextPage')),
+                    'providerComplete':meta.get('complete') is True,
+                    'requestsAttempted':1}
+          # Never print credentials, raw payload, source fixture IDs or cursor.
+          print(json.dumps(result, ensure_ascii=True))
+          PY
