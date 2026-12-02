@@ -776,6 +776,33 @@ def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None):
  pos=output.index(anchor)+1 if anchor in output else min(len(output),jobs.index(original))
  output.insert(pos,replacement)
  return output,selected
+def volleyball_page_hints(previous,reports,today,now):
+ # Retain only minimal exact-date ordering hints, not a claim of fresh rows.
+ # A budget deferral or 429 on page 1 must not erase the last usable report.
+ days={(today+dt.timedelta(days=n)).isoformat() for n in range(-7,8)}
+ result={}
+ def accept(day,report,stamp):
+  if day not in days or not isinstance(report,dict):return
+  try:t=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+  except (TypeError,ValueError,AttributeError):return
+  if t.tzinfo is None or not 0<=(now-t).total_seconds()<=172800:return
+  pages=report.get('pagesExpected')
+  proofs=report.get('pageProofs')
+  if type(pages) is not int or not 1<=pages<=100 or not isinstance(proofs,list):return
+  clean=[{'page':p['page'],'retainedObservation':p.get('retainedObservation') is not False} for p in proofs if isinstance(p,dict) and type(p.get('page')) is int and 1<=p['page']<=pages]
+  if not any(p['page']==1 for p in clean) or len({p['page'] for p in clean})!=len(clean):return
+  order=report.get('followupPageOrder')
+  if not isinstance(order,list) or any(type(p) is not int for p in order) or sorted(order)!=list(range(2,pages+1)):order=[]
+  result[day]={'pagesExpected':pages,'pageProofs':clean,'followupPageOrder':order,'observedAt':t.isoformat()}
+ for day,r in (previous.items() if isinstance(previous,dict) else ()):
+  if isinstance(r,dict):accept(day,r,r.get('observedAt'))
+ for report in reports:
+  if not isinstance(report,dict) or report.get('provider')!='Betapilive' or report.get('status') not in ('ok','partial'):continue
+  day=report.get('date')
+  if not isinstance(day,str):continue
+  accept(day,report,report.get('checkedAt'))
+ return result
+
 def refresh(center=None,back=3,ahead=7,seconds=150):
  now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
  # Interleave providers and dates, giving today's/tomorrow's coverage first priority.
@@ -793,10 +820,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'))
  # Reuse only the prior exact-date volleyball board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
- volleyball_beta_prior={}
- for report in state['sports'].get('volleyball',{}).get('sources',[]):
-  if isinstance(report,dict) and report.get('provider')=='Betapilive' and report.get('status') in ('ok','partial') and isinstance(report.get('date'),str):
-   volleyball_beta_prior[report['date']]=report
+ volleyball_old=state['sports'].get('volleyball',{})
+ volleyball_beta_prior=volleyball_page_hints(volleyball_old.get('betaPaginationHints'),volleyball_old.get('sources',[]),today,now)
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
   try:
@@ -940,6 +965,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     available[day.isoformat()]['initialAliasReviewPairs']=doc['initialAliasReview']['uniqueReviewPairs']
     available[day.isoformat()]['doublesOrderReviewPairs']=doc['doublesOrderReview']['uniqueReviewPairs']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
+  if sport=='volleyball':
+   state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
