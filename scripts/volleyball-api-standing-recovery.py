@@ -10,6 +10,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 from collections import Counter
+from copy import deepcopy
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 BASE="https://api.volleyballapi.com/v1"
@@ -735,6 +736,23 @@ def complete_match_pages(pages):
             ids.add(mid)
     return len(ids)==total
 
+def official_standing_page_targets(rows,matches,selected_day,checked,reviews,confirmations):
+    """Check whether a current page can fill a confirmed standing gap.
+    Use a copy: a page-selection decision must never mutate the snapshots.
+    Reuse the same fixture-specific validation as the actual recovery.
+    """
+    if not confirmations or not stamp(checked):return {}
+    local=deepcopy(rows)
+    fresh=source_review_candidates(local,matches,selected_day,checked)
+    retained=retain_alias_reviews(reviews,fresh,stamp(checked))
+    approved=[]
+    official_fixture_metadata(local,retained,confirmations,checked,approved=approved)
+    official=official_fixture_links(local,matches,approved)
+    combined=merge_fixture_links(bind(local,matches,RESULT_STATUSES),official)
+    gaps={r["id"] for r in standing_gaps(local)}
+    return {lid:link for lid,link in official.items()
+            if lid in gaps and link[1] is not None and combined.get(lid)==link}
+
 def unmatched_next_page(rows,matches,meta,page,remaining):
     # Spend the otherwise unused standings slot on the next documented page
     # only when the current page has no exact usable match binding.
@@ -856,7 +874,18 @@ def main():
         evidence_pages=[(meta,matches)]
         state["queriedPages"]=[page]
         save_state(state)
+        try:
+            manifest=json.loads((ROOT/"data/volleyball-official-fixture-confirmations.json").read_text(encoding="utf-8"))
+            confirmations=manifest.get("records",[]) if isinstance(manifest,dict) and manifest.get("schemaVersion")==1 else []
+        except (OSError,ValueError,TypeError):confirmations=[]
         second=unmatched_next_page(all_rows,matches,meta,page,remaining)
+        if second is not None:
+            preliminary_checked=dt.datetime.now(dt.timezone.utc).isoformat()
+            targets=official_standing_page_targets(all_rows,matches,selected_day,preliminary_checked,state.get("sourceIdentityReviews"),confirmations)
+            if targets:
+                second=None
+                state["secondPageStatus"]="reserved_for_confirmed_standings"
+                save_state(state)
         used_second=False
         if second is not None and reserve_request(state,dt.datetime.now(dt.timezone.utc)):
             used_second=True
@@ -903,10 +932,6 @@ def main():
         print(json.dumps({"volleyballFixtureInventory":inventory,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballIdentityGapAnalysis":obstacles,"queryDate":selected_day,"diagnosticOnly":True}),flush=True)
         print(json.dumps({"volleyballCollectionDiagnostics":diagnostics,"queryDate":selected_day}),flush=True)
-        try:
-            manifest=json.loads((ROOT/"data/volleyball-official-fixture-confirmations.json").read_text(encoding="utf-8"))
-            confirmations=manifest.get("records",[]) if isinstance(manifest,dict) and manifest.get("schemaVersion")==1 else []
-        except (OSError,ValueError,TypeError):confirmations=[]
         approved=[]
         official=official_fixture_metadata(all_rows,state.get("sourceIdentityReviews"),confirmations,checked,approved=approved)
         state["officialFixtureMetadata"]=official
