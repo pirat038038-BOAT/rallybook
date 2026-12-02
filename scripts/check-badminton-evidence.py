@@ -30,7 +30,7 @@ assert not S['badminton_board_quotes'](dict(raw,markets=[raw['markets'][0],dict(
 assert not S['badminton_board_quotes'](dict(raw,markets=[dict(raw['markets'][0],phase='opening'),raw['markets'][1]]),row,'s','t')
 tree=ast.parse((root/'scripts/refresh-sports-context.py').read_text())
 node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='merge_badminton_board')
-scope={'json':json,'signature':lambda r:(r['start'],*sorted([r['a'],r['b']])), 'C':{'identity':lambda x:x,'merge_offers':lambda *args:None}}
+scope={'json':json,'dt':dt,'signature':lambda r:(r['start'],*sorted([r['a'],r['b']])), 'C':{'identity':lambda x:x,'merge_offers':lambda *args:None}}
 exec(compile(ast.Module(body=[node],type_ignores=[]),str(root),'exec'),scope)
 recover=scope[node.name]
 m=dict(row,provider='Scores24',date='2026-11-30',start='2026-11-30T12:00:00Z',a='A',b='B',sourceContexts=[{'provider':'Scores24','providerMatchId':'42','teamIds':['a','b']}],priceQuotes=quotes)
@@ -39,6 +39,24 @@ assert recover(m,docs,idx,{})=='fixture_recovered' and len(doc['matches'])==1
 assert recover(m,docs,idx,{})=='quotes_recovered' and len(doc['matches'])==1
 assert recover(dict(m,start='2026-11-30T13:00:00Z'),docs,idx,{})=='identity_conflict'
 assert recover(dict(m,id='scores24-badminton-43',sourceContexts=[{'provider':'Scores24','providerMatchId':'43','teamIds':['a','b']}]),docs,idx,{})=='unbound_alias'
+# Explicit archive binding must still agree on exact timestamp, local
+# date and known provider competition even with the same index signature.
+ctx={'provider':'Scores24','providerMatchId':'42','teamIds':['a','b'],'leagueSlug':'open-a'}
+archived=dict(m,sourceContexts=[ctx],priceQuotes=[])
+new=dict(archived,priceQuotes=quotes)
+def try_binding(prior,incoming):
+ local_docs={('badminton',incoming['date']):(None,{'sport':'badminton','matches':[prior]})}
+ index={scope['signature'](incoming):[prior]}
+ result=recover(incoming,local_docs,index,{})
+ return result
+assert try_binding(archived,new)=='quotes_recovered'
+assert try_binding(dict(archived,start='2026-11-30T12:00:00.500Z'),new)=='identity_conflict'
+assert try_binding(dict(archived,date='2026-12-01'),new)=='identity_conflict'
+assert try_binding(dict(archived,sourceContexts=[dict(ctx,leagueSlug='open-b')]),new)=='identity_conflict'
+assert try_binding(dict(archived,alsoReportedBy=[{'provider':'Scores24','mappingConflict':True}]),new)=='identity_conflict'
+assert try_binding(archived,dict(new,sourceConflicts=[{}]))=='identity_conflict'
+print('PASS: exact odds-board binding rejects timestamp, local-date and source competition conflicts')
+
 print('PASS: daily badminton same-bookmaker quotes and odds-board fixture recovery')
 
 # Preserve usable rows if one badminton odds-board record is malformed.
