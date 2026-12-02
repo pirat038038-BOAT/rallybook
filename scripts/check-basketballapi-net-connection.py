@@ -4,7 +4,7 @@ calls=[]
 def fake(key,path):
  calls.append(path)
  if path=='/usage':return 'ok',{'data':{'plan':'Free key','limits':{'per_day':100,'per_minute':10},'remaining':50,'key':'never-print'}}
- return 'ok',{'meta':{'plan':'Free key','total':60,'next_cursor':'private-cursor'},'data':[{'id':'gm_PRIVATE','home':{'id':'tm_HOME','name':'private-home'},'away':{'id':'tm_AWAY','name':'private-away'},'competition':{'id':'cp_LEAGUE','name':'private-league'},'tip_off':'2026-12-02T01:00:00Z','status':'final','home_score':80,'away_score':70}]}
+ return 'ok',{'meta':{'plan':'Free key','total':60,'next_cursor':'private-cursor'},'data':[{'id':'gm_PRIVATE','home':{'id':'tm_HOME','name':'private-home'},'away':{'id':'tm_AWAY','name':'private-away'},'competition':{'id':'cp_LEAGUE','name':'private-league'},'date':'2026-12-02','tip_off':'2026-12-02T01:00:00Z','status':'final','home_score':80,'away_score':70}]}
 r=M['run']('test-secret',fake,'2026-12-02')
 assert r['status']=='ok' and r['calls']==2 and r['pageCounts']['finalScore']==1 and r['hasMore']
 assert r['pageCounts']['identityFields']==1 and r['distinctCompetitions']==1 and r['pageCounts']['kickoffField']==1
@@ -32,3 +32,20 @@ r=M['run']('test',bad_rows,'2026-12-02')
 assert r['pageCounts']['duplicateGameId']==2 and r['pageCounts']['invalidIdentity']==1 and r['pageCounts']['invalidKickoff']==1
 assert r['distinctCompetitions']==0 and r['pageCounts'].get('identityFields',0)==0
 print('PASS account date-window gate and documented ID prefixes, duplicate games, same-team conflict and offset-aware kickoff')
+
+assert M['run']('test',window,'2026-12-02')['quotaChargedCallsMax']==0
+def day_rows(key,path):
+ status,doc=fake(key,path)
+ if path=='/usage':return status,doc
+ row=doc['data'][0]
+ doc['data']=[{**row,'tip_off':'2026-12-02T20:00:00Z'},
+              {**row,'id':'gm_SECOND','home_score':70,'away_score':70},
+              {**row,'id':'gm_THIRD','status':'no_result','date':'2026-12-01'},
+              {**row,'id':'gm_FOURTH','status':'unexpected'}]
+ return status,doc
+r=M['run']('test',day_rows,'2026-12-02')
+assert r['quotaChargedCallsMax']==1 and r['calls']==2
+assert r['bangkokDayCounts']=={'2026-12-03':1,'2026-12-02':3}
+assert r['pageCounts']['venueDateMatchesQuery']==3 and r['pageCounts']['venueDateMissingOrMismatch']==1
+assert r['pageCounts']['finalScore']==1 and r['pageCounts']['invalidFinalScore']==1 and r['pageCounts']['noResult']==1 and r['pageCounts']['unknownStatus']==1
+print('PASS unmetered usage, venue date versus Bangkok date, terminal status and tied-final rejection')

@@ -13,8 +13,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):return None
 
 def request(key,path):
- if path not in ('/usage','/games?per_page=50&date='+dt.datetime.now(dt.timezone.utc).date().isoformat()):
-  raise ValueError('endpoint not allowed')
+ # Permit only the current or previous UTC day, including midnight rollover.
+ today=dt.datetime.now(dt.timezone.utc).date()
+ allowed={'/usage'}|{'/games?per_page=50&date='+(today-dt.timedelta(days=n)).isoformat() for n in (0,1)}
+ if path not in allowed:return 'date_or_endpoint_not_allowed',None
  req=urllib.request.Request(BASE+path,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
  try:
   with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as resp:
@@ -46,7 +48,7 @@ def within_window(data,today):
  except (ValueError,TypeError):return False
 
 def run(key,fetch=request,today=None):
- report={'provider':'BasketballAPI.net','mode':'manual_read_only','calls':0}
+ report={'provider':'BasketballAPI.net','mode':'manual_test_only','calls':0,'quotaChargedCallsMax':0}
  if not key:return {**report,'status':'missing_secret'}
  status,usage=fetch(key,'/usage');report['calls']+=1
  if status!='ok':return {**report,'status':status}
@@ -60,12 +62,14 @@ def run(key,fetch=request,today=None):
  today=today or dt.datetime.now(dt.timezone.utc).date().isoformat()
  if not within_window(data,today):return {**report,'status':'date_outside_account_window'}
  status,doc=fetch(key,'/games?per_page=50&date='+today);report['calls']+=1
+ # /usage is unmetered; a single successful games request can consume one slot.
+ report['quotaChargedCallsMax']=1
  if status!='ok':return {**report,'status':status}
  meta=doc.get('meta') if isinstance(doc,dict) else None
  rows=doc.get('data') if isinstance(doc,dict) else None
  if not isinstance(meta,dict) or meta.get('plan')!='Free key' or not isinstance(rows,list) or len(rows)>50:
   return {**report,'status':'invalid_games_response'}
- counts=Counter();ids=Counter();competitions=set()
+ counts=Counter();ids=Counter();competitions=set();bangkok_days=Counter()
  for r in rows:
   if isinstance(r,dict) and safe_id(r.get('id'),'gm_'):ids[r['id']]+=1
  for r in rows:
@@ -77,11 +81,22 @@ def run(key,fetch=request,today=None):
    counts['identityFields']+=1
    competitions.add(r['competition']['id'])
   else:counts['invalidIdentity']+=1
-  if r.get('status')=='final' and integer(r.get('home_score')) and integer(r.get('away_score')):counts['finalScore']+=1
-  if r.get('status')=='scheduled':counts['scheduled']+=1
-  if kickoff(r.get('tip_off')):counts['kickoffField']+=1
+  if r.get('date')==today:counts['venueDateMatchesQuery']+=1
+  else:counts['venueDateMissingOrMismatch']+=1
+  state=r.get('status')
+  if state=='final':
+   if integer(r.get('home_score')) and integer(r.get('away_score')) and r['home_score']!=r['away_score']:counts['finalScore']+=1
+   else:counts['invalidFinalScore']+=1
+  elif state=='scheduled':counts['scheduled']+=1
+  elif state=='no_result':counts['noResult']+=1
+  else:counts['unknownStatus']+=1
+  tip=kickoff(r.get('tip_off'))
+  if tip:
+   counts['kickoffField']+=1
+   # Provider date is the venue day, not the Bangkok day.
+   bangkok_days[tip.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()]+=1
   else:counts['invalidKickoff']+=1
- report.update(status='ok',date=today,pageCounts=dict(counts),distinctCompetitions=len(competitions),hasMore=bool(meta.get('next_cursor') or meta.get('next_page')))
+ report.update(status='ok',queryVenueDate=today,pageCounts=dict(counts),bangkokDayCounts=dict(bangkok_days),distinctCompetitions=len(competitions),hasMore=bool(meta.get('next_cursor') or meta.get('next_page')))
  if integer(meta.get('total')):report['reportedTotal']=meta['total']
  return report
 
