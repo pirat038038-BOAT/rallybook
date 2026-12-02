@@ -324,7 +324,16 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
   else:deferred.append(item)
  selected=list(groups.values())[:limit]
  if len(selected)<limit:selected.extend(deferred[:limit-len(selected)])
- return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected})}
+ return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected}),'deferredBudget':max(0,len(ready)-len(selected))}
+
+def event_only_attempt_record(record,original_event,recovered,error,reason):
+ # Record the original source group, even when recovery replaces the event.
+ # This audit describes actual attempts only; group identity is not proof.
+ return {'id':record['id'],'date':record['date'],'sourceDate':record['sourceDate'],
+         'source':record['source'],'sourceGroupPage':original_event.get('sourceGroupPage'),
+         'sourceGroupLabel':original_event.get('sourceGroupLabel'),
+         'outcome':'failed' if error is not None else 'recovered' if recovered else 'unresolved',
+         'reason':reason,'recoveredEditionUrl':record['tournament']['url'] if recovered and error is None else None}
 
 def event_only_detail(record,diagnostic=None):
  # Verify participants exactly as in result recovery, but never alter
@@ -620,7 +629,8 @@ def refresh():
    r['evidence']['detailLastOutcome']=outcome
    detail_attempts[r['id']]={'date':r['date'],'category':(r['tournament'].get('gender') or 'unconfirmed')+'-'+r['discipline'],'outcome':outcome}
    fresh[r['id']]=r
- report['eventOnlyRecovery']={'attempted':0,'recovered':0,'unresolved':0,'failed':0,'reasons':{}}
+ report['eventOnlyRecovery']={'attempted':0,'recovered':0,'unresolved':0,'failed':0,'reasons':{},'attempts':[]}
+ event_groups={r['id']:dict(r['tournament']) for r in event_jobs}
  def check_event(r):
   r['evidence']['eventOnlyAttemptAt']=dt.datetime.now(TZ).isoformat()
   diagnostic={}
@@ -632,6 +642,7 @@ def refresh():
   for r,recovered,error,reason in pool.map(check_event,event_jobs):
    stats=report['eventOnlyRecovery'];stats['attempted']+=1
    stats['reasons'][reason]=stats['reasons'].get(reason,0)+1
+   stats['attempts'].append(event_only_attempt_record(r,event_groups[r['id']],recovered,error,reason))
    r['evidence']['eventOnlyReason']=reason
    if error is not None:
     stats['failed']+=1
