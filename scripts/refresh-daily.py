@@ -34,13 +34,19 @@ def restore_verified_round(record,prior):
 
 def retain_verified_terminal(record,prior):
  """A pending listing cannot erase an already verified result for the same match."""
- if not prior or record['status'] not in ('scheduled','live','unconfirmed','postponed') or prior[5] not in ('completed','retired'):return False
+ if not prior or record['status'] not in ('scheduled','live','unconfirmed','postponed') or prior[5] not in ('completed','retired','walkover'):return False
  keys=[key(p['url']) for p in record['players']]
  if record['id']!=prior[0] or len(set(keys))!=2 or set(keys)!=set(prior[3:5]) or record['sourceDate']!=prior[12] or record['discipline']!=prior[10] or key(record['tournament']['url'])!=prior[2]:return False
  pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',prior[7] or '')]
  if prior[6] not in (1,2):return False
  if prior[5]=='completed' and S['complete_score'](pairs,S['best_of'](record['tournament'],record['discipline'],prior[9]))!=prior[6]:return False
  if prior[5]=='retired' and not (len(prior)>16 and prior[16] and prior[16].get('statusCode')=='RETIRED'):return False
+ # Walkovers require a verified terminal status and winner, not a played
+ # score or an inferred winner. Reject contradictory saved detail evidence.
+ if prior[5]=='walkover':
+  proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
+  if proof.get('statusCode')!='WALKOVER' or prior[7] or ('detailExplicitWinner' in proof and proof['detailExplicitWinner']!=prior[6]):return False
+  if record.get('score') or record.get('setScores'):return False
  reverse=keys!=prior[3:5]
  record.update(status=prior[5],winner=3-prior[6] if reverse else prior[6],score=re.sub(r'(\d+)-(\d+)',lambda m:m[2]+'-'+m[1],prior[7]) if reverse else prior[7],setScores=[p[::-1] if reverse else p for p in pairs])
  record['evidence'].update(statusCode=S['STATUS_CODES'][prior[5]],terminalPreservedFrom=prior[16] if len(prior)>16 else {},reason='Fresh pending listing cannot regress previously verified terminal result')
