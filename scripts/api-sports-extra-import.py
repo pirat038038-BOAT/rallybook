@@ -457,7 +457,7 @@ BASKETBALL_ESPN_TEAM_ALIASES={
   8159:("Hannibal-LaGrange W","Hannibal LaGrange Trojans"),
  },
 }
-def basketball_alias_proposals(valid,primary):
+def basketball_alias_proposals(valid,primary,espn_extended=False):
  proposals={}
  for f in valid:
   scope=(M['country_key'](f.get('country')),f.get('leagueId'),f.get('league'))
@@ -466,7 +466,7 @@ def basketball_alias_proposals(valid,primary):
   t=instant(f.get('kickoff_utc'))
   if not t:continue
   accepted=[];espn_accepted=[];espn_ids_ok=True
-  espn_aliases=BASKETBALL_ESPN_TEAM_ALIASES.get(scope,{})
+  espn_aliases=BASKETBALL_ESPN_TEAM_ALIASES.get(scope,{}) if espn_extended else {}
   for side in ('home','away'):
    raw=f.get(side);key=M['textkey'](raw);tid=f.get(side+'Id')
    alias=aliases.get(tid) if type(tid) is int else None
@@ -582,6 +582,19 @@ def resolve_games(sources,primary,sport):
  targets=Counter(r['id'] for r in links.values())
  for sid,row in list(links.items()):
   if targets[row['id']]>1:del links[sid];reasons[sid]='multiple_source_ids_for_fixture'
+ # The expanded ESPN dictionary is a second, strictly additive pass.
+ # Preserve all previously valid identities and all earlier rejection vetoes.
+ # A second name representation must never displace an established mapping.
+ extended=basketball_alias_proposals(valid,primary,espn_extended=True)
+ occupied={r['id'] for r in links.values()}
+ proposed=Counter(r['id'] for sid,r in extended.items() if sid not in links)
+ for sid,row in extended.items():
+  if sid in links or sid in reasons or counts[sid]!=1:continue
+  if row['id'] in occupied or row_counts[row['id']]!=1 or proposed[row['id']]!=1:continue
+  if base_proposals[row['id']]-{sid}:continue
+  if not basketball_espn_ncaa_scope(by_id[sid],row) or not basketball_ncaa_gender_ok(by_id[sid],row):continue
+  links[sid]=row
+  occupied.add(row['id'])
  return valid,links,reasons
 def eligible_links(games,primary,sport,day=None):
  # Keep the original exact scoped identity, minute rounding and many-to-one rejection.

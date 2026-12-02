@@ -43,6 +43,21 @@ class Review(unittest.TestCase):
         self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
         legacy={**r,'competition':'National Collegiate Athletic Association (NCAA)','country':'USA','sourceContexts':[]}
         self.assertEqual(I['resolve_games']([f],[legacy],'basketball')[1],{})
+    def test_espn_expansion_preserves_legacy_identity(self):
+        I=R['I']
+        f={'id':'1','leagueId':'116','league':'NCAA','country':'USA','season':'2026-2027',
+           'home':'Seattle','away':'Norfolk State','homeId':243,'awayId':196,
+           'kickoff_utc':START,'status':'FT','reportedTotal':[89,38],'sport':I['M']['SPORTS']['basketball']}
+        legacy=row(10,'Seattle Redhawks','Norfolk State Spartans','men')
+        legacy.update(status='completed',score=['89','38'])
+        label="NCAA Men's Basketball";slug='mens-college-basketball'
+        ctx={'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'leagueName':label,'seasonYear':2027,'tableKey':'ESPN|basketball/'+slug+'|2027','teamIds':['101','102']}
+        alternate={**legacy,'id':'11','a':'Seattle U Redhawks','competition':label,'country':'','sourceContexts':[ctx]}
+        before=I['resolve_games']([f],[legacy],'basketball')[1]
+        self.assertIn('1',before)
+        self.assertEqual(I['resolve_games']([f],[legacy,alternate],'basketball')[1]['1']['id'],before['1']['id'])
+        self.assertEqual(I['resolve_games']([f],[alternate],'basketball')[1]['1']['id'],'11')
+        self.assertEqual(I['resolve_games']([f],[alternate,{**alternate,'id':'12'}],'basketball')[1],{})
     def test_scope_and_hints(self):
         report=R['evaluate']([source(1,'116','Example State','Example College'),source(2,'423','Example State W','Example College W')],[row(10,'Example State Wildcats','Example College','men')],DAY)
         self.assertTrue(report['reviewOnly'])
