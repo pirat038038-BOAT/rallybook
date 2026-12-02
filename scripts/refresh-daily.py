@@ -290,8 +290,14 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
      t=dt.datetime.fromisoformat(prior[16]['eventOnlyAttemptAt'])
      if t.tzinfo is not None and t<=now:
       stamp=t;r['evidence']['eventOnlyAttemptAt']=t.isoformat()
+      reason=prior[16].get('eventOnlyReason')
+      if isinstance(reason,str):r['evidence']['eventOnlyReason']=reason
     except (KeyError,TypeError,ValueError):pass
-  if stamp is not None and now-stamp<dt.timedelta(hours=24):cooldown+=1;continue
+  # A verified page lacking any edition link is unlikely to change within
+  # a day. Rotate to untested fixtures first, and retry these in 72 hours.
+  # Other errors and ambiguous evidence retain the existing 24-hour gate.
+  wait=72 if r['evidence'].get('eventOnlyReason')=='no_edition_link' else 24
+  if stamp is not None and now-stamp<dt.timedelta(hours=wait):cooldown+=1;continue
   ready.append((stamp.timestamp() if stamp else float('-inf'),-dt.date.fromisoformat(r['date']).toordinal(),r['id'],r))
  ready.sort(key=lambda x:x[:3])
  return [x[3] for x in ready[:limit]],{'eligible':eligible,'cooldown':cooldown,'selected':min(limit,len(ready)),'limit':limit}
@@ -596,6 +602,7 @@ def refresh():
   for r,recovered,error,reason in pool.map(check_event,event_jobs):
    stats=report['eventOnlyRecovery'];stats['attempted']+=1
    stats['reasons'][reason]=stats['reasons'].get(reason,0)+1
+   r['evidence']['eventOnlyReason']=reason
    if error is not None:
     stats['failed']+=1
     report['detailFailures'].append({'id':r['id'],'url':r['source'],'error':error,'purpose':'event-only'})
