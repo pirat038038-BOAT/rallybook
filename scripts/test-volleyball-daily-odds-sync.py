@@ -85,6 +85,27 @@ class SyncTests(unittest.TestCase):
         self.assertTrue(all(row["prices"]==[None,None] for row in rows[1:]))
         self.assertEqual(M["pairs"](rows,records,NOW),M["pairs"](rows,records,NOW,{}))
 
+    def test_archive_rejection_gate_details(self):
+        rows=[fixture(id=i) for i in ("stale","unknown","wrong","live","pair","empty")]
+        records=[quote("A",matchId="stale",checkedAt="2026-11-30T13:00:00Z"),
+                 quote("B",matchId="stale",bookmaker="unknown"),
+                 quote("A",matchId="unknown",bookmaker="unknown"),
+                 quote("B",matchId="unknown",bookmaker="unknown"),
+                 quote("A",matchId="wrong",b="Other"),
+                 quote("A",matchId="live",phase="live"),
+                 quote("A",matchId="pair"),quote("B",matchId="pair"),
+                 quote("A",matchId="pair",bookmaker="unknown")]
+        result=apply(rows,records)
+        details=result["activeArchiveRejectionDetails"]
+        self.assertEqual(details["fixtures"],4)
+        self.assertEqual(details["recordsByFirstRejectedGate"],dict(
+            staleObservation=1,unnamedBookmaker=3,fixtureSidesMismatch=1,stageMismatch=1))
+        self.assertEqual(details["fixturesByRejectedGate"],dict(
+            staleObservation=1,unnamedBookmaker=2,fixtureSidesMismatch=1,stageMismatch=1))
+        self.assertEqual(details["fixtures"],result["activeArchiveGapReasons"]["allRecordsRejectedByEligibility"])
+        self.assertEqual(result["changed"],1)
+        self.assertEqual(M["pairs"](rows,records,NOW),M["pairs"](rows,records,NOW,{},{}))
+
     def test_conflicted_identity(self):
         for m in (fixture(sourceConflicts=["disputed"]),fixture(a="Beta",b="Beta")):
             self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],0)
