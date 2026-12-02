@@ -85,3 +85,12 @@ console.log('PASS: tennis tournament counts, same-name male/female separation, e
  const sheet=X.tournamentReportSheets(groups,groups,new Set(groups.map(r=>r.key)),r=>r,'tennis','2026-12-01')[1].rows;const row=sheet.find(r=>r[3]==='Time League');assert.equal(row.at(-4),'00:00');assert.equal(row.at(-3),'23:10');assert.equal(row.at(-2),2);assert.equal(row.at(-1),4);assert.equal(row.length,sheet[0].length);
  console.log('PASS: tournament kickoff range, Thai midnight, missing time, excluded postponed/cancelled, sorting, aligned footer and export');
 }
+
+{
+ const H=context.window.RallybookHomeSportsNav;let mounted='',writes=0;const main={insertAdjacentHTML(pos,html){assert.equal(pos,'afterbegin');mounted=html;writes++}};
+ const doc={getElementById:id=>id==='section-select'?{}:id==='rallybook-home-sports-nav'&&mounted?{}:null,querySelector:s=>s==='main'?main:null};
+ assert.equal(H.mount(doc),true);assert.equal(H.mount(doc),false);assert.equal(writes,1);assert.equal(H.mount({getElementById:()=>null,querySelector:()=>main}),false);
+ const native=fs.readFileSync(require('path').join(__dirname,'../dist/index.html'),'utf8');assert(native.includes('<main>'+mounted));assert.equal((native.match(/id="rallybook-home-sports-nav"/g)||[]).length,1);assert(native.indexOf('id="rallybook-home-sports-nav"')<native.indexOf('id="section-select"'));
+ const routes=[...mounted.matchAll(/href="([^"]+)"/g)].map(x=>x[1]);assert.deepEqual(routes,["/daily-overview.html","/sports.html?sport=football","/index.html?section=daily","/sports.html?sport=basketball","/sports.html?sport=volleyball","/sports.html?sport=badminton","/sports.html?sport=beachvolleyball","/sports.html?sport=futsal","/sports.html?sport=baseball","/sports.html?sport=hockey","/sports.html?sport=americanfootball","/sports.html?sport=snooker","/sports.html?sport=tabletennis"]);assert.equal(new Set(routes).size,13);assert(mounted.includes('การแข่งขันทุกกีฬา')&&mounted.includes('min-height:52px')&&mounted.includes('grid-template-columns:repeat(auto-fit'));
+ console.log('PASS: prominent homepage all-sports and 12 verified sport links, native/legacy shell parity, duplicate prevention, responsive grid and no private routes');
+}
