@@ -570,6 +570,17 @@ def deduplicate(rows):
   CONTEXT['select_price'](row)
  return sorted(result,key=lambda m:(m['time'] or '99:99',m['id']))
 
+def badminton_public_failure_status(error):
+ # A locally deferred request is not a failed upstream connection.
+ if isinstance(error,TimeoutError) and str(error).startswith((
+  'Conservative source request budget reached',
+  'Source frequency limit; retry after ',
+  'Source returned HTTP 429; respecting Retry-After',
+  'Deferred to next hourly update: time budget reached',
+  'Page deferred to next hourly update')):
+  return 'deferred'
+ return 'failed'
+
 def badminton_day_health(day,reports,rows):
  # A successful board for another day or a detail request is not proof
  # of today's schedule. Date-less sources qualify only with rows on this day.
@@ -645,7 +656,7 @@ def badminton_source_history(previous,reports,today,checked):
   # A deferred or failed call, or a partial response with no accepted
   # rows, is never a new usable observation.
   count=r.get('matches')
-  if status in ('ok','partial') and type(count) is int and (count>0 or status=='ok' and scope=='board' and day is not None and count==0):
+  if status in ('ok','partial') and not r.get('retainedObservation') and type(count) is int and (count>0 or status=='ok' and scope=='board' and day is not None and count==0):
    stamp=r.get('checkedAt') or checked
    try:
     instant=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
@@ -718,7 +729,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
    return sport,rows,report
-  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'status':'failed','error':str(e),'source':url}
+  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
  # Reserve independent workers for optional badminton providers. They have
  # their own bounded requests and share the existing overall refresh deadline.
  # This prevents the last public board task from starving their entire window.
