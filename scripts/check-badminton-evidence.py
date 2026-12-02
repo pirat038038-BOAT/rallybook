@@ -380,7 +380,7 @@ print('PASS: preserve unsampled upcoming snapshots, retain real observed dates a
 import concurrent.futures,time
 from zoneinfo import ZoneInfo
 beta={'dt':dt,'re':re,'concurrent':concurrent,'time':time,'TZ':ZoneInfo('Asia/Bangkok'),'BETA':'https://stats.betapilive.com','SPORT_IDS':{'badminton':16},'SOURCE_ERRORS':{},'request':None,'beta_extract':None}
-nodes=[n for n in ast.parse((root/'scripts/expanded-sports.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name in ('gender','outcome','beta_normalize','beta_fetch')]
+nodes=[n for n in ast.parse((root/'scripts/expanded-sports.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name in ('gender','outcome','beta_normalize','beta_fetch','volleyball_followup_order')]
 exec(compile(ast.Module(body=nodes,type_ignores=[]),'beta-offline','exec'),beta)
 B=beta['beta_normalize'];stage={'title':'Test Men Singles','tournament':{'country':{'title':'Thailand'}}}
 game={'id':'100','slug':'sample','sportId':16,'home':{'id':'1','title':'Alpha'},'away':{'id':'2','title':'Beta'},'startsAt':int(dt.datetime(2026,12,2,2,tzinfo=dt.timezone.utc).timestamp()),'status':'finished','scoreHome':2,'scoreAway':0,'winner':1}
@@ -674,3 +674,26 @@ with mock.patch('urllib.request.urlopen') as net:
  assert audit['openFixtures']==2 and audit['fixturesWithVerifiedPairs']==1 and audit['noMarkets']==1
  assert audit['winnerMarketRecords']==2
 print('PASS: badminton price-gap audit excludes duplicate and quarantined fixtures and uses existing board request only')
+
+# With an unchanged current board size, try missing/retained pages first.
+# A changed board size must discard stale ordering hints.
+prior={'pagesExpected':4,'pageProofs':[{'page':1,'retainedObservation':False},{'page':2,'retainedObservation':False},{'page':3,'retainedObservation':True}],'followupPageOrder':[2,3,4]}
+order=beta['volleyball_followup_order']
+assert order(4,prior)==[3,4,2]
+assert order(3,prior)==[2,3]
+assert order(4,None)==[2,3,4]
+assert order(4,dict(prior,followupPageOrder=[3,4,2]))==[4,3,2]
+# Existing page-one request still validates the board; follow-up pages
+# remain inside the same request function and are attempted at most once.
+test_calls=[]
+def missing_first_request(url):
+ test_calls.append(url)
+ page=int(url.rsplit('=',1)[1]) if '?page=' in url else 1
+ if page==4:raise TimeoutError('Source returned HTTP 429; respecting Retry-After')
+ return {'pageCount':4,'gamesCount':4,'startIndex':page-1,'stages':[{'stage':stage,'games':[dict(game,id=str(200+page))]}]},stamp1
+with mock.patch.dict(beta['beta_fetch'].__globals__,{'request':missing_first_request,'beta_extract':lambda body,*args:body,'SOURCE_ERRORS':{}}):
+ recovered,report=beta['beta_fetch']('badminton','2026-12-02',previous=prior)
+assert test_calls==[base_url,base_url+'?page=3',base_url+'?page=4',base_url+'?page=2']
+assert len(recovered)==3 and report['missingPages']==[4] and report['followupPageOrder']==[3,4,2]
+assert report['status']=='partial' and report['pagesLoaded']==3
+print('PASS: missing badminton pages prioritized within existing request slots; changed bounds reset prior order')
