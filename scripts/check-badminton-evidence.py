@@ -347,7 +347,12 @@ print('PASS: preserve unsampled upcoming snapshots, retain real observed dates a
 
 # Public Betapilive badminton board: reject contradictory IDs and invalid
 # final totals without dropping independent valid matches or adding calls.
-beta=runpy.run_path(str(root/'scripts/expanded-sports.py'))
+# These offline tests exercise normalized data and pagination, not HTML parsing.
+import concurrent.futures,time
+from zoneinfo import ZoneInfo
+beta={'dt':dt,'re':re,'concurrent':concurrent,'time':time,'TZ':ZoneInfo('Asia/Bangkok'),'BETA':'https://stats.betapilive.com','SPORT_IDS':{'badminton':16},'SOURCE_ERRORS':{},'request':None,'beta_extract':None}
+nodes=[n for n in ast.parse((root/'scripts/expanded-sports.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name in ('gender','outcome','beta_normalize','beta_fetch')]
+exec(compile(ast.Module(body=nodes,type_ignores=[]),'beta-offline','exec'),beta)
 B=beta['beta_normalize'];stage={'title':'Test Men Singles','tournament':{'country':{'title':'Thailand'}}}
 game={'id':'100','slug':'sample','sportId':16,'home':{'id':'1','title':'Alpha'},'away':{'id':'2','title':'Beta'},'startsAt':int(dt.datetime(2026,12,2,2,tzinfo=dt.timezone.utc).timestamp()),'status':'finished','scoreHome':2,'scoreAway':0,'winner':1}
 assert B(game,stage,'badminton',stamp1)['winner']==1
