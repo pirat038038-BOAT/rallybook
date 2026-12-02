@@ -582,3 +582,22 @@ try:
 finally:
  event_fn.__globals__['fetch']=original_event_fetch
 print('PASS: bounded event-only detail recovery, 24-hour exact-fixture cooldown and unchanged result/price evidence.')
+
+
+# A bounded, explicit ITF edition code in a verified heading can identify
+# an ITF event even when the provider omits the literal word ITF.
+for code,gender in [('M15','atp-men'),('M25','atp-men'),('W15','wta-women'),('W35','wta-women'),('W50','wta-women'),('W75','wta-women'),('W100','wta-women')]:
+ candidate=unlinked_record()
+ doc=R['html'].fromstring('<h2><a href="/test-open/2026/'+gender+'/">'+code+' Test Open</a></h2>')
+ assert recover_event(candidate,doc)
+ assert candidate['tournament']['level']=='ITF'
+ assert candidate['tournament']['gender']==('men' if code.startswith('M') else 'women')
+for code,gender in [('W15','atp-men'),('M25','wta-women'),('ITF W15','atp-men'),('W125','wta-women'),('M150','atp-men'),('Test W15','wta-women'),('Futures 2026','atp-men'),('25K','atp-men')]:
+ candidate=unlinked_record()
+ doc=R['html'].fromstring('<h2><a href="/test-open/2026/'+gender+'/">'+code+' Test Open</a></h2>')
+ assert not recover_event(candidate,doc)
+ assert candidate['tournament']==group
+candidate=unlinked_record()
+doc=R['html'].fromstring('<h2><a href="/test-open/2026/wta-women/">W15 Test Open</a><a href="/other-open/2026/wta-women/">W35 Other Open</a></h2>')
+assert not recover_event(candidate,doc)
+print('PASS: explicit ITF edition codes recover only gender-compatible and unambiguous tournament links.')
