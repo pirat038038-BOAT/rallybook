@@ -21,12 +21,40 @@ def espn_scoreboard_url(feed,day):
  if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
   url+='&groups=50'
  return url
+def ncaa_event_identity(event):
+ # Reject ambiguous sides and naive dates before generic normalization.
+ def positive_id(value):
+  return isinstance(value,str) and re.fullmatch(r'[1-9][0-9]*',value) is not None
+ competitions=event.get('competitions')
+ if not isinstance(competitions,list) or len(competitions)!=1 or not isinstance(competitions[0],dict):
+  raise ValueError('invalid_competition_identity')
+ people=competitions[0].get('competitors')
+ if not isinstance(people,list) or len(people)!=2 or not all(isinstance(p,dict) for p in people):
+  raise ValueError('invalid_team_identity')
+ if {p.get('homeAway') for p in people}!={'home','away'}:
+  raise ValueError('invalid_team_identity')
+ for p in people:
+  team=p.get('team')
+  if not positive_id(p.get('id')) or not isinstance(team,dict) or not isinstance(team.get('displayName'),str) or not team['displayName'].strip():
+   raise ValueError('invalid_team_identity')
+  if team.get('id') is not None and team['id']!=p['id']:
+   raise ValueError('invalid_team_identity')
+ if people[0]['id']==people[1]['id']:
+  raise ValueError('invalid_team_identity')
+ stamp=event.get('date')
+ if not isinstance(stamp,str):
+  raise ValueError('invalid_start_time')
+ try:
+  start=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+  if start.utcoffset() is None:raise ValueError('naive timestamp')
+ except (ValueError,OverflowError):raise ValueError('invalid_start_time') from None
 def ncaa_scoreboard_rows(doc,feed,label,checked):
  # A malformed or duplicate event must not invalidate other valid fixtures.
  events=doc.get('events')
  if not isinstance(events,list):raise ValueError('Invalid ESPN events')
  league_meta=(doc.get('leagues') or [{}])[0]
  if not isinstance(league_meta,dict):raise ValueError('Invalid ESPN league metadata')
+ if league_meta.get('slug') and league_meta['slug']!=feed.split('/',1)[1]:raise ValueError('NCAA feed league mismatch')
  expected='women' if feed=='basketball/womens-college-basketball' else 'men'
  counts=collections.Counter()
  for event in events:
@@ -40,6 +68,7 @@ def ncaa_scoreboard_rows(doc,feed,label,checked):
   if counts[eid]!=1:
    rejected.append({'id':eid,'error':'duplicate_event_id'});continue
   try:
+   ncaa_event_identity(event)
    row=normalize(event,'basketball',league_meta.get('name') or label,checked,feed,league_meta)
    if row.get('gender') not in ('',None,expected):raise ValueError('feed_gender_conflict')
    # altGameNote may replace a gendered league label; feed provides explicit gender.
@@ -48,7 +77,7 @@ def ncaa_scoreboard_rows(doc,feed,label,checked):
     raise ValueError('invalid_team_identity')
    rows.append(row)
   except (KeyError,TypeError,ValueError,IndexError,AttributeError,OverflowError) as e:
-   rejected.append({'id':eid,'error':type(e).__name__ if str(e) not in ('feed_gender_conflict','invalid_team_identity') else str(e)})
+   rejected.append({'id':eid,'error':type(e).__name__ if str(e) not in ('feed_gender_conflict','invalid_team_identity','invalid_competition_identity','invalid_start_time') else str(e)})
  return rows,rejected
 def get(url):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as r:return json.load(r)
