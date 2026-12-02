@@ -54,6 +54,7 @@ BASKETBALL_SCOPED_LEAGUES={
  ('LT','61','NKL'):('Lithuania. NKL',),
  ('TW','403','P. League+'):('Taiwan Championship. P League+',),
  ('US','116','NCAA'):('National Collegiate Athletic Association (NCAA)',),
+ ('US','423','NCAA Women'):('WNCAA',),
  ('FI','37','Korisliiga'):('Finland. Korisliiga',),
  ('SI','163','Slovenian Cup'):('Slovenian Cup',),
  ('PH','426','MPBL'):('Philippines. MPBL (Play-off)',),
@@ -89,7 +90,40 @@ BASKETBALL_TEAM_ALIASES={
   2073:('Penn State','Penn State Nittany Lions'),2072:('Penn','Penn Quakers'),
   2026:('N. Carolina Central','North Carolina Central Eagles'),1839:('Bradley','Bradley Braves'),
   2030:('Nebraska O.','Nebraska-Omaha Mavericks'),2134:('Stephen F. Austin','Stephen F. Austin Lumberjacks'),
-  1933:('Hawaii','Hawaii Rainbow Warriors')},
+  1933:('Hawaii','Hawaii Rainbow Warriors'),
+  # Dec 1/2 retained fixtures: same final scores, time, league, unique candidate.
+  2145:('Texas A&M-CC','Texas A&M Corpus Christi'),1830:('Binghamton','Binghamton Bearcats'),
+  1931:('Hartwick Hawks','Hartvik Hawks'),1878:('Coppin State','Coppin State Eagles'),
+  1963:('Kennesaw State','Kennesaw State Owls'),1910:('Florida A&M','Florida A&M Rattlers'),
+  1990:('McNeese State','McNeese State Cowboys'),205:('Wichita State','Wichita State Shockers'),
+  2118:('Southeast Missouri State','Southeast Missouri State Redhawks'),
+  1904:('Evansville','Evansville Purple Aces'),1863:('Chicago State','Chicago State Cougars'),
+  2024:('Murray State','Murray State Racers'),2195:('Washington State','Washington State Cougars'),
+  1939:('Houston Christian','Houston Christian Huskies'),2200:('Western Illinois','Western Illinois Leathernecks'),
+  2008:('Missouri State','Missouri State Bears'),2013:('Montana State','Montana State Bobcats'),
+  1816:('Arizona State','Arizona State Sun Devils'),2012:('Montana','Montana Grizzlies'),
+  2025:('N. Carolina A&T','North Carolina A&T Aggies'),2194:('Washington Adventist','Washington Adventist Shock'),
+  # Unique exact-time scheduled pair with full school names.
+  1803:('Abilene Christian','Abilene Christian Wildcats'),2074:('Pepperdine','Pepperdine Waves')},
+ ('US','423','NCAA Women'):{
+  7126:('Sacred Heart Pioneers W','Sacred Heart Pioneers (Women)'),
+  6923:('Holy Cross W','Holy Cross Crusaders (Women)'),
+  7071:('Northwestern W','Northwestern Wildcats (Women)'),
+  6936:('Illinois State W','Illinois State Redbirds (Women)'),
+  7262:('West Virginia W','West Virginia Mountaineers (Women)'),
+  6845:('Coppin State W','Coppin State Eagles (Women)'),
+  7135:('San Francisco W','San Francisco Dons (Women)'),
+  6909:('Grand Canyon W','Grand Canyon Antelopes (Women)'),
+  7011:('Michigan Wolverines W','Michigan Wolverines (Women)'),
+  7156:('Southern Indiana W','Southern Indiana Screaming Eagles (Women)'),
+  7012:('Middle Tennessee W','Middle Tennessee Blue Raiders (Women)'),
+  6978:('Lipscomb Bisons W','Lipscomb Bisons (Women)'),
+  7088:('Oregon State W','Oregon State Beavers (Women)'),
+  7157:('Southern Jaguars W','Southern University Jaguars (Women)'),
+  6980:('Long Beach State W','Long Beach State 49ers (Women)'),
+  7685:("Hope Int'l W",'Hope International (Women)'),
+  7240:('Utah Utes W','Utah Utes (Women)'),
+  7238:('Utah State W','Utah State (Women)')},
  ('SI','163','Slovenian Cup'):{1096:('Polzela','Hopsi Polzela'),1095:('Terme Olimia Podčetrtek','Podcetrtek')},
  ('PH','426','MPBL'):{7347:('Abra Weavers','Abra Solid North Weavers')},
  ('europe','360','EuroCup Women'):{3725:('Panseraikos W','Panserraikos (Women)'),1165:('Ensino W','Ensino Lugo (Women)')},
@@ -102,7 +136,7 @@ def basketball_ncaa_gender_ok(f,row):
  gender=M['textkey'](row.get('gender'))
  label=M['textkey'](row.get('competition'))
  explicit_gender='women' if gender in ('women','female','w') else 'men' if gender in ('men','male','m') else None
- label_gender='women' if 'women' in label or 'female' in label else 'men' if label.endswith('men') or label.endswith('male') else None
+ label_gender='women' if label=='wncaa' or 'women' in label or 'female' in label else 'men' if label.endswith('men') or label.endswith('male') else None
  if gender and explicit_gender is None:return False
  if explicit_gender and explicit_gender!=expected or label_gender and label_gender!=expected:return False
  # Unmarked historical NCAA men's labels remain valid; women's links
@@ -151,6 +185,7 @@ def basketball_alias_proposals(valid,primary):
   if M['country_key'](row.get('country'))!=scope[0] or not M['compatible_context'](f,row):continue
   if row.get('date')!=t.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat() or row.get('sourceConflicts'):continue
   if scope[0]=='US' and scope[1] in ('116','20') and M['textkey'](row.get('gender')) not in ('','men','male','m'):continue
+  if scope==('US','423','NCAA Women') and not basketball_ncaa_gender_ok(f,row):continue
   state=str(row.get('status') or '').casefold()
   if f.get('status')=='NS' and state in ('scheduled','not_started','upcoming'):pass
   elif f.get('status') in ('FT','AOT') and state=='completed':
