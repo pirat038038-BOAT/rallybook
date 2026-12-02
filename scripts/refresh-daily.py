@@ -36,7 +36,7 @@ def retain_verified_terminal(record,prior):
  """A pending listing cannot erase an already verified result for the same match."""
  if not prior or record['status'] not in ('scheduled','live','unconfirmed','postponed') or prior[5] not in ('completed','retired'):return False
  keys=[key(p['url']) for p in record['players']]
- if record['id']!=prior[0] or set(keys)!=set(prior[3:5]) or record['sourceDate']!=prior[12] or key(record['tournament']['url']).split('?')[0]!=prior[2].split('?')[0]:return False
+ if record['id']!=prior[0] or len(set(keys))!=2 or set(keys)!=set(prior[3:5]) or record['sourceDate']!=prior[12] or record['discipline']!=prior[10] or key(record['tournament']['url'])!=prior[2]:return False
  pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',prior[7] or '')]
  if prior[6] not in (1,2):return False
  if prior[5]=='completed' and S['complete_score'](pairs,S['best_of'](record['tournament'],record['discipline'],prior[9]))!=prior[6]:return False
@@ -59,6 +59,18 @@ def previous_detail_attempt(record,prior,now):
    if t.tzinfo is not None and t<=now:return t
   except (TypeError,ValueError):pass
  return None
+
+def unresolved_detail_candidates(fresh,old,now):
+ # Preserve verified terminal evidence first; do not waste the limited
+ # detail budget on pending listings that cannot invalidate a known result.
+ jobs=[];preserved=0
+ for r in fresh.values():
+  if r['status'] not in ('scheduled','live','unconfirmed') or not overdue(r['date'],r['time'],now):continue
+  previous=old.get(r['id'])
+  if previous and previous[0]==r['date'] and retain_verified_terminal(r,previous[1]):
+   preserved+=1
+  else:jobs.append(r)
+ return jobs,preserved
 
 def select_detail_jobs(jobs,old,now,limit=20):
  # Rotate least recently attempted matches first; newer fixtures win ties.
@@ -292,7 +304,8 @@ def refresh():
  for r in fresh.values():retain_recovered_event(r,old.get(r['id']),events)
  report['listingTransitions']=listing_transitions(old,fresh)
  # Detail recheck for unresolved/overdue records in refreshed source lists.
- jobs=[r for r in fresh.values() if r['status'] in ('scheduled','live','unconfirmed') and overdue(r['date'],r['time'])]
+ jobs,preserved=unresolved_detail_candidates(fresh,old,NOW)
+ report['detailAlreadyVerified']=preserved
  # Retain retry timing separately from score evidence when a listing is reread.
  for r in jobs:
   t=previous_detail_attempt(r,old.get(r['id'],(None,None))[1],NOW)
