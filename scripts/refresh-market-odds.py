@@ -336,9 +336,17 @@ def latest_hourly_attempts_by_date(previous,current,today):
    add(day,{'lastAttemptAt':run['lastAttemptAt'],'finishedAt':run['finishedAt'],'audit':audit})
  return dict(sorted(result.items()))
 
+def current_date_inventory(old,day):
+ # Stored market inventory belongs to the original fixture date. Do not
+ # count stale quotes under a moved date even before its next request.
+ # Keep the prior attempt clock to respect retry throttling; old dated
+ # bundles and append-only history remain untouched.
+ if not isinstance(old,dict) or not old.get('day') or old['day']==day:return old,False
+ return {k:v for k,v in old.items() if k in ('lastAttemptAt','lastError')},True
+
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  previous_index=read(OUT/'index.json') if (OUT/'index.json').exists() else {}
- now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;hourly_candidates=[];attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
+ now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;moved_inventory=0;hourly_candidates=[];attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
  def bundle(day):
   if day not in bundles:
    path=OUT/'dates'/(day+'.json.gz');bundles[day]=read(path) if path.exists() else {'date':day,'matches':{}}
@@ -352,7 +360,10 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   doc=read(f);day=dt.date.fromisoformat(doc['date']);day_counts=days.setdefault(doc['date'],{'total':0,'checked':0,'available':0})
   for row in doc['matches']:
    mid=row[0];catalog.add(mid);gender=(row[15] if len(row)>15 and row[15] else doc['events'][row[2]].get('gender')) or 'unconfirmed';category=gender+'-'+row[10];counts=totals.setdefault(category,{'total':0,'checked':0,'withPrices':0,**{k:0 for k in CORE+['oddEven']}});counts['total']+=1;day_counts['total']+=1
-   old=prior.get(mid)
+   old,moved=current_date_inventory(prior.get(mid),doc['date'])
+   if moved:
+    prior[mid]={**old,'day':doc['date'],'category':category};moved_inventory+=1
+    old=prior[mid]
    if old and old.get('checkedAt'):
     counts['checked']+=1;day_counts['checked']+=1
     if old.get('quotes',0):counts['withPrices']+=1;day_counts['available']+=1
@@ -418,7 +429,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   # Persist after each batch so external job limits never discard backfill progress.
   for f in legacy.glob('*.json.gz') if legacy.exists() else []:f.unlink()
   if legacy.exists() and not any(legacy.iterdir()):legacy.rmdir()
-  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'plannedThisRun':len(candidates),'deferredThisRun':max(0,len(candidates)-attempted),'sourceBackoffUntil':dt.datetime.fromtimestamp(backoff,TZ).isoformat() if backoff>time.time() else None,'archiveMatches':sum(v['total'] for v in totals.values()),'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days,'hourlyEligibilityPolicy':'elapsed_55m_success_60m_failure' if hourly else None,'sourceBackoffActive':backoff>time.time()}
+  summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'plannedThisRun':len(candidates),'deferredThisRun':max(0,len(candidates)-attempted),'sourceBackoffUntil':dt.datetime.fromtimestamp(backoff,TZ).isoformat() if backoff>time.time() else None,'archiveMatches':sum(v['total'] for v in totals.values()),'movedDateInventoryExcluded':moved_inventory,'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days,'hourlyEligibilityPolicy':'elapsed_55m_success_60m_failure' if hourly else None,'sourceBackoffActive':backoff>time.time()}
   summary['lastNonemptyHourlyAttempt']=latest_nonempty_hourly_attempt(previous_index,summary)
   summary['lastHourlyAttemptByFixtureDate']=latest_hourly_attempts_by_date(previous_index,summary,today)
   save(OUT/'index.json',summary)
