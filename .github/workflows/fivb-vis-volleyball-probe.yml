@@ -19,6 +19,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: |
+            scripts/fivb-vis-volleyball-probe.py
+            scripts/test-fivb-vis-volleyball-probe.py
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+          lfs: false
       - name: Test parser and request gates
         run: python3 scripts/test-fivb-vis-volleyball-probe.py
   private-live-probe:
@@ -30,6 +36,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: |
+            scripts/fivb-vis-volleyball-probe.py
+            scripts/test-fivb-vis-volleyball-probe.py
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+          lfs: false
       - name: Check public match-list capability (one request, aggregate only)
         env:
           FIVB_PRIVATE_REPO: 'true'
