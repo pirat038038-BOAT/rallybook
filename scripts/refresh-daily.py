@@ -416,6 +416,27 @@ def listing_pair_state(prices):
  if not isinstance(prices,list) or len(prices)!=2:return None
  return all(type(p) in (int,float) and 1<p<100000 for p in prices)
 
+def level_counts(days):
+ # Keep stored quotes and current source-listing observations separate.
+ # Every match remains in the denominator even with invalid/missing data.
+ totals={}
+ for d in days:
+  for r in d['matches']:
+   event=d['events'][r[2]]
+   level=S['explicit_independent_level'](event) or event.get('level') or 'unknown'
+   c=totals.setdefault(level,{'matches':0,'pricedAB':0,'listingAB':0,'listingABMissing':0,'listingABUnknown':0,'storedABWithoutListingPair':0,'formats':{},'genders':{}})
+   c['matches']+=1
+   stored=listing_pair_state(r[8]) is True
+   c['pricedAB']+=int(stored)
+   proof=r[16] if len(r)>16 and isinstance(r[16],dict) else {}
+   observed=listing_pair_state(proof.get('freshPrices'))
+   c['listingAB' if observed is True else 'listingABMissing' if observed is False else 'listingABUnknown']+=1
+   c['storedABWithoutListingPair']+=int(stored and observed is not True)
+   format=r[10] or 'unknown';gender=r[15] or event.get('gender') or 'unknown'
+   c['formats'][format]=c['formats'].get(format,0)+1
+   c['genders'][gender]=c['genders'].get(gender,0)+1
+ return totals
+
 def listing_transitions(old,fresh):
  # Compare only re-observed exact match identities. Absent listings and
  # historical retained prices are not evidence of a state change.
@@ -642,23 +663,11 @@ def refresh():
    report['itfTitleCodeRecovery']['eventDayRecords']+=int(enrich_explicit_itf_sublevel(event))
   if before.get(date)!=encode(doc):
    doc.update(asOf=TODAY.isoformat(),updatedAt=STAMP);doc['matches'].sort(key=lambda r:(r[1] or '99:99',r[2],r[0]));atomic(OUT/'dates'/(date+'.json.gz'),gzip.compress(encode(doc),mtime=0))
-  rows=doc['matches'];index['dates'][date]={'matches':len(rows),'priced':sum(all(r[8]) for r in rows),'tournaments':len({r[2] for r in rows})}
+  rows=doc['matches'];index['dates'][date]={'matches':len(rows),'priced':sum(listing_pair_state(r[8]) is True for r in rows),'tournaments':len({r[2] for r in rows})}
  # Count actual archived records by tour and format; a missing category is
  # not evidence of zero matches worldwide. No additional source calls.
- def level_counts(days):
-  totals={}
-  for d in days:
-   for r in d['matches']:
-    event=d['events'][r[2]]
-    level=S['explicit_independent_level'](event) or event.get('level') or 'unknown'
-    c=totals.setdefault(level,{'matches':0,'pricedAB':0,'formats':{},'genders':{}})
-    c['matches']+=1;c['pricedAB']+=int(all(r[8]))
-    format=r[10] or 'unknown';gender=r[15] or event.get('gender') or 'unknown'
-    c['formats'][format]=c['formats'].get(format,0)+1
-    c['genders'][gender]=c['genders'].get(gender,0)+1
-  return totals
  years=sorted({day[:4] for day in docs})
- level_report={'generatedAt':STAMP,'date':TODAY.isoformat(),'basis':'TennisExplorer retained dated match records only; supplemental MoviOdds excluded; no worldwide coverage claim','today':level_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'todayListingTimeCoverage':listing_time_coverage(docs.get(TODAY.isoformat(),{})),'years':{y:level_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
+ level_report={'generatedAt':STAMP,'date':TODAY.isoformat(),'basis':'TennisExplorer retained dated match records only; pricedAB requires a valid stored pair; listingAB is the last recorded source listing pair, not guaranteed fresh; supplemental MoviOdds excluded; no worldwide coverage claim','today':level_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'todayListingTimeCoverage':listing_time_coverage(docs.get(TODAY.isoformat(),{})),'years':{y:level_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
  level_report['itfSublevels']={'basis':'Explicit gender-compatible ITF edition codes; all other ITF records remain unconfirmed','today':itf_sublevel_counts([docs[TODAY.isoformat()]] if TODAY.isoformat() in docs else []),'years':{y:itf_sublevel_counts([d for day,d in docs.items() if day.startswith(y)]) for y in years}}
  atomic(OUT/'level-coverage.json',encode(level_report))
  assert original_dates<=set(docs)
