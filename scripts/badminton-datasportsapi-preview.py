@@ -28,12 +28,35 @@ def normalize(raw, day, checked):
         row['periodScores'] = [[], []]
     return row
 
-def preview(pages, day, checked):
-    """Validate a bounded sequence of already received full-fixture pages."""
+def normalize_summary(raw, day, checked):
+    # Summary has a string status and scalar scores, not full fixture proof.
+    if not isinstance(raw, dict) or raw.get('status') not in (
+            'notstarted', 'inprogress', 'finished', 'postponed', 'canceled'):
+        raise ValueError('invalid_summary_status')
+    state = raw['status']
+    fixture = dict(raw, status={'type':state},
+                   homeScore={'current':raw.get('homeScore')},
+                   awayScore={'current':raw.get('awayScore')},
+                   winner=None)
+    row = normalize(fixture, day, checked)
+    row['sourceDetail'] = 'summary'
+    if state == 'finished':
+        # No finish type or explicit winner is supplied in this endpoint.
+        row['status'] = 'unconfirmed'
+        row['winner'] = None
+        row['statusDetail'] = 'summary_finished_unverified'
+    return row
+
+def preview(pages, day, checked, mode='full'):
+    """Validate already received pages; summary never proves a final winner."""
+    if mode not in ('full', 'summary'):
+        raise ValueError('invalid_preview_mode')
     stamp = dt.datetime.fromisoformat(checked)
     if stamp.tzinfo is None:
         raise ValueError('missing_observation_timezone')
     accepted, disputed, seen = {}, set(), set()
+    occurrences = Counter()
+    duplicates = 0
     rejected = 0
     complete = False
     observed = 0
@@ -53,14 +76,18 @@ def preview(pages, day, checked):
         observed += len(payload['data'])
         for raw in payload['data']:
             try:
-                row = normalize(raw, day, checked)
+                row = (normalize_summary if mode == 'summary' else normalize)(raw, day, checked)
                 ident = row['id']
+                occurrences[ident] += 1
                 if ident in disputed:
                     rejected += 1
                 elif ident in accepted and accepted[ident] != row:
                     disputed.add(ident)
                     accepted.pop(ident)
-                    rejected += 2
+                    duplicates -= occurrences[ident] - 2
+                    rejected += occurrences[ident]
+                elif ident in accepted:
+                    duplicates += 1
                 else:
                     accepted[ident] = row
             except (ValueError, TypeError, KeyError, AttributeError):
@@ -70,7 +97,8 @@ def preview(pages, day, checked):
             break
     rows = list(accepted.values())
     report = dict(provider=PROVIDER, date=day, checkedAt=checked,
-                  received=observed, accepted=len(rows), rejected=rejected,
+                  mode=mode, received=observed, accepted=len(rows), rejected=rejected,
+                  identicalDuplicates=duplicates,
                   conflictingIds=len(disputed), boardComplete=complete and not rejected,
                   statusCounts=dict(Counter(r['status'] for r in rows)),
                   populated={k:sum(bool(r.get(k)) for r in rows) for k in
@@ -103,6 +131,14 @@ def self_test():
     assert not rows and r['conflictingIds']==1 and r['rejected']==3
     rows,r=preview([page([raw,dict(raw,id=42,sport='football')])],day,checked)
     assert len(rows)==1 and r['rejected']==1 and not r['boardComplete']
+    rows,r=preview([page([raw,raw,dict(raw,startTime=day+'T03:00:00Z')])],day,checked)
+    assert not rows and r['rejected']==3 and r['identicalDuplicates']==0
+    summary=dict(raw,status='finished',homeScore=2,awayScore=0)
+    rows,r=preview([page([summary])],day,checked,mode='summary')
+    assert len(rows)==1 and rows[0]['status']=='unconfirmed' and rows[0]['winner'] is None
+    assert r['validFinalGames']==0 and rows[0]['periodScores']==[[],[]]
+    rows,r=preview([page([dict(summary,status='notstarted',homeScore=None,awayScore=None)])],day,checked,mode='summary')
+    assert rows[0]['status']=='scheduled'
     print('PASS: DataSportsAPI shadow adapter identity, local dates, partial pages, scores and quarantine')
 
 if __name__=='__main__':
