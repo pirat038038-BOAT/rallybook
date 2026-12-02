@@ -124,9 +124,14 @@ def target_conflicts(targets):
     ids[sid].add((slug,identity));slugs[slug].add((sid,identity));canonical[row['id']].add((sid,slug))
  return {slug for slug,values in slugs.items() if len(values)!=1 or any(len(ids[sid])!=1 or len(canonical[identity[0]])!=1 for sid,identity in values)}
 
-def badminton_market_gap(raw,q):
+def badminton_market_gap(raw,q,ctx):
  # Diagnostic only; preserve the existing quote and eligibility policies.
- # Each accepted response receives one mutually exclusive reason.
+ # Identity must be verified before attributing any market-shape reason.
+ try:
+  slug=ctx['source'].rstrip('/').split('/m-',1)[-1]
+  original=ctx.get('sourceTeamIds');ordered=ctx.get('teamIds')
+  if raw.get('sport_slug')!='badminton' or raw.get('slug')!=slug or str(raw.get('id'))!=ctx.get('providerMatchId') or len(original or [])!=2 or len(set(original))!=2 or sorted(original)!=sorted(ordered or []):return 'invalid_identity_or_market'
+ except (KeyError,TypeError,AttributeError):return 'invalid_identity_or_market'
  markets=raw.get('markets')
  if markets is None or markets==[]:return 'no_markets'
  if not isinstance(markets,list):return 'invalid_market_container'
@@ -167,8 +172,7 @@ def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
     status=check['status']
     # Identity conflicts take precedence over market-shape diagnostics.
     if status in ('missing_response','ambiguous_identity','conflicting_response'):reason=status
-    elif status=='invalid_identity_or_market':reason='invalid_identity_or_market'
-    else:reason=badminton_market_gap(returned[slug][0],q)
+    else:reason=badminton_market_gap(returned[slug][0],q,ctx)
     check['priceGapReason']=reason
    results.append((row,ctx,q,check))
  return results
