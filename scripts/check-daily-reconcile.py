@@ -215,8 +215,11 @@ assert r[16]['freshPrices']==[None,None] and r[16]['retainedListingPricesFrom']=
 r=retention_row();r[8]=[1.9,None];retain_meta(r,(day,prior));assert r[8]==[1.9,None]
 r=retention_row();r[8]=[None,2.3];retain_meta(r,(day,prior));assert r[8]==[None,2.3]
 r=retention_row();r[8]=[1.9,2.3];retain_meta(r,(day,prior));assert r[8]==[1.9,2.3]
-r=retention_row();r[16]['matchLocalDate']='2026-12-02';retain_meta(r,(day,prior));assert r[13:15]==[[],[]]
-r=retention_row();r[12]='2026-12-02';retain_meta(r,(day,prior));assert r[9] is None and r[13:15]==[[],[]]
+r=retention_row();r[16]['matchLocalDate']='2026-12-02';retain_meta(r,(day,prior));assert r[13:15]==[[],[]] and r[8]==[None,None] and 'retainedListingPricesFrom' not in r[16]
+r=retention_row();r[12]='2026-12-02';retain_meta(r,(day,prior));assert r[9] is None and r[13:15]==[[],[]] and r[8]==[None,None] and 'retainedListingPricesFrom' not in r[16]
+for invalid in (float('nan'),float('inf'),True,1.0,-2.0,'2.0'):
+    saved=copy.deepcopy(prior);saved[8]=[invalid,2.1];r=retention_row();retain_meta(r,(day,saved));assert r[8]==[None,None] and 'retainedListingPricesFrom' not in r[16]
+r=retention_row();r[12]='2026-12-02';r[8]=[1.9,2.3];retain_meta(r,(day,prior));assert r[8]==[1.9,2.3]
 for field,value in ((0,'te-other'),(2,'other-event'),(3,'other-player'),(10,'doubles')):
     r=retention_row();r[field]=value;retain_meta(r,(day,prior))
     assert r[8]==[None,None] and r[9] is None and r[13:15]==[[],[]]
