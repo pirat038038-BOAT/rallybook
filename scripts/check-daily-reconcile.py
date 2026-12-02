@@ -771,3 +771,27 @@ fresh_candidate=copy.deepcopy(candidate);fresh_candidate['evidence']={}
 assert R['event_only_jobs']({candidate['id']:fresh_candidate},ledger,[],retry_now)[0]==[fresh_candidate]
 assert 'eventOnlyReason' not in fresh_candidate['evidence']
 print('PASS: event-only no-link retry is bounded, exact-identity scoped, and preserves other retry intervals.')
+
+
+# Entering the result queue must not erase the independent event cooldown.
+candidate=unlinked_record()
+candidate.update(id='te-event-queue-transition',date=retry_now.date().isoformat(),sourceDate=retry_now.date().isoformat())
+saved=copy.deepcopy(prior_event_row)
+saved[0]=candidate['id'];saved[2]=R['key'](candidate['tournament']['url'])
+saved[3:5]=[R['key'](p['url']) for p in candidate['players']]
+saved[10]=candidate['discipline'];saved[12]=candidate['sourceDate']
+saved[16]={'eventOnlyAttemptAt':retry_now.isoformat(),'eventOnlyReason':'no_edition_link'}
+ledger={candidate['id']:(candidate['date'],saved)}
+selected,plan=R['event_only_jobs']({candidate['id']:candidate},ledger,[candidate],retry_now+dt.timedelta(hours=1))
+assert selected==[] and plan['eligible']==0 and plan['cooldown']==0
+assert candidate['evidence']['eventOnlyAttemptAt']==retry_now.isoformat()
+assert candidate['evidence']['eventOnlyReason']=='no_edition_link'
+saved[16]=copy.deepcopy(candidate['evidence'])
+next_record=copy.deepcopy(candidate);next_record['evidence']={}
+assert R['event_only_jobs']({candidate['id']:next_record},ledger,[],retry_now+dt.timedelta(hours=48))[0]==[]
+assert R['event_only_jobs']({candidate['id']:next_record},ledger,[],retry_now+dt.timedelta(hours=72))[0]==[next_record]
+saved[3]='player/wrong'
+next_record['evidence']={}
+assert R['event_only_jobs']({candidate['id']:next_record},ledger,[next_record],retry_now)[0]==[]
+assert 'eventOnlyAttemptAt' not in next_record['evidence']
+print('PASS: result-queue exclusion preserves only exact-fixture event retry evidence.')
