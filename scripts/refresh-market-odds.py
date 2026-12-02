@@ -198,6 +198,21 @@ def secondary_market_priority(old,now):
  return sum(weights.get(outcomes.get(k),0) if isinstance(outcomes.get(k),str) else 0
             for k in ('totals','setHandicap','gameHandicap'))
 
+def advertised_winner_priority(old,now):
+ # Prioritize explicit recent source evidence of missing/partial A/B, not
+ # retained odds or source-zero outcomes. The hourly retry gate still applies.
+ if old.get('winnerComplete') or old.get('lastError'):return 0
+ evidence=old.get('lastSourceMarketOutcomes')
+ if not isinstance(evidence,dict):return 0
+ try:
+  stamp=dt.datetime.fromisoformat(evidence['checkedAt'].replace('Z','+00:00'))
+  if not 0<=(now-stamp).total_seconds()<=86400:return 0
+ except (KeyError,ValueError,TypeError,AttributeError):return 0
+ outcomes=evidence.get('outcomes')
+ if not isinstance(outcomes,dict):return 0
+ state=outcomes.get('moneyline')
+ return 18 if state=='advertised_but_unparsed' else 12 if state=='partial_or_unnamed_pair' else 0
+
 def winner_priority(old,row,now):
  # A listing with current start time and both prices is a recovery hint,
  # not market evidence. Untimed rows remain in the normal rotation.
@@ -218,7 +233,7 @@ def winner_priority(old,row,now):
  except (ValueError,TypeError,AttributeError):listing_recent=False
  timed=isinstance(row[1],str) and bool(__import__('re').fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]))
  listing_ab=listing_recent and isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices)
- return missing+(14 if winner_missing else 7 if stale else 0)+(28 if timed and listing_ab and (winner_missing or stale) else 0)+secondary_market_priority(old,now)
+ return missing+(14 if winner_missing else 7 if stale else 0)+(28 if timed and listing_ab and (winner_missing or stale) else 0)+secondary_market_priority(old,now)+advertised_winner_priority(old,now)
 
 def hourly_order(candidates,today,limit):
  # Reserve at most half today's slots for matches with missing market evidence.
