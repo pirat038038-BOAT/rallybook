@@ -200,6 +200,34 @@ def recover_unlinked_event(record,doc):
  record['evidence'].update(eventRecoverySource=record['source'],eventRecoveryPreviousGroup=old.get('sourceGroupLabel'),eventRecoveryMethod='identity-verified match detail heading or breadcrumb link')
  return True
 
+def event_only_jobs(fresh,old,result_jobs,now,limit=4):
+ # Give unlinked editions outside the result queue a small independent lane.
+ # A failed or empty lookup is not a verified event and cools down for a day.
+ excluded={r['id'] for r in result_jobs};ready=[];eligible=0;cooldown=0
+ for r in fresh.values():
+  if r['tournament'].get('eventIdentity')!='unlinked_source_group' or r['id'] in excluded:continue
+  eligible+=1;previous=old.get(r['id']);stamp=None
+  if previous and previous[0]==r['date']:
+   prior=previous[1]
+   if len(prior)>16 and isinstance(prior[16],dict) and prior[0]==r['id'] and prior[12]==r['sourceDate'] and prior[10]==r['discipline'] and prior[2]==key(r['tournament']['url']) and set(prior[3:5])=={key(p['url']) for p in r['players']}:
+    try:
+     t=dt.datetime.fromisoformat(prior[16]['eventOnlyAttemptAt'])
+     if t.tzinfo is not None and t<=now:
+      stamp=t;r['evidence']['eventOnlyAttemptAt']=t.isoformat()
+    except (KeyError,TypeError,ValueError):pass
+  if stamp is not None and now-stamp<dt.timedelta(hours=24):cooldown+=1;continue
+  ready.append((stamp.timestamp() if stamp else float('-inf'),-dt.date.fromisoformat(r['date']).toordinal(),r['id'],r))
+ ready.sort(key=lambda x:x[:3])
+ return [x[3] for x in ready[:limit]],{'eligible':eligible,'cooldown':cooldown,'selected':min(limit,len(ready)),'limit':limit}
+
+def event_only_detail(record):
+ # Verify participants exactly as in result recovery, but never alter
+ # scores, winner, status, names or prices for an event-only lookup.
+ doc=html.fromstring(fetch(record['source']))
+ parser=runpy.run_path(str(ROOT/'scripts/market-parser.py'))
+ parser['sides'](doc,record['players'])
+ return recover_unlinked_event(record,doc)
+
 def verified_detail_score(cell,order,record):
  # Accept only a complete, explicitly delimited set-score list in the
  # identity-verified scoreboard. Reject ambiguous text, partial scores,
@@ -436,7 +464,10 @@ def refresh():
    if previous[0]==r['date'] and proof.get('detailListingFingerprint')==detail_listing_fingerprint(r):
     r['evidence']['detailListingFingerprint']=proof['detailListingFingerprint']
     r['evidence']['detailLastOutcome']=proof.get('detailLastOutcome')
- if '--hourly-core' in sys.argv:jobs,report['detailRetryPlan']=select_detail_jobs(jobs,old,NOW)
+ event_jobs=[]
+ if '--hourly-core' in sys.argv:
+  event_jobs,report['eventOnlyPlan']=event_only_jobs(fresh,old,jobs,NOW)
+  jobs,report['detailRetryPlan']=select_detail_jobs(jobs,old,NOW,limit=20-len(event_jobs))
  detail_attempts={}
  def check(r):
   r['evidence']['detailAttemptAt']=dt.datetime.now(TZ).isoformat()
@@ -454,6 +485,15 @@ def refresh():
    r['evidence']['detailLastOutcome']=outcome
    detail_attempts[r['id']]={'date':r['date'],'category':(r['tournament'].get('gender') or 'unconfirmed')+'-'+r['discipline'],'outcome':outcome}
    fresh[r['id']]=r
+ report['eventOnlyRecovery']={'attempted':0,'recovered':0,'unresolved':0,'failed':0}
+ for r in event_jobs:
+  r['evidence']['eventOnlyAttemptAt']=dt.datetime.now(TZ).isoformat()
+  stats=report['eventOnlyRecovery'];stats['attempted']+=1
+  try:
+   stats['recovered' if event_only_detail(r) else 'unresolved']+=1
+  except Exception as e:
+   stats['failed']+=1
+   report['detailFailures'].append({'id':r['id'],'url':r['source'],'error':str(e),'purpose':'event-only'})
  report['detailRecovery']=detail_recovery_summary(detail_attempts)
  print('Overdue detail rechecks',len(jobs),'failed',len(report['detailFailures']),flush=True)
  report['eventRecovery']={'recoveredFromDetail':sum(bool(r['evidence'].get('eventRecoverySource')) and not r['evidence'].get('eventRecoveryRetained') for r in fresh.values()),'retainedFromPrior':sum(bool(r['evidence'].get('eventRecoveryRetained')) for r in fresh.values()),'remainingUnlinked':sum(r['tournament'].get('eventIdentity')=='unlinked_source_group' for r in fresh.values())}
