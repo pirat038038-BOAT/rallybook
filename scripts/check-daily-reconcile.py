@@ -323,3 +323,28 @@ candidate=pending_result()
 remaining,preserved=R['unresolved_detail_candidates']({candidate['id']:candidate},{candidate['id']:(candidate['date'],invalid_terminal)},retry_now)
 assert preserved==0 and remaining==[candidate]
 print('PASS: overdue detail slots exclude verified terminal regressions only for exact fixture identity and valid scores.')
+
+
+# Distinguish actual recovered results from successful but unresolved pages.
+outcome=R['detail_outcome']
+assert outcome({'status':'completed','winner':1})=='completed'
+assert outcome({'status':'completed','winner':None})=='still_unresolved'
+assert outcome({'status':'retired','winner':2})=='retired'
+assert outcome({'status':'walkover','winner':2})=='walkover'
+assert outcome({'status':'cancelled','winner':None})=='cancelled'
+assert outcome({'status':'postponed','winner':None})=='postponed'
+for state in ('scheduled','live','unconfirmed'):
+ assert outcome({'status':state,'winner':None})=='still_unresolved'
+assert outcome({'status':'completed','winner':1},{'error':'broken page'})=='request_or_parse_failed'
+assert outcome({'status':'unconfirmed'},{'identityReason':'participant_set_mismatch'})=='identity_rejected'
+attempts={'a':{'date':'2026-12-01','category':'women-singles','outcome':'completed'},
+          'b':{'date':'2026-12-01','category':'women-singles','outcome':'still_unresolved'},
+          'c':{'date':'2026-12-02','category':'men-doubles','outcome':'identity_rejected'},
+          'd':{'date':'2026-12-02','category':'men-doubles','outcome':'postponed'}}
+summary=R['detail_recovery_summary'](attempts)
+assert summary['attempted']==sum(summary['outcomes'].values())==4
+assert summary['terminalRecovered']==2
+assert summary['byDate']['2026-12-01']=={'completed':1,'still_unresolved':1}
+assert summary['byCategory']['men-doubles']=={'identity_rejected':1,'postponed':1}
+assert R['detail_recovery_summary']({})['attempted']==0
+print('PASS: actual tennis detail recovery outcomes, failure separation, category/date totals and empty batches.')
