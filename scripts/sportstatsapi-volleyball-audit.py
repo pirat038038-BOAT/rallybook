@@ -108,16 +108,30 @@ def final_sets(m):
         wins[int(y>x)]+=1;out[0].append(x);out[1].append(y)
     return (score,out) if tuple(wins)==score else None
 
+def team_names(team):
+    # Both names are supplied by the same provider team object, not guessed aliases.
+    if not isinstance(team,dict):return set()
+    return {norm(team.get(k)) for k in ("name","display_name") if isinstance(team.get(k),str) and len(team[k])<=200 and norm(team[k])}
+
+def source_identities(row):
+    a,b=team_names(row.get("home_team")),team_names(row.get("away_team"))
+    if not a or not b or a&b:return set()
+    return {k for x in a for y in b if (k:=identity(x,y,row.get("league_name"),row.get("start_at")))}
+
 def compare(rows,local,day,preview=None):
     result=Counter(localFixtures=0,sourceRows=len(rows),sourceIdentityValid=0,uniqueExactMatches=0,ambiguousMatches=0,unmatchedLocal=0,potentialFinalSetRecovery=0,conflictingFinals=0)
     src=defaultdict(list);dst=defaultdict(list)
+    result.update(sourceNameIdentityValid=0,sourceNameOnlyRows=0,displayNameMatches=0,nameOnlyReviewMatches=0,sourceMultiLocalAmbiguity=0)
     def in_day(t):return t is not None and t.date().isoformat()==day
-    for r in rows:
+    for i,r in enumerate(rows):
         if not isinstance(r,dict) or r.get("sport")!="volleyball":continue
-        a,b=r.get("home_team"),r.get("away_team")
-        if fixture_ids(r) is None:continue
-        k=identity(a.get("name"),b.get("name"),r.get("league_name"),r.get("start_at"))
-        if k and in_day(k[-1]):src[k].append(r);result["sourceIdentityValid"]+=1
+        keys={k for k in source_identities(r) if in_day(k[-1])}
+        if not keys:continue
+        result["sourceNameIdentityValid"]+=1
+        valid=fixture_ids(r) is not None
+        result["sourceIdentityValid" if valid else "sourceNameOnlyRows"]+=1
+        # Invalid-ID rows still block a competing candidate, but never supply data.
+        for k in keys:src[k].append((i,r,valid))
     ids=Counter(r.get("id") for r in local if isinstance(r,dict) and isinstance(r.get("id"),str))
     remote_ids=Counter(k for r in rows if isinstance(r,dict) for k in match_keys(r))
     for r in local:
@@ -125,20 +139,31 @@ def compare(rows,local,day,preview=None):
         result["localFixtures"]+=1
         k=identity(r.get("a"),r.get("b"),r.get("competition"),r.get("start"))
         if k:dst[k].append(r)
+    # A provider row can expose multiple spellings but must identify only one local row.
+    linked=Counter(i for k,group in dst.items() for i,_,_ in src.get(k,[]) for _local in group)
     for k,group in dst.items():
         candidates=src.get(k,[])
         if not candidates:continue
-        if len(group)!=1 or len(candidates)!=1 or ids[group[0].get("id")]!=1 or any(remote_ids[k]!=1 for k in match_keys(candidates[0])) or group[0].get("sourceConflicts"):
+        if len(group)!=1 or len(candidates)!=1 or not isinstance(group[0].get("id"),str) or ids[group[0]["id"]]!=1 or group[0].get("sourceConflicts"):
             result["ambiguousMatches"]+=len(group);continue
-        r,m=group[0],candidates[0]
+        i,m,valid=candidates[0]
+        if linked[i]!=1:
+            result["ambiguousMatches"]+=1;result["sourceMultiLocalAmbiguity"]+=1;continue
+        if not valid:
+            result["nameOnlyReviewMatches"]+=1;continue
+        if any(remote_ids[code]!=1 for code in match_keys(m)):
+            result["ambiguousMatches"]+=1;continue
+        r=group[0]
         result["uniqueExactMatches"]+=1
+        if identity(m["home_team"].get("name"),m["away_team"].get("name"),m.get("league_name"),m.get("start_at"))!=k:
+            result["displayNameMatches"]+=1
         # Only diagnostic candidates with an existing independently confirmed final
         # and identical overall score; gender and discipline are absent in API list.
         if r.get("status")!="completed":continue
         f=final_sets(m)
         if f is None:continue
         score,parts=f
-        if norm(r.get("a"))!=norm(m["home_team"]["name"]):score=score[::-1];parts=parts[::-1]
+        if norm(r.get("a")) not in team_names(m["home_team"]):score=score[::-1];parts=parts[::-1]
         prior=r.get("score")
         if not isinstance(prior,list) or len(prior)!=2 or tuple(map(integer,prior))!=score:
             result["conflictingFinals"]+=1;continue
