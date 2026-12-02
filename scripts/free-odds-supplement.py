@@ -965,13 +965,18 @@ def volleyball_quote_audit(quotes,accepted,rejected,stamp,row):
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
- for offset in (-1,0,1,2,3):
+ # Football already retains seven days of canonical fixtures. Use those files
+ # with the same board request; source-only overlays remain bounded to +3.
+ for offset in range(-1,8 if sport=='football' else 4):
   date=(day+dt.timedelta(days=offset)).isoformat()
   if sport=='tennis':
    doc=read(dist/'daily/dates'/(date+'.json.gz'),{'matches':[]});fixtures=tennis_rows(doc,date)
   else:
    doc=read(dist/'sports-daily'/sport/(date+'.json.gz'),{'matches':[]});fixtures=doc['matches']
   for r in fixtures:
+   if offset>3:
+    kickoff=instant(r.get('start'))
+    if not kickoff or kickoff.astimezone(TZ).date().isoformat()!=date:continue
    key=identity(r.get('a'),r.get('b'),r.get('start'))
    if key:index[key].append(r);rows_by_id[r['id']]=date;all_rows.append(r)
  review=[];verified=[];catalog=[];modes=Counter();time_buckets=defaultdict(list)

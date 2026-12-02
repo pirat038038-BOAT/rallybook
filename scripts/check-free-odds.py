@@ -972,3 +972,38 @@ assert sum(x['total'] for x in audit['byHorizon'].values())==len(rows)
 assert sum(x['total'] for x in audit['byDate'].values())==8
 assert date_audit([],stamp)['overlayWindow']['canonicalPct'] is None
 print('PASS football Bangkok date, overlay boundaries, invalid timestamps and denominator conservation')
+
+# Extend canonical football matching only, retaining the +3 source-only overlay
+# and all other sports' windows. A later fixture must agree with its file date.
+for sport in ('football','basketball','volleyball','badminton'):
+ with tempfile.TemporaryDirectory() as tmp:
+  dist=pathlib.Path(tmp)
+  reference=M['instant']('2026-12-02T08:00:00Z')
+  fixtures=[
+   ('2026-12-06','2026-12-06T12:00:00Z','d4'),
+   ('2026-12-09','2026-12-09T12:00:00Z','d7'),
+   ('2026-12-10','2026-12-10T12:00:00Z','d8'),
+   ('2026-12-07','2026-12-08T12:00:00Z','wrong-file')]
+  payload={'matches':[]}
+  for date,kickoff,mid in fixtures:
+   canonical={'id':mid,'a':'Home '+mid,'b':'Away '+mid,'competition':'Test League','start':kickoff}
+   M['save'](dist/'sports-daily'/sport/(date+'.json.gz'),{'matches':[canonical]})
+   payload['matches'].append({'id':'s-'+mid,'home':canonical['a'],'away':canonical['b'],'league':'Test League','kickoff_utc':kickoff,'in_play':False,'quotes':[{ 'fixture_id':'s-'+mid,'phase':'prematch','ts':reference.isoformat(),'odds_dec':1.9,'suspended':False,'group_name':'Full Time Result','side':'H'}]})
+  payload['matches'].append({'id':'s-unlinked','home':'Unlinked Home','away':'Unlinked Away','league':'Test League','kickoff_utc':'2026-12-06T14:00:00Z','in_play':False})
+  primary={p:p.read_bytes() for p in (dist/'sports-daily').rglob('*.gz')}
+  result=M['import_board'](payload,sport,reference,dist)
+  assert result['matched']==(2 if sport=='football' else 0), (sport,result)
+  assert result['supplementalMatches']==0
+  assert all(p.read_bytes()==v for p,v in primary.items())
+  for date,mid in [('2026-12-06','d4'),('2026-12-09','d7')]:
+   archive=dist/'odds-history'/sport/(date+'.json.gz')
+   if sport=='football':
+    assert {x['matchId'] for x in M['read'](archive,{})['records']}=={mid}
+   else:assert not archive.exists()
+  assert not list((dist/'moviodds-daily').rglob('*.gz'))
+  assert not (dist/'odds-history'/sport/'2026-12-10.json.gz').exists()
+  if sport=='football':
+   duplicate={**payload['matches'][0],'id':'other-d4'}
+   conflict=M['import_board']({'matches':[payload['matches'][0],duplicate]},sport,reference,dist)
+   assert conflict['matched']==0 and conflict['unmatchedReasons']['multiple_source_ids_for_fixture']==2
+print('PASS football canonical +7 day coverage, wrong-date guard, no overlay expansion, sport isolation and ambiguity')
