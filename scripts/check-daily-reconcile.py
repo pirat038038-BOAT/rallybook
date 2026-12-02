@@ -516,3 +516,23 @@ for state in ('scheduled','live','unconfirmed'):
  candidate['evidence'].pop('listingUnconfirmedTerminalStatus',None)
  assert R['unresolved_detail_candidates']({candidate['id']:candidate},{},retry_now)==([],0)
 print('PASS: explicit unresolved terminal listings enter recovery before the overdue gate; ordinary pending fixtures do not.')
+
+
+# New explicit terminal evidence must not be hidden by an older result.
+for field in ('listingUnconfirmedTerminalStatus','detailUnconfirmedTerminalStatus'):
+ for previous_state,previous_row in (('completed',terminal_row),('walkover',walkover)):
+  candidate=pending_result();candidate['status']='unconfirmed'
+  candidate['evidence'][field]='RETIRED'
+  assert not R['retain_verified_terminal'](candidate,previous_row)
+  assert candidate['status']=='unconfirmed' and candidate['winner'] is None
+  remaining,preserved=R['unresolved_detail_candidates']({candidate['id']:candidate},{candidate['id']:(candidate['date'],previous_row)},retry_now)
+  assert remaining==[candidate] and preserved==0
+ candidate=pending_result();candidate['status']='unconfirmed'
+ candidate['evidence'][field]='WALKOVER'
+ assert R['retain_verified_terminal'](candidate,walkover) and candidate['winner']==2
+ candidate=copy.deepcopy(resolved);candidate.update(status='unconfirmed',winner=None,round=None)
+ candidate['evidence'][field]='RETIRED'
+ prior_qualifier=copy.deepcopy(terminal_row);prior_qualifier[9]='Q1'
+ R['restore_verified_round'](candidate,prior_qualifier)
+ assert candidate['round']=='Q1' and candidate['status']=='unconfirmed' and candidate['winner'] is None
+print('PASS: conflicting explicit terminal evidence remains unresolved, matching verified walkovers survive, and round restoration cannot infer a contradictory winner.')
