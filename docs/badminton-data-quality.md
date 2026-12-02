@@ -180,3 +180,7 @@ The published 2026-12-02 archive showed Betapilive full given-name-first labels,
 
 ### Source mapping retention on merged fixtures
 Keep explicit source match, ordered participant and available tournament/league identifiers when exact matches are merged, including when a completed observation replaces a scheduled canonical row. Preserve inherited source links from both observations; reverse inherited participant ID pairs with A/B reversal. Conflicting inherited bindings are marked instead of selecting an arbitrary ID. These links are fixture-scoped evidence, not a global player alias registry. No new requests or abbreviation guesses. Offline regressions added.
+
+
+### Initial-name candidate review and rejected result diagnostics
+Expose review-only singles fixture candidates for explicit surname-plus-initial versus full-name labels at the same timezone-aware kickoff and normalized competition, with compatible categories and bilateral uniqueness per provider. Do not automatically merge abbreviated names, infer doubles members or create player aliases; already represented sources are excluded. Daily snapshots and index include separate review counts. The yesterday-results collector also reports fixed validation/schema rejection categories without exposing raw payloads or credentials, allowing observed all-rejected responses to be diagnosed without extra calls. Existing validation and request limits are unchanged.

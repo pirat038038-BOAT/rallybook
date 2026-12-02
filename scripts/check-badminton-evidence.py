@@ -402,3 +402,26 @@ reverse=dict(base,id='sportsapi-badminton-10',provider='SportsAPI',source='https
 r=scope['deduplicate']([base,reverse])[0];p={v['provider']:v for v in r['alsoReportedBy']}
 assert p['SportsAPI']['teamIds']==['s-a','s-b'] and p['Third']['teamIds']==['third-a','third-b']
 print('PASS: retain source fixture, tournament and side-aligned inherited mapping evidence')
+
+# Initial-only aliases are review candidates, never automatic identity links.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_initial_review')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'initial-review','exec'),scope)
+review=scope['badminton_initial_review']
+long=dict(base,a='Given Alpha',b='Other Beta',competition='Test Masters')
+short=dict(other,a='Alpha G.',b='Beta O.',competition='Test Masters, Singles')
+assert review([long,short])['uniqueReviewPairs']==1
+assert len(scope['deduplicate']([long,short]))==2
+assert review([long,dict(short,a='Alpha, Given',b='Beta, Other')])['candidatePairs']==0
+assert review([long,dict(short,start='2026-12-01T10:01:00+07:00')])['candidatePairs']==0
+assert review([long,dict(short,competition='Test Masters Women Singles')])['candidatePairs']==0
+assert review([long,short,dict(short,id='aiscore-badminton-9')])['ambiguousPairs']==2
+assert review([long,dict(short,a='Beta O.',b='Alpha G.')])['examples'][0]['reversed'] is True
+assert review([long,dict(short,discipline='doubles')])['candidatePairs']==0
+assert review([dict(long,alsoReportedBy=[{'provider':short['provider']}]),short])['candidatePairs']==0
+# Diagnose rejected provider results without persisting raw response values.
+raw_test=dict(result_raw, games=[])
+audit_clock=dt.datetime.fromisoformat('2026-11-30T15:00:00+00:00')
+rows,report=Y['collect'](audit_clock,{'2026-11-30'},fetch=lambda:{'data':[raw_test,dict(result_raw,sets=[True,0]),{}],'meta':{'as_of':audit_clock.isoformat()}},enabled=True)
+assert not rows and report['rejected']==sum(report['rejectionReasons'].values())==3
+assert report['rejectionReasons']['Missing complete game scores']==1 and report['rejectionReasons']['Invalid result']==1
+print('PASS: initial alias review candidates, ambiguity and bounded provider rejection diagnostics')
