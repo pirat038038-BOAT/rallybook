@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'scripts/basketball-private-context.py'
       - 'scripts/basketballapi-net-connection.py'
       - 'scripts/check-basketballapi-net-connection.py'
       - '.github/workflows/basketballapi-net-connection.yml'
@@ -22,7 +23,7 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-basketballapi-net-connection.py
   connection:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'pirat038038-BOAT/rallybook' && github.event.repository.private == true
     needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 3

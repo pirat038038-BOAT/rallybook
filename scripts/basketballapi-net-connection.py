@@ -4,6 +4,7 @@ No raw payload retention or publication. No retries or pagination.
 import datetime as dt
 import json
 import os
+import pathlib,runpy
 import urllib.request
 import urllib.error
 from collections import Counter
@@ -100,5 +101,10 @@ def run(key,fetch=request,today=None):
  if integer(meta.get('total')):report['reportedTotal']=meta['total']
  return report
 
-if __name__=='__main__':
+def main():
+ guard=runpy.run_path(str(pathlib.Path(__file__).with_name('basketball-private-context.py')))['private_main_context']
+ if not guard(os.environ,('workflow_dispatch',)):
+  raise SystemExit('Private main manual basketball capability check required')
  print(json.dumps(run(os.environ.get('BASKETBALLAPI_NET_KEY')),sort_keys=True))
+
+if __name__=='__main__':main()
