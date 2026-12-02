@@ -630,3 +630,14 @@ for labels in [('W15 Test Open','ITF Test Open'),('ITF Test Open','W15 Test Open
  assert candidate['tournament']['itfEditionCode']=='W15'
  assert candidate['tournament']['title']=='W15 Test Open'
 print('PASS: exact ITF edition code survives generic repeated links; contradictory codes are rejected.')
+
+
+# Unsupported numeric codes cannot be reclassified by the ITF prefix.
+for label in ('ITF W125 Test Open','ITF M150 Test Open','ITF M1000 Test Open'):
+ candidate=unlinked_record()
+ doc=R['html'].fromstring('<h2><a href="/test/2026/wta-women/">'+label+'</a></h2>')
+ assert not recover_event(candidate,doc) and candidate['tournament']==group
+candidate=unlinked_record()
+doc=R['html'].fromstring('<h2><a href="/test/2026/wta-women/">W15</a></h2>')
+assert recover_event(candidate,doc) and candidate['tournament']['itfEditionCode']=='W15'
+print('PASS: unsupported prefixed numeric codes rejected; exact standalone valid code accepted.')
