@@ -192,7 +192,8 @@ def recent_calendar_denials(state,stamp):
 def calendar_denial_pause(state,stamp):
  observed=recent_calendar_denials(state,stamp)
  if len(observed)<2:return None
- return max(dt.datetime.fromisoformat(t) for t in observed.values())+dt.timedelta(hours=24)
+ # Pause until fewer than two distinct recent observations remain.
+ return sorted((dt.datetime.fromisoformat(t) for t in observed.values()),reverse=True)[1]+dt.timedelta(hours=24)
 def calendar_denial_result(state,day,stamp,reason):
  out=recent_calendar_denials(state,stamp)
  if extended_future_date(day,stamp):

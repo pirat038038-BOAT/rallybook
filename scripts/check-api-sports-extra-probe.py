@@ -416,7 +416,7 @@ for d in ('2026-12-01','2026-12-02','2026-12-03','2027-01-02'):
 assert record(state,'2026-12-10',t,'http_429')==state
 later=t+dt.timedelta(hours=8)
 state=record(state,'2026-12-10',later,'provider_plan_restricted')
-assert pause(state,later)==later+dt.timedelta(hours=24)
+assert pause(state,later)==t+dt.timedelta(hours=24)
 # Once the older evidence expires, two distinct recent denials no longer exist.
 assert pause(state,t+dt.timedelta(hours=24)) is None
 assert pause(record(state,'2026-12-10',later,'ok'),later) is None
