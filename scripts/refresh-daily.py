@@ -195,6 +195,15 @@ def verified_detail_score(cell,order,record):
  if not old and record.get('score'):return None
  return {'pairs':pairs,'summary':result,'winner':winner}
 
+def explicit_detail_winner(table,cell,order):
+ # Use only the explicit side index convention already used in the
+ # source listing parser. No inference from odds, leading sets or styles.
+ values=[]
+ for node in (table,cell,*cell.xpath('ancestor::tr[1]')):
+  if 'data-winner' in node.attrib:values.append(node.get('data-winner'))
+ if not values or any(v not in ('1','2') for v in values) or len(set(values))!=1:return None
+ return order.index(int(values[0])-1)+1
+
 def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
  body=fetch(record['source']);doc=html.fromstring(body);table=doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]')
@@ -213,7 +222,18 @@ def detail(record):
  # Listing scores are retained unless a single verified scoreboard proves a complete, unambiguous result.
  result=[summary[1],summary[2]] if summary else ['', ''];result=[result[j] for j in order]
  markers=' '.join(cell.xpath('.//@title')+[cell.get('data-status','')])
+ # Only a single scoreboard with a single score cell can supply this
+ # new explicit winner proof; split doubles boards remain unchanged.
+ explicit=explicit_detail_winner(table,cell,order) if len(doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]'))==1 and len(cells)==1 else None
  status,winner=S['observed_status'](result,record['setScores'],S['best_of'](record['tournament'],record['discipline'],record.get('round')),markers)
+ if status in ('retired','walkover') and explicit in (1,2):
+  winner=explicit
+  record['evidence']['detailExplicitWinner']=explicit
+ # A terminal label without a verified winner must remain eligible for
+ # detail recovery. Do not turn an unresolved fixture into a dead end.
+ if status in ('retired','walkover') and winner not in (1,2):
+  record['evidence']['detailUnconfirmedTerminalStatus']=S['STATUS_CODES'][status]
+  status,winner='unconfirmed',None
  if status not in ('completed','retired','walkover','cancelled','postponed') and len(doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]'))==1 and len(cells)==1 and not re.search(r'cancel|abandon|walkover|w/o|\bwo\b|retir|\bret\b|default|disqualif|postpon|reschedul|live|in.progress|playing',markers,re.I):
   verified=verified_detail_score(cell,order,record)
   if verified:
@@ -226,6 +246,8 @@ def detail(record):
  record['evidence'].update(detailSource=record['source'],detailCheckedAt=dt.datetime.now(TZ).isoformat(),detailStatus=S['STATUS_CODES'][status],detailResultSummary=result)
  if status in ('completed','retired','walkover','cancelled','postponed'):
   record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
+ elif record['evidence'].get('detailUnconfirmedTerminalStatus'):
+  record.update(status='unconfirmed',winner=None);record['evidence']['statusCode']='UNCONFIRMED'
  return record
 
 def update_freshness(index,proofs,stamp,today):

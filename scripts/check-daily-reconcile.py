@@ -416,3 +416,26 @@ for failure in ('identity_rejected','request_or_parse_failed',None):
 new_record={**historical,'id':'te-never-checked'}
 assert pick([historical,new_record],ledger,after_hour,1)[0]==[new_record]
 print('PASS: unchanged historical retry cooldown, fresh evidence resets, current-day protection and request-budget rotation.')
+
+
+# Retirement/W/O without a winner must remain in the recovery queue.
+# The explicit side index is accepted only on an identity-verified board.
+try:
+ for label in ('RETIRED','WALKOVER'):
+  for reverse in (False,True):
+   detail_fn.__globals__['fetch']=lambda url:mock_detail('',f'data-status="{label}" data-winner="1"',reverse=reverse)
+   r=detail_fn(pending_result())
+   assert r['status']==label.lower() and r['winner']==(2 if reverse else 1)
+   assert r['evidence']['detailExplicitWinner']==r['winner']
+  for attr in ('',' data-winner="0"',' data-winner="unknown"'):
+   detail_fn.__globals__['fetch']=lambda url:mock_detail('',f'data-status="{label}"'+attr)
+   r=detail_fn(pending_result())
+   assert r['status']=='unconfirmed' and r['winner'] is None
+   assert r['evidence']['detailUnconfirmedTerminalStatus']==label
+   assert R['detail_outcome'](r)=='still_unresolved'
+  detail_fn.__globals__['fetch']=lambda url:mock_detail('',f'data-status="{label}" data-winner="1"').replace(b'<table class="gDetail">',b'<table class="gDetail" data-winner="2">')
+  r=detail_fn(pending_result())
+  assert r['status']=='unconfirmed' and r['winner'] is None
+finally:
+ detail_fn.__globals__['fetch']=original_fetch
+print('PASS: verified explicit terminal winner, reversed sides, conflicting/missing winner and retry eligibility.')
