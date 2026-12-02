@@ -697,3 +697,25 @@ assert test_calls==[base_url,base_url+'?page=3',base_url+'?page=4',base_url+'?pa
 assert len(recovered)==3 and report['missingPages']==[4] and report['followupPageOrder']==[3,4,2]
 assert report['status']=='partial' and report['pagesLoaded']==3
 print('PASS: missing badminton pages prioritized within existing request slots; changed bounds reset prior order')
+
+# Persist exact-date recovery hints without claiming fresh board observations.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_beta_page_history')
+page_scope={'dt':dt}
+exec(compile(ast.Module(body=[node],type_ignores=[]),str(root),'exec'),page_scope)
+page_history=page_scope[node.name]
+day=dt.date(2026,12,2);date=day.isoformat()
+obs={'provider':'Betapilive','date':date,'status':'partial','pagesExpected':3,'pageProofs':[{'page':1,'retainedObservation':False},{'page':2,'retainedObservation':True}],'followupPageOrder':[3,2]}
+saved=page_history({},[obs],day,stamp1)
+assert saved[date]['lastBoardAttemptAt']==stamp1 and saved[date]['followupPageOrder']==[3,2]
+for status in ('deferred','failed'):
+ assert page_history(saved,[dict(obs,status=status)],day,stamp2)==saved
+assert page_history(saved,[],day,stamp2)==saved
+assert page_history(saved,[dict(obs,pageProofs=[{'page':1,'retainedObservation':False},{'page':1,'retainedObservation':False}])],day,stamp2)==saved
+assert page_history(saved,[dict(obs,pagesExpected=101)],day,stamp2)==saved
+assert page_history(saved,[dict(obs,provider='Scores24')],day,stamp2)==saved
+assert page_history(saved,[],day+dt.timedelta(days=8),stamp2)=={}
+new=page_history(saved,[dict(obs,pagesExpected=2,pageProofs=[{'page':1,'retainedObservation':False}],followupPageOrder=[3,2])],day,stamp2)
+assert new[date]['pagesExpected']==2 and new[date]['followupPageOrder']==[2] and new[date]['lastBoardAttemptAt']==stamp2
+assert beta['volleyball_followup_order'](3,saved[date])==[2,3]
+assert 'status' not in saved[date] and 'matches' not in saved[date]
+print('PASS: persistent badminton page ordering hints survive failures and deferrals without restamping or claiming coverage')
