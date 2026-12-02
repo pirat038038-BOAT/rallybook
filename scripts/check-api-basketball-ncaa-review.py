@@ -7,6 +7,26 @@ def source(i,league,a,b):
 def row(i,a,b,gender):
     return {'id':str(i),'date':DAY,'start':START,'competition':'National Collegiate Athletic Association (NCAA)','country':'United States','a':a,'b':b,'gender':gender,'status':'scheduled'}
 class Review(unittest.TestCase):
+    def test_espn_division_one_context_binding(self):
+        I=R['I']
+        f={'id':'1','leagueId':'116','league':'NCAA','country':'USA','season':'2026-2027',
+           'home':'Kennesaw State','away':'Florida A&M','homeId':1963,'awayId':1910,
+           'kickoff_utc':START,'status':'FT','reportedTotal':[70,54],'sport':I['M']['SPORTS']['basketball']}
+        r=row(10,'Kennesaw State Owls','Florida A&M Rattlers','men')
+        label="NCAA Men's Basketball";slug='mens-college-basketball'
+        ctx={'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'leagueName':label,'seasonYear':2027,'tableKey':'ESPN|basketball/'+slug+'|2027','teamIds':['101','102']}
+        r.update(competition=label,country='',status='completed',score=['70','54'],sourceContexts=[ctx])
+        self.assertIn('1',I['resolve_games']([f],[r],'basketball')[1])
+        self.assertEqual(r['country'],'')
+        self.assertEqual(I['resolve_games']([f],[{**r,'score':['70','55']}],'basketball')[1],{})
+        for field,value in [('country','Canada'),('gender','women'),('sourceContexts',[]),('sourceContexts',[ctx,ctx]),('sourceContexts',[{**ctx,'seasonYear':2026}]),('sourceContexts',[{**ctx,'feed':'basketball/womens-college-basketball'}]),('sourceContexts',[{**ctx,'teamIds':['101','101']}])]:
+            self.assertEqual(I['resolve_games']([f],[{**r,field:value}],'basketball')[1],{},field)
+        self.assertEqual(I['resolve_games']([{**f,'season':'2025-2026'}],[r],'basketball')[1],{})
+        self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
+        exact={**f,'home':r['a'],'away':r['b'],'homeId':123,'awayId':124}
+        self.assertEqual(I['resolve_games']([exact],[r],'basketball')[1]['1']['_movioddsMappingMode'],'api_basketball_espn_ncaa_context_exact')
+        self.assertEqual(I['resolve_games']([exact],[{**r,'score':['70','55']}],'basketball')[1],{})
+        self.assertEqual(R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)['ncaa']['men']['canonicalScopeRows'],1)
     def test_scope_and_hints(self):
         report=R['evaluate']([source(1,'116','Example State','Example College'),source(2,'423','Example State W','Example College W')],[row(10,'Example State Wildcats','Example College','men')],DAY)
         self.assertTrue(report['reviewOnly'])
