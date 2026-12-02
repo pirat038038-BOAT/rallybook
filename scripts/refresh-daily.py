@@ -28,13 +28,18 @@ def restore_verified_round(record,prior):
  if prior[12]!=record['sourceDate'] or prior[2].split('?')[0].strip('/')!=key(record['tournament']['url']).split('?')[0].strip('/'):return
  if set(prior[3:5])!={key(p['url']) for p in record['players']}:return
  record['round']=prior[9]
- if record['status']=='unconfirmed':
+ if record['status']=='unconfirmed' and not any(record.get('evidence',{}).get(k) in ('RETIRED','WALKOVER') for k in ('listingUnconfirmedTerminalStatus','detailUnconfirmedTerminalStatus')):
   status,winner=S['observed_status'](record['resultSummary'],record['setScores'],S['best_of'](record['tournament'],record['discipline'],record['round']))
   record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
 
 def retain_verified_terminal(record,prior):
  """A pending listing cannot erase an already verified result for the same match."""
  if not prior or record['status'] not in ('scheduled','live','unconfirmed','postponed') or prior[5] not in ('completed','retired','walkover'):return False
+ # A newly observed explicit terminal marker is not an ordinary pending
+ # regression. Conflicting terminal states must remain under review.
+ for field in ('listingUnconfirmedTerminalStatus','detailUnconfirmedTerminalStatus'):
+  hint=record.get('evidence',{}).get(field)
+  if hint in ('RETIRED','WALKOVER') and hint!=S['STATUS_CODES'][prior[5]]:return False
  keys=[key(p['url']) for p in record['players']]
  if record['id']!=prior[0] or len(set(keys))!=2 or set(keys)!=set(prior[3:5]) or record['sourceDate']!=prior[12] or record['discipline']!=prior[10] or key(record['tournament']['url'])!=prior[2]:return False
  pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)-(\d+)',prior[7] or '')]
