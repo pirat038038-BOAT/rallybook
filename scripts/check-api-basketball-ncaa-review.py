@@ -87,6 +87,21 @@ class Review(unittest.TestCase):
         self.assertEqual(result['extendedExamples'][0]['candidateCount'],1)
         self.assertTrue(result['extendedExamples'][0]['candidates'][0]['sameFinal'])
         self.assertEqual(result['counts'],{'no_nearby_canonical_fixture':1})
+    def test_second_ncaa_crosswalk_school_names(self):
+        I=R['I']
+        cases=[
+            ('116','NCAA',2039,177,'North Carolina','Arkansas','North Carolina Tar Heels','Arkansas Razorbacks','National Collegiate Athletic Association (NCAA)','men','NS',None),
+            ('423','NCAA Women',7102,7062,'Prairie View A&M W','North Texas-Dallas W','Prairie View A&M Panthers (Women)','UNT Dallas Trailblazers (Women)','WNCAA','women','FT',[86,54]),
+            ('116','NCAA',1505,2075,'UMKC','Peru State','Kansas City Roos','Peru State','National Collegiate Athletic Association (NCAA)','men','FT',[102,57]),
+        ]
+        for league,label,hid,aid,a,b,ca,cb,comp,gender,state,score in cases:
+            f={'id':'1','leagueId':league,'league':label,'country':'USA','home':a,'away':b,'homeId':hid,'awayId':aid,'kickoff_utc':START,'status':state,'reportedTotal':score,'sport':I['M']['SPORTS']['basketball']}
+            r=row(10,ca,cb,gender);r.update(competition=comp,status='scheduled' if state=='NS' else 'completed',score=score)
+            self.assertIn('1',I['resolve_games']([f],[r],'basketball')[1])
+            self.assertEqual(I['resolve_games']([{**f,'homeId':999999}],[r],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[{**r,'start':DAY+'T04:00:00+00:00'}],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[{**r,'status':'postponed'}],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
     def test_conflict_and_date(self):
         r=row(10,'Example State Wildcats','Example College','men');r['sourceConflicts']=['test']
         report=R['evaluate']([source(1,'116','Example State','Example College')],[r],DAY)
