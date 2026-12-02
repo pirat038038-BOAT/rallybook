@@ -300,6 +300,31 @@ TEAM_ALIASES['football'].setdefault('germanydfbpokal',[]).extend([
  ('Bayer 04 Leverkusen','Bayer Leverkusen'),('RB Leipzig','RasenBallsport Leipzig'),
  ('1. Kaiserslautern','Kaiserslautern'),('SC Freiburg','Freiburg'),
  ('VfL Bochum','Bochum'),('FC Augsburg','Augsburg')])
+# Explicit regional stage scopes observed in the December 2 retained report.
+# Preserve the fixture's original stage; do not generalize to other groups.
+FOOTBALL_PARENT_SCOPES.update({
+ 'turkishcupqualification':'turkiyecup',
+ 'southkoreakleague2playoff':'southkoreakleague2',
+ 'greeceleague3group5':'greecegammaethniki',
+ 'greeceleague3group6':'greecegammaethniki',
+ 'greeceleague3group8':'greecegammaethniki',
+ 'mlseasternconferenceroundone':'usamls',
+ 'mlswesternconferenceroundone':'usamls',
+ 'concacafcentralamericancupfinals':'concacafcentralamericancup'})
+TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([
+ ('BB Erzurumspor','Erzurumspor FK'),('1461 Trabzon','1461 Trabzon FK'),
+ ('Malatya Yesilyurt','Malatya Yesilyurtspor'),
+ ('Keciorengucu','Ankara Keciorengucu'),('Mardin 1969 Spor','Mardin 1969'),
+ ('Karacabey Belediyespor','Karacabey Belediyespor AS'),
+ ('Arca Corum','Corum FK'),('Amedspor','Amed SK')])
+TEAM_ALIASES['football'].setdefault('southkoreakleague2',[]).extend([
+ ('Daegu','Daegu FC'),('Hwaseong','Hwaseong FC'),('Seoul E-Land','Seoul E-Land FC')])
+TEAM_ALIASES['football'].setdefault('greecegammaethniki',[]).extend([
+ ('AO Karystos','AO Karystou'),('Tylikratis','Tilikratis'),
+ ('Ethnikos Piraeus','Ethnikos OFPF'),('Apollon Kalythion','Apollon Kalithion FC'),
+ ('AERA Afantou','AER Afantou'),('Apollon Smyrni','Apollon Smirnis')])
+TEAM_ALIASES['football'].setdefault('usamls',[]).extend([
+ ('New England Revolution','New England'),('Philadelphia Union','Philadelphia')])
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
