@@ -117,10 +117,18 @@ def beta_fetch(sport,day,deadline=None):
    if deadline and time.monotonic()>=deadline:raise TimeoutError('Page deferred to next hourly update')
    b,c=request(base+'?page='+str(page));return page,(beta_extract(b,sport,day,page),c),None
   except Exception as e:return page,None,str(e)
- with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-  for page,data,error in pool.map(next_page,range(2,pages+1)):
-   if error:failures.append({'page':page,'error':error})
-   else:loaded[page]=data
+ def accept_page(result):
+  page,data,error=result
+  if error:failures.append({'page':page,'error':error})
+  else:loaded[page]=data
+ if sport=='volleyball':
+  # Serialize only this board's follow-up pages so any Retry-After observed
+  # on page 2 is respected before page 3 can reserve a request. Existing
+  # cache, shared 8/hour cap and backoff remain authoritative.
+  for page in range(2,pages+1):accept_page(next_page(page))
+ else:
+  with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+   for result in pool.map(next_page,range(2,pages+1)):accept_page(result)
  rows={};rejected=[];page_proofs=[];conflicts=set()
  for page,(data,stamp) in sorted(loaded.items()):
   page_proofs.append({'page':page,'startIndex':data.get('startIndex'),'checkedAt':stamp})
@@ -144,7 +152,7 @@ def beta_fetch(sport,day,deadline=None):
   if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
  complete=not failures and not rejected and len(rows)==int(first['gamesCount'])
  report={'provider':'Betapilive','date':day,'status':'ok' if complete else 'partial','source':base,'matches':len(rows),'advertisedMatches':first['gamesCount'],'pagesExpected':pages,'pagesLoaded':len(loaded),'pageProofs':page_proofs,'errors':failures,'rejected':rejected,'coverage':'Every accessible dated public page; partial page/count failures are explicit'}
- if sport=='badminton':
+ if sport in ('badminton','volleyball'):
   # Keep actual page observation times, including retained cache pages.
   # A mixed-age board cannot claim every row was checked at refresh time.
   report['checkedAt']=min((p['checkedAt'] for p in page_proofs),key=lambda v:dt.datetime.fromisoformat(v.replace('Z','+00:00')))
