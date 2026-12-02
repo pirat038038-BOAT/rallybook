@@ -54,6 +54,29 @@ def metadata_coverage(documents):
             counts['unlinkedOrInvalidEdition']+=int(exact_edition(e) is None)
     return counts
 
+def metadata_gap_report(documents, today):
+    # Report actual match counts, not the number of edition-day records.
+    # Distinguish unknown tournament identity from a linked edition with
+    # missing fields, so additional requests can target the right queue.
+    by_level={};missing_editions={}
+    for d in documents:
+        if d.get('date')!=today:continue
+        for row in d.get('matches',[]):
+            e=d.get('events',{}).get(row[2],{})
+            level=e.get('level') or 'unconfirmed'
+            u=exact_edition(e)
+            court=verified_surface(e);prize=valid_prize(e)
+            counts=by_level.setdefault(level,{'matches':0,'surface':0,'prize':0,'both':0,'missingIdentity':0,'linkedMissing':0})
+            counts['matches']+=1
+            counts['surface']+=int(court);counts['prize']+=int(prize);counts['both']+=int(court and prize)
+            if not (court and prize):
+                counts['missingIdentity']+=int(u is None)
+                counts['linkedMissing']+=int(u is not None)
+                if u:
+                    v=missing_editions.setdefault(u,{'edition':u,'title':e.get('title'),'missingMatches':0,'missingSurface':0,'missingPrize':0})
+                    v['missingMatches']+=1;v['missingSurface']+=int(not court);v['missingPrize']+=int(not prize)
+    return {'byLevel':dict(sorted(by_level.items())), 'linkedEditionGaps':sorted(missing_editions.values(),key=lambda v:(-v['missingMatches'],v['edition']))}
+
 def apply_exact_metadata(event,observation):
     # A prize/currency pair is indivisible. Never mix currencies or silently
     # overwrite a conflicting verified field from another source.
@@ -137,6 +160,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     groups={};weights={};recent=set();today=now.date().isoformat();cutoff=(now.date()-dt.timedelta(days=7)).isoformat()
     today_docs=[d for d in documents if d.get('date')==today]
     report['todayBefore']=metadata_coverage(today_docs)
+    report['todayGapsBefore']=metadata_gap_report(today_docs,today)
     for d in documents:
         for row in d.get('matches',[]):
             e=d.get('events',{}).get(row[2],{});u=exact_edition(e)
@@ -159,6 +183,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             n=apply_exact_metadata(e,local_metadata_for_day(u,d.get('date',''),direct,dated))
             report['retainedEvidenceFields']+=n
             report['filledFields']+=n
+    today_gap={v['edition']:v['missingMatches'] for v in metadata_gap_report(today_docs,today)['linkedEditionGaps']}
     ready=[]
     for u,group in groups.items():
         records=list(group.values())
@@ -189,11 +214,17 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     # Reserve two of eight requests for historical editions; unused slots
     # transfer to the other queue. Current fixtures retain priority.
     near=[v for v in ready if v[2] in recent];history=[v for v in ready if v[2] not in recent]
-    reserve=min(2,limit//4,len(history));chosen=near[:limit-reserve]+history[:reserve]
-    remaining=[v for v in near[limit-reserve:]+history[reserve:] if v not in chosen]
+    # Reserve up to half of the recent lane for today's actual missing
+    # matches, keeping the other slots oldest-first for fair rotation.
+    today_ready=sorted((v for v in near if today_gap.get(v[2],0)),key=lambda v:(-today_gap[v[2]],v[0],v[2]))
+    reserve=min(2,limit//4,len(history));near_limit=limit-reserve
+    priority=today_ready[:near_limit//2]
+    chosen=priority+[v for v in near if v not in priority][:near_limit-len(priority)]+history[:reserve]
+    remaining=[v for v in near+history if v not in chosen]
     chosen+=remaining[:max(0,limit-len(chosen))]
     selected=[v[2] for v in chosen]
     report['recentSelected']=sum(u in recent for u in selected);report['historicalSelected']=sum(u not in recent for u in selected)
+    report['todaySelected']=sum(bool(today_gap.get(u)) for u in selected)
     def retrieve(u):
         try:return u,fetcher(u,'event')
         except Exception:return u,{'error':'request_failed'}
@@ -210,6 +241,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             report['attempts'].append({'edition':u,'outcome':'filled' if n else 'no_verified_missing_fields' if accepted else 'request_or_identity_failed','fieldsFilled':n})
     report['after']=metadata_coverage(documents)
     report['todayAfter']=metadata_coverage(today_docs)
+    report['todayGapsAfter']=metadata_gap_report(today_docs,today)
     return report
 
 def enrich(documents, profiles=False):

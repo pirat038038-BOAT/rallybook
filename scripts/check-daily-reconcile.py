@@ -964,3 +964,27 @@ doc3={'date':'2026-10-28','events':{'e':{'url':u,'gender':'women'}},'matches':[[
 result=E['hourly_metadata']([doc3],retry_now,limit=0,overrides={},retained=E['retained_edition_evidence']({},[cal]))
 assert result['retainedEvidenceFields']==2 and result['after']['both']==1 and not result['attempts']
 print('PASS: retained exact calendar and direct surface evidence, no extra requests, date/gender/year guards and conflicts.')
+
+# Today's recovery report separates missing identity from linked metadata
+# gaps and assigns network slots according to actual missing matches.
+today=retry_now.date().isoformat()
+samples=[sample_meta(i,today if i<8 else '2026-01-01') for i in range(12)]
+for i,d in enumerate(samples):
+ d['events']['e']['level']='ITF' if i%2 else 'WTA'
+# Heavy current-day edition should outrank the older archive and retain
+# at least two slots for historical editions under the existing budget.
+samples[7]['matches']=[[str(j),None,'e'] for j in range(20)]
+unknown={'date':today,'events':{'e':{'eventIdentity':'unlinked_source_group','level':'unconfirmed'}},'matches':[['unknown',None,'e']]}
+samples.append(unknown)
+gaps=E['metadata_gap_report'](samples,today)
+assert gaps['byLevel']['unconfirmed']['missingIdentity']==1
+assert gaps['byLevel']['ITF']['linkedMissing']==23
+assert gaps['linkedEditionGaps'][0]['missingMatches']==20
+result=E['hourly_metadata'](samples,retry_now,limit=8,fetcher=metadata_fetch,overrides={},retained=({},{}))
+assert result['attempts'][0]['edition']==samples[7]['events']['e']['url']
+assert result['todaySelected']==6 and result['historicalSelected']==2
+assert result['todayGapsBefore']['byLevel']['unconfirmed']['missingIdentity']==1
+assert result['todayGapsAfter']['byLevel']['unconfirmed']['missingIdentity']==1
+assert result['todayAfter']['both']==25
+assert len(result['attempts'])==8
+print('PASS: actual daily metadata gaps by level, missing identity separation and priority with bounded historical rotation.')
