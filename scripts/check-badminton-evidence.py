@@ -344,3 +344,28 @@ assert write_days(window,today,None,[],[])==set(window)
 assert displaced in write_days(window,today,displaced,[],[])
 assert sample in write_days(window,today,sample,[],[{'provider':'Scores24','date':sample.isoformat()}])
 print('PASS: preserve unsampled upcoming snapshots, retain real observed dates and actual attempts')
+
+# Public Betapilive badminton board: reject contradictory IDs and invalid
+# final totals without dropping independent valid matches or adding calls.
+beta=runpy.run_path(str(root/'scripts/expanded-sports.py'))
+B=beta['beta_normalize'];stage={'title':'Test Men Singles','tournament':{'country':{'title':'Thailand'}}}
+game={'id':'100','slug':'sample','sportId':16,'home':{'id':'1','title':'Alpha'},'away':{'id':'2','title':'Beta'},'startsAt':int(dt.datetime(2026,12,2,2,tzinfo=dt.timezone.utc).timestamp()),'status':'finished','scoreHome':2,'scoreAway':0,'winner':1}
+assert B(game,stage,'badminton',stamp1)['winner']==1
+for bad in (dict(game,scoreHome=3),dict(game,scoreAway=True),dict(game,winner=True)):
+ assert B(bad,stage,'badminton',stamp1)['status']=='unconfirmed'
+for bad in (dict(game,home={'id':'1','title':'TBD'}),dict(game,away={'id':1,'title':'Beta'}),dict(game,startsAt=True)):
+ try:B(bad,stage,'badminton',stamp1)
+ except ValueError:pass
+ else:raise AssertionError('Badminton placeholder/identity accepted')
+# Mock the existing two public page requests; duplicate rows from page
+# boundaries must not silently overwrite a different observation.
+page1={'pageCount':2,'gamesCount':4,'startIndex':0,'stages':[{'stage':stage,'games':[game,dict(game,id='101'),None]}]}
+page2={'pageCount':2,'gamesCount':4,'startIndex':3,'stages':[{'stage':stage,'games':[game,dict(game,id='101',scoreHome=0,scoreAway=2,winner=2),dict(game,id='102')]}]}
+calls=[]
+def beta_request(url):
+ calls.append(url);return (page2,stamp2) if '?page=' in url else (page1,stamp1)
+with mock.patch.dict(beta['beta_fetch'].__globals__,{'request':beta_request,'beta_extract':lambda body,*args:body,'SOURCE_ERRORS':{}}):
+ rows,report=beta['beta_fetch']('badminton','2026-12-02')
+assert len(calls)==2 and {r['id'] for r in rows}=={'betapilive-badminton-100','betapilive-badminton-102'} and report['status']=='partial' and len(report['rejected'])==2
+assert all(r['checkedAt']==stamp2 for r in rows)
+print('PASS: Betapilive badminton strict participant/result validation and duplicate-page isolation')

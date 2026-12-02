@@ -168,3 +168,7 @@ When the hourly badminton Scores24 D+2 slot rotates to another date, do not rewr
 
 ### SportsAPI detail game-gap eligibility
 Align the SportsAPI collector's game validation with the archive rules: strict integer winner, no awarded/retired/other irregular or disputed result. Do not request a detail solely to clear a game-score dispute or an ineligible result; still allow independent missing metadata to be filled. A changed conflict or finish status invalidates the old detail attempt signature. No extra requests and no other sports changed. Offline regression covers invalid winners, disputes, non-regular results and metadata-only recovery.
+
+
+### Betapilive badminton page evidence
+Validate non-placeholder ordered participants, match identity and kickoff input; regular completed badminton totals must be 2:0 or 2:1 (either side), with strict integer scores and no boolean winner. Contradictory rows with the same source ID within the loaded board pages are quarantined, identical rows retain their actual newer observation, and malformed individual records do not abort valid rows. Partial pagination remains explicit; no additional requests, no changes to other sports, and no claims of coverage beyond loaded public pages. Offline two-page regression included.
