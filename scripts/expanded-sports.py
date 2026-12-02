@@ -133,7 +133,7 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   page,data,error=result
   if error:failures.append({'page':page,'error':error})
   else:loaded[page]=data
- if sport=='volleyball':
+ if sport in ('volleyball','badminton'):
   # Serialize only this board's follow-up pages so any Retry-After observed
   # on page 2 is respected before page 3 can reserve a request. Existing
   # cache, shared 8/hour cap and backoff remain authoritative.
@@ -182,5 +182,5 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   advertised=first['gamesCount']
   report['advertisedRowShortfall']=max(0,advertised-len(rows)) if type(advertised) is int and advertised>=0 else None
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
-  if sport=='volleyball':report['followupPageOrder']=order
+  report['followupPageOrder']=order
  return list(rows.values()),report
