@@ -641,3 +641,28 @@ candidate=unlinked_record()
 doc=R['html'].fromstring('<h2><a href="/test/2026/wta-women/">W15</a></h2>')
 assert recover_event(candidate,doc) and candidate['tournament']['itfEditionCode']=='W15'
 print('PASS: unsupported prefixed numeric codes rejected; exact standalone valid code accepted.')
+
+
+# Sublevel coverage is an additive audit, with unconfirmed ITF matches
+# retained in the denominator and invalid/partial prices excluded.
+events_fixture={
+ 'a':{'title':'ITF W15 Test','level':'ITF','gender':'women','itfEditionCode':'W15'},
+ 'b':{'title':'ITF M25 Test','level':'ITF','gender':'men','itfEditionCode':'M25'},
+ 'c':{'title':'ITF Test','level':'ITF','gender':'women'},
+ 'd':{'title':'ITF W15 Test','level':'ITF','gender':'men','itfEditionCode':'W15'},
+ 'e':{'title':'ITF W125 Test','level':'ITF','gender':'women','itfEditionCode':'W125'},
+ 'f':{'title':'UTR Pro Tennis Series','level':'ITF','gender':'women','itfEditionCode':'W15'},
+}
+def sublevel_row(event,prices,discipline='singles'):
+ row=[None]*17;row[2]=event;row[8]=prices;row[10]=discipline;return row
+fixture={'events':events_fixture,'matches':[
+ sublevel_row('a',[1.8,2.1]),sublevel_row('a',[1.8,None],'doubles'),
+ sublevel_row('b',[2.0,1.9]),sublevel_row('c',[1.8,2.1]),
+ sublevel_row('d',[float('inf'),2.1]),sublevel_row('e',[True,2.1]),
+ sublevel_row('f',[1.8,2.1])]}
+sublevels=R['itf_sublevel_counts']([fixture])
+assert sublevels=={'W15':{'matches':2,'pricedAB':1,'formats':{'singles':1,'doubles':1}},
+ 'M25':{'matches':1,'pricedAB':1,'formats':{'singles':1}},
+ 'unconfirmed':{'matches':3,'pricedAB':1,'formats':{'singles':3}}}
+assert R['itf_sublevel_counts']([])=={}
+print('PASS: ITF sublevel counts preserve unknowns, reject invalid prices and exclude independent tours.')
