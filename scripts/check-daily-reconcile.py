@@ -1013,6 +1013,7 @@ verified_cases=[
  ('trnava-challenger','atp-men','men',56700,'EUR','ATP 3177'),
  ('chisinau-2-challenger','atp-men','men',56700,'EUR','ATP 3145'),
 ]
+import json
 overrides=json.loads((pathlib.Path(__file__).with_name('event-metadata-overrides.json')).read_text())
 records={};rows=[]
 for slug,tour,gender,prize,currency,official_id in verified_cases:
