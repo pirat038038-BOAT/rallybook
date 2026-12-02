@@ -533,4 +533,42 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["official_fixture_metadata"]([r,row(id="other")],reviews,[c],checked)["confirmedFixtures"],0)
         self.assertEqual(M["official_fixture_metadata"]([r],reviews,[c],"2026-12-03T11:00:00Z")["confirmedFixtures"],0)
 
+
+    def test_official_fixture_live_links_revalidate_exact_source_observation(self):
+        checked="2026-11-30T11:00:00Z"
+        r=row(gender=None,discipline=None)
+        m=match(competition={**COMP,"name":"Alternate League"},status="scheduled")
+        reviews=M["source_review_candidates"]([r],[m],"2026-11-30",checked)
+        c={**reviews[0],"scope":"fixture_only","discipline":"indoor","officialSource":"https://www.portailfvwb.be/games/123","verifiedDate":"2026-11-30"}
+        approved=[]
+        M["official_fixture_metadata"]([r],reviews,[c],checked,approved=approved)
+        expected={"m":("cp_a",COMP["season"],"women",("tm_a","tm_b"),"mt_a")}
+        links=M["official_fixture_links"]([r],[m],approved)
+        self.assertEqual(links,{r["id"]:next(iter(expected.values()))})
+        self.assertEqual(M["bind"]([r],[m],M["RESULT_STATUSES"]),{})
+        for changed in (dict(m,id="mt_b"),dict(m,start_utc="2026-11-30T12:01:00Z"),dict(m,gender="men"),dict(m,status="cancelled"),dict(m,team_b={"id":"tm_other","name":"Beta"}),dict(m,competition={**m["competition"],"id":"cp_b"}),dict(m,competition={**m["competition"],"name":"Changed League"})):
+            self.assertEqual(M["official_fixture_links"]([r],[changed],approved),{})
+        self.assertEqual(M["official_fixture_links"]([r],[m,dict(m,id="mt_b")],approved),{})
+        self.assertEqual(M["official_fixture_links"]([r],[m],[]),{})
+        self.assertEqual(M["merge_fixture_links"]({},links),links)
+        self.assertEqual(M["merge_fixture_links"](links,links),links)
+        self.assertEqual(M["merge_fixture_links"]({"other":links[r["id"]]},links),{})
+        self.assertEqual(M["merge_fixture_links"]({r["id"]:("cp_b",COMP["season"],"women",("tm_a","tm_b"),"mt_b")},links),{})
+
+    def test_official_fixture_live_links_recover_final_sets_with_reversed_sides(self):
+        checked="2026-11-30T14:00:00Z"
+        r=row(a="Beta",b="Alpha",gender=None,discipline=None,status="scheduled",score=[None,None],winner=None,periodScores=[[],[]])
+        m=match(competition={**COMP,"name":"Alternate League"},status="finished",sets_complete=True,score={"a":3,"b":0},winner="a",sets=[{"set":i,"a":25,"b":20} for i in range(1,4)])
+        reviews=M["source_review_candidates"]([r],[m],"2026-11-30",checked)
+        c={**reviews[0],"scope":"fixture_only","discipline":"indoor","officialSource":"https://www.portailfvwb.be/games/123","verifiedDate":"2026-11-30"}
+        approved=[]
+        M["official_fixture_metadata"]([r],reviews,[c],checked,approved=approved)
+        links=M["official_fixture_links"]([r],[m],approved)
+        self.assertEqual(links[r["id"]][3],("tm_b","tm_a"))
+        self.assertEqual(M["fill_results"]({"matches":[r]},[m],checked,links),1)
+        self.assertEqual(r["score"],["0","3"])
+        self.assertEqual(r["winner"],2)
+        self.assertEqual(r["periodScores"],[["20"]*3,["25"]*3])
+        self.assertEqual(r["competition"],"Example League")
+
 if __name__=="__main__":unittest.main()
