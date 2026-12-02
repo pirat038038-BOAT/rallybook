@@ -56,6 +56,8 @@ BASKETBALL_SCOPED_LEAGUES={
  ('US','116','NCAA'):('National Collegiate Athletic Association (NCAA)',),
  ('FI','37','Korisliiga'):('Finland. Korisliiga',),
  ('SI','163','Slovenian Cup'):('Slovenian Cup',),
+ ('PH','426','MPBL'):('Philippines. MPBL (Play-off)',),
+ ('europe','360','EuroCup Women'):('EuroCup. Women',),
 }
 def basketball_country_qualified_league(f,row):
  # A country-qualified display label is not a new league alias. Require a
@@ -89,7 +91,19 @@ BASKETBALL_TEAM_ALIASES={
   2030:('Nebraska O.','Nebraska-Omaha Mavericks'),2134:('Stephen F. Austin','Stephen F. Austin Lumberjacks'),
   1933:('Hawaii','Hawaii Rainbow Warriors')},
  ('SI','163','Slovenian Cup'):{1096:('Polzela','Hopsi Polzela'),1095:('Terme Olimia Podčetrtek','Podcetrtek')},
+ ('PH','426','MPBL'):{7347:('Abra Weavers','Abra Solid North Weavers')},
+ ('europe','360','EuroCup Women'):{3725:('Panseraikos W','Panserraikos (Women)'),1165:('Ensino W','Ensino Lugo (Women)')},
 }
+def basketball_special_scope(f,row,scope):
+ # These two observed labels are not generic regional or playoff rules.
+ # Require the observed season for the MPBL stage and explicit women's
+ # classification for the EuroCup label. Never infer a gender from a nickname.
+ if scope==('PH','426','MPBL'):
+  return f.get('season')=='2026' and M['textkey'](row.get('gender')) in ('','men','male','m')
+ if scope==('europe','360','EuroCup Women'):
+  return M['textkey'](row.get('gender')) in ('women','female','w')
+ return True
+
 def basketball_alias_proposals(valid,primary):
  proposals={}
  for f in valid:
@@ -118,7 +132,7 @@ def basketball_alias_proposals(valid,primary):
    if forward!=reverse:candidates.append((row,reverse))
   if len(candidates)!=1:continue
   row,reverse=candidates[0]
-  if row.get('competition') not in BASKETBALL_SCOPED_LEAGUES.get(scope,()):continue
+  if row.get('competition') not in BASKETBALL_SCOPED_LEAGUES.get(scope,()) or not basketball_special_scope(f,row,scope):continue
   if M['country_key'](row.get('country'))!=scope[0] or not M['compatible_context'](f,row):continue
   if row.get('date')!=t.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat() or row.get('sourceConflicts'):continue
   if scope[0]=='US' and scope[1] in ('116','20') and M['textkey'](row.get('gender')) not in ('','men','male','m'):continue
@@ -167,6 +181,7 @@ def resolve_games(sources,primary,sport):
   reserved_alias=any(c==country and label==f.get('league') and row.get('competition') in labels for (c,_,label),labels in BASKETBALL_SCOPED_LEAGUES.items())
   qualified=not reserved_alias and basketball_country_qualified_league(f,row)
   if M['country_key'](row.get('country'))!=country or not (explicit or qualified) or not M['compatible_context'](f,row):continue
+  if explicit and not basketball_special_scope(f,row,(country,f.get('leagueId'),f.get('league'))):continue
   # For the general exact country-prefix case, the league ID must also be
   # unambiguous among this response's identical league labels and countries.
   if not explicit and len({g.get('leagueId') for g in valid if M['country_key'](g.get('country'))==country and g.get('league')==f.get('league')})!=1:continue
