@@ -4,6 +4,7 @@ UTC reservation budgets are not provider-reported remaining quota.
 """
 import datetime as dt
 import json
+import os
 import pathlib
 from zoneinfo import ZoneInfo
 
@@ -49,6 +50,51 @@ def count_slots(ledger, stamp, mode):
         if key.startswith(day): daily += count
         if key.startswith(month): monthly += count
     return daily, monthly
+
+def movi_monitor_ledger(data, stamp):
+    # An isolated reservation may already be on remote main while the refresh
+    # worktree intentionally retains its previous ledger until final rebase.
+    local = load(data/'free-odds-quota.json')
+    run = os.environ.get('GITHUB_RUN_ID')
+    attempt = os.environ.get('GITHUB_RUN_ATTEMPT')
+    if not run or not attempt:
+        return local
+    path = pathlib.Path(os.environ.get('RUNNER_TEMP','/tmp'))/'rallybook-free-odds-ticket-ledger.json'
+    if not path.exists():
+        return local
+    snapshot = load(path)
+    if snapshot is None:
+        return None
+    if snapshot.get('run') != run or snapshot.get('attempt') != attempt:
+        return local
+    ledger = snapshot.get('ledger')
+    if count_slots(ledger,stamp,'movi')[0] is None:
+        return None
+    # Never report a snapshot that loses a previously recorded reservation.
+    if count_slots(local,stamp,'movi')[0] is None or any(ledger['slots'].get(k)!=v for k,v in local['slots'].items()):
+        return None
+    return ledger
+
+def movi_latest_failure(report, stamp):
+    # Preserve historical efficiency observations but identify a newer failure
+    # explicitly. Never expose exception messages, URLs or credentials.
+    if not isinstance(report,dict):
+        return None
+    at=attempt_time({'attemptedAt':report.get('latestSkippedAt')},stamp)
+    previous=attempt_time(report,stamp)
+    if at is None or (previous is not None and at<=previous):
+        return None
+    reason=report.get('latestSkipReason')
+    if reason not in ('collector_CalledProcessError','collector_TimeoutExpired'):
+        return None
+    stage=report.get('latestFailureStage')
+    stage=stage if stage in ('reserve','collect') else None
+    code=report.get('latestFailureExitCode')
+    code=code if type(code) is int and -255<=code<=255 else None
+    category=('stale_main_or_policy_changed' if stage=='reserve' and code==75 else
+              'reservation_push_unconfirmed' if stage=='reserve' and code==76 else 'collector_failure')
+    return {'provider':'MoviOdds','observedAt':at.isoformat(),'stage':stage,'exitCode':code,
+            'category':category,'ageMinutes':round((stamp-at).total_seconds()/60,2)}
 
 def quota_row(name, ledger, stamp, mode, day_cap, month_cap=None):
     daily, monthly = count_slots(ledger, stamp, mode)
@@ -245,7 +291,7 @@ def retain(existing, point, stamp):
 def build(root=ROOT, stamp=None):
     stamp = stamp or dt.datetime.now(UTC)
     d = root/'dist'; data = root/'data'; out = d/'odds-history'/'monitoring.json'
-    quotas = [quota_row('MoviOdds',load(data/'free-odds-quota.json'),stamp,'movi',120,4000),
+    quotas = [quota_row('MoviOdds',movi_monitor_ledger(data,stamp),stamp,'movi',120,4000),
               quota_row('API-Football',load(data/'api-football-quota.json'),stamp,'football',90)]
     health = load(d/'odds-history'/'update-health.json')
     date = stamp.astimezone(TZ).date().isoformat()
@@ -261,10 +307,13 @@ def build(root=ROOT, stamp=None):
         if recovery is not None: point['fallbackRecovery']=recovery
     existing = load(out) or {}
     points = retain(existing,point,stamp)
+    movi=load(data/'free-odds-last-attempt.json')
     result = {'schema':1,'generatedAt':stamp.isoformat(),'dateUtc':stamp.astimezone(UTC).date().isoformat(),
               'retentionDays':31,'quotas':quotas,'points':points,
-              'efficiency':collector_freshness(efficiency_reports(load(data/'free-odds-last-attempt.json'),load(data/'api-football-last-attempt.json'),stamp),stamp),
+              'efficiency':collector_freshness(efficiency_reports(movi,load(data/'api-football-last-attempt.json'),stamp),stamp),
               'note':'Reserved slots only, not actual provider usage or remaining quota. Hourly observations only; missing points are not backfilled. Fresh counts use existing 60-minute audit, denominator includes all fixtures, not only live matches. Complete fresh counts require comparable complete selections; missing legacy evidence is unknown and never backfilled.'}
+    failure=movi_latest_failure(movi,stamp)
+    if failure is not None:result['latestCollectorFailure']=failure
     save(out,result)
     print('Odds monitoring: '+str(len(points))+' retained hourly observations; zero provider calls',flush=True)
     return result
