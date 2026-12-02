@@ -153,6 +153,25 @@ def recover_unlinked_event(record,doc):
  record['evidence'].update(eventRecoverySource=record['source'],eventRecoveryPreviousGroup=old.get('sourceGroupLabel'),eventRecoveryMethod='identity-verified match detail heading or breadcrumb link')
  return True
 
+def verified_detail_score(cell,order,record):
+ # Accept only a complete, explicitly delimited set-score list in the
+ # identity-verified scoreboard. Reject ambiguous text, partial scores,
+ # unsupported notation and disagreements with any listing score evidence.
+ raw=S['text'](cell)
+ m=re.fullmatch(r'\s*([0-5])\s*:\s*([0-5])\s*\(\s*((?:\d{1,2}\s*-\s*\d{1,2})(?:\s*,\s*\d{1,2}\s*-\s*\d{1,2})*)\s*\)\s*',raw)
+ if not m:return None
+ pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)\s*-\s*(\d+)',m[3])]
+ result=[m[1],m[2]]
+ pairs=[[p[j] for j in order] for p in pairs]
+ result=[result[j] for j in order]
+ bestof=S['best_of'](record['tournament'],record['discipline'],record.get('round'))
+ status,winner=S['observed_status'](result,pairs,bestof)
+ if status!='completed' or winner not in (1,2):return None
+ old=record.get('setScores') or []
+ if old and old!=pairs:return None
+ if not old and record.get('score'):return None
+ return {'pairs':pairs,'summary':result,'winner':winner}
+
 def detail(record):
  """Re-read match detail, with strict ordered participant identity validation."""
  body=fetch(record['source']);doc=html.fromstring(body);table=doc.xpath('//table[contains(@class,"gDetail")]')
@@ -168,11 +187,19 @@ def detail(record):
  cells=table.xpath('.//*[contains(@class,"gScore")]')
  if not cells:raise ValueError('No detail score')
  cell=cells[0];summary=re.match(r'\s*(\d+)\s*:\s*(\d+)',cell.text or '')
- text=S['text'](cell);pairs=[[int(a),int(b)] for a,b in re.findall(r'(\d+)(?:\s*\d+)?\s*-\s*(\d+)',text.partition('(')[2])]
- # Listing scores are retained; detail never overwrites them from an ambiguous text parse.
+ # Listing scores are retained unless a single verified scoreboard proves a complete, unambiguous result.
  result=[summary[1],summary[2]] if summary else ['', ''];result=[result[j] for j in order]
  markers=' '.join(cell.xpath('.//@title')+[cell.get('data-status','')])
  status,winner=S['observed_status'](result,record['setScores'],S['best_of'](record['tournament'],record['discipline'],record.get('round')),markers)
+ if status not in ('completed','retired','walkover','cancelled','postponed') and len(doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," gDetail ")]'))==1 and len(cells)==1 and not re.search(r'cancel|abandon|walkover|w/o|\bwo\b|retir|\bret\b|default|disqualif|postpon|reschedul|live|in.progress|playing',markers,re.I):
+  verified=verified_detail_score(cell,order,record)
+  if verified:
+   status,winner='completed',verified['winner']
+   result=verified['summary']
+   if not record.get('setScores'):
+    record['setScores']=verified['pairs']
+    record['score']=' '.join(f'{a}-{b}' for a,b in verified['pairs'])
+    record['evidence']['detailScoreRecovered']=True
  record['evidence'].update(detailSource=record['source'],detailCheckedAt=dt.datetime.now(TZ).isoformat(),detailStatus=S['STATUS_CODES'][status],detailResultSummary=result)
  if status in ('completed','retired','walkover','cancelled','postponed'):
   record.update(status=status,winner=winner);record['evidence']['statusCode']=S['STATUS_CODES'][status]
