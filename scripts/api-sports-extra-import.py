@@ -52,13 +52,25 @@ BASKETBALL_SCOPED_LEAGUES={
  ('US','20','NBA - G League'):('NBA. G-League. Preliminary Round',),
  ('IL','239','Liga Leumit'):('Israel. Liga Leumit',),
  ('LT','61','NKL'):('Lithuania. NKL',),
- ('TW','403','P. League+'):('Taiwan Championship. P League+',),
+ ('TW','403','P. League+'):('Taiwan Championship. P League+','TAYVAN: P. League+'),
+ # SLB is the British men's top tier; exact observed Dec 3 label only.
+ # https://basketballengland.co.uk/get-involved/leagues/leagues/super-league-basketball/super-league-basketball-men
+ ('GB','108','SLB'):('Great Britain. Super League',),
  ('US','116','NCAA'):('National Collegiate Athletic Association (NCAA)',),
  ('US','423','NCAA Women'):('WNCAA',),
  ('FI','37','Korisliiga'):('Finland. Korisliiga',),
  ('SI','163','Slovenian Cup'):('Slovenian Cup',),
  ('PH','426','MPBL'):('Philippines. MPBL (Play-off)',),
  ('europe','360','EuroCup Women'):('EuroCup. Women',),
+ # Exact competition labels observed in retained December 3 boards.
+ ("CZ","32","NBL"):("Czech Republic. NBL",),
+ ("SK","87","Extraliga"):("Slovakia. SBL",),
+ ("europe","203","ABA League 2"):("ABA League. Division 2",),
+ ("europe","204","Latvia-Estonian League"):("Latvian-Estonian League",),
+ ("SE","93","Basketligan"):("Sweden. Basketligan",),
+ ("europe","201","FIBA Europe Cup"):("FIBA Europe Cup",),
+ ("FR","9","French Cup"):("French Cup",),
+ ("BR","26","NBB"):("Brazil. NBB",),
 }
 def basketball_country_qualified_league(f,row):
  # A country-qualified display label is not a new league alias. Require a
@@ -80,7 +92,7 @@ def basketball_country_qualified_league(f,row):
 # country + league ID + canonical competition required. No fuzzy auto-links.
 BASKETBALL_TEAM_ALIASES={
  ('FI','37','Korisliiga'):{495:('Salon Vilpas','Salon Vilpas Vikings')},
- ('US','20','NBA - G League'):{255:('Delaware Blue Coats','Delaware Blue Coasts')},
+ ('US','20','NBA - G League'):{255:('Delaware Blue Coats','Delaware Blue Coasts'),251:('Austin Toros Spurs','Austin Spurs'),820:('Mexico City Capitanes','Capitanes CDMX')},
  ('IL','239','Liga Leumit'):{2723:('Elitzur Maccabi Netanya','Elitzur Netanya'),2735:('Ramat Hasharon','AS Ramat Hasharon')},
  ('LB','409','Division 1'):{6358:('Homenetmen Beirut','Homentmen')},
  ('US','116','NCAA'):{
@@ -258,6 +270,15 @@ BASKETBALL_TEAM_ALIASES={
  ('SI','163','Slovenian Cup'):{1096:('Polzela','Hopsi Polzela'),1095:('Terme Olimia Podčetrtek','Podcetrtek')},
  ('PH','426','MPBL'):{7347:('Abra Weavers','Abra Solid North Weavers')},
  ('europe','360','EuroCup Women'):{3725:('Panseraikos W','Panserraikos (Women)'),1165:('Ensino W','Ensino Lugo (Women)')},
+ # Source IDs and exact retained fixture labels; no general name shortening.
+ ("CZ","32","NBL"):{4919:("Srsni Pisek","Pisek Srsni")},
+ ("SK","87","Extraliga"):{1074:("MBK Handlova","MBK Baník Handlova")},
+ ("europe","203","ABA League 2"):{2261:("KK Triglav Kranj","Triglav")},
+ ("europe","204","Latvia-Estonian League"):{2748:("BK Liepaja","Liepaja"),481:("Parnu","KK Parnu")},
+ ("SE","93","Basketligan"):{1206:("Umea","Umea BSKT")},
+ ("europe","201","FIBA Europe Cup"):{778:("Bashkimi","Bashkimi Prizren")},
+ ("FR","9","French Cup"):{21:("Nanterre","JSF Nanterre")},
+ ("BR","26","NBB"):{341:("Sao Jose","Sao Jose dos Campos"),334:("Franca","Sesi-Franca")},
 }
 def basketball_ncaa_gender_ok(f,row):
  # NCAA provider league IDs explicitly distinguish the two competitions.
@@ -282,6 +303,10 @@ def basketball_special_scope(f,row,scope):
   return f.get('season')=='2026' and M['textkey'](row.get('gender')) in ('','men','male','m')
  if scope==('europe','360','EuroCup Women'):
   return M['textkey'](row.get('gender')) in ('women','female','w')
+ if scope==('GB','108','SLB') or (scope==('TW','403','P. League+') and row.get('competition')=='TAYVAN: P. League+'):
+  return M['textkey'](row.get('gender')) in ('','men','male','m')
+ if scope in {("CZ","32","NBL"),("SK","87","Extraliga"),("europe","203","ABA League 2"),("europe","204","Latvia-Estonian League"),("SE","93","Basketligan"),("europe","201","FIBA Europe Cup"),("FR","9","French Cup"),("BR","26","NBB")}:
+  return M['textkey'](row.get('gender')) in ('','men','male','m')
  return True
 
 def basketball_alias_proposals(valid,primary):
