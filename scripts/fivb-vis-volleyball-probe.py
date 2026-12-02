@@ -24,10 +24,13 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 def build_query(day):
-    day = dt.date.fromisoformat(day).isoformat()
+    day = dt.date.fromisoformat(day)
     root = ET.Element("Request", Type="GetVolleyMatchList",
-                      Fields="No NoTournament DateTimeUtc Status Format MatchPointsA MatchPointsB")
-    ET.SubElement(root, "Filter", FirstDate=day, LastDate=day)
+                      Fields="No NoTournament NoTeamA NoTeamB DateTimeUtc ScheduleInfo Status Format MatchPointsA MatchPointsB DeletedDT")
+    # Source date filter may use venue-local dates. Include adjacent dates in
+    # one bounded request; count only confirmed timestamps on the Bangkok day.
+    ET.SubElement(root, "Filter", FirstDate=(day-dt.timedelta(days=1)).isoformat(),
+                  LastDate=(day+dt.timedelta(days=1)).isoformat())
     for name in ("TeamA", "TeamB", "Tournament"):
         ET.SubElement(root, "Relation", Name=name, Fields="Code Name")
     return urlencode({"Request": ET.tostring(root, encoding="unicode")}).encode("ascii")
@@ -74,13 +77,14 @@ def analyze(raw, day):
         t = utc_time(row.get("DateTimeUtc"))
         teams = [row.findall(name) for name in ("TeamA", "TeamB")]
         tournament = row.findall("Tournament")
-        if not t or not positive(row.get("NoTournament")) or len(tournament) != 1 or any(len(team) != 1 for team in teams):
+        if not t or (row.get("DeletedDT") or "").strip() or not positive(row.get("NoTournament")) or len(tournament) != 1 or any(len(team) != 1 for team in teams):
             out["invalidIdentityRows"] += 1
             continue
         a, b = (team[0] for team in teams)
         league = tournament[0]
         if (not all(positive(x.get("No")) and (x.get("Name") or "").strip() for x in (a,b,league))
-                or a.get("No") == b.get("No") or league.get("No") != row.get("NoTournament")):
+                or a.get("No") == b.get("No") or league.get("No") != row.get("NoTournament")
+                or any(row.get(k) not in (None, "", team.get("No")) for k,team in (("NoTeamA",a),("NoTeamB",b)))):
             out["invalidIdentityRows"] += 1
             continue
         out["validIdentityRows"] += 1
@@ -89,7 +93,7 @@ def analyze(raw, day):
             out["matchPointFieldsPresent"] += 1
         if (row.get("Status") or "").strip():
             out["statusFieldsPresent"] += 1
-    return {"status":"response_validated", "queryDate":day, **dict(out),
+    return {"status":"response_validated", "queryDate":day, "sourceDateWindowDays":3, **dict(out),
             "publication":False, "coverageProven":False, "requests":1}
 
 def trusted_context(env):
