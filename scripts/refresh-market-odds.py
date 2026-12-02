@@ -133,6 +133,19 @@ def tally_source_outcome(audit,category,status,outcome):
                 audit.setdefault('winnerByFixtureStatus',{}).setdefault(str(status or 'unknown'),{})):
   counts[outcome]=counts.get(outcome,0)+1
 
+def prior_market_matches_fixture(previous,mid,day,discipline,players):
+ # Retain a historical quote after a failed fetch only when its original
+ # ordered player proof, date and format still match today's fixture.
+ if not isinstance(previous,dict) or previous.get('id')!=mid or previous.get('day')!=day or previous.get('discipline')!=discipline:return False
+ proof=previous.get('participantProof')
+ if not isinstance(proof,list) or len(proof)!=2:return False
+ try:expected=[M['expected_members'](p) for p in players]
+ except (KeyError,TypeError,ValueError,AttributeError):return False
+ if len(expected)!=2 or not all(expected) or expected[0]&expected[1]:return False
+ for side,members in zip(proof,expected):
+  if not isinstance(side,list) or any(not isinstance(u,str) or not u.startswith('https://www.tennisexplorer.com/player/') for u in side) or len(set(side))!=len(side) or set(side)!=members:return False
+ return True
+
 def retain_previous_markets(result,previous):
  # A previous A/B observation is meaningful only for the identical ordered
  # teams and fixture date. In particular a reversed listing must not silently
@@ -400,7 +413,20 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
       prior[mid]['identityEvidence']=error['identityEvidence']
       reasons=audit.setdefault('identityRejectReasons',{})
       reason=error['identityEvidence']['reason'];reasons[reason]=reasons.get(reason,0)+1
-     olddata=bundle(day)['matches'].get(mid) or {'id':mid,'day':day,'category':category,'source':error['source'],'checkedAt':None,'markets':{k:[] for k in CORE+['oddEven']}}
+     olddata=bundle(day)['matches'].get(mid)
+     if not prior_market_matches_fixture(olddata,mid,day,row[10],[a,b]):
+      # The previous evidence may belong to a moved or reordered fixture.
+      # Do not expose it as this fixture's quote; append-only history stays intact.
+      if old.get('checkedAt'):
+       counts['checked']-=1;day_counts['checked']-=1
+       if old.get('quotes'):
+        counts['withPrices']-=1;day_counts['available']-=1
+       for k,n in old.get('markets',{}).items():
+        if k in counts:counts[k]-=int(bool(n))
+      if old.get('checkedAt') or (olddata or {}).get('checkedAt'):
+       audit['priorFixtureProofRejected']=audit.get('priorFixtureProofRejected',0)+1
+      prior[mid]={k:v for k,v in prior[mid].items() if k in ('day','category','lastAttemptAt','lastError','identityEvidence')}
+      olddata={'id':mid,'day':day,'discipline':row[10],'category':category,'source':error['source'],'checkedAt':None,'markets':{k:[] for k in CORE+['oddEven']}}
      failed={**olddata,'lastAttemptAt':error['checkedAt'],'lastError':error['error']}
      failed.pop('identityEvidence',None)
      if error.get('identityEvidence'):failed['identityEvidence']=error['identityEvidence']

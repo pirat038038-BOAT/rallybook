@@ -952,3 +952,21 @@ assert M['hourly_eligible'](record,clock_day,clock_day,now)
 assert archive_eligible({},clock_row,clock_day,clock_day,now)
 assert M['elapsed_attempt']({'checkedAt':(now-dt.timedelta(hours=1)).astimezone(dt.timezone.utc).isoformat().replace('+00:00','Z')},now)==3600
 print('PASS: archive and hourly retry clocks share validated elapsed time and honor latest attempt over quote observation.')
+
+
+# Failed market refresh must retain only quotes with the current ordered
+# fixture proof; legacy or mismatched snapshots cannot impersonate it.
+same_fixture=M['prior_market_matches_fixture']
+current_players=[{'url':P['BASE']+'/player/alpha/'},{'url':P['BASE']+'/player/beta/'}]
+snapshot=P['parse'](('<div>'+correct+'<div id="oddsMenu-1-data"><table>'+oddsrow(1.8,2.1)+'</table></div></div>').encode(),players,'te-test',fresh_stamp)
+snapshot.update(day='2026-11-27',discipline='singles')
+assert same_fixture(snapshot,'te-test','2026-11-27','singles',players)
+assert not same_fixture(snapshot,'te-other','2026-11-27','singles',players)
+assert not same_fixture(snapshot,'te-test','2026-11-28','singles',players)
+assert not same_fixture(snapshot,'te-test','2026-11-27','doubles',players)
+assert not same_fixture(snapshot,'te-test','2026-11-27','singles',players[::-1])
+for proof in (None,[],[[],[]],[[1],['bad']],snapshot['participantProof'][::-1]):
+ assert not same_fixture({**snapshot,'participantProof':proof},'te-test','2026-11-27','singles',players)
+assert not same_fixture(None,'te-test','2026-11-27','singles',players)
+assert same_fixture(snapshot,'te-test','2026-11-27','singles',players)
+print('PASS: failed market retention requires exact ordered participant, date, match ID and discipline proof.')
