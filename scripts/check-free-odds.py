@@ -827,3 +827,18 @@ for home,away,league,kickoff,candidates in [["Indonesia (W)","Bhutan (W)","Women
  assert not women_bind(src,[{**dst,'start':(M['instant'](dst['start'])+dt.timedelta(minutes=2)).isoformat()}])
  assert M['team_key'](home,'football','internationalfriendly')!=M['team_key'](home.replace(' (W)',''),'football','internationalfriendly')
 print('PASS retained women football identities and scope guards')
+
+# Retained Latin American and other league scope evidence.
+for home,away,league,kickoff,candidates in [["PSIM Yogyakarta","Persikad Depok","Indonesia Cup","2026-12-02T08:30:00Z",[["betapilive-football-6b069f4acdd963bcfc39849d","PSIM Yogyakarta","Persikad Depok","Indonesia. League Cup","2026-12-02T15:30:00+07:00"]]],["Deportivo Madryn","CA Atlanta","Argentina Nacional B","2026-12-02T23:00:00Z",[["espn-football-401937355","Deportivo Madryn","Atlanta","Argentine Nacional B, Semifinals","2026-12-02T23:00Z"]]],["Toluca","Cruz Azul","Mexico Liga MX","2026-12-03T02:00:00Z",[["espn-football-401931984","Toluca","Cruz Azul","Liga MX","2026-12-03T02:00Z"]]],["Al Shabab Riyadh","Al Ittifaq Dammam","Saudi Arabia Pro League","2026-12-03T14:40:00Z",[["espn-football-401900440","Al Shabab","Al Ettifaq","Saudi Pro League","2026-12-03T14:40Z"]]],["Al Taawon Buraidah","Abha","Saudi Arabia Pro League","2026-12-03T14:45:00Z",[["espn-football-401900864","Al Taawoun","Abha","Saudi Pro League","2026-12-03T14:45Z"]]],["Al Hilal Riyadh","Al Draih","Saudi Arabia Pro League","2026-12-03T17:30:00Z",[["espn-football-401900867","Al Hilal","Al Diriyah","Saudi Pro League","2026-12-03T17:30Z"]]],["Varbergs BoIS FC","Orgryte IS","Sweden Allsvenskan Qualification","2026-12-03T18:00:00Z",[["espn-football-401933915","Varbergs BoIS FC","Örgryte IS","Swedish Allsvenskan Pro/Rel, Round 2","2026-12-03T18:00Z"]]],["Liverpool Montevideo","Penarol","Uruguay Grand Finals","2026-12-03T23:00:00Z",[["espn-football-401936535","Liverpool","Peñarol","Liga AUF Uruguaya, Championship Playoff Finals","2026-12-03T23:00Z"]]],["Club Aurora","Independiente Petrolero","Bolivia Primera Division","2026-12-04T00:00:00Z",[["espn-football-401930042","Aurora","Independiente Petrolero","Bolivian Liga Profesional","2026-12-04T00:00Z"]]],["Monterrey","Chivas Guadalajara","Mexico Liga MX","2026-12-04T03:00:00Z",[["espn-football-401931999","Monterrey","Guadalajara","Liga MX","2026-12-04T03:00Z"]]]]:
+ src=dict(home=home,away=away,league=league,kickoff_utc=kickoff)
+ rows=[dict(zip(('id','a','b','competition','start'),c)) for c in candidates]
+ def latam_bind(s,rs):return M['smart_bind'](s,M['mapping_index'](rs,'football'),'football')
+ dst=rows[0]
+ assert latam_bind(src,rows),(src,rows)
+ assert latam_bind(src,[{**dst,'a':dst['b'],'b':dst['a']}])['_movioddsReversed']
+ assert not latam_bind(src,[dst,{**dst,'id':'duplicate'}])
+ assert not latam_bind(src,[{**dst,'competition':dst['competition']+' Women'}])
+ assert not latam_bind(src,[{**dst,'competition':dst['competition']+' U21'}])
+ assert not latam_bind(src,[{**dst,'start':(M['instant'](dst['start'])+dt.timedelta(minutes=2)).isoformat()}])
+ assert not latam_bind({**src,'league':'Unrelated Competition'},rows)
+print('PASS retained Latin American and regional football scopes')
