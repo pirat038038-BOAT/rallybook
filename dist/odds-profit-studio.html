@@ -109,8 +109,41 @@ function mountHistoryGraph(host,records,prefs={}){
  basis.addEventListener("change",()=>load());mode.addEventListener("change",()=>load(true));group.addEventListener("change",render);load();
 }
 
+
+function mountQuoteComparison(host,fixture,records,draft){
+ const box=el("details");box.open=!!draft.open;box.append(el("summary","เปรียบเทียบข้อมูล Auto / Manual"));
+ para(box,"ใช้ตรวจสอบความแตกต่างระหว่างราคาที่บันทึกเองกับแถวประวัติที่เลือก โดยต้องเป็น Market, Selection, Period, Line และ Bookmaker เดียวกัน ผู้ใช้ยืนยันบริบทเอง · ไม่ใช่ราคาสดหรือคำแนะนำการเดิมพัน");
+ const controls=el("div",null,"grid"),label=el("label","Historical reference"),ref=el("select");ref.setAttribute("aria-label","Historical reference");
+ const empty=el("option","เลือกแถวราคาที่ต้องการตรวจสอบ");empty.value="";ref.append(empty);
+ const valid=records.filter(r=>r.bookmaker&&r.provider&&!["ไม่ระบุ bookmaker","unknown","n/a","unspecified"].includes(r.bookmaker.trim().toLowerCase()));
+ for(const r of valid.slice(0,500)){const o=el("option",[r.market,r.selection,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.checkedAt,r.price.toFixed(2)].map(v=>v===""?"—":v).join(" / "));o.value=quoteReferenceKey(r);ref.append(o);}
+ if(draft.key&&[...ref.options].some(o=>o.value===draft.key))ref.value=draft.key;
+ else if(draft.key){const o=el("option","แถวอ้างอิงเดิมไม่อยู่ในชุดข้อมูลที่แสดง");o.value=draft.key;ref.append(o);ref.value=draft.key;}
+ label.append(ref);controls.append(label);
+ const price=labelInput(controls,"manualComparePrice","Manual comparison price",draft.price||"","number");
+ const at=labelInput(controls,"manualCompareAt","Manual observed timestamp (ISO + timezone)",draft.at||"","text");at.placeholder="2026-12-03T15:00:00+07:00";
+ const source=labelInput(controls,"manualCompareSource","Manual observation source",draft.source||"","text");source.maxLength=200;
+ const out=el("div"),bar=el("div",null,"toolbar");
+ const capture=()=>{draft.key=ref.value;draft.price=price.value;draft.at=at.value;draft.source=source.value;};
+ for(const i of [ref,price,at,source]){i.addEventListener("input",()=>{capture();out.replaceChildren();});i.addEventListener("change",()=>{capture();out.replaceChildren();});}
+ box.addEventListener("toggle",()=>{draft.open=box.open;});
+ const get=()=>{capture();return compareRecordedQuote(records,ref.value,{price:price.value.trim()===""?NaN:Number(price.value),at:at.value.trim(),source:source.value});};
+ function show(){
+  out.replaceChildren();
+  try{
+   const c=get(),r=c.reference,m=c.manual;table(out,["Field","Archive (Auto)","Recorded manually"],[["Match ID",fixture.matchId,fixture.matchId],["Market / Selection",r.market+" / "+r.selection,"ผู้ใช้ยืนยันว่าเหมือนกัน"],["Period / Unit / Line",[r.period,r.unit,r.line].join(" / "),"ผู้ใช้ยืนยันว่าเหมือนกัน"],["Bookmaker",r.bookmaker,"ผู้ใช้ยืนยันว่าเหมือนกัน"],["Source",r.provider,m.source],["Checked/observed time (UTC)",r.checkedAt,m.at],["Decimal odds",r.price,m.price]]);
+   table(out,["Metric","Value"],[["Manual minus archive",c.difference],["Manual observation time minus archive check (minutes)",c.elapsedMinutes]]);
+   drawHistoryGraph(out,{series:[{selection:"Archive",points:[{t:Date.parse(r.checkedAt),price:r.price}]},{selection:"Manual",points:[{t:Date.parse(m.at),price:m.price}]}]});
+   para(out,"เปรียบเทียบสองจุดที่บันทึกคนละเวลา ไม่ได้ยืนยันว่าราคาเท่ากันในเวลาเดียวกัน และไม่บันทึกลง Bet Log");
+  }catch(e){para(out,e.message);}
+ }
+ bar.append(button("ตรวจสอบความแตกต่าง",show),button("Export CSV · Auto Manual",()=>{try{const c=get(),r=c.reference,m=c.manual;const lines=[["Match ID","Fixture date","Market","Selection","Period","Unit","Line","Bookmaker","Provider","Phase","Archive checked UTC","Archive decimal","Manual source","Manual observed UTC","Manual decimal","Manual minus archive","Elapsed minutes"],[fixture.matchId,fixture.date,r.market,r.selection,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.checkedAt,r.price,m.source,m.at,m.price,c.difference,c.elapsedMinutes]];exportFile("rallybook-auto-manual-comparison.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}),button("ล้างข้อมูลเปรียบเทียบ",()=>{ref.value=price.value=at.value=source.value="";capture();out.replaceChildren();}));
+ box.append(controls,bar,out);para(box,"ข้อมูลเปรียบเทียบเป็นแบบร่างเฉพาะการแข่งขันที่เปิดอยู่ เก็บไว้ในหน้านี้เท่านั้น · แสดงตัวเลือกสูงสุด 500 แถว ใช้ตัวกรองด้านบนเพื่อลดรายการ");
+ host.append(box);
+}
+
 function showArchivePanel(host,fixture,data){
- const same=host.dataset.scope===JSON.stringify([fixture.matchId,fixture.date]);const previous={};if(same)for(const sel of host.querySelectorAll("select[aria-label]"))previous[sel.getAttribute("aria-label")]=sel.value;host.dataset.scope=JSON.stringify([fixture.matchId,fixture.date]);
+ const same=host.dataset.scope===JSON.stringify([fixture.matchId,fixture.date]);const previous={};if(same)for(const sel of host.querySelectorAll("select[aria-label]"))previous[sel.getAttribute("aria-label")]=sel.value;host.dataset.scope=JSON.stringify([fixture.matchId,fixture.date]);if(!same||!host._comparisonDraft)host._comparisonDraft={};
  host.replaceChildren(el("h3","ประวัติราคาที่บันทึก · "+fixture.teamA+" / "+fixture.teamB));
  para(host,fixture.matchId+" · "+fixture.date+" · ข้อมูลย้อนหลัง ไม่ใช่ราคาสด");
  const a=data.audit;
@@ -122,7 +155,7 @@ function showArchivePanel(host,fixture,data){
  const headings=["Market","Selection","Odds","Period","Unit","Line","Bookmaker","Provider","Phase","Quoted at (source)","Checked at (UTC)","Source timezone","Observation basis"];
  const values=r=>[r.market,r.selection,r.price,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.quotedAt,r.checkedAt,r.timezone,r.basis];
  function selected(){return data.records.filter(r=>dims.every(([k])=>!filters[k].value||r[k]===filters[k].value));}
- function draw(){const prefs={mode:out.querySelector('select[aria-label="Chart mode"]')?.value||previous["Chart mode"],basis:out.querySelector('select[aria-label="Chart time basis"]')?.value||previous["Chart time basis"],group:out.querySelector('select[aria-label="Chart scope"]')?.value||previous["Chart scope"]};const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));mountHistoryGraph(out,rows,prefs);}
+ function draw(){const prefs={mode:out.querySelector('select[aria-label="Chart mode"]')?.value||previous["Chart mode"],basis:out.querySelector('select[aria-label="Chart time basis"]')?.value||previous["Chart time basis"],group:out.querySelector('select[aria-label="Chart scope"]')?.value||previous["Chart scope"]};const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));mountHistoryGraph(out,rows,prefs);mountQuoteComparison(out,fixture,rows,host._comparisonDraft);}
  const bar=el("div",null,"toolbar");
  bar.append(button("Export CSV · ประวัติราคา",()=>{const rows=selected();exportFile("rallybook-quote-history.csv","\uFEFF"+[["Match ID","Fixture date",...headings],...rows.map(r=>[fixture.matchId,fixture.date,...values(r)])].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}));
  host.append(controls,bar,out);draw();
