@@ -71,7 +71,7 @@ function quoteScenario(C,db,archive,quote,config){
  if(!selection||!["match","ft","full"].includes(norm(r[4])))throw Error("Unsupported selection or period");
  const integer=v=>/^\d+$/.test(str(v))&&Number.isSafeInteger(Number(v))&&Number(v)<=10000;
  const stake=Number(config.stake),currency=str(config.currency).toUpperCase(),n=Number(config.count);
- if(!str(config.stake)||!Number.isFinite(stake)||stake<=0||stake>1e9||!/^[A-Z]{3}$/.test(currency)||![15,30].includes(n))throw Error("Invalid hypothetical stake, currency or scenario count");
+ if(!str(config.stake)||!Number.isFinite(stake)||stake<0.01||stake>1e9||!/^[A-Z]{3}$/.test(currency)||![15,30].includes(n))throw Error("Invalid hypothetical stake, currency or scenario count");
  if(!config.confirmUnit)throw Error("Confirm score unit and full-score rule");
  let type,pick=selection,line="";
  if(["1x2","moneyline","doubleChance"].includes(market)&&unit==="winner"&&r[6]===""){type=market==="doubleChance"?"DC":"1X2";}
@@ -82,7 +82,7 @@ function quoteScenario(C,db,archive,quote,config){
  }else throw Error("Unsupported market/unit for scenario");
  const scenarios=String(config.scores||"").split(",").map(x=>x.trim().split(":"));if(scenarios.length!==n||scenarios.some(x=>x.length!==2||!x.every(integer)))throw Error("Enter exactly "+n+" nonnegative integer scores A:B");
  const bet=Array(46).fill("");Object.assign(bet,{1:r[0],12:"FT",13:type,14:pick,15:line,18:r[9],19:String(stake),20:currency,21:"FULL",22:"ACTIVE"});
- function calc(a,b){if(market==="moneyline"&&a===b)return {pl:null,grade:"UNKNOWN"};const pl=C.profit(bet,a,b);if(pl===null)return {pl:null,grade:"UNKNOWN"};const win=stake*(Number(r[9])-1),near=(x,y)=>Math.abs(x-y)<=1e-8*Math.max(1,stake,win);return {pl,grade:near(pl,0)?"PUSH":near(pl,win)?"WIN":near(pl,-stake)?"LOSE":near(pl,win/2)?"HALF WIN":near(pl,-stake/2)?"HALF LOSE":"CHECK"};}
+ function calc(a,b){if(market==="moneyline"&&a===b)return {pl:null,grade:"UNKNOWN"};const pl=C.profit(bet,a,b);if(pl===null)return {pl:null,grade:"UNKNOWN"};const grading=bet.slice();grading[18]="2";grading[19]="1";const g=C.profit(grading,a,b);return {pl,grade:({"0":"PUSH","1":"WIN","-1":"LOSE","0.5":"HALF WIN","-0.5":"HALF LOSE"})[String(g)]||"CHECK"};}
  const actualScore=C.finalScore(db,r[0],"FT"),actualAllowed=norm(m[12])==="final"&&actualScore.status==="FINAL"&&config.confirmActualUnit===true;
  const actual=actualAllowed?calc(actualScore.a,actualScore.b):{pl:null,grade:"UNKNOWN"},actualLabel=actualAllowed?actualScore.a+":"+actualScore.b:"";
  const rows=scenarios.map(([a,b],i)=>{const s=calc(Number(a),Number(b));return {scenario:i+1,score:a+":"+b,...s,actual:actual.pl,delta:s.pl===null||actual.pl===null?null:s.pl-actual.pl};});
