@@ -67,3 +67,21 @@ const dailySl=A.simHistory(ledger,"SIM-A","day");assert.equal(dailySl.length,4);
 for(const bad of [tx("6","2027-01-05","TRANSFER","SIM-A","SIM-C",100),tx("6","2027-01-05","TRANSFER","SIM-A","SIM-A",100),tx("6","2027-01-05","WITHDRAW","SIM-A","",999999),tx("6","2026-12-01","DEPOSIT","","SIM-A",100),tx("1","2027-01-05","DEPOSIT","","SIM-A",100),tx("6","2027-01-05","DEPOSIT","SIM-B","SIM-A",100),tx("6","2027-01-05","DEPOSIT","","SIM-A",0)])assert.throws(()=>A.simLedger({...ledger,transactions:[...ledger.transactions,bad]}));
 assert.deepEqual(R.restore({schema:"Rev37",db:md}).simulationLedger,{accounts:[],transactions:[]});assert.deepEqual(R.restore({schema:"Rev37",db:md,simulationLedger:ledger}).simulationLedger,sl.data);assert.throws(()=>R.restore({schema:"Rev37",db:md,simulationLedger:{...ledger,transactions:[...ledger.transactions,tx("6","2027-01-05","WITHDRAW","SIM-A","",999999)]}}));assert.equal(JSON.stringify(md),dbBefore);
 console.log("PASS: isolated ledger, integer cents, transfers, chronological history, currency/overdraft protections and backup compatibility");
+
+
+const choice={id:"STX-PLAN1",planId:saved.id,account:"SIM-A",scenario:2,date:"2027-01-05"};
+const posted=A.planPosting(C,md,ma,validated,ledger,choice);
+assert.equal(posted.transaction.amount,18000);assert.equal(posted.transaction.type,"PLAN_GAIN");assert.equal(A.simLedger(posted.ledger).accounts[0].balance,103100);
+assert.throws(()=>A.planPosting(C,md,ma,validated,posted.ledger,{...choice,id:"STX-PLAN2",scenario:3,account:"SIM-B"}));
+assert.throws(()=>A.planPosting(C,md,ma,validated,ledger,{...choice,scenario:1}));
+assert.throws(()=>A.planPosting(C,md,ma,validated,ledger,{...choice,account:"SIM-C"}));
+const rev=A.reverseSim(posted.ledger,choice.id,"2027-01-06","STX-REV1","test reversal");assert.equal(A.simLedger(rev).accounts[0].balance,85100);assert.equal(A.simLedger(rev).reversed[0],choice.id);assert.throws(()=>A.reverseSim(rev,choice.id,"2027-01-06","STX-REV2"));assert.throws(()=>A.reverseSim(rev,"STX-REV1","2027-01-06","STX-REV2"));assert.throws(()=>A.planPosting(C,md,ma,validated,rev,{...choice,id:"STX-PLAN3",date:"2027-01-07"}));
+assert.deepEqual(R.restore({schema:"Rev37",db:md,archive:ma,plans:validated,simulationLedger:rev}).simulationLedger,rev);
+const tampered={...posted.ledger,transactions:posted.ledger.transactions.map(t=>t.id===choice.id?{...t,amount:18001}:t)};
+assert.throws(()=>R.restore({schema:"Rev37",db:md,archive:ma,plans:validated,simulationLedger:tampered}));
+assert.throws(()=>R.restore({schema:"Rev37",db:md,archive:ma,simulationLedger:posted.ledger}));
+const total=A.simTotalHistory(ledger,"THB","day");assert.equal(total[0].newOpening,150000);assert.equal(total[1].in,10000);assert.equal(total[1].out,0);assert.equal(total[1].closing,160000);assert.equal(total.at(-1).closing,155100);
+assert.equal(A.simTotalHistory(rev,"THB","year").at(-1).closing,155100);assert.equal(A.simTotalHistory(ledger,"USD","month")[0].closing,50000);
+const tr=A.reverseSim(ledger,"STX-2","2027-01-05","STX-REVTRANSFER","undo transfer");assert.equal(A.simLedger(tr).accounts[0].balance,110100);assert.equal(A.simLedger(tr).accounts[1].balance,45000);assert.equal(A.simTotalHistory(tr,"THB","year").at(-1).closing,155100);
+assert.equal(JSON.stringify(md),dbBefore);assert.equal(JSON.stringify(ledger),ledgerBefore);
+console.log("PASS: saved scenario posting, duplicate and tamper protection, exact reversals and consolidated currency totals");
