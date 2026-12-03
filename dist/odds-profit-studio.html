@@ -14,7 +14,7 @@
 const titles=["00 Dashboard","01 Inputs","02 Odds Analysis","03 Fair EV","04 Hedge","05 Scenarios","06 Profit Target","07 Break Even","08 Arbitrage","09 Score Sim","10 Bankroll","11 Bet Log","12 Profit Review","13 Import Export","14 Guide Tests"];
 const names=["ภาพรวม","ตั้งค่า","วิเคราะห์ราคา","Fair EV","Hedge","จำลองราคา B","เป้าหมายกำไร","จุดคุ้มทุน","Arbitrage","จำลองสกอร์","เงินทุนจำลอง","ประวัติ","ทบทวนผล","นำเข้า / ส่งออก","คู่มือและทดสอบ"];
 const $=id=>document.getElementById(id);
-let x=defaults(),rows=[],staged=null,active=0,inputs={},logInputs={},source="ตัวอย่าง Inputs จากไฟล์",logFilter="",reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""},reviewGroup="sport";
+let x=defaults(),rows=[],staged=null,active=0,inputs={},logInputs={},source="ตัวอย่าง Inputs จากไฟล์",logFilter="",reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""},reviewGroup="sport",reviewPeriod="month",reviewOrder="record";
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
 function button(label,fn,cls){const b=el("button",label,cls);b.type="button";b.addEventListener("click",fn);return b;}
 const msg=t=>$("message").textContent=t;
@@ -342,22 +342,28 @@ function renderReview(p){
  const from=labelInput(controls,"from","วันที่บันทึกตั้งแต่",reviewFilter.from,"date"),to=labelInput(controls,"to","ถึงวันที่",reviewFilter.to,"date");
  function select(label,values,value){const l=el("label",label),n=el("select");n.setAttribute("aria-label",label);for(const [v,t] of values){const o=el("option",t);o.value=v;n.append(o);}n.value=value;l.append(n);controls.append(l);return n;}
  const choices=k=>[["","ทั้งหมด"],...[...new Set(rows.map(r=>r[k]).filter(Boolean))].sort().map(v=>[v,v])];
- const sport=select("กีฬา",choices("sport"),reviewFilter.sport),market=select("Market",choices("market"),reviewFilter.market),country=select("ประเทศ",choices("country"),reviewFilter.country),league=select("ลีก",choices("league"),reviewFilter.league),state=select("Status",[["","ทั้งหมด"],...states.map(v=>[v,v])],reviewFilter.status),group=select("จัดกลุ่ม", [["sport","กีฬา"],["market","Market"],["country","ประเทศ"],["league","ลีก"],["matchId","Match ID"],["day","วัน"],["week","สัปดาห์ ISO"],["month","เดือน"],["year","ปี"],["status","Status"]],reviewGroup);
+ const sport=select("กีฬา",choices("sport"),reviewFilter.sport),market=select("Market",choices("market"),reviewFilter.market),country=select("ประเทศ",choices("country"),reviewFilter.country),league=select("ลีก",choices("league"),reviewFilter.league),state=select("Status",[["","ทั้งหมด"],...states.map(v=>[v,v])],reviewFilter.status),group=select("จัดกลุ่ม", [["sport","กีฬา"],["market","Market"],["country","ประเทศ"],["league","ลีก"],["matchId","Match ID"],["day","วัน"],["week","สัปดาห์ ISO"],["month","เดือน"],["quarter","ไตรมาส"],["year","ปี"],["status","Status"]],reviewGroup);
+ const period=select("ช่วงสรุปตามเวลา",[["day","รายวัน"],["week","รายสัปดาห์ ISO"],["month","รายเดือน"],["quarter","รายไตรมาส"],["year","รายปี"]],reviewPeriod),order=select("ลำดับรายการ",[["record","ตามลำดับบันทึก"],["date","ตามวันที่บันทึก"]],reviewOrder);
  p.append(controls);
- const bar=el("div",null,"toolbar");let selected=[];
+ const bar=el("div",null,"toolbar");let selected=[],timeRows=[];
  function show(){
-  const f={from:from.value,to:to.value,sport:sport.value,market:market.value,status:state.value,country:country.value,league:league.value};let data;try{data=filterLog(rows,f);}catch(e){msg(e.message);return;}
-  reviewFilter=f;reviewGroup=group.value;selected=data;const r=review(data);out.replaceChildren();
+  const f={from:from.value,to:to.value,sport:sport.value,market:market.value,status:state.value,country:country.value,league:league.value};let result;try{result=periodReview(rows,f,period.value,order.value);}catch(e){msg(e.message);return;}
+  reviewFilter=f;reviewGroup=group.value;reviewPeriod=period.value;reviewOrder=order.value;selected=result.selected;timeRows=result.timeline;const data=selected,r=result.summary;out.replaceChildren();
   para(out,"แสดง "+data.length+" / "+rows.length+" รายการ · เฉพาะตัวกรองที่เลือก");
   cards(out,[["Settled",r.settled],["Win",r.wins],["Loss",r.loss],["Void",r.voids],["Half Win",r.halfWin],["Half Loss",r.halfLoss],["Pending",r.pending],["Settled stakes",r.stake],["Realized P/L",r.cumulative],["Realized ROI",pct(r.roi)],["Full win rate (excl void)",pct(r.winrate)],["Max drawdown (filtered)",r.dd]]);
   out.append(el("h3","สรุปตามกลุ่ม"));
   table(out,["Group","Records","Settled","Pending","Settled stakes","Realized P/L","ROI","Max drawdown"],groupReview(data,reviewGroup).map(g=>[g.label,g.count,g.settled,g.pending,g.stake,g.cumulative,pct(g.roi),g.dd]));
+  out.append(el("h3","สรุปตามช่วงเวลา · "+reviewPeriod));
+  table(out,["Period","Records","Settled","Pending","Settled stake","P/L","ROI","Cumulative P/L","Cumulative ROI","Period-end drawdown"],timeRows.map(g=>[g.label,g.count,g.settled,g.pending,g.stake,g.net,pct(g.roi),g.cumulative,pct(g.cumulativeROI),g.periodEndDrawdown]));
+  chart(out,timeRows.map(g=>g.cumulative),"Period cumulative P/L");
+  chart(out,timeRows.map(g=>g.periodEndDrawdown),"Period-end drawdown");
   chart(out,r.ledger.map(a=>a[3]),"Cumulative realized P/L (filtered)");chart(out,r.ledger.map(a=>a[5]),"Drawdown (filtered)");
   table(out,["ID","Status","P/L","Cumulative","Peak","Drawdown","Max drawdown"],r.ledger);
-  para(out,"วันที่คือวันบันทึกใน Bet Log ไม่ใช่เวลาตัดสินผล; ลำดับกราฟตามแถวที่บันทึก; ROI และ Drawdown คำนวณใหม่เฉพาะชุดที่กรอง ไม่ใช่ยอดรวมบัญชีจริง");
+  para(out,"วันที่คือวันบันทึกใน Bet Log ไม่ใช่เวลาตัดสินผล; ลำดับกราฟรายรายการตามตัวเลือก; กราฟรายช่วงเรียงตามวัน/สัปดาห์ ISO/เดือน/ไตรมาส/ปี; Drawdown สิ้นช่วงอาจไม่เห็นการขาดทุนระหว่างช่วง; ROI รวมใช้ P/L หาร Settled stake ไม่ใช่เฉลี่ย ROI; ไม่ใช่ยอดบัญชีจริง");
   msg("อัปเดตตัวกรองแล้ว");
  }
- bar.append(button("ใช้ตัวกรอง",show,"primary"),button("ล้างตัวกรอง",()=>{from.value=to.value=sport.value=market.value=state.value=country.value=league.value="";show();}),button("Export CSV · ตามตัวกรอง",()=>{try{const data=filterLog(rows,reviewFilter);exportFile("odds-profit-filtered.csv","\uFEFF"+[columns,...data.map(values)].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}));
+ bar.append(button("ใช้ตัวกรอง",show,"primary"),button("ล้างตัวกรอง",()=>{from.value=to.value=sport.value=market.value=state.value=country.value=league.value="";show();}),button("Export CSV · ตามตัวกรอง",()=>{try{const data=selected;exportFile("odds-profit-filtered.csv","\uFEFF"+[columns,...data.map(values)].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}));
+ bar.append(button("Export CSV · ตามช่วงเวลา",()=>{const headers=["Period","Records","Settled","Pending","Settled stake","Net P/L","ROI","Cumulative P/L","Cumulative ROI","Period-end drawdown"];exportFile("odds-profit-period-"+reviewPeriod+".csv","\uFEFF"+[headers,...timeRows.map(g=>[g.label,g.count,g.settled,g.pending,g.stake,g.net,g.roi,g.cumulative,g.cumulativeROI,g.periodEndDrawdown])].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}));
  p.append(bar,out);show();
 }
 const LOCAL_DB="rallybook-odds-profit-local-v1";
