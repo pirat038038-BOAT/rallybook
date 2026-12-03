@@ -7,7 +7,7 @@ const fixtureRequests=[];let fixtureFail=false;
 const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://localhost").pathname.replace(/^\/api\/data\//,"").replace(/^\//,"");
  if(p==="sports-daily/football/2026-12-03.json.gz"){fixtureRequests.push(req.method);if(fixtureFail){res.writeHead(503);res.end("fixture unavailable");return;}res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"football",date:"2026-12-03",matches:[{id:"f-1",date:"2026-12-03",a:"Alpha FC",b:"Beta FC",competition:"Demo League",country:"TH",time:"12:00",status:"scheduled"}]})));return;}
  if(p==="odds-history/football/2026-12-03.json.gz"){const base={matchId:"f-1",sport:"football",a:"Alpha FC",b:"Beta FC",market:"1x2",period:"full",unit:"match",bookmaker:"Demo Book",provider:"Demo Source",phase:"opening",checkedAt:"2026-12-03T00:00:00Z"};res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"football",date:"2026-12-03",records:[{...base,selection:"1",price:2},{...base,selection:"X",price:3},{...base,selection:"2",price:4},{...base,matchId:"other",selection:"1",price:5}]})));return;}
- if(p==="sports-daily/basketball/2026-12-03.json.gz"){res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"basketball",date:"2026-12-03",matches:[{id:"b-1",date:"2026-12-03",a:"Alpha BC",b:"Beta BC",competition:"Demo League",country:"TH",time:"12:00",status:"completed",winner:1,score:[80,70],provider:"Demo Source",checkedAt:"2026-12-02T00:00:00Z"}]})));return;}
+ if(p==="sports-daily/basketball/2026-12-03.json.gz"){res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"basketball",date:"2026-12-03",matches:[{id:"b-1",date:"2026-12-03",a:"Alpha BC",b:"Beta BC",competition:"Demo League",country:"TH",time:"12:00",status:"completed",winner:1,score:[80,70],provider:"Demo Source",checkedAt:"2026-12-03T05:30:00Z"}]})));return;}
  if(p==="odds-history/basketball/2026-12-03.json.gz"){const base={matchId:"b-1",sport:"basketball",a:"Alpha BC",b:"Beta BC",market:"moneyline",period:"full",unit:"match",bookmaker:"Demo Book",provider:"Demo Source",phase:"opening",checkedAt:"2026-12-03T00:00:00Z"};res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"basketball",date:"2026-12-03",records:[{...base,selection:"A",price:2},{...base,selection:"B",price:2.1}]})));return;}
  if(!allowed.has(p)){res.writeHead(404);res.end();return;}
  res.setHeader("Content-Type",p.endsWith(".js")?"application/javascript":"text/html; charset=utf-8");res.end(fs.readFileSync(path.join(root,p)));});
@@ -169,6 +169,22 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   assert.equal(await resultGraph.locator('circle[data-result="Loss"]').count(),1);
   assert.equal(await resultGraph.locator('circle[data-result="Win"]').getAttribute("fill"),"#175ad0");
   assert.equal(await resultGraph.locator('circle[data-result="Loss"]').getAttribute("fill"),"#b51f32");
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  await page.getByText("ตรวจสอบผลตาม Market (Manual Score Model)",{exact:true}).click();
+  await page.getByLabel("Result model market",{exact:true}).selectOption("handicap");
+  await page.getByLabel("Result model period",{exact:true}).selectOption("regulation");
+  await page.getByLabel("Result model unit",{exact:true}).selectOption("goals");
+  await page.getByLabel("Result score A",{exact:true}).fill("1");
+  await page.getByLabel("Result score B",{exact:true}).fill("1");
+  await page.getByLabel("Result line (selected side)",{exact:true}).fill("0.25");
+  await click("ตรวจสอบ Score Model");await page.getByText("Confirm score and exact market scope first",{exact:true}).waitFor();
+  await page.getByLabel("Confirm score scope",{exact:true}).check();await click("ตรวจสอบ Score Model");
+  const model=page.getByText("ตรวจสอบผลตาม Market (Manual Score Model)",{exact:true}).locator("..");
+  assert.equal(await model.locator("strong").innerText(),"Half Win");
+  await page.getByLabel("Result line (selected side)",{exact:true}).fill("-0.25");
+  assert.equal(await page.getByLabel("Confirm score scope",{exact:true}).isChecked(),false);
+  await page.getByLabel("Confirm score scope",{exact:true}).check();await click("ตรวจสอบ Score Model");
+  assert.equal(await model.locator("strong").innerText(),"Half Loss");
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
