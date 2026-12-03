@@ -160,13 +160,23 @@ later=stamp+dt.timedelta(hours=1)
 old=M['football_upcoming_observations'](old,[{**ok,'status':'failed'}],day,later.isoformat())
 assert old[selected.isoformat()]['lastAccepted']==3 and old[selected.isoformat()]['lastUsableAt']==stamp.isoformat()
 assert old[selected.isoformat()]['attemptedAt']==later.isoformat()
+# A long-range attempt (including failure) uses the same slot and cooldown.
+plan,far=M['football_upcoming_jobs'](jobs,day,2,later,old)
+assert far==day+dt.timedelta(days=14) and len(plan)==len(jobs) and plan[:2]+plan[3:]==jobs[:2]+jobs[3:]
+old=M['football_upcoming_observations'](old,[{**ok,'date':far.isoformat(),'status':'failed'}],day,later.isoformat())
+assert M['football_upcoming_jobs'](jobs,day,2,later+dt.timedelta(hours=3),old)[1] in visited
+assert M['football_upcoming_jobs'](jobs,day,2,later+dt.timedelta(hours=4),old)[1]==day+dt.timedelta(days=30)
 # A future row needs valid exact identity and Bangkok kickoff date.
 base_days=[day+dt.timedelta(days=i) for i in range(-2,3)]
 row={'id':'espn-football-42','provider':'ESPN','date':'2026-12-06','start':'2026-12-05T18:00:00Z','a':'Home','b':'Away','aId':'1','bId':'2','status':'scheduled'}
 normal={**row,'id':'espn-football-43','date':'2026-12-02','start':'2026-12-02T12:00:00Z'}
 valid,extra=M['football_future_rows']([normal,row],base_days,day,{})
 assert valid==[normal,row] and extra=={selected}
-for invalid in ({**row,'provider':'Scores24'},{**row,'start':'2026-12-05T12:00:00Z'},{**row,'start':'2026-12-06T12:00:00'},{**row,'aId':'2'},{**row,'status':'unconfirmed'},{**row,'date':'2026-12-10','start':'2026-12-10T12:00:00Z'}):
+for offset in (14,30):
+ far=day+dt.timedelta(days=offset)
+ check={**row,'date':far.isoformat(),'start':far.isoformat()+'T12:00:00Z'}
+ assert M['football_future_rows']([check],base_days,day,{})==([check],{far})
+for invalid in ({**row,'provider':'Scores24'},{**row,'start':'2026-12-05T12:00:00Z'},{**row,'start':'2026-12-06T12:00:00'},{**row,'aId':'2'},{**row,'status':'unconfirmed'},{**row,'date':'2027-01-02','start':'2027-01-02T12:00:00Z'}):
  assert M['football_future_rows']([normal,invalid],base_days,day,{})==([normal],set())
 assert M['football_future_rows']([row],base_days,day,{'espn-football-42':{'2026-12-05'}})==([],set())
 assert M['football_future_rows']([row,{**row,'date':'2026-12-07','start':'2026-12-07T12:00:00Z'}],base_days,day,{})==([],set())
