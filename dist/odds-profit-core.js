@@ -481,6 +481,88 @@ function workbookFormulaReport(x,rows){
  sheets[0].charts=[sportChart,marketChart].map((g,i)=>({kind:"bar",title:i?"Net P/L by market":"Net P/L by sport",yTitle:"Net P/L",startRow:g.first,anchorCol:5,anchorRow:1+i*13,heightRows:12,labels:true,series:[{name:"Net P/L",xCol:0,yCol:1,count:g.count,color:"0E7490"}]}));
  sheets[11].filterRange="A6:R"+last;
  S(13).push([7,"Charts","Native Excel charts: cumulative P/L, realized ROI, drawdown, bankroll and net P/L by sport/market. X = log slot in row order; unused slots carry forward. New market labels not listed at export go to Other / unlisted."]);
+ // Calendar report: date is Bet Log entry date, not fixture or settlement date.
+ // Input dates may be ISO text or genuine Excel date serials; no locale DATEVALUE.
+ const serial=d=>Date.parse(d+"T00:00:00Z")/86400000+25569;
+ const iso=n=>new Date((n-25569)*86400000).toISOString().slice(0,10);
+ const dateSerial=f=>'IFERROR(IF(ISNUMBER('+f+'),IF(AND('+f+'>=61,'+f+'<=2958465,MOD('+f+',1)=0),'+f+',0),IF(AND(LEN('+f+')=10,TEXT(DATE(VALUE(LEFT('+f+',4)),VALUE(MID('+f+',6,2)),VALUE(RIGHT('+f+',2))),"yyyy-mm-dd")='+f+'),DATE(VALUE(LEFT('+f+',4)),VALUE(MID('+f+',6,2)),VALUE(RIGHT('+f+',2))),0)),0)';
+ const newest=rows.map(q=>q.date).filter(validDate).sort().at(-1)||new Date().toISOString().slice(0,10);
+ const year=Math.max(1901,Math.min(9998,Number(newest.slice(0,4)))),month=Number(newest.slice(5,7));
+ const yrStart=serial(year+"-01-01"),yrEnd=serial(year+"-12-31");
+ while(S(0).length<50)S(0).push([]);
+ S(0).push(["Calendar performance (Bet Log date)"],["Report year",year],["Daily report month",month],["From date (optional ISO or Excel date)",""],["To date (optional ISO or Excel date)",""],["Sport filter (blank = all)",""],["Market filter (exact, blank = all)",""],["Calendar filter validation","VALID"],["Effective from",yrStart],["Effective to",yrEnd]);
+ const control=S(0).length-8,yr="B"+control,mo="B"+(control+1),fr="B"+(control+2),to="B"+(control+3),sp="B"+(control+4),ma="B"+(control+5),ok="B"+(control+6),lo="B"+(control+7),hi="B"+(control+8);
+ const validationRow=control+6;
+ cell(0,validationRow,2,'IF(AND(ISNUMBER('+yr+'),'+yr+'>=1901,'+yr+'<=9998,MOD('+yr+',1)=0,ISNUMBER('+mo+'),'+mo+'>=1,'+mo+'<=12,MOD('+mo+',1)=0,OR('+fr+'="",'+dateSerial(fr)+'>0),OR('+to+'="",'+dateSerial(to)+'>0),OR('+fr+'="",'+to+'="",'+dateSerial(fr)+'<='+dateSerial(to)+')),"VALID","INVALID FILTER")',false);
+ cell(0,control+7,2,'IF('+ok+'="VALID",MAX(DATE('+yr+',1,1),IF('+fr+'="",0,'+dateSerial(fr)+')),"")',false);
+ cell(0,control+8,2,'IF('+ok+'="VALID",MIN(DATE('+yr+',12,31),IF('+to+'="",2958465,'+dateSerial(to)+')),"")',false);
+ S(0)[control+6][1].style=8;S(0)[control+7][1].style=8;
+ sheets[0].validations=[validation(yr,"whole","1901","between","9998"),validation(mo,"whole","1","between","12"),validation(sp,"list",'"'+Object.values(fixtureSports).join(",")+'"')];
+ sheets[0].conditions=[{range:ok,style:3,f:ok+'<>"VALID"'}];
+ S(12)[reviewHeader-1].push("Calendar date serial","Calendar filter match");
+ const filterRef="'00 Dashboard'!";
+ for(let i=0;i<capacity;i++){
+  const r=reviewStart+i,j=7+i,q=rows[i],d=q?serial(q.date):0;
+  S(12)[r-1].push(d||null,q&&d>=yrStart&&d<=yrEnd?1:0);
+  cell(12,r,12,'IF('+dateSerial("'11 Bet Log'!B"+j)+'>0,'+dateSerial("'11 Bet Log'!B"+j)+',"")',false);
+  S(12)[r-1][11].style=8;
+  cell(12,r,13,'IF(AND('+filterRef+ok+'="VALID",A'+r+'<>"",ISNUMBER(L'+r+'),L'+r+'>='+filterRef+lo+',L'+r+'<='+filterRef+hi+',OR('+filterRef+sp+'="",\'11 Bet Log\'!C'+j+'='+filterRef+sp+'),OR('+filterRef+ma+'="",\'11 Bet Log\'!D'+j+'='+filterRef+ma+')),1,0)',false);
+ }
+ const rr=col=>"'12 Profit Review'!$"+col+"$"+reviewStart+":$"+col+"$"+reviewEnd;
+ const activeRows=rows.filter(q=>q.date.slice(0,4)===String(year)),yearReview=review(activeRows);
+ S(0).push([],["Filtered year totals (includes selected date range)"],["Records",activeRows.length],["Settled",yearReview.settled],["Settled stake",yearReview.stake],["Realized P/L",yearReview.cumulative],["Realized ROI",yearReview.roi]);
+ const totalFirst=S(0).length-4;
+ const filt=f=>'IF('+ok+'="VALID",'+f+',"INVALID FILTER")';
+ cell(0,totalFirst,2,filt("SUM("+rr("M")+")"),false);
+ cell(0,totalFirst+1,2,filt("SUMPRODUCT("+rr("M")+",--ISNUMBER("+R("I")+"))"),false);
+ cell(0,totalFirst+2,2,filt("SUMPRODUCT("+rr("M")+",--ISNUMBER("+R("I")+"),"+R("G")+")"),false);
+ cell(0,totalFirst+3,2,filt("SUMPRODUCT("+rr("M")+",IFERROR(1*"+R("I")+",0))"),false);
+ cell(0,totalFirst+4,2,filt('IF(B'+(totalFirst+2)+'>0,B'+(totalFirst+3)+'/B'+(totalFirst+2)+',"")'),false);
+ function calendarTable(title,period,count){
+  S(0).push([], [title], ["Period","Start","End","Records","Settled","Settled stake","Net P/L","ROI"]);
+  const first=S(0).length+1;
+  for(let i=0;i<count;i++){
+   const n=S(0).length+1,k=i+1;let start,end,fs,fe,fl;
+   if(period==="day"){
+    const days=new Date(Date.UTC(year,month,0)).getUTCDate();
+    start=k<=days?serial(year+"-"+String(month).padStart(2,"0")+"-"+String(k).padStart(2,"0")):null;end=start;
+    fs='IF('+k+'<=DAY(DATE('+yr+','+mo+'+1,0)),DATE('+yr+','+mo+','+k+'),"")';fe="B"+n;fl='TEXT(B'+n+',"yyyy-mm-dd")';
+   }else if(period==="week"){
+    const monday=yrStart-((new Date((yrStart-25569)*86400000).getUTCDay()+6)%7),raw=monday+i*7;
+    start=raw<=yrEnd?Math.max(raw,yrStart):null;end=start===null?null:Math.min(raw+6,yrEnd);
+    const base='DATE('+yr+',1,1)-WEEKDAY(DATE('+yr+',1,1),2)+1+'+(i*7);
+    fs='IF('+base+'<=DATE('+yr+',12,31),MAX(DATE('+yr+',1,1),'+base+'),"")';fe='MIN(DATE('+yr+',12,31),'+base+'+6)';fl='"Week "+TEXT(B'+n+',"yyyy-mm-dd")';
+   }else if(period==="month"||period==="quarter"){
+    const m=period==="month"?k:i*3+1,span=period==="month"?1:3;
+    start=serial(year+"-"+String(m).padStart(2,"0")+"-01");end=new Date(Date.UTC(year,m+span-1,0)).getTime()/86400000+25569;
+    fs='DATE('+yr+','+m+',1)';fe='DATE('+yr+','+(m+span)+',0)';fl=period==="month"?'TEXT(B'+n+',"yyyy-mm")':yr+'&"-Q'+k+'"';
+   }else{start=yrStart;end=yrEnd;fs='DATE('+yr+',1,1)';fe='DATE('+yr+',12,31)';fl=yr+'&""';}
+   const label=start===null?"":period==="week"?"Week "+iso(start):period==="quarter"?year+"-Q"+k:period==="year"?String(year):period==="month"?iso(start).slice(0,7):iso(start);
+   const matches=start===null?[]:activeRows.filter(q=>serial(q.date)>=start&&serial(q.date)<=end),v=review(matches);
+   S(0).push([label,start,end,start===null?null:matches.length,start===null?null:v.settled,start===null?null:v.stake,start===null?null:v.cumulative,v.roi]);
+   const dateGuard=f=>'IF('+ok+'<>"VALID","INVALID FILTER",'+f+')';
+   cell(0,n,2,dateGuard(fs),false);
+   cell(0,n,3,dateGuard('IF(ISNUMBER(B'+n+'),'+fe+',"")'),false);
+   cell(0,n,1,dateGuard('IF(ISNUMBER(B'+n+'),'+fl+',"")'),false);
+   S(0)[n-1][1].style=8;S(0)[n-1][2].style=8;
+   const mask=rr("M")+',--('+rr("L")+'>=B'+n+'),--('+rr("L")+'<=C'+n+')';
+   const measure=f=>dateGuard('IF(ISNUMBER(B'+n+'),'+f+',"")');
+   cell(0,n,4,measure('SUMPRODUCT('+mask+')'),false);
+   cell(0,n,5,measure('SUMPRODUCT('+mask+',--ISNUMBER('+R("I")+'))'),false);
+   cell(0,n,6,measure('SUMPRODUCT('+mask+',--ISNUMBER('+R("I")+'),'+R("G")+')'),false);
+   cell(0,n,7,measure('SUMPRODUCT('+mask+',IFERROR(1*'+R("I")+',0))'),false);
+   cell(0,n,8,measure('IF(F'+n+'>0,G'+n+'/F'+n+',"")'),false);
+  }
+  return first;
+ }
+ calendarTable("Daily report (selected month)","day",31);
+ calendarTable("Weekly report (Monday-based, clipped to selected calendar year)","week",54);
+ const monthlyFirst=calendarTable("Monthly report (selected calendar year)","month",12);
+ calendarTable("Quarterly report (selected calendar year)","quarter",4);
+ calendarTable("Annual report (selected calendar year)","year",1);
+ sheets[0].charts.push({kind:"bar",title:"Monthly net P/L (calendar filters)",yTitle:"Net P/L",startRow:monthlyFirst,anchorCol:9,anchorRow:50,heightRows:13,labels:true,series:[{name:"Net P/L",xCol:0,yCol:6,count:12,color:"0E7490"}]});
+ S(13).push([8,"Calendar filters","Dashboard row 51 onward: select calendar year, month for daily report, optional dates, sport and exact market. Weeks are Monday-based and clipped to the selected year. Filtered tables include entry dates only, and do not change overall charts."]);
+
 
 
  return sheets;
