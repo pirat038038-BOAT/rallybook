@@ -775,4 +775,27 @@ function studioHealth(inputs,log,journal){
  return {ok:result.every(v=>v.status==="PASS"),checks:result};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth};
+
+const activityArchiveAAD="rallybook-studio-activity-v1|PBKDF2-SHA256|600000|AES-256-GCM",activityArchiveLimit=256*1024;
+function activityArchiveRead(value){
+ if(!value||value.schema!==1||value.kind!=="rallybook-studio-activity"||!Array.isArray(value.events)||value.events.length>activityLimit)throw Error("Invalid activity archive");
+ let events=[];for(const e of value.events)events=activityAdd(events,e);
+ return {schema:1,kind:"rallybook-studio-activity",events};
+}
+async function encryptActivityArchive(events,pass){
+ const value=activityArchiveRead({schema:1,kind:"rallybook-studio-activity",events}),plain=new TextEncoder().encode(JSON.stringify(value));
+ if(plain.length>activityArchiveLimit)throw Error("Activity archive exceeds 256 KiB");
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await vaultKey(pass,salt);
+ const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(activityArchiveAAD),tagLength:128},key,plain);
+ return {schema:1,kind:"rallybook-activity-encrypted",kdf:"PBKDF2-SHA256",iterations:vaultIterations,cipher:"AES-256-GCM",salt:vaultB64(salt),iv:vaultB64(iv),data:vaultB64(new Uint8Array(data))};
+}
+async function decryptActivityArchive(v,pass){
+ if(!v||v.schema!==1||v.kind!=="rallybook-activity-encrypted"||v.kdf!=="PBKDF2-SHA256"||v.iterations!==vaultIterations||v.cipher!=="AES-256-GCM")throw Error("Unsupported encrypted activity archive");
+ const salt=vaultBytes(v.salt,16),iv=vaultBytes(v.iv,12),data=vaultBytes(v.data,activityArchiveLimit+16);
+ if(salt.length!==16||iv.length!==12||data.length<16)throw Error("Invalid activity archive");
+ const key=await vaultKey(pass,salt);let plain;
+ try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(activityArchiveAAD),tagLength:128},key,data);}catch{throw Error("Incorrect passphrase or damaged activity archive");}
+ return activityArchiveRead(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain))).events;
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive};
