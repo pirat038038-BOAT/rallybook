@@ -1,1 +1,28 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');const c={URL,URLSearchParams,window:{RallybookHubCore:{esc:s=>String(s??''),day:()=> '2026-11-10'}},location:{href:'https://example.test/career.html'}};vm.createContext(c);vm.runInContext(fs.readFileSync('dist/history-controls.js','utf8'),c);vm.runInContext(fs.readFileSync('dist/career-matches.js','utf8'),c);const C=c.window.RallybookCareerMatches,p={id:'p',name:'Selected',url:'https://example.test/player/p/'};const doc={date:'2026-11-01',players:{a:{name:'Opponent',url:'https://example.test/player/o/'},b:{name:'Selected',url:p.url}},matches:[['te-1','12:00','e','a','b','completed',2,'2-6 4-6',[],'F','singles']]};let r=C.fromArchive(doc,['te-1',doc.date],p,{discipline:'singles'});assert.equal(r.side,1);assert.equal(r.winner,true);assert(C.matchHTML(r,p).includes('ชนะ'));for(const side of [0,1]){for(const status of ['completed','retired']){for(const winner of [true,false]){const html=C.matchHTML({...r,side,status,winner,played:true},p);assert(html.includes(winner?'<b class="win" style="color:#0057C2">ชนะ</b>':'<b class="loss" style="color:#C62828">แพ้</b>'));assert(!html.includes(winner?'color:#C62828':'color:#0057C2'));}}}for(const status of ['scheduled','live','unconfirmed','walkover','cancelled','postponed']){const html=C.matchHTML({...r,status,winner:true},p);assert(!html.includes('style="color:#0057C2"')&&!html.includes('style="color:#C62828"'));}for(const patch of [{winner:null},{played:false}]){const html=C.matchHTML({...r,...patch},p);assert(!html.includes('style="color:#0057C2"')&&!html.includes('style="color:#C62828"'));}assert(C.matchHTML({...r,status:'scheduled',winner:null},p).includes('ยังไม่ยืนยันผล'));assert(!C.completed('walkover',true));assert(C.completed('retired',false));doc.players.a={members:[{name:'p',url:p.url},{name:'Partner',url:'https://example.test/player/q/'}]};doc.players.b={members:[{name:'O1',url:'https://example.test/player/o1/'},{name:'O2',url:'https://example.test/player/o2/'}]};doc.matches[0][10]='doubles';r=C.fromArchive(doc,['te-1',doc.date],p,{discipline:'doubles'});assert.equal(r.winner,false);assert(r.names[0].includes('Partner'));assert(r.names[1].includes('O2'));const entry={event:'e',discipline:'doubles',gender:'mixed',finished:1,wins:0,losses:1,walkovers:0,unresolved:0},target={innerHTML:'',insertAdjacentHTML(_,s){this.innerHTML+=s},querySelector(){return {}}},get=async path=>path.startsWith('careers/details/')?{p:{'e:doubles:mixed':[['te-1',doc.date]]}}:doc;(async()=>{await C.render(target,{events:{e:{title:'Only this tournament'}}},p,'2026',entry,get);assert(target.innerHTML.includes('Only this tournament'));assert(target.innerHTML.includes('Partner'));assert(target.innerHTML.includes('แพ้'));target.historyData=null;await C.render(target,{events:{e:{title:'Event'}}},p,'2026',entry,async path=>{if(path.startsWith('careers/details/'))return {p:{'e:doubles:mixed':[['te-1','2026-11-01']]}};throw Error('offline')});assert(target.innerHTML.includes('ตารางนี้ยังแสดงไม่ครบ'));console.log('Tournament detail isolation, singles/doubles identity, A/B outcome, pending/W/O exclusions and failed-day warning passed')})().catch(e=>{console.error(e);process.exitCode=1});
+
+const chartMatch={id:'test-a',date:'2026-11-01',time:'12:00',discipline:'singles',gender:'women',side:1,names:['Opponent','Selected'],status:'completed',winner:true,opponentRanks:[24],prices:{values:[2.6,1.55],kind:'source_display',date:'2026-11-01',source:'https://example.test/source'}};
+const chartOther={...chartMatch,id:'test-b',date:'2026-11-02',side:0,names:['Selected','Other'],winner:false,prices:{...chartMatch.prices,values:[1.7,2.2]}};
+const missingQuote={...chartMatch,id:'test-c',date:'2026-11-03',prices:{...chartMatch.prices,values:[1.7,null]}};
+const pair={...chartMatch,id:'test-d',discipline:'doubles',gender:'mixed',opponentRanks:[20,40]};
+const chartRows=C.historyPriceRows([pair,missingQuote,chartOther,chartMatch]);
+assert.equal(chartRows.length,4);
+assert.equal(chartRows.find(p=>p.id==='test-a').own,1.55);
+assert.equal(chartRows.find(p=>p.id==='test-a').opp,2.6);
+assert.equal(chartRows.find(p=>p.id==='test-b').own,1.7);
+assert.equal(chartRows.find(p=>p.id==='test-b').opp,2.2);
+assert.equal(chartRows.find(p=>p.id==='test-c').own,null);
+assert.equal(chartRows.find(p=>p.id==='test-c').opp,null);
+assert.equal(chartRows.find(p=>p.id==='test-d').rank,30);
+assert.equal(C.historyPriceRows([{...pair,opponentRanks:[20,null]}])[0].rank,null);
+assert.equal(C.historyPriceRows([{...chartMatch,prices:{...chartMatch.prices,date:'2026-11-02'}}])[0].own,null);
+assert.equal(C.historyPriceRows([{...chartMatch,side:2}])[0].opp,null);
+assert.equal(C.historyPriceRows([{...chartMatch,status:'walkover'}])[0].outcome,'pending');
+assert.equal(C.historyPriceRows([{...chartMatch,gender:'unknown'}]).length,0);
+assert.equal(C.historyPriceRows([{...chartMatch,warning:'identity conflict'}]).length,0);
+const priceChart=C.historyPriceChart([pair,missingQuote,chartOther,chartMatch]);
+for(const expected of ['1.55','2.60','1.70','2.20','เดี่ยวหญิง','คู่ผสม','#0057C2','#C62828','ไม่มีคู่ราคา 1','ราคา A/B'])assert(priceChart.includes(expected),expected);
+assert(!priceChart.includes('NaN')&&!priceChart.includes('Infinity'));
+assert(C.historyPriceChart([]).includes('ยังไม่มีแมตช์'));
+const gapChart=C.historyPriceChart([chartMatch,{...missingQuote,date:'2026-11-02'},{...chartOther,date:'2026-11-03'}]);
+assert(/<path d="M[^"]+ M[^"]+" fill="none" stroke="#16644f"/.test(gapChart),'missing price must break line');
+console.log('Career historical paired price chart: exact selected side, all disciplines, gaps, rank average, provenance and outcome markers passed');
