@@ -225,6 +225,35 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await page.getByLabel("Confirm score scope",{exact:true}).check();await click("ตรวจสอบ Score Model");
   assert.equal(await model.locator("strong").innerText(),"Half Loss");
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  await click("13 Import Export");
+  await page.getByText("Private Backup · สำรองข้อมูลเข้ารหัส",{exact:true}).click();
+  const password="synthetic-test-passphrase-2026";
+  const fillVault=async(confirm=false)=>{await page.getByLabel("Private backup passphrase",{exact:true}).fill(password);if(confirm)await page.getByLabel("Confirm private backup passphrase",{exact:true}).fill(password);};
+  await fillVault(true);const encryptedFile=await download("Export encrypted private backup");
+  const encrypted=JSON.parse(fs.readFileSync(encryptedFile,"utf8"));
+  assert.equal(encrypted.cipher,"AES-256-GCM");assert.equal(encrypted.iterations,600000);
+  assert.ok(!JSON.stringify(encrypted).includes("My sample record"));assert.ok(!JSON.stringify(encrypted).includes(password));
+  const checked=await page.evaluate(async({encrypted,password})=>{
+   const decoded=await decryptPrivateBundle(encrypted,password);
+   let wrong=false,tampered=false;
+   try{await decryptPrivateBundle(encrypted,"different-test-password");}catch{wrong=true;}
+   const changed={...encrypted,data:(encrypted.data[0]==="A"?"B":"A")+encrypted.data.slice(1)};
+   try{await decryptPrivateBundle(changed,password);}catch{tampered=true;}
+   const duplicate=await encryptPrivateBundle(privateBundle(x,rows,manualJournal),password);
+   return {wrong,tampered,randomized:duplicate.salt!==encrypted.salt&&duplicate.iv!==encrypted.iv,studio:JSON.stringify({inputs:decoded.inputs,log:decoded.log}),events:decoded.journal.events.length};
+  },{encrypted,password});
+  assert.equal(checked.wrong,true);assert.equal(checked.tampered,true);assert.equal(checked.randomized,true);assert.equal(checked.studio,before);assert.equal(checked.events,2);
+  await fillVault(true);await click("Save encrypted snapshot");await status("บันทึก encrypted snapshot แล้ว");
+  assert.equal(await page.evaluate(async()=> (await localRequest("get",undefined,"encrypted-private-bundle")).cipher),"AES-256-GCM");
+  await page.reload();await click("13 Import Export");await page.getByText("Private Backup · สำรองข้อมูลเข้ารหัส",{exact:true}).click();
+  assert.equal(await page.evaluate(()=>rows.length),0);await fillVault();await click("Load encrypted snapshot");await status("โหลด Private Backup แล้ว");
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);assert.equal(await page.evaluate(()=>manualJournal.events.length),2);
+  await page.getByText("Private Backup · สำรองข้อมูลเข้ารหัส",{exact:true}).click();
+  await page.getByLabel("Encrypted private backup file",{exact:true}).setInputFiles(encryptedFile);
+  await fillVault();await click("Restore encrypted file");await status("โหลด Private Backup แล้ว");
+  await page.getByText("Private Backup · สำรองข้อมูลเข้ารหัส",{exact:true}).click();
+  await click("Delete encrypted snapshot");await status("ลบ encrypted snapshot แล้ว");
+  assert.equal(await page.evaluate(()=>localRequest("get",undefined,"encrypted-private-bundle")),undefined);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
