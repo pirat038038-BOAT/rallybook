@@ -84,9 +84,65 @@ function showAudit(report){
  root.append(el("p","Web รวมเฉพาะช่วงที่ CONFIG กำหนดสำหรับทั้ง A และ B; Excel ต้นแบบมีสูตร Points ที่รวมครบ 5 ช่วง และสูตร Units B ใช้ <= ในบางเงื่อนไข จึงอาจต่างกันเมื่อแก้ช่วงหรือคะแนน. เก็บสูตรเดิมใน Preview และไม่แก้ไขไฟล์ต้นฉบับ."));
 }
 function showPreview(s){const root=$("previewBox");root.replaceChildren();names.forEach(name=>{const cells=s[name],d=el("details"),summary=el("summary",name+" · "+Object.keys(cells).length+" เซลล์ (กดดูทั้งหมด)"),wrap=el("div",undefined,"scroll");d.append(summary,wrap);table(wrap,["Cell","Original value / cached value","Formula (ไม่รัน)"],Object.entries(cells).map(([k,v])=>[k,v.value,v.formula===undefined?"":"="+v.formula]));root.append(d);});}
+
+function snapshotSheets(d){
+ checkData(d);if(d.tests.some(t=>Math.abs(settle(...t.slice(0,7)).net-t[7])>1e-7))throw Error("Reference tests ไม่ผ่าน");
+ const s=Object.fromEntries(names.map(n=>[n,{}]));
+ const put=(n,row,arr)=>arr.forEach((value,i)=>{if(value!==null&&value!==undefined&&value!=="")s[n][String.fromCharCode(65+i)+row]={value};});
+ put("START",1,["MULTI-SPORT | SCORE SIMULATOR • WEB SNAPSHOT"]);
+ put("START",2,["Values only; reimport to recalculate."]);
+ [["เป้าหมาย","จำลอง 30 สถานการณ์ x 8 บิลพร้อมกัน"],["1 • CONFIG","เลือกกีฬา หน่วยคะแนน และจำนวนช่วงที่ใช้งาน"],["2 • BETS","ป้อนประเภทเดิมพัน, Side, Line, Odds, Stake และช่วงตัดสิน"],["3 • SCENARIOS","แก้คะแนน 1–5 ช่วง/เซตของสกอร์จำลอง 30 แบบ"],["4 • RESULTS","ดู P/L ตามทุกบิล × ทุก Scenario"],["5 • ENGINE","ตารางคำนวณแยก 2 ครึ่งราคา สำหรับ 0.25 / 0.75"],["6 • RULES","ข้อจำกัดและ mapping กติกาแต่ละกีฬา"],["หมายเหตุ","ต้นแบบตัวเลข ไม่เชื่อมต่อราคาจริง/ผลจริง"],["สีน้ำเงิน","กำไร (P/L > 0)"],["สีแดง","ขาดทุน (P/L < 0)"],["สีเหลือง","คืนทุน (P/L = 0)"]].forEach((a,i)=>put("START",i+3,a));
+ configKeys.forEach((k,i)=>put("CONFIG",i+3,[k,d.config[i]]));
+ [["Metric","Points = รวมแต้มเฉพาะช่วงที่เลือก / Units won = จำนวนช่วงที่ชนะ"],["Phases","Football 2 halves; Basketball 4 quarters; Tennis 3/5 sets"],["In-play","คะแนนปลายช่วงเป้าหมาย ไม่ใช่สกอร์ ณ เวลาวางเดิมพัน"],["Odds","ใช้ Decimal Odds เท่านั้น"],["AH","Asian handicap จากผลต่างหน่วยคะแนนตาม Metric"],["OU","ใช้คะแนนรวมของหน่วย Metric ที่กำหนด"]].forEach((a,i)=>put("CONFIG",12+i,a));
+ const headers={BETS:["Bill ID","Market","Pick","Line","Odds","Stake","Period","Enabled","Description","P/L min","P/L max","Notes"],SCENARIOS:["No.","Scenario","P1 A","P1 B","P2 A","P2 B","P3 A","P3 B","P4 A","P4 B","P5 A","P5 B","Points A","Points B","Units A","Units B","Metric A","Metric B","Total"],ENGINE:["Scenario","Bill","Market","Pick","Line","Odds","Stake","Metric A","Metric B","Diff","Component 1","Component 2","P/L 1","P/L 2","Net P/L","Outcome"],RULES:["Sport","Phases","Metric","Common periods","Example markets","Important settlement notes"],TEST_CASES:["Market","Pick","Line","Score A","Score B","Odds","Stake","Expected P/L"]};
+ for(const [n,h] of Object.entries(headers))put(n,n==="SCENARIOS"?4:3,h);
+ put("RESULTS",4,["No.","Score",...d.bets.map(b=>b[0]),"Net P/L","Status"]);
+ const perBill=d.bets.map(()=>[]),totals=[];
+ d.scenarios.forEach((row,i)=>{
+  const m=metrics(row,d.config),score=m.x+":"+m.y;
+  put("SCENARIOS",i+5,[row[0],score,...row.slice(1),m.a,m.b,m.u,m.v,m.x,m.y,m.x+m.y]);
+  const values=d.bets.map((b,j)=>{
+   const z=b[7]==="Yes"&&b[6]===d.config[4]?settle(b[1],b[2],b[3],m.x,m.y,b[4],b[5]):null;
+   put("ENGINE",4+i*8+j,[row[0],...b.slice(0,6),m.x,m.y,m.x-m.y,z?.c1,z?.c2,z?.p1,z?.p2,z?.net,z?.outcome??"SKIP"]);
+   if(z)perBill[j].push(z.net);return z?.net??null;
+  });
+  const net=values.some(v=>v!==null)?values.reduce((a,v)=>a+(v??0),0):null;
+  if(net!==null)totals.push(net);
+  put("RESULTS",i+5,[row[0],score,...values,net,net===null?"SKIP":net>1e-7?"PROFIT":net< -1e-7?"LOSS":"BREAK EVEN"]);
+ });
+ d.bets.forEach((b,i)=>{const v=perBill[i];put("BETS",i+4,[...b.slice(0,9),v.length?Math.min(...v):null,v.length?Math.max(...v):null,b[9]]);});
+ put("RESULTS",37,["METRIC","VALUE"]);
+ [["Best scenario",totals.length?Math.max(...totals):null],["Worst scenario",totals.length?Math.min(...totals):null],["Positive outcomes",totals.filter(n=>n>1e-7).length],["Negative outcomes",totals.filter(n=>n< -1e-7).length]].forEach((a,i)=>put("RESULTS",38+i,a));
+ d.rules.forEach((a,i)=>put("RULES",4+i,a));d.tests.forEach((a,i)=>put("TEST_CASES",4+i,a));
+ put("RULES",16,["สถานะ: PROTOTYPE • หนึ่ง Score Metric และหนึ่ง Period ต่อครั้ง"]);
+ put("RULES",17,["ยังไม่รองรับ: หลาย period, score ณ เวลาวางเดิมพัน, OT/retirement/void, ช่วง >5, handicap เกมเทนนิสอัตโนมัติ"]);
+ put("RULES",18,["30 สมมติฐาน ไม่ใช่ความน่าจะเป็น; ไม่ตรวจสกอร์ตามกติกาทุกกีฬา"]);
+ put("TEST_CASES",17,["Reference cases are not exhaustive tests of Excel formulas."]);
+ return s;
+}
+function encodeSnapshotCsv(s){
+ const quote=v=>'"'+String(v).replaceAll('"','""')+'"';
+ const rows=[["sheet","cell","value_json"]];
+ for(const n of names)for(const [addr,{value}] of Object.entries(s[n]))rows.push([n,addr,JSON.stringify(value)]);
+ return "\ufeff"+rows.map(r=>r.map(quote).join(",")).join("\r\n");
+}
+function decodeSnapshotCsv(text){
+ if(text.length>12*1024*1024)throw Error("CSV เกิน 12 MB");
+ text=text.replace(/^\ufeff/,"");const rows=[];let row=[],field="",quoted=false,closed=false;
+ function push(){row.push(field);field="";closed=false;}
+ function finish(){push();rows.push(row);row=[];if(rows.length>15000)throw Error("CSV เกินจำนวนแถว");}
+ for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else{quoted=false;closed=true;}}else field+=c;continue;}if(c==='"'&&!field&&!closed){quoted=true;continue;}if(c===","){push();continue;}if(c==="\r"||c==="\n"){if(c==="\r"&&text[i+1]==="\n")i++;finish();continue;}if(closed||c==='"')throw Error("CSV quoting ไม่ถูกต้อง");field+=c;}
+ if(quoted)throw Error("CSV quote ไม่ครบ");if(field||row.length||closed)finish();
+ if(JSON.stringify(rows.shift())!==JSON.stringify(["sheet","cell","value_json"]))throw Error("ใช้ CSV รูปแบบ snapshot ของ Rallybook เท่านั้น");
+ const s=Object.fromEntries(names.map(n=>[n,{}]));
+ for(const r of rows){if(r.length!==3||!names.includes(r[0])||!/^[A-S][1-9][0-9]{0,2}$/.test(r[1])||Object.hasOwn(s[r[0]],r[1]))throw Error("CSV sheet/cell ไม่ถูกต้องหรือซ้ำ");const value=JSON.parse(r[2]);if(typeof value!=="string"&&!(typeof value==="number"&&Number.isFinite(value)))throw Error("CSV value ไม่ถูกต้อง");s[r[0]][r[1]]={value};}
+ if(names.some(n=>!Object.keys(s[n]).length))throw Error("CSV ต้องมีครบ 8 sheets");return s;
+}
+function downloadSnapshot(){try{const s=snapshotSheets(state),blob=new Blob([encodeSnapshotCsv(s)],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="rallybook-score-simulation-snapshot.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$("snapshotStatus").textContent="ส่งออกครบ 8 Sheets (snapshot values only)";}catch(e){$("snapshotStatus").textContent="ส่งออกไม่ได้: "+e.message;}}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
-$("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!f.name.toLowerCase().endsWith(".xlsx"))throw Error("เลือกไฟล์ .xlsx ก่อน");$("status").textContent="กำลังตรวจไฟล์…";const sheets=await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
+$("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});render();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);render();
