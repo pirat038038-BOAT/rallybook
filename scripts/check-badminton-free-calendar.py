@@ -469,3 +469,34 @@ assert Y['enrich_fixture_calendar']([dict(fixtures[0])],ambiguous,calendar_now)[
 assert Y['enrich_fixture_calendar']([dict(fixtures[1],country='Malaysia')],calendar_cache,calendar_now)['countryConflict']==1
 assert Y['enrich_fixture_calendar']([dict(fixtures[1],sourceConflicts=[{}])],calendar_cache,calendar_now)['matched']==0
 print('PASS: exact calendar title/date metadata, country consistency, currency uncertainty and stale evidence removal')
+
+# When the results request uses the last paced slot, a calendar request
+# rejected locally must not create a false two-hour retry cooldown.
+import os,json
+from unittest.mock import patch,MagicMock
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);ledger=p/'quota.json';cache=p/'calendar.json'
+ clock=dt.datetime.now(dt.timezone.utc)
+ ceiling=Y['FREE_CAP']*(clock.hour+1)//24
+ Y['save_json'](ledger,{'date':clock.date().isoformat(),'attempts':ceiling-1,'hour':clock.strftime('%Y-%m-%dT%H'),'hourAttempts':0})
+ body=json.dumps({'data':[],'meta':{'as_of':clock.isoformat()}}).encode()
+ with patch.dict(os.environ,{'BADMINTONAPI_FREE_KEY':'offline-test','BADMINTONAPI_PUBLICATION_APPROVED':'true'}),patch('urllib.request.urlopen') as net:
+  response=net.return_value.__enter__.return_value
+  response.headers={};response.read.return_value=body
+  rows,reports=Y['collect_free'](clock,{clock.date().isoformat()},cache,ledger)
+  assert not rows and net.call_count==1
+  assert reports[0]['status']=='ok' and any(r['scope']=='season_calendar' and r['status']=='deferred' for r in reports)
+  assert not Y['read_json'](cache,{}).get('optionalAttempts')
+  assert Y['read_json'](ledger,{})['attempts']==ceiling
+# A real optional request that fails still records its attempt, preserving
+# existing cooldown behavior without spending extra requests.
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);calls=[]
+ def fail_optional(url):
+  calls.append(url)
+  if '/calendar' in url:raise OSError('offline fixture')
+  return {'data':[],'meta':{'as_of':clock.isoformat()}}
+ rows,reports=Y['collect_free'](clock,{clock.date().isoformat()},p/'calendar.json',p/'quota.json',fail_optional)
+ assert len(calls)==2 and len(Y['read_json'](p/'calendar.json',{})['optionalAttempts'])==1
+ assert any(r['scope']=='season_calendar' and r['status']=='failed' for r in reports)
+print('PASS: local quota deferrals do not consume optional endpoint cooldown; real failures do')
