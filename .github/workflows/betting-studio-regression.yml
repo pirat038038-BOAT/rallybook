@@ -28,7 +28,7 @@ jobs:
       - run: |
           for f in dist/betting-studio*.js; do node --check "$f"; done
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
