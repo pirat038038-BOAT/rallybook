@@ -131,6 +131,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await click("ประวัติราคา football:f-1");await page.getByText("ประวัติราคาที่บันทึก · Alpha FC / Beta FC",{exact:true}).waitFor();
   assert.ok((await page.locator("#panels").innerText()).includes("พบ 3 แถว · แสดง 3 แถว"));
   await page.getByLabel("Archive Bookmaker",{exact:true}).selectOption("Demo Book");
+  await page.getByText("Historical Odds · Point-in-time audit",{exact:true}).click();
+  await page.getByLabel("Historical cutoff (ISO + timezone)",{exact:true}).fill("2026-12-03T00:00:00Z");
+  await click("Check historical movement");await status("ตรวจสอบ Historical Movement แล้ว");
+  assert.ok(await page.getByText("Insufficient observations for movement",{exact:true}).isVisible());
+
   const graph=page.getByRole("img",{name:"Historical odds by selection"});assert.ok(await graph.isVisible());assert.equal(await graph.locator("polyline").count(),3);assert.equal(await graph.locator("circle").count(),3);
   await page.getByLabel("Chart time basis",{exact:true}).selectOption("quotedAt");await page.getByText("ไม่มีข้อมูลที่ยืนยันเวลาและแหล่งสำหรับวาดกราฟ",{exact:true}).waitFor();assert.equal(await graph.count(),0);
   await page.getByLabel("Chart time basis",{exact:true}).selectOption("checkedAt");assert.ok(await graph.isVisible());
@@ -411,6 +416,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await page.getByLabel("Score forecast market",{exact:true}).selectOption("1x2");
   await page.getByLabel("Confirm score forecast scope",{exact:true}).check();await click("Calculate score forecast");await status("คำนวณ Score Forecast แล้ว");
   assert.ok(await page.getByText("All score scenarios (1681)",{exact:true}).isVisible());
+  await page.getByLabel("Score forecast model",{exact:true}).selectOption("inplay");
+  await page.getByLabel("Current score A",{exact:true}).fill("2");await page.getByLabel("Current score B",{exact:true}).fill("1");
+  await page.getByLabel("Elapsed minutes",{exact:true}).fill("90");
+  await page.getByLabel("Assumed total minutes",{exact:true}).fill("90");
+  await page.getByLabel("Confirm score forecast scope",{exact:true}).check();await click("Calculate score forecast");await status("คำนวณ Score Forecast แล้ว");
+  const liveFile=await download("Export score forecast CSV"),liveText=fs.readFileSync(liveFile,"utf8");
+  assert.ok(liveText.includes("conditional-remaining-poisson-v1"));assert.ok(liveText.includes('"remainingA","0"'));
   await page.getByLabel("Score forecast sport",{exact:true}).selectOption("basketball");
   assert.equal(await page.getByLabel("Score forecast model",{exact:true}).inputValue(),"manual");
   assert.equal(await page.getByLabel("Score forecast unit",{exact:true}).inputValue(),"points");
