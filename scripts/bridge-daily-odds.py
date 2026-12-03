@@ -17,6 +17,44 @@ def complete_existing(row,sport,now):
     if not name or R['named_book'](s[1])!=name or q.get('sameBookmaker') is False:return None
     if sport=='football' and (not valid_price(q.get('draw')) or R['named_book']({'bookmaker':q.get('drawBookmaker')})!=name):return None
     return t
+def football_double_chance(rows, records, now):
+    """Keep the latest complete, single-book observation for each verified match."""
+    counts=collections.Counter(r.get('id') for r in rows)
+    fixtures={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and not r.get('sourceConflicts')}
+    groups={}
+    for q in records:
+        if q.get('market')!='doubleChance' or q.get('provider')!='MoviOdds' or q.get('source')!='https://moviodds.com/odds?sport=soccer':continue
+        row=fixtures.get(q.get('matchId'))
+        if not row or not row.get('a') or row['a']==row.get('b') or (q.get('a'),q.get('b'))!=(row['a'],row.get('b')):continue
+        choice=q.get('selection');period=q.get('period')
+        if choice not in ('1X','12','X2') or period not in ('match','match-inplay') or q.get('unit')!='winner' or q.get('line') not in (None,''):continue
+        if q.get('identityVerified') is False or not valid_price(q.get('price')) or q.get('phase') not in ('source_display','live') or R['historical'](q):continue
+        observed=R['instant'](q.get('checkedAt'));book=R['named_book'](q)
+        if not book or not observed or observed>now or not R['valid_id'](q.get('sourceMatchId')) or q.get('observationBasis')!='market_polled_at':continue
+        stage=R['quote_stage'](q)
+        if stage=='inplay' and period!='match-inplay' or period=='match-inplay' and stage!='inplay':continue
+        key=(row['id'],str(q['sourceMatchId']),book,observed,period,stage)
+        groups.setdefault(key,{}).setdefault(choice,set()).add(q['price'])
+    latest={}
+    for (mid,sid,book,stamp,period,stage),legs in groups.items():
+        if set(legs)!={'1X','12','X2'} or any(len(values)!=1 for values in legs.values()):continue
+        quote={'prices':{k:next(iter(legs[k])) for k in ('1X','12','X2')},'checkedAt':stamp.isoformat(),
+               'bookmaker':book,'provider':'MoviOdds','sourceMatchId':sid,'period':period,'stage':stage}
+        order=(stamp,book)
+        if mid not in latest or order>latest[mid][0]:
+            latest[mid]=(order,quote)
+        elif order==latest[mid][0] and quote!=latest[mid][1]:
+            latest[mid]=(order,None)
+    changed=0
+    for row in rows:
+        value=latest.get(row.get('id'))
+        quote=value[1] if value else None
+        if row.get('doubleChanceQuote')==quote:continue
+        if quote is None:row.pop('doubleChanceQuote',None)
+        else:row['doubleChanceQuote']=quote
+        changed+=1
+    return changed
+
 def bridge(doc,archive,sport,day,now):
     rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
     result={'fixtures':len(rows),'eligibleScheduled':0,'updated':0,'filledOrCompleted':0,'refreshed':0,'archiveAvailable':False,'completeRecentBefore':None,'completeRecentAfter':None,'eligibleWithoutRecentPrice':None,'candidateMatches':0,'updatedByProvider':{}}
@@ -31,6 +69,9 @@ def bridge(doc,archive,sport,day,now):
     result['eligibleWithoutRecentPrice']=len(eligible)-result['completeRecentBefore']
     if not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
     result['archiveAvailable']=True
+    if sport=='football':
+        result['doubleChanceChanged']=football_double_chance([r for r in rows if r.get('date')==day],archive['records'],now)
+
     if sport=='badminton':
         projector=runpy.run_path(str(ROOT/'scripts/sync-badminton-daily-odds.py'))
         stats=projector['apply'](doc,archive,now)
@@ -102,7 +143,7 @@ def main():
             doc=read(path)
             if doc is None:continue
             stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
-            if stats['updated'] or stats.get('archiveEvidenceChanged'):
+            if stats['updated'] or stats.get('archiveEvidenceChanged') or stats.get('doubleChanceChanged'):
                 doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
             report['sports'][sport][day]=stats
     p=D/'sports-daily/archive-odds-bridge-health.json';tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')));tmp.replace(p)
