@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),W=require('../dist/sports-research-walk.js'),E=require('../dist/sports-research-tennis-elo.js');
+const q={from:'2026-11-01',split:'2026-11-17',to:'2026-11-30',gender:'men',discipline:'singles',surface:'hard'};
+const rows=Array.from({length:30},(_,i)=>Array.from({length:4},(_,j)=>({id:'m'+i+'-'+j,availableDay:'2026-11-'+String(i+1).padStart(2,'0'),aKey:'A',bKey:'B',a:'A',b:'B',winner:i%4===0?2:1,gender:'men',discipline:'singles',surface:'hard'}))).flat();
+const days=[{rows}],r=W.walk(E,days,q,7);
+assert.equal(r.folds.length,2);assert.equal(r.folds[0].trainTo,'2026-11-16');assert.equal(r.folds[0].from,q.split);assert.equal(r.folds[1].from,'2026-11-24');
+assert.equal(r.testN,56);assert.equal(r.models.length,3);assert.equal(r.models[0].rows.length,56);assert.equal(new Set(r.models[0].rows.map(v=>v.id)).size,56);
+assert.ok(r.folds.every(f=>f.selected));assert.equal(r.models[1].rows[0].id,r.models[0].rows[0].id);
+const changed=rows.map(v=>v.availableDay>=q.split?{...v,winner:3-v.winner}:v),c=W.walk(E,[{rows:changed}],q,7);
+assert.equal(c.folds[0].k,r.folds[0].k);assert.equal(c.models[0].rows[0].p,r.models[0].rows[0].p);
+assert.equal(c.models[0].rows[1].p,r.models[0].rows[1].p);
+const tiny=W.walk(E,days,{...q,split:'2026-11-02',to:'2026-11-03'},3);
+assert.equal(tiny.folds[0].selected,false);assert.equal(tiny.folds[0].k,32);assert.equal(tiny.models.length,0);
+assert.throws(()=>W.walk(E,days,q,4));assert.throws(()=>W.walk(E,days,{...q,to:'2026-12-31'},7));
+console.log('18 expanding-window assertions passed');

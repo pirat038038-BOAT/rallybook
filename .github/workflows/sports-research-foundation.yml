@@ -11,6 +11,8 @@ on:
       - 'tests/sports-research-performance.cjs'
       - 'tests/sports-research-diagnostics.cjs'
       - 'tests/sports-research-simulation.cjs'
+      - 'tests/sports-research-walk.cjs'
+      - 'tests/sports-research-release.cjs'
       - '.github/workflows/sports-research-foundation.yml'
   workflow_dispatch:
 permissions:
@@ -38,3 +40,6 @@ jobs:
       - run: node tests/sports-research-diagnostics.cjs
       - run: node --check dist/sports-research-simulation-ui.js
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-simulation.cjs
+      - run: node --check dist/sports-research-walk-ui.js
+      - run: node tests/sports-research-walk.cjs
+      - run: node tests/sports-research-release.cjs

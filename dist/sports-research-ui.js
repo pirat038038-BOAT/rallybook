@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const R=window.RallybookResearch,$=id=>document.getElementById(id),fmt=v=>v===null||v===undefined?'—':v.toLocaleString('en-US'),p=v=>v===null||v===undefined?'—':v.toFixed(2)+'%',time=v=>v===null?'—':new Date(v).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}),today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 const el=(tag,t,parent)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(parent)parent.append(n);return n};
-let docs={},sequence=0,qualityRows=[];
+let docs={},sequence=0,qualityRows=[],loading=false,active=[];
 const sport=$('sport'),from=$('from'),to=$('to');
 for(const [k,v] of Object.entries(R.SPORTS)){const o=el('option',v,sport);o.value=k}
 const day=today();to.value=day;from.value=new Date(Date.parse(day+'T00:00:00Z')-6*86400000).toISOString().slice(0,10);
@@ -16,7 +16,7 @@ function graph(rows){
 function renderQuality(){
  const h=$('quality-chart'),status=$('quality-status');h.replaceChildren();$('quality-table').replaceChildren();qualityRows=[];$('quality-export').disabled=true;
  try{qualityRows=R.quality(sport.value,docs,from.value,to.value,$('period').value)}catch(e){status.textContent=e.message;return}
- const available=qualityRows.some(r=>r.indexAvailable);
+ const available=qualityRows.some(r=>r.indexAvailable);if(loading){status.textContent='กำลังโหลดรายงาน';qualityRows=[];return}
  if(!available){status.textContent='ไม่สามารถอ่าน index ของกีฬานี้ได้';return}
  status.textContent=R.SPORTS[sport.value]+' · '+qualityRows.length+' ช่วง · ช่อง — หมายถึงไม่มีหลักฐานหรือประเมินไม่ได้';
  for(const r of qualityRows.slice(-30)){
@@ -47,12 +47,12 @@ function render(){
  table($('detail'),['วันที่','Match','มีราคา','Coverage snapshot','ตรวจ index (ไทย)'],(rows||[]).slice().reverse().map(r=>[r.date,fmt(r.matches),fmt(r.priced),p(r.coverage),time(r.checked)]));
  renderQuality();renderFresh();
 }
-async function load(){const token=++sequence;$('load-status').textContent='กำลังโหลด index และรายงาน…';const paths={tennis:'daily/index.json',sports:'sports-daily/index.json',enrichment:'sports-daily/enrichment-health.json',health:'daily/update-health.json'};const results=await Promise.allSettled(Object.entries(paths).map(async([k,path])=>{
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
- try{const res=await fetch(path,{cache:'no-store',signal:controller.signal});if(!res.ok)throw Error('HTTP '+res.status);return [k,await res.json()]}finally{clearTimeout(timer)}
+async function load(){const token=++sequence;active.forEach(c=>c.abort());active=[];docs={};loading=true;render();$('load-status').textContent='กำลังโหลด index และรายงาน…';const paths={tennis:'daily/index.json',sports:'sports-daily/index.json',enrichment:'sports-daily/enrichment-health.json',health:'daily/update-health.json'};const results=await Promise.allSettled(Object.entries(paths).map(async([k,path])=>{
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);active.push(controller);
+ try{const res=await fetch(path,{cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});if(!res.ok)throw Error('HTTP '+res.status);return [k,await res.json()]}finally{clearTimeout(timer)}
  }));
  if(token!==sequence)return;
- docs={};const errors=[];results.forEach((v,i)=>{if(v.status==='fulfilled')docs[v.value[0]]=v.value[1];else errors.push(Object.keys(paths)[i])});
+ loading=false;active=[];docs={};const errors=[];results.forEach((v,i)=>{if(v.status==='fulfilled')docs[v.value[0]]=v.value[1];else errors.push(Object.keys(paths)[i])});
  $('load-status').textContent=errors.length?'โหลดไม่ครบ: '+errors.join(', ')+' · ช่องที่ไม่ทราบแสดง —':'โหลด index และรายงานครบ · ไม่ได้เรียก API ผู้ให้บริการเพิ่ม';
  render();
 }
