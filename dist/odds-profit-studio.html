@@ -430,11 +430,13 @@ function renderPrivateVault(p){
  para(box,"รวม Inputs, Bet Log และ Manual Journal/Audit Trail เป็นไฟล์เข้ารหัส AES-256-GCM ด้วยรหัสผ่านที่คุณกำหนดเอง ไม่ใช่รหัส Login กลาง ไม่ส่งข้อมูลขึ้นเซิร์ฟเวอร์ ไม่จัดเก็บรหัสผ่าน และไม่สามารถกู้คืนรหัสผ่านที่ลืมได้","notice");
  const g=el("div",null,"grid"),pass=labelInput(g,"vaultPass","Private backup passphrase","","password"),repeat=labelInput(g,"vaultRepeat","Confirm private backup passphrase","","password");
  for(const n of [pass,repeat]){n.autocomplete="new-password";n.minLength=12;n.maxLength=256;}
+ const slotLabel=el("label","Private workspace slot"),slot=el("select");slot.setAttribute("aria-label","Private workspace slot");
+ for(const [v,t] of [["default","Default (เดิม)"],["1","Workspace 1"],["2","Workspace 2"],["3","Workspace 3"],["4","Workspace 4"]]){const o=el("option",t);o.value=v;slot.append(o);}slotLabel.append(slot);g.append(slotLabel);
  const file=el("input");file.type="file";file.accept=".json";file.setAttribute("aria-label","Encrypted private backup file");
  const bar=el("div",null,"toolbar"),out=el("div");let busy=false;
- const key="encrypted-private-bundle";
- async function run(fn){if(busy)return;busy=true;for(const b of bar.children)b.disabled=true;for(const n of [pass,repeat,file])n.disabled=true;out.replaceChildren();
-  try{await fn();}catch(e){msg("Private backup: "+e.message);}finally{pass.value=repeat.value="";for(const b of bar.children)b.disabled=false;for(const n of [pass,repeat,file])n.disabled=false;busy=false;}}
+ const key=()=>slot.value==="default"?"encrypted-private-bundle":"encrypted-private-bundle-"+slot.value;
+ async function run(fn){if(busy)return;busy=true;for(const b of bar.children)b.disabled=true;for(const n of [pass,repeat,file,slot])n.disabled=true;out.replaceChildren();
+  try{await fn();}catch(e){msg("Private backup: "+e.message);}finally{pass.value=repeat.value="";for(const b of bar.children)b.disabled=false;for(const n of [pass,repeat,file,slot])n.disabled=false;busy=false;}}
  async function create(){
   if(pass.value!==repeat.value)throw Error("Passphrases do not match");
   return encryptPrivateBundle(privateBundle(x,rows,manualJournal),pass.value);
@@ -448,16 +450,25 @@ function renderPrivateVault(p){
  }
  bar.append(button("Export encrypted private backup",()=>run(async()=>{const v=await create();exportFile("rallybook-private-encrypted.json",JSON.stringify(v),"application/json");msg("Export Private Backup เข้ารหัสแล้ว");})),button("Save encrypted snapshot",()=>run(async()=>{
   if(!confirm("แทนที่ encrypted snapshot เดิมในเบราว์เซอร์นี้? ข้อมูลที่เปิดอยู่ยังเป็นข้อความปกติในหน่วยความจำ"))return;
-  const v=await create();await localRequest("put",v,key);msg("บันทึก encrypted snapshot แล้ว");
+  const k=key(),v=await create();if(!box.isConnected)throw Error("Page changed; reopen private backup");await localRequest("put",v,k);msg("บันทึก encrypted snapshot แล้ว");
  })),button("Restore encrypted file",()=>run(async()=>{
   const f=file.files[0];if(!f||f.size>29*1024*1024)throw Error("Choose encrypted JSON file (max 29 MiB)");
   await restore(JSON.parse(await f.text()));
  })),button("Load encrypted snapshot",()=>run(async()=>{
-  const v=await localRequest("get",undefined,key);if(!v)throw Error("No encrypted snapshot");await restore(v);
+  const v=await localRequest("get",undefined,key());if(!v)throw Error("No encrypted snapshot");await restore(v);
  })),button("Delete encrypted snapshot",()=>run(async()=>{
-  if(!confirm("ลบเฉพาะ encrypted snapshot ในเบราว์เซอร์นี้?"))return;await localRequest("delete",undefined,key);msg("ลบ encrypted snapshot แล้ว");
+  if(!confirm("ลบเฉพาะ encrypted snapshot ในเบราว์เซอร์นี้?"))return;await localRequest("delete",undefined,key());msg("ลบ encrypted snapshot แล้ว");
  })));
- box.append(g,file,bar,out);para(box,"ข้อมูลที่ถอดรหัสแล้วอยู่ในหน่วยความจำของแท็บ; snapshot แบบไม่เข้ารหัสเดิมและไฟล์ CSV/XLSX/JSON เดิมไม่ถูกเปลี่ยนหรือเข้ารหัสย้อนหลัง ใช้รหัสผ่านยาวเฉพาะชุดนี้และเครื่องที่เชื่อถือได้; ไม่มีการเชื่อมบัญชีธนาคารหรือบัญชีสมาชิก R3.57");
+ bar.append(button("Inspect encrypted workspace slots",()=>run(async()=>{
+  const entries=[];for(const v of ["default","1","2","3","4"]){const k=v==="default"?"encrypted-private-bundle":"encrypted-private-bundle-"+v,stored=await localRequest("get",undefined,k);entries.push([v==="default"?"Default":"Workspace "+v,stored?"มี snapshot เข้ารหัส":"ว่าง"]);}
+  table(out,["Workspace slot","Encrypted snapshot"],entries);
+ })),button("Save encrypted snapshot & reset tab",()=>run(async()=>{
+  if(!confirm("บันทึกเฉพาะข้อมูลที่ยืนยันแล้วลงช่องที่เลือก (แทนที่ snapshot เดิม) จากนั้นโหลดหน้าใหม่? ฟอร์มที่ยังไม่ได้บันทึกจะหาย และแท็บอื่นไม่ถูกปิด"))return;
+  const k=key(),v=await create();if(!box.isConnected)throw Error("Page changed; reopen private backup");
+  await localRequest("put",v,k);if(box.isConnected)location.reload();
+ })));
+ box.append(g,file,bar,out);para(box,"ช่องสำรอง 5 ช่องแยกกันในเบราว์เซอร์เดียวกัน ไม่ใช่บัญชีผู้ใช้หรือสิทธิ์แยกตาม User ID ทุกคนที่ใช้โปรไฟล์เบราว์เซอร์เดียวกันอาจเห็นหรือลบไฟล์เข้ารหัสได้ การเปิดข้อมูลต้องใช้ passphrase ของช่องนั้น");
+ para(box,"ข้อมูลที่ถอดรหัสแล้วอยู่ในหน่วยความจำของแท็บ; snapshot แบบไม่เข้ารหัสเดิมและไฟล์ CSV/XLSX/JSON เดิมไม่ถูกเปลี่ยนหรือเข้ารหัสย้อนหลัง ใช้รหัสผ่านยาวเฉพาะชุดนี้และเครื่องที่เชื่อถือได้; ไม่มีการเชื่อมบัญชีธนาคารหรือบัญชีสมาชิก R3.57");
  p.append(box);
 }
 
