@@ -87,6 +87,9 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await click("ประวัติราคา football:f-1");await page.getByText("ประวัติราคาที่บันทึก · Alpha FC / Beta FC",{exact:true}).waitFor();
   assert.ok((await page.locator("#panels").innerText()).includes("พบ 3 แถว · แสดง 3 แถว"));
   await page.getByLabel("Archive Bookmaker",{exact:true}).selectOption("Demo Book");
+  const graph=page.getByRole("img",{name:"Historical odds by selection"});assert.ok(await graph.isVisible());assert.equal(await graph.locator("polyline").count(),3);assert.equal(await graph.locator("circle").count(),3);
+  await page.getByLabel("Chart time basis",{exact:true}).selectOption("quotedAt");await page.getByText("ไม่มีข้อมูลที่ยืนยันเวลาและแหล่งสำหรับวาดกราฟ",{exact:true}).waitFor();assert.equal(await graph.count(),0);
+  await page.getByLabel("Chart time basis",{exact:true}).selectOption("checkedAt");assert.ok(await graph.isVisible());
   const quoteCsv=await download("Export CSV · ประวัติราคา");
   const quoteText=fs.readFileSync(quoteCsv,"utf8");assert.ok(quoteText.includes("Demo Source"));assert.ok(quoteText.includes("football:f-1"));assert.ok(!quoteText.includes('"other"'));
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
