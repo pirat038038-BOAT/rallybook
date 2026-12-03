@@ -47,4 +47,23 @@ function applyChanges(db,batch,selected){if(!Array.isArray(selected)||!selected.
 function history(log){return log.filter(r=>r[1]==="SPORTS SOURCE RUN").map(r=>{try{const v=JSON.parse(r[2]);if(!Array.isArray(v)||v.length!==10||!dateOK(v[0])||!Object.hasOwn(sports,v[1])||!["local","live"].includes(v[2])||!["OK","ERROR"].includes(v[8]))return null;return v;}catch{return null;}}).filter(Boolean);}
 function historySummary(rows){const groups=new Map();for(const r of rows){const k=String(r[0]).slice(0,7)+"|"+r[1],g=groups.get(k)||[String(r[0]).slice(0,7),r[1],0,0,0,0];g[2]++;if(r[8]==="OK")g[3]++;else g[4]++;g[5]+=Number(r[7])||0;groups.set(k,g);}return [...groups.values()].sort((a,b)=>b[0].localeCompare(a[0])||a[1].localeCompare(b[1]));}
 
-return {sports,paths,adapt,plan,sportsPlan,paste,dateOK,dates,suggestMapping,mappedRows,changes,applyChanges,history,historySummary};});
+
+function periodKey(iso,period){if(!dateOK(iso))throw Error("Invalid period date");if(period==="day")return iso;if(period==="month")return iso.slice(0,7);if(period==="year")return iso.slice(0,4);if(period==="week"){const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)+3);const y=d.getUTCFullYear(),w=Math.ceil((((d-Date.UTC(y,0,1))/86400000)+1)/7);return y+"-W"+String(w).padStart(2,"0");}throw Error("Unknown period");}
+function thaiDate(utc){const n=Date.parse(utc);return Number.isFinite(n)?new Date(n+7*3600000).toISOString().slice(0,10):null;}
+const ratio=(a,b)=>b>0?Math.round(a/b*10000)/100:null;
+function monitor(rows,{period="day",basis="fetched",sport="all",from="",to=""}={}){
+ if(!["day","week","month","year"].includes(period)||!["fetched","match"].includes(basis)||sport!=="all"&&!Object.hasOwn(sports,sport)||from&&!dateOK(from)||to&&!dateOK(to)||from&&to&&from>to)throw Error("Invalid monitor filters");
+ const groups=new Map(),tot={reads:0,ok:0,error:0,source:0,mapped:0,score:0,warnings:0},last=new Map();
+ function bump(g,r){g.reads++;if(r[8]==="OK"){g.ok++;g.source+=Number(r[4])||0;g.mapped+=Number(r[5])||0;g.score+=Number(r[6])||0;}else g.error++;g.warnings+=Number(r[7])||0;}
+ for(const r of rows){if(sport!=="all"&&r[1]!==sport)continue;const observed=thaiDate(r[3]),d=basis==="match"?r[0]:observed;if(!d||!dateOK(d)||from&&d<from||to&&d>to)continue;const p=periodKey(d,period),key=p+"|"+r[1],g=groups.get(key)||{period:p,sport:r[1],reads:0,ok:0,error:0,source:0,mapped:0,score:0,warnings:0};bump(g,r);bump(tot,r);groups.set(key,g);const t=Date.parse(r[3]);if(Number.isFinite(t)){const l=last.get(r[1])||{sport:r[1],attempt:null,success:null,status:""};if(l.attempt===null||t>l.attempt){l.attempt=t;l.status=r[8];}if(r[8]==="OK"&&(l.success===null||t>l.success))l.success=t;last.set(r[1],l);}}
+ const finish=g=>({...g,successPct:ratio(g.ok,g.reads),errorPct:ratio(g.error,g.reads),mappingPct:ratio(g.mapped,g.source)});
+ return {rows:[...groups.values()].map(finish).sort((a,b)=>a.period.localeCompare(b.period)||a.sport.localeCompare(b.sport)),total:finish(tot),last:[...last.values()]};
+}
+function localCoverage(db){
+ const scores=new Map();for(const r of db["SCORE DB"]){if(norm(r[2])!=="ft")continue;const k=norm(r[1]);scores.set(k,scores.has(k)?null:r);}
+ const groups=Object.entries(sports).map(([sport,label])=>({sport,label,matches:0,completed:0,withScore:0,confirmed:0,withTime:0,withLeague:0,withPriceNote:0}));
+ for(const r of db["MATCH DB"]){const g=groups.find(g=>norm(r[3])===norm(g.label)||norm(r[3])===g.sport);if(!g)continue;g.matches++;if(clean(r[2]))g.withTime++;if(clean(r[5]))g.withLeague++;if(/(?:^| · )Source A\/B display: [\d.]+ \/ [\d.]+(?:$| · )/.test(r[17]))g.withPriceNote++;if(norm(r[12])==="final"){g.completed++;const s=scores.get(norm(r[0]));if(s&&norm(s[5])==="final"&&integer(s[3])&&integer(s[4])){g.withScore++;if(norm(s[9])==="ok")g.confirmed++;}}}
+ return groups.map(g=>({...g,scorePct:ratio(g.withScore,g.completed),confirmedPct:ratio(g.confirmed,g.completed),timePct:ratio(g.withTime,g.matches),leaguePct:ratio(g.withLeague,g.matches),pricePct:ratio(g.withPriceNote,g.matches)}));
+}
+
+return {sports,paths,adapt,plan,sportsPlan,paste,dateOK,dates,suggestMapping,mappedRows,changes,applyChanges,history,historySummary,periodKey,thaiDate,monitor,localCoverage};});
