@@ -197,6 +197,23 @@ assert.ok(formulaReport.flatMap(s=>s.rows.flat()).filter(v=>v?.formula).length>4
 const literalLog=[{...good[0],notes:"=HYPERLINK(\"https://invalid.example\")"}];
 assert.equal(workbookFormulaReport(x,literalLog)[11].rows[6][10],literalLog[0].notes);
 assert.equal(workbookFormulaReport({...x,count:500},[])[5].rows[505][1].value,x.start+499*x.step);
+
+assert.equal(formulaReport[11].rows.length,6+good.length+200);
+assert.equal(formulaReport[11].rows.at(-1)[8].value,null);
+assert.ok(formulaReport[11].rows.at(-1)[8].formula.includes("COUNTIF($A$7:$A$211"));
+assert.ok(formulaReport[11].rows.at(-1)[9].formula.includes("ISNUMBER(I211)"));
+assert.equal(formulaReport[11].validations.find(v=>v.range==="H7:H211").type,"list");
+assert.ok(formulaReport[11].validations.find(v=>v.range==="H7:H211").f1.includes("Half Win"));
+assert.equal(formulaReport[1].validations.length,23);
+assert.equal(formulaReport[11].conditions.length,7);
+assert.ok(formulaReport[12].rows.find(a=>a[0]==="Net P/L")[1].formula.includes("$I$211"));
+assert.equal(formulaReport[12].rows.at(-1)[3].value,review(good).cumulative);
+assert.equal(workbookFormulaReport(x,[])[11].rows.length,206);
+const reserveRaw=formulaReport[11].rows.slice(6).map(a=>a.map(v=>v&&typeof v==="object"?"":v??""));
+assert.equal(stageRows(reserveRaw,[]).good.length,good.length);
+assert.equal(stageRows(reserveRaw,[]).errors.length,0);
+reserveRaw[good.length]=["NEW-ROW","2026-12-03","Tennis","Match Winner","A",2,100,"Win","","","Added in Excel"];
+const added=stageRows(reserveRaw,[]);assert.equal(added.errors.length,0);assert.equal(added.good.length,good.length+1);assert.ok(Math.abs(review(added.good).cumulative-670)<1e-7);
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
