@@ -143,7 +143,7 @@ function databaseMonitor(db,filters={}){
     add(g,"sim",x);add(g,"actual",y);add(g,"live",z);if(Number.isFinite(x)&&Number.isFinite(y)){g.paired++;g.pairedSim+=x;g.pairedActual+=y;}
    }
    const qa=scores.has(k)&&!sr?"DUPLICATE SCORE":actual?"FINAL + OK":sr&&same(sr[5],"FINAL")?"FINAL PENDING":live?"LIVE":"WAITING";
-   rows.push({id:m[0],date:m[1],time:m[2],sport:m[3],league:m[5],a:m[10],b:m[11],status:val(m[12]).toUpperCase()||"UNKNOWN",period:display,live,final:actual,qa,...finish(g)});
+   rows.push({id:m[0],date:m[1],time:m[2],sport:m[3],league:m[5],a:m[10],b:m[11],status:val(m[12]).toUpperCase()||"UNKNOWN",period:display,liveScore:live,final:actual,qa,...finish(g)});
    if(!matchIds.has(id)){matchIds.add(id);const st=val(m[12]).toUpperCase()||"UNKNOWN";statusCounts[st]=(statusCounts[st]||0)+1;}
    accumulate(total,g);const d=dateOK(m[1])?m[1]:"UNKNOWN DATE",dg=days.get(d)||fresh();accumulate(dg,g);days.set(d,dg);
   }
