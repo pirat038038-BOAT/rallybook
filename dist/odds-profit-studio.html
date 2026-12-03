@@ -139,7 +139,7 @@ function mountQuoteComparison(host,fixture,records,draft){
    para(out,"เปรียบเทียบสองจุดที่บันทึกคนละเวลา ไม่ได้ยืนยันว่าราคาเท่ากันในเวลาเดียวกัน และไม่บันทึกลง Bet Log");
   }catch(e){para(out,e.message);}
  }
- bar.append(button("ตรวจสอบความแตกต่าง",show),button("Export CSV · Auto Manual",()=>{try{const c=get(),r=c.reference,m=c.manual;const lines=[["Match ID","Fixture date","Market","Selection","Period","Unit","Line","Bookmaker","Provider","Phase","Archive checked UTC","Archive decimal","Manual source","Manual observed UTC","Manual decimal","Manual minus archive","Elapsed minutes"],[fixture.matchId,fixture.date,r.market,r.selection,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.checkedAt,r.price,m.source,m.at,m.price,c.difference,c.elapsedMinutes]];exportFile("rallybook-auto-manual-comparison.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}),button("ล้างข้อมูลเปรียบเทียบ",()=>{ref.value=price.value=at.value=source.value="";verify.checked=false;capture();out.replaceChildren();}));
+ bar.append(button("ตรวจสอบความแตกต่าง",show),button("บันทึกข้อสังเกต Manual",()=>{try{const c=get(),r=c.reference,m=c.manual;if(!confirm("เพิ่มข้อสังเกตราคา Manual ลง Journal แยกจาก Bet Log?"))return;changeManualJournal("create",crypto.randomUUID(),{sport:fixture.sport,matchId:fixture.matchId,date:fixture.date,teamA:fixture.teamA,teamB:fixture.teamB,market:r.market,selection:r.selection,period:r.period,unit:r.unit,line:r.line,bookmaker:r.bookmaker,price:m.price,at:m.at,source:m.source,note:"Compared with archived quote at "+r.checkedAt});msg("เพิ่ม Manual quote แล้ว");}catch(e){msg(e.message);}}),button("Export CSV · Auto Manual",()=>{try{const c=get(),r=c.reference,m=c.manual;const lines=[["Match ID","Fixture date","Market","Selection","Period","Unit","Line","Bookmaker","Provider","Phase","Archive checked UTC","Archive decimal","Manual source","Manual observed UTC","Manual decimal","Manual minus archive","Elapsed minutes"],[fixture.matchId,fixture.date,r.market,r.selection,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.checkedAt,r.price,m.source,m.at,m.price,c.difference,c.elapsedMinutes]];exportFile("rallybook-auto-manual-comparison.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}),button("ล้างข้อมูลเปรียบเทียบ",()=>{ref.value=price.value=at.value=source.value="";verify.checked=false;capture();out.replaceChildren();}));
  box.append(controls,bar,out);para(box,"ข้อมูลเปรียบเทียบเป็นแบบร่างเฉพาะการแข่งขันที่เปิดอยู่ เก็บไว้ในหน้านี้เท่านั้น · แสดงตัวเลือกสูงสุด 500 แถว ใช้ตัวกรองด้านบนเพื่อลดรายการ");
  host.append(box);
 }
@@ -218,7 +218,53 @@ function renderFixturePicker(p){
  box.append(bar,info,out,archiveInfo,archive);p.append(box);if(mode.value==="auto")applyMode();
 }
 
-function renderLog(p){para(p,"Manual: กรอกหรือแก้ไขข้อมูลทุกช่องเองได้ · Auto: เปิดตัวเลือก Rallybook ด้านล่างเพื่อดึงการแข่งขันและประวัติราคาที่เลือกทุกชั่วโมง · ข้อมูลที่กรอกเองและ Bet Log จะไม่ถูกเขียนทับโดย Auto; แหล่งอ้างอิงการแข่งขันแสดงใน Fixture Source; ID ของรายการยังต้องไม่ซ้ำ");const g=el("div",null,"grid"),labels=["ID","Date","Sport","Market","Selection","Decimal odds","Stake","Status","Notes",...matchFields.map(a=>a[1])];logInputs={};labels.forEach((l,i)=>{if(i===7){const lab=el("label",l),s=el("select");for(const v of states)s.append(el("option",v));s.value="Pending";lab.append(s);g.append(lab);logInputs[i]=s;}else logInputs[i]=labelInput(g,String(i),l,"",i===1||labels[i]==="Fixture Date"?"date":i===5||i===6?"number":"text");});const sourceInput=logInputs[9+matchFields.findIndex(([k])=>k==="fixtureSource")];sourceInput.value="Manual";sourceInput.readOnly=true;for(const i of [2,...matchFields.map((_,i)=>9+i).filter(i=>logInputs[i]!==sourceInput)])logInputs[i].addEventListener("input",()=>{sourceInput.value="Manual";});p.append(g);renderFixturePicker(p);const bar=el("div",null,"toolbar");function current(){const a=Array.from({length:8},(_,i)=>logInputs[i].value);a[10]=logInputs[8].value;for(let i=0;i<matchFields.length;i++)a[11+i]=logInputs[9+i].value;return readRow(a);}
+
+let manualJournal=manualJournalRead({schema:1,events:[]}),refreshManualJournal=()=>{};
+function changeManualJournal(action,id,quote){
+ if(!globalThis.crypto?.randomUUID)throw Error("Secure browser context required");
+ manualJournal=manualJournalChange(manualJournal,action,id,quote,crypto.randomUUID(),new Date().toISOString());refreshManualJournal();
+}
+function renderManualJournal(p){
+ const box=el("details");box.append(el("summary","Manual Odds Database / Audit Trail"));
+ para(box,"บันทึกข้อสังเกตราคาแยกจาก Bet Log · ไม่เปลี่ยนผลการแข่งขันหรือเงินลงทุน · ข้อมูลประวัติอยู่ในหน่วยความจำจนกว่าจะกดบันทึกบนเครื่องหรือ Export JSON");
+ const g=el("div",null,"grid"),form={};
+ const fields=[["sport","Sport"],["matchId","Match ID"],["date","Fixture date"],["teamA","Team A"],["teamB","Team B"],["market","Market"],["selection","Selection"],["period","Period"],["unit","Unit"],["line","Line"],["bookmaker","Bookmaker"],["price","Decimal odds"],["at","Observed timestamp (ISO + timezone)"],["source","Observation source"],["note","Note"]];
+ for(const [k,l] of fields){form[k]=labelInput(g,"journal"+k,"Journal "+l,"",k==="date"?"date":k==="price"?"number":"text");}
+ form.at.placeholder="2026-12-03T18:00:00+07:00";form.market.placeholder="moneyline / 1x2 / totals";form.sport.placeholder="Football / Tennis / Basketball / Volleyball / Badminton";
+ const info=el("p",""),bar=el("div",null,"toolbar"),out=el("div"),search=el("input");search.type="search";search.placeholder="ค้นหา Match ID / Market / Bookmaker";search.setAttribute("aria-label","Journal search");
+ let selectedId="",busy=false;
+ const reset=()=>{selectedId="";for(const [k] of fields)form[k].value="";info.textContent="สร้างรายการใหม่";};
+ const read=()=>Object.fromEntries(fields.map(([k])=>[k,k==="price"?(form[k].value.trim()===""?NaN:Number(form[k].value)):form[k].value]));
+ function edit(q){selectedId=q.id;for(const [k] of fields)form[k].value=q[k]??"";info.textContent="แก้ไข ID "+q.id;}
+ function draw(){
+  if(!box.isConnected)return;
+  const q=search.value.trim().toLowerCase(),list=manualJournal.records.filter(r=>Object.values(r).join(" ").toLowerCase().includes(q));out.replaceChildren();
+  para(out,"รายการที่ใช้งาน "+manualJournal.records.length+" / 2000 · ประวัติ "+manualJournal.events.length+" / 10000 · ผลค้นหา "+list.length);
+  const wrap=el("div",null,"scroll"),t=el("table"),h=el("tr");for(const v of ["ID","Sport","Match ID","Fixture date","Market","Selection","Bookmaker","Price","Observed UTC","Source","จัดการ"])h.append(el("th",v));const head=el("thead");head.append(h);t.append(head);const body=el("tbody");
+  for(const r of list.slice(-200).reverse()){const tr=el("tr");for(const v of [r.id,r.sport,r.matchId,r.date,r.market,r.selection,r.bookmaker,r.price,r.at,r.source])tr.append(el("td",fmt(v)));const td=el("td");td.append(button("แก้ไข "+r.id,()=>edit(r)),button("ลบ "+r.id,()=>{try{if(!confirm("ลบรายการนี้จากรายการใช้งาน? ประวัติเดิมจะยังอยู่"))return;changeManualJournal("delete",r.id,null);if(selectedId===r.id)reset();msg("ลบรายการ Manual แล้ว");}catch(e){msg(e.message);}}));tr.append(td);body.append(tr);}
+  t.append(body);wrap.append(t);out.append(wrap);
+  const audit=el("details");audit.append(el("summary","ประวัติการแก้ไขล่าสุด 100 เหตุการณ์"));table(audit,["Event UTC","Action","Record ID","Before (JSON)","After (JSON)"],manualJournal.events.slice(-100).reverse().map(e=>[e.at,e.action,e.recordId,e.before?JSON.stringify(e.before):"—",e.after?JSON.stringify(e.after):"—"]));out.append(audit);
+ }
+ const json=()=>JSON.stringify({schema:1,events:manualJournal.events},null,2);
+ async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){msg("Manual journal: "+e.message);}finally{busy=false;}}
+ bar.append(button("เพิ่ม Manual quote",()=>{try{changeManualJournal("create",crypto.randomUUID(),read());reset();msg("เพิ่ม Manual quote แล้ว");}catch(e){msg(e.message);}},"primary"),button("บันทึกการแก้ไข Manual quote",()=>{try{if(!selectedId)throw Error("เลือกรายการก่อน");if(!confirm("บันทึกการแก้ไขพร้อมประวัติก่อน/หลัง?"))return;changeManualJournal("edit",selectedId,read());reset();msg("บันทึกการแก้ไข Manual quote แล้ว");}catch(e){msg(e.message);}}),button("ล้างฟอร์ม Manual quote",reset));
+ const storage=el("div",null,"toolbar"),file=el("input");file.type="file";file.accept=".json";file.setAttribute("aria-label","Manual journal JSON file");
+ storage.append(button("Export Manual Journal JSON",()=>exportFile("manual-odds-journal.json",json(),"application/json")),button("Export Manual Audit CSV",()=>exportFile("manual-odds-audit.csv","\uFEFF"+[["Event ID","Record ID","Event UTC","Action","Before JSON","After JSON"],...manualJournal.events.map(e=>[e.id,e.recordId,e.at,e.action,JSON.stringify(e.before),JSON.stringify(e.after)])].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8")),button("บันทึก Manual Journal บนเครื่อง",()=>run(async()=>{
+  if(!confirm("บันทึกประวัติ Manual แบบไม่เข้ารหัสบนเบราว์เซอร์นี้ และแทนที่ snapshot เดิม?"))return;
+  const snapshot={schema:1,events:manualJournal.events};manualJournalRead(snapshot);await localRequest("put",snapshot,"manual-journal");msg("บันทึก Manual Journal บนเครื่องแล้ว");
+ })),button("โหลด Manual Journal บนเครื่อง",()=>run(async()=>{
+  const v=await localRequest("get",undefined,"manual-journal");if(!v)throw Error("ไม่พบ Manual Journal");
+  const next=manualJournalRead(v);if(!confirm("แทนที่ Manual Journal ปัจจุบันด้วย "+next.events.length+" เหตุการณ์?"))return;manualJournal=next;reset();draw();msg("โหลด Manual Journal แล้ว");
+ })),button("ลบ Manual Journal บนเครื่อง",()=>run(async()=>{
+  if(!confirm("ลบเฉพาะ snapshot ที่บันทึกไว้บนเครื่อง? ข้อมูลในแท็บยังอยู่"))return;await localRequest("delete",undefined,"manual-journal");msg("ลบ Manual Journal บนเครื่องแล้ว");
+ })),button("Restore Manual Journal JSON",()=>run(async()=>{
+  const f=file.files[0];if(!f)throw Error("เลือกไฟล์ JSON");if(f.size>20*1024*1024)throw Error("File limit 20 MB");const next=manualJournalRead(JSON.parse(await f.text()));if(!confirm("แทนที่ Manual Journal ปัจจุบันด้วย "+next.events.length+" เหตุการณ์?"))return;manualJournal=next;reset();draw();msg("Restore Manual Journal แล้ว");
+ })));
+ box.append(g,bar,info,storage,file,search,out);para(box,"ประวัติก่อน/หลังเป็นบันทึกในเบราว์เซอร์ ไม่ใช่ audit log ที่ป้องกันการแก้ไขจากภายนอก ไม่เข้ารหัส ไม่แชร์ข้ามเครื่อง และแยกจาก Backup Inputs + Bet Log");
+ p.append(box);search.addEventListener("input",draw);refreshManualJournal=draw;reset();draw();
+}
+
+function renderLog(p){para(p,"Manual: กรอกหรือแก้ไขข้อมูลทุกช่องเองได้ · Auto: เปิดตัวเลือก Rallybook ด้านล่างเพื่อดึงการแข่งขันและประวัติราคาที่เลือกทุกชั่วโมง · ข้อมูลที่กรอกเองและ Bet Log จะไม่ถูกเขียนทับโดย Auto; แหล่งอ้างอิงการแข่งขันแสดงใน Fixture Source; ID ของรายการยังต้องไม่ซ้ำ");const g=el("div",null,"grid"),labels=["ID","Date","Sport","Market","Selection","Decimal odds","Stake","Status","Notes",...matchFields.map(a=>a[1])];logInputs={};labels.forEach((l,i)=>{if(i===7){const lab=el("label",l),s=el("select");for(const v of states)s.append(el("option",v));s.value="Pending";lab.append(s);g.append(lab);logInputs[i]=s;}else logInputs[i]=labelInput(g,String(i),l,"",i===1||labels[i]==="Fixture Date"?"date":i===5||i===6?"number":"text");});const sourceInput=logInputs[9+matchFields.findIndex(([k])=>k==="fixtureSource")];sourceInput.value="Manual";sourceInput.readOnly=true;for(const i of [2,...matchFields.map((_,i)=>9+i).filter(i=>logInputs[i]!==sourceInput)])logInputs[i].addEventListener("input",()=>{sourceInput.value="Manual";});p.append(g);renderFixturePicker(p);renderManualJournal(p);const bar=el("div",null,"toolbar");function current(){const a=Array.from({length:8},(_,i)=>logInputs[i].value);a[10]=logInputs[8].value;for(let i=0;i<matchFields.length;i++)a[11+i]=logInputs[9+i].value;return readRow(a);}
 bar.append(button("เพิ่มรายการ",()=>{try{const r=current();if(rows.some(a=>a.id===r.id))throw Error("ID ซ้ำ");if(rows.length>=10000)throw Error("Limit 10,000");rows.push(r);staged=null;render();msg("เพิ่ม "+r.id);}catch(e){msg(e.message);}},"primary"),button("โหลด ID เพื่อแก้ไข",()=>{const r=rows.find(r=>r.id===logInputs[0].value.trim());if(!r)return msg("ไม่พบ ID");const a=values(r);for(let i=0;i<8;i++)logInputs[i].value=a[i];logInputs[8].value=r.notes;for(let i=0;i<matchFields.length;i++)logInputs[9+i].value=r[matchFields[i][0]]??"";msg("แก้ข้อมูลแล้วกดบันทึกการแก้ไข");}),button("บันทึกการแก้ไข ID",()=>{try{const r=current(),i=rows.findIndex(a=>a.id===r.id);if(i<0)throw Error("ไม่พบ ID");if(!confirm("แทนที่ข้อมูล ID "+r.id+"?"))return;rows[i]=r;staged=null;render();msg("แก้ไขแล้ว");}catch(e){msg(e.message);}}),button("Export CSV",()=>csvExport()));p.append(bar);const l=el("label","ค้นหา ID / กีฬา / Market / Status"),s=el("input");s.type="search";s.value=logFilter;l.append(s);p.append(l);const out=el("div");p.append(out);function show(){logFilter=s.value;const d=rows.filter(r=>Object.values(r).join(" ").toLowerCase().includes(logFilter.toLowerCase()));out.replaceChildren(el("p",d.length+" / "+rows.length+" รายการ · แสดงสูงสุด 500 ต่อครั้ง"));table(out,columns,d.slice(0,500).map(values));}s.addEventListener("input",show);show();}
 
 function renderReview(p){
@@ -245,7 +291,7 @@ function renderReview(p){
  p.append(bar,out);show();
 }
 const LOCAL_DB="rallybook-odds-profit-local-v1";
-function localRequest(action,value){
+function localRequest(action,value,key="current"){
  return new Promise((resolve,reject)=>{
   if(!window.indexedDB){reject(Error("IndexedDB unavailable"));return;}
   const req=indexedDB.open(LOCAL_DB,1);
@@ -253,7 +299,7 @@ function localRequest(action,value){
   req.onerror=()=>reject(req.error||Error("Cannot open local database"));req.onblocked=()=>reject(Error("Database blocked by another tab"));
   req.onsuccess=()=>{const db=req.result;let tx,result;try{
    tx=db.transaction("snapshots",action==="get"?"readonly":"readwrite");const store=tx.objectStore("snapshots");
-   const q=action==="get"?store.get("current"):action==="put"?store.put(value,"current"):store.delete("current");
+   const q=action==="get"?store.get(key):action==="put"?store.put(value,key):store.delete(key);
    q.onsuccess=()=>{result=q.result;};tx.oncomplete=()=>{db.close();resolve(result);};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error||Error("Local database operation failed"));};
   }catch(e){db.close();reject(e);}};
  });
