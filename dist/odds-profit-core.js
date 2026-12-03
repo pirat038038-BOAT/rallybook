@@ -768,7 +768,7 @@ function studioHealth(inputs,log,journal){
  const result=[];
  const check=(name,fn)=>{try{const count=fn();result.push({name,status:"PASS",count});}catch{result.push({name,status:"FAIL",count:null});}};
  check("Inputs",()=>{if(validate(inputs).length)throw Error();return fields.length;});
- check("Bet Log",()=>{if(!Array.isArray(log)||log.length>10000)throw Error();const v=stageRows(log,[]);if(v.errors.length||v.good.length!==log.length)throw Error();return log.length;});
+ check("Bet Log",()=>{if(!Array.isArray(log)||log.length>10000)throw Error();const parsed=backupRead(JSON.stringify({schema:1,inputs:defaults(),log})),v=stageRows(parsed.raw,[]);if(v.errors.length||v.good.length!==log.length)throw Error();return log.length;});
  check("Manual Journal",()=>manualJournalRead({schema:1,events:journal.events}).records.length);
  check("Audit events",()=>manualJournalRead({schema:1,events:journal.events}).events.length);
  check("Combined private bundle",()=>{privateBundle(inputs,log,journal);return 3;});
