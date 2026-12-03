@@ -682,4 +682,37 @@ async function decryptPrivateBundle(v,pass){
  return privateBundleRead(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain)));
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle};
+
+const vaultHistoryLimit=3,vaultHistoryBudget=60*1024*1024;
+function vaultEnvelopeShape(v){
+ return !!v&&v.schema===1&&v.kind==="rallybook-odds-encrypted"&&v.kdf==="PBKDF2-SHA256"&&v.iterations===vaultIterations&&v.cipher==="AES-256-GCM"&&typeof v.salt==="string"&&v.salt.length===24&&typeof v.iv==="string"&&v.iv.length===16&&typeof v.data==="string"&&v.data.length>=24&&v.data.length<=4*Math.ceil((vaultLimit+16)/3);
+}
+function vaultHistoryRead(value){
+ if(value===undefined)return [];
+ if(!value||value.schema!==1||!Array.isArray(value.entries)||value.entries.length>vaultHistoryLimit)throw Error("Invalid backup history");
+ const ids=new Set();let size=0;
+ for(const entry of value.entries){
+  if(!entry||typeof entry.id!=="string"||!/^[0-9a-f-]{36}$/.test(entry.id)||ids.has(entry.id)||typeof entry.archivedAt!=="string"||!Number.isFinite(Date.parse(entry.archivedAt))||!vaultEnvelopeShape(entry.envelope))throw Error("Invalid backup history entry");
+  ids.add(entry.id);size+=entry.envelope.data.length;
+ }
+ if(size>vaultHistoryBudget)throw Error("Backup history exceeds storage limit");
+ return value.entries;
+}
+function vaultArchivePrevious(history,previous,id,archivedAt){
+ const entries=vaultHistoryRead(history);
+ if(previous===undefined)return {schema:1,entries};
+ if(!vaultEnvelopeShape(previous))throw Error("Existing snapshot has invalid structure; export or delete it explicitly first");
+ const next=[{id,archivedAt,envelope:previous},...entries].slice(0,vaultHistoryLimit);
+ while(next.reduce((n,e)=>n+e.envelope.data.length,0)>vaultHistoryBudget)next.pop();
+ const result={schema:1,entries:next};vaultHistoryRead(result);return result;
+}
+async function rotatePrivateEnvelope(v,oldPass,newPass){
+ if(oldPass===newPass)throw Error("Choose a different passphrase");
+ const decoded=await decryptPrivateBundle(v,oldPass),bundle=privateBundle(decoded.inputs,decoded.log,decoded.journal);
+ const next=await encryptPrivateBundle(bundle,newPass);
+ const verified=await decryptPrivateBundle(next,newPass);
+ if(!inspectPrivateBundle(verified,bundle).identical)throw Error("Re-encryption verification failed");
+ return next;
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope};
