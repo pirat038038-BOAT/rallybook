@@ -1156,3 +1156,42 @@ for scope in ('cevcupwomen','cevchampionsleaguewomen'):
  assert M['team_key']('BKS Bielsko-Biala (Women)','volleyball',scope)==M['team_key']('BKS Bielsko Biala (W)','volleyball',scope)
  assert M['team_key']('Puijo','volleyball',scope)!=M['team_key']('Puijo (W)','volleyball',scope)
 assert M['team_key']('Puijo (Women)','volleyball','cevcup')!=M['team_key']('Puijo (W)','volleyball','cevcup')
+
+# Eleven exact-kickoff single-candidate cases retained in the Dec 3
+# 12:06 ICT board. Preserve age, gender, group, and round restrictions.
+women_league='U19 Euro Championship Qual Women'
+women_rows=[
+ ('Wales','Spain','A','08:30'),('Kosovo','Slovakia','A','12:00'),
+ ('Greece','Poland','A','12:00'),('Israel','Italy','A','12:30'),
+ ('Albania','Latvia','B','13:00'),('Moldova','Cyprus','B','13:00')]
+tercera_rows=[
+ ('Aoiz','CD Beti Onak','Aoiz','Beti Onak','11:00'),
+ ('Huarte','Izarra','Huarte','Izarra','15:00'),
+ ('Mutilvera','CD Pamplona','UD Mutilvera','Pamplona','15:30'),
+ ('CF Gazte Berriak','CD Cortes','Gazte Berriak','CD Cortes','18:30'),
+ ('Cirbonero','AD San Juan','CA Cirbonero','AD San Juan','18:30')]
+cases=[]
+for h,a,group,clock in women_rows:
+ stamp='2026-12-03T'+clock+':00Z'
+ cases.append(({'id':'w-'+h,'home':h+' U19 (W)','away':a+' U19 (W)','league':women_league,'kickoff_utc':stamp,'gender':'women'},
+  {'id':'fixture-w-'+h,'a':h+' U19 (Women)','b':a+' U19 (Women)','competition':'UEFA European U19 Championship. Women (Qualification. Round 1. League '+group+')','start':stamp,'gender':'women'}))
+for h,a,x,y,clock in tercera_rows:
+ stamp='2026-12-03T'+clock+':00Z'
+ cases.append(({'id':'t-'+h,'home':h,'away':a,'league':'Spain Tercera Group 15','kickoff_utc':stamp},
+  {'id':'fixture-t-'+h,'a':x,'b':y,'competition':'Spain. Tercera Division RFEF. Group 15','start':stamp}))
+sources=[m for m,r in cases];canonical=[r for m,r in cases]
+valid,links,reasons=M['resolve_board'](sources,canonical,'football',{})
+assert len(valid)==len(links)==11 and not reasons
+for m,r in cases:
+ assert links[m['id']]['id']==r['id'] and not links[m['id']]['_movioddsReversed']
+ assert M['smart_bind'](m,M['mapping_index']([r,{**r,'id':'other'}],'football'),'football') is None
+ assert M['smart_bind'](m,M['mapping_index']([{**r,'start':(M['instant'](r['start'])+dt.timedelta(minutes=5)).isoformat()}],'football'),'football') is None
+ assert M['smart_bind'](m,M['mapping_index']([{**r,'a':r['a']+' U21'}],'football'),'football') is None
+m,r=cases[0]
+for wrong in ('UEFA European U19 Championship. Men (Qualification. Round 1. League A)','UEFA European U17 Championship. Women (Qualification. Round 1. League A)','UEFA European U19 Championship. Women (Qualification. Round 2. League A)'):
+ assert M['smart_bind'](m,M['mapping_index']([{**r,'competition':wrong}],'football'),'football') is None
+assert M['smart_bind'](m,M['mapping_index']([{**r,'gender':'men'}],'football'),'football') is None
+m,r=cases[6]
+assert M['smart_bind'](m,M['mapping_index']([{**r,'competition':'Spain. Tercera Division RFEF. Group 16'}],'football'),'football') is None
+assert M['smart_bind'](m,M['mapping_index']([r],'basketball'),'basketball') is None
+print('PASS eleven retained football U19 women and Tercera group 15 fixtures, ambiguity, age, gender, group and kickoff guards')

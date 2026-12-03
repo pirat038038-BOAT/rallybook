@@ -397,6 +397,19 @@ TEAM_ALIASES['football'].setdefault('usamls',[]).extend([
 SPORT_LEAGUE_ALIASES['football'].update({'womensinternationalmatch':'womensinternationalfriendly'})
 FOOTBALL_PARENT_SCOPES.update({'concacafwchampionshipplayin':'concacafchampionshipwomen'})
 FOOTBALL_WOMEN_SCOPES={'womensinternationalfriendly','concacafchampionshipwomen'}
+# Dec 3 12:06 ICT retained board: six same-kickoff women's U19
+# qualifying fixtures and five Spanish Tercera group 15 fixtures.
+# Keep age, gender, round and group qualifiers; no generic club stripping.
+FOOTBALL_PARENT_SCOPES.update({
+ 'uefaeuropeanu19championshipwomenqualificationround1leaguea':'u19eurochampionshipqualwomen',
+ 'uefaeuropeanu19championshipwomenqualificationround1leagueb':'u19eurochampionshipqualwomen'})
+FOOTBALL_WOMEN_SCOPES.add('u19eurochampionshipqualwomen')
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'spainterceradivisionrfefgroup15':'spainterceragroup15'})
+TEAM_ALIASES['football'].setdefault('spainterceragroup15',[]).extend([
+ ('CD Beti Onak','Beti Onak'),('Mutilvera','UD Mutilvera'),
+ ('CD Pamplona','Pamplona'),('CF Gazte Berriak','Gazte Berriak'),
+ ('Cirbonero','CA Cirbonero')])
 # Retained December 2 evidence: explicit competition stages and league names.
 FOOTBALL_PARENT_SCOPES.update({
  'argentinenacionalbsemifinals':'argentinanacionalb',
