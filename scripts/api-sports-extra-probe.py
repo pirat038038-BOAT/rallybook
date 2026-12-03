@@ -287,6 +287,10 @@ def basketball_metadata(games,report,day,has_odds,L):
    report['status']='games_and_league_catalogue';return True
   script,label,status={'teams':('api-basketball-team-directory.py','teamDirectory','games_and_team_directory'),'standings':('api-basketball-standings.py','standings','games_and_standings')}[kind]
   module=runpy.run_path(str(ROOT/'scripts'/script))
+  pause=module['endpoint_pause'](D,now())
+  if pause:
+   report.setdefault('metadataBackoff',{})[kind]={'reason':'repeated_distinct_league_plan_denials','until':pause.isoformat()}
+   continue
   params=module['choose'](D,games,now())
   if not params:continue
   try:rows=fetch('basketball','/'+kind,params,report,day)
