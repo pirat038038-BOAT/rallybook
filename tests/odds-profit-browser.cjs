@@ -92,6 +92,15 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await page.getByLabel("Chart time basis",{exact:true}).selectOption("checkedAt");assert.ok(await graph.isVisible());
   await page.getByLabel("Chart mode",{exact:true}).selectOption("overview");assert.equal(await graph.count(),0);assert.ok((await page.locator("#panels").innerText()).includes("น้อยกว่า 2 Bookmakers"));
   await page.getByLabel("Chart mode",{exact:true}).selectOption("individual");assert.ok(await graph.isVisible());
+  await page.getByText("เปรียบเทียบข้อมูล Auto / Manual",{exact:true}).click();
+  await page.getByLabel("Historical reference",{exact:true}).selectOption({index:1});
+  await page.getByLabel("Manual comparison price",{exact:true}).fill("2.05");
+  await page.getByLabel("Manual observed timestamp (ISO + timezone)",{exact:true}).fill("2026-12-03T07:30:00+07:00");
+  await page.getByLabel("Manual observation source",{exact:true}).fill("My sample record");
+  await click("ตรวจสอบความแตกต่าง");await page.getByText("ยืนยันเงื่อนไขข้อมูลตรงกันก่อน",{exact:true}).waitFor();
+  await page.getByLabel("Confirm comparable quote",{exact:true}).check();await click("ตรวจสอบความแตกต่าง");
+  assert.ok(await page.getByRole("img",{name:"Auto Manual recorded quote comparison"}).isVisible());
+  const comparisonCsv=await download("Export CSV · Auto Manual");assert.ok(fs.readFileSync(comparisonCsv,"utf8").includes("My sample record"));
   const quoteCsv=await download("Export CSV · ประวัติราคา");
   const quoteText=fs.readFileSync(quoteCsv,"utf8");assert.ok(quoteText.includes("Demo Source"));assert.ok(quoteText.includes("football:f-1"));assert.ok(!quoteText.includes('"other"'));
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
@@ -105,6 +114,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   let next=fixtureResponse(),nextArchive=archiveResponse();await page.getByLabel("Data mode",{exact:true}).selectOption("auto");await Promise.all([next,nextArchive]);
   await page.getByText(/อ่านคลังราคาสำเร็จ/).waitFor();
   assert.equal(await page.getByLabel("Archive Bookmaker",{exact:true}).inputValue(),"Demo Book");
+  assert.equal(await page.getByLabel("Manual comparison price",{exact:true}).inputValue(),"2.05");assert.equal(await page.getByLabel("Manual observation source",{exact:true}).inputValue(),"My sample record");
   assert.equal(await page.getByLabel("Chart time basis",{exact:true}).inputValue(),"checkedAt");assert.ok(await graph.isVisible());
   assert.equal(await page.evaluate(()=>logInputs[12].value),"Manual Alpha");
   assert.equal(await page.evaluate(()=>logInputs[5].value),"1.91");
