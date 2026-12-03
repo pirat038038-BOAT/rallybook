@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -249,3 +249,22 @@ assert.throws(()=>a.advancedCalculate(advancedRows,[advBill,advBill]));
 const fullAdvanced=a.advancedCalculate(advancedRows,Array.from({length:40},(_,i)=>({...advBill,id:"A"+i})));
 assert.equal(fullAdvanced.reduce((n,r)=>n+r.values.length,0),12000);
 console.log("Advanced score lab: 300 unique generated rows, safe formula parsing, 11 market families, 12000 model cells: PASS");
+
+const footballPeriods=a.periodConfig("Football",2,"Points"),footballBase=[1,0,0,2];
+const footballRows=a.periodGenerate(footballPeriods,footballBase,30,1);
+const pBill={id:"P1",scope:"TOTAL",market:"1X2",pick:"2",line:0,odds:2,stake:100,targetA:0,targetB:0};
+const fResults=a.periodCalculate(footballPeriods,footballBase,footballRows,[pBill,{...pBill,id:"P2",scope:"H1",pick:"1"},{...pBill,id:"P3",scope:"HT/FT",market:"HTFT",pick:"1/2"}]);
+assert.equal(fResults[0].total,"1:2");assert.equal(fResults[0].phases.join(","),"1:0,0:2");assert.equal(fResults[0].net,300);
+assert.equal(fResults[0].values[2].score,"1:0 / 1:2");
+const hoops=a.periodConfig("Basketball",4,"Points"),hoopsBase=[25,20,30,21,22,30,27,22],fixedHoops=Array.from({length:8},(_,i)=>i%2?"Y":"X");
+assert.equal(a.periodScore(fixedHoops,hoopsBase,hoops,"H1").join(":"),"55:41");
+assert.equal(a.periodScore(fixedHoops,hoopsBase,hoops,"H2").join(":"),"49:52");
+assert.equal(a.periodScore(fixedHoops,hoopsBase,hoops,"TOTAL").join(":"),"104:93");
+const tennisPeriods=a.periodConfig("Tennis",3,"Units won"),tennisBase=[6,4,3,6,6,2],fixedSets=["X","Y","X","Y","X","Y"];
+assert.equal(a.periodScore(fixedSets,tennisBase,tennisPeriods,"TOTAL").join(":"),"2:1");assert.equal(a.periodScore(fixedSets,tennisBase,tennisPeriods,"S2").join(":"),"3:6");
+assert.equal(a.periodScore(fixedSets,tennisBase,a.periodConfig("Tennis",3,"Points"),"TOTAL").join(":"),"15:12");
+for(const sport of ["Volleyball","Badminton"]){const c=a.periodConfig(sport,3,"Units won");assert.equal(a.periodScore(fixedSets,[21,19,18,21,21,17],c,"TOTAL").join(":"),"2:1");}
+assert.throws(()=>a.periodConfig("Football",3,"Points"));assert.throws(()=>a.periodConfig("Basketball",4,"Units won"));assert.throws(()=>a.periodCalculate(footballPeriods,footballBase,footballRows,[{...pBill,scope:"HT/FT"}]));assert.throws(()=>a.periodScore(["X"],footballBase,footballPeriods,"TOTAL"));
+const periodMax=a.periodGenerate(hoops,hoopsBase,300,3,1,"offset",19,19),periodFull=a.periodCalculate(hoops,hoopsBase,periodMax,Array.from({length:40},(_,i)=>({...pBill,id:"P"+i,scope:"Q4"})));
+assert.equal(periodFull.length,300);assert.equal(periodFull.reduce((n,r)=>n+r.values.length,0),12000);
+console.log("Multi-period lab: five profiles, period-specific formula bases, half/quarter/set/game scores, HT/FT and 12000 cells: PASS");
