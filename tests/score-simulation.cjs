@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -74,3 +74,31 @@ assert.throws(()=>a.actualAnalysis(real,[0,0],true));assert.throws(()=>a.actualA
 const disabled=a.defaults();disabled.bets.forEach(b=>b[7]="No");assert.equal(a.actualAnalysis(disabled,[0,0,0,0],true).net,null);assert.equal(a.actualAnalysis(disabled,[0,0,0,0],true).range,"SKIP");
 const actualMemory={value:null,getItem(){return this.value;},setItem(k,v){this.value=v;}};const record={id:"actual-1",sourceId:"source-1",sourceName:"Example",sourceUpdated:"2026-12-01T00:00:00Z",created:"2026-12-03T00:00:00Z",matchId:"manual-1",teamA:"Team A",teamB:"Team B",date:"2026-12-02",evidence:"Manual example",confirmed:true,scores:[0,0,0,0],data:real};
 assert.equal(a.loadActualLog(actualMemory).items.length,0);a.saveActualLog(actualMemory,{version:1,items:[record]});real.bets[0][5]=2000;assert.equal(a.actualRecordValid(a.loadActualLog(actualMemory).items[0]).net,919);assert.throws(()=>a.actualRecordValid({...record,date:"2026-02-30"}));assert.throws(()=>a.actualRecordValid({...record,evidence:""}));assert.throws(()=>a.saveActualLog(actualMemory,{version:1,items:[record,record]}));assert.equal(a.loadActualLog(actualMemory).items.length,1);console.log("Score Real validation, frozen snapshot, comparison, storage: PASS");
+
+// Match Database adapters, identity binding and checked-in daily archives.
+const fixtureDay="2026-12-02",sportKeys=["football","tennis","basketball","volleyball","badminton"];
+assert.throws(()=>a.fixturePath("../foo",fixtureDay));assert.throws(()=>a.fixturePath("football","2026-02-30"));
+const f={id:"match-1",date:fixtureDay,a:"Team A",b:"Team B",competition:"League",status:"completed",score:[1,0],provider:"Reference",checkedAt:"2026-12-02T14:00:00Z"};
+const normalized=a.normalizeFixtures({matches:[f,{...f,id:"duplicate"},{...f,id:"duplicate",a:"Different"},{...f,id:"other-date",date:"2026-12-01"}]},"football",fixtureDay);
+assert.equal(normalized.rows.length,1);assert.equal(normalized.rejected,3);
+assert.equal(normalized.rows[0].matchId,"football:2026-12-02:match-1");
+const plan=a.defaults(),binding=normalized.rows[0],bound={...record,data:plan,date:fixtureDay,matchId:binding.matchId,teamA:binding.a,teamB:binding.b,fixture:binding};
+assert.equal(a.actualRecordValid(bound).net,919);
+assert.throws(()=>a.actualRecordValid({...bound,teamA:"Changed"}));
+assert.throws(()=>a.actualRecordValid({...bound,fixture:{...binding,status:"live"}}));
+assert.throws(()=>a.actualRecordValid({...bound,fixture:{...binding,conflict:true}}));
+const wrongSport=a.defaults();wrongSport.config[0]="Tennis";assert.throws(()=>a.actualRecordValid({...bound,data:wrongSport}));
+const tennis=a.normalizeFixtures({players:{p:{name:"Player A"},q:{name:"Player B"}},events:{e:{title:"Event"}},matches:[["te-123","12:00","e","p","q","completed",1,"2:0"]]},"tennis",fixtureDay);
+assert.equal(tennis.rows[0].a,"Player A");assert.equal(tennis.rows[0].competition,"Event");
+const zlib=require("node:zlib");
+for(const sport of sportKeys){
+ const root=path.join(__dirname,"../dist");
+ const idx=JSON.parse(fs.readFileSync(path.join(root,a.fixtureIndexPath(sport)),"utf8"));
+ const info=a.fixtureDayInfo(idx,sport,fixtureDay);assert.ok(info?.matches>0,sport+" indexed fixtures");
+ const filename=path.join(root,a.fixturePath(sport,fixtureDay)),bytes=fs.readFileSync(filename);
+ const doc=JSON.parse((bytes[0]===31?zlib.gunzipSync(bytes):bytes).toString("utf8"));
+ const result=a.normalizeFixtures(doc,sport,fixtureDay);assert.ok(result.rows.length>0,sport+" real archived fixture mapping");
+ assert.equal(new Set(result.rows.map(x=>x.matchId)).size,result.rows.length);
+ console.log(sport+": "+result.rows.length+" accepted / "+result.rejected+" excluded from checked-in archive");
+}
+console.log("Five-sport fixture archive and binding checks: PASS");
