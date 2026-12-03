@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity,periodActualReview,validateMpReviewRecord,validateMpReviewHistory,loadMpReviewHistory,saveMpReviewHistory,addMpReviewHistory};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity,periodActualReview,validateMpReviewRecord,validateMpReviewHistory,loadMpReviewHistory,saveMpReviewHistory,addMpReviewHistory,privateStores};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -459,3 +459,24 @@ assert.throws(()=>a.validateMpReviewHistory({version:1,items:Array.from({length:
 assert.equal(a.validateMpReviewRecord({...reviewRecordV4,net:999999}).record.net,undefined);
 a.saveMpReviewHistory(reviewHistoryStore,{version:1,items:[]});assert.equal(a.loadMpReviewHistory(reviewHistoryStore).items.length,0);
 console.log("Retrospective history: local persistence, independent frozen source, duplicate/mismatch guards and recomputation: PASS");
+
+(async()=>{
+ const memory=()=>({data:new Map(),getItem(k){return this.data.get(k)??null;},setItem(k,v){this.data.set(k,v);},removeItem(k){this.data.delete(k);}});
+ const src=memory(),dst=memory();
+ a.writePeriodLibrary(src,{version:1,items:[{id:"backup-template",template:boundTemplate}]});
+ a.saveMpReviewHistory(src,savedHistory);
+ const payload=a.privatePayload(src),keys=a.privateStores().map(([key])=>key);
+ assert.equal(keys.length,5);assert.equal(payload.periodLibrary.items.length,1);assert.equal(payload.periodReviews.items.length,1);
+ const pw="Synthetic V4 backup password!",encrypted=await a.encryptPrivateBackup(payload,pw),decoded=await a.decryptPrivateBackup(encrypted,pw);
+ a.restorePrivatePayload(dst,decoded,keys.map(k=>dst.getItem(k)));
+ assert.equal(a.readPeriodLibrary(dst).items.length,1);assert.equal(a.loadMpReviewHistory(dst).items.length,1);
+ assert.ok(Math.abs(a.validateMpReviewRecord(a.loadMpReviewHistory(dst).items[0]).review.actual.net-180)<1e-7);
+ const old={...payload};delete old.periodLibrary;delete old.periodReviews;
+ a.restorePrivatePayload(dst,old);assert.equal(a.loadMpReviewHistory(dst).items.length,1);assert.equal(a.readPeriodLibrary(dst).items.length,1);
+ const before=keys.map(k=>dst.getItem(k));a.saveMpReviewHistory(dst,{version:1,items:[]});
+ assert.throws(()=>a.restorePrivatePayload(dst,payload,before));assert.equal(a.loadMpReviewHistory(dst).items.length,0);
+ const rollback=memory(),original=rollback.setItem;rollback.setItem=function(k,v){if(k===keys[4])throw Error("quota");original.call(this,k,v);};
+ assert.throws(()=>a.restorePrivatePayload(rollback,payload));assert.equal(rollback.data.size,0);
+ assert.throws(()=>a.validatePrivatePayload({...payload,periodReviews:{version:1,items:[{...reviewRecordV4,confirmed:false}]}}));
+ console.log("V4 encrypted backup: all five stores, legacy preservation, stale preview and last-store rollback: PASS");
+})().catch(e=>{console.error(e);process.exitCode=1;});
