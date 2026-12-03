@@ -21,9 +21,10 @@ assert.ok(near(S.restore(n).outcomes.a,r.outcomes.a));assert.throws(()=>S.restor
 const sheets=S.workbookSheets(r);assert.equal(sheets.length,4);assert.equal(sheets[2].rows.length,r.rows.length+1);assert.equal(sheets[3].chart.series.length,2);
 console.log('27 score simulation assertions passed');
 if(process.env.RESEARCH_REAL_ARCHIVE==='1'){
- const fs=require('node:fs'),vm=require('node:vm');const c={window:{},TextEncoder,Uint8Array,DataView,ArrayBuffer,Date,Math,Number,JSON};
+ const fs=require('node:fs'),vm=require('node:vm');const c={window:{},document:{addEventListener(){},readyState:'loading'},TextEncoder,Uint8Array,DataView,ArrayBuffer,Date,Math,Number,JSON};
  vm.runInNewContext(fs.readFileSync('dist/excel-export.js','utf8'),c);
  const bytes=c.window.RallybookExcel.workbook(sheets);
  assert.ok(bytes.length>1000);assert.equal(bytes[0],80);assert.equal(bytes[1],75);
+ assert.ok(Buffer.from(bytes).includes(Buffer.from('xl/charts/chart4.xml')));
  console.log('Native XLSX generated',bytes.length);
 }
