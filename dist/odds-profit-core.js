@@ -149,4 +149,35 @@ function historyChartGroups(records,basis="checkedAt"){
  return {groups:result.sort((a,b)=>a.key.localeCompare(b.key)),excluded,conflicts};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups};
+
+function historyOverview(records,basis="checkedAt"){
+ // Equal weight per named bookmaker, never per quote. Keep provider and phase separate.
+ const exact=historyChartGroups(records,basis),scopes=new Map();
+ for(const g of exact.groups){
+  const key=JSON.stringify([g.market,g.period,g.unit,g.line,g.provider,g.phase,g.basis,g.timezone]);
+  if(!scopes.has(key))scopes.set(key,{key,market:g.market,period:g.period,unit:g.unit,line:g.line,provider:g.provider,phase:g.phase,basis:g.basis,timezone:g.timezone,slots:new Map()});
+  const scope=scopes.get(key);
+  for(const s of g.series)for(const p of s.points){
+   const hour=Math.floor(p.t/3600000)*3600000,k=JSON.stringify([hour,s.selection]);
+   if(!scope.slots.has(k))scope.slots.set(k,{hour,selection:s.selection,books:new Map()});
+   const slot=scope.slots.get(k),book=g.bookmaker.trim().toLowerCase().replace(/\s+/g," "),old=slot.books.get(book);
+   if(!old||p.t>old.t)slot.books.set(book,{t:p.t,price:p.price,conflict:false});
+   else if(p.t===old.t&&p.price!==old.price)old.conflict=true;
+  }
+ }
+ let excludedSingle=0,conflicts=exact.conflicts;const groups=[];
+ for(const scope of scopes.values()){
+  const series=new Map();
+  for(const slot of scope.slots.values()){
+   const valid=[...slot.books.values()].filter(p=>!p.conflict);conflicts+=slot.books.size-valid.length;
+   if(valid.length<2){excludedSingle++;continue;}
+   const price=valid.reduce((sum,p)=>sum+p.price,0)/valid.length;
+   if(!series.has(slot.selection))series.set(slot.selection,[]);
+   series.get(slot.selection).push({t:slot.hour,price,count:valid.length,min:Math.min(...valid.map(p=>p.price)),max:Math.max(...valid.map(p=>p.price))});
+  }
+  if(series.size){const {slots,...meta}=scope;groups.push({...meta,bookmaker:"All named bookmakers",series:[...series].map(([selection,points])=>({selection,points:points.sort((a,b)=>a.t-b.t)})).sort((a,b)=>a.selection.localeCompare(b.selection))});}
+ }
+ return {groups:groups.sort((a,b)=>a.key.localeCompare(b.key)),excluded:exact.excluded,conflicts,excludedSingle};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview};
