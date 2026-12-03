@@ -26,3 +26,8 @@ assert(!M.footballMatchMetadataHtml({...lineup,matchMetadata:{...lineup.matchMet
 const page=fs.readFileSync('dist/sports-match.html','utf8'),code=fs.readFileSync('dist/sports-match.js','utf8');for(const m of code.matchAll(/\$\('([^']+)'\)/g))assert(page.includes('id="match-'+m[1]+'"'),'Missing detail control '+m[1]);
 for(const sport of ['football','basketball','volleyball','badminton']){const data=JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/sports-detail/'+sport+'/history.json.gz')));assert(data.matches.length);assert(data.coverage.records===data.matches.length);const daily=JSON.parse(zlib.gunzipSync(fs.readFileSync('dist/sports-daily/'+sport+'/2026-11-16.json.gz')));for(const row of daily.matches)assert(data.lookup[row.id]);}
 console.log('PASS: all-sport detail routes, W/D/L and reversed A/B, pending/conflict exclusion, match cutoff, true timestamp sorting, honest home/away gaps, league form, source escaping and all daily links');
+
+const official={status:'completed',cevResult:{officialMatchId:'88229',source:'https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=88229',venue:'<Arena>',goldenSet:[15,11]}};
+assert(M.cevResultHtml(official).includes('15 – 11') && M.cevResultHtml(official).includes('&lt;Arena&gt;'));
+assert.equal(M.cevResultHtml({...official,status:'scheduled'}),'');
+assert.equal(M.cevResultHtml({...official,cevResult:{...official.cevResult,source:'https://invalid.example/'}}),'');

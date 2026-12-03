@@ -94,3 +94,79 @@ def retain_metadata(row,prior):
         row["fieldEvidence"][field]=deepcopy(proof)
         changed+=1
     return changed
+
+
+def apply_cev_finals(rows, manifest, day, now):
+    """Apply published regulation results to their reviewed, ordered fixture IDs."""
+    from collections import Counter, defaultdict
+    from zoneinfo import ZoneInfo
+
+    result = {"matchedRows": 0, "completedRows": 0, "setsFilled": 0, "conflicts": 0}
+    if not isinstance(manifest, dict) or manifest.get("sport") != "volleyball" or not isinstance(manifest.get("fixtures"), list):
+        return result
+    bindings = defaultdict(list)
+    for fixture in manifest.get("fixtures", []):
+        if not isinstance(fixture, dict):
+            continue
+        fid = fixture.get("officialMatchId")
+        if not isinstance(fid, str) or not fid.isdigit():
+            continue
+        url = "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=" + fid
+        final = fixture.get("final")
+        start = instant(fixture.get("startUtc"))
+        if not isinstance(final, dict) or not start or start.astimezone(ZoneInfo("Asia/Bangkok")).date().isoformat() != day:
+            continue
+        observed = instant(final.get("checkedAt"))
+        if fixture.get("officialSource") != url or not observed or not start < observed <= now:
+            continue
+        if not re.fullmatch(r"[0-9a-f]{64}", final.get("sourceSha256") or ""):
+            continue
+        score = final.get("score")
+        if not isinstance(score, list) or len(score) != 2 or any(type(n) is not int for n in score):
+            continue
+        winner = 1 if score[0] > score[1] else 2
+        if not full_sets(dict(final, winner=winner)):
+            continue
+        for binding in fixture.get("rows") or []:
+            if isinstance(binding, dict) and isinstance(binding.get("id"), str):
+                bindings[binding["id"]].append((binding, fixture, winner))
+    counts = Counter(r.get("id") for r in rows)
+    for row in rows:
+        mid = row.get("id")
+        if counts[mid] != 1 or len(bindings.get(mid, [])) != 1:
+            continue
+        binding, fixture, winner = bindings[mid][0]
+        fields = ("provider","competition","aId","bId","a","b","gender","discipline")
+        if any(not binding.get(k) or row.get(k) != binding[k] for k in fields):
+            continue
+        if row.get("date") != day or instant(row.get("start")) != instant(fixture["startUtc"]):
+            continue
+        if row.get("sourceConflicts") or row.get("status") not in ("scheduled","completed"):
+            continue
+        final = fixture["final"]
+        def compatible(prior, verified):
+            return (isinstance(prior, list) and len(prior) <= len(verified)
+                    and all(v in (None,"") or count(v) == n for v,n in zip(prior, verified)))
+        parts = row.get("periodScores")
+        parts = [[],[]] if parts is None else parts
+        if (not compatible(row.get("score") or [], final["score"])
+                or row.get("winner") is not None and (type(row["winner"]) is not int or row["winner"] != winner)
+                or not isinstance(parts, list) or len(parts) != 2
+                or not all(compatible(side, known) for side,known in zip(parts,final["periodScores"]))):
+            result["conflicts"] += 1
+            continue
+        result["matchedRows"] += 1
+        result["setsFilled"] += not full_sets(row)
+        if row["status"] == "scheduled":
+            result["completedRows"] += 1
+        row.update(status="completed",statusDetail="จบการแข่งขัน · CEV",winner=winner,
+                   score=list(final["score"]),periodScores=deepcopy(final["periodScores"]))
+        row["cevResult"] = {"source":fixture["officialSource"], "officialMatchId":fixture["officialMatchId"],
+                            "checkedAt":final["checkedAt"], "sourceSha256":final["sourceSha256"],
+                            "venue":final.get("venue")}
+        # Two-leg ties may have a Golden Set. It has no bearing on the match winner.
+        gs = final.get("goldenSet")
+        if (isinstance(gs,list) and len(gs)==2 and all(type(v) is int and v>=0 for v in gs)
+                and max(gs)>=15 and abs(gs[0]-gs[1])>=2 and (max(gs)==15 or abs(gs[0]-gs[1])==2)):
+            row["cevResult"]["goldenSet"] = list(gs)
+    return result

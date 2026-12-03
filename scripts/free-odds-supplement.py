@@ -476,7 +476,7 @@ def team_key(name,sport,league):
  if sport=='football' and league in FOOTBALL_WOMEN_SCOPES:
   key=textkey(re.sub(r'\s*\((?:w|women)\)\s*$','',str(name or ''),flags=re.I))
  # Only equivalent terminal women markers in an explicitly women's league.
- if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen') or (sport=='volleyball' and league=='brazilsuperligawomen'):
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen') or (sport=='volleyball' and league in ('brazilsuperligawomen','cevcupwomen','cevchampionsleaguewomen')):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])

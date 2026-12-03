@@ -4,7 +4,7 @@
   "gender": "women",
   "checkedDate": "2026-12-02",
   "localSnapshotCommit": "6a316fbafcdecde03941938d483cc2220ef9acb8",
-  "policy": "Public CEV fixture-specific round evidence; no score import, no alias rules, no duplicate merging.",
+  "policy": "Reviewed official CEV fixture bindings, rounds and final regulation scores. Golden sets are recorded separately.",
   "fixtures": [
     {
       "officialMatchId": "88229",
@@ -25,7 +25,40 @@
           "gender": "women",
           "discipline": "teams"
         }
-      ]
+      ],
+      "final": {
+        "score": [
+          2,
+          3
+        ],
+        "periodScores": [
+          [
+            29,
+            21,
+            25,
+            21,
+            18
+          ],
+          [
+            27,
+            25,
+            20,
+            25,
+            20
+          ]
+        ],
+        "teams": [
+          "Darta Bevo ROESELARE",
+          "Maccabi ASHDOD"
+        ],
+        "venue": "REO Arena ROESELARE",
+        "checkedAt": "2026-12-03T03:00:57.799005+00:00",
+        "sourceSha256": "d997ad5f6c29ce20f9ab50a6f35dcbdf1a78c40216c7850890d60c7f6914e514",
+        "goldenSet": [
+          15,
+          11
+        ]
+      }
     },
     {
       "officialMatchId": "88234",
@@ -46,7 +79,34 @@
           "gender": "women",
           "discipline": "teams"
         }
-      ]
+      ],
+      "final": {
+        "score": [
+          3,
+          1
+        ],
+        "periodScores": [
+          [
+            25,
+            25,
+            23,
+            25
+          ],
+          [
+            22,
+            18,
+            25,
+            23
+          ]
+        ],
+        "teams": [
+          "Megabox group VALLEFOGLIA",
+          "AEK ATHENS"
+        ],
+        "venue": "PalaMegabox PESARO",
+        "checkedAt": "2026-12-03T03:02:28.942543+00:00",
+        "sourceSha256": "0014384a9e04be4c7000c8fc267799c305ea66e388780efc00485afbb3f22fc5"
+      }
     },
     {
       "officialMatchId": "87633",
@@ -67,7 +127,32 @@
           "gender": "women",
           "discipline": "teams"
         }
-      ]
+      ],
+      "final": {
+        "score": [
+          3,
+          0
+        ],
+        "periodScores": [
+          [
+            25,
+            25,
+            25
+          ],
+          [
+            19,
+            16,
+            11
+          ]
+        ],
+        "teams": [
+          "Vandoeuvre NANCY VB",
+          "OTP Banka Branik MARIBOR"
+        ],
+        "venue": "Parc des Sports des Nations VANDOEUVRE-LES-NANCY",
+        "checkedAt": "2026-12-03T03:02:29.182531+00:00",
+        "sourceSha256": "a9b0598fb3e30f5ac5e109c7ee9a2786cfa6ab2784beb708f257f6dafd31c298"
+      }
     },
     {
       "officialMatchId": "88233",
@@ -88,7 +173,32 @@
           "gender": "women",
           "discipline": "teams"
         }
-      ]
+      ],
+      "final": {
+        "score": [
+          3,
+          0
+        ],
+        "periodScores": [
+          [
+            25,
+            25,
+            25
+          ],
+          [
+            20,
+            20,
+            13
+          ]
+        ],
+        "teams": [
+          "SLIEDRECHT Sport",
+          "GEN-I Volley NOVA GORICA"
+        ],
+        "venue": "Sporthal De Basis SLIEDRECHT",
+        "checkedAt": "2026-12-03T03:02:29.810499+00:00",
+        "sourceSha256": "3f7f3bf99782d87140fece24f479fffa21927e9709511855facd510b9b724b1c"
+      }
     },
     {
       "officialMatchId": "88231",
@@ -109,7 +219,32 @@
           "gender": "women",
           "discipline": "teams"
         }
-      ]
+      ],
+      "final": {
+        "score": [
+          3,
+          0
+        ],
+        "periodScores": [
+          [
+            25,
+            25,
+            25
+          ],
+          [
+            19,
+            22,
+            17
+          ]
+        ],
+        "teams": [
+          "Volley DÜDINGEN Power Cats",
+          "Draisma Dynamo APELDOORN"
+        ],
+        "venue": "Leimacker DUEDINGEN",
+        "checkedAt": "2026-12-03T03:02:30.090486+00:00",
+        "sourceSha256": "0b375e8cf2d16c35e9d860e9effc4d0f1258f6b29e68269e820ecc9142e7dd92"
+      }
     },
     {
       "officialMatchId": "87384",
@@ -141,7 +276,36 @@
           "gender": "women",
           "discipline": "teams"
         }
-      ]
+      ],
+      "final": {
+        "score": [
+          3,
+          2
+        ],
+        "periodScores": [
+          [
+            25,
+            19,
+            25,
+            17,
+            15
+          ],
+          [
+            14,
+            25,
+            16,
+            25,
+            13
+          ]
+        ],
+        "teams": [
+          "Igor Gorgonzola NOVARA",
+          "KS Developres RZESZÓW"
+        ],
+        "venue": "Pala Igor Gorgonzola NOVARA",
+        "checkedAt": "2026-12-03T03:02:30.147440+00:00",
+        "sourceSha256": "00ec29f7119ab4374c99e732f44fdf188b62b945889cd6b85ec1895a8a70e36e"
+      }
     }
   ]
 }

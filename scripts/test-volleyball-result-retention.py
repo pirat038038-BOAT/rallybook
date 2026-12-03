@@ -61,5 +61,31 @@ class RetentionTests(unittest.TestCase):
             invalid={**p,"fieldEvidence":{"round":proof|bad}}
             self.assertEqual(M["retain_metadata"](row(**base),invalid),0)
 
+
+class CevFinalTests(unittest.TestCase):
+    def test_official_regulation_scores_and_identity(self):
+        import json
+        from copy import deepcopy
+        manifest=json.loads((Path(__file__).resolve().parents[1]/'data/volleyball-cev-official-rounds-20261202.json').read_text())
+        fixture=manifest['fixtures'][0]
+        b=fixture['rows'][0]
+        day='2026-12-03'
+        now=M['instant'](fixture['final']['checkedAt'])
+        original={**b,'date':day,'start':fixture['startUtc'],'status':'scheduled','score':[None,None],'periodScores':[[],[]]}
+        apply=M['apply_cev_finals']
+        r=deepcopy(original)
+        self.assertEqual(apply([r],manifest,day,now)['completedRows'],1)
+        self.assertEqual((r['score'],r['winner'],len(r['periodScores'][0]),r['cevResult']['goldenSet']),([2,3],2,5,[15,11]))
+        self.assertEqual(apply([r],manifest,day,now)['setsFilled'],0)
+        for change in ({'aId':'other'},{'periodScores':[[22],[]]},{'score':[3,1]},{'winner':1},{'status':'postponed'},{'sourceConflicts':['score']},{'date':'2026-12-02'}):
+            bad=deepcopy({**original,**change});snapshot=deepcopy(bad)
+            self.assertEqual(apply([bad],manifest,day,now)['matchedRows'],0)
+            self.assertEqual(bad,snapshot)
+        self.assertEqual(apply([original,deepcopy(original)],manifest,day,now)['matchedRows'],0)
+        self.assertEqual(apply([original],manifest,day,M['instant'](original['start']))['matchedRows'],0)
+        invalid=deepcopy(manifest)
+        invalid['fixtures'][0]['final']['periodScores'][0].append(15)
+        self.assertEqual(apply([original],invalid,day,now)['matchedRows'],0)
+
 if __name__=="__main__":
     unittest.main()
