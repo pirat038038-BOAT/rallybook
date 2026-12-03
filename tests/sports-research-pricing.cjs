@@ -85,3 +85,27 @@ assert.equal(Hist.datesFor('2026-12-01','2026-12-14').length,14);assert.throws((
 for(const sport of Object.keys(Source.sports))assert.ok(Hist.pathFor(sport,'2026-12-03').endsWith('2026-12-03.json.gz'));
 for(const id of ['src-load','src-sport','src-from','src-to','src-verified','src-check','src-append'])assert.ok(ids.includes(id),id);
 console.log('Rallybook integration: five-sport archive paths, scope IDs, missing/conflicting odds, football exclusion, verified import and no fabricated model/result passed.');
+
+const Dashboard=require('../dist/sports-research-pricing-dashboard.js');
+assert.equal(Dashboard.period('2027-01-01','week'),'2026-12-28');
+assert.equal(Dashboard.period('2027-01-04T23:59:59','week'),'2027-01-04');
+assert.equal(Dashboard.period('2026-12-31','month'),'2026-12');
+assert.equal(Dashboard.period('2026-12-31','year'),'2026');
+assert.throws(()=>Dashboard.period('2026-02-30','day'));
+const base={...imported.good[0],matchId:'M1',date:'2026-12-31',sport:'Tennis',event:'League X',bookmaker:'Book A',oddsA:1.8,oddsB:2.1,result:'A',modelPA:.55};
+const pr=[base,{...base,bookmaker:'Book B',modelPA:null,result:''},{...base,matchId:'M2',date:'2027-01-01',sport:'Basketball',modelPA:0,result:'B',oddsA:2,oddsB:2}];
+const ps=Dashboard.summarize(pr,R);assert.equal(ps.rows,3);assert.equal(ps.matchIds,2);assert.equal(ps.completed,2);assert.equal(ps.pending,1);assert.equal(ps.modelCount,2);near(ps.modelCoverage,2/3);near(ps.meanModelA,.275);near(ps.meanModelSubsetNoVigA,(R.metrics(base).noVigA+.5)/2);near(ps.meanHold,(2*R.metrics(base).hold)/3);
+assert.equal(Dashboard.aggregate(pr,'week','all',R).length,1);
+assert.equal(Dashboard.aggregate(pr,'week','sport',R).length,2);
+assert.equal(Dashboard.aggregate(pr,'week','event',R).length,2);
+assert.equal(Dashboard.aggregate(pr,'week','bookmaker',R).length,2);
+assert.equal(Dashboard.aggregate(pr,'month','all',R).length,2);
+assert.equal(Dashboard.aggregate(pr,'year','all',R).length,2);
+assert.equal(Dashboard.summarize([{...base,modelPA:null}],R).meanModelSubsetNoVigA,null);
+assert.equal(Dashboard.summarize([],R).meanHold,null);
+assert.equal(Dashboard.series([], 'day', R).length,0);
+assert.equal(Dashboard.series([base,{...base,date:'2027-01-05'}],'day',R).length,2);
+assert.equal(Dashboard.summarize([base,{...base,sport:'Basketball'}],R).matchIds,2);
+assert.equal(Dashboard.aggregate(Filters.select(pr,{sport:'Tennis'}),'day','all',R)[0].rows,2);
+for(const id of ['period-kind','period-dimension','period-metric','period-chart','period-table','period-export'])assert.ok(ids.includes(id),id);
+console.log('Period dashboard: calendar boundaries, row-weighted aggregates, distinct IDs, missing vs zero probability, paired subsets, grouping and filtered reports passed.');
