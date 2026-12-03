@@ -269,6 +269,7 @@ function actualRecordValid(item){
  for(const [k,max] of [["matchId",120],["teamA",120],["teamB",120],["evidence",500]])if(typeof item[k]!=="string"||!item[k].trim()||item[k].length>max)throw Error("กรอก "+k+" ให้ครบ");
  if(!/^\d{4}-\d{2}-\d{2}$/.test(item.date)||!Number.isFinite(Date.parse(item.date))||new Date(item.date).toISOString().slice(0,10)!==item.date)throw Error("วันที่แข่งขันไม่ถูกต้อง");
  snapshotSheets(item.data);
+ if(item.fixture!==undefined)fixtureBindingValid(item.fixture,item);
  return actualAnalysis(item.data,item.scores,item.confirmed===true);
 }
 function validateActualLog(log){
@@ -296,11 +297,11 @@ function actualInputRecord(){
  if(!actualSource)throw Error("เลือกชุดจาก LIBRARY ก่อน");
  const scores=Array.from({length:actualSource.data.config[3]*2},(_,i)=>{const v=$("actualScore"+i).value.trim();return v===""?NaN:Number(v);});
  const value=id=>$(id).value.trim();
- return {id:"preview",sourceId:actualSource.id,sourceName:actualSource.name,sourceUpdated:actualSource.updated,created:new Date().toISOString(),matchId:value("actualMatchId"),teamA:value("actualTeamA"),teamB:value("actualTeamB"),date:value("actualDate"),evidence:value("actualEvidence"),confirmed:$("actualConfirm").checked,scores,data:cloneData(actualSource.data)};
+ return {id:"preview",sourceId:actualSource.id,sourceName:actualSource.name,sourceUpdated:actualSource.updated,created:new Date().toISOString(),matchId:value("actualMatchId"),teamA:value("actualTeamA"),teamB:value("actualTeamB"),date:value("actualDate"),evidence:value("actualEvidence"),confirmed:$("actualConfirm").checked,scores,data:cloneData(actualSource.data),...(fixtureBinding?{fixture:cloneData(fixtureBinding)}:{})};
 }
 function showActual(item){
  const a=actualRecordValid(item);actualDisplayed=cloneData(item);
- table("actualMetrics",["ตัวชี้วัด","ผล"],[["Match ID (กรอกเอง)",item.matchId],["คู่แข่งขัน",item.teamA+" – "+item.teamB],["ชุดอ้างอิง",item.sourceName+" / "+item.sourceUpdated],["Metric score",a.score],["Points A:B",a.points.join(":")],["Units A:B",a.units.join(":")],["ผลคำนวณย้อนหลัง",money(a.net)],["ทุนจำลองหลังผล",money(a.bankroll)],["ช่วงผลจำลองต่ำสุด–สูงสุด",fmt(a.summary.worst)+" ถึง "+fmt(a.summary.best)],["ตำแหน่งเทียบช่วง",a.range],["สกอร์รายช่วงตรงกัน",a.exact.join(", ")||"ไม่มี"],["Metric ตรงกัน",a.sameMetric.join(", ")||"ไม่มี"]]);
+ table("actualMetrics",["ตัวชี้วัด","ผล"],[["Match ID (กรอกเอง)",item.matchId],["คู่แข่งขัน",item.teamA+" – "+item.teamB],["ชุดอ้างอิง",item.sourceName+" / "+item.sourceUpdated],["Match Database",item.fixture?item.fixture.provider+" / "+item.fixture.competition+" / "+(item.fixture.checkedAt||"ไม่ระบุเวลาตรวจ"):"กรอกเอง"],["Metric score",a.score],["Points A:B",a.points.join(":")],["Units A:B",a.units.join(":")],["ผลคำนวณย้อนหลัง",money(a.net)],["ทุนจำลองหลังผล",money(a.bankroll)],["ช่วงผลจำลองต่ำสุด–สูงสุด",fmt(a.summary.worst)+" ถึง "+fmt(a.summary.best)],["ตำแหน่งเทียบช่วง",a.range],["สกอร์รายช่วงตรงกัน",a.exact.join(", ")||"ไม่มี"],["Metric ตรงกัน",a.sameMetric.join(", ")||"ไม่มี"]]);
  table("actualBills",["Bill","Market","Pick","Line","Odds","Stake","ผลตามแบบจำลอง","P/L"],a.bills.map(b=>[b.id,b.market,b.pick,b.line,b.odds,b.stake,b.outcome,money(b.net)]));
  table("actualCompare",["Scenario","สกอร์จำลอง","สกอร์จริงที่กรอก","P/L จำลอง","P/L ย้อนหลัง","จริง − จำลอง","รายช่วงตรงกัน"],a.comparisons.map(t=>[t.id,t.score,a.score,money(t.net),money(a.net),money(t.delta),t.exact?"ตรง":t.sameMetric?"เฉพาะ Metric":"ไม่ตรง"]));
  $("actualExport").disabled=false;return a;
@@ -322,9 +323,93 @@ function initActual(){
  refreshActualSources();refreshActualHistory();
 }
 
+
+/* Read-only Match Database bridge. No provider calls; no inferred scores or automatic settlement. */
+const fixtureSports={football:"Football",tennis:"Tennis",basketball:"Basketball",volleyball:"Volleyball",badminton:"Badminton"};
+function fixtureDateValid(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;}
+function fixturePath(sport,date){if(!Object.hasOwn(fixtureSports,sport)||!fixtureDateValid(date))throw Error("กีฬา/วันที่ไม่ถูกต้อง");return sport==="tennis"?"daily/dates/"+date+".json.gz":"sports-daily/"+sport+"/"+date+".json.gz";}
+function fixtureIndexPath(sport){if(!Object.hasOwn(fixtureSports,sport))throw Error("กีฬาไม่ถูกต้อง");return sport==="tennis"?"daily/index.json":"sports-daily/index.json";}
+function fixtureDayInfo(index,sport,date){return sport==="tennis"?index?.dates?.[date]:index?.sports?.[sport]?.dates?.[date];}
+const fixtureText=(v,max=120)=>typeof v==="string"?v.trim().slice(0,max):"";
+function normalizeFixtures(doc,sport,date){
+ fixturePath(sport,date);if(!doc||!Array.isArray(doc.matches))throw Error("รูปแบบฐานข้อมูลไม่ตรงตามที่รองรับ");
+ if(doc.date!==undefined&&doc.date!==date||doc.sport!==undefined&&doc.sport!==sport)throw Error("ข้อมูลผิดกีฬา/วันที่");
+ const rows=[],bad=new Set(),seen=new Map();let rejected=0;
+ for(const item of doc.matches){
+  let raw;
+  if(sport==="tennis"){
+   if(!Array.isArray(item)||item.length<8){rejected++;continue;}
+   const [id,time,eventKey,a,b,status,winner,score,,,discipline,,,,,,verification]=item;
+   raw={id,time,a:doc.players?.[a]?.name,b:doc.players?.[b]?.name,competition:doc.events?.[eventKey]?.title,status,score,discipline,checkedAt:verification?.checkedAt??doc.updatedAt??null,provider:"TennisExplorer daily archive"};
+  }else{
+   if(!item||typeof item!=="object"||Array.isArray(item)||item.date!==date){rejected++;continue;}
+   raw={...item,checkedAt:item.checkedAt??doc.checkedAt??doc.updatedAt??null};
+  }
+  const id=typeof raw.id==="string"?raw.id.trim():"",a=fixtureText(raw.a),b=fixtureText(raw.b);
+  if(!id||id.length>80||!/^[A-Za-z0-9_.:-]+$/.test(id)||!a||!b){rejected++;continue;}
+  const score=Array.isArray(raw.score)&&raw.score.length===2&&raw.score.every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0)?raw.score.join(":"):typeof raw.score==="string"?raw.score.slice(0,100):"";
+  const matchId=sport+":"+date+":"+id;
+  const row={sport,date,id,matchId,a,b,competition:fixtureText(raw.competition,200)||"ไม่ระบุ",time:typeof raw.time==="string"&&/^\d{2}:\d{2}$/.test(raw.time)?raw.time:"",status:fixtureText(raw.status,40)||"unconfirmed",score,discipline:fixtureText(raw.discipline,40),provider:fixtureText(raw.provider,100)||"Rallybook daily archive",checkedAt:typeof raw.checkedAt==="string"&&Number.isFinite(Date.parse(raw.checkedAt))?raw.checkedAt:null,conflict:Array.isArray(raw.sourceConflicts)&&raw.sourceConflicts.length>0};
+  if(seen.has(id)){bad.add(id);rejected++;continue;}seen.set(id,row);rows.push(row);
+ }
+ return {rows:rows.filter(r=>!bad.has(r.id)).sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99")||a.competition.localeCompare(b.competition)||a.a.localeCompare(b.a)),rejected:rejected+bad.size};
+}
+function fixtureBindingValid(binding,item){
+ if(!binding||!Object.hasOwn(fixtureSports,binding.sport)||!fixtureDateValid(binding.date)||typeof binding.id!=="string"||!/^[A-Za-z0-9_.:-]{1,80}$/.test(binding.id)||binding.matchId!==binding.sport+":"+binding.date+":"+binding.id||binding.matchId!==item.matchId||binding.date!==item.date||binding.a!==item.teamA||binding.b!==item.teamB||fixtureSports[binding.sport]!==item.data.config[0]||binding.status!=="completed"||binding.conflict!==false)throw Error("Match Database identity ไม่ตรงกับข้อมูลที่บันทึก");
+ if(typeof binding.provider!=="string"||!binding.provider||typeof binding.competition!=="string"||binding.checkedAt!==null&&!Number.isFinite(Date.parse(binding.checkedAt)))throw Error("Match Database provenance ไม่ถูกต้อง");
+ return true;
+}
+let fixtureRows=[],fixtureEpoch=0,fixtureBinding=null;
+function fixtureNotice(msg){$("fixtureStatus").textContent=msg;}
+function clearFixtureBinding(){fixtureBinding=null;$("fixtureBinding").textContent="กรอกเอง / ยังไม่ผูก Match Database";}
+function renderFixtureRows(){
+ const q=$("fixtureQuery").value.trim().toLowerCase(),status=$("fixtureState").value;
+ const filtered=fixtureRows.filter(r=>(!status||r.status===status)&&(!q||[r.id,r.a,r.b,r.competition].join(" ").toLowerCase().includes(q)));
+ const visible=filtered.slice(0,500);
+ table("fixtureGrid",["เวลาไทย","รายการ / ลีก","ฝ่าย A","ฝ่าย B","สถานะในคลัง","สกอร์ในคลัง","แหล่งข้อมูล","เลือก"],visible.map(r=>{
+ const btn=el("button","ใช้ข้อมูลคู่แข่งขัน");btn.disabled=r.status!=="completed"||r.conflict;btn.title=btn.disabled?"ใช้ได้เฉพาะ completed ที่ไม่มี conflict flag ในคลัง":"กรอกเฉพาะตัวตนของคู่แข่งขัน ไม่เติมคะแนนอัตโนมัติ";btn.addEventListener("click",()=>chooseFixture(r));
+ return [r.time||"—",r.competition,r.a,r.b,r.status+(r.conflict?" / conflict":""),r.score||"—",r.provider+" / "+(r.checkedAt||"ไม่ระบุเวลาตรวจ"),btn];}));
+ $("fixtureCount").textContent=visible.length+" / "+filtered.length+" รายการที่ตรงตัวกรอง · รวม "+fixtureRows.length+" รายการในชุดที่โหลด";
+}
+async function loadFixtures(){
+ const token=++fixtureEpoch,sport=$("fixtureSport").value,date=$("fixtureDate").value;
+ fixtureRows=[];renderFixtureRows();fixtureNotice("กำลังอ่านคลังรายวันของ Rallybook…");
+ try{
+ const path=fixturePath(sport,date),index=await window.RallybookHubCore.get(fixtureIndexPath(sport));if(token!==fixtureEpoch)return;
+ const info=fixtureDayInfo(index,sport,date);if(!info){fixtureNotice("ไม่พบวันที่นี้ในดัชนี ไม่ได้หมายความว่าไม่มีการแข่งขัน");return;}
+ const doc=await window.RallybookHubCore.get(path);if(token!==fixtureEpoch)return;
+ const result=normalizeFixtures(doc,sport,date);fixtureRows=result.rows;renderFixtureRows();
+ fixtureNotice("อ่านข้อมูล "+fixtureRows.length+" รายการ · ตัดข้อมูลผิดรูป/ID ซ้ำ "+result.rejected+" · ดัชนี "+(info.checkedAt||index.updatedAt||index.asOf||"ไม่ระบุเวลา")+" · "+(info.connectionStatus||"ไม่ระบุความครบถ้วน")+" · สถานะเป็นข้อมูลในคลัง ไม่ใช่สถานะสด");
+ }catch(e){if(token===fixtureEpoch)fixtureNotice("โหลดคลังไม่ได้: "+e.message);}
+}
+function chooseFixture(row){
+ try{
+ if(!actualSource)throw Error("เลือกชุดจำลองอ้างอิงใน SCORE REAL ก่อน");
+ if(fixtureSports[row.sport]!==actualSource.data.config[0])throw Error("กีฬาของชุดจำลองไม่ตรงกับแมตช์ที่เลือก");
+ if(row.status!=="completed"||row.conflict)throw Error("ผลยังไม่สิ้นสุดหรือข้อมูลขัดแย้ง");
+ if(!window.confirm("แทนข้อมูลคู่แข่งขันเดิมด้วยรายการนี้? คะแนนรายช่วงที่กรอกไว้จะถูกล้าง"))return;
+ invalidateActual();clearFixtureBinding();
+ $("actualMatchId").value=row.matchId;$("actualDate").value=row.date;$("actualTeamA").value=row.a;$("actualTeamB").value=row.b;
+ $("actualEvidence").value="Rallybook archive: "+row.provider+" | "+row.competition+" | "+(row.checkedAt||"ไม่ระบุเวลาตรวจ");
+ for(let i=0;i<actualSource.data.config[3]*2;i++)$("actualScore"+i).value="";
+ $("actualConfirm").checked=false;fixtureBinding=cloneData(row);
+ $("fixtureBinding").textContent="ผูก ID: "+row.matchId+" · "+row.competition+" · "+row.provider+" (เฉพาะตัวตนแมตช์)";
+ actualNotice("เลือกแมตช์แล้ว กรุณาตรวจแหล่งข้อมูลและกรอกคะแนนรายช่วงที่ตรงกับ CONFIG เอง");
+ }catch(e){fixtureNotice(e.message);}
+}
+function initFixtureBridge(){
+ $("fixtureDate").value=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ $("fixtureLoad").addEventListener("click",loadFixtures);
+ for(const id of ["fixtureSport","fixtureDate"])$(id).addEventListener("change",()=>{fixtureEpoch++;fixtureRows=[];renderFixtureRows();fixtureNotice("เลือกกีฬา/วันที่แล้ว กดโหลดข้อมูล");});
+ for(const id of ["fixtureQuery","fixtureState"])$(id).addEventListener("input",renderFixtureRows);
+ for(const id of ["actualMatchId","actualTeamA","actualTeamB","actualDate"])$(id).addEventListener("input",clearFixtureBinding);
+ $("actualSource").addEventListener("change",clearFixtureBinding);$("actualRefresh").addEventListener("click",clearFixtureBinding);
+ renderFixtureRows();clearFixtureBinding();
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();
