@@ -97,13 +97,13 @@ function scoreEvent(update,choice){
   groups.set(currency,g);
  }
  const totals=[...groups.values()].map(g=>{for(const k of ["sim","live","actual"])if(!g[k+"N"]||!Number.isFinite(g[k]))g[k]=null;return g;});
- return {v:1,id:s.match[0],period:val(choice.period).toUpperCase(),mode:choice.mode,a:Number(choice.a),b:Number(choice.b),minute:val(choice.minute),reason:val(choice.reason),correction:choice.correction===true,changed:update.changed,live:s.live&&same(s.match[12],"LIVE")?[s.live.a,s.live.b]:null,final:s.final.status==="FINAL"?[s.final.a,s.final.b]:null,totals};
+ return {v:1,id:s.match[0],period:val(choice.period).toUpperCase(),mode:choice.mode,source:choice.source||"MANUAL",a:Number(choice.a),b:Number(choice.b),minute:val(choice.minute),reason:val(choice.reason),correction:choice.correction===true,changed:update.changed,live:s.live&&same(s.match[12],"LIVE")?[s.live.a,s.live.b]:null,final:s.final.status==="FINAL"?[s.final.a,s.final.b]:null,totals};
 }
 function scoreHistory(log,id,period){
  const out=[],pair=v=>v===null||Array.isArray(v)&&v.length===2&&v.every(n=>typeof n==="number"&&score(n)),count=n=>Number.isInteger(n)&&n>=0&&n<=10000;
  for(const r of log){
   if(!Array.isArray(r)||r[1]!=="DB SCORE EVENT"||typeof r[2]!=="string"||r[2].length>2000000||typeof r[0]!=="string"||!Number.isFinite(Date.parse(r[0])))continue;
-  try{const e=JSON.parse(r[2]);if(e.v!==1||typeof e.id!=="string"||typeof e.period!=="string"||!same(e.id,id)||!same(e.period,period)||!["live","sim","final"].includes(e.mode)||!pair([e.a,e.b])||!pair(e.live)||!pair(e.final)||typeof e.minute!=="string"||e.minute.length>80||typeof e.reason!=="string"||e.reason.length>500||typeof e.correction!=="boolean"||!count(e.changed)||!Array.isArray(e.totals)||e.totals.length>10000)continue;
+  try{const e=JSON.parse(r[2]);if(e.v!==1||typeof e.id!=="string"||typeof e.period!=="string"||!same(e.id,id)||!same(e.period,period)||!["live","sim","final","pending"].includes(e.mode)||!pair([e.a,e.b])||!pair(e.live)||!pair(e.final)||typeof e.minute!=="string"||e.minute.length>80||typeof e.reason!=="string"||e.reason.length>500||typeof e.correction!=="boolean"||!count(e.changed)||!Array.isArray(e.totals)||e.totals.length>10000)continue;
    const seen=new Set();if(e.totals.some(g=>!g||!/^[A-Z]{3}$/.test(g.currency)||seen.has(g.currency)||!seen.add(g.currency)||!count(g.count)||!g.count||["sim","live","actual"].some(k=>!count(g[k+"N"])||g[k+"N"]>g.count||!(g[k]===null||typeof g[k]==="number"&&Number.isFinite(g[k]))||g[k+"N"]===0&&g[k]!==null)))continue;
    out.push({...e,utc:new Date(r[0]).toISOString()});
   }catch{}
@@ -152,5 +152,20 @@ function databaseMonitor(db,filters={}){
  return {currency:cur,rows,matches:matchIds.size,statusCounts,total:finish(total),days:[...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,g])=>({date,...finish(g)}))};
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor};
+
+/* Record accepted source score rows, including corrections, never promote QA. */
+function sourceScoreEvents(before,after){
+ const key=r=>JSON.stringify([norm(r[1]),norm(r[2])]),old=new Map(before["SCORE DB"].map(r=>[key(r),r])),matches=new Map(after["MATCH DB"].map(m=>[norm(m[0]),m])),bets=new Map();
+ for(const r of after["BET DB"]){const k=key(r),g=bets.get(k)||[];g.push(r);bets.set(k,g);}
+ const events=[];
+ for(const r of after["SCORE DB"]){
+  const k=key(r),prev=old.get(k),m=matches.get(norm(r[1]));
+  if(!m||!/^RB:/.test(m[0])||!/^Rallybook:/.test(m[22])||!norm(r[8]).startsWith(norm(m[22])+" ·")||!same(r[5],"FINAL")||!same(r[9],"PENDING")||!score(r[3])||!score(r[4])||prev&&[3,4,5,9].every(i=>same(prev[i],r[i])))continue;
+  const scoped={"MATCH DB":[m],"SCORE DB":[r],"BET DB":bets.get(k)||[]},s=scoreReview(scoped,m[0],r[2]);
+  events.push(scoreEvent({after:s,changed:1},{period:r[2],mode:"pending",source:"RALLYBOOK SOURCE",a:r[3],b:r[4],reason:"Source result pending manual QA",correction:!!prev}));
+ }
+ return events;
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents};
 });
