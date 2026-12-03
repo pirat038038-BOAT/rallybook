@@ -8,7 +8,7 @@
 </style></head><body><header><a href="rallybook-systems.html">← ศูนย์รวมระบบ Rallybook</a><h1>Odds &amp; Profit Studio</h1><p>Excel 2024 concept · 15 modules · จำลองและบันทึกผลเพื่อการศึกษา</p></header>
 <main><p class="notice">ข้อมูลเริ่มต้นเป็นตัวอย่าง ไม่ใช่ราคาแข่งขันจริง • ข้อมูลไม่ถูกส่งขึ้นเซิร์ฟเวอร์และไม่บันทึกอัตโนมัติ หากต้องการเก็บไว้ในเบราว์เซอร์ ให้บันทึกเองใน 13 Import Export • ไม่มีการวางเดิมพันหรือเชื่อมบัญชีเงินจริง • การคำนวณราคา A/B ใช้ตลาดสองผลลัพธ์ที่ครอบคลุมและไม่ทับซ้อนกันเท่านั้น</p>
 <nav id="tabs" aria-label="เลือกโมดูล"></nav><p id="message" role="status" aria-live="polite"></p>
-<div id="panels"></div><footer>ก่อนปิดหรือโหลดหน้าใหม่ ให้ Export JSON หรือบันทึก snapshot ใน 13 Import Export ด้วยตนเอง</footer></main>
+<div id="auto-backup-status" aria-live="polite"></div><div id="panels"></div><footer>ก่อนปิดหรือโหลดหน้าใหม่ ให้ตรวจสอบการสำรองข้อมูลใน 13 Import Export; Auto Backup ไม่ทำงานเมื่อปิดหรือซ่อนแท็บ</footer></main>
 <script src="/runtime-data.js?v=github-20261127"></script><script src="/api/data/odds-profit-core.js"></script><script src="/api/data/odds-profit-import.js"></script><script src="/api/data/excel-export.js"></script><script src="/api/data/hub-core.js"></script><script>
 "use strict";
 const titles=["00 Dashboard","01 Inputs","02 Odds Analysis","03 Fair EV","04 Hedge","05 Scenarios","06 Profit Target","07 Break Even","08 Arbitrage","09 Score Sim","10 Bankroll","11 Bet Log","12 Profit Review","13 Import Export","14 Guide Tests"];
@@ -324,11 +324,11 @@ function renderManualJournal(p){
   const snapshot={schema:1,events:manualJournal.events};manualJournalRead(snapshot);await localRequest("put",snapshot,"manual-journal");msg("บันทึก Manual Journal บนเครื่องแล้ว");
  })),button("โหลด Manual Journal บนเครื่อง",()=>run(async()=>{
   const v=await localRequest("get",undefined,"manual-journal");if(!v)throw Error("ไม่พบ Manual Journal");
-  const next=manualJournalRead(v);if(!confirm("แทนที่ Manual Journal ปัจจุบันด้วย "+next.events.length+" เหตุการณ์?"))return;manualJournal=next;reset();draw();msg("โหลด Manual Journal แล้ว");
+  const next=manualJournalRead(v);if(!confirm("แทนที่ Manual Journal ปัจจุบันด้วย "+next.events.length+" เหตุการณ์?"))return;stopAutoBackup();manualJournal=next;reset();draw();msg("โหลด Manual Journal แล้ว");
  })),button("ลบ Manual Journal บนเครื่อง",()=>run(async()=>{
   if(!confirm("ลบเฉพาะ snapshot ที่บันทึกไว้บนเครื่อง? ข้อมูลในแท็บยังอยู่"))return;await localRequest("delete",undefined,"manual-journal");msg("ลบ Manual Journal บนเครื่องแล้ว");
  })),button("Restore Manual Journal JSON",()=>run(async()=>{
-  const f=file.files[0];if(!f)throw Error("เลือกไฟล์ JSON");if(f.size>20*1024*1024)throw Error("File limit 20 MB");const next=manualJournalRead(JSON.parse(await f.text()));if(!confirm("แทนที่ Manual Journal ปัจจุบันด้วย "+next.events.length+" เหตุการณ์?"))return;manualJournal=next;reset();draw();msg("Restore Manual Journal แล้ว");
+  const f=file.files[0];if(!f)throw Error("เลือกไฟล์ JSON");if(f.size>20*1024*1024)throw Error("File limit 20 MB");const next=manualJournalRead(JSON.parse(await f.text()));if(!confirm("แทนที่ Manual Journal ปัจจุบันด้วย "+next.events.length+" เหตุการณ์?"))return;stopAutoBackup();manualJournal=next;reset();draw();msg("Restore Manual Journal แล้ว");
  })));
  box.append(g,bar,info,storage,file,search,out);para(box,"ประวัติก่อน/หลังเป็นบันทึกในเบราว์เซอร์ ไม่ใช่ audit log ที่ป้องกันการแก้ไขจากภายนอก ไม่เข้ารหัส ไม่แชร์ข้ามเครื่อง และแยกจาก Backup Inputs + Bet Log");
  p.append(box);search.addEventListener("input",draw);refreshManualJournal=draw;reset();draw();
@@ -417,7 +417,7 @@ function renderLocal(p){
   const v=await localRequest("get");if(!v)throw Error("ไม่พบ snapshot");
   const parsed=backupRead(JSON.stringify(v)),checked=stageRows(parsed.raw,[]);if(checked.errors.length)throw Error(checked.errors[0]);
   if(!confirm("โหลด snapshot "+checked.good.length+" รายการ และแทนที่ Inputs/Bet Log ปัจจุบัน?"))return;
-  x=parsed.x;rows=checked.good;staged=null;source="Local snapshot";reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""};render();msg("โหลดข้อมูลที่บันทึกแล้ว");
+  stopAutoBackup();x=parsed.x;rows=checked.good;staged=null;source="Local snapshot";reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""};render();msg("โหลดข้อมูลที่บันทึกแล้ว");
  })),button("ลบข้อมูลที่บันทึกบนเครื่องนี้",()=>run(async()=>{
   if(!confirm("ลบ snapshot ในเบราว์เซอร์นี้? ข้อมูลที่เปิดอยู่ในแท็บจะไม่ถูกลบ"))return;
   await localRequest("delete");await inspect();msg("ลบ snapshot แล้ว");
@@ -426,7 +426,7 @@ function renderLocal(p){
 
 
 
-function vaultWrite(key,next,mode,expected){
+function vaultWrite(key,next,mode,expected,allowed=()=>true){
  return new Promise((resolve,reject)=>{
   const req=indexedDB.open(LOCAL_DB,1);req.onupgradeneeded=()=>req.result.createObjectStore("snapshots");
   req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error("Local database blocked"));
@@ -436,6 +436,8 @@ function vaultWrite(key,next,mode,expected){
     tx.oncomplete=()=>{db.close();resolve();};tx.onabort=tx.onerror=()=>{db.close();reject(reason||tx.error||Error("Private backup write failed"));};
     const get=store.get(key);
     get.onsuccess=()=>{try{
+     if(!allowed())throw Error("Auto backup stopped");
+     if(mode==="auto"&&JSON.stringify(get.result)!==JSON.stringify(expected))throw Error("Snapshot changed in another tab; auto backup stopped");
      if(mode==="copy-empty"){
       if(get.result!==undefined)throw Error("Destination already has a snapshot; no data changed");
       store.put(next,key);return;
@@ -446,6 +448,7 @@ function vaultWrite(key,next,mode,expected){
      }
      const history=store.get(historyKey);
      history.onsuccess=()=>{try{
+      if(!allowed())throw Error("Auto backup stopped");
       const updated=vaultArchivePrevious(history.result,get.result,crypto.randomUUID(),new Date().toISOString());
       store.put(updated,historyKey);store.put(next,key);
      }catch(e){reason=e;tx.abort();}};
@@ -454,6 +457,57 @@ function vaultWrite(key,next,mode,expected){
   };
  });
 }
+
+
+let autoBackup=null,autoBackupEpoch=0;
+function backupStatus(message){
+ const host=$("auto-backup-status");host.replaceChildren();
+ if(message)para(host,message,"notice");
+ const a=autoBackup;if(!a)return;
+ para(host,"Auto Backup: "+a.slot+" · "+a.minutes+" min · expires "+new Date(a.expires).toLocaleString("th-TH")+" · last saved "+(a.last||"—")+" · "+a.state,"notice");
+ const run=button("Run auto backup now",()=>autoBackupTick(a));run.disabled=a.busy;host.append(run,button("Stop auto backup",()=>stopAutoBackup("หยุด Auto Backup แล้ว")));
+}
+function stopAutoBackup(reason=""){
+ autoBackupEpoch++;const a=autoBackup;autoBackup=null;
+ if(a){clearInterval(a.timer);clearTimeout(a.expiry);a.session=null;}
+ backupStatus(reason);
+}
+async function autoBackupTick(a){
+ if(autoBackup!==a||a.busy)return;
+ if(Date.now()>=a.expires||document.hidden){stopAutoBackup("Auto Backup session ended");return;}
+ a.busy=true;a.state="Checking";backupStatus();
+ try{
+  const bundle=privateBundle(x,rows,manualJournal),digest=await backupDigest(bundle);
+  if(autoBackup!==a)return;
+  if(digest===a.digest){a.state="No changes";return;}
+  const v=await encryptSessionBundle(bundle,a.session);
+  if(autoBackup!==a)return;
+  await vaultWrite(a.key,v,"auto",a.expected,()=>autoBackup===a&&!document.hidden&&Date.now()<a.expires);
+  if(autoBackup!==a)return;
+  a.expected=v;a.digest=digest;a.last=new Date().toISOString();a.state="Saved";
+ }catch(e){if(autoBackup===a)stopAutoBackup("Auto Backup stopped: "+e.message);}
+ finally{if(autoBackup===a){a.busy=false;backupStatus();}}
+}
+async function startAutoBackup(slot,minutes,pass,repeat,connected){
+ if(autoBackup)throw Error("Stop the existing auto backup first");
+ if(pass!==repeat)throw Error("Passphrases do not match");
+ const delay=backupIntervalMs(minutes),key=vaultSlotKey(slot),epoch=++autoBackupEpoch;
+ const expected=await localRequest("get",undefined,key),bundle=privateBundle(x,rows,manualJournal);
+ let digest=null;
+ if(expected!==undefined){
+  const decoded=await decryptPrivateBundle(expected,pass);
+  if(!inspectPrivateBundle(decoded,bundle).identical)throw Error("Selected snapshot differs from active data; restore or save manually first");
+  digest=await backupDigest(bundle);
+ }
+ const session=await openBackupSession(pass);pass=repeat="";
+ if(epoch!==autoBackupEpoch||!connected()||document.hidden)throw Error("Auto backup start cancelled");
+ if(!confirm("เปิด Auto Backup สำหรับข้อมูลที่บันทึกแล้วในแท็บนี้ไปยัง Workspace "+slot+"? ตรวจทุก "+minutes+" นาที เป็นเวลาไม่เกิน 2 ชั่วโมง; หยุดเมื่อซ่อน/ปิดแท็บหรือกู้คืน/นำเข้าข้อมูล; เก็บกุญแจเข้ารหัสในหน่วยความจำเท่านั้น; รุ่นเก่าอาจถูกตัดออก"))return;
+ const a={slot,minutes,key,expected,digest,session,expires:Date.now()+7200000,busy:false,last:null,state:"Ready"};
+ autoBackup=a;a.timer=setInterval(()=>autoBackupTick(a),delay);a.expiry=setTimeout(()=>{if(autoBackup===a)stopAutoBackup("Auto Backup session expired");},7200000);
+ backupStatus();await autoBackupTick(a);
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&autoBackup)stopAutoBackup("Auto Backup stopped: tab hidden");});
+window.addEventListener("pagehide",()=>{if(autoBackup)stopAutoBackup();});
 
 function renderPrivateVault(p){
  const box=el("details");box.append(el("summary","Private Backup · สำรองข้อมูลเข้ารหัส"));
@@ -466,12 +520,14 @@ function renderPrivateVault(p){
  for(const n of [nextPass,nextRepeat]){n.autocomplete="new-password";n.minLength=12;n.maxLength=256;}
  const targetLabel=el("label","Copy destination workspace"),target=el("select");target.setAttribute("aria-label","Copy destination workspace");
  for(const [v,t] of [["","Choose empty destination"],["default","Default"],["1","Workspace 1"],["2","Workspace 2"],["3","Workspace 3"],["4","Workspace 4"]]){const o=el("option",t);o.value=v;target.append(o);}targetLabel.append(target);g.append(targetLabel);
+ const scheduleLabel=el("label","Auto backup interval"),schedule=el("select");schedule.setAttribute("aria-label","Auto backup interval");
+ for(const n of backupIntervals){const o=el("option",n+" minutes");o.value=String(n);schedule.append(o);}scheduleLabel.append(schedule);g.append(scheduleLabel);
  const historyLabel=el("label","Archived backup version"),version=el("select");version.setAttribute("aria-label","Archived backup version");historyLabel.append(version);g.append(historyLabel);
  const file=el("input");file.type="file";file.accept=".json";file.setAttribute("aria-label","Encrypted private backup file");
  const bar=el("div",null,"toolbar"),out=el("div");let busy=false;
  const key=()=>vaultSlotKey(slot.value);
- async function run(fn){if(busy)return;busy=true;for(const b of bar.children)b.disabled=true;for(const n of [pass,repeat,nextPass,nextRepeat,file,slot,version,target])n.disabled=true;out.replaceChildren();msg("กำลังตรวจสอบ Private Backup…");
-  try{await fn();}catch(e){msg("Private backup: "+e.message);}finally{pass.value=repeat.value=nextPass.value=nextRepeat.value="";for(const b of bar.children)b.disabled=false;for(const n of [pass,repeat,nextPass,nextRepeat,file,slot,version,target])n.disabled=false;busy=false;}}
+ async function run(fn){if(busy)return;busy=true;for(const b of bar.children)b.disabled=true;for(const n of [pass,repeat,nextPass,nextRepeat,file,slot,version,target,schedule])n.disabled=true;out.replaceChildren();msg("กำลังตรวจสอบ Private Backup…");
+  try{await fn();}catch(e){msg("Private backup: "+e.message);}finally{pass.value=repeat.value=nextPass.value=nextRepeat.value="";for(const b of bar.children)b.disabled=false;for(const n of [pass,repeat,nextPass,nextRepeat,file,slot,version,target,schedule])n.disabled=false;busy=false;}}
  async function create(){
   if(pass.value!==repeat.value)throw Error("Passphrases do not match");
   return encryptPrivateBundle(privateBundle(x,rows,manualJournal),pass.value);
@@ -501,9 +557,10 @@ function renderPrivateVault(p){
   if(!box.isConnected)throw Error("Page changed; reopen private backup");
   para(out,"ตรวจสอบสำเร็จ: Bet Log "+decoded.log.length+" รายการ · Manual Odds "+decoded.journal.records.length+" · Audit "+decoded.journal.events.length+" เหตุการณ์");
   if(!confirm("แทนที่ Inputs, Bet Log และ Manual Journal ทั้งหมดในแท็บปัจจุบันด้วยข้อมูลที่ตรวจสอบแล้ว?"))return;
-  x=decoded.inputs;rows=decoded.log;manualJournal=decoded.journal;source="Encrypted private backup";staged=null;reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""};render();msg("โหลด Private Backup แล้ว");
+  stopAutoBackup();x=decoded.inputs;rows=decoded.log;manualJournal=decoded.journal;source="Encrypted private backup";staged=null;reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""};render();msg("โหลด Private Backup แล้ว");
  }
  bar.append(button("Export encrypted private backup",()=>run(async()=>{const v=await create();exportFile("rallybook-private-encrypted.json",JSON.stringify(v),"application/json");msg("Export Private Backup เข้ารหัสแล้ว");})),button("Save encrypted snapshot",()=>run(async()=>{
+  if(autoBackup)stopAutoBackup("Auto Backup stopped: manual backup operation");
   if(!confirm("แทนที่ encrypted snapshot เดิม? เก็บรุ่นก่อนหน้าไม่เกิน 3 รุ่น / 60 MiB ของ ciphertext base64 ต่อช่อง (รุ่นเก่าอาจถูกตัดออก); ข้อมูลในแท็บยังไม่เข้ารหัส"))return;
   const k=key(),v=await create();if(!box.isConnected)throw Error("Page changed; reopen private backup");await vaultWrite(k,v,"archive");version.replaceChildren();msg("บันทึก encrypted snapshot แล้ว");
  })),button("Restore encrypted file",()=>run(async()=>{
@@ -511,6 +568,7 @@ function renderPrivateVault(p){
  })),button("Load encrypted snapshot",()=>run(async()=>{
   await restore(await selectedSnapshot());
  })),button("Delete encrypted snapshot",()=>run(async()=>{
+  if(autoBackup)stopAutoBackup("Auto Backup stopped: manual backup operation");
   if(!confirm("ลบเฉพาะ encrypted snapshot ปัจจุบันในช่องนี้? ประวัติรุ่นเก่ายังคงอยู่"))return;await localRequest("delete",undefined,key());msg("ลบ encrypted snapshot แล้ว");
  })));
  bar.append(button("Verify encrypted file",()=>run(async()=>verify(await selectedFile()))),button("Verify encrypted snapshot",()=>run(async()=>verify(await selectedSnapshot()))),button("Export verified saved snapshot",()=>run(async()=>verify(await selectedSnapshot(),true))));
@@ -518,6 +576,7 @@ function renderPrivateVault(p){
   const entries=[];for(const v of ["default","1","2","3","4"]){const k=v==="default"?"encrypted-private-bundle":"encrypted-private-bundle-"+v,stored=await localRequest("get",undefined,k);entries.push([v==="default"?"Default":"Workspace "+v,stored?"มี snapshot เข้ารหัส":"ว่าง"]);}
   table(out,["Workspace slot","Encrypted snapshot"],entries);
  })),button("Save encrypted snapshot & reset tab",()=>run(async()=>{
+  if(autoBackup)stopAutoBackup("Auto Backup stopped: manual backup operation");
   if(!confirm("บันทึกข้อมูลที่ยืนยันแล้วและเก็บรุ่นเดิมไม่เกิน 3 รุ่น / 60 MiB ต่อช่อง จากนั้นโหลดหน้าใหม่? รุ่นเก่าอาจถูกตัดออก; ฟอร์มที่ยังไม่ได้บันทึกจะหาย และแท็บอื่นไม่ถูกปิด"))return;
   const k=key(),v=await create();if(!box.isConnected)throw Error("Page changed; reopen private backup");
   await vaultWrite(k,v,"archive");if(box.isConnected)location.reload();
@@ -533,9 +592,11 @@ function renderPrivateVault(p){
  })),button("Verify archived version",()=>run(async()=>verify((await selectedVersion()).envelope))),button("Restore archived version",()=>run(async()=>restore((await selectedVersion()).envelope))),button("Export archived version",()=>run(async()=>{
   const e=await selectedVersion();await verify(e.envelope);exportFile("rallybook-history-"+e.id+".json",JSON.stringify(e.envelope),"application/json");
  })),button("Delete backup history",()=>run(async()=>{
+  if(autoBackup)stopAutoBackup("Auto Backup stopped: manual backup operation");
   if(!confirm("ลบประวัติสำรองทั้งหมดของช่องที่เลือก? ไม่ลบ snapshot ปัจจุบัน"))return;
   await localRequest("delete",undefined,key()+"-history");version.replaceChildren();msg("ลบประวัติสำรองแล้ว");
  })),button("Change snapshot passphrase",()=>run(async()=>{
+  if(autoBackup)stopAutoBackup("Auto Backup stopped: manual backup operation");
   if(nextPass.value!==nextRepeat.value)throw Error("New passphrases do not match");
   if(!confirm("เปลี่ยนรหัสผ่านของ snapshot ปัจจุบันเท่านั้น? รุ่นเก่าและไฟล์ที่ส่งออกแล้วต้องใช้รหัสผ่านเดิม"))return;
   const k=key(),old=await selectedSnapshot(),next=await rotatePrivateEnvelope(old,pass.value,nextPass.value);
@@ -570,6 +631,8 @@ function renderPrivateVault(p){
   table(out,["Dataset","Archived","Saved current","Match"],[["Inputs",fields.length,fields.length,report.inputsMatch?"Same":"Different"],["Bet Log",report.saved.log,report.active.log,report.logMatch?"Same":"Different"],["Manual Odds",report.saved.quotes,report.active.quotes,report.journalMatch?"Same journal":"Different journal"],["Audit events",report.saved.events,report.active.events,report.journalMatch?"Same":"Different"]]);
   para(out,report.identical?"Backup versions match":"Backup versions differ");msg("เปรียบเทียบ Backup สองรุ่นแล้ว");
  })));
+ bar.append(button("Enable session auto backup",()=>run(async()=>startAutoBackup(slot.value,Number(schedule.value),pass.value,repeat.value,()=>box.isConnected))));
+ para(box,"Auto Backup เป็นแบบเลือกเปิดเองในแท็บที่มองเห็น ไม่ใช่บริการเบื้องหลัง: 15/30/60 นาที สูงสุด 2 ชั่วโมง; ข้ามเมื่อข้อมูลไม่เปลี่ยน; ต้องใช้ passphrase ตรงกับ snapshot เดิม และ snapshot ต้องตรงข้อมูลปัจจุบันก่อนเริ่ม. ใช้ Run auto backup now หรือ Stop auto backup ที่แถบสถานะ. ไม่บันทึก passphrase หรือกุญแจลงดิสก์.");
  para(box,"Copy ใช้รหัสผ่านเดิมของต้นทาง และ New backup passphrase สำหรับปลายทาง; ไม่เขียนทับช่องที่มี snapshot และไม่คัดลอกประวัติ. Compare ใช้รหัสผ่านปัจจุบันใน Private backup passphrase และรหัสของรุ่นเก่าใน New backup passphrase (ไม่เปลี่ยนรหัสผ่านจริง). Storage monitor แสดงขนาด base64 โดยประมาณเท่านั้น.");
  para(box,"Backup history เก็บ ciphertext รุ่นเดิมสูงสุด 3 รุ่นต่อช่อง และจำกัดข้อมูล base64 รวม 60 MiB ต่อช่อง; รุ่นเก่าสุดอาจถูกลบเมื่อบันทึกใหม่ ไม่ใช่ประวัติป้องกันการแก้ไข. Restore รุ่นเก่าเปลี่ยนเฉพาะแท็บ ไม่แทนที่ snapshot ปัจจุบัน. เปลี่ยนรหัสผ่านมีผลเฉพาะ snapshot ปัจจุบัน; ประวัติและไฟล์เดิมยังใช้รหัสเดิม. ควรส่งออกสำเนาก่อนลบ.");
  box.append(g,file,bar,out);para(box,"Verify ตรวจสอบรหัสผ่าน, authentication tag และข้อมูลภายในโดยไม่ Restore; Export verified saved snapshot ส่งออก ciphertext ของ snapshot ที่เลือก ไม่ใช่ข้อมูลปัจจุบัน. ช่องสำรอง 5 ช่องแยกกันในเบราว์เซอร์เดียวกัน ไม่ใช่บัญชีผู้ใช้หรือสิทธิ์แยกตาม User ID ทุกคนที่ใช้โปรไฟล์เบราว์เซอร์เดียวกันอาจเห็นหรือลบไฟล์เข้ารหัสได้ การเปิดข้อมูลต้องใช้ passphrase ของช่องนั้น");
@@ -577,7 +640,7 @@ function renderPrivateVault(p){
  p.append(box);
 }
 
-function renderImport(p){para(p,"เลือก .xlsx ที่มี 01 Inputs และ 11 Bet Log, CSV UTF-8 ตาม template หรือ JSON backup ของ Studio; ข้อมูล derived ทั้งหมดคำนวณใหม่ ไม่รับค่า P/L / Return ที่นำเข้า");const f=el("input");f.type="file";f.accept=".xlsx,.csv,.json";f.setAttribute("aria-label","Studio import file");p.append(f);const mode=el("select");for(const [v,t] of [["append","Append: ไม่ทับ ID เดิม"],["replace","Replace: แทนที่ Bet Log ทั้งหมด"]]){const o=el("option",t);o.value=v;mode.append(o);}mode.value=staged?.mode||"append";mode.setAttribute("aria-label","Studio import mode");const lab=el("label","Import mode");lab.append(mode);p.append(lab);const out=el("div"),bar=el("div",null,"toolbar");let apply=button("ยืนยันนำเข้า",()=>{if(!staged||staged.errors.length||mode.value!==staged.mode)return msg("ต้อง Preview ใหม่และแก้ข้อผิดพลาด");if(staged.mode==="replace"&&!confirm("แทนที่ Bet Log เดิมทั้งหมด"+(staged.x?" และ Inputs":"")+"?"))return;if(staged.mode==="append"&&staged.x&&!confirm("เพิ่ม Bet Log และแทนที่ Inputs ด้วยค่าที่นำเข้า?"))return;if(staged.x)x=staged.x;rows=staged.mode==="replace"?staged.good:[...rows,...staged.good];source=staged.x?"Imported: "+staged.names[0]:source;const n=staged.good.length;staged=null;msg("นำเข้า "+n+" รายการแล้ว");render();},"primary");
+function renderImport(p){para(p,"เลือก .xlsx ที่มี 01 Inputs และ 11 Bet Log, CSV UTF-8 ตาม template หรือ JSON backup ของ Studio; ข้อมูล derived ทั้งหมดคำนวณใหม่ ไม่รับค่า P/L / Return ที่นำเข้า");const f=el("input");f.type="file";f.accept=".xlsx,.csv,.json";f.setAttribute("aria-label","Studio import file");p.append(f);const mode=el("select");for(const [v,t] of [["append","Append: ไม่ทับ ID เดิม"],["replace","Replace: แทนที่ Bet Log ทั้งหมด"]]){const o=el("option",t);o.value=v;mode.append(o);}mode.value=staged?.mode||"append";mode.setAttribute("aria-label","Studio import mode");const lab=el("label","Import mode");lab.append(mode);p.append(lab);const out=el("div"),bar=el("div",null,"toolbar");let apply=button("ยืนยันนำเข้า",()=>{if(!staged||staged.errors.length||mode.value!==staged.mode)return msg("ต้อง Preview ใหม่และแก้ข้อผิดพลาด");if(staged.mode==="replace"&&!confirm("แทนที่ Bet Log เดิมทั้งหมด"+(staged.x?" และ Inputs":"")+"?"))return;if(staged.mode==="append"&&staged.x&&!confirm("เพิ่ม Bet Log และแทนที่ Inputs ด้วยค่าที่นำเข้า?"))return;stopAutoBackup();if(staged.x)x=staged.x;rows=staged.mode==="replace"?staged.good:[...rows,...staged.good];source=staged.x?"Imported: "+staged.names[0]:source;const n=staged.good.length;staged=null;msg("นำเข้า "+n+" รายการแล้ว");render();},"primary");
 function preview(){out.replaceChildren();apply.disabled=!staged||!!staged.errors.length;if(!staged)return;para(out,"แผ่นงาน: "+staged.names.join(" · "));para(out,"ผ่าน "+staged.good.length+" รายการ / ผิด "+staged.errors.length+" รายการ · "+staged.mode+" · ข้อมูล demo จะรวมในผลหากนำเข้า");if(staged.x)kv(out,fields.map(([k,l])=>[l,staged.x[k]]));if(staged.errors.length)out.append(el("pre",staged.errors.slice(0,100).join("\n")));table(out,columns,staged.good.slice(0,20).map(values));}
 mode.addEventListener("change",()=>{staged=null;preview();});f.addEventListener("change",()=>{staged=null;preview();});
 bar.append(button("Preview / Validate",async()=>{const file=f.files[0];if(!file)return msg("เลือกไฟล์ก่อน");staged=null;apply.disabled=true;try{if(file.size>10*1024*1024)throw Error("File limit 10 MB");const selected=mode.value;const parsed=file.name.toLowerCase().endsWith(".xlsx")?await workbookRead(file):file.name.toLowerCase().endsWith(".csv")?{raw:csvRows(csvRead(await file.text())),names:["CSV Bet Log"]}:file.name.toLowerCase().endsWith(".json")?backupRead(await file.text()):(()=>{throw Error("Unsupported file type");})();if(parsed.raw.length>10000)throw Error("Limit 10,000 rows");if(mode.value!==selected||f.files[0]!==file)throw Error("File or mode changed: preview again");const s=stageRows(parsed.raw,selected==="append"?rows:[]);if(parsed.x)s.errors.push(...validate(parsed.x));if(s.good.length+(selected==="append"?rows.length:0)>10000)s.errors.push("Total exceeds 10,000");staged={...s,x:parsed.x,names:parsed.names,mode:selected};msg("Preview เท่านั้น ยังไม่บันทึกข้อมูล");preview();}catch(e){staged=null;preview();msg("Import ไม่สำเร็จ: "+e.message);}}),apply,button("CSV template",()=>csvExport(true)),button("Export Bet Log CSV",()=>csvExport()),button("Export Excel (.xlsx) · 3 sheets",xlsxExport),button("Export Excel (.xlsx) · 15 sheets",xlsxExportFull),button("Export Excel 2024 · Formula",xlsxExportFormula),button("สำรอง Inputs + Log JSON",()=>exportFile("odds-profit-backup.json",JSON.stringify({schema:1,inputs:x,log:rows},null,2),"application/json")));p.append(bar,out);preview();para(p,"XLSX: นำเข้า 23 ช่องค่าตั้งต้นและ Bet Log; แสดงรายชื่อ sheet ทั้งหมดและสร้างผลวิเคราะห์ใหม่ตามสูตร เว็บไม่ย้าย charts/format/macros; CSV: เฉพาะ Bet Log. Export Excel: เลือก 3 sheets แบบย่อ, 15 sheets แบบค่าคงที่ หรือ Formula Edition 15 sheets (แก้ Inputs หรือเพิ่มรายการในช่อง Bet Log ที่เตรียมสูตรไว้แล้ว โดยไม่แก้คอลัมน์ I/J; มี Dropdown กีฬาและสถานะ, สี Win/Loss/Void และ 500 Scenario slots; ไม่แทรกแถวเกินขอบเขตที่เตรียมไว้). ไม่มี VBA หรือกราฟต้นฉบับ. ทั้งสามแบบนำ 01 Inputs และ 11 Bet Log กลับเข้า Studio ได้; ไม่อ่านสูตรจากไฟล์ที่นำเข้า. JSON backup สามารถนำกลับมา Restore โดยเลือก Replace และตรวจ Preview ก่อนยืนยัน. Append จะเพิ่มรายการโดยไม่ทับ ID เดิม แต่จะใช้ Inputs จาก JSON. ข้อมูลในแท็บจะหายเมื่อปิด/refresh เว้นแต่บันทึก snapshot ด้วยตนเองและโหลดกลับมา.");renderLocal(p);renderPrivateVault(p);}
