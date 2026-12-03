@@ -61,5 +61,42 @@ function pendingAnalysis(){
  const rows=windows.map(n=>'<li>'+(n?n+' นัดล่าสุด':'ทุกนัดในคลัง')+' · รอวิเคราะห์</li>').join('');
  return '<details><summary>รอวิเคราะห์</summary><ul>'+rows+'</ul></details>';
 }
-window.RallybookHubCore={pendingAnalysis,esc,day,get,favorites,toggle,stats,overdue,calendar};
+
+const dailyOddsBuckets=[
+ ['le110','≤ 1.10',1.10],['gap115','> 1.10 – ≤ 1.15',1.15],
+ ['le130','> 1.15 – ≤ 1.30',1.30],['le150','> 1.30 – ≤ 1.50',1.50],
+ ['le160','> 1.50 – ≤ 1.60',1.60],['le170','> 1.60 – ≤ 1.70',1.70],
+ ['le180','> 1.70 – ≤ 1.80',1.80],['le190','> 1.80 – ≤ 1.90',1.90],
+ ['le200','> 1.90 – ≤ 2.00',2.00],['over200','> 2.00',Infinity],['missing','ไม่มีราคายืนยัน',null]
+];
+function dailyOddsBucket(value){
+ if(typeof value!=='number'||!Number.isFinite(value)||value<=1)return 'missing';
+ return dailyOddsBuckets.find(b=>b[2]!==null&&value<=b[2])[0];
+}
+function dailyOddsSides(row,requireInfo=false,supported=true){
+ return [0,1].map(i=>dailyOddsBucket(supported&&(!requireInfo||row.priceInfo)?row.prices?.[i]:null));
+}
+function dailyOddsSummary(rows,requireInfo=false,supported=true){
+ const counts=Object.fromEntries(dailyOddsBuckets.map(([id])=>[id,{a:0,b:0,either:0}]));
+ for(const row of rows){const [a,b]=dailyOddsSides(row,requireInfo,supported);counts[a].a++;counts[b].b++;for(const key of new Set([a,b]))counts[key].either++}
+ return counts;
+}
+function dailyOddsFilter(rows,selection,requireInfo=false,supported=true){
+ if(!selection||!dailyOddsBuckets.some(b=>b[0]===selection.bucket)||!['a','b','either'].includes(selection.side))return rows;
+ return rows.filter(row=>{const [a,b]=dailyOddsSides(row,requireInfo,supported);return selection.side==='a'?a===selection.bucket:selection.side==='b'?b===selection.bucket:a===selection.bucket||b===selection.bucket});
+}
+function resetDailyOddsPanel(host){if(!host)return;host._dailyOddsSelection=null;host._dailyOddsPanel?.remove();host._dailyOddsPanel=null}
+function dailyOddsPanel(host,rows,{date='',requireInfo=false,supported=true,onChange=()=>{}}={}){
+ if(!host||!host.parentNode)return rows;
+ if(host._dailyOddsDate!==date){resetDailyOddsPanel(host);host._dailyOddsDate=date}
+ let panel=host._dailyOddsPanel;if(!panel||!panel.isConnected){panel=document.createElement('section');panel.className='box daily-odds-ranges';host.parentNode.insertBefore(panel,host);host._dailyOddsPanel=panel}
+ if(!supported){panel.innerHTML='<h3>จำนวนแมตช์ตามช่วงราคา A/B</h3><p>กีฬานี้ยังไม่มีระบบราคาที่รองรับ · '+rows.length+' แมตช์ตามตัวกรอง</p>';return rows}
+ const selection=host._dailyOddsSelection,counts=dailyOddsSummary(rows,requireInfo,supported),shown=dailyOddsFilter(rows,selection,requireInfo,supported);
+ const button=(key,side,n)=>'<button type="button" data-odds-bucket="'+key+'" data-odds-side="'+side+'" aria-pressed="'+Boolean(selection?.bucket===key&&selection.side===side)+'" style="min-width:64px;padding:7px 10px;'+(selection?.bucket===key&&selection.side===side?'background:#174b3a;color:white;':'')+'">'+n.toLocaleString()+'</button>';
+ panel.innerHTML='<h3>จำนวนแมตช์ตามช่วงราคา A/B</h3><p>วันที่ '+esc(date)+' · '+rows.length+' แมตช์ตามตัวกรองก่อนเลือกช่วงราคา · แสดง '+shown.length+' แมตช์</p><p class="hint">คลิกจำนวนในคอลัมน์ A, B หรือ A หรือ B เพื่อกรองตารางด้านล่าง · คิดจากราคาที่แสดงในตาราง ไม่รับรองว่าเป็นราคาสด · ไม่รวมราคา X หรือราคา Handicap/Over-Under · A หรือ B นับแมตช์เดียวครั้งเดียวในแต่ละช่วง แต่แมตช์อาจอยู่หลายช่วง</p><button type="button" data-odds-clear aria-pressed="'+!selection+'">ทุกช่วงราคา ('+rows.length+')</button><div class="scroll"><table><thead><tr><th>ช่วงราคา Decimal</th><th>ราคา A</th><th>ราคา B</th><th>A หรือ B</th></tr></thead><tbody>'+dailyOddsBuckets.map(([id,label])=>'<tr><th scope="row">'+esc(label)+'</th><td>'+button(id,'a',counts[id].a)+'</td><td>'+button(id,'b',counts[id].b)+'</td><td>'+button(id,'either',counts[id].either)+'</td></tr>').join('')+'</tbody></table></div>';
+ panel.querySelector('[data-odds-clear]').onclick=()=>{host._dailyOddsSelection=null;onChange()};
+ panel.querySelectorAll('[data-odds-bucket]').forEach(b=>{b.onclick=()=>{const next={bucket:b.dataset.oddsBucket,side:b.dataset.oddsSide};host._dailyOddsSelection=selection?.bucket===next.bucket&&selection.side===next.side?null:next;onChange()}});
+ return shown;
+}
+window.RallybookHubCore={pendingAnalysis,esc,day,get,favorites,toggle,stats,overdue,calendar,dailyOddsBucket,dailyOddsSummary,dailyOddsFilter,dailyOddsPanel,resetDailyOddsPanel};
 })();
