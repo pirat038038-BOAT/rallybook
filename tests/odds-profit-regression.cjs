@@ -214,6 +214,26 @@ assert.equal(stageRows(reserveRaw,[]).good.length,good.length);
 assert.equal(stageRows(reserveRaw,[]).errors.length,0);
 reserveRaw[good.length]=["NEW-ROW","2026-12-03","Tennis","Match Winner","A",2,100,"Win","","","Added in Excel"];
 const added=stageRows(reserveRaw,[]);assert.equal(added.errors.length,0);assert.equal(added.good.length,good.length+1);assert.ok(Math.abs(review(added.good).cumulative-670)<1e-7);
+
+assert.equal(formulaReport[0].charts.length,2);
+assert.equal(formulaReport[12].charts.length,4);
+assert.equal(formulaReport[12].charts[0].startRow,20);
+assert.equal(formulaReport[12].charts[0].series[0].count,205);
+assert.equal(formulaReport[12].charts[1].yFormat,"0.00%");
+assert.equal(formulaReport[12].rows.at(-1)[8].value,2200);
+assert.ok(Math.abs(formulaReport[12].rows.at(-1)[9].value-570/2200)<1e-10);
+assert.ok(Math.abs(formulaReport[12].rows.at(-1)[10].value-x.bank-570)<1e-10);
+assert.equal(formulaReport[11].filterRange,"A6:R211");
+for(const chart of formulaReport[0].charts){
+ const categories=formulaReport[0].rows.slice(chart.startRow-1,chart.startRow-1+chart.series[0].count);
+ assert.ok(Math.abs(categories.reduce((sum,q)=>sum+q[1].value,0)-570)<1e-7);
+ assert.ok(Math.abs(categories.reduce((sum,q)=>sum+q[2].value,0)-2200)<1e-7);
+ assert.equal(categories.at(-1)[0],"Other / unlisted");
+}
+const noRecords=workbookFormulaReport(x,[]);
+assert.equal(noRecords[12].rows.at(-1)[9].value,null);
+assert.equal(noRecords[0].charts[1].series[0].count,1);
+assert.equal(noRecords[0].rows.at(-1)[1].value,0);
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
