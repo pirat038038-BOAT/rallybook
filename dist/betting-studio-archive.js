@@ -65,9 +65,10 @@ function phaseChart(rows){return phaseSummary(rows).filter(r=>r.qa==="OK").map(r
 /* Read-only score scenario comparison using a user-selected archived observation.
  * Handicap sign is not inferred; require an explicit signed line for the selected side.
  * No write to MATCH/SCORE/BET or money accounts. */
-function quoteScenario(C,db,archive,quote,config){
- if(!Array.isArray(quote)||!archive.some(r=>JSON.stringify(r)===JSON.stringify(quote)))throw Error("Archived observation not found");
- const r=row(quote,index(db)),m=index(db).get(norm(r[0])),selection=outcome(r[3],r[8]),market=r[3],unit=norm(r[5]);
+function scenarioContext(db,archive){return {quotes:new Set(archive.map(r=>JSON.stringify(r))),ix:index(db)};}
+function quoteScenario(C,db,archive,quote,config,ctx=scenarioContext(db,archive)){
+ if(!Array.isArray(quote)||!ctx.quotes.has(JSON.stringify(quote)))throw Error("Archived observation not found");
+ const r=row(quote,ctx.ix),m=ctx.ix.get(norm(r[0])),selection=outcome(r[3],r[8]),market=r[3],unit=norm(r[5]);
  if(!selection||!["match","ft","full"].includes(norm(r[4])))throw Error("Unsupported selection or period");
  const integer=v=>/^\d+$/.test(str(v))&&Number.isSafeInteger(Number(v))&&Number(v)<=10000;
  const stake=Number(config.stake),currency=str(config.currency).toUpperCase(),n=Number(config.count);
@@ -91,13 +92,13 @@ function quoteScenario(C,db,archive,quote,config){
 
 
 /* Independent score comparisons, grouped by currency. No combined wager or transaction. */
-function multiQuoteScenario(C,db,archive,configs){
+function multiQuoteScenario(C,db,archive,configs,ctx=scenarioContext(db,archive)){
  if(!Array.isArray(configs)||configs.length<1||configs.length>10)throw Error("Select 1–10 independent matches");
  const results=[],ids=new Set(),count=Number(configs[0]?.config?.count);
  if(![15,30].includes(count))throw Error("Select 15 or 30 scenarios");
  for(const [i,item] of configs.entries()){
   if(!item||!item.config||Number(item.config.count)!==count)throw Error("All matches must use the same scenario count");
-  const p=quoteScenario(C,db,archive,item.quote,item.config),id=norm(p.quote[0]);
+  const p=quoteScenario(C,db,archive,item.quote,item.config,ctx),id=norm(p.quote[0]);
   if(ids.has(id))throw Error("Duplicate Match ID at row "+(i+1));ids.add(id);results.push(p);
  }
  const groups=new Map();
@@ -118,10 +119,10 @@ function multiQuoteScenario(C,db,archive,configs){
 
 /* Durable independent scenario plans, with a frozen hypothetical baseline.
  * Stored alongside (not inside) the actual account ledger. */
-function validatePlans(plans,db,archive){
+function validatePlans(plans,db,archive,ctx=scenarioContext(db,archive)){
  if(plans===undefined)return [];
  if(!Array.isArray(plans)||plans.length>200)throw Error("Maximum 200 saved plans");
- const ids=new Set(),quotes=new Set(archive.map(r=>JSON.stringify(r))),ix=index(db);
+ const ids=new Set(),{quotes,ix}=ctx;
  return plans.map(p=>{
   if(!p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string"||!/^PLAN-[a-zA-Z0-9-]{1,80}$/.test(p.id)||ids.has(p.id)||typeof p.name!=="string"||!p.name.trim()||p.name.length>120||typeof p.created!=="string"||!dateOK(p.date)||!["15","30"].includes(String(p.count))||!Array.isArray(p.items)||p.items.length<1||p.items.length>10||!Array.isArray(p.baselines)||p.baselines.length<1||p.baselines.length>10)throw Error("Invalid saved scenario plan");
   ids.add(p.id);const created=time(p.created),seen=new Set(),currencies=new Set();
@@ -136,12 +137,12 @@ function validatePlans(plans,db,archive){
   return {id:p.id,name:p.name.trim(),created,date:p.date,count:Number(p.count),items,baselines};
  });
 }
-function evaluatePlan(C,db,archive,plan){
- const p=validatePlans([plan],db,archive)[0],r=multiQuoteScenario(C,db,archive,p.items),opening=new Map(p.baselines.map(b=>[b.currency,b.opening]));
+function evaluatePlan(C,db,archive,plan,ctx=scenarioContext(db,archive)){
+ const p=validatePlans([plan],db,archive,ctx)[0],r=multiQuoteScenario(C,db,archive,p.items,ctx),opening=new Map(p.baselines.map(b=>[b.currency,b.opening]));
  return {plan:p,rows:r.summaries.map(s=>{
   const start=opening.get(s.currency),sim=s.simReady===s.matches?s.sim:null,actual=s.actualReady===s.matches?s.actual:null;
   return {...s,opening:start,simClosing:sim===null?null:start+sim,confirmedClosing:actual===null?null:start+actual,closingDelta:sim===null||actual===null?null:sim-actual};
  })};
 }
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan};});
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext};});
