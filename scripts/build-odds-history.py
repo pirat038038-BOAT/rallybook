@@ -3,6 +3,13 @@ import pathlib,json,gzip,datetime as dt,hashlib
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
+def write_history(out,doc):
+ # Level 6 keeps archive size practical without maximum-compression CPU cost.
+ out.parent.mkdir(parents=True,exist_ok=True)
+ temp=out.with_suffix('.tmp')
+ temp.write_bytes(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),compresslevel=6,mtime=0))
+ temp.replace(out)
+
 def build():
  cutoff=(dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()-dt.timedelta(days=7)).isoformat();count=0
  for sport in ['tennis','football','basketball','volleyball','badminton']:
@@ -10,8 +17,11 @@ def build():
   for p in sorted(folder.glob('*.json.gz')):
    day=p.name[:10]
    if day<cutoff:continue
-   doc=read(p);out=D/'odds-history'/sport/p.name;old=read(out) if out.exists() else {'sport':sport,'date':day,'records':[]};seen={json.dumps({k:v for k,v in r.items() if k!='key'},sort_keys=True) for r in old['records']}
-   for r in old['records']:r.pop('key',None)
+   doc=read(p);out=D/'odds-history'/sport/p.name;old=read(out) if out.exists() else {'sport':sport,'date':day,'records':[]}
+   initial=len(old['records']);legacy_keys=False;seen=set()
+   for r in old['records']:
+    if 'key' in r:r.pop('key');legacy_keys=True
+    seen.add(json.dumps(r,sort_keys=True))
    def add(mid,a,b,q,market,period,unit,line,book,selection,price,quoted=None,phase='source_display',timezone=None,evidence=None):
     nonlocal count
     if not isinstance(price,(int,float)) or not 1<price<100000 or not q.get('checkedAt'):return
@@ -52,7 +62,9 @@ def build():
       sides=q.get('sides',[]);typ='1x2' if q.get('draw') else 'moneyline'
       for i,s in enumerate(sides[:2]):add(m['id'],m['a'],m['b'],q,typ,'match','winner','',s.get('bookmaker'),['A','B'][i],s.get('price'),q.get('quotedAt'),q.get('phase'), 'source',evidence=q)
       if q.get('draw'):add(m['id'],m['a'],m['b'],q,typ,'match','winner','',q.get('drawBookmaker'),'X',q['draw'],q.get('quotedAt'),q.get('phase'),'source',evidence=q)
-   if old['records']:
-    old['records'].sort(key=lambda r:(r['matchId'],r['bookmaker'],r['market'],str(r['line']),r['selection'],r['checkedAt'],str(r['phase'])));out.parent.mkdir(parents=True,exist_ok=True);temp=out.with_suffix('.tmp');temp.write_bytes(gzip.compress(json.dumps(old,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));temp.replace(out)
+   if old['records'] and (len(old['records'])!=initial or legacy_keys):
+    old['records'].sort(key=lambda r:(r['matchId'],r['bookmaker'],r['market'],str(r['line']),r['selection'],r['checkedAt'],str(r['phase'])))
+    write_history(out,old)
+   # Unchanged quote archives are not sorted, recompressed or rewritten.
  print(json.dumps({'newObservedQuotes':count}))
 if __name__=='__main__':build()

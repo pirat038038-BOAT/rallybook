@@ -124,9 +124,32 @@ with tempfile.TemporaryDirectory() as tmp:
    assert sum(R['quote_stage'](r)=='inplay' for r in rows)==2
    assert sum(R['quote_stage'](r)=='unknown' for r in rows)==6
    assert R['inplay_summary'](rows,{'a'},{'a'},now,True)['freshLiveFixtureCoveragePct']==100
+ # Spy on archive writes: an idempotent rerun must not recompress any day.
+ g=B['build'].__globals__;original_write=g['write_history'];writes=[]
+ def tracked_write(path,doc):
+  writes.append(path);return original_write(path,doc)
+ g['write_history']=tracked_write
  B['build']()
+ assert not writes
  for sport,blob in snapshots.items():
   assert (d/'odds-history'/sport/(date+'.json.gz')).read_bytes()==blob
+ # A genuinely new observation writes only the changed day, preserving
+ # all historical records, including retained market observation times.
+ tennis['matches']['t']['markets']['moneyline'][0]['bookmakers'][0]['selections']['B']['price']=2.2
+ write_gz(d/'markets/dates'/(date+'.json.gz'),tennis)
+ B['build']()
+ p=d/'odds-history/tennis'/(date+'.json.gz')
+ assert writes==[p]
+ rows=read_gz(p)['records'];assert len(rows)==4
+ assert {r['price'] for r in rows if r['selection']=='B'}=={2.1,2.2}
+ assert all(r['checkedAt']==old_stamp for r in rows)
+ # Legacy key cleanup remains a single explicit write, then idempotent.
+ rows[0]['key']='legacy';write_gz(p,{'sport':'tennis','date':date,'records':rows})
+ writes.clear();B['build']()
+ assert writes==[p] and all('key' not in r for r in read_gz(p)['records'])
+ writes.clear();B['build']();assert not writes
+ g['write_history']=original_write
+ print('PASS: unchanged archives skip writes; new observations and legacy key cleanup preserve history.')
 
 # Isolate the pure scheduler from source network setup.
 import ast
