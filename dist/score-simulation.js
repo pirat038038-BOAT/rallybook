@@ -720,8 +720,8 @@ function accountReport(pair,{from="",to="",grain="month",sport="",query=""}={}){
  const matched=matches.filter(e=>e.real!==null);
  return {from,to,grain,opening,closing:{sim,real},simPL,realPL,simCash,realCash,points,periods:[...periods.values()],matches,cohort:{count:matches.length,pending:matches.length-matched.length,matched:matched.length,sim:matched.reduce((s,e)=>s+e.sim,0),real:matched.reduce((s,e)=>s+e.real,0),delta:matched.reduce((s,e)=>s+e.delta,0)}};
 }
-function renderAccountBalanceChart(report){
- const host=$("accountBalanceChart");host.replaceChildren();
+function renderAccountBalanceChart(report,hostId="accountBalanceChart"){
+ const host=$(hostId);host.replaceChildren();
  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),w=900,h=290,L=105,R=26,T=26,B=47;
  svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("role","img");svg.setAttribute("aria-label","กราฟยอดปิดรายวันที่มีรายการ เปรียบเทียบสองบัญชี");
  const make=(tag,attrs,text)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=String(text);svg.append(e);return e;};
@@ -784,6 +784,69 @@ function recordTransfer(){try{
  saveAccounts(store,next);$("transferAmount").value="";$("transferNote").value="";$("transferConfirm").checked=false;refreshAccounts();$("transferStatus").textContent="บันทึกการโอนสองฝั่งแล้ว";accountStatus("บันทึกการโอนสองฝั่งแล้ว");
  }catch(e){$("transferStatus").textContent=e.message;accountStatus(e.message);}}
 
+
+/* Consolidated accounting view. Opening balances and external flows are kept separate from transfers. */
+function portfolioReport(book,asOf){
+ validateAccounts(book);
+ if(!fixtureDateValid(asOf))throw Error("วันที่ตรวจสอบไม่ถูกต้อง");
+ const totals={sim:0,real:0,simOpening:0,realOpening:0,simExternal:0,realExternal:0,simTransfer:0,realTransfer:0,simPL:0,realPL:0,matchedSim:0,matchedReal:0,pending:0,matched:0,simNegative:0,realNegative:0};
+ const rows=[],events=[],sports=new Map();
+ for(const p of book.pairs){
+  if(p.openDate>asOf)continue;
+  const row={id:p.id,name:p.name,simName:p.simName,realName:p.realName,sim:p.simOpening,real:p.realOpening,simOpening:p.simOpening,realOpening:p.realOpening,simExternal:0,realExternal:0,simTransfer:0,realTransfer:0,simPL:0,realPL:0,matchedSim:0,matchedReal:0,pending:0,matched:0,simNegative:0,realNegative:0};
+  events.push({date:p.openDate,sim:p.simOpening,real:p.realOpening});
+  for(const e of p.entries){
+   if(e.date>asOf)continue;
+   if(e.kind==="cash"){
+    const key=e.side+(e.action.startsWith("transfer-")?"Transfer":"External");row[key]+=e.amount;row[e.side]+=e.amount;
+    events.push({date:e.date,sim:e.side==="sim"?e.amount:0,real:e.side==="real"?e.amount:0});
+   }else{
+    const sport=e.record.data.config[0],g=sports.get(sport)||{sport,records:0,matched:0,pending:0,simPL:0,matchedSim:0,realPL:0};
+    g.records++;g.simPL+=e.sim;row.simPL+=e.sim;row.sim+=e.sim;events.push({date:e.date,sim:e.sim,real:0});
+    if(e.real===null||e.realDate>asOf){row.pending++;g.pending++;}
+    else{row.matched++;g.matched++;row.matchedSim+=e.sim;g.matchedSim+=e.sim;row.matchedReal+=e.real;row.realPL+=e.real;g.realPL+=e.real;row.real+=e.real;events.push({date:e.realDate,sim:0,real:e.real});}
+    sports.set(sport,g);
+   }
+  }
+  row.simNegative=row.sim<0?1:0;row.realNegative=row.real<0?1:0;
+  row.delta=row.matched?row.matchedReal-row.matchedSim:null;
+  for(const key of Object.keys(totals))totals[key]+=row[key];
+  rows.push(row);
+ }
+ const days=new Map();for(const e of events){const d=days.get(e.date)||{date:e.date,sim:0,real:0};d.sim+=e.sim;d.real+=e.real;days.set(e.date,d);}
+ let sim=0,real=0;const points=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)).map(d=>{sim+=d.sim;real+=d.real;return {date:d.date,sim,real};});
+ if(!points.length||points.at(-1).date!==asOf)points.push({date:asOf,sim,real,label:"วันตรวจสอบ"});
+ const checks={sim:totals.sim-totals.simOpening-totals.simExternal-totals.simTransfer-totals.simPL,real:totals.real-totals.realOpening-totals.realExternal-totals.realTransfer-totals.realPL,simTransfer:totals.simTransfer,realTransfer:totals.realTransfer};
+ return {asOf,totals,rows,points,sports:[...sports.values()].sort((a,b)=>a.sport.localeCompare(b.sport)),checks};
+}
+function reconcileAccount(pair,side,asOf,statement){
+ if(!["sim","real"].includes(side)||!fixtureDateValid(asOf)||asOf<pair.openDate||!validCents(statement))throw Error("ข้อมูลกระทบยอดไม่ถูกต้อง");
+ const summary=accountSummary(pair),events=summary.timeline.filter(e=>e.date<=asOf),balance=events.at(-1)?.[side]??pair[side+"Opening"];
+ const difference=statement-balance;
+ return {asOf,side,statement,balance,difference,matched:difference===0};
+}
+function refreshPortfolio(){
+ for(const id of ["portfolioMetrics","portfolioGrid","portfolioSportGrid","portfolioChart","portfolioChecks"])$(id).replaceChildren();
+ try{
+ const book=loadAccounts(window.localStorage),p=portfolioReport(book,$("portfolioAsOf").value),t=p.totals,m=n=>money(n/100);
+ table("portfolioMetrics",["ภาพรวม "+p.asOf,"จำลอง (THB)","จริงที่บันทึก (THB)"],[["จำนวนบัญชี",p.rows.length,p.rows.length],["ยอดเปิดรวม",m(t.simOpening),m(t.realOpening)],["เงินเข้า/ออก/ปรับยอดภายนอก",m(t.simExternal),m(t.realExternal)],["โอนภายในสุทธิ",m(t.simTransfer),m(t.realTransfer)],["ผลสุทธิตาม Score / ยอดจริง",m(t.simPL),m(t.realPL)],["ยอดรวม",m(t.sim),m(t.real)],["ผลเฉพาะรายการที่ยืนยัน",m(t.matchedSim),m(t.matchedReal)],["ส่วนต่างจริง − จำลองเฉพาะที่ยืนยัน","—",t.matched?m(t.matchedReal-t.matchedSim):"—"],["รายการรอยอดจริง",t.pending,t.pending],["บัญชียอดติดลบ",t.simNegative,t.realNegative]]);
+ table("portfolioGrid",["คู่บัญชี","จำลอง","จริง","P/L จำลอง","P/L จริง","รายการยืนยัน","รอยอดจริง","ผลต่างเฉพาะรายการยืนยัน"],p.rows.map(r=>[r.name,m(r.sim),m(r.real),m(r.simPL),m(r.realPL),r.matched,r.pending,r.delta===null?"—":m(r.delta)]));
+ table("portfolioSportGrid",["กีฬา","จำนวนรายการ","ยืนยัน","รอตรวจ","ผลจำลองทั้งหมด","จำลองเฉพาะที่ยืนยัน","ยอดจริง","ส่วนต่างเฉพาะที่ยืนยัน"],p.sports.map(r=>[r.sport,r.records,r.matched,r.pending,m(r.simPL),m(r.matchedSim),m(r.realPL),r.matched?m(r.realPL-r.matchedSim):"—"]));
+ table("portfolioChecks",["ตรวจสมดุล (ต้องเป็นศูนย์)","จำลอง","จริง"],[["ยอดคงเหลือ − ยอดที่ประกอบจากรายการ",m(p.checks.sim),m(p.checks.real)],["ผลรวมการโอนภายใน",m(p.checks.simTransfer),m(p.checks.realTransfer)]]);
+ renderAccountBalanceChart(p,"portfolioChart");
+ $("portfolioStatus").textContent="รวม "+p.rows.length+" คู่บัญชี ณ วันที่เลือก • จำนวน Match นับเป็นรายการในแต่ละคู่บัญชี อาจมี Match เดียวกันหลายคู่บัญชี";
+ }catch(e){$("portfolioStatus").textContent=e.message;}
+}
+function clearReconcile(){$("reconcileGrid").replaceChildren();$("reconcileStatus").textContent="ยังไม่ได้ตรวจยอด";}
+function runReconcile(){
+ clearReconcile();
+ try{
+ const pair=currentPair(loadAccounts(window.localStorage)),side=$("reconcileSide").value,asOf=$("reconcileDate").value,statement=accountCents($("reconcileStatement").value),r=reconcileAccount(pair,side,asOf,statement),m=n=>money(n/100);
+ table("reconcileGrid",["รายการ","THB"],[["ยอดจากหลักฐานที่กรอก",m(r.statement)],["ยอดในบัญชี ณ "+r.asOf,m(r.balance)],["ส่วนต่างหลักฐาน − บัญชี",m(r.difference)]]);
+ $("reconcileStatus").textContent=r.matched?"ยอดตรงกัน (ตามหลักฐานที่กรอกเอง)":"ยอดไม่ตรง • ตรวจรายการและหลักฐาน ไม่แก้ยอดอัตโนมัติ";
+ }catch(e){$("reconcileStatus").textContent=e.message;}
+}
+
 function accountToday(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 function accountStatus(s){$("accountStatus").textContent=s;}
 function currentPair(book){const p=book.pairs.find(p=>p.id===$("accountSelect").value);if(!p)throw Error("เลือกคู่บัญชีก่อน");return p;}
@@ -792,7 +855,7 @@ function accountSelectOptions(id,items,label){const sel=$(id),old=sel.value;sel.
 function refreshAccounts(){
  try{
  const book=loadAccounts(window.localStorage);
- accountSelectOptions("accountSelect",book.pairs,p=>p.name+" · "+p.currency);refreshTransferCenter(book);
+ accountSelectOptions("accountSelect",book.pairs,p=>p.name+" · "+p.currency);refreshTransferCenter(book);refreshPortfolio();clearReconcile();
  accountSelectOptions("accountScore",loadActualLog(window.localStorage).items,r=>r.date+" · "+r.teamA+" – "+r.teamB+" · "+r.matchId);
  const p=book.pairs.find(x=>x.id===$("accountSelect").value);
  for(const id of ["accountMetrics","accountEntries","accountTimeline"])$(id).replaceChildren();
@@ -830,8 +893,8 @@ function exportAccount(){try{const p=currentPair(loadAccounts(window.localStorag
  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),link=el("a");link.href=url;link.download="rallybook-paired-accounts.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){accountStatus(e.message);}}
 function initAccounts(){
- for(const id of ["accountOpenDate","accountRealDate","accountCashDate","transferDate"])$(id).value=accountToday();
- $("accountReportApply").addEventListener("click",refreshAccountReport);$("accountReportReset").addEventListener("click",()=>{for(const id of ["accountFrom","accountTo","accountSport","accountMatchQuery"])$(id).value="";$("accountGrain").value="month";refreshAccountReport();});$("transferRecord").addEventListener("click",recordTransfer);$("accountCreate").addEventListener("click",createAccountPair);$("accountSelect").addEventListener("change",()=>{$("accountUnitConfirm").checked=false;$("accountRealConfirm").checked=false;refreshAccounts();});$("accountRefresh").addEventListener("click",refreshAccounts);$("accountLink").addEventListener("click",linkAccountScore);$("accountRecordReal").addEventListener("click",recordAccountReal);$("accountCashAdd").addEventListener("click",recordAccountCash);$("accountExport").addEventListener("click",exportAccount);
+ for(const id of ["accountOpenDate","accountRealDate","accountCashDate","transferDate","portfolioAsOf","reconcileDate"])$(id).value=accountToday();
+ $("portfolioApply").addEventListener("click",refreshPortfolio);$("reconcileRun").addEventListener("click",runReconcile);for(const id of ["reconcileSide","reconcileDate","reconcileStatement"])$(id).addEventListener("input",clearReconcile);$("accountReportApply").addEventListener("click",refreshAccountReport);$("accountReportReset").addEventListener("click",()=>{for(const id of ["accountFrom","accountTo","accountSport","accountMatchQuery"])$(id).value="";$("accountGrain").value="month";refreshAccountReport();});$("transferRecord").addEventListener("click",recordTransfer);$("accountCreate").addEventListener("click",createAccountPair);$("accountSelect").addEventListener("change",()=>{$("accountUnitConfirm").checked=false;$("accountRealConfirm").checked=false;refreshAccounts();});$("accountRefresh").addEventListener("click",refreshAccounts);$("accountLink").addEventListener("click",linkAccountScore);$("accountRecordReal").addEventListener("click",recordAccountReal);$("accountCashAdd").addEventListener("click",recordAccountCash);$("accountExport").addEventListener("click",exportAccount);
  window.addEventListener("storage",e=>{if(e.key===accountKey||e.key===actualKey)refreshAccounts();});refreshAccounts();
 }
 
