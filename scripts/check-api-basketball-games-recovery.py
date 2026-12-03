@@ -123,7 +123,7 @@ class Recovery(unittest.TestCase):
   recover=F['F']['espn_regulation_halves']
   slug='mens-college-basketball';url='https://www.espn.com/'+slug+'/game/_/gameId/77'
   r={'id':'espn-basketball-77','provider':'ESPN','score':[75,72],'winner':1,'status':'completed',
-     'statusDetail':'Final/OT','periodScores':[[30,35,10],[35,30,7]],'checkedAt':STAMP,'source':url,'aId':'1','bId':'2',
+     'statusDetail':'Final/OT','periodScores':[[30,35,10],[35,30,7]],'checkedAt':STAMP.isoformat(),'source':url,'aId':'1','bId':'2',
      'sourceContexts':[{'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'source':url,'teamIds':['1','2']}]}
   for changes in ({'halfScoreConflict':True},{'periodScoreConflict':True},{'score':[76,72]},{'aId':'2'},{'statusDetail':'Final'}):
    self.assertFalse(recover({**r,**changes}))
