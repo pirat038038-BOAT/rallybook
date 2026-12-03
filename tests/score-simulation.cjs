@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -145,3 +145,23 @@ console.log("Score Real paired chart, signed scale and missing-value handling: P
  assert.throws(()=>a.restorePrivatePayload(rollback,p,[null,null]));assert.equal(rollback.data.size,0);
  console.log("Private backup AES-GCM round trip, wrong password, tamper, stale preview and rollback: PASS");
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+const pair={id:"pair-1",name:"Account review",simName:"Simulation",realName:"Reported actual",currency:"THB",openDate:"2026-12-01",simOpening:600000,realOpening:600000,entries:[]};
+const savedScore={...record,data:a.defaults()};
+const linked=a.addScoreEntry(pair,savedScore,"score-1");
+assert.equal(a.accountSummary(linked).sim,691900);assert.equal(a.accountSummary(linked).real,600000);assert.equal(a.accountSummary(linked).pending,1);
+assert.throws(()=>a.addScoreEntry(linked,savedScore,"score-2"));
+const paid=a.confirmRealEntry(linked,"score-1",80000,"2026-12-03","Synthetic evidence");
+assert.equal(a.accountSummary(paid).real,680000);assert.equal(a.accountSummary(paid).delta,-11900);assert.equal(a.accountSummary(paid).pending,0);
+assert.throws(()=>a.confirmRealEntry(paid,"score-1",80000,"2026-12-03","Duplicate"));
+assert.throws(()=>a.confirmRealEntry(linked,"score-1",80000,"2026-12-01","Invalid date"));
+const withCash={...paid,entries:[...paid.entries,{id:"cash-1",kind:"cash",date:"2026-12-03",side:"real",action:"deposit",amount:100000,note:"Example deposit"}]};
+assert.equal(a.accountSummary(withCash).real,780000);assert.equal(a.accountSummary(withCash).realPL,80000);assert.equal(a.accountSummary(withCash).sim,691900);
+const acctStorage={data:new Map(),getItem(k){return this.data.get(k)??null;},setItem(k,v){this.data.set(k,v);},removeItem(k){this.data.delete(k);}};
+a.saveAccounts(acctStorage,{version:1,pairs:[withCash]});
+assert.equal(a.loadAccounts(acctStorage).pairs.length,1);
+const complete=a.privatePayload(acctStorage);assert.equal(complete.accounts.pairs.length,1);
+const old={version:1,created:complete.created,library:complete.library,actual:complete.actual};a.restorePrivatePayload(acctStorage,old);assert.equal(a.loadAccounts(acctStorage).pairs.length,1);
+assert.throws(()=>a.validateAccounts({version:1,pairs:[{...linked,entries:[{...linked.entries[0],sim:1}]}]}));
+assert.equal(a.accountCents("12.34"),1234);assert.throws(()=>a.accountCents("0.001"));
+console.log("Paired accounts: independent balances, frozen score, pending/confirmed, cash flows, backup compatibility: PASS");
