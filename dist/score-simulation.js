@@ -1258,13 +1258,13 @@ function mpRenderBills(){
  }));
 }
 function mpRecalculate(){
- mpResults=null;$("mpExport").disabled=true;for(const id of ["mpResultGrid","mpDetailGrid"])$(id).replaceChildren();
+ mpResults=null;$("mpExport").disabled=true;for(const id of ["mpResultGrid","mpDetailGrid","mpRuleSummary","mpRuleGrid"])$(id).replaceChildren();
  try{
  const rows=periodCalculate(mpConfig,mpBases,mpRows,mpBills,mpObservation),detail=rows.find(r=>r.id===Number($("mpDetail").value))||rows[0];
  $("mpDetail").max=rows.length;
  table("mpResultGrid",["No.",...mpConfig.labels,"TOTAL ("+mpConfig.metric+")",...mpBills.map(b=>b.id),"Net P/L"],rows.map(r=>[r.id,...r.phases,r.total,...r.values.map(v=>v.net===null?v.outcome:money(v.net)),money(r.net)]));
  table("mpDetailGrid",["รายการ","ช่วง","Market","Pick","ฐานคำนวณ","เวลา Snapshot","คะแนนที่ใช้","ทุนสมมติ","ผล","P/L","เงินรับรวมทุน"],mpBills.map((b,i)=>[b.id,b.scope,b.market,b.pick,b.basis||"FULL",(b.entry||mpObservation)?.clock||"—",detail.values[i].score,fmt(b.stake),detail.values[i].outcome,money(detail.values[i].net),money(detail.values[i].gross)]));
- mpResults=rows;$("mpExport").disabled=false;mpStatus("คำนวณ "+rows.length+" สถานการณ์ × "+mpBills.length+" รายการ • "+mpConfig.sport+" • "+mpConfig.metric+" • ข้อมูลสมมติเท่านั้น");
+ mpResults=rows;mpRuleReport();$("mpExport").disabled=false;mpStatus("คำนวณ "+rows.length+" สถานการณ์ × "+mpBills.length+" รายการ • "+mpConfig.sport+" • "+mpConfig.metric+" • ข้อมูลสมมติเท่านั้น");
  }catch(e){mpStatus(e.message);}
 }
 function mpNewBill(id){return {id,scope:"TOTAL",market:"1X2",pick:"1",line:0,targetA:0,targetB:0,odds:2,stake:100};}
@@ -1291,7 +1291,7 @@ function mpExport(){
 }
 function initMultiPeriod(){
  mpRows=periodGenerate(mpConfig,mpBases,30,1);mpBills=[mpNewBill("P1"),{...mpNewBill("P2"),scope:"H1"},{...mpNewBill("P3"),scope:"HT/FT",market:"HTFT",pick:"X/1"}];
- $("mpTemplateSave").addEventListener("click",mpSaveTemplate);$("mpTemplateFile").addEventListener("change",clearMpTemplate);$("mpTemplatePreview").addEventListener("click",mpPreviewTemplate);$("mpTemplateApply").addEventListener("click",mpApplyTemplate);$("mpAdvance").addEventListener("click",mpAdvanceUI);$("mpLiveApply").addEventListener("click",mpSnapshotUI);$("mpLiveClear").addEventListener("click",mpClearSnapshot);$("mpProfileApply").addEventListener("click",mpSetProfile);$("mpSport").addEventListener("change",()=>{const p=periodProfiles[$("mpSport").value];$("mpCountPeriods").value=p.labels.length;$("mpMetric").value=p.metrics[0];});
+ for(const id of ["mpTennisFormat","mpBadmintonRule"])$(id).addEventListener("change",mpRuleReport);$("mpTemplateSave").addEventListener("click",mpSaveTemplate);$("mpTemplateFile").addEventListener("change",clearMpTemplate);$("mpTemplatePreview").addEventListener("click",mpPreviewTemplate);$("mpTemplateApply").addEventListener("click",mpApplyTemplate);$("mpAdvance").addEventListener("click",mpAdvanceUI);$("mpLiveApply").addEventListener("click",mpSnapshotUI);$("mpLiveClear").addEventListener("click",mpClearSnapshot);$("mpProfileApply").addEventListener("click",mpSetProfile);$("mpSport").addEventListener("change",()=>{const p=periodProfiles[$("mpSport").value];$("mpCountPeriods").value=p.labels.length;$("mpMetric").value=p.metrics[0];});
  $("mpGenerate").addEventListener("click",mpGenerateUI);$("mpAddBill").addEventListener("click",()=>{if(mpBills.length>=40){mpStatus("สูงสุด 40 รายการ");return;}let i=1;while(mpBills.some(b=>b.id==="P"+i))i++;mpBills.push(mpNewBill("P"+i));mpRenderBills();mpRecalculate();});$("mpDetail").addEventListener("input",mpRecalculate);$("mpExport").addEventListener("click",mpExport);mpRender();
 }
 
@@ -1409,6 +1409,65 @@ function initMpLibrary(){
  $("mpLibrarySave").addEventListener("click",mpLibrarySave);$("mpLibraryOpen").addEventListener("click",mpLibraryPreview);$("mpLibraryDelete").addEventListener("click",mpLibraryDelete);
  for(const id of ["mpLibrarySport","mpLibraryQuery"])$(id).addEventListener("input",refreshMpLibrary);
  window.addEventListener("storage",e=>{if(e.key===periodLibraryKey){clearMpTemplate();refreshMpLibrary();}});refreshMpLibrary();
+}
+
+
+/* Diagnostic rules only. Legacy arithmetic scenarios are never silently changed. */
+function setScoreState(sport,a,b,index,badmintonRule="21"){
+ scoreInt(a);scoreInt(b);const hi=Math.max(a,b),lo=Math.min(a,b),diff=hi-lo;
+ if(sport==="Tennis"){
+  if((hi===6&&lo<=4)||(hi===7&&(lo===5||lo===6)))return "COMPLETE";
+  if(hi<=5||hi===6&&lo>=5)return "PARTIAL";
+  return "INVALID";
+ }
+ const target=sport==="Volleyball"?(index===4?15:25):badmintonRule==="15"?15:21;
+ const cap=sport==="Badminton"?(badmintonRule==="15"?21:30):Infinity;
+ if(hi>cap)return "INVALID";
+ if(hi===cap&&lo===cap-1)return "COMPLETE";
+ if(hi===target&&lo<=target-2||hi>target&&diff===2)return "COMPLETE";
+ if(hi<target||hi<cap&&diff<=1)return "PARTIAL";
+ return "INVALID";
+}
+function periodRulesAudit(c,phases,{tennisFormat=3,badmintonRule="21"}={}){
+ c=periodConfig(c.sport,c.count,c.metric);
+ if(![3,5].includes(tennisFormat)||!["21","15"].includes(badmintonRule)||!Array.isArray(phases)||phases.length!==c.count)throw Error("โปรไฟล์ตรวจคะแนนไม่ถูกต้อง");
+ const scores=phases.map(v=>{if(typeof v!=="string"||!/^\d+:\d+$/.test(v))throw Error("รูปแบบคะแนนไม่ถูกต้อง");return v.split(":").map(x=>scoreInt(Number(x)));});
+ if(c.sport==="Football"||c.sport==="Basketball"){
+  const full=c.count===(c.sport==="Football"?2:4),tot=scores.reduce(([a,b],[x,y])=>[a+x,b+y],[0,0]);
+  if(!full)return {status:"PARTIAL",units:"—",issues:["จำนวนช่วงยังไม่ครบ"],states:scores.map(()=>"CHECKED")};
+  if(c.sport==="Basketball"&&tot[0]===tot[1])return {status:"OVERTIME REQUIRED",units:"—",issues:["คะแนนเท่ากันหลัง Q4; ยังไม่ได้จำลอง OT"],states:scores.map(()=>"CHECKED")};
+  return {status:"COMPLETE",units:"—",issues:[],states:scores.map(()=>"CHECKED")};
+ }
+ const max=c.sport==="Tennis"?tennisFormat:c.sport==="Volleyball"?5:3,needed=Math.floor(max/2)+1;
+ let a=0,b=0,waiting=false,finished=false,invalid=false;
+ const states=[],issues=[];
+ for(let i=0;i<scores.length;i++){
+  const [x,y]=scores[i],empty=x===0&&y===0,label=c.labels[i];
+  if(finished||i>=max){
+   states.push(empty?"NOT PLAYED":"INVALID");
+   if(!empty){invalid=true;issues.push(label+" มีคะแนนหลังจบ Match หรือเกินจำนวนช่วง");}
+   continue;
+  }
+  if(empty){waiting=true;states.push("NOT STARTED");continue;}
+  if(waiting){invalid=true;states.push("INVALID");issues.push(label+" มีคะแนนก่อนช่วงก่อนหน้าจบ");continue;}
+  const state=setScoreState(c.sport,x,y,i,badmintonRule);states.push(state);
+  if(state==="INVALID"){invalid=true;waiting=true;issues.push(label+" "+x+":"+y+" ไม่อยู่ในรูปแบบคะแนนที่เลือก");continue;}
+  if(state==="PARTIAL"){waiting=true;issues.push(label+" ยังไม่จบ");continue;}
+  if(x>y)a++;else b++;
+  finished=a===needed||b===needed;
+ }
+ if(!finished&&!invalid)issues.push("ยังไม่ครบจำนวนช่วงที่ต้องชนะ");
+ return {status:invalid?"INVALID":finished?"COMPLETE":"PARTIAL",units:a+":"+b,issues,states};
+}
+function mpRuleReport(){
+ $("mpRuleSummary").replaceChildren();$("mpRuleGrid").replaceChildren();
+ if(!mpResults)return;
+ try{
+ const opts={tennisFormat:Number($("mpTennisFormat").value),badmintonRule:$("mpBadmintonRule").value},rows=mpResults.map(r=>({id:r.id,total:r.total,...periodRulesAudit(mpConfig,r.phases,opts)}));
+ const counts=new Map();for(const r of rows)counts.set(r.status,(counts.get(r.status)||0)+1);
+ table("mpRuleSummary",["สถานะตรวจสอบ","จำนวน Scenario"],["COMPLETE","PARTIAL","INVALID","OVERTIME REQUIRED"].map(k=>[k,counts.get(k)||0]));
+ table("mpRuleGrid",["No.","ผลรวมเดิม","จำนวนเซต/เกมที่จบแล้ว","ผลตรวจ",...mpConfig.labels,"รายละเอียด"],rows.map(r=>[r.id,r.total,r.units,{text:r.status,cls:r.status==="INVALID"?"neg":r.status==="COMPLETE"?"pos":"zero"},...r.states,r.issues.join(" · ")||"—"]));
+ }catch(e){$("mpRuleGrid").textContent=e.message;}
 }
 
 let importGeneration=0;
