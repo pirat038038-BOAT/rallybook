@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -314,3 +314,21 @@ const brokenTemplate=JSON.parse(JSON.stringify(template));brokenTemplate.rows[0]
 assert.throws(()=>a.parsePeriodTemplate("x".repeat(2000001)));
 const cleanTemplate=a.parsePeriodTemplate(JSON.stringify({...template,unknown:"ignore",cachedResults:[999]}));assert.equal(cleanTemplate.cachedResults,undefined);assert.equal(cleanTemplate.unknown,undefined);
 console.log("Multi-period template: roundtrip, frozen entry, invalid versions/history/formulas, cached results ignored: PASS");
+
+let periodLocalValue=null;
+const periodStore={getItem:()=>periodLocalValue,setItem:(k,v)=>{periodLocalValue=v;}};
+const emptyPeriodBook=a.readPeriodLibrary(periodStore);assert.equal(emptyPeriodBook.items.length,0);
+const savedPeriodBook=a.writePeriodLibrary(periodStore,a.appendPeriodLibrary(emptyPeriodBook,"tpl1",template));
+assert.equal(emptyPeriodBook.items.length,0);assert.equal(savedPeriodBook.items.length,1);
+const secondPeriodBook=a.writePeriodLibrary(periodStore,a.appendPeriodLibrary(savedPeriodBook,"tpl2",{...template,name:"Other version"}));
+assert.equal(a.readPeriodLibrary(periodStore).items.length,2);
+assert.equal(a.periodLibrarySearch(secondPeriodBook,"Football","Other version").length,1);
+assert.equal(a.periodLibrarySearch(secondPeriodBook,"Basketball","").length,0);
+assert.equal(a.readPeriodLibrary(periodStore).items[1].template.history.length,2);
+assert.throws(()=>a.appendPeriodLibrary(secondPeriodBook,"tpl1",template));
+assert.throws(()=>a.removePeriodLibrary(secondPeriodBook,"missing"));
+assert.throws(()=>a.validatePeriodLibrary({version:1,items:Array.from({length:26},(_,i)=>({id:String(i),template}))}));
+const deletedPeriodBook=a.writePeriodLibrary(periodStore,a.removePeriodLibrary(secondPeriodBook,"tpl2"));
+assert.equal(deletedPeriodBook.items[0].id,"tpl1");assert.equal(a.readPeriodLibrary(periodStore).items.length,1);
+periodLocalValue="{invalid";assert.throws(()=>a.readPeriodLibrary(periodStore));
+console.log("Period template library: persist/reload, immutable revisions, filter, duplicate and capacity guards: PASS");
