@@ -49,7 +49,7 @@ assert.throws(()=>A.multiQuoteScenario(C,md,ma,[]));assert.throws(()=>A.multiQuo
 console.log("PASS: independent multi-match comparison, paired delta, incomplete scores, currency separation and no database mutation");
 
 
-const saved={id:"PLAN-test-1",name:"Test plan",date,created:"2026-12-03T12:00:00Z",count:15,items:[one,two],baselines:[{currency:"THB",opening:1000}]};
+const saved={id:"PLAN-test-1",name:"Test plan",date,created:"2026-12-03T12:00:00Z",count:15,items:[one,two].map(x=>({...x,config:{...x.config,line:"",confirmLine:false}})),baselines:[{currency:"THB",opening:1000}]};
 const frozen=JSON.stringify(saved),dbBefore=JSON.stringify(md),validated=A.validatePlans([saved],md,ma);
 const balance=A.evaluatePlan(C,md,ma,validated[0]);assert.equal(balance.rows.length,15);assert.equal(balance.rows[0].simClosing,null);assert.ok(Math.abs(balance.rows[1].simClosing-1180)<1e-8);assert.equal(balance.rows[1].confirmedClosing,null);assert.equal(balance.rows[1].closingDelta,null);
 const fully={...md,"MATCH DB":md["MATCH DB"].map(r=>{const x=r.slice();x[12]="FINAL";return x;}),"SCORE DB":[...md["SCORE DB"],["","M2","FT","0","1","FINAL","","","","OK",""]]};
