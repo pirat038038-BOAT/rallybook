@@ -182,6 +182,20 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpBillGrid tbody tr").first().locator("select").last().selectOption("CURRENT");
  assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/นาที 70/);
  assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/-200\.00/);
+ // Download and restore a portable template with both observations.
+ await page.locator("#mpTemplateName").fill("Browser score template");
+ const templateEvent=page.waitForEvent("download");await page.locator("#mpTemplateSave").click();
+ const templateFile=await templateEvent,templateBytes=fs.readFileSync(await templateFile.path());
+ const templateObject=JSON.parse(templateBytes.toString());assert.equal(templateObject.history.length,2);
+ await page.locator("#mpLiveClear").click();assert.equal(await page.locator("#mpHistoryGrid tbody tr").count(),0);
+ await page.locator("#mpTemplateFile").setInputFiles({name:"template.json",mimeType:"application/json",buffer:templateBytes});
+ await page.locator("#mpTemplatePreview").click();await page.waitForFunction(()=>!document.getElementById("mpTemplateApply").disabled);
+ assert.equal(await page.locator("#mpHistoryGrid tbody tr").count(),0);
+ await page.locator("#mpTemplateApply").click();
+ assert.equal(await page.locator("#mpHistoryGrid tbody tr").count(),2);
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/นาที 70/);
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/-200\.00/);
+ console.log("Portable multi-period template browser round-trip: PASS");
  await page.locator("#mpLiveClear").click();
  assert.equal(await page.locator("#mpBaseGrid tbody tr").first().locator("input").first().isDisabled(),false);
  console.log("In-play manual snapshot and full/remaining return browser test: PASS");
