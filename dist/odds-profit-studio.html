@@ -76,7 +76,7 @@ async function readFixture(sport,date){
 }
 
 
-function drawHistoryGraph(host,group){
+function drawHistoryGraph(host,group,overview=false){
  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
  const node=(tag,attrs={},label)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(label!==undefined)e.textContent=label;return e;};
  const colors={A:"#15803d",B:"#ea580c","1":"#15803d","2":"#ea580c",X:"#64748b",Over:"#15803d",Under:"#ea580c"};
@@ -92,20 +92,21 @@ function drawHistoryGraph(host,group){
  series.forEach((s,i)=>{
   const color=colors[s.selection]||palette[i%palette.length];
   const points=s.points.map(p=>x(p.t)+","+y(p.price)).join(" ");svg.append(node("polyline",{points,fill:"none",stroke:color,"stroke-width":2}));
-  for(const p of s.points){const mark=node("circle",{cx:x(p.t),cy:y(p.price),r:3.4,fill:color});mark.append(node("title",{},s.selection+" · "+stamp(p.t)+" · "+p.price.toFixed(2)));svg.append(mark);svg.append(node("text",{x:x(p.t),y:y(p.price)-9,"text-anchor":"middle",fill:color,"font-size":10},p.price.toFixed(2)));}
+  for(const p of s.points){const mark=node("circle",{cx:x(p.t),cy:y(p.price),r:3.4,fill:color});mark.append(node("title",{},s.selection+" · "+stamp(p.t)+" · "+p.price.toFixed(2)+(overview?" · "+p.count+" Bookmakers · min "+p.min.toFixed(2)+" / max "+p.max.toFixed(2):"")));svg.append(mark);svg.append(node("text",{x:x(p.t),y:y(p.price)-9,"text-anchor":"middle",fill:color,"font-size":10},p.price.toFixed(2)));}
  });
  host.append(svg);
  const legend=el("div",null,"toolbar");series.forEach((s,i)=>{const t=el("span","● "+s.selection+" ("+s.points.length+" จุด)");t.style.color=colors[s.selection]||palette[i%palette.length];legend.append(t);});host.append(legend);
- para(host,"เวลาไทย UTC+7 · สูงสุด 40 จุดล่าสุดต่อเส้น · ไม่มีการประมาณราคาในจุดที่ขาด · จุดสีตาม Selection ไม่ใช่ผล Win/Loss");
+ para(host,"เวลาไทย UTC+7 · สูงสุด 40 จุดล่าสุดต่อเส้น · ไม่เติมจุดที่ขาด · จุดสีตาม Selection ไม่ใช่ผล Win/Loss"+(overview?" · ค่าเฉลี่ยรายชั่วโมงของ Bookmaker ที่มีข้อมูลอย่างน้อย 2 ราย ไม่ใช่ราคาจริงของรายใด":""));
 }
 function mountHistoryGraph(host,records,prefs={}){
  const box=el("div"),controls=el("div",null,"grid"),out=el("div");box.append(el("h3","กราฟประวัติราคาแยกชุดข้อมูล"));
  const label=el("label","แกนเวลา"),basis=el("select");basis.setAttribute("aria-label","Chart time basis");for(const [v,t] of [["checkedAt","เวลาตรวจพบ"],["quotedAt","เวลาราคาต้นทาง"]]){const o=el("option",t);o.value=v;basis.append(o);}basis.value=prefs.basis==="quotedAt"?"quotedAt":"checkedAt";label.append(basis);controls.append(label);
+ const ml=el("label","รูปแบบกราฟ"),mode=el("select");mode.setAttribute("aria-label","Chart mode");for(const [v,t] of [["individual","แยก Bookmaker"],["overview","ภาพรวม Bookmaker (เฉลี่ยรายชั่วโมง)"]]){const o=el("option",t);o.value=v;mode.append(o);}mode.value=prefs.mode==="overview"?"overview":"individual";ml.append(mode);controls.append(ml);
  const gl=el("label","ชุดกราฟ"),group=el("select");group.setAttribute("aria-label","Chart scope");gl.append(group);controls.append(gl);box.append(controls,out);host.append(box);
  let data;
- function render(){out.replaceChildren();const g=data.groups.find(g=>g.key===group.value);para(out,"ชุดข้อมูล "+data.groups.length+" · ไม่เข้าเกณฑ์กราฟ "+data.excluded+" แถว · จุดขัดแย้ง "+data.conflicts+" จุด");if(!g){para(out,"ไม่มีข้อมูลที่ยืนยันเวลาและแหล่งสำหรับวาดกราฟ");return;}drawHistoryGraph(out,g);}
- function load(){const old=group.value||prefs.group;data=historyChartGroups(records,basis.value);group.replaceChildren();for(const g of data.groups){const o=el("option",[g.market,g.period,g.unit,g.line,g.bookmaker,g.provider,g.phase,g.basis,g.timezone].map(v=>v||"—").join(" / "));o.value=g.key;group.append(o);}if(data.groups.some(g=>g.key===old))group.value=old;else if(old){group.value="";}render();}
- basis.addEventListener("change",load);group.addEventListener("change",render);load();
+ function render(){out.replaceChildren();const g=data.groups.find(g=>g.key===group.value);para(out,"ชุดข้อมูล "+data.groups.length+" · ไม่เข้าเกณฑ์กราฟ "+data.excluded+" แถว · จุดขัดแย้ง "+data.conflicts+" จุด"+(mode.value==="overview"?" · ชั่วโมง/Selection ที่มีน้อยกว่า 2 Bookmakers: "+data.excludedSingle:""));if(!g){para(out,"ไม่มีข้อมูลที่ยืนยันเวลาและแหล่งสำหรับวาดกราฟ");return;}drawHistoryGraph(out,g,mode.value==="overview");if(mode.value==="overview"){table(out,["เวลา (UTC)","Selection","Average","Bookmakers","Min","Max"],g.series.flatMap(s=>s.points.slice(-40).map(p=>[new Date(p.t).toISOString(),s.selection,p.price,p.count,p.min,p.max])));}}
+ function load(reset=false){const old=reset?"":group.value||prefs.group;data=mode.value==="overview"?historyOverview(records,basis.value):historyChartGroups(records,basis.value);group.replaceChildren();for(const g of data.groups){const o=el("option",[g.market,g.period,g.unit,g.line,g.bookmaker,g.provider,g.phase,g.basis,g.timezone].map(v=>v||"—").join(" / "));o.value=g.key;group.append(o);}if(data.groups.some(g=>g.key===old))group.value=old;else if(old){group.value="";}render();}
+ basis.addEventListener("change",()=>load());mode.addEventListener("change",()=>load(true));group.addEventListener("change",render);load();
 }
 
 function showArchivePanel(host,fixture,data){
@@ -121,7 +122,7 @@ function showArchivePanel(host,fixture,data){
  const headings=["Market","Selection","Odds","Period","Unit","Line","Bookmaker","Provider","Phase","Quoted at (source)","Checked at (UTC)","Source timezone","Observation basis"];
  const values=r=>[r.market,r.selection,r.price,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.quotedAt,r.checkedAt,r.timezone,r.basis];
  function selected(){return data.records.filter(r=>dims.every(([k])=>!filters[k].value||r[k]===filters[k].value));}
- function draw(){const prefs={basis:out.querySelector('select[aria-label="Chart time basis"]')?.value||previous["Chart time basis"],group:out.querySelector('select[aria-label="Chart scope"]')?.value||previous["Chart scope"]};const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));mountHistoryGraph(out,rows,prefs);}
+ function draw(){const prefs={mode:out.querySelector('select[aria-label="Chart mode"]')?.value||previous["Chart mode"],basis:out.querySelector('select[aria-label="Chart time basis"]')?.value||previous["Chart time basis"],group:out.querySelector('select[aria-label="Chart scope"]')?.value||previous["Chart scope"]};const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));mountHistoryGraph(out,rows,prefs);}
  const bar=el("div",null,"toolbar");
  bar.append(button("Export CSV · ประวัติราคา",()=>{const rows=selected();exportFile("rallybook-quote-history.csv","\uFEFF"+[["Match ID","Fixture date",...headings],...rows.map(r=>[fixture.matchId,fixture.date,...values(r)])].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}));
  host.append(controls,bar,out);draw();
