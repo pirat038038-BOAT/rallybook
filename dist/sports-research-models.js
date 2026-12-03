@@ -1,0 +1,78 @@
+/* Five-sport retrospective probability model comparison. No live prediction or price input. */
+(function(root){
+'use strict';
+const version='8.5.0-rc1',sports=['tennis','football','basketball','volleyball','badminton'];
+const names=['Neutral','Historical form','Recent form','H2H','Equal-weight ensemble'];
+const dayOk=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+const scopeKey=r=>JSON.stringify([r.provider,r.gender,r.discipline]);
+const zeros=k=>Array(k).fill(0),sum=a=>a.reduce((s,n)=>s+n,0),add=(a,b)=>a.map((n,i)=>n+b[i]),reverse=a=>[...a].reverse(),mean=(a,b)=>a.map((n,i)=>(n+b[i])/2);
+const smooth=a=>a.map(n=>(n+1)/(sum(a)+a.length));
+const recentNs=[5,10,15,20,25,30,50,100];
+function compare(rows,q){
+ if(!q||!sports.includes(q.sport)||!recentNs.includes(q.recent)||!dayOk(q.from)||!dayOk(q.split)||!dayOk(q.to)||!(q.from<q.split&&q.split<=q.to)||!q.scope||!Array.isArray(rows)||rows.length>100000)throw Error('Invalid model scope');
+ if(q.surface&&!['hard','clay','grass','carpet'].includes(q.surface)||q.surface&&q.sport!=='tennis')throw Error('Invalid surface');
+ const k=q.sport==='football'?3:2,validWinners=k===3?[1,2,'draw']:[1,2],seen=new Set();
+ const scoped=rows.filter(r=>scopeKey(r)===q.scope&&r.date>=q.from&&r.date<=q.to&&(!q.surface||r.surface===q.surface)).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+ for(const r of scoped){if(!dayOk(r.date)||typeof r.id!=='string'||!r.id||seen.has(r.id)||typeof r.aKey!=='string'||!r.aKey||typeof r.bKey!=='string'||!r.bKey||r.aKey===r.bKey||!validWinners.includes(r.winner))throw Error('Invalid/duplicate scoped result');seen.add(r.id)}
+ const state=new Map(),pairs=new Map(),pending=new Map(),pairPending=new Map(),models=names.map(name=>({name,rows:[]}));let last='',h2hKnown=0,testCandidates=0,trainRows=0;
+ const get=id=>state.get(id)||{all:zeros(k),recent:[],recentTotal:zeros(k)};
+ const pairKey=(a,b)=>JSON.stringify([a,b].sort());
+ function updatePending(map,key,index){const a=map.get(key)||zeros(k);a[index]++;map.set(key,a)}
+ function flush(){
+  if(!last)return;
+  for(const [id,counts] of pending){const s=get(id),recent=[...s.recent,counts];let rt=add(s.recentTotal,counts);
+   // Keep newest whole days, even if a boundary crosses the requested number.
+   while(recent.length>1&&sum(rt)-sum(recent[0])>=q.recent){const old=recent.shift();rt=rt.map((v,i)=>v-old[i])}
+   state.set(id,{all:add(s.all,counts),recent,recentTotal:rt});
+  }
+  for(const [id,counts] of pairPending)pairs.set(id,add(pairs.get(id)||zeros(k),counts));
+  pending.clear();pairPending.clear();
+ }
+ for(const r of scoped){
+  if(r.date!==last){flush();last=r.date}
+  const a=get(r.aKey),b=get(r.bKey),pair=pairKey(r.aKey,r.bKey),flip=r.aKey>r.bKey;
+  const y=r.winner===1?0:r.winner===2?k-1:1,raw=pairs.get(pair)||zeros(k),prior=flip?reverse(raw):raw;
+  if(r.date<q.split)trainRows++;
+  else{
+   testCandidates++;
+   if(sum(a.all)>=5&&sum(b.all)>=5){
+    const historical=mean(smooth(a.all),reverse(smooth(b.all))),recent=mean(smooth(a.recentTotal),reverse(smooth(b.recentTotal))),h2h=smooth(prior);
+    // Sparse direct H2H shrinks toward uniform; no tuned weights or test-driven selection.
+    const ensemble=historical.map((v,i)=>(v+recent[i]+h2h[i])/3),ps=[Array(k).fill(1/k),historical,recent,h2h,ensemble];
+    if(sum(prior)>0)h2hKnown++;
+    ps.forEach((p,i)=>models[i].rows.push({id:r.id,date:r.date,a:r.a,b:r.b,aKey:r.aKey,bKey:r.bKey,p,y,h2hN:sum(prior),priorA:sum(a.all),priorB:sum(b.all),recentA:sum(a.recentTotal),recentB:sum(b.recentTotal)}));
+   }
+  }
+  updatePending(pending,r.aKey,y);updatePending(pending,r.bKey,k-1-y);updatePending(pairPending,pair,flip?k-1-y:y);
+ }
+ flush();
+ const n=models[0].rows.length;
+ return {version,scope:{...q},classes:k===3?['A','Draw','B']:['A','B'],count:scoped.length,trainRows,testCandidates,testN:n,h2hKnown,models:n>=20?models:[]};
+}
+function metrics(rows,k){
+ if(!rows.length)return {n:0,brier:null,logloss:null,accuracy:null};
+ let bs=0,ll=0,acc=0;
+ for(const r of rows){
+  if(!Array.isArray(r.p)||r.p.length!==k||!r.p.every(p=>Number.isFinite(p)&&p>=0&&p<=1)||Math.abs(sum(r.p)-1)>1e-10||!Number.isInteger(r.y)||r.y<0||r.y>=k)throw Error('Invalid probability vector');
+  // Multiclass Brier = sum of class squared errors, divided by class count.
+  bs+=sum(r.p.map((p,i)=>(p-Number(i===r.y))**2))/k;ll-=Math.log(Math.max(1e-15,r.p[r.y]));
+  const max=Math.max(...r.p),ties=r.p.filter(p=>Math.abs(p-max)<1e-12).length;if(Math.abs(r.p[r.y]-max)<1e-12)acc+=1/ties;
+ }
+ return {n:rows.length,brier:bs/rows.length,logloss:ll/rows.length,accuracy:acc/rows.length};
+}
+function report(result){
+ const k=result.classes.length;
+ return result.models.map(m=>{const weeks=new Map();for(const r of m.rows){const t=Date.parse(r.date+'T00:00:00Z'),week=new Date(t-((new Date(t).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);if(!weeks.has(week))weeks.set(week,[]);weeks.get(week).push(r)}return {name:m.name,...metrics(m.rows,k),weeks:[...weeks].map(([week,rs])=>({week,...metrics(rs,k)}))}});
+}
+function sheets(result){
+ const r=report(result),q=result.scope,k=result.classes.length,metricRow=v=>[v.n,v.brier??'',v.logloss??'',v.accuracy??''];
+ const head=['N','Mean class Brier','Log loss','Accuracy'];
+ const detail=[['Model','Match ID','Date','A','B',...result.classes.map(c=>'P('+c+')'),'Outcome','Prior A','Prior B','Recent A','Recent B','Prior H2H']];
+ for(const m of result.models)for(const x of m.rows)detail.push([m.name,x.id,x.date,x.a,x.b,...x.p,result.classes[x.y],x.priorA,x.priorB,x.recentA,x.recentB,x.h2hN]);
+ const top=[['Model index','Mean class Brier','Log loss','Model'],...r.map((v,i)=>[i+1,v.brier,v.logloss,v.name])];
+ const out=[{name:'Scope and method',rows:[['Field','Value'],['Version',result.version],...Object.entries(q),['Class count',k],['Training matches',result.trainRows],['Test candidates',result.testCandidates],['Eligible test matches',result.testN],['Matches with prior H2H',result.h2hKnown],['Method','Laplace +1; daily batches; fixed equal-weight ensemble; retrospective archive only.'],['Brier','Mean squared error across classes; compare only within same class count/sample.']]},{name:'Model comparison',rows:[['Model',...head],...r.map(v=>[v.name,...metricRow(v)])]},{name:'Weekly results',rows:[['Model','Week',...head],...r.flatMap(v=>v.weeks.map(w=>[v.name,w.week,w.n,w.n>=5?w.brier:'',w.n>=5?w.logloss:'',w.n>=5?w.accuracy:'']))]},{name:'Test predictions',rows:detail}];
+ if(r.length)out.push({name:'Model chart',rows:top,filter:false,chart:{title:'Mean class Brier (lower is better)',yTitle:'Brier',series:[{name:'Brier',xCol:0,yCol:1,count:r.length}]}});
+ return out;
+}
+const api={compare,report,metrics,sheets};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookResearchModels=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

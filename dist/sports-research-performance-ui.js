@@ -1,11 +1,12 @@
 (()=>{'use strict';
 const P=window.RallybookResearchPerformance,$=id=>document.getElementById('perf-'+id),el=(tag,t,p)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(p)p.append(n);return n};
 let rows=[],epoch=0,controller=null;
+window.RallybookResearchPerformanceSample=()=>rows.length&&$('scope').value?{sport:$('sport').value,scope:$('scope').value,rows:rows.slice()}:null;
 $('before').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 function option(host,value,label){const o=el('option',label,host);o.value=value}
 function clearOutput(){$('summary').replaceChildren();$('chart').replaceChildren();$('h2h').replaceChildren()}
-function reset(){epoch++;controller?.abort();rows=[];for(const k of ['scope','a','b'])$(k).replaceChildren();$('run').disabled=true;clearOutput();$('status').textContent='เลือกกีฬาแล้วกดโหลด'}
-function choices(){clearOutput();const ps=P.participants(rows,$('scope').value);for(const k of ['a','b']){$(k).replaceChildren();for(const p of ps)option($(k),p.id,p.name+' · '+p.id+' ('+p.n+')')}if(ps.length>1)$('b').selectedIndex=1;$('run').disabled=ps.length<2}
+function reset(){epoch++;controller?.abort();rows=[];for(const k of ['scope','a','b'])$(k).replaceChildren();$('run').disabled=true;window.dispatchEvent(new Event('rallybook:performance-sample-changed'));clearOutput();$('status').textContent='เลือกกีฬาแล้วกดโหลด'}
+function choices(){window.dispatchEvent(new Event('rallybook:performance-sample-changed'));clearOutput();const ps=P.participants(rows,$('scope').value);for(const k of ['a','b']){$(k).replaceChildren();for(const p of ps)option($(k),p.id,p.name+' · '+p.id+' ('+p.n+')')}if(ps.length>1)$('b').selectedIndex=1;$('run').disabled=ps.length<2}
 async function load(){reset();const token=epoch,sport=$('sport').value;
  try{let result;if(sport==='tennis'){const sample=window.RallybookResearchTennisSample?.();if(!sample)throw Error('โหลดคลังใน Tennis Elo ให้ครบก่อน');result=P.fromTennis(sample.days)}
  else{controller=new AbortController();const active=controller,timer=setTimeout(()=>active.abort(),60000);$('status').textContent='กำลังอ่านคลังผลเดิม';try{result=P.fromSports(await window.RallybookResearchArchiveReader('sports-detail/'+sport+'/history.json.gz',active.signal),sport)}finally{clearTimeout(timer)}}

@@ -1,7 +1,7 @@
 name: Sports Research Foundation
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/sports-research-foundation-v8454]
     paths:
       - 'dist/sports-research*'
       - 'dist/rallybook-systems.html'
@@ -14,6 +14,7 @@ on:
       - 'tests/sports-research-walk.cjs'
       - 'tests/sports-research-release.cjs'
       - 'tests/sports-research-pricing.cjs'
+      - 'tests/sports-research-models.cjs'
       - '.github/workflows/sports-research-foundation.yml'
   workflow_dispatch:
 permissions:
@@ -51,3 +52,6 @@ jobs:
       - run: node --check dist/sports-research-pricing-integration-ui.js
       - run: node --check dist/sports-research-pricing-mapping-ui.js
       - run: node tests/sports-research-pricing.cjs
+
+      - run: node --check dist/sports-research-models-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-models.cjs
