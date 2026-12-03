@@ -540,9 +540,94 @@ function initMulti(){
  buildMultiInputs();
 }
 
+
+/* Local encrypted archive for saved library and Score Real. This is not authentication. */
+const privateBackupFormat="rallybook.score-private",privateBackupIterations=600000,privateBackupMax=7*1024*1024;
+function privatePayload(storage){
+ const p={version:1,created:new Date().toISOString(),library:loadLibrary(storage),actual:loadActualLog(storage)};
+ return validatePrivatePayload(p);
+}
+function validatePrivatePayload(p){
+ if(!p||p.version!==1||typeof p.created!=="string"||!Number.isFinite(Date.parse(p.created)))throw Error("รูปแบบข้อมูลสำรองไม่ถูกต้อง");
+ validateLibrary(p.library);validateActualLog(p.actual);
+ if(JSON.stringify(p.library).length>2000000||JSON.stringify(p.actual).length>2000000)throw Error("ข้อมูลสำรองเกินขนาดคลัง");
+ return p;
+}
+function bytesToBase64(bytes){let s="";for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(s);}
+function base64ToBytes(s,max){if(typeof s!=="string"||s.length>max*4/3+4||s.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))throw Error("ข้อมูลเข้ารหัสไม่ถูกต้อง");const v=atob(s);if(v.length>max)throw Error("ข้อมูลเกินขนาด");return Uint8Array.from(v,c=>c.charCodeAt(0));}
+function privatePassword(password){if(typeof password!=="string"||password.length<12||password.length>256)throw Error("ใช้รหัสผ่าน 12–256 ตัวอักษร");if(!globalThis.crypto?.subtle)throw Error("ต้องเปิดผ่าน HTTPS หรือ localhost ที่รองรับ Web Crypto");}
+async function privateKey(password,salt){privatePassword(password);const raw=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:privateBackupIterations,hash:"SHA-256"},raw,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);}
+async function encryptPrivateBackup(payload,password){
+ validatePrivatePayload(payload);privatePassword(password);const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await privateKey(password,salt);
+ const bytes=new TextEncoder().encode(JSON.stringify(payload));
+ if(bytes.length>privateBackupMax)throw Error("ข้อมูลเกิน 7 MB");
+ const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(privateBackupFormat+":1"),tagLength:128},key,bytes);
+ return JSON.stringify({format:privateBackupFormat,version:1,kdf:"PBKDF2-SHA256",iterations:privateBackupIterations,cipher:"AES-256-GCM",salt:bytesToBase64(salt),iv:bytesToBase64(iv),data:bytesToBase64(new Uint8Array(ciphertext))});
+}
+async function decryptPrivateBackup(json,password){
+ privatePassword(password);if(typeof json!=="string"||json.length>10*1024*1024)throw Error("ไฟล์สำรองเกิน 10 MB");
+ const e=JSON.parse(json);if(!e||e.format!==privateBackupFormat||e.version!==1||e.kdf!=="PBKDF2-SHA256"||e.iterations!==privateBackupIterations||e.cipher!=="AES-256-GCM")throw Error("ไฟล์หรือเวอร์ชันไม่รองรับ");
+ const salt=base64ToBytes(e.salt,16),iv=base64ToBytes(e.iv,12),data=base64ToBytes(e.data,privateBackupMax+16);
+ if(salt.length!==16||iv.length!==12||data.length<16)throw Error("โครงสร้างไฟล์เข้ารหัสไม่ถูกต้อง");
+ const key=await privateKey(password,salt);let plain;
+ try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(privateBackupFormat+":1"),tagLength:128},key,data);}catch{throw Error("รหัสผ่านไม่ถูกต้องหรือไฟล์ถูกเปลี่ยนแปลง");}
+ return validatePrivatePayload(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain)));
+}
+function restorePrivatePayload(storage,p,expected){
+ validatePrivatePayload(p);
+ const keys=[libraryKey,actualKey],before=keys.map(k=>storage.getItem(k));
+ if(expected&&before.some((v,i)=>v!==expected[i]))throw Error("คลังเปลี่ยนหลัง Preview กรุณาตรวจไฟล์ใหม่");
+ const values=[JSON.stringify(p.library),JSON.stringify(p.actual)];let written=0;
+ try{for(let i=0;i<keys.length;i++){storage.setItem(keys[i],values[i]);written++;}}catch(e){
+  try{for(let i=written-1;i>=0;i--){if(before[i]===null)storage.removeItem(keys[i]);else storage.setItem(keys[i],before[i]);}}catch{throw Error("คืนค่าคลังเดิมไม่สำเร็จ กรุณาหยุดแก้ไขและตรวจสำเนาสำรอง");}
+  throw Error("นำเข้าไม่ได้ (พื้นที่จัดเก็บหรือสิทธิ์เบราว์เซอร์) — ย้อนคืนรายการที่เขียนแล้ว");
+ }
+}
+let privatePending=null,privateEpoch=0;
+function privateStatus(msg){$("privateStatus").textContent=msg;}
+function clearPrivatePreview(){privateEpoch++;privatePending=null;$("privateApply").disabled=true;$("privatePreviewGrid").replaceChildren();}
+async function exportPrivate(){
+ const pass=$("privatePass").value,confirm=$("privatePassConfirm").value;
+ try{
+ if(pass!==confirm)throw Error("รหัสผ่านยืนยันไม่ตรงกัน");privatePassword(pass);
+ $("privateExport").disabled=true;privateStatus("กำลังเข้ารหัสข้อมูลบนเครื่อง");
+ const json=await encryptPrivateBackup(privatePayload(window.localStorage),pass);
+ const url=URL.createObjectURL(new Blob([json],{type:"application/json"})),a=el("a");a.href=url;a.download="rallybook-private-backup.encrypted.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ privateStatus("ส่งออกไฟล์เข้ารหัสแล้ว กรุณาเก็บรหัสผ่านแยกจากไฟล์");
+ }catch(e){privateStatus(e.message);}finally{$("privateExport").disabled=false;$("privatePass").value="";$("privatePassConfirm").value="";}
+}
+async function previewPrivate(){
+ clearPrivatePreview();const token=privateEpoch;
+ try{
+ const f=$("privateFile").files[0],pass=$("privateRestorePass").value;
+ if(!f||f.size>10*1024*1024)throw Error("เลือกไฟล์สำรองเข้ารหัสไม่เกิน 10 MB");
+ privateStatus("กำลังตรวจรหัสผ่านและข้อมูล");
+ const payload=await decryptPrivateBackup(await f.text(),pass);if(token!==privateEpoch)return;
+ const storage=window.localStorage,before=[storage.getItem(libraryKey),storage.getItem(actualKey)];
+ const existing=privatePayload(storage);
+ privatePending={payload,before};
+ table("privatePreviewGrid",["คลัง","ปัจจุบัน","จากไฟล์"],[["Simulation Library",existing.library.items.length,payload.library.items.length],["Score Real",existing.actual.items.length,payload.actual.items.length],["เวลาสร้างไฟล์","—",payload.created]]);
+ $("privateApply").disabled=false;privateStatus("ตรวจไฟล์ผ่าน • ยังไม่ได้แก้ข้อมูลบนเครื่อง");
+ }catch(e){if(token===privateEpoch)privateStatus(e.message);}finally{$("privateRestorePass").value="";}
+}
+function applyPrivate(){
+ try{
+ if(!privatePending)throw Error("ตรวจไฟล์ก่อน");
+ if(!window.confirm("แทนที่ LIBRARY และ Score Real ทั้งหมดในเบราว์เซอร์นี้? ควรสำรองข้อมูลเดิมก่อน"))return;
+ restorePrivatePayload(window.localStorage,privatePending.payload,privatePending.before);
+ clearPrivatePreview();clearLibrarySelection();actualSelectSource();clearFixtureBinding();refreshActualSources();refreshActualHistory();buildMultiInputs();
+ $("compareGrid").replaceChildren();$("compareMetrics").replaceChildren();$("compareStatus").textContent="ข้อมูลคลังถูกแทนที่";
+ privateStatus("เรียกคืนคลังที่บันทึกแล้ว • ไม่เปลี่ยนชุดจำลองที่กำลังแก้ไข");
+ }catch(e){clearPrivatePreview();privateStatus(e.message);}
+}
+function initPrivateBackup(){
+ $("privateExport").addEventListener("click",exportPrivate);$("privatePreview").addEventListener("click",previewPrivate);$("privateApply").addEventListener("click",applyPrivate);$("privateFile").addEventListener("change",clearPrivatePreview);$("privateRestorePass").addEventListener("input",clearPrivatePreview);
+ window.addEventListener("storage",e=>{if(e.key===libraryKey||e.key===actualKey){clearPrivatePreview();privateStatus("คลังเปลี่ยนแปลง กรุณาตรวจไฟล์ใหม่");}});
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();
