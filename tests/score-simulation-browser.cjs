@@ -57,6 +57,26 @@ const server=http.createServer((req,res)=>{
  await page.waitForFunction(()=>document.querySelectorAll("#multiGrid tbody tr").length===30);
  assert.equal(await page.locator("#libraryGrid tbody tr").count(),2);
  assert.equal(await page.locator("#actualHistory tbody tr").count(),1);
+ 
+ // Backup nonempty collections in the actual browser and verify password rejection and restore.
+ const secret="Synthetic browser backup 2026!";
+ await page.locator("#privatePass").fill(secret);await page.locator("#privatePassConfirm").fill(secret);
+ const archiveEvent=page.waitForEvent("download");await page.locator("#privateExport").click();
+ const privateFile=await archiveEvent, privateBytes=fs.readFileSync(await privateFile.path());
+ assert.equal(JSON.parse(privateBytes.toString()).cipher,"AES-256-GCM");
+ assert.ok(!privateBytes.toString().includes("Browser fixture one"));
+ await page.evaluate(()=>{localStorage.removeItem("rallybook.score-simulation.library.v1");localStorage.removeItem("rallybook.score-simulation.actual.v1");});await page.reload();
+ assert.equal(await page.locator("#libraryGrid tbody tr").count(),0);
+ await page.locator("#privateFile").setInputFiles({name:"private.json",mimeType:"application/json",buffer:privateBytes});
+ await page.locator("#privateRestorePass").fill("Wrong browser password 2026");await page.locator("#privatePreview").click();
+ await page.waitForFunction(()=>document.getElementById("privateStatus").textContent.includes("รหัสผ่านไม่ถูกต้อง"));
+ assert.equal(await page.locator("#privateApply").isDisabled(),true);
+ await page.locator("#privateRestorePass").fill(secret);await page.locator("#privatePreview").click();await page.waitForFunction(()=>!document.getElementById("privateApply").disabled);
+ assert.equal(await page.locator("#libraryGrid tbody tr").count(),0);
+ await page.locator("#privateApply").click();
+ assert.equal(await page.locator("#libraryGrid tbody tr").count(),2);assert.equal(await page.locator("#actualHistory tbody tr").count(),1);
+ console.log("Browser encrypted private backup and restore: PASS");
+
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
