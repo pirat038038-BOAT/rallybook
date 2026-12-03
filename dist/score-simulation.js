@@ -615,7 +615,7 @@ function applyPrivate(){
  if(!privatePending)throw Error("ตรวจไฟล์ก่อน");
  if(!window.confirm("แทนที่ LIBRARY และ Score Real ทั้งหมดในเบราว์เซอร์นี้? ควรสำรองข้อมูลเดิมก่อน"))return;
  restorePrivatePayload(window.localStorage,privatePending.payload,privatePending.before);
- clearPrivatePreview();clearLibrarySelection();actualSelectSource();clearFixtureBinding();refreshActualSources();refreshActualHistory();buildMultiInputs();
+ clearPrivatePreview();clearLibrarySelection();refreshActualSources();$("actualSource").value="";actualSelectSource();clearFixtureBinding();refreshActualHistory();buildMultiInputs();
  $("compareGrid").replaceChildren();$("compareMetrics").replaceChildren();$("compareStatus").textContent="ข้อมูลคลังถูกแทนที่";
  privateStatus("เรียกคืนคลังที่บันทึกแล้ว • ไม่เปลี่ยนชุดจำลองที่กำลังแก้ไข");
  }catch(e){clearPrivatePreview();privateStatus(e.message);}
