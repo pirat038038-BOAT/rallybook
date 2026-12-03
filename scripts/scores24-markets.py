@@ -83,6 +83,16 @@ def winner_coverage_gap(row,sport,now):
   stale=True
  return 1 if stale else 2
 
+def deferred_market_check(prior,source,at,reason):
+ # Deferral is not a source observation or an actual request attempt.
+ # Preserve the exact same target's previous attempt for fair recovery.
+ check={'status':'deferred','source':source,'deferredAt':at,'priceGapReason':reason}
+ if isinstance(prior,dict) and prior.get('source')==source:
+  for field in ('attemptedAt','checkedAt'):
+   value=prior.get(field)
+   if isinstance(value,str) and value:check[field]=value
+ return check
+
 def ordered_recovery_slugs(targets,today,state,sport,now):
  # Two recovery opportunities for each regular freshness check. Rotate
  # missing and stale lanes by previous attempt to avoid permanent starvation.
@@ -92,11 +102,14 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    day=dt.date.fromisoformat(row['date'])
    check=state.get('marketChecks',{}).get(row['id'],{})
    attempted=check.get('attemptedAt') or check.get('checkedAt') or ''
+   # Older volleyball deferrals recorded the skip time as a request attempt.
+   # Only new, explicitly separated deferrals carry valid preserved timestamps.
+   if sport=='volleyball' and check.get('status')=='deferred' and not check.get('deferredAt'):attempted=''
    active=str(row.get('status') or '').strip().casefold() in ('scheduled','live','upcoming','not_started')
    gap=winner_coverage_gap(row,sport,now)
    # For badminton, tomorrow's scheduled price gaps are more useful than
    # terminal matches. Keep current-day recovery first and a regular refresh lane.
-   if sport=='badminton':
+   if sport in ('badminton','volleyball'):
     lane=0 if day==today and active and gap else 1 if day==today and active else 2 if today<day<=today+dt.timedelta(days=2) and active and gap else 3 if today<day<=today+dt.timedelta(days=2) and active else 4 if day==today else 5
    else:lane=0 if day==today and active and gap else 1 if day==today and active else 2 if day==today else 3
    keys.append((lane,abs((day-today).days),attempted,-gap))
