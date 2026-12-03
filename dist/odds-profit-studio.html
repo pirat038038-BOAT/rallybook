@@ -168,14 +168,14 @@ function renderScorePortfolio(p,getScore){
  p._invalidatePortfolio=invalidate;
  txt.addEventListener("input",invalidate);confirmed.addEventListener("change",()=>{result=null;out.replaceChildren();download.disabled=true;});
  const download=button("Export score portfolio CSV",()=>{
-  if(!result)return;const {f,model,sport}=result,lines=[["Model",model],["Sport",sport],...Object.entries(f.scope),["Exposure",f.exposure],["Expected P/L",f.expected],["Unresolved probability",f.unknown],["Position","Market","Selection","Line","Odds","Stake","Fee fraction"],...f.positions.map((v,i)=>[i+1,v.market,v.selection,v.line,v.odds,v.stake,v.fee]),["A","B","Probability",...f.positions.map((_,i)=>"P/L "+(i+1)),"Total P/L","Weighted P/L"],...f.scenarios.map(v=>[v.a,v.b,v.p,...v.nets,v.net,v.weighted])];exportFile("score-portfolio-risk.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");
+  if(!result)return;const {f,model,sport,modelAssumptions,omittedMass}=result,lines=[["Model",model],["Sport",sport],...Object.entries(modelAssumptions||{}),["Omitted probability mass",omittedMass],...Object.entries(f.scope),["Exposure",f.exposure],["Expected P/L",f.expected],["Unresolved probability",f.unknown],["Position","Market","Selection","Line","Odds","Stake","Fee fraction"],...f.positions.map((v,i)=>[i+1,v.market,v.selection,v.line,v.odds,v.stake,v.fee]),["A","B","Probability",...f.positions.map((_,i)=>"P/L "+(i+1)),"Total P/L","Weighted P/L"],...f.scenarios.map(v=>[v.a,v.b,v.p,...v.nets,v.net,v.weighted])];exportFile("score-portfolio-risk.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");
  });download.disabled=true;
  bar.append(button("Calculate portfolio risk",()=>{
   result=null;out.replaceChildren();download.disabled=true;
   try{
    const base=getScore();if(!base)throw Error("Calculate Score Forecast above first");
    const f=scorePortfolio(base.rows,{period:base.scope.period,unit:base.scope.unit,confirmed:confirmed.checked},scorePortfolioCSV(txt.value));
-   result={f,model:base.model,sport:base.sport};download.disabled=false;
+   result={f,model:base.model,sport:base.sport,modelAssumptions:base.modelAssumptions,omittedMass:base.omittedMass};download.disabled=false;
    kv(out,[["Score model",base.model],["Scope",base.sport+" / "+f.scope.period+" / "+f.scope.unit],["Total hypothetical exposure",f.exposure],["Expected total P/L",f.expected],["Expected ROI",pct(f.roi)],["Profit probability",pct(f.profitChance)],["Loss probability",pct(f.lossChance)],["Flat probability",pct(f.flatChance)],["Unresolved probability",pct(f.unknown)],["Worst modeled result",f.worst],["Best modeled result",f.best],["P5",f.p05],["Median",f.median],["P95",f.p95],["Mean of worst 5% probability mass",f.lowerTailMean]]);
    if(!f.complete)para(out,"มีความน่าจะเป็นที่ตัดสินผลไม่ได้: ไม่แสดง Expected P/L หรือ quantile รวมจนกว่ากติกาจะชัดเจน","notice");
    table(out,["Position","Market","Selection","Exposure","Expected P/L","Unresolved probability"],f.summary.map(v=>[v.index,v.market,v.selection,v.stake,v.expected,pct(v.unknown)]));
@@ -185,7 +185,7 @@ function renderScorePortfolio(p,getScore){
    const ordered=[...distribution].sort((a,b)=>a[0]-b[0]);
    para(out,"Distribution: รวมกลุ่มผลตอบแทนที่ปัดสองตำแหน่งเพื่อแสดงผลเท่านั้น; ตัวชี้วัดใช้ค่าก่อนปัด; ตารางแสดงสูงสุด 200 ระดับแรก");
    table(out,["Combined P/L","Probability"],ordered.slice(0,200).map(([n,v])=>[n,pct(v)]));
-   if(f.complete)chart(out,Array.from({length:101},(_,i)=>{const q=i/100;let mass=0;const sorted=f.scenarios.filter(r=>r.p>0).slice().sort((a,b)=>a.net-b.net);for(const r of sorted){mass+=r.p;if(mass>=q-1e-12)return r.net;}return sorted.at(-1).net;}),"Combined P/L quantiles · 0–100%");
+   if(f.complete){const sorted=f.scenarios.filter(r=>r.p>0).slice().sort((a,b)=>a.net-b.net);chart(out,Array.from({length:101},(_,i)=>{const q=i/100;let mass=0;for(const r of sorted){mass+=r.p;if(mass>=q-1e-12)return r.net;}return sorted.at(-1).net;}),"Combined P/L quantiles · 0–100%");}
    msg("คำนวณ Portfolio Risk แล้ว");
   }catch(e){msg("Portfolio Risk: "+e.message);}
  },"primary"),download);
