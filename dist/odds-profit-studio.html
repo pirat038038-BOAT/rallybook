@@ -187,7 +187,35 @@ function renderHedgeForecast(p){
  confirmed.addEventListener("change",invalidate);
  const download=button("Export hedge forecast CSV",()=>{if(!result)return;const f=result,lines=[["Model","conditional two-outcome scenario"],...Object.entries(f.assumptions),["Goal","Floor","Threshold B odds","Max additional exposure","Status"],...f.targets.map(t=>[t.label,t.floor,t.odds,t.maxStake,t.status]),["Assumed B odds","Additional exposure","P/L A","P/L B","Minimum P/L","Break even feasible","Target feasible","Loss limit feasible"],...f.scenarios.map(v=>[v.odds,v.best.stakeB,v.best.netA,v.best.netB,v.best.floor,v.breakEven.feasible,v.profitTarget.feasible,v.lossLimit.feasible])];exportFile("hedge-forecast.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");});download.disabled=true;
  bar.append(button("Calculate hedge forecast",calculate,"primary"),button("Use Studio hedge inputs",()=>{for(const [k,v] of Object.entries(defaultsForHedge()))controls[k].value=["feeA","feeB"].includes(k)?v*100:v;confirmed.checked=false;invalidate();}),download);
- p.append(g,bar,out);
+ p.append(g,bar,out);renderHedgeExecutionStress(p);
+}
+
+function renderHedgeExecutionStress(p){
+ const box=el("details");box.append(el("summary","Multi-Step Hedge · Execution Stress Test"));
+ para(box,"จำลองแผนที่ผู้ใช้กำหนดเองหลายขั้น รวมกรณีทำไม่ได้เลย ทำได้เพียงบางขั้นตามลำดับ และราคาเปลี่ยนในทางเสียเปรียบ ไม่คำนวณความน่าจะเป็นการทำรายการ ไม่ส่งคำสั่งเดิมพัน","notice");
+ const g=el("div",null,"grid"),out=el("div"),bar=el("div",null,"toolbar"),controls={};
+ const initial={a:x.a,stake:x.entry,feeA:0,cap:Math.min(1e7,Math.round(x.entry*1.5*100)/100),target:x.target,maxLoss:Math.round(x.entry*.1*100)/100,shock:10};
+ for(const [k,label] of [["a","Stress entry A odds"],["stake","Stress existing A stake"],["feeA","Stress A winning profit fee (%)"],["cap","Stress additional exposure cap"],["target","Stress target minimum P/L"],["maxLoss","Stress tolerated loss"],["shock","Stress reduction of B winning odds premium (%)"]])controls[k]=labelInput(g,"stress-"+k,label,initial[k]);
+ const label=el("label","Confirm stress test two-outcome scope"),confirmed=el("input");confirmed.type="checkbox";label.append(confirmed);g.append(label);
+ const txt=el("textarea");txt.rows=6;txt.style.width="100%";txt.setAttribute("aria-label","Hypothetical hedge steps CSV");txt.value="Stake_B,Odds_B,Fee_percent\n";
+ para(box,"กรอกแต่ละขั้นเป็น Stake_B,Odds_B,Fee_percent (สูงสุด 20 ขั้น; ค่าธรรมเนียมหักเฉพาะกำไรเมื่อชนะ) · Shock ลดส่วนราคาเหนือ 1 เช่น 2.20 → 2.08 เมื่อ shock 10%; ไม่ถือว่าราคาที่รับแล้วเปลี่ยนย้อนหลัง");
+ let result=null;
+ function invalidate(){result=null;out.replaceChildren();download.disabled=true;}
+ for(const n of [...Object.values(controls),txt])n.addEventListener("input",()=>{confirmed.checked=false;invalidate();});
+ confirmed.addEventListener("change",invalidate);
+ const download=button("Export execution stress CSV",()=>{if(!result)return;const f=result,lines=[["Model","Hypothetical prefix fills and price shock"],...Object.entries(f.assumptions).filter(([k])=>k!=="steps"),["Step","Stake B","Odds B","Fee fraction"],...f.assumptions.steps.map((r,i)=>[i+1,r.stake,r.odds,r.fee]),["Scenario","Filled steps","Additional exposure","Net A","Net B","Minimum P/L","Total exposure","Break even","Target","Loss limit"],...f.rows.map(r=>[r.scenario,r.filled,r.additional,r.netA,r.netB,r.floor,r.exposure,r.breakEven,r.targetMet,r.lossLimitMet])];exportFile("hedge-execution-stress.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");});download.disabled=true;
+ bar.append(button("Calculate execution stress",()=>{
+  invalidate();try{
+   const raw=Object.fromEntries(Object.entries(controls).map(([k,n])=>[k,n.value.trim()===""?NaN:Number(n.value)]));raw.feeA/=100;
+   const f=hedgeExecutionStress({...raw,steps:hedgeExecutionRows(txt.value),confirmed:confirmed.checked});result=f;download.disabled=false;
+   kv(out,[["Full execution minimum P/L",f.full.floor],["Worst tested minimum P/L",f.worst.floor],["Worst tested scenario",f.worst.scenario]]);
+   table(out,["Scenario","Steps accepted","Additional exposure","P/L A","P/L B","Minimum P/L","Break even","Target","Loss limit"],f.rows.map(r=>[r.scenario,r.filled,r.additional,r.netA,r.netB,r.floor,r.breakEven?"Yes":"No",r.targetMet?"Yes":"No",r.lossLimitMet?"Yes":"No"]));
+   chart(out,f.rows.map(r=>r.floor),"Execution stress · minimum P/L");
+   para(out,"กราฟเรียงตามลำดับแถวในตาราง · รวมเฉพาะ prefix ที่ทำสำเร็จตามลำดับ ไม่ได้ครอบคลุมทุก combination หรือความเสี่ยงจากการยกเลิก/กติกาต่างกัน");
+   msg("คำนวณ Execution Stress แล้ว");
+  }catch(e){msg("Execution Stress: "+e.message);}
+ },"primary"),download);
+ box.append(g,txt,bar,out);p.append(box);
 }
 
 function exportFile(name,data,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=el("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);recordActivity("Export",name.endsWith(".csv")?"CSV":name.endsWith(".xlsx")?"XLSX":name.endsWith(".json")?"JSON":"Other","Requested");}
