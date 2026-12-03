@@ -11,8 +11,8 @@
 <div id="auto-backup-status" aria-live="polite"></div><div id="panels"></div><footer>ก่อนปิดหรือโหลดหน้าใหม่ ให้ตรวจสอบการสำรองข้อมูลใน 13 Import Export; Auto Backup ไม่ทำงานเมื่อปิดหรือซ่อนแท็บ</footer></main>
 <script src="/runtime-data.js?v=github-20261127"></script><script src="/api/data/odds-profit-core.js"></script><script src="/api/data/odds-profit-import.js"></script><script src="/api/data/excel-export.js"></script><script src="/api/data/hub-core.js"></script><script>
 "use strict";
-const titles=["00 Dashboard","01 Inputs","02 Odds Analysis","03 Fair EV","04 Hedge","05 Scenarios","06 Profit Target","07 Break Even","08 Arbitrage","09 Score Sim","10 Bankroll","11 Bet Log","12 Profit Review","13 Import Export","14 Guide Tests"];
-const names=["ภาพรวม","ตั้งค่า","วิเคราะห์ราคา","Fair EV","Hedge","จำลองราคา B","เป้าหมายกำไร","จุดคุ้มทุน","Arbitrage","จำลองสกอร์","เงินทุนจำลอง","ประวัติ","ทบทวนผล","นำเข้า / ส่งออก","คู่มือและทดสอบ"];
+const titles=["00 Dashboard","01 Inputs","02 Odds Analysis","03 Fair EV","04 Hedge","05 Scenarios","06 Profit Target","07 Break Even","08 Arbitrage","09 Score Sim","10 Bankroll","11 Bet Log","12 Profit Review","13 Import Export","14 Guide Tests","15 Forecast Dashboard"];
+const names=["ภาพรวม","ตั้งค่า","วิเคราะห์ราคา","Fair EV","Hedge","จำลองราคา B","เป้าหมายกำไร","จุดคุ้มทุน","Arbitrage","จำลองสกอร์","เงินทุนจำลอง","ประวัติ","ทบทวนผล","นำเข้า / ส่งออก","คู่มือและทดสอบ","Forecast / วิเคราะห์ความเสี่ยง"];
 const $=id=>document.getElementById(id);
 let x=defaults(),rows=[],staged=null,active=0,inputs={},logInputs={},source="ตัวอย่าง Inputs จากไฟล์",logFilter="",reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""},reviewGroup="sport",reviewPeriod="month",reviewOrder="record";
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
@@ -44,7 +44,56 @@ case 11:renderLog(section);break;
 case 12:renderReview(section);break;
 case 13:renderImport(section);break;
 case 14:para(section,"ผลทดสอบสูตรพื้นฐานในแท็บนี้: "+tests()+" assertions ผ่าน");table(section,["Case","Odds A","Odds B","Overround","Hedge P/L"],[[ "Normal",1.88,1.94],["Fair",2,2],["Underround",2.1,2.1],["Wide margin",1.5,1.5],["Entry snapshot",1.88,2.2]].map(a=>[...a,pct(1/a[1]+1/a[2]),hedge(a[1],a[2],1000).min]));kv(section,[["Overround","1/A + 1/B"],["Hold","1 − 1/Overround"],["No-vig A","(1/A)/Overround"],["EV A","Pmodel × A − 1"],["Edge A","Pmodel − No-vig A"],["Equal return B stake","Stake A × Odds A / Odds B"],["Net A","Stake A × (Odds A − 1) − Stake B"],["Net B","Stake B × (Odds B − 1) − Stake A"],["Quarter line","แบ่งครึ่งที่ adjacent half-lines"],["Void","0"],["Half Loss","−Stake/2"],["Half Win","Stake × (Odds − 1)/2"]]);para(section,"ใช้ 01 ตั้งค่า หรือ 13 นำเข้า → ตรวจผล 00, 02–10 → เพิ่ม/แก้ผลที่ 11 → Export CSV ก่อนออก; ไม่อ่านสูตรจาก XLSX โดยตรง");break;
+case 15:renderForecast(section);break;
 }}
+
+let forecastHistory=[],forecastDraft=null;
+function renderForecast(p){
+ para(p,"Forecast แบบสมมติฐาน Manual สำหรับตลาดสองผลลัพธ์ที่ครอบคลุมและไม่ซ้อนกันเท่านั้น · ไม่ใช่การทำนายผลจาก AI หรือราคาจริงล่วงหน้า · ไม่รวมค่าธรรมเนียม Push/Void และ Half outcomes · ไม่แนะนำการจัดสรรเงินหรือรับประกันกำไร","notice");
+ const g=el("div",null,"grid"),out=el("div"),history=el("div"),bar=el("div",null,"toolbar");
+ const initial=forecastDraft||{a:x.a,b:x.b,sa:x.sa,sb:x.sb,p:x.p,low:Math.max(0,x.p-.05),high:Math.min(1,x.p+.05)},controls={};
+ for(const [k,label] of [["a","Forecast odds A"],["b","Forecast odds B"],["sa","Hypothetical stake A"],["sb","Hypothetical stake B"],["p","Assumed P(A), 0–1"],["low","Sensitivity low P(A)"],["high","Sensitivity high P(A)"]])controls[k]=labelInput(g,k,label,initial[k]);
+ const match=labelInput(g,"forecastMatch","Forecast Match ID (optional)","","text");match.maxLength=160;
+ let calculated=null;
+ const read=()=>forecastAssumptions(Object.fromEntries(Object.entries(controls).map(([k,n])=>[k,n.value.trim()===""?NaN:Number(n.value)])));
+ function invalidate(){calculated=null;out.replaceChildren();save.disabled=true;exportResult.disabled=true;}
+ for(const n of Object.values(controls))n.addEventListener("input",invalidate);
+ function show(){
+  invalidate();try{
+   const f=forecastTwoWay(read());calculated=f;forecastDraft=f.assumptions;save.disabled=exportResult.disabled=false;
+   kv(out,[["Model version",forecastVersion],["Source","Manual assumption (not independently validated)"],["Assumed P(A)",pct(f.base.p)],["Assumed P(B)",pct(1-f.base.p)],["Market no-vig A",pct(f.market.noVigA)],["Market no-vig B",pct(f.market.noVigB)],["Break-even P(A), A only",pct(f.breakEven.A)],["Break-even P(B), B only",pct(f.breakEven.B)],["EV A / unit",pct(f.ev.A)],["EV B / unit",pct(f.ev.B)]]);
+   const labels={A:"A only",B:"B only",combined:"A+B simultaneous exposure"};
+   table(out,["Scenario","Exposure","Expected P/L","Expected ROI","P(profit)","P(loss)","P(flat)","Worst possible*","Best possible*","P/L SD","Sensitivity min EV amount","Sensitivity max EV amount"],["A","B","combined"].map(k=>{const v=f.base[k];return [labels[k],v.exposure,v.expected,pct(v.roi),pct(v.profitChance),pct(v.lossChance),pct(v.flatChance),v.worst,v.best,v.sd,f.range[k].min,f.range[k].max];}));
+   para(out,"* ขอบเขตผลลัพธ์ตามความน่าจะเป็นที่กำหนด (ผลลัพธ์ p=0 ถูกตัดออก); ช่วง sensitivity คือผลคาดหมายเมื่อเปลี่ยนสมมติฐาน P(A) ไม่ใช่ confidence interval");
+   table(out,["Actual outcome (hypothetical)","Probability","A only P/L","B only P/L","A+B P/L"],f.base.A.outcomes.map((v,i)=>[v.outcome,pct(v.probability),v.net,f.base.B.outcomes[i].net,f.base.combined.outcomes[i].net]));
+   para(out,"Sensitivity: จุดบนกราฟเรียงจาก P(A) "+pct(f.assumptions.low)+" ถึง "+pct(f.assumptions.high)+" (21 จุดระยะเท่ากัน)");
+   chart(out,f.sensitivity.map(v=>v.a),"Expected P/L sensitivity · A only");chart(out,f.sensitivity.map(v=>v.b),"Expected P/L sensitivity · B only");chart(out,f.sensitivity.map(v=>v.combined),"Expected P/L sensitivity · A+B");
+   table(out,["P(A)","Expected A","Expected B","Expected A+B"],f.sensitivity.map(v=>[pct(v.p),v.a,v.b,v.combined]));
+  }catch(e){msg("Forecast: "+e.message);}
+ }
+ const save=button("Record forecast snapshot",()=>{try{
+  if(!calculated)throw Error("Calculate first");if(forecastHistory.length>=forecastLimit)throw Error("Forecast history limit 2,000");
+  const record=forecastRecord({id:crypto.randomUUID(),at:new Date().toISOString(),model:forecastVersion,source:"manual-assumption",matchId:match.value,assumptions:calculated.assumptions});
+  forecastHistory=[...forecastHistory,record];draw();msg("บันทึก Forecast snapshot แล้ว");
+ }catch(e){msg(e.message);}});
+ const exportResult=button("Export forecast sensitivity CSV",()=>{if(!calculated)return;const f=calculated,lines=[["Model",forecastVersion],["Source","Manual assumption"],["Odds A",f.assumptions.a],["Odds B",f.assumptions.b],["Stake A",f.assumptions.sa],["Stake B",f.assumptions.sb],["Base probability A",f.assumptions.p],["P(A)","Expected A","Expected B","Expected A+B"],...f.sensitivity.map(v=>[v.p,v.a,v.b,v.combined])];exportFile("forecast-sensitivity.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");});
+ bar.append(button("Calculate forecast",show,"primary"),button("Use Studio Inputs",()=>{for(const [k,v] of Object.entries({a:x.a,b:x.b,sa:x.sa,sb:x.sb,p:x.p,low:Math.max(0,x.p-.05),high:Math.min(1,x.p+.05)}))controls[k].value=v;show();}),save,exportResult);
+ p.append(g,bar,out);show();
+ const box=el("details");box.append(el("summary","Forecast History · manual assumptions"));
+ para(box,"บันทึกในแท็บเท่านั้น สูงสุด 2,000 รายการ · Timestamp คือเวลาที่บันทึก ไม่ได้รับรองว่าก่อนเริ่มแข่ง · ยังไม่เชื่อม Actual Results หรือ Private Backup เดิม · JSON/CSV เป็นข้อมูลไม่เข้ารหัส; ส่งออกเองก่อนปิดแท็บ");
+ const file=el("input");file.type="file";file.accept=".json";file.setAttribute("aria-label","Forecast history JSON");
+ const hb=el("div",null,"toolbar");
+ function draw(){
+  history.replaceChildren();para(history,"Forecast records "+forecastHistory.length+" · ล่าสุดก่อน (แสดงสูงสุด 100)");
+  table(history,["Recorded at UTC","Match ID","Version","P(A)","Odds A","Odds B","Expected A","Expected B","Expected A+B"],forecastHistory.slice(-100).reverse().map(r=>{const f=forecastTwoWay(r.assumptions);return [r.at,r.matchId,r.model,pct(f.base.p),f.assumptions.a,f.assumptions.b,f.base.A.expected,f.base.B.expected,f.base.combined.expected];}));
+ }
+ hb.append(button("Export forecast history JSON",()=>exportFile("forecast-history.json",JSON.stringify({schema:1,kind:"rallybook-forecast-history",records:forecastHistory}),"application/json")),button("Restore forecast history JSON",async()=>{
+  try{const f=file.files[0];if(!f||f.size>4*1024*1024)throw Error("Choose forecast JSON (max 4 MiB)");const next=forecastHistoryRead(JSON.parse(await f.text()));if(!box.isConnected)throw Error("Page changed");if(confirm("แทนที่ Forecast History ในแท็บด้วย "+next.length+" รายการ? ไม่เปลี่ยน Bet Log")){forecastHistory=next;draw();msg("Restore Forecast History แล้ว");}}
+  catch(e){msg(e.message);}
+ }),button("Clear forecast history",()=>{if(confirm("ลบ Forecast History ในแท็บเท่านั้น?")){forecastHistory=[];draw();}}));
+ box.append(file,hb,history);p.append(box);draw();
+}
+
 function exportFile(name,data,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=el("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);recordActivity("Export",name.endsWith(".csv")?"CSV":name.endsWith(".xlsx")?"XLSX":name.endsWith(".json")?"JSON":"Other","Requested");}
 function values(r){const p=profit(r);return [r.id,r.date,r.sport,r.market,r.selection,r.odds,r.stake,r.status,p,p===null?null:p+r.stake,r.notes,...matchFields.map(([k])=>r[k]??"")];}
 function csvCell(v){let s=String(v??"");if(typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
