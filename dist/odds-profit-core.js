@@ -5,7 +5,9 @@ const fields=[
 const defaults=()=>Object.fromEntries(fields.map(([k,l,v])=>[k,v]));
 const oddsKeys=["a","b","draw","start","exit","home","tie","away","ahod","over","under"];
 const states=["Win","Loss","Void","Half Win","Half Loss","Pending"];
-const columns=["ID","Date YYYY-MM-DD","Sport","Market","Selection","Decimal odds","Stake","Status","P/L","Return","Notes"];
+const baseColumns=["ID","Date YYYY-MM-DD","Sport","Market","Selection","Decimal odds","Stake","Status","P/L","Return","Notes"];
+const matchFields=[["matchId","Match ID"],["country","Country"],["league","League"],["teamA","Team A"],["teamB","Team B"]];
+const columns=[...baseColumns,...matchFields.map(a=>a[1])];
 function validate(x){
  const errs=[];for(const [k,l] of fields){if(!Number.isFinite(x[k]))errs.push(l+": missing/invalid");}
  for(const k of oddsKeys)if(!(x[k]>1))errs.push(k+": decimal odds > 1");
@@ -34,9 +36,9 @@ function review(rows){let cumulative=0,peak=0,dd=0,stake=0,settled=0,wins=0,loss
 function csvRead(s){s=s.replace(/^\uFEFF/,"");let a=[],r=[],v="",q=false,closed=false;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='"'&&s[i+1]==='"'){v+='"';i++;}else if(c==='"'){q=false;closed=true;}else v+=c;}else if(c===','||c==='\n'||c==='\r'){r.push(v);v="";closed=false;if(c!==','){a.push(r);r=[];if(c==='\r'&&s[i+1]==='\n')i++;}}else if(c==='"'&&!v&&!closed)q=true;else if(closed||c==='"')throw Error("Invalid CSV quoting");else v+=c;}if(q)throw Error("Unclosed CSV quote");if(v||r.length||closed){r.push(v);a.push(r);}return a;}
 function dateText(v){if(typeof v==="number"&&Number.isInteger(v)&&v>=61&&v<2958466)return new Date(Date.UTC(1899,11,30)+v*86400000).toISOString().slice(0,10);return String(v??"").trim();}
 function validDate(v){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;}
-function readRow(a){const r={id:String(a[0]??"").trim(),date:dateText(a[1]),sport:String(a[2]??"").trim(),market:String(a[3]??"").trim(),selection:String(a[4]??"").trim(),odds:a[5]===""||a[5]==null?NaN:Number(a[5]),stake:a[6]===""||a[6]==null?NaN:Number(a[6]),status:String(a[7]??"").trim(),notes:String(a[10]??"")};if(!r.id||!validDate(r.date)||!r.sport||!r.market||!r.selection||!Number.isFinite(r.odds)||r.odds<=1||!Number.isFinite(r.stake)||r.stake<=0||!states.includes(r.status))throw Error("Required: ID, ISO date, sport, market, selection, odds > 1, stake > 0, valid status");return r;}
-function stageRows(raw,existing){const used=new Set(existing.map(r=>r.id)),good=[],errors=[];for(const [i,a] of raw.entries()){if(!a.slice(0,8).some(v=>v!==""&&v!=null)&&!a[10])continue;try{const r=readRow(a);if(used.has(r.id))throw Error("Duplicate ID: "+r.id);used.add(r.id);good.push(r);}catch(e){errors.push("Row "+(i+1)+": "+e.message);}}return {good,errors};}
-function csvRows(raw){const h=raw[0]?.map(x=>String(x).trim().toLowerCase())||[];const aliases=[["id","match id","bet id"],["date yyyy-mm-dd","date"],["sport"],["market"],["selection"],["decimal odds","odds"],["stake"],["status"],["p/l"],["return"],["notes"]];const ix=aliases.map(a=>h.findIndex(x=>a.includes(x)));if(ix.slice(0,8).some(i=>i<0))throw Error("CSV requires ID, Date, Sport, Market, Selection, Decimal odds, Stake, Status");return raw.slice(1).map(r=>ix.map(i=>i<0?"":r[i]??""));}
+function readRow(a){const r={id:String(a[0]??"").trim(),date:dateText(a[1]),sport:String(a[2]??"").trim(),market:String(a[3]??"").trim(),selection:String(a[4]??"").trim(),odds:a[5]===""||a[5]==null?NaN:Number(a[5]),stake:a[6]===""||a[6]==null?NaN:Number(a[6]),status:String(a[7]??"").trim(),notes:String(a[10]??"")};for(const [i,[k]] of matchFields.entries())r[k]=String(a[11+i]??"").trim();if(!r.id||!validDate(r.date)||!r.sport||!r.market||!r.selection||!Number.isFinite(r.odds)||r.odds<=1||!Number.isFinite(r.stake)||r.stake<=0||!states.includes(r.status))throw Error("Required: ID, ISO date, sport, market, selection, odds > 1, stake > 0, valid status");return r;}
+function stageRows(raw,existing){const used=new Set(existing.map(r=>r.id)),good=[],errors=[];for(const [i,a] of raw.entries()){if(!a.slice(0,8).some(v=>v!==""&&v!=null)&&!a.slice(10).some(v=>v!==""&&v!=null))continue;try{const r=readRow(a);if(used.has(r.id))throw Error("Duplicate ID: "+r.id);used.add(r.id);good.push(r);}catch(e){errors.push("Row "+(i+1)+": "+e.message);}}return {good,errors};}
+function csvRows(raw){const h=raw[0]?.map(x=>String(x).trim().toLowerCase())||[];const aliases=[["id","bet id","match id"],["date yyyy-mm-dd","date"],["sport"],["market"],["selection"],["decimal odds","odds"],["stake"],["status"],["p/l"],["return"],["notes"]];const ix=aliases.map(a=>a.map(k=>h.indexOf(k)).find(i=>i>=0)??-1);for(const [,label] of matchFields)ix.push(h.indexOf(label.toLowerCase()));if(ix[11]===ix[0])ix[11]=-1;if(ix.slice(0,8).some(i=>i<0))throw Error("CSV requires ID, Date, Sport, Market, Selection, Decimal odds, Stake, Status");return raw.slice(1).map(r=>ix.map(i=>i<0?"":r[i]??""));}
 function tests(){let count=0;const ok=(x)=>{if(!x)throw Error("Regression "+(count+1));count++;};const near=(a,b)=>Math.abs(a-b)<1e-7;for(const [a,b,s,p] of [[1.88,1.94,1.0473788111427944,-89.07216494845372],[2,2,1,0],[2.1,2.1,.9523809523809523,100],[1.5,1.5,1.3333333333333333,-500],[1.88,2.2,.9864603481624759,25.454545454507]]){ok(near(1/a+1/b,s));ok(near(hedge(a,b,1000).min,p));}const x=defaults();ok(near(calc(x).evA,-.0224));ok(near(score(x,1,1)[6],-50));ok(near(score({...x,ou:2.25},1,1)[7],-50));ok(near(profit({status:"Half Win",stake:400,odds:1.95}),190));ok(profit({status:"Pending"})===null);ok(csvRead('a,"b,b","c""d"\r\n')[0][2]==='c"d');ok(!validDate("2026-02-30"));ok(stageRows([["B","2026-11-01","Tennis","Winner","A",2,100,"Win"],["B","2026-11-01","Tennis","Winner","A",2,100,"Win"]],[]).errors.length===1);return count;}
 
 
@@ -48,7 +50,7 @@ function backupRead(text){
  if(errors.length)throw Error(errors.join("; "));
  const raw=v.log.map((r,i)=>{
   if(!r||typeof r!=="object"||["id","date","sport","market","selection","status","notes"].some(k=>typeof r[k]!=="string")||typeof r.odds!=="number"||typeof r.stake!=="number")throw Error("Invalid backup record "+(i+1));
-  return [r.id,r.date,r.sport,r.market,r.selection,r.odds,r.stake,r.status,"","",r.notes];
+  for(const [k] of matchFields)if(r[k]!=null&&typeof r[k]!=="string")throw Error("Invalid match reference "+(i+1));return [r.id,r.date,r.sport,r.market,r.selection,r.odds,r.stake,r.status,"","",r.notes,...matchFields.map(([k])=>r[k]??"")];
  });
  return {x,raw,names:["JSON backup schema 1"]};
 }
@@ -56,12 +58,13 @@ function backupRead(text){
 
 function filterLog(rows,f={}){
  if((f.from&&!validDate(f.from))||(f.to&&!validDate(f.to))||(f.from&&f.to&&f.from>f.to))throw Error("Invalid date range");
- return rows.filter(r=>(!f.from||r.date>=f.from)&&(!f.to||r.date<=f.to)&&(!f.sport||r.sport===f.sport)&&(!f.market||r.market===f.market)&&(!f.status||r.status===f.status));
+ return rows.filter(r=>(!f.from||r.date>=f.from)&&(!f.to||r.date<=f.to)&&(!f.sport||r.sport===f.sport)&&(!f.market||r.market===f.market)&&(!f.status||r.status===f.status)&&(!f.country||r.country===f.country)&&(!f.league||r.league===f.league)&&(!f.matchId||r.matchId===f.matchId));
 }
+function isoWeek(date){const d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));const year=d.getUTCFullYear(),start=new Date(Date.UTC(year,0,1));return year+"-W"+String(Math.ceil(((d-start)/86400000+1)/7)).padStart(2,"0");}
 function groupReview(rows,key){
- if(!["sport","market","month","status"].includes(key))throw Error("Unsupported grouping");
+ if(!["sport","market","day","week","month","year","status","country","league","matchId"].includes(key))throw Error("Unsupported grouping");
  const groups=new Map();
- for(const r of rows){const k=key==="month"?r.date.slice(0,7):r[key];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+ for(const r of rows){const k=key==="day"?r.date:key==="week"?isoWeek(r.date):key==="month"?r.date.slice(0,7):key==="year"?r.date.slice(0,4):r[key]||"Unknown";if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
  return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([label,list])=>({label,count:list.length,...review(list)}));
 }
 
