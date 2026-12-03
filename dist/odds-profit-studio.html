@@ -8,7 +8,7 @@
 <main><p class="notice">ข้อมูลเริ่มต้นเป็นตัวอย่าง ไม่ใช่ราคาแข่งขันจริง • ข้อมูลไม่ถูกส่งขึ้นเซิร์ฟเวอร์และไม่บันทึกอัตโนมัติ หากต้องการเก็บไว้ในเบราว์เซอร์ ให้บันทึกเองใน 13 Import Export • ไม่มีการวางเดิมพันหรือเชื่อมบัญชีเงินจริง • การคำนวณราคา A/B ใช้ตลาดสองผลลัพธ์ที่ครอบคลุมและไม่ทับซ้อนกันเท่านั้น</p>
 <nav id="tabs" aria-label="เลือกโมดูล"></nav><p id="message" role="status" aria-live="polite"></p>
 <div id="panels"></div><footer>ก่อนปิดหรือโหลดหน้าใหม่ ให้ Export JSON หรือบันทึก snapshot ใน 13 Import Export ด้วยตนเอง</footer></main>
-<script src="/runtime-data.js?v=github-20261127"></script><script src="/api/data/odds-profit-core.js"></script><script src="/api/data/odds-profit-import.js"></script><script src="/api/data/excel-export.js"></script><script>
+<script src="/runtime-data.js?v=github-20261127"></script><script src="/api/data/odds-profit-core.js"></script><script src="/api/data/odds-profit-import.js"></script><script src="/api/data/excel-export.js"></script><script src="/api/data/hub-core.js"></script><script>
 "use strict";
 const titles=["00 Dashboard","01 Inputs","02 Odds Analysis","03 Fair EV","04 Hedge","05 Scenarios","06 Profit Target","07 Break Even","08 Arbitrage","09 Score Sim","10 Bankroll","11 Bet Log","12 Profit Review","13 Import Export","14 Guide Tests"];
 const names=["ภาพรวม","ตั้งค่า","วิเคราะห์ราคา","Fair EV","Hedge","จำลองราคา B","เป้าหมายกำไร","จุดคุ้มทุน","Arbitrage","จำลองสกอร์","เงินทุนจำลอง","ประวัติ","ทบทวนผล","นำเข้า / ส่งออก","คู่มือและทดสอบ"];
@@ -73,6 +73,26 @@ async function readFixture(sport,date){
  if(data[0]===31&&data[1]===139)data=await bounded(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip")),32*1024*1024);
  return fixtureRows(JSON.parse(new TextDecoder().decode(data)),sport,date);
 }
+
+function showArchivePanel(host,fixture,data){
+ host.replaceChildren(el("h3","ประวัติราคาที่บันทึก · "+fixture.teamA+" / "+fixture.teamB));
+ para(host,fixture.matchId+" · "+fixture.date+" · ข้อมูลย้อนหลัง ไม่ใช่ราคาสด");
+ const a=data.audit;
+ para(host,"พบ "+a.matched+" แถว · แสดง "+data.records.length+" แถว · ผิดรูปแบบ "+a.invalid+" · ชื่อ/กีฬาไม่ตรง "+a.identityConflict+" · ซ้ำ "+a.duplicates+" · ราคาขัดแย้ง "+a.conflictingQuotes+" กลุ่ม · ไม่ระบุ Bookmaker "+a.unknownBook+" แถว");
+ const controls=el("div",null,"grid"),out=el("div");
+ const dims=[["market","Market"],["bookmaker","Bookmaker"],["provider","Provider"],["period","Period"],["unit","Unit"],["line","Line"],["phase","Snapshot phase"]];
+ const filters={};
+ for(const [k,label] of dims){const l=el("label",label),sel=el("select");sel.setAttribute("aria-label","Archive "+label);const all=el("option","ทั้งหมด");all.value="";sel.append(all);for(const value of [...new Set(data.records.map(r=>r[k]).filter(Boolean))].sort()){const o=el("option",value);o.value=value;sel.append(o);}filters[k]=sel;l.append(sel);controls.append(l);sel.addEventListener("change",draw);}
+ const headings=["Market","Selection","Odds","Period","Unit","Line","Bookmaker","Provider","Phase","Quoted at (source)","Checked at (UTC)","Source timezone","Observation basis"];
+ const values=r=>[r.market,r.selection,r.price,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.quotedAt,r.checkedAt,r.timezone,r.basis];
+ function selected(){return data.records.filter(r=>dims.every(([k])=>!filters[k].value||r[k]===filters[k].value));}
+ function draw(){const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));}
+ const bar=el("div",null,"toolbar");
+ bar.append(button("Export CSV · ประวัติราคา",()=>{const rows=selected();exportFile("rallybook-quote-history.csv","\uFEFF"+[["Match ID","Fixture date",...headings],...rows.map(r=>[fixture.matchId,fixture.date,...values(r)])].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}));
+ host.append(controls,bar,out);draw();
+ para(host,"แยกตลาด ช่วง หน่วย เส้น Bookmaker ผู้ให้ข้อมูล และเวลาตรวจ ไม่เติมราคาที่ขาดหรือรวมราคาต่างแหล่งเป็นชุดเดียว · ไม่เปลี่ยน Inputs, Bet Log หรือผลการแข่งขัน");
+}
+
 function renderFixturePicker(p){
  const box=el("details"),summary=el("summary","ค้นหาการแข่งขันจาก Rallybook (อ่านอย่างเดียว)");box.append(summary);
  para(box,"โหลดเฉพาะข้อมูลการแข่งขันที่เผยแพร่แล้วในวันที่เลือก ไม่ส่ง Bet Log หรือ Inputs ขึ้นเซิร์ฟเวอร์ ไม่ใช่ข้อมูลสดและไม่ตัดสินผลอัตโนมัติ");
@@ -80,11 +100,12 @@ function renderFixturePicker(p){
  for(const [key,name] of Object.entries(fixtureSports)){const o=el("option",name);o.value=key;sport.append(o);}l.append(sport);g.append(l);
  const date=labelInput(g,"fixtureDate","Fixture date",new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Bangkok"}).format(new Date()),"date");
  const search=labelInput(g,"fixtureSearch","ค้นหาทีม / ลีก / ID","","search");box.append(g);
- const out=el("div"),bar=el("div",null,"toolbar");let current=[],loaded=null,seq=0;
- function draw(){out.replaceChildren();if(!loaded)return;const q=search.value.trim().toLowerCase(),items=current.filter(m=>Object.values(m).join(" ").toLowerCase().includes(q));para(out,"พบ "+items.length+" / "+current.length+" คู่ · ข้าม "+loaded.skipped+" แถวที่ไม่สมบูรณ์/ซ้ำ · เวลาอัปเดตต้นทาง "+(loaded.updatedAt||"ไม่ระบุ"));const wrap=el("div",null,"scroll"),t=el("table"),head=el("tr");for(const v of ["Match ID","เวลา","ประเทศ","ลีก","Team A","Team B","Status (source)","เลือก"])head.append(el("th",v));const h=el("thead");h.append(head);t.append(h);const body=el("tbody");for(const m of items.slice(0,200)){const tr=el("tr");for(const v of [m.matchId,m.time,m.country,m.league,m.teamA,m.teamB,m.status])tr.append(el("td",v||"—"));const cell=el("td");cell.append(button("เลือก "+m.matchId,()=>{if(!confirm("ใช้ข้อมูลอ้างอิง "+m.teamA+" / "+m.teamB+" ในฟอร์ม? ไม่เปลี่ยนราคา เงิน หรือสถานะ"))return;logInputs[2].value=m.sport;for(const [i,[k]] of matchFields.entries())logInputs[9+i].value=m[k];msg("เลือก Match ID "+m.matchId+" แล้ว · กรอกวันบันทึกและข้อมูลอื่นเอง");}));tr.append(cell);body.append(tr);}t.append(body);wrap.append(t);out.append(wrap);if(items.length>200)para(out,"แสดง 200 คู่แรก ใช้ช่องค้นหาเพื่อจำกัดรายการ");}
- function reset(){seq++;current=[];loaded=null;out.replaceChildren();}
+ const out=el("div"),bar=el("div",null,"toolbar");let current=[],loaded=null,seq=0,archiveSeq=0;const archive=el("div");
+ async function openArchive(m){const token=++archiveSeq;archive.replaceChildren(el("p","กำลังอ่านคลังราคาย้อนหลัง..."));try{const d=await window.RallybookHubCore.get(archivePath(sport.value,m.date));if(token!==archiveSeq||!box.isConnected)return;showArchivePanel(archive,m,matchHistory(d,sport.value,m.date,m));}catch(e){if(token!==archiveSeq||!box.isConnected)return;archive.replaceChildren(el("p","ไม่สามารถอ่านคลังราคา: "+e.message));}}
+ function draw(){out.replaceChildren();if(!loaded)return;const q=search.value.trim().toLowerCase(),items=current.filter(m=>Object.values(m).join(" ").toLowerCase().includes(q));para(out,"พบ "+items.length+" / "+current.length+" คู่ · ข้าม "+loaded.skipped+" แถวที่ไม่สมบูรณ์/ซ้ำ · เวลาอัปเดตต้นทาง "+(loaded.updatedAt||"ไม่ระบุ"));const wrap=el("div",null,"scroll"),t=el("table"),head=el("tr");for(const v of ["Match ID","เวลา","ประเทศ","ลีก","Team A","Team B","Status (source)","เลือก"])head.append(el("th",v));const h=el("thead");h.append(head);t.append(h);const body=el("tbody");for(const m of items.slice(0,200)){const tr=el("tr");for(const v of [m.matchId,m.time,m.country,m.league,m.teamA,m.teamB,m.status])tr.append(el("td",v||"—"));const cell=el("td");cell.append(button("เลือก "+m.matchId,()=>{if(!confirm("ใช้ข้อมูลอ้างอิง "+m.teamA+" / "+m.teamB+" ในฟอร์ม? ไม่เปลี่ยนราคา เงิน หรือสถานะ"))return;logInputs[2].value=m.sport;for(const [i,[k]] of matchFields.entries())logInputs[9+i].value=m[k];msg("เลือก Match ID "+m.matchId+" แล้ว · กรอกวันบันทึกและข้อมูลอื่นเอง");}));cell.append(button("ประวัติราคา "+m.matchId,()=>openArchive(m)));tr.append(cell);body.append(tr);}t.append(body);wrap.append(t);out.append(wrap);if(items.length>200)para(out,"แสดง 200 คู่แรก ใช้ช่องค้นหาเพื่อจำกัดรายการ");}
+ function reset(){seq++;archiveSeq++;current=[];loaded=null;out.replaceChildren();archive.replaceChildren();}
  sport.addEventListener("change",reset);date.addEventListener("change",reset);search.addEventListener("input",draw);
- bar.append(button("โหลดการแข่งขัน",async()=>{const token=++seq;current=[];loaded=null;out.replaceChildren(el("p","กำลังอ่านชุดข้อมูล..."));try{const result=await readFixture(sport.value,date.value);if(token!==seq||!box.isConnected)return;loaded=result;current=result.rows;draw();}catch(e){if(token!==seq||!box.isConnected)return;out.replaceChildren(el("p","โหลดไม่ได้: "+e.message));}},"primary"));box.append(bar,out);p.append(box);
+ bar.append(button("โหลดการแข่งขัน",async()=>{const token=++seq;archiveSeq++;archive.replaceChildren();current=[];loaded=null;out.replaceChildren(el("p","กำลังอ่านชุดข้อมูล..."));try{const result=await readFixture(sport.value,date.value);if(token!==seq||!box.isConnected)return;loaded=result;current=result.rows;draw();}catch(e){if(token!==seq||!box.isConnected)return;out.replaceChildren(el("p","โหลดไม่ได้: "+e.message));}},"primary"));box.append(bar,out,archive);p.append(box);
 }
 
 function renderLog(p){para(p,"Match ID / Country / League / Team A / Team B กรอกเอง นำเข้า หรือเลือกจากชุดข้อมูลการแข่งขัน Rallybook ได้; ID ของรายการยังต้องไม่ซ้ำ");const g=el("div",null,"grid"),labels=["ID","Date","Sport","Market","Selection","Decimal odds","Stake","Status","Notes",...matchFields.map(a=>a[1])];logInputs={};labels.forEach((l,i)=>{if(i===7){const lab=el("label",l),s=el("select");for(const v of states)s.append(el("option",v));s.value="Pending";lab.append(s);g.append(lab);logInputs[i]=s;}else logInputs[i]=labelInput(g,String(i),l,"",i===1?"date":i===5||i===6?"number":"text");});p.append(g);renderFixturePicker(p);const bar=el("div",null,"toolbar");function current(){const a=Array.from({length:8},(_,i)=>logInputs[i].value);a[10]=logInputs[8].value;for(let i=0;i<matchFields.length;i++)a[11+i]=logInputs[9+i].value;return readRow(a);}
