@@ -74,6 +74,28 @@ function fixturePath(sport,date){
  if(!Object.hasOwn(fixtureSports,sport)||!validDate(date))throw Error("Invalid sport/date");
  return sport==="tennis"?"daily/dates/"+date+".json.gz":"sports-daily/"+sport+"/"+date+".json.gz";
 }
+
+function publishedResult(sport,status,winner,score,checkedAt,provider,conflicts){
+ const stamp=historyTime(checkedAt),safeScore=Array.isArray(score)&&score.length===2&&score.every(v=>Number.isSafeInteger(v)&&v>=0)?score.join(" : "):typeof score==="string"?score.slice(0,150):"";
+ const base={winner:null,score:safeScore,checkedAt:stamp===null?"":new Date(stamp).toISOString(),provider:typeof provider==="string"?provider:"",reason:"Result not confirmed"};
+ if(conflicts)return {...base,reason:"Conflicting source results"};
+ if(status!=="completed"||stamp===null||stamp>Date.now()||!base.provider.trim())return base;
+ if(![1,2,"draw"].includes(winner)||(sport!=="football"&&winner==="draw"))return base;
+ if(Array.isArray(score)&&score.length===2&&score.every(v=>Number.isSafeInteger(v)&&v>=0)){
+  const byScore=score[0]>score[1]?1:score[1]>score[0]?2:"draw";
+  if(byScore!==winner)return {...base,reason:"Winner and score disagree"};
+ }
+ return {...base,winner,reason:"Published completed result"};
+}
+function resultMarker(fixture,market,selection,period,unit,line){
+ const w=fixture?.result?.winner;
+ if(fixture?.status!=="completed"||![1,2,"draw"].includes(w)||!["full","match","ft","full_time","fulltime"].includes(String(period).toLowerCase())||!["","match"].includes(String(unit??"").toLowerCase())||String(line??"")!=="")return null;
+ // Football 1X2 may be regulation-only; source winner can be after penalties.
+ // Only mark non-football full-match two-way winners. Never infer settlement or void.
+ if(fixture.sport==="Football"||market!=="moneyline"||w==="draw"||!["A","B"].includes(selection))return null;
+ return (w===1&&selection==="A")||(w===2&&selection==="B")?"Win":"Loss";
+}
+
 function fixtureRows(doc,sport,date){
  fixturePath(sport,date);
  if(!doc||!Array.isArray(doc.matches)||(doc.date&&doc.date!==date)||(doc.sport&&doc.sport!==sport))throw Error("Fixture data mismatch");
@@ -81,18 +103,18 @@ function fixtureRows(doc,sport,date){
  const idText=v=>typeof v==="string"||Number.isSafeInteger(v)?String(v).trim():"";
  const results=[],seen=new Map(),conflicts=new Set();let skipped=0;
  for(const m of doc.matches){
-  let id,a,b,league,country,time,status;
+  let id,a,b,league,country,time,status,result;
   if(sport==="tennis"){
    if(!Array.isArray(m)){skipped++;continue;}
    const event=doc.events?.[m[2]];
    id=idText(m[0]);a=text(doc.players?.[m[3]]?.name);b=text(doc.players?.[m[4]]?.name);
-   league=text(event?.title)||text(event?.name);country=text(event?.country);time=text(m[1]);status=text(m[5]);
+   league=text(event?.title)||text(event?.name);country=text(event?.country);time=text(m[1]);status=text(m[5]);result=publishedResult(sport,status,m[6],m[7],m[16]?.checkedAt,"TennisExplorer",!!m[16]?.sourceConflicts?.length);
   }else{
    if(!m||typeof m!=="object"||Array.isArray(m)||(m.date&&m.date!==date)){skipped++;continue;}
-   id=idText(m.id);a=text(m.a);b=text(m.b);league=text(m.competition);country=text(m.country);time=text(m.time);status=text(m.status);
+   id=idText(m.id);a=text(m.a);b=text(m.b);league=text(m.competition);country=text(m.country);time=text(m.time);status=text(m.status);result=publishedResult(sport,status,m.winner,m.score,m.checkedAt,m.provider,!!m.sourceConflicts?.length);
   }
   if(!id||!a||!b){skipped++;continue;}
-  const row={matchId:sport+":"+id,date,sport:fixtureSports[sport],country,league,teamA:a,teamB:b,time,status};
+  const row={matchId:sport+":"+id,date,sport:fixtureSports[sport],country,league,teamA:a,teamB:b,time,status,result};
   if(seen.has(row.matchId)){if(JSON.stringify(seen.get(row.matchId))!==JSON.stringify(row))conflicts.add(row.matchId);skipped++;continue;}
   seen.set(row.matchId,row);
  }
@@ -263,4 +285,4 @@ function combinedTrendGroups(records,manualRecords,fixture){
  return {groups,excluded:manual.excluded+auto.excluded,conflicts:manual.conflicts+auto.conflicts};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups};
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker};
