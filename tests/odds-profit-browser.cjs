@@ -3,7 +3,9 @@ const {chromium}=require("playwright");
 const assert=require("node:assert/strict"),fs=require("node:fs"),http=require("node:http"),path=require("node:path"),os=require("node:os"),cp=require("node:child_process");
 const root=path.resolve(__dirname,"../dist");
 const allowed=new Set(["odds-profit-studio.html","runtime-data.js","odds-profit-core.js","odds-profit-import.js","excel-export.js"]);
+const fixtureRequests=[];
 const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://localhost").pathname.replace(/^\/api\/data\//,"").replace(/^\//,"");
+ if(p==="sports-daily/football/2026-12-03.json.gz"){fixtureRequests.push(req.method);res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"football",date:"2026-12-03",matches:[{id:"f-1",date:"2026-12-03",a:"Alpha FC",b:"Beta FC",competition:"Demo League",country:"TH",time:"12:00",status:"scheduled"}]})));return;}
  if(!allowed.has(p)){res.writeHead(404);res.end();return;}
  res.setHeader("Content-Type",p.endsWith(".js")?"application/javascript":"text/html; charset=utf-8");res.end(fs.readFileSync(path.join(root,p)));});
 (async()=>{
@@ -67,6 +69,19 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await click("ลบข้อมูลที่บันทึกบนเครื่องนี้");await status("ลบ snapshot แล้ว");
   assert.equal(await page.evaluate(()=>localRequest("get")),undefined);
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  await click("11 Bet Log");
+  await page.getByText("ค้นหาการแข่งขันจาก Rallybook (อ่านอย่างเดียว)",{exact:true}).click();
+  await page.getByLabel("Fixture sport",{exact:true}).selectOption("football");
+  await page.getByLabel("Fixture date",{exact:true}).fill("2026-12-03");
+  await click("โหลดการแข่งขัน");await click("เลือก football:f-1");
+  assert.equal(await page.evaluate(()=>logInputs[9].value),"football:f-1");
+  assert.equal(await page.evaluate(()=>logInputs[10].value),"TH");
+  assert.equal(await page.evaluate(()=>logInputs[11].value),"Demo League");
+  assert.equal(await page.evaluate(()=>logInputs[12].value),"Alpha FC");
+  assert.equal(await page.evaluate(()=>logInputs[5].value),"");
+  assert.equal(await page.evaluate(()=>logInputs[6].value),"");
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  assert.deepEqual(fixtureRequests,["GET"]);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
