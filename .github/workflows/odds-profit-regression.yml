@@ -1,0 +1,26 @@
+name: Odds Profit Studio regression
+on:
+  pull_request:
+    paths:
+      - 'dist/odds-profit-*'
+      - 'dist/rallybook-systems.html'
+      - 'tests/odds-profit-regression.cjs'
+      - '.github/workflows/odds-profit-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  workbook-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            dist/odds-profit-core.js
+            dist/odds-profit-import.js
+            dist/odds-profit-studio.html
+            dist/rallybook-systems.html
+            tests/odds-profit-regression.cjs
+          sparse-checkout-cone-mode: false
+      - run: node tests/odds-profit-regression.cjs
