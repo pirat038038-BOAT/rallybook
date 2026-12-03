@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator("#engineGrid tbody tr").count(),240);
  // Export the generated XLSX and reimport through the actual file input.
  const download=page.waitForEvent("download");await page.locator("#snapshotExcel").click();
- const xlsx=await download;await page.locator("#file").setInputFiles(await xlsx.path());
+ const xlsx=await download;
  // Browser download path may omit the filename; specify it explicitly.
  const xlsxBytes=fs.readFileSync(await xlsx.path());
  await page.locator("#file").setInputFiles({name:"snapshot.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:xlsxBytes});
