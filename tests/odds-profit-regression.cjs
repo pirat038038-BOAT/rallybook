@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,vaultSlotKey,vaultStorageReport,backupIntervalMs,activityAdd,studioHealth,activityArchiveRead,forecastTwoWay,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlan}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,vaultSlotKey,vaultStorageReport,backupIntervalMs,activityAdd,studioHealth,activityArchiveRead,forecastTwoWay,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlan,hedgeExecutionRows,hedgeExecutionStress}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -418,6 +418,22 @@ for(const b of [1.01,1.5,1.9,2.2,3,4]){
  const exhaustive=Array.from({length:21},(_,i)=>Math.min(880-i*5,(b-1)*i*5-1000));
  assert.ok(Math.abs(v.best.floor-Math.max(...exhaustive))<1e-7);
 }
+const stressArgs={a:1.88,stake:1000,feeA:0,cap:1000,target:0,maxLoss:100,shock:10,confirmed:true,steps:hedgeExecutionRows("Stake_B,Odds_B,Fee_percent\n400,2.1,0\n455,2.2,0")};
+const stress=hedgeExecutionStress(stressArgs);
+assert.equal(stress.rows.length,5);
+assert.equal(stress.worst.floor,-1000);
+assert.ok(Math.abs(stress.full.floor+14)<1e-8);
+assert.ok(Math.abs(stress.rows[4].floor+112.6)<1e-8);
+assert.equal(stress.full.lossLimitMet,true);assert.equal(stress.rows[4].lossLimitMet,false);
+assert.equal(hedgeExecutionStress({...stressArgs,shock:0}).rows.length,3);
+assert.ok(hedgeExecutionStress({...stressArgs,feeA:.05}).full.netA<stress.full.netA);
+assert.ok(hedgeExecutionStress({...stressArgs,steps:[{stake:400,odds:2.1,fee:.05},{stake:455,odds:2.2,fee:0}]}).full.netB<stress.full.netB);
+assert.throws(()=>hedgeExecutionStress({...stressArgs,cap:854}));
+assert.throws(()=>hedgeExecutionStress({...stressArgs,confirmed:false}));
+assert.throws(()=>hedgeExecutionStress({...stressArgs,shock:101}));
+assert.throws(()=>hedgeExecutionStress({...stressArgs,steps:[{stake:0,odds:2,fee:0}]}));
+assert.throws(()=>hedgeExecutionRows("Stake_B,Odds_B,Fee_percent\n400,2.1,"));
+assert.throws(()=>hedgeExecutionRows("Bad,Odds_B,Fee_percent\n400,2.1,0"));
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
