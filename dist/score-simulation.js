@@ -1655,7 +1655,7 @@ function periodActualReview(template,scores,confirmed){
 let mpReviewSource=null,mpReviewData=null;
 function mpReviewStatus(t){$("mpReviewStatus").textContent=t;}
 function clearMpReview(){
- mpReviewData=null;$("mpReviewExport").disabled=true;
+ mpReviewData=null;$("mpReviewExport").disabled=true;$("mpReviewSave").disabled=true;
  for(const id of ["mpReviewMetrics","mpReviewBills","mpReviewCompare"])$(id).replaceChildren();
 }
 function refreshMpReviewSources(){
@@ -1682,12 +1682,15 @@ function mpRunReview(){
  const matchId=$("mpReviewMatch").value.trim(),evidence=$("mpReviewEvidence").value.trim();
  if(!matchId||matchId.length>160||!evidence||evidence.length>500)throw Error("กรอก Match ID และหลักฐานผลย้อนหลัง");
  const scores=Array.from({length:mpReviewSource.config.count*2},(_,i)=>advNum("mpReviewScore"+i)),review=periodActualReview(mpReviewSource,scores,$("mpReviewConfirm").checked);
- mpReviewData={review,matchId,evidence,reviewedAt:new Date().toISOString()};
+ mpReviewData={review,matchId,evidence,reviewedAt:new Date().toISOString(),scores};renderMpReview();
+ }catch(e){mpReviewStatus(e.message);}
+}
+function renderMpReview(){
+ const {review,matchId,evidence}=mpReviewData;
  table("mpReviewMetrics",["ข้อมูล","ผลย้อนหลังตามแบบจำลอง"],[["Match ID",matchId],["คะแนนรวม",review.actual.total],["ผลรายช่วง",review.actual.phases.join(" / ")],["ผลสุทธิตามแบบจำลอง",money(review.actual.net)],["ช่วงผลจำลองที่สรุปได้",review.min===null?"—":fmt(review.min)+" ถึง "+fmt(review.max)],["ตำแหน่งในช่วง",review.range],["Scenario คะแนนตรงทุกช่วง",review.exact.join(", ")||"ไม่มี"],["หลักฐานที่กรอก",evidence]]);
  table("mpReviewBills",["Bill","Market","ช่วง","หน่วย","ฐาน","คะแนนที่ใช้","ผลตามแบบจำลอง","P/L","เงินรับรวมทุน"],review.template.bills.map((b,i)=>[b.id,b.market,b.scope,b.unit||"DEFAULT",b.basis||"FULL",review.actual.values[i].score,review.actual.values[i].outcome,money(review.actual.values[i].net),money(review.actual.values[i].gross)]));
  table("mpReviewCompare",["Scenario","คะแนนจำลอง","สถานะ","คะแนนตรงทุกช่วง","P/L จำลอง","P/L ย้อนหลัง","ย้อนหลัง − จำลอง"],review.comparisons.map(r=>[r.id,r.phases.join(" / "),r.status,r.exact?"YES":"—",money(r.net),money(r.actual),money(r.delta)]));
- $("mpReviewExport").disabled=false;mpReviewStatus("ตรวจสอบย้อนหลังแล้ว · ไม่ใช่ยอดเงินจริง · ไม่มีการบันทึกบัญชี");
- }catch(e){mpReviewStatus(e.message);}
+ $("mpReviewExport").disabled=false;$("mpReviewSave").disabled=false;mpReviewStatus("ตรวจสอบย้อนหลังแล้ว · ไม่ใช่ยอดเงินจริง · ไม่มีการบันทึกบัญชี");
 }
 function mpExportReview(){
  if(!mpReviewData)return;const {review,matchId,evidence,reviewedAt}=mpReviewData;
@@ -1701,9 +1704,79 @@ function initMpReview(){
  $("mpReviewConfirm").addEventListener("change",clearMpReview);refreshMpReviewSources();
 }
 
+
+/* History contains inputs and frozen template, not trusted cached financial results. */
+const mpReviewHistoryKey="rallybook.multi-period-review.history.v1",mpReviewHistoryLimit=50,mpReviewHistorySize=1800000;
+function validateMpReviewRecord(record){
+ if(!record||typeof record.id!=="string"||!record.id||record.id.length>120||typeof record.matchId!=="string"||!record.matchId.trim()||record.matchId.length>160||typeof record.evidence!=="string"||!record.evidence.trim()||record.evidence.length>500||typeof record.reviewedAt!=="string"||!Number.isFinite(Date.parse(record.reviewedAt))||record.confirmed!==true)throw Error("ข้อมูลประวัติผลย้อนหลังไม่ถูกต้อง");
+ const t=validatePeriodTemplate(record.template);
+ if(t.fixture&&t.fixture.matchId!==record.matchId)throw Error("Match ID ไม่ตรง Template");
+ const review=periodActualReview(t,record.scores,true);
+ return {record:{id:record.id,matchId:record.matchId.trim(),evidence:record.evidence.trim(),reviewedAt:new Date(record.reviewedAt).toISOString(),confirmed:true,template:t,scores:record.scores.slice()},review};
+}
+function validateMpReviewHistory(book){
+ if(!book||book.version!==1||!Array.isArray(book.items)||book.items.length>mpReviewHistoryLimit||JSON.stringify(book).length>mpReviewHistorySize)throw Error("คลังผลย้อนหลังเกิน 50 ชุดหรือ 1.8 ล้านอักขระ");
+ const ids=new Set();
+ return {version:1,items:book.items.map(item=>{
+ const {record}=validateMpReviewRecord(item);if(ids.has(record.id))throw Error("Review ID ซ้ำ");ids.add(record.id);return record;
+ })};
+}
+function loadMpReviewHistory(storage){
+ const raw=storage.getItem(mpReviewHistoryKey);if(raw===null)return {version:1,items:[]};if(raw.length>mpReviewHistorySize)throw Error("คลังผลย้อนหลังเกินขนาด");return validateMpReviewHistory(JSON.parse(raw));
+}
+function saveMpReviewHistory(storage,book){const next=validateMpReviewHistory(book);storage.setItem(mpReviewHistoryKey,JSON.stringify(next));return next;}
+function addMpReviewHistory(book,record){
+ const next=validateMpReviewRecord(record).record;
+ if(book.items.some(x=>x.id===next.id||x.matchId===next.matchId&&JSON.stringify(x.template)===JSON.stringify(next.template)&&JSON.stringify(x.scores)===JSON.stringify(next.scores)))throw Error("ผลย้อนหลังชุดนี้มีอยู่แล้ว");
+ return validateMpReviewHistory({version:1,items:[next,...book.items]});
+}
+function mpReviewHistoryStatus(msg){$("mpReviewHistoryStatus").textContent=msg;}
+function refreshMpReviewHistory(){
+ try{
+ const book=loadMpReviewHistory(window.localStorage),q=$("mpReviewHistoryQuery").value.trim().toLowerCase(),sport=$("mpReviewHistorySport").value;
+ const items=book.items.filter(x=>(!sport||x.template.config.sport===sport)&&(!q||[x.matchId,x.template.name,x.template.fixture?.a,x.template.fixture?.b].join(" ").toLowerCase().includes(q)));
+ accountSelectOptions("mpReviewHistorySelect",items,x=>x.matchId+" · "+x.template.name);
+ table("mpReviewHistoryGrid",["Match ID","Template","กีฬา","คะแนนรายช่วง","บันทึก UTC"],items.map(x=>[x.matchId,x.template.name,x.template.config.sport,x.template.config.labels.map((_,i)=>x.scores.slice(i*2,i*2+2).join(":")).join(" / "),x.reviewedAt]));
+ mpReviewHistoryStatus("แสดง "+items.length+" / "+book.items.length+" รายการ");
+ }catch(e){$("mpReviewHistoryGrid").replaceChildren();$("mpReviewHistorySelect").replaceChildren();mpReviewHistoryStatus(e.message);}
+}
+function mpSaveReviewHistory(){
+ try{
+ if(!mpReviewData)throw Error("ตรวจสอบผลย้อนหลังให้เรียบร้อยก่อน");
+ const {review,matchId,evidence,reviewedAt,scores}=mpReviewData,store=window.localStorage,id=crypto.randomUUID();
+ const next=addMpReviewHistory(loadMpReviewHistory(store),{id,matchId,evidence,reviewedAt,scores,confirmed:true,template:review.template});
+ saveMpReviewHistory(store,next);$("mpReviewHistoryQuery").value="";$("mpReviewHistorySport").value="";refreshMpReviewHistory();$("mpReviewHistorySelect").value=id;mpReviewHistoryStatus("บันทึกสำเนาผลย้อนหลังแล้ว ไม่บันทึกยอดเงินจริง");
+ }catch(e){mpReviewHistoryStatus(e.message);}
+}
+function mpOpenReviewHistory(){
+ try{
+ const item=loadMpReviewHistory(window.localStorage).items.find(x=>x.id===$("mpReviewHistorySelect").value);
+ if(!item)throw Error("เลือกประวัติผลย้อนหลัง");
+ if(!window.confirm("เปิดสำเนาผลย้อนหลังนี้ในรายงาน? ไม่แก้ไข Template หรือชุดจำลองปัจจุบัน"))return;
+ const {record,review}=validateMpReviewRecord(item);
+ clearMpReview();mpReviewSource=null;$("mpReviewSource").value="";$("mpReviewScoreGrid").replaceChildren();$("mpReviewMatch").value=record.matchId;$("mpReviewMatch").readOnly=true;$("mpReviewEvidence").value=record.evidence;$("mpReviewConfirm").checked=false;$("mpReviewRun").disabled=true;
+ mpReviewData={review,matchId:record.matchId,evidence:record.evidence,reviewedAt:record.reviewedAt,scores:record.scores};
+ renderMpReview();mpReviewHistoryStatus("เปิดประวัติแบบอ่านผลย้อนหลังและคำนวณใหม่แล้ว");
+ }catch(e){mpReviewHistoryStatus(e.message);}
+}
+function mpDeleteReviewHistory(){
+ try{
+ const store=window.localStorage,raw=store.getItem(mpReviewHistoryKey),book=loadMpReviewHistory(store),id=$("mpReviewHistorySelect").value;
+ if(!book.items.some(x=>x.id===id))throw Error("เลือกประวัติ");
+ if(!window.confirm("ลบประวัติผลย้อนหลังที่เลือก?"))return;
+ if(store.getItem(mpReviewHistoryKey)!==raw)throw Error("คลังเปลี่ยนแปลง กรุณารีเฟรช");
+ saveMpReviewHistory(store,{version:1,items:book.items.filter(x=>x.id!==id)});refreshMpReviewHistory();
+ }catch(e){mpReviewHistoryStatus(e.message);}
+}
+function initMpReviewHistory(){
+ $("mpReviewSave").addEventListener("click",mpSaveReviewHistory);$("mpReviewHistoryOpen").addEventListener("click",mpOpenReviewHistory);$("mpReviewHistoryDelete").addEventListener("click",mpDeleteReviewHistory);
+ for(const id of ["mpReviewHistoryQuery","mpReviewHistorySport"])$(id).addEventListener("input",refreshMpReviewHistory);
+ window.addEventListener("storage",e=>{if(e.key===mpReviewHistoryKey)refreshMpReviewHistory();});refreshMpReviewHistory();
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();initMultiPeriod();initMpLibrary();initMpFixture();initMpReview();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();initMultiPeriod();initMpLibrary();initMpFixture();initMpReview();initMpReviewHistory();
