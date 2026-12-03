@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -165,3 +165,16 @@ const old={version:1,created:complete.created,library:complete.library,actual:co
 assert.throws(()=>a.validateAccounts({version:1,pairs:[{...linked,entries:[{...linked.entries[0],sim:1}]}]}));
 assert.equal(a.accountCents("12.34"),1234);assert.throws(()=>a.accountCents("0.001"));
 console.log("Paired accounts: independent balances, frozen score, pending/confirmed, cash flows, backup compatibility: PASS");
+
+const earlyReport=a.accountReport(withCash,{to:"2026-12-02"});
+assert.equal(earlyReport.opening.sim,600000);assert.equal(earlyReport.closing.sim,691900);assert.equal(earlyReport.closing.real,600000);assert.equal(earlyReport.cohort.pending,1);assert.equal(earlyReport.matches[0].real,null);
+const laterReport=a.accountReport(withCash,{from:"2026-12-03",to:"2026-12-03",grain:"day"});
+assert.equal(laterReport.opening.sim,691900);assert.equal(laterReport.opening.real,600000);assert.equal(laterReport.closing.real,780000);assert.equal(laterReport.realPL,80000);assert.equal(laterReport.realCash,100000);assert.equal(laterReport.cohort.count,0);
+const completeReport=a.accountReport(withCash,{grain:"month",query:"team a"});
+assert.equal(completeReport.cohort.matched,1);assert.equal(completeReport.cohort.delta,-11900);assert.equal(completeReport.periods[0].real,780000);assert.equal(completeReport.periods[0].simPL,91900);
+const otherSportReport=a.accountReport(withCash,{sport:"Tennis"});
+assert.equal(otherSportReport.cohort.count,0);assert.equal(otherSportReport.closing.real,780000);
+assert.equal(a.accountPeriodKey("2027-01-01","week"),"2026-12-28");assert.equal(a.accountPeriodKey("2027-01-04","week"),"2027-01-04");
+assert.equal(a.accountReport(pair,{}).closing.real,600000);
+assert.throws(()=>a.accountReport(withCash,{from:"2026-12-04",to:"2026-12-02"}));assert.throws(()=>a.accountReport(withCash,{from:"2026-11-30"}));
+console.log("Account reporting: posting versus match dates, pending as-of, period grouping, cash flow and filtered cohort: PASS");
