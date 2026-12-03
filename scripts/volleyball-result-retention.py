@@ -132,13 +132,25 @@ def retain_metadata(row,prior):
     changed=0
     for field in ("gender","discipline","round","pool"):
         value=prior.get(field);proof=evidence.get(field)
-        if not missing(row.get(field)) or missing(value) or not isinstance(value,str) or len(value)>200 or re.search(r"[\x00-\x1f<>]",value):continue
+        if missing(value) or not isinstance(value,str) or len(value)>200 or re.search(r"[\x00-\x1f<>]",value):continue
         if current and field in current:continue
         if not isinstance(proof,dict):continue
+        if not missing(row.get(field)):
+            # Keep provenance for an agreeing current observation, but never
+            # count it as a newly filled field or replace existing evidence.
+            if (row[field]==value and proof.get("provider") in ("CEV","Lega Pallavolo Serie A")
+                    and row.get("status") in ("scheduled","live","completed")
+                    and prior.get("status") in ("scheduled","live","completed")
+                    and official_metadata_proof(row,field,value,proof,checked)):
+                if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
+                row["fieldEvidence"][field]=deepcopy(proof)
+            continue
         if proof.get("provider")=="VolleyballAPI":
             source=proof.get("source");observed=instant(proof.get("checkedAt"))
             if not isinstance(source,str) or not re.fullmatch(r"https://api\.volleyballapi\.com/v1/matches/mt_[A-Za-z0-9]+",source) or observed is None or observed>checked:continue
-        elif not official_metadata_proof(row,field,value,proof,checked):continue
+        elif (row.get("status") not in ("scheduled","live","completed")
+              or prior.get("status") not in ("scheduled","live","completed")
+              or not official_metadata_proof(row,field,value,proof,checked)):continue
         row[field]=value
         if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
         row["fieldEvidence"][field]=deepcopy(proof)
