@@ -75,6 +75,14 @@ for(const sport of ["football","tennis","basketball","volleyball","badminton"]){
  assert.ok(result.records.some(r=>r.market==="totals"&&r.line==="2.5"));assert.throws(()=>matchHistory({...d,date:"2026-12-02"},sport,date,f));
  assert.throws(()=>matchHistory(d,sport,date,{...f,matchId:"other:M-1"}));
 }
+const sourceRow=stageRows(csvRows(csvRead('ID,Date,Sport,Market,Selection,Odds,Stake,Status,Match ID,Fixture Date,Fixture Source\nSRC1,2026-12-04,Football,1X2,A,2,100,Pending,football:f-1,2026-12-03,Rallybook published fixture')),[]);
+assert.equal(sourceRow.errors.length,0);
+assert.equal(sourceRow.good[0].fixtureDate,"2026-12-03");
+assert.equal(sourceRow.good[0].date,"2026-12-04");
+assert.equal(sourceRow.good[0].fixtureSource,"Rallybook published fixture");
+assert.deepEqual(stageRows(backupRead(JSON.stringify({schema:1,inputs:x,log:sourceRow.good})).raw,[]).good,sourceRow.good);
+assert.equal(stageRows(csvRows(csvRead('ID,Date,Sport,Market,Selection,Odds,Stake,Status,Fixture Date\nBAD,2026-12-04,Football,1X2,A,2,100,Pending,2026-02-30')),[]).errors.length,1);
+assert.equal(good[0].fixtureDate,"");assert.equal(good[0].fixtureSource,"");
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
