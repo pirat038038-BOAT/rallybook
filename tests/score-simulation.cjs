@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -301,3 +301,16 @@ assert.throws(()=>a.advanceObservation(footballPeriods,secondObservation,{...sec
 assert.throws(()=>a.periodCalculate(footballPeriods,liveBase,liveRows,[{...liveBill,entry:secondObservation}],liveObs));
 assert.throws(()=>a.periodCalculate(footballPeriods,liveBase,liveRows,[{...liveBill,entry:liveObs}]));
 console.log("Multiple observations: independent bill entry scores, chronological order, frozen phases, no future snapshot: PASS");
+
+const template=a.makePeriodTemplate("สูตรคะแนน",footballPeriods,secondObservation.scores,newObservationRows,[{...liveBill,basis:"REMAINING",entry:liveObs}],[liveObs,secondObservation],"2026-12-03T12:20:00Z");
+const importedTemplate=a.parsePeriodTemplate(JSON.stringify(template));
+assert.equal(importedTemplate.rows.length,30);assert.equal(importedTemplate.history.length,2);assert.equal(importedTemplate.bills[0].entry.clock,"60");
+const importedResults=a.periodCalculate(importedTemplate.config,importedTemplate.bases,importedTemplate.rows,importedTemplate.bills,importedTemplate.history.at(-1));
+assert.equal(importedResults[0].values[0].score,"1:0");assert.equal(importedResults[0].values[0].gross,380);
+assert.throws(()=>a.parsePeriodTemplate(JSON.stringify({...template,version:2})));
+assert.throws(()=>a.parsePeriodTemplate(JSON.stringify({...template,history:[secondObservation]})));
+assert.throws(()=>a.parsePeriodTemplate(JSON.stringify({...template,history:[secondObservation,liveObs]})));
+const brokenTemplate=JSON.parse(JSON.stringify(template));brokenTemplate.rows[0][2]="alert(1)";assert.throws(()=>a.parsePeriodTemplate(JSON.stringify(brokenTemplate)));
+assert.throws(()=>a.parsePeriodTemplate("x".repeat(2000001)));
+const cleanTemplate=a.parsePeriodTemplate(JSON.stringify({...template,unknown:"ignore",cachedResults:[999]}));assert.equal(cleanTemplate.cachedResults,undefined);assert.equal(cleanTemplate.unknown,undefined);
+console.log("Multi-period template: roundtrip, frozen entry, invalid versions/history/formulas, cached results ignored: PASS");
