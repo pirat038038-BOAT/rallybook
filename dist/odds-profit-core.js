@@ -212,12 +212,12 @@ function normalizeManualQuote(q){
 function manualQuoteIdentity(q){return JSON.stringify([q.sport,q.matchId,q.date,q.teamA,q.teamB,q.market,q.selection,q.period,q.unit,q.line,q.bookmaker.trim().toLowerCase(),q.at,q.source]);}
 function manualJournalRead(input){
  if(!input||input.schema!==1||!Array.isArray(input.events)||input.events.length>manualEventLimit)throw Error("Invalid manual journal schema/limit");
- const current=new Map(),events=[],ids=new Set();
+ const current=new Map(),events=[],ids=new Set(),usedRecordIds=new Set(),activeKeys=new Map();
  for(const e of input.events){
   if(!e||typeof e.id!=="string"||!e.id||e.id.length>100||typeof e.recordId!=="string"||!e.recordId||e.recordId.length>100||ids.has(e.id)||historyTime(e.at)===null||!["create","edit","delete"].includes(e.action))throw Error("Invalid journal event");
   const before=e.before===null?null:normalizeManualQuote(e.before),after=e.after===null?null:normalizeManualQuote(e.after),old=current.get(e.recordId);
-  if(e.action==="create"?(old||before!==null||after===null):(!old||JSON.stringify(old)!==JSON.stringify(before)||(e.action==="edit"?after===null:after!==null)))throw Error("Inconsistent journal history");
-  if(after)current.set(e.recordId,after);else current.delete(e.recordId);
+  if(e.action==="create"?(usedRecordIds.has(e.recordId)||before!==null||after===null):(!old||JSON.stringify(old)!==JSON.stringify(before)||(e.action==="edit"?after===null:after!==null)))throw Error("Inconsistent journal history");
+  if(old)activeKeys.delete(manualQuoteIdentity(old));if(after){const key=manualQuoteIdentity(after);if(activeKeys.has(key))throw Error("Duplicate active observation");activeKeys.set(key,e.recordId);current.set(e.recordId,after);}else current.delete(e.recordId);usedRecordIds.add(e.recordId);
   if(current.size>manualQuoteLimit)throw Error("Manual quote limit exceeded");
   ids.add(e.id);events.push({id:e.id,recordId:e.recordId,at:new Date(historyTime(e.at)).toISOString(),action:e.action,before,after});
  }
