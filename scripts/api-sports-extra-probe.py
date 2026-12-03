@@ -156,6 +156,17 @@ def choose_target(links,sport,cursor,day,covered_ids=(),gap_weights=None):
  params={'league':key[0],'season':key[1]} if len(key)==2 else {'game':key[0]}
  return key,params,seen
 
+def basketball_retry_target(links,cursor,day,gap_weights,priority,stamp):
+ # Only called after the normal first pass, reserved calendar and metadata.
+ # Keep all previously attempted keys in the persisted cursor; the temporary
+ # selection view reopens only scopes whose actual attempt is at least 4h old.
+ eligible=priority['retry_keys'](cursor,stamp)
+ seen=cursor.get('keys',[]) if cursor.get('date')==day else []
+ if not eligible:return None,None,seen
+ candidates={sid:pair for sid,pair in links.items() if gap_weights.get(pair[1].get('id'),0)>0 and (cooldown_key(pair[0]) or sid) in eligible}
+ key,params,_=choose_target(candidates,'basketball',{},day,gap_weights=gap_weights)
+ return key,params,seen
+
 def volleyball_retry_target(links,cursor,day,covered_ids):
  # Spend the single reserved game query only on an uncovered fixture.
  # A covered fixture can re-enter the next rotation when its evidence expires.
@@ -396,6 +407,10 @@ def collect_import(sport,stamp):
     report['status']='games_and_reserved_calendar'
     return report
    if basketball_metadata(games,report,day,bool(key),L):return report
+   # Keep the three historical recovery slots intact, even if odds are stale.
+   if not key and local_now.hour not in (5,13,21):
+    key,params,seen=basketball_retry_target(links,selected_cursor,target_date,gap_weights,priority,now())
+    if key:report['reopenedOddsScopeAfterFourHours']=True
   if not key:
    if sport=='basketball':
     local_now=now().astimezone(TZ)
@@ -417,12 +432,12 @@ def collect_import(sport,stamp):
     pause=repeated_plan_denial_pause(odds_state,now())
     if pause:report['oddsBackoff']={'reason':'repeated_distinct_scope_plan_denials','until':pause.isoformat()}
     if str(e)=='provider_plan_restricted':
-     cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local)
+     cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local,now())
      save(CURSOR,cursor)
    raise
   allowed={sid:pair for sid,pair in links.items() if (pair[0]['leagueId'],pair[0]['season'])==key} if len(key)==2 else {key[0]:links[key[0]]}
   counts=M['import_rows'](odds,allowed,sport,now(),D)
-  cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local) if priority else {'date':local,'keys':seen+['|'.join(key)]}
+  cursor[sport]=priority['update_cursor'](stored,target_date,seen,'|'.join(key),local,now()) if priority else {'date':local,'keys':seen+['|'.join(key)]}
   save(CURSOR,cursor)
   report.update(counts=counts,status='ok')
  except Stop as e:report.update(status='stopped',reason=str(e))

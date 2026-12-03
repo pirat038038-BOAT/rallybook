@@ -97,8 +97,24 @@ def cursor_for(cursor,day,attempt_day=None):
     if attempt_day is not None and entry.get('attemptDay',entry.get('date'))!=attempt_day:return {}
     return entry
 
-def update_cursor(cursor,day,seen,chosen,local_today):
-    dates=dict(cursor.get('dates') or {}) if isinstance(cursor,dict) else {}
+def retry_keys(entry,now):
+    """Only retry an explicitly timestamped scope after a four-hour pause.
+    Legacy cursors and malformed/future timestamps never authorize retries.
+    The existing endpoint and league cooldown filters still run first.
+    """
+    if not isinstance(entry,dict) or not isinstance(entry.get('attemptedAt'),dict):return set()
+    keys=entry.get('keys')
+    if not isinstance(keys,list):return set()
+    return {k for k in keys if isinstance(k,str) and (t:=instant(entry['attemptedAt'].get(k))) and (now-t).total_seconds()>=4*3600}
+
+def update_cursor(cursor,day,seen,chosen,local_today,stamp=None):
+    dates=dict(cursor.get('dates') or {}) if isinstance(cursor,dict) and isinstance(cursor.get('dates'),dict) else {}
     if isinstance(cursor,dict) and cursor.get('date'):dates.setdefault(cursor['date'],{'date':cursor['date'],'keys':cursor.get('keys',[])})
-    dates[day]={'date':day,'attemptDay':local_today,'keys':list(dict.fromkeys([*seen,chosen]))}
+    prior=cursor_for(cursor,day,local_today)
+    keys=list(dict.fromkeys([*seen,chosen]))
+    old=prior.get('attemptedAt')
+    attempts={k:v for k,v in old.items() if k in keys and instant(v)} if isinstance(old,dict) else {}
+    if stamp is not None:attempts[chosen]=stamp.isoformat()
+    else:attempts.pop(chosen,None)
+    dates[day]={'date':day,'attemptDay':local_today,'keys':keys,'attemptedAt':attempts}
     return {'dates':{k:v for k,v in dates.items() if local_today<=k<=(dt.date.fromisoformat(local_today)+dt.timedelta(days=1)).isoformat()}}
