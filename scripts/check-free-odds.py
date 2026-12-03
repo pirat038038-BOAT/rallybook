@@ -1121,3 +1121,28 @@ summary=M['football_double_chance_summary']([e,e2],dt.date(2026,12,2))
 assert summary['allMatched']['unmappedSelectionShapes']=={'counts':{s:5},'otherCount':3}
 assert summary['todayMatched']['unmappedSelectionShapes']=={'counts':{s:2},'otherCount':1}
 print('PASS bounded Double Chance selection shape evidence, non-sensitive categories and unchanged price acceptance')
+
+# Reconstruct the six live diagnostic shapes (331 observations in the
+# 2026-12-03 03:08 ICT board). No real quote prices are reconstructed.
+observed=[('Home FC or Draw','1X'),('Home FC or Away FC','12'),('Draw or Away FC','X2')]
+def observed_dc(phase='prematch'):
+ return [dc_quote(label,n2=code,phase=phase,side='',line='',handicap=None) for label,code in observed]
+for phase in ('prematch','inplay',None):
+ match={**dc_match,'in_play':phase=='inplay'}
+ quotes=observed_dc(phase)
+ records=[M['market_row'](q,match,dc_row,'football',dc_stamp) for q in quotes]
+ assert all(r is not None and r['market']=='doubleChance' for r in records)
+ assert [r['selection'] for r in records]==['1X','12','X2']
+ assert all(r['period']==('match-inplay' if phase=='inplay' else 'match') for r in records)
+ assert M['complete_market_ids'](records,{'fixture-dc'})['doubleChance']=={'fixture-dc'}
+ reversed_records=[M['market_row'](q,match,{**dc_row,'_movioddsReversed':True},'football',dc_stamp) for q in quotes]
+ assert [r['selection'] for r in reversed_records]==['X2','12','1X']
+for changes in ({'n2':'X2'},{'n2':''},{'label':'Unknown Club or Draw'},{'label':'Draw'},{'label':'1X','n2':'12'},{'side':'home'},{'line':'2.5'},{'handicap':0},{'group_name':'Double Chance/Goals Range'},{'period':'half-1'},{'suspended':True},{'fixture_id':'other'},{'ts':'2027-01-01T00:00:00Z'}):
+ assert M['market_row']({**observed_dc()[0],**changes},dc_match,dc_row,'football',dc_stamp) is None,changes
+assert M['market_row'](observed_dc()[0],{**dc_match,'group_status':{'dc':{'stale':True}}},dc_row,'football',dc_stamp) is None
+assert M['market_row'](observed_dc()[0],{**dc_match,'group_status':{'dc':{'polled_at':'2027-01-01T00:00:00Z'}}},dc_row,'football',dc_stamp) is None
+assert M['market_row'](observed_dc(None)[0],{**dc_match,'in_play':True},dc_row,'football',dc_stamp) is None
+assert M['market_row'](observed_dc()[0],dc_match,dc_row,'tennis',dc_stamp) is None
+assert dc_audit(observed_dc())['state']=='source_recent_complete_set'
+assert dc_audit(observed_dc(),{**dc_match,'group_status':{}})['state']=='no_recent_confirmed_quotes'
+print('PASS evidenced football Double Chance name/code agreement, reverse orientation, stale/conflicting/combined guards and complete triplets')
