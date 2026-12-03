@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -113,3 +113,14 @@ assert.throws(()=>a.multiMatchAnalysis([multiEntry(0),{...multiEntry(1),matchKey
 assert.throws(()=>a.multiMatchAnalysis([multiEntry(0),{...multiEntry(1),sourceId:"source-0"}]));
 const inactive=multiEntry(1);inactive.data.bets.forEach(b=>b[7]="No");assert.throws(()=>a.multiMatchAnalysis([inactive]));
 console.log("Multi-match 1–10, aligned scenario IDs, limits and duplicate rejection: PASS");
+
+const archiveTime="2026-12-03T00:00:00Z", archivedEntry={...multiEntry(1),updated:archiveTime};
+const archived=a.multiArchive([archivedEntry],"THB","Review",archiveTime);
+archivedEntry.data.bets[0][5]=5000;
+const restored=a.parseMultiArchive(JSON.stringify(archived));assert.equal(JSON.stringify(restored),JSON.stringify(archived));
+assert.equal(a.multiMatchAnalysis(restored.entries).rows[0].net,919);
+assert.throws(()=>a.parseMultiArchive(JSON.stringify({...archived,version:2})));
+assert.throws(()=>a.parseMultiArchive(JSON.stringify({...archived,unit:""})));
+assert.throws(()=>a.parseMultiArchive(JSON.stringify({...archived,entries:[]})));
+assert.throws(()=>a.parseMultiArchive("x".repeat(2000001)));
+console.log("Multi-match portable snapshot, immutable restore, validation: PASS");
