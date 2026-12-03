@@ -242,6 +242,23 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpTennisFormat").selectOption("3");await page.locator("#mpLibraryOpen").click();await page.locator("#mpTemplateApply").click();
  assert.equal(await page.locator("#mpTennisFormat").inputValue(),"5");
  console.log("European handicap, status filter and rule profile restore browser test: PASS");
+ // Explicit units must wait for a complete match under the selected profile.
+ await page.locator("#mpTennisFormat").selectOption("3");
+ await page.locator("#mpScoreGrid tbody tr").first().locator("input").nth(4).fill("0");
+ await page.locator("#mpScoreGrid tbody tr").first().locator("input").nth(5).fill("0");
+ const mixedFirst=page.locator("#mpBillGrid tbody tr").first();
+ await mixedFirst.locator("select").nth(4).selectOption("COMPLETED_UNITS");
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/2:0/);
+ await page.locator("#mpAddBill").click();
+ const mixedSecond=page.locator("#mpBillGrid tbody tr").nth(1);
+ await mixedSecond.locator("select").nth(4).selectOption("RAW");
+ assert.match(await page.locator("#mpDetailGrid tbody tr").nth(1).innerText(),/13:10/);
+ await page.locator("#mpTennisFormat").selectOption("5");
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/UNRESOLVED PARTIAL/);
+ await page.locator("#mpTemplateName").fill("Mixed units template");await page.locator("#mpLibrarySave").click();
+ await page.locator("#mpLibraryOpen").click();await page.locator("#mpTemplateApply").click();
+ assert.equal(await page.locator("#mpBillGrid tbody tr").first().locator("select").nth(4).inputValue(),"COMPLETED_UNITS");
+ console.log("Mixed score unit controls and unresolved guard browser test: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
