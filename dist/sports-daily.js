@@ -354,6 +354,20 @@ function columns(sport, showDraw=sport==='football'||sport==='basketball') {
   return [...commonColumns, ...(sport==='badminton'?['อันดับโลก A','คะแนนสะสม A','อันดับโลก B','คะแนนสะสม B']:teamStats), 'ราคา A', ...(showDraw?['ราคา X']:[]), 'ราคา B',
     'AI วิเคราะห์', 'รายละเอียด / ที่มา'];
 }
+function basketballPeriods(m){
+ const p=m.periodScores;
+ if(!Array.isArray(p)||p.length!==2||!p.every(Array.isArray)||p[0].length!==p[1].length)return [];
+ const halves=m.halfScores;
+ const known=Array.isArray(halves)&&halves.length===2&&halves.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(n=>Number.isInteger(n)&&n>=0));
+ const format=m.halfScoreBasis;
+ const regular=format==='reported_halves'?2:format==='verified_quarter_sum'||m.provider==='API-Basketball'&&p[0].length>=4?4:0;
+ const lines=p[0].map((v,i)=>{
+  const label=regular&&i>=regular?'OT'+(i-regular+1):regular===2?'H'+(i+1):regular===4?'Q'+(i+1):'ช่วง '+(i+1);
+  return label+' '+v+':'+p[1][i];
+ });
+ if(known&&regular!==2)halves.forEach((pair,i)=>lines.push('H'+(i+1)+' '+pair.join(':')));
+ return lines;
+}
 function periodPair(m,i){const a=m.periodScores?.[0]?.[i],b=m.periodScores?.[1]?.[i];return a!=null&&b!=null?esc(a+' – '+b):'—'}
 const outcomeLabels = ['ชนะ', 'เสมอ', 'แพ้'];
 const percentage = (n, total) => total > 0 ? (100 * n / total).toLocaleString('th-TH', {maximumFractionDigits:1}) + '%' : null;
@@ -440,7 +454,7 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
     (m.status==='completed'||m.sourceConflicts?.length?'<small>'+esc(result(m))+'</small>':'');
   const score=m.score?.length===2 && m.score.every(v=>v!=null && v!=='')?esc(m.score.join(' – ')):'—';
   const periods=m.periodScores?.[0]||[];
-  const total='<b>'+score+'</b>'+(periods.length?'<details><summary>คะแนนรายช่วง</summary>'+periods.map((_,i)=>(i+1)+'. '+periodPair(m,i)).join('<br>')+'</details>':'');
+  const total='<b>'+score+'</b>'+(periods.length?'<details><summary>คะแนนรายช่วง</summary>'+(sport==='basketball'?basketballPeriods(m).map(esc).join('<br>'):periods.map((_,i)=>(i+1)+'. '+periodPair(m,i)).join('<br>'))+'</details>':'');
   const sides=sport==='badminton'?[0,1].flatMap(i=>[bwfCell(m,i),bwfCell(m,i,true)]):[0,1].flatMap(side=>[standingCell(m,side),previousRank(m,side),...[0,1,2].map(k=>seasonRecord(m,sport,side,k))]);
   return ['<a href="'+link+'">'+esc(m.date)+'</a><small>'+esc(m.time||'รอประกาศเวลา')+'</small>',league,esc(type||'ยังไม่ยืนยัน'),team(m.a),team(m.b),state,total,
     ...sides, priceCell(m,0,sport), ...(showDraw?[m.priceInfo?.draw>1?'<b>'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1,sport),
@@ -601,7 +615,7 @@ function apiBasketballBoard(doc,date){
  const ids=new Set();const unique=rows.filter(r=>!ids.has(r.id)&&ids.add(r.id));
  if(!unique.length)return '';
  const score=r=>Array.isArray(r.score)&&r.score.length===2&&r.score.every(Number.isSafeInteger)?r.score.join(' : '):'—';
- const periods=r=>Array.isArray(r.periodScores)&&r.periodScores.length===2&&r.periodScores.every(Array.isArray)&&r.periodScores[0].length===r.periodScores[1].length?r.periodScores[0].map((p,i)=>(i<4?'Q'+(i+1):'OT')+' '+p+':'+r.periodScores[1][i]).join(' · '):'—';
+ const periods=r=>basketballPeriods(r).join(' · ')||'—';
  const matched=unique.filter(r=>typeof r.canonicalId==='string'&&r.canonicalId&&r.mappingStatus==='matched').length;
  return '<details><summary>API-Basketball · ตารางจากต้นทาง '+unique.length+' นัด (แยกจากตารางหลัก)</summary><p>ตรงกับตารางหลัก '+matched+' นัด · ยังไม่ยืนยันการจับคู่ '+(unique.length-matched)+' นัด · ไม่นำไปบวกจำนวนการแข่งขันหลักหรือคำนวณ Coverage ราคาซ้ำ</p><p>เวลาตรวจ '+esc(doc.checkedAt&&Number.isFinite(Date.parse(doc.checkedAt))?new Date(doc.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ยังไม่ยืนยัน')+' · <a href="https://api-sports.io/sports/basketball" target="_blank" rel="noopener">API-Basketball</a></p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['เวลาไทย','ประเทศ','ลีก','ฤดูกาล','รอบ / สัปดาห์','สนาม','ทีม A','ทีม B','สถานะ','สกอร์','ราย Quarter / OT','จับคู่ตารางหลัก'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+unique.map(r=>'<tr>'+[r.time,r.country,r.competition,r.season,[r.round,r.week].filter(Boolean).join(' / '),r.venue,r.a,r.b,statuses[r.status]||r.sourceStatus||'รอตรวจสอบ',score(r),periods(r),r.canonicalId&&r.mappingStatus==='matched'?'ยืนยันแล้ว':'ยังไม่ยืนยัน'].map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
 }
