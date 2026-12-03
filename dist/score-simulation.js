@@ -957,9 +957,123 @@ function initAccounts(){
  window.addEventListener("storage",e=>{if(e.key===accountKey||e.key===actualKey)refreshAccounts();});refreshAccounts();
 }
 
+
+/* Extended hypothetical score generator, separate from the original 30-row workbook format. */
+const advancedMarketPicks={"1X2":["1","X","2"],DC:["1X","X2","12"],AH:["A","B"],OU:["Over","Under"],ML:["A","B"],DNB:["A","B"],BTTS:["Yes","No"],TEAM_OU:["A Over","A Under","B Over","B Under"],CORRECT_SCORE:["Exact"],ODD_EVEN:["Odd","Even"],WIN_MARGIN:["A","B"]};
+function scoreInt(n){if(!Number.isSafeInteger(n)||n<0||n>1000000)throw Error("คะแนนต้องเป็นจำนวนเต็ม 0–1,000,000");return n;}
+function scoreFormula(expr,base){
+ if(typeof expr!=="string"||expr.length>80)throw Error("สูตรคะแนนไม่ถูกต้อง");
+ const s=expr.trim().toUpperCase().replace(/^=/,"").replace(/\s+/g,"");
+ // Intentionally restricted to literals or X/Y followed by integer +/- offsets. No eval.
+ const m=/^([XY]|\d{1,7})((?:[+-]\d{1,7}){0,8})$/.exec(s);
+ if(!m)throw Error("ใช้ตัวเลข หรือ X/Y กับ + และ - เช่น X+1, Y-1");
+ const start=m[1]==="X"?scoreInt(base[0]):m[1]==="Y"?scoreInt(base[1]):Number(m[1]);
+ const v=(m[2].match(/[+-]\d+/g)||[]).reduce((n,t)=>n+Number(t),start);
+ return scoreInt(v);
+}
+function advancedGenerate({base,count=30,mode="grid",step=1,spanA=5,spanB=5}){
+ if(!Array.isArray(base)||base.length!==2)throw Error("คะแนนฐานไม่ถูกต้อง");base.forEach(scoreInt);
+ if(!Number.isInteger(count)||count<30||count>300||!Number.isInteger(step)||step<1||step>1000||!Number.isInteger(spanA)||spanA<0||spanA>299||!Number.isInteger(spanB)||spanB<0||spanB>299||!["grid","offset","a-only","b-only"].includes(mode))throw Error("กำหนด 30–300 สถานการณ์ และช่วงเพิ่มคะแนนที่ถูกต้อง");
+ const out=[],seen=new Set();
+ const push=(i,j)=>{if(out.length>=count)return;const a=base[0]+i*step,b=base[1]+j*step;if(a>1000000||b>1000000)return;const key=a+":"+b;if(seen.has(key))return;seen.add(key);out.push({id:out.length+1,fa:i?"X+"+i*step:"X",fb:j?"Y+"+j*step:"Y",a,b});};
+ if(mode==="a-only"||mode==="b-only"){for(let i=0;i<count;i++)push(mode==="a-only"?i:0,mode==="b-only"?i:0);}
+ else if(mode==="grid"){for(let i=0;i<=spanA;i++)for(let j=0;j<=spanB;j++)push(i,j);}
+ else{for(let d=0;d<=spanA+spanB&&out.length<count;d++)for(let i=0;i<=Math.min(d,spanA);i++){const j=d-i;if(j<=spanB)push(i,j);}}
+ if(out.length<count)throw Error("ช่วงที่ตั้งสร้างสกอร์ได้เพียง "+out.length+" รายการ กรุณาขยายช่วง");
+ return out;
+}
+function advancedScoreRows(inputs,base){
+ if(!Array.isArray(inputs)||inputs.length<30||inputs.length>300)throw Error("กำหนด 30–300 แถว");
+ return inputs.map((r,i)=>({id:i+1,fa:r.fa,fb:r.fb,a:scoreFormula(r.fa,base),b:scoreFormula(r.fb,base)}));
+}
+function advancedBillValid(b){
+ if(!b||typeof b.id!=="string"||!b.id.trim()||b.id.length>40||!Object.hasOwn(advancedMarketPicks,b.market)||!advancedMarketPicks[b.market].includes(b.pick)||!Number.isFinite(b.odds)||b.odds<=1||b.odds>10000||!Number.isFinite(b.stake)||b.stake<=0||b.stake>1000000)throw Error("ข้อมูลราคา/รายการไม่ถูกต้อง");
+ if(["AH","OU","TEAM_OU"].includes(b.market)&&(!Number.isFinite(b.line)||Math.abs(b.line)>1000000||Math.abs(b.line*4-Math.round(b.line*4))>1e-8||b.market!=="AH"&&b.line<0))throw Error("Line ต้องเพิ่มทีละ 0.25; O/U ไม่ติดลบ");
+ if(b.market==="CORRECT_SCORE"){scoreInt(b.targetA);scoreInt(b.targetB);}
+ if(b.market==="WIN_MARGIN"&&(!Number.isSafeInteger(b.line)||b.line<1||b.line>1000000))throw Error("Win Margin ใช้ผลต่างอย่างน้อย N จำนวนเต็มบวก");
+ return b;
+}
+function advancedSettle(b,a,c){
+ advancedBillValid(b);scoreInt(a);scoreInt(c);
+ const {market:m,pick:p,line:l,odds:o,stake:t}=b;
+ if(["1X2","DC","AH","OU"].includes(m))return settle(m,p,["AH","OU"].includes(m)?l:0,a,c,o,t);
+ if(m==="TEAM_OU")return settle("OU",p.endsWith("Over")?"Over":"Under",l,p.startsWith("A")?a:c,0,o,t);
+ if(m==="DNB")return settle("AH",p,0,a,c,o,t);
+ // Two-way ML is only supported with an explicit no-draw score: a draw is unresolved, not a loss.
+ if(m==="ML"&&a===c)return {net:null,outcome:"UNRESOLVED DRAW"};
+ let win=false;
+ if(m==="ML")win=p==="A"?a>c:c>a;
+ if(m==="BTTS")win=(a>0&&c>0)===(p==="Yes");
+ if(m==="CORRECT_SCORE")win=a===b.targetA&&c===b.targetB;
+ if(m==="ODD_EVEN")win=(a+c)%2===(p==="Odd"?1:0);
+ if(m==="WIN_MARGIN")win=(p==="A"?a-c:c-a)>=l;
+ return {net:win?t*(o-1):-t,outcome:win?"WIN":"LOSS"};
+}
+function advancedCalculate(rows,bills){
+ if(!Array.isArray(rows)||rows.length<30||rows.length>300||!Array.isArray(bills)||!bills.length||bills.length>40||new Set(bills.map(b=>b.id)).size!==bills.length)throw Error("ต้องมี 30–300 สกอร์ และ 1–40 รายการ ID ไม่ซ้ำ");
+ bills.forEach(advancedBillValid);
+ return rows.map(r=>{const values=bills.map(b=>advancedSettle(b,r.a,r.b)),unresolved=values.some(v=>v.net===null);return {...r,values,net:unresolved?null:values.reduce((n,v)=>n+v.net,0)};});
+}
+let advRows=[],advBills=[],advResults=null;
+function advNum(id){const v=$(id).value.trim();return v===""?NaN:Number(v);}
+function advBase(){return [scoreInt(advNum("advBaseA")),scoreInt(advNum("advBaseB"))];}
+function advStatus(s){$("advStatus").textContent=s;}
+function advInput(value,change,type="text"){const e=el("input");e.type=type;e.value=value??"";if(type==="number")e.step="any";e.addEventListener("input",()=>{change(e.value);advRecalculate();});return e;}
+function advSelect(options,value,change){const e=el("select");options.forEach(v=>{const o=el("option",v);o.value=v;e.append(o);});e.value=value;e.addEventListener("change",()=>change(e.value));return e;}
+function advNumber(v){return v.trim()===""?NaN:Number(v);}
+function advRenderScores(){
+ table("advScoreGrid",["No.","สูตร / คะแนน A","สูตร / คะแนน B"],advRows.map((r,i)=>[i+1,advInput(r.fa,v=>r.fa=v),advInput(r.fb,v=>r.fb=v)]));
+}
+function advRenderBills(){
+ table("advBillGrid",["ID","Market","Pick","Line / Margin","Exact A","Exact B","ราคา (decimal)","ทุนสมมติ","ลบ"],advBills.map((b,i)=>{
+ const del=el("button","ลบ");del.disabled=advBills.length===1;del.addEventListener("click",()=>{advBills.splice(i,1);advRenderBills();advRecalculate();});
+ return [advInput(b.id,v=>b.id=v),advSelect(Object.keys(advancedMarketPicks),b.market,v=>{b.market=v;b.pick=advancedMarketPicks[v][0];if(v==="WIN_MARGIN"&&(!Number.isInteger(b.line)||b.line<1))b.line=1;advRenderBills();advRecalculate();}),advSelect(advancedMarketPicks[b.market],b.pick,v=>{b.pick=v;advRecalculate();}),...["line","targetA","targetB","odds","stake"].map(k=>{const e=advInput(b[k],v=>b[k]=advNumber(v),"number");e.disabled=k==="line"?!["AH","OU","TEAM_OU","WIN_MARGIN"].includes(b.market):["targetA","targetB"].includes(k)&&b.market!=="CORRECT_SCORE";return e;}),del];
+ }));
+}
+function advRecalculate(){
+ advResults=null;$("advExport").disabled=true;for(const id of ["advMetrics","advResultGrid","advDetailGrid"])$(id).replaceChildren();
+ try{
+ const rows=advancedScoreRows(advRows,advBase()),result=advancedCalculate(rows,advBills),unique=new Set(rows.map(r=>r.a+":"+r.b)).size;
+ const nets=result.filter(r=>r.net!==null),selected=Number($("advDetailScenario").value)||1;
+ table("advMetrics",["รายการ","ค่า"],[["Scenario",rows.length],["สกอร์ไม่ซ้ำ",unique],["รายการราคา",advBills.length],["ผลคำนวณครบ",nets.length],["มีผลไม่สามารถสรุป",result.length-nets.length]]);
+ table("advResultGrid",["No.","Score A:B",...advBills.map(b=>b.id),"Net P/L"],result.map(r=>[r.id,r.a+":"+r.b,...r.values.map(v=>v.net===null?v.outcome:money(v.net)),money(r.net)]));
+ const detail=result.find(r=>r.id===selected)||result[0];$("advDetailScenario").max=rows.length;
+ table("advDetailGrid",["Scenario","Score","ID","Market","Pick","Line","Odds","Stake","Outcome","P/L"],advBills.map((b,i)=>[detail.id,detail.a+":"+detail.b,b.id,b.market,b.pick,["AH","OU","TEAM_OU","WIN_MARGIN"].includes(b.market)?b.line:b.market==="CORRECT_SCORE"?b.targetA+":"+b.targetB:"—",b.odds,b.stake,detail.values[i].outcome,money(detail.values[i].net)]));
+ advResults=result;$("advExport").disabled=false;advStatus("คำนวณแล้ว "+rows.length+" สถานการณ์ × "+advBills.length+" รายการ • "+(unique<rows.length?"พบสกอร์ซ้ำ "+(rows.length-unique)+" แถว (คงไว้ตามที่ตั้ง) • ":"")+"คะแนนเป็นสมมติฐาน ไม่ได้ตรวจความเป็นไปได้ตามกติกากีฬา และไม่ใช่ความน่าจะเป็น");
+ }catch(e){advStatus(e.message);}
+}
+function advGenerateUI(){
+ try{
+ const mode=$("advMode").value,count=advNum("advCount"),base=advBase();
+ if(mode==="manual"){
+  if(!Number.isInteger(count)||count<30||count>300)throw Error("เลือก 30–300 แถว");
+  if(advRows.length>count&&!window.confirm("ลดจำนวนแถวและลบแถวท้าย?"))return;
+  advRows=Array.from({length:count},(_,i)=>advRows[i]||{fa:"X",fb:"Y"});
+ }else{
+  const next=advancedGenerate({base,count,mode,step:advNum("advStep"),spanA:advNum("advSpanA"),spanB:advNum("advSpanB")});
+  if(advRows.length&&!window.confirm("แทนสกอร์ที่แก้ไขในตารางด้วยชุด Auto ใหม่?"))return;
+  advRows=next;
+ }
+ advRenderScores();advRecalculate();
+ }catch(e){advStatus(e.message);}
+}
+function advExport(){
+ if(!advResults)return;
+ const q=v=>typeof v==="number"?String(v):'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';
+ const rows=[["Scenario","Formula A","Formula B","Score A","Score B","ID","Market","Pick","Line","Target A","Target B","Odds","Stake","Outcome","Model net"],...advResults.flatMap(r=>advBills.map((b,i)=>[r.id,r.fa,r.fb,r.a,r.b,b.id,b.market,b.pick,b.line,b.targetA,b.targetB,b.odds,b.stake,r.values[i].outcome,r.values[i].net]))];
+ const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),link=el("a");link.href=url;link.download="rallybook-advanced-score-scenarios.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function initAdvanced(){
+ advRows=advancedGenerate({base:[0,0],count:30});advBills=defaultBets.map((b,i)=>({id:"B"+(i+1),market:b[0],pick:b[1],line:b[2],odds:b[3],stake:b[4],targetA:0,targetB:0}));
+ $("advGenerate").addEventListener("click",advGenerateUI);
+ $("advAddBill").addEventListener("click",()=>{if(advBills.length>=40){advStatus("สูงสุด 40 รายการ");return;}let i=1;while(advBills.some(b=>b.id==="B"+i))i++;advBills.push({id:"B"+i,market:"1X2",pick:"1",line:0,targetA:0,targetB:0,odds:2,stake:100});advRenderBills();advRecalculate();});
+ for(const id of ["advBaseA","advBaseB","advDetailScenario"])$(id).addEventListener("input",advRecalculate);
+ $("advExport").addEventListener("click",advExport);advRenderScores();advRenderBills();advRecalculate();
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();
