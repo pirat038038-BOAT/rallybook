@@ -49,7 +49,24 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await preview(json,"replace");await click("ยืนยันนำเข้า");
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   await click("12 Profit Review");assert.ok(await page.locator("#panels svg").count()>=2);
+  if(!process.argv[2]){
+   await page.getByLabel("กีฬา",{exact:true}).selectOption("Tennis");
+   await click("ใช้ตัวกรอง");
+   assert.ok((await page.locator("#panels").innerText()).includes("แสดง 1 / 2 รายการ"));
+   const filtered=await download("Export CSV · ตามตัวกรอง");
+   assert.ok(fs.readFileSync(filtered,"utf8").includes("FIXTURE-1"));
+   assert.ok(!fs.readFileSync(filtered,"utf8").includes("FIXTURE-2"));
+   await click("ล้างตัวกรอง");
+  }
+  await click("13 Import Export");await click("บันทึกบนเครื่องนี้");await status("บันทึก snapshot บนเบราว์เซอร์แล้ว");
+  await page.reload();await click("13 Import Export");
+  assert.equal(await page.evaluate(()=>rows.length),0);
+  await click("โหลดข้อมูลที่บันทึก");await status("โหลดข้อมูลที่บันทึกแล้ว");
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  await click("ลบข้อมูลที่บันทึกบนเครื่องนี้");await status("ลบ snapshot แล้ว");
+  assert.equal(await page.evaluate(()=>localRequest("get")),undefined);
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review charts, no external requests.");
+  console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
