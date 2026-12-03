@@ -61,4 +61,32 @@ function lineMovement(rows,minutes=60){
 }
 function phaseChart(rows){return phaseSummary(rows).filter(r=>r.qa==="OK").map(r=>({...r,label:[r.book,r.selection,r.provider].join(" · ")}));}
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart};});
+
+/* Read-only score scenario comparison using a user-selected archived observation.
+ * Handicap sign is not inferred; require an explicit signed line for the selected side.
+ * No write to MATCH/SCORE/BET or money accounts. */
+function quoteScenario(C,db,archive,quote,config){
+ if(!Array.isArray(quote)||!archive.some(r=>JSON.stringify(r)===JSON.stringify(quote)))throw Error("Archived observation not found");
+ const r=row(quote,index(db)),m=index(db).get(norm(r[0])),selection=outcome(r[3],r[8]),market=r[3],unit=norm(r[5]);
+ if(!selection||!["match","ft","full"].includes(norm(r[4])))throw Error("Unsupported selection or period");
+ const integer=v=>/^\d+$/.test(str(v))&&Number.isSafeInteger(Number(v))&&Number(v)<=10000;
+ const stake=Number(config.stake),currency=str(config.currency).toUpperCase(),n=Number(config.count);
+ if(!str(config.stake)||!Number.isFinite(stake)||stake<=0||stake>1e9||!/^[A-Z]{3}$/.test(currency)||![15,30].includes(n))throw Error("Invalid hypothetical stake, currency or scenario count");
+ if(!config.confirmUnit)throw Error("Confirm score unit and full-score rule");
+ let type,pick=selection,line="";
+ if(["1x2","moneyline","doubleChance"].includes(market)&&unit==="winner"&&r[6]===""){type=market==="doubleChance"?"DC":"1X2";}
+ else if(["handicap","setHandicap","gameHandicap","totals"].includes(market)&&["goals","points","sets","games"].includes(unit)&&r[6]!==""&&Number.isFinite(Number(r[6]))){
+ type=market==="totals"?"OU":"AH";
+ if(type==="OU")line=r[6];else{if(!config.confirmLine||str(config.line)===""||!Number.isFinite(Number(config.line))||Math.abs(Number(config.line))!==Math.abs(Number(r[6])))throw Error("Confirm signed line of the selected side");line=str(config.line);}
+ if(!Number.isInteger(Number(line)*4)||type==="OU"&&Number(line)<0)throw Error("Unsupported line");
+ }else throw Error("Unsupported market/unit for scenario");
+ const scenarios=String(config.scores||"").split(",").map(x=>x.trim().split(":"));if(scenarios.length!==n||scenarios.some(x=>x.length!==2||!x.every(integer)))throw Error("Enter exactly "+n+" nonnegative integer scores A:B");
+ const bet=Array(46).fill("");Object.assign(bet,{1:r[0],12:"FT",13:type,14:pick,15:line,18:r[9],19:String(stake),20:currency,21:"FULL",22:"ACTIVE"});
+ function calc(a,b){if(market==="moneyline"&&a===b)return {pl:null,grade:"UNKNOWN"};const pl=C.profit(bet,a,b);if(pl===null)return {pl:null,grade:"UNKNOWN"};const win=stake*(Number(r[9])-1),near=(x,y)=>Math.abs(x-y)<=1e-8*Math.max(1,stake,win);return {pl,grade:near(pl,0)?"PUSH":near(pl,win)?"WIN":near(pl,-stake)?"LOSE":near(pl,win/2)?"HALF WIN":near(pl,-stake/2)?"HALF LOSE":"CHECK"};}
+ const actualScore=C.finalScore(db,r[0],"FT"),actualAllowed=norm(m[12])==="final"&&actualScore.status==="FINAL"&&config.confirmActualUnit===true;
+ const actual=actualAllowed?calc(actualScore.a,actualScore.b):{pl:null,grade:"UNKNOWN"},actualLabel=actualAllowed?actualScore.a+":"+actualScore.b:"";
+ const rows=scenarios.map(([a,b],i)=>{const s=calc(Number(a),Number(b));return {scenario:i+1,score:a+":"+b,...s,actual:actual.pl,delta:s.pl===null||actual.pl===null?null:s.pl-actual.pl};});
+ return {quote:r,currency,stake,actual,actualLabel,rows,market:type,line,selection:pick};
+}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario};});
