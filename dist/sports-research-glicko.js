@@ -17,16 +17,17 @@ function update(s,opponents){
  return {...s,mu,phi,sigma,n:s.n+opponents.length};
 }
 const day=d=>Date.parse(d+'T00:00:00Z')/86400000;
-function create(){
+function create(onClose){
  const ratings=new Map(),pending=new Map(),pre=new Map();let current=null;
  function get(id){if(current===null)throw Error('Start rating period first');if(pre.has(id))return pre.get(id);const s=ratings.get(id)||initial(),idle=s.last===null?0:Math.max(0,current-s.last-1),v={...s,phi:Math.sqrt(s.phi*s.phi+idle*s.sigma*s.sigma)};pre.set(id,v);return v}
- function flush(){if(current===null)return;for(const [id,ops] of pending)ratings.set(id,{...update(get(id),ops),last:current});pending.clear();pre.clear()}
+ function flush(){if(current===null)return;for(const [id,ops] of pending){const s={...update(get(id),ops),last:current};ratings.set(id,s);if(typeof onClose==='function')onClose({id,date:new Date(current*86400000).toISOString().slice(0,10),rating:1500+scale*s.mu,rd:scale*s.phi,volatility:s.sigma,n:s.n})}pending.clear();pre.clear()}
  function begin(date){const t=day(date);if(!Number.isInteger(t)||current!==null&&t<current)throw Error('Invalid rating period');if(t!==current){flush();current=t}}
  // Symmetric diagnostic probability, not the directional Glicko update expectation.
  function predict(a,b){const x=get(a),y=get(b);return logistic(weight(Math.hypot(x.phi,y.phi))*(x.mu-y.mu))}
  function record(a,b,w){if(a===b||![1,2].includes(w))throw Error('Invalid binary result');const x=get(a),y=get(b),s=w===1?1:0;for(const [id,op,score] of [[a,y,s],[b,x,1-s]]){if(!pending.has(id))pending.set(id,[]);pending.get(id).push({op,score})}}
  function finish(){flush();return [...ratings].map(([id,s])=>({id,rating:1500+scale*s.mu,rd:scale*s.phi,volatility:s.sigma,n:s.n,last:new Date(s.last*86400000).toISOString().slice(0,10)})).sort((a,b)=>b.rating-a.rating||a.id.localeCompare(b.id))}
- return {begin,predict,record,finish};
+ function snapshot(id){const s=get(id);return {rating:1500+scale*s.mu,rd:scale*s.phi,n:s.n}}
+ return {begin,predict,record,finish,snapshot};
 }
 const api={initial,update,create,scale};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookResearchGlicko=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

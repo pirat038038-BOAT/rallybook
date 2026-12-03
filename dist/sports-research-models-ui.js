@@ -3,7 +3,7 @@ const M=window.RallybookResearchModels,$=id=>document.getElementById('models-'+i
 let sample=null,result=null,epoch=0,excelPromise=null;
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 function table(host,heads,rows){host.replaceChildren();const wrap=el('div',undefined,host);wrap.className='scroll';const t=el('table',undefined,wrap),tr=el('tr',undefined,el('thead',undefined,t));heads.forEach(v=>el('th',v,tr));const b=el('tbody',undefined,t);for(const r of rows){const line=el('tr',undefined,b);r.forEach(v=>el('td',String(v??'—'),line))}}
-function clear(){epoch++;result=null;for(const k of ['summary','weeks','chart','ratings'])$(k).replaceChildren();$('xlsx').disabled=true}
+function clear(){epoch++;result=null;window.dispatchEvent(new Event('rallybook:model-sample-changed'));for(const k of ['summary','weeks','chart','ratings'])$(k).replaceChildren();$('xlsx').disabled=true}
 function load(){clear();sample=window.RallybookResearchPerformanceSample?.();$('run').disabled=true;
  if(!sample){$('status').textContent='โหลดคลัง Performance & H2H และเลือกขอบเขตต้นทางก่อน';return}
  const dates=sample.rows.filter(r=>JSON.stringify([r.provider,r.gender,r.discipline])===sample.scope&&r.date<today()).map(r=>r.date).sort();if(dates.length<2||dates[0]===dates.at(-1)){$('status').textContent='ข้อมูลย้อนหลังไม่พอ';return}
@@ -21,7 +21,7 @@ function run(){clear();if(!sample)return;try{
  for(const v of m){const line=el('div',undefined,$('chart'));line.className='barrow';el('span',v.name,line);const track=el('div',undefined,line);track.className='track';const bar=el('div',undefined,track);bar.className='bar';bar.style.width=100*v.brier+'%';el('b',fmt(v.brier),line)}
  if(r.weights)el('p','น้ำหนักจาก Training: Historical / Recent / H2H = '+r.weights.map(w=>(100*w).toFixed(2)+'%').join(' / ')+' · N='+r.weightN+(r.weightN<30?' · fallback equal weights':''),$('summary'));
  table($('ratings'),['Source ID','Rating','RD','Volatility','Match','Last active'],r.ratings.filter(v=>v.n>=5).slice(0,100).map(v=>[v.id,fmt(v.rating),fmt(v.rd),fmt(v.volatility),v.n,v.last]));
- $('xlsx').disabled=!m.length;
+ $('xlsx').disabled=!m.length;window.dispatchEvent(new CustomEvent('rallybook:model-sample-changed',{detail:{rows:sample.rows,scope:q,ratings:r.ratings}}));
  }catch(e){result=null;$('status').textContent=e.message}}
 function excel(){if(window.RallybookExcel?.workbook)return Promise.resolve(window.RallybookExcel);if(!excelPromise)excelPromise=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='/api/data/excel-export.js';s.onload=()=>window.RallybookExcel?.workbook?resolve(window.RallybookExcel):reject(Error('Excel module missing'));s.onerror=()=>reject(Error('Excel load failed'));document.head.append(s)}).catch(e=>{excelPromise=null;throw e});return excelPromise}
 $('xlsx').onclick=async()=>{if(!result)return;const r=result,token=epoch;$('xlsx').disabled=true;try{const X=await excel();if(token!==epoch)return;const url=URL.createObjectURL(new Blob([X.workbook(M.sheets(r))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=el('a',undefined,document.body);a.href=url;a.download='research-model-comparison.xlsx';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){if(token===epoch)$('status').textContent=e.message}finally{if(token===epoch)$('xlsx').disabled=false}};

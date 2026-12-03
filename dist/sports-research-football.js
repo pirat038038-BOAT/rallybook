@@ -6,24 +6,25 @@ const stamp=s=>typeof s==='string'&&/(Z|[+-]\d{2}:\d{2})$/.test(s)?Date.parse(s)
 const int=v=>Number.isSafeInteger(v)&&v>=0,positive=v=>int(v)&&v>0,teamId=v=>typeof v==='string'&&/^[1-9]\d*$/.test(v);
 const scope=r=>JSON.stringify([r.gender,r.tableKey]);
 function adapt(doc,P){
- const parsed=P.fromSports(doc,'football'),valid=new Map(parsed.rows.map(r=>[JSON.stringify([r.provider,r.id]),r])),rows=[],counts={base:parsed.rows.length,venue:0,neutral:0,regulation:0,rank:0,league:0};
+ const parsed=P.fromSports(doc,'football'),valid=new Map(parsed.rows.map(r=>[JSON.stringify([r.provider,r.id]),r])),rows=[],counts={base:parsed.rows.length,venue:0,neutral:0,regulation:0,rank:0,league:0},reasons={};const reject=k=>{reasons[k]=(reasons[k]||0)+1};
  for(const r of doc.matches){
   const v=valid.get(JSON.stringify([r.provider,r.id])),m=r.matchMetadata,a=String(r.aId),b=String(r.bId);
-  if(!v||r.provider!=='ESPN'||!m||m.provider!=='ESPN'||r.id!=='espn-football-'+m.eventId||!teamId(a)||!teamId(b)||a===b||!Array.isArray(m.teamIds)||m.teamIds.length!==2||m.teamIds[0]!==a||m.teamIds[1]!==b||m.start!==r.start||m.homeAwayVerified!==true||typeof m.neutralSite!=='boolean')continue;
+  if(!v)continue;
+  if(r.provider!=='ESPN'){reject('non_ESPN');continue}if(!m){reject('missing_metadata');continue}if(m.provider!=='ESPN'||r.id!=='espn-football-'+m.eventId||!teamId(a)||!teamId(b)||a===b||!Array.isArray(m.teamIds)||m.teamIds.length!==2||m.teamIds[0]!==a||m.teamIds[1]!==b||m.start!==r.start){reject('identity_mismatch');continue}if(m.homeAwayVerified!==true||typeof m.neutralSite!=='boolean'){reject('venue_not_verified');continue}
   counts.venue++;if(m.neutralSite)counts.neutral++;
   const h=m.regulationHalves;
-  if(h?.basis!=='ESPN explicit period IDs, regulation final'||JSON.stringify(h.periods)!=='[1,2]'||!Array.isArray(h.scores)||h.scores.length!==2||!h.scores.every(x=>Array.isArray(x)&&x.length===2&&x.every(int)))continue;
+  if(h?.basis!=='ESPN explicit period IDs, regulation final'||JSON.stringify(h.periods)!=='[1,2]'||!Array.isArray(h.scores)||h.scores.length!==2||!h.scores.every(x=>Array.isArray(x)&&x.length===2&&x.every(int))){reject('missing_regulation_halves');continue}
   const x=h.scores[0][0]+h.scores[1][0],y=h.scores[0][1]+h.scores[1][1];
-  if(!int(x)||!int(y)||x>30||y>30||Number(r.score[0])!==x||Number(r.score[1])!==y)continue;
+  if(!int(x)||!int(y)||x>30||y>30||Number(r.score[0])!==x||Number(r.score[1])!==y){reject('regulation_score_mismatch');continue}
   counts.regulation++;
   const keys=[...new Set((Array.isArray(r.tableKeys)?r.tableKeys:[]).filter(k=>typeof k==='string'&&/^ESPN\|soccer\/[a-zA-Z0-9._-]+\|\d{4}$/.test(k)))];
-  if(keys.length!==1)continue;counts.league++;
+  if(keys.length!==1){reject('league_scope_missing_or_ambiguous');continue}counts.league++;
   const rank=r.preKickoffRanks,at=stamp(rank?.checkedAt),start=stamp(r.start);
   const ranks=rank?.basis==='observed_pre_kickoff'&&rank.tableKey===keys[0]&&rank.matchId===r.id&&rank.start===r.start&&typeof rank.source==='string'&&rank.source.trim()&&typeof rank.scope==='string'&&rank.scope.trim()&&typeof rank.season==='string'&&rank.season.trim()&&JSON.stringify(rank.teamIds)===JSON.stringify([a,b])&&Array.isArray(rank.ranks)&&rank.ranks.length===2&&rank.ranks.every(positive)&&rank.ranks[0]!==rank.ranks[1]&&Number.isFinite(at)&&at<start&&start-at<=7*86400000?rank.ranks.slice():null;
   if(ranks)counts.rank++;
   rows.push({...v,tableKey:keys[0],competition:r.competition||keys[0],neutral:m.neutralSite,goalsA:x,goalsB:y,ranks,rankCheckedAt:ranks?rank.checkedAt:null});
  }
- return {rows,counts,excluded:parsed.excluded,duplicates:parsed.duplicates};
+ return {rows,counts,reasons,excluded:parsed.excluded,duplicates:parsed.duplicates};
 }
 function scopes(rows){const m=new Map();for(const r of rows){const k=scope(r),v=m.get(k)||{key:k,label:r.competition+' · '+r.gender+' · '+r.tableKey,n:0};v.n++;m.set(k,v)}return [...m.values()].sort((a,b)=>b.n-a.n||a.key.localeCompare(b.key))}
 function venue(rows,q){

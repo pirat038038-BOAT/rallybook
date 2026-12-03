@@ -17,6 +17,7 @@ on:
       - 'tests/sports-research-models.cjs'
       - 'tests/sports-research-advanced.cjs'
       - 'tests/sports-research-football.cjs'
+      - 'tests/sports-research-rating-history.cjs'
       - '.github/workflows/sports-research-foundation.yml'
   workflow_dispatch:
 permissions:
@@ -60,3 +61,5 @@ jobs:
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-advanced.cjs
       - run: node --check dist/sports-research-football-ui.js
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-football.cjs
+      - run: node --check dist/sports-research-rating-history-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-rating-history.cjs
