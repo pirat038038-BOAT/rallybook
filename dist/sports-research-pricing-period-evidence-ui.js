@@ -1,0 +1,21 @@
+(()=>{'use strict';
+const E=window.RallybookPeriodEvidence,R=window.RallybookPricingStudio,$=id=>document.getElementById('pe-'+id),s=id=>document.getElementById('score-'+id),el=(tag,t,p)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(p)p.append(n);return n};
+let data=[],errors=[],result=null,epoch=0;
+function save(rows,name){const u=URL.createObjectURL(new Blob([R.csv(rows)],{type:'text/csv;charset=utf-8'})),a=el('a',undefined,document.body);a.href=u;a.download=name;a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function table(id,heads,rows){const host=$(id);host.replaceChildren();const w=el('div',undefined,host);w.className='scroll';const t=el('table',undefined,w),h=el('tr',undefined,el('thead',undefined,t));heads.forEach(v=>el('th',v,h));const b=el('tbody',undefined,t);for(const row of rows){const tr=el('tr',undefined,b);row.forEach(v=>el('td',String(v??'—'),tr))}}
+function reset(){result=null;$('apply').disabled=true;$('result').replaceChildren();$('status').textContent='ตรวจสอบช่วงคะแนนก่อนคำนวณ'}
+function option(node,value,label=value){const o=el('option',label,node);o.value=value}
+function matches(){const sel=$('match');sel.replaceChildren();option(sel,'','เลือก Match ID');for(const id of [...new Set(data.filter(r=>r.sport===$('sport').value&&r.unit===$('unit').value).map(r=>r.matchId))].sort())option(sel,id);$('verified').checked=false;reset()}
+function units(){const node=$('unit');node.replaceChildren();for(const u of Object.keys(E.units[$('sport').value]))option(node,u);matches()}
+for(const sport of Object.keys(E.units))option($('sport'),sport);
+function clear(){data=[];errors=[];$('input-status').textContent='ยังไม่มีข้อมูล';$('errors').replaceChildren();$('error-export').disabled=true;matches()}
+function load(rows){const x=E.parse(rows);data=x.good;errors=x.issues;$('input-status').textContent='ตรวจ '+x.total+' แถว · ผ่าน '+data.length+' · ไม่ผ่าน '+errors.length+' · แทนชุดหลักฐานเดิม';table('errors',['Source row','Error'],errors.slice(0,100).map(e=>[e.row,e.error]));$('error-export').disabled=!errors.length;matches()}
+$('template').onclick=()=>save([E.headers],'period-score-evidence.csv');
+$('error-export').onclick=()=>save([['Source row','Error'],...errors.map(e=>[e.row,e.error])],'period-score-errors.csv');
+$('file').onchange=async()=>{const f=$('file').files[0],token=++epoch;$('file').value='';clear();if(!f)return;try{if(f.size>8000000||!/\.(csv|tsv|txt)$/i.test(f.name))throw Error('CSV/TSV maximum 8 MB');const r=R.parse(await f.text());if(token===epoch)load(r)}catch(e){if(token===epoch)$('input-status').textContent=e.message}};
+$('paste').onclick=()=>{epoch++;clear();try{load(R.parse($('text').value))}catch(e){$('input-status').textContent=e.message}};
+$('sport').onchange=units;$('unit').onchange=matches;for(const id of ['match','from','to','mode'])$(id).oninput=()=>{$('verified').checked=false;reset()};$('verified').onchange=reset;
+$('run').onclick=()=>{reset();try{const r=E.resolve(data,{matchId:$('match').value,sport:$('sport').value,unit:$('unit').value,from:$('from').valueAsNumber,to:$('to').valueAsNumber,mode:$('mode').value,verified:$('verified').checked});result=r;table('result',['Match ID','Unit','Period','Score A','Score B','Evidence'],r.rows.map(x=>[x.matchId,x.unit,x.seq,x.a,x.b,x.evidence]));$('status').textContent=r.period+' · '+r.a+' : '+r.b+' · ตรวจครบ '+r.rows.length+' ช่วงที่เลือก (ไม่รับรองว่าเป็นทั้งการแข่งขัน)';$('apply').disabled=false}catch(e){$('status').textContent=e.message}};
+$('apply').onclick=()=>{if(!result)return;const r=result;const plMatch=document.getElementById('pl-match');if(plMatch.value&&plMatch.value!==r.matchId&&!confirm('เปลี่ยน Match ID ใน Profit Studio เป็น '+r.matchId+'?'))return;plMatch.value=r.matchId;document.getElementById('pl-sport').value=r.sport;s('a').value=String(r.a);s('b').value=String(r.b);s('period').value=r.period;s('state').value='final';s('verified').checked=false;s('verified').dispatchEvent(new Event('change'));$('status').textContent='ส่งคะแนนแล้ว · ตรวจตลาดและยืนยันกติกาที่ Score Settlement อีกครั้ง';document.getElementById('score-settlement').scrollIntoView({block:'start'})};
+units();clear();
+})();
