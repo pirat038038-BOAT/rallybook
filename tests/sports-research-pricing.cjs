@@ -62,3 +62,26 @@ const frows=[resultMapped.good[0],{...resultMapped.good[0],matchId:'Y',date:'202
 assert.equal(Filters.select(frows,{from:'2026-11-01',to:'2026-11-02'}).length,2);assert.equal(Filters.select(frows,{sport:'Badminton',result:'A',model:'present'}).length,1);assert.equal(Filters.select(frows,{result:'Pending',model:'missing'}).length,1);assert.equal(Filters.select(frows,{model:'present'}).length,2);assert.equal(Filters.select(frows,{event:'Other',bookmaker:'Other',search:'z'}).length,1);assert.equal(Filters.options(frows,'sport').length,2);assert.throws(()=>Filters.select(frows,{from:'2026-02-30'}));assert.throws(()=>Filters.select(frows,{from:'2026-11-03',to:'2026-11-01'}));
 for(const id of ['odds-from','odds-sport','odds-reset-filter','map-type','map-check','map-append','map-error-export'])assert.ok(ids.includes(id),id);
 console.log('Advanced mapping and filter regression passed: optional fields, source-row errors, aliases, duplicate mapping, date range, pending and zero probability.');
+
+const Source=require('../dist/sports-research-pricing-source.js');
+const Hist=require('../dist/sports-research-history.js');
+const sampleSource={id:'provider-1',provider:'Archive',date:'2026-12-03',time:'09:30',competition:'Demo event',a:'Player A',b:'Player B',prices:[1.8,2.1],priceState:'complete',status:'scheduled'};
+for(const sport of ['tennis','basketball','volleyball','badminton'])assert.equal(Source.inspect(sport,[sampleSource])[0].reason,'');
+assert.ok(Source.inspect('football',[sampleSource])[0].reason);
+assert.ok(Source.inspect('tennis',[{...sampleSource,conflict:true}])[0].reason);
+assert.ok(Source.inspect('tennis',[{...sampleSource,priceState:'partial',prices:[1.8,null]}])[0].reason);
+assert.ok(Source.inspect('tennis',[{...sampleSource,status:'walkover'}])[0].reason);
+assert.ok(Source.inspect('tennis',[{...sampleSource,competition:''}])[0].reason);
+assert.throws(()=>Source.prepare('tennis',[sampleSource],false,'Book',R));
+assert.throws(()=>Source.prepare('tennis',[sampleSource],true,'',R));
+const imported=Source.prepare('tennis',[sampleSource],true,'Verified Book',R);
+assert.equal(imported.good.length,1);assert.equal(imported.good[0].modelPA,null);assert.equal(imported.good[0].stakeA,null);assert.equal(imported.good[0].result,'');assert.equal(imported.good[0].date,'2026-12-03T09:30:00');
+assert.ok(imported.good[0].source.includes('quote time unknown'));
+assert.equal(Source.prepare('tennis',[sampleSource],true,'Verified Book',R,imported.good).issues.length,1);
+assert.equal(Source.prepare('football',[sampleSource],true,'Verified Book',R).good.length,0);
+assert.ok(Source.scopedId('tennis',sampleSource)!==Source.scopedId('basketball',sampleSource));
+assert.ok(Source.scopedId('tennis',sampleSource)!==Source.scopedId('tennis',{...sampleSource,provider:'Another'}));
+assert.equal(Hist.datesFor('2026-12-01','2026-12-14').length,14);assert.throws(()=>Hist.datesFor('2026-12-01','2026-12-15'));
+for(const sport of Object.keys(Source.sports))assert.ok(Hist.pathFor(sport,'2026-12-03').endsWith('2026-12-03.json.gz'));
+for(const id of ['src-load','src-sport','src-from','src-to','src-verified','src-check','src-append'])assert.ok(ids.includes(id),id);
+console.log('Rallybook integration: five-sport archive paths, scope IDs, missing/conflicting odds, football exclusion, verified import and no fabricated model/result passed.');
