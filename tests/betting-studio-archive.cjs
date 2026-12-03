@@ -38,3 +38,12 @@ const qh=lmRows[0].slice();qh[6]="-0.25";const hs=[qh],hc={...cfg,confirmLine:tr
 const push=lmRows[0].slice();push[6]="-1";assert.equal(A.quoteScenario(C,resultDb,[push],push,{...hc,line:"-1"}).rows[1].grade,"PUSH");
 assert.equal(A.quoteScenario(C,resultDb,p.next,p.next[0],{...cfg,count:30,scores:Array(30).fill("2:1").join(",")}).rows.length,30);assert.equal(resultDb["BET DB"].length,0);
 console.log("PASS: archived-price scenario link, 15/30 scores, actual QA, explicit units/handicap sign, half grades, push and read-only calculation");
+
+
+const md=C.empty();const m1=resultDb["MATCH DB"][0].slice(),m2=m1.slice();m2[0]="M2";m2[12]="UPCOMING";md["MATCH DB"]=[m1,m2];md["SCORE DB"]=resultDb["SCORE DB"].map(r=>r.slice());
+const qa=p.next[0].slice(),qb=qa.slice();qb[0]="M2";const ma=[qa,qb];
+const one={quote:qa,config:cfg},two={quote:qb,config:{...cfg}};
+const combined=A.multiQuoteScenario(C,md,ma,[one,two]);assert.equal(combined.summaries.length,15);assert.equal(combined.summaries[0].simReady,0);assert.equal(combined.summaries[0].sim,null);assert.equal(combined.summaries[0].delta,null);assert.equal(combined.summaries[1].simReady,2);assert.equal(combined.summaries[1].actualReady,1);assert.equal(combined.summaries[1].comparable,1);assert.ok(Math.abs(combined.summaries[1].sim-180)<1e-9);assert.ok(Math.abs(combined.summaries[1].actual-90)<1e-9);assert.ok(Math.abs(combined.summaries[1].delta)<1e-9);
+const split=A.multiQuoteScenario(C,md,ma,[one,{quote:qb,config:{...cfg,currency:"USD"}}]);assert.equal(split.summaries.length,30);assert.equal(split.summaries.filter(r=>r.currency==="USD").length,15);assert.equal(split.summaries.find(r=>r.currency==="USD"&&r.scenario===2).actual,null);
+assert.throws(()=>A.multiQuoteScenario(C,md,ma,[]));assert.throws(()=>A.multiQuoteScenario(C,md,ma,[one,one]));assert.throws(()=>A.multiQuoteScenario(C,md,ma,Array(11).fill(one)));assert.throws(()=>A.multiQuoteScenario(C,md,ma,[one,{quote:qb,config:{...cfg,count:30}}]));assert.equal(md["BET DB"].length,0);
+console.log("PASS: independent multi-match comparison, paired delta, incomplete scores, currency separation and no database mutation");
