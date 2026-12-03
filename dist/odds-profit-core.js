@@ -62,12 +62,24 @@ function filterLog(rows,f={}){
 }
 function isoWeek(date){const d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));const year=d.getUTCFullYear(),start=new Date(Date.UTC(year,0,1));return year+"-W"+String(Math.ceil(((d-start)/86400000+1)/7)).padStart(2,"0");}
 function groupReview(rows,key){
- if(!["sport","market","day","week","month","year","status","country","league","matchId"].includes(key))throw Error("Unsupported grouping");
+ if(!["sport","market","day","week","month","quarter","year","status","country","league","matchId"].includes(key))throw Error("Unsupported grouping");
  const groups=new Map();
- for(const r of rows){const k=key==="day"?r.date:key==="week"?isoWeek(r.date):key==="month"?r.date.slice(0,7):key==="year"?r.date.slice(0,4):r[key]||"Unknown";if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+ for(const r of rows){const k=key==="day"?r.date:key==="week"?isoWeek(r.date):key==="month"?r.date.slice(0,7):key==="quarter"?r.date.slice(0,4)+"-Q"+Math.ceil(Number(r.date.slice(5,7))/3):key==="year"?r.date.slice(0,4):r[key]||"Unknown";if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
  return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([label,list])=>({label,count:list.length,...review(list)}));
 }
 
+
+
+function periodReview(rows,filters={},group="month",order="date"){
+ if(!["day","week","month","quarter","year"].includes(group))throw Error("Unsupported time grouping");
+ if(!["date","record"].includes(order))throw Error("Unsupported order");
+ const selected=filterLog(rows,filters);
+ if(order==="date")selected.sort((a,b)=>a.date.localeCompare(b.date));
+ const summary=review(selected),groups=groupReview(selected,group);
+ let net=0,stake=0,peak=0,dd=0;
+ const timeline=groups.map(g=>{net+=g.cumulative;stake+=g.stake;peak=Math.max(peak,net);dd=Math.min(dd,net-peak);return {label:g.label,count:g.count,settled:g.settled,pending:g.pending,stake:g.stake,net:g.cumulative,roi:g.roi,cumulative:net,cumulativeStake:stake,cumulativeROI:stake?net/stake:null,periodEndDrawdown:net-peak,maxPeriodEndDrawdown:dd};});
+ return {selected,summary,timeline};
+}
 
 const fixtureSports={tennis:"Tennis",football:"Football",basketball:"Basketball",volleyball:"Volleyball",badminton:"Badminton"};
 function fixturePath(sport,date){
@@ -474,4 +486,4 @@ function workbookFormulaReport(x,rows){
  return sheets;
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport};
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview};
