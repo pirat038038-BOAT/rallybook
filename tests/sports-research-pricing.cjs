@@ -43,3 +43,22 @@ assert.equal(Integration.audit({odds:[master],book:qb.good,history:[]},Archive)[
 let rev=0;const stores=Object.fromEntries(Integration.types.map(t=>[t,{snapshot:()=>({revision:rev,rows:[]})}]));const plan=Object.fromEntries(Integration.types.map(t=>[t,{revision:0,good:[master]}]));assert.ok(Integration.check(stores,plan));assert.ok(!Integration.check(stores,plan,0));rev++;assert.ok(!Integration.check(stores,plan));
 for(const id of ['int-file','int-commit','int-audit','int-log','int-error-export','int-log-export'])assert.ok(ids.includes(id),id);
 console.log('Workbook integration: exact IDs, missing and conflicting master data, incomplete histories, stale revisions and capacity checks passed.');
+
+const Filters=require('../dist/sports-research-pricing-filters.js');
+const source=['Price B','Sport','ID','Date','Team A','Team B','Bookmaker','Event','Price A'];
+const mapped=Filters.auto('odds',R.headers,source);
+assert.equal(mapped[7],8);assert.equal(mapped[8],0);assert.equal(mapped[9],-1);
+const reordered=[['Title'],source,[2.1,'Tennis','MAP-1','2026-11-01','A','B','Book','Demo',1.8],[2.1,'Tennis','MAP-2','2026-11-02','C','D','Book','Demo',1]];
+const resultMapped=R.preview(Filters.remap('odds',reordered,1,R.headers,mapped));
+assert.equal(resultMapped.good.length,1);assert.equal(resultMapped.good[0].oddsA,1.8);assert.equal(resultMapped.good[0].modelPA,null);assert.equal(resultMapped.issues[0].row,4);
+assert.throws(()=>Filters.remap('odds',reordered,1,R.headers,mapped.map((x,i)=>i===8?8:x)));
+assert.throws(()=>Filters.remap('odds',reordered,1,R.headers,mapped.map((x,i)=>i===7?-1:x)));
+assert.equal(Filters.auto('odds',R.headers,[...source,'Odds A'])[7],-1);
+const bmap=Filters.auto('book',Archive.schemas.book.headers,['Timestamp','Price B','Match ID','Bookmaker','Price A']);
+const bm=Archive.preview('book',Filters.remap('book',[['Timestamp','Price B','Match ID','Bookmaker','Price A'],['2026-11-01T12:00:00',2.1,'ID','Book',1.8]],0,Archive.schemas.book.headers,bmap));assert.equal(bm.good.length,1);
+const hmap=Filters.auto('history',Archive.schemas.history.headers,['Phase','Price B','Match ID','Timestamp','Price A']);
+assert.equal(Archive.preview('history',Filters.remap('history',[['Phase','Price B','Match ID','Timestamp','Price A'],['Open',2.1,'ID','2026-11-01T12:00:00',1.8]],0,Archive.schemas.history.headers,hmap)).good.length,1);
+const frows=[resultMapped.good[0],{...resultMapped.good[0],matchId:'Y',date:'2026-11-02T23:59:59',sport:'Badminton',result:'A',modelPA:.55},{...resultMapped.good[0],matchId:'Z',date:'2026-11-03',event:'Other',bookmaker:'Other',result:'B',modelPA:0}];
+assert.equal(Filters.select(frows,{from:'2026-11-01',to:'2026-11-02'}).length,2);assert.equal(Filters.select(frows,{sport:'Badminton',result:'A',model:'present'}).length,1);assert.equal(Filters.select(frows,{result:'Pending',model:'missing'}).length,1);assert.equal(Filters.select(frows,{model:'present'}).length,2);assert.equal(Filters.select(frows,{event:'Other',bookmaker:'Other',search:'z'}).length,1);assert.equal(Filters.options(frows,'sport').length,2);assert.throws(()=>Filters.select(frows,{from:'2026-02-30'}));assert.throws(()=>Filters.select(frows,{from:'2026-11-03',to:'2026-11-01'}));
+for(const id of ['odds-from','odds-sport','odds-reset-filter','map-type','map-check','map-append','map-error-export'])assert.ok(ids.includes(id),id);
+console.log('Advanced mapping and filter regression passed: optional fields, source-row errors, aliases, duplicate mapping, date range, pending and zero probability.');
