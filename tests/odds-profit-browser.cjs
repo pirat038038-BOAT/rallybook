@@ -345,7 +345,18 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await page.getByLabel("Private workspace slot",{exact:true}).selectOption("4");
   await fillVault(true);await click("Enable session auto backup");await autoStatus.getByText(/last saved .*Saved/).waitFor();
   await click("Stop auto backup");assert.equal(await page.evaluate(()=>autoBackup),null);
-  await page.reload();assert.equal(await page.evaluate(()=>autoBackup),null);
+  await page.getByText("Database Health & Activity Center",{exact:true}).click();
+  const activeBeforeHealth=await page.evaluate(()=>JSON.stringify({inputs:x,log:rows,events:manualJournal.events}));
+  await click("Check database health");await status("ตรวจสอบ Database Health แล้ว");
+  assert.ok(await page.getByText("Active database validation: PASS",{exact:true}).isVisible());
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows,events:manualJournal.events})),activeBeforeHealth);
+  await page.getByLabel("Activity category",{exact:true}).selectOption("Backup");
+  const activityFile=await download("Export activity CSV"),activityText=fs.readFileSync(activityFile,"utf8");
+  assert.ok(activityText.includes('"Auto save"'));assert.ok(activityText.includes('"Auto error"'));assert.ok(activityText.includes('"Auto stop"'));
+  assert.ok(!activityText.includes(password));assert.ok(!activityText.includes("My sample record"));assert.ok(!activityText.includes('"Export","CSV"'));
+  await click("Clear session activity");assert.equal(await page.evaluate(()=>studioActivity.length),0);
+  await page.reload();assert.equal(await page.evaluate(()=>autoBackup),null);assert.equal(await page.evaluate(()=>studioActivity.length),0);
+
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
