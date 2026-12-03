@@ -423,7 +423,14 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await page.getByLabel("Confirm score forecast scope",{exact:true}).check();await click("Calculate score forecast");await status("คำนวณ Score Forecast แล้ว");
   const liveFile=await download("Export score forecast CSV"),liveText=fs.readFileSync(liveFile,"utf8");
   assert.ok(liveText.includes("conditional-remaining-poisson-v1"));assert.ok(liveText.includes('"remainingA","0"'));
+  await page.getByText("Multi-Market Score · Portfolio Risk",{exact:true}).click();
+  await page.getByLabel("Score portfolio positions CSV",{exact:true}).fill("Market,Selection,Line,Odds,Stake,Fee_percent\n1x2,1,,2,100,0\n1x2,2,,2,100,0");
+  await page.getByLabel("Confirm common portfolio score scope",{exact:true}).check();
+  await click("Calculate portfolio risk");await status("คำนวณ Portfolio Risk แล้ว");
+  assert.ok(await page.getByRole("img",{name:"Combined P/L quantiles · 0–100%",exact:true}).isVisible());
+  const portfolioFile=await download("Export score portfolio CSV");assert.ok(fs.readFileSync(portfolioFile,"utf8").includes('"Total P/L"'));
   await page.getByLabel("Score forecast sport",{exact:true}).selectOption("basketball");
+  assert.equal(await page.getByRole("button",{name:"Export score portfolio CSV",exact:true}).isEnabled(),false);
   assert.equal(await page.getByLabel("Score forecast model",{exact:true}).inputValue(),"manual");
   assert.equal(await page.getByLabel("Score forecast unit",{exact:true}).inputValue(),"points");
   assert.equal(await page.getByRole("button",{name:"Export score forecast CSV",exact:true}).isEnabled(),false);
