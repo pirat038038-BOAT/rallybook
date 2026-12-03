@@ -645,10 +645,46 @@ let studioActivity=[];
 function recordActivity(category,action,status,slot="",count=null){
  studioActivity=activityAdd(studioActivity,{at:new Date().toISOString(),category,action,status,slot,count});
 }
+
+function renderActivityArchive(p,refresh){
+ const box=el("details");box.append(el("summary","Encrypted Activity Archive"));
+ para(box,"บันทึก Activity ทั้งหมดที่มีใน Session (สูงสุด 500 รายการ) แบบเข้ารหัสแยกจากฐานข้อมูลหลัก ไม่ใช่ audit log ถาวรอัตโนมัติ · ต้องใช้รหัสผ่านเพื่ออ่านและไม่สามารถกู้คืนรหัสที่ลืมได้");
+ const g=el("div",null,"grid"),pass=labelInput(g,"activityPass","Activity archive passphrase","","password"),repeat=labelInput(g,"activityRepeat","Confirm activity archive passphrase","","password");
+ for(const n of [pass,repeat]){n.minLength=12;n.maxLength=256;n.autocomplete="new-password";}
+ const slot=el("select");slot.setAttribute("aria-label","Activity archive workspace");for(const v of ["default","1","2","3","4"]){const o=el("option",v==="default"?"Default":"Workspace "+v);o.value=v;slot.append(o);}
+ const lab=el("label","Activity archive workspace");lab.append(slot);g.append(lab);
+ const file=el("input");file.type="file";file.accept=".json";file.setAttribute("aria-label","Encrypted activity archive file");
+ const bar=el("div",null,"toolbar"),out=el("div");let busy=false;
+ const key=()=>vaultSlotKey(slot.value)+"-activity";
+ async function run(fn){
+  if(busy)return;busy=true;for(const n of [pass,repeat,slot,file,...bar.children])n.disabled=true;out.replaceChildren();msg("กำลังตรวจสอบ Activity Archive…");
+  try{await fn();}catch(e){msg("Activity Archive: "+e.message);}finally{pass.value=repeat.value="";for(const n of [pass,repeat,slot,file,...bar.children])n.disabled=false;busy=false;}
+ }
+ async function create(){if(pass.value!==repeat.value)throw Error("Passphrases do not match");return encryptActivityArchive(studioActivity,pass.value);}
+ async function saved(){const v=await localRequest("get",undefined,key());if(!v)throw Error("No saved activity archive");return v;}
+ async function readFile(){const f=file.files[0];if(!f||f.size>360*1024)throw Error("Choose encrypted activity JSON (max 360 KiB)");return JSON.parse(await f.text());}
+ async function inspect(v,restore=false){
+  const events=await decryptActivityArchive(v,pass.value);if(!box.isConnected)throw Error("Page changed; reopen archive");
+  para(out,"Authenticated activity archive · "+events.length+" events");
+  table(out,["UTC time","Category","Action","Status","Workspace","Count"],events.slice().reverse().map(e=>[e.at,e.category,e.action,e.status,e.slot,e.count]));
+  if(restore){if(!confirm("แทนที่ Activity History ในแท็บด้วย "+events.length+" เหตุการณ์? ข้อมูลหลักและ Snapshot จะไม่เปลี่ยน")){msg("Activity restore cancelled");return;}studioActivity=events;refresh();msg("โหลด Activity Archive แล้ว");}
+  else msg("ตรวจสอบ Activity Archive สำเร็จ");
+ }
+ bar.append(button("Save encrypted activity archive",()=>run(async()=>{
+  if(!confirm("บันทึกและแทนที่ Activity Archive ของช่องที่เลือก? ไม่มีการเก็บรุ่นย้อนหลัง"))return;
+  const k=key(),v=await create();if(!box.isConnected)throw Error("Page changed; reopen archive");await localRequest("put",v,k);msg("บันทึก Activity Archive แล้ว");
+ })),button("Export encrypted activity archive",()=>run(async()=>{const v=await create();exportFile("rallybook-activity-encrypted.json",JSON.stringify(v),"application/json");msg("Export Activity Archive แล้ว");})),button("Verify saved activity archive",()=>run(async()=>inspect(await saved()))),button("Load saved activity archive",()=>run(async()=>inspect(await saved(),true))),button("Verify activity archive file",()=>run(async()=>inspect(await readFile()))),button("Restore activity archive file",()=>run(async()=>inspect(await readFile(),true))),button("Delete saved activity archive",()=>run(async()=>{
+  if(!confirm("ลบเฉพาะ Activity Archive ของช่องนี้? ไม่ลบฐานข้อมูลหลักหรือประวัติในแท็บ"))return;
+  await localRequest("delete",undefined,key());msg("ลบ Activity Archive แล้ว");
+ })));
+ box.append(g,file,bar,out);para(box,"Archive แยก 5 ช่อง เก็บหนึ่งรุ่นต่อช่อง; Export ไฟล์เข้ารหัสเพื่อเก็บย้อนหลังเอง. ข้อมูลที่เปิดอ่านแล้วอยู่ในหน่วยความจำ ไม่ใช่หลักฐานที่ป้องกันผู้ใช้แก้ไข. ไม่รวมใน Auto Backup และ Private Backup เดิม.");
+ p.append(box);
+}
+
 function renderHealthCenter(p){
  const box=el("details");box.append(el("summary","Database Health & Activity Center"));
  para(box,"ตรวจสอบข้อมูลที่ยืนยันแล้วในแท็บนี้โดยไม่แก้ไขข้อมูล · Activity เก็บในหน่วยความจำสูงสุด 500 เหตุการณ์ ไม่เก็บชื่อไฟล์จริง, รหัสผ่าน, ราคา, หมายเหตุ หรือข้อมูลบัญชี · ปิด/refresh จะล้างประวัติ · Export Activity CSV ด้วยตนเองได้");
- const out=el("div"),historyOut=el("div"),bar=el("div",null,"toolbar"),filter=el("select");filter.setAttribute("aria-label","Activity category");
+ const out=el("div"),historyOut=el("div"),bar=el("div",null,"toolbar"),filter=el("select");filter.setAttribute("aria-label","Activity category");let healthReport=null;
  for(const t of ["All","Import","Export","Backup"]){const o=el("option",t);o.value=t;filter.append(o);}
  const lab=el("label","Activity category");lab.append(filter);
  const visible=()=>studioActivity.filter(e=>filter.value==="All"||e.category===filter.value);
@@ -657,7 +693,7 @@ function renderHealthCenter(p){
  function draw(){historyOut.replaceChildren();const events=visible();para(historyOut,"Activity "+events.length+" / "+studioActivity.length+" · ล่าสุดก่อน");table(historyOut,headings,events.slice().reverse().map(values));}
  filter.addEventListener("change",draw);
  bar.append(button("Check database health",async()=>{
-  out.replaceChildren();const report=studioHealth(x,rows,manualJournal);
+  out.replaceChildren();healthReport=null;const checkedAt=new Date().toISOString(),report=studioHealth(x,rows,manualJournal);
   table(out,["Active dataset","Validation","Count"],report.checks.map(e=>[e.name,e.status,e.count]));
   const checks=[];
   for(const slot of ["default","1","2","3","4"]){
@@ -665,15 +701,15 @@ function renderHealthCenter(p){
     checks.push([slot,v.present?(v.valid?"Shape OK":"Invalid"):"Empty",v.versions,v.valid?"Not authenticated":"Needs inspection"]);
    }catch{checks.push([slot,"Unavailable / invalid",null,"Needs inspection"]);}
   }
-  table(out,["Workspace","Stored snapshot","Archived versions","Integrity"],checks);
+  healthReport={checkedAt,report,checks};table(out,["Workspace","Stored snapshot","Archived versions","Integrity"],checks);
   para(out,report.ok?"Active database validation: PASS":"Active database validation: FAIL","notice");
   para(out,"PASS หมายถึงผ่าน validation โครงสร้างและ replay; ไม่ยืนยันว่าข้อมูลกีฬาถูกต้องหรือ snapshot ถอดรหัสได้ · ใช้ Verify ใน Private Backup เพื่อตรวจสอบ ciphertext");
   msg("ตรวจสอบ Database Health แล้ว");
- }),button("Refresh activity history",draw),button("Export activity CSV",()=>{
+ }),button("Export health report CSV",()=>{if(!healthReport)return msg("Check database health first");const {checkedAt,report,checks}=healthReport;const lines=[["Checked at (UTC)",checkedAt],["Active validation",report.ok?"PASS":"FAIL"],["Active dataset","Validation","Count"],...report.checks.map(e=>[e.name,e.status,e.count]),[],["Workspace","Stored snapshot","Archived versions","Integrity"],...checks,[],["Scope","Structure only; not sports-source accuracy, Excel recalculation or ciphertext authentication"]];exportFile("studio-health-report.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}),button("Refresh activity history",draw),button("Export activity CSV",()=>{
   const lines=[headings,...visible().slice().reverse().map(values)];exportFile("studio-activity.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");
   draw();
  }),button("Clear session activity",()=>{if(confirm("ล้างเฉพาะประวัติกิจกรรมในแท็บนี้?")){studioActivity=[];draw();}}));
- box.append(bar,out,lab,historyOut);p.append(box);draw();
+ box.append(bar,out,lab,historyOut);renderActivityArchive(box,draw);p.append(box);draw();
 }
 
 function renderImport(p){para(p,"เลือก .xlsx ที่มี 01 Inputs และ 11 Bet Log, CSV UTF-8 ตาม template หรือ JSON backup ของ Studio; ข้อมูล derived ทั้งหมดคำนวณใหม่ ไม่รับค่า P/L / Return ที่นำเข้า");const f=el("input");f.type="file";f.accept=".xlsx,.csv,.json";f.setAttribute("aria-label","Studio import file");p.append(f);const mode=el("select");for(const [v,t] of [["append","Append: ไม่ทับ ID เดิม"],["replace","Replace: แทนที่ Bet Log ทั้งหมด"]]){const o=el("option",t);o.value=v;mode.append(o);}mode.value=staged?.mode||"append";mode.setAttribute("aria-label","Studio import mode");const lab=el("label","Import mode");lab.append(mode);p.append(lab);const out=el("div"),bar=el("div",null,"toolbar");let apply=button("ยืนยันนำเข้า",()=>{if(!staged||staged.errors.length||mode.value!==staged.mode)return msg("ต้อง Preview ใหม่และแก้ข้อผิดพลาด");if(staged.mode==="replace"&&!confirm("แทนที่ Bet Log เดิมทั้งหมด"+(staged.x?" และ Inputs":"")+"?"))return;if(staged.mode==="append"&&staged.x&&!confirm("เพิ่ม Bet Log และแทนที่ Inputs ด้วยค่าที่นำเข้า?"))return;stopAutoBackup();if(staged.x)x=staged.x;rows=staged.mode==="replace"?staged.good:[...rows,...staged.good];source=staged.x?"Imported: "+staged.names[0]:source;const n=staged.good.length;recordActivity("Import","Apply","Success","",n);staged=null;msg("นำเข้า "+n+" รายการแล้ว");render();},"primary");
