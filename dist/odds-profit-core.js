@@ -127,4 +127,26 @@ function matchHistory(doc,sport,date,fixture){
  return {records,audit};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory};
+
+function historyChartGroups(records,basis="checkedAt"){
+ if(!["checkedAt","quotedAt"].includes(basis))throw Error("Invalid chart time basis");
+ const groups=new Map();let excluded=0,conflicts=0;
+ for(const r of records){
+  const t=historyTime(r[basis]);
+  if(t===null||!Number.isFinite(r.price)||r.price<=1||!r.bookmaker||!r.provider||["ไม่ระบุ bookmaker","unknown","n/a","unspecified"].includes(r.bookmaker.trim().toLowerCase())){excluded++;continue;}
+  const key=JSON.stringify([r.market,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.basis,r.timezone]);
+  if(!groups.has(key))groups.set(key,{key,market:r.market,period:r.period,unit:r.unit,line:r.line,bookmaker:r.bookmaker,provider:r.provider,phase:r.phase,basis:r.basis,timezone:r.timezone,series:new Map()});
+  const g=groups.get(key);
+  if(!g.series.has(r.selection))g.series.set(r.selection,new Map());
+  const points=g.series.get(r.selection),old=points.get(t);
+  if(old){if(old.price!==r.price)old.conflict=true;}else points.set(t,{t,price:r.price,conflict:false});
+ }
+ const result=[];
+ for(const g of groups.values()){
+  const series=[];for(const [selection,points] of g.series){const p=[];for(const v of points.values()){if(v.conflict){conflicts++;continue;}p.push({t:v.t,price:v.price});}if(p.length)series.push({selection,points:p.sort((a,b)=>a.t-b.t)});}
+  if(series.length)result.push({...g,series:series.sort((a,b)=>a.selection.localeCompare(b.selection))});
+ }
+ return {groups:result.sort((a,b)=>a.key.localeCompare(b.key)),excluded,conflicts};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups};
