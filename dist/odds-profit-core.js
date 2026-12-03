@@ -912,4 +912,39 @@ function hedgePlan(raw){
  return {assumptions:q,current,targets,scenarios};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan};
+
+function hedgeExecutionRows(text){
+ const raw=csvRead(text);
+ if(raw[0]?.map(v=>v.trim().toLowerCase()).join(",")!=="stake_b,odds_b,fee_percent")throw Error("Required header: Stake_B,Odds_B,Fee_percent");
+ const body=raw.slice(1).filter(r=>r.some(v=>v.trim()!==""));
+ if(body.length<1||body.length>20)throw Error("Use 1–20 hypothetical steps");
+ return body.map(r=>{if(r.length!==3||r.some(v=>v.trim()===""))throw Error("Each step needs stake, odds and fee percent");return {stake:Number(r[0]),odds:Number(r[1]),fee:Number(r[2])/100};});
+}
+function hedgeExecutionStress(raw){
+ const {a,stake,feeA,cap,target,maxLoss,steps,shock,confirmed}=raw||{};
+ if(confirmed!==true)throw Error("Confirm mutually exclusive two-outcome scope first");
+ const money=n=>Number.isFinite(n)&&n>=0&&n<=1e7&&Math.abs(n*100-Math.round(n*100))<1e-5;
+ const odds=n=>Number.isFinite(n)&&n>1&&n<=1000,fee=n=>Number.isFinite(n)&&n>=0&&n<1;
+ if(!odds(a)||!money(stake)||stake===0||!fee(feeA)||![cap,target,maxLoss].every(money)||!Number.isFinite(shock)||shock<0||shock>100)throw Error("Invalid existing position, exposure limit or price shock");
+ if(!Array.isArray(steps)||steps.length<1||steps.length>20)throw Error("Use 1–20 hypothetical steps");
+ let planned=0;const legs=steps.map((r,i)=>{
+  if(!r||!money(r.stake)||r.stake===0||!odds(r.odds)||!fee(r.fee))throw Error("Invalid step "+(i+1));
+  planned+=Math.round(r.stake*100);
+  return {stake:r.stake,odds:r.odds,fee:r.fee};
+ });
+ if(planned>Math.round(cap*100))throw Error("Planned additional exposure exceeds cap");
+ const originalGain=stake*(a-1)*(1-feeA);
+ const evaluate=(scenario,filled,shocked=false)=>{
+  let additional=0,netB=-stake;for(let i=0;i<filled;i++){
+   const r=legs[i],o=shocked?1+(r.odds-1)*(1-shock/100):r.odds;
+   additional+=r.stake;netB+=r.stake*(o-1)*(1-r.fee);
+  }
+  const netA=originalGain-additional,floor=Math.min(netA,netB),eps=1e-7;
+  return {scenario,filled,additional,netA,netB,floor,exposure:stake+additional,breakEven:floor>=-eps,targetMet:floor>=target-eps,lossLimitMet:floor>=-maxLoss-eps};
+ };
+ const rows=[evaluate("No additional exposure",0)];
+ for(let i=1;i<=legs.length;i++){rows.push(evaluate("Prefix filled "+i,i));if(shock>0)rows.push(evaluate("Price shock · prefix "+i,i,true));}
+ return {assumptions:{a,stake,feeA,cap,target,maxLoss,steps:legs,shock},rows,full:rows.find(r=>r.scenario==="Prefix filled "+legs.length),worst:rows.reduce((a,b)=>a.floor<=b.floor?a:b)};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress};
