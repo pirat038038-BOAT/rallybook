@@ -281,7 +281,7 @@ function loadActualLog(storage){const v=storage.getItem(actualKey);return v===nu
 function saveActualLog(storage,log){validateActualLog(log);const v=JSON.stringify(log);if(v.length>2000000)throw Error("คลังผลจริงเกิน 2 MB");storage.setItem(actualKey,v);}
 let actualSource=null,actualDraft=null,actualDisplayed=null;
 function actualNotice(msg){$("actualStatus").textContent=msg;}
-function invalidateActual(){actualDraft=null;actualDisplayed=null;$("actualSave").disabled=true;$("actualExport").disabled=true;$("actualMetrics").replaceChildren();$("actualBills").replaceChildren();$("actualCompare").replaceChildren();}
+function invalidateActual(){actualDraft=null;actualDisplayed=null;$("actualSave").disabled=true;$("actualExport").disabled=true;$("actualMetrics").replaceChildren();$("actualBills").replaceChildren();$("actualCompare").replaceChildren();$("actualChart").replaceChildren();}
 function refreshActualSources(){
  const sel=$("actualSource"),prev=sel.value;sel.replaceChildren();const blank=el("option","เลือกชุดที่บันทึกไว้ใน LIBRARY");blank.value="";sel.append(blank);
  try{readLocalLibrary().items.forEach(i=>{const o=el("option",i.name+" · "+i.data.config[0]+" / "+i.data.config[4]);o.value=i.id;sel.append(o);});if(Array.from(sel.options).some(o=>o.value===prev))sel.value=prev;}catch(e){actualNotice("อ่านคลังชุดจำลองไม่ได้: "+e.message);}
@@ -299,12 +299,40 @@ function actualInputRecord(){
  const value=id=>$(id).value.trim();
  return {id:"preview",sourceId:actualSource.id,sourceName:actualSource.name,sourceUpdated:actualSource.updated,created:new Date().toISOString(),matchId:value("actualMatchId"),teamA:value("actualTeamA"),teamB:value("actualTeamB"),date:value("actualDate"),evidence:value("actualEvidence"),confirmed:$("actualConfirm").checked,scores,data:cloneData(actualSource.data),...(fixtureBinding?{fixture:cloneData(fixtureBinding)}:{})};
 }
+
+function actualChartSeries(review){
+ if(!review||!Array.isArray(review.comparisons))throw Error("ไม่มีข้อมูลเปรียบเทียบ");
+ const rows=review.comparisons.map(t=>({id:t.id,simulation:Number.isFinite(t.net)?t.net:null,actual:Number.isFinite(review.net)?review.net:null,exact:t.exact===true}));
+ const values=rows.flatMap(r=>[r.simulation,r.actual]).filter(Number.isFinite);
+ return {rows,scale:Math.max(1,...values.map(Math.abs))};
+}
+function renderActualChart(review){
+ const host=$("actualChart");host.replaceChildren();
+ const series=actualChartSeries(review);
+ if(!series.rows.some(r=>r.simulation!==null||r.actual!==null)){host.append(el("p","ไม่มีผลคำนวณที่ใช้ได้"));return;}
+ for(const r of series.rows){
+  const col=el("div",undefined,"actual-chart-column"),plot=el("div",undefined,"actual-chart-plot");
+  for(const [key,label] of [["simulation","จำลอง"],["actual","ผลย้อนหลัง"]]){
+   const lane=el("div",undefined,"actual-chart-lane"),value=r[key];
+   if(value!==null){
+    const bar=el("div",undefined,"actual-chart-bar "+(key==="actual"?"observed":"simulated")+" "+(value>0?"pos":value<0?"neg":"zero"));
+    const height=value===0?1.5:Math.min(48,48*Math.abs(value)/series.scale);
+    bar.style.height=height+"%";bar.style.bottom=value>=0?"50%":(50-height)+"%";
+    bar.title="Scenario "+r.id+" · "+label+" · "+fmt(value);
+    lane.append(bar);
+   }
+   plot.append(lane);
+  }
+  col.append(plot,el("span",r.id+(r.exact?"*":"")));col.title="Scenario "+r.id+" | จำลอง "+fmt(r.simulation)+" | ผลย้อนหลัง "+fmt(r.actual);host.append(col);
+ }
+}
+
 function showActual(item){
  const a=actualRecordValid(item);actualDisplayed=cloneData(item);
  table("actualMetrics",["ตัวชี้วัด","ผล"],[["Match ID (กรอกเอง)",item.matchId],["คู่แข่งขัน",item.teamA+" – "+item.teamB],["ชุดอ้างอิง",item.sourceName+" / "+item.sourceUpdated],["Match Database",item.fixture?item.fixture.provider+" / "+item.fixture.competition+" / "+(item.fixture.checkedAt||"ไม่ระบุเวลาตรวจ"):"กรอกเอง"],["Metric score",a.score],["Points A:B",a.points.join(":")],["Units A:B",a.units.join(":")],["ผลคำนวณย้อนหลัง",money(a.net)],["ทุนจำลองหลังผล",money(a.bankroll)],["ช่วงผลจำลองต่ำสุด–สูงสุด",fmt(a.summary.worst)+" ถึง "+fmt(a.summary.best)],["ตำแหน่งเทียบช่วง",a.range],["สกอร์รายช่วงตรงกัน",a.exact.join(", ")||"ไม่มี"],["Metric ตรงกัน",a.sameMetric.join(", ")||"ไม่มี"]]);
  table("actualBills",["Bill","Market","Pick","Line","Odds","Stake","ผลตามแบบจำลอง","P/L"],a.bills.map(b=>[b.id,b.market,b.pick,b.line,b.odds,b.stake,b.outcome,money(b.net)]));
  table("actualCompare",["Scenario","สกอร์จำลอง","สกอร์จริงที่กรอก","P/L จำลอง","P/L ย้อนหลัง","จริง − จำลอง","รายช่วงตรงกัน"],a.comparisons.map(t=>[t.id,t.score,a.score,money(t.net),money(a.net),money(t.delta),t.exact?"ตรง":t.sameMetric?"เฉพาะ Metric":"ไม่ตรง"]));
- $("actualExport").disabled=false;return a;
+ renderActualChart(a);$("actualExport").disabled=false;return a;
 }
 function previewActual(){invalidateActual();try{const item=actualInputRecord();showActual(item);actualDraft=cloneData(item);$("actualSave").disabled=false;actualNotice("ตรวจผลแล้ว: ข้อมูลกรอกเอง ไม่ใช่ผลจาก API และไม่ใช่ยอดชำระเงินจริง");}catch(e){actualNotice(e.message);}}
 function saveActual(){try{if(!actualDraft)throw Error("กดคำนวณก่อน");const log=loadActualLog(window.localStorage),item={...cloneData(actualDraft),id:crypto.randomUUID(),created:new Date().toISOString()};saveActualLog(window.localStorage,{version:1,items:[...log.items,item]});actualDraft=null;$("actualSave").disabled=true;showActual(item);refreshActualHistory();actualNotice("บันทึกผลย้อนหลังแล้ว พร้อม snapshot อ้างอิงที่ไม่เปลี่ยนตาม LIBRARY");}catch(e){actualNotice("บันทึกไม่ได้: "+e.message);}}
