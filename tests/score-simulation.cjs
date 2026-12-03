@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -407,3 +407,21 @@ assert.equal(a.periodChartData(chartRows,chartBills,{market:"ML"}).count,0);asse
 const chartGroups=a.periodMarketBreakdown(chartRows[0],chartBills);assert.equal(chartGroups.length,3);assert.equal(chartGroups[0].gross,380);assert.equal(chartGroups[1].net,null);assert.equal(chartGroups[1].gross,null);assert.equal(chartGroups[2].net,50);
 const longChart=a.periodChartData(Array.from({length:300},(_,i)=>({...chartRows[i%3],id:i+1})),chartBills);assert.equal(longChart.points.length,300);assert.equal(longChart.unresolved,100);
 console.log("Scenario charts: market/scope/unit filters, independent alternatives, unresolved values, 300 rows: PASS");
+
+const periodBound=a.periodFixtureIdentity(footballPeriods,binding);
+assert.equal(periodBound.matchId,binding.matchId);assert.equal(periodBound.score,"1:0");
+assert.throws(()=>a.periodFixtureIdentity(mixedConfig,binding));
+assert.throws(()=>a.periodFixtureIdentity(footballPeriods,{...binding,conflict:true}));
+assert.throws(()=>a.periodFixtureIdentity(footballPeriods,{...binding,matchId:"other"}));
+const boundTemplate=a.makePeriodTemplate("Archive match",footballPeriods,liveBase,liveRows,[liveBill],[liveObs],"2026-12-03T12:20:00Z",{},periodBound);
+const restoredBound=a.parsePeriodTemplate(JSON.stringify(boundTemplate));assert.equal(restoredBound.fixture.matchId,binding.matchId);
+assert.equal(restoredBound.history[0].clock,"60");assert.equal(a.parsePeriodTemplate(JSON.stringify(template)).fixture,null);
+assert.throws(()=>a.parsePeriodTemplate(JSON.stringify({...boundTemplate,fixture:{...periodBound,conflict:true}})));
+for(const sport of sportKeys){
+ const bytes=fs.readFileSync(path.join(__dirname,"../dist",a.fixturePath(sport,fixtureDay)));
+ const doc=JSON.parse((bytes[0]===31?zlib.gunzipSync(bytes):bytes).toString("utf8"));
+ const candidate=a.normalizeFixtures(doc,sport,fixtureDay).rows.find(r=>!r.conflict);
+ const c=a.periodConfig({football:"Football",tennis:"Tennis",basketball:"Basketball",volleyball:"Volleyball",badminton:"Badminton"}[sport],1,"Points");
+ assert.ok(candidate);assert.equal(a.periodFixtureIdentity(c,candidate).matchId,candidate.matchId);
+}
+console.log("Multi-period archive identity: five checked-in sports, template roundtrip, conflict and mismatch rejection: PASS");
