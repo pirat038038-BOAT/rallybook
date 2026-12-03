@@ -13,6 +13,7 @@ on:
       - 'tests/sports-research-simulation.cjs'
       - 'tests/sports-research-walk.cjs'
       - 'tests/sports-research-release.cjs'
+      - 'tests/sports-research-pricing.cjs'
       - '.github/workflows/sports-research-foundation.yml'
   workflow_dispatch:
 permissions:
@@ -43,3 +44,6 @@ jobs:
       - run: node --check dist/sports-research-walk-ui.js
       - run: node tests/sports-research-walk.cjs
       - run: node tests/sports-research-release.cjs
+
+      - run: node --check dist/sports-research-pricing-ui.js
+      - run: node tests/sports-research-pricing.cjs
