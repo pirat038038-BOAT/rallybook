@@ -16,3 +16,14 @@ const alternate=[["Code","Home","Away","Sport"],["EXT-01","Alpha","Beta","ฟุ
 const repeated=map.slice();repeated[11]=1;assert.throws(()=>I.mappedRows("MATCH DB",alternate,repeated));const missing=map.slice();missing[0]=-1;assert.throws(()=>I.mappedRows("MATCH DB",alternate,missing));const derived=map.slice();derived[25]=0;assert.throws(()=>I.mappedRows("MATCH DB",alternate,derived));
 const d1=I.adapt("football",date,{matches:[raw]}),d2=I.adapt("football","2026-12-04",{matches:[{...raw,date:"2026-12-04"}]});for(const t of Object.keys(d1.tables))d1.tables[t].push(...d2.tables[t].slice(1));const collision=I.sportsPlan(C.empty(),d1);assert.equal(collision.added,0);assert.ok(collision.details.some(r=>r[3].includes("Identity conflict")));
 console.log("PASS: bounded date ranges, year boundary, manual column mapping, invalid mappings and cross-date source identity conflicts");
+
+
+const started=I.adapt("football",date,{matches:[{...raw,status:"scheduled"}]}),finished=I.adapt("football",date,{matches:[raw]});
+let base=I.sportsPlan(C.empty(),started).next;const proposals=I.changes(base,finished);assert.equal(proposals.length,1);assert.equal(proposals[0].before,"UPCOMING");assert.equal(proposals[0].after,"FINAL");
+const reviewed=I.applyChanges(base,finished,proposals);assert.equal(reviewed["MATCH DB"][0][12],"FINAL");assert.equal(base["MATCH DB"][0][12],"UPCOMING");assert.equal(reviewed["BET DB"].length,0);
+const changedLocal={...base,"MATCH DB":base["MATCH DB"].map(r=>{const x=r.slice();x[17]="Manual note";return x;})};assert.throws(()=>I.applyChanges(changedLocal,finished,proposals));
+assert.throws(()=>I.applyChanges(base,finished,[{...proposals[0],after:"LIVE"}]));
+base=I.sportsPlan(reviewed,finished).next;const corrected=I.adapt("football",date,{matches:[{...raw,score:[3,1]}]});const sc=I.changes(base,corrected);assert.equal(sc.length,1);assert.equal(sc[0].before,"2:1");assert.equal(sc[0].after,"3:1");const changed=I.applyChanges(base,corrected,sc);assert.equal(changed["SCORE DB"][0][3],"3");assert.equal(changed["SCORE DB"][0][9],"PENDING");assert.equal(C.finalScore(changed,changed["MATCH DB"][0][0],"FT").status,"WAITING");
+const confirmed={...base,"SCORE DB":base["SCORE DB"].map(r=>{const x=r.slice();x[9]="OK";return x;})};assert.equal(I.changes(confirmed,corrected).length,0);assert.equal(I.changes(base,started).length,0);
+const rr=[date,"football","local","2026-12-03T09:00:00Z",10,9,3,1,"OK",""],er=[date,"football","local","2026-12-03T10:00:00Z","","","",1,"ERROR","HTTP 503"];const hist=I.history([[rr[3],"SPORTS SOURCE RUN",JSON.stringify(rr),0],[er[3],"SPORTS SOURCE RUN",JSON.stringify(er),0],["","SPORTS SOURCE RUN","bad",0]]);assert.equal(hist.length,2);assert.deepEqual(I.historySummary(hist),[["2026-12","football",2,1,1,2]]);
+console.log("PASS: explicit source status transitions, stale local edit rejection, pending score correction, confirmed score protection and import history");
