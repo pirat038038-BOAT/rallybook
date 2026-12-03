@@ -25,7 +25,7 @@ function fromSports(doc,sport){
   if(!provider||!id||!aKey||!bKey||aKey===bKey||!['men','women','mixed'].includes(g)||!['singles','doubles','teams'].includes(d)||!validDate(r.date)||!Number.isFinite(start)||new Date(start+7*3600000).toISOString().slice(0,10)!==r.date||r.status!=='completed'||r.sourceConflicts||r.periodScoreConflict||/retir|walk.?over|withdraw|abandon|cancel|forfeit|penalt|awarded/i.test(String(r.statusDetail||''))||!Array.isArray(r.score)||r.score.length!==2||!r.score.every(v=>(typeof v==='number'||typeof v==='string'&&/^\d+$/.test(v))&&Number.isSafeInteger(Number(v))&&Number(v)>=0)){excluded++;continue}
   const [a,b]=r.score.map(Number),winner=a>b?1:b>a?2:'draw';
   if(winner!==r.winner||winner==='draw'&&sport!=='football'){excluded++;continue}
-  rows.push({id,provider,gender:g,discipline:d,aKey,bKey,a:text(r.a)||aKey,b:text(r.b)||bKey,date:r.date,start,winner,score:a+' : '+b,surface:''});
+  rows.push({id,provider,gender:g,discipline:d,aKey,bKey,a:text(r.a)||aKey,b:text(r.b)||bKey,date:r.date,start,winner,score:a+' : '+b,surface:'',competition:text(r.competition),country:text(r.country),level:''});
  }
  return {...duplicateFilter(rows,raw),excluded};
 }

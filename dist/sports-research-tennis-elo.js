@@ -41,7 +41,7 @@ function adapt(doc,date){
   const a=identity(r[3],Object.hasOwn(doc.players,r[3])?doc.players[r[3]]:null,g,d),b=identity(r[4],Object.hasOwn(doc.players,r[4])?doc.players[r[4]]:null,g,d);
   if(!a||!b||a.id===b.id){reject('identity');continue}
   const s=String(e.surface||'').trim().toLowerCase();
-  rows.push({id:r[0],date,availableDay:date>r[12]?date:r[12],gender:g,discipline:d,surface:surfaces.includes(s)?s:'',aKey:a.id,bKey:b.id,a:a.name,b:b.name,winner:r[6]});
+  rows.push({id:r[0],date,availableDay:date>r[12]?date:r[12],gender:g,discipline:d,surface:surfaces.includes(s)?s:'',competition:typeof e.title==='string'?e.title:'',country:typeof e.country==='string'?e.country:typeof e.hostName==='string'?e.hostName:'',level:typeof e.level==='string'?e.level:'',aKey:a.id,bKey:b.id,a:a.name,b:b.name,winner:r[6]});
  }
  return {rows,rejected,rawIds,inputCount:doc.matches.length};
 }

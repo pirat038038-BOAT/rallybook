@@ -13,7 +13,7 @@ function windowFor(now){
  return {today,from:iso(t-90*DAY),split:iso(t-21*DAY),to:iso(t-DAY)};
 }
 function build(io,lib,now){
- const w=windowFor(now),{R,E,P,M,G,F,Q}=lib,errors=[],docs={};
+ const w=windowFor(now),{R,E,P,M,G,F,Q,L}=lib,errors=[],docs={};
  for(const [k,path] of Object.entries({tennis:'daily/index.json',sports:'sports-daily/index.json',enrichment:'sports-daily/enrichment-health.json',health:'daily/update-health.json'})){
   try{docs[k]=io.json(path)}catch{errors.push(k)}
  }
@@ -33,6 +33,7 @@ function build(io,lib,now){
    }
    const rows=sample.rows.filter(v=>v.date>=w.from&&v.date<=w.to);
    r.accepted=rows.length;r.excluded=sample.excluded;r.duplicates=sample.duplicates;
+   if(L){try{r.breakdown=L.build(rows,sport,w,P,M,G)}catch{errors.push(sport+':scope_breakdown')}}
    // Select the largest TRAINING scope, not the best test score or holdout sample size.
    const selected=P.scopes(rows.filter(v=>v.date<w.split))[0];
    if(!selected){r.status='insufficient_training';report.sports.push(r);continue}
