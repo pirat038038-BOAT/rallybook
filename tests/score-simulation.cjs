@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -288,3 +288,16 @@ for(const sport of ["Basketball","Tennis","Volleyball","Badminton"]){
 }
 assert.equal(a.modelReturn(null,200),null);assert.equal(a.modelReturn(-100,200),100);
 console.log("In-play snapshot: frozen scores, full versus remaining, gross return, five sports and invalid state guards: PASS");
+
+const secondObservation=a.advanceObservation(footballPeriods,liveObs,{phase:1,scores:[1,0,1,0],clock:"70",observedAt:"2026-12-03T12:10:00Z"});
+const newObservationRows=a.periodGenerate(footballPeriods,secondObservation.scores,30,1);
+const twoEntryResults=a.periodCalculate(footballPeriods,secondObservation.scores,newObservationRows,[{...liveBill,basis:"REMAINING",entry:liveObs},{...liveBill,id:"L2",basis:"REMAINING"}],secondObservation);
+assert.equal(twoEntryResults[0].total,"2:0");assert.equal(twoEntryResults[0].values[0].score,"1:0");assert.equal(twoEntryResults[0].values[1].score,"0:0");
+assert.ok(Math.abs(twoEntryResults[0].values[0].net-180)<1e-7);assert.equal(twoEntryResults[0].values[1].net,-200);
+assert.equal(liveObs.scores.join(","),"1,0,0,0");
+assert.throws(()=>a.advanceObservation(footballPeriods,secondObservation,{...secondObservation,observedAt:"2026-12-03T12:09:00Z"}));
+assert.throws(()=>a.advanceObservation(footballPeriods,secondObservation,{...secondObservation,scores:[1,0,0,0],observedAt:"2026-12-03T12:11:00Z"}));
+assert.throws(()=>a.advanceObservation(footballPeriods,secondObservation,{...secondObservation,scores:[2,0,1,0],observedAt:"2026-12-03T12:11:00Z"}));
+assert.throws(()=>a.periodCalculate(footballPeriods,liveBase,liveRows,[{...liveBill,entry:secondObservation}],liveObs));
+assert.throws(()=>a.periodCalculate(footballPeriods,liveBase,liveRows,[{...liveBill,entry:liveObs}]));
+console.log("Multiple observations: independent bill entry scores, chronological order, frozen phases, no future snapshot: PASS");
