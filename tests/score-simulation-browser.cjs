@@ -326,9 +326,14 @@ const server=http.createServer((req,res)=>{
  assert.match(await page.locator("#accountMetrics").innerText(),/6,000\.00/);
  await page.locator("#accountV4Confirm").check();await page.locator("#accountV4Link").click();
  assert.equal(await page.locator("#accountEntries tbody tr").count(),1);
- await page.locator("#accountPending").selectOption({index:1});
- await page.locator("#accountRealAmount").fill("80");await page.locator("#accountRealDate").fill("2026-12-03");await page.locator("#accountReference").fill("Synthetic V4 receipt");
- await page.locator("#accountRealConfirm").check();await page.locator("#accountRecordReal").click();
+ await page.locator("#accountBillActualEntry").selectOption({index:1});
+ await page.locator("#actualBillAmount0").fill("80");await page.locator("#actualBillRef0").fill("Synthetic item receipt");
+ await page.locator("#accountBillActualDate").fill("2026-12-03");await page.locator("#accountBillActualReference").fill("Synthetic V4 receipt");
+ await page.locator("#accountBillActualConfirm").check();await page.locator("#accountBillActualApply").click();
+ assert.equal(await page.locator("#accountBillActualApply").isDisabled(),true);
+ assert.equal(await page.locator("#accountPending option").count(),1);
+ assert.match(await page.locator("#accountBillActualGrid").innerText(),/80\.00/);
+ console.log("Itemized actual browser confirmation and no second posting: PASS");
  assert.match(await page.locator("#accountMetrics").innerText(),/6,080\.00/);
  console.log("V4 account bridge browser separate actual confirmation and duplicate protection: PASS");
  await page.locator("#mpReviewHistoryQuery").fill("no-such-match");assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
