@@ -109,7 +109,10 @@ class OfficialMetadataRetentionTests(unittest.TestCase):
             self.assertEqual(M["retain_metadata"](r,prior),1)
             self.assertEqual(r["round"],value)
             self.assertEqual(r["fieldEvidence"]["round"],proof)
-            for change in (dict(aId="wrong"),dict(competition="Other"),dict(start="2026-12-03T19:00:00Z"),dict(gender="mixed"),dict(sourceConflicts=["disputed"]),dict(round="Final"),dict(checkedAt="2026-12-01T00:00:00Z")):
+            agreeing=dict(base,round=value)
+            self.assertEqual(M["retain_metadata"](agreeing,prior),0)
+            self.assertEqual(agreeing["fieldEvidence"]["round"],proof)
+            for change in (dict(aId="wrong"),dict(competition="Other"),dict(start="2026-12-03T19:00:00Z"),dict(gender="mixed"),dict(sourceConflicts=["disputed"]),dict(round="Final"),dict(status="postponed"),dict(checkedAt="2026-12-01T00:00:00Z")):
                 sample=dict(base,**change)
                 before=deepcopy(sample)
                 self.assertEqual(M["retain_metadata"](sample,prior),0)
