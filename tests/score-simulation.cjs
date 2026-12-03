@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -66,3 +66,11 @@ const one=a.defaults(),two=a.defaults();const stamp="2026-12-03T00:00:00Z";const
 assert.equal(a.loadLibrary(mem).items.length,0);a.saveLibrary(mem,{version:1,items:[entry]});assert.equal(JSON.stringify(a.loadLibrary(mem).items[0].data),JSON.stringify(one));
 assert.equal(a.librarySummary(one).best,1014);assert.equal(a.librarySummary(one).worst,-2968.5);assert.equal(a.libraryCompare(one,two).rows[0][5],0);two.scenarios[0][1]=1;assert.equal(a.libraryCompare(one,two).rows[0][5],null);two.config[4]="HT";assert.equal(a.libraryCompare(one,two).compatible,false);assert.ok(a.libraryCompare(one,two).rows.every(r=>r[5]===null));
 assert.throws(()=>a.saveLibrary(mem,{version:1,items:[entry,entry]}));assert.equal(a.loadLibrary(mem).items.length,1);assert.throws(()=>a.saveLibrary(mem,{version:1,items:Array.from({length:51},(_,i)=>({...entry,id:String(i)}))}));console.log("Local library validation, persistence and comparison: PASS");
+
+// Score Real is a retrospective review, with immutable copied plan and explicit scope.
+const real=a.defaults(), review=a.actualAnalysis(real,[0,0,0,0],true);
+assert.equal(review.score,"0:0");assert.equal(review.net,919);assert.equal(review.bills.length,8);assert.equal(review.comparisons.length,30);assert.equal(JSON.stringify(review.exact),"[1]");assert.equal(review.comparisons[0].delta,0);
+assert.throws(()=>a.actualAnalysis(real,[0,0],true));assert.throws(()=>a.actualAnalysis(real,[0,0,-1,0],true));assert.throws(()=>a.actualAnalysis(real,[0,0,0,0],false));assert.throws(()=>a.actualAnalysis(real,[0,0,0.1,0],true));
+const disabled=a.defaults();disabled.bets.forEach(b=>b[7]="No");assert.equal(a.actualAnalysis(disabled,[0,0,0,0],true).net,null);assert.equal(a.actualAnalysis(disabled,[0,0,0,0],true).range,"SKIP");
+const actualMemory={value:null,getItem(){return this.value;},setItem(k,v){this.value=v;}};const record={id:"actual-1",sourceId:"source-1",sourceName:"Example",sourceUpdated:"2026-12-01T00:00:00Z",created:"2026-12-03T00:00:00Z",matchId:"manual-1",teamA:"Team A",teamB:"Team B",date:"2026-12-02",evidence:"Manual example",confirmed:true,scores:[0,0,0,0],data:real};
+assert.equal(a.loadActualLog(actualMemory).items.length,0);a.saveActualLog(actualMemory,{version:1,items:[record]});real.bets[0][5]=2000;assert.equal(a.actualRecordValid(a.loadActualLog(actualMemory).items[0]).net,919);assert.throws(()=>a.actualRecordValid({...record,date:"2026-02-30"}));assert.throws(()=>a.actualRecordValid({...record,evidence:""}));assert.throws(()=>a.saveActualLog(actualMemory,{version:1,items:[record,record]}));assert.equal(a.loadActualLog(actualMemory).items.length,1);console.log("Score Real validation, frozen snapshot, comparison, storage: PASS");
