@@ -1024,6 +1024,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     if r.get('provider')=='ESPN':football_prior_dates.setdefault(r['id'],set()).add(date)
  results['football'],football_extra=football_future_rows(results['football'],days,today,football_prior_dates)
  # Optional providers have already completed in their independent workers.
+ try:badminton_calendar=read(BADMINTONAPI['CALENDAR'])
+ except (OSError,ValueError):badminton_calendar={}
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
   for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else days:
@@ -1081,6 +1083,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
    if sport=='badminton':
+    doc['tournamentCalendarCoverage']=BADMINTONAPI['enrich_fixture_calendar'](clean,badminton_calendar,dt.datetime.now(dt.timezone.utc))
     doc['duplicateReview']=badminton_duplicate_review(clean)
     doc['initialAliasReview']=badminton_initial_review(clean)
     doc['doublesOrderReview']=badminton_doubles_order_review(clean)
@@ -1095,6 +1098,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
     available[day.isoformat()]['initialAliasReviewPairs']=doc['initialAliasReview']['uniqueReviewPairs']
     available[day.isoformat()]['doublesOrderReviewPairs']=doc['doublesOrderReview']['uniqueReviewPairs']
+    available[day.isoformat()]['tournamentCalendarCoverage']=doc['tournamentCalendarCoverage']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
   if sport=='football':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
