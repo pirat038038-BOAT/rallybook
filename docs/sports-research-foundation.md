@@ -9,6 +9,9 @@ Public read-only companion to the existing private Sports Research V8.4.53.7 at 
 - Existing Elo RC is not promoted; tennis identity adapter remains pending. No private database or session handling in public repository.
 
 ## Verify
-Run node tests/sports-research-foundation.cjs and node --check dist/sports-research-ui.js. Run Python static server on localhost with dist as directory and open sports-research.html; then verify actual Sites source publication and hosted routes separately. GitHub commit is not proof of deployment.
+Run node tests/sports-research-foundation.cjs and node --check dist/sports-research-ui.js. Use an API-compatible preview server: `/api/data/*` must serve files from `dist/` and `/runtime-data.js` from `dist/runtime-data.js` (same routing as the existing site). A plain Python static server without the API mapping is not sufficient. Verify actual Sites source publication and hosted routes separately. GitHub commit is not proof of deployment.
 
 Next: verify browser and source parity, then canonical tennis ID mapping, leakage-safe archive, and authenticated local RC integration. Do not upload private databases or credentials.
+
+## V8.4.55 RC
+Daily, Monday-based weekly, and monthly quality trends, weighted coverage, explicit calendar missing days, invalid counts and missing price evidence, integer gap to research target and UTF-8 BOM CSV export. Coverage denominator is indexed fixtures only. Empty or unavailable reports do not become 0%. The 3660-day limit protects rendering. Fresh report age is checked every 30 seconds without provider requests. Fixed page script paths to comply with existing runtime data bridge. No change to private workspace or hourly workflow.

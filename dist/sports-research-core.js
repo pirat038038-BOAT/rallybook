@@ -1,4 +1,4 @@
-/* V8.4.54 public read-only research foundation; no private storage. */
+/* V8.4.55 public read-only research foundation; no private storage. */
 (function(root){
 'use strict';
 const SPORTS={tennis:'เทนนิส',football:'ฟุตบอล',basketball:'บาสเกตบอล',volleyball:'วอลเลย์บอล',badminton:'แบดมินตัน'};
@@ -37,5 +37,33 @@ function freshPrimary(sport,health,date,now){
  const matches=count(r?.matches),n=count(m?.matchesWithCompleteFreshPrices),coverage=pct(n,matches);
  return {market,matches,complete:coverage===null?null:n,coverage,generated};
 }
-const api={SPORTS,rowsFor,summarize,freshPrimary,validDate};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookResearch=api;
+// Calendar days not indexed are explicit unknowns, never zero fixtures.
+function quality(sport,docs,from,to,period='day'){
+ if(!['day','week','month'].includes(period))throw Error('Invalid period');
+ const rows=rowsFor(sport,docs,from,to),start=Date.parse(from+'T00:00:00Z'),end=Date.parse(to+'T00:00:00Z');
+ if((end-start)/86400000>=3660)throw Error('Date range exceeds 3660 days');
+ const byDate=new Map((rows||[]).map(r=>[r.date,r])),groups=new Map();
+ for(let t=start;t<=end;t+=86400000){
+  const d=new Date(t),date=d.toISOString().slice(0,10);
+  const key=period==='month'?date.slice(0,7):period==='week'?new Date(t-((d.getUTCDay()+6)%7)*86400000).toISOString().slice(0,10):date;
+  const g=groups.get(key)||{period:key,expectedDays:0,rows:[],missingDays:0,invalidCountDays:0,missingPriceDays:0};
+  g.expectedDays++;const r=byDate.get(date);
+  if(!r)g.missingDays++;
+  else {g.rows.push(r);if(r.matches===null)g.invalidCountDays++;if(r.priced===null)g.missingPriceDays++}
+  groups.set(key,g);
+ }
+ const target=sport==='tennis'?90:80;
+ return [...groups.values()].map(g=>{
+  const s=summarize(rows===null?null:g.rows);
+  const needed=s.coverage!==null?Math.max(0,Math.ceil(s.matches*target/100)-s.priced):null;
+  return {period:g.period,expectedDays:g.expectedDays,indexedDays:rows===null?null:g.rows.length,missingDays:rows===null?null:g.missingDays,invalidCountDays:rows===null?null:g.invalidCountDays,missingPriceDays:rows===null?null:g.missingPriceDays,matches:s.matches,priced:s.priced,priceDenominator:s.priceDenominator,coverage:s.coverage,target,needed,indexAvailable:rows!==null};
+ });
+}
+function qualityCSV(rows){
+ const fields=['period','expectedDays','indexedDays','missingDays','invalidCountDays','missingPriceDays','matches','priced','priceDenominator','coverage','target','needed','indexAvailable'];
+ const cell=v=>v===null||v===undefined?'':typeof v==='number'?String(v):String(v).replace(/^[=+\-@\t\r]/,"'const api={SPORTS,rowsFor,summarize,freshPrimary,validDate};");
+ // Only generated ISO period keys, boolean and numeric values; quote every cell.
+ return '\uFEFF'+[fields.join(','),...rows.map(r=>fields.map(k=>'"'+cell(r[k]).replace(/"/g,'""')+'"').join(','))].join('\r\n')+'\r\n';
+}
+const api={SPORTS,rowsFor,summarize,freshPrimary,validDate,quality,qualityCSV};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookResearch=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
