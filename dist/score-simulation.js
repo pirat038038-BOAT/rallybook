@@ -625,9 +625,110 @@ function initPrivateBackup(){
  window.addEventListener("storage",e=>{if(e.key===libraryKey||e.key===actualKey){clearPrivatePreview();privateStatus("คลังเปลี่ยนแปลง กรุณาตรวจไฟล์ใหม่");}});
 }
 
+
+/* Paired account ledger: model values and manually reported real cash are independent. */
+const accountKey="rallybook.score-simulation.accounts.v1",accountLimit=20,accountEntryLimit=200;
+function accountCents(v,positive=false){if(typeof v!=="string"||!/^-?\d{1,9}(?:\.\d{1,2})?$/.test(v.trim()))throw Error("กรอกจำนวนเงินไม่เกิน 9 หลักและทศนิยม 2 ตำแหน่ง");const n=Math.round(Number(v)*100);if(!Number.isSafeInteger(n)||(positive&&n<0))throw Error("จำนวนเงินไม่ถูกต้อง");return n;}
+function validCents(v){return Number.isSafeInteger(v)&&Math.abs(v)<=1e12;}
+function validateAccounts(book){
+ if(!book||book.version!==1||!Array.isArray(book.pairs)||book.pairs.length>accountLimit)throw Error("คลังบัญชีไม่ถูกต้อง");
+ const ids=new Set();let count=0;
+ for(const p of book.pairs){
+  if(!p||typeof p.id!=="string"||!p.id||ids.has(p.id)||typeof p.name!=="string"||!p.name.trim()||p.name.length>120||typeof p.simName!=="string"||!p.simName.trim()||p.simName.length>120||typeof p.realName!=="string"||!p.realName.trim()||p.realName.length>120||p.currency!=="THB"||!fixtureDateValid(p.openDate)||!validCents(p.simOpening)||p.simOpening<0||!validCents(p.realOpening)||p.realOpening<0||!Array.isArray(p.entries))throw Error("ข้อมูลคู่บัญชีไม่ถูกต้อง");
+  ids.add(p.id);count+=p.entries.length;const rowIds=new Set(),matches=new Set();
+  for(const e of p.entries){
+   if(!e||typeof e.id!=="string"||!e.id||rowIds.has(e.id)||!fixtureDateValid(e.date)||e.date<p.openDate||typeof e.note!=="string"||e.note.length>500)throw Error("ข้อมูลรายการบัญชีไม่ถูกต้อง");rowIds.add(e.id);
+   if(e.kind==="score"){
+    const a=actualRecordValid(e.record),key=e.record.matchId.trim().toLowerCase();
+    if(matches.has(key)||e.date!==e.record.date||a.net===null||!validCents(e.sim)||e.sim!==Math.round(a.net*100)||!Array.isArray(e.record.scores))throw Error("Score Real ซ้ำหรือไม่ตรงผลคำนวณ");matches.add(key);
+    if(e.real===null){if(e.realDate!==null||e.reference!=="")throw Error("ข้อมูลยอดจริงที่รอตรวจไม่ถูกต้อง");}
+    else if(!validCents(e.real)||!fixtureDateValid(e.realDate)||e.realDate<e.date||typeof e.reference!=="string"||!e.reference.trim()||e.reference.length>500)throw Error("ยอดจริงต้องมีวันและหลักฐาน");
+   }else if(e.kind==="cash"){
+    if(!["sim","real"].includes(e.side)||!["deposit","withdrawal","adjustment"].includes(e.action)||!validCents(e.amount)||e.amount===0||e.action==="deposit"&&e.amount<0||e.action==="withdrawal"&&e.amount>0||!e.note.trim())throw Error("รายการเงินเข้า/ออกไม่ถูกต้อง");
+   }else throw Error("ประเภทรายการไม่รองรับ");
+  }
+ }
+ if(count>accountEntryLimit||JSON.stringify(book).length>1000000)throw Error("คลังบัญชีเกิน 200 รายการหรือ 1 MB");
+ return book;
+}
+function loadAccounts(storage){const s=storage.getItem(accountKey);return s===null?{version:1,pairs:[]}:validateAccounts(JSON.parse(s));}
+function saveAccounts(storage,book){validateAccounts(book);storage.setItem(accountKey,JSON.stringify(book));}
+function addScoreEntry(pair,record,id,note=""){
+ const a=actualRecordValid(record);if(a.net===null)throw Error("ชุดนี้ไม่มีผลคำนวณ");
+ if(record.date<pair.openDate)throw Error("วันแข่งขันก่อนวันเปิดบัญชี");
+ if(pair.entries.some(e=>e.kind==="score"&&e.record.matchId.trim().toLowerCase()===record.matchId.trim().toLowerCase()))throw Error("Match ID นี้อยู่ในคู่บัญชีแล้ว");
+ return {...pair,entries:[...pair.entries,{id,kind:"score",date:record.date,note,record:cloneData(record),sim:Math.round(a.net*100),real:null,realDate:null,reference:""}]};
+}
+function confirmRealEntry(pair,id,amount,date,reference){
+ const e=pair.entries.find(e=>e.id===id&&e.kind==="score");if(!e||e.real!==null)throw Error("ไม่พบรายการรอกรอกยอดจริง");
+ if(!validCents(amount)||!fixtureDateValid(date)||date<e.date||typeof reference!=="string"||!reference.trim()||reference.length>500)throw Error("กรอกยอดสุทธิจริง วันที่ และหลักฐานให้ครบ");
+ return {...pair,entries:pair.entries.map(x=>x.id===id?{...x,real:amount,realDate:date,reference:reference.trim()}:x)};
+}
+function accountSummary(pair){
+ let sim=pair.simOpening,real=pair.realOpening,simPL=0,realPL=0,matchedSim=0,pending=0,simCash=0,realCash=0;
+ const events=[];
+ for(const e of pair.entries){
+  if(e.kind==="score"){
+   simPL+=e.sim;events.push({date:e.date,id:e.id,side:"sim",amount:e.sim,kind:"Score model"});
+   if(e.real===null)pending++;else{realPL+=e.real;matchedSim+=e.sim;events.push({date:e.realDate,id:e.id,side:"real",amount:e.real,kind:"Reported actual"});}
+  }else{if(e.side==="sim")simCash+=e.amount;else realCash+=e.amount;events.push({date:e.date,id:e.id,side:e.side,amount:e.amount,kind:e.action});}
+ }
+ const timeline=events.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)||a.side.localeCompare(b.side)).map(e=>{if(e.side==="sim")sim+=e.amount;else real+=e.amount;return {...e,sim,real};});
+ return {sim,real,simPL,realPL,matchedSim,delta:realPL-matchedSim,pending,matched:pair.entries.filter(e=>e.kind==="score"&&e.real!==null).length,simCash,realCash,timeline};
+}
+function accountToday(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
+function accountStatus(s){$("accountStatus").textContent=s;}
+function currentPair(book){const p=book.pairs.find(p=>p.id===$("accountSelect").value);if(!p)throw Error("เลือกคู่บัญชีก่อน");return p;}
+function updatePair(book,p){saveAccounts(window.localStorage,{version:1,pairs:book.pairs.map(x=>x.id===p.id?p:x)});refreshAccounts();}
+function accountSelectOptions(id,items,label){const sel=$(id),old=sel.value;sel.replaceChildren();const blank=el("option","เลือก");blank.value="";sel.append(blank);for(const item of items){const o=el("option",label(item));o.value=item.id;sel.append(o);}if(items.some(x=>x.id===old))sel.value=old;}
+function refreshAccounts(){
+ try{
+ const book=loadAccounts(window.localStorage);
+ accountSelectOptions("accountSelect",book.pairs,p=>p.name+" · "+p.currency);
+ accountSelectOptions("accountScore",loadActualLog(window.localStorage).items,r=>r.date+" · "+r.teamA+" – "+r.teamB+" · "+r.matchId);
+ const p=book.pairs.find(x=>x.id===$("accountSelect").value);
+ for(const id of ["accountMetrics","accountEntries","accountTimeline"])$(id).replaceChildren();
+ accountSelectOptions("accountPending",p?p.entries.filter(e=>e.kind==="score"&&e.real===null):[],e=>e.record.matchId+" · "+e.date);
+ if(!p)return;
+ const a=accountSummary(p),m=n=>money(n/100);
+ table("accountMetrics",["รายการ","บัญชีจำลอง: "+p.simName,"บัญชีจริงที่บันทึกเอง: "+p.realName],[["ยอดเปิด",m(p.simOpening),m(p.realOpening)],["เงินเข้า/ออกและปรับยอดสุทธิ",m(a.simCash),m(a.realCash)],["ผลตาม Score / ยอดจริงที่ยืนยัน",m(a.simPL),m(a.realPL)],["ยอดคงเหลือที่บันทึก",m(a.sim),m(a.real)],["P/L เฉพาะ Match ที่ยืนยันทั้งคู่",m(a.matchedSim),m(a.realPL)],["ส่วนต่างจริง − จำลอง (เฉพาะ Match ที่ยืนยัน)", "—",a.matched?m(a.delta):"—"],["Match รอยอดจริง",a.pending,a.pending]]);
+ table("accountEntries",["วันที่","ประเภท","Match ID / รายการ","สกอร์","จำลอง","ยอดจริง","วันที่ยอดจริง","หลักฐาน / หมายเหตุ"],p.entries.map(e=>e.kind==="score"?[e.date,"Score Real",e.record.matchId,actualRecordValid(e.record).score,m(e.sim),e.real===null?"รอยอดจริง":m(e.real),e.realDate||"—",e.reference||e.note]:[e.date,e.action,e.side==="sim"?p.simName:p.realName,"—",e.side==="sim"?m(e.amount):"—",e.side==="real"?m(e.amount):"—","—",e.note]));
+ table("accountTimeline",["วันที่","เหตุการณ์","ฝั่ง","จำนวน","ยอดจำลอง","ยอดจริงที่บันทึก"],a.timeline.map(e=>[e.date,e.kind,e.side,m(e.amount),m(e.sim),m(e.real)]));
+ }catch(e){accountStatus(e.message);}
+}
+function createAccountPair(){try{
+ const book=loadAccounts(window.localStorage),value=id=>$(id).value.trim(),p={id:crypto.randomUUID(),name:value("accountName"),simName:value("accountSimName"),realName:value("accountRealName"),currency:"THB",openDate:value("accountOpenDate"),simOpening:accountCents(value("accountSimOpening"),true),realOpening:accountCents(value("accountRealOpening"),true),entries:[]};
+ saveAccounts(window.localStorage,{version:1,pairs:[...book.pairs,p]});refreshAccounts();$("accountSelect").value=p.id;refreshAccounts();accountStatus("สร้างคู่บัญชีแล้ว");
+ }catch(e){accountStatus(e.message);}}
+function linkAccountScore(){try{
+ if(!$("accountUnitConfirm").checked)throw Error("ยืนยันว่าจำนวนเงินในชุดจำลองเป็น THB ก่อน");
+ const book=loadAccounts(window.localStorage),p=currentPair(book),r=loadActualLog(window.localStorage).items.find(r=>r.id===$("accountScore").value);if(!r)throw Error("เลือก Score Real ที่บันทึกแล้ว");
+ updatePair(book,addScoreEntry(p,r,crypto.randomUUID()));$("accountUnitConfirm").checked=false;accountStatus("บันทึกผลจำลองแล้ว • ยอดจริงยังรอตรวจ ไม่เปลี่ยนบัญชีจริง");
+ }catch(e){accountStatus(e.message);}}
+function recordAccountReal(){try{
+ if(!$("accountRealConfirm").checked)throw Error("ยืนยันว่าเป็นยอดสุทธิจริงจากหลักฐาน ไม่ใช่เงินรับรวมทุน");
+ const book=loadAccounts(window.localStorage),p=currentPair(book),id=$("accountPending").value,n=accountCents($("accountRealAmount").value),date=$("accountRealDate").value,ref=$("accountReference").value;
+ if(!window.confirm("ยืนยันยอดสุทธิจริงที่กรอก "+fmt(n/100)+" THB?"))return;
+ updatePair(book,confirmRealEntry(p,id,n,date,ref));$("accountRealConfirm").checked=false;$("accountRealAmount").value="";$("accountReference").value="";accountStatus("บันทึกยอดจริงที่ยืนยันเองแล้ว");
+ }catch(e){accountStatus(e.message);}}
+function recordAccountCash(){try{
+ const book=loadAccounts(window.localStorage),p=currentPair(book),action=$("accountCashAction").value,side=$("accountCashSide").value,amount=accountCents($("accountCashAmount").value,action!=="adjustment"),note=$("accountCashNote").value.trim();
+ if(!window.confirm("บันทึกรายการเงินเข้า/ออก/ปรับยอด เฉพาะบัญชีที่เลือก?"))return;
+ updatePair(book,{...p,entries:[...p.entries,{id:crypto.randomUUID(),kind:"cash",date:$("accountCashDate").value,side,action,amount:action==="withdrawal"?-amount:amount,note}]});$("accountCashAmount").value="";$("accountCashNote").value="";accountStatus("บันทึกรายการเงินแล้ว");
+ }catch(e){accountStatus(e.message);}}
+function exportAccount(){try{const p=currentPair(loadAccounts(window.localStorage)),a=accountSummary(p),q=v=>typeof v==="number"?String(v):'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';
+ const rows=[["Pair","Currency","Opening date","Model opening","Reported real opening"],[p.name,p.currency,p.openDate,p.simOpening/100,p.realOpening/100],[],["Date","Entry ID","Kind","Side","Amount","Model balance","Reported real balance"],...a.timeline.map(e=>[e.date,e.id,e.kind,e.side,e.amount/100,e.sim/100,e.real/100]),[],["Match ID","Score","Model net","Reported real net","Actual date","Reference"],...p.entries.filter(e=>e.kind==="score").map(e=>[e.record.matchId,actualRecordValid(e.record).score,e.sim/100,e.real===null?"PENDING":e.real/100,e.realDate,e.reference])];
+ const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),link=el("a");link.href=url;link.download="rallybook-paired-accounts.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){accountStatus(e.message);}}
+function initAccounts(){
+ for(const id of ["accountOpenDate","accountRealDate","accountCashDate"])$(id).value=accountToday();
+ $("accountCreate").addEventListener("click",createAccountPair);$("accountSelect").addEventListener("change",()=>{$("accountUnitConfirm").checked=false;$("accountRealConfirm").checked=false;refreshAccounts();});$("accountRefresh").addEventListener("click",refreshAccounts);$("accountLink").addEventListener("click",linkAccountScore);$("accountRecordReal").addEventListener("click",recordAccountReal);$("accountCashAdd").addEventListener("click",recordAccountCash);$("accountExport").addEventListener("click",exportAccount);
+ window.addEventListener("storage",e=>{if(e.key===accountKey||e.key===actualKey)refreshAccounts();});refreshAccounts();
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();
