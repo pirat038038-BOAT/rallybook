@@ -426,6 +426,50 @@ function workbookFormulaReport(x,rows){
  sheets[1].conditions=[{range:"B30",style:3,f:'B30="INVALID INPUT"'}];
  sheets[14].conditions=[{range:"H7:H11",style:0,f:'H7="PASS"'},{range:"H7:H11",style:1,f:'H7="FAIL"'}];
  S(13).push([6,"Data validation","Sport and status dropdowns, numeric checks, duplicate ID checks, and conditional colors; paste can bypass Excel validation. Import preview remains authoritative."]);
+ // Native charts use ordinary worksheet ranges, including reserved log slots.
+ const reviewHeader=reviewStart-1;
+ S(12)[reviewHeader-1].push("Log slot","Cumulative settled stake","Cumulative ROI","Bankroll");
+ let runningStake=0;
+ for(let i=0;i<capacity;i++){
+  const row=reviewStart+i,j=7+i,record=rows[i],rr=S(12)[row-1],cum=rr[3].value;
+  if(record&&profit(record)!==null)runningStake+=record.stake;
+  rr.push(i+1,runningStake,runningStake?cum/runningStake:null,x.bank+cum);
+  cell(12,row,9,(i===0?"0":"I"+(row-1))+'+IF(ISNUMBER(\'11 Bet Log\'!I'+j+'),\'11 Bet Log\'!G'+j+',0)',false);
+  cell(12,row,10,'IF(I'+row+'>0,D'+row+'/I'+row+',"")',false);
+  cell(12,row,11,I("bank")+"+D"+row,false);
+ }
+ sheets[12].charts=[
+  ["Cumulative P/L","Cumulative P/L",3,"15803D","0.00"],
+  ["Cumulative realized ROI","ROI",9,"0E7490","0.00%"],
+  ["Drawdown from peak","Drawdown",5,"B51F32","0.00"],
+  ["Simulated bankroll","Bankroll",10,"2563EB","0.00"]
+ ].map(([title,yTitle,yCol,color,yFormat],i)=>({title,yTitle,yFormat,xTitle:"Bet Log slot (row order)",xFormat:"0",startRow:reviewStart,anchorCol:12,anchorRow:1+i*10,heightRows:9,labels:false,series:[{name:yTitle,xCol:7,yCol,count:capacity,color}]}));
+ // Sport groups are fixed. Market groups are the first 12 distinct existing labels;
+ // future/unlisted values stay in a remainder group so totals always reconcile.
+ const escCriterion=ref=>'"="&SUBSTITUTE(SUBSTITUTE(SUBSTITUTE('+ref+',"~","~~"),"*","~*"),"?","~?")';
+ const marketLabels=[...new Map(rows.map(q=>[q.market.toLowerCase(),q.market])).values()].slice(0,12);
+ function addGroups(title,labels,key,sourceCol){
+  S(0).push([], [title],["Group","Net P/L","Settled stake","Realized ROI"]);
+  const first=S(0).length+1;let usedPL=0,usedStake=0;
+  for(const label of labels){
+   const found=rows.filter(q=>q[key].toLowerCase()===label.toLowerCase()),m=review(found),n=S(0).length+1,crit=escCriterion("A"+n);
+   usedPL+=m.cumulative;usedStake+=m.stake;S(0).push([label,m.cumulative,m.stake,m.roi]);
+   cell(0,n,2,"SUMIF("+R(sourceCol)+","+crit+","+R("I")+")",false);
+   cell(0,n,3,"SUMPRODUCT(--("+R(sourceCol)+"=A"+n+"),--ISNUMBER("+R("I")+"),"+R("G")+")",false);
+   cell(0,n,4,'IF(C'+n+'>0,B'+n+'/C'+n+',"")',false);
+  }
+  const n=S(0).length+1,otherPL=tail.cumulative-usedPL,otherStake=tail.stake-usedStake;
+  S(0).push(["Other / unlisted",otherPL,otherStake,otherStake?otherPL/otherStake:null]);
+  cell(0,n,2,net+(labels.length?"-SUM(B"+first+":B"+(n-1)+")":""),false);
+  cell(0,n,3,stake+(labels.length?"-SUM(C"+first+":C"+(n-1)+")":""),false);
+  cell(0,n,4,'IF(C'+n+'>0,B'+n+'/C'+n+',"")',false);
+  return {first,count:labels.length+1};
+ }
+ const sportChart=addGroups("Performance by sport",Object.values(fixtureSports),"sport","C"),marketChart=addGroups("Performance by market (existing labels, max 12)",marketLabels,"market","D");
+ sheets[0].charts=[sportChart,marketChart].map((g,i)=>({kind:"bar",title:i?"Net P/L by market":"Net P/L by sport",yTitle:"Net P/L",startRow:g.first,anchorCol:5,anchorRow:1+i*13,heightRows:12,labels:true,series:[{name:"Net P/L",xCol:0,yCol:1,count:g.count,color:"0E7490"}]}));
+ sheets[11].filterRange="A6:R"+last;
+ S(13).push([7,"Charts","Native Excel charts: cumulative P/L, realized ROI, drawdown, bankroll and net P/L by sport/market. X = log slot in row order; unused slots carry forward. New market labels not listed at export go to Other / unlisted."]);
+
 
  return sheets;
 }
