@@ -23,6 +23,6 @@ async function workbookRead(file){
  return Array.from(rows,r=>r||[]);}
  const input=await sheet("01 Inputs"),log=await sheet("11 Bet Log");
  const x={};for(const [i,[k,label]] of fields.entries()){const row=input[i+5]||[];if(String(row[0]).trim()!==label)throw Error("Inputs label mismatch at row "+(i+6)+": "+label);x[k]=typeof row[1]==="number"?row[1]:NaN;}
- const header=log[5]||[];if(columns.some((c,i)=>String(header[i]??"").trim()!==c))throw Error("Bet Log headers do not match source template");
- return {x,raw:log.slice(6),names};
+ const header=log[5]||[];if(baseColumns.some((c,i)=>String(header[i]??"").trim()!==c)||matchFields.some(([,label],i)=>header[11+i]!=null&&String(header[11+i]).trim()!==""&&String(header[11+i]).trim()!==label))throw Error("Bet Log headers do not match source template");
+ return {x,raw:log.slice(6).map(a=>[...a.slice(0,11),...matchFields.map(([,label],i)=>String(header[11+i]??"").trim()===label?a[11+i]:"")]),names};
 }
