@@ -13,7 +13,7 @@ function windowFor(now){
  return {today,from:iso(t-90*DAY),split:iso(t-21*DAY),to:iso(t-DAY)};
 }
 function build(io,lib,now){
- const w=windowFor(now),{R,E,P,M,G,F}=lib,errors=[],docs={};
+ const w=windowFor(now),{R,E,P,M,G,F,Q}=lib,errors=[],docs={};
  for(const [k,path] of Object.entries({tennis:'daily/index.json',sports:'sports-daily/index.json',enrichment:'sports-daily/enrichment-health.json',health:'daily/update-health.json'})){
   try{docs[k]=io.json(path)}catch{errors.push(k)}
  }
@@ -44,6 +44,7 @@ function build(io,lib,now){
   }catch{r.status='analysis_error';r.models=[];errors.push(sport+':analysis')}
   report.sports.push(r);
  }
+ if(Q){for(const [k,path] of Object.entries({quota:'odds-history/free-quota-plan.json',fallback:'sports-daily/fallback-odds-health.json',reconcile:'daily/reconciliation-report.json'})){try{docs[k]=io.json(path)}catch{errors.push(k)}}report.monitor=Q.build(docs,report)}
  return report;
 }
 function validate(report){

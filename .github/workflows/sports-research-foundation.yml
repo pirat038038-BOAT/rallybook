@@ -19,6 +19,7 @@ on:
       - 'tests/sports-research-football.cjs'
       - 'tests/sports-research-rating-history.cjs'
       - 'tests/sports-research-auto.cjs'
+      - 'tests/sports-research-monitor.cjs'
       - 'scripts/build-research-auto-analysis.cjs'
       - '.github/workflows/hourly-tennis-data.yml'
       - '.github/workflows/sports-research-foundation.yml'
@@ -68,3 +69,5 @@ jobs:
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-rating-history.cjs
       - run: node --check dist/sports-research-auto-ui.js
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-auto.cjs
+      - run: node --check dist/sports-research-monitor-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-monitor.cjs
