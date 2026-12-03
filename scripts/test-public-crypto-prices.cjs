@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {normalize,merge,requestUrl,day}=require('./update-public-crypto-prices.cjs');
+const now='2026-12-03T12:00:00Z',ts=Date.parse('2026-12-03T11:59:00Z')/1000;
+const rows=normalize({bitcoin:{usd:123.45,thb:4500,last_updated_at:ts},ethereum:{usd:0,last_updated_at:ts},unknown:{usd:10,last_updated_at:ts}},now);
+assert.equal(rows.length,2);assert.ok(rows.every(r=>r.coin==='bitcoin'));assert.equal(rows.find(r=>r.quote==='USD').price,'123.45000000');assert.equal(day('2026-12-02T18:00:00Z'),'2026-12-03');
+assert.throws(()=>normalize({bitcoin:{usd:1,last_updated_at:ts+600}},now));assert.throws(()=>normalize({bitcoin:{usd:0.000000001,last_updated_at:ts}},now));
+const empty={version:1,source:'CoinGecko',prices:[]},b=merge(empty,rows,now);
+assert.equal(b.prices.length,2);assert.equal(merge(b,rows,now).prices.length,2);
+const later=normalize({bitcoin:{usd:200,last_updated_at:ts+30}},now);assert.equal(merge(b,later,now).prices.find(r=>r.quote==='USD').price,'200.00000000');
+assert.equal(merge(b,[],'2028-01-01T00:00:00Z').prices.length,0);
+assert.throws(()=>merge({...empty,prices:[{...rows[0],coin:'unknown'}]},rows,now));
+const url=requestUrl();assert.equal(url.hostname,'api.coingecko.com');assert.equal(url.searchParams.get('ids').split(',').length,10);assert.equal(url.searchParams.get('vs_currencies'),'thb,usd,eur');assert.equal(url.searchParams.has('x_cg_demo_api_key'),false);
+console.log('Public crypto collector synthetic tests passed');
