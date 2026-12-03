@@ -24,4 +24,27 @@ function dates(from,to=from){if(!dateOK(from)||!dateOK(to)||to<from)throw Error(
 function suggestMapping(table,rows){const sc=C.schemas[table];if(!sc||!Array.isArray(rows)||!Array.isArray(rows[0])||!rows[0].length||rows[0].length>256)throw Error("Invalid header row");const h=rows[0].map(norm);return sc.headers.map((v,i)=>sc.derived.includes(i)?-1:h.indexOf(norm(v)));}
 function mappedRows(table,rows,mapping){const sc=C.schemas[table];if(!sc||!Array.isArray(rows)||!Array.isArray(rows[0])||rows.length>10001||rows[0].length>256||!Array.isArray(mapping)||mapping.length!==sc.headers.length)throw Error("Invalid mapping");const used=new Set();for(let i=0;i<mapping.length;i++){const j=mapping[i];if(!Number.isInteger(j)||j< -1||j>=rows[0].length||sc.derived.includes(i)&&j!==-1||j<0&&sc.required.includes(i)||j>=0&&used.has(j))throw Error("Required / duplicate / invalid mapping: "+sc.headers[i]);if(j>=0)used.add(j);}return [sc.headers,...rows.slice(1).map(r=>mapping.map(j=>j<0?"":r[j]??""))];}
 
-return {sports,paths,adapt,plan,sportsPlan,paste,dateOK,dates,suggestMapping,mappedRows};});
+
+/* Explicitly reviewed source changes. Never change identity, QA-approved scores, or manual notes. */
+function changes(db,batch){
+ const matches=new Map(db["MATCH DB"].map(r=>[norm(r[0]),r])), scores=new Map(db["SCORE DB"].map(r=>[norm(r[1])+"|"+norm(r[2]),r])), incoming=new Map(), blocked=new Set(), out=[];
+ for(const r of batch.tables["MATCH DB"].slice(1)){const k=norm(r[0]),p=incoming.get(k);if(p&&[1,2,3,10,11,12,22].some(i=>norm(p[i])!==norm(r[i])))blocked.add(k);else incoming.set(k,r);}
+ const incomingScore=new Map();for(const s of batch.tables["SCORE DB"].slice(1)){const k=norm(s[1]),p=incomingScore.get(k);if(p&&[3,4].some(i=>norm(p[i])!==norm(s[i])))blocked.add(k);else incomingScore.set(k,s);}
+ const identity=(a,b)=>[1,3,10,11,22].every(i=>norm(a[i])===norm(b[i]));
+ const transitions={UPCOMING:["LIVE","FINAL","CANCELLED","POSTPONED","RETIRED","WITHDRAWN"],LIVE:["FINAL","CANCELLED","POSTPONED","RETIRED","WITHDRAWN"],POSTPONED:["UPCOMING","LIVE","FINAL","CANCELLED"]};
+ for(const [k,r] of incoming){const old=matches.get(k);if(!old||blocked.has(k)||!identity(old,r)||!/^RB:/.test(old[0])||!/^Rallybook:/.test(old[22]))continue;
+ const oldStatus=clean(old[12]).toUpperCase(),newStatus=clean(r[12]).toUpperCase();
+ if(oldStatus!==newStatus&&(transitions[oldStatus]||[]).includes(newStatus))out.push({table:"MATCH DB",key:old[0],field:12,before:old[12],after:r[12],baseline:old.slice()});
+ const s=incomingScore.get(k),prev=scores.get(k+"|ft");
+ if(s&&prev&&norm(prev[9])==="pending"&&norm(prev[5])==="final"&&norm(prev[8]).startsWith(norm(old[22])+" ·")&&norm(s[9])==="pending"&&norm(s[5])==="final"&&norm(newStatus)==="final"&&[3,4].some(i=>norm(prev[i])!==norm(s[i])))out.push({table:"SCORE DB",key:prev[1]+"|"+prev[2],field:"score",before:prev[3]+":"+prev[4],after:s[3]+":"+s[4],values:[s[3],s[4]],baseline:prev.slice()});
+ }
+ return out;
+}
+function applyChanges(db,batch,selected){if(!Array.isArray(selected)||!selected.length)throw Error("Select changes first");const fresh=changes(db,batch),byKey=new Map(fresh.map(x=>[x.table+"|"+x.key,x])),seen=new Set(),next={...db,"MATCH DB":db["MATCH DB"].slice(),"SCORE DB":db["SCORE DB"].slice()};
+ for(const x of selected){const k=x.table+"|"+x.key,y=byKey.get(k);if(seen.has(k)||!y||JSON.stringify(x)!==JSON.stringify(y))throw Error("Source change or local record changed; preview again");seen.add(k);const sc=C.schemas[x.table],at=next[x.table].findIndex(r=>sc.key(r)===x.key);if(at<0)throw Error("Record not found");const r=next[x.table][at].slice();if(x.table==="MATCH DB")r[12]=y.after;else{r[3]=y.values[0];r[4]=y.values[1];r[9]="PENDING";}next[x.table][at]=r;}
+ return next;
+}
+function history(log){return log.filter(r=>r[1]==="SPORTS SOURCE RUN").map(r=>{try{const v=JSON.parse(r[2]);if(!Array.isArray(v)||v.length!==10||!dateOK(v[0])||!Object.hasOwn(sports,v[1])||!["local","live"].includes(v[2])||!["OK","ERROR"].includes(v[8]))return null;return v;}catch{return null;}}).filter(Boolean);}
+function historySummary(rows){const groups=new Map();for(const r of rows){const k=String(r[0]).slice(0,7)+"|"+r[1],g=groups.get(k)||[String(r[0]).slice(0,7),r[1],0,0,0,0];g[2]++;if(r[8]==="OK")g[3]++;else g[4]++;g[5]+=Number(r[7])||0;groups.set(k,g);}return [...groups.values()].sort((a,b)=>b[0].localeCompare(a[0])||a[1].localeCompare(b[1]));}
+
+return {sports,paths,adapt,plan,sportsPlan,paste,dateOK,dates,suggestMapping,mappedRows,changes,applyChanges,history,historySummary};});
