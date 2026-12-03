@@ -26,3 +26,33 @@ assert(C.historyPriceChart([]).includes('ยังไม่มีแมตช์
 const gapChart=C.historyPriceChart([chartMatch,{...missingQuote,date:'2026-11-02'},{...chartOther,date:'2026-11-03'}]);
 assert(/<path d="M[^"]+ M[^"]+" fill="none" stroke="#16644f"/.test(gapChart),'missing price must break line');
 console.log('Career historical paired price chart: exact selected side, all disciplines, gaps, rank average, provenance and outcome markers passed');
+
+
+function priceMarks(html,key){
+ return [...html.matchAll(new RegExp('<g data-series="'+key+'" data-result="([^"]+)"[^>]*>[\\s\\S]*?<\\/g>','g'))].map(m=>({result:m[1],svg:m[0]}));
+}
+const singles=C.historyPriceChart([chartMatch,chartOther,{...chartMatch,id:'pending',date:'2026-11-03',status:'scheduled'},{...chartMatch,id:'tie',date:'2026-11-04',prices:{...chartMatch.prices,values:[2,2]}}]);
+const aMarks=priceMarks(singles,'own'),bMarks=priceMarks(singles,'opp');
+assert.deepEqual(aMarks.map(m=>m.result),['won','lost','pending','won']);
+assert.deepEqual(bMarks.map(m=>m.result),['lost','won','pending','lost']);
+for(const marks of [aMarks,bMarks,priceMarks(singles,'rank')])for(const m of marks){
+ const color={won:'#0057C2',lost:'#C62828',pending:'#737b87'}[m.result];
+ assert(m.svg.includes('fill="'+color+'"')||m.svg.includes('stroke="'+color+'"'));
+ const point=m.svg.match(/<circle[^>]* cy="([^"]+)"/);
+ const square=m.svg.match(/<rect[^>]* y="([^"]+)"/);
+ const y=point?Number(point[1]):Number(square[1])+4;
+ const label=Number(m.svg.match(/<text[^>]* y="([^"]+)"/)[1]);
+ assert(label<=y-10+1e-8,'all labels must be above their points');
+}
+for(const color of ['#16644f','#d97706']){
+ const line=singles.match(new RegExp('<path[^>]* stroke="'+color+'"[^>]*>'));
+ assert(line&&!line[0].includes('stroke-dasharray'),'price paths must be solid');
+}
+assert(bMarks[3].svg.includes('r="6" fill="none" stroke="#C62828"'),'equal quotes preserve both results');
+const tieLabels=[aMarks[3],bMarks[3]].map(m=>Number(m.svg.match(/<text[^>]* y="([^"]+)"/)[1]));
+assert(Math.abs(tieLabels[0]-tieLabels[1])>=12);
+assert(priceMarks(gapChart,'own').length===2&&priceMarks(gapChart,'opp').length===2);
+const mixed=C.historyPriceChart([pair]);
+assert.equal(priceMarks(mixed,'own')[0].result,'won');
+assert.equal(priceMarks(mixed,'opp')[0].result,'lost');
+console.log('Career price A/B solid lines, inverse result colors, above-point labels and equal-price markers passed');
