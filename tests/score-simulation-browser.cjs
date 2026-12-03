@@ -259,6 +259,22 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpLibraryOpen").click();await page.locator("#mpTemplateApply").click();
  assert.equal(await page.locator("#mpBillGrid tbody tr").first().locator("select").nth(4).inputValue(),"COMPLETED_UNITS");
  console.log("Mixed score unit controls and unresolved guard browser test: PASS");
+ // Chart uses the same diagnostic filter, retains nulls, and pages alternatives without summing them.
+ await page.locator("#mpSport").selectOption("Football");await page.locator("#mpProfileApply").click();
+ await page.locator("#mpCount").fill("60");await page.locator("#mpPhase").selectOption("1");await page.locator("#mpGenerate").click();
+ assert.equal(await page.locator("#mpNetChart [data-point]").count(),30);
+ assert.equal(await page.locator("#mpNetChart [data-indicator]").count(),30);
+ await page.locator("#mpChartPage").selectOption("2");
+ assert.equal(await page.locator("#mpNetChart [data-point]").first().getAttribute("data-point"),"31");
+ await page.locator("#mpAddBill").click();await page.locator("#mpBillGrid tbody tr").nth(1).locator("select").nth(1).selectOption("OU");
+ await page.locator("#mpChartMarket").selectOption("OU");
+ assert.equal(await page.locator("#mpChartPage").inputValue(),"1");
+ assert.equal(await page.locator("#mpMarketBreakdown tbody tr").count(),2);
+ await page.locator("#mpRuleFilter").selectOption("INVALID");
+ assert.equal(await page.locator("#mpNetChart [data-point]").count(),0);
+ await page.locator("#mpRuleFilter").selectOption("ALL");
+ assert.equal(await page.locator("#mpNetChart [data-point]").count(),30);
+ console.log("Scenario chart browser indicators, paging, market and rule filtering: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
