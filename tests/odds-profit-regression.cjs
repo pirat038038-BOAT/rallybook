@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -49,6 +49,21 @@ assert.equal(groupReview(extended.good,"day").length,2);
 assert.equal(groupReview(extended.good,"matchId").length,1);
 assert.deepEqual(stageRows(backupRead(JSON.stringify({schema:1,inputs:x,log:extended.good})).raw,[]).good,extended.good);
 assert.equal(stageRows(csvRows(csvRead('Match ID,Date,Sport,Market,Selection,Odds,Stake,Status\nOLD,2026-01-01,Tennis,Winner,A,2,10,Win')),[]).good[0].matchId,"");
+const date="2026-12-03";
+assert.equal(fixturePath("tennis",date),"daily/dates/2026-12-03.json.gz");
+assert.throws(()=>fixturePath("../private",date));assert.throws(()=>fixturePath("football","2026-02-30"));
+const tennis={date,events:{e:{title:"Demo ITF",country:"TH"}},players:{a:{name:"Alpha"},b:{name:"Beta"}},matches:[["t1","10:00","e","a","b","scheduled"],["bad","11:00","e","a","unknown","scheduled"]]};
+assert.equal(fixtureRows(tennis,"tennis",date).rows[0].league,"Demo ITF");
+assert.equal(fixtureRows(tennis,"tennis",date).skipped,1);
+for(const sport of ["football","basketball","volleyball","badminton"]){
+ const m={id:"m1",date,a:"Alpha",b:"Beta",competition:"Demo",country:"TH",status:"completed",time:"12:00",prices:[2,2]};
+ assert.equal(fixturePath(sport,date),"sports-daily/"+sport+"/"+date+".json.gz");
+ const data=fixtureRows({sport,date,matches:[m,m]},sport,date);
+ assert.equal(data.rows.length,1);assert.equal(data.skipped,1);
+ assert.equal(data.rows[0].matchId,sport+":m1");assert.equal(data.rows[0].league,"Demo");assert.equal(data.rows[0].prices,undefined);
+ assert.equal(fixtureRows({sport,date,matches:[m,{...m,b:"Other"}]},sport,date).rows.length,0);
+ assert.throws(()=>fixtureRows({sport,date:"2026-12-02",matches:[m]},sport,date));
+}
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
