@@ -100,3 +100,13 @@ const web=Array(C.schemas["WEB DB"].headers.length).fill("");web[0]="bank-real";
 const savedRec=R.restore({schema:"Rev37",db:rd,simulationLedger:ledger,reconciliation:rec});assert.equal(savedRec.reconciliation.checkpoints.length,3);assert.deepEqual(R.restore({schema:"Rev37",db:rd}).reconciliation,{links:[],checkpoints:[]});assert.throws(()=>R.restore({schema:"Rev37",db:rd,simulationLedger:ledger,reconciliation:{...rec,links:[{...link,currency:"USD"}]}}));
 assert.equal(rd["FINANCE TX"].length,0);assert.equal(JSON.stringify(ledger),ledgerBefore);
 console.log("PASS: same-date statement comparison, sparse period grouping, changes, duplicate/currency/account validation and legacy restore");
+
+
+const stmt=[["Ref","Currency","Date","Balance"],["duplicate","THB","2026-12-01","1000"],["ok","THB","2026-12-03","850"],["conflict","THB","2026-12-02","999"],["wrong","USD","2026-12-04","5"],["a","THB","2026-12-05","2"],["b","THB","2026-12-05","3"],["future","THB","2027-01-06","5"]];
+const stp=A.statementPreview(rec,rd,ledger,link.id,stmt,[2,3,1,0],"2027-01-05T12:00:00Z","2027-01-05");
+assert.equal(stp.ready.length,1);assert.equal(stp.ready[0].actual,85000);assert.equal(stp.rows.filter(x=>x.status==="DUPLICATE").length,1);assert.equal(stp.rows.filter(x=>x.status==="ERROR").length,5);assert.throws(()=>A.statementPreview(rec,rd,ledger,link.id,stmt,[2,2,1,0],"2027-01-05T12:00:00Z","2027-01-05"));
+const b2=bank.slice();b2[0]="BANK-REAL2";const rd2={...rd,"BANK DB":[bank,b2]},l2={...link,id:"REC-test2",simId:"SIM-B",realId:"BANK-REAL2"},rec2={links:[link,l2],checkpoints:[...rec.checkpoints,{...checkpoint("b1","2026-12-01",50000),linkId:l2.id},{...checkpoint("b2","2027-01-04",70000),linkId:l2.id}]};
+const cd=A.consolidatedReconciliation(rec2,rd2,ledger,{currency:"THB",threshold:0.5});assert.equal(cd.length,3);assert.equal(cd[0].simulated,150000);assert.equal(cd[0].actual,150000);assert.equal(cd[1].status,"INCOMPLETE");assert.equal(cd[1].coverage,50);assert.equal(cd[1].simulated,null);assert.equal(cd[2].difference,1100);assert.equal(cd[2].status,"ALERT");
+const cm=A.consolidatedReconciliation(rec2,rd2,ledger,{currency:"THB",period:"month"});assert.equal(cm[0].date,"2026-12-01");assert.equal(cm[1].date,"2027-01-04");assert.equal(A.consolidatedReconciliation(rec2,rd2,ledger,{currency:"THB",group:"CASH"})[1].matched,1);
+const z={links:[link],checkpoints:[checkpoint("z","2026-12-01",0)]};assert.equal(A.consolidatedReconciliation(z,rd,ledger,{currency:"THB"})[0].status,"ZERO BASE");assert.equal(A.consolidatedReconciliation(z,rd,ledger,{currency:"THB"})[0].variance,null);
+console.log("PASS: statement mapping, conflicting rows, exact-date consolidated coverage, latest complete period, variance and zero base");
