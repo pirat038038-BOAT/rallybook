@@ -337,6 +337,29 @@ function renderManualJournal(p){
 function renderLog(p){para(p,"Manual: กรอกหรือแก้ไขข้อมูลทุกช่องเองได้ · Auto: เปิดตัวเลือก Rallybook ด้านล่างเพื่อดึงการแข่งขันและประวัติราคาที่เลือกทุกชั่วโมง · ข้อมูลที่กรอกเองและ Bet Log จะไม่ถูกเขียนทับโดย Auto; แหล่งอ้างอิงการแข่งขันแสดงใน Fixture Source; ID ของรายการยังต้องไม่ซ้ำ");const g=el("div",null,"grid"),labels=["ID","Date","Sport","Market","Selection","Decimal odds","Stake","Status","Notes",...matchFields.map(a=>a[1])];logInputs={};labels.forEach((l,i)=>{if(i===7){const lab=el("label",l),s=el("select");for(const v of states)s.append(el("option",v));s.value="Pending";lab.append(s);g.append(lab);logInputs[i]=s;}else logInputs[i]=labelInput(g,String(i),l,"",i===1||labels[i]==="Fixture Date"?"date":i===5||i===6?"number":"text");});const sourceInput=logInputs[9+matchFields.findIndex(([k])=>k==="fixtureSource")];sourceInput.value="Manual";sourceInput.readOnly=true;for(const i of [2,...matchFields.map((_,i)=>9+i).filter(i=>logInputs[i]!==sourceInput)])logInputs[i].addEventListener("input",()=>{sourceInput.value="Manual";});p.append(g);renderFixturePicker(p);renderManualJournal(p);mountMarketScoreCheck(p);const bar=el("div",null,"toolbar");function current(){const a=Array.from({length:8},(_,i)=>logInputs[i].value);a[10]=logInputs[8].value;for(let i=0;i<matchFields.length;i++)a[11+i]=logInputs[9+i].value;return readRow(a);}
 bar.append(button("เพิ่มรายการ",()=>{try{const r=current();if(rows.some(a=>a.id===r.id))throw Error("ID ซ้ำ");if(rows.length>=10000)throw Error("Limit 10,000");rows.push(r);staged=null;render();msg("เพิ่ม "+r.id);}catch(e){msg(e.message);}},"primary"),button("โหลด ID เพื่อแก้ไข",()=>{const r=rows.find(r=>r.id===logInputs[0].value.trim());if(!r)return msg("ไม่พบ ID");const a=values(r);for(let i=0;i<8;i++)logInputs[i].value=a[i];logInputs[8].value=r.notes;for(let i=0;i<matchFields.length;i++)logInputs[9+i].value=r[matchFields[i][0]]??"";msg("แก้ข้อมูลแล้วกดบันทึกการแก้ไข");}),button("บันทึกการแก้ไข ID",()=>{try{const r=current(),i=rows.findIndex(a=>a.id===r.id);if(i<0)throw Error("ไม่พบ ID");if(!confirm("แทนที่ข้อมูล ID "+r.id+"?"))return;rows[i]=r;staged=null;render();msg("แก้ไขแล้ว");}catch(e){msg(e.message);}}),button("Export CSV",()=>csvExport()));p.append(bar);const l=el("label","ค้นหา ID / กีฬา / Market / Status"),s=el("input");s.type="search";s.value=logFilter;l.append(s);p.append(l);const out=el("div");p.append(out);function show(){logFilter=s.value;const d=rows.filter(r=>Object.values(r).join(" ").toLowerCase().includes(logFilter.toLowerCase()));out.replaceChildren(el("p",d.length+" / "+rows.length+" รายการ · แสดงสูงสุด 500 ต่อครั้ง"));table(out,columns,d.slice(0,500).map(values));}s.addEventListener("input",show);show();}
 
+
+function mountPeriodComparison(host,filters){
+ const box=el("details");box.append(el("summary","เปรียบเทียบผลระหว่าง 2 ช่วงเวลา"));
+ para(box,"ใช้ตัวกรองกีฬา Market ประเทศ ลีก และสถานะจาก Profit Review ที่กดใช้แล้ว แต่ใช้ช่วงวันที่ A/B แยกกัน ไม่ใช้ช่วงวันที่หลัก");
+ const g=el("div",null,"grid"),out=el("div"),bar=el("div",null,"toolbar");
+ const af=labelInput(g,"periodAFrom","Period A from","","date"),at=labelInput(g,"periodATo","Period A to","","date"),bf=labelInput(g,"periodBFrom","Period B from","","date"),bt=labelInput(g,"periodBTo","Period B to","","date");
+ const metrics=[["Days","days"],["Records","count"],["Settled","settled"],["Pending","pending"],["Settled stake","stake"],["Net P/L","net"],["ROI","roi"],["Max drawdown","dd"],["Net P/L per calendar day","netPerDay"]];
+ let comparison=null;
+ const compute=()=>comparePeriods(rows,{from:af.value,to:at.value},{from:bf.value,to:bt.value},filters);
+ const clear=()=>{comparison=null;out.replaceChildren();};for(const v of [af,at,bf,bt]){v.addEventListener("input",clear);v.addEventListener("change",clear);}
+ function show(){
+  clear();try{comparison=compute();const c=comparison;
+   para(out,c.a.from+" – "+c.a.to+" | "+c.b.from+" – "+c.b.to+(c.overlap?" · ช่วงเวลาซ้อนกัน (อาจนับรายการเดียวกันทั้งสองช่วง)":""));
+   table(out,["Metric","Period A","Period B","B − A"],metrics.map(([label,k])=>[label,k==="roi"?pct(c.a[k]):c.a[k],k==="roi"?pct(c.b[k]):c.b[k],k==="roi"?(c.delta[k]===null?"—":fmt(c.delta[k]*100)+" pp"):c.delta[k]]));
+   para(out,"ผลต่าง ROI แสดงเป็น percentage points; ROI ว่างเมื่อไม่มี Settled stake; Drawdown คำนวณแยกแต่ละช่วงจากวันที่บันทึก (วันเดียวกันคงลำดับเดิม); ค่าเฉลี่ยต่อวันรวมวันไม่มีรายการ");
+  }catch(e){para(out,e.message);}
+ }
+ bar.append(button("เปรียบเทียบช่วงเวลา",show,"primary"),button("Export CSV · Period Comparison",()=>{try{
+  if(!comparison)throw Error("คำนวณผลเปรียบเทียบก่อน");const c=comparison,lines=[["Period","From","To","Days"],["A",c.a.from,c.a.to,c.a.days],["B",c.b.from,c.b.to,c.b.days],["Overlap",c.overlap?"Yes":"No"],["Common filter",JSON.stringify(Object.fromEntries(Object.entries(filters).filter(([k])=>k!=="from"&&k!=="to")))],[],["Metric","Period A","Period B","B minus A (ROI fraction)"],...metrics.map(([label,k])=>[label,c.a[k],c.b[k],c.delta[k]])];exportFile("odds-profit-period-comparison.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");
+ }catch(e){msg(e.message);}}));
+ box.append(g,bar,out);host.append(box);
+}
+
 function renderReview(p){
  const controls=el("div",null,"grid"),out=el("div");
  const from=labelInput(controls,"from","วันที่บันทึกตั้งแต่",reviewFilter.from,"date"),to=labelInput(controls,"to","ถึงวันที่",reviewFilter.to,"date");
@@ -360,6 +383,7 @@ function renderReview(p){
   chart(out,r.ledger.map(a=>a[3]),"Cumulative realized P/L (filtered)");chart(out,r.ledger.map(a=>a[5]),"Drawdown (filtered)");
   table(out,["ID","Status","P/L","Cumulative","Peak","Drawdown","Max drawdown"],r.ledger);
   para(out,"วันที่คือวันบันทึกใน Bet Log ไม่ใช่เวลาตัดสินผล; ลำดับกราฟรายรายการตามตัวเลือก; กราฟรายช่วงเรียงตามวัน/สัปดาห์ ISO/เดือน/ไตรมาส/ปี; Drawdown สิ้นช่วงอาจไม่เห็นการขาดทุนระหว่างช่วง; ROI รวมใช้ P/L หาร Settled stake ไม่ใช่เฉลี่ย ROI; ไม่ใช่ยอดบัญชีจริง");
+  mountPeriodComparison(out,f);
   msg("อัปเดตตัวกรองแล้ว");
  }
  bar.append(button("ใช้ตัวกรอง",show,"primary"),button("ล้างตัวกรอง",()=>{from.value=to.value=sport.value=market.value=state.value=country.value=league.value="";show();}),button("Export CSV · ตามตัวกรอง",()=>{try{const data=selected;exportFile("odds-profit-filtered.csv","\uFEFF"+[columns,...data.map(values)].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}));
