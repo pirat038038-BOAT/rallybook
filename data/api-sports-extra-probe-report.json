@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-03T01:09:20.544059+00:00",
-      "reservedHour": "2026-12-03T01",
+      "attemptedAt": "2026-12-03T02:32:15.963499+00:00",
+      "reservedHour": "2026-12-03T02",
       "requests": 2,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -10,22 +10,22 @@
       "marketGaps": {
         "2026-12-03": {
           "moneyline": {
-            "missing": 56,
-            "stale": 2,
+            "missing": 40,
+            "stale": 1,
             "fresh": 1
           },
           "handicap": {
-            "missing": 58,
+            "missing": 41,
             "stale": 0,
             "fresh": 1
           },
           "totals": {
-            "missing": 59,
+            "missing": 42,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 59,
+            "missing": 42,
             "stale": 0,
             "fresh": 0
           }
@@ -63,9 +63,9 @@
           "oddsArchive": "ok"
         }
       },
-      "targetDate": "2026-12-04",
-      "upcomingCanonical": 164,
-      "missingOrStaleMarketWeight": 1276,
+      "targetDate": "2026-12-03",
+      "upcomingCanonical": 42,
+      "missingOrStaleMarketWeight": 331,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -73,65 +73,58 @@
           "remaining": "valid"
         },
         {
-          "endpoint": "/teams",
+          "endpoint": "/odds",
           "limit": "missing",
           "remaining": "missing"
         }
       ],
-      "remaining": 99,
+      "remaining": 98,
       "sourceBoard": {
-        "sourceCount": 202,
-        "normalized": 202,
-        "matched": 9,
+        "sourceCount": 231,
+        "normalized": 231,
+        "matched": 49,
         "reasons": {
           "duplicateSourceId": 0,
-          "matched": 9,
-          "participant_or_competition_unresolved": 190,
-          "competition_or_context_mismatch": 3
+          "participant_or_competition_unresolved": 170,
+          "competition_or_context_mismatch": 11,
+          "matched": 49,
+          "ambiguous_scoped_identity": 1
         },
         "saved": true,
-        "sourceSnapshotStatus": "new_snapshot",
-        "previousSourceInputStatus": "missing",
+        "sourceSnapshotStatus": "replace_snapshot",
+        "previousSourceInputStatus": "ok",
         "canonicalInputStatus": "ok",
         "gameRecovery": {
           "duplicateSourceId": 0,
-          "sourceFixtures": 202,
-          "matched": 9,
+          "sourceFixtures": 231,
+          "matched": 49,
           "identityRejected": 0,
-          "country": 1
+          "halfScores": 14
         },
         "mappingDiagnostics": {
-          "canonicalRows": 166,
-          "sourceRows": 202,
+          "canonicalRows": 327,
+          "sourceRows": 231,
           "counts": {
-            "matched": 9,
-            "same_league_country_time_review": 8,
-            "one_team_same_country_time_review": 17,
-            "no_exact_identity_candidate": 165,
-            "same_teams_exact_time_review": 3
+            "one_team_same_country_time_review": 27,
+            "no_exact_identity_candidate": 123,
+            "same_teams_exact_time_review": 12,
+            "same_league_country_time_review": 20,
+            "matched": 49
           },
           "reviewOnly": true
         }
       },
       "gameRecovery": {
         "duplicateSourceId": 0,
-        "sourceFixtures": 202,
-        "matched": 9,
+        "sourceFixtures": 231,
+        "matched": 49,
         "identityRejected": 0,
-        "country": 1
+        "halfScores": 14
       },
-      "gameCount": 202,
-      "matchedUpcoming": 9,
+      "gameCount": 231,
+      "matchedUpcoming": 8,
       "excludedNoAdvertisedOdds": 1,
-      "excludedOddsCooldown": 3,
-      "teamDirectory": {
-        "status": "plan_restricted",
-        "received": 0,
-        "normalized": 0,
-        "retained": 0,
-        "leagueId": "423",
-        "season": "2026-2027"
-      },
+      "excludedOddsCooldown": 0,
       "reason": "provider_plan_restricted"
     }
   }
