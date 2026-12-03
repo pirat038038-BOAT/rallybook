@@ -122,7 +122,13 @@ const odds=prices?.every(x=>x>1)?{player:prices[0],opponent:prices[1],date:r.sou
 const cell=x=>'<td>'+x+'</td>';
 const analysis='hub.html?'+new URLSearchParams({view:'match',day:r.date,match:r.id});
 const profile=(p,playerAge)=>linkPlayer(p,r.date)+surfaceLink(p,r.date)+'<small>'+age(p,r.date,playerAge)+'</small>';
-const ranksCell=(p,atMatch)=>rank(p,r.date,atMatch)+'<small>สูงสุด '+highestRank(p,r.discipline)+'</small>';
+const ranksCell=(p,atMatch)=>{
+ const key=(p.url||'').replace('https://www.tennisexplorer.com/','').replace(/\/$/,'');
+ const proof=r.verification?.singlesRankingEvidence?.[key];
+ const publication=proof && proof.rank===atMatch && proof.date<=r.date && /^https:\/\/www\.tennisexplorer\.com\/ranking\//.test(proof.source)?
+  '<small><a href="'+esc(proof.source)+'" target="_blank" rel="noopener">ประกาศ '+esc(proof.date)+'</a></small>':'';
+ return rank(p,r.date,atMatch)+publication+'<small>สูงสุด '+highestRank(p,r.discipline)+'</small>';
+};
 const court=surfaceNames[e.surface]?(esc(e.surface==='HARD'?'ฮาร์ดคอร์ต (พื้นแข็ง)':e.surface==='MIXED'?'รายการใช้หลายพื้นสนาม · ยังไม่ยืนยันคอร์ตของแมตช์':surfaceNames[e.surface])+(e.venue==='I'?' · ในร่ม':e.venue==='O'?' · กลางแจ้ง':'')+(e.surfaceSource?'<small><a href="'+esc(e.surfaceSource)+'" target="_blank" rel="noopener">ข้อมูลสนาม</a></small>':'')):esc(e.venue==='I'?'ในร่ม · ยังไม่ยืนยันพื้นสนาม':e.venue==='O'?'กลางแจ้ง · ยังไม่ยืนยันพื้นสนาม':'ยังไม่ยืนยันพื้นสนาม');
 const category=({mixed:'ผสม',men:'ชาย',women:'หญิง'}[e.gender]||'ยังไม่ยืนยันเพศ')+' · '+(r.discipline==='doubles'?'คู่':'เดี่ยว');
 const values=[esc(r.date)+'<br>'+esc(r.time||'รอประกาศเวลา'),'<a href="'+esc(e.url)+'" target="_blank" rel="noopener">'+esc(e.title)+'</a><small>'+esc(country(e.country||e.hostName))+' · '+esc(levelLabel(e.level))+(e.catalogueName?' · ชื่อรายการจาก MoviOdds':'')+'</small>',esc(category)+'<small>'+esc(r.round||'รอยืนยันรอบ')+'</small>',money(e),profile(a,ages[0]),ranksCell(a,ranks[0]),court,profile(b,ages[1]),ranksCell(b,ranks[1])];

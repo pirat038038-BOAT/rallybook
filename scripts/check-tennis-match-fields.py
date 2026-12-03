@@ -88,3 +88,32 @@ doc["matches"].append(copy.deepcopy(row))
 doc['matches'][1][0]='te-999'
 assert not fields['catalogue_tournaments'](doc,catalogue)
 print('Passed source-specific tournament identity, conflicting IDs, reversed odds, rematch and ambiguous name rejection.')
+
+from tempfile import TemporaryDirectory
+import datetime as dt
+import gzip
+import json
+
+with TemporaryDirectory() as folder:
+    folder=pathlib.Path(folder)
+    doc['matches']=[copy.deepcopy(row)]
+    doc['matches'][0][13]=[None,None]
+    table={'date':'2026-11-30','complete':True,'discipline':'singles','players':{}}
+    for gender in ('men','women'):
+        source='https://www.tennisexplorer.com/ranking/'+gender+'/'
+        ranks={} if gender=='women' else {p['url']:{'rank':i,'country':'TH'} for i,p in enumerate(players.values(),21)}
+        fields['save'](folder/('2026-11-30-'+gender+'-singles.json.gz'),dict(table,gender=gender,source=source,players=ranks))
+    recover_ranks=fields['apply_singles_rankings']
+    assert recover_ranks(doc,folder,dt.date(2026,12,2))==0
+    assert recover_ranks(doc,folder,dt.date(2026,12,3))>0 and doc['matches'][0][13]==[21,22]
+    assert recover_ranks(doc,folder,dt.date(2026,12,3))==0
+    assert doc['matches'][0][16]['singlesRankingEvidence']['player/a']['date']=='2026-11-30'
+    doc['matches'][0][13]=[4,5]
+    doc['matches'][0][16].pop('singlesRankingEvidence')
+    assert recover_ranks(doc,folder,dt.date(2026,12,3))==0 and doc['matches'][0][13]==[4,5]
+    doc['matches'][0][13]=[None,None]
+    path=folder/'2026-11-30-men-singles.json.gz'
+    data=json.loads(gzip.decompress(path.read_bytes()))
+    fields['save'](path,dict(data,complete=False))
+    assert recover_ranks(doc,folder,dt.date(2026,12,3))==0
+print('Passed historical URL-based singles rankings, date limit, conflicts and incomplete-publication handling.')

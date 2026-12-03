@@ -15,6 +15,7 @@ DAILY = ROOT / 'dist/daily'
 TZ = ZoneInfo('Asia/Bangkok')
 MARKETS = runpy.run_path(str(ROOT / 'scripts/market-parser.py'))
 EDITIONS = runpy.run_path(str(ROOT / 'scripts/enrich-daily.py'))
+RANKS = runpy.run_path(str(ROOT / 'scripts/build-doubles.py'))
 ODDS = runpy.run_path(str(ROOT / 'scripts/free-odds-supplement.py'))
 COURTS = {'hard': 'HARD', 'grass': 'GRASS', 'clay': 'CLAY', 'carpet': 'CARPET'}
 ROUNDS = {'final':'F', 'semifinal':'SF', 'quarterfinal':'QF', **{
@@ -106,6 +107,74 @@ def save(path, document):
     tmp = path.with_suffix(path.suffix+'.tmp')
     tmp.write_bytes(gzip.compress(raw,mtime=0) if path.suffix=='.gz' else raw)
     tmp.replace(path)
+
+
+def weekly_publications(directory, week):
+    publications = {}
+    for gender in ('men','women'):
+        path = directory / f'{week}-{gender}-singles.json.gz'
+        if not path.is_file():
+            return {}
+        saved = json.loads(gzip.decompress(path.read_bytes()))
+        if not (saved.get('complete') is True and saved.get('date')==week and
+                saved.get('gender')==gender and saved.get('discipline')=='singles'):
+            return {}
+        publications[gender] = saved
+    return publications
+
+
+def apply_singles_rankings(doc, directory, today):
+    if doc['date']>today.isoformat():
+        return 0
+    publications = {}
+    changed = 0
+    for row in doc['matches']:
+        if len(row)<17 or row[10]!='singles' or not isinstance(row[16],dict):
+            continue
+        day = RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12])
+        date = dt.date.fromisoformat(day)
+        week = (date-dt.timedelta(days=date.weekday())).isoformat()
+        if week not in publications:
+            publications[week]=weekly_publications(directory,week)
+        tables=publications[week]
+        if not tables:
+            continue
+        matched=[]
+        for key in row[3:5]:
+            url=doc['players'].get(key,{}).get('url','')
+            if not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):
+                matched.append([])
+                continue
+            matched.append([(gender,table['players'][url.rstrip('/')+'/']) for gender,table in tables.items()
+                            if url.rstrip('/')+'/' in table['players']])
+        genders={g for hits in matched for g,_ in hits}
+        declared=(row[16].get('catalogueTournament') or {}).get('gender') or row[15]
+        if len(genders)!=1 or (declared in ('men','women') and declared not in genders):
+            continue
+        values=list(row[13]) if isinstance(row[13],list) and len(row[13])==2 else [None,None]
+        evidence=dict(row[16].get('singlesRankingEvidence') or {})
+        for side,hits in enumerate(matched):
+            if len(hits)!=1:
+                continue
+            gender,entry=hits[0]
+            rank=entry.get('rank')
+            if type(rank) is not int or rank<=0 or values[side] not in (None,rank):
+                continue
+            key=row[3+side]
+            observation={'rank':rank,'date':week,'source':tables[gender]['source']}
+            if evidence.get(key)!=observation or values[side]!=rank:
+                values[side]=rank
+                evidence[key]=observation
+                changed+=1
+            player=doc['players'][key]
+            country=entry.get('country')
+            if not player.get('country') and isinstance(country,str) and re.fullmatch('[A-Z]{2}',country):
+                player['country']=country
+                changed+=1
+        if evidence:
+            row[13]=values
+            row[16]['singlesRankingEvidence']=evidence
+    return changed
 
 
 def catalogue_tournaments(doc, catalogue):
@@ -242,7 +311,8 @@ def update(today, cache, daily=DAILY):
         doc=json.loads(gzip.decompress(path.read_bytes()))
         counts=recover(doc,cache)
         counts['catalogueTitles']=apply_catalogue(doc,catalogue)
-        if counts['written'] or counts['catalogueTitles']:
+        counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
+        if any(counts[key] for key in ('written','catalogueTitles','rankingAndCountryUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         if offset==0:
