@@ -45,6 +45,26 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await preview(fixture);assert.equal(await page.getByRole("button",{name:"ยืนยันนำเข้า"}).isEnabled(),false);
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   async function download(label){const p=page.waitForEvent("download");await click(label);const d=await p;const dest=path.join(tmp,d.suggestedFilename());await d.saveAs(dest);return dest;}
+  const formulaXlsx=await download("Export Excel 2024 · Formula");
+  const inspectFormula=String.raw`import zipfile,sys,json,xml.etree.ElementTree as E
+with zipfile.ZipFile(sys.argv[1]) as z:
+    ns={'x':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    wb=E.fromstring(z.read('xl/workbook.xml'))
+    sheets=[E.fromstring(z.read('xl/worksheets/sheet%d.xml'%i)) for i in range(1,16)]
+    def cell(i,ref):
+        return sheets[i].find('.//x:c[@r="'+ref+'"]',ns)
+    def formula(i,ref):
+        return cell(i,ref).findtext('x:f',None,ns)
+    def value(i,ref):
+        return cell(i,ref).findtext('x:v',None,ns)
+    all_f=[f.text for s in sheets for f in s.findall('.//x:f',ns)]
+    print(json.dumps({'count':len(all_f),'calc':wb.find('x:calcPr',ns).attrib,'input':formula(1,'B6'),'odds':formula(2,'B8'),'scenario':formula(5,'B506'),'bet':formula(11,'I7'),'notes':formula(11,'K7'),'cache':value(11,'I7'),'unsafe':any('[' in f or 'HYPERLINK(' in f or 'WEBSERVICE(' in f for f in all_f)}))
+`;
+  const formulaMeta=JSON.parse(cp.execFileSync("python",["-c",inspectFormula,formulaXlsx],{encoding:"utf8"}));
+  assert.ok(formulaMeta.count>4300);assert.equal(formulaMeta.calc.fullCalcOnLoad,"1");
+  assert.equal(formulaMeta.input,null);assert.equal(formulaMeta.notes,null);
+  assert.ok(formulaMeta.odds.includes("'01 Inputs'!"));assert.ok(formulaMeta.scenario.includes("500<="));assert.ok(formulaMeta.bet.includes("Half Win"));assert.equal(formulaMeta.unsafe,false);
+  await preview(formulaXlsx,"replace");await click("ยืนยันนำเข้า");assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   const fullXlsx=await download("Export Excel (.xlsx) · 15 sheets");
   const fullNames=JSON.parse(cp.execFileSync("python",["-c","import zipfile,sys,json,xml.etree.ElementTree as E; z=zipfile.ZipFile(sys.argv[1]); root=E.fromstring(z.read(\"xl/workbook.xml\")); print(json.dumps([e.attrib[\"name\"] for e in root.findall(\".//{*}sheet\")]))",fullXlsx],{encoding:"utf8"}));assert.equal(fullNames.length,15);assert.equal(fullNames[0],"00 Dashboard");assert.equal(fullNames[14],"14 Guide Tests");
   await preview(fullXlsx,"replace");await click("ยืนยันนำเข้า");assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
