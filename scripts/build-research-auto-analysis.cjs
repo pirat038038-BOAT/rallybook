@@ -1,7 +1,7 @@
 /* Read only already-normalized public archive. No provider requests or credentials. */
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const base=path.resolve(__dirname,'../dist'),A=require('../dist/sports-research-auto.js');
-const lib={R:require('../dist/sports-research-core.js'),E:require('../dist/sports-research-tennis-elo.js'),P:require('../dist/sports-research-performance.js'),M:require('../dist/sports-research-models.js'),G:require('../dist/sports-research-glicko.js'),F:require('../dist/sports-research-football.js'),Q:require('../dist/sports-research-monitor.js'),L:require('../dist/sports-research-scopes.js')};
+const lib={R:require('../dist/sports-research-core.js'),E:require('../dist/sports-research-tennis-elo.js'),P:require('../dist/sports-research-performance.js'),M:require('../dist/sports-research-models.js'),G:require('../dist/sports-research-glicko.js'),F:require('../dist/sports-research-football.js'),Q:require('../dist/sports-research-monitor.js'),L:require('../dist/sports-research-scopes.js'),K:require('../dist/sports-research-leaders.js')};
 function read(rel,gzip){
  const p=path.join(base,rel);if(!p.startsWith(base+path.sep)||fs.lstatSync(p).isSymbolicLink()||fs.statSync(p).size>24*1024*1024)throw Error('Unsafe input');
  const b=fs.readFileSync(p);return JSON.parse((gzip?zlib.gunzipSync(b,{maxOutputLength:24*1024*1024}):b).toString('utf8'));

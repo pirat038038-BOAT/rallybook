@@ -5,7 +5,7 @@ const SCOPE_CAP=12,COMP_CAP=20;
 const text=v=>typeof v==='string'&&v.trim()&&v.length<=240?v.trim():'';
 const sk=r=>JSON.stringify([r.provider,r.gender,r.discipline]);
 const ck=r=>text(r.competition)?JSON.stringify([sk(r),text(r.country),text(r.competition),text(r.level)]):null;
-function build(rows,sport,w,P,M,G){
+function build(rows,sport,w,P,M,G,K){
  if(!Array.isArray(rows)||rows.length>100000)throw Error('Invalid league sample');
  const scoped=rows.filter(r=>r.date>=w.from&&r.date<=w.to),groups=new Map(),comps=new Map();let unknownCompetition=0;
  for(const r of scoped){const key=sk(r),g=groups.get(key)||{key,train:0,test:0,rows:[]};g[r.date<w.split?'train':'test']++;g.rows.push(r);groups.set(key,g);
@@ -24,6 +24,7 @@ function build(rows,sport,w,P,M,G){
    const a=M.compare(g.rows,{sport,scope:g.key,from:w.from,split:w.split,to:w.to,recent:10,surface:'',advanced:true},G);
    r.testN=a.testN;r.ratings=a.ratings.length;r.status=a.models.length?'ready':'insufficient_test';
    r.models=M.report(a).map(m=>({name:m.name,n:m.n,brier:m.brier,logloss:m.logloss,accuracy:m.accuracy}));
+   if(K&&sport!=='football')r.leaders=K.leaders(a.ratings,g.rows,w.to);
    // Test subsets use the SAME scope-trained predictions, not a new competition-trained model.
    const ids=new Map(g.rows.map(v=>[v.id,ck(v)]));
    for(const c of selectedComps){const {key,scope:_,...meta}=c;
