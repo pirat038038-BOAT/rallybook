@@ -48,4 +48,17 @@ async function collectFeeds(sport,day,source,read,getDb,active=()=>true){
  return {rows,issues,runs};
 }
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds};});
+
+/* Cross-line observation summary. Preserve source line convention; never infer a handicap direction. */
+function lineMovement(rows,minutes=60){
+ if(![1,5,15,60].includes(minutes))throw Error("Invalid bucket");if(!rows.length)return [];
+ const first=rows[0],scope=JSON.stringify(first.slice(0,6)),market=first[3];if(!["handicap","setHandicap","gameHandicap","totals"].includes(market))return [];
+ const byLine=new Map();
+ for(const r of rows){if(JSON.stringify(r.slice(0,6))!==scope||!r[6]||!Number.isFinite(Number(r[6])))continue;const line=String(Number(r[6]));if(!byLine.has(line))byLine.set(line,[]);byLine.get(line).push(r);}
+ const buckets=new Map();
+ for(const [line,records] of byLine){for(const v of overview(records,minutes)){const b=buckets.get(v.t)||[];b.push({line:Number(line),books:v.books,prices:v.prices});buckets.set(v.t,b);}}
+ return [...buckets].sort((a,b)=>a[0]-b[0]).map(([t,lines])=>{lines.sort((a,b)=>b.books-a.books||a.line-b.line);const tied=lines.filter(x=>x.books===lines[0].books);return {t,lines,dominant:tied.length===1?tied[0]:null,tied:tied.length>1};});
+}
+function phaseChart(rows){return phaseSummary(rows).filter(r=>r.qa==="OK").map(r=>({...r,label:[r.book,r.selection,r.provider].join(" · ")}));}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart};});
