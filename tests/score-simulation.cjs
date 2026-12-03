@@ -4,10 +4,10 @@ const fs=require("node:fs");
 const vm=require("node:vm");
 const path=require("node:path");
 const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf8");
-const sandbox={TextDecoder,TextEncoder,Blob,console};
+const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -130,3 +130,18 @@ assert.equal(chartSeries.rows.length,30);assert.equal(chartSeries.rows[0].simula
 assert.ok(chartSeries.rows.some(r=>r.simulation<0));assert.ok(chartSeries.rows.every(r=>r.actual===919));
 assert.ok(a.actualChartSeries(a.actualAnalysis(disabled,[0,0,0,0],true)).rows.every(r=>r.simulation===null&&r.actual===null));
 console.log("Score Real paired chart, signed scale and missing-value handling: PASS");
+
+(async()=>{
+ const storage={data:new Map(),getItem(k){return this.data.get(k)??null;},setItem(k,v){this.data.set(k,v);},removeItem(k){this.data.delete(k);}};
+ const p=a.privatePayload(storage);assert.equal(p.library.items.length,0);assert.equal(p.actual.items.length,0);
+ const pw="Synthetic test secret 2026!",encrypted=await a.encryptPrivateBackup(p,pw),encryptedAgain=await a.encryptPrivateBackup(p,pw);
+ assert.notEqual(encrypted,encryptedAgain);assert.ok(!encrypted.includes('"library"'));assert.equal(JSON.stringify(await a.decryptPrivateBackup(encrypted,pw)),JSON.stringify(p));
+ await assert.rejects(a.decryptPrivateBackup(encrypted,"Incorrect password 123"));
+ const changed=JSON.parse(encrypted);changed.data=(changed.data[0]==="A"?"B":"A")+changed.data.slice(1);await assert.rejects(a.decryptPrivateBackup(JSON.stringify(changed),pw));
+ await assert.rejects(a.encryptPrivateBackup(p,"short"));
+ a.restorePrivatePayload(storage,p,[null,null]);assert.equal(a.privatePayload(storage).actual.items.length,0);
+ assert.throws(()=>a.restorePrivatePayload(storage,p,[null,null]));
+ const rollback={data:new Map(),getItem(k){return this.data.get(k)??null;},setItem(k,v){if(k.includes(".actual."))throw Error("quota");this.data.set(k,v);},removeItem(k){this.data.delete(k);}};
+ assert.throws(()=>a.restorePrivatePayload(rollback,p,[null,null]));assert.equal(rollback.data.size,0);
+ console.log("Private backup AES-GCM round trip, wrong password, tamper, stale preview and rollback: PASS");
+})().catch(e=>{console.error(e);process.exitCode=1;});
