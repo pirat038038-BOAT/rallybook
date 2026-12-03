@@ -169,7 +169,18 @@ const server=http.createServer((req,res)=>{
  await bill.locator("input").nth(1).fill("-0.5");await bill.locator("input").nth(4).fill("1.9");await bill.locator("input").nth(5).fill("200");
  assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/180\.00/);
  assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/380\.00/);
- await page.locator("#mpBillGrid tbody tr").first().locator("select").last().selectOption("REMAINING");
+ await page.locator("#mpBillGrid tbody tr").first().locator("select").nth(3).selectOption("REMAINING");
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/-200\.00/);
+ // Advance a manual observation and preserve the old bill's reference.
+ await page.locator("#mpNextPhase").selectOption("1");
+ await page.locator("#mpNextClock").fill("นาที 70");
+ await page.locator("#mpAdvanceGrid tbody tr").nth(1).locator("input").first().fill("1");
+ await page.locator("#mpAdvance").click();
+ assert.equal(await page.locator("#mpHistoryGrid tbody tr").count(),2);
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/นาที 60/);
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/180\.00/);
+ await page.locator("#mpBillGrid tbody tr").first().locator("select").last().selectOption("CURRENT");
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/นาที 70/);
  assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/-200\.00/);
  await page.locator("#mpLiveClear").click();
  assert.equal(await page.locator("#mpBaseGrid tbody tr").first().locator("input").first().isDisabled(),false);
