@@ -15,12 +15,14 @@ function draw(){
  $('history-prev').disabled=page===0;$('history-next').disabled=page+1>=total;$('history-export').disabled=!filtered.length;
 }
 async function readLimited(stream,limit){const reader=stream.getReader(),chunks=[];let n=0;try{while(true){const r=await reader.read();if(r.done)break;n+=r.value.byteLength;if(n>limit){await reader.cancel();throw Error('Archive size limit')}chunks.push(r.value)}}finally{reader.releaseLock()}const a=new Uint8Array(n);let i=0;for(const c of chunks){a.set(c,i);i+=c.length}return a}
-async function loadDay(sport,date,signal){
- const res=await fetch(H.pathFor(sport,date),{cache:'no-store',signal});if(!res.ok)throw Error('HTTP '+res.status);
+async function readArchive(path,signal){
+ const res=await fetch(path,{cache:'no-store',signal});if(!res.ok)throw Error('HTTP '+res.status);
  let a=await readLimited(res.body,24*1024*1024);
  if(a[0]===31&&a[1]===139)a=await readLimited(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip')),24*1024*1024);
- return H.parseDay(sport,date,JSON.parse(new TextDecoder().decode(a)));
+ return JSON.parse(new TextDecoder().decode(a));
 }
+window.RallybookResearchArchiveReader=readArchive;
+async function loadDay(sport,date,signal){return H.parseDay(sport,date,await readArchive(H.pathFor(sport,date),signal))}
 async function load(){
  clear();const token=epoch,sport=$('sport').value,f=$('from').value,t=$('to').value;let dates;
  try{dates=H.datesFor(f,t)}catch(e){$('history-status').textContent=e.message;return}
