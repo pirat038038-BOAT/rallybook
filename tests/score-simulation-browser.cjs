@@ -78,6 +78,15 @@ const server=http.createServer((req,res)=>{
  assert.match(await page.locator("#accountReportMetrics").innerText(),/6,800\.00/);
  await page.locator("#accountReportReset").click();
  assert.equal(await page.locator("#accountMatchGrid tbody tr").count(),1);
+ // Record a synthetic internal transfer and verify both ledger legs.
+ const originalPair=await page.locator("#accountSelect").inputValue();
+ for(const [id,v] of Object.entries({accountName:"Destination pair",accountSimName:"Model B",accountRealName:"Reported B",accountOpenDate:"2026-12-01",accountSimOpening:"0",accountRealOpening:"0"}))await page.locator("#"+id).fill(v);
+ await page.locator("#accountCreate").click();const destinationPair=await page.locator("#accountSelect").inputValue();
+ await page.locator("#transferFrom").selectOption(originalPair);await page.locator("#transferTo").selectOption(destinationPair);await page.locator("#transferSide").selectOption("real");
+ await page.locator("#transferDate").fill("2026-12-03");await page.locator("#transferAmount").fill("1000");await page.locator("#transferNote").fill("Synthetic transfer");await page.locator("#transferConfirm").check();await page.locator("#transferRecord").click();
+ assert.equal(await page.locator("#transferGrid tbody tr").count(),1);
+ assert.match(await page.locator("#accountMetrics").innerText(),/1,000\.00/);
+ await page.locator("#accountSelect").selectOption(originalPair);assert.match(await page.locator("#accountMetrics").innerText(),/5,800\.00/);
  // Backup nonempty collections in the actual browser and verify password rejection and restore.
  const secret="Synthetic browser backup 2026!";
  await page.locator("#privatePass").fill(secret);await page.locator("#privatePassConfirm").fill(secret);
@@ -95,7 +104,7 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator("#libraryGrid tbody tr").count(),0);
  await page.locator("#privateApply").click();
  assert.equal(await page.locator("#libraryGrid tbody tr").count(),2);assert.equal(await page.locator("#actualHistory tbody tr").count(),1);
- await page.locator("#accountSelect").selectOption({index:1});assert.match(await page.locator("#accountMetrics").innerText(),/6,800\.00/);
+ await page.locator("#accountSelect").selectOption(originalPair);assert.match(await page.locator("#accountMetrics").innerText(),/5,800\.00/);assert.equal(await page.locator("#transferGrid tbody tr").count(),1);
  console.log("Browser encrypted private backup and paired accounts restore: PASS");
 
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
