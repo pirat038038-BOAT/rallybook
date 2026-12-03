@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,vaultSlotKey,vaultStorageReport,backupIntervalMs,activityAdd,studioHealth,activityArchiveRead,forecastTwoWay,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,vaultSlotKey,vaultStorageReport,backupIntervalMs,activityAdd,studioHealth,activityArchiveRead,forecastTwoWay,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlan}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -400,6 +400,24 @@ assert.equal(poisson.rows.length,1681);assert.ok(Math.abs(poisson.rows.reduce((n
 assert.ok(poissonScoreRows(8,8).omittedMass<1e-8);assert.throws(()=>poissonScoreRows(9,1));
 const nil=scoreForecast(poissonScoreRows(0,0).rows,{...scScope,market:"1x2",selection:"X",line:null});
 assert.equal(nil.profitChance,1);assert.ok(Math.abs(nil.expected-90)<1e-8);
+const hpArgs={a:1.88,stake:1000,b:2.2,cap:1500,step:1,feeA:0,feeB:0,target:25,maxLoss:100,priceLow:1.5,priceHigh:3,priceStep:.05};
+const hp=hedgePlan(hpArgs);
+assert.ok(Math.abs(hp.targets[0].odds-2.13636363636)<1e-8);
+assert.equal(hp.current.best.stakeB,855);assert.ok(Math.abs(hp.current.best.floor-25)<1e-8);
+assert.equal(hp.current.profitTarget.feasible,true);assert.equal(hp.current.profitTarget.minStake,855);
+assert.equal(hp.current.breakEven.maxStake,880);
+assert.equal(hp.current.noHedge.floor,-1000);assert.equal(hp.scenarios.length,31);
+assert.equal(hedgePlan({...hpArgs,b:1.9}).current.breakEven.feasible,false);
+assert.equal(hedgePlan({...hpArgs,cap:0}).current.best.floor,-1000);
+assert.equal(hedgePlan({...hpArgs,cap:0}).targets[0].odds,null);
+assert.ok(hedgePlan({...hpArgs,feeA:.05,feeB:.05}).targets[0].odds>hp.targets[0].odds);
+assert.equal(hedgePlan({...hpArgs,maxLoss:1000}).targets[2].status,"Already satisfied without B");
+assert.throws(()=>hedgePlan({...hpArgs,step:0}));assert.throws(()=>hedgePlan({...hpArgs,feeB:1}));assert.throws(()=>hedgePlan({...hpArgs,priceStep:.001}));
+for(const b of [1.01,1.5,1.9,2.2,3,4]){
+ const v=hedgePlan({...hpArgs,b,cap:100,step:5}).current;
+ const exhaustive=Array.from({length:21},(_,i)=>Math.min(880-i*5,(b-1)*i*5-1000));
+ assert.ok(Math.abs(v.best.floor-Math.max(...exhaustive))<1e-7);
+}
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
