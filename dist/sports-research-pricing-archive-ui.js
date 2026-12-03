@@ -9,7 +9,7 @@ const stride=Math.max(1,Math.ceil(rows.length/5));rows.forEach((r,i)=>{if(i%stri
 for(const [key,color,label,offset] of [['a','#237849','Odds A',0],['b','#d77922','Odds B',1]]){add('polyline',{points:rows.map((r,i)=>X(i)+','+Y(r[key])).join(' '),fill:'none',stroke:color,'stroke-width':2.5});rows.forEach((r,i)=>{const c=add('circle',{cx:X(i),cy:Y(r[key]),r:3,fill:color});const t=document.createElementNS(ns,'title');t.textContent=r.time+' '+r.stage+' '+label+' '+fmt(r[key]);c.append(t);if(rows.length<=12)add('text',{x:X(i),y:Y(r[key])-9-offset*12,'text-anchor':'middle','font-size':10,fill:color},fmt(r[key]))});add('text',{x:70+offset*160,y:20,fill:color,'font-size':14},label)}
 }
 for(const type of ['book','history']){
- const $=id=>document.getElementById('arc-'+type+'-'+id),schema=A.schemas[type];let data=[],pending=null,epoch=0,page=0;
+ const $=id=>document.getElementById('arc-'+type+'-'+id),schema=A.schemas[type];let data=[],pending=null,epoch=0,page=0,revision=0;
  const status=t=>{$('status').textContent=t},heads=[...schema.headers,'Implied A','Implied B','Overround','Hold','No-Vig A','No-Vig B'];
  const values=r=>{const m=A.metrics(r);return [...A.raw(type,r),m.impliedA,m.impliedB,m.overround,m.hold,m.noVigA,m.noVigB]};
  const display=r=>{const v=values(r);return [...v.slice(0,5),...v.slice(5).map(pct)]};
@@ -18,14 +18,16 @@ for(const type of ['book','history']){
  $('file').onchange=async()=>{const file=$('file').files[0],token=++epoch;$('file').value='';reset();if(!file)return;try{if(file.size>16000000)throw Error('File too large');const rows=/\.xlsx$/i.test(file.name)?await W.rows(file,schema.sheet,5,107):/\.(csv|tsv|txt)$/i.test(file.name)?R.parse(await file.text()):(()=>{throw Error('Use XLSX / CSV / TSV')})();if(token===epoch)show(rows)}catch(e){if(token===epoch)status(e.message)}};
  $('paste').onclick=()=>{epoch++;reset();try{show(R.parse($('text').value))}catch(e){status(e.message)}};
  $('template').onclick=()=>save([schema.headers],type+'-template.csv');
- $('append').onclick=()=>{if(!pending||data.length+pending.good.length>A.limit)return;data=data.concat(pending.good);status('เพิ่ม '+pending.good.length+' แถวแล้ว');reset();page=0;render()};
- $('clear').onclick=()=>{if(!confirm('ล้างคลังข้อมูลส่วนนี้ในแท็บ?'))return;epoch++;data=[];reset();page=0;status('ล้างข้อมูลแล้ว');render()};
+ $('append').onclick=()=>{if(!pending||data.length+pending.good.length>A.limit)return;data=data.concat(pending.good);revision++;status('เพิ่ม '+pending.good.length+' แถวแล้ว');reset();page=0;render()};
+ $('clear').onclick=()=>{if(!confirm('ล้างคลังข้อมูลส่วนนี้ในแท็บ?'))return;epoch++;data=[];revision++;reset();page=0;status('ล้างข้อมูลแล้ว');render()};
  const filtered=()=>{const q=$('search').value.trim().toLowerCase();return data.filter(r=>[r.matchId,r.bookmaker??'',r.stage??''].some(v=>v.toLowerCase().includes(q)))};
  function render(){const rows=filtered(),groups=type==='book'?A.books(rows):A.history(rows);$('count').textContent=rows.length+' / '+data.length+' quotes · '+groups.length+' Match ID · แถว '+(rows.length?page*50+1:0)+'–'+Math.min(rows.length,(page+1)*50);$('prev').disabled=!page;$('next').disabled=(page+1)*50>=rows.length;table($('table'),heads,rows.slice(page*50,(page+1)*50).map(display));$('export').disabled=!rows.length;
  if(type==='book')table($('summary'),['Match ID','Quotes','Sources','First recorded','Last recorded','Min A','Max A','Min B','Max B','Mean overround latest per source'],groups.slice(0,100).map(g=>[g.matchId,g.quotes,g.sources,g.first,g.last,fmt(g.minA),fmt(g.maxA),fmt(g.minB),fmt(g.maxB),pct(g.meanMargin)]));
  else{table($('summary'),['Match ID','Quotes','Stage status','Open A','Close A','Open B','Close B','Change A','Change B','Open/Close ratio A','Open/Close ratio B','Closing No-Vig A'],groups.slice(0,100).map(g=>[g.matchId,g.count,g.status,g.open?.a,g.close?.a,g.open?.b,g.close?.b,pct(g.changeA),pct(g.changeB),pct(g.clvA),pct(g.clvB),pct(g.closingNoVigA)]));const selected=$('match').value;$('match').replaceChildren();for(const g of groups){const o=el('option',g.matchId,$('match'));o.value=g.matchId}if(groups.some(g=>g.matchId===selected))$('match').value=selected;draw()}
+ window.dispatchEvent(new Event('pricing-data-change'));
  }
  function draw(){const g=A.history(filtered()).find(r=>r.matchId===$('match').value);$('chart-status').textContent=g?g.status+' · '+g.count+' quotes · '+(g.count>200?'กราฟแสดง 200 แถวล่าสุด':'กราฟทุก quote'):'ยังไม่มีข้อมูล';chart($('chart'),g?g.rows.slice(-200):[])}
+ window.RallybookPricingStores[type]={snapshot:()=>({revision,rows:data.map(r=>({...r}))}),preview:rows=>A.preview(type,rows,data),append:(rows,expected)=>{if(expected!==revision||data.length+rows.length>A.limit)throw Error('Archive changed or capacity exceeded');epoch++;data=data.concat(rows);revision++;reset();page=0;status('เพิ่มจาก Workbook Import Center '+rows.length+' แถว');render()}};
  $('search').oninput=()=>{page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};$('export').onclick=()=>save([heads,...filtered().map(values)],type+'-archive.csv');if(type==='history')$('match').onchange=draw;render();
 }
 })();
