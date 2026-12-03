@@ -790,12 +790,17 @@ def football_upcoming_jobs(jobs,today,ahead,now,observations=None):
    t=dt.datetime.fromisoformat(old[day.isoformat()]['attemptedAt'].replace('Z','+00:00'))
    return t.timestamp() if t.tzinfo and t<=now else float('-inf')
   except (KeyError,TypeError,ValueError,AttributeError,OverflowError):return float('-inf')
+ # Keep the near week current first. Once every near board has been tried,
+ # spend at most one rotating slot per four hours on a more distant board.
+ distant=[today+dt.timedelta(days=n) for n in (14,30,*range(8,14),*range(15,30))]
+ if all(attempted(day)!=float('-inf') for day in candidates) and max(map(attempted,distant))<=now.timestamp()-4*3600:
+  candidates=distant
  selected=min(candidates,key=attempted)
  result=list(jobs);result[result.index(original)]=(*original[:4],selected)
  return result,selected
 
 def football_upcoming_observations(previous,reports,today,checked):
- dates={(today+dt.timedelta(days=n)).isoformat() for n in range(2,8)}
+ dates={(today+dt.timedelta(days=n)).isoformat() for n in range(2,31)}
  result={d:copy.deepcopy(v) for d,v in (previous.items() if isinstance(previous,dict) else []) if d in dates and isinstance(v,dict)}
  for r in reports:
   day=r.get('date')
@@ -822,7 +827,7 @@ def football_future_rows(rows,days,today,prior_dates):
    day=dt.date.fromisoformat(r['date']);t=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
   except (KeyError,ValueError,TypeError,AttributeError):continue
   mid=r.get('id');date=day.isoformat()
-  if not (today<day<=today+dt.timedelta(days=7) and r.get('provider')=='ESPN' and isinstance(mid,str) and re.fullmatch(r'espn-football-[0-9]+',mid) and t.tzinfo and t.astimezone(TZ).date()==day and r.get('status')=='scheduled'):continue
+  if not (today<day<=today+dt.timedelta(days=30) and r.get('provider')=='ESPN' and isinstance(mid,str) and re.fullmatch(r'espn-football-[0-9]+',mid) and t.tzinfo and t.astimezone(TZ).date()==day and r.get('status')=='scheduled'):continue
   if not all(isinstance(r.get(k),(str,int)) and str(r[k]).strip() for k in ('aId','bId','a','b')) or str(r['aId'])==str(r['bId']):continue
   if seen.get(mid)!= {date} or prior_dates.get(mid,set())-{date}:continue
   result.append(r);extra.add(day)
@@ -1010,7 +1015,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  reports['badminton'].append(bwf_report)
  # Preserve exact far-date ESPN observations without touching other sports.
  football_prior_dates={}
- for offset in range(-7,8):
+ for offset in range(-7,31):
   date=(today+dt.timedelta(days=offset)).isoformat();p=OUT/'football'/(date+'.json.gz')
   if p.exists():
    for r in read(p).get('matches',[]):
@@ -1092,7 +1097,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    if today in days:state['sports'][sport]['coverage']=read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
-   if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':7,'policy':'one_existing_espn_scoreboard_slot'}
+   if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':30,'policy':'one_existing_espn_scoreboard_slot'}
   if sport=='volleyball':
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
