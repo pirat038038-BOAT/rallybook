@@ -429,7 +429,7 @@ function multiMatchAnalysis(entries){
 }
 let multiResult=null;
 function clearMultiResult(){
- multiResult=null;$("multiExport").disabled=true;$("multiMetrics").replaceChildren();$("multiMatchSummary").replaceChildren();$("multiGrid").replaceChildren();$("multiChart").replaceChildren();
+ multiResult=null;$("multiExport").disabled=true;$("multiBackup").disabled=true;$("multiMetrics").replaceChildren();$("multiMatchSummary").replaceChildren();$("multiGrid").replaceChildren();$("multiChart").replaceChildren();
 }
 function buildMultiInputs(){
  clearMultiResult();const count=Number($("multiCount").value),host=$("multiInputs"),old=Array.from(host.querySelectorAll(".multi-row")).map(row=>({key:row.querySelector("input").value,source:row.querySelector("select").value}));host.replaceChildren();
@@ -453,15 +453,51 @@ function renderMulti(){
  const unit=$("multiUnit").value.trim();if(!unit||unit.length>30)throw Error("ระบุหน่วยเงินเดียวกันทุกชุด");
  const lib=readLocalLibrary().items;
  const entries=Array.from($("multiInputs").querySelectorAll(".multi-row")).map(row=>{const id=row.querySelector("select").value,item=lib.find(i=>i.id===id);if(!item)throw Error("เลือกชุดจาก LIBRARY ให้ครบ");return {matchKey:row.querySelector("input").value,sourceId:item.id,name:item.name,data:item.data,updated:item.updated};});
+ displayMultiResult(entries,unit);
+ }catch(e){$("multiStatus").textContent=e.message;}
+}
+function displayMultiResult(entries,unit){
  const result=multiMatchAnalysis(entries);
  table("multiMetrics",["ตัวชี้วัด (ผลจำลอง)","ค่า"],[["จำนวน Match",result.packs.length],["จำนวน Scenario ที่จับคู่",30],["หน่วย",unit],["ผลสุทธิสูงสุดในชุดตัวอย่าง",money(result.best)],["ผลสุทธิต่ำสุดในชุดตัวอย่าง",money(result.worst)],["บวก / ลบ / ศูนย์",[result.positive,result.negative,result.zero].join(" / ")]]);
  table("multiMatchSummary",["Match ID","ชุดจำลอง","กีฬา / Period","Metric","บิลที่ใช้","ต่ำสุดรายชุด","สูงสุดรายชุด"],result.packs.map(p=>[p.matchKey,p.name,p.sport+" / "+p.period,p.metric,p.active,money(p.worst),money(p.best)]));
  table("multiGrid",["Scenario ID",...result.packs.flatMap(p=>[p.matchKey+" Score",p.matchKey+" P/L"]),"รวม P/L"],result.rows.map(r=>[r.id,...r.parts.flatMap(p=>[p.score,money(p.net)]),money(r.net)]));
  const chart=$("multiChart"),max=Math.max(1,...result.rows.map(r=>Math.abs(r.net)));
  result.rows.forEach(r=>{const col=el("div",undefined,"barcol"),up=el("div",undefined,"upper"),down=el("div",undefined,"lower"),bar=el("div",undefined,"bar "+(r.net>0?"pos":r.net<0?"neg":"zero"));bar.style.height=(r.net===0?2:100*Math.abs(r.net)/max)+"%";bar.title="Scenario "+r.id+" / "+fmt(r.net)+" "+unit;(r.net>=0?up:down).append(bar);col.append(up,down,el("span",r.id));chart.append(col);});
- multiResult={unit,result,updated:entries.map(e=>e.updated)};$("multiExport").disabled=false;$("multiStatus").textContent="คำนวณเฉพาะ 30 แถวที่จับคู่ตาม ID ไม่ใช่การรวมทุกความเป็นไปได้ ไม่ใช่ความน่าจะเป็นหรือการคำนวณบิลสะสม";
+ multiResult={unit,result,entries:cloneData(entries),updated:entries.map(e=>e.updated)};$("multiExport").disabled=false;$("multiBackup").disabled=false;$("multiStatus").textContent="คำนวณเฉพาะ 30 แถวที่จับคู่ตาม ID ไม่ใช่การรวมทุกความเป็นไปได้ ไม่ใช่ความน่าจะเป็นหรือการคำนวณบิลสะสม";
+}
+
+/* Portable multi-match archive. A snapshot contains all inputs, never executable content. */
+function multiArchive(entries,unit,name,created){
+ if(typeof unit!=="string"||!unit.trim()||unit.length>30||typeof name!=="string"||!name.trim()||name.length>120||typeof created!=="string"||!Number.isFinite(Date.parse(created)))throw Error("ข้อมูลหัวชุด Multi-Match ไม่ถูกต้อง");
+ if(!Array.isArray(entries)||entries.some(e=>!e||typeof e.name!=="string"||!e.name.trim()||e.name.length>120||typeof e.updated!=="string"||!Number.isFinite(Date.parse(e.updated))))throw Error("ข้อมูลอ้างอิง snapshot ไม่ครบ");
+ multiMatchAnalysis(entries);
+ return {format:"rallybook.multi-match",version:1,name:name.trim(),unit:unit.trim(),created,entries:cloneData(entries)};
+}
+function parseMultiArchive(text){
+ if(typeof text!=="string"||text.length>2000000)throw Error("ไฟล์ Multi-Match เกิน 2 MB หรือรูปแบบไม่ถูกต้อง");
+ const p=JSON.parse(text);if(!p||p.format!=="rallybook.multi-match"||p.version!==1)throw Error("ไฟล์ไม่ใช่ Multi-Match Snapshot v1");
+ return multiArchive(p.entries,p.unit,p.name,p.created);
+}
+function downloadMultiArchive(){
+ try{if(!multiResult)throw Error("คำนวณหรือเปิด snapshot ก่อน");const archive=multiArchive(multiResult.entries,multiResult.unit,$("multiName").value,new Date().toISOString());
+ const json=JSON.stringify(archive);if(json.length>2000000)throw Error("snapshot เกิน 2 MB");
+ const url=URL.createObjectURL(new Blob([json],{type:"application/json"})),link=el("a");link.href=url;link.download="rallybook-multi-match.snapshot.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ $("multiStatus").textContent="สำรองชุด "+archive.name+" พร้อมข้อมูลอ้างอิงครบทุก Match แล้ว";
  }catch(e){$("multiStatus").textContent=e.message;}
 }
+let multiImportEpoch=0;
+async function restoreMultiArchive(){
+ const token=++multiImportEpoch;
+ try{
+ const f=$("multiFile").files[0];if(!f||!f.name.toLowerCase().endsWith(".json")||f.size>2000000)throw Error("เลือกไฟล์ JSON Snapshot ขนาดไม่เกิน 2 MB");
+ const archive=parseMultiArchive(await f.text());if(token!==multiImportEpoch)return;
+ if(!window.confirm("เปิดผลจาก snapshot ที่บันทึกไว้? ไม่เปลี่ยน LIBRARY ปัจจุบัน"))return;
+ clearMultiResult();$("multiName").value=archive.name;
+ displayMultiResult(archive.entries,archive.unit);
+ $("multiStatus").textContent="เปิด snapshot "+archive.name+" · "+archive.created+" · ใช้ข้อมูลที่เก็บไว้ในไฟล์ ไม่อ่านชุดล่าสุดจาก LIBRARY; แก้ตัวเลือกแล้วกดคำนวณเพื่อสร้างชุดใหม่";
+ }catch(e){if(token===multiImportEpoch)$("multiStatus").textContent=e.message;}
+}
+
 function exportMulti(){
  try{if(!multiResult)throw Error("คำนวณก่อนส่งออก");const {unit,result,updated}=multiResult,headers=["Scenario ID","Unit",...result.packs.flatMap(p=>[p.matchKey+" Score",p.matchKey+" Model P/L"]),"Total Model P/L"];
  const rows=[headers,...result.rows.map(r=>[r.id,unit,...r.parts.flatMap(p=>[p.score,p.net]),r.net]),[],["Match ID","Source","Source updated","Sport","Period","Metric"],...result.packs.map((p,i)=>[p.matchKey,p.name,updated[i],p.sport,p.period,p.metric])];
@@ -471,7 +507,7 @@ function exportMulti(){
 }
 function initMulti(){
  $("multiCount").addEventListener("change",buildMultiInputs);$("multiRefresh").addEventListener("click",buildMultiInputs);
- $("multiUnit").addEventListener("input",clearMultiResult);$("multiConfirm").addEventListener("change",clearMultiResult);$("multiCalculate").addEventListener("click",renderMulti);$("multiExport").addEventListener("click",exportMulti);
+ $("multiUnit").addEventListener("input",clearMultiResult);$("multiConfirm").addEventListener("change",clearMultiResult);$("multiCalculate").addEventListener("click",renderMulti);$("multiExport").addEventListener("click",exportMulti);$("multiBackup").addEventListener("click",downloadMultiArchive);$("multiRestore").addEventListener("click",restoreMultiArchive);$("multiFile").addEventListener("change",()=>multiImportEpoch++);
  window.addEventListener("storage",e=>{if(e.key===libraryKey){buildMultiInputs();$("multiStatus").textContent="LIBRARY เปลี่ยนแปลง กรุณาตรวจสอบชุดที่เลือกใหม่";}});
  buildMultiInputs();
 }
