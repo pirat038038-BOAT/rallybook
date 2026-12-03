@@ -544,12 +544,12 @@ function initMulti(){
 /* Local encrypted archive for saved library and Score Real. This is not authentication. */
 const privateBackupFormat="rallybook.score-private",privateBackupIterations=600000,privateBackupMax=7*1024*1024;
 function privatePayload(storage){
- const p={version:1,created:new Date().toISOString(),library:loadLibrary(storage),actual:loadActualLog(storage)};
+ const p={version:1,created:new Date().toISOString(),library:loadLibrary(storage),actual:loadActualLog(storage),accounts:loadAccounts(storage)};
  return validatePrivatePayload(p);
 }
 function validatePrivatePayload(p){
  if(!p||p.version!==1||typeof p.created!=="string"||!Number.isFinite(Date.parse(p.created)))throw Error("รูปแบบข้อมูลสำรองไม่ถูกต้อง");
- validateLibrary(p.library);validateActualLog(p.actual);
+ validateLibrary(p.library);validateActualLog(p.actual);if(p.accounts!==undefined)validateAccounts(p.accounts);
  if(JSON.stringify(p.library).length>2000000||JSON.stringify(p.actual).length>2000000)throw Error("ข้อมูลสำรองเกินขนาดคลัง");
  return p;
 }
@@ -575,9 +575,9 @@ async function decryptPrivateBackup(json,password){
 }
 function restorePrivatePayload(storage,p,expected){
  validatePrivatePayload(p);
- const keys=[libraryKey,actualKey],before=keys.map(k=>storage.getItem(k));
- if(expected&&before.some((v,i)=>v!==expected[i]))throw Error("คลังเปลี่ยนหลัง Preview กรุณาตรวจไฟล์ใหม่");
- const values=[JSON.stringify(p.library),JSON.stringify(p.actual)];let written=0;
+ const keys=p.accounts===undefined?[libraryKey,actualKey]:[libraryKey,actualKey,accountKey],before=keys.map(k=>storage.getItem(k));
+ if(expected&&before.some((v,i)=>v!==expected[i]&&!(i===2&&expected.length===2&&v===null)))throw Error("คลังเปลี่ยนหลัง Preview กรุณาตรวจไฟล์ใหม่");
+ const values=[JSON.stringify(p.library),JSON.stringify(p.actual),...(p.accounts===undefined?[]:[JSON.stringify(p.accounts)])];let written=0;
  try{for(let i=0;i<keys.length;i++){storage.setItem(keys[i],values[i]);written++;}}catch(e){
   try{for(let i=written-1;i>=0;i--){if(before[i]===null)storage.removeItem(keys[i]);else storage.setItem(keys[i],before[i]);}}catch{throw Error("คืนค่าคลังเดิมไม่สำเร็จ กรุณาหยุดแก้ไขและตรวจสำเนาสำรอง");}
   throw Error("นำเข้าไม่ได้ (พื้นที่จัดเก็บหรือสิทธิ์เบราว์เซอร์) — ย้อนคืนรายการที่เขียนแล้ว");
@@ -603,26 +603,26 @@ async function previewPrivate(){
  if(!f||f.size>10*1024*1024)throw Error("เลือกไฟล์สำรองเข้ารหัสไม่เกิน 10 MB");
  privateStatus("กำลังตรวจรหัสผ่านและข้อมูล");
  const payload=await decryptPrivateBackup(await f.text(),pass);if(token!==privateEpoch)return;
- const storage=window.localStorage,before=[storage.getItem(libraryKey),storage.getItem(actualKey)];
+ const storage=window.localStorage,before=[storage.getItem(libraryKey),storage.getItem(actualKey),storage.getItem(accountKey)];
  const existing=privatePayload(storage);
  privatePending={payload,before};
- table("privatePreviewGrid",["คลัง","ปัจจุบัน","จากไฟล์"],[["Simulation Library",existing.library.items.length,payload.library.items.length],["Score Real",existing.actual.items.length,payload.actual.items.length],["เวลาสร้างไฟล์","—",payload.created]]);
+ table("privatePreviewGrid",["คลัง","ปัจจุบัน","จากไฟล์"],[["Simulation Library",existing.library.items.length,payload.library.items.length],["Score Real",existing.actual.items.length,payload.actual.items.length],["คู่บัญชี",existing.accounts.pairs.length,payload.accounts===undefined?"คงคลังเดิม (ไฟล์รุ่นเก่า)":payload.accounts.pairs.length],["เวลาสร้างไฟล์","—",payload.created]]);
  $("privateApply").disabled=false;privateStatus("ตรวจไฟล์ผ่าน • ยังไม่ได้แก้ข้อมูลบนเครื่อง");
  }catch(e){if(token===privateEpoch)privateStatus(e.message);}finally{$("privateRestorePass").value="";}
 }
 function applyPrivate(){
  try{
  if(!privatePending)throw Error("ตรวจไฟล์ก่อน");
- if(!window.confirm("แทนที่ LIBRARY และ Score Real ทั้งหมดในเบราว์เซอร์นี้? ควรสำรองข้อมูลเดิมก่อน"))return;
+ if(!window.confirm("แทนที่ LIBRARY, Score Real และคู่บัญชี (หากมีในไฟล์) ในเบราว์เซอร์นี้? ควรสำรองข้อมูลเดิมก่อน"))return;
  restorePrivatePayload(window.localStorage,privatePending.payload,privatePending.before);
- clearPrivatePreview();clearLibrarySelection();refreshActualSources();$("actualSource").value="";actualSelectSource();clearFixtureBinding();refreshActualHistory();buildMultiInputs();
+ clearPrivatePreview();clearLibrarySelection();refreshActualSources();$("actualSource").value="";actualSelectSource();clearFixtureBinding();refreshActualHistory();buildMultiInputs();refreshAccounts();
  $("compareGrid").replaceChildren();$("compareMetrics").replaceChildren();$("compareStatus").textContent="ข้อมูลคลังถูกแทนที่";
  privateStatus("เรียกคืนคลังที่บันทึกแล้ว • ไม่เปลี่ยนชุดจำลองที่กำลังแก้ไข");
  }catch(e){clearPrivatePreview();privateStatus(e.message);}
 }
 function initPrivateBackup(){
  $("privateExport").addEventListener("click",exportPrivate);$("privatePreview").addEventListener("click",previewPrivate);$("privateApply").addEventListener("click",applyPrivate);$("privateFile").addEventListener("change",clearPrivatePreview);$("privateRestorePass").addEventListener("input",clearPrivatePreview);
- window.addEventListener("storage",e=>{if(e.key===libraryKey||e.key===actualKey){clearPrivatePreview();privateStatus("คลังเปลี่ยนแปลง กรุณาตรวจไฟล์ใหม่");}});
+ window.addEventListener("storage",e=>{if(e.key===libraryKey||e.key===actualKey||e.key===accountKey){clearPrivatePreview();privateStatus("คลังเปลี่ยนแปลง กรุณาตรวจไฟล์ใหม่");}});
 }
 
 
@@ -692,7 +692,7 @@ function refreshAccounts(){
  if(!p)return;
  const a=accountSummary(p),m=n=>money(n/100);
  table("accountMetrics",["รายการ","บัญชีจำลอง: "+p.simName,"บัญชีจริงที่บันทึกเอง: "+p.realName],[["ยอดเปิด",m(p.simOpening),m(p.realOpening)],["เงินเข้า/ออกและปรับยอดสุทธิ",m(a.simCash),m(a.realCash)],["ผลตาม Score / ยอดจริงที่ยืนยัน",m(a.simPL),m(a.realPL)],["ยอดคงเหลือที่บันทึก",m(a.sim),m(a.real)],["P/L เฉพาะ Match ที่ยืนยันทั้งคู่",m(a.matchedSim),m(a.realPL)],["ส่วนต่างจริง − จำลอง (เฉพาะ Match ที่ยืนยัน)", "—",a.matched?m(a.delta):"—"],["Match รอยอดจริง",a.pending,a.pending]]);
- table("accountEntries",["วันที่","ประเภท","Match ID / รายการ","สกอร์","จำลอง","ยอดจริง","วันที่ยอดจริง","หลักฐาน / หมายเหตุ"],p.entries.map(e=>e.kind==="score"?[e.date,"Score Real",e.record.matchId,actualRecordValid(e.record).score,m(e.sim),e.real===null?"รอยอดจริง":m(e.real),e.realDate||"—",e.reference||e.note]:[e.date,e.action,e.side==="sim"?p.simName:p.realName,"—",e.side==="sim"?m(e.amount):"—",e.side==="real"?m(e.amount):"—","—",e.note]));
+ table("accountEntries",["วันที่","ประเภท","Match ID / รายการ","สกอร์","จำลอง","ยอดจริง","จริง − จำลอง","วันที่ยอดจริง","หลักฐาน / หมายเหตุ"],p.entries.map(e=>e.kind==="score"?[e.date,"Score Real",e.record.matchId,actualRecordValid(e.record).score,m(e.sim),e.real===null?"รอยอดจริง":m(e.real),e.real===null?"—":m(e.real-e.sim),e.realDate||"—",e.reference||e.note]:[e.date,e.action,e.side==="sim"?p.simName:p.realName,"—",e.side==="sim"?m(e.amount):"—",e.side==="real"?m(e.amount):"—","—","—",e.note]));
  table("accountTimeline",["วันที่","เหตุการณ์","ฝั่ง","จำนวน","ยอดจำลอง","ยอดจริงที่บันทึก"],a.timeline.map(e=>[e.date,e.kind,e.side,m(e.amount),m(e.sim),m(e.real)]));
  }catch(e){accountStatus(e.message);}
 }
