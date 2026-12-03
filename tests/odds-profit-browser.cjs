@@ -70,7 +70,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.equal(formulaMeta.input,null);assert.equal(formulaMeta.notes,null);
   assert.ok(formulaMeta.odds.includes("'01 Inputs'!"));assert.ok(formulaMeta.scenario.includes("500<="));assert.ok(formulaMeta.bet.includes("Half Win"));assert.equal(formulaMeta.unsafe,false);
   assert.ok(formulaMeta.logRows>=206);assert.equal(formulaMeta.dropdowns.length,2);assert.equal(formulaMeta.conditionalCount,7);assert.equal(formulaMeta.dxfCount,4);
-  assert.equal(Object.keys(formulaMeta.charts).length,7);assert.deepEqual(formulaMeta.anchors,[3,4]);assert.ok(formulaMeta.charts["xl/charts/chart1-3.xml"].bar);
+  assert.equal(Object.keys(formulaMeta.charts).length,11);assert.deepEqual(formulaMeta.anchors,[7,4]);for(let i=3;i<=7;i++)assert.ok(formulaMeta.charts["xl/charts/chart1-"+i+".xml"].bar);assert.ok(formulaMeta.charts["xl/charts/chart1-3.xml"].bar);
   assert.ok(formulaMeta.charts["xl/charts/chart1.xml"].bar);assert.ok(formulaMeta.charts["xl/charts/chart1-2.xml"].bar);
   assert.ok(formulaMeta.charts["xl/charts/chart13.xml"].scatter);assert.ok(formulaMeta.charts["xl/charts/chart13-2.xml"].refs.some(v=>v.startsWith("'12 Profit Review'!$J$20:")));
   assert.equal(formulaMeta.filter,"A6:R"+formulaMeta.logRows);assert.ok(formulaMeta.calendarFilter.includes("INVALID FILTER"));assert.ok(formulaMeta.calendarDate.includes("yyyy-mm-dd"));assert.ok(formulaMeta.calendarMatch.includes("00 Dashboard"));
@@ -96,6 +96,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await page.getByLabel("ช่วงสรุปตามเวลา",{exact:true}).selectOption("quarter");
    await page.getByLabel("ลำดับรายการ",{exact:true}).selectOption("date");await click("ใช้ตัวกรอง");
    const periodCsv=await download("Export CSV · ตามช่วงเวลา");const periodText=fs.readFileSync(periodCsv,"utf8");assert.ok(periodText.includes("Cumulative ROI"));assert.ok(/202[56]-Q[14]/.test(periodText));
+   await page.getByText("เปรียบเทียบผลระหว่าง 2 ช่วงเวลา",{exact:true}).click();
+   await page.getByLabel("Period A from",{exact:true}).fill("2025-12-29");await page.getByLabel("Period A to",{exact:true}).fill("2026-01-01");
+   await page.getByLabel("Period B from",{exact:true}).fill("2026-01-01");await page.getByLabel("Period B to",{exact:true}).fill("2026-01-31");
+   await click("เปรียบเทียบช่วงเวลา");assert.ok((await page.locator("#panels").innerText()).includes("ช่วงเวลาซ้อนกัน"));
+   const compareCsv=await download("Export CSV · Period Comparison");const compareText=fs.readFileSync(compareCsv,"utf8");assert.ok(compareText.includes("B minus A"));assert.ok(compareText.includes("Tennis"));
    const filtered=await download("Export CSV · ตามตัวกรอง");
    assert.ok(fs.readFileSync(filtered,"utf8").includes("FIXTURE-1"));
    assert.ok(!fs.readFileSync(filtered,"utf8").includes("FIXTURE-2"));
