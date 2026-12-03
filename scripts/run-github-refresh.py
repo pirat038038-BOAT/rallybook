@@ -100,7 +100,9 @@ refresh_hourly_sports(fixtures=not full)
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
 subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
 subprocess.run([sys.executable,'scripts/tennis-match-fields.py'],cwd=ROOT,check=True,timeout=120)
-subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=180)
+# The archive grows with observations. Keep the fail-closed writer and
+# bounded job; allow headroom after the optimized exact archive merge.
+subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=600)
 moviodds_stage='reserve'
 try:
  # Reserve in the actual collection hour, after the primary fixture/market pass.

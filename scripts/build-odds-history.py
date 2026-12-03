@@ -1,19 +1,48 @@
 """Append observed quotes; preserve original times and never invent missing markets."""
-import pathlib,json,gzip,datetime as dt,hashlib
+import pathlib,json,gzip,datetime as dt,time
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
+def record_key(r):
+ return json.dumps(r,sort_keys=True)
+def sort_key(r):
+ return (r['matchId'],r['bookmaker'],r['market'],str(r['line']),r['selection'],r['checkedAt'],str(r['phase']))
+def quote_bucket(r):
+ # Equal serialized records necessarily have equal string match/time fields.
+ # Anything outside that schema uses the full exact-key comparison.
+ mid,stamp=r.get('matchId'),r.get('checkedAt')
+ return (mid,stamp) if isinstance(mid,str) and isinstance(stamp,str) else None
+def merge_records(old,pending):
+ # Pending is keyed by the ORIGINAL exact serialization, not a lossy hash.
+ # Most retained observations have timestamps absent from the current board.
+ buckets={quote_bucket(r) for r in pending.values()}
+ broad=None in buckets
+ changed=False
+ for r in old:
+  if 'key' in r:r.pop('key');changed=True
+  if pending and (broad or quote_bucket(r) in buckets):
+   pending.pop(record_key(r),None)
+ added=len(pending)
+ if added:old.extend(pending.values());changed=True
+ # Preserve the old stable sorting semantics even for pre-existing unsorted
+ # archives. Skip rewriting a byte-identical logical archive when unchanged.
+ if not changed:
+  prior=None
+  for r in old:
+   current=sort_key(r)
+   if prior is not None and prior>current:changed=True;break
+   prior=current
+ if changed:old.sort(key=sort_key)
+ return added,changed
 def build():
- cutoff=(dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()-dt.timedelta(days=7)).isoformat();count=0
+ cutoff=(dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()-dt.timedelta(days=7)).isoformat();count=0;started=time.monotonic();written=0;unchanged=0
  for sport in ['tennis','football','basketball','volleyball','badminton']:
   folder=D/'markets/dates' if sport=='tennis' else D/'sports-daily'/sport
   for p in sorted(folder.glob('*.json.gz')):
    day=p.name[:10]
    if day<cutoff:continue
-   doc=read(p);out=D/'odds-history'/sport/p.name;old=read(out) if out.exists() else {'sport':sport,'date':day,'records':[]};seen={json.dumps({k:v for k,v in r.items() if k!='key'},sort_keys=True) for r in old['records']}
-   for r in old['records']:r.pop('key',None)
+   doc=read(p);out=D/'odds-history'/sport/p.name;exists=out.exists();old=read(out) if exists else {'sport':sport,'date':day,'records':[]};pending={}
    def add(mid,a,b,q,market,period,unit,line,book,selection,price,quoted=None,phase='source_display',timezone=None,evidence=None):
-    nonlocal count
     if not isinstance(price,(int,float)) or not 1<price<100000 or not q.get('checkedAt'):return
     r=dict(matchId=mid,a=a,b=b,market=market,period=period,unit=unit,line=line,bookmaker=book or 'ไม่ระบุ Bookmaker',selection=selection,price=price,quotedAt=quoted,checkedAt=q['checkedAt'],timezone=timezone or 'unconfirmed',phase=phase,source=q.get('source'),provider=q.get('provider'))
     # Stage evidence must belong to the actual quote, not the fixture or a later refresh.
@@ -21,8 +50,8 @@ def build():
      if isinstance(evidence.get('stage'),str) and evidence['stage'].strip():r['stage']=evidence['stage']
      if type(evidence.get('inPlay')) is bool:r['inPlay']=evidence['inPlay']
      if isinstance(evidence.get('observationBasis'),str) and evidence['observationBasis'].strip():r['observationBasis']=evidence['observationBasis']
-    key=json.dumps(r,sort_keys=True)
-    if key not in seen:old['records'].append(r);seen.add(key);count+=1
+    key=record_key(r)
+    pending.setdefault(key,r)
    if sport=='tennis':
     for mid,m in doc.get('matches',{}).items():
      proof=m.get('participantProof',[[],[]]);a=' / '.join(proof[0]) if len(proof)>0 else '';b=' / '.join(proof[1]) if len(proof)>1 else ''
@@ -52,7 +81,12 @@ def build():
       sides=q.get('sides',[]);typ='1x2' if q.get('draw') else 'moneyline'
       for i,s in enumerate(sides[:2]):add(m['id'],m['a'],m['b'],q,typ,'match','winner','',s.get('bookmaker'),['A','B'][i],s.get('price'),q.get('quotedAt'),q.get('phase'), 'source',evidence=q)
       if q.get('draw'):add(m['id'],m['a'],m['b'],q,typ,'match','winner','',q.get('drawBookmaker'),'X',q['draw'],q.get('quotedAt'),q.get('phase'),'source',evidence=q)
-   if old['records']:
-    old['records'].sort(key=lambda r:(r['matchId'],r['bookmaker'],r['market'],str(r['line']),r['selection'],r['checkedAt'],str(r['phase'])));out.parent.mkdir(parents=True,exist_ok=True);temp=out.with_suffix('.tmp');temp.write_bytes(gzip.compress(json.dumps(old,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));temp.replace(out)
- print(json.dumps({'newObservedQuotes':count}))
+   added,changed=merge_records(old['records'],pending);count+=added
+   if old['records'] and (changed or not exists):
+    out.parent.mkdir(parents=True,exist_ok=True);temp=out.with_suffix('.tmp')
+    # Same JSON bytes and atomic replacement; compression level 6 avoids
+    # the disproportionately expensive default level 9 on growing archives.
+    temp.write_bytes(gzip.compress(json.dumps(old,ensure_ascii=False,separators=(',',':')).encode(),compresslevel=6,mtime=0));temp.replace(out);written+=1
+   elif exists:unchanged+=1
+ print(json.dumps({'newObservedQuotes':count,'writtenArchives':written,'unchangedArchives':unchanged,'elapsedSeconds':round(time.monotonic()-started,2)}),flush=True)
 if __name__=='__main__':build()
