@@ -228,6 +228,20 @@ const server=http.createServer((req,res)=>{
  assert.match(await page.locator("#mpRuleGrid tbody tr").first().innerText(),/COMPLETE/);
  assert.equal(await page.locator("#mpResultGrid tbody tr").count(),30);
  console.log("Score rule audit browser profile and sequence diagnostics: PASS");
+ await page.locator("#mpRuleFilter").selectOption("COMPLETE");
+ assert.equal(await page.locator("#mpResultGrid tbody tr").count(),1);
+ await page.locator("#mpRuleFilter").selectOption("OVERTIME REQUIRED");
+ assert.equal(await page.locator("#mpResultGrid tbody tr").count(),0);
+ await page.locator("#mpRuleFilter").selectOption("ALL");
+ assert.equal(await page.locator("#mpResultGrid tbody tr").count(),30);
+ await page.locator("#mpBillGrid tbody tr").first().locator("select").nth(1).selectOption("EH");
+ await page.locator("#mpBillGrid tbody tr").first().locator("select").nth(2).selectOption("X");
+ await page.locator("#mpBillGrid tbody tr").first().locator("input").nth(1).fill("-3");
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/WIN/);
+ await page.locator("#mpTemplateName").fill("Rule settings test");await page.locator("#mpLibrarySave").click();
+ await page.locator("#mpTennisFormat").selectOption("3");await page.locator("#mpLibraryOpen").click();await page.locator("#mpTemplateApply").click();
+ assert.equal(await page.locator("#mpTennisFormat").inputValue(),"5");
+ console.log("European handicap, status filter and rule profile restore browser test: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
