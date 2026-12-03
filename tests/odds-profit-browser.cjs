@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await page.goto(origin+"/odds-profit-studio.html");
   const click=label=>page.getByRole("button",{name:label,exact:true}).click();
   const status=async t=>page.locator("#message").filter({hasText:t}).waitFor({state:"visible"});
-  assert.equal(await page.locator("#tabs button").count(),15);
+  assert.equal(await page.locator("#tabs button").count(),16);
   await click("13 Import Export");
   const fixture=process.argv[2]||path.join(tmp,"fixture.xlsx");
   if(!process.argv[2]){
@@ -270,7 +270,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.equal(await page.evaluate(()=>rows.length),0);
   assert.equal(await page.evaluate(()=>manualJournal.events.length),0);
   await click("13 Import Export");await page.getByText("Private Backup · สำรองข้อมูลเข้ารหัส",{exact:true}).click();
-  await click("Inspect encrypted workspace slots");await page.getByText("Workspace 1",{exact:true}).last().waitFor();
+  await click("Inspect encrypted workspace slots");await page.getByRole("cell",{name:"Workspace 1",exact:true}).waitFor();
   assert.equal(await page.evaluate(async()=> (await localRequest("get",undefined,"encrypted-private-bundle-1")).cipher),"AES-256-GCM");
   await page.getByLabel("Private workspace slot",{exact:true}).selectOption("1");
   await fillVault();await click("Load encrypted snapshot");await status("โหลด Private Backup แล้ว");
@@ -380,7 +380,22 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await click("Clear session activity");assert.equal(await page.evaluate(()=>studioActivity.length),0);
   await page.reload();assert.equal(await page.evaluate(()=>autoBackup),null);assert.equal(await page.evaluate(()=>studioActivity.length),0);
 
+  await click("15 Forecast Dashboard");
+  await page.getByLabel("Forecast odds A",{exact:true}).fill("1.88");await page.getByLabel("Forecast odds B",{exact:true}).fill("1.94");
+  await page.getByLabel("Hypothetical stake A",{exact:true}).fill("1000");await page.getByLabel("Hypothetical stake B",{exact:true}).fill("900");
+  await page.getByLabel("Assumed P(A), 0–1",{exact:true}).fill("0.52");await page.getByLabel("Sensitivity low P(A)",{exact:true}).fill("0.47");await page.getByLabel("Sensitivity high P(A)",{exact:true}).fill("0.57");
+  await click("Calculate forecast");assert.ok(await page.getByRole("img",{name:"Expected P/L sensitivity · A only",exact:true}).isVisible());
+  const sensitivityFile=await download("Export forecast sensitivity CSV");assert.ok(fs.readFileSync(sensitivityFile,"utf8").includes("Expected A+B"));
+  await page.getByLabel("Forecast Match ID (optional)",{exact:true}).fill("manual-demo");
+  await click("Record forecast snapshot");await status("บันทึก Forecast snapshot แล้ว");
+  await page.getByText("Forecast History · manual assumptions",{exact:true}).click();
+  const forecastJson=await download("Export forecast history JSON");const forecastDoc=JSON.parse(fs.readFileSync(forecastJson,"utf8"));
+  assert.equal(forecastDoc.records.length,1);assert.equal(forecastDoc.records[0].assumptions.p,.52);
+  await click("Clear forecast history");assert.equal(await page.evaluate(()=>forecastHistory.length),0);
+  await page.getByLabel("Forecast history JSON",{exact:true}).setInputFiles(forecastJson);await click("Restore forecast history JSON");await status("Restore Forecast History แล้ว");assert.equal(await page.evaluate(()=>forecastHistory.length),1);
+  await page.getByLabel("Assumed P(A), 0–1",{exact:true}).fill("1.2");assert.equal(await page.getByRole("button",{name:"Record forecast snapshot",exact:true}).isEnabled(),false);
+  await click("Calculate forecast");await status("Odds > 1");assert.equal(await page.evaluate(()=>forecastHistory.length),1);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
+  console.log("PASS: 16 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
