@@ -70,5 +70,20 @@ function scoreUpdate(db,{id,period,mode,a,b,date="",time="",minute="",correction
  return {next,changed,before:state,after:scoreReview(next,m[0],p),description:mode+" "+m[0]+" | "+p+" | "+(old?old[3]+":"+old[4]+" "+old[5]+" → ":"")+a+":"+b+(note?" | "+note:"")};
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate};
+
+/* Explicit score scenarios: same match and period, independent rows, no write. */
+function databaseScenarios(db,id,period,values){
+ const s=scoreReview(db,id,period);
+ if(!Array.isArray(values)||![15,30].includes(values.length)||!values.every(x=>Array.isArray(x)&&x.length===2&&x.every(v=>/^\d{1,7}$/.test(val(v))&&score(v))))throw Error("Use 15 or 30 integer A:B scores");
+ const linked=db["BET DB"].filter(r=>same(r[1],id)&&same(r[12],period)),groups=new Map();
+ for(const r of linked){const currency=val(r[20]).toUpperCase();if(!/^[A-Z]{3}$/.test(currency))continue;const g=groups.get(currency)||[];g.push(r);groups.set(currency,g);}
+ return values.flatMap(([a,b],i)=>[...groups].map(([currency,rows])=>{
+  const belowLive=!!s.live&&same(s.match[12],"LIVE")&&(Number(a)<s.live.a||Number(b)<s.live.b),eligible=rows.filter(r=>["ACTIVE","SETTLED"].some(v=>same(r[22],v)));
+  let sim=0,actual=0,delta=0,simReady=0,actualReady=0,paired=0;
+  for(const r of eligible){const x=belowLive?null:profit(r,a,b),y=s.final.status==="FINAL"?profit(r,s.final.a,s.final.b):null,okX=x!==null&&Number.isFinite(x),okY=y!==null&&Number.isFinite(y);if(okX){sim+=x;simReady++;}if(okY){actual+=y;actualReady++;}if(okX&&okY){delta+=y-x;paired++;}}
+  return {scenario:i+1,a:Number(a),b:Number(b),currency,count:eligible.length,excluded:rows.length-eligible.length,simReady,actualReady,paired,sim:simReady?sim:null,actual:actualReady?actual:null,delta:paired?delta:null,status:belowLive?"BELOW LIVE":!eligible.length?"NO ELIGIBLE":simReady===eligible.length?"READY":"PARTIAL"};
+ }));
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios};
 });
