@@ -24,7 +24,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   if(!process.argv[2]){
    const bytes=await page.evaluate(()=>Array.from(window.RallybookExcel.workbook([
     {name:"01 Inputs",rows:[[],[],[],[],[],...fields.map(([k,l])=>[l,defaults()[k]])]},
-    {name:"11 Bet Log",rows:[[],[],[],[],[],columns,["FIXTURE-1","2026-01-01","Tennis","Match Winner","A",2,100,"Win","","","Test"],["FIXTURE-2","2026-01-02","Football","1X2","Home",1.9,50,"Pending","","","Test"]]}
+    {name:"11 Bet Log",rows:[[],[],[],[],[],columns,["FIXTURE-1","2026-01-01","Tennis","Match Winner","A",2,100,"Win","","","Test","T-001","TH","Sample Tennis","Alpha","Beta"],["FIXTURE-2","2026-01-02","Football","1X2","Home",1.9,50,"Pending","","","Test"]]}
    ])));
    const stored=path.join(tmp,"stored.xlsx");fs.writeFileSync(stored,Buffer.from(bytes));
    const z=cp.spawnSync("python3",["-c","import zipfile,sys\nwith zipfile.ZipFile(sys.argv[1]) as a, zipfile.ZipFile(sys.argv[2],'w',compression=zipfile.ZIP_DEFLATED) as b:\n for n in a.namelist(): b.writestr(n,a.read(n))",stored,fixture],{encoding:"utf8"});
@@ -53,6 +53,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
    await page.getByLabel("กีฬา",{exact:true}).selectOption("Tennis");
    await click("ใช้ตัวกรอง");
    assert.ok((await page.locator("#panels").innerText()).includes("แสดง 1 / 2 รายการ"));
+   await page.getByLabel("ประเทศ",{exact:true}).selectOption("TH");await page.getByLabel("จัดกลุ่ม",{exact:true}).selectOption("week");await click("ใช้ตัวกรอง");assert.ok((await page.locator("#panels").innerText()).includes("2026-W01"));
    const filtered=await download("Export CSV · ตามตัวกรอง");
    assert.ok(fs.readFileSync(filtered,"utf8").includes("FIXTURE-1"));
    assert.ok(!fs.readFileSync(filtered,"utf8").includes("FIXTURE-2"));
