@@ -85,5 +85,31 @@ function databaseScenarios(db,id,period,values){
  }));
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios};
+
+/* Point-in-time score observations. Retain computed totals as recorded, not
+ * recalculated using later bills, odds or score corrections. */
+function scoreEvent(update,choice){
+ const s=update.after,groups=new Map();
+ for(const r of s.rows){
+  const currency=val(r.currency).toUpperCase();if(!/^[A-Z]{3}$/.test(currency)||!["ACTIVE","SETTLED"].some(v=>same(r.status,v)))continue;
+  const g=groups.get(currency)||{currency,count:0,simN:0,liveN:0,actualN:0,sim:0,live:0,actual:0};g.count++;
+  for(const [k,v] of [["sim",r.sim],["live",r.liveIfEnd],["actual",r.actual]])if(Number.isFinite(v)){g[k]+=v;g[k+"N"]++;}
+  groups.set(currency,g);
+ }
+ const totals=[...groups.values()].map(g=>{for(const k of ["sim","live","actual"])if(!g[k+"N"]||!Number.isFinite(g[k]))g[k]=null;return g;});
+ return {v:1,id:s.match[0],period:val(choice.period).toUpperCase(),mode:choice.mode,a:Number(choice.a),b:Number(choice.b),minute:val(choice.minute),reason:val(choice.reason),correction:choice.correction===true,changed:update.changed,live:s.live&&same(s.match[12],"LIVE")?[s.live.a,s.live.b]:null,final:s.final.status==="FINAL"?[s.final.a,s.final.b]:null,totals};
+}
+function scoreHistory(log,id,period){
+ const out=[],pair=v=>v===null||Array.isArray(v)&&v.length===2&&v.every(n=>typeof n==="number"&&score(n)),count=n=>Number.isInteger(n)&&n>=0&&n<=10000;
+ for(const r of log){
+  if(!Array.isArray(r)||r[1]!=="DB SCORE EVENT"||typeof r[2]!=="string"||r[2].length>2000000||typeof r[0]!=="string"||!Number.isFinite(Date.parse(r[0])))continue;
+  try{const e=JSON.parse(r[2]);if(e.v!==1||typeof e.id!=="string"||typeof e.period!=="string"||!same(e.id,id)||!same(e.period,period)||!["live","sim","final"].includes(e.mode)||!pair([e.a,e.b])||!pair(e.live)||!pair(e.final)||typeof e.minute!=="string"||e.minute.length>80||typeof e.reason!=="string"||e.reason.length>500||typeof e.correction!=="boolean"||!count(e.changed)||!Array.isArray(e.totals)||e.totals.length>10000)continue;
+   const seen=new Set();if(e.totals.some(g=>!g||!/^[A-Z]{3}$/.test(g.currency)||seen.has(g.currency)||!seen.add(g.currency)||!count(g.count)||!g.count||["sim","live","actual"].some(k=>!count(g[k+"N"])||g[k+"N"]>g.count||!(g[k]===null||typeof g[k]==="number"&&Number.isFinite(g[k]))||g[k+"N"]===0&&g[k]!==null)))continue;
+   out.push({...e,utc:new Date(r[0]).toISOString()});
+  }catch{}
+ }
+ return out.reverse();
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory};
 });
