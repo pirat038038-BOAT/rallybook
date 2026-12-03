@@ -87,5 +87,41 @@ class CevFinalTests(unittest.TestCase):
         invalid['fixtures'][0]['final']['periodScores'][0].append(15)
         self.assertEqual(apply([original],invalid,day,now)['matchedRows'],0)
 
+class OfficialMetadataRetentionTests(unittest.TestCase):
+    def test_retain_after_review_window_and_reject_mismatch(self):
+        import json
+        from copy import deepcopy
+        root=Path(__file__).resolve().parents[1]
+        for name in ("volleyball-cev-official-rounds-20261202.json","volleyball-superlega-official-round8-20261202.json"):
+            manifest=json.loads((root/"data"/name).read_text())
+            fixture=manifest["fixtures"][0]
+            b=fixture["rows"][0]
+            cev="cev" in name
+            value=fixture["round"] if cev else manifest["round"]
+            proof=dict(provider="CEV" if cev else "Lega Pallavolo Serie A",identityBasis="exact_reviewed_provider_fixture",season=manifest["season"])
+            if cev:
+                proof.update(source=fixture["officialSource"],verifiedDate=manifest["checkedDate"],officialMatchId=fixture["officialMatchId"],officialMatchCode=fixture["officialMatchCode"])
+            else:
+                proof.update(source=manifest["source"],checkedAt=manifest["checkedAt"],corroboratingSource=manifest["corroboratingSource"],officialMatchNumber=fixture["matchNumber"])
+            base=dict(b,start=fixture["startUtc"],status="completed",gender=manifest["gender"],checkedAt="2026-12-06T00:00:00Z")
+            prior=dict(base,round=value,fieldEvidence={"round":proof})
+            r=deepcopy(base)
+            self.assertEqual(M["retain_metadata"](r,prior),1)
+            self.assertEqual(r["round"],value)
+            self.assertEqual(r["fieldEvidence"]["round"],proof)
+            for change in (dict(aId="wrong"),dict(competition="Other"),dict(start="2026-12-03T19:00:00Z"),dict(gender="mixed"),dict(sourceConflicts=["disputed"]),dict(round="Final"),dict(checkedAt="2026-12-01T00:00:00Z")):
+                sample=dict(base,**change)
+                before=deepcopy(sample)
+                self.assertEqual(M["retain_metadata"](sample,prior),0)
+                self.assertEqual(sample,before)
+            for change in (dict(source="https://example.com"),dict(identityBasis="guessed"),dict(season="2028")):
+                bad=dict(prior,fieldEvidence={"round":dict(proof,**change)})
+                self.assertEqual(M["retain_metadata"](deepcopy(base),bad),0)
+            if not cev:
+                p=dict(prior,fieldEvidence={"gender":proof,"round":proof})
+                r=dict(base,gender="")
+                self.assertEqual(M["retain_metadata"](r,p),2)
+                self.assertEqual(r["gender"],"men")
+
 if __name__=="__main__":
     unittest.main()
