@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -332,3 +332,27 @@ const deletedPeriodBook=a.writePeriodLibrary(periodStore,a.removePeriodLibrary(s
 assert.equal(deletedPeriodBook.items[0].id,"tpl1");assert.equal(a.readPeriodLibrary(periodStore).items.length,1);
 periodLocalValue="{invalid";assert.throws(()=>a.readPeriodLibrary(periodStore));
 console.log("Period template library: persist/reload, immutable revisions, filter, duplicate and capacity guards: PASS");
+
+const ruleAudit=(sport,count,scores,options={})=>a.periodRulesAudit(a.periodConfig(sport,count,"Points"),scores,options);
+assert.equal(ruleAudit("Football",2,["1:0","0:1"]).status,"COMPLETE");
+assert.equal(ruleAudit("Football",1,["1:0"]).status,"PARTIAL");
+assert.equal(ruleAudit("Basketball",4,["20:20","20:20","20:20","20:20"]).status,"OVERTIME REQUIRED");
+assert.equal(ruleAudit("Basketball",4,["20:20","21:20","20:20","20:20"]).status,"COMPLETE");
+assert.equal(ruleAudit("Tennis",3,["6:4","7:6","0:0"]).status,"COMPLETE");
+assert.equal(ruleAudit("Tennis",3,["6:4","7:6","6:4"]).status,"INVALID");
+assert.equal(ruleAudit("Tennis",4,["6:4","3:6","7:6","6:2"],{tennisFormat:5}).status,"COMPLETE");
+assert.equal(ruleAudit("Tennis",3,["6:4","5:5","0:0"]).units,"1:0");
+assert.equal(ruleAudit("Tennis",3,["6:4","5:5","6:4"]).status,"INVALID");
+assert.equal(a.setScoreState("Tennis",7,4,0),"INVALID");
+assert.equal(ruleAudit("Volleyball",5,["25:20","20:25","26:24","23:25","15:13"]).status,"COMPLETE");
+assert.equal(ruleAudit("Volleyball",5,["25:20","25:20","25:20","0:0","0:0"]).status,"COMPLETE");
+assert.equal(a.setScoreState("Volleyball",26,22,0),"INVALID");
+assert.equal(a.setScoreState("Volleyball",16,15,4),"PARTIAL");
+assert.equal(a.setScoreState("Badminton",30,29,0,"21"),"COMPLETE");
+assert.equal(a.setScoreState("Badminton",31,29,0,"21"),"INVALID");
+assert.equal(a.setScoreState("Badminton",21,20,0,"15"),"COMPLETE");
+assert.equal(a.setScoreState("Badminton",22,20,0,"15"),"INVALID");
+assert.equal(ruleAudit("Badminton",3,["15:12","21:20","0:0"],{badmintonRule:"15"}).status,"COMPLETE");
+assert.equal(ruleAudit("Badminton",3,["21:19","20:20","0:0"]).status,"PARTIAL");
+assert.equal(ruleAudit("Badminton",3,["0:0","21:19","0:0"]).status,"INVALID");
+console.log("Score rules audit: all five sports, incomplete versus complete, no post-match sets, two badminton profiles: PASS");
