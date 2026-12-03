@@ -90,6 +90,8 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   const graph=page.getByRole("img",{name:"Historical odds by selection"});assert.ok(await graph.isVisible());assert.equal(await graph.locator("polyline").count(),3);assert.equal(await graph.locator("circle").count(),3);
   await page.getByLabel("Chart time basis",{exact:true}).selectOption("quotedAt");await page.getByText("ไม่มีข้อมูลที่ยืนยันเวลาและแหล่งสำหรับวาดกราฟ",{exact:true}).waitFor();assert.equal(await graph.count(),0);
   await page.getByLabel("Chart time basis",{exact:true}).selectOption("checkedAt");assert.ok(await graph.isVisible());
+  await page.getByLabel("Chart mode",{exact:true}).selectOption("overview");assert.equal(await graph.count(),0);assert.ok((await page.locator("#panels").innerText()).includes("น้อยกว่า 2 Bookmakers"));
+  await page.getByLabel("Chart mode",{exact:true}).selectOption("individual");assert.ok(await graph.isVisible());
   const quoteCsv=await download("Export CSV · ประวัติราคา");
   const quoteText=fs.readFileSync(quoteCsv,"utf8");assert.ok(quoteText.includes("Demo Source"));assert.ok(quoteText.includes("football:f-1"));assert.ok(!quoteText.includes('"other"'));
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
