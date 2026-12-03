@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -101,6 +101,14 @@ assert.ok(Math.abs(oa.price-2.2)<1e-9);assert.equal(oa.count,2);assert.equal(oa.
 assert.equal(overview.groups[0].series.find(s=>s.selection==="B").points[0].count,2);
 assert.equal(historyOverview([chartQuote]).groups.length,0);
 assert.throws(()=>historyOverview(overviewRows,"bad"));
+const comparison=compareRecordedQuote([chartQuote],quoteReferenceKey(chartQuote),{price:2.05,at:"2026-12-03T07:30:00+07:00",source:"Manual record"});
+assert.ok(Math.abs(comparison.difference-.15)<1e-9);assert.equal(comparison.elapsedMinutes,30);assert.equal(comparison.manual.at,"2026-12-03T00:30:00.000Z");
+assert.equal(comparison.reference.price,1.9);assert.equal(chartQuote.price,1.9);
+assert.throws(()=>compareRecordedQuote([chartQuote],"missing",comparison.manual));assert.throws(()=>compareRecordedQuote([chartQuote],quoteReferenceKey(chartQuote),{...comparison.manual,price:1}));
+assert.throws(()=>compareRecordedQuote([chartQuote],quoteReferenceKey(chartQuote),{...comparison.manual,at:"2026-12-03 07:30"}));
+assert.throws(()=>compareRecordedQuote([chartQuote],quoteReferenceKey(chartQuote),{...comparison.manual,source:" "}));
+const anonymous={...chartQuote,bookmaker:""};assert.throws(()=>compareRecordedQuote([anonymous],quoteReferenceKey(anonymous),comparison.manual));
+assert.throws(()=>compareRecordedQuote([{...chartQuote,price:2}],quoteReferenceKey(chartQuote),comparison.manual));
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
