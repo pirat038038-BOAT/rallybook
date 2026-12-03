@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -59,3 +59,10 @@ console.log("12 reference cases + validation, metrics, workbook mapping: PASS");
 // Eight-sheet snapshot round trip and CSV validation.
 const a=sandbox.api;const snapshot=a.snapshotSheets(a.defaults());const csv=a.encodeSnapshotCsv(snapshot);const imported=a.mapWorkbook(a.decodeSnapshotCsv(csv));assert.equal(JSON.stringify(imported),JSON.stringify(a.defaults()));assert.equal(a.reconcileWorkbook(snapshot,imported).issues.length,0);assert.throws(()=>a.decodeSnapshotCsv(csv+'\r\n"START","A1","123"'));assert.throws(()=>a.decodeSnapshotCsv("invalid"));const sample=a.defaults();sample.bets[0][9]='ไทย, "quote"\n=not a formula';assert.equal(a.mapWorkbook(a.decodeSnapshotCsv(a.encodeSnapshotCsv(a.snapshotSheets(sample)))).bets[0][9],sample.bets[0][9]);
 (async()=>{const blob=a.snapshotXlsx(snapshot);const get=await a.unzip(blob);const wb=new TextDecoder().decode(await get("xl/workbook.xml"));for(const name of ["START","CONFIG","BETS","SCENARIOS","ENGINE","RESULTS","RULES","TEST_CASES"])assert.ok(wb.includes('name="'+name+'"'));const eng=new TextDecoder().decode(await get("xl/worksheets/sheet5.xml"));assert.equal((eng.match(/<row r="/g)||[]).length,242);assert.ok(!eng.includes("<f>"));console.log("CSV roundtrip and XLSX archive inspection: PASS");})().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Local library persistence and safe scenario comparison.
+const mem={value:null,getItem(){return this.value;},setItem(key,value){this.value=value;}};
+const one=a.defaults(),two=a.defaults();const stamp="2026-12-03T00:00:00Z";const entry={id:"one",name:"Example",note:"",created:stamp,updated:stamp,data:one};
+assert.equal(a.loadLibrary(mem).items.length,0);a.saveLibrary(mem,{version:1,items:[entry]});assert.equal(JSON.stringify(a.loadLibrary(mem).items[0].data),JSON.stringify(one));
+assert.equal(a.librarySummary(one).best,1014);assert.equal(a.librarySummary(one).worst,-2968.5);assert.equal(a.libraryCompare(one,two).rows[0][5],0);two.scenarios[0][1]=1;assert.equal(a.libraryCompare(one,two).rows[0][5],null);two.config[4]="HT";assert.equal(a.libraryCompare(one,two).compatible,false);assert.ok(a.libraryCompare(one,two).rows.every(r=>r[5]===null));
+assert.throws(()=>a.saveLibrary(mem,{version:1,items:[entry,entry]}));assert.equal(a.loadLibrary(mem).items.length,1);assert.throws(()=>a.saveLibrary(mem,{version:1,items:Array.from({length:51},(_,i)=>({...entry,id:String(i)}))}));console.log("Local library validation, persistence and comparison: PASS");
