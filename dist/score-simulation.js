@@ -161,9 +161,88 @@ function snapshotXlsx(s){
 }
 function downloadExcelSnapshot(){try{const blob=snapshotXlsx(snapshotSheets(state)),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="rallybook-score-simulation-snapshot.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$("snapshotStatus").textContent="ส่งออก Excel 8 Sheets แบบค่าคำนวณแล้ว (ไม่ใช่สูตร Excel)";}catch(e){$("snapshotStatus").textContent="ส่งออกไม่ได้: "+e.message;}}
 
+
+const libraryKey="rallybook.score-simulation.library.v1", libraryLimit=50;
+function librarySummary(data){
+ checkData(data);
+ const active=data.bets.filter(b=>b[7]==="Yes"&&b[6]===data.config[4]);
+ const totals=data.scenarios.map(row=>{const m=metrics(row,data.config);return {id:row[0],score:m.x+":"+m.y,net:active.length?active.reduce((n,b)=>n+settle(b[1],b[2],b[3],m.x,m.y,b[4],b[5]).net,0):null};});
+ const valid=totals.map(t=>t.net).filter(Number.isFinite);
+ return {active:active.length,best:valid.length?Math.max(...valid):null,worst:valid.length?Math.min(...valid):null,positive:valid.filter(n=>n>1e-7).length,negative:valid.filter(n=>n< -1e-7).length,zero:valid.filter(n=>Math.abs(n)<=1e-7).length,totals};
+}
+function validateLibrary(value){
+ if(!value||value.version!==1||!Array.isArray(value.items)||value.items.length>libraryLimit)throw Error("รูปแบบคลังไม่ถูกต้อง");
+ const ids=new Set();
+ for(const item of value.items){
+  if(!item||typeof item.id!=="string"||!item.id||ids.has(item.id)||typeof item.name!=="string"||!item.name.trim()||item.name.length>120||typeof item.note!=="string"||item.note.length>1000||!Number.isFinite(Date.parse(item.created))||!Number.isFinite(Date.parse(item.updated)))throw Error("ข้อมูลชุดจำลองในคลังไม่ถูกต้อง");
+  ids.add(item.id);snapshotSheets(item.data);
+ }
+ return value;
+}
+function loadLibrary(storage){
+ const saved=storage.getItem(libraryKey);
+ return saved===null?{version:1,items:[]}:validateLibrary(JSON.parse(saved));
+}
+function saveLibrary(storage,lib){validateLibrary(lib);const json=JSON.stringify(lib);if(json.length>2000000)throw Error("คลังเกินขนาด 2 MB");storage.setItem(libraryKey,json);}
+function libraryCompare(a,b){
+ const x=librarySummary(a),y=librarySummary(b);
+ const compatible=JSON.stringify(a.config.slice(0,5))===JSON.stringify(b.config.slice(0,5))&&a.config[7]===b.config[7];
+ const bm=new Map(y.totals.map(t=>[t.id,t]));
+ const scoreRows=x.totals.map(t=>{const u=bm.get(t.id),ar=a.scenarios.find(r=>r[0]===t.id),br=b.scenarios.find(r=>r[0]===t.id);
+  const same=compatible&&u&&ar&&br&&JSON.stringify(ar.slice(1,1+2*a.config[3]))===JSON.stringify(br.slice(1,1+2*b.config[3]));
+  return [t.id,t.score,u?.score??"—",t.net,u?.net??null,same&&Number.isFinite(t.net)&&Number.isFinite(u.net)?u.net-t.net:null,same?"เทียบได้":"ต่างเงื่อนไข / สกอร์"];
+ });
+ return {compatible,a:x,b:y,rows:scoreRows};
+}
+let librarySelected=null,libraryBaseline=null;
+const cloneData=d=>JSON.parse(JSON.stringify(d));
+function libraryNotice(msg){$("libraryStatus").textContent=msg;}
+function readLocalLibrary(){return loadLibrary(window.localStorage);}
+function refreshLibrary(){
+ try{
+ const lib=readLocalLibrary(),search=$("librarySearch").value.trim().toLowerCase();
+ const items=lib.items.filter(i=>[i.name,i.note,i.data.config[0]].join(" ").toLowerCase().includes(search)).sort((a,b)=>b.updated.localeCompare(a.updated));
+ const actions=(item)=>{const box=el("div");for(const [label,fn] of [["เปิด",()=>openLibraryItem(item.id)],["คัดลอก",()=>duplicateLibraryItem(item.id)],["ลบ",()=>deleteLibraryItem(item.id)]]){const btn=el("button",label);btn.type="button";btn.addEventListener("click",fn);box.append(btn);}return box;};
+ table("libraryGrid",["ชื่อชุด","กีฬา","Period","แก้ไขล่าสุด","ผลต่ำสุด","ผลสูงสุด","คำสั่ง"],items.map(i=>{const s=librarySummary(i.data);return [i.name+(i.id===librarySelected?" • เปิดอยู่":""),i.data.config[0],i.data.config[4],new Date(i.updated).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"}),money(s.worst),money(s.best),actions(i)];}));
+ for(const id of ["compareA","compareB"]){const sel=$(id),prev=sel.value;sel.replaceChildren();const blank=el("option","เลือกชุดจำลอง");blank.value="";sel.append(blank);lib.items.forEach(i=>{const o=el("option",i.name);o.value=i.id;sel.append(o);});if(lib.items.some(i=>i.id===prev))sel.value=prev;}
+ $("libraryCount").textContent=items.length+" / "+lib.items.length+" ชุด • สูงสุด "+libraryLimit+" ชุดบนเบราว์เซอร์นี้";
+ $("libraryUpdate").disabled=!lib.items.some(i=>i.id===librarySelected);
+ }catch(e){libraryNotice("เปิดคลังไม่ได้: "+e.message);}
+}
+function saveCurrentLibrary(update){
+ try{
+ const lib=readLocalLibrary(),name=$("libraryName").value.trim(),note=$("libraryNote").value.trim();
+ if(!name||name.length>120||note.length>1000)throw Error("กรอกชื่อชุด (1–120 ตัวอักษร) และหมายเหตุไม่เกิน 1,000 ตัวอักษร");
+ snapshotSheets(state);
+ const old=update?lib.items.find(i=>i.id===librarySelected):null;
+ if(update&&!old)throw Error("เลือกเปิดชุดเดิมก่อนแก้ไข");
+ if(old&&old.updated!==libraryBaseline)throw Error("ชุดนี้ถูกแก้ไขจากอีกหน้าต่าง กรุณาเปิดใหม่ก่อนบันทึก");
+ if(old&&!window.confirm("บันทึกทับชุดที่เปิดอยู่?"))return;
+ const now=new Date().toISOString(),item={id:old?.id??crypto.randomUUID(),name,note,created:old?.created??now,updated:now,data:cloneData(state)};
+ const next={version:1,items:old?lib.items.map(i=>i.id===old.id?item:i):[...lib.items,item]};
+ saveLibrary(window.localStorage,next);librarySelected=item.id;libraryBaseline=item.updated;refreshLibrary();libraryNotice("บันทึกชุด: "+name);
+ }catch(e){libraryNotice("บันทึกไม่ได้: "+e.message);}
+}
+function openLibraryItem(id){try{const item=readLocalLibrary().items.find(i=>i.id===id);if(!item)throw Error("ไม่พบชุด");if(!window.confirm("เปิดชุดนี้แทนข้อมูลที่กำลังแก้ไข? ข้อมูลที่ยังไม่บันทึกจะหาย"))return;
+ importGeneration++;pending=null;raw=null;$("apply").disabled=true;$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เปิดข้อมูลจากคลัง";
+ state=cloneData(item.data);librarySelected=id;libraryBaseline=item.updated;$("libraryName").value=item.name;$("libraryNote").value=item.note;render();refreshLibrary();libraryNotice("เปิดชุด: "+item.name);
+ }catch(e){libraryNotice("เปิดไม่ได้: "+e.message);}}
+function duplicateLibraryItem(id){try{const lib=readLocalLibrary(),old=lib.items.find(i=>i.id===id);if(!old)throw Error("ไม่พบชุด");const now=new Date().toISOString(),copy={...old,id:crypto.randomUUID(),name:old.name.slice(0,110)+" (copy)",created:now,updated:now,data:cloneData(old.data)};saveLibrary(window.localStorage,{version:1,items:[...lib.items,copy]});refreshLibrary();libraryNotice("คัดลอกแล้ว: "+copy.name);}catch(e){libraryNotice("คัดลอกไม่ได้: "+e.message);}}
+function deleteLibraryItem(id){try{const lib=readLocalLibrary(),item=lib.items.find(i=>i.id===id);if(!item)throw Error("ไม่พบชุด");if(!window.confirm("ลบชุด "+item.name+" จากคลังบนเครื่องนี้?"))return;saveLibrary(window.localStorage,{version:1,items:lib.items.filter(i=>i.id!==id)});if(librarySelected===id){librarySelected=null;libraryBaseline=null;}refreshLibrary();$("compareGrid").replaceChildren();$("compareMetrics").replaceChildren();libraryNotice("ลบชุดแล้ว");}catch(e){libraryNotice("ลบไม่ได้: "+e.message);}}
+function compareLibraryItems(){try{const items=readLocalLibrary().items,a=items.find(i=>i.id===$("compareA").value),b=items.find(i=>i.id===$("compareB").value);if(!a||!b||a.id===b.id)throw Error("เลือก 2 ชุดที่แตกต่างกัน");const c=libraryCompare(a.data,b.data);
+ table("compareMetrics",["ตัวชี้วัด",a.name,b.name],[["กีฬา / หน่วย / Period",a.data.config[0]+" / "+a.data.config[2]+" / "+a.data.config[4],b.data.config[0]+" / "+b.data.config[2]+" / "+b.data.config[4]],["รายการที่ใช้คำนวณ",c.a.active,c.b.active],["ต่ำสุด",money(c.a.worst),money(c.b.worst)],["สูงสุด",money(c.a.best),money(c.b.best)],["บวก / ลบ / ศูนย์",[c.a.positive,c.a.negative,c.a.zero].join(" / "),[c.b.positive,c.b.negative,c.b.zero].join(" / ")]]);
+ table("compareGrid",["Scenario","สกอร์ A","สกอร์ B","ชุด A","ชุด B","ส่วนต่าง B−A","เงื่อนไข"],c.rows.map(r=>[...r.slice(0,3),money(r[3]),money(r[4]),money(r[5]),r[6]]));
+ $("compareStatus").textContent=c.compatible?"แสดงส่วนต่างเฉพาะสกอร์และช่วงที่ตรงกัน • ไม่ใช่ความน่าจะเป็น":"CONFIG ต่างกัน: แสดงผลแยกชุด ไม่คำนวณส่วนต่าง";
+ }catch(e){$("compareMetrics").replaceChildren();$("compareGrid").replaceChildren();$("compareStatus").textContent=e.message;}}
+function clearLibrarySelection(){librarySelected=null;libraryBaseline=null;$("libraryName").value="";$("libraryNote").value="";refreshLibrary();}
+function initLibrary(){
+ $("libraryNew").addEventListener("click",()=>saveCurrentLibrary(false));$("libraryUpdate").addEventListener("click",()=>saveCurrentLibrary(true));$("librarySearch").addEventListener("input",refreshLibrary);$("libraryCompare").addEventListener("click",compareLibraryItems);
+ window.addEventListener("storage",e=>{if(e.key===libraryKey){refreshLibrary();$("compareGrid").replaceChildren();$("compareMetrics").replaceChildren();$("compareStatus").textContent="คลังเปลี่ยนแปลง กรุณาเปรียบเทียบใหม่";}});refreshLibrary();
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
-$("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
-$("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();
+$("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
+$("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();
