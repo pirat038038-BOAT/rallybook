@@ -8,6 +8,7 @@ on:
       - 'tests/odds-profit-browser.cjs'
       - 'dist/excel-export.js'
       - 'dist/runtime-data.js'
+      - 'dist/hub-core.js'
       - '.github/workflows/odds-profit-regression.yml'
   workflow_dispatch:
 permissions:
@@ -40,6 +41,7 @@ jobs:
             dist/odds-profit-studio.html
             dist/runtime-data.js
             dist/excel-export.js
+            dist/hub-core.js
             tests/odds-profit-browser.cjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
