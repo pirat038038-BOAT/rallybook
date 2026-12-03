@@ -24,4 +24,28 @@ function overview(rows,minutes=60){if(![1,5,15,60].includes(minutes))throw Error
 }
 function phaseSummary(rows){const groups=new Map();for(const r of rows){if(!named(r))continue;const k=JSON.stringify([r[7],r[8],r[13]]),g=groups.get(k)||{book:r[7],selection:r[8],provider:r[13],opening:new Set(),closing:new Set()};if(["opening","open"].includes(norm(r[10])))g.opening.add(r[9]);if(["closing","close"].includes(norm(r[10])))g.closing.add(r[9]);groups.set(k,g);}return [...groups.values()].map(g=>{const a=g.opening.size===1?Number([...g.opening][0]):null,b=g.closing.size===1?Number([...g.closing][0]):null;return {book:g.book,selection:g.selection,provider:g.provider,opening:a,closing:b,delta:a!==null&&b!==null?b-a:null,qa:g.opening.size>1||g.closing.size>1?"CONFLICT":a===null||b===null?"MISSING":"OK"};});}
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome};});
+
+/* Descriptive result of a side, not bookmaker settlement. Only confirmed FT and unambiguous winner units. */
+function resultMark(db,r,selection=r[8]){
+ const m=index(db).get(norm(r[0]));if(!m||norm(m[12])!=="final"||!["match","ft","full"].includes(norm(r[4]))||norm(r[5])!=="winner"||!["moneyline","1x2"].includes(r[3])||r[6]!=="")return "UNKNOWN";
+ const s=db["SCORE DB"].filter(x=>norm(x[1])===norm(r[0])&&norm(x[2])==="ft");if(s.length!==1||norm(s[0][5])!=="final"||norm(s[0][9])!=="ok"||![s[0][3],s[0][4]].every(x=>/^\d+$/.test(x)&&Number.isSafeInteger(Number(x))))return "UNKNOWN";
+ const a=Number(s[0][3]),b=Number(s[0][4]),pick=outcome(r[3],selection);if(!pick||a===b&&r[3]==="moneyline")return "UNKNOWN";const winner=a>b?"A":b>a?"B":"X";return pick===winner?"WIN":"LOSE";
+}
+function marketCoverage(db,rows){
+ const matchGroups=new Map(Object.keys(sports).map(k=>[k,new Set()]));for(const r of db["MATCH DB"]){const k=Object.keys(sports).find(k=>[k,norm(sports[k])].includes(norm(r[3])));if(k)matchGroups.get(k).add(r[0]);}
+ const quoteGroups=new Map(),namedGroups=new Map(),completeGroups=new Map();
+ for(const r of rows){if(!matchGroups.get(r[1])?.has(r[0])||!named(r))continue;const k=r[1]+"|"+r[3];if(!namedGroups.has(k))namedGroups.set(k,new Set());namedGroups.get(k).add(r[0]);if(!observed(r))continue;const scope=JSON.stringify(r.slice(0,7));if(!quoteGroups.has(scope))quoteGroups.set(scope,[]);quoteGroups.get(scope).push(r);}
+ for(const group of quoteGroups.values()){if(!overview(group).length)continue;const r=group[0],k=r[1]+"|"+r[3];if(!completeGroups.has(k))completeGroups.set(k,new Set());completeGroups.get(k).add(r[0]);}
+ return [...matchGroups].flatMap(([sport,ids])=>[...markets].map(market=>{const k=sport+"|"+market,n=namedGroups.get(k)?.size||0,c=completeGroups.get(k)?.size||0,den=ids.size;return {sport,market,matches:den,named:n,complete:market==="correctScore"?null:c,namedPct:den?100*n/den:null,completePct:den&&market!=="correctScore"?100*c/den:null};}));
+}
+async function collectFeeds(sport,day,source,read,getDb,active=()=>true){
+ if(sport!=="all"&&!Object.hasOwn(sports,sport)||!dateOK(day))throw Error("Invalid sport/date");
+ const rows=[],issues=[],runs=[];for(const sp of sport==="all"?Object.keys(sports):[sport]){
+ if(!active())return null;
+ try{const [doc,daily]=await Promise.all([read(sp,day,source,true),read(sp,day,source,false)]);if(!active())return null;const b=fromFeed(sp,day,doc,daily,getDb());for(const r of b.rows)rows.push(r);for(const [k,e] of b.issues)issues.push([sp+" · "+k,e]);runs.push([sp,day,doc.records.length,b.rows.length,b.issues.length,"OK",""]);}
+ catch(e){if(!active())return null;issues.push([sp,e.message]);runs.push([sp,day,"","",1,"ERROR",e.message]);}
+ }
+ return {rows,issues,runs};
+}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds};});
