@@ -129,6 +129,19 @@ const server=http.createServer((req,res)=>{
  await page.locator("#accountSelect").selectOption(originalPair);assert.match(await page.locator("#accountMetrics").innerText(),/5,800\.00/);assert.equal(await page.locator("#transferGrid tbody tr").count(),1);
  console.log("Browser encrypted private backup and paired accounts restore: PASS");
 
+ // Extended score lab, editable formula and automatic recalculation.
+ assert.equal(await page.locator("#advScoreGrid tbody tr").count(),30);
+ await page.locator("#advBaseA").fill("2");await page.locator("#advBaseB").fill("1");
+ await page.locator("#advScoreGrid tbody tr").first().locator("input").first().fill("X+2");
+ assert.match(await page.locator("#advResultGrid tbody tr").first().innerText(),/4:1/);
+ await page.locator("#advCount").fill("60");await page.locator("#advMode").selectOption("offset");await page.locator("#advSpanA").fill("9");await page.locator("#advSpanB").fill("9");await page.locator("#advGenerate").click();
+ assert.equal(await page.locator("#advResultGrid tbody tr").count(),60);
+ await page.locator("#advAddBill").click();assert.equal(await page.locator("#advBillGrid tbody tr").count(),9);
+ await page.locator("#advBillGrid tbody tr").last().locator("select").first().selectOption("BTTS");
+ assert.equal(await page.locator("#advDetailGrid tbody tr").count(),9);
+ await page.locator("#advScoreGrid tbody tr").first().locator("input").first().fill("X-99");assert.equal(await page.locator("#advExport").isDisabled(),true);
+ await page.locator("#advScoreGrid tbody tr").first().locator("input").first().fill("X");assert.equal(await page.locator("#advExport").isDisabled(),false);
+ console.log("Advanced score lab browser formulas, auto mode, market edits and invalid-input checks: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
