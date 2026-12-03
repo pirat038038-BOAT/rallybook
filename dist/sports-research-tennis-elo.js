@@ -53,27 +53,27 @@ function prepare(days,q){
  const rows=scoped.filter(r=>ids.get(r.id)===1).sort((a,b)=>a.availableDay.localeCompare(b.availableDay)||a.id.localeCompare(b.id));
  return {rows,duplicates:scoped.length-rows.length};
 }
-function replay(rows,q,k=32,mode='fixed',focus=''){
+function replay(rows,q,k=32,mode='fixed',focus='',collect=false){
  if(![16,24,32,48,64].includes(k)||!['fixed','dynamic'].includes(mode))throw Error('Invalid K or mode');
  const state=new Map(),pending=new Map(),metrics={train:{n:0,brier:0,logloss:0,correct:0},test:{n:0,brier:0,logloss:0,correct:0}},history=[];
- let last='';const get=id=>state.get(id)||{rating:1500,n:0,name:''};
+ const predictions=[];let last='';const get=id=>state.get(id)||{rating:1500,n:0,name:''};
  function add(id,name,delta){const p=pending.get(id)||{delta:0,n:0,name};p.delta+=delta;p.n++;p.name=name;pending.set(id,p)}
  function flush(){if(!last)return;for(const [id,p] of pending){const s=get(id),v={rating:s.rating+p.delta,n:s.n+p.n,name:p.name};state.set(id,v);if(id===focus)history.push({date:last,elo:v.rating,matches:v.n})}pending.clear()}
  for(const r of rows){
   if(r.availableDay!==last){flush();last=r.availableDay}
   const a=get(r.aKey),b=get(r.bKey),p=1/(1+10**Math.max(-15,Math.min(15,(b.rating-a.rating)/400))),y=r.winner===1?1:0;
-  if(a.n>=5&&b.n>=5){const m=metrics[r.availableDay<q.split?'train':'test'];m.n++;m.brier+=(p-y)**2;m.logloss-=Math.log(Math.max(1e-15,y?p:1-p));m.correct+=p===.5?.5:Number((p>.5)===(y===1))}
+  if(a.n>=5&&b.n>=5){const m=metrics[r.availableDay<q.split?'train':'test'];m.n++;m.brier+=(p-y)**2;m.logloss-=Math.log(Math.max(1e-15,y?p:1-p));m.correct+=p===.5?.5:Number((p>.5)===(y===1));if(collect&&r.availableDay>=q.split)predictions.push({id:r.id,date:r.availableDay,p,y})}
   const effective=mode==='dynamic'?k*(Math.min(a.n,b.n)<10?1.5:Math.min(a.n,b.n)<30?1:0.75):k,delta=effective*(y-p);
   add(r.aKey,r.a,delta);add(r.bKey,r.b,-delta);
  }
  flush();
  const metric=m=>({n:m.n,brier:m.n?m.brier/m.n:null,logloss:m.n?m.logloss/m.n:null,accuracy:m.n?m.correct/m.n:null});
- return {train:metric(metrics.train),test:metric(metrics.test),leaders:[...state].map(([id,v])=>({id,...v})).sort((a,b)=>b.rating-a.rating||a.id.localeCompare(b.id)),history};
+ return {train:metric(metrics.train),test:metric(metrics.test),leaders:[...state].map(([id,v])=>({id,...v})).sort((a,b)=>b.rating-a.rating||a.id.localeCompare(b.id)),history,predictions};
 }
 function evaluate(days,q,focus=''){
  const {rows,duplicates}=prepare(days,q),runs=[16,24,32,48,64].map(k=>({k,...replay(rows,q,k)})),base=runs[2],best=base.train.n>=30?[...runs].sort((a,b)=>a.train.brier-b.train.brier||Math.abs(a.k-32)-Math.abs(b.k-32)||a.k-b.k)[0]:null,k=best?.k??32;
- const fixed=replay(rows,q,k,'fixed',focus),dynamic=replay(rows,q,k,'dynamic',focus);
- return {count:rows.length,duplicates,selected:best?.k??null,k,train:runs.map(r=>({k:r.k,...r.train})),holdout:base.test.n>=20?[{model:'K=32',...base.test},{model:'Fixed K='+k,...fixed.test},{model:'Dynamic experimental',...dynamic.test}]:[],holdoutN:base.test.n,leaders:fixed.leaders,history:fixed.history,dynamicHistory:dynamic.history};
+ const fixed=replay(rows,q,k,'fixed',focus,true),dynamic=replay(rows,q,k,'dynamic',focus,true);
+ return {count:rows.length,duplicates,selected:best?.k??null,k,train:runs.map(r=>({k:r.k,...r.train})),holdout:base.test.n>=20?[{model:'K=32',...base.test},{model:'Fixed K='+k,...fixed.test},{model:'Dynamic experimental',...dynamic.test}]:[],holdoutN:base.test.n,leaders:fixed.leaders,history:fixed.history,dynamicHistory:dynamic.history,diagnostic:base.test.n>=20?[{model:'Fixed K='+k,rows:fixed.predictions},{model:'Dynamic experimental',rows:dynamic.predictions},{model:'Neutral 0.5',rows:fixed.predictions.map(r=>({...r,p:.5}))}]:[]};
 }
 const api={identity,scoreWinner,adapt,prepare,replay,evaluate,dateOk};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookTennisElo=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

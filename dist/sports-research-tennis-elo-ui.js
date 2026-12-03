@@ -6,7 +6,7 @@ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).forma
 $('from').value=date(-30);$('to').value=date(-1);$('split').value=date(-7);
 const key=()=>[$('from').value,$('to').value].join('|');
 function table(host,heads,rows){host.replaceChildren();const wrap=el('div',undefined,host);wrap.className='scroll';const t=el('table',undefined,wrap),h=el('tr',undefined,el('thead',undefined,t));heads.forEach(v=>el('th',v,h));const b=el('tbody',undefined,t);for(const r of rows){const tr=el('tr',undefined,b);r.forEach(v=>el('td',String(v??'—'),tr))}}
-function clearOutput(){result=null;for(const id of ['metrics','training','leaders','chart'])$(id).replaceChildren();$('focus').replaceChildren()}
+function clearOutput(){result=null;window.dispatchEvent(new Event('rallybook:elo-result-changed'));for(const id of ['metrics','training','leaders','chart'])$(id).replaceChildren();$('focus').replaceChildren()}
 function reset(){epoch++;ctrl?.abort();days=[];loaded='';$('calculate').disabled=true;window.dispatchEvent(new Event('rallybook:tennis-sample-changed'));clearOutput();$('status').textContent='เลือกช่วงย้อนหลังสูงสุด 31 วัน ไม่รวมวันนี้ แล้วกดโหลด'}
 async function load(){
  reset();const token=epoch,from=$('from').value,to=$('to').value,a=Date.parse(from+'T00:00:00Z'),b=Date.parse(to+'T00:00:00Z');
@@ -32,7 +32,7 @@ function chart(r){
  el('p','เขียว: Fixed · ส้ม: Dynamic · ค่า Elo สิ้นวันของช่วงที่โหลด ไม่ใช่อันดับทางการ',h);table(el('div',undefined,h),['วันที่','Fixed Elo','Dynamic Elo'],dates.map(d=>[d,fmt(r.history.find(v=>v.date===d)?.elo),fmt(r.dynamicHistory.find(v=>v.date===d)?.elo)]));
 }
 function calculate(){if(loaded!==key()||$('calculate').disabled)return;try{
- const q=query(),r=E.evaluate(days,q);result=r;
+ const q=query(),r=E.evaluate(days,q);result=r;window.dispatchEvent(new CustomEvent('rallybook:elo-result-changed',{detail:{q,diagnostic:r.diagnostic,holdoutN:r.holdoutN,selected:r.selected}}));
  table($('training'),['K','ตัวอย่างฝึก','Brier','Log Loss','Accuracy'],r.train.map(v=>[v.k,v.n,fmt(v.brier),fmt(v.logloss),fmt(v.accuracy)]));
  table($('metrics'),['โมเดล','ตัวอย่างทดสอบ','Brier','Log Loss','Accuracy'],r.holdout.map(v=>[v.model,v.n,fmt(v.brier),fmt(v.logloss),fmt(v.accuracy)]));
  el('p','ผลในขอบเขต '+r.count+' · ID ซ้ำที่ตัด '+r.duplicates+' · K ที่เลือก '+(r.selected??'ข้อมูลฝึกไม่พอ ใช้ 32')+' · Test N='+r.holdoutN+(r.holdout.length?'':' · ต้องมี Test ≥20 จึงแสดงคะแนน'),$('metrics'));
