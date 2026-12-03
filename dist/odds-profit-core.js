@@ -39,4 +39,18 @@ function stageRows(raw,existing){const used=new Set(existing.map(r=>r.id)),good=
 function csvRows(raw){const h=raw[0]?.map(x=>String(x).trim().toLowerCase())||[];const aliases=[["id","match id","bet id"],["date yyyy-mm-dd","date"],["sport"],["market"],["selection"],["decimal odds","odds"],["stake"],["status"],["p/l"],["return"],["notes"]];const ix=aliases.map(a=>h.findIndex(x=>a.includes(x)));if(ix.slice(0,8).some(i=>i<0))throw Error("CSV requires ID, Date, Sport, Market, Selection, Decimal odds, Stake, Status");return raw.slice(1).map(r=>ix.map(i=>i<0?"":r[i]??""));}
 function tests(){let count=0;const ok=(x)=>{if(!x)throw Error("Regression "+(count+1));count++;};const near=(a,b)=>Math.abs(a-b)<1e-7;for(const [a,b,s,p] of [[1.88,1.94,1.0473788111427944,-89.07216494845372],[2,2,1,0],[2.1,2.1,.9523809523809523,100],[1.5,1.5,1.3333333333333333,-500],[1.88,2.2,.9864603481624759,25.454545454507]]){ok(near(1/a+1/b,s));ok(near(hedge(a,b,1000).min,p));}const x=defaults();ok(near(calc(x).evA,-.0224));ok(near(score(x,1,1)[6],-50));ok(near(score({...x,ou:2.25},1,1)[7],-50));ok(near(profit({status:"Half Win",stake:400,odds:1.95}),190));ok(profit({status:"Pending"})===null);ok(csvRead('a,"b,b","c""d"\r\n')[0][2]==='c"d');ok(!validDate("2026-02-30"));ok(stageRows([["B","2026-11-01","Tennis","Winner","A",2,100,"Win"],["B","2026-11-01","Tennis","Winner","A",2,100,"Win"]],[]).errors.length===1);return count;}
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests};
+
+function backupRead(text){
+ let v;try{v=JSON.parse(text);}catch{throw Error("Invalid JSON backup");}
+ if(!v||v.schema!==1||!v.inputs||typeof v.inputs!=="object"||Array.isArray(v.inputs)||!Array.isArray(v.log))throw Error("Unsupported backup schema");
+ if(v.log.length>10000)throw Error("Limit 10,000 rows");
+ const x=Object.fromEntries(fields.map(([k])=>[k,v.inputs[k]])),errors=validate(x);
+ if(errors.length)throw Error(errors.join("; "));
+ const raw=v.log.map((r,i)=>{
+  if(!r||typeof r!=="object"||["id","date","sport","market","selection","status","notes"].some(k=>typeof r[k]!=="string")||typeof r.odds!=="number"||typeof r.stake!=="number")throw Error("Invalid backup record "+(i+1));
+  return [r.id,r.date,r.sport,r.market,r.selection,r.odds,r.stake,r.status,"","",r.notes];
+ });
+ return {x,raw,names:["JSON backup schema 1"]};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead};
