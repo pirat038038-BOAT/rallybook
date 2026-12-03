@@ -35,7 +35,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
    const z=cp.spawnSync("python3",["-c","import zipfile,sys\nwith zipfile.ZipFile(sys.argv[1]) as a, zipfile.ZipFile(sys.argv[2],'w',compression=zipfile.ZIP_DEFLATED) as b:\n for n in a.namelist(): b.writestr(n,a.read(n))",stored,fixture],{encoding:"utf8"});
    assert.equal(z.status,0,z.stderr);
   }
-  async function preview(file,mode="append"){await page.locator("select").selectOption(mode);await page.locator('input[type=file]').setInputFiles(file);await click("Preview / Validate");await status("Preview เท่านั้น");}
+  async function preview(file,mode="append"){await page.locator("select").selectOption(mode);await page.getByLabel("Studio import file",{exact:true}).setInputFiles(file);await click("Preview / Validate");await status("Preview เท่านั้น");}
   await preview(fixture);assert.equal(await page.getByRole("button",{name:"ยืนยันนำเข้า"}).isEnabled(),true);await click("ยืนยันนำเข้า");await status("นำเข้า ");
   const before=await page.evaluate(()=>JSON.stringify({inputs:x,log:rows}));
   assert.ok(JSON.parse(before).log.length>0);
