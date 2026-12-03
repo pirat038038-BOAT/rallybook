@@ -23,5 +23,6 @@ jobs:
       - run: node tests/betting-studio-rev37.cjs
       - run: node tests/betting-studio-dropdowns.cjs
       - run: node tests/betting-studio-reports.cjs
+      - run: node tests/betting-studio-finance.cjs
       - run: |
           for f in dist/betting-studio*.js; do node --check "$f"; done
