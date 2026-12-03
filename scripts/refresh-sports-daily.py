@@ -1014,6 +1014,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  bwf_report['matches']=sum(r.get('provider')=='BWF import' for r in results['badminton'])
  reports['badminton'].append(bwf_report)
  # Preserve exact far-date ESPN observations without touching other sports.
+ try:cev_finals=read(ROOT/'data/volleyball-cev-official-rounds-20261202.json')
+ except (OSError,ValueError):cev_finals={}
  football_prior_dates={}
  for offset in range(-7,31):
   date=(today+dt.timedelta(days=offset)).isoformat();p=OUT/'football'/(date+'.json.gz')
@@ -1083,6 +1085,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     doc['initialAliasReview']=badminton_initial_review(clean)
     doc['doublesOrderReview']=badminton_doubles_order_review(clean)
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=badminton_day_health(day.isoformat(),reports[sport],results[sport]);doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
+   if sport=='volleyball':doc['volleyballCevFinalRecovery']=VOLLEYBALL_RETAIN['apply_cev_finals'](clean,cev_finals,day.isoformat(),now)
    if sport=='football' and day in football_extra:
     doc['connectionStatus']='partial'
     doc['coverage']='ESPN observed upcoming fixtures only; other providers not checked for this date'

@@ -1146,3 +1146,9 @@ assert M['market_row'](observed_dc()[0],dc_match,dc_row,'tennis',dc_stamp) is No
 assert dc_audit(observed_dc())['state']=='source_recent_complete_set'
 assert dc_audit(observed_dc(),{**dc_match,'group_status':{}})['state']=='no_recent_confirmed_quotes'
 print('PASS evidenced football Double Chance name/code agreement, reverse orientation, stale/conflicting/combined guards and complete triplets')
+
+# Only explicit CEV women's scopes can equate terminal (W) and (Women).
+for scope in ('cevcupwomen','cevchampionsleaguewomen'):
+ assert M['team_key']('BKS Bielsko-Biala (Women)','volleyball',scope)==M['team_key']('BKS Bielsko Biala (W)','volleyball',scope)
+ assert M['team_key']('Puijo','volleyball',scope)!=M['team_key']('Puijo (W)','volleyball',scope)
+assert M['team_key']('Puijo (Women)','volleyball','cevcup')!=M['team_key']('Puijo (W)','volleyball','cevcup')
