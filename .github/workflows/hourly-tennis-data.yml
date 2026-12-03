@@ -23,6 +23,8 @@ on:
       - "scripts/refresh-daily.py"
       - "scripts/check-daily-ui.cjs"
       - "scripts/check-daily-reconcile.py"
+      - "scripts/tennis-match-fields.py"
+      - "scripts/check-tennis-match-fields.py"
       - "dist/sports-daily.js"
       - "scripts/check-daily-export.cjs"
       - "dist/odds-history.js"

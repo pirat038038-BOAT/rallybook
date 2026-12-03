@@ -11,17 +11,22 @@ def parse_event_fields(line):
  # Only the edition summary, never round payouts or inferred tier values.
  court_map={'various surfaces':'MIXED','clay':'CLAY','grass':'GRASS','hard':'HARD','carpet':'CARPET'}
  courts={v for k,v in court_map.items() if re.search(r'\b'+k+r'\b',line,re.I)}
+ venues={code for pattern,code in ((r'\bindoors?\b','I'),(r'\boutdoors?\b','O')) if re.search(pattern,line,re.I)}
  result={'surface':next(iter(courts)) if len(courts)==1 else None,
-         'venue':'I' if re.search(r'\bindoors?\b',line,re.I) else 'O' if re.search(r'\boutdoors?\b',line,re.I) else None}
- # Summary tokens are comma-separated, but comma-grouped currency is one token.
- amounts=[]
- for token in re.split(r',\s+',line.strip().strip('()')):
-  m=re.fullmatch(r'(?:prize money:\s*)?([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,3}(?:[ .][0-9]{3})+|[0-9]+)(?:\.([0-9]{1,2}))?\s*([$€£])',token.strip(),re.I)
-  if m:amounts.append(m.groups())
- if len(amounts)==1 and sum(line.count(c) for c in '$€£')==1:
-  whole,decimal,symbol=amounts[0]
-  value=float(re.sub(r'[, .]','',whole)+('.'+decimal if decimal else ''))
-  if 0<value<1e9:result.update(prize=value,currency={'$':'USD','€':'EUR','£':'GBP'}[symbol])
+         'venue':next(iter(venues)) if len(venues)==1 else None}
+ money=r'(?:USD|EUR|GBP|AUD|CAD|CHF|JPY|CNY|A\$|C\$|US\$|[$€£])'
+ amount=r'(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,3}(?:[ .][0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?'
+ currencies={'$':'USD','US$':'USD','€':'EUR','£':'GBP','A$':'AUD','C$':'CAD'}
+ if len(re.findall(money,line,re.I))==1:
+  for token in re.split(r',\s+',line.strip().strip('()')):
+   token=re.sub(r'^(?:total )?prize money\s*:\s*','',token.strip(),flags=re.I)
+   suffix=re.fullmatch(rf'({amount})\s*({money})',token,re.I)
+   prefix=re.fullmatch(rf'({money})\s*({amount})',token,re.I)
+   if not suffix and not prefix:continue
+   number,unit=suffix.groups() if suffix else prefix.groups()[::-1]
+   number=re.sub(r'[ ,]|\.(?=\d{3}(?:\D|$))','',number)
+   value=float(number);unit=unit.upper()
+   if 0<value<1e9:result.update(prize=value,currency=currencies.get(unit,unit))
  return result
 
 def parse_event_summary(heading,gender):
@@ -59,7 +64,7 @@ def fetch(url,kind,refresh=False):
  if path.exists() and not refresh:
   try:
    cached=json.loads(path.read_text())
-   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=6) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
+   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=7) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
   except (OSError,ValueError):pass
  try:
   fetch_url=url
@@ -73,7 +78,7 @@ def fetch(url,kind,refresh=False):
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
    body=read(fetch_url)
-  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':6}
+  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':7,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
   if kind=='event':
    h=doc.xpath('//h1')
    if not h:raise ValueError('Tournament metadata page has no verified heading')

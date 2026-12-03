@@ -30,7 +30,7 @@ def retain_dated_event_metadata(fresh,dated,latest):
  def compatible(e):
   return isinstance(e,dict) and e.get('url')==fresh.get('url') and e.get('gender')==fresh.get('gender')
  dated=dated if compatible(dated) else {}
- latest=latest if compatible(latest) else {}
+ latest=latest if compatible(latest) and '/utr-' not in fresh.get('url','') else {}
  merged={**fresh,**{k:v for k,v in latest.items() if v is not None}}
  if fresh.get('eventIdentity')=='unlinked_source_group':return merged
  def surface_ok(e):
@@ -38,7 +38,7 @@ def retain_dated_event_metadata(fresh,dated,latest):
  def prize_ok(e):
   v=e.get('prize')
   return type(v) in (int,float) and 0<v<1e9 and e.get('currency') in ('USD','EUR','GBP','AUD','CAD','CHF','JPY','CNY')
- for check,fields in ((surface_ok,('surface','venue','surfaceSource')),(prize_ok,('prize','currency','prizeSource','metadataSource'))):
+ for check,fields in ((surface_ok,('surface','venue','surfaceSource','surfaceCheckedAt')),(prize_ok,('prize','currency','prizeSource','metadataSource','prizeCheckedAt'))):
   source=next((e for e in (dated,fresh,latest) if check(e)),None)
   if source is None:continue
   for k in fields:
@@ -568,6 +568,9 @@ def retain_match_metadata(row,previous):
    row[16]['retainedListingPricesFrom']=proof.get('retainedListingPricesFrom') or proof.get('checkedAt')
  if row[12]==prior[12]:row[9]=row[9] or prior[9]
  if same_dates:
+  fields=(prior[16] or {}).get('matchFields') if len(prior)>16 and isinstance(prior[16],dict) else None
+  if fields and fields.get('matchId')==row[0] and fields.get('sourceDate')==row[12] and fields.get('participants')==prior[3:5] and fields.get('discipline')==row[10]:
+   row[16]['matchFields']={**fields,'participants':row[3:5]}
   for field in (13,14):
    if isinstance(prior[field],list) and len(prior[field])==2:row[field]=[prior[field][j] for j in order]
 

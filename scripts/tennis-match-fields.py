@@ -1,0 +1,177 @@
+"""Recover exact-match court and round from pages already read by the odds collector."""
+import collections
+import datetime as dt
+import gzip
+import json
+import pathlib
+import re
+import runpy
+from zoneinfo import ZoneInfo
+
+from lxml import etree, html
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+DAILY = ROOT / 'dist/daily'
+TZ = ZoneInfo('Asia/Bangkok')
+MARKETS = runpy.run_path(str(ROOT / 'scripts/market-parser.py'))
+EDITIONS = runpy.run_path(str(ROOT / 'scripts/enrich-daily.py'))
+COURTS = {'hard': 'HARD', 'grass': 'GRASS', 'clay': 'CLAY', 'carpet': 'CARPET'}
+ROUNDS = {'final':'F', 'semifinal':'SF', 'quarterfinal':'QF', **{
+    f'round of {n}':f'R{n}' for n in (16,32,64,128)}, **{
+    f'{n}. round':f'{n}R' for n in range(1,5)}}
+
+
+def parse_fields(body, row, players, observed):
+    mid = row[0]
+    if not re.fullmatch(r'te-[0-9]+', mid) or len(row) < 17:
+        return None
+    doc = html.fromstring(body)
+    source = 'https://www.tennisexplorer.com/match-detail/?id=' + mid[3:]
+    urls = doc.xpath('//meta[@property="og:url"]/@content')
+    if len(urls) != 1 or urls[0].replace('http://','https://',1) != source:
+        return None
+    MARKETS['sides'](doc, [players[k] for k in row[3:5]])
+    boxes = doc.xpath('//*[@id="center"]/h1/following-sibling::*[1][self::div]')
+    if len(boxes) != 1:
+        return None
+    parts = [v.strip().lower() for v in boxes[0].text_content().split(',')]
+    if len(parts) != 5:
+        return None
+    if parts[0] == 'today':
+        # Resolve relative dates only from the page's own clock and source timezone.
+        clocks = doc.xpath('//*[@id="tzLink"]/a[span[@class="timezone" and @title="Timezone: Berlin, Prague, Vienna"]]/text()[1]')
+        stamp = dt.datetime.fromisoformat(observed)
+        if len(clocks) != 1 or stamp.tzinfo is None:
+            return None
+        local = stamp.astimezone(ZoneInfo('Europe/Berlin'))
+        if clocks[0].strip().rstrip(',') != local.strftime('%d.%m. %H:%M'):
+            return None
+        day = local.date().isoformat()
+    elif re.fullmatch(r'\d{1,2}\.\d{1,2}\.\d{4}', parts[0]):
+        day = dt.datetime.strptime(parts[0], '%d.%m.%Y').date().isoformat()
+    else:
+        return None
+    if day != row[12]:
+        return None
+    facts = {}
+    tokens = parts[4].replace('(',' ').replace(')',' ').split()
+    if tokens and all(t in {*COURTS,'indoor','indoors','outdoor','outdoors'} for t in tokens):
+        surfaces = {COURTS[t] for t in tokens if t in COURTS}
+        venues = {t.rstrip('s') for t in tokens if t.rstrip('s') in ('indoor','outdoor')}
+        if len(surfaces) == 1:
+            facts['surface'] = surfaces.pop()
+        if len(venues) == 1:
+            facts['venue'] = 'I' if venues.pop() == 'indoor' else 'O'
+    if parts[3] in ROUNDS:
+        facts['round'] = ROUNDS[parts[3]]
+    if not facts:
+        return None
+    return dict(facts, source=source, sourceDate=day, checkedAt=observed,
+                matchId=mid, participants=row[3:5], discipline=row[10])
+
+
+def recover(doc, cache):
+    counts = collections.Counter()
+    for row in doc['matches']:
+        if len(row)<17 or not isinstance(row[16],dict) or not re.fullmatch(r'te-[0-9]+',row[0]):
+            continue
+        path = cache/(row[0]+'.html.gz')
+        if not path.is_file():
+            path = cache/(row[0]+'.html')
+        if not path.is_file():
+            continue
+        try:
+            with (gzip.open(path,'rb') if path.suffix=='.gz' else path.open('rb')) as f:
+                body = f.read(10_000_001)
+            if len(body)>10_000_000:
+                continue
+            observed = dt.datetime.fromtimestamp(path.stat().st_mtime,TZ).isoformat()
+            new = parse_fields(body,row,doc['players'],observed)
+        except (OSError,ValueError,KeyError,EOFError,etree.ParserError):
+            counts['rejected'] += 1
+            continue
+        if new:
+            old = row[16].get('matchFields') or {}
+            if any(k in old and k not in new for k in ('surface','venue','round')):
+                continue
+            if old.get('checkedAt','') <= observed and new != old:
+                row[16]['matchFields'] = new
+                counts['written'] += 1
+    return counts
+
+
+def save(path, document):
+    raw = json.dumps(document, ensure_ascii=False, separators=(',',':')).encode()
+    tmp = path.with_suffix(path.suffix+'.tmp')
+    tmp.write_bytes(gzip.compress(raw,mtime=0) if path.suffix=='.gz' else raw)
+    tmp.replace(path)
+
+
+def quality(doc):
+    counts=collections.Counter()
+    conflicts=[]
+    groups={key:{} for key in ('edition','level','country','gender','discipline','source')}
+    fields=('identity','surface','prize','both','weeklyIdentity','rankAB','priceAB','completed','winner','withSetScore','round')
+    for row in doc['matches']:
+        event=doc['events'].get(row[2],{})
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {}
+        has_surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](event)
+        if detail.get('surface') and EDITIONS['verified_surface'](event) and event['surface'] not in ('MIXED',detail['surface']):
+            conflicts.append(row[0])
+        has_prize=EDITIONS['valid_prize'](event)
+        completed=row[5]=='completed'
+        def pair(values):
+            return isinstance(values,list) and len(values)==2
+        rank=row[13] if len(row)>13 else []
+        ranked = pair(rank) and all(type(n) is int and n>0 for n in rank)
+        if row[10]=='doubles':
+            teams=[doc['players'].get(k,{}).get('members') or [] for k in row[3:5]]
+            ranked=all(len(team)==2 and all(type(m.get('matchRank')) is int and m['matchRank']>0 and
+                       '0000'<(m.get('matchRankDate') or '')<=doc['date'] for m in team) for team in teams)
+        stats=dict(matches=1,identity=int(bool(EDITIONS['exact_edition'](event))),
+                   surface=int(has_surface),prize=int(has_prize),both=int(has_prize and has_surface),
+                   weeklyIdentity=int(bool(EDITIONS['exact_edition'](event)) and '/utr-' not in event.get('url','')),
+                   rankAB=int(ranked),
+                   priceAB=int(pair(row[8]) and all(type(n) in (int,float) and n>1 for n in row[8])),
+                   completed=int(completed),winner=int(completed and type(row[6]) is int and row[6] in (1,2)),
+                   withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
+                   round=int(bool(row[9] or detail.get('round'))))
+        counts.update(stats)
+        for key,value in zip(groups,(row[2],event.get('level'),event.get('country') or event.get('hostName'),row[15] or event.get('gender'),row[10],'TennisExplorer')):
+            groups[key].setdefault(value or 'unknown',collections.Counter()).update(stats)
+    metrics={}
+    for k in fields:
+        n=counts['completed' if k in ('winner','withSetScore') else 'matches']
+        metrics[k]={'total':n,'known':counts[k],'missing':n-counts[k],'pct':round(100*counts[k]/n,2) if n else None}
+    return {'date':doc['date'],'metrics':metrics,'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
+            'groups':groups,'surfaceConflicts':conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'setScoreBasis':'Completed matches with at least one recorded set score.'}
+
+
+def update(today, cache, daily=DAILY):
+    for offset in range(-2,4):
+        day=(today+dt.timedelta(days=offset)).isoformat()
+        path=daily/'dates'/(day+'.json.gz')
+        if not path.exists():continue
+        doc=json.loads(gzip.decompress(path.read_bytes()))
+        counts=recover(doc,cache)
+        if counts['written']:
+            save(path,doc)
+            if path.with_suffix('').exists():save(path.with_suffix(''),doc)
+        if offset==0:
+            report=quality(doc)
+            report['generatedAt']=dt.datetime.now(TZ).isoformat()
+            report['snapshotUpdatedAt']=doc.get('updatedAt')
+            index=json.loads((daily/'index.json').read_bytes())
+            audit=json.loads((daily/'reconciliation-report.json').read_bytes())
+            report['lastSuccessfulFixtureUpdate']=index.get('lastSuccessAt') or index.get('updatedAt')
+            report['sourceErrors']=audit.get('sourceFailures',[])+audit.get('detailFailures',[])
+            report['listingAudit']=audit.get('listingIdentityAudit')
+            report['bookmakerAndQuotaReport']='odds-history/free-quota-plan.json'
+            save(daily/'tennis-match-quality.json',report)
+        print('Tennis match detail fields',day,dict(counts),flush=True)
+
+
+if __name__=='__main__':
+    update(dt.datetime.now(TZ).date(),pathlib.Path('/tmp/rally-market-cache'))

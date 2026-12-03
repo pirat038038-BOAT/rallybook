@@ -429,6 +429,14 @@ def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
  names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
  keys={league_key(n,sport) for n in names if n}
+ # These provider labels omit the edition number. Scope them to the observed
+ # draw, week and discipline; smart_bind still verifies both players and time.
+ if sport=='tennis' and row.get('discipline')=='singles':
+  verified={'quitowta':('women','wtaquito'),'chisinau2challenger':('men','challengerchisinau'),'somabay2challenger':('men','challengersomabay')}
+  match=verified.get(textkey(row.get('competition')))
+  start=instant(row.get('start'))
+  if match and row.get('gender')==match[0] and start and '2026-11-30'<=start.date().isoformat()<='2026-12-06':
+   keys.add(league_key(match[1],sport))
  if sport=='football':
   # Only allow a parent scope when no other explicit competition scope
   # contradicts it. Preserve ambiguity when multiple fixtures share a parent.
