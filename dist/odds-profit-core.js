@@ -53,4 +53,16 @@ function backupRead(text){
  return {x,raw,names:["JSON backup schema 1"]};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead};
+
+function filterLog(rows,f={}){
+ if((f.from&&!validDate(f.from))||(f.to&&!validDate(f.to))||(f.from&&f.to&&f.from>f.to))throw Error("Invalid date range");
+ return rows.filter(r=>(!f.from||r.date>=f.from)&&(!f.to||r.date<=f.to)&&(!f.sport||r.sport===f.sport)&&(!f.market||r.market===f.market)&&(!f.status||r.status===f.status));
+}
+function groupReview(rows,key){
+ if(!["sport","market","month","status"].includes(key))throw Error("Unsupported grouping");
+ const groups=new Map();
+ for(const r of rows){const k=key==="month"?r.date.slice(0,7):r[key];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+ return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([label,list])=>({label,count:list.length,...review(list)}));
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview};
