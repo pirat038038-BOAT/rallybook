@@ -778,7 +778,8 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   unit='sets' if name=='total sets' else 'games' if name in ('total games','games over/under') else 'points' if name in ('total points','points over/under') else {'football':'goals','basketball':'points'}.get(sport)
   if not unit or linevalue is None or linevalue<0:return reject('total_unit_or_line')
  elif name=='double chance' and sport=='football':
-  market='doubleChance';sel={'1x':'1X','x2':'X2','12':'12','home or draw':'1X','draw or away':'X2','home or away':'12'}.get(label.casefold())
+  market='doubleChance'
+  sel=football_double_chance_selection(q,m)
   if rev:sel={'1X':'X2','X2':'1X','12':'12'}.get(sel)
  elif (name=='correct score' or (sport=='tennis' and name=='set betting')) and re.fullmatch(r'\d+[-:]\d+',label):
   market='correctScore';unit='score';parts=re.split('[-:]',label);sel=':'.join(parts[::-1] if rev else parts)
@@ -1021,6 +1022,26 @@ def volleyball_quote_audit(quotes,accepted,rejected,stamp,row):
  elif not winners:info['state']='no_accepted_winner_market'
  else:info['state']='winner_pair_incomplete_or_unconfirmed'
  return info
+
+def football_double_chance_selection(q,m):
+ # Live Dec 3 audit: all 331 unmapped exact-market quotes have agreeing
+ # team-name combination and n2=1X/12/X2, with empty side/line/handicap.
+ # Require BOTH signals for the new shape; never accept n2 alone.
+ label=str(q.get('label','')).strip().casefold()
+ direct={'1x':'1X','x2':'X2','12':'12','home or draw':'1X','draw or away':'X2','home or away':'12'}.get(label)
+ code=str(q.get('n2','')).strip().upper()
+ if direct:
+  return direct if code in ('','NONE',direct) else None
+ if str(q.get('group_name','')).strip().casefold()!='double chance' or q.get('period') not in (None,'','match'):return None
+ if any(q.get(k) not in (None,'') for k in ('side','line','handicap')):return None
+ h=textkey(m.get('home'));a=textkey(m.get('away'));k=textkey(label)
+ if not h or not a or h==a:return None
+ candidates=set()
+ for token in ('draw','tie','x'):
+  if k in (h+token,token+h,h+'or'+token,token+'or'+h,h+'and'+token,token+'and'+h):candidates.add('1X')
+  if k in (a+token,token+a,a+'or'+token,token+'or'+a,a+'and'+token,token+'and'+a):candidates.add('X2')
+ if k in (h+a,a+h,h+'or'+a,a+'or'+h):candidates.add('12')
+ return code if candidates=={code} else None
 
 def football_double_chance_shape(q,m):
  # Diagnostic categories only. Never expose raw strings, team names, odds
