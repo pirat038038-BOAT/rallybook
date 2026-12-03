@@ -39,3 +39,12 @@ const feedMatch=match.slice();Object.assign(feedMatch,{12:"LIVE",14:"FT",15:"1",
 assert.equal(C.scoreReview(feedDb,"LIVE1","FT").live.source,"MATCH DB");assert.equal(C.scoreReview(feedDb,"LIVE1","1H").live,null);assert.equal(C.scoreReview(feedDb,"LIVE1","FT").rows[0].actual,null);
 const pendingFinal={...live.next,"SCORE DB":[live.next["SCORE DB"][0].map((v,i)=>i===5?"FINAL":v)]};assert.equal(C.scoreReview(pendingFinal,"LIVE1","FT").final.status,"WAITING");assert.throws(()=>C.scoreUpdate(pendingFinal,{...opt,mode:"live",a:"2",b:"0"}));assert.equal(C.scoreUpdate(pendingFinal,{...opt,mode:"final",a:"2",b:"0"}).after.final.status,"FINAL");
 console.log("PASS: explicit live snapshot fallback and FINAL PENDING confirmation gate");
+
+
+const dsValues=[["0","0"],["1","0"],["2","1"],...Array(12).fill(["3","1"])];
+const dsBefore=JSON.stringify(sim.next),dsTest=C.databaseScenarios(sim.next,"LIVE1","FT",dsValues);
+assert.equal(dsTest.length,15);assert.equal(dsTest[0].status,"BELOW LIVE");assert.equal(dsTest[0].sim,null);assert.equal(dsTest[1].simReady,2);eq(dsTest[1].sim,40);assert.equal(dsTest[1].excluded,1);assert.equal(dsTest[1].actual,null);
+const dsFinal=C.databaseScenarios(end.next,"LIVE1","FT",dsValues);eq(dsFinal[2].actual,180);eq(dsFinal[2].sim,40);eq(dsFinal[2].delta,140);assert.equal(dsFinal[2].paired,2);
+const dsMixed={...sim.next,"BET DB":sim.next["BET DB"].map((r,i)=>i===1?r.map((v,j)=>j===20?"USD":v):r)};
+assert.equal(C.databaseScenarios(dsMixed,"LIVE1","FT",Array(30).fill(["2","1"])).length,60);assert.equal(JSON.stringify(sim.next),dsBefore);assert.throws(()=>C.databaseScenarios(sim.next,"LIVE1","FT",[["1","1"]]));
+console.log("PASS: 15/30 independent database scenarios, below-live guard, paired delta, currency separation and read-only operation");
