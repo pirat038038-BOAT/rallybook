@@ -348,4 +348,50 @@ function workbookReport(x,rows){
  ];
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck};
+
+function workbookFormulaReport(x,rows){
+ const sheets=workbookReport(x,rows),S=n=>sheets[n].rows;
+ const input=Object.fromEntries(fields.map(([k],i)=>[k,"'01 Inputs'!$B$"+(i+6)]));
+ const I=k=>input[k], B=(n,label)=>{const i=S(n).findIndex(r=>r[0]===label);if(i<5)throw Error("Missing report label "+label);return "'"+sheets[n].name+"'!$B$"+(i+1);};
+ const valid="AND("+fields.map(([k])=>"ISNUMBER("+I(k)+")").concat(oddsKeys.map(k=>I(k)+">1"),["sa","sb","entry","ss","bank","target","fee"].map(k=>I(k)+">=0"),[I("p")+">=0",I("p")+"<=1",I("step")+">0",I("count")+">=1",I("count")+"<=500","MOD("+I("count")+",1)=0","MOD("+I("ah")+"*4,1)=0","MOD("+I("ou")+"*4,1)=0",I("ou")+">=0"]).join(",")+")";
+ const guard=f=>'IFERROR(IF('+valid+','+f+',"INVALID INPUT"),"INVALID INPUT")';
+ function cell(n,r,c,f,protect=true){const old=S(n)[r-1][c-1];S(n)[r-1][c-1]={value:old,formula:protect?guard(f):'IFERROR('+f+',"INVALID DATA")'};}
+ function put(n,label,f,protect=true){const i=S(n).findIndex(r=>r[0]===label);if(i<5)throw Error("Missing formula row "+label);cell(n,i+1,2,f,protect);}
+ const many=(n,items,protect=true)=>{for(const [label,f] of Object.entries(items))put(n,label,f,protect);};
+ const classify=(v,low,mid,high)=>'IF(ABS('+v+')<1E-10,"'+mid+'",IF('+v+'<0,"'+low+'","'+high+'"))';
+ const ia=B(2,"Implied P(A)"),ib=B(2,"Implied P(B)"),sum=B(2,"Overround"),na=B(2,"No-vig A (proportional)"),nb=B(2,"No-vig B (proportional)");
+ many(2,{"Odds A":I("a"),"Odds B":I("b"),"Implied P(A)":"1/"+I("a"),"Implied P(B)":"1/"+I("b"),"Overround":ia+"+"+ib,"Overround excess":sum+"-1","Theoretical hold":"1-1/"+sum,"No-vig A (proportional)":ia+"/"+sum,"No-vig B (proportional)":ib+"/"+sum,"Fair Odds A (no-vig)":"1/"+na,"Fair Odds B (no-vig)":"1/"+nb,"Book status":classify(sum+"-1","UNDERROUND","FAIR","OVERROUND")});
+ const ea=B(3,"EV / unit A"),eb=B(3,"EV / unit B");
+ many(3,{"Model probability A":I("p"),"Model probability B":"1-"+I("p"),"Market no-vig A":na,"Market no-vig B":nb,"Model fair odds A":'IF('+I("p")+'>0,1/'+I("p")+',"")',"Model fair odds B":'IF('+I("p")+'<1,1/(1-'+I("p")+'),"")',"EV / unit A":I("p")+"*"+I("a")+"-1","EV / unit B":"(1-"+I("p")+")*"+I("b")+"-1","Edge A (percentage points)":I("p")+"-"+na,"Edge B (percentage points)":"1-"+I("p")+"-"+nb,"Break-even P(A)":ia,"Break-even P(B)":ib,"Decision":'IF(AND('+ea+'>0,'+eb+'>0),"BOTH POSITIVE: CHECK MODEL",IF('+ea+'>0,"A positive EV",IF('+eb+'>0,"B positive EV","Neither positive EV")))'} );
+ const hs=B(4,"Hedge stake B"),hm=B(4,"Guaranteed minimum (model)"),ht=B(4,"Total committed"),ha=B(4,"Net if A wins"),hb=B(4,"Net if B wins");
+ many(4,{"Existing stake A":I("entry"),"Odds A (entry)":I("a"),"Odds B (exit)":I("exit"),"Hedge stake B":I("entry")+"*"+I("a")+"/"+I("exit"),"Total committed":I("entry")+"+"+hs,"Gross return (either)":I("entry")+"*"+I("a"),"Net if A wins":I("entry")+"*("+I("a")+"-1)-"+hs,"Net if B wins":hs+"*("+I("exit")+"-1)-"+I("entry"),"Guaranteed minimum (model)":"MIN("+ha+","+hb+")","ROI on committed":'IF('+ht+'>0,'+hm+'/'+ht+',"")',"Hedge status":classify(hm,"LOCKED LOSS","BREAK EVEN","LOCKED PROFIT"),"No hedge: A wins":I("entry")+"*("+I("a")+"-1)","No hedge: B wins":"-"+I("entry"),"Manual A net":I("sa")+"*("+I("a")+"-1)-"+I("sb"),"Manual B net":I("sb")+"*("+I("b")+"-1)-"+I("sa")});
+ // Fixed 500 editable scenario slots. Additional slots are empty until count is increased.
+ for(let n=1;n<=500;n++){const r=n+6;if(n>x.count)S(5).push(Array(8).fill(null));const f=[String(n),I("start")+"+(A"+r+"-1)*"+I("step"),I("entry")+"*"+I("a")+"/B"+r,I("entry")+"*("+I("a")+"-1)-C"+r,"C"+r+"*(B"+r+"-1)-"+I("entry"),"MIN(D"+r+",E"+r+")",classify("F"+r,"LOSS","EVEN","PROFIT"),"1/"+I("a")+"+1/B"+r];for(let col=1;col<=8;col++)cell(5,r,col,'IF('+n+'<='+I("count")+','+f[col-1]+',"")');}
+ const den=I("entry")+"*("+I("a")+"-1)-"+I("target"),req=B(6,"Required B odds"),rs=B(6,"Required B stake");
+ many(6,{"A stake":I("entry"),"A entry odds":I("a"),"Target profit":I("target"),"Required B odds":'IF('+den+'>0,'+I("entry")+"*"+I("a")+"/("+den+'),"")',"Required B stake":'IF(ISNUMBER('+req+'),'+I("entry")+"*"+I("a")+"/"+req+',"")',"Check A net":'IF(ISNUMBER('+rs+'),'+I("entry")+"*("+I("a")+"-1)-"+rs+',"")',"Check B net":'IF(ISNUMBER('+rs+'),'+rs+"*("+req+"-1)-"+I("entry")+',"")',"Feasibility":'IF(ISNUMBER('+req+'),"Mathematically possible if price exists","Impossible for target")'});
+ const be=I("a")+"/("+I("a")+"-1)";
+ many(7,{"Entry A odds":I("a"),"Entry A stake":I("entry"),"Exit B odds needed (hedge)":be,"Break-even model P(A)":ia,"Break-even B price from market":be,"Profit with selected exit price":hm,"Underround threshold":"1/(1-"+ia+")"});
+ const arb=B(8,"Implied sum"),aa=B(8,"Stake on A"),ab=B(8,"Stake on B");
+ many(8,{"A odds":I("a"),"B odds":I("exit"),"Implied sum":"1/"+I("a")+"+1/"+I("exit"),"Net ROI if dutched":"1/"+arb+"-1","Capital assumed":I("bank"),"Stake on A":I("bank")+"/("+I("a")+"*"+arb+")","Stake on B":I("bank")+"/("+I("exit")+"*"+arb+")","Net profit A":aa+"*("+I("a")+"-1)-"+ab,"Net profit B":ab+"*("+I("exit")+"-1)-"+aa,"Arbitrage?":classify(arb+"-1","YES - BEFORE FEES","BREAK EVEN","NO")});
+ const win=(v,o)=>'IF('+v+'>0,'+I("ss")+"*("+o+'-1),IF('+v+'<0,-'+I("ss")+',0))';
+ const split=(v,l,o)=>"("+win("("+v+")-INT(("+l+")*2)/2",o)+"+"+win("("+v+")+INT(-("+l+")*2)/2",o)+")/2";
+ for(let r=7;r<=36;r++){const a="A"+r,b="B"+r,d=a+"-"+b,t=a+"+"+b,scoreOK="AND(ISNUMBER("+a+"),ISNUMBER("+b+"),"+a+">=0,"+b+">=0,MOD("+a+",1)=0,MOD("+b+",1)=0)";
+ const f=['IF('+a+'>'+b+',"HOME",IF('+a+'='+b+',"DRAW","AWAY"))',win("IF("+a+">"+b+",1,-1)",I("home")),win("IF("+a+"="+b+",1,-1)",I("tie")),win("IF("+a+"<"+b+",1,-1)",I("away")),split(d,"-"+I("ah"),I("ahod")),split(t,I("ou"),I("over")),split("-("+t+")","-"+I("ou"),I("under"))];for(let j=0;j<f.length;j++)cell(9,r,j+3,'IF('+scoreOK+','+f[j]+',"INVALID SCORE")');}
+ const k=B(10,"Full Kelly fraction");
+ many(10,{"Starting bankroll":I("bank"),"Model P(A)":I("p"),"Odds A":I("a"),"Full Kelly fraction":'IF(AND('+I("p")+'>0,'+I("p")+'<1),MAX(0,('+I("p")+"*"+I("a")+"-1)/("+I("a")+'-1)),0)',"Half Kelly stake":I("bank")+"*"+k+"/2","Quarter Kelly stake":I("bank")+"*"+k+"/4","Flat 1% stake":I("bank")+"*0.01","Flat 2% stake":I("bank")+"*0.02","Worst possible loss (half Kelly)":"-"+B(10,"Half Kelly stake")});
+ for(let r=7;r<7+rows.length;r++){
+ const p='IF(OR(H'+r+'="Pending",A'+r+'=""),"",IF(AND(ISNUMBER(F'+r+'),ISNUMBER(G'+r+'),F'+r+'>1,G'+r+'>0),IF(H'+r+'="Win",G'+r+'*(F'+r+'-1),IF(H'+r+'="Loss",-G'+r+',IF(H'+r+'="Void",0,IF(H'+r+'="Half Win",G'+r+'*(F'+r+'-1)/2,IF(H'+r+'="Half Loss",-G'+r+'/2,"INVALID STATUS"))))),"INVALID DATA"))';
+ cell(11,r,9,p,false);cell(11,r,10,'IF(ISNUMBER(I'+r+'),I'+r+'+G'+r+',"")',false);}
+ const last=Math.max(7,6+rows.length),R=col=>"'11 Bet Log'!$"+col+"$7:$"+col+"$"+last,settled=B(12,"Settled bets"),stake=B(12,"Settled stakes"),net=B(12,"Net P/L");
+ const count=st=>'COUNTIF('+R("H") +',"'+st+'")';
+ const reviewStart=S(12).findIndex(r=>r[0]==="ID"&&r[1]==="Status")+2,reviewEnd=reviewStart+rows.length-1;
+ many(12,{"Settled bets":"COUNT("+R("I")+")","Win bets":count("Win"),"Loss bets":count("Loss"),"Void bets":count("Void"),"Half Win":count("Half Win"),"Half Loss":count("Half Loss"),"Net P/L":"SUM("+R("I")+")","Realized ROI":'IF('+stake+'>0,'+net+'/'+stake+',"")',"Settled stakes":"SUMPRODUCT(--ISNUMBER("+R("I")+"),"+R("G")+")","Pending bets":count("Pending"),"Max drawdown":rows.length?"MIN(0,G"+reviewStart+":G"+reviewEnd+")":"0","Net bankroll":I("bank")+"+"+net},false);
+ for(let i=0;i<rows.length;i++){const r=reviewStart+i,j=7+i,ref="'11 Bet Log'!";const f=[ref+"A"+j,ref+"H"+j,'IF(ISNUMBER('+ref+'I'+j+'),'+ref+'I'+j+',"")',"SUM($C$"+reviewStart+":C"+r+")","MAX(0,$D$"+reviewStart+":D"+r+")","D"+r+"-E"+r,"MIN(0,$F$"+reviewStart+":F"+r+")"];for(let c=1;c<=7;c++)cell(12,r,c,f[c-1],false);}
+ many(0,{"Odds A":I("a"),"Odds B":I("b"),"Overround excess":B(2,"Overround excess"),"Theoretical Hold":B(2,"Theoretical hold"),"No-vig A":na,"Model EV A":ea,"Hedge min P/L":hm,"Arbitrage ROI":B(8,"Net ROI if dutched"),"Realized P/L":net,"Settled bets":settled,"Realized ROI":'IF(ISNUMBER('+B(12,"Realized ROI")+'),'+B(12,"Realized ROI")+',"")',"Half Kelly stake":B(10,"Half Kelly stake")});
+ for(let r=7;r<=11;r++){cell(14,r,5,"1/B"+r+"+1/C"+r,false);cell(14,r,7,"1000*(B"+r+"-1)-1000*B"+r+"/C"+r,false);cell(14,r,8,'IF(AND(ABS(D'+r+'-E'+r+')<1E-7,ABS(F'+r+'-G'+r+')<1E-4),"PASS","FAIL")',false);}
+ for(const sheet of sheets)sheet.rows[1]=["Formula edition: edit existing Inputs and Bet Log rows. 500 scenario slots; no VBA or original charts. Numeric ratios are fractions."];
+ S(13)[8][2]="Formula edition: Excel recalculates existing rows and 500 scenario slots; add new log rows in Studio and re-export.";
+ return sheets;
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport};
