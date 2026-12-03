@@ -142,6 +142,21 @@ const server=http.createServer((req,res)=>{
  await page.locator("#advScoreGrid tbody tr").first().locator("input").first().fill("X-99");assert.equal(await page.locator("#advExport").isDisabled(),true);
  await page.locator("#advScoreGrid tbody tr").first().locator("input").first().fill("X");assert.equal(await page.locator("#advExport").isDisabled(),false);
  console.log("Advanced score lab browser formulas, auto mode, market edits and invalid-input checks: PASS");
+ // Multi-period profiles and scoped markets.
+ assert.equal(await page.locator("#mpScoreGrid tbody tr").count(),30);
+ const mpBase=page.locator("#mpBaseGrid tbody tr");
+ await mpBase.nth(0).locator("input").first().fill("1");
+ await mpBase.nth(1).locator("input").last().fill("2");
+ assert.match(await page.locator("#mpResultGrid tbody tr").first().innerText(),/1:2/);
+ await page.locator("#mpSport").selectOption("Basketball");await page.locator("#mpProfileApply").click();
+ assert.equal(await page.locator("#mpBaseGrid tbody tr").count(),4);
+ await page.locator("#mpCount").fill("60");await page.locator("#mpPhase").selectOption("3");await page.locator("#mpGenerate").click();
+ assert.equal(await page.locator("#mpResultGrid tbody tr").count(),60);
+ await page.locator("#mpSport").selectOption("Tennis");await page.locator("#mpCountPeriods").fill("3");await page.locator("#mpMetric").selectOption("Units won");await page.locator("#mpProfileApply").click();
+ assert.equal(await page.locator("#mpBaseGrid tbody tr").count(),3);
+ await page.locator("#mpScoreGrid tbody tr").first().locator("input").first().fill("X-1");assert.equal(await page.locator("#mpExport").isDisabled(),true);
+ await page.locator("#mpScoreGrid tbody tr").first().locator("input").first().fill("X+1");assert.equal(await page.locator("#mpExport").isDisabled(),false);
+ console.log("Multi-period lab browser sport profiles, automatic generation and formula validation: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
