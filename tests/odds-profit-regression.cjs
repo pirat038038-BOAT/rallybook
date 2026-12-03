@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -215,7 +215,7 @@ assert.equal(stageRows(reserveRaw,[]).errors.length,0);
 reserveRaw[good.length]=["NEW-ROW","2026-12-03","Tennis","Match Winner","A",2,100,"Win","","","Added in Excel"];
 const added=stageRows(reserveRaw,[]);assert.equal(added.errors.length,0);assert.equal(added.good.length,good.length+1);assert.ok(Math.abs(review(added.good).cumulative-670)<1e-7);
 
-assert.equal(formulaReport[0].charts.length,2);
+assert.equal(formulaReport[0].charts.length,3);
 assert.equal(formulaReport[12].charts.length,4);
 assert.equal(formulaReport[12].charts[0].startRow,20);
 assert.equal(formulaReport[12].charts[0].series[0].count,205);
@@ -224,7 +224,7 @@ assert.equal(formulaReport[12].rows.at(-1)[8].value,2200);
 assert.ok(Math.abs(formulaReport[12].rows.at(-1)[9].value-570/2200)<1e-10);
 assert.ok(Math.abs(formulaReport[12].rows.at(-1)[10].value-x.bank-570)<1e-10);
 assert.equal(formulaReport[11].filterRange,"A6:R211");
-for(const chart of formulaReport[0].charts){
+for(const chart of formulaReport[0].charts.slice(0,2)){
  const categories=formulaReport[0].rows.slice(chart.startRow-1,chart.startRow-1+chart.series[0].count);
  assert.ok(Math.abs(categories.reduce((sum,q)=>sum+q[1].value,0)-570)<1e-7);
  assert.ok(Math.abs(categories.reduce((sum,q)=>sum+q[2].value,0)-2200)<1e-7);
@@ -233,7 +233,30 @@ for(const chart of formulaReport[0].charts){
 const noRecords=workbookFormulaReport(x,[]);
 assert.equal(noRecords[12].rows.at(-1)[9].value,null);
 assert.equal(noRecords[0].charts[1].series[0].count,1);
-assert.equal(noRecords[0].rows.at(-1)[1].value,0);
+assert.equal(noRecords[0].rows.at(-1)[6].value,0);
+
+const quarter=periodReview(good,{},"quarter");
+assert.equal(quarter.timeline[0].label,"2026-Q4");
+assert.equal(quarter.timeline[0].count,5);
+assert.ok(Math.abs(quarter.timeline[0].net-570)<1e-7);
+assert.ok(Math.abs(quarter.timeline[0].cumulativeROI-570/2200)<1e-10);
+const ordered=periodReview([...good].reverse(),{},"day","date");
+assert.equal(ordered.selected[0].date,"2026-11-01");
+assert.equal(periodReview([...good].reverse(),{},"day","record").selected[0].date,"2026-11-05");
+assert.equal(periodReview(good,{sport:"Football"},"month").timeline[0].count,2);
+assert.equal(periodReview(good,{from:"2026-12-01"},"day").timeline.length,0);
+assert.throws(()=>periodReview(good,{},"bad"));assert.throws(()=>periodReview(good,{},"month","bad"));
+const monthlyChart=formulaReport[0].charts[2],monthly=formulaReport[0].rows.slice(monthlyChart.startRow-1,monthlyChart.startRow-1+12);
+assert.equal(monthly.length,12);assert.equal(monthly[10][0].value,"2026-11");
+assert.ok(Math.abs(monthly[10][6].value-570)<1e-7);
+assert.equal(monthly[10][3].value,5);assert.equal(monthly[10][4].value,4);
+assert.ok(Math.abs(monthly.reduce((a,q)=>a+q[6].value,0)-570)<1e-7);
+assert.equal(formulaReport[0].rows[51][1],2026);assert.equal(formulaReport[0].rows[52][1],11);
+assert.equal(formulaReport[0].rows[57][1].value,"VALID");
+assert.equal(formulaReport[0].rows.at(-1)[3].value,5);
+assert.ok(Math.abs(formulaReport[0].rows.at(-1)[6].value-570)<1e-7);
+assert.equal(formulaReport[12].rows[19][12].value,1);
+assert.equal(formulaReport[12].rows.at(-1)[12].value,0);
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
