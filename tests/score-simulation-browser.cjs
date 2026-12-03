@@ -275,6 +275,23 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpRuleFilter").selectOption("ALL");
  assert.equal(await page.locator("#mpNetChart [data-point]").count(),30);
  console.log("Scenario chart browser indicators, paging, market and rule filtering: PASS");
+ // V4 archive selection and retrospective review preserve a separate saved source.
+ await page.locator("#mpFixtureDate").fill("2026-12-02");await page.locator("#mpFixtureLoad").click();
+ await page.waitForFunction(()=>document.querySelectorAll("#mpFixtureGrid tbody tr").length>0);
+ await page.locator("#mpFixtureGrid tbody button:not([disabled])").first().click();
+ assert.match(await page.locator("#mpFixtureBinding").innerText(),/football:2026-12-02:/);
+ await page.locator("#mpTemplateName").fill("Archive retrospective test");await page.locator("#mpLibrarySave").click();
+ await page.locator("#mpReviewRefresh").click();
+ await page.locator("#mpReviewSource").selectOption({label:"Archive retrospective test · Football"});
+ assert.equal(await page.locator("#mpReviewMatch").getAttribute("readonly"),"");
+ for(const [i,v] of ["0","0","1","0"].entries())await page.locator("#mpReviewScore"+i).fill(v);
+ await page.locator("#mpReviewEvidence").fill("Synthetic retrospective browser test");
+ await page.locator("#mpReviewConfirm").check();await page.locator("#mpReviewRun").click();
+ assert.match(await page.locator("#mpReviewMetrics").innerText(),/100\.00/);
+ assert.equal(await page.locator("#mpReviewCompare tbody tr").count(),30);
+ assert.equal(await page.locator("#mpReviewExport").isDisabled(),false);
+ await page.locator("#mpReviewScore2").fill("2");assert.equal(await page.locator("#mpReviewExport").isDisabled(),true);
+ console.log("Archive match binding and independent retrospective review browser test: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
