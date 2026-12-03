@@ -216,6 +216,18 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpLiveClear").click();
  assert.equal(await page.locator("#mpBaseGrid tbody tr").first().locator("input").first().isDisabled(),false);
  console.log("In-play manual snapshot and full/remaining return browser test: PASS");
+ // Score rule report is independent of the model calculation and updates with profile choice.
+ await page.locator("#mpSport").selectOption("Tennis");await page.locator("#mpCountPeriods").fill("3");await page.locator("#mpMetric").selectOption("Units won");await page.locator("#mpProfileApply").click();
+ const scoreCells=page.locator("#mpScoreGrid tbody tr").first().locator("input");
+ for(const [i,v] of ["6","4","7","6","0","0"].entries())await scoreCells.nth(i).fill(v);
+ await page.locator("#mpTennisFormat").selectOption("3");assert.match(await page.locator("#mpRuleGrid tbody tr").first().innerText(),/COMPLETE/);
+ assert.equal(await page.locator("#mpRuleGrid tbody tr").count(),30);
+ await scoreCells.nth(4).fill("6");await scoreCells.nth(5).fill("4");
+ assert.match(await page.locator("#mpRuleGrid tbody tr").first().innerText(),/INVALID/);
+ await page.locator("#mpTennisFormat").selectOption("5");
+ assert.match(await page.locator("#mpRuleGrid tbody tr").first().innerText(),/COMPLETE/);
+ assert.equal(await page.locator("#mpResultGrid tbody tr").count(),30);
+ console.log("Score rule audit browser profile and sequence diagnostics: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
