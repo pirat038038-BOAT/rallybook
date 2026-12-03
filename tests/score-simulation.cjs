@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -268,3 +268,23 @@ assert.throws(()=>a.periodConfig("Football",3,"Points"));assert.throws(()=>a.per
 const periodMax=a.periodGenerate(hoops,hoopsBase,300,3,1,"offset",19,19),periodFull=a.periodCalculate(hoops,hoopsBase,periodMax,Array.from({length:40},(_,i)=>({...pBill,id:"P"+i,scope:"Q4"})));
 assert.equal(periodFull.length,300);assert.equal(periodFull.reduce((n,r)=>n+r.values.length,0),12000);
 console.log("Multi-period lab: five profiles, period-specific formula bases, half/quarter/set/game scores, HT/FT and 12000 cells: PASS");
+
+const liveBase=[1,0,0,0],liveObs=a.liveSnapshot(footballPeriods,{phase:1,scores:liveBase,clock:"60",observedAt:"2026-12-03T12:00:00Z"});
+const liveRows=a.periodGenerate(footballPeriods,liveBase,30,1);
+const liveBill={id:"L1",scope:"TOTAL",market:"AH",pick:"A",line:-.5,odds:1.9,stake:200};
+const liveResults=a.periodCalculate(footballPeriods,liveBase,liveRows,[liveBill,{...liveBill,id:"L2",basis:"REMAINING"}],liveObs);
+assert.ok(Math.abs(liveResults[0].values[0].net-180)<1e-7);assert.equal(liveResults[0].values[0].gross,380);assert.equal(liveResults[0].values[1].net,-200);assert.equal(liveResults[0].values[1].gross,0);
+assert.equal(liveResults[0].values[0].score,"1:0");assert.equal(liveResults[0].values[1].score,"0:0");
+const changedLive=liveRows.map(r=>[...r]);changedLive[0][0]="X+1";assert.throws(()=>a.periodCalculate(footballPeriods,liveBase,changedLive,[liveBill],liveObs));
+const liveSecond=[1,0,1,0],obsSecond=a.liveSnapshot(footballPeriods,{phase:1,scores:liveSecond,clock:"65",observedAt:"2026-12-03T12:05:00Z"}),rowsSecond=a.periodGenerate(footballPeriods,liveSecond,30,1);
+rowsSecond[0][2]="X-1";assert.throws(()=>a.periodCalculate(footballPeriods,liveSecond,rowsSecond,[liveBill],obsSecond));
+assert.throws(()=>a.liveSnapshot(footballPeriods,{phase:0,scores:[0,0,1,0],clock:"20",observedAt:"2026-12-03T12:00:00Z"}));
+assert.throws(()=>a.periodCalculate(footballPeriods,liveBase,liveRows,[{...liveBill,scope:"H1",basis:"REMAINING"}],liveObs));
+assert.throws(()=>a.periodCalculate(footballPeriods,liveBase,liveRows,[{...liveBill,basis:"REMAINING"}]));
+for(const sport of ["Basketball","Tennis","Volleyball","Badminton"]){
+ const c=a.periodConfig(sport,3,"Points"),base=[10,8,5,4,0,0],obs=a.liveSnapshot(c,{phase:1,scores:base,clock:"manual",observedAt:"2026-12-03T12:00:00Z"}),rr=a.periodGenerate(c,base,30,1);
+ const z=a.periodCalculate(c,base,rr,[{...liveBill,basis:"REMAINING"}],obs);
+ assert.equal(z[0].values[0].score,"0:0");assert.equal(z[0].values[0].net,-200);
+}
+assert.equal(a.modelReturn(null,200),null);assert.equal(a.modelReturn(-100,200),100);
+console.log("In-play snapshot: frozen scores, full versus remaining, gross return, five sports and invalid state guards: PASS");
