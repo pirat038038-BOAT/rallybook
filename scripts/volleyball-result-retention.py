@@ -65,6 +65,54 @@ def retain(row,prior):
     return True
 
 
+def official_metadata_proof(row,field,value,proof,checked):
+    """Revalidate the original public fixture binding; never refresh its timestamp."""
+    import json
+    from pathlib import Path
+    from zoneinfo import ZoneInfo
+    provider=proof.get("provider")
+    if proof.get("identityBasis")!="exact_reviewed_provider_fixture":return False
+    if provider=="CEV" and field=="round":
+        filename="volleyball-cev-official-rounds-20261202.json"
+    elif provider=="Lega Pallavolo Serie A" and field in ("gender","round"):
+        filename="volleyball-superlega-official-round8-20261202.json"
+    else:return False
+    try:manifest=json.loads((Path(__file__).resolve().parents[1]/"data"/filename).read_text())
+    except (OSError,ValueError):return False
+    if manifest.get("sport")!="volleyball":return False
+    matches=[]
+    for fixture in manifest.get("fixtures",[]):
+        for binding in fixture.get("rows",[]):
+            if binding.get("id")==row.get("id"):matches.append((fixture,binding))
+    if len(matches)!=1:return False
+    fixture,binding=matches[0]
+    fields=("id","provider","a","b","aId","bId","competition","discipline")
+    if any(not binding.get(k) or binding[k]!=row.get(k) for k in fields):return False
+    start=instant(fixture.get("startUtc"))
+    if start is None or start!=instant(row.get("start")):return False
+    if provider=="CEV":
+        fid=fixture.get("officialMatchId")
+        return (manifest.get("season")=="2027" and row.get("gender")=="women"
+                and binding.get("gender")=="women" and value==fixture.get("round")
+                and isinstance(fid,str) and fid.isdigit()
+                and proof.get("officialMatchId")==fid
+                and proof.get("officialMatchCode")==fixture.get("officialMatchCode")
+                and proof.get("season")=="2027"
+                and proof.get("source")==fixture.get("officialSource")=="https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID="+fid
+                and proof.get("verifiedDate")==manifest.get("checkedDate")=="2026-12-02"
+                and checked.astimezone(ZoneInfo("Asia/Bangkok")).date().isoformat()>=proof["verifiedDate"])
+    observed=instant(proof.get("checkedAt"))
+    return (manifest.get("season")=="2026/27" and proof.get("season")=="2026/27"
+            and binding.get("country")==row.get("country")=="Italy"
+            and row.get("gender") in ("men",None,"","unknown","-")
+            and value==manifest.get(field)
+            and proof.get("officialMatchNumber")==fixture.get("matchNumber")
+            and proof.get("source")==manifest.get("source")=="https://ww2.legavolley.it/Calendario.asp"
+            and proof.get("corroboratingSource")==manifest.get("corroboratingSource")
+            and proof.get("checkedAt")==manifest.get("checkedAt")
+            and observed is not None and observed<=checked)
+
+
 def retain_metadata(row,prior):
     """Restore missing verified metadata, never overwrite current evidence."""
     if any(not row.get(k) or row.get(k)!=prior.get(k) for k in ("id","start","aId","bId","a","b","competition")):return 0
@@ -86,9 +134,11 @@ def retain_metadata(row,prior):
         value=prior.get(field);proof=evidence.get(field)
         if not missing(row.get(field)) or missing(value) or not isinstance(value,str) or len(value)>200 or re.search(r"[\x00-\x1f<>]",value):continue
         if current and field in current:continue
-        if not isinstance(proof,dict) or proof.get("provider")!="VolleyballAPI":continue
-        source=proof.get("source");observed=instant(proof.get("checkedAt"))
-        if not isinstance(source,str) or not re.fullmatch(r"https://api\.volleyballapi\.com/v1/matches/mt_[A-Za-z0-9]+",source) or observed is None or observed>checked:continue
+        if not isinstance(proof,dict):continue
+        if proof.get("provider")=="VolleyballAPI":
+            source=proof.get("source");observed=instant(proof.get("checkedAt"))
+            if not isinstance(source,str) or not re.fullmatch(r"https://api\.volleyballapi\.com/v1/matches/mt_[A-Za-z0-9]+",source) or observed is None or observed>checked:continue
+        elif not official_metadata_proof(row,field,value,proof,checked):continue
         row[field]=value
         if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
         row["fieldEvidence"][field]=deepcopy(proof)
