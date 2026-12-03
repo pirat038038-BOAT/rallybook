@@ -297,6 +297,25 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpReviewHistorySelect").selectOption({index:1});await page.locator("#mpReviewHistoryOpen").click();
  assert.match(await page.locator("#mpReviewMetrics").innerText(),/100\.00/);
  assert.equal(await page.locator("#mpReviewCompare tbody tr").count(),30);
+ // V4 review and template collections are included in the encrypted backup.
+ await page.locator("#privatePass").fill(secret);await page.locator("#privatePassConfirm").fill(secret);
+ const v4Event=page.waitForEvent("download");await page.locator("#privateExport").click();
+ const v4File=await v4Event,v4Bytes=fs.readFileSync(await v4File.path());
+ assert.ok(!v4Bytes.toString().includes("Archive retrospective test"));
+ const v4TemplateCount=await page.locator("#mpLibraryGrid tbody tr").count();
+ await page.evaluate(()=>{localStorage.removeItem("rallybook.multi-period-template.library.v1");localStorage.removeItem("rallybook.multi-period-review.history.v1");});
+ await page.reload();
+ assert.equal(await page.locator("#mpLibraryGrid tbody tr").count(),0);assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
+ await page.locator("#privateFile").setInputFiles({name:"v4-backup.json",mimeType:"application/json",buffer:v4Bytes});
+ await page.locator("#privateRestorePass").fill(secret);await page.locator("#privatePreview").click();
+ await page.waitForFunction(()=>!document.getElementById("privateApply").disabled);
+ assert.match(await page.locator("#privatePreviewGrid").innerText(),/Score Real History V4/);
+ await page.locator("#privateApply").click();
+ assert.equal(await page.locator("#mpLibraryGrid tbody tr").count(),v4TemplateCount);
+ assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),1);
+ await page.locator("#mpReviewHistorySelect").selectOption({index:1});await page.locator("#mpReviewHistoryOpen").click();
+ assert.match(await page.locator("#mpReviewMetrics").innerText(),/100\.00/);
+ console.log("V4 encrypted backup browser restore of templates and retrospective history: PASS");
  await page.locator("#mpReviewHistoryQuery").fill("no-such-match");assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
  await page.locator("#mpReviewHistoryQuery").fill("");await page.locator("#mpReviewHistorySelect").selectOption({index:1});await page.locator("#mpReviewHistoryDelete").click();
  assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
