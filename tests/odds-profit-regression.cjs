@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -309,6 +309,14 @@ assert.deepEqual(restoredPrivate.inputs,x);assert.deepEqual(restoredPrivate.log,
 assert.throws(()=>privateBundleRead({...privateData,kind:"wrong"}));
 assert.throws(()=>privateBundleRead({...privateData,studio:{...privateData.studio,log:[...good,good[0]]}}));
 assert.throws(()=>privateBundleRead({...privateData,journal:{schema:1,events:[...edited.events,{...edited.events[0]}]}}));
+const integrity=inspectPrivateBundle(restoredPrivate,privateData);
+assert.equal(integrity.identical,true);
+assert.equal(integrity.saved.log,5);assert.equal(integrity.saved.events,edited.events.length);
+const differing=inspectPrivateBundle(restoredPrivate,privateBundle({...x,a:2.5},good.map((q,i)=>i===0?{...q,notes:"Different same count"}:q),edited));
+assert.equal(differing.inputsMatch,false);assert.equal(differing.logMatch,false);assert.equal(differing.journalMatch,true);
+assert.equal(differing.saved.log,differing.active.log);assert.equal(differing.identical,false);
+const differentJournal=inspectPrivateBundle(restoredPrivate,privateBundle(x,good,{events:[]}));
+assert.equal(differentJournal.journalMatch,false);assert.equal(differentJournal.active.events,0);
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
