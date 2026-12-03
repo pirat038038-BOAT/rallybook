@@ -5,6 +5,9 @@ on:
       - 'dist/odds-profit-*'
       - 'dist/rallybook-systems.html'
       - 'tests/odds-profit-regression.cjs'
+      - 'tests/odds-profit-browser.cjs'
+      - 'dist/excel-export.js'
+      - 'dist/runtime-data.js'
       - '.github/workflows/odds-profit-regression.yml'
   workflow_dispatch:
 permissions:
@@ -24,3 +27,24 @@ jobs:
             tests/odds-profit-regression.cjs
           sparse-checkout-cone-mode: false
       - run: node tests/odds-profit-regression.cjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            dist/odds-profit-core.js
+            dist/odds-profit-import.js
+            dist/odds-profit-studio.html
+            dist/runtime-data.js
+            dist/excel-export.js
+            tests/odds-profit-browser.cjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.52.0
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/odds-profit-browser.cjs
