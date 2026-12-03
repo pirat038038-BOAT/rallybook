@@ -232,4 +232,35 @@ function manualJournalChange(journal,action,recordId,quote,eventId,at){
  return manualJournalRead({schema:1,events:[...state.events,{id:eventId,recordId,at,action,before,after}]});
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange};
+
+function manualTrendGroups(records,fixture=null){
+ const scopes=new Map();let excluded=0,conflicts=0;
+ for(const input of records){
+  let q;try{q=normalizeManualQuote(input);}catch{excluded++;continue;}
+  if(fixture&&(q.sport!==fixture.sport||q.matchId!==fixture.matchId||q.date!==fixture.date||q.teamA!==fixture.teamA||q.teamB!==fixture.teamB))continue;
+  const key=JSON.stringify([q.sport,q.matchId,q.date,q.teamA,q.teamB,q.market,q.selection,q.period,q.unit,q.line,q.bookmaker,q.source]);
+  if(!scopes.has(key))scopes.set(key,{key,...q,points:new Map()});
+  const g=scopes.get(key),t=Date.parse(q.at),old=g.points.get(t);
+  if(old){if(old.price!==q.price)old.conflict=true;}else g.points.set(t,{t,price:q.price,conflict:false});
+ }
+ const groups=[];
+ for(const g of scopes.values()){
+  const points=[];for(const p of g.points.values()){if(p.conflict){conflicts++;continue;}points.push({t:p.t,price:p.price});}
+  if(points.length){const {points:discard,...meta}=g;groups.push({...meta,series:[{selection:"Manual",points:points.sort((a,b)=>a.t-b.t)}]});}
+ }
+ return {groups:groups.sort((a,b)=>a.key.localeCompare(b.key)),excluded,conflicts};
+}
+function combinedTrendGroups(records,manualRecords,fixture){
+ const manual=manualTrendGroups(manualRecords,fixture),auto=historyChartGroups(records,"checkedAt"),groups=[];
+ for(const g of auto.groups){
+  for(const series of g.series){
+   for(const m of manual.groups){
+    if(m.market!==g.market||m.selection!==series.selection||m.period!==g.period||m.unit!==g.unit||m.line!==g.line||m.bookmaker.trim().toLowerCase()!==g.bookmaker.trim().toLowerCase())continue;
+    groups.push({key:JSON.stringify([g.key,series.selection,m.key]),market:g.market,selection:series.selection,period:g.period,unit:g.unit,line:g.line,bookmaker:g.bookmaker,provider:g.provider,phase:g.phase,basis:g.basis,timezone:g.timezone,source:m.source,series:[{selection:"Archive",points:series.points},m.series[0]]});
+   }
+  }
+ }
+ return {groups,excluded:manual.excluded+auto.excluded,conflicts:manual.conflicts+auto.conflicts};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups};
