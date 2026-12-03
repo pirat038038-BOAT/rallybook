@@ -654,6 +654,65 @@ function linkAccountV4(){try{
  updatePair(book,next);$("accountV4Confirm").checked=false;accountStatus("บันทึกผล V4 แล้ว · ยอดจริงรอตรวจ");
  }catch(e){accountStatus(e.message);}}
 
+
+/* Optional itemized actual evidence; only one aggregate posting changes the reported balance. */
+function accountBillActuals(entry,items){
+ const bills=accountScoreReview(entry.record).bills.filter(b=>b.net!==null);
+ if(!Array.isArray(items)||!bills.length||items.length!==bills.length)throw Error("กรอกยอดสุทธิจริงให้ครบทุก Bill ที่คำนวณได้");
+ const expected=new Set(bills.map(b=>b.id)),seen=new Set();
+ const rows=items.map(x=>{
+  if(!x||!expected.has(x.billId)||seen.has(x.billId)||!validCents(x.amount)||typeof x.reference!=="string"||!x.reference.trim()||x.reference.length>500)throw Error("Bill ID ยอดจริง หรือหลักฐานไม่ถูกต้อง");
+  seen.add(x.billId);return {billId:x.billId,amount:x.amount,reference:x.reference.trim()};
+ });
+ const total=rows.reduce((n,x)=>n+x.amount,0);if(!validCents(total))throw Error("ยอดรวมเกินขอบเขต");
+ return {rows,total};
+}
+function confirmRealBills(pair,id,items,date,reference){
+ const e=pair.entries.find(x=>x.id===id&&x.kind==="score");
+ if(!e||e.real!==null)throw Error("ไม่พบรายการรอยืนยัน");
+ const a=accountBillActuals(e,items),next=confirmRealEntry(pair,id,a.total,date,reference);
+ return {...next,entries:next.entries.map(x=>x.id===id?{...x,realBills:a.rows}:x)};
+}
+function accountBillComparison(entry){
+ const model=accountScoreReview(entry.record),actual=new Map((entry.realBills||[]).map(x=>[x.billId,x]));
+ return model.bills.map(b=>{
+ const item=actual.get(b.id),net=b.net===null?null:Math.round(b.net*100);
+ return {id:b.id,market:b.market,pick:b.pick,scope:b.scope||"—",unit:b.unit||"DEFAULT",model:net,real:item?.amount??null,delta:net===null||!item?null:item.amount-net,reference:item?.reference||""};
+ });
+}
+let billActualSelection="";
+function clearBillActualForm(){
+ billActualSelection="";$("accountBillActualGrid").replaceChildren();$("accountBillActualConfirm").checked=false;$("accountBillActualApply").disabled=true;
+}
+function refreshBillActualForm(){
+ clearBillActualForm();
+ try{
+ const p=currentPair(loadAccounts(window.localStorage)),e=p.entries.find(x=>x.id===$("accountBillActualEntry").value&&x.kind==="score");
+ if(!e)return;
+ billActualSelection=p.id+":"+e.id;
+ const rows=accountBillComparison(e),pending=e.real===null;
+ table("accountBillActualGrid",["Bill ID","Market","ช่วง","หน่วย","Pick","จำลอง THB","ยอดจริงสุทธิ THB","หลักฐานรายบิล"],rows.map((b,i)=>{
+ if(!pending||b.model===null)return [b.id,b.market,b.scope,b.unit,b.pick,b.model===null?"—":money(b.model/100),b.real===null?"—":money(b.real/100),b.reference||"—"];
+ const amount=el("input"),ref=el("input");amount.id="actualBillAmount"+i;amount.inputMode="decimal";ref.id="actualBillRef"+i;ref.maxLength=500;
+ for(const input of [amount,ref])input.addEventListener("input",()=>{$("accountBillActualConfirm").checked=false;});
+ return [b.id,b.market,b.scope,b.unit,b.pick,money(b.model/100),amount,ref];
+ }));
+ $("accountBillActualApply").disabled=!pending;
+ $("accountBillActualStatus").textContent=pending?"กรอกผลสุทธิและหลักฐานทุกบิลที่คำนวณได้ ไม่ใช่เงินรับรวมทุน":e.realBills?"ยืนยันรายบิลแล้ว — แสดงเฉพาะข้อมูลที่บันทึก":"ยืนยันรวมระดับ Match แล้ว ไม่สามารถจัดสรรยอดรายบิลย้อนหลังโดยอัตโนมัติ";
+ }catch(e){$("accountBillActualStatus").textContent=e.message;}
+}
+function recordRealBillsUI(){
+ try{
+ if(!$("accountBillActualConfirm").checked)throw Error("ยืนยันยอดสุทธิจริงครบทุกบิลก่อน");
+ const book=loadAccounts(window.localStorage),p=currentPair(book),id=$("accountBillActualEntry").value,e=p.entries.find(x=>x.id===id&&x.kind==="score");
+ if(!e||billActualSelection!==p.id+":"+id)throw Error("เลือก Match ใหม่");
+ const items=accountBillComparison(e).flatMap((b,i)=>b.model===null?[]:[{billId:b.id,amount:accountCents($("actualBillAmount"+i).value),reference:$("actualBillRef"+i).value}]);
+ const a=accountBillActuals(e,items),next=confirmRealBills(p,id,items,$("accountBillActualDate").value,$("accountBillActualReference").value);
+ if(!window.confirm("ยืนยันยอดจริงสุทธิรวม "+fmt(a.total/100)+" THB จาก "+items.length+" บิล? บันทึกยอดรวมเพียงครั้งเดียว"))return;
+ updatePair(book,next);$("accountBillActualStatus").textContent="บันทึกยอดจริงรวมและหลักฐานรายบิลแล้ว";
+ }catch(e){$("accountBillActualStatus").textContent=e.message;}
+}
+
 const accountKey="rallybook.score-simulation.accounts.v1",accountLimit=20,accountEntryLimit=200;
 function accountCents(v,positive=false){if(typeof v!=="string"||!/^-?\d{1,9}(?:\.\d{1,2})?$/.test(v.trim()))throw Error("กรอกจำนวนเงินไม่เกิน 9 หลักและทศนิยม 2 ตำแหน่ง");const n=Math.round(Number(v)*100);if(!Number.isSafeInteger(n)||(positive&&n<0))throw Error("จำนวนเงินไม่ถูกต้อง");return n;}
 function validCents(v){return Number.isSafeInteger(v)&&Math.abs(v)<=1e12;}
@@ -670,6 +729,7 @@ function validateAccounts(book){
     if(matches.has(key)||e.date!==e.record.date||a.net===null||!validCents(e.sim)||e.sim!==Math.round(a.net*100)||!Array.isArray(e.record.scores))throw Error("Score Real ซ้ำหรือไม่ตรงผลคำนวณ");matches.add(key);
     if(e.real===null){if(e.realDate!==null||e.reference!=="")throw Error("ข้อมูลยอดจริงที่รอตรวจไม่ถูกต้อง");}
     else if(!validCents(e.real)||!fixtureDateValid(e.realDate)||e.realDate<e.date||typeof e.reference!=="string"||!e.reference.trim()||e.reference.length>500)throw Error("ยอดจริงต้องมีวันและหลักฐาน");
+    if(e.realBills!==undefined){if(e.real===null||accountBillActuals(e,e.realBills).total!==e.real)throw Error("ยอดจริงรายบิลไม่ตรงยอดรวม");}
    }else if(e.kind==="cash"){
     if(!["sim","real"].includes(e.side)||!["deposit","withdrawal","adjustment","transfer-in","transfer-out"].includes(e.action)||!validCents(e.amount)||e.amount===0||["deposit","transfer-in"].includes(e.action)&&e.amount<0||["withdrawal","transfer-out"].includes(e.action)&&e.amount>0||!e.note.trim())throw Error("รายการเงินเข้า/ออกไม่ถูกต้อง");
     if(e.action.startsWith("transfer-")){
@@ -947,6 +1007,7 @@ function refreshAccounts(){
  const p=book.pairs.find(x=>x.id===$("accountSelect").value);
  for(const id of ["accountMetrics","accountEntries","accountTimeline"])$(id).replaceChildren();
  accountSelectOptions("accountPending",p?p.entries.filter(e=>e.kind==="score"&&e.real===null):[],e=>e.record.matchId+" · "+e.date);
+ accountSelectOptions("accountBillActualEntry",p?p.entries.filter(e=>e.kind==="score"):[],e=>e.record.matchId+" · "+(e.real===null?"PENDING":e.realBills?"ITEMIZED":"MATCH TOTAL"));refreshBillActualForm();
  if(!p){clearAccountReport();$("accountReportStatus").textContent="เลือกคู่บัญชี";return;}
  const a=accountSummary(p),m=n=>money(n/100);
  table("accountMetrics",["รายการ","บัญชีจำลอง: "+p.simName,"บัญชีจริงที่บันทึกเอง: "+p.realName],[["ยอดเปิด",m(p.simOpening),m(p.realOpening)],["เงินเข้า/ออกและปรับยอดสุทธิ",m(a.simCash),m(a.realCash)],["ผลตาม Score / ยอดจริงที่ยืนยัน",m(a.simPL),m(a.realPL)],["ยอดคงเหลือที่บันทึก",m(a.sim),m(a.real)],["P/L เฉพาะ Match ที่ยืนยันทั้งคู่",m(a.matchedSim),m(a.realPL)],["ส่วนต่างจริง − จำลอง (เฉพาะ Match ที่ยืนยัน)", "—",a.matched?m(a.delta):"—"],["Match รอยอดจริง",a.pending,a.pending]]);
@@ -976,10 +1037,11 @@ function recordAccountCash(){try{
  updatePair(book,{...p,entries:[...p.entries,{id:crypto.randomUUID(),kind:"cash",date:$("accountCashDate").value,side,action,amount:action==="withdrawal"?-amount:amount,note}]});$("accountCashAmount").value="";$("accountCashNote").value="";accountStatus("บันทึกรายการเงินแล้ว");
  }catch(e){accountStatus(e.message);}}
 function exportAccount(){try{const p=currentPair(loadAccounts(window.localStorage)),a=accountSummary(p),q=v=>typeof v==="number"?String(v):'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';
- const rows=[["Pair","Currency","Opening date","Model opening","Reported real opening"],[p.name,p.currency,p.openDate,p.simOpening/100,p.realOpening/100],[],["Date","Entry ID","Kind","Side","Amount","Model balance","Reported real balance"],...a.timeline.map(e=>[e.date,e.id,e.kind,e.side,e.amount/100,e.sim/100,e.real/100]),[],["Match ID","Score","Model net","Reported real net","Actual date","Reference"],...p.entries.filter(e=>e.kind==="score").map(e=>[e.record.matchId,accountScoreReview(e.record).score,e.sim/100,e.real===null?"PENDING":e.real/100,e.realDate,e.reference])];
+ const rows=[["Pair","Currency","Opening date","Model opening","Reported real opening"],[p.name,p.currency,p.openDate,p.simOpening/100,p.realOpening/100],[],["Date","Entry ID","Kind","Side","Amount","Model balance","Reported real balance"],...a.timeline.map(e=>[e.date,e.id,e.kind,e.side,e.amount/100,e.sim/100,e.real/100]),[],["Match ID","Score","Model net","Reported real net","Actual date","Reference"],...p.entries.filter(e=>e.kind==="score").map(e=>[e.record.matchId,accountScoreReview(e.record).score,e.sim/100,e.real===null?"PENDING":e.real/100,e.realDate,e.reference]),[],["Match ID","Bill ID","Market","Period","Unit","Model net","Reported actual net","Difference","Bill reference"],...p.entries.filter(e=>e.kind==="score").flatMap(e=>accountBillComparison(e).map(b=>[e.record.matchId,b.id,b.market,b.scope,b.unit,b.model===null?"":b.model/100,b.real===null?"":b.real/100,b.delta===null?"":b.delta/100,b.reference]))];
  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),link=el("a");link.href=url;link.download="rallybook-paired-accounts.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){accountStatus(e.message);}}
 function initAccounts(){
+ $("accountBillActualDate").value=accountToday();$("accountBillActualEntry").addEventListener("change",refreshBillActualForm);$("accountBillActualApply").addEventListener("click",recordRealBillsUI);for(const id of ["accountBillActualDate","accountBillActualReference"])$(id).addEventListener("input",()=>{$("accountBillActualConfirm").checked=false;});
  for(const id of ["accountOpenDate","accountRealDate","accountCashDate","transferDate","portfolioAsOf","reconcileDate","ledgerAuditDate"])$(id).value=accountToday();
  $("ledgerAuditApply").addEventListener("click",refreshScoreLedgerAudit);$("ledgerAuditExport").addEventListener("click",exportScoreLedgerAudit);for(const id of ["ledgerAuditDate","ledgerAuditPair","ledgerAuditSport","ledgerAuditQuery","ledgerAuditState","ledgerAuditMarket"])$(id).addEventListener("input",()=>{clearScoreLedgerAudit();$("ledgerAuditStatus").textContent="ตัวกรองเปลี่ยน กรุณาแสดงรายงานใหม่";});$("portfolioApply").addEventListener("click",refreshPortfolio);$("reconcileRun").addEventListener("click",runReconcile);for(const id of ["reconcileSide","reconcileDate","reconcileStatement"])$(id).addEventListener("input",clearReconcile);$("accountReportApply").addEventListener("click",refreshAccountReport);$("accountReportReset").addEventListener("click",()=>{for(const id of ["accountFrom","accountTo","accountSport","accountMatchQuery"])$(id).value="";$("accountGrain").value="month";refreshAccountReport();});$("transferRecord").addEventListener("click",recordTransfer);$("accountCreate").addEventListener("click",createAccountPair);$("accountSelect").addEventListener("change",()=>{$("accountUnitConfirm").checked=false;$("accountV4Confirm").checked=false;$("accountRealConfirm").checked=false;refreshAccounts();});$("accountRefresh").addEventListener("click",refreshAccounts);$("accountLink").addEventListener("click",linkAccountScore);$("accountV4Link").addEventListener("click",linkAccountV4);$("accountRecordReal").addEventListener("click",recordAccountReal);$("accountCashAdd").addEventListener("click",recordAccountCash);$("accountExport").addEventListener("click",exportAccount);
  window.addEventListener("storage",e=>{if(e.key===accountKey||e.key===actualKey||e.key===mpReviewHistoryKey)refreshAccounts();});refreshAccounts();
