@@ -754,4 +754,25 @@ async function encryptSessionBundle(bundle,session){
  return {schema:1,kind:"rallybook-odds-encrypted",kdf:"PBKDF2-SHA256",iterations:vaultIterations,cipher:"AES-256-GCM",salt:session.salt,iv:vaultB64(iv),data:vaultB64(new Uint8Array(data))};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle};
+
+const activityLimit=500;
+const activityActions={Import:["Preview","Apply"],Export:["CSV","XLSX","JSON","Other"],Backup:["Save","Restore","Verify","Delete","Rotate","Copy","History delete","Auto start","Auto save","Auto skip","Auto stop","Auto error"]};
+function activityAdd(events,event){
+ if(!Array.isArray(events)||!event||!Object.hasOwn(activityActions,event.category)||!activityActions[event.category].includes(event.action)||!["Success","Rejected","Failed","Skipped","Stopped","Requested"].includes(event.status)||typeof event.at!=="string"||!Number.isFinite(Date.parse(event.at)))throw Error("Invalid activity event");
+ const slot=event.slot??"",count=event.count??null;
+ if(slot!==""&&!["default","1","2","3","4"].includes(slot))throw Error("Invalid activity slot");
+ if(count!==null&&(!Number.isInteger(count)||count<0||count>10000))throw Error("Invalid activity count");
+ return [...events.slice(-(activityLimit-1)),{at:new Date(event.at).toISOString(),category:event.category,action:event.action,status:event.status,slot,count}];
+}
+function studioHealth(inputs,log,journal){
+ const result=[];
+ const check=(name,fn)=>{try{const count=fn();result.push({name,status:"PASS",count});}catch{result.push({name,status:"FAIL",count:null});}};
+ check("Inputs",()=>{if(validate(inputs).length)throw Error();return fields.length;});
+ check("Bet Log",()=>{if(!Array.isArray(log)||log.length>10000)throw Error();const v=stageRows(log,[]);if(v.errors.length||v.good.length!==log.length)throw Error();return log.length;});
+ check("Manual Journal",()=>manualJournalRead({schema:1,events:journal.events}).records.length);
+ check("Audit events",()=>manualJournalRead({schema:1,events:journal.events}).events.length);
+ check("Combined private bundle",()=>{privateBundle(inputs,log,journal);return 3;});
+ return {ok:result.every(v=>v.status==="PASS"),checks:result};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth};
