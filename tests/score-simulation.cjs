@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity,periodActualReview,validateMpReviewRecord,validateMpReviewHistory,loadMpReviewHistory,saveMpReviewHistory,addMpReviewHistory,privateStores,accountV4Record,accountScoreReview,accountScoreSport};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity,periodActualReview,validateMpReviewRecord,validateMpReviewHistory,loadMpReviewHistory,saveMpReviewHistory,addMpReviewHistory,privateStores,accountV4Record,accountScoreReview,accountScoreSport,accountBillActuals,confirmRealBills,accountBillComparison};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -497,3 +497,21 @@ const v4AccountStore={data:new Map(),getItem(k){return this.data.get(k)??null;},
 a.saveAccounts(v4AccountStore,v4Book);assert.equal(a.accountScoreReview(a.loadAccounts(v4AccountStore).pairs[0].entries[0].record).score,"2:0");
 assert.equal(a.privatePayload(v4AccountStore).accounts.pairs[0].entries[0].record.format,"period-review-v1");
 console.log("V4 account bridge: frozen review, shared reports, independent actual balance, duplicate and tamper rejection: PASS");
+
+const itemizedV4=a.accountBillComparison(v4Pair.entries[0]).filter(b=>b.model!==null).map(b=>({billId:b.id,amount:15000,reference:"Synthetic bill receipt"}));
+const v4Itemized=a.confirmRealBills(v4Pair,"v4-entry",itemizedV4,"2026-12-03","Synthetic combined receipt");
+a.validateAccounts({version:1,pairs:[v4Itemized]});
+assert.equal(a.accountSummary(v4Itemized).real,615000);assert.equal(a.accountSummary(v4Itemized).sim,618000);
+assert.equal(a.accountBillComparison(v4Itemized.entries[0])[0].delta,-3000);
+assert.throws(()=>a.confirmRealEntry(v4Itemized,"v4-entry",15000,"2026-12-03","Duplicate"));
+assert.throws(()=>a.confirmRealBills(v4Itemized,"v4-entry",itemizedV4,"2026-12-03","Duplicate"));
+assert.throws(()=>a.confirmRealBills(v4Pair,"v4-entry",[],"2026-12-03","Missing"));
+assert.throws(()=>a.confirmRealBills(v4Pair,"v4-entry",[{...itemizedV4[0],billId:"unknown"}],"2026-12-03","Wrong"));
+assert.throws(()=>a.validateAccounts({version:1,pairs:[{...v4Itemized,entries:[{...v4Itemized.entries[0],real:1}]}]}));
+assert.equal(a.accountBillComparison(v4Confirmed.entries[0])[0].real,null);
+const legacyItemPair=a.addScoreEntry(pair,record,"legacy-items");
+const legacyItems=a.accountBillComparison(legacyItemPair.entries[0]).filter(b=>b.model!==null).map(b=>({billId:b.id,amount:1000,reference:"Synthetic receipt"}));
+const legacyItemized=a.confirmRealBills(legacyItemPair,"legacy-items",legacyItems,"2026-12-03","Synthetic aggregate");
+assert.equal(a.accountSummary(legacyItemized).real,608000);
+assert.throws(()=>a.confirmRealBills(legacyItemPair,"legacy-items",legacyItems.map((b,i)=>i===1?{...b,billId:legacyItems[0].billId}:b),"2026-12-03","Duplicate"));
+console.log("Itemized actuals: both formats, exact aggregate, no duplicate posting, missing and tampered amounts rejected: PASS");
