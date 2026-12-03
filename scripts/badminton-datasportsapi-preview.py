@@ -141,6 +141,10 @@ def overlap(rows, archive, day):
     unique = ambiguous = unmatched = blocked = existing = 0
     fields = ('country','round','gender','discipline')
     gaps = Counter()
+    verified_gaps = Counter()
+    blocked_gaps = Counter()
+    metadata_conflicts = Counter()
+    recoverable_rows = 0
     result_gaps = Counter()
     def known(v):
         return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','tba','null','none','ไม่ระบุ','ไม่มีข้อมูล')
@@ -206,13 +210,31 @@ def overlap(rows, archive, day):
             if same_provider(a,b):existing += 1
             else:unique += 1
             result_audit(a,b)
+            # Exercise the real field-fill policy on a private copy. A
+            # populated source value is not proof it can fill the archive.
+            target=copy.deepcopy(b)
+            source=copy.deepcopy(a)
+            scope['badminton_field_fill'](target,source)
+            filled=False
             for field in fields:
                 if known(a.get(field)) and not known(b.get(field)):
                     gaps[field] += 1
+                    if known(target.get(field)) and target[field].strip()==a[field].strip() and isinstance(target.get('fieldEvidence',{}).get(field),dict):
+                        verified_gaps[field] += 1
+                        filled=True
+                    else:
+                        blocked_gaps[field] += 1
+                elif known(a.get(field)) and known(b.get(field)) and a[field].strip().casefold()!=b[field].strip().casefold():
+                    metadata_conflicts[field] += 1
+            recoverable_rows += int(filled)
     return dict(status='review_only',archiveRows=len(old),archiveAttemptedAt=archive.get('attemptedAt'),
                 previewRows=len(rows),uniqueExactPairs=unique,ambiguousPreviewRows=ambiguous,
                 unmatchedPreviewRows=unmatched,blockedIdentityRows=blocked,existingSourceRows=existing,
                 possibleMissingFieldRecovery={k:gaps[k] for k in fields},
+                verifiedMetadataDryRun={k:verified_gaps[k] for k in fields},
+                blockedMetadataDryRun={k:blocked_gaps[k] for k in fields},
+                differentPopulatedMetadata={k:metadata_conflicts[k] for k in fields},
+                rowsWithVerifiedMetadataRecovery=recoverable_rows,
                 resultReview={k:result_gaps[k] for k in ('verifiedSourceFinals','summaryFinalUnverified','possibleFinalStatusReview','blockedFinalStatus','blockedPeriodConflicts','conflictingFinalResults','agreeingFinalResults','conflictingGameScores','possibleGameScoreRecovery')},
                 policy='no_auto_merge_or_novel_fixture_claim')
 
@@ -265,6 +287,14 @@ def self_test():
     archive=dict(sport='badminton',date=day,matches=[candidate])
     audit=overlap(full,archive,day)
     assert audit['uniqueExactPairs']==1 and audit['possibleMissingFieldRecovery']['country']==1
+    assert audit['verifiedMetadataDryRun']['country']==1 and audit['rowsWithVerifiedMetadataRecovery']==1
+    assert candidate['country']=='' and full[0]['country']=='Thailand'
+    unproven=copy.deepcopy(full[0]);unproven.setdefault('fieldEvidence',{})['country']={'provider':'Other','source':'https://example.invalid','checkedAt':checked}
+    result=overlap([unproven],archive,day)
+    assert result['possibleMissingFieldRecovery']['country']==1 and result['verifiedMetadataDryRun']['country']==0 and result['blockedMetadataDryRun']['country']==1
+    assert result['rowsWithVerifiedMetadataRecovery']==0
+    result=overlap(full,dict(archive,matches=[dict(candidate,country='Malaysia')]),day)
+    assert result['differentPopulatedMetadata']['country']==1 and result['verifiedMetadataDryRun']['country']==0
     assert overlap(full,dict(archive,matches=[candidate,dict(candidate,id='other-badminton-2')]),day)['ambiguousPreviewRows']==1
     assert overlap(full,dict(archive,matches=[dict(candidate,sourceConflicts=[{}])]),day)['blockedIdentityRows']==1
     assert overlap(full,dict(archive,date='2026-12-01'),day)['status']=='archive_unavailable'
