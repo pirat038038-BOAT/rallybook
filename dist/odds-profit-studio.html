@@ -436,6 +436,10 @@ function vaultWrite(key,next,mode,expected){
     tx.oncomplete=()=>{db.close();resolve();};tx.onabort=tx.onerror=()=>{db.close();reject(reason||tx.error||Error("Private backup write failed"));};
     const get=store.get(key);
     get.onsuccess=()=>{try{
+     if(mode==="copy-empty"){
+      if(get.result!==undefined)throw Error("Destination already has a snapshot; no data changed");
+      store.put(next,key);return;
+     }
      if(mode==="rotate"){
       if(JSON.stringify(get.result)!==JSON.stringify(expected))throw Error("Snapshot changed in another tab; verify again");
       store.put(next,key);return;
@@ -460,12 +464,14 @@ function renderPrivateVault(p){
  for(const [v,t] of [["default","Default (เดิม)"],["1","Workspace 1"],["2","Workspace 2"],["3","Workspace 3"],["4","Workspace 4"]]){const o=el("option",t);o.value=v;slot.append(o);}slotLabel.append(slot);g.append(slotLabel);
  const nextPass=labelInput(g,"vaultNewPass","New backup passphrase","","password"),nextRepeat=labelInput(g,"vaultNewRepeat","Confirm new backup passphrase","","password");
  for(const n of [nextPass,nextRepeat]){n.autocomplete="new-password";n.minLength=12;n.maxLength=256;}
+ const targetLabel=el("label","Copy destination workspace"),target=el("select");target.setAttribute("aria-label","Copy destination workspace");
+ for(const [v,t] of [["","Choose empty destination"],["default","Default"],["1","Workspace 1"],["2","Workspace 2"],["3","Workspace 3"],["4","Workspace 4"]]){const o=el("option",t);o.value=v;target.append(o);}targetLabel.append(target);g.append(targetLabel);
  const historyLabel=el("label","Archived backup version"),version=el("select");version.setAttribute("aria-label","Archived backup version");historyLabel.append(version);g.append(historyLabel);
  const file=el("input");file.type="file";file.accept=".json";file.setAttribute("aria-label","Encrypted private backup file");
  const bar=el("div",null,"toolbar"),out=el("div");let busy=false;
- const key=()=>slot.value==="default"?"encrypted-private-bundle":"encrypted-private-bundle-"+slot.value;
- async function run(fn){if(busy)return;busy=true;for(const b of bar.children)b.disabled=true;for(const n of [pass,repeat,nextPass,nextRepeat,file,slot,version])n.disabled=true;out.replaceChildren();msg("กำลังตรวจสอบ Private Backup…");
-  try{await fn();}catch(e){msg("Private backup: "+e.message);}finally{pass.value=repeat.value=nextPass.value=nextRepeat.value="";for(const b of bar.children)b.disabled=false;for(const n of [pass,repeat,nextPass,nextRepeat,file,slot,version])n.disabled=false;busy=false;}}
+ const key=()=>vaultSlotKey(slot.value);
+ async function run(fn){if(busy)return;busy=true;for(const b of bar.children)b.disabled=true;for(const n of [pass,repeat,nextPass,nextRepeat,file,slot,version,target])n.disabled=true;out.replaceChildren();msg("กำลังตรวจสอบ Private Backup…");
+  try{await fn();}catch(e){msg("Private backup: "+e.message);}finally{pass.value=repeat.value=nextPass.value=nextRepeat.value="";for(const b of bar.children)b.disabled=false;for(const n of [pass,repeat,nextPass,nextRepeat,file,slot,version,target])n.disabled=false;busy=false;}}
  async function create(){
   if(pass.value!==repeat.value)throw Error("Passphrases do not match");
   return encryptPrivateBundle(privateBundle(x,rows,manualJournal),pass.value);
@@ -535,6 +541,36 @@ function renderPrivateVault(p){
   const k=key(),old=await selectedSnapshot(),next=await rotatePrivateEnvelope(old,pass.value,nextPass.value);
   if(!box.isConnected)throw Error("Page changed; reopen private backup");await vaultWrite(k,next,"rotate",old);msg("เปลี่ยนรหัสผ่าน snapshot แล้ว");
  })));
+ bar.append(button("Backup storage monitor",()=>run(async()=>{
+  const data=[];let total=0,unknown=0;const mb=n=>(n/1048576).toFixed(2)+" MiB";
+  for(const v of ["default","1","2","3","4"]){
+   const name=v==="default"?"Default":"Workspace "+v,k=vaultSlotKey(v);
+   try{const report=vaultStorageReport(await localRequest("get",undefined,k),await localRequest("get",undefined,k+"-history"));
+    total+=report.currentChars+report.historyChars;if(!report.valid)unknown++;
+    data.push([name,report.present?(report.valid?"Stored":"Invalid structure"):"Empty",report.valid?mb(report.currentChars):"Unknown",report.versions,mb(report.historyChars),report.valid?"Shape only; verify to authenticate":"Needs inspection"]);
+   }catch(e){unknown++;data.push([name,"Needs inspection","Unknown","Unknown","Unknown",e.message]);}
+  }
+  table(out,["Workspace","Current","Current base64","Archived versions","History base64","Status"],data);
+  para(out,"Known ciphertext base64: "+mb(total)+(unknown?" · "+unknown+" slot(s) not fully measured":"")+" · ไม่ใช่พื้นที่ดิสก์จริง");
+  try{const e=await navigator.storage?.estimate?.();if(e&&Number.isFinite(e.usage)&&Number.isFinite(e.quota))para(out,"Browser origin estimate: "+mb(e.usage)+" / "+mb(e.quota)+" (รวมข้อมูลอื่นในโดเมน; ไม่รับประกันพื้นที่ว่าง)");}catch{}
+  msg("ตรวจสอบพื้นที่สำรองแล้ว");
+ })),button("Copy verified snapshot to empty workspace",()=>run(async()=>{
+  const k=key(),dest=vaultSlotKey(target.value);if(k===dest)throw Error("Choose a different destination workspace");
+  if(nextPass.value!==nextRepeat.value)throw Error("New passphrases do not match");
+  if(await localRequest("get",undefined,dest)!==undefined)throw Error("Destination already has a snapshot; no data changed");
+  if(!confirm("คัดลอก snapshot ที่บันทึกแล้วไปยังช่องว่างด้วยรหัสผ่านใหม่ (ต้นทางและประวัติทั้งหมดไม่เปลี่ยน)?"))return;
+  const v=await selectedSnapshot(),copy=await copyPrivateEnvelope(v,pass.value,nextPass.value);
+  if(!box.isConnected)throw Error("Page changed; reopen private backup");
+  await vaultWrite(dest,copy,"copy-empty");msg("คัดลอก snapshot ไป Workspace ปลายทางแล้ว");
+ })),button("Compare current and archived backup",()=>run(async()=>{
+  const old=await selectedVersion(),current=await selectedSnapshot();
+  const a=await decryptPrivateBundle(current,pass.value),b=await decryptPrivateBundle(old.envelope,nextPass.value);
+  if(!box.isConnected)throw Error("Page changed; reopen private backup");
+  const report=inspectPrivateBundle(b,privateBundle(a.inputs,a.log,a.journal));
+  table(out,["Dataset","Archived","Saved current","Match"],[["Inputs",fields.length,fields.length,report.inputsMatch?"Same":"Different"],["Bet Log",report.saved.log,report.active.log,report.logMatch?"Same":"Different"],["Manual Odds",report.saved.quotes,report.active.quotes,report.journalMatch?"Same journal":"Different journal"],["Audit events",report.saved.events,report.active.events,report.journalMatch?"Same":"Different"]]);
+  para(out,report.identical?"Backup versions match":"Backup versions differ");msg("เปรียบเทียบ Backup สองรุ่นแล้ว");
+ })));
+ para(box,"Copy ใช้รหัสผ่านเดิมของต้นทาง และ New backup passphrase สำหรับปลายทาง; ไม่เขียนทับช่องที่มี snapshot และไม่คัดลอกประวัติ. Compare ใช้รหัสผ่านปัจจุบันใน Private backup passphrase และรหัสของรุ่นเก่าใน New backup passphrase (ไม่เปลี่ยนรหัสผ่านจริง). Storage monitor แสดงขนาด base64 โดยประมาณเท่านั้น.");
  para(box,"Backup history เก็บ ciphertext รุ่นเดิมสูงสุด 3 รุ่นต่อช่อง และจำกัดข้อมูล base64 รวม 60 MiB ต่อช่อง; รุ่นเก่าสุดอาจถูกลบเมื่อบันทึกใหม่ ไม่ใช่ประวัติป้องกันการแก้ไข. Restore รุ่นเก่าเปลี่ยนเฉพาะแท็บ ไม่แทนที่ snapshot ปัจจุบัน. เปลี่ยนรหัสผ่านมีผลเฉพาะ snapshot ปัจจุบัน; ประวัติและไฟล์เดิมยังใช้รหัสเดิม. ควรส่งออกสำเนาก่อนลบ.");
  box.append(g,file,bar,out);para(box,"Verify ตรวจสอบรหัสผ่าน, authentication tag และข้อมูลภายในโดยไม่ Restore; Export verified saved snapshot ส่งออก ciphertext ของ snapshot ที่เลือก ไม่ใช่ข้อมูลปัจจุบัน. ช่องสำรอง 5 ช่องแยกกันในเบราว์เซอร์เดียวกัน ไม่ใช่บัญชีผู้ใช้หรือสิทธิ์แยกตาม User ID ทุกคนที่ใช้โปรไฟล์เบราว์เซอร์เดียวกันอาจเห็นหรือลบไฟล์เข้ารหัสได้ การเปิดข้อมูลต้องใช้ passphrase ของช่องนั้น");
  para(box,"ข้อมูลที่ถอดรหัสแล้วอยู่ในหน่วยความจำของแท็บ; snapshot แบบไม่เข้ารหัสเดิมและไฟล์ CSV/XLSX/JSON เดิมไม่ถูกเปลี่ยนหรือเข้ารหัสย้อนหลัง ใช้รหัสผ่านยาวเฉพาะชุดนี้และเครื่องที่เชื่อถือได้; ไม่มีการเชื่อมบัญชีธนาคารหรือบัญชีสมาชิก R3.57");
