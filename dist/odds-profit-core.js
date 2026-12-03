@@ -665,6 +665,14 @@ async function encryptPrivateBundle(bundle,pass){
  const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(vaultAAD),tagLength:128},key,plain);
  return {schema:1,kind:"rallybook-odds-encrypted",kdf:"PBKDF2-SHA256",iterations:vaultIterations,cipher:"AES-256-GCM",salt:vaultB64(salt),iv:vaultB64(iv),data:vaultB64(new Uint8Array(encrypted))};
 }
+function inspectPrivateBundle(decoded,active){
+ const saved=privateBundleRead(privateBundle(decoded.inputs,decoded.log,decoded.journal));
+ const current=privateBundleRead(active);
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const inputsMatch=fields.every(([k])=>saved.inputs[k]===current.inputs[k]);
+ const logMatch=same(saved.log,current.log),journalMatch=same(saved.journal.events,current.journal.events);
+ return {inputsMatch,logMatch,journalMatch,identical:inputsMatch&&logMatch&&journalMatch,saved:{log:saved.log.length,quotes:saved.journal.records.length,events:saved.journal.events.length},active:{log:current.log.length,quotes:current.journal.records.length,events:current.journal.events.length}};
+}
 async function decryptPrivateBundle(v,pass){
  if(!v||v.schema!==1||v.kind!=="rallybook-odds-encrypted"||v.kdf!=="PBKDF2-SHA256"||v.iterations!==vaultIterations||v.cipher!=="AES-256-GCM")throw Error("Unsupported encrypted backup format");
  const salt=vaultBytes(v.salt,16),iv=vaultBytes(v.iv,12),data=vaultBytes(v.data,vaultLimit+16);
@@ -674,4 +682,4 @@ async function decryptPrivateBundle(v,pass){
  return privateBundleRead(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain)));
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle};
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle};
