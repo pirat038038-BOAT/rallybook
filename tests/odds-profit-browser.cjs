@@ -1,0 +1,55 @@
+// Browser smoke test; no user workbook is committed. Optional exact workbook: node ... /path/file.xlsx
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict"),fs=require("node:fs"),http=require("node:http"),path=require("node:path"),os=require("node:os"),cp=require("node:child_process");
+const root=path.resolve(__dirname,"../dist");
+const allowed=new Set(["odds-profit-studio.html","runtime-data.js","odds-profit-core.js","odds-profit-import.js","excel-export.js"]);
+const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://localhost").pathname.replace(/^\/api\/data\//,"").replace(/^\//,"");
+ if(!allowed.has(p)){res.writeHead(404);res.end();return;}
+ res.setHeader("Content-Type",p.endsWith(".js")?"application/javascript":"text/html; charset=utf-8");res.end(fs.readFileSync(path.join(root,p)));});
+(async()=>{
+ let browser;const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"profit-browser-"));
+ try{
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const origin="http://127.0.0.1:"+server.address().port;
+  browser=await chromium.launch({headless:true});
+  const ctx=await browser.newContext({acceptDownloads:true});
+  const external=[];await ctx.route("**/*",r=>{if(r.request().url().startsWith(origin+"/"))return r.continue();external.push(r.request().url());return r.abort();});
+  const page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
+  await page.goto(origin+"/odds-profit-studio.html");
+  const click=label=>page.getByRole("button",{name:label,exact:true}).click();
+  const status=async t=>page.locator("#message").filter({hasText:t}).waitFor({state:"visible"});
+  assert.equal(await page.locator("#tabs button").count(),15);
+  await click("13 Import Export");
+  const fixture=process.argv[2]||path.join(tmp,"fixture.xlsx");
+  if(!process.argv[2]){
+   const bytes=await page.evaluate(()=>Array.from(window.RallybookExcel.workbook([
+    {name:"01 Inputs",rows:[[],[],[],[],[],...fields.map(([k,l])=>[l,defaults()[k]])]},
+    {name:"11 Bet Log",rows:[[],[],[],[],[],columns,["FIXTURE-1","2026-01-01","Tennis","Match Winner","A",2,100,"Win","","","Test"],["FIXTURE-2","2026-01-02","Football","1X2","Home",1.9,50,"Pending","","","Test"]]}
+   ])));
+   const stored=path.join(tmp,"stored.xlsx");fs.writeFileSync(stored,Buffer.from(bytes));
+   const z=cp.spawnSync("python3",["-c","import zipfile,sys\nwith zipfile.ZipFile(sys.argv[1]) as a, zipfile.ZipFile(sys.argv[2],'w',compression=zipfile.ZIP_DEFLATED) as b:\n for n in a.namelist(): b.writestr(n,a.read(n))",stored,fixture],{encoding:"utf8"});
+   assert.equal(z.status,0,z.stderr);
+  }
+  async function preview(file,mode="append"){await page.locator("select").selectOption(mode);await page.locator('input[type=file]').setInputFiles(file);await click("Preview / Validate");await status("Preview เท่านั้น");}
+  await preview(fixture);assert.equal(await page.getByRole("button",{name:"ยืนยันนำเข้า"}).isEnabled(),true);await click("ยืนยันนำเข้า");await status("นำเข้า ");
+  const before=await page.evaluate(()=>JSON.stringify({inputs:x,log:rows}));
+  assert.ok(JSON.parse(before).log.length>0);
+  if(process.argv[2]){assert.equal(JSON.parse(before).log.length,5);assert.ok(Math.abs(await page.evaluate(()=>review(rows).cumulative)-570)<1e-7);}
+  else {assert.equal(JSON.parse(before).log.length,2);assert.equal(await page.evaluate(()=>review(rows).cumulative),100);}
+  // Duplicates must block Append without mutating state.
+  await preview(fixture);assert.equal(await page.getByRole("button",{name:"ยืนยันนำเข้า"}).isEnabled(),false);
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  async function download(label){const p=page.waitForEvent("download");await click(label);const d=await p;const dest=path.join(tmp,d.suggestedFilename());await d.saveAs(dest);return dest;}
+  const xlsx=await download("Export Excel (.xlsx) · 3 sheets"),json=await download("สำรอง Inputs + Log JSON");
+  assert.equal(fs.readFileSync(xlsx).readUInt32LE(0),0x04034b50);
+  await page.reload();await click("13 Import Export");
+  await preview(xlsx,"replace");await click("ยืนยันนำเข้า");
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  await page.reload();await click("13 Import Export");
+  await preview(json,"replace");await click("ยืนยันนำเข้า");
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  await click("12 Profit Review");assert.ok(await page.locator("#panels svg").count()>=2);
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+  console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review charts, no external requests.");
+ }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
+})().catch(e=>{console.error(e);process.exitCode=1;});
