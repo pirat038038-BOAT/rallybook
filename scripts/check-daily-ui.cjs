@@ -101,3 +101,24 @@ assert(api.rank(team,'2026-11-09').includes('>#28</strong> คู่'));
 assert(!api.rank({},'2026-12-03',0).includes('daily-rank-number'));
 assert(!api.rank({},'2026-12-03',null).includes('daily-rank-number'));
 assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
+
+{
+ const w={};vm.runInNewContext(fs.readFileSync(require('path').join(__dirname,'../dist/hub-core.js'),'utf8'),{window:w,Intl,Date});
+ const H=w.RallybookHubCore;
+ for(const [v,key] of [[1.01,'le110'],[1.1,'le110'],[1.1001,'gap115'],[1.15,'gap115'],[1.1501,'le130'],[1.3,'le130'],[1.3001,'le150'],[1.5,'le150'],[1.6,'le160'],[1.7,'le170'],[1.8,'le180'],[1.9,'le190'],[2,'le200'],[2.0001,'over200'],[null,'missing'],[1,'missing'],[NaN,'missing'],[Infinity,'missing'],['1.2','missing']])assert.equal(H.dailyOddsBucket(v),key);
+ const rows=[{id:'a',prices:[1.1,2.5],priceInfo:{}},{id:'b',prices:[1.3,1.2],priceInfo:{}},{id:'c',prices:[1.15,null]},{id:'d',prices:[null,null]}];
+ const counts=H.dailyOddsSummary(rows);
+ assert.equal(counts.le130.a,1);assert.equal(counts.le130.b,1);assert.equal(counts.le130.either,1);
+ assert.equal(counts.gap115.a,1);assert.equal(counts.missing.either,2);
+ for(const side of ['a','b'])assert.equal(Object.values(counts).reduce((n,c)=>n+c[side],0),rows.length);
+ for(const [bucket,count] of Object.entries(counts))for(const side of ['a','b','either'])assert.equal(H.dailyOddsFilter(rows,{bucket,side}).length,count[side]);
+ assert.equal(H.dailyOddsSummary(rows,true).gap115.a,0);
+ assert.equal(H.dailyOddsSummary(rows,true).missing.a,2);
+ assert.equal(H.dailyOddsSummary(rows,true,false).missing.either,4);
+ assert.equal(H.dailyOddsFilter(rows,{bucket:'missing',side:'either'},true,false).length,4);
+ assert.equal(H.dailyOddsFilter(rows,{bucket:'invalid',side:'a'}).length,4);
+ const daily=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8'),sports=fs.readFileSync(require('path').join(__dirname,'../dist/sports-daily.js'),'utf8');
+ assert(daily.includes("dailyOddsPanel?.($('daily-results'),eligible"));
+ assert(sports.includes("dailyOddsPanel?.($('results'),eligible"));
+ console.log('PASS: shared daily odds buckets, all boundary values, A/B and union counts, missing evidence, unsupported sports, both daily page integrations');
+}
