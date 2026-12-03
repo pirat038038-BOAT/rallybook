@@ -196,4 +196,40 @@ function compareRecordedQuote(records,referenceKey,manual){
  return {reference:{...r},manual:{price:manual.price,at:new Date(manualAt).toISOString(),source},difference:manual.price-r.price,elapsedMinutes:(manualAt-refAt)/60000};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote};
+
+const manualQuoteLimit=2000,manualEventLimit=10000;
+function normalizeManualQuote(q){
+ const str=(v,max,required=true)=>{if(typeof v!=="string"||v.length>max||(required&&!v.trim()))throw Error("Invalid manual quote text");return v.trim();};
+ const sport=str(q.sport,30),matchId=str(q.matchId,200),date=str(q.date,10);
+ if(!Object.values(fixtureSports).includes(sport)||!validDate(date))throw Error("Invalid fixture sport/date");
+ const market=str(q.market,40),selection=historySelection(market,str(q.selection,100)),period=str(q.period,60,false),unit=str(q.unit,60,false),line=str(q.line,40,false);
+ if(!Object.hasOwn(historyMarkets,market)||(historyMarkets[market]&&!historyMarkets[market].includes(selection)))throw Error("Invalid market/selection");
+ if(["handicap","setHandicap","gameHandicap","totals"].includes(market)&&(!line||!Number.isFinite(Number(line))||!unit||!period))throw Error("Line market requires line, period and unit");
+ if(typeof q.price!=="number"||!Number.isFinite(q.price)||q.price<=1||q.price>=100000)throw Error("Invalid decimal price");
+ const at=historyTime(q.at);if(at===null)throw Error("Invalid observation timestamp");
+ return {sport,matchId,date,teamA:str(q.teamA,200),teamB:str(q.teamB,200),market,selection,period,unit,line,bookmaker:str(q.bookmaker,200),price:q.price,at:new Date(at).toISOString(),source:str(q.source,200),note:str(q.note??"",500,false)};
+}
+function manualQuoteIdentity(q){return JSON.stringify([q.sport,q.matchId,q.date,q.teamA,q.teamB,q.market,q.selection,q.period,q.unit,q.line,q.bookmaker.trim().toLowerCase(),q.at,q.source]);}
+function manualJournalRead(input){
+ if(!input||input.schema!==1||!Array.isArray(input.events)||input.events.length>manualEventLimit)throw Error("Invalid manual journal schema/limit");
+ const current=new Map(),events=[],ids=new Set();
+ for(const e of input.events){
+  if(!e||typeof e.id!=="string"||!e.id||e.id.length>100||typeof e.recordId!=="string"||!e.recordId||e.recordId.length>100||ids.has(e.id)||historyTime(e.at)===null||!["create","edit","delete"].includes(e.action))throw Error("Invalid journal event");
+  const before=e.before===null?null:normalizeManualQuote(e.before),after=e.after===null?null:normalizeManualQuote(e.after),old=current.get(e.recordId);
+  if(e.action==="create"?(old||before!==null||after===null):(!old||JSON.stringify(old)!==JSON.stringify(before)||(e.action==="edit"?after===null:after!==null)))throw Error("Inconsistent journal history");
+  if(after)current.set(e.recordId,after);else current.delete(e.recordId);
+  if(current.size>manualQuoteLimit)throw Error("Manual quote limit exceeded");
+  ids.add(e.id);events.push({id:e.id,recordId:e.recordId,at:new Date(historyTime(e.at)).toISOString(),action:e.action,before,after});
+ }
+ const identities=new Set();for(const q of current.values()){const k=manualQuoteIdentity(q);if(identities.has(k))throw Error("Duplicate active observation");identities.add(k);}
+ return {schema:1,events,records:[...current].map(([id,q])=>({id,...q}))};
+}
+function manualJournalChange(journal,action,recordId,quote,eventId,at){
+ const state=manualJournalRead(journal),old=state.records.find(r=>r.id===recordId),before=old?normalizeManualQuote(old):null,after=action==="delete"?null:normalizeManualQuote(quote);
+ if(action==="edit"&&JSON.stringify(before)===JSON.stringify(after))throw Error("No changes");
+ if(action==="create"&&state.events.some(e=>e.recordId===recordId))throw Error("Record ID already used");
+ if(after&&state.records.some(r=>r.id!==recordId&&manualQuoteIdentity(r)===manualQuoteIdentity(after)))throw Error("Duplicate active observation");
+ return manualJournalRead({schema:1,events:[...state.events,{id:eventId,recordId,at,action,before,after}]});
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange};
