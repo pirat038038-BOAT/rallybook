@@ -292,12 +292,15 @@ def quality(doc):
         counts.update(stats)
         for key,value in zip(groups,(external.get('title') or row[2],external.get('level') or event.get('level'),event.get('country') or event.get('hostName'),external.get('gender') or row[15] or event.get('gender'),row[10],'TennisExplorer + MoviOdds' if external else 'TennisExplorer')):
             groups[key].setdefault(value or 'unknown',collections.Counter()).update(stats)
-    metrics={}
-    for k in fields:
-        n=counts['completed' if k in ('winner','withSetScore') else 'matches']
-        metrics[k]={'total':n,'known':counts[k],'missing':n-counts[k],'pct':round(100*counts[k]/n,2) if n else None}
-    return {'date':doc['date'],'metrics':metrics,'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':groups,'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+    def metrics(totals):
+        result={}
+        for key in fields:
+            n=totals['completed' if key in ('winner','withSetScore') else 'matches']
+            result[key]={'total':n,'known':totals[key],'missing':n-totals[key],'pct':round(100*totals[key]/n,2) if n else None}
+        return result
+    grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
+    return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
+            'groups':grouped,'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
@@ -315,10 +318,13 @@ def update(today, cache, daily=DAILY):
         if any(counts[key] for key in ('written','catalogueTitles','rankingAndCountryUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
+        report=quality(doc)
+        report['snapshotUpdatedAt']=doc.get('updatedAt')
+        destination=daily/'quality'
+        destination.mkdir(exist_ok=True)
+        save(destination/(day+'.json'),report)
         if offset==0:
-            report=quality(doc)
             report['generatedAt']=dt.datetime.now(TZ).isoformat()
-            report['snapshotUpdatedAt']=doc.get('updatedAt')
             index=json.loads((daily/'index.json').read_bytes())
             audit=json.loads((daily/'reconciliation-report.json').read_bytes())
             report['lastSuccessfulFixtureUpdate']=index.get('lastSuccessAt') or index.get('updatedAt')
