@@ -6,6 +6,7 @@ on:
       - 'dist/sports-research*'
       - 'dist/rallybook-systems.html'
       - 'tests/sports-research-foundation.cjs'
+      - 'tests/sports-research-history.cjs'
       - '.github/workflows/sports-research-foundation.yml'
   workflow_dispatch:
 permissions:
@@ -23,3 +24,5 @@ jobs:
           node-version: '22'
       - run: node tests/sports-research-foundation.cjs
       - run: node --check dist/sports-research-ui.js
+      - run: node --check dist/sports-research-history-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-history.cjs

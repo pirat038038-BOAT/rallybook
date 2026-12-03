@@ -1,4 +1,4 @@
-/* V8.4.55 public read-only research foundation; no private storage. */
+/* V8.4.56 public read-only research foundation; no private storage. */
 (function(root){
 'use strict';
 const SPORTS={tennis:'เทนนิส',football:'ฟุตบอล',basketball:'บาสเกตบอล',volleyball:'วอลเลย์บอล',badminton:'แบดมินตัน'};
@@ -61,7 +61,7 @@ function quality(sport,docs,from,to,period='day'){
 }
 function qualityCSV(rows){
  const fields=['period','expectedDays','indexedDays','missingDays','invalidCountDays','missingPriceDays','matches','priced','priceDenominator','coverage','target','needed','indexAvailable'];
- const cell=v=>v===null||v===undefined?'':typeof v==='number'?String(v):String(v).replace(/^[=+\-@\t\r]/,"'const api={SPORTS,rowsFor,summarize,freshPrimary,validDate};");
+ const cell=v=>v===null||v===undefined?'':typeof v==='number'?String(v):String(v).replace(/^[=+\-@\t\r]/,"'$&");
  // Only generated ISO period keys, boolean and numeric values; quote every cell.
  return '\uFEFF'+[fields.join(','),...rows.map(r=>fields.map(k=>'"'+cell(r[k]).replace(/"/g,'""')+'"').join(','))].join('\r\n')+'\r\n';
 }

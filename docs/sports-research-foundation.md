@@ -15,3 +15,6 @@ Next: verify browser and source parity, then canonical tennis ID mapping, leakag
 
 ## V8.4.55 RC
 Daily, Monday-based weekly, and monthly quality trends, weighted coverage, explicit calendar missing days, invalid counts and missing price evidence, integer gap to research target and UTF-8 BOM CSV export. Coverage denominator is indexed fixtures only. Empty or unavailable reports do not become 0%. The 3660-day limit protects rendering. Fresh report age is checked every 30 seconds without provider requests. Fixed page script paths to comply with existing runtime data bridge. No change to private workspace or hourly workflow.
+
+## V8.4.56 RC
+Match-level public explorer reads existing daily gzip snapshots for selected sport and 14 calendar days maximum, two concurrent fetches and 24 MiB compressed/decompressed limits. Per-day failures are explicit. Filters, 100-row pagination and formula-safe UTF-8 CSV; excludes repeated source-scoped match IDs, not inferred cross-source aliases. Tennis registry keys are source IDs only. Snapshot status, score and A/B prices are descriptive, not model training evidence; conflicted score/price hidden and blanked in CSV. No supplements, no source requests, no private data. CI checks real tracked 2026-12-03 daily fixtures of all five sports. Tennis canonical identity, point-in-time evidence and Elo remain pending.
