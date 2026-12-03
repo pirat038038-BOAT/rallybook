@@ -81,6 +81,16 @@ function periodReview(rows,filters={},group="month",order="date"){
  return {selected,summary,timeline};
 }
 
+
+function comparePeriods(rows,first,second,filters={}){
+ for(const range of [first,second])if(!range||!validDate(range.from)||!validDate(range.to)||range.from>range.to)throw Error("Both periods require valid start/end dates");
+ const common={...filters};delete common.from;delete common.to;
+ const summarize=range=>{const a=filterLog(rows,{...common,...{from:range.from,to:range.to}}).sort((a,b)=>a.date.localeCompare(b.date)),r=review(a),days=(Date.parse(range.to+"T00:00:00Z")-Date.parse(range.from+"T00:00:00Z"))/86400000+1;return {from:range.from,to:range.to,days,count:a.length,settled:r.settled,pending:r.pending,stake:r.stake,net:r.cumulative,roi:r.roi,dd:r.dd,netPerDay:r.cumulative/days};};
+ const a=summarize(first),b=summarize(second),delta={};
+ for(const k of ["days","count","settled","pending","stake","net","roi","dd","netPerDay"])delta[k]=a[k]===null||b[k]===null?null:b[k]-a[k];
+ return {a,b,delta,overlap:first.from<=second.to&&second.from<=first.to};
+}
+
 const fixtureSports={tennis:"Tennis",football:"Football",basketball:"Basketball",volleyball:"Volleyball",badminton:"Badminton"};
 function fixturePath(sport,date){
  if(!Object.hasOwn(fixtureSports,sport)||!validDate(date))throw Error("Invalid sport/date");
@@ -555,12 +565,19 @@ function workbookFormulaReport(x,rows){
   }
   return first;
  }
- calendarTable("Daily report (selected month)","day",31);
- calendarTable("Weekly report (Monday-based, clipped to selected calendar year)","week",54);
+ const dailyFirst=calendarTable("Daily report (selected month)","day",31);
+ const weeklyFirst=calendarTable("Weekly report (Monday-based, clipped to selected calendar year)","week",54);
  const monthlyFirst=calendarTable("Monthly report (selected calendar year)","month",12);
- calendarTable("Quarterly report (selected calendar year)","quarter",4);
- calendarTable("Annual report (selected calendar year)","year",1);
+ const quarterlyFirst=calendarTable("Quarterly report (selected calendar year)","quarter",4);
+ const yearlyFirst=calendarTable("Annual report (selected calendar year)","year",1);
  sheets[0].charts.push({kind:"bar",title:"Monthly net P/L (calendar filters)",yTitle:"Net P/L",startRow:monthlyFirst,anchorCol:9,anchorRow:50,heightRows:13,labels:true,series:[{name:"Net P/L",xCol:0,yCol:6,count:12,color:"0E7490"}]});
+ // Keep the monthly chart index stable. Dense day/week charts omit labels.
+ for(const [title,first,count,top,height,labels] of [
+  ["Daily net P/L (selected month)",dailyFirst,31,65,21,false],
+  ["Weekly net P/L (selected calendar year)",weeklyFirst,54,88,32,false],
+  ["Quarterly net P/L (selected calendar year)",quarterlyFirst,4,122,10,true],
+  ["Annual net P/L (selected calendar year)",yearlyFirst,1,134,8,true]
+ ])sheets[0].charts.push({kind:"bar",title,yTitle:"Net P/L",startRow:first,anchorCol:9,anchorRow:top,heightRows:height,labels,series:[{name:"Net P/L",xCol:0,yCol:6,count,color:"0E7490"}]});
  S(13).push([8,"Calendar filters","Dashboard row 51 onward: select calendar year, month for daily report, optional dates, sport and exact market. Weeks are Monday-based and clipped to the selected year. Filtered tables include entry dates only, and do not change overall charts."]);
 
 
@@ -568,4 +585,4 @@ function workbookFormulaReport(x,rows){
  return sheets;
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview};
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods};
