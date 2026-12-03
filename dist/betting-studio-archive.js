@@ -228,4 +228,44 @@ function simTotalHistory(input,currency,period="day"){
  return [...groups.values()].map(r=>({period:r.period,opening:safe(r.opening),newOpening:safe(r.newOpening),in:safe(r.in),out:safe(r.out),closing:safe(r.closing)}));
 }
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext,simLedger,simHistory,parseCents,planPosting,reverseSim,validateSimLinks,simTotalHistory};});
+
+/* User-recorded end-of-day statement checkpoints; never infer historical balances
+ * from current ledger totals or from match dates. */
+function realAccountRefs(db){
+ const groups=new Map();
+ for(const [table,c] of [["BANK DB",5],["WEB DB",16]])for(const r of db[table]){
+  const id=norm(r[0]),a={table,id:r[0],currency:str(r[c]).toUpperCase()};
+  if(!id||id==="ext")continue;groups.set(id,groups.has(id)?null:a);
+ }
+ return [...groups.values()].filter(a=>a&&/^[A-Z]{3}$/.test(a.currency));
+}
+function validateReconciliation(input,db,ledger){
+ const data=input===undefined?{links:[],checkpoints:[]}:input;
+ if(!data||!Array.isArray(data.links)||!Array.isArray(data.checkpoints)||data.links.length>200||data.checkpoints.length>10000)throw Error("Invalid reconciliation capacity");
+ const actual=new Map(realAccountRefs(db).map(a=>[norm(a.id),a])),sim=new Map(simLedger(ledger).accounts.map(a=>[a.id,a])),links=new Map(),seenSim=new Set(),seenReal=new Set(),seenDates=new Set(),ids=new Set();
+ const cleanLinks=data.links.map(x=>{
+  if(!x||typeof x.id!=="string"||!/^REC-[A-Za-z0-9-]{1,80}$/.test(x.id)||links.has(x.id)||!dateOK(x.start))throw Error("Invalid comparison link");
+  const s=sim.get(x.simId),a=actual.get(norm(x.realId));
+  if(!s||!a||a.table!==x.realTable||a.currency!==s.currency||x.currency!==s.currency||x.start<s.date||seenSim.has(s.id)||seenReal.has(norm(a.id)))throw Error("Invalid or duplicate account pairing / currency");
+  const v={id:x.id,simId:s.id,realId:a.id,realTable:a.table,currency:s.currency,start:x.start};links.set(v.id,v);seenSim.add(s.id);seenReal.add(norm(a.id));return v;
+ });
+ const checkpoints=data.checkpoints.map(x=>{
+  const l=x&&links.get(x.linkId),k=x&&x.linkId+"|"+x.date;
+  if(!l||typeof x.id!=="string"||!/^CHK-[A-Za-z0-9-]{1,80}$/.test(x.id)||ids.has(x.id)||!dateOK(x.date)||x.date<l.start||seenDates.has(k)||!Number.isSafeInteger(x.actual)||Math.abs(x.actual)>100000000000000||!["STATEMENT","MANUAL"].includes(x.source)||typeof x.note!=="string"||x.note.length>500||typeof x.recorded!=="string")throw Error("Invalid or duplicate closing checkpoint");
+  ids.add(x.id);seenDates.add(k);return {id:x.id,linkId:l.id,date:x.date,actual:x.actual,source:x.source,note:x.note,recorded:time(x.recorded)};
+ });
+ return {links:cleanLinks,checkpoints};
+}
+function reconciliationHistory(input,db,ledger,linkId,{from="",to="",period="day"}={}){
+ const data=validateReconciliation(input,db,ledger),link=data.links.find(x=>x.id===linkId);
+ if(!["day","week","month","year"].includes(period)||from&&!dateOK(from)||to&&!dateOK(to)||from&&to&&from>to)throw Error("Invalid comparison date range");
+ if(!link)return [];
+ const l=simLedger(ledger),a=l.accounts.find(a=>a.id===link.simId),entries=l.entries.filter(e=>e.account===a.id),checks=data.checkpoints.filter(c=>c.linkId===link.id).sort((a,b)=>a.date.localeCompare(b.date));
+ let balance=a.opening,i=0;const all=[];
+ for(const c of checks){while(i<entries.length&&entries[i].date<=c.date){balance=entries[i].balance;i++;}all.push({...c,period:ledgerPeriod(c.date,period),simulated:balance,difference:balance-c.actual});}
+ const grouped=new Map();for(const r of all){if(from&&r.date<from||to&&r.date>to)continue;grouped.set(r.period,r);}
+ let prev=null;return [...grouped.values()].map(r=>{const v={...r,simChange:prev?r.simulated-prev.simulated:null,actualChange:prev?r.actual-prev.actual:null,gapChange:prev?r.difference-prev.difference:null};prev=r;return v;});
+}
+function signedCents(value){const s=String(value).trim();return s.startsWith("-")?-parseCents(s.slice(1)):parseCents(s);}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext,simLedger,simHistory,parseCents,planPosting,reverseSim,validateSimLinks,simTotalHistory,realAccountRefs,validateReconciliation,reconciliationHistory,signedCents};});
