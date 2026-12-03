@@ -13,7 +13,7 @@
 const titles=["00 Dashboard","01 Inputs","02 Odds Analysis","03 Fair EV","04 Hedge","05 Scenarios","06 Profit Target","07 Break Even","08 Arbitrage","09 Score Sim","10 Bankroll","11 Bet Log","12 Profit Review","13 Import Export","14 Guide Tests"];
 const names=["ภาพรวม","ตั้งค่า","วิเคราะห์ราคา","Fair EV","Hedge","จำลองราคา B","เป้าหมายกำไร","จุดคุ้มทุน","Arbitrage","จำลองสกอร์","เงินทุนจำลอง","ประวัติ","ทบทวนผล","นำเข้า / ส่งออก","คู่มือและทดสอบ"];
 const $=id=>document.getElementById(id);
-let x=defaults(),rows=[],staged=null,active=0,inputs={},logInputs={},source="ตัวอย่าง Inputs จากไฟล์",logFilter="",reviewFilter={from:"",to:"",sport:"",market:"",status:""},reviewGroup="sport";
+let x=defaults(),rows=[],staged=null,active=0,inputs={},logInputs={},source="ตัวอย่าง Inputs จากไฟล์",logFilter="",reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""},reviewGroup="sport";
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
 function button(label,fn,cls){const b=el("button",label,cls);b.type="button";b.addEventListener("click",fn);return b;}
 const msg=t=>$("message").textContent=t;
@@ -44,7 +44,7 @@ case 13:renderImport(section);break;
 case 14:para(section,"ผลทดสอบสูตรพื้นฐานในแท็บนี้: "+tests()+" assertions ผ่าน");table(section,["Case","Odds A","Odds B","Overround","Hedge P/L"],[[ "Normal",1.88,1.94],["Fair",2,2],["Underround",2.1,2.1],["Wide margin",1.5,1.5],["Entry snapshot",1.88,2.2]].map(a=>[...a,pct(1/a[1]+1/a[2]),hedge(a[1],a[2],1000).min]));kv(section,[["Overround","1/A + 1/B"],["Hold","1 − 1/Overround"],["No-vig A","(1/A)/Overround"],["EV A","Pmodel × A − 1"],["Edge A","Pmodel − No-vig A"],["Equal return B stake","Stake A × Odds A / Odds B"],["Net A","Stake A × (Odds A − 1) − Stake B"],["Net B","Stake B × (Odds B − 1) − Stake A"],["Quarter line","แบ่งครึ่งที่ adjacent half-lines"],["Void","0"],["Half Loss","−Stake/2"],["Half Win","Stake × (Odds − 1)/2"]]);para(section,"ใช้ 01 ตั้งค่า หรือ 13 นำเข้า → ตรวจผล 00, 02–10 → เพิ่ม/แก้ผลที่ 11 → Export CSV ก่อนออก; ไม่อ่านสูตรจาก XLSX โดยตรง");break;
 }}
 function exportFile(name,data,type){const u=URL.createObjectURL(new Blob([data],{type}));const a=el("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);}
-function values(r){const p=profit(r);return [r.id,r.date,r.sport,r.market,r.selection,r.odds,r.stake,r.status,p,p===null?null:p+r.stake,r.notes];}
+function values(r){const p=profit(r);return [r.id,r.date,r.sport,r.market,r.selection,r.odds,r.stake,r.status,p,p===null?null:p+r.stake,r.notes,...matchFields.map(([k])=>r[k]??"")];}
 function csvCell(v){let s=String(v??"");if(typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function csvExport(template=false){exportFile(template?"odds-profit-template.csv":"odds-profit-log.csv","\uFEFF"+[columns,...(template?[]:rows.map(values))].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}
 
@@ -63,19 +63,19 @@ function xlsxExport(){
  }catch(e){msg("Export Excel ไม่สำเร็จ: "+e.message);}
 }
 
-function renderLog(p){const g=el("div",null,"grid"),labels=["ID","Date","Sport","Market","Selection","Decimal odds","Stake","Status","Notes"];logInputs={};labels.forEach((l,i)=>{if(i===7){const lab=el("label",l),s=el("select");for(const v of states)s.append(el("option",v));s.value="Pending";lab.append(s);g.append(lab);logInputs[i]=s;}else logInputs[i]=labelInput(g,String(i),l,"",i===1?"date":i===5||i===6?"number":"text");});p.append(g);const bar=el("div",null,"toolbar");function current(){const a=Array.from({length:8},(_,i)=>logInputs[i].value);a[10]=logInputs[8].value;return readRow(a);}
-bar.append(button("เพิ่มรายการ",()=>{try{const r=current();if(rows.some(a=>a.id===r.id))throw Error("ID ซ้ำ");if(rows.length>=10000)throw Error("Limit 10,000");rows.push(r);staged=null;render();msg("เพิ่ม "+r.id);}catch(e){msg(e.message);}},"primary"),button("โหลด ID เพื่อแก้ไข",()=>{const r=rows.find(r=>r.id===logInputs[0].value.trim());if(!r)return msg("ไม่พบ ID");const a=values(r);for(let i=0;i<8;i++)logInputs[i].value=a[i];logInputs[8].value=r.notes;msg("แก้ข้อมูลแล้วกดบันทึกการแก้ไข");}),button("บันทึกการแก้ไข ID",()=>{try{const r=current(),i=rows.findIndex(a=>a.id===r.id);if(i<0)throw Error("ไม่พบ ID");if(!confirm("แทนที่ข้อมูล ID "+r.id+"?"))return;rows[i]=r;staged=null;render();msg("แก้ไขแล้ว");}catch(e){msg(e.message);}}),button("Export CSV",()=>csvExport()));p.append(bar);const l=el("label","ค้นหา ID / กีฬา / Market / Status"),s=el("input");s.type="search";s.value=logFilter;l.append(s);p.append(l);const out=el("div");p.append(out);function show(){logFilter=s.value;const d=rows.filter(r=>Object.values(r).join(" ").toLowerCase().includes(logFilter.toLowerCase()));out.replaceChildren(el("p",d.length+" / "+rows.length+" รายการ · แสดงสูงสุด 500 ต่อครั้ง"));table(out,columns,d.slice(0,500).map(values));}s.addEventListener("input",show);show();}
+function renderLog(p){para(p,"Match ID / Country / League / Team A / Team B เป็นข้อมูลอ้างอิงที่กรอกหรือนำเข้าเอง ไม่ใช่การจับคู่อัตโนมัติจาก Rallybook; ID ของรายการยังต้องไม่ซ้ำ");const g=el("div",null,"grid"),labels=["ID","Date","Sport","Market","Selection","Decimal odds","Stake","Status","Notes",...matchFields.map(a=>a[1])];logInputs={};labels.forEach((l,i)=>{if(i===7){const lab=el("label",l),s=el("select");for(const v of states)s.append(el("option",v));s.value="Pending";lab.append(s);g.append(lab);logInputs[i]=s;}else logInputs[i]=labelInput(g,String(i),l,"",i===1?"date":i===5||i===6?"number":"text");});p.append(g);const bar=el("div",null,"toolbar");function current(){const a=Array.from({length:8},(_,i)=>logInputs[i].value);a[10]=logInputs[8].value;for(let i=0;i<matchFields.length;i++)a[11+i]=logInputs[9+i].value;return readRow(a);}
+bar.append(button("เพิ่มรายการ",()=>{try{const r=current();if(rows.some(a=>a.id===r.id))throw Error("ID ซ้ำ");if(rows.length>=10000)throw Error("Limit 10,000");rows.push(r);staged=null;render();msg("เพิ่ม "+r.id);}catch(e){msg(e.message);}},"primary"),button("โหลด ID เพื่อแก้ไข",()=>{const r=rows.find(r=>r.id===logInputs[0].value.trim());if(!r)return msg("ไม่พบ ID");const a=values(r);for(let i=0;i<8;i++)logInputs[i].value=a[i];logInputs[8].value=r.notes;for(let i=0;i<matchFields.length;i++)logInputs[9+i].value=r[matchFields[i][0]]??"";msg("แก้ข้อมูลแล้วกดบันทึกการแก้ไข");}),button("บันทึกการแก้ไข ID",()=>{try{const r=current(),i=rows.findIndex(a=>a.id===r.id);if(i<0)throw Error("ไม่พบ ID");if(!confirm("แทนที่ข้อมูล ID "+r.id+"?"))return;rows[i]=r;staged=null;render();msg("แก้ไขแล้ว");}catch(e){msg(e.message);}}),button("Export CSV",()=>csvExport()));p.append(bar);const l=el("label","ค้นหา ID / กีฬา / Market / Status"),s=el("input");s.type="search";s.value=logFilter;l.append(s);p.append(l);const out=el("div");p.append(out);function show(){logFilter=s.value;const d=rows.filter(r=>Object.values(r).join(" ").toLowerCase().includes(logFilter.toLowerCase()));out.replaceChildren(el("p",d.length+" / "+rows.length+" รายการ · แสดงสูงสุด 500 ต่อครั้ง"));table(out,columns,d.slice(0,500).map(values));}s.addEventListener("input",show);show();}
 
 function renderReview(p){
  const controls=el("div",null,"grid"),out=el("div");
  const from=labelInput(controls,"from","วันที่บันทึกตั้งแต่",reviewFilter.from,"date"),to=labelInput(controls,"to","ถึงวันที่",reviewFilter.to,"date");
- function select(label,values,value){const l=el("label",label),n=el("select");for(const [v,t] of values){const o=el("option",t);o.value=v;n.append(o);}n.value=value;l.append(n);controls.append(l);return n;}
- const choices=k=>[["","ทั้งหมด"],...[...new Set(rows.map(r=>r[k]))].sort().map(v=>[v,v])];
- const sport=select("กีฬา",choices("sport"),reviewFilter.sport),market=select("Market",choices("market"),reviewFilter.market),state=select("Status",[["","ทั้งหมด"],...states.map(v=>[v,v])],reviewFilter.status),group=select("จัดกลุ่ม", [["sport","กีฬา"],["market","Market"],["month","เดือน"],["status","Status"]],reviewGroup);
+ function select(label,values,value){const l=el("label",label),n=el("select");n.setAttribute("aria-label",label);for(const [v,t] of values){const o=el("option",t);o.value=v;n.append(o);}n.value=value;l.append(n);controls.append(l);return n;}
+ const choices=k=>[["","ทั้งหมด"],...[...new Set(rows.map(r=>r[k]).filter(Boolean))].sort().map(v=>[v,v])];
+ const sport=select("กีฬา",choices("sport"),reviewFilter.sport),market=select("Market",choices("market"),reviewFilter.market),country=select("ประเทศ",choices("country"),reviewFilter.country),league=select("ลีก",choices("league"),reviewFilter.league),state=select("Status",[["","ทั้งหมด"],...states.map(v=>[v,v])],reviewFilter.status),group=select("จัดกลุ่ม", [["sport","กีฬา"],["market","Market"],["country","ประเทศ"],["league","ลีก"],["matchId","Match ID"],["day","วัน"],["week","สัปดาห์ ISO"],["month","เดือน"],["year","ปี"],["status","Status"]],reviewGroup);
  p.append(controls);
  const bar=el("div",null,"toolbar");let selected=[];
  function show(){
-  const f={from:from.value,to:to.value,sport:sport.value,market:market.value,status:state.value};let data;try{data=filterLog(rows,f);}catch(e){msg(e.message);return;}
+  const f={from:from.value,to:to.value,sport:sport.value,market:market.value,status:state.value,country:country.value,league:league.value};let data;try{data=filterLog(rows,f);}catch(e){msg(e.message);return;}
   reviewFilter=f;reviewGroup=group.value;selected=data;const r=review(data);out.replaceChildren();
   para(out,"แสดง "+data.length+" / "+rows.length+" รายการ · เฉพาะตัวกรองที่เลือก");
   cards(out,[["Settled",r.settled],["Win",r.wins],["Loss",r.loss],["Void",r.voids],["Half Win",r.halfWin],["Half Loss",r.halfLoss],["Pending",r.pending],["Settled stakes",r.stake],["Realized P/L",r.cumulative],["Realized ROI",pct(r.roi)],["Full win rate (excl void)",pct(r.winrate)],["Max drawdown (filtered)",r.dd]]);
@@ -86,7 +86,7 @@ function renderReview(p){
   para(out,"วันที่คือวันบันทึกใน Bet Log ไม่ใช่เวลาตัดสินผล; ลำดับกราฟตามแถวที่บันทึก; ROI และ Drawdown คำนวณใหม่เฉพาะชุดที่กรอง ไม่ใช่ยอดรวมบัญชีจริง");
   msg("อัปเดตตัวกรองแล้ว");
  }
- bar.append(button("ใช้ตัวกรอง",show,"primary"),button("ล้างตัวกรอง",()=>{from.value=to.value=sport.value=market.value=state.value="";show();}),button("Export CSV · ตามตัวกรอง",()=>{try{const data=filterLog(rows,reviewFilter);exportFile("odds-profit-filtered.csv","\uFEFF"+[columns,...data.map(values)].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}));
+ bar.append(button("ใช้ตัวกรอง",show,"primary"),button("ล้างตัวกรอง",()=>{from.value=to.value=sport.value=market.value=state.value=country.value=league.value="";show();}),button("Export CSV · ตามตัวกรอง",()=>{try{const data=filterLog(rows,reviewFilter);exportFile("odds-profit-filtered.csv","\uFEFF"+[columns,...data.map(values)].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}));
  p.append(bar,out);show();
 }
 const LOCAL_DB="rallybook-odds-profit-local-v1";
@@ -116,7 +116,7 @@ function renderLocal(p){
   const v=await localRequest("get");if(!v)throw Error("ไม่พบ snapshot");
   const parsed=backupRead(JSON.stringify(v)),checked=stageRows(parsed.raw,[]);if(checked.errors.length)throw Error(checked.errors[0]);
   if(!confirm("โหลด snapshot "+checked.good.length+" รายการ และแทนที่ Inputs/Bet Log ปัจจุบัน?"))return;
-  x=parsed.x;rows=checked.good;staged=null;source="Local snapshot";reviewFilter={from:"",to:"",sport:"",market:"",status:""};render();msg("โหลดข้อมูลที่บันทึกแล้ว");
+  x=parsed.x;rows=checked.good;staged=null;source="Local snapshot";reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""};render();msg("โหลดข้อมูลที่บันทึกแล้ว");
  })),button("ลบข้อมูลที่บันทึกบนเครื่องนี้",()=>run(async()=>{
   if(!confirm("ลบ snapshot ในเบราว์เซอร์นี้? ข้อมูลที่เปิดอยู่ในแท็บจะไม่ถูกลบ"))return;
   await localRequest("delete");await inspect();msg("ลบ snapshot แล้ว");
