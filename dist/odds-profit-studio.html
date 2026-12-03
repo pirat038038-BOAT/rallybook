@@ -188,6 +188,7 @@ function mountMarketScoreCheck(host){
  const reset=()=>{confirmScope.checked=false;out.replaceChildren();};
  function changeMarket(){selection.replaceChildren();for(const v of historyMarkets[market.value]){const o=el("option",v);o.value=v;selection.append(o);}line.disabled=!["handicap","setHandicap","gameHandicap","totals"].includes(market.value);line.value="";reset();}
  market.addEventListener("change",changeMarket);changeMarket();
+ confirmScope.addEventListener("change",()=>out.replaceChildren());
  for(const i of [selection,period,unit,a,b,line]){i.addEventListener("input",reset);i.addEventListener("change",reset);}
  box.append(g,button("ตรวจสอบ Score Model",()=>{
   out.replaceChildren();
