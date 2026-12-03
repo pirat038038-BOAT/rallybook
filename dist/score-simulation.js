@@ -1336,8 +1336,7 @@ async function mpPreviewTemplate(){
  try{
  const f=$("mpTemplateFile").files[0];if(!f||!f.name.toLowerCase().endsWith(".json")||f.size>2000000)throw Error("เลือกไฟล์ JSON ไม่เกิน 2 MB");
  const t=parsePeriodTemplate(await f.text());if(epoch!==mpTemplateEpoch)return;
- mpTemplatePending=t;table("mpTemplatePreviewGrid",["รายการ","ข้อมูล"],[["ชื่อ",t.name],["กีฬา",t.config.sport],["หน่วย",t.config.metric],["ช่วง",t.config.labels.join(", ")],["Scenario",t.rows.length],["รายการ",t.bills.length],["Snapshot",t.history.length],["สร้างเมื่อ UTC",t.created]]);
- $("mpTemplateApply").disabled=false;mpTemplateStatus("ตรวจสอบผ่าน • ยังไม่แทนข้อมูลที่กำลังแก้ไข");
+ mpTemplatePending=t;showPeriodTemplatePreview(t);
  }catch(e){if(epoch===mpTemplateEpoch)mpTemplateStatus("นำเข้าไม่ได้: "+e.message);}
 }
 function mpApplyTemplate(){
@@ -1351,9 +1350,70 @@ function mpApplyTemplate(){
  }catch(e){mpTemplateStatus(e.message);}
 }
 
+
+const periodLibraryKey="rallybook.multi-period-template.library.v1",periodLibraryLimit=25,periodLibraryBytes=1500000;
+function validatePeriodLibrary(book){
+ if(!book||book.version!==1||!Array.isArray(book.items)||book.items.length>periodLibraryLimit||JSON.stringify(book).length>periodLibraryBytes)throw Error("คลัง Template เกิน 25 ชุดหรือขนาด 1.5 ล้านอักขระ");
+ const ids=new Set();
+ return {version:1,items:book.items.map(item=>{
+  if(!item||typeof item.id!=="string"||!item.id||item.id.length>120||ids.has(item.id))throw Error("Template ID ไม่ถูกต้องหรือซ้ำ");
+  ids.add(item.id);return {id:item.id,template:validatePeriodTemplate(item.template)};
+ })};
+}
+function readPeriodLibrary(storage){const raw=storage.getItem(periodLibraryKey);if(raw===null)return {version:1,items:[]};if(raw.length>periodLibraryBytes)throw Error("คลัง Template มีขนาดเกินกำหนด");return validatePeriodLibrary(JSON.parse(raw));}
+function writePeriodLibrary(storage,book){const next=validatePeriodLibrary(book);storage.setItem(periodLibraryKey,JSON.stringify(next));return next;}
+function appendPeriodLibrary(book,id,template){return validatePeriodLibrary({version:1,items:[{id,template},...book.items]});}
+function removePeriodLibrary(book,id){if(!book.items.some(x=>x.id===id))throw Error("ไม่พบ Template");return validatePeriodLibrary({version:1,items:book.items.filter(x=>x.id!==id)});}
+function periodLibrarySearch(book,sport="",query=""){
+ const q=String(query).trim().toLowerCase();
+ return book.items.filter(x=>(!sport||x.template.config.sport===sport)&&(!q||[x.template.name,x.template.config.sport,x.template.config.metric,x.id].join(" ").toLowerCase().includes(q)));
+}
+function mpLibraryStatus(t){$("mpLibraryStatus").textContent=t;}
+function refreshMpLibrary(){
+ try{
+ const book=readPeriodLibrary(window.localStorage),items=periodLibrarySearch(book,$("mpLibrarySport").value,$("mpLibraryQuery").value);
+ accountSelectOptions("mpLibrarySelect",items,x=>x.template.name+" · "+x.template.config.sport);
+ table("mpLibraryGrid",["Template","กีฬา","หน่วย","Scenario","รายการ","Snapshot","สร้าง UTC"],items.map(({template:t})=>[t.name,t.config.sport,t.config.metric,t.rows.length,t.bills.length,t.history.length,t.created]));
+ mpLibraryStatus("แสดง "+items.length+" / "+book.items.length+" ชุด (สูงสุด "+periodLibraryLimit+")");
+ }catch(e){$("mpLibraryGrid").replaceChildren();$("mpLibrarySelect").replaceChildren();mpLibraryStatus(e.message);}
+}
+function mpLibrarySave(){
+ try{
+ const t=makePeriodTemplate($("mpTemplateName").value,mpConfig,mpBases,mpRows,mpBills,mpHistory),store=window.localStorage;
+ const book=readPeriodLibrary(store),id=crypto.randomUUID();
+ writePeriodLibrary(store,appendPeriodLibrary(book,id,t));$("mpLibrarySport").value="";$("mpLibraryQuery").value="";refreshMpLibrary();$("mpLibrarySelect").value=id;mpLibraryStatus("บันทึกเป็นชุดใหม่แล้ว • ไม่เขียนทับชุดเดิม");
+ }catch(e){mpLibraryStatus(e.message);}
+}
+function mpLibraryPreview(){
+ try{
+ const item=readPeriodLibrary(window.localStorage).items.find(x=>x.id===$("mpLibrarySelect").value);
+ if(!item)throw Error("เลือก Template");
+ clearMpTemplate();mpTemplatePending=validatePeriodTemplate(item.template);
+ showPeriodTemplatePreview(mpTemplatePending);mpLibraryStatus("Preview แล้ว • กดยืนยันเปิด Template ด้านบนเมื่อต้องการแทนชุดปัจจุบัน");
+ }catch(e){mpLibraryStatus(e.message);}
+}
+function mpLibraryDelete(){
+ try{
+ const store=window.localStorage,raw=store.getItem(periodLibraryKey),book=readPeriodLibrary(store),id=$("mpLibrarySelect").value,item=book.items.find(x=>x.id===id);
+ if(!item)throw Error("เลือก Template");
+ if(!window.confirm("ลบ Template ที่บันทึกชื่อ "+item.template.name+"? ไม่ลบชุดที่กำลังแก้ไข"))return;
+ if(store.getItem(periodLibraryKey)!==raw)throw Error("คลังเปลี่ยนแปลง กรุณาตรวจสอบใหม่");
+ writePeriodLibrary(store,removePeriodLibrary(book,id));clearMpTemplate();refreshMpLibrary();mpLibraryStatus("ลบ Template แล้ว");
+ }catch(e){mpLibraryStatus(e.message);}
+}
+function showPeriodTemplatePreview(t){
+ table("mpTemplatePreviewGrid",["รายการ","ข้อมูล"],[["ชื่อ",t.name],["กีฬา",t.config.sport],["หน่วย",t.config.metric],["ช่วง",t.config.labels.join(", ")],["Scenario",t.rows.length],["รายการ",t.bills.length],["Snapshot",t.history.length],["สร้างเมื่อ UTC",t.created]]);
+ $("mpTemplateApply").disabled=false;mpTemplateStatus("ตรวจสอบผ่าน • ยังไม่แทนข้อมูลที่กำลังแก้ไข");
+}
+function initMpLibrary(){
+ $("mpLibrarySave").addEventListener("click",mpLibrarySave);$("mpLibraryOpen").addEventListener("click",mpLibraryPreview);$("mpLibraryDelete").addEventListener("click",mpLibraryDelete);
+ for(const id of ["mpLibrarySport","mpLibraryQuery"])$(id).addEventListener("input",refreshMpLibrary);
+ window.addEventListener("storage",e=>{if(e.key===periodLibraryKey){clearMpTemplate();refreshMpLibrary();}});refreshMpLibrary();
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();initMultiPeriod();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();initMultiPeriod();initMpLibrary();
