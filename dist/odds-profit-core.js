@@ -947,4 +947,22 @@ function hedgeExecutionStress(raw){
  return {assumptions:{a,stake,feeA,cap,target,maxLoss,steps:legs,shock},rows,full:rows.find(r=>r.scenario==="Prefix filled "+legs.length),worst:rows.reduce((a,b)=>a.floor<=b.floor?a:b)};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress};
+
+function inPlayScoreRows(raw){
+ const {a,b,elapsed,duration,lambdaA,lambdaB}=raw||{};
+ if(![a,b].every(v=>Number.isInteger(v)&&v>=0&&v<=100)||!Number.isFinite(duration)||duration<=0||duration>130||!Number.isFinite(elapsed)||elapsed<0||elapsed>duration||![lambdaA,lambdaB].every(v=>Number.isFinite(v)&&v>=0&&v<=8))throw Error("Invalid current score, elapsed time or assumed full-period goals");
+ const fraction=(duration-elapsed)/duration,remainingA=lambdaA*fraction,remainingB=lambdaB*fraction;
+ const model=poissonScoreRows(remainingA,remainingB);
+ return {...model,model:"conditional-remaining-poisson-v1",assumptions:{a,b,elapsed,duration,lambdaA,lambdaB,remainingA,remainingB},rows:model.rows.map(r=>({a:a+r.a,b:b+r.b,p:r.p}))};
+}
+function historicalMovement(records,key,selection,cutoff){
+ const at=historyTime(cutoff);if(at===null)throw Error("Use an ISO timestamp with timezone");
+ // Availability at checkedAt, never a subsequently observed quote backdated to quotedAt.
+ const eligible=records.filter(r=>historyTime(r.checkedAt)!==null&&historyTime(r.checkedAt)<=at);
+ const data=historyChartGroups(eligible,"checkedAt"),g=data.groups.find(v=>v.key===key),series=g?.series.find(v=>v.selection===selection);
+ if(!series)return {status:"No eligible observations",count:0,points:[]};
+ const p=series.points,first=p[0],last=p.at(-1),changes=p.slice(1).map((v,i)=>v.price-p[i].price),gaps=p.slice(1).map((v,i)=>(v.t-p[i].t)/60000);
+ return {status:p.length<2?"Insufficient observations for movement":"Observed history only",count:p.length,first:first.price,last:last.price,change:last.price-first.price,min:p.reduce((n,v)=>Math.min(n,v.price),Infinity),max:p.reduce((n,v)=>Math.max(n,v.price),-Infinity),up:changes.filter(v=>v>0).length,down:changes.filter(v=>v<0).length,flat:changes.filter(v=>v===0).length,maxGapMinutes:gaps.length?Math.max(...gaps):null,ageMinutes:(at-last.t)/60000,points:p,cutoff:new Date(at).toISOString()};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement};
