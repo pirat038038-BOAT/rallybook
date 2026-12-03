@@ -965,4 +965,40 @@ function historicalMovement(records,key,selection,cutoff){
  return {status:p.length<2?"Insufficient observations for movement":"Observed history only",count:p.length,first:first.price,last:last.price,change:last.price-first.price,min:p.reduce((n,v)=>Math.min(n,v.price),Infinity),max:p.reduce((n,v)=>Math.max(n,v.price),-Infinity),up:changes.filter(v=>v>0).length,down:changes.filter(v=>v<0).length,flat:changes.filter(v=>v===0).length,maxGapMinutes:gaps.length?Math.max(...gaps):null,ageMinutes:(at-last.t)/60000,points:p,cutoff:new Date(at).toISOString()};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement};
+
+function scorePortfolioCSV(text){
+ const raw=csvRead(text);if(raw[0]?.map(v=>v.trim().toLowerCase()).join(",")!=="market,selection,line,odds,stake,fee_percent")throw Error("Required header: Market,Selection,Line,Odds,Stake,Fee_percent");
+ const body=raw.slice(1).filter(r=>r.some(v=>v.trim()!==""));if(body.length<1||body.length>20)throw Error("Use 1–20 hypothetical positions");
+ return body.map(r=>{if(r.length!==6||[0,1,3,4,5].some(i=>r[i].trim()===""))throw Error("Missing position field");return {market:r[0].trim(),selection:r[1].trim(),line:r[2].trim()===""?null:Number(r[2]),odds:Number(r[3]),stake:Number(r[4]),fee:Number(r[5])/100};});
+}
+function scorePortfolio(raw,scope,positions){
+ const rows=scoreForecastRows(raw),{period,unit,confirmed}=scope||{};
+ if(confirmed!==true)throw Error("Confirm common score scope");
+ if(!Array.isArray(positions)||positions.length<1||positions.length>20)throw Error("Use 1–20 hypothetical positions");
+ let exposure=0;
+ const legs=positions.map((r,i)=>{
+  if(!r||!Number.isFinite(r.odds)||r.odds<=1||r.odds>1000||!Number.isFinite(r.stake)||r.stake<=0||r.stake>1e7||!Number.isFinite(r.fee)||r.fee<0||r.fee>=1)throw Error("Invalid position "+(i+1));
+  scoreMarketCheck({market:r.market,selection:r.selection,line:r.line,period,unit,confirmed,scoreA:0,scoreB:0});
+  exposure+=r.stake;return {...r};
+ });
+ const summary=legs.map((r,i)=>({index:i+1,market:r.market,selection:r.selection,stake:r.stake,expected:0,unknown:0}));
+ let unknown=0,expected=0,win=0,loss=0,flat=0;
+ const scenarios=rows.map(r=>{
+  const nets=legs.map((l,i)=>{
+   const check=scoreMarketCheck({...l,period,unit,confirmed,scoreA:r.a,scoreB:r.b});
+   if(check.status==="Undetermined"){summary[i].unknown+=r.p;return null;}
+   const v=profit({...l,status:check.status}),net=v>0?v*(1-l.fee):v;
+   summary[i].expected+=r.p*net;return net;
+  });
+  const net=nets.includes(null)?null:nets.reduce((a,b)=>a+b,0);
+  if(net===null)unknown+=r.p;else{expected+=r.p*net;if(net>1e-8)win+=r.p;else if(net< -1e-8)loss+=r.p;else flat+=r.p;}
+  return {...r,nets,net,weighted:net===null?null:r.p*net};
+ });
+ const complete=unknown===0,possible=scenarios.filter(r=>r.p>0&&r.net!==null).sort((a,b)=>a.net-b.net);
+ const quantile=q=>{let mass=0;for(const r of possible){mass+=r.p;if(mass>=q-1e-12)return r.net;}return possible.at(-1)?.net??null;};
+ const worst=complete?possible[0].net:null,best=complete?possible.at(-1).net:null;
+ let tail=null;if(complete){let remaining=.05,sum=0;for(const r of possible){const w=Math.min(remaining,r.p);sum+=w*r.net;remaining-=w;if(remaining<=1e-12)break;}tail=sum/.05;}
+ return {positions:legs,scope:{period,unit},scenarios,exposure,complete,unknown,expected:complete?expected:null,roi:complete?expected/exposure:null,profitChance:win,lossChance:loss,flatChance:flat,worst,best,p05:complete?quantile(.05):null,median:complete?quantile(.5):null,p95:complete?quantile(.95):null,lowerTailMean:tail,summary:summary.map(r=>({...r,expected:r.unknown>0?null:r.expected}))};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio};
