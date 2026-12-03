@@ -1,0 +1,27 @@
+name: Betting Studio regression
+on:
+  push:
+    paths:
+      - 'dist/betting-studio*'
+      - 'tests/betting-studio*'
+      - '.github/workflows/betting-studio-regression.yml'
+  pull_request:
+    paths:
+      - 'dist/betting-studio*'
+      - 'tests/betting-studio*'
+      - '.github/workflows/betting-studio-regression.yml'
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/betting-studio-rev37.cjs
+      - run: node tests/betting-studio-dropdowns.cjs
+      - run: node tests/betting-studio-reports.cjs
+      - run: |
+          for f in dist/betting-studio*.js; do node --check "$f"; done
