@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -124,3 +124,9 @@ assert.throws(()=>a.parseMultiArchive(JSON.stringify({...archived,unit:""})));
 assert.throws(()=>a.parseMultiArchive(JSON.stringify({...archived,entries:[]})));
 assert.throws(()=>a.parseMultiArchive("x".repeat(2000001)));
 console.log("Multi-match portable snapshot, immutable restore, validation: PASS");
+
+const chartReview=a.actualAnalysis(a.defaults(),[0,0,0,0],true),chartSeries=a.actualChartSeries(chartReview);
+assert.equal(chartSeries.rows.length,30);assert.equal(chartSeries.rows[0].simulation,919);assert.equal(chartSeries.rows[0].actual,919);assert.equal(chartSeries.rows[0].exact,true);assert.equal(chartSeries.scale,2968.5);
+assert.ok(chartSeries.rows.some(r=>r.simulation<0));assert.ok(chartSeries.rows.every(r=>r.actual===919));
+assert.ok(a.actualChartSeries(a.actualAnalysis(disabled,[0,0,0,0],true)).rows.every(r=>r.simulation===null&&r.actual===null));
+console.log("Score Real paired chart, signed scale and missing-value handling: PASS");
