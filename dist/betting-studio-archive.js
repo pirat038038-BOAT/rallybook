@@ -115,4 +115,33 @@ function multiQuoteScenario(C,db,archive,configs){
  return {count,results,summaries};
 }
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario};});
+
+/* Durable independent scenario plans, with a frozen hypothetical baseline.
+ * Stored alongside (not inside) the actual account ledger. */
+function validatePlans(plans,db,archive){
+ if(plans===undefined)return [];
+ if(!Array.isArray(plans)||plans.length>200)throw Error("Maximum 200 saved plans");
+ const ids=new Set(),quotes=new Set(archive.map(r=>JSON.stringify(r))),ix=index(db);
+ return plans.map(p=>{
+  if(!p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string"||!/^PLAN-[a-zA-Z0-9-]{1,80}$/.test(p.id)||ids.has(p.id)||typeof p.name!=="string"||!p.name.trim()||p.name.length>120||typeof p.created!=="string"||!dateOK(p.date)||!["15","30"].includes(String(p.count))||!Array.isArray(p.items)||p.items.length<1||p.items.length>10||!Array.isArray(p.baselines)||p.baselines.length<1||p.baselines.length>10)throw Error("Invalid saved scenario plan");
+  ids.add(p.id);const created=time(p.created),seen=new Set(),currencies=new Set();
+  const items=p.items.map(x=>{
+   if(!x||!Array.isArray(x.quote)||!quotes.has(JSON.stringify(x.quote))||!x.config)throw Error("Saved plan observation missing");
+   const q=row(x.quote,ix),c=x.config,k=norm(q[0]),cur=str(c.currency).toUpperCase(),stake=Number(c.stake),scores=String(c.scores||"").split(",");
+   if(seen.has(k)||Number(c.count)!==Number(p.count)||!Number.isFinite(stake)||stake<0.01||stake>1e9||!/^[A-Z]{3}$/.test(cur)||scores.length!==Number(p.count)||scores.some(s=>!/^\s*\d{1,5}:\d{1,5}\s*$/.test(s)||s.split(":").some(v=>Number(v)>10000))||c.confirmUnit!==true||typeof c.confirmLine!=="boolean"||typeof c.confirmActualUnit!=="boolean"||typeof c.line!=="string"||c.line.length>30)throw Error("Invalid saved scenario item");
+   seen.add(k);currencies.add(cur);return {quote:q,config:{stake:String(stake),currency:cur,count:Number(p.count),scores:scores.map(s=>s.trim()).join(","),confirmUnit:true,line:c.line,confirmLine:c.confirmLine,confirmActualUnit:c.confirmActualUnit}};
+  });
+  const used=new Set(),baselines=p.baselines.map(b=>{if(!b||typeof b.currency!=="string"||!currencies.has(b.currency)||used.has(b.currency)||typeof b.opening!=="number"||!Number.isFinite(b.opening)||b.opening<0||b.opening>1e12)throw Error("Invalid hypothetical opening balance");used.add(b.currency);return {currency:b.currency,opening:b.opening};});
+  if(used.size!==currencies.size)throw Error("Missing currency opening balance");
+  return {id:p.id,name:p.name.trim(),created,date:p.date,count:Number(p.count),items,baselines};
+ });
+}
+function evaluatePlan(C,db,archive,plan){
+ const p=validatePlans([plan],db,archive)[0],r=multiQuoteScenario(C,db,archive,p.items),opening=new Map(p.baselines.map(b=>[b.currency,b.opening]));
+ return {plan:p,rows:r.summaries.map(s=>{
+  const start=opening.get(s.currency),sim=s.simReady===s.matches?s.sim:null,actual=s.actualReady===s.matches?s.actual:null;
+  return {...s,opening:start,simClosing:sim===null?null:start+sim,confirmedClosing:actual===null?null:start+actual,closingDelta:sim===null||actual===null?null:sim-actual};
+ })};
+}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan};});
