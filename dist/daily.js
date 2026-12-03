@@ -43,8 +43,8 @@ function dailyLevel(event){
  // Legacy URLs can be under ATP/WTA even for independent tours.
  const title=String(event.title||''),level=String(event.level||''),url=String(event.url||'');
  const evidence=title+' '+level+' '+url;
- if(/\bUTR\b/i.test(title+' '+level)||/\/utr-/i.test(url))return 'UTR Series';
- if(/\bWorld TeamTennis\b/i.test(title))return 'Team competition';
+ if(/\bUTR\b/i.test(title+' '+level)||/\/utr-/i.test(url)){const g=event.gender||'';return g==='men'?'UTR Series ชาย':g==='women'?'UTR Series หญิง':g==='mixed'?'UTR Series ผสม':'UTR Series';}
+ if(/\bWorld TeamTennis\b/i.test(title))return 'Team competition · World TeamTennis';
  const officialWta=String(event.surfaceSource||event.metadataSource||'');
  if(/^https:\/\/www\.wtatennis\.com\/tournaments\/(1118|2056)\//.test(officialWta)&&/\/2026(?:\/|$)/.test(officialWta))return 'WTA 125';
  const tier=/(?:^|\b)(ATP|WTA)\s*[-_ ]?\s*(250|500|1000|125)\b/i.exec(title+' '+level);if(tier&&!(tier[1].toUpperCase()==='ATP'&&tier[2]==='125'))return tier[1].toUpperCase()+' '+tier[2];
@@ -54,9 +54,9 @@ function dailyLevel(event){
  if(/\bjunior(?:s)?\b/i.test(evidence))return 'Junior';
  if(/\bNCAA\b|\bcollege tennis\b|\buniversity tennis\b/i.test(evidence))return 'College';
  if(/\bexhibition\b/i.test(evidence))return 'Exhibition';
- if(/\b(?:Davis Cup|Billie Jean King Cup|Fed Cup|United Cup|Laver Cup|ATP Cup|Hopman Cup)\b/i.test(title.replace(/-/g,' ')))return 'Team competition';
+ const team=['Davis Cup','Billie Jean King Cup','Fed Cup','United Cup','Laver Cup','ATP Cup','Hopman Cup'].find(n=>new RegExp('\\b'+n+'\\b','i').test(title.replace(/-/g,' ')));if(team)return 'Team competition · '+team;
  if(/\b(?:Olympics|Olympic Games)\b/i.test(title))return 'Olympics';
- if(/^Grand Slam$/i.test(level)||/^(?:Australian Open|French Open|Roland Garros|Wimbledon|US Open)(?:\s|$)/i.test(title))return 'Grand Slam';
+ const slam=/^(Australian Open|French Open|Roland Garros|Wimbledon|US Open)(?:\s|$)/i.exec(title);if(slam){const name=slam[1].toLowerCase();return 'Grand Slam · '+({'australian open':'Australian Open','french open':'Roland Garros','roland garros':'Roland Garros','wimbledon':'Wimbledon','us open':'US Open'}[name]);}if(/^Grand Slam$/i.test(level))return 'Grand Slam';
  if(/^ITF/i.test(level)||/\bITF\b/i.test(title))return itfTier(event).level;
  if((level==='Challenger'||/\bchallenger\b/i.test(title))&&event.gender==='men')return /^ATP Challenger/i.test(level)?level:'ATP Challenger';
  if(/^WTA\s*125\b/i.test(title)||/^WTA\s*125\b/i.test(level))return 'WTA 125';
@@ -66,7 +66,7 @@ function levelMatches(level,category){
  if(!category)return true;
  if(category.startsWith('exact:'))return level===category.slice(6);
  if(category.startsWith('family:'))return tennisLevelFamily(level)===category.slice(7);
- if(category==='UTR Series')return level==='UTR Series';
+ if(['UTR Series','Grand Slam','Team competition'].includes(category))return tennisLevelFamily(level)===category;
  const women125=/^WTA (?:125|Challenger)/i.test(level);
  const challenger=women125||/^ATP Challenger/.test(level);
  if(category==='Challenger')return challenger;
@@ -176,10 +176,10 @@ const initialEvents=new URLSearchParams(location.search).getAll('daily_event');
 let selectedEvents=initialEvents.length?new Set(initialEvents.filter(Boolean)):null;
 let eventDate=value('daily-date')||new URLSearchParams(location.search).get('day')||TODAY;
 function levelPosition(level){
- if(level==='Grand Slam')return 50000;
+ if(level.startsWith('Grand Slam'))return 50000;
  if(/^(ATP|WTA)/.test(level))return (level.includes('Challenger')||level==='WTA 125'?20000:30000)+(level.includes('Finals')?2000:Number(level.match(/\d+/)?.[0]||0));
  if(level.startsWith('ITF'))return 10000+Number(level.match(/\d+/)?.[0]||0);
- if(level==='UTR Series')return 9000;
+ if(level.startsWith('UTR Series'))return 9000;
  return 0;
 }
 function addLevelOptions(select,levels){
@@ -349,12 +349,14 @@ function bindTournamentSearch(host,groups,describe,onSelection,onShow=()=>{},spo
  const levelValues=()=>[...level.querySelectorAll('input[data-level-choice]:checked')].map(x=>x.value);
  const previousLevels=levelValues(),levels=[...new Set(groups.map(g=>g.level).filter(Boolean))].sort(),levelOptions=level.querySelector('[data-level-options]');
  const levelBox=v=>'<label style="display:flex;align-items:center;gap:6px;white-space:nowrap;padding:4px"><input type="checkbox" data-level-choice value="'+esc(v)+'" style="width:18px;height:18px;flex:none"> '+esc(levelLabel(v))+' ('+groups.filter(g=>g.level===v).reduce((n,g)=>n+g.matches,0)+' Match)</label>';
- levelOptions.innerHTML='<button type="button" data-level-all>ทุกระดับ / ล้างที่เลือก</button>'+tennisLevelGroups(levels).map(([f,vs])=>'<details data-level-family style="border-bottom:1px solid #ddd;padding:5px"><summary><input type="checkbox" data-family-choice aria-label="'+esc(f)+'" style="width:18px;height:18px;vertical-align:middle"> '+esc(f)+' ('+vs.length+')</summary><div style="padding-left:16px">'+vs.map(levelBox).join('')+'</div></details>').join('');
+ levelOptions.innerHTML='<input type="search" data-level-query aria-label="ค้นหาระดับ" placeholder="ค้นหาระดับ เช่น W15" style="width:100%;margin-bottom:5px"><button type="button" data-level-all>ทุกระดับ / ล้างที่เลือก</button>'+tennisLevelGroups(levels).map(([f,vs])=>'<details data-level-family style="border-bottom:1px solid #ddd;padding:5px"><summary><input type="checkbox" data-family-choice aria-label="'+esc(f)+'" style="width:18px;height:18px;vertical-align:middle"> '+esc(f)+' ('+vs.length+')</summary><div style="padding-left:16px">'+vs.map(levelBox).join('')+'</div></details>').join('');
  for(const box of levelOptions.querySelectorAll('[data-level-choice]'))box.checked=previousLevels.includes(box.value);
  const syncLevel=()=>{const chosen=levelValues();level.querySelector('summary').textContent=chosen.length?chosen.length+' ระดับที่เลือก':'ทุกระดับ';for(const family of levelOptions.querySelectorAll('[data-level-family]')){const boxes=[...family.querySelectorAll('[data-level-choice]')],master=family.querySelector('[data-family-choice]');master.checked=boxes.every(b=>b.checked);master.indeterminate=boxes.some(b=>b.checked)&&!master.checked;if(master.checked||master.indeterminate)family.open=true}};
  const clearLevels=()=>{for(const box of levelOptions.querySelectorAll('[data-level-choice]'))box.checked=false;syncLevel();};
  for(const master of levelOptions.querySelectorAll('[data-family-choice]')){master.onclick=e=>e.stopPropagation();master.onchange=()=>{for(const box of master.closest('[data-level-family]').querySelectorAll('[data-level-choice]'))box.checked=master.checked;syncLevel();apply()}};
  levelOptions.querySelector('[data-level-all]').onclick=()=>{clearLevels();apply()};
+ const levelQuery=levelOptions.querySelector('[data-level-query]');
+ levelQuery.oninput=()=>{const q=searchKey(levelQuery.value);for(const family of levelOptions.querySelectorAll('[data-level-family]')){const name=family.querySelector('summary').textContent,all=searchKey(name).includes(q);let visible=0;for(const box of family.querySelectorAll('[data-level-choice]')){const show=all||searchKey(box.value+' '+levelLabel(box.value)).includes(q);box.parentElement.style.display=show?'flex':'none';if(show)visible++}family.hidden=!visible;if(q&&visible)family.open=true}};
  syncLevel();level.parentElement.hidden=!levels.length;
  const marketResult=q('market-result');marketResult._marketCoverageToken=null;marketResult.innerHTML='';
  const last=country.value,countries=new Map();for(const g of groups)if(g.country)countries.set(g.country,describe(g).countryLabel||g.country);
@@ -446,6 +448,9 @@ function sortDaily(rows,order){
  });
 }
 function tennisLevelFamily(level){
+ if(/^Grand Slam(?: |$)/.test(level))return 'Grand Slam';
+ if(/^UTR Series(?: |$)/.test(level))return 'UTR Series';
+ if(/^Team competition(?: |$)/.test(level))return 'Team competition';
  if(/^ATP Challenger/.test(level))return 'ATP Challenger';
  if(/^ATP(?: |$)/.test(level))return 'ATP';
  if(/^WTA(?: |$)/.test(level))return 'WTA';
