@@ -571,6 +571,12 @@ def retain_match_metadata(row,previous):
   fields=(prior[16] or {}).get('matchFields') if len(prior)>16 and isinstance(prior[16],dict) else None
   if fields and fields.get('matchId')==row[0] and fields.get('sourceDate')==row[12] and fields.get('participants')==prior[3:5] and fields.get('discipline')==row[10]:
    row[16]['matchFields']={**fields,'participants':row[3:5]}
+  prior_proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
+  if prior_proof.get('catalogueTournamentConflict'):
+   row[16]['catalogueTournamentConflict']=prior_proof['catalogueTournamentConflict']
+  tournament=prior_proof.get('catalogueTournament') or {}
+  if tournament.get('matchId')==row[0] and tournament.get('participants')==prior[3:5] and tournament.get('localDate')==previous_day and tournament.get('time')==row[1] and tournament.get('discipline')==row[10]:
+   row[16]['catalogueTournament']={**tournament,'participants':row[3:5]}
   for field in (13,14):
    if isinstance(prior[field],list) and len(prior[field])==2:row[field]=[prior[field][j] for j in order]
 

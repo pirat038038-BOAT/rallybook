@@ -61,3 +61,30 @@ assert 'challengersomabay' in prices['league_keys'](sample,'tennis')
 for change in ({'gender':'women'},{'discipline':'doubles'},{'start':'2027-12-03T08:00:00Z'}):
     assert 'challengersomabay' not in prices['league_keys']({**sample,**change},'tennis')
 print('Passed exact-match court, relative date, draw, retention, quality, currency and scoped odds checks.')
+
+# Two intact participant names, exact start, source/fixture uniqueness, and original A/B.
+doc['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+doc['matches']=[copy.deepcopy(row)]
+doc['players']['player/a']['name']='Player Alpha'
+doc['players']['player/b']['name']='Player Bravo'
+entry={'home':'Bravo Player','away':'Alpha Player','league':'M25 Madrid','sourceMatchId':'421','kickoffUtc':'2026-12-03T01:00:00Z'}
+catalogue={'sport':'tennis','checkedAt':stamp,'sourceCatalog':[entry]}
+apply=fields['apply_catalogue']
+assert apply(doc,catalogue)==1
+proof=doc['matches'][0][16]['catalogueTournament']
+assert proof['matchId']=='te-123' and proof['title']=='M25 Madrid' and proof['gender']=='men'
+mapped=list(prices['tennis_rows'](doc,doc['date']))
+index=prices['mapping_index'](mapped,'tennis')
+offer=dict(entry,id='421',kickoff_utc=entry['kickoffUtc'])
+assert prices['smart_bind'](offer,index,'tennis')['_movioddsReversed']
+assert prices['smart_bind'](dict(offer,id='422'),index,'tennis') is None
+assert apply(doc,catalogue)==0
+ambiguous={**catalogue,'sourceCatalog':[entry,dict(entry,sourceMatchId='422')]}
+assert apply(doc,ambiguous)==1
+assert 'catalogueTournament' not in doc['matches'][0][16] and 'catalogueTournamentConflict' in doc['matches'][0][16]
+for change in ({'kickoffUtc':'2026-12-03T01:10:00Z'},{'away':'Alpha P.'},{'league':'M25 Madrid MD'},{'league':'W25 Madrid'},{'matchId':'te-124'}):
+    assert not fields['catalogue_tournaments'](doc,dict(catalogue,sourceCatalog=[dict(entry,**change)]))
+doc["matches"].append(copy.deepcopy(row))
+doc['matches'][1][0]='te-999'
+assert not fields['catalogue_tournaments'](doc,catalogue)
+print('Passed source-specific tournament identity, conflicting IDs, reversed odds, rematch and ambiguous name rejection.')
