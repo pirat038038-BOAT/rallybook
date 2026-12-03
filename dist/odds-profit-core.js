@@ -875,4 +875,41 @@ function scoreForecast(raw,scope){
  return {rows:results,scope:{market,selection,period,unit,line,odds,stake},complete,known,unknown,expected:complete?expected:null,knownContribution:expected,roi:complete&&stake>0?expected/stake:null,profitChance:win,lossChance:loss,flatChance:flat,scoreProbability:{A:home,X:draw,B:away},statusMass,worst:complete?Math.min(...possible.map(r=>r.net)):null,best:complete?Math.max(...possible.map(r=>r.net)):null};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast};
+
+function hedgePlanInput(raw){
+ const keys=["a","stake","b","cap","step","feeA","feeB","target","maxLoss","priceLow","priceHigh","priceStep"],q={};
+ for(const k of keys){if(!Number.isFinite(raw?.[k]))throw Error("Missing/invalid "+k);q[k]=raw[k];}
+ if([q.a,q.b,q.priceLow,q.priceHigh].some(v=>v<=1||v>1000)||q.priceHigh<q.priceLow||q.priceStep<.001||q.priceStep>1000)throw Error("Invalid decimal odds or scenario range");
+ if(q.stake<=0||q.stake>1e7||q.cap<0||q.cap>1e7||q.step<.01||q.step>1e7||q.feeA<0||q.feeA>=1||q.feeB<0||q.feeB>=1||q.target<0||q.target>1e7||q.maxLoss<0||q.maxLoss>1e7)throw Error("Invalid stake, cap, increment, fee or target");
+ if([q.stake,q.cap,q.step,q.target,q.maxLoss].some(v=>Math.abs(v*100-Math.round(v*100))>1e-5))throw Error("Money fields support at most 2 decimals");
+ if(Math.floor((q.priceHigh-q.priceLow)/q.priceStep+1e-9)+1>500)throw Error("Limit 500 price scenarios");
+ return q;
+}
+function hedgePlan(raw){
+ const q=hedgePlanInput(raw),gain=q.stake*(q.a-1)*(1-q.feeA),maxTicks=Math.floor(Math.round(q.cap*100)/Math.round(q.step*100)),money=t=>t*Math.round(q.step*100)/100,eps=1e-7;
+ const evaluate=(b,ticks)=>{const s=money(ticks),a=gain-s,bnet=(b-1)*(1-q.feeB)*s-q.stake;return {stakeB:s,netA:a,netB:bnet,floor:Math.min(a,bnet),exposure:q.stake+s};};
+ function threshold(target){
+  if(target<=-q.stake)return {status:"Already satisfied without B",odds:null,maxStake:0};
+  const hi=Math.min(maxTicks,Math.floor((gain-target+eps)/q.step));
+  if(hi<=0)return {status:"Infeasible with current budget/increment",odds:null,maxStake:0};
+  const maxStake=money(hi),b=1+(q.stake+target)/(maxStake*(1-q.feeB));
+  return {status:b<=1000?"Conditional price threshold":"Outside supported odds range",odds:b,maxStake};
+ }
+ function atPrice(b){
+  const k=(b-1)*(1-q.feeB),ideal=(gain+q.stake)/(1+k)/q.step;
+  const candidates=[0,maxTicks,Math.floor(ideal),Math.ceil(ideal)].map(t=>Math.max(0,Math.min(maxTicks,t)));
+  const plans=[...new Set(candidates)].map(t=>evaluate(b,t)).sort((a,b)=>b.floor-a.floor||a.stakeB-b.stakeB);
+  const best=plans[0],forTarget=t=>{
+   const lo=Math.max(0,Math.ceil(((q.stake+t)/k-eps)/q.step)),hi=Math.min(maxTicks,Math.floor((gain-t+eps)/q.step));
+   if(lo>hi)return {feasible:false,minStake:null,maxStake:null};
+   const a=evaluate(b,lo),z=evaluate(b,hi);
+   return a.floor>=t-eps&&z.floor>=t-eps?{feasible:true,minStake:a.stakeB,maxStake:z.stakeB}:{feasible:false,minStake:null,maxStake:null};
+  };
+  return {odds:b,noHedge:evaluate(b,0),equalStake:(gain+q.stake)/(1+k),best,breakEven:forTarget(0),profitTarget:forTarget(q.target),lossLimit:forTarget(-q.maxLoss)};
+ }
+ const current=atPrice(q.b),targets=[{label:"Break even",floor:0,...threshold(0)},{label:"Target profit",floor:q.target,...threshold(q.target)},{label:"Loss limit",floor:-q.maxLoss,...threshold(-q.maxLoss)}];
+ const n=Math.floor((q.priceHigh-q.priceLow)/q.priceStep+1e-9)+1,scenarios=Array.from({length:n},(_,i)=>atPrice(Math.min(q.priceHigh,q.priceLow+i*q.priceStep)));
+ return {assumptions:q,current,targets,scenarios};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan};
