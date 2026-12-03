@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await page.goto(origin+"/odds-profit-studio.html");
   const click=label=>page.getByRole("button",{name:label,exact:true}).click();
   const status=async t=>page.locator("#message").filter({hasText:t}).waitFor({state:"visible"});
-  assert.equal(await page.locator("#tabs button").count(),16);
+  assert.equal(await page.locator("#tabs button").count(),17);
   await click("13 Import Export");
   const fixture=process.argv[2]||path.join(tmp,"fixture.xlsx");
   if(!process.argv[2]){
@@ -395,7 +395,27 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await page.getByLabel("Forecast history JSON",{exact:true}).setInputFiles(forecastJson);await click("Restore forecast history JSON");await status("Restore Forecast History แล้ว");assert.equal(await page.evaluate(()=>forecastHistory.length),1);
   await page.getByLabel("Assumed P(A), 0–1",{exact:true}).fill("1.2");assert.equal(await page.getByRole("button",{name:"Record forecast snapshot",exact:true}).isEnabled(),false);
   await click("Calculate forecast");await status("Odds > 1");assert.equal(await page.evaluate(()=>forecastHistory.length),1);
+  await click("09 Score Sim");await click("เปิด Score Forecast");
+  assert.equal(await page.getByLabel("Score forecast sport",{exact:true}).inputValue(),"football");
+  await page.getByLabel("Manual score forecast CSV",{exact:true}).fill("A,B,Probability_percent\n1,1,50\n2,1,50");
+  await page.getByLabel("Score forecast market",{exact:true}).selectOption("handicap");
+  await page.getByLabel("Score forecast line (selected side)",{exact:true}).fill("-0.25");
+  await page.getByLabel("Score forecast decimal odds",{exact:true}).fill("1.9");
+  await page.getByLabel("Score forecast hypothetical stake",{exact:true}).fill("100");
+  await page.getByLabel("Confirm score forecast scope",{exact:true}).check();
+  await click("Calculate score forecast");await status("คำนวณ Score Forecast แล้ว");
+  assert.ok(await page.getByRole("img",{name:"Score probability · top scores (%)",exact:true}).isVisible());
+  const scoreCSV=await download("Export score forecast CSV"),scoreText=fs.readFileSync(scoreCSV,"utf8");
+  assert.ok(scoreText.includes('"Half Loss"'));assert.ok(scoreText.includes('"Weighted P/L"'));
+  await page.getByLabel("Score forecast model",{exact:true}).selectOption("poisson");
+  await page.getByLabel("Score forecast market",{exact:true}).selectOption("1x2");
+  await page.getByLabel("Confirm score forecast scope",{exact:true}).check();await click("Calculate score forecast");await status("คำนวณ Score Forecast แล้ว");
+  assert.ok(await page.getByText("All score scenarios (1681)",{exact:true}).isVisible());
+  await page.getByLabel("Score forecast sport",{exact:true}).selectOption("basketball");
+  assert.equal(await page.getByLabel("Score forecast model",{exact:true}).inputValue(),"manual");
+  assert.equal(await page.getByLabel("Score forecast unit",{exact:true}).inputValue(),"points");
+  assert.equal(await page.getByRole("button",{name:"Export score forecast CSV",exact:true}).isEnabled(),false);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log("PASS: 16 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
+  console.log("PASS: 17 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
