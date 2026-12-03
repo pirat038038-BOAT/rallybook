@@ -85,3 +85,18 @@ assert.equal(A.simTotalHistory(rev,"THB","year").at(-1).closing,155100);assert.e
 const tr=A.reverseSim(ledger,"STX-2","2027-01-05","STX-REVTRANSFER","undo transfer");assert.equal(A.simLedger(tr).accounts[0].balance,110100);assert.equal(A.simLedger(tr).accounts[1].balance,45000);assert.equal(A.simTotalHistory(tr,"THB","year").at(-1).closing,155100);
 assert.equal(JSON.stringify(md),dbBefore);assert.equal(JSON.stringify(ledger),ledgerBefore);
 console.log("PASS: saved scenario posting, duplicate and tamper protection, exact reversals and consolidated currency totals");
+
+
+const rd=C.empty(),bank=Array(C.schemas["BANK DB"].headers.length).fill("");bank[0]="BANK-REAL";bank[1]="Synthetic real bank";bank[5]="THB";bank[19]="1000";rd["BANK DB"]=[bank];
+const link={id:"REC-test",simId:"SIM-A",realId:"BANK-REAL",realTable:"BANK DB",currency:"THB",start:"2026-12-01"};
+const checkpoint=(id,date,actual)=>({id:"CHK-"+id,linkId:link.id,date,actual,source:"STATEMENT",note:"Synthetic statement",recorded:"2027-01-05T12:00:00Z"});
+const rec={links:[link],checkpoints:[checkpoint("3","2027-01-04",84000),checkpoint("1","2026-12-01",100000),checkpoint("2","2026-12-02",90000)]};
+const rday=A.reconciliationHistory(rec,rd,ledger,link.id);assert.equal(rday.length,3);assert.equal(rday[0].simulated,100000);assert.equal(rday[0].difference,0);assert.equal(rday[1].simulated,85000);assert.equal(rday[1].difference,-5000);assert.equal(rday[2].simulated,85100);assert.equal(rday[2].difference,1100);assert.equal(rday[2].gapChange,6100);assert.equal(rday[2].actualChange,-6000);
+const rmonth=A.reconciliationHistory(rec,rd,ledger,link.id,{period:"month"});assert.equal(rmonth.length,2);assert.equal(rmonth[0].date,"2026-12-02");assert.equal(rmonth[0].actual,90000);assert.equal(rmonth[1].gapChange,6100);
+assert.equal(A.reconciliationHistory(rec,rd,ledger,link.id,{from:"2026-12-02",to:"2026-12-02"})[0].gapChange,null);assert.equal(A.reconciliationHistory(rec,rd,ledger,link.id,{period:"week"}).at(-1).period,"2027-01-04");
+assert.equal(A.signedCents("-12.34"),-1234);assert.throws(()=>A.signedCents("12.345"));assert.throws(()=>A.reconciliationHistory(rec,rd,ledger,link.id,{from:"2027-01-01",to:"2026-12-01"}));
+assert.throws(()=>A.validateReconciliation({...rec,links:[link,{...link,id:"REC-duplicate"}]},rd,ledger));assert.throws(()=>A.validateReconciliation({...rec,links:[{...link,simId:"SIM-C"}]},rd,ledger));assert.throws(()=>A.validateReconciliation({...rec,checkpoints:[...rec.checkpoints,checkpoint("4","2026-12-01",0)]},rd,ledger));assert.throws(()=>A.validateReconciliation({...rec,checkpoints:[checkpoint("5","2026-11-30",0)]},rd,ledger));
+const web=Array(C.schemas["WEB DB"].headers.length).fill("");web[0]="bank-real";web[16]="THB";assert.throws(()=>A.validateReconciliation(rec,{...rd,"WEB DB":[web]},ledger));
+const savedRec=R.restore({schema:"Rev37",db:rd,simulationLedger:ledger,reconciliation:rec});assert.equal(savedRec.reconciliation.checkpoints.length,3);assert.deepEqual(R.restore({schema:"Rev37",db:rd}).reconciliation,{links:[],checkpoints:[]});assert.throws(()=>R.restore({schema:"Rev37",db:rd,simulationLedger:ledger,reconciliation:{...rec,links:[{...link,currency:"USD"}]}}));
+assert.equal(rd["FINANCE TX"].length,0);assert.equal(JSON.stringify(ledger),ledgerBefore);
+console.log("PASS: same-date statement comparison, sparse period grouping, changes, duplicate/currency/account validation and legacy restore");
