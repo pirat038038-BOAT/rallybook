@@ -376,3 +376,22 @@ const legacyTemplate={...ruleTemplate};delete legacyTemplate.rules;
 assert.deepEqual({...a.parsePeriodTemplate(JSON.stringify(legacyTemplate)).rules},{tennisFormat:3,badmintonRule:"21"});
 assert.throws(()=>a.parsePeriodTemplate(JSON.stringify({...ruleTemplate,rules:{tennisFormat:4}})));
 console.log("European handicap, diagnostic filter and backward-compatible saved rule profile: PASS");
+
+const mixedConfig=a.periodConfig("Tennis",3,"Points"),mixedBase=[0,0,0,0,0,0],mixedRows=Array.from({length:30},()=>["6","4","3","6","6","2"]);
+const mixedBill={...liveBill,id:"S",unit:"COMPLETED_UNITS"},mixedBills=[mixedBill,{...mixedBill,id:"G",unit:"RAW",line:-3.5}];
+const mixedResults=a.periodCalculate(mixedConfig,mixedBase,mixedRows,mixedBills);
+assert.equal(mixedResults[0].values[0].score,"2:1");assert.equal(mixedResults[0].values[1].score,"15:12");
+assert.ok(Math.abs(mixedResults[0].values[0].net-180)<1e-7);assert.equal(mixedResults[0].values[1].net,-200);
+const pendingMixed=a.periodCalculate(mixedConfig,mixedBase,mixedRows,mixedBills,null,{tennisFormat:5});
+assert.equal(pendingMixed[0].net,null);assert.equal(pendingMixed[0].values[0].gross,null);
+assert.equal(pendingMixed[0].values[0].outcome,"UNRESOLVED PARTIAL");
+assert.throws(()=>a.periodCalculate(mixedConfig,mixedBase,mixedRows,[{...mixedBill,scope:"S1"}]));
+assert.throws(()=>a.periodCalculate(footballPeriods,liveBase,liveRows,[mixedBill]));
+const mixedTemplate=a.makePeriodTemplate("Mixed units",mixedConfig,mixedBase,mixedRows,mixedBills,[]);
+assert.equal(a.parsePeriodTemplate(JSON.stringify(mixedTemplate)).bills[1].unit,"RAW");
+assert.equal(a.parsePeriodTemplate(JSON.stringify(template)).bills[0].unit,"DEFAULT");
+for(const [sport,scores,raw] of [["Volleyball",["25","20","25","22","25","19","0","0","0","0"],"75:61"],["Badminton",["21","19","21","17","0","0"],"42:36"]]){
+ const c=a.periodConfig(sport,scores.length/2,"Units won"),rr=Array.from({length:30},()=>scores.slice()),result=a.periodCalculate(c,Array(scores.length).fill(0),rr,mixedBills)[0];
+ assert.equal(result.values[0].score,sport==="Volleyball"?"3:0":"2:0");assert.equal(result.values[1].score,raw);
+}
+console.log("Independent aggregate units: completed sets/games and raw totals, no premature results, template roundtrip: PASS");
