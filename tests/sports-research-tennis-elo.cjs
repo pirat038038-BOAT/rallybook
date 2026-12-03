@@ -23,7 +23,14 @@ const da='doubles-team/aa',db='doubles-team/bb',dp={[da]:{name:'AA',url:'https:/
 const dr=[...row];dr[3]=da;dr[4]=db;dr[10]='doubles';dr[15]='mixed';
 assert.equal(E.adapt({...doc,players:dp,events:{e:{gender:'mixed',title:'Mixed doubles'}},matches:[dr]},date).rows.length,1);
 assert.equal(E.adapt({...doc,matches:[dr]},date).rows.length,0);
-console.log('24 tennis Elo assertions passed');
+const finished=[...row];finished[16]={statusCode:'FINISHED',participantKeys:[a,b],matchLocalDate:date};
+assert.equal(E.adapt({...doc,matches:[finished]},date).rows.length,1);
+const stale=[...finished];stale[16]={...finished[16],statusCode:'RETIRED'};
+assert.equal(E.adapt({...doc,matches:[stale]},date).rejected.conflict,1);
+const hinted=[...finished];hinted[16]={...finished[16],listingUnconfirmedTerminalStatus:'WALKOVER'};
+assert.equal(E.adapt({...doc,matches:[hinted]},date).rejected.conflict,1);
+assert.equal(E.prepare([E.adapt({...doc,matches:[finished,stale]},date)],q).rows.length,0);
+console.log('28 tennis Elo assertions passed');
 if(process.env.RESEARCH_REAL_ARCHIVE==='1'){
  const fs=require('node:fs'),zlib=require('node:zlib');let accepted=0;
  for(const date of ['2026-11-27','2026-11-28','2026-11-29','2026-11-30','2026-12-01','2026-12-02']){

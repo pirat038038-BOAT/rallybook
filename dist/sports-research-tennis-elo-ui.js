@@ -1,12 +1,13 @@
 (()=>{'use strict';
 const E=window.RallybookTennisElo,$=id=>document.getElementById('elo-'+id),el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n},fmt=v=>v===null||v===undefined?'—':Number(v).toFixed(4);
 let days=[],epoch=0,ctrl=null,loaded='',result=null;
+window.RallybookResearchTennisSample=()=>loaded===key()&&!$('calculate').disabled?{days:days.slice(),from:$('from').value,to:$('to').value}:null;
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()),date=offset=>new Date(Date.parse(today()+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
 $('from').value=date(-30);$('to').value=date(-1);$('split').value=date(-7);
 const key=()=>[$('from').value,$('to').value].join('|');
 function table(host,heads,rows){host.replaceChildren();const wrap=el('div',undefined,host);wrap.className='scroll';const t=el('table',undefined,wrap),h=el('tr',undefined,el('thead',undefined,t));heads.forEach(v=>el('th',v,h));const b=el('tbody',undefined,t);for(const r of rows){const tr=el('tr',undefined,b);r.forEach(v=>el('td',String(v??'—'),tr))}}
 function clearOutput(){result=null;for(const id of ['metrics','training','leaders','chart'])$(id).replaceChildren();$('focus').replaceChildren()}
-function reset(){epoch++;ctrl?.abort();days=[];loaded='';$('calculate').disabled=true;clearOutput();$('status').textContent='เลือกช่วงย้อนหลังสูงสุด 31 วัน ไม่รวมวันนี้ แล้วกดโหลด'}
+function reset(){epoch++;ctrl?.abort();days=[];loaded='';$('calculate').disabled=true;window.dispatchEvent(new Event('rallybook:tennis-sample-changed'));clearOutput();$('status').textContent='เลือกช่วงย้อนหลังสูงสุด 31 วัน ไม่รวมวันนี้ แล้วกดโหลด'}
 async function load(){
  reset();const token=epoch,from=$('from').value,to=$('to').value,a=Date.parse(from+'T00:00:00Z'),b=Date.parse(to+'T00:00:00Z');
  if(!E.dateOk(from)||!E.dateOk(to)||a>b||b-a>=31*86400000||to>=today()){$('status').textContent='ช่วงวันที่ไม่ถูกต้อง (สูงสุด 31 วันย้อนหลัง ไม่รวมวันนี้)';return}
@@ -16,7 +17,7 @@ async function load(){
  async function worker(){while(next<dates.length&&!active.signal.aborted){const d=dates[next++];try{const doc=await window.RallybookResearchArchiveReader('daily/dates/'+d+'.json.gz',active.signal);local.push(E.adapt(doc,d))}catch(e){fail.push(d)}if(epoch===token)$('status').textContent='ตรวจแล้ว '+(local.length+fail.length)+' / '+dates.length+' วัน'}}
  try{await Promise.all([worker(),worker()])}finally{clearTimeout(timer)}
  if(token!==epoch)return;
- days=local;loaded=key();$('calculate').disabled=local.length!==dates.length;
+ days=local;loaded=key();$('calculate').disabled=local.length!==dates.length;window.dispatchEvent(new Event('rallybook:tennis-sample-changed'));
  const counts={};let n=0,ok=0;for(const d of local){n+=d.inputCount;ok+=d.rows.length;for(const [k,v] of Object.entries(d.rejected))counts[k]=(counts[k]||0)+v}
  $('status').textContent='โหลด '+local.length+'/'+dates.length+' วัน · แถวต้นทาง '+n+' · ผ่านตัวแปลง '+ok+' · ตัดออก '+JSON.stringify(counts)+(fail.length?' · โหลดไม่ได้ '+fail.join(', '):'')+(local.length!==dates.length?' · ไม่อนุญาตคำนวณเมื่อช่วงข้อมูลขาด':'');
 }

@@ -29,26 +29,26 @@ function scoreWinner(score,best){
 }
 function adapt(doc,date){
  if(!dateOk(date)||doc?.date!==date||!Array.isArray(doc.matches)||!doc.players||!doc.events||doc.matches.length>20000)throw Error('Invalid tennis archive');
- const rows=[],rejected={};const reject=k=>{rejected[k]=(rejected[k]||0)+1};
+ const rows=[],rejected={},rawIds=doc.matches.filter(r=>Array.isArray(r)&&typeof r[0]==='string'&&/^te-\d+$/.test(r[0])).map(r=>r[0]);const reject=k=>{rejected[k]=(rejected[k]||0)+1};
  for(const r of doc.matches){
   if(!Array.isArray(r)||typeof r[0]!=='string'||!/^te-\d+$/.test(r[0])){reject('schema');continue}
   if(r[5]!=='completed'||![1,2].includes(r[6])){reject('not_completed');continue}
   const e=Object.hasOwn(doc.events,r[2])?doc.events[r[2]]:null,g=r[15],d=r[10],v=r[16];
   if(!e||!genders.includes(g)||!disciplines.includes(d)||d==='singles'&&g==='mixed'||e.gender&&e.gender!==g){reject('scope');continue}
   if(r[11]!=='Thailand'||!dateOk(r[12])||Math.abs(Date.parse(date)-Date.parse(r[12]))>86400000){reject('date_basis');continue}
-  if(v&&(v.sourceConflicts||v.resultConflict||v.detailUnconfirmedTerminalStatus||v.statusCode&&v.statusCode!=='COMPLETED'||v.matchLocalDate&&v.matchLocalDate!==date||v.participantKeys&&(!Array.isArray(v.participantKeys)||v.participantKeys[0]!==r[3]||v.participantKeys[1]!==r[4]))){reject('conflict');continue}
+  if(v&&(v.sourceConflicts||v.resultConflict||v.detailUnconfirmedTerminalStatus||v.listingUnconfirmedTerminalStatus||v.statusCode&&v.statusCode!=='FINISHED'||v.matchLocalDate&&v.matchLocalDate!==date||v.participantKeys&&(!Array.isArray(v.participantKeys)||v.participantKeys[0]!==r[3]||v.participantKeys[1]!==r[4]))){reject('conflict');continue}
   if(scoreWinner(r[7],bestOf(e,g,d,r[9]))!==r[6]){reject('score');continue}
   const a=identity(r[3],Object.hasOwn(doc.players,r[3])?doc.players[r[3]]:null,g,d),b=identity(r[4],Object.hasOwn(doc.players,r[4])?doc.players[r[4]]:null,g,d);
   if(!a||!b||a.id===b.id){reject('identity');continue}
   const s=String(e.surface||'').trim().toLowerCase();
   rows.push({id:r[0],date,availableDay:date>r[12]?date:r[12],gender:g,discipline:d,surface:surfaces.includes(s)?s:'',aKey:a.id,bKey:b.id,a:a.name,b:b.name,winner:r[6]});
  }
- return {rows,rejected,inputCount:doc.matches.length};
+ return {rows,rejected,rawIds,inputCount:doc.matches.length};
 }
 function prepare(days,q){
  if(!genders.includes(q.gender)||!disciplines.includes(q.discipline)||q.gender==='mixed'&&q.discipline==='singles'||q.surface&&!surfaces.includes(q.surface)||!dateOk(q.from)||!dateOk(q.to)||!dateOk(q.split)||!(q.from<q.split&&q.split<=q.to))throw Error('Invalid Elo scope');
  const all=days.flatMap(d=>d.rows),ids=new Map();
- for(const r of all)ids.set(r.id,(ids.get(r.id)||0)+1);
+ for(const d of days)for(const id of d.rawIds||d.rows.map(r=>r.id))ids.set(id,(ids.get(id)||0)+1);
  const scoped=all.filter(r=>r.gender===q.gender&&r.discipline===q.discipline&&(!q.surface||r.surface===q.surface)&&r.availableDay>=q.from&&r.availableDay<=q.to);
  const rows=scoped.filter(r=>ids.get(r.id)===1).sort((a,b)=>a.availableDay.localeCompare(b.availableDay)||a.id.localeCompare(b.id));
  return {rows,duplicates:scoped.length-rows.length};
