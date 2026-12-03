@@ -218,7 +218,7 @@ mg=M['basketball_metadata'].__globals__
 calls=[];mp={'league':'12','season':'2026-2027'}
 def fake_meta_fetch(sport,path,params,report,day):
  calls.append((sport,path,params));report['requests']+=1;return []
-fake_module={'choose':lambda *a:mp,'store':lambda *a,**k:{'status':'ok'}}
+fake_module={'endpoint_pause':lambda *a:None,'choose':lambda *a:mp,'store':lambda *a,**k:{'status':'ok'}}
 fake_leagues={'due':lambda *a:False}
 # 09:00 UTC = 16:00 Bangkok: dedicated team slot.
 with _patch.dict(mg,{'now':lambda:cstamp.replace(hour=9,minute=0),'fetch':fake_meta_fetch}),_patch.object(mg['runpy'],'run_path',return_value=fake_module):
@@ -226,7 +226,7 @@ with _patch.dict(mg,{'now':lambda:cstamp.replace(hour=9,minute=0),'fetch':fake_m
  assert M['basketball_metadata']([],report,'2026-12-01',True,fake_leagues)
  assert report['requests']==2 and calls==[('basketball','/teams',mp)]
  assert report['status']=='games_and_team_directory'
-with _patch.dict(mg,{'now':lambda:cstamp.replace(hour=9,minute=0),'fetch':fake_meta_fetch}),_patch.object(mg['runpy'],'run_path',return_value={'choose':lambda *a:None}):
+with _patch.dict(mg,{'now':lambda:cstamp.replace(hour=9,minute=0),'fetch':fake_meta_fetch}),_patch.object(mg['runpy'],'run_path',return_value={'endpoint_pause':lambda *a:None,'choose':lambda *a:None}):
  report={'requests':1}
  assert not M['basketball_metadata']([],report,'2026-12-01',True,fake_leagues)
  assert report['requests']==1
@@ -442,3 +442,42 @@ with tempfile.TemporaryDirectory() as tmp:
    assert report['requests']==1 and denial_path.read_bytes()==prior
 assert M['CAP']==2
 print('PASS distinct extended calendar denials, rolling 24-hour evidence, successful recovery and no reservation-expired pseudo-attempts')
+
+# Endpoint-specific backoff uses only validated existing cache observations.
+# No new network calls, no permanent entitlement assumption or shared cooldown.
+t=dt.datetime.fromisoformat('2026-12-03T05:00:00+00:00')
+T=runpy.run_path(str(ROOT/'scripts/api-basketball-team-directory.py'))
+S=runpy.run_path(str(ROOT/'scripts/api-basketball-standings.py'))
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp)
+ for lid in ('116','360'):
+  T['store'](root,{'league':lid,'season':'2026-2027'},[],t,denied=True)
+  if lid=='116':assert T['endpoint_pause'](root,t) is None
+ assert T['endpoint_pause'](root,t)==t+dt.timedelta(hours=24)
+ assert S['endpoint_pause'](root,t) is None
+ assert T['endpoint_pause'](root,t+dt.timedelta(hours=24)) is None
+ assert T['endpoint_pause'](root,t-dt.timedelta(seconds=1)) is None
+ # A successful subsequent team response resets the denial streak.
+ T['store'](root,{'league':'423','season':'2026-2027'},[{'id':1,'name':'Verified team'}],t+dt.timedelta(hours=1))
+ assert T['endpoint_pause'](root,t+dt.timedelta(hours=1)) is None
+ for lid in ('116','423'):
+  S['store'](root,{'league':lid,'season':'2026-2027'},[],t,denied=True)
+ assert S['endpoint_pause'](root,t)==t+dt.timedelta(hours=24)
+ # Same league across seasons is still a single denied league.
+ other=root/'other'
+ for season in ('2025-2026','2026-2027'):
+  T['store'](other,{'league':'116','season':season},[],t,denied=True)
+ assert T['endpoint_pause'](other,t) is None
+ # Malformed and wrong-scope envelopes cannot trigger endpoint backoff.
+ T['M']['save'](T['path'](other,'360','2026-2027'),{'provider':'API-Basketball','sourceOnly':True,'leagueId':'999','season':'2026-2027','status':'plan_restricted','attemptedAt':t.isoformat(),'teams':[]})
+ assert T['endpoint_pause'](other,t) is None
+ # A paused endpoint leaves the second call available to the existing fallback.
+ calls.clear()
+ paused={'endpoint_pause':lambda *a:t+dt.timedelta(hours=24),'choose':lambda *a:(_ for _ in ()).throw(AssertionError('paused scope selected'))}
+ with _patch.dict(mg,{'now':lambda:t.replace(hour=9),'fetch':fake_meta_fetch}),_patch.object(mg['runpy'],'run_path',return_value=paused):
+  report={'requests':1}
+  assert not M['basketball_metadata']([],report,'2026-12-03',True,fake_leagues)
+  assert report['requests']==1 and not calls
+  assert 'teams' in report['metadataBackoff']
+assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
+print('PASS distinct metadata endpoint denial backoff, success reset, independent endpoint scopes and no extra requests')

@@ -12,6 +12,8 @@ def path(dist,lid,season):
 def count(v):
     return v if type(v) is int and 0<=v<=1000000 else None
 def obj(v):return v if isinstance(v,dict) else {}
+def endpoint_pause(dist,stamp):
+    return T['metadata_pause'](dist,'standings',stamp)
 def choose(dist,games,stamp):
     counts=Counter()
     for g in games:
