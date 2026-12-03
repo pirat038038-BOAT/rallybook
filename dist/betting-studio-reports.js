@@ -1,5 +1,5 @@
 /* Rev33 REAL SUMMARY / REPORT VIEW, plus session restore validation. */
-(function(root,factory){if(typeof module==="object"&&module.exports)module.exports=factory(require("./betting-studio-core.js"),require("./betting-studio-dropdowns.js"));else root.BettingStudioReports=factory(root.BettingStudioCore,root.BettingDropdowns);})(globalThis,function(C,D){"use strict";
+(function(root,factory){if(typeof module==="object"&&module.exports)module.exports=factory(require("./betting-studio-core.js"),require("./betting-studio-dropdowns.js"),require("./betting-studio-archive.js"));else root.BettingStudioReports=factory(root.BettingStudioCore,root.BettingDropdowns,root.BettingArchive);})(globalThis,function(C,D,A){"use strict";
 const norm=v=>String(v??"").trim().replace(/\s+/g," ").toUpperCase(),same=(a,b)=>norm(a)===norm(b),all=v=>!norm(v)||norm(v)==="ALL";
 const order=["MATCH DB","SCORE DB","BANK DB","CONTACT DB","ATM DB","WEB DB","MEMBER DB","FINANCE TX","CRYPTO ACCOUNTS","CRYPTO WALLET","CRYPTO TX","SIM SCORE","BET DB"];
 const detail=["1","X","2","12","1X","X2","Over","Under","Handicap ได้","Handicap เสีย","Handicap คืน","อื่นๆ / รอตรวจ"];
@@ -15,5 +15,5 @@ function restore(payload){if(!payload||payload.schema!=="Rev37"||!payload.db||ty
 const catalog=D.create();if(payload.catalog!==undefined){if(!payload.catalog||typeof payload.catalog!=="object")throw Error("Invalid dropdown catalog");for(const k of D.names){const v=payload.catalog[k];if(v===undefined)continue;if(!Array.isArray(v)||v.length>195||v.some(x=>typeof x!=="string"||x.length>2000))throw Error("Invalid catalog: "+k);catalog[k]=D.clean(v);}}
 const cursors={};for(const t of order){const n=payload.cursors?.[t]??0;if(!Number.isSafeInteger(n)||n<0||n>db[t].length)throw Error("Invalid export cursor: "+t);cursors[t]=n;}
 const log=payload.log??[];if(!Array.isArray(log)||log.length>20000||log.some(r=>!Array.isArray(r)||r.length!==4||r.some(v=>typeof v!=="string"&&typeof v!=="number")))throw Error("Invalid log");
-return {db,catalog,cursors,log:log.map(r=>r.slice())};}
+return {db,catalog,cursors,log:log.map(r=>r.slice()),archive:A.validate(payload.archive,db)};}
 return {report,restore,order,detail,short};});
