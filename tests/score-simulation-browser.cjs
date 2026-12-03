@@ -1,0 +1,60 @@
+
+// Isolated browser smoke test on repository assets (not a production deployment).
+const {chromium}=require("playwright");
+const fs=require("node:fs"),path=require("node:path"),http=require("node:http"),assert=require("node:assert/strict");
+const root=path.resolve(__dirname,"../dist");
+const server=http.createServer((req,res)=>{
+ try{const u=new URL(req.url,"http://127.0.0.1");const p=u.pathname.replace(/^\/api\/data\//,"/");const file=path.resolve(root,"."+p);
+ if(!file.startsWith(root+path.sep)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}
+ const type=file.endsWith(".js")?"application/javascript":file.endsWith(".html")?"text/html":file.endsWith(".css")?"text/css":file.endsWith(".json")?"application/json":"application/octet-stream";
+ res.writeHead(200,{"Content-Type":type});fs.createReadStream(file).pipe(res);
+ }catch{res.writeHead(404).end();}
+});
+(async()=>{
+ let browser;
+ try{
+ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+ browser=await chromium.launch({headless:true});
+ const page=await browser.newPage({acceptDownloads:true}),errors=[];
+ page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
+ await page.goto("http://127.0.0.1:"+server.address().port+"/score-simulation.html");
+ await page.waitForSelector("#resultGrid tbody tr");
+ assert.equal(await page.locator("#resultGrid tbody tr").count(),30);
+ assert.equal(await page.locator("#engineGrid tbody tr").count(),240);
+ // Export the generated XLSX and reimport through the actual file input.
+ const download=page.waitForEvent("download");await page.locator("#snapshotExcel").click();
+ const xlsx=await download;await page.locator("#file").setInputFiles(await xlsx.path());
+ // Browser download path may omit the filename; specify it explicitly.
+ const xlsxBytes=fs.readFileSync(await xlsx.path());
+ await page.locator("#file").setInputFiles({name:"snapshot.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:xlsxBytes});
+ await page.locator("#preview").click();await page.waitForFunction(()=>!document.getElementById("apply").disabled);
+ assert.match(await page.locator("#auditBox").innerText(),/860/);
+ await page.locator("#apply").click();
+ await page.locator("#libraryName").fill("Browser fixture one");await page.locator("#libraryNew").click();
+ await page.locator("#libraryName").fill("Browser fixture two");await page.locator("#libraryNew").click();
+ assert.equal(await page.locator("#libraryGrid tbody tr").count(),2);
+ // Manual archived-score review.
+ await page.locator("#actualSource").selectOption({index:1});
+ for(const [id,value] of Object.entries({actualMatchId:"browser-match",actualDate:"2026-12-02",actualTeamA:"A",actualTeamB:"B",actualEvidence:"Synthetic browser test"}))await page.locator("#"+id).fill(value);
+ for(let i=0;i<4;i++)await page.locator("#actualScore"+i).fill("0");
+ await page.locator("#actualConfirm").check();await page.locator("#actualPreview").click();
+ assert.equal(await page.locator("#actualBills tbody tr").count(),8);
+ await page.locator("#actualSave").click();assert.equal(await page.locator("#actualHistory tbody tr").count(),1);
+ // Existing same-origin archived data, not a new provider call.
+ await page.locator("#fixtureDate").fill("2026-12-02");await page.locator("#fixtureLoad").click();
+ await page.waitForFunction(()=>document.querySelectorAll("#fixtureGrid tbody tr").length===225);
+ // Combine two saved snapshots and verify backup/restore.
+ await page.locator("#multiCount").selectOption("2");
+ const rows=page.locator("#multiInputs .multi-row");
+ for(let i=0;i<2;i++){await rows.nth(i).locator("input").fill("browser-"+i);await rows.nth(i).locator("select").selectOption({index:i+1});}
+ await page.locator("#multiUnit").fill("THB");await page.locator("#multiConfirm").check();await page.locator("#multiCalculate").click();
+ assert.equal(await page.locator("#multiGrid tbody tr").count(),30);
+ await page.locator("#multiName").fill("Browser review");const event=page.waitForEvent("download");await page.locator("#multiBackup").click();
+ const json=await event;const buf=fs.readFileSync(await json.path());
+ await page.reload();await page.locator("#multiFile").setInputFiles({name:"review.json",mimeType:"application/json",buffer:buf});await page.locator("#multiRestore").click();
+ await page.waitForFunction(()=>document.querySelectorAll("#multiGrid tbody tr").length===30);
+ assert.equal(await page.locator("#libraryGrid tbody tr").count(),2);
+ assert.equal(await page.locator("#actualHistory tbody tr").count(),1);
+ assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
+ }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(e=>{console.error(e);process.exitCode=1;});
