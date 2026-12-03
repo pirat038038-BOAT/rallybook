@@ -105,3 +105,14 @@ for(const needle of ['xl/charts/chart1.xml','xl/drawings/drawing1.xml','xl/works
 assert(chartZip.includes('<c:pt idx="0"><c:v>1.8</c:v></c:pt>')&&chartZip.includes('<c:pt idx="2"><c:v>2.1</c:v></c:pt>'));
 assert(!Buffer.from(E.workbook([{name:'normal',rows:[['A'],[1]]}])).toString('utf8').includes('xl/charts/'));
 console.log('PASS: native Excel chart XML, data cache, relationships, and legacy chart-free exports.');
+
+// Tournament table rows have an accessible checkbox and a separate title button.
+const selection=[{closest:selector=>selector==='[data-tournament-row]'?{querySelector:()=>cell('ITF W35')}:null,getAttribute:()=>null},
+ {closest:()=>null,getAttribute:()=> 'WTA 125'}, {closest:()=>null,getAttribute:()=>null}];
+const exportSection={querySelectorAll:selector=>selector.includes('#event-list')?(assert(selector.includes(':not([data-tournament-master])')),selection):[]};
+const exportRoot={querySelector:()=>null,querySelectorAll:()=>[tennis],closest:()=>exportSection};
+context.document.querySelector=()=>exportRoot;
+context.getComputedStyle=()=>({display:'table'});
+context.location={href:'https://example.test/?section=daily'};
+const selectedSheet=E.collect('#daily-results')[0];
+assert.equal(selectedSheet.rows.find(r=>r[0]==='ทัวร์นาเมนต์ที่เลือก')[1],'ITF W35\nWTA 125');
