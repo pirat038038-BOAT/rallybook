@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity,periodActualReview};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity,periodActualReview,validateMpReviewRecord,validateMpReviewHistory,loadMpReviewHistory,saveMpReviewHistory,addMpReviewHistory};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -441,3 +441,21 @@ const notPlayedReview=a.periodActualReview(notPlayedTemplate,[6,4,6,4,0,0],true)
 assert.equal(notPlayedReview.actual.net,null);assert.equal(notPlayedReview.actual.values[0].outcome,"UNRESOLVED NOT PLAYED");assert.equal(notPlayedReview.range,"UNRESOLVED");
 assert.equal(notPlayedTemplate.rows[0][4],"6");
 console.log("Multi-period retrospective review: frozen source, score checks, complete-only comparison and unplayed-period guard: PASS");
+
+let reviewHistoryRaw=null;
+const reviewHistoryStore={getItem:()=>reviewHistoryRaw,setItem:(k,v)=>{reviewHistoryRaw=v;}};
+const reviewRecordV4={id:"rv4",matchId:boundTemplate.fixture.matchId,evidence:"Synthetic review",reviewedAt:"2026-12-03T12:30:00Z",confirmed:true,template:boundTemplate,scores:[1,0,1,0]};
+const historyEmpty=a.loadMpReviewHistory(reviewHistoryStore);
+assert.equal(historyEmpty.items.length,0);
+const savedHistory=a.saveMpReviewHistory(reviewHistoryStore,a.addMpReviewHistory(historyEmpty,reviewRecordV4));
+assert.equal(savedHistory.items.length,1);assert.equal(historyEmpty.items.length,0);
+const reopenedV4=a.validateMpReviewRecord(a.loadMpReviewHistory(reviewHistoryStore).items[0]);
+assert.ok(Math.abs(reopenedV4.review.actual.net-180)<1e-7);assert.equal(reopenedV4.review.comparisons.length,30);
+assert.throws(()=>a.addMpReviewHistory(savedHistory,{...reviewRecordV4,id:"different-id"}));
+assert.throws(()=>a.validateMpReviewRecord({...reviewRecordV4,matchId:"wrong"}));
+assert.throws(()=>a.validateMpReviewRecord({...reviewRecordV4,confirmed:false}));
+assert.throws(()=>a.validateMpReviewRecord({...reviewRecordV4,scores:[0,0,1,0]}));
+assert.throws(()=>a.validateMpReviewHistory({version:1,items:Array.from({length:51},(_,i)=>({...reviewRecordV4,id:String(i)}))}));
+assert.equal(a.validateMpReviewRecord({...reviewRecordV4,net:999999}).record.net,undefined);
+a.saveMpReviewHistory(reviewHistoryStore,{version:1,items:[]});assert.equal(a.loadMpReviewHistory(reviewHistoryStore).items.length,0);
+console.log("Retrospective history: local persistence, independent frozen source, duplicate/mismatch guards and recomputation: PASS");
