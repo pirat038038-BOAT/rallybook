@@ -4,10 +4,10 @@ const fs=require("node:fs");
 const vm=require("node:vm");
 const path=require("node:path");
 const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf8");
-const sandbox={TextDecoder,console};
+const sandbox={TextDecoder,TextEncoder,Blob,console};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -56,3 +56,6 @@ assert.ok(audit.issues.some(x=>x[0]==="ENGINE"&&x[1]==="O4"));
 sheets.BETS.E4.formula="1+1";assert.throws(()=>mapWorkbook(sheets),/สูตร/);
 delete sheets.BETS.E4.formula;sheets.SCENARIOS.C5.value=-1;assert.throws(()=>mapWorkbook(sheets));
 console.log("12 reference cases + validation, metrics, workbook mapping: PASS");
+// Eight-sheet snapshot round trip and CSV validation.
+const a=sandbox.api;const snapshot=a.snapshotSheets(a.defaults());const csv=a.encodeSnapshotCsv(snapshot);const imported=a.mapWorkbook(a.decodeSnapshotCsv(csv));assert.equal(JSON.stringify(imported),JSON.stringify(a.defaults()));assert.equal(a.reconcileWorkbook(snapshot,imported).issues.length,0);assert.throws(()=>a.decodeSnapshotCsv(csv+'\r\n"START","A1","123"'));assert.throws(()=>a.decodeSnapshotCsv("invalid"));const sample=a.defaults();sample.bets[0][9]='ไทย, "quote"\n=not a formula';assert.equal(a.mapWorkbook(a.decodeSnapshotCsv(a.encodeSnapshotCsv(a.snapshotSheets(sample)))).bets[0][9],sample.bets[0][9]);
+(async()=>{const blob=a.snapshotXlsx(snapshot);const get=await a.unzip(blob);const wb=new TextDecoder().decode(await get("xl/workbook.xml"));for(const name of ["START","CONFIG","BETS","SCENARIOS","ENGINE","RESULTS","RULES","TEST_CASES"])assert.ok(wb.includes('name="'+name+'"'));const eng=new TextDecoder().decode(await get("xl/worksheets/sheet5.xml"));assert.equal((eng.match(/<row r="/g)||[]).length,242);assert.ok(!eng.includes("<f>"));console.log("CSV roundtrip and XLSX archive inspection: PASS");})().catch(e=>{console.error(e);process.exitCode=1;});
