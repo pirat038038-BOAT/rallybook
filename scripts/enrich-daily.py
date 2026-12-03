@@ -149,6 +149,32 @@ def load_retained_evidence():
         return retained_edition_evidence(surfaces,calendar)
     except (OSError,ValueError,KeyError,TypeError):return {},{}
 
+def consensus_edition_metadata(records, recurring=False):
+    """Reuse agreement on values, preserving an actual source for each field."""
+    surfaces={(e['surface'],e.get('venue'),e['surfaceSource']) for e in records if verified_surface(e) and isinstance(e.get('surfaceSource'),str) and e['surfaceSource'].startswith('https://')}
+    prizes={(e['prize'],e['currency'],e['prizeSource']) for e in records if valid_prize(e) and isinstance(e.get('prizeSource'),str) and e['prizeSource'].startswith('https://')}
+    out={}
+    if recurring:
+        # A season-long series URL may represent distinct weekly events.
+        # Preserve the existing stricter single-observation rule.
+        if len(surfaces)==1:out.update(zip(('surface','venue','surfaceSource'),next(iter(surfaces))))
+        if len(prizes)==1:out.update(zip(('prize','currency','prizeSource'),next(iter(prizes))))
+        return out
+    courts={s[0] for s in surfaces}
+    amounts={(p[0],p[1]) for p in prizes}
+    if len(courts)==1:
+        court=next(iter(courts))
+        venues={s[1] for s in surfaces if s[1] in ('I','O')}
+        venue=next(iter(venues)) if len(venues)==1 else None
+        # When retaining venue, choose a source that actually observed it.
+        source=min(s[2] for s in surfaces if venue is None or s[1]==venue)
+        out.update(surface=court,surfaceSource=source)
+        if venue is not None:out['venue']=venue
+    if len(amounts)==1:
+        amount,currency=next(iter(amounts))
+        out.update(prize=amount,currency=currency,prizeSource=min(p[2] for p in prizes))
+    return out
+
 def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=None):
     # Cover current and historical dated fixtures, with one lookup per exact
     # edition, a bounded batch and retry clock saved in the dated records.
@@ -171,6 +197,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             if d.get('date','')>=cutoff:recent.add(u)
     direct,dated=retained if retained is not None else load_retained_evidence()
     report['retainedEvidenceFields']=0
+    report['consensusEvidenceFields']=0
     # Apply only to dated records inside the verified calendar interval.
     for d in documents:
         for e in d.get('events',{}).values():
@@ -192,13 +219,13 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
         # not elevated to new proof.
         override=overrides.get(u,{})
         for e in records:report['filledFields']+=apply_exact_metadata(e,override)
-        # Reuse only mutually consistent, explicitly sourced fields.
-        surfaces={(e['surface'],e.get('venue'),e['surfaceSource']) for e in records if verified_surface(e) and e.get('surfaceSource')}
-        prizes={(e['prize'],e['currency'],e['prizeSource']) for e in records if valid_prize(e) and e.get('prizeSource')}
-        cached={}
-        if len(surfaces)==1:cached.update(zip(('surface','venue','surfaceSource'),next(iter(surfaces))))
-        if len(prizes)==1:cached.update(zip(('prize','currency','prizeSource'),next(iter(prizes))))
-        for e in records:report['filledFields']+=apply_exact_metadata(e,cached)
+        # A different source URL is not a different observed value.
+        # Do not broaden cross-day reuse for recurring UTR series URLs.
+        cached=consensus_edition_metadata(records, recurring=bool(re.search(r'\butr\b|/utr-',u,re.I)))
+        for e in records:
+            n=apply_exact_metadata(e,cached)
+            report['consensusEvidenceFields']+=n
+            report['filledFields']+=n
         if all(verified_surface(e) and valid_prize(e) for e in records):continue
         times=[]
         for e in records:
