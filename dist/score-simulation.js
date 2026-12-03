@@ -1215,11 +1215,31 @@ function mpEntrySelect(b){
  e.disabled=!mpObservation;return e;
 }
 
-function periodCalculate(c,bases,rows,bills,observation=null){
+
+/* Explicit per-item aggregate unit; legacy templates continue to use their original metric. */
+function periodItemUnits(c,b){
+ const unit=b.unit||"DEFAULT";
+ if(!["DEFAULT","RAW","COMPLETED_UNITS"].includes(unit))throw Error("หน่วยรายการไม่ถูกต้อง");
+ if(unit!=="DEFAULT"&&(!["Tennis","Volleyball","Badminton"].includes(c.sport)||b.scope!=="TOTAL"||(b.basis||"FULL")!=="FULL"))throw Error("หน่วยแยกรายการใช้เฉพาะ TOTAL แบบ FULL ของกีฬาเซต/เกม");
+ return unit;
+}
+function explicitPeriodScore(c,phases,unit,rules){
+ const audit=periodRulesAudit(c,phases,rules);
+ if(audit.status!=="COMPLETE")return {score:null,reason:"UNRESOLVED "+audit.status};
+ if(unit==="COMPLETED_UNITS")return {score:audit.units.split(":").map(Number)};
+ return {score:phases.reduce(([a,b],p)=>{const [x,y]=p.split(":").map(Number);return [a+x,b+y];},[0,0])};
+}
+function mpUnitSelect(b){
+ const available=["Tennis","Volleyball","Badminton"].includes(mpConfig.sport)&&b.scope==="TOTAL"&&(b.basis||"FULL")==="FULL";
+ const e=advSelect(available?["DEFAULT","RAW","COMPLETED_UNITS"]:["DEFAULT"],b.unit||"DEFAULT",v=>{b.unit=v;mpRecalculate();});
+ e.disabled=!available;return e;
+}
+
+function periodCalculate(c,bases,rows,bills,observation=null,rules={}){
  c=periodConfig(c.sport,c.count,c.metric);
  if(!Array.isArray(rows)||rows.length<30||rows.length>300||!Array.isArray(bills)||bills.length<1||bills.length>40||new Set(bills.map(b=>b.id)).size!==bills.length)throw Error("ต้องมี 30–300 สกอร์และ 1–40 รายการ ID ไม่ซ้ำ");
  const snap=observation?liveScenarioCheck(c,bases,rows,observation):null;
- const entries=bills.map(b=>billObservation(c,b,snap));
+ const entries=bills.map(b=>billObservation(c,b,snap)),units=bills.map(b=>periodItemUnits(c,b));rules=periodRuleOptions(rules);
  for(const b of bills){
   if(!["FULL","REMAINING"].includes(b.basis||"FULL"))throw Error("ฐานคำนวณไม่ถูกต้อง");
   if(b.basis==="REMAINING"&&(!snap||b.market==="HTFT"))throw Error("REMAINING ต้องมี Snapshot และไม่ใช่ HT/FT");
@@ -1230,16 +1250,18 @@ function periodCalculate(c,bases,rows,bills,observation=null){
   }else{if(b.scope==="HT/FT")throw Error("เลือก Market HTFT สำหรับช่วง HT/FT");advancedBillValid(b);}
  }
  return rows.map((row,i)=>{
-  const total=periodScore(row,bases,c,"TOTAL");
+  const total=periodScore(row,bases,c,"TOTAL"),phases=c.labels.map(label=>periodScore(row,bases,c,label).join(":"));
   const values=bills.map((b,index)=>{
    if(b.market==="HTFT"){
     const half=periodScore(row,bases,c,"H1"),actual=periodOutcome(...half)+"/"+periodOutcome(...total),win=actual===b.pick;
     return {score:half.join(":")+" / "+total.join(":"),net:win?b.stake*(b.odds-1):-b.stake,gross:win?b.stake*b.odds:0,outcome:win?"WIN":"LOSS"};
    }
-   const score=liveAppliedScore(c,row,bases,b,entries[index]),v=advancedSettle(b,...score);
+   const applied=units[index]==="DEFAULT"?{score:liveAppliedScore(c,row,bases,b,entries[index])}:explicitPeriodScore(c,phases,units[index],rules);
+   if(!applied.score)return {score:"—",net:null,gross:null,outcome:applied.reason};
+   const score=applied.score,v=advancedSettle(b,...score);
    return {...v,score:score.join(":"),gross:modelReturn(v.net,b.stake)};
   });
-  return {id:i+1,total:total.join(":"),phases:c.labels.map(label=>periodScore(row,bases,c,label).join(":")),values,net:values.some(v=>v.net===null)?null:values.reduce((n,v)=>n+v.net,0)};
+  return {id:i+1,total:total.join(":"),phases,values,net:values.some(v=>v.net===null)?null:values.reduce((n,v)=>n+v.net,0)};
  });
 }
 let mpConfig=periodConfig("Football",2,"Points"),mpBases=[0,0,0,0],mpRows=[],mpBills=[],mpResults=null;
@@ -1254,15 +1276,15 @@ function mpInput(value,change,type="text"){const e=el("input");e.type=type;e.val
 function mpRenderRows(){table("mpScoreGrid",["No.",...mpConfig.labels.flatMap(l=>[l+" A",l+" B"])],mpRows.map((r,i)=>[i+1,...r.map((v,j)=>Object.assign(mpInput(v,x=>r[j]=x),{disabled:!!mpObservation&&Math.floor(j/2)<mpObservation.phase}))]));}
 function mpRenderBills(){
  const markets=[...Object.keys(advancedMarketPicks),...(periodScopes(mpConfig).includes("HT/FT")?["HTFT"]:[])];
- table("mpBillGrid",["ID","ช่วง","Market","Pick","Line","Exact A","Exact B","Odds","ทุนสมมติ","ฐานคำนวณ","Snapshot","ลบ"],mpBills.map((b,i)=>{
+ table("mpBillGrid",["ID","ช่วง","Market","Pick","Line","Exact A","Exact B","Odds","ทุนสมมติ","ฐานคำนวณ","หน่วยรายการ","Snapshot","ลบ"],mpBills.map((b,i)=>{
  const del=el("button","ลบ");del.disabled=mpBills.length===1;del.addEventListener("click",()=>{mpBills.splice(i,1);mpRenderBills();mpRecalculate();});
- return [mpInput(b.id,v=>b.id=v),advSelect(periodScopes(mpConfig),b.scope,v=>{b.scope=v;if(v==="HT/FT"){b.market="HTFT";b.pick=periodHTFT[0];}else if(b.market==="HTFT"){b.market="1X2";b.pick="1";}mpRenderBills();mpRecalculate();}),advSelect(markets,b.market,v=>{b.market=v;b.pick=v==="HTFT"?periodHTFT[0]:advancedMarketPicks[v][0];if(v==="HTFT")b.scope="HT/FT";else if(b.scope==="HT/FT")b.scope="TOTAL";if(v==="WIN_MARGIN"&&(!Number.isInteger(b.line)||b.line<1))b.line=1;if(v==="EH"&&!Number.isInteger(b.line))b.line=0;mpRenderBills();mpRecalculate();}),advSelect(b.market==="HTFT"?periodHTFT:advancedMarketPicks[b.market],b.pick,v=>{b.pick=v;mpRecalculate();}),...["line","targetA","targetB","odds","stake"].map(k=>{const e=mpInput(b[k],v=>b[k]=advNumber(v),"number");e.disabled=k==="line"?!["AH","OU","TEAM_OU","WIN_MARGIN","EH"].includes(b.market):["targetA","targetB"].includes(k)&&b.market!=="CORRECT_SCORE";return e;}),advSelect(mpObservation?["FULL","REMAINING"]:["FULL"],b.basis||"FULL",v=>{b.basis=v;mpRecalculate();}),mpEntrySelect(b),del];
+ return [mpInput(b.id,v=>b.id=v),advSelect(periodScopes(mpConfig),b.scope,v=>{b.scope=v;if(v!=="TOTAL")b.unit="DEFAULT";if(v==="HT/FT"){b.market="HTFT";b.pick=periodHTFT[0];}else if(b.market==="HTFT"){b.market="1X2";b.pick="1";}mpRenderBills();mpRecalculate();}),advSelect(markets,b.market,v=>{b.market=v;b.pick=v==="HTFT"?periodHTFT[0]:advancedMarketPicks[v][0];if(v==="HTFT"){b.scope="HT/FT";b.unit="DEFAULT";}else if(b.scope==="HT/FT")b.scope="TOTAL";if(v==="WIN_MARGIN"&&(!Number.isInteger(b.line)||b.line<1))b.line=1;if(v==="EH"&&!Number.isInteger(b.line))b.line=0;mpRenderBills();mpRecalculate();}),advSelect(b.market==="HTFT"?periodHTFT:advancedMarketPicks[b.market],b.pick,v=>{b.pick=v;mpRecalculate();}),...["line","targetA","targetB","odds","stake"].map(k=>{const e=mpInput(b[k],v=>b[k]=advNumber(v),"number");e.disabled=k==="line"?!["AH","OU","TEAM_OU","WIN_MARGIN","EH"].includes(b.market):["targetA","targetB"].includes(k)&&b.market!=="CORRECT_SCORE";return e;}),advSelect(mpObservation?["FULL","REMAINING"]:["FULL"],b.basis||"FULL",v=>{b.basis=v;if(v==="REMAINING")b.unit="DEFAULT";mpRenderBills();mpRecalculate();}),mpUnitSelect(b),mpEntrySelect(b),del];
  }));
 }
 function mpRecalculate(){
  mpResults=null;$("mpExport").disabled=true;for(const id of ["mpResultGrid","mpDetailGrid","mpRuleSummary","mpRuleGrid"])$(id).replaceChildren();$("mpFilterStatus").textContent="";
  try{
- const rows=periodCalculate(mpConfig,mpBases,mpRows,mpBills,mpObservation);
+ const rows=periodCalculate(mpConfig,mpBases,mpRows,mpBills,mpObservation,mpRuleOptions());
  mpResults=rows;mpRuleReport();$("mpExport").disabled=false;mpStatus("คำนวณ "+rows.length+" สถานการณ์ × "+mpBills.length+" รายการ • "+mpConfig.sport+" • "+mpConfig.metric+" • ข้อมูลสมมติเท่านั้น");
  }catch(e){mpStatus(e.message);}
 }
@@ -1272,7 +1294,7 @@ function mpDisplayResults(rows){
  table("mpResultGrid",["No.",...mpConfig.labels,"TOTAL ("+mpConfig.metric+")","Rule audit",...mpBills.map(b=>b.id),"Net P/L"],rows.map(r=>[r.id,...r.phases,r.total,r.audit.status,...r.values.map(v=>v.net===null?v.outcome:money(v.net)),money(r.net)]));
  if(!detail){$("mpDetailGrid").replaceChildren();return;}
  $("mpDetail").value=detail.id;
- table("mpDetailGrid",["รายการ","ช่วง","Market","Pick","ฐานคำนวณ","เวลา Snapshot","คะแนนที่ใช้","ทุนสมมติ","ผล","P/L","เงินรับรวมทุน"],mpBills.map((b,i)=>[b.id,b.scope,b.market,b.pick,b.basis||"FULL",(b.entry||mpObservation)?.clock||"—",detail.values[i].score,fmt(b.stake),detail.values[i].outcome,money(detail.values[i].net),money(detail.values[i].gross)]));
+ table("mpDetailGrid",["รายการ","ช่วง","Market","Pick","ฐานคำนวณ","หน่วยรายการ","เวลา Snapshot","คะแนนที่ใช้","ทุนสมมติ","ผล","P/L","เงินรับรวมทุน"],mpBills.map((b,i)=>[b.id,b.scope,b.market,b.pick,b.basis||"FULL",b.unit||"DEFAULT",(b.entry||mpObservation)?.clock||"—",detail.values[i].score,fmt(b.stake),detail.values[i].outcome,money(detail.values[i].net),money(detail.values[i].gross)]));
 }
 function mpNewBill(id){return {id,scope:"TOTAL",market:"1X2",pick:"1",line:0,targetA:0,targetB:0,odds:2,stake:100};}
 function mpSetProfile(){
@@ -1293,12 +1315,12 @@ function mpGenerateUI(){
 }
 function mpExport(){
  if(!mpResults)return;const q=v=>typeof v==="number"?String(v):'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';
- const rows=[["Sport","Metric","Scenario",...mpConfig.labels,"Total","Bill ID","Period","Market","Pick","Line","Odds","Stake","Applied score","Outcome","Model net","Return incl. stake","Basis","Snapshot phase","Snapshot clock","Snapshot observed at","Snapshot scores","Rule audit","Tennis format","Badminton format"],...periodReviewedRows(mpConfig,mpResults,mpRuleOptions()).all.flatMap(r=>mpBills.map((b,i)=>[mpConfig.sport,mpConfig.metric,r.id,...r.phases,r.total,b.id,b.scope,b.market,b.pick,b.line,b.odds,b.stake,r.values[i].score,r.values[i].outcome,r.values[i].net,r.values[i].gross,b.basis||"FULL",(b.entry||mpObservation)?mpConfig.labels[(b.entry||mpObservation).phase]:"",(b.entry||mpObservation)?.clock||"",(b.entry||mpObservation)?.observedAt||"",(b.entry||mpObservation)?.scores.join(":")||"",r.audit.status,mpRuleOptions().tennisFormat,mpRuleOptions().badmintonRule]))];
+ const rows=[["Sport","Metric","Scenario",...mpConfig.labels,"Total","Bill ID","Period","Market","Pick","Line","Odds","Stake","Applied score","Outcome","Model net","Return incl. stake","Basis","Snapshot phase","Snapshot clock","Snapshot observed at","Snapshot scores","Rule audit","Tennis format","Badminton format","Item unit"],...periodReviewedRows(mpConfig,mpResults,mpRuleOptions()).all.flatMap(r=>mpBills.map((b,i)=>[mpConfig.sport,mpConfig.metric,r.id,...r.phases,r.total,b.id,b.scope,b.market,b.pick,b.line,b.odds,b.stake,r.values[i].score,r.values[i].outcome,r.values[i].net,r.values[i].gross,b.basis||"FULL",(b.entry||mpObservation)?mpConfig.labels[(b.entry||mpObservation).phase]:"",(b.entry||mpObservation)?.clock||"",(b.entry||mpObservation)?.observedAt||"",(b.entry||mpObservation)?.scores.join(":")||"",r.audit.status,mpRuleOptions().tennisFormat,mpRuleOptions().badmintonRule,b.unit||"DEFAULT"]))];
  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="rallybook-multi-period-score.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function initMultiPeriod(){
  mpRows=periodGenerate(mpConfig,mpBases,30,1);mpBills=[mpNewBill("P1"),{...mpNewBill("P2"),scope:"H1"},{...mpNewBill("P3"),scope:"HT/FT",market:"HTFT",pick:"X/1"}];
- for(const id of ["mpTennisFormat","mpBadmintonRule","mpRuleFilter"])$(id).addEventListener("change",mpRuleReport);$("mpTemplateSave").addEventListener("click",mpSaveTemplate);$("mpTemplateFile").addEventListener("change",clearMpTemplate);$("mpTemplatePreview").addEventListener("click",mpPreviewTemplate);$("mpTemplateApply").addEventListener("click",mpApplyTemplate);$("mpAdvance").addEventListener("click",mpAdvanceUI);$("mpLiveApply").addEventListener("click",mpSnapshotUI);$("mpLiveClear").addEventListener("click",mpClearSnapshot);$("mpProfileApply").addEventListener("click",mpSetProfile);$("mpSport").addEventListener("change",()=>{const p=periodProfiles[$("mpSport").value];$("mpCountPeriods").value=p.labels.length;$("mpMetric").value=p.metrics[0];});
+ for(const id of ["mpTennisFormat","mpBadmintonRule"])$(id).addEventListener("change",mpRecalculate);$("mpRuleFilter").addEventListener("change",mpRuleReport);$("mpTemplateSave").addEventListener("click",mpSaveTemplate);$("mpTemplateFile").addEventListener("change",clearMpTemplate);$("mpTemplatePreview").addEventListener("click",mpPreviewTemplate);$("mpTemplateApply").addEventListener("click",mpApplyTemplate);$("mpAdvance").addEventListener("click",mpAdvanceUI);$("mpLiveApply").addEventListener("click",mpSnapshotUI);$("mpLiveClear").addEventListener("click",mpClearSnapshot);$("mpProfileApply").addEventListener("click",mpSetProfile);$("mpSport").addEventListener("change",()=>{const p=periodProfiles[$("mpSport").value];$("mpCountPeriods").value=p.labels.length;$("mpMetric").value=p.metrics[0];});
  $("mpGenerate").addEventListener("click",mpGenerateUI);$("mpAddBill").addEventListener("click",()=>{if(mpBills.length>=40){mpStatus("สูงสุด 40 รายการ");return;}let i=1;while(mpBills.some(b=>b.id==="P"+i))i++;mpBills.push(mpNewBill("P"+i));mpRenderBills();mpRecalculate();});$("mpDetail").addEventListener("input",mpRecalculate);$("mpExport").addEventListener("click",mpExport);mpRender();
 }
 
@@ -1316,9 +1338,9 @@ function validatePeriodTemplate(t){
  });
  const latest=history.at(-1)||null;
  if(t.bills.some(b=>!b||b.entry&& !history.some(o=>JSON.stringify(o)===JSON.stringify(liveSnapshot(c,b.entry)))))throw Error("รายการอ้าง Snapshot ที่ไม่มีในประวัติ");
- periodCalculate(c,t.bases,t.rows,t.bills,latest);
+ periodCalculate(c,t.bases,t.rows,t.bills,latest,t.rules);
  // Copy only fields used by the engine; never import executable code or cached results.
- const bills=t.bills.map(b=>({id:b.id,scope:b.scope,market:b.market,pick:b.pick,line:Number.isFinite(b.line)?b.line:0,targetA:Number.isFinite(b.targetA)?b.targetA:0,targetB:Number.isFinite(b.targetB)?b.targetB:0,odds:b.odds,stake:b.stake,basis:b.basis||"FULL",entry:b.entry?liveSnapshot(c,b.entry):null}));
+ const bills=t.bills.map(b=>({id:b.id,scope:b.scope,market:b.market,pick:b.pick,line:Number.isFinite(b.line)?b.line:0,targetA:Number.isFinite(b.targetA)?b.targetA:0,targetB:Number.isFinite(b.targetB)?b.targetB:0,odds:b.odds,stake:b.stake,basis:b.basis||"FULL",unit:b.unit||"DEFAULT",entry:b.entry?liveSnapshot(c,b.entry):null}));
  return {format:mpTemplateFormat,version:1,name:t.name.trim(),created:new Date(t.created).toISOString(),config:c,bases:t.bases.slice(),rows:t.rows.map(r=>r.slice()),bills,history,rules:periodRuleOptions(t.rules)};
 }
 function makePeriodTemplate(name,c,bases,rows,bills,history,created=new Date().toISOString(),rules={}){
