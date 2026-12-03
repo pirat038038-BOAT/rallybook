@@ -1,0 +1,21 @@
+(function(){'use strict';
+const get=id=>document.getElementById(id), records=[];
+const form=get('incidentForm'), factorSelect=get('incidentFactor');
+for(const f of ProtectionRules.factors){const o=document.createElement('option');o.value=f.id;o.textContent=f.name;factorSelect.append(o)}
+const val=id=>get(id).value.trim();
+function localDate(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function addDays(date,days){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
+function line(box,label,value){const p=document.createElement('p');p.textContent=label+': '+value;box.append(p)}
+function button(box,title,handler){const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=handler;box.append(b)}
+function render(){const root=get('capaRecords');root.replaceChildren();const closed=records.filter(r=>r.closed).length;get('capaSummary').textContent='เหตุการณ์ '+records.length+' | ติดตาม '+(records.length-closed)+' | ปิดแล้ว '+closed+' | เกิดซ้ำ '+records.filter((r,i)=>records.slice(0,i).some(x=>x.factor===r.factor)).length;
+for(const r of records){const box=document.createElement('article');box.style.borderTop='1px solid #cddbe2';const h=document.createElement('h3');h.textContent=r.name+' — '+(r.closed?'ปิดแผนแล้ว':r.completed?'ติดตามประสิทธิผล':'รอดำเนินการ');box.append(h);
+line(box,'วันที่เกิดเหตุ',r.date);line(box,'จำนวนเหตุการณ์กลุ่มเดียวกัน',records.filter(x=>x.factor===r.factor).length);line(box,'รายละเอียด',r.detail);line(box,'Containment',r.containment);r.whys.forEach((w,i)=>{if(w)line(box,'Why '+(i+1),w)});line(box,'Corrective action',r.corrective);line(box,'Preventive action',r.preventive);line(box,'กำหนดเสร็จ',r.due+(r.due<localDate()&&!r.completed?' (เกินกำหนด)':''));
+if(!r.completed){button(box,'บันทึกว่าดำเนินมาตรการแล้ว',()=>{r.completed=localDate();render()})}
+else{line(box,'ดำเนินมาตรการวันที่',r.completed);for(const days of [7,30,90]){const due=addDays(r.completed,days);const review=r.reviews[days];line(box,'ทบทวน '+days+' วัน',due+(review?' — '+review.result+' / '+review.note:' — ยังไม่ประเมิน'));
+if(!r.closed&&localDate()>=due){const label=document.createElement('label');label.textContent='หลักฐานการทบทวน '+days+' วัน';const note=document.createElement('textarea');note.maxLength=500;label.append(note);box.append(label);for(const result of ['ได้ผลตามที่สังเกต','ยังไม่ได้ผล'])button(box,result,()=>{if(!note.value.trim()){get('capaMessage').textContent='กรุณาระบุหลักฐานหรือสิ่งที่สังเกต';return}r.reviews[days]={result,note:note.value.trim()};if(result==='ยังไม่ได้ผล'){r.completed=null;r.reviews={};r.failed++;get('capaMessage').textContent='ควรปรับมาตรการและติดตามใหม่'}render()})}}
+if(!r.closed&&[7,30,90].every(d=>r.reviews[d]?.result==='ได้ผลตามที่สังเกต'))button(box,'ปิดแผน CAPA',()=>{r.closed=true;render()});}
+line(box,'จำนวนรอบที่ต้องปรับมาตรการ',r.failed);button(box,'ลบรายการ',()=>{if(window.confirm('ลบเหตุการณ์นี้จากหน้านี้หรือไม่?')){records.splice(records.indexOf(r),1);render()}});root.append(box)}}
+get('incidentStop').onclick=()=>lock(24);
+form.onsubmit=e=>{e.preventDefault();const f=ProtectionRules.factors.find(x=>x.id===factorSelect.value);if(!f||!['incidentDetail','containment','corrective','preventive','incidentDate','capaDue'].every(id=>val(id))||val('incidentDate')>localDate()||val('capaDue')<val('incidentDate')){get('capaMessage').textContent='ตรวจสอบข้อมูลและวันที่อีกครั้ง';return}const repeated=records.some(x=>x.factor===f.id);records.push({factor:f.id,name:f.name,date:val('incidentDate'),detail:val('incidentDetail'),containment:val('containment'),whys:[1,2,3,4,5].map(i=>val('why'+i)),corrective:val('corrective'),preventive:val('preventive'),due:val('capaDue'),completed:null,reviews:{},closed:false,failed:0});if(repeated||criticalIds.has(f.id)){lock(24);get('capaMessage').textContent='เหตุการณ์สำคัญหรือเกิดซ้ำ: หยุดกิจกรรมและพิจารณาขอความช่วยเหลือ'}else get('capaMessage').textContent='บันทึกแผนแล้ว';form.reset();get('incidentDate').value=localDate();render()};
+get('reset').addEventListener('click',()=>{records.length=0;form.reset();get('incidentDate').value=localDate();get('capaMessage').textContent='';render()});get('incidentDate').value=localDate();render();
+})();
