@@ -101,6 +101,10 @@ async function serve(request,env,url) {
   if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});
   let path;try{path=decodeURIComponent(url.pathname).replace(/^\//,'');}catch{return new Response('Not found',{status:404});}
   if(!path)path='index.html';else if(path.endsWith('/'))path+='index.html';else if(!path.split('/').pop().includes('.'))path+='.html';
+  if(path==='rallybook-connect-r357.zip' && env.ASSETS) {
+    const asset=new URL(request.url);asset.pathname='/rallybook-connect-r357.zip';
+    return env.ASSETS.fetch(new Request(asset,request));
+  }
   if(!validPath(path))return new Response('Not found',{status:404});
   if(env.BUCKET){
     const p=await pointer(env.BUCKET),m=await manifest(env.BUCKET,p),entry=m?.files?.[path];

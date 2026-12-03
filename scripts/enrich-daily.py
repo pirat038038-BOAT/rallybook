@@ -84,11 +84,13 @@ def apply_exact_metadata(event,observation):
     if observation.get('surface') in COURTS and observation.get('surfaceSource'):
         if not verified_surface(event) or (event.get('surface')==observation['surface'] and not event.get('surfaceSource')):
             event.update(surface=observation['surface'],surfaceSource=observation['surfaceSource'])
+            if observation.get('sourceCheckedAt'):event['surfaceCheckedAt']=observation['sourceCheckedAt']
             if observation.get('venue') in ('I','O'):event['venue']=observation['venue']
             changed+=1
     if valid_prize(observation) and observation.get('prizeSource'):
         if not valid_prize(event) or (event.get('prize')==observation['prize'] and event.get('currency')==observation['currency'] and not event.get('prizeSource')):
             event.update(prize=observation['prize'],currency=observation['currency'],prizeSource=observation['prizeSource'],metadataSource=observation['prizeSource'])
+            if observation.get('sourceCheckedAt'):event['prizeCheckedAt']=observation['sourceCheckedAt']
             changed+=1
     return changed
 
@@ -104,7 +106,7 @@ def retained_edition_evidence(surfaces,calendar):
         direct[u]={'surface':r['surface'],'surfaceSource':r['source']}
     for e in calendar:
         u=exact_edition(e)
-        if not u:continue
+        if not u or '/utr-' in u:continue
         # A series URL may represent multiple weekly events. Require a
         # verified dated interval even for ordinary named editions.
         if re.search(r'\butr\b|/utr-',str(e.get('title',''))+' '+u,re.I):continue
@@ -149,6 +151,29 @@ def load_retained_evidence():
         return retained_edition_evidence(surfaces,calendar)
     except (OSError,ValueError,KeyError,TypeError):return {},{}
 
+def consensus_edition_metadata(records, recurring=False):
+    """Reuse agreement on values, preserving an actual source for each field."""
+    surfaces={(e['surface'],e.get('venue'),e['surfaceSource']) for e in records if verified_surface(e) and isinstance(e.get('surfaceSource'),str) and e['surfaceSource'].startswith('https://')}
+    prizes={(e['prize'],e['currency'],e['prizeSource']) for e in records if valid_prize(e) and isinstance(e.get('prizeSource'),str) and e['prizeSource'].startswith('https://')}
+    out={}
+    if recurring:
+        # The annual URL cannot identify a specific playing week.
+        return out
+    courts={s[0] for s in surfaces}
+    amounts={(p[0],p[1]) for p in prizes}
+    if len(courts)==1:
+        court=next(iter(courts))
+        venues={s[1] for s in surfaces if s[1] in ('I','O')}
+        venue=next(iter(venues)) if len(venues)==1 else None
+        # When retaining venue, choose a source that actually observed it.
+        source=min(s[2] for s in surfaces if venue is None or s[1]==venue)
+        out.update(surface=court,surfaceSource=source)
+        if venue is not None:out['venue']=venue
+    if len(amounts)==1:
+        amount,currency=next(iter(amounts))
+        out.update(prize=amount,currency=currency,prizeSource=min(p[2] for p in prizes))
+    return out
+
 def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=None):
     # Cover current and historical dated fixtures, with one lookup per exact
     # edition, a bounded batch and retry clock saved in the dated records.
@@ -164,18 +189,19 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     for d in documents:
         for row in d.get('matches',[]):
             e=d.get('events',{}).get(row[2],{});u=exact_edition(e)
-            if not u:continue
+            if not u or '/utr-' in u:continue
             if u not in groups:groups[u]={}
             groups[u][id(e)]=e
             weights[u]=weights.get(u,0)+(3 if d.get('date')==today else 1)
             if d.get('date','')>=cutoff:recent.add(u)
     direct,dated=retained if retained is not None else load_retained_evidence()
     report['retainedEvidenceFields']=0
+    report['consensusEvidenceFields']=0
     # Apply only to dated records inside the verified calendar interval.
     for d in documents:
         for e in d.get('events',{}).values():
             u=exact_edition(e)
-            if not u:continue
+            if not u or '/utr-' in u:continue
             # Prefer the reviewed exact-edition override (e.g. Angers EUR
             # prize versus WTA USD commitment) over retained calendar values.
             n=apply_exact_metadata(e,overrides.get(u,{}))
@@ -192,13 +218,13 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
         # not elevated to new proof.
         override=overrides.get(u,{})
         for e in records:report['filledFields']+=apply_exact_metadata(e,override)
-        # Reuse only mutually consistent, explicitly sourced fields.
-        surfaces={(e['surface'],e.get('venue'),e['surfaceSource']) for e in records if verified_surface(e) and e.get('surfaceSource')}
-        prizes={(e['prize'],e['currency'],e['prizeSource']) for e in records if valid_prize(e) and e.get('prizeSource')}
-        cached={}
-        if len(surfaces)==1:cached.update(zip(('surface','venue','surfaceSource'),next(iter(surfaces))))
-        if len(prizes)==1:cached.update(zip(('prize','currency','prizeSource'),next(iter(prizes))))
-        for e in records:report['filledFields']+=apply_exact_metadata(e,cached)
+        # A different source URL is not a different observed value.
+        # Do not broaden cross-day reuse for recurring UTR series URLs.
+        cached=consensus_edition_metadata(records, recurring=bool(re.search(r'\butr\b|/utr-',u,re.I)))
+        for e in records:
+            n=apply_exact_metadata(e,cached)
+            report['consensusEvidenceFields']+=n
+            report['filledFields']+=n
         if all(verified_surface(e) and valid_prize(e) for e in records):continue
         times=[]
         for e in records:
@@ -249,7 +275,7 @@ def enrich(documents, profiles=False):
     for d in documents:
         events.update(d.get('events',{}))
         for e in d.get('events',{}).values():
-            if e.get('eventIdentity')=='unlinked_source_group':continue
+            if e.get('eventIdentity')=='unlinked_source_group' or '/utr-' in e.get('url',''):continue
             shared.setdefault(canonical(e['url']),{}).update({k:v for k,v in e.items() if k in FIELDS and v is not None and (k!='level' or v not in ('ATP','WTA','Challenger','ITF'))})
     known_file=ROOT/'dist/men-prizes.js'
     if known_file.exists():
@@ -263,7 +289,7 @@ def enrich(documents, profiles=False):
     if overrides.exists():
         for url,meta in json.loads(overrides.read_text()).items():
             shared.setdefault(canonical(url),{}).update({k:v for k,v in meta.items() if k in FIELDS})
-    urls=sorted({canonical(e['url']) for e in events.values() if e.get('eventIdentity')!='unlinked_source_group' and 'tennisexplorer.com/' in e['url'] and (not shared.get(canonical(e['url']),{}).get('surface') or not shared.get(canonical(e['url']),{}).get('prize'))})
+    urls=sorted({canonical(e['url']) for e in events.values() if e.get('eventIdentity')!='unlinked_source_group' and '/utr-' not in e['url'] and 'tennisexplorer.com/' in e['url'] and (not shared.get(canonical(e['url']),{}).get('surface') or not shared.get(canonical(e['url']),{}).get('prize'))})
     failures=[];heading_observations={}
     def retrieve(u):
         r=fetch(u,'event')
@@ -279,7 +305,7 @@ def enrich(documents, profiles=False):
     changed=0
     for d in documents:
         for e in d.get('events',{}).values():
-            if e.get('eventIdentity')=='unlinked_source_group':continue
+            if e.get('eventIdentity')=='unlinked_source_group' or '/utr-' in e.get('url',''):continue
             observation=heading_observations.get(canonical(e['url']))
             code=explicit_heading_code(e,observation)
             if code and not e.get('itfEditionCode'):

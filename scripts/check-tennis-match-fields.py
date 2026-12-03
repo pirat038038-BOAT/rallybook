@@ -1,0 +1,119 @@
+"""Regression checks for match evidence, cross-week isolation and money parsing."""
+import copy
+import pathlib
+import runpy
+
+HERE = pathlib.Path(__file__).parent
+fields = runpy.run_path(str(HERE / 'tennis-match-fields.py'))
+refresh = runpy.run_path(str(HERE / 'refresh-daily.py'))
+metadata = fields['EDITIONS']
+prices = runpy.run_path(str(HERE / 'free-odds-supplement.py'))
+parse = fields['parse_fields']
+players = {f'player/{k}': {'name':k, 'url':f'https://www.tennisexplorer.com/player/{k}/'} for k in ('a','b')}
+row = ['te-123','08:00','same','player/a','player/b','completed',1,'6-2 6-2',[2,3],None,
+       'singles','Thailand','2026-12-03',[1,2],[],'men',{'matchLocalDate':'2026-12-03'}]
+stamp = '2026-12-03T09:13:04+07:00'
+page = """<meta property="og:url" content="https://www.tennisexplorer.com/match-detail/?id=123">
+<div id="tzLink"><a>03.12. 03:13, <span class="timezone" title="Timezone: Berlin, Prague, Vienna">GMT+1</span></a></div>
+<div id="center"><h1>B - A</h1><div>Today, 02:00, Futures, round of 16, indoors</div></div>
+<table class="gDetail"><thead><tr><th class="plName"><a href="/player/b/">B</a></th>
+<th class="plName"><a href="/player/a/">A</a></th></tr></thead></table>"""
+fact = parse(page,row,players,stamp)
+assert fact['venue']=='I' and 'surface' not in fact and fact['round']=='R16'
+assert fact['checkedAt']==stamp and fact['participants']==row[3:5]
+for fragment in ('Today','03.12.2026'):
+    detail = parse(page.replace('Today',fragment).replace('indoors','clay outdoors'),row,players,stamp)
+    assert detail['surface']=='CLAY' and detail['venue']=='O'
+for body in (page.replace('123','124'),page.replace('Today','02.12.2026'),page.replace('03:13','03:15'),
+             page.replace('Berlin','Bangkok'),page.replace('Today','Tomorrow')):
+    assert parse(body,row,players,stamp) is None
+try:
+    parse(page.replace('/player/b/','/player/c/'),row,players,stamp)
+except ValueError:
+    pass
+else:
+    raise AssertionError('incorrect player accepted')
+prior=copy.deepcopy(row)
+prior[16]['matchFields']=detail
+new=copy.deepcopy(row)
+refresh['retain_match_metadata'](new,('2026-12-03',prior))
+assert new[16]['matchFields']==detail
+new=copy.deepcopy(row)
+refresh['retain_match_metadata'](new,('2026-12-02',prior))
+assert 'matchFields' not in new[16]
+other=copy.deepcopy(row)
+other[0]='te-124'
+doc={'matches':[prior,other],'players':players,'events':{'same':{}},'date':'2026-12-03'}
+metrics=fields['quality'](doc)['metrics']
+assert metrics['surface']=={'known':1,'missing':1,'pct':50,'total':2}
+assert metrics['identity']['known']==0 and metrics['rankAB']['known']==2
+utr={'url':'https://www.tennisexplorer.com/utr-pro-match-series/2027/wta-women/','gender':'women'}
+stale=dict(utr,prize=15000,currency='USD',surface='CLAY',surfaceSource=utr['url'])
+assert 'prize' not in refresh['retain_dated_event_metadata'](utr,{},stale)
+assert metadata['consensus_edition_metadata']([stale],recurring=True)=={}
+s=runpy.run_path(str(HERE / 'enrich-schedule.py'))['parse_event_fields']
+assert s('total prize money: A$25,000, indoor, outdoor, women')=={'surface':None,'venue':None,'currency':'AUD','prize':25000}
+assert s('25,000 CHF, grass, men')['currency']=='CHF'
+for label in ('Total Financial Commitment:','Runner-up:'):
+    assert 'prize' not in s(label+' USD 25,000, men')
+sample={'competition':'Soma Bay 2 challenger','start':'2026-12-03T08:00:00Z','gender':'men','discipline':'singles'}
+assert 'challengersomabay' in prices['league_keys'](sample,'tennis')
+for change in ({'gender':'women'},{'discipline':'doubles'},{'start':'2027-12-03T08:00:00Z'}):
+    assert 'challengersomabay' not in prices['league_keys']({**sample,**change},'tennis')
+print('Passed exact-match court, relative date, draw, retention, quality, currency and scoped odds checks.')
+
+# Two intact participant names, exact start, source/fixture uniqueness, and original A/B.
+doc['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+doc['matches']=[copy.deepcopy(row)]
+doc['players']['player/a']['name']='Player Alpha'
+doc['players']['player/b']['name']='Player Bravo'
+entry={'home':'Bravo Player','away':'Alpha Player','league':'M25 Madrid','sourceMatchId':'421','kickoffUtc':'2026-12-03T01:00:00Z'}
+catalogue={'sport':'tennis','checkedAt':stamp,'sourceCatalog':[entry]}
+apply=fields['apply_catalogue']
+assert apply(doc,catalogue)==1
+proof=doc['matches'][0][16]['catalogueTournament']
+assert proof['matchId']=='te-123' and proof['title']=='M25 Madrid' and proof['gender']=='men'
+mapped=list(prices['tennis_rows'](doc,doc['date']))
+index=prices['mapping_index'](mapped,'tennis')
+offer=dict(entry,id='421',kickoff_utc=entry['kickoffUtc'])
+assert prices['smart_bind'](offer,index,'tennis')['_movioddsReversed']
+assert prices['smart_bind'](dict(offer,id='422'),index,'tennis') is None
+assert apply(doc,catalogue)==0
+ambiguous={**catalogue,'sourceCatalog':[entry,dict(entry,sourceMatchId='422')]}
+assert apply(doc,ambiguous)==1
+assert 'catalogueTournament' not in doc['matches'][0][16] and 'catalogueTournamentConflict' in doc['matches'][0][16]
+for change in ({'kickoffUtc':'2026-12-03T01:10:00Z'},{'away':'Alpha P.'},{'league':'M25 Madrid MD'},{'league':'W25 Madrid'},{'matchId':'te-124'}):
+    assert not fields['catalogue_tournaments'](doc,dict(catalogue,sourceCatalog=[dict(entry,**change)]))
+doc["matches"].append(copy.deepcopy(row))
+doc['matches'][1][0]='te-999'
+assert not fields['catalogue_tournaments'](doc,catalogue)
+print('Passed source-specific tournament identity, conflicting IDs, reversed odds, rematch and ambiguous name rejection.')
+
+from tempfile import TemporaryDirectory
+import datetime as dt
+import gzip
+import json
+
+with TemporaryDirectory() as folder:
+    folder=pathlib.Path(folder)
+    doc['matches']=[copy.deepcopy(row)]
+    doc['matches'][0][13]=[None,None]
+    table={'date':'2026-11-30','complete':True,'discipline':'singles','players':{}}
+    for gender in ('men','women'):
+        source='https://www.tennisexplorer.com/ranking/'+gender+'/'
+        ranks={} if gender=='women' else {p['url']:{'rank':i,'country':'TH'} for i,p in enumerate(players.values(),21)}
+        fields['save'](folder/('2026-11-30-'+gender+'-singles.json.gz'),dict(table,gender=gender,source=source,players=ranks))
+    recover_ranks=fields['apply_singles_rankings']
+    assert recover_ranks(doc,folder,dt.date(2026,12,2))==0
+    assert recover_ranks(doc,folder,dt.date(2026,12,3))>0 and doc['matches'][0][13]==[21,22]
+    assert recover_ranks(doc,folder,dt.date(2026,12,3))==0
+    assert doc['matches'][0][16]['singlesRankingEvidence']['player/a']['date']=='2026-11-30'
+    doc['matches'][0][13]=[4,5]
+    doc['matches'][0][16].pop('singlesRankingEvidence')
+    assert recover_ranks(doc,folder,dt.date(2026,12,3))==0 and doc['matches'][0][13]==[4,5]
+    doc['matches'][0][13]=[None,None]
+    path=folder/'2026-11-30-men-singles.json.gz'
+    data=json.loads(gzip.decompress(path.read_bytes()))
+    fields['save'](path,dict(data,complete=False))
+    assert recover_ranks(doc,folder,dt.date(2026,12,3))==0
+print('Passed historical URL-based singles rankings, date limit, conflicts and incomplete-publication handling.')

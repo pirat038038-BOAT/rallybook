@@ -1,5 +1,5 @@
 """Public HTML sports lists: parse serialized data, never run source scripts."""
-import concurrent.futures,datetime as dt,gzip,hashlib,json,pathlib,re,runpy,threading,time,urllib.request,urllib.error,urllib.parse,email.utils
+import concurrent.futures,datetime as dt,gzip,hashlib,json,math,pathlib,re,runpy,threading,time,urllib.request,urllib.error,urllib.parse,email.utils
 from lxml import html
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));TZ=ZoneInfo('Asia/Bangkok');AI='https://www.aiscore.com';BETA='https://stats.betapilive.com';SPORT_IDS={'football':1,'basketball':3,'volleyball':6,'badminton':16};AI_IDS={'football':1,'basketball':2,'volleyball':10};HTTP_LIMIT=threading.BoundedSemaphore(8);CACHE=pathlib.Path('/tmp/rally-expanded-sports');CACHE.mkdir(exist_ok=True)
@@ -7,6 +7,24 @@ SOURCE_STATE=ROOT/'data/sports-source-backoff.json';SOURCE_LOCK=threading.Lock()
 def source_state():return json.loads(SOURCE_STATE.read_text()) if SOURCE_STATE.exists() else {}
 def save_source_state(state):
  temp=SOURCE_STATE.with_suffix('.tmp');temp.write_text(json.dumps(state,separators=(',',':')));temp.replace(SOURCE_STATE)
+def public_retry_deadline(raw,now,previous=0):
+ # A missing, malformed, non-finite or expired Retry-After is not
+ # permission to resume. Preserve the longest valid concurrent pause.
+ until=now+3600
+ if isinstance(raw,str) and raw.strip():
+  try:
+   candidate=now+float(raw)
+   if math.isfinite(candidate) and candidate>now:until=candidate
+  except (ValueError,OverflowError):
+   try:
+    stamp=email.utils.parsedate_to_datetime(raw)
+    if stamp.tzinfo is not None:
+     candidate=stamp.timestamp()
+     if math.isfinite(candidate) and candidate>now:until=candidate
+   except (ValueError,TypeError,OverflowError,OSError):pass
+ if type(previous) in (int,float) and math.isfinite(previous):until=max(until,previous)
+ return until
+
 def request(url):
  cache=CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.html.gz');host=urllib.parse.urlparse(url).netloc;now=time.time();is_beta=host==urllib.parse.urlparse(BETA).netloc
  def retained(error):
@@ -29,14 +47,11 @@ def request(url):
    with urllib.request.urlopen(url,timeout=10) as response:body=response.read(5000001)
  except urllib.error.HTTPError as e:
   if e.code==429:
-   raw=e.headers.get('Retry-After');until=now+3600
-   if raw:
-    try:until=now+float(raw)
-    except ValueError:
-     try:until=email.utils.parsedate_to_datetime(raw).timestamp()
-     except (ValueError,TypeError):pass
+   raw=e.headers.get('Retry-After') if e.headers else None
    with SOURCE_LOCK:
-    state=source_state();record=state.get(host,{});record['retryAfter']=until;state[host]=record;save_source_state(state)
+    state=source_state();record=state.get(host,{})
+    record['retryAfter']=public_retry_deadline(raw,time.time(),record.get('retryAfter',0))
+    state[host]=record;save_source_state(state)
    return retained('Source returned HTTP 429; respecting Retry-After')
   if cache.exists():return retained('Source temporarily unavailable: HTTP '+str(e.code))
   raise

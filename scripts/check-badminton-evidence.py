@@ -757,3 +757,46 @@ assert list(wave(later,day,lambda j:j,pool))==later and not pool.submitted
 # Same jobs and same shared request limit; the barrier cannot add a request.
 assert sorted(map(str,jobs))==sorted(map(str,pool.batches[0]+current+independent))
 print('PASS: all current-day Betapilive boards finish before later dated requests; independent first-wave jobs preserved')
+
+# Public Betapilive rate-limit state must never be shortened by a second
+# in-flight 429 or bypassed by malformed upstream Retry-After values.
+import email.utils
+import math
+import tempfile
+import time
+import threading
+import hashlib
+import gzip
+import urllib.error
+import urllib.parse
+from zoneinfo import ZoneInfo
+nodes=[n for n in ast.parse((root/'scripts/expanded-sports.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name in ('source_state','save_source_state','public_retry_deadline','request')]
+retry_scope={'dt':dt,'email':email,'math':math,'json':_json,'time':time,'threading':threading,
+ 'hashlib':hashlib,'gzip':gzip,'urllib':urllib,'re':__import__('re'),'TZ':ZoneInfo('Asia/Bangkok'),
+ 'SOURCE_LOCK':threading.Lock(),'HTTP_LIMIT':threading.BoundedSemaphore(8),'SOURCE_ERRORS':{},
+ 'BETA':'https://stats.betapilive.com'}
+exec(compile(ast.Module(body=nodes,type_ignores=[]),'public-retry','exec'),retry_scope)
+retry=retry_scope['public_retry_deadline']
+for bad in (None,'','invalid','NaN','inf','-inf','0','-60','Wed, 02 Dec 2026 12:00:00','Thu, 01 Jan 1970 00:00:00 GMT'):
+ assert retry(bad,100)==3700,bad
+assert retry('60',100)==160
+assert retry('60',100,9000)==9000
+assert retry('7200',100,200)==7300
+assert retry('Thu, 01 Jan 1970 02:00:00 GMT',100)==7200
+assert retry('60',100,float('nan'))==160
+with tempfile.TemporaryDirectory() as td:
+ from pathlib import Path
+ retry_scope.update(CACHE=Path(td),SOURCE_STATE=Path(td)/'source-state.json')
+ url='https://stats.betapilive.com/badminton/2026-12-02?page=2'
+ # One actual request, then defer while the persisted pause is active.
+ with mock.patch('urllib.request.urlopen',side_effect=urllib.error.HTTPError(url,429,'Too Many Requests',{'Retry-After':'NaN'},None)) as net:
+  try:retry_scope['request'](url)
+  except TimeoutError as e:assert 'HTTP 429' in str(e)
+  else:raise AssertionError('Expected 429')
+  state=retry_scope['source_state']()['stats.betapilive.com']
+  assert state['requests']==1 and state['retryAfter']>time.time()+3500
+  try:retry_scope['request'](url)
+  except TimeoutError as e:assert 'retry after' in str(e)
+  else:raise AssertionError('Expected persisted cooldown')
+  assert net.call_count==1
+print('PASS: malformed Retry-After falls back safely, concurrent pauses cannot shrink, and repeated requests remain blocked')

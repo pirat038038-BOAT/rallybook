@@ -23,6 +23,38 @@ def overdue(date,time,now=NOW):
   except ValueError:return True
  return date<now.date().isoformat()
 def key(url):return url.removeprefix(BASE).strip('/')
+def retain_dated_event_metadata(fresh,dated,latest):
+ # A later day with an incomplete edition record must not erase an
+ # earlier day's already recovered surface or prize/currency/source.
+ # Preserve field bundles rather than mixing a value with another source.
+ def compatible(e):
+  return isinstance(e,dict) and e.get('url')==fresh.get('url') and e.get('gender')==fresh.get('gender')
+ dated=dated if compatible(dated) else {}
+ latest=latest if compatible(latest) and '/utr-' not in fresh.get('url','') else {}
+ merged={**fresh,**{k:v for k,v in latest.items() if v is not None}}
+ if fresh.get('eventIdentity')=='unlinked_source_group':return merged
+ def surface_ok(e):
+  return e.get('surface') in ('HARD','CLAY','GRASS','CARPET','MIXED') and not (e.get('surface')=='HARD' and e.get('venue')=='I' and not e.get('surfaceSource'))
+ def prize_ok(e):
+  v=e.get('prize')
+  return type(v) in (int,float) and 0<v<1e9 and e.get('currency') in ('USD','EUR','GBP','AUD','CAD','CHF','JPY','CNY')
+ for check,fields in ((surface_ok,('surface','venue','surfaceSource','surfaceCheckedAt')),(prize_ok,('prize','currency','prizeSource','metadataSource','prizeCheckedAt'))):
+  source=next((e for e in (dated,fresh,latest) if check(e)),None)
+  if source is None:continue
+  for k in fields:
+   if source.get(k) is not None:merged[k]=source[k]
+   else:merged.pop(k,None)
+ # Retry timing is an observation, not proof of a field value.
+ stamps=[]
+ for e in (dated,fresh,latest):
+  try:
+   t=dt.datetime.fromisoformat(e.get('metadataAttemptAt',''))
+   if t.tzinfo and t<=NOW:stamps.append(t)
+  except (TypeError,ValueError):pass
+ if stamps:merged['metadataAttemptAt']=max(stamps).isoformat()
+ else:merged.pop('metadataAttemptAt',None)
+ return merged
+
 def restore_verified_round(record,prior):
  if not prior or record.get('round') or prior[9] not in ('Q1','Q2','Q3','Q4','QUAL','JUNIOR'):return
  if prior[12]!=record['sourceDate'] or prior[2].split('?')[0].strip('/')!=key(record['tournament']['url']).split('?')[0].strip('/'):return
@@ -536,6 +568,15 @@ def retain_match_metadata(row,previous):
    row[16]['retainedListingPricesFrom']=proof.get('retainedListingPricesFrom') or proof.get('checkedAt')
  if row[12]==prior[12]:row[9]=row[9] or prior[9]
  if same_dates:
+  fields=(prior[16] or {}).get('matchFields') if len(prior)>16 and isinstance(prior[16],dict) else None
+  if fields and fields.get('matchId')==row[0] and fields.get('sourceDate')==row[12] and fields.get('participants')==prior[3:5] and fields.get('discipline')==row[10]:
+   row[16]['matchFields']={**fields,'participants':row[3:5]}
+  prior_proof=prior[16] if len(prior)>16 and isinstance(prior[16],dict) else {}
+  if prior_proof.get('catalogueTournamentConflict'):
+   row[16]['catalogueTournamentConflict']=prior_proof['catalogueTournamentConflict']
+  tournament=prior_proof.get('catalogueTournament') or {}
+  if tournament.get('matchId')==row[0] and tournament.get('participants')==prior[3:5] and tournament.get('localDate')==previous_day and tournament.get('time')==row[1] and tournament.get('discipline')==row[10]:
+   row[16]['catalogueTournament']={**tournament,'participants':row[3:5]}
   for field in (13,14):
    if isinstance(prior[field],list) and len(prior[field])==2:row[field]=[prior[field][j] for j in order]
 
@@ -665,7 +706,7 @@ def refresh():
  # Remove only source-confirmed moved IDs from the old day; never delete match history.
  for doc in docs.values():doc['matches']=[r for r in doc['matches'] if r[0] not in fresh]
  for r in fresh.values():
-  date=r['date'];doc=docs.setdefault(date,{'date':date,'matches':[],'events':{},'players':{}});event=r['tournament'];ek=key(event['url']);doc['events'][ek]={**event,**{k:v for k,v in events.get(ek,{}).items() if v is not None}}
+  date=r['date'];doc=docs.setdefault(date,{'date':date,'matches':[],'events':{},'players':{}});event=r['tournament'];ek=key(event['url']);doc['events'][ek]=retain_dated_event_metadata(event,doc['events'].get(ek),events.get(ek))
   ks=[key(p['url']) for p in r['players']];prior=old.get(r['id'],(None,None))[1]
   for k,p in zip(ks,r['players']):
    saved=dict(players.get(k,{}) or {});saved.update(url=p['url'])

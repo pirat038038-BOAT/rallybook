@@ -1032,3 +1032,49 @@ assert result['after']['both']==8 and not result['attempts']
 assert all(records[slug]['surface']=='HARD' and records[slug]['venue']=='I' and records[slug]['currency']==currency for slug,_,_,_,currency,_ in verified_cases)
 assert all(records[slug+'-2025']['surface'] is None for slug,*_ in verified_cases)
 print('PASS: reviewed official ITF/European and corroborated Challenger metadata, both draws and exact-year guards.')
+
+# A later incomplete tournament record must not regress a verified earlier
+# day or misattribute a preserved prize/currency to a different source.
+keep_event=R['retain_dated_event_metadata']
+url='https://www.tennisexplorer.com/test-2026/2026/wta-women/'
+fresh={'url':url,'gender':'women','surface':None,'prize':None,'currency':None}
+dated={**fresh,'surface':'HARD','venue':'I','surfaceSource':'official-surface','prize':15000,'currency':'USD','prizeSource':'official-prize','metadataSource':'official-prize'}
+latest={**fresh,'surface':'CLAY','surfaceSource':'later-surface','prize':30000,'currency':'EUR','prizeSource':'later-prize','metadataSource':'later-prize'}
+result=keep_event(fresh,dated,latest)
+assert (result['surface'],result['venue'],result['surfaceSource'])==('HARD','I','official-surface')
+assert (result['prize'],result['currency'],result['prizeSource'],result['metadataSource'])==(15000,'USD','official-prize','official-prize')
+partial={**dated,'prize':None,'currency':None}
+result=keep_event(fresh,partial,latest)
+assert result['surface']=='HARD' and result['prize']==30000 and result['currency']=='EUR' and result['prizeSource']=='later-prize'
+legacy={**dated,'surfaceSource':None}
+assert keep_event(fresh,legacy,latest)['surface']=='CLAY'
+assert keep_event(fresh,{**dated,'url':url.replace('/2026/','/2025/')},latest)['prize']==30000
+assert keep_event(fresh,{**dated,'gender':'men'},None)['prize'] is None
+assert keep_event(fresh,{**dated,'prizeSource':None,'metadataSource':None},latest).get('prizeSource') is None
+assert fresh['prize'] is None and dated['prize']==15000 and latest['prize']==30000
+print('PASS: preserve dated surface and prize evidence as atomic bundles, reject mismatched year/gender and prevent source regression.')
+
+# Consensus is about values, not matching source URLs. Preserve actual
+# field provenance, reject conflicting amount/currency and court evidence.
+u='https://www.tennisexplorer.com/consensus-test/2026/wta-women/'
+s1='https://www.tennisexplorer.com/consensus-test/2026/wta-women/'
+s2='https://www.wtatennis.com/tournaments/9999/consensus-test/2026/'
+a={'url':u,'gender':'women','surface':'CLAY','venue':'O','surfaceSource':s1,'prize':15000,'currency':'USD','prizeSource':s1}
+b={**a,'surfaceSource':s2,'prizeSource':s2}
+missing={'url':u,'gender':'women'}
+consensus=E['consensus_edition_metadata']
+assert consensus([a,b])=={'surface':'CLAY','surfaceSource':s1,'venue':'O','prize':15000,'currency':'USD','prizeSource':s1}
+assert consensus([b,a])==consensus([a,b])
+assert consensus([a,{**b,'venue':'I'}]).get('venue') is None
+assert 'surface' not in consensus([a,{**b,'surface':'HARD'}])
+assert 'prize' not in consensus([a,{**b,'currency':'EUR'}])
+assert 'prize' not in consensus([a,{**b,'prize':30000}])
+assert consensus([a,b],recurring=True)=={}
+assert consensus([{'surface':'HARD','venue':'I','prize':15000,'currency':'USD'}])=={}
+dated_docs=[{'date':day,'events':{'e':record},'matches':[[str(i),None,'e']]} for i,(day,record) in enumerate(zip(('2026-12-01','2026-12-02','2026-12-03'),(a,b,missing)))]
+result=E['hourly_metadata'](dated_docs,retry_now,limit=0,overrides={},retained=({},{}))
+assert result['before']['both']==2 and result['after']['both']==3
+assert result['consensusEvidenceFields']==2 and not result['attempts']
+assert missing['prizeSource']==s1 and missing['surfaceSource']==s1
+assert b['prizeSource']==s2 and b['surfaceSource']==s2
+print('PASS: agreeing exact-edition sources recover missing fields without requests; retain separate provenance and reject value conflicts.')

@@ -429,6 +429,14 @@ def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
  names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
  keys={league_key(n,sport) for n in names if n}
+ # These provider labels omit the edition number. Scope them to the observed
+ # draw, week and discipline; smart_bind still verifies both players and time.
+ if sport=='tennis' and row.get('discipline')=='singles':
+  verified={'quitowta':('women','wtaquito'),'chisinau2challenger':('men','challengerchisinau'),'somabay2challenger':('men','challengersomabay')}
+  match=verified.get(textkey(row.get('competition')))
+  start=instant(row.get('start'))
+  if match and row.get('gender')==match[0] and start and '2026-11-30'<=start.date().isoformat()<='2026-12-06':
+   keys.add(league_key(match[1],sport))
  if sport=='football':
   # Only allow a parent scope when no other explicit competition scope
   # contradicts it. Preserve ambiguity when multiple fixtures share a parent.
@@ -499,6 +507,7 @@ def smart_bind(m,index,sport):
  if not league or not start or not h or not a or h==a:return None
  candidates=[]
  for r in index.get((league,tuple(sorted((h,a)))),[]):
+  if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
   if not compatible_context(m,r):continue
   t=instant(r.get('start'))
   if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
@@ -614,6 +623,7 @@ def review_candidates(m,rows,sport):
  for r in rows:
   t=instant(r.get('start'))
   if not t or abs((t-start).total_seconds())>3600:continue
+  if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
   if not compatible_context(m,r):continue
   x,y=(textkey(r.get(k)) for k in ('a','b'))
   def sim(p,q):return SequenceMatcher(None,p,q,autojunk=False).ratio()
@@ -803,7 +813,11 @@ def tennis_rows(doc,date):
   if not start:continue
   competition=event.get('name') or event.get('title')
   if not competition:continue
-  yield {'id':r[0],'a':a['name'],'b':b['name'],'start':start.isoformat(),'competition':competition,
+  catalogue=(r[16] or {}).get('catalogueTournament') if len(r)>16 and isinstance(r[16],dict) else None
+  sid=None
+  if catalogue and event.get('eventIdentity')=='unlinked_source_group' and catalogue.get('matchId')==r[0] and catalogue.get('participants')==r[3:5] and catalogue.get('localDate')==date and catalogue.get('time')==r[1] and catalogue.get('discipline')==r[10] and instant(catalogue.get('kickoffUtc'))==start:
+   competition=catalogue['title'];sid=catalogue['sourceMatchId']
+  yield {'id':r[0],'catalogueSourceId':sid,'a':a['name'],'b':b['name'],'start':start.isoformat(),'competition':competition,
    'archiveA':a.get('url') or a['name'],'archiveB':b.get('url') or b['name'],
    'gender':(r[15] if len(r)>15 and r[15] else event.get('gender')) or '',
    'discipline':r[10] if isinstance(r[10],str) else ''}
