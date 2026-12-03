@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -317,6 +317,18 @@ assert.equal(differing.inputsMatch,false);assert.equal(differing.logMatch,false)
 assert.equal(differing.saved.log,differing.active.log);assert.equal(differing.identical,false);
 const differentJournal=inspectPrivateBundle(restoredPrivate,privateBundle(x,good,{events:[]}));
 assert.equal(differentJournal.journalMatch,false);assert.equal(differentJournal.active.events,0);
+const fakeEnvelope={schema:1,kind:"rallybook-odds-encrypted",kdf:"PBKDF2-SHA256",iterations:600000,cipher:"AES-256-GCM",salt:"A".repeat(24),iv:"A".repeat(16),data:"A".repeat(32)};
+assert.equal(vaultEnvelopeShape(fakeEnvelope),true);assert.equal(vaultEnvelopeShape({...fakeEnvelope,iterations:1}),false);
+assert.deepEqual(vaultHistoryRead(undefined),[]);
+const histId=i=>"00000000-0000-4000-8000-"+String(i).padStart(12,"0");
+let hist=vaultArchivePrevious(undefined,undefined,histId(0),"2026-12-03T00:00:00Z");
+assert.equal(hist.entries.length,0);
+for(let i=1;i<=4;i++)hist=vaultArchivePrevious(hist,{...fakeEnvelope,data:String(i).repeat(32)},histId(i),"2026-12-03T00:00:00Z");
+assert.equal(hist.entries.length,3);assert.deepEqual(hist.entries.map(e=>e.id),[histId(4),histId(3),histId(2)]);
+assert.throws(()=>vaultArchivePrevious(hist,{bad:true},histId(5),"2026-12-03T00:00:00Z"));
+assert.throws(()=>vaultHistoryRead({...hist,entries:[hist.entries[0],hist.entries[0]]}));
+assert.throws(()=>vaultHistoryRead({...hist,entries:[...hist.entries,hist.entries[0]]}));
+assert.throws(()=>vaultArchivePrevious(hist,fakeEnvelope,histId(5),"invalid"));
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
