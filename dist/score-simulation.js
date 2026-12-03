@@ -1386,7 +1386,7 @@ function refreshMpLibrary(){
 }
 function mpLibrarySave(){
  try{
- const t=makePeriodTemplate($("mpTemplateName").value,mpConfig,mpBases,mpRows,mpBills,mpHistory),store=window.localStorage;
+ const t=makePeriodTemplate($("mpTemplateName").value,mpConfig,mpBases,mpRows,mpBills,mpHistory,undefined,mpRuleOptions()),store=window.localStorage;
  const book=readPeriodLibrary(store),id=crypto.randomUUID();
  writePeriodLibrary(store,appendPeriodLibrary(book,id,t));$("mpLibrarySport").value="";$("mpLibraryQuery").value="";refreshMpLibrary();$("mpLibrarySelect").value=id;mpLibraryStatus("บันทึกเป็นชุดใหม่แล้ว • ไม่เขียนทับชุดเดิม");
  }catch(e){mpLibraryStatus(e.message);}
