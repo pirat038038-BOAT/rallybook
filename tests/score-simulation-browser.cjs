@@ -290,7 +290,17 @@ const server=http.createServer((req,res)=>{
  assert.match(await page.locator("#mpReviewMetrics").innerText(),/100\.00/);
  assert.equal(await page.locator("#mpReviewCompare tbody tr").count(),30);
  assert.equal(await page.locator("#mpReviewExport").isDisabled(),false);
+ await page.locator("#mpReviewSave").click();assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),1);
+ await page.locator("#mpReviewSave").click();assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),1);
  await page.locator("#mpReviewScore2").fill("2");assert.equal(await page.locator("#mpReviewExport").isDisabled(),true);
+ await page.reload();assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),1);
+ await page.locator("#mpReviewHistorySelect").selectOption({index:1});await page.locator("#mpReviewHistoryOpen").click();
+ assert.match(await page.locator("#mpReviewMetrics").innerText(),/100\.00/);
+ assert.equal(await page.locator("#mpReviewCompare tbody tr").count(),30);
+ await page.locator("#mpReviewHistoryQuery").fill("no-such-match");assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
+ await page.locator("#mpReviewHistoryQuery").fill("");await page.locator("#mpReviewHistorySelect").selectOption({index:1});await page.locator("#mpReviewHistoryDelete").click();
+ assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
+ console.log("Retrospective history browser persistence, duplicate, reopen and delete: PASS");
  console.log("Archive match binding and independent retrospective review browser test: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
