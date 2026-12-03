@@ -39,6 +39,8 @@ const server=http.createServer((req,res)=>{
  for(let i=0;i<4;i++)await page.locator("#actualScore"+i).fill("0");
  await page.locator("#actualConfirm").check();await page.locator("#actualPreview").click();
  assert.equal(await page.locator("#actualBills tbody tr").count(),8);
+ assert.equal(await page.locator("#actualChart .actual-chart-column").count(),30);
+ assert.equal(await page.locator("#actualChart .actual-chart-bar").count(),60);
  await page.locator("#actualSave").click();assert.equal(await page.locator("#actualHistory tbody tr").count(),1);
  // Existing same-origin archived data, not a new provider call.
  await page.locator("#fixtureDate").fill("2026-12-02");await page.locator("#fixtureLoad").click();
