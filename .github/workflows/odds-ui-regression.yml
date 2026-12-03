@@ -50,6 +50,8 @@ on:
       - "scripts/enrich-daily.py"
       - "scripts/build-daily-data.py"
       - "scripts/check-daily-reconcile.py"
+      - "scripts/tennis-match-fields.py"
+      - "scripts/check-tennis-match-fields.py"
       - "dist/odds-history.html"
       - "dist/in-play.html"
       - "scripts/check-inplay-center.cjs"
@@ -167,6 +169,7 @@ jobs:
       - run: python scripts/check-football-metadata.py
       - run: python scripts/check-football-summaries.py
       - run: python scripts/check-daily-reconcile.py
+      - run: python scripts/check-tennis-match-fields.py
       - run: python -m py_compile scripts/explorer-data.py scripts/refresh-daily.py scripts/enrich-daily.py scripts/build-daily-data.py
       - run: python scripts/check-hourly-odds.py
       - run: python scripts/check-tennis-attempt-retention.py
