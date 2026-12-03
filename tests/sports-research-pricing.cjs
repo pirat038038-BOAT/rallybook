@@ -6,3 +6,15 @@ const pending=R.preview([R.headers,row.map((v,i)=>i===9?'':i===10?'Pending':v)])
 assert.equal(R.preview([R.headers,row,row]).issues.length,1);assert.equal(R.preview([R.headers,row],valid.good).good.length,0);assert.equal(R.preview([R.headers,row.map((v,i)=>i===7?'1':v)]).issues.length,1);assert.equal(R.preview([R.headers,row.map((v,i)=>i===4?'[FORMULA NOT IMPORTED]':v)]).issues.length,1);assert.equal(R.preview([R.headers,row.map((v,i)=>i===1?'2026-02-30':v)]).issues.length,1);
 assert.equal(R.parse('a,"b,c"\r\nx,y')[0][1],'b,c');assert.equal(R.preview(R.parse(R.csv([R.headers,R.keys.map(k=>valid.good[0][k])]))).good.length,1);assert.ok(R.csv([['=SUM(A1)']]).includes("'=SUM(A1)"));assert.throws(()=>R.parse('a,"b'));
 const html=fs.readFileSync('dist/sports-research-pricing.html','utf8');const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(ids.length,new Set(ids).size);assert.ok(fs.readFileSync('dist/sports-research.html','utf8').includes('href="sports-research-pricing.html"'));console.log('Pricing studio regression passed. Browser XLSX import remains a manual smoke test.');
+const Lab=require('../dist/sports-research-pricing-lab.js');
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+const mr=Lab.margin(.55,.05,.55);
+near(mr.hold,.05);near(mr.q,1/.95-1);near(mr.oa,1.7272727272727273);near(mr.ob,2.111111111111111);near(mr.payout,.95);
+assert.equal(Lab.curve(.55,.55).length,14);assert.ok(Lab.curve(.99,1).some(x=>x.invalid));
+assert.throws(()=>Lab.margin(1,.05,.5));assert.throws(()=>Lab.margin(.55,-.01,.55));assert.throws(()=>Lab.margin(.99,.3,1));assert.throws(()=>Lab.margin(.55,.05,NaN));
+const er=Lab.exposure(1.8,2.1,50000,50000,.58,'A');
+near(er.profitA,10000);near(er.profitB,-5000);near(er.expected,3700);near(er.balancedProfit,3076.923076923);near(er.actualHold,.1);
+const sr=Lab.stress(1.8,2.1,50000,50000,.58);assert.equal(sr.length,11);near(sr[5].profitA,er.profitA);near(sr[5].profitB,er.profitB);assert.equal(Lab.exposure(1.8,2.1,0,0,null,'Pending').actualHold,null);
+assert.equal(Lab.exposure(1.8,2.1,1,1,null,'Pending').expected,null);assert.throws(()=>Lab.exposure(1,2,1,1,.5,'B'));assert.throws(()=>Lab.exposure(2,2,-1,1,.5,'B'));assert.throws(()=>Lab.exposure(2,2,1e12,1e12,.5,'B'));
+assert.ok(html.includes('/runtime-data.js?v=github-20261127'));for(const id of ['lab-m-run','lab-e-run','lab-m-chart','lab-e-chart','lab-m-export','lab-e-export'])assert.ok(ids.includes(id),id);
+console.log('Margin & exposure tests passed (formula, stress, guardrails, navigation, runtime bridge).');
