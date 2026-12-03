@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -356,3 +356,23 @@ assert.equal(ruleAudit("Badminton",3,["15:12","21:20","0:0"],{badmintonRule:"15"
 assert.equal(ruleAudit("Badminton",3,["21:19","20:20","0:0"]).status,"PARTIAL");
 assert.equal(ruleAudit("Badminton",3,["0:0","21:19","0:0"]).status,"INVALID");
 console.log("Score rules audit: all five sports, incomplete versus complete, no post-match sets, two badminton profiles: PASS");
+
+const europeanBill={...liveBill,market:"EH",line:-1,pick:"X",odds:3.2,stake:200};
+assert.ok(Math.abs(a.advancedSettle(europeanBill,2,1).net-440)<1e-7);
+assert.equal(a.advancedSettle({...europeanBill,pick:"1"},2,1).net,-200);
+assert.equal(a.advancedSettle({...europeanBill,pick:"2"},1,1).outcome,"WIN");
+assert.equal(a.advancedSettle({...europeanBill,pick:"1"},3,1).outcome,"WIN");
+assert.throws(()=>a.advancedSettle({...europeanBill,line:-0.5},2,1));
+const reviewedTennis=a.periodConfig("Tennis",3,"Units won");
+const reviewRows=[{id:1,phases:["6:4","6:3","0:0"]},{id:2,phases:["6:4","5:5","0:0"]},{id:3,phases:["6:4","6:3","6:2"]}];
+const reviewed=a.periodReviewedRows(reviewedTennis,reviewRows,{},"COMPLETE");
+assert.equal(reviewed.all.length,3);assert.deepEqual(reviewed.visible.map(r=>r.id),[1]);
+assert.equal(a.periodReviewedRows(reviewedTennis,reviewRows,{tennisFormat:5},"COMPLETE").visible[0].id,3);
+assert.equal(a.periodReviewedRows(reviewedTennis,reviewRows,{},"OVERTIME REQUIRED").visible.length,0);
+assert.equal(reviewRows[0].audit,undefined);
+const ruleTemplate=a.makePeriodTemplate("Profile settings",footballPeriods,secondObservation.scores,newObservationRows,[{...liveBill,basis:"REMAINING",entry:liveObs}],[liveObs,secondObservation],"2026-12-03T12:20:00Z",{tennisFormat:5,badmintonRule:"15"});
+assert.deepEqual(a.parsePeriodTemplate(JSON.stringify(ruleTemplate)).rules,{tennisFormat:5,badmintonRule:"15"});
+const legacyTemplate={...ruleTemplate};delete legacyTemplate.rules;
+assert.deepEqual(a.parsePeriodTemplate(JSON.stringify(legacyTemplate)).rules,{tennisFormat:3,badmintonRule:"21"});
+assert.throws(()=>a.parsePeriodTemplate(JSON.stringify({...ruleTemplate,rules:{tennisFormat:4}})));
+console.log("European handicap, diagnostic filter and backward-compatible saved rule profile: PASS");
