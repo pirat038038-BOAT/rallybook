@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -224,3 +224,28 @@ assert.equal(a.scoreLedgerAudit({version:1,pairs:[withCash]},{asOf:"2026-12-03",
 assert.equal(a.scoreLedgerAudit({version:1,pairs:[withCash]},{asOf:"2026-12-03",sport:"Tennis"}).matches.length,0);
 assert.throws(()=>a.scoreLedgerAudit({version:1,pairs:[withCash]},{asOf:"2026-12-03",pairId:"missing"}));
 console.log("Score ledger audit: bill reconciliation, market filter, league grouping, as-of pending and independent real amounts: PASS");
+
+assert.equal(a.scoreFormula("X+2",[1,3]),3);assert.equal(a.scoreFormula("=Y-1",[1,3]),2);assert.equal(a.scoreFormula("X+2-1",[1,3]),2);assert.equal(a.scoreFormula("5",[1,3]),5);
+assert.throws(()=>a.scoreFormula("X-2",[1,3]));assert.throws(()=>a.scoreFormula("alert(1)",[1,3]));assert.throws(()=>a.scoreFormula("X*2",[1,3]));
+const advancedRows=a.advancedGenerate({base:[1,2],count:300,mode:"offset",spanA:19,spanB:19});
+assert.equal(advancedRows.length,300);assert.equal(new Set(advancedRows.map(r=>r.a+":"+r.b)).size,300);
+assert.equal(a.advancedGenerate({base:[0,0],mode:"a-only",count:30})[29].a,29);
+assert.equal(a.advancedGenerate({base:[0,0],mode:"b-only",count:30})[29].b,29);
+assert.throws(()=>a.advancedGenerate({base:[0,0],count:30,spanA:1,spanB:1}));
+assert.throws(()=>a.advancedGenerate({base:[0,0],count:301}));
+const advRowCopy=advancedRows.map(r=>({fa:r.fa,fb:r.fb}));advRowCopy[0]={fa:"X+3",fb:"Y-1"};
+assert.equal(a.advancedScoreRows(advRowCopy,[1,2])[0].a,4);
+const advBill={id:"B1",market:"AH",pick:"A",line:-.25,odds:1.95,stake:1000,targetA:1,targetB:1};
+const advCase=(market,pick,line,x,y,expected)=>{const n=a.advancedSettle({...advBill,market,pick,line},x,y).net;if(expected===null)assert.equal(n,null);else assert.ok(Math.abs(n-expected)<1e-7);};
+advCase("AH","A",-.25,1,1,-500);advCase("OU","Under",2.25,1,1,475);
+advCase("1X2","X",0,1,1,950);advCase("DC","12",0,1,1,-1000);
+advCase("DNB","A",0,1,1,0);advCase("ML","A",0,1,1,null);advCase("ML","B",0,1,2,950);
+advCase("BTTS","Yes",0,1,1,950);advCase("BTTS","No",0,1,1,-1000);
+advCase("TEAM_OU","B Under",1.25,2,1,475);advCase("CORRECT_SCORE","Exact",0,1,1,950);
+advCase("ODD_EVEN","Even",0,1,1,950);advCase("WIN_MARGIN","A",2,3,1,950);
+assert.throws(()=>a.advancedSettle({...advBill,line:.3},1,1));
+assert.equal(a.advancedCalculate(advancedRows,[advBill]).length,300);
+assert.throws(()=>a.advancedCalculate(advancedRows,[advBill,advBill]));
+const fullAdvanced=a.advancedCalculate(advancedRows,Array.from({length:40},(_,i)=>({...advBill,id:"A"+i})));
+assert.equal(fullAdvanced.reduce((n,r)=>n+r.values.length,0),12000);
+console.log("Advanced score lab: 300 unique generated rows, safe formula parsing, 11 market families, 12000 model cells: PASS");
