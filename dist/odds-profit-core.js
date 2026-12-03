@@ -354,7 +354,8 @@ function workbookFormulaReport(x,rows){
  const input=Object.fromEntries(fields.map(([k],i)=>[k,"'01 Inputs'!$B$"+(i+6)]));
  const I=k=>input[k], B=(n,label)=>{const i=S(n).findIndex(r=>r[0]===label);if(i<5)throw Error("Missing report label "+label);return "'"+sheets[n].name+"'!$B$"+(i+1);};
  const valid="AND("+fields.map(([k])=>"ISNUMBER("+I(k)+")").concat(oddsKeys.map(k=>I(k)+">1"),["sa","sb","entry","ss","bank","target","fee"].map(k=>I(k)+">=0"),[I("p")+">=0",I("p")+"<=1",I("step")+">0",I("count")+">=1",I("count")+"<=500","MOD("+I("count")+",1)=0","MOD("+I("ah")+"*4,1)=0","MOD("+I("ou")+"*4,1)=0",I("ou")+">=0"]).join(",")+")";
- const guard=f=>'IFERROR(IF('+valid+','+f+',"INVALID INPUT"),"INVALID INPUT")';
+ S(1).push([],["Input validation",{value:"VALID",formula:'IFERROR(IF('+valid+',"VALID","INVALID INPUT"),"INVALID INPUT")'}]);
+ const guard=f=>'IFERROR(IF(\'01 Inputs\'!$B$30="VALID",'+f+',"INVALID INPUT"),"INVALID INPUT")';
  function cell(n,r,c,f,protect=true){const old=S(n)[r-1][c-1];S(n)[r-1][c-1]={value:old,formula:protect?guard(f):'IFERROR('+f+',"INVALID DATA")'};}
  function put(n,label,f,protect=true){const i=S(n).findIndex(r=>r[0]===label);if(i<5)throw Error("Missing formula row "+label);cell(n,i+1,2,f,protect);}
  const many=(n,items,protect=true)=>{for(const [label,f] of Object.entries(items))put(n,label,f,protect);};
@@ -384,9 +385,10 @@ function workbookFormulaReport(x,rows){
  cell(11,r,9,p,false);cell(11,r,10,'IF(ISNUMBER(I'+r+'),I'+r+'+G'+r+',"")',false);}
  const last=Math.max(7,6+rows.length),R=col=>"'11 Bet Log'!$"+col+"$7:$"+col+"$"+last,settled=B(12,"Settled bets"),stake=B(12,"Settled stakes"),net=B(12,"Net P/L");
  const count=st=>'COUNTIF('+R("H") +',"'+st+'")';
+ const countSettled=st=>'SUMPRODUCT(--('+R("H")+'="'+st+'"),--ISNUMBER('+R("I")+'))';
  const reviewStart=S(12).findIndex(r=>r[0]==="ID"&&r[1]==="Status")+2,reviewEnd=reviewStart+rows.length-1;
- many(12,{"Settled bets":"COUNT("+R("I")+")","Win bets":count("Win"),"Loss bets":count("Loss"),"Void bets":count("Void"),"Half Win":count("Half Win"),"Half Loss":count("Half Loss"),"Net P/L":"SUM("+R("I")+")","Realized ROI":'IF('+stake+'>0,'+net+'/'+stake+',"")',"Settled stakes":"SUMPRODUCT(--ISNUMBER("+R("I")+"),"+R("G")+")","Pending bets":count("Pending"),"Max drawdown":rows.length?"MIN(0,G"+reviewStart+":G"+reviewEnd+")":"0","Net bankroll":I("bank")+"+"+net},false);
- for(let i=0;i<rows.length;i++){const r=reviewStart+i,j=7+i,ref="'11 Bet Log'!";const f=[ref+"A"+j,ref+"H"+j,'IF(ISNUMBER('+ref+'I'+j+'),'+ref+'I'+j+',"")',"SUM($C$"+reviewStart+":C"+r+")","MAX(0,$D$"+reviewStart+":D"+r+")","D"+r+"-E"+r,"MIN(0,$F$"+reviewStart+":F"+r+")"];for(let c=1;c<=7;c++)cell(12,r,c,f[c-1],false);}
+ many(12,{"Settled bets":"COUNT("+R("I")+")","Win bets":countSettled("Win"),"Loss bets":countSettled("Loss"),"Void bets":countSettled("Void"),"Half Win":countSettled("Half Win"),"Half Loss":countSettled("Half Loss"),"Net P/L":"SUM("+R("I")+")","Realized ROI":'IF('+stake+'>0,'+net+'/'+stake+',"")',"Settled stakes":"SUMPRODUCT(--ISNUMBER("+R("I")+"),"+R("G")+")","Pending bets":count("Pending"),"Max drawdown":rows.length?"MIN(0,G"+reviewStart+":G"+reviewEnd+")":"0","Net bankroll":'IF(ISNUMBER('+I("bank")+'),'+I("bank")+"+"+net+',"INVALID INPUT")'},false);
+ for(let i=0;i<rows.length;i++){const r=reviewStart+i,j=7+i,ref="'11 Bet Log'!";const f=[ref+"A"+j,ref+"H"+j,'IF(ISNUMBER('+ref+'I'+j+'),'+ref+'I'+j+',"")',i===0?"SUM(C"+r+")":"D"+(r-1)+"+SUM(C"+r+")",i===0?"MAX(0,D"+r+")":"MAX(E"+(r-1)+",D"+r+")","D"+r+"-E"+r,i===0?"MIN(0,F"+r+")":"MIN(G"+(r-1)+",F"+r+")"];for(let c=1;c<=7;c++)cell(12,r,c,f[c-1],false);}
  many(0,{"Odds A":I("a"),"Odds B":I("b"),"Overround excess":B(2,"Overround excess"),"Theoretical Hold":B(2,"Theoretical hold"),"No-vig A":na,"Model EV A":ea,"Hedge min P/L":hm,"Arbitrage ROI":B(8,"Net ROI if dutched"),"Realized P/L":net,"Settled bets":settled,"Realized ROI":'IF(ISNUMBER('+B(12,"Realized ROI")+'),'+B(12,"Realized ROI")+',"")',"Half Kelly stake":B(10,"Half Kelly stake")});
  for(let r=7;r<=11;r++){cell(14,r,5,"1/B"+r+"+1/C"+r,false);cell(14,r,7,"1000*(B"+r+"-1)-1000*B"+r+"/C"+r,false);cell(14,r,8,'IF(AND(ABS(D'+r+'-E'+r+')<1E-7,ABS(F'+r+'-G'+r+')<1E-4),"PASS","FAIL")',false);}
  for(const sheet of sheets)sheet.rows[1]=["Formula edition: edit existing Inputs and Bet Log rows. 500 scenario slots; no VBA or original charts. Numeric ratios are fractions."];
