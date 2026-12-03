@@ -1,0 +1,6 @@
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RallybookProfitPeriods=api})(typeof globalThis!=='undefined'?globalThis:this,function(){'use strict';
+const fields=['period','group','records','finalRecords','pendingRecords','stake','settledStake','openStake','returned','gross','fees','net','roi','cashFlow'];
+function aggregate(rows,kind,dimension,P,D){if(!['all','sport','market'].includes(dimension)||!D.periods.includes(kind))throw Error('Invalid grouping');const map=new Map();for(const r of rows){const period=D.period(r.date,kind),group=dimension==='all'?'All':r[dimension],key=JSON.stringify([period,group]);if(!map.has(key))map.set(key,{period,group,rows:[]});map.get(key).rows.push(r)}return [...map.values()].map(g=>({period:g.period,group:g.group,...P.totals(g.rows)})).sort((a,b)=>a.period.localeCompare(b.period)||a.group.localeCompare(b.group))}
+function trend(rows,kind,P,D){let cumulative=0;return aggregate(rows,kind,'all',P,D).map(r=>{cumulative+=r.net;if(!Number.isSafeInteger(cumulative))throw Error('Cumulative exceeds safe integer capacity');return {...r,cumulative}})}
+return {fields,aggregate,trend};
+});
