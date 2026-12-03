@@ -111,5 +111,46 @@ function scoreHistory(log,id,period){
  return out.reverse();
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory};
+
+/* Read-only indexed database monitoring; one currency per report. */
+function databaseMonitor(db,filters={}){
+ const {currency="THB",sport="",league="",web="",status="",period="",from="",to="",query=""}=filters,cur=val(currency).toUpperCase();
+ const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
+ if(!/^[A-Z]{3}$/.test(cur)||from&&!dateOK(from)||to&&!dateOK(to)||from&&to&&from>to)throw Error("Invalid currency or match date range");
+ const matches=new Map(),scores=new Map(),bets=new Map(),periods=new Map();
+ const key=(id,p)=>JSON.stringify([norm(id),norm(p)]);
+ const addPeriod=(id,p)=>{if(!val(p))return;const k=norm(id),ps=periods.get(k)||new Map();ps.set(norm(p),val(p).toUpperCase());periods.set(k,ps);};
+ for(const m of db["MATCH DB"]){const k=norm(m[0]);matches.set(k,matches.has(k)?null:m);}
+ for(const r of db["SCORE DB"]){const k=key(r[1],r[2]);scores.set(k,scores.has(k)?null:r);addPeriod(r[1],r[2]);}
+ for(const r of db["BET DB"]){if(!same(r[20],cur)||web&&!same(r[2],web))continue;const k=key(r[1],r[12]),g=bets.get(k)||[];g.push(r);bets.set(k,g);addPeriod(r[1],r[12]);}
+ const rows=[],matchIds=new Set(),statusCounts=Object.create(null),days=new Map();
+ const fresh=()=>({bills:0,eligible:0,excluded:0,simReady:0,actualReady:0,liveReady:0,staleSim:0,paired:0,sim:0,actual:0,live:0,pairedSim:0,pairedActual:0});
+ const total=fresh();
+ const add=(g,k,v)=>{if(Number.isFinite(v)){g[k]+=v;g[k+"Ready"]++;}};
+ const finish=g=>({...g,sim:g.simReady?g.sim:null,actual:g.actualReady?g.actual:null,live:g.liveReady?g.live:null,pairedSim:g.paired?g.pairedSim:null,pairedActual:g.paired?g.pairedActual:null,delta:g.paired?g.pairedActual-g.pairedSim:null});
+ const accumulate=(target,g)=>{for(const k of Object.keys(target))target[k]+=g[k];};
+ for(const [id,m] of matches){
+  if(!m||sport&&!same(m[3],sport)||league&&!same(m[5],league)||status&&!same(m[12],status)||from&&(!dateOK(m[1])||m[1]<from)||to&&(!dateOK(m[1])||m[1]>to)||query&&![m[0],m[10],m[11],m[5]].some(v=>norm(v).includes(norm(query))))continue;
+  const ps=period?[[norm(period),val(period).toUpperCase()]]:[...(periods.get(id)||new Map([[norm(m[24]||"FT"),val(m[24]||"FT").toUpperCase()]]))];
+  for(const [p,display] of ps){
+   const k=key(id,p),rs=bets.get(k)||[];if(web&&!rs.length)continue;
+   const sr=scores.get(k),confirmed=sr&&same(sr[5],"FINAL")&&same(sr[9],"OK")&&score(sr[3])&&score(sr[4]);
+   const live=same(m[12],"LIVE")&&(sr&&same(sr[5],"LIVE")&&score(sr[3])&&score(sr[4])?[Number(sr[3]),Number(sr[4])]:!scores.has(k)&&same(m[14],p)&&score(m[15])&&score(m[16])?[Number(m[15]),Number(m[16])]:null);
+   const actual=confirmed?[Number(sr[3]),Number(sr[4])]:null,g=fresh();g.bills=rs.length;
+   for(const r of rs){if(!["ACTIVE","SETTLED"].some(v=>same(r[22],v))){g.excluded++;continue;}g.eligible++;
+    const stale=live&&score(r[25])&&score(r[26])&&(Number(r[25])<live[0]||Number(r[26])<live[1]);if(stale)g.staleSim++;
+    const x=stale?null:profit(r,r[25],r[26]),y=actual?profit(r,...actual):null,z=live?profit(r,...live):null;
+    add(g,"sim",x);add(g,"actual",y);add(g,"live",z);if(Number.isFinite(x)&&Number.isFinite(y)){g.paired++;g.pairedSim+=x;g.pairedActual+=y;}
+   }
+   const qa=scores.has(k)&&!sr?"DUPLICATE SCORE":actual?"FINAL + OK":sr&&same(sr[5],"FINAL")?"FINAL PENDING":live?"LIVE":"WAITING";
+   rows.push({id:m[0],date:m[1],time:m[2],sport:m[3],league:m[5],a:m[10],b:m[11],status:val(m[12]).toUpperCase()||"UNKNOWN",period:display,live,final:actual,qa,...finish(g)});
+   if(!matchIds.has(id)){matchIds.add(id);const st=val(m[12]).toUpperCase()||"UNKNOWN";statusCounts[st]=(statusCounts[st]||0)+1;}
+   accumulate(total,g);const d=dateOK(m[1])?m[1]:"UNKNOWN DATE",dg=days.get(d)||fresh();accumulate(dg,g);days.set(d,dg);
+  }
+ }
+ rows.sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time)||a.id.localeCompare(b.id)||a.period.localeCompare(b.period));
+ return {currency:cur,rows,matches:matchIds.size,statusCounts,total:finish(total),days:[...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,g])=>({date,...finish(g)}))};
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor};
 });
