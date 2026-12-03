@@ -629,6 +629,31 @@ function initPrivateBackup(){
 
 
 /* Paired account ledger: model values and manually reported real cash are independent. */
+
+/* Keep V4 review inputs frozen in the same ledger; never down-convert to eight legacy bills. */
+function accountScoreSport(r){return r.format==="period-review-v1"?r.review.template.config.sport:r.data.config[0];}
+function accountScoreReview(r){
+ if(r.format!=="period-review-v1")return actualRecordValid(r);
+ const {record,review}=validateMpReviewRecord(r.review),f=record.template.fixture;
+ if(!f||r.matchId!==record.matchId||r.date!==f.date||r.teamA!==f.a||r.teamB!==f.b||JSON.stringify(r.fixture)!==JSON.stringify(f)||JSON.stringify(r.scores)!==JSON.stringify(record.scores))throw Error("ข้อมูล Match ของบัญชี V4 ไม่ตรงกับหลักฐานที่บันทึก");
+ if(review.actual.net===null)throw Error("ยังมีรายการที่สรุปผลไม่ได้");
+ return {net:review.actual.net,score:review.actual.total,bills:record.template.bills.map((b,i)=>({...b,...review.actual.values[i]}))};
+}
+function accountV4Record(item){
+ const {record,review}=validateMpReviewRecord(item),f=record.template.fixture;
+ if(!f)throw Error("รุ่นนี้รองรับเฉพาะประวัติ V4 ที่ผูก Match Database เพื่อยืนยันวันและคู่แข่งขัน");
+ if(review.actual.net===null)throw Error("ยังมีรายการที่สรุปผลไม่ได้");
+ return {format:"period-review-v1",date:f.date,matchId:record.matchId,teamA:f.a,teamB:f.b,fixture:f,scores:record.scores,review:record};
+}
+function linkAccountV4(){try{
+ if(!$("accountV4Confirm").checked)throw Error("ยืนยันหน่วย THB ก่อน");
+ const book=loadAccounts(window.localStorage),pair=currentPair(book),item=loadMpReviewHistory(window.localStorage).items.find(x=>x.id===$("accountV4Source").value);
+ if(!item)throw Error("เลือกประวัติ Score Real V4");
+ const record=accountV4Record(item),next=addScoreEntry(pair,record,crypto.randomUUID(),"Score Real V4");
+ if(!window.confirm("บันทึกผลตามแบบจำลอง V4 "+fmt((next.entries.at(-1).sim)/100)+" THB ในคู่บัญชีที่เลือก? ไม่เปลี่ยนยอดเงินจริง"))return;
+ updatePair(book,next);$("accountV4Confirm").checked=false;accountStatus("บันทึกผล V4 แล้ว · ยอดจริงรอตรวจ");
+ }catch(e){accountStatus(e.message);}}
+
 const accountKey="rallybook.score-simulation.accounts.v1",accountLimit=20,accountEntryLimit=200;
 function accountCents(v,positive=false){if(typeof v!=="string"||!/^-?\d{1,9}(?:\.\d{1,2})?$/.test(v.trim()))throw Error("กรอกจำนวนเงินไม่เกิน 9 หลักและทศนิยม 2 ตำแหน่ง");const n=Math.round(Number(v)*100);if(!Number.isSafeInteger(n)||(positive&&n<0))throw Error("จำนวนเงินไม่ถูกต้อง");return n;}
 function validCents(v){return Number.isSafeInteger(v)&&Math.abs(v)<=1e12;}
@@ -641,7 +666,7 @@ function validateAccounts(book){
   for(const e of p.entries){
    if(!e||typeof e.id!=="string"||!e.id||rowIds.has(e.id)||!fixtureDateValid(e.date)||e.date<p.openDate||typeof e.note!=="string"||e.note.length>500)throw Error("ข้อมูลรายการบัญชีไม่ถูกต้อง");rowIds.add(e.id);
    if(e.kind==="score"){
-    const a=actualRecordValid(e.record),key=e.record.matchId.trim().toLowerCase();
+    const a=accountScoreReview(e.record),key=e.record.matchId.trim().toLowerCase();
     if(matches.has(key)||e.date!==e.record.date||a.net===null||!validCents(e.sim)||e.sim!==Math.round(a.net*100)||!Array.isArray(e.record.scores))throw Error("Score Real ซ้ำหรือไม่ตรงผลคำนวณ");matches.add(key);
     if(e.real===null){if(e.realDate!==null||e.reference!=="")throw Error("ข้อมูลยอดจริงที่รอตรวจไม่ถูกต้อง");}
     else if(!validCents(e.real)||!fixtureDateValid(e.realDate)||e.realDate<e.date||typeof e.reference!=="string"||!e.reference.trim()||e.reference.length>500)throw Error("ยอดจริงต้องมีวันและหลักฐาน");
@@ -664,7 +689,7 @@ function validateAccounts(book){
 function loadAccounts(storage){const s=storage.getItem(accountKey);return s===null?{version:1,pairs:[]}:validateAccounts(JSON.parse(s));}
 function saveAccounts(storage,book){validateAccounts(book);storage.setItem(accountKey,JSON.stringify(book));}
 function addScoreEntry(pair,record,id,note=""){
- const a=actualRecordValid(record);if(a.net===null)throw Error("ชุดนี้ไม่มีผลคำนวณ");
+ const a=accountScoreReview(record);if(a.net===null)throw Error("ชุดนี้ไม่มีผลคำนวณ");
  if(record.date<pair.openDate)throw Error("วันแข่งขันก่อนวันเปิดบัญชี");
  if(pair.entries.some(e=>e.kind==="score"&&e.record.matchId.trim().toLowerCase()===record.matchId.trim().toLowerCase()))throw Error("Match ID นี้อยู่ในคู่บัญชีแล้ว");
  return {...pair,entries:[...pair.entries,{id,kind:"score",date:record.date,note,record:cloneData(record),sim:Math.round(a.net*100),real:null,realDate:null,reference:""}]};
@@ -715,9 +740,9 @@ function accountReport(pair,{from="",to="",grain="month",sport="",query=""}={}){
  // Keep opening and closing points distinct even on the same calendar date.
  const points=[{date:from,label:"เปิดช่วง",...opening},...days.values(),{date:to,label:"ปิดช่วง",sim,real}];
  const q=String(query).trim().toLowerCase();
- const matches=pair.entries.filter(e=>e.kind==="score"&&e.date>=from&&e.date<=to&&(!sport||e.record.data.config[0]===sport)&&(!q||[e.record.matchId,e.record.teamA,e.record.teamB,e.record.fixture?.competition||""].join(" ").toLowerCase().includes(q))).map(e=>{
+ const matches=pair.entries.filter(e=>e.kind==="score"&&e.date>=from&&e.date<=to&&(!sport||accountScoreSport(e.record)===sport)&&(!q||[e.record.matchId,e.record.teamA,e.record.teamB,e.record.fixture?.competition||""].join(" ").toLowerCase().includes(q))).map(e=>{
   const confirmed=e.real!==null&&e.realDate<=to;
-  return {id:e.id,date:e.date,matchId:e.record.matchId,sport:e.record.data.config[0],competition:e.record.fixture?.competition||"ไม่ระบุ",teams:e.record.teamA+" – "+e.record.teamB,score:actualRecordValid(e.record).score,sim:e.sim,real:confirmed?e.real:null,delta:confirmed?e.real-e.sim:null,realDate:confirmed?e.realDate:null};
+  return {id:e.id,date:e.date,matchId:e.record.matchId,sport:accountScoreSport(e.record),competition:e.record.fixture?.competition||"ไม่ระบุ",teams:e.record.teamA+" – "+e.record.teamB,score:accountScoreReview(e.record).score,sim:e.sim,real:confirmed?e.real:null,delta:confirmed?e.real-e.sim:null,realDate:confirmed?e.realDate:null};
  });
  const matched=matches.filter(e=>e.real!==null);
  return {from,to,grain,opening,closing:{sim,real},simPL,realPL,simCash,realCash,points,periods:[...periods.values()],matches,cohort:{count:matches.length,pending:matches.length-matched.length,matched:matched.length,sim:matched.reduce((s,e)=>s+e.sim,0),real:matched.reduce((s,e)=>s+e.real,0),delta:matched.reduce((s,e)=>s+e.delta,0)}};
@@ -803,7 +828,7 @@ function portfolioReport(book,asOf){
     const key=e.side+(e.action.startsWith("transfer-")?"Transfer":"External");row[key]+=e.amount;row[e.side]+=e.amount;
     events.push({date:e.date,sim:e.side==="sim"?e.amount:0,real:e.side==="real"?e.amount:0});
    }else{
-    const sport=e.record.data.config[0],g=sports.get(sport)||{sport,records:0,matched:0,pending:0,simPL:0,matchedSim:0,realPL:0};
+    const sport=accountScoreSport(e.record),g=sports.get(sport)||{sport,records:0,matched:0,pending:0,simPL:0,matchedSim:0,realPL:0};
     g.records++;g.simPL+=e.sim;row.simPL+=e.sim;row.sim+=e.sim;events.push({date:e.date,sim:e.sim,real:0});
     if(e.real===null||e.realDate>asOf){row.pending++;g.pending++;}
     else{row.matched++;g.matched++;row.matchedSim+=e.sim;g.matchedSim+=e.sim;row.matchedReal+=e.real;row.realPL+=e.real;g.realPL+=e.real;row.real+=e.real;events.push({date:e.realDate,sim:0,real:e.real});}
@@ -861,9 +886,9 @@ function scoreLedgerAudit(book,{asOf,pairId="",sport="",query="",status="",marke
   if(p.openDate>asOf||pairId&&p.id!==pairId)continue;
   for(const e of p.entries){
    if(e.kind!=="score"||e.date>asOf)continue;
-   const r=e.record,sp=r.data.config[0],league=r.fixture?.competition||"ไม่ระบุ",state=e.real===null||e.realDate>asOf?"pending":"confirmed";
+   const r=e.record,sp=accountScoreSport(r),league=r.fixture?.competition||"ไม่ระบุ",state=e.real===null||e.realDate>asOf?"pending":"confirmed";
    if(sport&&sport!==sp||status&&status!==state||q&&![r.matchId,r.teamA,r.teamB,league,p.name].join(" ").toLowerCase().includes(q))continue;
-   const review=actualRecordValid(r),active=review.bills.filter(b=>b.net!==null),rounded=active.reduce((v,b)=>v+Math.round(b.net*100),0),residual=e.sim-rounded;
+   const review=accountScoreReview(r),active=review.bills.filter(b=>b.net!==null),rounded=active.reduce((v,b)=>v+Math.round(b.net*100),0),residual=e.sim-rounded;
    allModel+=e.sim;rounding+=residual;
    const match={pair:p.name,pairId:p.id,entryId:e.id,date:e.date,matchId:r.matchId,sport:sp,league,teams:r.teamA+" – "+r.teamB,score:review.score,state,model:e.sim,real:state==="confirmed"?e.real:null,realDate:state==="confirmed"?e.realDate:null,residual,billCount:active.length};
    matches.push(match);
@@ -918,13 +943,14 @@ function refreshAccounts(){
  const book=loadAccounts(window.localStorage);
  accountSelectOptions("accountSelect",book.pairs,p=>p.name+" · "+p.currency);refreshTransferCenter(book);refreshPortfolio();clearReconcile();refreshScoreLedgerAudit();
  accountSelectOptions("accountScore",loadActualLog(window.localStorage).items,r=>r.date+" · "+r.teamA+" – "+r.teamB+" · "+r.matchId);
+ accountSelectOptions("accountV4Source",loadMpReviewHistory(window.localStorage).items.filter(r=>r.template.fixture),r=>r.matchId+" · "+r.template.name);
  const p=book.pairs.find(x=>x.id===$("accountSelect").value);
  for(const id of ["accountMetrics","accountEntries","accountTimeline"])$(id).replaceChildren();
  accountSelectOptions("accountPending",p?p.entries.filter(e=>e.kind==="score"&&e.real===null):[],e=>e.record.matchId+" · "+e.date);
  if(!p){clearAccountReport();$("accountReportStatus").textContent="เลือกคู่บัญชี";return;}
  const a=accountSummary(p),m=n=>money(n/100);
  table("accountMetrics",["รายการ","บัญชีจำลอง: "+p.simName,"บัญชีจริงที่บันทึกเอง: "+p.realName],[["ยอดเปิด",m(p.simOpening),m(p.realOpening)],["เงินเข้า/ออกและปรับยอดสุทธิ",m(a.simCash),m(a.realCash)],["ผลตาม Score / ยอดจริงที่ยืนยัน",m(a.simPL),m(a.realPL)],["ยอดคงเหลือที่บันทึก",m(a.sim),m(a.real)],["P/L เฉพาะ Match ที่ยืนยันทั้งคู่",m(a.matchedSim),m(a.realPL)],["ส่วนต่างจริง − จำลอง (เฉพาะ Match ที่ยืนยัน)", "—",a.matched?m(a.delta):"—"],["Match รอยอดจริง",a.pending,a.pending]]);
- table("accountEntries",["วันที่","ประเภท","Match ID / รายการ","สกอร์","จำลอง","ยอดจริง","จริง − จำลอง","วันที่ยอดจริง","หลักฐาน / หมายเหตุ"],p.entries.map(e=>e.kind==="score"?[e.date,"Score Real",e.record.matchId,actualRecordValid(e.record).score,m(e.sim),e.real===null?"รอยอดจริง":m(e.real),e.real===null?"—":m(e.real-e.sim),e.realDate||"—",e.reference||e.note]:[e.date,e.action+(e.transferId?" / "+e.transferId:""),e.side==="sim"?p.simName:p.realName,"—",e.side==="sim"?m(e.amount):"—",e.side==="real"?m(e.amount):"—","—","—",e.note]));
+ table("accountEntries",["วันที่","ประเภท","Match ID / รายการ","สกอร์","จำลอง","ยอดจริง","จริง − จำลอง","วันที่ยอดจริง","หลักฐาน / หมายเหตุ"],p.entries.map(e=>e.kind==="score"?[e.date,e.record.format==="period-review-v1"?"Score Real V4":"Score Real",e.record.matchId,accountScoreReview(e.record).score,m(e.sim),e.real===null?"รอยอดจริง":m(e.real),e.real===null?"—":m(e.real-e.sim),e.realDate||"—",e.reference||e.note]:[e.date,e.action+(e.transferId?" / "+e.transferId:""),e.side==="sim"?p.simName:p.realName,"—",e.side==="sim"?m(e.amount):"—",e.side==="real"?m(e.amount):"—","—","—",e.note]));
  table("accountTimeline",["วันที่","เหตุการณ์","ฝั่ง","จำนวน","ยอดจำลอง","ยอดจริงที่บันทึก"],a.timeline.map(e=>[e.date,e.kind,e.side,m(e.amount),m(e.sim),m(e.real)]));
  refreshAccountReport();
  }catch(e){accountStatus(e.message);}
@@ -950,13 +976,13 @@ function recordAccountCash(){try{
  updatePair(book,{...p,entries:[...p.entries,{id:crypto.randomUUID(),kind:"cash",date:$("accountCashDate").value,side,action,amount:action==="withdrawal"?-amount:amount,note}]});$("accountCashAmount").value="";$("accountCashNote").value="";accountStatus("บันทึกรายการเงินแล้ว");
  }catch(e){accountStatus(e.message);}}
 function exportAccount(){try{const p=currentPair(loadAccounts(window.localStorage)),a=accountSummary(p),q=v=>typeof v==="number"?String(v):'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';
- const rows=[["Pair","Currency","Opening date","Model opening","Reported real opening"],[p.name,p.currency,p.openDate,p.simOpening/100,p.realOpening/100],[],["Date","Entry ID","Kind","Side","Amount","Model balance","Reported real balance"],...a.timeline.map(e=>[e.date,e.id,e.kind,e.side,e.amount/100,e.sim/100,e.real/100]),[],["Match ID","Score","Model net","Reported real net","Actual date","Reference"],...p.entries.filter(e=>e.kind==="score").map(e=>[e.record.matchId,actualRecordValid(e.record).score,e.sim/100,e.real===null?"PENDING":e.real/100,e.realDate,e.reference])];
+ const rows=[["Pair","Currency","Opening date","Model opening","Reported real opening"],[p.name,p.currency,p.openDate,p.simOpening/100,p.realOpening/100],[],["Date","Entry ID","Kind","Side","Amount","Model balance","Reported real balance"],...a.timeline.map(e=>[e.date,e.id,e.kind,e.side,e.amount/100,e.sim/100,e.real/100]),[],["Match ID","Score","Model net","Reported real net","Actual date","Reference"],...p.entries.filter(e=>e.kind==="score").map(e=>[e.record.matchId,accountScoreReview(e.record).score,e.sim/100,e.real===null?"PENDING":e.real/100,e.realDate,e.reference])];
  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),link=el("a");link.href=url;link.download="rallybook-paired-accounts.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){accountStatus(e.message);}}
 function initAccounts(){
  for(const id of ["accountOpenDate","accountRealDate","accountCashDate","transferDate","portfolioAsOf","reconcileDate","ledgerAuditDate"])$(id).value=accountToday();
- $("ledgerAuditApply").addEventListener("click",refreshScoreLedgerAudit);$("ledgerAuditExport").addEventListener("click",exportScoreLedgerAudit);for(const id of ["ledgerAuditDate","ledgerAuditPair","ledgerAuditSport","ledgerAuditQuery","ledgerAuditState","ledgerAuditMarket"])$(id).addEventListener("input",()=>{clearScoreLedgerAudit();$("ledgerAuditStatus").textContent="ตัวกรองเปลี่ยน กรุณาแสดงรายงานใหม่";});$("portfolioApply").addEventListener("click",refreshPortfolio);$("reconcileRun").addEventListener("click",runReconcile);for(const id of ["reconcileSide","reconcileDate","reconcileStatement"])$(id).addEventListener("input",clearReconcile);$("accountReportApply").addEventListener("click",refreshAccountReport);$("accountReportReset").addEventListener("click",()=>{for(const id of ["accountFrom","accountTo","accountSport","accountMatchQuery"])$(id).value="";$("accountGrain").value="month";refreshAccountReport();});$("transferRecord").addEventListener("click",recordTransfer);$("accountCreate").addEventListener("click",createAccountPair);$("accountSelect").addEventListener("change",()=>{$("accountUnitConfirm").checked=false;$("accountRealConfirm").checked=false;refreshAccounts();});$("accountRefresh").addEventListener("click",refreshAccounts);$("accountLink").addEventListener("click",linkAccountScore);$("accountRecordReal").addEventListener("click",recordAccountReal);$("accountCashAdd").addEventListener("click",recordAccountCash);$("accountExport").addEventListener("click",exportAccount);
- window.addEventListener("storage",e=>{if(e.key===accountKey||e.key===actualKey)refreshAccounts();});refreshAccounts();
+ $("ledgerAuditApply").addEventListener("click",refreshScoreLedgerAudit);$("ledgerAuditExport").addEventListener("click",exportScoreLedgerAudit);for(const id of ["ledgerAuditDate","ledgerAuditPair","ledgerAuditSport","ledgerAuditQuery","ledgerAuditState","ledgerAuditMarket"])$(id).addEventListener("input",()=>{clearScoreLedgerAudit();$("ledgerAuditStatus").textContent="ตัวกรองเปลี่ยน กรุณาแสดงรายงานใหม่";});$("portfolioApply").addEventListener("click",refreshPortfolio);$("reconcileRun").addEventListener("click",runReconcile);for(const id of ["reconcileSide","reconcileDate","reconcileStatement"])$(id).addEventListener("input",clearReconcile);$("accountReportApply").addEventListener("click",refreshAccountReport);$("accountReportReset").addEventListener("click",()=>{for(const id of ["accountFrom","accountTo","accountSport","accountMatchQuery"])$(id).value="";$("accountGrain").value="month";refreshAccountReport();});$("transferRecord").addEventListener("click",recordTransfer);$("accountCreate").addEventListener("click",createAccountPair);$("accountSelect").addEventListener("change",()=>{$("accountUnitConfirm").checked=false;$("accountV4Confirm").checked=false;$("accountRealConfirm").checked=false;refreshAccounts();});$("accountRefresh").addEventListener("click",refreshAccounts);$("accountLink").addEventListener("click",linkAccountScore);$("accountV4Link").addEventListener("click",linkAccountV4);$("accountRecordReal").addEventListener("click",recordAccountReal);$("accountCashAdd").addEventListener("click",recordAccountCash);$("accountExport").addEventListener("click",exportAccount);
+ window.addEventListener("storage",e=>{if(e.key===accountKey||e.key===actualKey||e.key===mpReviewHistoryKey)refreshAccounts();});refreshAccounts();
 }
 
 
@@ -1747,7 +1773,7 @@ function mpSaveReviewHistory(){
  if(!mpReviewData)throw Error("ตรวจสอบผลย้อนหลังให้เรียบร้อยก่อน");
  const {review,matchId,evidence,reviewedAt,scores}=mpReviewData,store=window.localStorage,id=crypto.randomUUID();
  const next=addMpReviewHistory(loadMpReviewHistory(store),{id,matchId,evidence,reviewedAt,scores,confirmed:true,template:review.template});
- saveMpReviewHistory(store,next);$("mpReviewHistoryQuery").value="";$("mpReviewHistorySport").value="";refreshMpReviewHistory();$("mpReviewHistorySelect").value=id;mpReviewHistoryStatus("บันทึกสำเนาผลย้อนหลังแล้ว ไม่บันทึกยอดเงินจริง");
+ saveMpReviewHistory(store,next);$("mpReviewHistoryQuery").value="";$("mpReviewHistorySport").value="";refreshMpReviewHistory();refreshAccounts();$("mpReviewHistorySelect").value=id;mpReviewHistoryStatus("บันทึกสำเนาผลย้อนหลังแล้ว ไม่บันทึกยอดเงินจริง");
  }catch(e){mpReviewHistoryStatus(e.message);}
 }
 function mpOpenReviewHistory(){
@@ -1767,7 +1793,7 @@ function mpDeleteReviewHistory(){
  if(!book.items.some(x=>x.id===id))throw Error("เลือกประวัติ");
  if(!window.confirm("ลบประวัติผลย้อนหลังที่เลือก?"))return;
  if(store.getItem(mpReviewHistoryKey)!==raw)throw Error("คลังเปลี่ยนแปลง กรุณารีเฟรช");
- saveMpReviewHistory(store,{version:1,items:book.items.filter(x=>x.id!==id)});refreshMpReviewHistory();
+ saveMpReviewHistory(store,{version:1,items:book.items.filter(x=>x.id!==id)});refreshMpReviewHistory();refreshAccounts();
  }catch(e){mpReviewHistoryStatus(e.message);}
 }
 function initMpReviewHistory(){
