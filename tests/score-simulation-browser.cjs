@@ -316,6 +316,21 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpReviewHistorySelect").selectOption({index:1});await page.locator("#mpReviewHistoryOpen").click();
  assert.match(await page.locator("#mpReviewMetrics").innerText(),/100\.00/);
  console.log("V4 encrypted backup browser restore of templates and retrospective history: PASS");
+ // Post the frozen retrospective review to the existing account model, not the reported actual side.
+ for(const [id,value] of Object.entries({accountName:"V4 model pair",accountSimName:"V4 simulation",accountRealName:"V4 reported",accountOpenDate:"2026-12-01",accountSimOpening:"6000",accountRealOpening:"6000"}))await page.locator("#"+id).fill(value);
+ await page.locator("#accountCreate").click();
+ await page.locator("#accountV4Source").selectOption({index:1});
+ await page.locator("#accountV4Confirm").check();await page.locator("#accountV4Link").click();
+ assert.match(await page.locator("#accountEntries").innerText(),/Score Real V4/);
+ assert.match(await page.locator("#accountMetrics").innerText(),/6,100\.00/);
+ assert.match(await page.locator("#accountMetrics").innerText(),/6,000\.00/);
+ await page.locator("#accountV4Confirm").check();await page.locator("#accountV4Link").click();
+ assert.equal(await page.locator("#accountEntries tbody tr").count(),1);
+ await page.locator("#accountPending").selectOption({index:1});
+ await page.locator("#accountRealAmount").fill("80");await page.locator("#accountRealDate").fill("2026-12-03");await page.locator("#accountReference").fill("Synthetic V4 receipt");
+ await page.locator("#accountRealConfirm").check();await page.locator("#accountRecordReal").click();
+ assert.match(await page.locator("#accountMetrics").innerText(),/6,080\.00/);
+ console.log("V4 account bridge browser separate actual confirmation and duplicate protection: PASS");
  await page.locator("#mpReviewHistoryQuery").fill("no-such-match");assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
  await page.locator("#mpReviewHistoryQuery").fill("");await page.locator("#mpReviewHistorySelect").selectOption({index:1});await page.locator("#mpReviewHistoryDelete").click();
  assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
