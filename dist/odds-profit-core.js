@@ -830,4 +830,49 @@ function forecastHistoryRead(value){
  const ids=new Set();return value.records.map(raw=>{const r=forecastRecord(raw);if(ids.has(r.id))throw Error("Duplicate forecast ID");ids.add(r.id);return r;});
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead};
+
+const scoreForecastVersion="weighted-score-v1";
+function scoreForecastRows(raw){
+ if(!Array.isArray(raw)||raw.length<1||raw.length>2000)throw Error("Use 1–2,000 score scenarios");
+ const seen=new Set();let mass=0;
+ const rows=raw.map(r=>{
+  if(!r||![r.a,r.b].every(n=>Number.isInteger(n)&&n>=0&&n<=999)||!Number.isFinite(r.p)||r.p<0||r.p>1)throw Error("Invalid score or probability");
+  const id=r.a+":"+r.b;if(seen.has(id))throw Error("Duplicate score "+id);seen.add(id);mass+=r.p;
+  return {a:r.a,b:r.b,p:r.p};
+ });
+ if(Math.abs(mass-1)>1e-8)throw Error("Score probabilities must total 100%");
+ return rows.map(r=>({...r,p:r.p/mass}));
+}
+function scoreForecastCSV(text){
+ const raw=csvRead(text);if(raw[0]?.map(v=>v.trim().toLowerCase()).join(",")!=="a,b,probability_percent")throw Error("Required header: A,B,Probability_percent");
+ return scoreForecastRows(raw.slice(1).filter(r=>r.some(v=>v.trim()!=="")).map(r=>{
+  if(r.length!==3||r.some(v=>v.trim()===""))throw Error("Each score needs A, B and probability percent");
+  return {a:Number(r[0]),b:Number(r[1]),p:Number(r[2])/100};
+ }));
+}
+function poissonScoreRows(lambdaA,lambdaB){
+ if(![lambdaA,lambdaB].every(n=>Number.isFinite(n)&&n>=0&&n<=8))throw Error("Expected goals must be 0–8");
+ const pmf=lambda=>{const a=[Math.exp(-lambda)];for(let i=1;i<=40;i++)a.push(a[i-1]*lambda/i);return a;};
+ const a=pmf(lambdaA),b=pmf(lambdaB),rows=[];let mass=0;
+ for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){const p=a[i]*b[j];mass+=p;rows.push({a:i,b:j,p});}
+ if(1-mass>1e-8)throw Error("Poisson tail too large");
+ return {rows:scoreForecastRows(rows),omittedMass:Math.max(0,1-mass),model:"independent-poisson-goals-v1"};
+}
+function scoreForecast(raw,scope){
+ const rows=scoreForecastRows(raw),{odds,stake,market,selection,period,unit,confirmed,line}=scope||{};
+ if(!Number.isFinite(odds)||odds<=1||odds>1e6||!Number.isFinite(stake)||stake<0||stake>1e9)throw Error("Invalid odds or hypothetical stake");
+ if(confirmed!==true)throw Error("Confirm score period, unit and market");
+ let expected=0,known=0,win=0,loss=0,flat=0,unknown=0,home=0,draw=0,away=0;const statusMass={"Win":0,"Half Win":0,"Void":0,"Half Loss":0,"Loss":0,"Undetermined":0};
+ const results=rows.map(r=>{
+  const check=scoreMarketCheck({market,selection,period,unit,line,confirmed,scoreA:r.a,scoreB:r.b});
+  const net=check.status==="Undetermined"?null:profit({status:check.status,odds,stake});
+  statusMass[check.status]+=r.p;
+  if(r.a>r.b)home+=r.p;else if(r.a===r.b)draw+=r.p;else away+=r.p;
+  if(net===null)unknown+=r.p;else{known+=r.p;expected+=r.p*net;if(net>1e-8)win+=r.p;else if(net<-1e-8)loss+=r.p;else flat+=r.p;}
+  return {...r,status:check.status,net,weighted:net===null?null:r.p*net};
+ });
+ const possible=results.filter(r=>r.p>0&&r.net!==null),complete=unknown===0;
+ return {rows:results,scope:{market,selection,period,unit,line,odds,stake},complete,known,unknown,expected:complete?expected:null,knownContribution:expected,roi:complete&&stake>0?expected/stake:null,profitChance:win,lossChance:loss,flatChance:flat,scoreProbability:{A:home,X:draw,B:away},statusMass,worst:complete?Math.min(...possible.map(r=>r.net)):null,best:complete?Math.max(...possible.map(r=>r.net)):null};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast};
