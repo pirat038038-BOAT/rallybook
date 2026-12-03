@@ -68,6 +68,16 @@ const server=http.createServer((req,res)=>{
  await page.locator("#accountRealAmount").fill("800");await page.locator("#accountRealDate").fill("2026-12-03");await page.locator("#accountReference").fill("Synthetic receipt");await page.locator("#accountRealConfirm").check();await page.locator("#accountRecordReal").click();
  assert.match(await page.locator("#accountMetrics").innerText(),/6,800\.00/);
  assert.match(await page.locator("#accountMetrics").innerText(),/-119\.00/);
+ // As-of account reporting preserves balances independently of match filters.
+ await page.locator("#accountFrom").fill("2026-12-01");await page.locator("#accountTo").fill("2026-12-02");await page.locator("#accountReportApply").click();
+ assert.match(await page.locator("#accountReportMetrics").innerText(),/6,919\.00/);
+ assert.match(await page.locator("#accountMatchGrid").innerText(),/รอตรวจ/);
+ assert.equal(await page.locator("#accountBalanceChart svg").count(),1);
+ await page.locator("#accountTo").fill("2026-12-03");await page.locator("#accountSport").selectOption("Tennis");await page.locator("#accountReportApply").click();
+ assert.equal(await page.locator("#accountMatchGrid tbody tr").count(),0);
+ assert.match(await page.locator("#accountReportMetrics").innerText(),/6,800\.00/);
+ await page.locator("#accountReportReset").click();
+ assert.equal(await page.locator("#accountMatchGrid tbody tr").count(),1);
  // Backup nonempty collections in the actual browser and verify password rejection and restore.
  const secret="Synthetic browser backup 2026!";
  await page.locator("#privatePass").fill(secret);await page.locator("#privatePassConfirm").fill(secret);
