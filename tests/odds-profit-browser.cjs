@@ -63,17 +63,17 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     chart_info={n:{'scatter':c.find('.//c:scatterChart',cns) is not None,'bar':c.find('.//c:barChart',cns) is not None,'refs':[f.text for f in c.findall('.//c:f',cns)]} for n,c in charts.items()}
     anchors=[len(E.fromstring(z.read('xl/drawings/drawing%d.xml'%i)).findall('xdr:twoCellAnchor',cns)) for i in [1,13]]
 
-    print(json.dumps({'count':len(all_f),'calc':wb.find('x:calcPr',ns).attrib,'input':formula(1,'B6'),'odds':formula(2,'B8'),'scenario':formula(5,'B506'),'bet':formula(11,'I7'),'notes':formula(11,'K7'),'cache':value(11,'I7'),'logRows':len(sheets[11].findall('.//x:row',ns)),'charts':chart_info,'anchors':anchors,'filter':sheets[11].find('x:autoFilter',ns).attrib['ref'],'dropdowns':[d.attrib['sqref'] for d in sheets[11].findall('.//x:dataValidation',ns) if d.attrib['type']=='list'],'conditionalCount':len(sheets[11].findall('.//x:cfRule',ns)),'dxfCount':len(E.fromstring(z.read('xl/styles.xml')).findall('.//x:dxf',ns)),'unsafe':any('[' in f or 'HYPERLINK(' in f or 'WEBSERVICE(' in f for f in all_f)}))
+    print(json.dumps({'count':len(all_f),'calc':wb.find('x:calcPr',ns).attrib,'input':formula(1,'B6'),'odds':formula(2,'B8'),'scenario':formula(5,'B506'),'bet':formula(11,'I7'),'notes':formula(11,'K7'),'cache':value(11,'I7'),'logRows':len(sheets[11].findall('.//x:row',ns)),'charts':chart_info,'anchors':anchors,'filter':sheets[11].find('x:autoFilter',ns).attrib['ref'],'dropdowns':[d.attrib['sqref'] for d in sheets[11].findall('.//x:dataValidation',ns) if d.attrib['type']=='list'],'conditionalCount':len(sheets[11].findall('.//x:cfRule',ns)),'dxfCount':len(E.fromstring(z.read('xl/styles.xml')).findall('.//x:dxf',ns)),'calendarFilter':formula(0,'B58'),'calendarDate':formula(12,'L20'),'calendarMatch':formula(12,'M20'),'unsafe':any('[' in f or 'HYPERLINK(' in f or 'WEBSERVICE(' in f for f in all_f)}))
 `;
   const formulaMeta=JSON.parse(cp.execFileSync("python",["-c",inspectFormula,formulaXlsx],{encoding:"utf8"}));
   assert.ok(formulaMeta.count>4300);assert.equal(formulaMeta.calc.fullCalcOnLoad,"1");
   assert.equal(formulaMeta.input,null);assert.equal(formulaMeta.notes,null);
   assert.ok(formulaMeta.odds.includes("'01 Inputs'!"));assert.ok(formulaMeta.scenario.includes("500<="));assert.ok(formulaMeta.bet.includes("Half Win"));assert.equal(formulaMeta.unsafe,false);
   assert.ok(formulaMeta.logRows>=206);assert.equal(formulaMeta.dropdowns.length,2);assert.equal(formulaMeta.conditionalCount,7);assert.equal(formulaMeta.dxfCount,4);
-  assert.equal(Object.keys(formulaMeta.charts).length,6);assert.deepEqual(formulaMeta.anchors,[2,4]);
+  assert.equal(Object.keys(formulaMeta.charts).length,7);assert.deepEqual(formulaMeta.anchors,[3,4]);assert.ok(formulaMeta.charts["xl/charts/chart1-3.xml"].bar);
   assert.ok(formulaMeta.charts["xl/charts/chart1.xml"].bar);assert.ok(formulaMeta.charts["xl/charts/chart1-2.xml"].bar);
   assert.ok(formulaMeta.charts["xl/charts/chart13.xml"].scatter);assert.ok(formulaMeta.charts["xl/charts/chart13-2.xml"].refs.some(v=>v.startsWith("'12 Profit Review'!$J$20:")));
-  assert.equal(formulaMeta.filter,"A6:R"+formulaMeta.logRows);
+  assert.equal(formulaMeta.filter,"A6:R"+formulaMeta.logRows);assert.ok(formulaMeta.calendarFilter.includes("INVALID FILTER"));assert.ok(formulaMeta.calendarDate.includes("yyyy-mm-dd"));assert.ok(formulaMeta.calendarMatch.includes("00 Dashboard"));
 
   await preview(formulaXlsx,"replace");await click("ยืนยันนำเข้า");assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   const fullXlsx=await download("Export Excel (.xlsx) · 15 sheets");
@@ -93,6 +93,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    await click("ใช้ตัวกรอง");
    assert.ok((await page.locator("#panels").innerText()).includes("แสดง 1 / 2 รายการ"));
    await page.getByLabel("ประเทศ",{exact:true}).selectOption("TH");await page.getByLabel("จัดกลุ่ม",{exact:true}).selectOption("week");await click("ใช้ตัวกรอง");assert.ok((await page.locator("#panels").innerText()).includes("2026-W01"));
+   await page.getByLabel("ช่วงสรุปตามเวลา",{exact:true}).selectOption("quarter");
+   await page.getByLabel("ลำดับรายการ",{exact:true}).selectOption("date");await click("ใช้ตัวกรอง");
+   const periodCsv=await download("Export CSV · ตามช่วงเวลา");const periodText=fs.readFileSync(periodCsv,"utf8");assert.ok(periodText.includes("Cumulative ROI"));assert.ok(/202[56]-Q[14]/.test(periodText));
    const filtered=await download("Export CSV · ตามตัวกรอง");
    assert.ok(fs.readFileSync(filtered,"utf8").includes("FIXTURE-1"));
    assert.ok(!fs.readFileSync(filtered,"utf8").includes("FIXTURE-2"));
