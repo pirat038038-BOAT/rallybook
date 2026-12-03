@@ -118,6 +118,16 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   assert.equal(await page.evaluate(()=>manualJournal.records[0].price),2.15);
   await page.getByLabel("Manual journal JSON file",{exact:true}).setInputFiles(manualBackup);await click("Restore Manual Journal JSON");await status("Restore Manual Journal แล้ว");
   assert.equal(await page.evaluate(()=>manualJournal.events.length),2);
+  await page.getByText("กราฟประวัติราคา Manual",{exact:true}).click();
+  const manualGraph=page.getByRole("img",{name:"Manual historical observations"});assert.ok(await manualGraph.isVisible());
+  const manualTrendCsv=await download("Export Manual Trend CSV");assert.ok(fs.readFileSync(manualTrendCsv,"utf8").includes("2.15"));
+  await page.getByLabel("Manual from date (TH)",{exact:true}).fill("2026-12-04");assert.equal(await manualGraph.count(),0);
+  await page.getByLabel("Manual from date (TH)",{exact:true}).fill("");assert.ok(await manualGraph.isVisible());
+  const combinedPanel=page.getByText("กราฟประวัติ Auto / Manual หลายช่วงเวลา",{exact:true}).locator("..");
+  await page.getByText("กราฟประวัติ Auto / Manual หลายช่วงเวลา",{exact:true}).click();
+  await combinedPanel.getByRole("button",{name:"โหลดกราฟใหม่",exact:true}).click();
+  const combinedGraph=page.getByRole("img",{name:"Combined historical observations"});assert.ok(await combinedGraph.isVisible());assert.equal(await combinedGraph.locator("polyline").count(),2);
+  const combinedCsv=await download("Export Combined Trend CSV");const combinedText=fs.readFileSync(combinedCsv,"utf8");assert.ok(combinedText.includes("Archive"));assert.ok(combinedText.includes("Manual"));
   await click("ลบ Manual Journal บนเครื่อง");await status("ลบ Manual Journal บนเครื่องแล้ว");assert.equal(await page.evaluate(()=>localRequest("get",undefined,"manual-journal")),undefined);
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
 
