@@ -92,3 +92,17 @@ assert gap(dict(withq(valid),status='live'),'badminton',clock)==2
 assert gap(dict(withq(dict(valid,phase='live')),status='live'),'badminton',clock)==0
 assert gap(withq(dict(valid,phase='live')),'badminton',clock)==2
 print('PASS: upcoming badminton priority and strict live/identity coverage gaps')
+
+# Volleyball: prioritize upcoming matches without sacrificing same-day freshness.
+assert P['ordered_recovery_slugs'](future_queue,today,{},'volleyball',clock)==['today-gap','today-fresh','tomorrow-gap','day2-gap','tomorrow-fresh','terminal','yesterday']
+defer=P['deferred_market_check'];src=ctx['source'];at='2026-11-17T01:00:00Z'
+prior={'status':'ok','source':src,'attemptedAt':stamp,'checkedAt':stamp}
+d=defer(prior,src,at,'source_backoff')
+assert d=={'status':'deferred','source':src,'attemptedAt':stamp,'checkedAt':stamp,'deferredAt':at,'priceGapReason':'source_backoff'}
+assert defer(None,src,at,'time_budget')=={'status':'deferred','source':src,'deferredAt':at,'priceGapReason':'time_budget'}
+assert 'attemptedAt' not in defer(prior,'other-source',at,'source_backoff')
+assert defer(d,src,'2026-11-17T02:00:00Z','source_backoff')['attemptedAt']==stamp
+two={'a':entry('a'),'b':entry('b')}
+assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':{'status':'deferred','attemptedAt':at},'b':{'status':'ok','attemptedAt':stamp}}},'volleyball',clock)==['a','b']
+assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':d,'b':{'status':'ok','attemptedAt':'2026-11-15T01:00:00Z'}}},'volleyball',clock)==['b','a']
+print('PASS: volleyball near-term recovery and genuine attempt timestamps across source cooldowns')

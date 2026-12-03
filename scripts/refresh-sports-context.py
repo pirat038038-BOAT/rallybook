@@ -282,7 +282,15 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     status='deferred' if reason in ('source_backoff','time_budget') else 'failed'
     for slug in slugs:
      for row,ctx in targets[slug]:
-      state.setdefault('marketChecks',{})[row['id']]={'status':status,'source':ctx['source'],'checkedAt':at,'attemptedAt':at}
+      checks=state.setdefault('marketChecks',{})
+      if sport=='volleyball' and status=='deferred':
+       prior=checks.get(row['id'])
+       # Legacy deferred entries did not distinguish skips from requests.
+       if isinstance(prior,dict) and prior.get('status')=='deferred' and not prior.get('deferredAt'):prior=None
+       checks[row['id']]=P['deferred_market_check'](prior,ctx['source'],at,reason)
+      else:checks[row['id']]={'status':status,'source':ctx['source'],'checkedAt':at,'attemptedAt':at}
+      if sport=='volleyball':
+       gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
       health['statuses'][status]=health['statuses'].get(status,0)+1
       if sport=='badminton':
        state['marketChecks'][row['id']]['priceGapReason']=reason
