@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,vaultSlotKey,vaultStorageReport}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -329,6 +329,14 @@ assert.throws(()=>vaultArchivePrevious(hist,{bad:true},histId(5),"2026-12-03T00:
 assert.throws(()=>vaultHistoryRead({...hist,entries:[hist.entries[0],hist.entries[0]]}));
 assert.throws(()=>vaultHistoryRead({...hist,entries:[...hist.entries,hist.entries[0]]}));
 assert.throws(()=>vaultArchivePrevious(hist,fakeEnvelope,histId(5),"invalid"));
+assert.equal(vaultSlotKey("default"),"encrypted-private-bundle");
+assert.equal(vaultSlotKey("4"),"encrypted-private-bundle-4");
+assert.throws(()=>vaultSlotKey("5"));assert.throws(()=>vaultSlotKey("default-history"));
+assert.deepEqual(vaultStorageReport(undefined,undefined),{present:false,valid:true,currentChars:0,versions:0,historyChars:0});
+assert.deepEqual(vaultStorageReport(fakeEnvelope,hist),{present:true,valid:true,currentChars:32,versions:3,historyChars:96});
+assert.equal(vaultStorageReport({bad:true},hist).valid,false);
+assert.equal(vaultStorageReport(undefined,hist).versions,3);
+assert.throws(()=>vaultStorageReport(fakeEnvelope,{schema:2}));
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
