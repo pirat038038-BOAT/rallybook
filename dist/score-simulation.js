@@ -1282,7 +1282,7 @@ function mpRenderBills(){
  }));
 }
 function mpRecalculate(){
- mpResults=null;$("mpExport").disabled=true;for(const id of ["mpResultGrid","mpDetailGrid","mpRuleSummary","mpRuleGrid"])$(id).replaceChildren();$("mpFilterStatus").textContent="";
+ mpResults=null;clearMpCharts();$("mpExport").disabled=true;for(const id of ["mpResultGrid","mpDetailGrid","mpRuleSummary","mpRuleGrid"])$(id).replaceChildren();$("mpFilterStatus").textContent="";
  try{
  const rows=periodCalculate(mpConfig,mpBases,mpRows,mpBills,mpObservation,mpRuleOptions());
  mpResults=rows;mpRuleReport();$("mpExport").disabled=false;mpStatus("คำนวณ "+rows.length+" สถานการณ์ × "+mpBills.length+" รายการ • "+mpConfig.sport+" • "+mpConfig.metric+" • ข้อมูลสมมติเท่านั้น");
@@ -1319,6 +1319,7 @@ function mpExport(){
  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="rallybook-multi-period-score.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function initMultiPeriod(){
+ for(const id of ["mpChartMarket","mpChartScope","mpChartUnit"])$(id).addEventListener("change",()=>refreshMpCharts(true));$("mpChartPage").addEventListener("change",()=>refreshMpCharts());
  mpRows=periodGenerate(mpConfig,mpBases,30,1);mpBills=[mpNewBill("P1"),{...mpNewBill("P2"),scope:"H1"},{...mpNewBill("P3"),scope:"HT/FT",market:"HTFT",pick:"X/1"}];
  for(const id of ["mpTennisFormat","mpBadmintonRule"])$(id).addEventListener("change",mpRecalculate);$("mpRuleFilter").addEventListener("change",mpRuleReport);$("mpTemplateSave").addEventListener("click",mpSaveTemplate);$("mpTemplateFile").addEventListener("change",clearMpTemplate);$("mpTemplatePreview").addEventListener("click",mpPreviewTemplate);$("mpTemplateApply").addEventListener("click",mpApplyTemplate);$("mpAdvance").addEventListener("click",mpAdvanceUI);$("mpLiveApply").addEventListener("click",mpSnapshotUI);$("mpLiveClear").addEventListener("click",mpClearSnapshot);$("mpProfileApply").addEventListener("click",mpSetProfile);$("mpSport").addEventListener("change",()=>{const p=periodProfiles[$("mpSport").value];$("mpCountPeriods").value=p.labels.length;$("mpMetric").value=p.metrics[0];});
  $("mpGenerate").addEventListener("click",mpGenerateUI);$("mpAddBill").addEventListener("click",()=>{if(mpBills.length>=40){mpStatus("สูงสุด 40 รายการ");return;}let i=1;while(mpBills.some(b=>b.id==="P"+i))i++;mpBills.push(mpNewBill("P"+i));mpRenderBills();mpRecalculate();});$("mpDetail").addEventListener("input",mpRecalculate);$("mpExport").addEventListener("click",mpExport);mpRender();
@@ -1507,8 +1508,71 @@ function mpRuleReport(){
  for(const r of all)counts.set(r.audit.status,(counts.get(r.audit.status)||0)+1);
  table("mpRuleSummary",["สถานะตรวจสอบ","จำนวน Scenario"],["COMPLETE","PARTIAL","INVALID","OVERTIME REQUIRED"].map(k=>[k,counts.get(k)||0]));
  table("mpRuleGrid",["No.","ผลรวมเดิม","จำนวนเซต/เกมที่จบแล้ว","ผลตรวจ",...mpConfig.labels,"รายละเอียด"],visible.map(r=>[r.id,r.total,r.audit.units,{text:r.audit.status,cls:r.audit.status==="INVALID"?"neg":r.audit.status==="COMPLETE"?"pos":"zero"},...r.audit.states,r.audit.issues.join(" · ")||"—"]));
- mpDisplayResults(visible);$("mpFilterStatus").textContent="แสดง "+visible.length+" / "+all.length+" Scenario • ไม่ลบข้อมูล • Export CSV ยังส่งออกทุกแถวพร้อมสถานะตรวจ";
+ mpDisplayResults(visible);mpChartVisible=visible;refreshMpCharts();$("mpFilterStatus").textContent="แสดง "+visible.length+" / "+all.length+" Scenario • ไม่ลบข้อมูล • Export CSV ยังส่งออกทุกแถวพร้อมสถานะตรวจ";
  }catch(e){$("mpRuleGrid").textContent=e.message;}
+}
+
+
+/* Scenario alternatives are not a time series or independent observations. Do not sum across scenarios. */
+function periodChartData(rows,bills,{market="ALL",scope="ALL",unit="ALL"}={}){
+ if(!Array.isArray(rows)||!Array.isArray(bills))throw Error("ข้อมูลกราฟไม่ถูกต้อง");
+ const indexes=bills.map((b,i)=>({b,i})).filter(({b})=>(market==="ALL"||b.market===market)&&(scope==="ALL"||b.scope===scope)&&(unit==="ALL"||(b.unit||"DEFAULT")===unit));
+ const points=rows.map(r=>{
+  const values=indexes.map(({i})=>r.values[i]);
+  if(values.some(v=>!v||v.net!==null&&!Number.isFinite(v.net)))throw Error("ผลคำนวณกราฟไม่ถูกต้อง");
+  return {id:r.id,score:r.total,status:r.audit?.status||"",net:!values.length||values.some(v=>v.net===null)?null:values.reduce((n,v)=>n+v.net,0)};
+ });
+ const resolved=points.filter(p=>p.net!==null);
+ return {points,count:indexes.length,stake:indexes.reduce((n,{b})=>n+b.stake,0),resolved:resolved.length,unresolved:points.length-resolved.length,positive:resolved.filter(p=>p.net>1e-8).length,negative:resolved.filter(p=>p.net< -1e-8).length,zero:resolved.filter(p=>Math.abs(p.net)<=1e-8).length,scale:Math.max(1,...resolved.map(p=>Math.abs(p.net)))};
+}
+function periodMarketBreakdown(row,bills){
+ const groups=new Map();
+ for(let i=0;i<bills.length;i++){
+  const b=bills[i],v=row.values[i],key=JSON.stringify([b.market,b.scope,b.unit||"DEFAULT",b.basis||"FULL"]);
+  const g=groups.get(key)||{market:b.market,scope:b.scope,unit:b.unit||"DEFAULT",basis:b.basis||"FULL",count:0,stake:0,net:0,unresolved:0};
+  g.count++;g.stake+=b.stake;if(v.net===null)g.unresolved++;else g.net+=v.net;groups.set(key,g);
+ }
+ return [...groups.values()].map(g=>({...g,net:g.unresolved?null:g.net,gross:g.unresolved?null:g.stake+g.net}));
+}
+function mpChartOptions(id,values){
+ const select=$(id),old=select.value;select.replaceChildren();for(const value of ["ALL",...new Set(values)]){const o=el("option",value==="ALL"?"ทั้งหมด":value);o.value=value;select.append(o);}select.value=[...select.options].some(o=>o.value===old)?old:"ALL";
+}
+function renderPeriodChart(series,page,pageSize=30){
+ const host=$("mpNetChart");host.replaceChildren();
+ const pts=series.points.slice((page-1)*pageSize,page*pageSize);
+ if(!pts.length||!series.count){host.append(el("p","ไม่มี Scenario หรือรายการตามตัวกรอง"));return;}
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),L=112,R=30,T=30,B=72,h=310,w=Math.max(780,L+R+pts.length*106),zero=(h-B+T)/2,half=(h-B-T)/2-16;
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("width",w);svg.setAttribute("height",h);svg.setAttribute("role","img");svg.setAttribute("aria-label","ผลสุทธิตามแต่ละสถานการณ์สมมติ ไม่ใช่ลำดับเวลา");
+ const make=(tag,attrs,txt)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(txt!==undefined)e.textContent=txt;svg.append(e);return e;};
+ const y=v=>zero-half*v/series.scale;
+ for(const frac of [-1,-.5,0,.5,1]){const yy=y(frac*series.scale);make("line",{x1:L,x2:w-R,y1:yy,y2:yy,stroke:frac===0?"#506476":"#d6dfd4","stroke-width":frac===0?1.5:1});make("text",{x:L-8,y:yy+4,"text-anchor":"end","font-size":11,fill:"#193a32"},fmt(frac*series.scale));}
+ pts.forEach((p,i)=>{
+  const x=L+(w-L-R)*(i+.5)/pts.length,missing=p.net===null,v=missing?0:p.net,positive=v>1e-8,negative=v< -1e-8,col=missing?"#94a3b8":positive?"#2563eb":negative?"#dc2626":"#d6a800",yy=y(v);
+  if(!missing){make("rect",{x:x-15,y:Math.min(zero,yy)-(Math.abs(v)<=1e-8?1:0),width:30,height:Math.max(2,Math.abs(yy-zero)),fill:col,"data-scenario":p.id});}
+  const dot=make("circle",{cx:x,cy:yy,r:4,fill:missing?"white":col,stroke:col,"data-point":p.id,"data-state":missing?"unresolved":positive?"positive":negative?"negative":"zero"});
+  const title=document.createElementNS(ns,"title");title.textContent="Scenario "+p.id+" · "+p.score+" · "+(missing?"UNRESOLVED":fmt(v));dot.append(title);
+  make("text",{x,y:yy-10,"text-anchor":"middle","font-size":11,fill:"#172b2b","data-indicator":p.id},missing?"—":fmt(v));
+  make("text",{x,y:h-B+22,"text-anchor":"middle","font-size":11,fill:"#193a32"},"#"+p.id);
+  make("text",{x,y:h-B+39,"text-anchor":"middle","font-size":11,fill:"#193a32"},p.score);
+ });
+ host.append(svg);
+}
+let mpChartVisible=[];
+function clearMpCharts(){mpChartVisible=[];for(const id of ["mpNetChart","mpChartMetrics","mpMarketBreakdown"])$(id).replaceChildren();$("mpChartPage").replaceChildren();$("mpChartStatus").textContent="";}
+function refreshMpCharts(resetPage=false){
+ try{
+ const old=resetPage?1:Number($("mpChartPage").value)||1;
+ for(const [id,key] of [["mpChartMarket","market"],["mpChartScope","scope"]])mpChartOptions(id,mpBills.map(b=>b[key]));
+ mpChartOptions("mpChartUnit",mpBills.map(b=>b.unit||"DEFAULT"));
+ const series=periodChartData(mpChartVisible,mpBills,{market:$("mpChartMarket").value,scope:$("mpChartScope").value,unit:$("mpChartUnit").value});
+ const pageSize=30,pages=Math.max(1,Math.ceil(series.points.length/pageSize)),page=Math.min(old,pages),sel=$("mpChartPage");sel.replaceChildren();
+ for(let i=1;i<=pages;i++){const o=el("option",i+" / "+pages);o.value=i;sel.append(o);}sel.value=String(page);
+ table("mpChartMetrics",["ข้อมูลกราฟที่เลือก","ค่า"],[["รายการต่อ Scenario",series.count],["ทุนสมมติต่อ Scenario",fmt(series.stake)],["Scenario ที่แสดงตามตัวกรอง",series.points.length],["คำนวณครบ",series.resolved],["ยังสรุปไม่ได้",series.unresolved],["ผลบวก / ลบ / ศูนย์",series.positive+" / "+series.negative+" / "+series.zero]]);
+ renderPeriodChart(series,page,pageSize);
+ const detail=mpChartVisible.find(r=>r.id===Number($("mpDetail").value))||mpChartVisible[0];
+ table("mpMarketBreakdown",["Market","ช่วง","หน่วย","ฐาน","จำนวนรายการ","ทุนสมมติ","ยังสรุปไม่ได้","P/L","เงินรับรวมทุน"],detail?periodMarketBreakdown(detail,mpBills).map(g=>[g.market,g.scope,g.unit,g.basis,g.count,fmt(g.stake),g.unresolved,money(g.net),money(g.gross)]):[]);
+ $("mpChartStatus").textContent="กราฟ: "+series.points.length+" Scenario · หน้า "+page+"/"+pages+" · สเกลเดียวกันทุกหน้า · ตารางด้านล่างสรุปทุก Market ของ Scenario "+(detail?.id??"—")+" โดยไม่ใช้ตัวกรองกราฟ";
+ }catch(e){$("mpChartStatus").textContent=e.message;}
 }
 
 let importGeneration=0;
