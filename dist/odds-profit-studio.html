@@ -80,7 +80,7 @@ async function readFixture(sport,date){
 function drawHistoryGraph(host,group,overview=false){
  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
  const node=(tag,attrs={},label)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(label!==undefined)e.textContent=label;return e;};
- const colors={A:"#15803d",B:"#ea580c","1":"#15803d","2":"#ea580c",X:"#64748b",Over:"#15803d",Under:"#ea580c"};
+ const colors={Archive:"#15803d",Manual:"#ea580c",A:"#15803d",B:"#ea580c","1":"#15803d","2":"#ea580c",X:"#64748b",Over:"#15803d",Under:"#ea580c"};
  const palette=["#2563eb","#7c3aed","#0e7490","#be185d","#92400e"];
  const series=group.series.map(s=>({...s,points:s.points.slice(-40)})),all=series.flatMap(s=>s.points);
  if(!all.length)return;
@@ -145,6 +145,25 @@ function mountQuoteComparison(host,fixture,records,draft){
  host.append(box);
 }
 
+
+function mountObservationTrend(host,load,combined=false){
+ const box=el("details");box.append(el("summary",combined?"กราฟประวัติ Auto / Manual หลายช่วงเวลา":"กราฟประวัติราคา Manual"));
+ const controls=el("div",null,"grid"),label=el("label","ชุดข้อมูล"),scope=el("select");scope.setAttribute("aria-label",combined?"Combined trend scope":"Manual trend scope");label.append(scope);controls.append(label);
+ const from=labelInput(controls,"trendFrom",combined?"Combined from date (TH)":"Manual from date (TH)","","date"),to=labelInput(controls,"trendTo",combined?"Combined to date (TH)":"Manual to date (TH)","","date"),out=el("div"),bar=el("div",null,"toolbar");let groups=[];
+ function range(){
+  if((from.value&&!validDate(from.value))||(to.value&&!validDate(to.value))||(from.value&&to.value&&from.value>to.value))throw Error("Invalid date range");
+  const min=from.value?Date.parse(from.value+"T00:00:00+07:00"):-Infinity,max=to.value?Date.parse(to.value+"T00:00:00+07:00")+86400000:Infinity;
+  const g=groups.find(v=>v.key===scope.value);if(!g)throw Error("ไม่มีชุดข้อมูลที่เลือก");
+  return {...g,series:g.series.map(s=>({...s,points:s.points.filter(p=>p.t>=min&&p.t<max)}))};
+ }
+ function draw(){out.replaceChildren();try{const g=range();if(!g.series.some(s=>s.points.length)){para(out,"ไม่มีข้อมูลในช่วงวันที่");return;}drawHistoryGraph(out,g);out.querySelector("svg")?.setAttribute("aria-label",combined?"Combined historical observations":"Manual historical observations");table(out,["Source series","Observed UTC","Decimal odds"],g.series.flatMap(s=>s.points.slice(-40).map(p=>[s.selection,new Date(p.t).toISOString(),p.price])));}catch(e){para(out,e.message);}}
+ function reload(){const old=scope.value,data=load();groups=data.groups;scope.replaceChildren();for(const g of groups){const o=el("option",[g.matchId,g.date,g.market,g.selection,g.period,g.unit,g.line,g.bookmaker,g.provider,g.phase,g.basis,g.timezone,g.source].filter(v=>v!=null&&v!=="").join(" / "));o.value=g.key;scope.append(o);}if(groups.some(g=>g.key===old))scope.value=old;else if(old)scope.value="";info.textContent="ชุดข้อมูล "+groups.length+" · ไม่เข้าเกณฑ์ "+data.excluded+" · จุดขัดแย้ง "+data.conflicts;draw();}
+ const info=el("p");
+ bar.append(button("โหลดกราฟใหม่",reload),button(combined?"Export Combined Trend CSV":"Export Manual Trend CSV",()=>{try{const g=range(),headers=["Scope","Market","Selection","Period","Unit","Line","Bookmaker","Provider","Phase","Manual source","Series","Observed UTC","Decimal odds"];const data=g.series.flatMap(s=>s.points.map(p=>[g.key,g.market,g.selection,g.period,g.unit,g.line,g.bookmaker,g.provider,g.phase,g.source,s.selection,new Date(p.t).toISOString(),p.price]));exportFile(combined?"combined-observations.csv":"manual-observations.csv","\uFEFF"+[headers,...data].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}catch(e){msg(e.message);}}));
+ scope.addEventListener("change",draw);from.addEventListener("change",draw);to.addEventListener("change",draw);
+ box.append(controls,bar,info,out);para(box,combined?"จับคู่เฉพาะข้อมูลคู่แข่งขัน/วัน/ตลาด/ตัวเลือก/ช่วง/หน่วย/เส้น/Bookmaker เดียวกัน · Auto ใช้เวลาตรวจพบ Manual ใช้เวลาที่ผู้ใช้ระบุ · ไม่ใช่ราคาพร้อมกันโดยอัตโนมัติ":"ใช้เฉพาะรายการ Manual ที่ยังใช้งานอยู่ แยกตามแหล่งและเงื่อนไขตลาด · ไม่รวมราคาก่อนแก้ไขหรือรายการที่ลบ");host.append(box);reload();
+}
+
 function showArchivePanel(host,fixture,data){
  const same=host.dataset.scope===JSON.stringify([fixture.matchId,fixture.date]);const previous={};if(same)for(const sel of host.querySelectorAll("select[aria-label]"))previous[sel.getAttribute("aria-label")]=sel.value;host.dataset.scope=JSON.stringify([fixture.matchId,fixture.date]);if(!same||!host._comparisonDraft)host._comparisonDraft={};
  host.replaceChildren(el("h3","ประวัติราคาที่บันทึก · "+fixture.teamA+" / "+fixture.teamB));
@@ -158,7 +177,7 @@ function showArchivePanel(host,fixture,data){
  const headings=["Market","Selection","Odds","Period","Unit","Line","Bookmaker","Provider","Phase","Quoted at (source)","Checked at (UTC)","Source timezone","Observation basis"];
  const values=r=>[r.market,r.selection,r.price,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.quotedAt,r.checkedAt,r.timezone,r.basis];
  function selected(){return data.records.filter(r=>dims.every(([k])=>!filters[k].value||r[k]===filters[k].value));}
- function draw(){const prefs={mode:out.querySelector('select[aria-label="Chart mode"]')?.value||previous["Chart mode"],basis:out.querySelector('select[aria-label="Chart time basis"]')?.value||previous["Chart time basis"],group:out.querySelector('select[aria-label="Chart scope"]')?.value||previous["Chart scope"]};const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));mountHistoryGraph(out,rows,prefs);mountQuoteComparison(out,fixture,rows,host._comparisonDraft);}
+ function draw(){const prefs={mode:out.querySelector('select[aria-label="Chart mode"]')?.value||previous["Chart mode"],basis:out.querySelector('select[aria-label="Chart time basis"]')?.value||previous["Chart time basis"],group:out.querySelector('select[aria-label="Chart scope"]')?.value||previous["Chart scope"]};const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));mountHistoryGraph(out,rows,prefs);mountQuoteComparison(out,fixture,rows,host._comparisonDraft);mountObservationTrend(out,()=>combinedTrendGroups(rows,manualJournal.records,fixture),true);}
  const bar=el("div",null,"toolbar");
  bar.append(button("Export CSV · ประวัติราคา",()=>{const rows=selected();exportFile("rallybook-quote-history.csv","\uFEFF"+[["Match ID","Fixture date",...headings],...rows.map(r=>[fixture.matchId,fixture.date,...values(r)])].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}));
  host.append(controls,bar,out);draw();
@@ -244,7 +263,7 @@ function renderManualJournal(p){
   const wrap=el("div",null,"scroll"),t=el("table"),h=el("tr");for(const v of ["ID","Sport","Match ID","Fixture date","Market","Selection","Bookmaker","Price","Observed UTC","Source","จัดการ"])h.append(el("th",v));const head=el("thead");head.append(h);t.append(head);const body=el("tbody");
   for(const r of list.slice(-200).reverse()){const tr=el("tr");for(const v of [r.id,r.sport,r.matchId,r.date,r.market,r.selection,r.bookmaker,r.price,r.at,r.source])tr.append(el("td",fmt(v)));const td=el("td",null,"journal-actions");td.append(button("แก้ไข "+r.id,()=>edit(r)),button("ลบ "+r.id,()=>{try{if(!confirm("ลบรายการนี้จากรายการใช้งาน? ประวัติเดิมจะยังอยู่"))return;changeManualJournal("delete",r.id,null);if(selectedId===r.id)reset();msg("ลบรายการ Manual แล้ว");}catch(e){msg(e.message);}}));tr.append(td);body.append(tr);}
   t.append(body);wrap.append(t);out.append(wrap);
-  const audit=el("details");audit.append(el("summary","ประวัติการแก้ไขล่าสุด 100 เหตุการณ์"));table(audit,["Event UTC","Action","Record ID","Before (JSON)","After (JSON)"],manualJournal.events.slice(-100).reverse().map(e=>[e.at,e.action,e.recordId,e.before?JSON.stringify(e.before):"—",e.after?JSON.stringify(e.after):"—"]));out.append(audit);
+  mountObservationTrend(out,()=>manualTrendGroups(list));const audit=el("details");audit.append(el("summary","ประวัติการแก้ไขล่าสุด 100 เหตุการณ์"));table(audit,["Event UTC","Action","Record ID","Before (JSON)","After (JSON)"],manualJournal.events.slice(-100).reverse().map(e=>[e.at,e.action,e.recordId,e.before?JSON.stringify(e.before):"—",e.after?JSON.stringify(e.after):"—"]));out.append(audit);
  }
  const json=()=>JSON.stringify({schema:1,events:manualJournal.events},null,2);
  async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){msg("Manual journal: "+e.message);}finally{busy=false;}}
