@@ -798,4 +798,36 @@ async function decryptActivityArchive(v,pass){
  return activityArchiveRead(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain))).events;
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive};
+
+const forecastVersion="manual-two-way-v1",forecastLimit=2000;
+function forecastAssumptions(v){
+ if(!v||typeof v!=="object")throw Error("Missing forecast assumptions");
+ const keys=["a","b","sa","sb","p","low","high"],q={};
+ for(const k of keys){if(!Number.isFinite(v[k]))throw Error("Missing or invalid "+k);q[k]=v[k];}
+ if(q.a<=1||q.b<=1||q.a>1000000||q.b>1000000||q.sa<0||q.sb<0||q.sa>1e9||q.sb>1e9||q.low<0||q.low>q.p||q.p>q.high||q.high>1)throw Error("Odds > 1; stakes >= 0; 0 <= low <= base <= high <= 1");
+ return q;
+}
+function forecastDistribution(p,netA,netB,exposure){
+ const outcomes=[{outcome:"A",probability:p,net:netA},{outcome:"B",probability:1-p,net:netB}],tol=1e-8;
+ const expected=outcomes.reduce((s,o)=>s+o.probability*o.net,0),variance=outcomes.reduce((s,o)=>s+o.probability*(o.net-expected)**2,0);
+ const chance=predicate=>outcomes.reduce((s,o)=>s+(predicate(o.net)?o.probability:0),0);
+ const possible=outcomes.filter(o=>o.probability>0);
+ return {outcomes,expected,roi:exposure>0?expected/exposure:null,profitChance:chance(n=>n>tol),lossChance:chance(n=>n<-tol),flatChance:chance(n=>Math.abs(n)<=tol),worst:Math.min(...possible.map(o=>o.net)),best:Math.max(...possible.map(o=>o.net)),sd:Math.sqrt(variance),exposure};
+}
+function forecastTwoWay(raw){
+ const q=forecastAssumptions(raw),{a,b,sa,sb,p,low,high}=q;
+ const at=prob=>({p:prob,A:forecastDistribution(prob,sa*(a-1),-sa,sa),B:forecastDistribution(prob,-sb,sb*(b-1),sb),combined:forecastDistribution(prob,sa*(a-1)-sb,sb*(b-1)-sa,sa+sb)});
+ const base=at(p),lower=at(low),upper=at(high),invA=1/a,invB=1/b;
+ const sensitivity=Array.from({length:21},(_,i)=>at(i===20?high:low+(high-low)*i/20)).map(v=>({p:v.p,a:v.A.expected,b:v.B.expected,combined:v.combined.expected}));
+ return {assumptions:q,base,lower,upper,sensitivity,market:{rawA:invA,rawB:invB,noVigA:invA/(invA+invB),noVigB:invB/(invA+invB)},breakEven:{A:invA,B:invB},ev:{A:p*a-1,B:(1-p)*b-1},range:Object.fromEntries(["A","B","combined"].map(k=>[k,{min:Math.min(lower[k].expected,upper[k].expected),max:Math.max(lower[k].expected,upper[k].expected)}]))};
+}
+function forecastRecord(raw){
+ if(!raw||typeof raw.id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw.id)||raw.model!==forecastVersion||raw.source!=="manual-assumption"||typeof raw.at!=="string"||!Number.isFinite(Date.parse(raw.at))||typeof raw.matchId!=="string"||raw.matchId.length>160)throw Error("Invalid forecast record");
+ return {id:raw.id,at:new Date(raw.at).toISOString(),model:forecastVersion,source:"manual-assumption",matchId:raw.matchId.trim(),assumptions:forecastAssumptions(raw.assumptions)};
+}
+function forecastHistoryRead(value){
+ if(!value||value.schema!==1||value.kind!=="rallybook-forecast-history"||!Array.isArray(value.records)||value.records.length>forecastLimit)throw Error("Invalid forecast history");
+ const ids=new Set();return value.records.map(raw=>{const r=forecastRecord(raw);if(ids.has(r.id))throw Error("Duplicate forecast ID");ids.add(r.id);return r;});
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead};
