@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-03T08:47:41.800699+00:00",
-      "reservedHour": "2026-12-03T08",
+      "attemptedAt": "2026-12-03T11:37:07.570133+00:00",
+      "reservedHour": "2026-12-03T11",
       "requests": 2,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -10,22 +10,22 @@
       "marketGaps": {
         "2026-12-03": {
           "moneyline": {
-            "missing": 27,
+            "missing": 22,
             "stale": 0,
-            "fresh": 1
+            "fresh": 0
           },
           "handicap": {
-            "missing": 27,
+            "missing": 22,
             "stale": 0,
-            "fresh": 1
+            "fresh": 0
           },
           "totals": {
-            "missing": 28,
+            "missing": 22,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 28,
+            "missing": 22,
             "stale": 0,
             "fresh": 0
           }
@@ -64,8 +64,8 @@
         }
       },
       "targetDate": "2026-12-03",
-      "upcomingCanonical": 28,
-      "missingOrStaleMarketWeight": 220,
+      "upcomingCanonical": 22,
+      "missingOrStaleMarketWeight": 176,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -73,12 +73,12 @@
           "remaining": "valid"
         },
         {
-          "endpoint": "/games",
+          "endpoint": "/standings",
           "limit": "missing",
           "remaining": "missing"
         }
       ],
-      "remaining": 94,
+      "remaining": 93,
       "sourceBoard": {
         "sourceCount": 231,
         "normalized": 231,
@@ -98,7 +98,9 @@
           "duplicateSourceId": 0,
           "sourceFixtures": 231,
           "matched": 71,
-          "identityRejected": 0
+          "identityRejected": 0,
+          "periodScores": 1,
+          "halfScores": 1
         },
         "mappingDiagnostics": {
           "canonicalRows": 328,
@@ -117,12 +119,22 @@
         "duplicateSourceId": 0,
         "sourceFixtures": 231,
         "matched": 71,
-        "identityRejected": 0
+        "identityRejected": 0,
+        "periodScores": 1,
+        "halfScores": 1
       },
       "gameCount": 231,
-      "matchedUpcoming": 4,
-      "excludedNoAdvertisedOdds": 1,
+      "matchedUpcoming": 3,
+      "excludedNoAdvertisedOdds": 0,
       "excludedOddsCooldown": 3,
+      "standings": {
+        "status": "plan_restricted",
+        "leagueId": "360",
+        "season": "2026-2027",
+        "tables": 0,
+        "rows": 0,
+        "retainedTables": 0
+      },
       "reason": "provider_plan_restricted"
     }
   }
