@@ -164,3 +164,24 @@ const ptotal=Settlement.totals([rowProfit,{...rowProfit,recordId:'PL-2',statusB:
 const pbooks=Settlement.bookTotals([rowProfit]);assert.equal(pbooks.length,2);assert.equal(pbooks[0].net,80000);assert.equal(pbooks[1].net,-100000);assert.equal(Settlement.totals([]).roi,null);
 for(const id of ['pl-run','pl-matrix','pl-ledger','pl-totals','pl-books','pl-add','pl-replace','pl-backup','pl-export'])assert.ok(ids.includes(id),id);
 console.log('Settlement: five odds formats, all 25 scenario combinations, one-sided, half settlements, manual return, fees, pending, exact cents, CSV and book aggregation passed.');
+
+const Score=require('../dist/sports-research-pricing-score.js');
+assert.equal(Score.settle(2,1,'oneXtwo','A'),'Win');assert.equal(Score.settle(1,1,'oneXtwo','X'),'Win');assert.equal(Score.settle(1,1,'oneXtwo','B'),'Loss');
+assert.equal(Score.settle(1,1,'double','1X'),'Win');assert.equal(Score.settle(1,1,'double','X2'),'Win');assert.equal(Score.settle(1,1,'double','12'),'Loss');
+assert.equal(Score.settle(1,1,'dnb','A'),'Void');assert.equal(Score.settle(2,1,'winner','B'),'Loss');
+assert.equal(Score.settle(1,1,'handicap','A',.25),'Half Win');assert.equal(Score.settle(1,1,'handicap','B',-.25),'Half Loss');
+assert.equal(Score.settle(2,1,'handicap','A',-.75),'Half Win');assert.equal(Score.settle(2,1,'handicap','B',.75),'Half Loss');
+assert.equal(Score.settle(2,1,'handicap','A',-1),'Void');assert.equal(Score.settle(2,1,'handicap','A',-1.25),'Half Loss');assert.equal(Score.settle(2,1,'handicap','B',1.25),'Half Win');
+assert.equal(Score.settle(1,1,'total','Over',2.25),'Half Loss');assert.equal(Score.settle(1,1,'total','Under',2.25),'Half Win');assert.equal(Score.settle(2,1,'total','Over',2.75),'Half Win');assert.equal(Score.settle(2,1,'total','Under',2.75),'Half Loss');assert.equal(Score.settle(2,1,'total','Over',3),'Void');
+assert.equal(Score.settle(1,0,'btts','Yes'),'Loss');assert.equal(Score.settle(1,1,'btts','Yes'),'Win');assert.equal(Score.settle(0,0,'btts','No'),'Win');
+assert.throws(()=>Score.settle(1,1,'handicap','A',.2));assert.throws(()=>Score.settle(1,1,'total','Over',-1));assert.throws(()=>Score.settle(null,1,'winner','A'));assert.throws(()=>Score.settle(1,1,'constructor','A'));assert.throws(()=>Score.settle(1,1,'oneXtwo','A',0));
+const scoreInput={a:1,b:1,period:'FT',state:'final',verified:true,A:{market:'handicap',selection:'A',line:.25},B:{market:'total',selection:'Over',line:2.25}};
+const scoreOut=Score.evaluate(scoreInput);assert.equal(scoreOut.A,'Half Win');assert.equal(scoreOut.B,'Half Loss');assert.equal(Settlement.calculate({...profitInput,statusA:scoreOut.A,statusB:scoreOut.B}).net,-10000);
+assert.equal(Score.evaluate({...scoreInput,state:'pending',a:null,b:null}).A,'Pending');assert.equal(Score.evaluate({...scoreInput,state:'void',a:null,b:null}).B,'Void');assert.throws(()=>Score.evaluate({...scoreInput,verified:false}));assert.equal(Score.evaluate({...scoreInput,B:{active:false}}).B,'No stake');
+const PeriodProfit=require('../dist/sports-research-pricing-profit-periods.js');
+const periodRows=[{...rowProfit,date:'2026-12-31'},{...rowProfit,recordId:'PL-2',date:'2027-01-01',statusA:'Loss',statusB:'Win',sport:'Football'},{...rowProfit,recordId:'PL-3',date:'2027-01-02',statusA:'Pending',statusB:'Pending'}];
+const weeklyProfit=PeriodProfit.aggregate(periodRows,'week','all',Settlement,Dashboard);assert.equal(weeklyProfit.length,1);assert.equal(weeklyProfit[0].period,'2026-12-28');assert.equal(weeklyProfit[0].net,-10000);assert.equal(weeklyProfit[0].openStake,200000);near(weeklyProfit[0].roi,-.025);
+assert.equal(PeriodProfit.aggregate(periodRows,'week','sport',Settlement,Dashboard).length,2);assert.equal(PeriodProfit.aggregate(periodRows,'year','all',Settlement,Dashboard).length,2);
+const profitTrend=PeriodProfit.trend(periodRows,'day',Settlement,Dashboard);assert.equal(profitTrend.length,3);assert.equal(profitTrend[2].cumulative,-10000);assert.equal(profitTrend[2].roi,null);assert.equal(PeriodProfit.trend([],'day',Settlement,Dashboard).length,0);
+for(const id of ['score-run','score-apply','score-verified','pperiod-kind','pperiod-chart','pperiod-export'])assert.ok(ids.includes(id),id);
+console.log('Score settlement and period profit: seven market types, signed quarter lines, pending/void, mixed-market accounting, calendar groups, weighted ROI and cumulative net passed.');
