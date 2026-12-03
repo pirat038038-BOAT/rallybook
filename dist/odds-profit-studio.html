@@ -435,7 +435,7 @@ function renderPrivateVault(p){
  const file=el("input");file.type="file";file.accept=".json";file.setAttribute("aria-label","Encrypted private backup file");
  const bar=el("div",null,"toolbar"),out=el("div");let busy=false;
  const key=()=>slot.value==="default"?"encrypted-private-bundle":"encrypted-private-bundle-"+slot.value;
- async function run(fn){if(busy)return;busy=true;for(const b of bar.children)b.disabled=true;for(const n of [pass,repeat,file,slot])n.disabled=true;out.replaceChildren();
+ async function run(fn){if(busy)return;busy=true;for(const b of bar.children)b.disabled=true;for(const n of [pass,repeat,file,slot])n.disabled=true;out.replaceChildren();msg("กำลังตรวจสอบ Private Backup…");
   try{await fn();}catch(e){msg("Private backup: "+e.message);}finally{pass.value=repeat.value="";for(const b of bar.children)b.disabled=false;for(const n of [pass,repeat,file,slot])n.disabled=false;busy=false;}}
  async function create(){
   if(pass.value!==repeat.value)throw Error("Passphrases do not match");
