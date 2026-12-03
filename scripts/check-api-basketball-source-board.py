@@ -79,6 +79,27 @@ class SourceBoard(unittest.TestCase):
    self.assertFalse(B['publish'](d,[],DAY,STAMP)['saved'])
    self.assertEqual(path.read_bytes(),old)
    self.assertEqual(len(B['M']['read'](p,{})['matches']),1)
+ def test_persist_halves_only_recovery(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   board=G['board']();r=board['matches'][0]
+   r.update(country='Test Country',round='Round 1',periodScores=[['20']*4,['15']*4])
+   B['M']['save'](p,board)
+   out=B['publish'](d,[G['game']()],DAY,STAMP)
+   counts=out['gameRecovery']
+   self.assertEqual(counts['halfScores'],1)
+   for field in ('country','round','periodScores'):
+    self.assertNotIn(field,counts)
+   saved=B['M']['read'](p,{})['matches'][0]
+   self.assertEqual(saved['halfScores'],[[40,30],[40,30]])
+   self.assertEqual(saved['halfScoreBasis'],'verified_quarter_sum')
+   self.assertTrue(saved['fieldEvidence']['halfScores']['overtimeExcluded'])
+   self.assertEqual(saved['score'],r['score'])
+   self.assertEqual(saved['prices'],r['prices'])
+   before=p.read_bytes()
+   later=B['publish'](d,[G['game']()],DAY,STAMP+dt.timedelta(minutes=1))
+   self.assertNotIn('halfScores',later['gameRecovery'])
+   self.assertEqual(p.read_bytes(),before)
  def test_private_mapping_diagnostics(self):
   r=G['board']()['matches'][0];r['country']='Test Country'
   m={'a':'Alpha','b':'Beta','start':r['start'],'country':'Test Country','competition':'Test League','canonicalId':None}
