@@ -1,0 +1,42 @@
+
+"use strict";
+const fields=[
+["a","Odds A",1.88],["b","Odds B",1.94],["sa","Stake A",1000],["sb","Stake B (manual)",900],["p","Model P(A) - independent",0.52],["draw","Market 1X2 draw odds",3.5],["fee","Risk-free rate / fees",0],["bank","Initial bankroll",10000],["target","Target profit",100],["start","Scenario start B",1.5],["step","Scenario step",0.025],["count","Scenario rows",60],["entry","Hedge existing A stake",1000],["exit","Available B odds",2.2],["ah","AH A line",-0.25],["ou","OU line",2.5],["ss","Score stake",100],["home","1X2 home odds",2.15],["tie","1X2 draw odds",3.25],["away","1X2 away odds",3.5],["ahod","AH odds",1.95],["over","Over odds",1.9],["under","Under odds",1.9]];
+const defaults=()=>Object.fromEntries(fields.map(([k,l,v])=>[k,v]));
+const oddsKeys=["a","b","draw","start","exit","home","tie","away","ahod","over","under"];
+const states=["Win","Loss","Void","Half Win","Half Loss","Pending"];
+const columns=["ID","Date YYYY-MM-DD","Sport","Market","Selection","Decimal odds","Stake","Status","P/L","Return","Notes"];
+function validate(x){
+ const errs=[];for(const [k,l] of fields){if(!Number.isFinite(x[k]))errs.push(l+": missing/invalid");}
+ for(const k of oddsKeys)if(!(x[k]>1))errs.push(k+": decimal odds > 1");
+ for(const k of ["sa","sb","entry","ss","bank","target","fee"])if(x[k]<0)errs.push(k+": must be nonnegative");
+ if(x.p<0||x.p>1)errs.push("Model P(A): 0–1");
+ if(!(x.step>0&&Number.isInteger(x.count)&&x.count>=1&&x.count<=500))errs.push("Scenario: positive step, 1–500 rows");
+ if(!Number.isInteger(x.ah*4)||!Number.isInteger(x.ou*4)||x.ou<0)errs.push("AH/O-U: quarter-step lines, total ≥0");
+ return errs;
+}
+const sign=(a,b)=>Math.abs(a-b)<1e-10?0:a>b?1:-1;
+const classification=(x,low,mid,high)=>sign(x,0)<0?low:sign(x,0)>0?high:mid;
+function hedge(a,b,s){const stake=s*a/b,pa=s*(a-1)-stake,pb=stake*(b-1)-s;return {stake,pa,pb,min:Math.min(pa,pb),total:s+stake,gross:s*a};}
+function calc(x){
+ if(validate(x).length)throw Error(validate(x).join("; "));
+ const ia=1/x.a,ib=1/x.b,sum=ia+ib,na=ia/sum,nb=ib/sum;
+ const h=hedge(x.a,x.exit,x.entry),arb=ia+1/x.exit,aa=x.bank/(x.a*arb),ab=x.bank/(x.exit*arb);
+ const den=x.entry*(x.a-1)-x.target,req=den>0?x.entry*x.a/den:null, k=x.p>0&&x.p<1?Math.max(0,(x.p*x.a-1)/(x.a-1)):0;
+ return {ia,ib,sum,na,nb,hold:1-1/sum,evA:x.p*x.a-1,evB:(1-x.p)*x.b-1,edgeA:x.p-na,edgeB:1-x.p-nb,h,arb,aa,ab,roi:1/arb-1,req,targetH:req?hedge(x.a,req,x.entry):null,k,be:x.a/(x.a-1)};
+}
+function score(x,a,b){const win=(c,o)=>c===0?0:c>0?x.ss*(o-1):-x.ss;
+ const split=(v,line,od)=> (win(sign(v,Math.floor(line*2)/2),od)+win(sign(v,Math.ceil(line*2)/2),od))/2;
+ return [a,b,a>b?"HOME":a===b?"DRAW":"AWAY",win(a>b?1:-1,x.home),win(a===b?1:-1,x.tie),win(a<b?1:-1,x.away),split(a-b,-x.ah,x.ahod),split(a+b,x.ou,x.over),split(-a-b,-x.ou,x.under)];
+}
+function profit(r){switch(r.status){case "Win":return r.stake*(r.odds-1);case "Loss":return -r.stake;case "Void":return 0;case "Half Win":return r.stake*(r.odds-1)/2;case "Half Loss":return -r.stake/2;default:return null;}}
+function review(rows){let cumulative=0,peak=0,dd=0,stake=0,settled=0,wins=0,loss=0,voids=0,pending=0,halfWin=0,halfLoss=0;const ledger=rows.map(r=>{const p=profit(r);if(p===null)pending++;else{settled++;stake+=r.stake;cumulative+=p;peak=Math.max(peak,cumulative);dd=Math.min(dd,cumulative-peak);if(r.status==="Win")wins++;if(r.status==="Loss")loss++;if(r.status==="Void")voids++;if(r.status==="Half Win")halfWin++;if(r.status==="Half Loss")halfLoss++;}return [r.id,r.status,p,cumulative,peak,cumulative-peak,dd];});return {cumulative,peak,dd,stake,settled,wins,loss,voids,pending,halfWin,halfLoss,roi:stake?cumulative/stake:null,winrate:settled-voids?wins/(settled-voids):null,ledger};}
+function csvRead(s){s=s.replace(/^\uFEFF/,"");let a=[],r=[],v="",q=false,closed=false;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='"'&&s[i+1]==='"'){v+='"';i++;}else if(c==='"'){q=false;closed=true;}else v+=c;}else if(c===','||c==='\n'||c==='\r'){r.push(v);v="";closed=false;if(c!==','){a.push(r);r=[];if(c==='\r'&&s[i+1]==='\n')i++;}}else if(c==='"'&&!v&&!closed)q=true;else if(closed||c==='"')throw Error("Invalid CSV quoting");else v+=c;}if(q)throw Error("Unclosed CSV quote");if(v||r.length||closed){r.push(v);a.push(r);}return a;}
+function dateText(v){if(typeof v==="number"&&Number.isInteger(v)&&v>=61&&v<2958466)return new Date(Date.UTC(1899,11,30)+v*86400000).toISOString().slice(0,10);return String(v??"").trim();}
+function validDate(v){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;}
+function readRow(a){const r={id:String(a[0]??"").trim(),date:dateText(a[1]),sport:String(a[2]??"").trim(),market:String(a[3]??"").trim(),selection:String(a[4]??"").trim(),odds:a[5]===""||a[5]==null?NaN:Number(a[5]),stake:a[6]===""||a[6]==null?NaN:Number(a[6]),status:String(a[7]??"").trim(),notes:String(a[10]??"")};if(!r.id||!validDate(r.date)||!r.sport||!r.market||!r.selection||!Number.isFinite(r.odds)||r.odds<=1||!Number.isFinite(r.stake)||r.stake<=0||!states.includes(r.status))throw Error("Required: ID, ISO date, sport, market, selection, odds > 1, stake > 0, valid status");return r;}
+function stageRows(raw,existing){const used=new Set(existing.map(r=>r.id)),good=[],errors=[];for(const [i,a] of raw.entries()){if(!a.slice(0,8).some(v=>v!==""&&v!=null)&&!a[10])continue;try{const r=readRow(a);if(used.has(r.id))throw Error("Duplicate ID: "+r.id);used.add(r.id);good.push(r);}catch(e){errors.push("Row "+(i+1)+": "+e.message);}}return {good,errors};}
+function csvRows(raw){const h=raw[0]?.map(x=>String(x).trim().toLowerCase())||[];const aliases=[["id","match id","bet id"],["date yyyy-mm-dd","date"],["sport"],["market"],["selection"],["decimal odds","odds"],["stake"],["status"],["p/l"],["return"],["notes"]];const ix=aliases.map(a=>h.findIndex(x=>a.includes(x)));if(ix.slice(0,8).some(i=>i<0))throw Error("CSV requires ID, Date, Sport, Market, Selection, Decimal odds, Stake, Status");return raw.slice(1).map(r=>ix.map(i=>i<0?"":r[i]??""));}
+function tests(){let count=0;const ok=(x)=>{if(!x)throw Error("Regression "+(count+1));count++;};const near=(a,b)=>Math.abs(a-b)<1e-7;for(const [a,b,s,p] of [[1.88,1.94,1.0473788111427944,-89.07216494845372],[2,2,1,0],[2.1,2.1,.9523809523809523,100],[1.5,1.5,1.3333333333333333,-500],[1.88,2.2,.9864603481624759,25.454545454507]]){ok(near(1/a+1/b,s));ok(near(hedge(a,b,1000).min,p));}const x=defaults();ok(near(calc(x).evA,-.0224));ok(near(score(x,1,1)[6],-50));ok(near(score({...x,ou:2.25},1,1)[7],-50));ok(near(profit({status:"Half Win",stake:400,odds:1.95}),190));ok(profit({status:"Pending"})===null);ok(csvRead('a,"b,b","c""d"\r\n')[0][2]==='c"d');ok(!validDate("2026-02-30"));ok(stageRows([["B","2026-11-01","Tennis","Winner","A",2,100,"Win"],["B","2026-11-01","Tennis","Winner","A",2,100,"Win"]],[]).errors.length===1);return count;}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests};
