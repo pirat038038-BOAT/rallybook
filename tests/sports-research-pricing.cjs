@@ -18,3 +18,18 @@ const sr=Lab.stress(1.8,2.1,50000,50000,.58);assert.equal(sr.length,11);near(sr[
 assert.equal(Lab.exposure(1.8,2.1,1,1,null,'Pending').expected,null);assert.throws(()=>Lab.exposure(1,2,1,1,.5,'B'));assert.throws(()=>Lab.exposure(2,2,-1,1,.5,'B'));assert.throws(()=>Lab.exposure(2,2,1e12,1e12,.5,'B'));
 assert.ok(html.includes('/runtime-data.js?v=github-20261127'));for(const id of ['lab-m-run','lab-e-run','lab-m-chart','lab-e-chart','lab-m-export','lab-e-export'])assert.ok(ids.includes(id),id);
 console.log('Margin & exposure tests passed (formula, stress, guardrails, navigation, runtime bridge).');
+
+const Archive=require('../dist/sports-research-pricing-archive.js');
+const bh=Archive.schemas.book.headers,hh=Archive.schemas.history.headers;
+const quotes=[['DEMO-001','Demo Book 1',1.8,2.1,46327.5],['DEMO-001','Demo Book 2',1.845,2.026,46327.583333333336],['DEMO-001','Demo Book 3',1.755,2.184,46327.666666666664],['DEMO-001','Demo Book 4',1.822,2.073,46327.75]];
+const qb=Archive.preview('book',[['title'],bh,...quotes,quotes[0]]);
+assert.equal(qb.good.length,4);assert.equal(qb.issues.length,1);assert.equal(qb.good[1].time,'2026-11-01T14:00:00');const bb=Archive.books(qb.good)[0];assert.equal(bb.sources,4);near(bb.maxA,1.845);near(bb.maxB,2.184);near(bb.minA,1.755);
+const updated=Archive.preview('book',[bh,['DEMO-001','Demo Book 1',1.9,2,46327.8]],qb.good);const newer=Archive.books([...qb.good,...updated.good])[0];assert.equal(newer.sources,4);assert.equal(newer.quotes,5);near(newer.maxA,1.9);
+const hist=[['DEMO-001',46327.416666666664,'Open',1.8,2.1],['DEMO-001',46327.45486111111,'Mid',1.769,2.137],['DEMO-001',46327.493055555555,'Close',1.737,2.173]];
+const hp=Archive.preview('history',[hh,...hist]);assert.equal(hp.good.length,3);const hg=Archive.history(hp.good)[0];assert.equal(hg.status,'Complete');near(hg.changeA,-.035);near(hg.clvA,1.8/1.737-1);near(hg.closingNoVigA,(1/1.737)/(1/1.737+1/2.173));
+assert.equal(Archive.history(hp.good.slice(0,2))[0].changeA,null);assert.equal(Archive.history([...hp.good,{...hp.good[2],time:'2026-11-01T12:00:00'}])[0].status,'Missing or ambiguous Open/Close');assert.equal(Archive.history([hp.good[0],{...hp.good[2],time:'2026-11-01T09:00:00'}])[0].status,'Invalid stage order');
+assert.equal(Archive.preview('history',[hh,['D','2026-02-30T10:00:00','Close',2,2]]).issues.length,1);assert.equal(Archive.preview('history',[hh,['D','2026-11-01T10:00:00','Live',2,2]]).issues.length,1);
+assert.equal(Archive.preview('book',[bh,...quotes],qb.good).good.length,0);
+assert.equal(Archive.preview('history',R.parse(R.csv([hh,...hp.good.map(r=>Archive.raw('history',r))]))).good.length,3);
+for(const id of ['arc-book-append','arc-history-append','arc-history-chart','arc-history-match'])assert.ok(ids.includes(id),id);
+console.log('Archive regression passed: original Excel headers/demo rows, dates, duplicates, source aggregation, stage completeness, order and roundtrip.');
