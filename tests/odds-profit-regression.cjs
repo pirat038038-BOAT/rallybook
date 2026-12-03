@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,vaultSlotKey,vaultStorageReport,backupIntervalMs,activityAdd,studioHealth}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,vaultSlotKey,vaultStorageReport,backupIntervalMs,activityAdd,studioHealth,activityArchiveRead}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -354,6 +354,12 @@ assert.equal(Object.hasOwn(activities[0],"filename"),false);assert.equal(Object.
 assert.throws(()=>activityAdd([],{at:"invalid",category:"Import",action:"Apply",status:"Success"}));
 assert.throws(()=>activityAdd([],{at:"2026-12-03T00:00:00Z",category:"Backup",action:"Save",status:"Success",slot:"private"}));
 assert.throws(()=>activityAdd([],{at:"2026-12-03T00:00:00Z",category:"Export",action:"private filename",status:"Requested"}));
+const activityArchive=activityArchiveRead({schema:1,kind:"rallybook-studio-activity",events:activities});
+assert.equal(activityArchive.events.length,500);assert.deepEqual(activityArchive.events,activities);
+assert.throws(()=>activityArchiveRead({schema:2,kind:"rallybook-studio-activity",events:[]}));
+assert.throws(()=>activityArchiveRead({schema:1,kind:"rallybook-studio-activity",events:[...activities,activities[0]]}));
+assert.throws(()=>activityArchiveRead({schema:1,kind:"rallybook-studio-activity",events:[{...activities[0],action:"Secret"}]}));
+assert.equal(Object.hasOwn(activityArchiveRead({schema:1,kind:"rallybook-studio-activity",events:[{...activities[0],password:"discard"}]}).events[0],"password"),false);
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
