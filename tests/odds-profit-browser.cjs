@@ -45,6 +45,9 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await preview(fixture);assert.equal(await page.getByRole("button",{name:"ยืนยันนำเข้า"}).isEnabled(),false);
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   async function download(label){const p=page.waitForEvent("download");await click(label);const d=await p;const dest=path.join(tmp,d.suggestedFilename());await d.saveAs(dest);return dest;}
+  const fullXlsx=await download("Export Excel (.xlsx) · 15 sheets");
+  const fullNames=JSON.parse(cp.execFileSync("python",["-c","import zipfile,sys,json,xml.etree.ElementTree as E; z=zipfile.ZipFile(sys.argv[1]); root=E.fromstring(z.read(\"xl/workbook.xml\")); print(json.dumps([e.attrib[\"name\"] for e in root.findall(\".//{*}sheet\")]))",fullXlsx],{encoding:"utf8"}));assert.equal(fullNames.length,15);assert.equal(fullNames[0],"00 Dashboard");assert.equal(fullNames[14],"14 Guide Tests");
+  await preview(fullXlsx,"replace");await click("ยืนยันนำเข้า");assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   const xlsx=await download("Export Excel (.xlsx) · 3 sheets"),json=await download("สำรอง Inputs + Log JSON");
   assert.equal(fs.readFileSync(xlsx).readUInt32LE(0),0x04034b50);
   await page.reload();await click("13 Import Export");
