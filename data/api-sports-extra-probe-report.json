@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-03T13:27:14.978167+00:00",
-      "reservedHour": "2026-12-03T13",
+      "attemptedAt": "2026-12-03T14:01:27.058368+00:00",
+      "reservedHour": "2026-12-03T14",
       "requests": 2,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -10,22 +10,22 @@
       "marketGaps": {
         "2026-12-03": {
           "moneyline": {
-            "missing": 18,
+            "missing": 17,
             "stale": 0,
             "fresh": 0
           },
           "handicap": {
-            "missing": 18,
+            "missing": 17,
             "stale": 0,
             "fresh": 0
           },
           "totals": {
-            "missing": 18,
+            "missing": 17,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 18,
+            "missing": 17,
             "stale": 0,
             "fresh": 0
           }
@@ -63,9 +63,9 @@
           "oddsArchive": "ok"
         }
       },
-      "targetDate": "2026-12-04",
-      "upcomingCanonical": 164,
-      "missingOrStaleMarketWeight": 1268,
+      "targetDate": "2026-12-03",
+      "upcomingCanonical": 17,
+      "missingOrStaleMarketWeight": 136,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -73,21 +73,22 @@
           "remaining": "valid"
         },
         {
-          "endpoint": "/odds",
+          "endpoint": "/games",
           "limit": "missing",
           "remaining": "missing"
         }
       ],
-      "remaining": 92,
+      "remaining": 91,
       "sourceBoard": {
-        "sourceCount": 203,
-        "normalized": 203,
-        "matched": 40,
+        "sourceCount": 231,
+        "normalized": 231,
+        "matched": 72,
         "reasons": {
           "duplicateSourceId": 0,
-          "matched": 40,
-          "participant_or_competition_unresolved": 160,
-          "competition_or_context_mismatch": 3
+          "participant_or_competition_unresolved": 148,
+          "competition_or_context_mismatch": 10,
+          "matched": 72,
+          "ambiguous_scoped_identity": 1
         },
         "saved": true,
         "sourceSnapshotStatus": "replace_snapshot",
@@ -95,45 +96,40 @@
         "canonicalInputStatus": "ok",
         "gameRecovery": {
           "duplicateSourceId": 0,
-          "sourceFixtures": 203,
-          "matched": 40,
+          "sourceFixtures": 231,
+          "matched": 72,
           "identityRejected": 0,
-          "country": 30
+          "halfScores": 1
         },
         "mappingDiagnostics": {
-          "canonicalRows": 166,
-          "sourceRows": 203,
+          "canonicalRows": 328,
+          "sourceRows": 231,
           "counts": {
-            "matched": 40,
-            "same_league_country_time_review": 8,
-            "one_team_same_country_time_review": 17,
-            "no_exact_identity_candidate": 135,
-            "same_teams_exact_time_review": 3
+            "one_team_same_country_time_review": 26,
+            "no_exact_identity_candidate": 102,
+            "same_teams_exact_time_review": 11,
+            "same_league_country_time_review": 20,
+            "matched": 72
           },
           "reviewOnly": true
         }
       },
       "gameRecovery": {
         "duplicateSourceId": 0,
-        "sourceFixtures": 203,
-        "matched": 40,
+        "sourceFixtures": 231,
+        "matched": 72,
         "identityRejected": 0,
-        "country": 30
+        "halfScores": 1
       },
-      "gameCount": 203,
-      "matchedUpcoming": 40,
-      "excludedNoAdvertisedOdds": 1,
-      "excludedOddsCooldown": 25,
-      "metadataBackoff": {
-        "standings": {
-          "reason": "repeated_distinct_league_plan_denials",
-          "until": "2026-12-03T15:41:16.117128+00:00"
-        }
-      },
+      "gameCount": 231,
+      "matchedUpcoming": 3,
+      "excludedNoAdvertisedOdds": 0,
       "oddsBackoff": {
         "reason": "repeated_distinct_scope_plan_denials",
         "until": "2026-12-04T13:27:24.026433+00:00"
       },
+      "excludedOddsCooldown": 3,
+      "spareHistoricalDate": "2026-11-03",
       "reason": "provider_plan_restricted"
     }
   }
