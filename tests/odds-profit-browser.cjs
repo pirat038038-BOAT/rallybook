@@ -2,10 +2,11 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict"),fs=require("node:fs"),http=require("node:http"),path=require("node:path"),os=require("node:os"),cp=require("node:child_process");
 const root=path.resolve(__dirname,"../dist");
-const allowed=new Set(["odds-profit-studio.html","runtime-data.js","odds-profit-core.js","odds-profit-import.js","excel-export.js"]);
+const allowed=new Set(["odds-profit-studio.html","runtime-data.js","odds-profit-core.js","odds-profit-import.js","excel-export.js","hub-core.js"]);
 const fixtureRequests=[];
 const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://localhost").pathname.replace(/^\/api\/data\//,"").replace(/^\//,"");
  if(p==="sports-daily/football/2026-12-03.json.gz"){fixtureRequests.push(req.method);res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"football",date:"2026-12-03",matches:[{id:"f-1",date:"2026-12-03",a:"Alpha FC",b:"Beta FC",competition:"Demo League",country:"TH",time:"12:00",status:"scheduled"}]})));return;}
+ if(p==="odds-history/football/2026-12-03.json.gz"){const base={matchId:"f-1",sport:"football",a:"Alpha FC",b:"Beta FC",market:"1x2",period:"full",unit:"match",bookmaker:"Demo Book",provider:"Demo Source",phase:"opening",checkedAt:"2026-12-03T00:00:00Z"};res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"football",date:"2026-12-03",records:[{...base,selection:"1",price:2},{...base,selection:"X",price:3},{...base,selection:"2",price:4},{...base,matchId:"other",selection:"1",price:5}]})));return;}
  if(!allowed.has(p)){res.writeHead(404);res.end();return;}
  res.setHeader("Content-Type",p.endsWith(".js")?"application/javascript":"text/html; charset=utf-8");res.end(fs.readFileSync(path.join(root,p)));});
 (async()=>{
@@ -80,6 +81,12 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   assert.equal(await page.evaluate(()=>logInputs[12].value),"Alpha FC");
   assert.equal(await page.evaluate(()=>logInputs[5].value),"");
   assert.equal(await page.evaluate(()=>logInputs[6].value),"");
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+  await click("ประวัติราคา football:f-1");await page.getByText("ประวัติราคาที่บันทึก · Alpha FC / Beta FC",{exact:true}).waitFor();
+  assert.ok((await page.locator("#panels").innerText()).includes("พบ 3 แถว · แสดง 3 แถว"));
+  await page.getByLabel("Archive Bookmaker",{exact:true}).selectOption("Demo Book");
+  const quoteCsv=await download("Export CSV · ประวัติราคา");
+  const quoteText=fs.readFileSync(quoteCsv,"utf8");assert.ok(quoteText.includes("Demo Source"));assert.ok(quoteText.includes("football:f-1"));assert.ok(!quoteText.includes('"other"'));
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   assert.deepEqual(fixtureRequests,["GET"]);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
