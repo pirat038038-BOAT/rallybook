@@ -7,6 +7,8 @@ const fixtureRequests=[];let fixtureFail=false;
 const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://localhost").pathname.replace(/^\/api\/data\//,"").replace(/^\//,"");
  if(p==="sports-daily/football/2026-12-03.json.gz"){fixtureRequests.push(req.method);if(fixtureFail){res.writeHead(503);res.end("fixture unavailable");return;}res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"football",date:"2026-12-03",matches:[{id:"f-1",date:"2026-12-03",a:"Alpha FC",b:"Beta FC",competition:"Demo League",country:"TH",time:"12:00",status:"scheduled"}]})));return;}
  if(p==="odds-history/football/2026-12-03.json.gz"){const base={matchId:"f-1",sport:"football",a:"Alpha FC",b:"Beta FC",market:"1x2",period:"full",unit:"match",bookmaker:"Demo Book",provider:"Demo Source",phase:"opening",checkedAt:"2026-12-03T00:00:00Z"};res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"football",date:"2026-12-03",records:[{...base,selection:"1",price:2},{...base,selection:"X",price:3},{...base,selection:"2",price:4},{...base,matchId:"other",selection:"1",price:5}]})));return;}
+ if(p==="sports-daily/basketball/2026-12-03.json.gz"){res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"basketball",date:"2026-12-03",matches:[{id:"b-1",date:"2026-12-03",a:"Alpha BC",b:"Beta BC",competition:"Demo League",country:"TH",time:"12:00",status:"completed",winner:1,score:[80,70],provider:"Demo Source",checkedAt:"2026-12-02T00:00:00Z"}]})));return;}
+ if(p==="odds-history/basketball/2026-12-03.json.gz"){const base={matchId:"b-1",sport:"basketball",a:"Alpha BC",b:"Beta BC",market:"moneyline",period:"full",unit:"match",bookmaker:"Demo Book",provider:"Demo Source",phase:"opening",checkedAt:"2026-12-03T00:00:00Z"};res.setHeader("Content-Type","application/json");res.end(require("node:zlib").gzipSync(JSON.stringify({sport:"basketball",date:"2026-12-03",records:[{...base,selection:"A",price:2},{...base,selection:"B",price:2.1}]})));return;}
  if(!allowed.has(p)){res.writeHead(404);res.end();return;}
  res.setHeader("Content-Type",p.endsWith(".js")?"application/javascript":"text/html; charset=utf-8");res.end(fs.readFileSync(path.join(root,p)));});
 (async()=>{
@@ -156,6 +158,15 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await click("หยุด Auto");assert.equal(await page.getByLabel("Data mode",{exact:true}).inputValue(),"manual");
   const count=fixtureRequests.length;await page.clock.fastForward(7200000);assert.equal(fixtureRequests.length,count);
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);assert.ok(fixtureRequests.every(m=>m==="GET"));
+  await page.getByLabel("Fixture sport",{exact:true}).selectOption("basketball");await click("โหลดการแข่งขัน");await click("ประวัติราคา basketball:b-1");
+  await page.getByText("Published result",{exact:true}).waitFor();
+  assert.ok((await page.locator("#panels").innerText()).includes("80 : 70"));
+  const resultGraph=page.getByRole("img",{name:"Historical odds by selection"});
+  assert.equal(await resultGraph.locator('circle[data-result="Win"]').count(),1);
+  assert.equal(await resultGraph.locator('circle[data-result="Loss"]').count(),1);
+  assert.equal(await resultGraph.locator('circle[data-result="Win"]').getAttribute("fill"),"#175ad0");
+  assert.equal(await resultGraph.locator('circle[data-result="Loss"]').getAttribute("fill"),"#b51f32");
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   console.log("PASS: 15 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
