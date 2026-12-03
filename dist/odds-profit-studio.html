@@ -25,7 +25,7 @@ function table(p,headers,data){const wrap=el("div",null,"scroll"),t=el("table"),
 function kv(p,d){table(p,["Metric","Value"],d);}
 function chart(p,series,label){if(!series.length)return;const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg");s.setAttribute("viewBox","0 0 720 200");s.setAttribute("class","chart");s.setAttribute("role","img");s.setAttribute("aria-label",label);const low=Math.min(0,...series),high=Math.max(0,...series),span=high-low||1;const yy=v=>175-(v-low)/span*145;const xx=i=>40+i*650/Math.max(1,series.length-1);const line=document.createElementNS(ns,"line");for(const [k,v] of Object.entries({x1:40,y1:yy(0),x2:690,y2:yy(0),stroke:"#b3c7d1"}))line.setAttribute(k,v);s.append(line);const path=document.createElementNS(ns,"polyline");path.setAttribute("points",series.map((v,i)=>xx(i)+","+yy(v)).join(" "));path.setAttribute("fill","none");path.setAttribute("stroke","#17806f");path.setAttribute("stroke-width","2");s.append(path);for(const [i,v] of series.entries()){if(series.length>65)break;const c=document.createElementNS(ns,"circle");c.setAttribute("cx",xx(i));c.setAttribute("cy",yy(v));c.setAttribute("r","2.8");c.setAttribute("fill",v>=0?"#175ad0":"#b51f32");const t=document.createElementNS(ns,"title");t.textContent=fmt(v);c.append(t);s.append(c);}p.append(el("h3",label),s);para(p,"Min "+fmt(low)+" · Max "+fmt(high));}
 function labelInput(g,key,label,value,type="number"){const l=el("label",label),i=el("input");i.type=type;if(type==="number")i.step="any";i.value=value??"";l.append(i);g.append(l);return i;}
-let stopFixtureRefresh=()=>{};
+let stopFixtureRefresh=()=>{},fixturePrefs={sport:"tennis",date:"",mode:"manual"};
 function render(){stopFixtureRefresh();stopFixtureRefresh=()=>{};const p=$("panels");p.replaceChildren();const section=el("section");section.append(el("h2",titles[active]+" · "+names[active]));p.append(section);const c=calc(x),h=c.h,r=review(rows);const two="ก่อนค่าธรรมเนียม / ไม่มี push, void, commission หรือ slippage; ผลจำลองไม่ใช่การรับประกันผลตอบแทน";
 switch(active){
 case 0:para(section,"แหล่ง Inputs: "+source);cards(section,[["Odds A",x.a],["Odds B",x.b],["Overround excess",pct(c.sum-1)],["Theoretical hold",pct(c.hold)],["No-vig A",pct(c.na)],["Model EV A",pct(c.evA)],["Hedge minimum (จำลอง)",h.min],["Arbitrage ROI (จำลอง)",pct(c.roi)],["Realized P/L จาก log",r.cumulative],["Settled",r.settled],["Realized ROI",pct(r.roi)],["Half Kelly (ทฤษฎี)",x.bank*c.k/2]]);chart(section,r.ledger.map(a=>a[3]),"Cumulative realized P/L");para(section,"เริ่มที่ 01 Inputs หรือ 13 Import Export → วิเคราะห์ 02–10 → บันทึกสถานะ 11 → ตรวจผล 12");break;
@@ -98,11 +98,11 @@ function renderFixturePicker(p){
  const box=el("details"),summary=el("summary","ค้นหาการแข่งขันจาก Rallybook (อ่านอย่างเดียว)");box.append(summary);
  para(box,"เลือก Manual เพื่อโหลดเมื่อกดปุ่ม หรือ Auto เพื่ออ่านชุดข้อมูลที่เผยแพร่แล้วทันทีและทุก 1 ชั่วโมง ขณะเปิดหน้านี้ ไม่ใช่ข้อมูลสด ไม่ส่ง Bet Log หรือ Inputs ขึ้นเซิร์ฟเวอร์ และไม่ตัดสินผลอัตโนมัติ");
  const g=el("div",null,"grid"),l=el("label","Fixture sport"),sport=el("select");sport.setAttribute("aria-label","Fixture sport");
- for(const [key,name] of Object.entries(fixtureSports)){const o=el("option",name);o.value=key;sport.append(o);}l.append(sport);g.append(l);
- const date=labelInput(g,"fixtureDate","Fixture date",new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Bangkok"}).format(new Date()),"date");
+ for(const [key,name] of Object.entries(fixtureSports)){const o=el("option",name);o.value=key;sport.append(o);}sport.value=fixturePrefs.sport;l.append(sport);g.append(l);
+ const date=labelInput(g,"fixtureDate","Fixture date",fixturePrefs.date||new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Bangkok"}).format(new Date()),"date");
  const search=labelInput(g,"fixtureSearch","ค้นหาทีม / ลีก / ID","","search");box.append(g);
  const modeLabel=el("label","Data mode"),mode=el("select");mode.setAttribute("aria-label","Data mode");
- for(const [value,title] of [["manual","Manual · โหลดเมื่อกด"],["auto","Auto · ทุก 1 ชั่วโมง"]]){const o=el("option",title);o.value=value;mode.append(o);}modeLabel.append(mode);g.append(modeLabel);
+ for(const [value,title] of [["manual","Manual · โหลดเมื่อกด"],["auto","Auto · ทุก 1 ชั่วโมง"]]){const o=el("option",title);o.value=value;mode.append(o);}mode.value=fixturePrefs.mode;modeLabel.append(mode);g.append(modeLabel);
  const out=el("div"),bar=el("div",null,"toolbar"),info=el("p","Manual · ยังไม่ได้โหลดชุดข้อมูล"),archiveInfo=el("p"),archive=el("div");
  let current=[],loaded=null,seq=0,archiveSeq=0,timer=null,loading=false,archiveLoading=false,activeFixture=null,archiveGood=false,lastSuccess="",lastArchiveSuccess="";
  const stamp=()=>new Date().toLocaleString("th-TH",{timeZone:"Asia/Bangkok"})+" (UTC+7)";
@@ -139,12 +139,13 @@ function renderFixturePicker(p){
   finally{if(token===seq)loading=false;}
  }
  function stop(){if(timer!==null){clearInterval(timer);timer=null;}}
- function scopeChange(){reset();if(mode.value==="auto")void refreshData();}
+ function scopeChange(){fixturePrefs.sport=sport.value;fixturePrefs.date=date.value;reset();if(mode.value==="auto")void refreshData();}
  sport.addEventListener("change",scopeChange);date.addEventListener("change",scopeChange);search.addEventListener("input",draw);
- mode.addEventListener("change",()=>{stop();if(mode.value==="auto"){void refreshData();timer=setInterval(()=>{void refreshData();},3600000);}else{info.textContent="Manual · หยุดรอบอัตโนมัติ"+(lastSuccess?" · โหลดสำเร็จล่าสุด "+lastSuccess:"");}});
+ function applyMode(){fixturePrefs.mode=mode.value;fixturePrefs.sport=sport.value;fixturePrefs.date=date.value;stop();if(mode.value==="auto"){box.open=true;void refreshData();timer=setInterval(()=>{void refreshData();},3600000);}else{info.textContent="Manual · หยุดรอบอัตโนมัติ"+(lastSuccess?" · โหลดสำเร็จล่าสุด "+lastSuccess:"");}}
+ mode.addEventListener("change",applyMode);
  stopFixtureRefresh=()=>{stop();seq++;archiveSeq++;};
  bar.append(button("โหลดการแข่งขัน",refreshData,"primary"),button("อัปเดตเดี๋ยวนี้",refreshData),button("หยุด Auto",()=>{mode.value="manual";mode.dispatchEvent(new Event("change"));}));
- box.append(bar,info,out,archiveInfo,archive);p.append(box);
+ box.append(bar,info,out,archiveInfo,archive);p.append(box);if(mode.value==="auto")applyMode();
 }
 
 function renderLog(p){para(p,"Manual: กรอกหรือแก้ไขข้อมูลทุกช่องเองได้ · Auto: เปิดตัวเลือก Rallybook ด้านล่างเพื่อดึงการแข่งขันและประวัติราคาที่เลือกทุกชั่วโมง · ข้อมูลที่กรอกเองและ Bet Log จะไม่ถูกเขียนทับโดย Auto; แหล่งอ้างอิงการแข่งขันแสดงใน Fixture Source; ID ของรายการยังต้องไม่ซ้ำ");const g=el("div",null,"grid"),labels=["ID","Date","Sport","Market","Selection","Decimal odds","Stake","Status","Notes",...matchFields.map(a=>a[1])];logInputs={};labels.forEach((l,i)=>{if(i===7){const lab=el("label",l),s=el("select");for(const v of states)s.append(el("option",v));s.value="Pending";lab.append(s);g.append(lab);logInputs[i]=s;}else logInputs[i]=labelInput(g,String(i),l,"",i===1||labels[i]==="Fixture Date"?"date":i===5||i===6?"number":"text");});const sourceInput=logInputs[9+matchFields.findIndex(([k])=>k==="fixtureSource")];sourceInput.value="Manual";sourceInput.readOnly=true;for(const i of [2,...matchFields.map((_,i)=>9+i).filter(i=>logInputs[i]!==sourceInput)])logInputs[i].addEventListener("input",()=>{sourceInput.value="Manual";});p.append(g);renderFixturePicker(p);const bar=el("div",null,"toolbar");function current(){const a=Array.from({length:8},(_,i)=>logInputs[i].value);a[10]=logInputs[8].value;for(let i=0;i<matchFields.length;i++)a[11+i]=logInputs[9+i].value;return readRow(a);}
