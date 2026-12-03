@@ -398,6 +398,35 @@ function workbookFormulaReport(x,rows){
  for(let r=7;r<=11;r++){cell(14,r,5,"1/B"+r+"+1/C"+r,false);cell(14,r,7,"1000*(B"+r+"-1)-1000*B"+r+"/C"+r,false);cell(14,r,8,'IF(AND(ABS(D'+r+'-E'+r+')<1E-7,ABS(F'+r+'-G'+r+')<1E-4),"PASS","FAIL")',false);}
  for(const sheet of sheets)sheet.rows[1]=["Formula edition: edit Inputs and fill reserved Bet Log slots ("+capacity+" total). 500 scenarios. No VBA. Numeric ratios are fractions."];
  S(13)[8][2]="Fill empty Bet Log slots through row "+last+"; preserve formula columns I/J. Do not insert or append beyond reserved rows. Review carries running totals through blank slots.";
+ const validation=(range,type,f1,operator,f2)=>({range,type,f1,operator,f2});
+ const rowOf=k=>fields.findIndex(([id])=>id===k)+6;
+ sheets[1].validations=[
+ ...oddsKeys.map(k=>validation("B"+rowOf(k),"decimal","1","greaterThan")),
+ ...["sa","sb","entry","ss","bank","target","fee"].map(k=>validation("B"+rowOf(k),"decimal","0","greaterThanOrEqual")),
+ validation("B10","decimal","0","between","1"),validation("B16","decimal","0","greaterThan"),validation("B17","whole","1","between","500"),
+ validation("B20","custom","AND(ISNUMBER(B20),MOD(B20*4,1)=0)"),
+ validation("B21","custom","AND(ISNUMBER(B21),B21>=0,MOD(B21*4,1)=0)")
+ ];
+ sheets[11].validations=[
+ validation("C7:C"+last,"list",'"'+Object.values(fixtureSports).join(",")+'"'),
+ validation("H7:H"+last,"list",'"'+states.join(",")+'"'),
+ validation("F7:F"+last,"decimal","1","greaterThan"),validation("G7:G"+last,"decimal","0","greaterThan"),
+ validation("A7:A"+last,"custom",'OR(A7="",COUNTIF($A$7:$A$'+last+',"="&SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(A7,"~","~~"),"*","~*"),"?","~?"))=1)')
+ ];
+ sheets[9].validations=[validation("A7:B36","whole","0","between","999")];
+ sheets[11].conditions=[
+ {range:"H7:H"+last,style:0,f:'OR(H7="Win",H7="Half Win")'},
+ {range:"H7:H"+last,style:1,f:'OR(H7="Loss",H7="Half Loss")'},
+ {range:"H7:H"+last,style:2,f:'H7="Void"'},
+ {range:"I7:I"+last,style:3,f:'OR(I7="INVALID DATA",I7="INVALID STATUS")'},
+ {range:"I7:I"+last,style:0,f:'AND(ISNUMBER(I7),I7>0)'},
+ {range:"I7:I"+last,style:1,f:'AND(ISNUMBER(I7),I7<0)'},
+ {range:"I7:I"+last,style:2,f:'AND(ISNUMBER(I7),I7=0)'}
+ ];
+ sheets[1].conditions=[{range:"B30",style:3,f:'B30="INVALID INPUT"'}];
+ sheets[14].conditions=[{range:"H7:H11",style:0,f:'H7="PASS"'},{range:"H7:H11",style:1,f:'H7="FAIL"'}];
+ S(13).push([6,"Data validation","Sport and status dropdowns, numeric checks, duplicate ID checks, and conditional colors; paste can bypass Excel validation. Import preview remains authoritative."]);
+
  return sheets;
 }
 
