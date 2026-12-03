@@ -70,3 +70,20 @@ for(const patch of [{status:'scheduled'},{status:'live'},{status:'unconfirmed'},
  assert(!html.includes('background-color:'));
 }
 console.log('Career result cell: full background and text color for confirmed wins and losses only, all disciplines and both sides');
+
+const rangeFixtures=Array.from({length:12},(_,i)=>({...chartMatch,id:'range-'+i,date:'2026-11-'+String(i+1).padStart(2,'0'),winner:i%2===0,prices:i===11?null:chartMatch.prices,opponentRanks:[i+1]}));
+const rangeMixed=rangeFixtures.map(v=>({...v,id:v.id+'-mixed',discipline:'doubles',gender:'mixed',opponentRanks:[10,20]}));
+const recentFive=C.historyPriceChart([...rangeFixtures,...rangeMixed].reverse(),'5');
+assert(recentFive.includes('<option value="5" selected>'));
+assert.equal((recentFive.match(/แมตช์ 5 \/ 12/g)||[]).length,2);
+assert.equal(priceMarks(recentFive,'rank').length,10);
+assert.equal(priceMarks(recentFive,'own').length,8);
+assert(!recentFive.includes('2026-11-07'));
+assert(recentFive.includes('2026-11-08')&&recentFive.includes('2026-11-12'));
+assert.equal(priceMarks(C.historyPriceChart(rangeFixtures,'10'),'rank').length,10);
+assert.equal(priceMarks(C.historyPriceChart(rangeFixtures,'bad'),'rank').length,12);
+assert.equal(C.historyChartRange('0'),'all');
+assert(C.historyPriceChart([],'25').includes('<option value="25" selected>'));
+assert.equal(C.queryOptions(new URLSearchParams('h_chartRange=20')).chartRange,'20');
+assert.equal(rangeFixtures.length,12);
+console.log('Career chart range: latest per category, independent of sort, missing quotes counted, all and invalid range defaults');
