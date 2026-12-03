@@ -7,8 +7,8 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,console};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault};",sandbox);
-const {defaults,checkData,metrics,settle,mapWorkbook,testDefault}=sandbox.api;
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook};",sandbox);
+const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
 assert.equal(d.scenarios.length*d.bets.length,240);
@@ -26,6 +26,7 @@ ENGINE:["Scenario","Bill","Market","Pick","Line","Odds","Stake","Metric A","Metr
 RESULTS:["No.","Score"],RULES:["Sport","Phases","Metric","Common periods","Example markets","Important settlement notes"],TEST_CASES:["Market","Pick","Line","Score A","Score B","Odds","Stake","Expected P/L"]};
 for(const [name,h] of Object.entries(header))put(name,["SCENARIOS","RESULTS"].includes(name)?4:3,h);
 ["Sport","Competition rule","Score metric","Phases to include","Period label","Starting bankroll","Scenario count","Settlement scope"].forEach((k,i)=>put("CONFIG",i+3,[k,d.config[i]]));
+put("RESULTS",4,["No.","Score",...d.bets.map(b=>b[0]),"Net P/L","Status"]);
 d.bets.forEach((b,i)=>put("BETS",i+4,[...b.slice(0,9),"","",b[9]]));
 d.scenarios.forEach((s,i)=>put("SCENARIOS",i+5,[s[0],"",...s.slice(1)]));
 d.rules.forEach((s,i)=>put("RULES",i+4,s));
@@ -33,6 +34,25 @@ d.tests.forEach((s,i)=>put("TEST_CASES",i+4,s));
 const mapped=mapWorkbook(sheets);assert.equal(mapped.bets.length,8);assert.equal(mapped.scenarios.length,30);assert.equal(mapped.tests.length,12);
 assert.equal(JSON.stringify(mapped.config),JSON.stringify(d.config));
 assert.equal(JSON.stringify(mapped.scenarios),JSON.stringify(d.scenarios));
+// Independent workbook cache reference rows for four basic score patterns.
+const patterns=[
+[-1000,1100,360,448,-500,656,-1000,855,919],
+[900,-500,360,-700,950,-400,-1000,855,465],
+[-1000,-500,-1000,448,-1000,656,-1000,855,-2541],
+[-1000,1100,360,448,-500,656,-1000,427.5,491.5]];
+patterns.forEach((a,i)=>{
+ a.slice(0,8).forEach((v,j)=>{sheets.ENGINE["O"+(4+i*8+j)]={value:v};sheets.RESULTS[String.fromCharCode(67+j)+(5+i)]={value:v};});
+ sheets.RESULTS["K"+(5+i)]={value:a[8]};
+});
+let audit=reconcileWorkbook(sheets,mapped);
+assert.equal(audit.groups.ENGINE.match,32);
+assert.equal(audit.groups.ENGINE.different,0);
+assert.equal(audit.groups.ENGINE.missing,208);
+assert.equal(audit.tests.filter(t=>t.pass).length,12);
+sheets.ENGINE.O4.value=999;
+audit=reconcileWorkbook(sheets,mapped);
+assert.equal(audit.groups.ENGINE.different,1);
+assert.ok(audit.issues.some(x=>x[0]==="ENGINE"&&x[1]==="O4"));
 sheets.BETS.E4.formula="1+1";assert.throws(()=>mapWorkbook(sheets),/สูตร/);
 delete sheets.BETS.E4.formula;sheets.SCENARIOS.C5.value=-1;assert.throws(()=>mapWorkbook(sheets));
 console.log("12 reference cases + validation, metrics, workbook mapping: PASS");
