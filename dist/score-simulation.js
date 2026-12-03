@@ -89,6 +89,7 @@ function snapshotSheets(d){
  checkData(d);if(d.tests.some(t=>Math.abs(settle(...t.slice(0,7)).net-t[7])>1e-7))throw Error("Reference tests ไม่ผ่าน");
  const s=Object.fromEntries(names.map(n=>[n,{}]));
  const put=(n,row,arr)=>arr.forEach((value,i)=>{if(value!==null&&value!==undefined&&value!=="")s[n][String.fromCharCode(65+i)+row]={value};});
+ names.forEach(n=>put(n,1,[n+" • RALLYBOOK WEB SNAPSHOT"]));
  put("START",1,["MULTI-SPORT | SCORE SIMULATOR • WEB SNAPSHOT"]);
  put("START",2,["Values only; reimport to recalculate."]);
  [["เป้าหมาย","จำลอง 30 สถานการณ์ x 8 บิลพร้อมกัน"],["1 • CONFIG","เลือกกีฬา หน่วยคะแนน และจำนวนช่วงที่ใช้งาน"],["2 • BETS","ป้อนประเภทเดิมพัน, Side, Line, Odds, Stake และช่วงตัดสิน"],["3 • SCENARIOS","แก้คะแนน 1–5 ช่วง/เซตของสกอร์จำลอง 30 แบบ"],["4 • RESULTS","ดู P/L ตามทุกบิล × ทุก Scenario"],["5 • ENGINE","ตารางคำนวณแยก 2 ครึ่งราคา สำหรับ 0.25 / 0.75"],["6 • RULES","ข้อจำกัดและ mapping กติกาแต่ละกีฬา"],["หมายเหตุ","ต้นแบบตัวเลข ไม่เชื่อมต่อราคาจริง/ผลจริง"],["สีน้ำเงิน","กำไร (P/L > 0)"],["สีแดง","ขาดทุน (P/L < 0)"],["สีเหลือง","คืนทุน (P/L = 0)"]].forEach((a,i)=>put("START",i+3,a));
