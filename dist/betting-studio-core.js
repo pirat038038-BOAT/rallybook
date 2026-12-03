@@ -32,5 +32,43 @@ if(market==="1X2"){if(!["A","B","1","2","X"].includes(pick))return null;return (
 if(["DC","1X","X2","12"].includes(market)){const p=market==="DC"?pick:market;if(!["1X","X2","12"].includes(p))return null;return (p==="1X"&&d>=0||p==="X2"&&d<=0||p==="12"&&d!==0)?win:-stake;}
 if(!["AH","OU"].includes(market)||!num(r[15])||!Number.isInteger(Number(r[15])*4))return null;const l=Number(r[15]),q=Math.abs(l*4)%2===1?.25:0;let v;if(market==="AH"){if(!["A","B","1","2"].includes(pick))return null;v=(["A","1"].includes(pick)?d:-d)+l;}else{if(!["OVER","UNDER"].includes(pick))return null;v=pick==="OVER"?t-l:l-t;}return (grade(v-q)+grade(v+q))/2;}
 function ledger(db,r){const f=finalScore(db,r[1],r[12]);return {status:f.status,actual:f.status==="FINAL"?profit(r,f.a,f.b):null,sim:profit(r,r[25],r[26]),a:f.a,b:f.b};}
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger};
+
+function grade(r,a,b){const p=profit(r,a,b);if(p===null||!Number.isFinite(p))return "";const unit=r.slice();unit[18]="2";unit[19]="1";return ({"1":"WIN","-1":"LOSE","0":"PUSH","0.5":"HALF WIN","-0.5":"HALF LOSE"})[String(profit(unit,a,b))]||"CHECK";}
+function scoreReview(db,id,period){
+ const matches=db["MATCH DB"].filter(m=>same(m[0],id));if(matches.length!==1)throw Error("Select unique Match ID");
+ const m=matches[0],f=finalScore(db,id,period),sr=db["SCORE DB"].filter(r=>same(r[1],id)&&same(r[2],period));
+ const live=sr.length===1&&same(sr[0][5],"LIVE")&&score(sr[0][3])&&score(sr[0][4])?{a:Number(sr[0][3]),b:Number(sr[0][4])}:null;
+ return {match:m,final:f,live,rows:db["BET DB"].filter(r=>same(r[1],id)&&same(r[12],period)).map(r=>{const x=ledger(db,r);return {id:r[0],web:r[2],market:r[13],pick:r[14],line:r[15],rule:r[21],startA:r[9],startB:r[10],status:r[22],currency:r[20],a:x.a??null,b:x.b??null,actual:x.actual,actualGrade:x.actual===null?"":grade(r,x.a,x.b),simA:r[25],simB:r[26],sim:x.sim,simGrade:x.sim===null?"":grade(r,r[25],r[26]),liveIfEnd:live&&same(m[12],"LIVE")?profit(r,live.a,live.b):null,difference:x.actual===null||x.sim===null?null:x.actual-x.sim};})};
+}
+function scoreUpdate(db,{id,period,mode,a,b,date="",time="",minute="",correction=false,reason=""}){
+ const state=scoreReview(db,id,period),m=state.match,p=val(period).toUpperCase(),note=val(reason);
+ if(!p||p.length>80||p.includes("|")||!["live","sim","final"].includes(mode)||![a,b].every(v=>/^\d{1,7}$/.test(val(v))&&score(v))||note.length>500||val(minute).length>80)throw Error("Invalid mode, period or integer score");
+ a=String(Number(a));b=String(Number(b));
+ const current=db["SCORE DB"].filter(r=>same(r[1],id)&&same(r[2],p));
+ if(current.length>1)throw Error("Duplicate SCORE DB period; resolve before updating");
+ const old=current[0],done=old&&same(old[5],"FINAL")&&same(old[9],"OK"),terminal=["CANCELLED","WALKOVER","RETIRED","ABANDONED"].some(s=>same(m[12],s));
+ if(mode!=="sim"&&terminal)throw Error("Exceptional match status; review manually");
+ if(mode==="live"&&(done||same(m[12],"FINAL")))throw Error("Confirmed score cannot be replaced by LIVE");
+ if(mode==="final"&&done&&(!correction||!note))throw Error("Confirmed result correction requires explicit confirmation and reason");
+ if(mode==="live"&&state.live&&(Number(a)<state.live.a||Number(b)<state.live.b)&&(!correction||!note))throw Error("Decreasing LIVE score requires correction and reason");
+ if(mode==="sim"&&state.live&&!same(m[12],"FINAL")&&(Number(a)<state.live.a||Number(b)<state.live.b))throw Error("Projected score must not be below current score of the same period");
+ let next={...db},changed=0;
+ if(mode==="sim"){
+  next["BET DB"]=db["BET DB"].map(r=>{if(!same(r[1],id)||!same(r[12],p))return r;if(!["ACTIVE","SETTLED","PENDING"].some(s=>same(r[22],s)))return r;const v=r.slice();v[25]=a;v[26]=b;if(v[25]!==r[25]||v[26]!==r[26])changed++;return v;});
+  if(!changed)throw Error("No eligible changed BET DB scores");
+ }else{
+  if(!old&&db["SCORE DB"].length>=10000)throw Error("SCORE DB capacity");
+  const r=old?old.slice():Array(schemas["SCORE DB"].headers.length).fill("");
+  Object.assign(r,{1:m[0],2:old?old[2]:p,3:a,4:b,5:mode==="final"?"FINAL":"LIVE",6:val(date),7:val(time),8:note||"Manual "+mode,9:mode==="final"?"OK":"PENDING"});
+  next["SCORE DB"]=old?db["SCORE DB"].map(x=>x===old?r:x):[...db["SCORE DB"],r];
+  if(mode==="live"||p==="FT"){
+   const v=m.slice();if(mode==="live")Object.assign(v,{12:"LIVE",13:val(minute),14:p,15:a,16:b,20:val(date),21:val(time)});else Object.assign(v,{12:"FINAL",20:val(date),21:val(time)});
+   next["MATCH DB"]=db["MATCH DB"].map(x=>x===m?v:x);
+  }
+  changed=1;
+ }
+ return {next,changed,before:state,after:scoreReview(next,m[0],p),description:mode+" "+m[0]+" | "+p+" | "+(old?old[3]+":"+old[4]+" "+old[5]+" → ":"")+a+":"+b+(note?" | "+note:"")};
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate};
 });
