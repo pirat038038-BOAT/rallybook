@@ -99,7 +99,9 @@ refresh_hourly_sports(fixtures=not full)
 # The lightweight daily updater returns before the detailed tennis market importer.
 # Always run the bounded current-day market pass, regardless of full/hourly mode.
 subprocess.run([sys.executable,'scripts/refresh-market-odds.py','--hourly','--limit','1200','--seconds','420'],cwd=ROOT,check=True,timeout=540)
-subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=180)
+# Growing quote archives can exceed the old 180-second ceiling. Keep
+# publication fail-closed on genuine errors, with a bounded larger budget.
+subprocess.run([sys.executable,'scripts/build-odds-history.py'],cwd=ROOT,check=True,timeout=420)
 moviodds_stage='reserve'
 try:
  # Reserve in the actual collection hour, after the primary fixture/market pass.
