@@ -157,6 +157,23 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpScoreGrid tbody tr").first().locator("input").first().fill("X-1");assert.equal(await page.locator("#mpExport").isDisabled(),true);
  await page.locator("#mpScoreGrid tbody tr").first().locator("input").first().fill("X+1");assert.equal(await page.locator("#mpExport").isDisabled(),false);
  console.log("Multi-period lab browser sport profiles, automatic generation and formula validation: PASS");
+ // In-play observation locks previous periods and retains full versus remaining basis.
+ await page.locator("#mpSport").selectOption("Football");await page.locator("#mpProfileApply").click();
+ await page.locator("#mpBaseGrid tbody tr").first().locator("input").first().fill("1");
+ await page.locator("#mpLivePhase").selectOption("1");await page.locator("#mpLiveClock").fill("นาที 60");await page.locator("#mpLiveApply").click();
+ assert.match(await page.locator("#mpLiveStatus").innerText(),/นาที 60/);
+ assert.equal(await page.locator("#mpBaseGrid tbody tr").first().locator("input").first().isDisabled(),true);
+ assert.equal(await page.locator("#mpScoreGrid tbody tr").first().locator("input").first().isDisabled(),true);
+ const bill=page.locator("#mpBillGrid tbody tr").first();
+ await bill.locator("select").nth(1).selectOption("AH");
+ await bill.locator("input").nth(1).fill("-0.5");await bill.locator("input").nth(4).fill("1.9");await bill.locator("input").nth(5).fill("200");
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/180\.00/);
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/380\.00/);
+ await page.locator("#mpBillGrid tbody tr").first().locator("select").last().selectOption("REMAINING");
+ assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/-200\.00/);
+ await page.locator("#mpLiveClear").click();
+ assert.equal(await page.locator("#mpBaseGrid tbody tr").first().locator("input").first().isDisabled(),false);
+ console.log("In-play manual snapshot and full/remaining return browser test: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
