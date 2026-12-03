@@ -1,0 +1,36 @@
+name: Badminton draw archive review
+on:
+  pull_request:
+    paths:
+      - "data/badminton-*review*.json"
+      - "scripts/badminton-draw-archive-review.py"
+      - "scripts/check-badminton-draw-archive-review.py"
+      - ".github/workflows/badminton-draw-archive-review.yml"
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /data/badminton-draw-review-5851.json
+            /data/badminton-draw-name-review-5851.json
+            /scripts/badminton-draw-archive-review.py
+            /scripts/check-badminton-draw-archive-review.py
+            /dist/sports-daily/badminton/2026-12-0[1-6].json.gz
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-badminton-draw-archive-review.py
+      - name: Review retained dated archives without publication
+        run: |
+          python scripts/badminton-draw-archive-review.py --counts-only | tee /tmp/badminton-draw-review-counts.json
+          printf '\n### Review-only archive counts\n\n```json\n' >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/badminton-draw-review-counts.json >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```\n' >> "$GITHUB_STEP_SUMMARY"

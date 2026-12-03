@@ -1,0 +1,4475 @@
+{
+  "schema": 1,
+  "kind": "derived_ranking_history_review",
+  "bwfTournamentId": "5851",
+  "publicationEnabled": false,
+  "sourceVerification": "Retained review datasets only; underlying official PDF has not been independently reopened in this run.",
+  "scope": "Exact category and sorted member IDs; singles and pair histories remain separate. Null observations retained; no interpolated rank, live ranking, names, odds, match times or results. Withdrawn and removed records are not used as rank history. Rank improvement is old rank minus new rank.",
+  "sourceFiles": {
+    "draw": {
+      "path": "data/badminton-draw-review-5851.json",
+      "blobSha": "df8da8cca4252a68342babcab277bf4767d532a4"
+    },
+    "acceptance": {
+      "path": "data/badminton-acceptance-review-5851.json",
+      "blobSha": "f7db09a4107513d7b44b8b68bd9523f5d25f71de"
+    },
+    "seeding": {
+      "path": "data/badminton-seeding-review-5851.json",
+      "blobSha": "67ce446c11090187a645227ae7604fb077a8509e"
+    }
+  },
+  "counts": {
+    "identities": 148,
+    "observations": 186,
+    "rankedObservations": 150,
+    "twoDateHistories": 38,
+    "rankComparable": 31,
+    "pointComparable": 31,
+    "improved": 20,
+    "declined": 11,
+    "unchanged": 0,
+    "byCategory": {
+      "MS": {
+        "identities": 61,
+        "rankComparable": 7
+      },
+      "WS": {
+        "identities": 49,
+        "rankComparable": 12
+      },
+      "MD": {
+        "identities": 13,
+        "rankComparable": 5
+      },
+      "WD": {
+        "identities": 10,
+        "rankComparable": 4
+      },
+      "XD": {
+        "identities": 15,
+        "rankComparable": 3
+      }
+    },
+    "warnings": 0
+  },
+  "warnings": [],
+  "histories": [
+    {
+      "category": "MD",
+      "memberIds": [
+        "11315",
+        "87678"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 6,
+        "slot": 1,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 3680,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "22213",
+        "34802"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 6,
+        "slot": 16,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 680,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "35250",
+        "76823"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 8,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 1987,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "36938",
+        "94544"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 13,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 5880,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 5880,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "39784",
+        "94093"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 20,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 628,
+          "points": 1542,
+          "notionalProtectedPoints": 3084,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 637,
+          "points": 1542,
+          "notionalProtectedPoints": 3084,
+          "tournaments": 3,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -9,
+      "pointsChange": 0
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "40715",
+        "80766"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 31,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 1680,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "58528",
+        "77460"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 24,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 286,
+          "points": 5110,
+          "notionalProtectedPoints": 10220,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 294,
+          "points": 5110,
+          "notionalProtectedPoints": 10220,
+          "tournaments": 4,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -8,
+      "pointsChange": 0
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "59241",
+        "66798"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 1,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 88,
+          "points": 18980,
+          "notionalProtectedPoints": null,
+          "tournaments": 11,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 90,
+          "points": 18980,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -2,
+      "pointsChange": 0
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "64452",
+        "79505"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 28,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 2200,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 4800,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "68319",
+        "92551"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 10,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1059,
+          "points": 790,
+          "notionalProtectedPoints": 1580,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "76272",
+        "95341"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 32,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 310,
+          "points": 4480,
+          "notionalProtectedPoints": 8960,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 184,
+          "points": 8790,
+          "notionalProtectedPoints": 17580,
+          "tournaments": 5,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 126,
+      "pointsChange": 4310
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "79697",
+        "92758"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 9,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 301,
+          "points": 4830,
+          "notionalProtectedPoints": 9660,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 266,
+          "points": 5750,
+          "notionalProtectedPoints": 11500,
+          "tournaments": 5,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 35,
+      "pointsChange": 920
+    },
+    {
+      "category": "MD",
+      "memberIds": [
+        "84731",
+        "93585"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 5,
+        "slot": 5,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 7523,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 9,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 7523,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "14107"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 21,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 259,
+          "points": 7270,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "18810"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 43,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 626,
+          "points": 1490,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "19078"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 18,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1645,
+          "points": 100,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "21573"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 24,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1318,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 969,
+          "points": 570,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 349,
+      "pointsChange": 360
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "25095"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 5,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1085,
+          "points": 360,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 1122,
+          "points": 360,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -37,
+      "pointsChange": 0
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "27245"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 30,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1421,
+          "points": 170,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "27340"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 31,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 870,
+          "points": 720,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "27871"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 19,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1318,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "32157"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 10,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1364,
+          "points": 200,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "32402"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 32,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1199,
+          "points": 340,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 852,
+          "points": 870,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 347,
+      "pointsChange": 530
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "32489"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 58,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 956,
+          "points": 550,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "33876"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 15,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1318,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "35501"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 11,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1291,
+          "points": 230,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "38797"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 2,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1318,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "45162"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 17,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1645,
+          "points": 100,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "45747"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 27,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1399,
+          "points": 170,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "46537"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 9,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1318,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 969,
+          "points": 570,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 349,
+      "pointsChange": 360
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "48032"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 47,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 643,
+          "points": 1380,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "48628"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 23,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 770,
+          "points": 920,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "55575"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 6,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 552,
+          "points": 1940,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "56339"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 46,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 870,
+          "points": 720,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "57236"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 36,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 318,
+          "points": 5460,
+          "notionalProtectedPoints": null,
+          "tournaments": 6,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "58412"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 6,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1308,
+          "points": 220,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "59720"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 38,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1066,
+          "points": 410,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "60694"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 4,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 837,
+          "points": 880,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "63171"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 52,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 316,
+          "points": 5490.406,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "63659"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 26,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1283,
+          "points": 240,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "65045"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 13,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 287,
+          "points": 6350,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "66847"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 63,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 563,
+          "points": 1840,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "67185"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 28,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 904,
+          "points": 630,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "68289"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 25,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 234,
+          "points": 7980,
+          "notionalProtectedPoints": null,
+          "tournaments": 7,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "68473"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 29,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 267,
+          "points": 6960,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "69006"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 48,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 204,
+          "points": 9470,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "69345"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 40,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 207,
+          "points": 9300,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "69529"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 17,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 200,
+          "points": 9730,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "70870"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 64,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 116,
+          "points": 17446,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "75283"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 56,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 209,
+          "points": 9170,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "75565"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 9,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 228,
+          "points": 8250,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "75876"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 60,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 324,
+          "points": 5260,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "76823"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 8,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1201,
+          "points": 340,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "77291"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 28,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1259,
+          "points": 270,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 1088,
+          "points": 440,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 171,
+      "pointsChange": 170
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "81003"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 57,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 890,
+          "points": 690,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "81988"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 3,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1645,
+          "points": 100,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "83812"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 4,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1645,
+          "points": 100,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "84346"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 10,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 758,
+          "points": 950,
+          "notionalProtectedPoints": null,
+          "tournaments": 6,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "84591"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 33,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 544,
+          "points": 2000,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "86225"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 51,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 675,
+          "points": 1270,
+          "notionalProtectedPoints": null,
+          "tournaments": 6,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "86723"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 1,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 112,
+          "points": 18190,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "87364"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 29,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1259,
+          "points": 270,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "88815"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 44,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 285,
+          "points": 6510,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "91162"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 21,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1227,
+          "points": 320,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "92103"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 5,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 276,
+          "points": 6730,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "92492"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 32,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 847,
+          "points": 820,
+          "notionalProtectedPoints": null,
+          "tournaments": 7,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "93154"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 20,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1318,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 1109,
+          "points": 380,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 209,
+      "pointsChange": 170
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "94544"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 31,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1318,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "94576"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 19,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 724,
+          "points": 1070,
+          "notionalProtectedPoints": null,
+          "tournaments": 7,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "95144"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 13,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 982,
+          "points": 550,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "96593"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 2,
+        "slot": 1,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1085,
+          "points": 360,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 682,
+          "points": 1280,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "seeding",
+          "sourcePage": 1,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 403,
+      "pointsChange": 920
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "96829"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 15,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 860,
+          "points": 760,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "97264"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 16,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 561,
+          "points": 1850,
+          "notionalProtectedPoints": null,
+          "tournaments": 6,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "MS",
+      "memberIds": [
+        "99633"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 1,
+        "slot": 34,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 870,
+          "points": 720,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "16022",
+        "49639"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 30,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 407,
+          "points": 2760,
+          "notionalProtectedPoints": 5520,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "24061",
+        "80299"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 12,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 16367,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "29591",
+        "98961"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 24,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 261,
+          "points": 4640,
+          "notionalProtectedPoints": 9280,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 270,
+          "points": 4640,
+          "notionalProtectedPoints": 9280,
+          "tournaments": 3,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -9,
+      "pointsChange": 0
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "29936",
+        "73211"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 11,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 540,
+          "points": 1840,
+          "notionalProtectedPoints": 3680,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "40974",
+        "86296"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 29,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 6080,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "71455",
+        "77937"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 21,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 694,
+          "points": 1290,
+          "notionalProtectedPoints": 2580,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "72741",
+        "97698"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 16,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 4932,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "79396",
+        "99455"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 32,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 164,
+          "points": 7870,
+          "notionalProtectedPoints": 13117,
+          "tournaments": 6,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 144,
+          "points": 10160,
+          "notionalProtectedPoints": null,
+          "tournaments": 8,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 20,
+      "pointsChange": 2290
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "83733",
+        "88648"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 9,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 257,
+          "points": 4740,
+          "notionalProtectedPoints": 9480,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 266,
+          "points": 4740,
+          "notionalProtectedPoints": 9480,
+          "tournaments": 4,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -9,
+      "pointsChange": 0
+    },
+    {
+      "category": "WD",
+      "memberIds": [
+        "97908",
+        "98557"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 7,
+        "slot": 1,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 74,
+          "points": 20310,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "acceptance",
+          "sourcePage": 14,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 91,
+          "points": 18110,
+          "notionalProtectedPoints": null,
+          "tournaments": 9,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -17,
+      "pointsChange": -2200
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "16060"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "18461"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 16,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 914,
+          "points": 410,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 467,
+          "points": 2140,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 447,
+      "pointsChange": 1730
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "18476"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 15,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1188,
+          "points": 100,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "22679"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 19,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 363,
+          "points": 3450,
+          "notionalProtectedPoints": null,
+          "tournaments": 7,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "22944"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 11,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1102,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "23634"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 30,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 296,
+          "points": 5000,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "28665"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "29591"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 2,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 352,
+          "points": 3590,
+          "notionalProtectedPoints": null,
+          "tournaments": 3,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "31803"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "33765"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "35949"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 20,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 231,
+          "points": 7190,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 215,
+          "points": 8240,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 16,
+      "pointsChange": 1050
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "36331"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "37163"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 14,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1102,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "39245"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "39647"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "39798"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 5,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 222,
+          "points": 7430,
+          "notionalProtectedPoints": null,
+          "tournaments": 6,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 218,
+          "points": 7940,
+          "notionalProtectedPoints": null,
+          "tournaments": 7,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 4,
+      "pointsChange": 510
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "40932"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 7,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "42192"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 8,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 360,
+          "points": 3480,
+          "notionalProtectedPoints": null,
+          "tournaments": 6,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "42943"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "43927"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 4,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1102,
+          "points": 210,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "45457"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 13,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "46277"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 15,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 430,
+          "points": 2470,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "61412"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 5,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 484,
+          "points": 1920,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 483,
+          "points": 1920,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 1,
+      "pointsChange": 0
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "63432"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 12,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 466,
+          "points": 2110,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 470,
+          "points": 2110,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -4,
+      "pointsChange": 0
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "63506"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 10,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 393,
+          "points": 2990,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "66266"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 23,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 356,
+          "points": 3505,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "69394"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 24,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 223,
+          "points": 7400,
+          "notionalProtectedPoints": null,
+          "tournaments": 9,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 191,
+          "points": 9290,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 32,
+      "pointsChange": 1890
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "70376"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 9,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 536,
+          "points": 1520,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "71455"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 1,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 93,
+          "points": 20730,
+          "notionalProtectedPoints": null,
+          "tournaments": 14,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 94,
+          "points": 20730,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -1,
+      "pointsChange": 0
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "71648"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 2,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 455,
+          "points": 2220,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "72277"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 7,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 429,
+          "points": 2480,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "76559"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 10,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 519,
+          "points": 1610,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "77731"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 1,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 483,
+          "points": 1930,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 412,
+          "points": 2850,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 71,
+      "pointsChange": 920
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "77937"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 26,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 225,
+          "points": 7370,
+          "notionalProtectedPoints": null,
+          "tournaments": 7,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "79688"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 17,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 250,
+          "points": 6470,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "80803"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 12,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 272,
+          "points": 5850,
+          "notionalProtectedPoints": null,
+          "tournaments": 9,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "83422"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 13,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 217,
+          "points": 7710,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 208,
+          "points": 8580,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 9,
+      "pointsChange": 870
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "84142"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 27,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 431,
+          "points": 2460,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "86296"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 32,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 206,
+          "points": 8420,
+          "notionalProtectedPoints": null,
+          "tournaments": 9,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 187,
+          "points": 9710,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 19,
+      "pointsChange": 1290
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "86757"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 22,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 323,
+          "points": 4390,
+          "notionalProtectedPoints": null,
+          "tournaments": 7,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "88648"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 16,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 362,
+          "points": 3460,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "90253"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 3,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 421,
+          "points": 2620,
+          "notionalProtectedPoints": null,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "93354"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 29,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 289,
+          "points": 5130,
+          "notionalProtectedPoints": null,
+          "tournaments": 6,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "93742"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": null,
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": null,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "94804"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 3,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 835,
+          "points": 550,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "98961"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 9,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 227,
+          "points": 7290,
+          "notionalProtectedPoints": null,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 202,
+          "points": 8810,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 25,
+      "pointsChange": 1520
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "99381"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 3,
+        "slot": 28,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 236,
+          "points": 7000,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "acceptance",
+          "sourcePage": 6,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 225,
+          "points": 7600,
+          "notionalProtectedPoints": null,
+          "tournaments": 5,
+          "report": "seeding",
+          "sourcePage": 2,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 11,
+      "pointsChange": 600
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "99582"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 8,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 1188,
+          "points": 100,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "WS",
+      "memberIds": [
+        "99966"
+      ],
+      "rankScope": "individual_category",
+      "drawReference": {
+        "page": 4,
+        "slot": 6,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 569,
+          "points": 1370,
+          "notionalProtectedPoints": null,
+          "tournaments": 1,
+          "report": "acceptance",
+          "sourcePage": 7,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "22944",
+        "29698"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 9,
+        "slot": 1,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 1496,
+          "points": 210,
+          "notionalProtectedPoints": 420,
+          "tournaments": 1,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "28286",
+        "33050"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 9,
+        "slot": 16,
+        "round": "qualification"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 1538,
+          "points": 170,
+          "notionalProtectedPoints": 340,
+          "tournaments": 1,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "29936",
+        "92551"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 14,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 3900,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "40635",
+        "99455"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 27,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 4855,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "42192",
+        "82936"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 13,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 6080,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 6080,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "49639",
+        "80766"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 9,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 357,
+          "points": 3230,
+          "notionalProtectedPoints": 6460,
+          "tournaments": 4,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 362,
+          "points": 3230,
+          "notionalProtectedPoints": 6460,
+          "tournaments": 4,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -5,
+      "pointsChange": 0
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "59241",
+        "99622"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 5,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 6540,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 6540,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "64173",
+        "77937"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 32,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 203,
+          "points": 6710,
+          "notionalProtectedPoints": null,
+          "tournaments": 8,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 217,
+          "points": 6710,
+          "notionalProtectedPoints": null,
+          "tournaments": 8,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": -14,
+      "pointsChange": 0
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "64452",
+        "79396"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 17,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 6000,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "65709",
+        "78747"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 24,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-24",
+          "rank": 449,
+          "points": 2440,
+          "notionalProtectedPoints": 4880,
+          "tournaments": 2,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "66798",
+        "90291"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 20,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 11130,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 11130,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "68037",
+        "83733"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 19,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 544,
+          "points": 1920,
+          "notionalProtectedPoints": 3840,
+          "tournaments": 2,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "69529",
+        "83422"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 1,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": 216,
+          "points": 6200,
+          "notionalProtectedPoints": null,
+          "tournaments": 8,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": 197,
+          "points": 7470,
+          "notionalProtectedPoints": null,
+          "tournaments": 10,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": 19,
+      "pointsChange": 1270
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "77572",
+        "87888"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 28,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 12333,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        },
+        {
+          "date": "2026-11-24",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 12333,
+          "tournaments": null,
+          "report": "seeding",
+          "sourcePage": 3,
+          "sourceFile": "data/badminton-seeding-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-Seeding-Report.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    },
+    {
+      "category": "XD",
+      "memberIds": [
+        "79505",
+        "97698"
+      ],
+      "rankScope": "pair_category",
+      "drawReference": {
+        "page": 8,
+        "slot": 2,
+        "round": "main_draw"
+      },
+      "observations": [
+        {
+          "date": "2026-11-03",
+          "rank": null,
+          "points": null,
+          "notionalProtectedPoints": 5200,
+          "tournaments": null,
+          "report": "acceptance",
+          "sourcePage": 17,
+          "sourceFile": "data/badminton-acceptance-review-5851.json",
+          "sourceUrl": "https://badmintonasia.org/wp-content/uploads/2026/03/FELET-Vietnam-International-Series-2026-MQ-Report-Ver-2.pdf"
+        }
+      ],
+      "rankImprovement": null,
+      "pointsChange": null
+    }
+  ]
+}
