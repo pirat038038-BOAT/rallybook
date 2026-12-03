@@ -215,7 +215,7 @@ assert.equal(stageRows(reserveRaw,[]).errors.length,0);
 reserveRaw[good.length]=["NEW-ROW","2026-12-03","Tennis","Match Winner","A",2,100,"Win","","","Added in Excel"];
 const added=stageRows(reserveRaw,[]);assert.equal(added.errors.length,0);assert.equal(added.good.length,good.length+1);assert.ok(Math.abs(review(added.good).cumulative-670)<1e-7);
 
-assert.equal(formulaReport[0].charts.length,7);
+assert.equal(formulaReport[0].charts.length,8);
 assert.equal(formulaReport[12].charts.length,4);
 assert.equal(formulaReport[12].charts[0].startRow,20);
 assert.equal(formulaReport[12].charts[0].series[0].count,205);
@@ -233,7 +233,7 @@ for(const chart of formulaReport[0].charts.slice(0,2)){
 const noRecords=workbookFormulaReport(x,[]);
 assert.equal(noRecords[12].rows.at(-1)[9].value,null);
 assert.equal(noRecords[0].charts[1].series[0].count,1);
-assert.equal(noRecords[0].rows.at(-1)[6].value,0);
+assert.equal(noRecords[0].rows.at(-1)[4].value,0);
 
 const quarter=periodReview(good,{},"quarter");
 assert.equal(quarter.timeline[0].label,"2026-Q4");
@@ -253,8 +253,8 @@ assert.equal(monthly[10][3].value,5);assert.equal(monthly[10][4].value,4);
 assert.ok(Math.abs(monthly.reduce((a,q)=>a+q[6].value,0)-570)<1e-7);
 assert.equal(formulaReport[0].rows[51][1],2026);assert.equal(formulaReport[0].rows[52][1],11);
 assert.equal(formulaReport[0].rows[57][1].value,"VALID");
-assert.equal(formulaReport[0].rows.at(-1)[3].value,5);
-assert.ok(Math.abs(formulaReport[0].rows.at(-1)[6].value-570)<1e-7);
+assert.equal(formulaReport[0].rows.at(-1)[1].value,5);
+assert.ok(Math.abs(formulaReport[0].rows.at(-1)[4].value-570)<1e-7);
 assert.equal(formulaReport[12].rows[19][12].value,1);
 assert.equal(formulaReport[12].rows.at(-1)[12].value,0);
 
@@ -271,11 +271,38 @@ assert.equal(comparePeriods(good,cpA,cpB,{sport:"Tennis"}).b.roi,null);
 assert.equal(comparePeriods(good,cpA,cpB,{sport:"Tennis"}).delta.roi,null);
 assert.throws(()=>comparePeriods(good,{from:"",to:"2026-11-01"},cpB));
 assert.throws(()=>comparePeriods(good,{from:"2026-11-02",to:"2026-11-01"},cpB));
-assert.deepEqual(formulaReport[0].charts.slice(2).map(c=>c.series[0].count),[12,31,54,4,1]);
-for(const chart of formulaReport[0].charts.slice(2)){
+assert.deepEqual(formulaReport[0].charts.slice(2).map(c=>c.series[0].count),[12,31,54,4,1,10]);
+for(const chart of formulaReport[0].charts.slice(2,7)){
  const sum=formulaReport[0].rows.slice(chart.startRow-1,chart.startRow-1+chart.series[0].count).reduce((acc,row)=>acc+(row[6].value??0),0);
  assert.ok(Math.abs(sum-570)<1e-7);
 }
+
+assert.equal(formulaReport[0].rows[51][3],"Country (exact, blank = all)");
+assert.equal(formulaReport[0].rows[52][3],"League (exact, blank = all)");
+assert.equal(formulaReport[0].rows[53][3],"Status (blank = all)");
+assert.ok(formulaReport[0].validations.some(v=>v.range==="E54"&&v.type==="list"));
+const commonMask=formulaReport[12].rows[19][13].formula;
+assert.ok(commonMask.includes("E52")&&commonMask.includes("E53")&&commonMask.includes("E54"));
+assert.ok(formulaReport[12].rows[19][12].formula.includes("N20=1"));
+assert.equal(formulaReport[12].rows.at(-1)[13].value,0);
+const dashboard=formulaReport[0].rows,compareIdx=dashboard.findIndex(q=>q[0]==="Independent period comparison (shared dimension filters)");
+assert.equal(dashboard[compareIdx+1][1],"2025-01-01");
+assert.equal(dashboard[compareIdx+3][1],"2026-01-01");
+assert.equal(dashboard[compareIdx+5][1].value,"VALID");
+assert.equal(dashboard[compareIdx+6][1].value,"No overlap");
+const cmpNet=dashboard.slice(compareIdx).find(q=>q[0]==="Net P/L");
+assert.equal(cmpNet[1].value,0);assert.ok(Math.abs(cmpNet[2].value-570)<1e-7);
+assert.ok(Math.abs(cmpNet[3].value-570)<1e-7);
+const cmpROI=dashboard.slice(compareIdx).find(q=>q[0]==="ROI");
+assert.equal(cmpROI[1].value,null);assert.equal(cmpROI[3].value,null);
+assert.ok(Math.abs(cmpROI[2].value-570/2200)<1e-10);
+const multi=formulaReport[0].charts.at(-1);
+assert.equal(multi.series[0].count,10);
+assert.equal(multi.series[0].yCol,4);
+const years=dashboard.slice(multi.startRow-1,multi.startRow+9);
+assert.equal(years[0][0].value,"2017");assert.equal(years.at(-1)[0].value,"2026");
+assert.ok(Math.abs(years.reduce((n,q)=>n+q[4].value,0)-570)<1e-7);
+assert.ok(years.at(-1)[4].formula.includes("$N$20:"));
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
