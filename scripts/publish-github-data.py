@@ -56,6 +56,9 @@ def inventory():
   raw=path.read_bytes();files[p.removeprefix('dist/')]=(hashlib.sha256(raw).hexdigest(),len(raw),path)
  return baseline,files
 
+def native_asset(path):
+ return path.endswith('.html') or path=='rallybook-connect-r357.zip'
+
 def publication_plan(baseline,remote_files,files,*,today=None,deferred=None):
  # Never send HTML through the data uploader or mark it natively published.
  # An unshipped page must not freeze independently verified data/JS on existing pages.
@@ -63,7 +66,7 @@ def publication_plan(baseline,remote_files,files,*,today=None,deferred=None):
  for path,(sha,size,file) in files.items():
   old=remote_files.get(path) or baseline.get(path)
   if not old or old['sha256']!=sha:
-   if path.endswith('.html'):
+   if native_asset(path):
     pending_html.append(path);continue
    if size>6*1024*1024:
     # Only an older odds archive with an existing remote revision may be deferred.
@@ -211,7 +214,7 @@ def publication_readback_hashes(files, paths, plan):
  """Use generated parts instead of a stale logical gzip for multipart archives."""
  packed=plan['multipartArchives']
  retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']}
- result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and not p.endswith('.html')}
+ result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and not native_asset(p)}
  result.update(retained)
  result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
  return result

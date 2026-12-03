@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as d:
   f=root/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_text('test')
  files,excluded=inventory(root,paths+['dist/.tmp.json'])
  assert len(files)==len(required) and excluded==['.tmp.json']
- for extra in ('data/private.json','dist/secret.txt','dist/api/key.json'):
+ for extra in ('data/private.json','dist/secret.txt','dist/api/key.json','dist/rallybook-connect-r357.zip','dist/other.zip'):
   f=root/extra;f.parent.mkdir(parents=True,exist_ok=True);f.write_text('x')
   try:inventory(root,paths+[extra]);raise AssertionError('Unsafe asset accepted')
   except ValueError:pass
