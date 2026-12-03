@@ -634,4 +634,44 @@ function workbookFormulaReport(x,rows){
  return sheets;
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods};
+
+const vaultLimit=20*1024*1024,vaultIterations=600000;
+function privateBundleRead(value){
+ if(!value||value.schema!==1||value.kind!=="rallybook-odds-private"||!value.studio||!value.journal)throw Error("Invalid private bundle");
+ const parsed=backupRead(JSON.stringify(value.studio)),checked=stageRows(parsed.raw,[]);
+ if(checked.errors.length)throw Error("Invalid Bet Log: "+checked.errors[0]);
+ return {inputs:parsed.x,log:checked.good,journal:manualJournalRead(value.journal)};
+}
+function privateBundle(inputs,log,journal){
+ const v={schema:1,kind:"rallybook-odds-private",studio:{schema:1,inputs,log},journal:{schema:1,events:journal.events}};
+ privateBundleRead(v);return v;
+}
+function vaultB64(bytes){let s="";for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(s);}
+function vaultBytes(s,max){
+ if(typeof s!=="string"||s.length>4*Math.ceil(max/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))throw Error("Invalid encrypted encoding");
+ const b=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(b.length>max||vaultB64(b)!==s)throw Error("Invalid encrypted encoding");return b;
+}
+async function vaultKey(pass,salt){
+ if(!globalThis.crypto?.subtle)throw Error("Secure browser context required");
+ if(typeof pass!=="string"||pass.length<12||pass.length>256)throw Error("Passphrase must contain 12–256 characters");
+ const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
+ return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:vaultIterations,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+const vaultAAD="rallybook-odds-private-v1|PBKDF2-SHA256|600000|AES-256-GCM";
+async function encryptPrivateBundle(bundle,pass){
+ privateBundleRead(bundle);
+ const plain=new TextEncoder().encode(JSON.stringify(bundle));if(plain.length>vaultLimit)throw Error("Private bundle exceeds 20 MiB");
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await vaultKey(pass,salt);
+ const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(vaultAAD),tagLength:128},key,plain);
+ return {schema:1,kind:"rallybook-odds-encrypted",kdf:"PBKDF2-SHA256",iterations:vaultIterations,cipher:"AES-256-GCM",salt:vaultB64(salt),iv:vaultB64(iv),data:vaultB64(new Uint8Array(encrypted))};
+}
+async function decryptPrivateBundle(v,pass){
+ if(!v||v.schema!==1||v.kind!=="rallybook-odds-encrypted"||v.kdf!=="PBKDF2-SHA256"||v.iterations!==vaultIterations||v.cipher!=="AES-256-GCM")throw Error("Unsupported encrypted backup format");
+ const salt=vaultBytes(v.salt,16),iv=vaultBytes(v.iv,12),data=vaultBytes(v.data,vaultLimit+16);
+ if(salt.length!==16||iv.length!==12||data.length<16)throw Error("Invalid encrypted backup");
+ const key=await vaultKey(pass,salt);let plain;
+ try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(vaultAAD),tagLength:128},key,data);}catch{throw Error("Incorrect passphrase or damaged encrypted backup");}
+ return privateBundleRead(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain)));
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle};
