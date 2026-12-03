@@ -196,6 +196,23 @@ const server=http.createServer((req,res)=>{
  assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/นาที 70/);
  assert.match(await page.locator("#mpDetailGrid tbody tr").first().innerText(),/-200\.00/);
  console.log("Portable multi-period template browser round-trip: PASS");
+ // Browser-local collection persists across reload, and opens only after confirmation.
+ await page.locator("#mpLibrarySave").click();
+ assert.equal(await page.locator("#mpLibraryGrid tbody tr").count(),1);
+ await page.locator("#mpTemplateName").fill("Second local template");await page.locator("#mpLibrarySave").click();
+ assert.equal(await page.locator("#mpLibraryGrid tbody tr").count(),2);
+ await page.locator("#mpLibraryQuery").fill("Second local");
+ assert.equal(await page.locator("#mpLibraryGrid tbody tr").count(),1);
+ await page.reload();
+ assert.equal(await page.locator("#mpLibraryGrid tbody tr").count(),2);
+ await page.locator("#mpLibraryQuery").fill("Browser score template");
+ await page.locator("#mpLibrarySelect").selectOption({index:1});await page.locator("#mpLibraryOpen").click();
+ assert.equal(await page.locator("#mpHistoryGrid tbody tr").count(),0);
+ await page.locator("#mpTemplateApply").click();assert.equal(await page.locator("#mpHistoryGrid tbody tr").count(),2);
+ await page.locator("#mpLibraryQuery").fill("Second local");await page.locator("#mpLibrarySelect").selectOption({index:1});await page.locator("#mpLibraryDelete").click();
+ assert.equal(await page.locator("#mpLibraryGrid tbody tr").count(),0);
+ await page.locator("#mpLibraryQuery").fill("");assert.equal(await page.locator("#mpLibraryGrid tbody tr").count(),1);
+ console.log("Local period template collection browser persistence and preview restore: PASS");
  await page.locator("#mpLiveClear").click();
  assert.equal(await page.locator("#mpBaseGrid tbody tr").first().locator("input").first().isDisabled(),false);
  console.log("In-play manual snapshot and full/remaining return browser test: PASS");
