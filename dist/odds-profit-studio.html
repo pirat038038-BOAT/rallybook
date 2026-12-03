@@ -98,17 +98,18 @@ function drawHistoryGraph(host,group){
  const legend=el("div",null,"toolbar");series.forEach((s,i)=>{const t=el("span","● "+s.selection+" ("+s.points.length+" จุด)");t.style.color=colors[s.selection]||palette[i%palette.length];legend.append(t);});host.append(legend);
  para(host,"เวลาไทย UTC+7 · สูงสุด 40 จุดล่าสุดต่อเส้น · ไม่มีการประมาณราคาในจุดที่ขาด · จุดสีตาม Selection ไม่ใช่ผล Win/Loss");
 }
-function mountHistoryGraph(host,records){
+function mountHistoryGraph(host,records,prefs={}){
  const box=el("div"),controls=el("div",null,"grid"),out=el("div");box.append(el("h3","กราฟประวัติราคาแยกชุดข้อมูล"));
- const label=el("label","แกนเวลา"),basis=el("select");basis.setAttribute("aria-label","Chart time basis");for(const [v,t] of [["checkedAt","เวลาตรวจพบ"],["quotedAt","เวลาราคาต้นทาง"]]){const o=el("option",t);o.value=v;basis.append(o);}label.append(basis);controls.append(label);
+ const label=el("label","แกนเวลา"),basis=el("select");basis.setAttribute("aria-label","Chart time basis");for(const [v,t] of [["checkedAt","เวลาตรวจพบ"],["quotedAt","เวลาราคาต้นทาง"]]){const o=el("option",t);o.value=v;basis.append(o);}basis.value=prefs.basis==="quotedAt"?"quotedAt":"checkedAt";label.append(basis);controls.append(label);
  const gl=el("label","ชุดกราฟ"),group=el("select");group.setAttribute("aria-label","Chart scope");gl.append(group);controls.append(gl);box.append(controls,out);host.append(box);
  let data;
  function render(){out.replaceChildren();const g=data.groups.find(g=>g.key===group.value);para(out,"ชุดข้อมูล "+data.groups.length+" · ไม่เข้าเกณฑ์กราฟ "+data.excluded+" แถว · จุดขัดแย้ง "+data.conflicts+" จุด");if(!g){para(out,"ไม่มีข้อมูลที่ยืนยันเวลาและแหล่งสำหรับวาดกราฟ");return;}drawHistoryGraph(out,g);}
- function load(){const old=group.value;data=historyChartGroups(records,basis.value);group.replaceChildren();for(const g of data.groups){const o=el("option",[g.market,g.period,g.unit,g.line,g.bookmaker,g.provider,g.phase,g.basis,g.timezone].map(v=>v||"—").join(" / "));o.value=g.key;group.append(o);}if(data.groups.some(g=>g.key===old))group.value=old;render();}
+ function load(){const old=group.value||prefs.group;data=historyChartGroups(records,basis.value);group.replaceChildren();for(const g of data.groups){const o=el("option",[g.market,g.period,g.unit,g.line,g.bookmaker,g.provider,g.phase,g.basis,g.timezone].map(v=>v||"—").join(" / "));o.value=g.key;group.append(o);}if(data.groups.some(g=>g.key===old))group.value=old;else if(old){group.value="";}render();}
  basis.addEventListener("change",load);group.addEventListener("change",render);load();
 }
 
 function showArchivePanel(host,fixture,data){
+ const same=host.dataset.scope===JSON.stringify([fixture.matchId,fixture.date]);const previous={};if(same)for(const sel of host.querySelectorAll("select[aria-label]"))previous[sel.getAttribute("aria-label")]=sel.value;host.dataset.scope=JSON.stringify([fixture.matchId,fixture.date]);
  host.replaceChildren(el("h3","ประวัติราคาที่บันทึก · "+fixture.teamA+" / "+fixture.teamB));
  para(host,fixture.matchId+" · "+fixture.date+" · ข้อมูลย้อนหลัง ไม่ใช่ราคาสด");
  const a=data.audit;
@@ -116,11 +117,11 @@ function showArchivePanel(host,fixture,data){
  const controls=el("div",null,"grid"),out=el("div");
  const dims=[["market","Market"],["bookmaker","Bookmaker"],["provider","Provider"],["period","Period"],["unit","Unit"],["line","Line"],["phase","Snapshot phase"]];
  const filters={};
- for(const [k,label] of dims){const l=el("label",label),sel=el("select");sel.setAttribute("aria-label","Archive "+label);const all=el("option","ทั้งหมด");all.value="";sel.append(all);for(const value of [...new Set(data.records.map(r=>r[k]).filter(Boolean))].sort()){const o=el("option",value);o.value=value;sel.append(o);}filters[k]=sel;l.append(sel);controls.append(l);sel.addEventListener("change",draw);}
+ for(const [k,label] of dims){const l=el("label",label),sel=el("select");sel.setAttribute("aria-label","Archive "+label);const all=el("option","ทั้งหมด");all.value="";sel.append(all);for(const value of [...new Set(data.records.map(r=>r[k]).filter(Boolean))].sort()){const o=el("option",value);o.value=value;sel.append(o);}if(previous["Archive "+label]&&[...sel.options].some(o=>o.value===previous["Archive "+label]))sel.value=previous["Archive "+label];else if(previous["Archive "+label]){const o=el("option",previous["Archive "+label]+" (ไม่พบรอบนี้)");o.value=previous["Archive "+label];sel.append(o);sel.value=o.value;}filters[k]=sel;l.append(sel);controls.append(l);sel.addEventListener("change",draw);}
  const headings=["Market","Selection","Odds","Period","Unit","Line","Bookmaker","Provider","Phase","Quoted at (source)","Checked at (UTC)","Source timezone","Observation basis"];
  const values=r=>[r.market,r.selection,r.price,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.quotedAt,r.checkedAt,r.timezone,r.basis];
  function selected(){return data.records.filter(r=>dims.every(([k])=>!filters[k].value||r[k]===filters[k].value));}
- function draw(){const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));mountHistoryGraph(out,rows);}
+ function draw(){const prefs={basis:out.querySelector('select[aria-label="Chart time basis"]')?.value||previous["Chart time basis"],group:out.querySelector('select[aria-label="Chart scope"]')?.value||previous["Chart scope"]};const rows=selected();out.replaceChildren();para(out,"แสดง "+Math.min(rows.length,500)+" / "+rows.length+" แถวตามตัวกรอง (ล่าสุดก่อน)");table(out,headings,rows.slice(0,500).map(r=>values(r).map(v=>v===""?"—":v)));mountHistoryGraph(out,rows,prefs);}
  const bar=el("div",null,"toolbar");
  bar.append(button("Export CSV · ประวัติราคา",()=>{const rows=selected();exportFile("rallybook-quote-history.csv","\uFEFF"+[["Match ID","Fixture date",...headings],...rows.map(r=>[fixture.matchId,fixture.date,...values(r)])].map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");}));
  host.append(controls,bar,out);draw();
@@ -142,7 +143,7 @@ function renderFixturePicker(p){
  async function openArchive(m,refresh=false){
   if(refresh&&archiveLoading)return;
   const token=++archiveSeq,scope=sport.value;
-  if(!refresh){activeFixture=m;archiveGood=false;lastArchiveSuccess="";archive.replaceChildren();}
+  if(!refresh){activeFixture=m;archiveGood=false;lastArchiveSuccess="";archive.replaceChildren();delete archive.dataset.scope;}
   archiveLoading=true;archiveInfo.textContent="กำลังอ่านคลังราคาย้อนหลัง...";
   try{
    const d=await window.RallybookHubCore.get(archivePath(scope,m.date));
@@ -154,7 +155,7 @@ function renderFixturePicker(p){
  function draw(){out.replaceChildren();if(!loaded)return;const q=search.value.trim().toLowerCase(),items=current.filter(m=>Object.values(m).join(" ").toLowerCase().includes(q));para(out,"พบ "+items.length+" / "+current.length+" คู่ · ข้าม "+loaded.skipped+" แถวที่ไม่สมบูรณ์/ซ้ำ · เวลาอัปเดตต้นทาง "+(loaded.updatedAt||"ไม่ระบุ"));const wrap=el("div",null,"scroll"),t=el("table"),head=el("tr");for(const v of ["Match ID","เวลา","ประเทศ","ลีก","Team A","Team B","Status (source)","เลือก"])head.append(el("th",v));const h=el("thead");h.append(head);t.append(h);const body=el("tbody");for(const m of items.slice(0,200)){const tr=el("tr");for(const v of [m.matchId,m.time,m.country,m.league,m.teamA,m.teamB,m.status])tr.append(el("td",v||"—"));const cell=el("td");cell.append(button("เลือก "+m.matchId,()=>{if(!confirm("ใช้ข้อมูลอ้างอิง "+m.teamA+" / "+m.teamB+" ในฟอร์ม? ไม่เปลี่ยนราคา เงิน หรือสถานะ"))return;logInputs[2].value=m.sport;for(const [i,[k]] of matchFields.entries())logInputs[9+i].value=k==="fixtureDate"?m.date:k==="fixtureSource"?"Rallybook published fixture":m[k]??"";msg("เลือก Match ID "+m.matchId+" แล้ว · วันที่แข่งขันถูกเก็บแยกจากวันที่บันทึก · กรอกราคาและข้อมูลอื่นเอง");}));cell.append(button("ประวัติราคา "+m.matchId,()=>openArchive(m)));tr.append(cell);body.append(tr);}t.append(body);wrap.append(t);out.append(wrap);if(items.length>200)para(out,"แสดง 200 คู่แรก ใช้ช่องค้นหาเพื่อจำกัดรายการ");}
  function reset(){
   seq++;archiveSeq++;loading=archiveLoading=false;current=[];loaded=null;activeFixture=null;archiveGood=false;lastSuccess=lastArchiveSuccess="";
-  out.replaceChildren();archive.replaceChildren();archiveInfo.textContent="";info.textContent="ยังไม่ได้โหลดชุดข้อมูล";
+  out.replaceChildren();archive.replaceChildren();delete archive.dataset.scope;archiveInfo.textContent="";info.textContent="ยังไม่ได้โหลดชุดข้อมูล";
  }
  async function refreshData(){
   if(loading||!box.isConnected)return;
