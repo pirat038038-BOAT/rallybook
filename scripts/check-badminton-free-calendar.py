@@ -444,3 +444,28 @@ for scope,fn,cap,per_hour,exception,backoff in (
   except exception:pass
   else:raise AssertionError('Exhausted existing ledger bypassed')
 print('PASS: persistent hourly quota pacing for both badminton free APIs')
+
+# Tournament metadata is independent of fixture and player identity. Real
+# observed Guwahati label forms are represented with synthetic metadata.
+calendar_now=dt.datetime.fromisoformat('2026-12-03T05:00:00+00:00')
+calendar_stamp='2026-12-03T02:25:00+00:00'
+event={'id':'badmintonapi-tr_test','name':'2026 Guwahati Masters','from':'2026-12-01','to':'2026-12-06','dateStatus':'confirmed_range','country':'IND','city':'Example City','venue':'Example Arena','prizeMoney':120000,'provider':'Badminton API','source':'https://badmintonapi.com/documentation/calendar','observedAt':calendar_stamp,'retainedPrevious':False}
+catalog={'source':Y['CATALOG_URLS']['countries'],'status':'ok','checkedAt':calendar_stamp,'entries':[{'id':'IND','name':'India'}]}
+calendar_cache={'schema':1,'seasons':{'2026':{'events':[event]}},'catalogs':{'countries':catalog}}
+forms=['Guwahati Masters','Guwahati Masters. Women. Doubles','Guwahati Masters. Mixed','Guwahati Masters Mixed Doubles','Guwahati Masters, Women Singles','2026 Guwahati Masters, Singles']
+fixtures=[{'id':'synthetic-'+str(i),'provider':'Scores24','date':'2026-12-03','competition':name,'country':'India' if i%2 else 'World','aId':'a','bId':'b'} for i,name in enumerate(forms)]
+audit=Y['enrich_fixture_calendar'](fixtures,calendar_cache,calendar_now)
+assert audit['matched']==len(forms) and audit['venue']==len(forms) and audit['prizeMoney']==len(forms)
+assert all(r['tournamentCalendar']['hostCountry']=='India' and r['tournamentCalendar']['prizeMoney']=={'amount':120000,'currency':None} for r in fixtures)
+assert all(r['aId']=='a' and r['bId']=='b' and 'sourceTournamentId' not in r for r in fixtures)
+assert fixtures[0]['country']=='World'
+assert Y['enrich_fixture_calendar'](fixtures,calendar_cache,calendar_now+dt.timedelta(days=2))['matched']==0
+assert all('tournamentCalendar' not in r for r in fixtures)
+for replacement in ({'name':'2026 Guwahati Masters Junior'},{'name':'2025 Guwahati Masters'},{'from':'2026-12-04'},{'retainedPrevious':True},{'country':'MAS'}):
+ testrow=dict(fixtures[1]);bad=dict(calendar_cache,seasons={'2026':{'events':[dict(event,**replacement)]}})
+ assert Y['enrich_fixture_calendar']([testrow],bad,calendar_now)['matched']==0
+ambiguous=dict(calendar_cache,seasons={'2026':{'events':[event,dict(event,id='badmintonapi-tr_other')]}})
+assert Y['enrich_fixture_calendar']([dict(fixtures[0])],ambiguous,calendar_now)['ambiguous']==1
+assert Y['enrich_fixture_calendar']([dict(fixtures[1],country='Malaysia')],calendar_cache,calendar_now)['countryConflict']==1
+assert Y['enrich_fixture_calendar']([dict(fixtures[1],sourceConflicts=[{}])],calendar_cache,calendar_now)['matched']==0
+print('PASS: exact calendar title/date metadata, country consistency, currency uncertainty and stale evidence removal')

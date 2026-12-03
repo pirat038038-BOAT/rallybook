@@ -473,6 +473,81 @@ def recover_calendar_country(rows,cache,now):
   row.setdefault('fieldEvidence',{})['country']={'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'sourceTournamentId':ident,'sourceMatchId':row['id']}
   filled+=1
  return filled
+def calendar_title(value,year):
+ # Strip only the explicit season and terminal badminton category labels.
+ # Keep all other event words, including geography and junior/para labels.
+ if not isinstance(value,str):return ''
+ title=' '.join(value.split()).casefold()
+ title=re.sub(r'^'+str(year)+r'\s+','',title)
+ title=re.sub(r'\s+'+str(year)+r'$','',title)
+ title=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)$','',title)
+ title=re.sub(r'[,.]\s*(?:men|women|mixed)$','',title)
+ return ' '.join(title.split())
+
+def enrich_fixture_calendar(rows,cache,now):
+ # Tournament-level evidence only. No player alias, match identity, prize
+ # currency inference, or change to the canonical fixture's source IDs.
+ result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0}
+ cache=cache if isinstance(cache,dict) and cache.get('schema')==1 else {}
+ seasons=cache.get('seasons',{})
+ seasons=seasons if isinstance(seasons,dict) else {}
+ catalog=cache.get('catalogs',{})
+ countries=catalog.get('countries',{}) if isinstance(catalog,dict) else {}
+ country_names={}
+ try:
+  stamp=dt.datetime.fromisoformat(countries['checkedAt'])
+  if countries.get('source')==CATALOG_URLS['countries'] and countries.get('status')=='ok' and stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(days=7):
+   for c in countries['entries']:
+    if isinstance(c,dict) and isinstance(c.get('id'),str) and re.fullmatch(r'[A-Z]{3}',c['id']) and isinstance(c.get('name'),str) and c['name'].strip():
+     country_names.setdefault(c['id'],set()).add(c['name'].strip())
+ except (KeyError,TypeError,ValueError,AttributeError):country_names={}
+ for row in rows:
+  # Re-evaluate previously attached calendar evidence on every refresh.
+  row.pop('tournamentCalendar',None)
+  if row.get('sourceConflicts') or any(isinstance(p,dict) and p.get('mappingConflict') for p in row.get('alsoReportedBy',[]) or []):
+   result['staleOrUnverified']+=1;continue
+  try:day=calendar_date(row['date'])
+  except (KeyError,TypeError,ValueError):result['unmatched']+=1;continue
+  title=calendar_title(row.get('competition'),day.year)
+  candidates=[]
+  for year in (day.year-1,day.year):
+   season=seasons.get(str(year),{})
+   if not isinstance(season,dict):continue
+   for e in season.get('events',[]):
+    if not isinstance(e,dict) or not title or calendar_title(e.get('name'),year)!=title:continue
+    try:
+     if calendar_date(e['from'])<=day<=calendar_date(e['to']):candidates.append(e)
+    except (KeyError,TypeError,ValueError):continue
+  if len(candidates)!=1:
+   result['ambiguous' if len(candidates)>1 else 'unmatched']+=1;continue
+  e=candidates[0]
+  try:
+   stamp=dt.datetime.fromisoformat(e['observedAt'])
+   if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24) or e.get('retainedPrevious') is not False or e.get('provider')!=PROVIDER or e.get('source')!='https://badmintonapi.com/documentation/calendar' or e.get('dateStatus')!='confirmed_range' or not re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',e['id']):raise ValueError('Unverified tournament')
+   if row.get('provider')==PROVIDER and row.get('sourceTournamentId') and e['id']!='badmintonapi-'+row['sourceTournamentId']:raise ValueError('Conflicting tournament ID')
+  except (KeyError,TypeError,ValueError,AttributeError):
+   result['staleOrUnverified']+=1;continue
+  code=e.get('country')
+  names=country_names.get(code,set()) if isinstance(code,str) else set()
+  host=next(iter(names)) if len(names)==1 else None
+  current=row.get('country')
+  current=current.strip().casefold() if isinstance(current,str) else ''
+  if current not in ('','world','international','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') and (not isinstance(code,str) or current not in {code.casefold(),*(n.casefold() for n in names)}):
+   result['countryConflict']+=1;continue
+  proof={'id':e['id'],'name':e['name'],'from':e['from'],'to':e['to'],'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'associationBasis':'exact_event_title_season_and_confirmed_date_range'}
+  if isinstance(code,str) and re.fullmatch(r'[A-Z]{3}',code) and code not in ('UNK','TBD','NIL'):
+   proof['hostCountryCode']=code
+   if host:proof['hostCountry']=host
+   result['hostCountry']+=1
+  for k in ('city','venue','series','level'):
+   if isinstance(e.get(k),str) and e[k].strip():proof[k]=e[k].strip()
+  if proof.get('venue'):result['venue']+=1
+  if type(e.get('prizeMoney')) is int and e['prizeMoney']>=0:
+   # Calendar docs give the recorded integer, not its currency.
+   proof['prizeMoney']={'amount':e['prizeMoney'],'currency':None};result['prizeMoney']+=1
+  row['tournamentCalendar']=proof;result['matched']+=1
+ return result
+
 def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None,player_names=()):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
