@@ -58,12 +58,13 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     def value(i,ref):
         return cell(i,ref).findtext('x:v',None,ns)
     all_f=[f.text for s in sheets for f in s.findall('.//x:f',ns)]
-    print(json.dumps({'count':len(all_f),'calc':wb.find('x:calcPr',ns).attrib,'input':formula(1,'B6'),'odds':formula(2,'B8'),'scenario':formula(5,'B506'),'bet':formula(11,'I7'),'notes':formula(11,'K7'),'cache':value(11,'I7'),'unsafe':any('[' in f or 'HYPERLINK(' in f or 'WEBSERVICE(' in f for f in all_f)}))
+    print(json.dumps({'count':len(all_f),'calc':wb.find('x:calcPr',ns).attrib,'input':formula(1,'B6'),'odds':formula(2,'B8'),'scenario':formula(5,'B506'),'bet':formula(11,'I7'),'notes':formula(11,'K7'),'cache':value(11,'I7'),'logRows':len(sheets[11].findall('.//x:row',ns)),'dropdowns':[d.attrib['sqref'] for d in sheets[11].findall('.//x:dataValidation',ns) if d.attrib['type']=='list'],'conditionalCount':len(sheets[11].findall('.//x:cfRule',ns)),'dxfCount':len(E.fromstring(z.read('xl/styles.xml')).findall('.//x:dxf',ns)),'unsafe':any('[' in f or 'HYPERLINK(' in f or 'WEBSERVICE(' in f for f in all_f)}))
 `;
   const formulaMeta=JSON.parse(cp.execFileSync("python",["-c",inspectFormula,formulaXlsx],{encoding:"utf8"}));
   assert.ok(formulaMeta.count>4300);assert.equal(formulaMeta.calc.fullCalcOnLoad,"1");
   assert.equal(formulaMeta.input,null);assert.equal(formulaMeta.notes,null);
   assert.ok(formulaMeta.odds.includes("'01 Inputs'!"));assert.ok(formulaMeta.scenario.includes("500<="));assert.ok(formulaMeta.bet.includes("Half Win"));assert.equal(formulaMeta.unsafe,false);
+  assert.ok(formulaMeta.logRows>=206);assert.equal(formulaMeta.dropdowns.length,2);assert.equal(formulaMeta.conditionalCount,7);assert.equal(formulaMeta.dxfCount,4);
   await preview(formulaXlsx,"replace");await click("ยืนยันนำเข้า");assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
   const fullXlsx=await download("Export Excel (.xlsx) · 15 sheets");
   const fullNames=JSON.parse(cp.execFileSync("python",["-c","import zipfile,sys,json,xml.etree.ElementTree as E; z=zipfile.ZipFile(sys.argv[1]); root=E.fromstring(z.read(\"xl/workbook.xml\")); print(json.dumps([e.attrib[\"name\"] for e in root.findall(\".//{*}sheet\")]))",fullXlsx],{encoding:"utf8"}));assert.equal(fullNames.length,15);assert.equal(fullNames[0],"00 Dashboard");assert.equal(fullNames[14],"14 Guide Tests");
