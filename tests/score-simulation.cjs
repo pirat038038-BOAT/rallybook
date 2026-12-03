@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -102,3 +102,14 @@ for(const sport of sportKeys){
  console.log(sport+": "+result.rows.length+" accepted / "+result.rejected+" excluded from checked-in archive");
 }
 console.log("Five-sport fixture archive and binding checks: PASS");
+
+// Multi-match review: 1–10 independent library snapshots, exact scenario-ID alignment.
+const multiEntry=i=>({matchKey:"match-"+i,sourceId:"source-"+i,name:"Example "+i,data:a.defaults()});
+const single=a.multiMatchAnalysis([multiEntry(0)]);assert.equal(single.rows[0].net,919);assert.equal(single.best,1014);
+const ten=a.multiMatchAnalysis(Array.from({length:10},(_,i)=>multiEntry(i)));assert.equal(ten.rows.length,30);assert.equal(ten.rows[0].parts.length,10);assert.equal(ten.rows[0].net,9190);assert.equal(ten.best,10140);assert.equal(ten.worst,-29685);
+const reordered=multiEntry(1);reordered.data.scenarios.reverse();assert.equal(a.multiMatchAnalysis([multiEntry(0),reordered]).rows[0].net,1838);
+assert.throws(()=>a.multiMatchAnalysis([]));assert.throws(()=>a.multiMatchAnalysis(Array.from({length:11},(_,i)=>multiEntry(i))));
+assert.throws(()=>a.multiMatchAnalysis([multiEntry(0),{...multiEntry(1),matchKey:" MATCH-0 "}]));
+assert.throws(()=>a.multiMatchAnalysis([multiEntry(0),{...multiEntry(1),sourceId:"source-0"}]));
+const inactive=multiEntry(1);inactive.data.bets.forEach(b=>b[7]="No");assert.throws(()=>a.multiMatchAnalysis([inactive]));
+console.log("Multi-match 1–10, aligned scenario IDs, limits and duplicate rejection: PASS");
