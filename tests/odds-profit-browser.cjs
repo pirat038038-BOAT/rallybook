@@ -101,6 +101,26 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await page.getByLabel("Confirm comparable quote",{exact:true}).check();await click("ตรวจสอบความแตกต่าง");
   assert.ok(await page.getByRole("img",{name:"Auto Manual recorded quote comparison"}).isVisible());
   const comparisonCsv=await download("Export CSV · Auto Manual");assert.ok(fs.readFileSync(comparisonCsv,"utf8").includes("My sample record"));
+  await click("บันทึกข้อสังเกต Manual");await status("เพิ่ม Manual quote แล้ว");
+  assert.equal(await page.evaluate(()=>manualJournal.records.length),1);
+  const journalId=await page.evaluate(()=>manualJournal.records[0].id);
+  await page.getByText("Manual Odds Database / Audit Trail",{exact:true}).click();
+  await click("แก้ไข "+journalId);await page.getByLabel("Journal Decimal odds",{exact:true}).fill("2.15");await click("บันทึกการแก้ไข Manual quote");await status("บันทึกการแก้ไข Manual quote แล้ว");
+  assert.equal(await page.evaluate(()=>manualJournal.events[1].before.price),2.05);
+  assert.equal(await page.evaluate(()=>manualJournal.events[1].after.price),2.15);
+  const auditCsv=await download("Export Manual Audit CSV");assert.ok(fs.readFileSync(auditCsv,"utf8").includes("Before JSON"));
+  const manualBackup=await download("Export Manual Journal JSON");
+  await click("บันทึก Manual Journal บนเครื่อง");await status("บันทึก Manual Journal บนเครื่องแล้ว");
+  await click("ลบ "+journalId);await status("ลบรายการ Manual แล้ว");
+  assert.equal(await page.evaluate(()=>manualJournal.records.length),0);
+  assert.equal(await page.evaluate(()=>manualJournal.events.length),3);
+  await click("โหลด Manual Journal บนเครื่อง");await status("โหลด Manual Journal แล้ว");
+  assert.equal(await page.evaluate(()=>manualJournal.records[0].price),2.15);
+  await page.getByLabel("Manual journal JSON file",{exact:true}).setInputFiles(manualBackup);await click("Restore Manual Journal JSON");await status("Restore Manual Journal แล้ว");
+  assert.equal(await page.evaluate(()=>manualJournal.events.length),2);
+  await click("ลบ Manual Journal บนเครื่อง");await status("ลบ Manual Journal บนเครื่องแล้ว");assert.equal(await page.evaluate(()=>localRequest("get",undefined,"manual-journal")),undefined);
+  assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
+
   const quoteCsv=await download("Export CSV · ประวัติราคา");
   const quoteText=fs.readFileSync(quoteCsv,"utf8");assert.ok(quoteText.includes("Demo Source"));assert.ok(quoteText.includes("football:f-1"));assert.ok(!quoteText.includes('"other"'));
   assert.equal(await page.evaluate(()=>JSON.stringify({inputs:x,log:rows})),before);
