@@ -304,4 +304,39 @@ function consolidatedReconciliation(input,db,ledger,{currency,group="all",from="
  return [...grouped.values()];
 }
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext,simLedger,simHistory,parseCents,planPosting,reverseSim,validateSimLinks,simTotalHistory,realAccountRefs,validateReconciliation,reconciliationHistory,signedCents,statementHead,statementPreview,consolidatedReconciliation};});
+
+/* Historical association by observed UTC, not by official match clock.
+ * Only exact source period, market, unit, line, bookmaker, provider and phase.
+ * A newer incomplete observation blocks carrying an older complete snapshot forward. */
+function scoreOddsScopes(rows,match){
+ const groups=new Map();
+ for(const r of rows){
+  if(r[0]!==match||!named(r)||!observed(r)||!outcome(r[3],r[8]))continue;
+  const k=JSON.stringify([r[3],r[4],r[5],r[6],r[7],r[13],r[10]]);
+  if(!groups.has(k))groups.set(k,[r[3],r[4],r[5],r[6],r[7],r[13],r[10]]);
+ }
+ return [...groups.values()];
+}
+function scoreOddsTimeline(rows,events,match,scope,maxMinutes=60){
+ if(!Array.isArray(scope)||scope.length!==7||![5,15,30,60,120].includes(maxMinutes))throw Error("Invalid odds scope or age limit");
+ const expected=({"1x2":["A","X","B"],moneyline:["A","B"],handicap:["A","B"],setHandicap:["A","B"],gameHandicap:["A","B"],totals:["Over","Under"],doubleChance:["1X","12","X2"],oddEven:["Odd","Even"]})[scope[0]];
+ if(!expected)throw Error("Unsupported odds market");
+ const signature=JSON.stringify(scope),snaps=new Map();
+ for(const r of rows){
+  if(r[0]!==match||!named(r)||!observed(r)||JSON.stringify([r[3],r[4],r[5],r[6],r[7],r[13],r[10]])!==signature)continue;
+  const t=Date.parse(r[11]),s=outcome(r[3],r[8]),price=Number(r[9]);if(!Number.isFinite(t)||!expected.includes(s))continue;
+  const g=snaps.get(t)||new Map(),old=g.get(s),v=Number.isFinite(price)&&price>1?price:null;g.set(s,old===undefined?v:old===v?v:null);snaps.set(t,g);
+ }
+ const observations=[...snaps].sort((a,b)=>a[0]-b[0]),out=[];
+ for(const e of events){
+  if(e.id!==match||!Number.isFinite(Date.parse(e.utc)))continue;
+  const t=Date.parse(e.utc);let lo=0,hi=observations.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(observations[mid][0]<=t)lo=mid+1;else hi=mid;}
+  const point=observations[lo-1],age=point?(t-point[0])/60000:null,complete=!!point&&expected.every(k=>Number.isFinite(point[1].get(k)));
+  const status=!point?"NO PRIOR":age>maxMinutes?"STALE":!complete?"INCOMPLETE / CONFLICT":"MATCHED";
+  out.push({event:e,observed:point?new Date(point[0]).toISOString():null,age,status,prices:Object.fromEntries(expected.map(k=>[k,status==="MATCHED"?point[1].get(k):null]))});
+ }
+ return {selections:expected,rows:out};
+}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext,simLedger,simHistory,parseCents,planPosting,reverseSim,validateSimLinks,simTotalHistory,realAccountRefs,validateReconciliation,reconciliationHistory,signedCents,statementHead,statementPreview,consolidatedReconciliation,scoreOddsScopes,scoreOddsTimeline};});
