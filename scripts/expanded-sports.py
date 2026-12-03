@@ -113,12 +113,12 @@ def beta_normalize(game,stage,sport,checked):
  if game['sportId']!=SPORT_IDS[sport]:raise ValueError('Wrong sport')
  a,b=game['home'],game['away']
  if not a.get('id') or not b.get('id') or a['id']==b['id'] or not a.get('title') or not b.get('title'):raise ValueError('Unverified A/B identity')
- if sport=='badminton':
-  if not isinstance(game.get('id'),str) or not game['id'].strip() or not isinstance(game.get('slug'),str) or not game['slug'].strip():raise ValueError('Unverified badminton match identity')
+ if sport in ('badminton','volleyball'):
+  if not isinstance(game.get('id'),str) or not game['id'].strip() or not isinstance(game.get('slug'),str) or not game['slug'].strip():raise ValueError('Unverified '+sport+' match identity')
   for side in (a,b):
-   if not isinstance(side.get('id'),(str,int)) or isinstance(side['id'],bool) or not str(side['id']).strip() or not isinstance(side.get('title'),str) or side['title'].strip().casefold() in ('','unknown','n/a','-','tbd','tba','null','none','bye','ไม่ระบุ','ไม่มีข้อมูล'):raise ValueError('Unverified badminton participant')
-  if str(a['id'])==str(b['id']):raise ValueError('Duplicate badminton participant')
-  if type(game.get('startsAt')) not in (int,float):raise ValueError('Invalid badminton kickoff')
+   if not isinstance(side.get('id'),(str,int)) or isinstance(side['id'],bool) or not str(side['id']).strip() or not isinstance(side.get('title'),str) or side['title'].strip().casefold() in ('','unknown','n/a','-','tbd','tba','null','none','bye','ไม่ระบุ','ไม่มีข้อมูล'):raise ValueError('Unverified '+sport+' participant')
+  if str(a['id'])==str(b['id']):raise ValueError('Duplicate '+sport+' participant')
+  if type(game.get('startsAt')) not in (int,float):raise ValueError('Invalid '+sport+' kickoff')
  start=dt.datetime.fromtimestamp(game['startsAt'],dt.timezone.utc).astimezone(TZ);raw=game['status'];status={'finished':'completed','scheduled':'scheduled','live':'live','in_progress':'live','postponed':'postponed','cancelled':'cancelled','canceled':'cancelled','interrupted':'unconfirmed'}.get(raw,'unconfirmed');scores=[game.get('scoreHome'),game.get('scoreAway')] if status in ['completed','live'] else [None,None];status,winner=outcome(sport,status,scores,game.get('winner'));league=stage.get('title') or game['stage']['title'];disc='doubles' if sport=='badminton' and re.search('doubles|mixed',league,re.I) else 'teams' if sport!='badminton' else ''
  if sport=='badminton' and status=='completed' and (not all(type(v) is int for v in scores) or sorted(scores) not in ([0,2],[1,2]) or isinstance(game.get('winner'),bool)):
   status='unconfirmed';winner=None
@@ -164,17 +164,17 @@ def beta_fetch(sport,day,deadline=None,previous=None):
    for game in group['games']:
     try:
      row=beta_normalize(game,group['stage'],sport,stamp);ident=row['id']
-     if sport=='badminton':
-      if ident in conflicts:raise ValueError('Conflicting badminton source ID')
+     if sport in ('badminton','volleyball'):
+      if ident in conflicts:raise ValueError('Conflicting '+sport+' source ID')
       if ident in rows:
        prior=rows[ident]
        if {k:v for k,v in prior.items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
-        rows.pop(ident);conflicts.add(ident);raise ValueError('Conflicting badminton source ID')
+        rows.pop(ident);conflicts.add(ident);raise ValueError('Conflicting '+sport+' source ID')
        # Keep the newer observation of identical content, never restamp it.
        if prior['checkedAt']>=row['checkedAt']:continue
      rows[ident]=row
     except (KeyError,TypeError,ValueError,AttributeError,OverflowError,OSError) as e:
-     if sport!='badminton' and isinstance(e,(AttributeError,OverflowError,OSError)):raise
+     if sport not in ('badminton','volleyball') and isinstance(e,(AttributeError,OverflowError,OSError)):raise
      rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
  for url,error in list(SOURCE_ERRORS.items()):
   if url==base or url.startswith(base+'?'):failures.append({'source':url,'error':error})
@@ -198,4 +198,5 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   report['advertisedRowShortfall']=max(0,advertised-len(rows)) if type(advertised) is int and advertised>=0 else None
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
   report['followupPageOrder']=order
+ if sport=='volleyball':report['conflictingSourceIds']=len(conflicts)
  return list(rows.values()),report
