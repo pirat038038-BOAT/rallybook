@@ -100,4 +100,31 @@ function fixtureRows(doc,sport,date){
  return {rows:results,skipped,sourceDate:date,updatedAt:text(doc.updatedAt)||text(doc.asOf)||text(doc.checkedAt)};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows};
+
+const historyMarkets={"1x2":["1","X","2"],doubleChance:["1X","12","X2"],moneyline:["A","B"],handicap:["A","B"],setHandicap:["A","B"],gameHandicap:["A","B"],totals:["Over","Under"],oddEven:["Odd","Even"],correctScore:null};
+function archivePath(sport,date){fixturePath(sport,date);return "odds-history/"+sport+"/"+date+".json.gz";}
+function historySelection(m,v){const u=String(v??"").trim().toUpperCase();if(m==="1x2")return ({A:"1",B:"2",HOME:"1",AWAY:"2",DRAW:"X"})[u]||u;if(m==="doubleChance")return ({AX:"1X",AB:"12",XB:"X2",X1:"1X","2X":"X2","21":"12"})[u]||u;if(["moneyline","handicap","setHandicap","gameHandicap"].includes(m))return ({"1":"A","2":"B",HOME:"A",AWAY:"B"})[u]||u;if(m==="totals")return ({O:"Over",U:"Under",OVER:"Over",UNDER:"Under"})[u]||u;if(m==="oddEven")return ({ODD:"Odd",EVEN:"Even"})[u]||u;return u;}
+function historyTime(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(v)&&Number.isFinite(Date.parse(v))?Date.parse(v):null;}
+function matchHistory(doc,sport,date,fixture){
+ archivePath(sport,date);
+ if(!doc||doc.sport!==sport||doc.date!==date||!Array.isArray(doc.records))throw Error("Archive identity mismatch");
+ if(typeof fixture?.matchId!=="string"||!fixture.matchId.startsWith(sport+":")||fixture.date!==date)throw Error("Fixture identity mismatch");
+ const id=fixture.matchId.slice(sport.length+1),norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," "),str=v=>typeof v==="string"?v.trim():"";
+ const audit={matched:0,invalid:0,identityConflict:0,duplicates:0,conflictingQuotes:0,unknownBook:0};const buckets=new Map();
+ for(const r of doc.records){
+  if(r?.matchId!==id)continue;audit.matched++;
+  if((r.sport&&r.sport!==sport)||(r.a&&norm(r.a)!==norm(fixture.teamA))||(r.b&&norm(r.b)!==norm(fixture.teamB))){audit.identityConflict++;continue;}
+  const market=r.market,expected=historyMarkets[market],selection=historySelection(market,r.selection),at=historyTime(r.checkedAt),line=r.line==null?"":String(r.line).trim(),period=str(r.period),unit=str(r.unit),bookmaker=str(r.bookmaker),provider=str(r.provider),phase=str(r.phase),quotedAt=str(r.quotedAt),basis=str(r.observationBasis),timezone=str(r.timezone);
+  if(!Object.hasOwn(historyMarkets,market)||!selection||(expected&&!expected.includes(selection))||!Number.isFinite(r.price)||r.price<=1||r.price>=100000||at===null||(["handicap","setHandicap","gameHandicap","totals"].includes(market)&&(!line||!Number.isFinite(Number(line))||!unit||!period))){audit.invalid++;continue;}
+  const knownBook=!!bookmaker&&!["ไม่ระบุ bookmaker","unknown","n/a","unspecified"].includes(norm(bookmaker));
+  if(!knownBook)audit.unknownBook++;
+  const row={market,selection,price:r.price,period,unit,line,bookmaker,provider,phase,quotedAt,checkedAt:new Date(at).toISOString(),basis,timezone};
+  const key=JSON.stringify([market,period,unit,line,norm(bookmaker),provider,phase,basis,timezone,quotedAt,at,selection]);
+  const old=buckets.get(key);if(old){if(old.row.price===row.price)audit.duplicates++;else old.conflict=true;}else buckets.set(key,{row,conflict:false});
+ }
+ const records=[];for(const {row,conflict} of buckets.values()){if(conflict)audit.conflictingQuotes++;else records.push(row);}
+ records.sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt)||a.market.localeCompare(b.market)||a.selection.localeCompare(b.selection));
+ return {records,audit};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory};
