@@ -544,12 +544,12 @@ function initMulti(){
 /* Local encrypted archive for saved library and Score Real. This is not authentication. */
 const privateBackupFormat="rallybook.score-private",privateBackupIterations=600000,privateBackupMax=7*1024*1024;
 function privatePayload(storage){
- const p={version:1,created:new Date().toISOString(),library:loadLibrary(storage),actual:loadActualLog(storage),accounts:loadAccounts(storage)};
+ const p={version:1,created:new Date().toISOString(),library:loadLibrary(storage),actual:loadActualLog(storage),accounts:loadAccounts(storage),periodLibrary:readPeriodLibrary(storage),periodReviews:loadMpReviewHistory(storage)};
  return validatePrivatePayload(p);
 }
 function validatePrivatePayload(p){
  if(!p||p.version!==1||typeof p.created!=="string"||!Number.isFinite(Date.parse(p.created)))throw Error("รูปแบบข้อมูลสำรองไม่ถูกต้อง");
- validateLibrary(p.library);validateActualLog(p.actual);if(p.accounts!==undefined)validateAccounts(p.accounts);
+ validateLibrary(p.library);validateActualLog(p.actual);if(p.accounts!==undefined)validateAccounts(p.accounts);if(p.periodLibrary!==undefined)validatePeriodLibrary(p.periodLibrary);if(p.periodReviews!==undefined)validateMpReviewHistory(p.periodReviews);
  if(JSON.stringify(p.library).length>2000000||JSON.stringify(p.actual).length>2000000)throw Error("ข้อมูลสำรองเกินขนาดคลัง");
  return p;
 }
@@ -573,13 +573,15 @@ async function decryptPrivateBackup(json,password){
  try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(privateBackupFormat+":1"),tagLength:128},key,data);}catch{throw Error("รหัสผ่านไม่ถูกต้องหรือไฟล์ถูกเปลี่ยนแปลง");}
  return validatePrivatePayload(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain)));
 }
+function privateStores(){return [[libraryKey,"library"],[actualKey,"actual"],[accountKey,"accounts"],[periodLibraryKey,"periodLibrary"],[mpReviewHistoryKey,"periodReviews"]];}
 function restorePrivatePayload(storage,p,expected){
  validatePrivatePayload(p);
- const keys=p.accounts===undefined?[libraryKey,actualKey]:[libraryKey,actualKey,accountKey],before=keys.map(k=>storage.getItem(k));
- if(expected&&before.some((v,i)=>v!==expected[i]&&!(i===2&&expected.length===2&&v===null)))throw Error("คลังเปลี่ยนหลัง Preview กรุณาตรวจไฟล์ใหม่");
- const values=[JSON.stringify(p.library),JSON.stringify(p.actual),...(p.accounts===undefined?[]:[JSON.stringify(p.accounts)])];let written=0;
- try{for(let i=0;i<keys.length;i++){storage.setItem(keys[i],values[i]);written++;}}catch(e){
-  try{for(let i=written-1;i>=0;i--){if(before[i]===null)storage.removeItem(keys[i]);else storage.setItem(keys[i],before[i]);}}catch{throw Error("คืนค่าคลังเดิมไม่สำเร็จ กรุณาหยุดแก้ไขและตรวจสำเนาสำรอง");}
+ const stores=privateStores(),selected=stores.map(([key,field],i)=>({key,field,i})).filter(x=>p[x.field]!==undefined);
+ const before=selected.map(x=>storage.getItem(x.key));
+ if(expected&&before.some((v,i)=>v!==(expected[selected[i].i]??null)))throw Error("คลังเปลี่ยนหลัง Preview กรุณาตรวจไฟล์ใหม่");
+ const values=selected.map(x=>JSON.stringify(p[x.field]));let written=0;
+ try{for(let i=0;i<selected.length;i++){storage.setItem(selected[i].key,values[i]);written++;}}catch(e){
+  try{for(let i=written-1;i>=0;i--){if(before[i]===null)storage.removeItem(selected[i].key);else storage.setItem(selected[i].key,before[i]);}}catch{throw Error("คืนค่าคลังเดิมไม่สำเร็จ กรุณาหยุดแก้ไขและตรวจสำเนาสำรอง");}
   throw Error("นำเข้าไม่ได้ (พื้นที่จัดเก็บหรือสิทธิ์เบราว์เซอร์) — ย้อนคืนรายการที่เขียนแล้ว");
  }
 }
@@ -603,26 +605,26 @@ async function previewPrivate(){
  if(!f||f.size>10*1024*1024)throw Error("เลือกไฟล์สำรองเข้ารหัสไม่เกิน 10 MB");
  privateStatus("กำลังตรวจรหัสผ่านและข้อมูล");
  const payload=await decryptPrivateBackup(await f.text(),pass);if(token!==privateEpoch)return;
- const storage=window.localStorage,before=[storage.getItem(libraryKey),storage.getItem(actualKey),storage.getItem(accountKey)];
+ const storage=window.localStorage,before=privateStores().map(([key])=>storage.getItem(key));
  const existing=privatePayload(storage);
  privatePending={payload,before};
- table("privatePreviewGrid",["คลัง","ปัจจุบัน","จากไฟล์"],[["Simulation Library",existing.library.items.length,payload.library.items.length],["Score Real",existing.actual.items.length,payload.actual.items.length],["คู่บัญชี",existing.accounts.pairs.length,payload.accounts===undefined?"คงคลังเดิม (ไฟล์รุ่นเก่า)":payload.accounts.pairs.length],["เวลาสร้างไฟล์","—",payload.created]]);
+ table("privatePreviewGrid",["คลัง","ปัจจุบัน","จากไฟล์"],[["Simulation Library",existing.library.items.length,payload.library.items.length],["Score Real",existing.actual.items.length,payload.actual.items.length],["คู่บัญชี",existing.accounts.pairs.length,payload.accounts===undefined?"คงคลังเดิม (ไฟล์รุ่นเก่า)":payload.accounts.pairs.length],["Formula Template V4",existing.periodLibrary.items.length,payload.periodLibrary===undefined?"คงคลังเดิม (ไฟล์รุ่นเก่า)":payload.periodLibrary.items.length],["Score Real History V4",existing.periodReviews.items.length,payload.periodReviews===undefined?"คงคลังเดิม (ไฟล์รุ่นเก่า)":payload.periodReviews.items.length],["เวลาสร้างไฟล์","—",payload.created]]);
  $("privateApply").disabled=false;privateStatus("ตรวจไฟล์ผ่าน • ยังไม่ได้แก้ข้อมูลบนเครื่อง");
  }catch(e){if(token===privateEpoch)privateStatus(e.message);}finally{$("privateRestorePass").value="";}
 }
 function applyPrivate(){
  try{
  if(!privatePending)throw Error("ตรวจไฟล์ก่อน");
- if(!window.confirm("แทนที่ LIBRARY, Score Real และคู่บัญชี (หากมีในไฟล์) ในเบราว์เซอร์นี้? ควรสำรองข้อมูลเดิมก่อน"))return;
+ if(!window.confirm("แทนที่คลังที่ระบุในไฟล์สำรองทั้งรุ่นเดิมและ V4 ในเบราว์เซอร์นี้? ควรสำรองข้อมูลเดิมก่อน"))return;
  restorePrivatePayload(window.localStorage,privatePending.payload,privatePending.before);
- clearPrivatePreview();clearLibrarySelection();refreshActualSources();$("actualSource").value="";actualSelectSource();clearFixtureBinding();refreshActualHistory();buildMultiInputs();refreshAccounts();
+ clearPrivatePreview();clearLibrarySelection();refreshActualSources();$("actualSource").value="";actualSelectSource();clearFixtureBinding();refreshActualHistory();buildMultiInputs();refreshAccounts();clearMpTemplate();refreshMpLibrary();refreshMpReviewSources();$("mpReviewSource").value="";mpReviewSelect();refreshMpReviewHistory();
  $("compareGrid").replaceChildren();$("compareMetrics").replaceChildren();$("compareStatus").textContent="ข้อมูลคลังถูกแทนที่";
  privateStatus("เรียกคืนคลังที่บันทึกแล้ว • ไม่เปลี่ยนชุดจำลองที่กำลังแก้ไข");
  }catch(e){clearPrivatePreview();privateStatus(e.message);}
 }
 function initPrivateBackup(){
  $("privateExport").addEventListener("click",exportPrivate);$("privatePreview").addEventListener("click",previewPrivate);$("privateApply").addEventListener("click",applyPrivate);$("privateFile").addEventListener("change",clearPrivatePreview);$("privateRestorePass").addEventListener("input",clearPrivatePreview);
- window.addEventListener("storage",e=>{if(e.key===libraryKey||e.key===actualKey||e.key===accountKey){clearPrivatePreview();privateStatus("คลังเปลี่ยนแปลง กรุณาตรวจไฟล์ใหม่");}});
+ window.addEventListener("storage",e=>{if(e.key===null||privateStores().some(([key])=>key===e.key)){clearPrivatePreview();privateStatus("คลังเปลี่ยนแปลง กรุณาตรวจไฟล์ใหม่");}});
 }
 
 
