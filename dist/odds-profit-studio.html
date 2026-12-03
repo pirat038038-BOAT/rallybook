@@ -613,7 +613,7 @@ function renderPrivateVault(p){
   }
   table(out,["Workspace","Current","Current base64","Archived versions","History base64","Status"],data);
   para(out,"Known ciphertext base64: "+mb(total)+(unknown?" · "+unknown+" slot(s) not fully measured":"")+" · ไม่ใช่พื้นที่ดิสก์จริง");
-  try{const e=await navigator.storage?.estimate?.();if(e&&Number.isFinite(e.usage)&&Number.isFinite(e.quota))para(out,"Browser origin estimate: "+mb(e.usage)+" / "+mb(e.quota)+" (รวมข้อมูลอื่นในโดเมน; ไม่รับประกันพื้นที่ว่าง)");}catch{}
+  try{const e=await navigator.storage?.estimate?.();if(e&&Number.isFinite(e.usage)&&Number.isFinite(e.quota)&&e.quota>0){para(out,"Browser origin estimate: "+mb(e.usage)+" / "+mb(e.quota)+" (รวมข้อมูลอื่นในโดเมน; ไม่รับประกันพื้นที่ว่าง)");if(e.usage/e.quota>=0.8)para(out,"Storage warning: ใช้พื้นที่ประมาณ "+(100*e.usage/e.quota).toFixed(1)+"% ของ quota โดเมน; ควร Export สำรองก่อนจัดการพื้นที่","notice");}}catch{}
   msg("ตรวจสอบพื้นที่สำรองแล้ว");
  })),button("Copy verified snapshot to empty workspace",()=>run(async()=>{
   const k=key(),dest=vaultSlotKey(target.value);if(k===dest)throw Error("Choose a different destination workspace");
