@@ -371,8 +371,8 @@ assert.equal(a.periodReviewedRows(reviewedTennis,reviewRows,{tennisFormat:5},"CO
 assert.equal(a.periodReviewedRows(reviewedTennis,reviewRows,{},"OVERTIME REQUIRED").visible.length,0);
 assert.equal(reviewRows[0].audit,undefined);
 const ruleTemplate=a.makePeriodTemplate("Profile settings",footballPeriods,secondObservation.scores,newObservationRows,[{...liveBill,basis:"REMAINING",entry:liveObs}],[liveObs,secondObservation],"2026-12-03T12:20:00Z",{tennisFormat:5,badmintonRule:"15"});
-assert.deepEqual(a.parsePeriodTemplate(JSON.stringify(ruleTemplate)).rules,{tennisFormat:5,badmintonRule:"15"});
+assert.deepEqual({...a.parsePeriodTemplate(JSON.stringify(ruleTemplate)).rules},{tennisFormat:5,badmintonRule:"15"});
 const legacyTemplate={...ruleTemplate};delete legacyTemplate.rules;
-assert.deepEqual(a.parsePeriodTemplate(JSON.stringify(legacyTemplate)).rules,{tennisFormat:3,badmintonRule:"21"});
+assert.deepEqual({...a.parsePeriodTemplate(JSON.stringify(legacyTemplate)).rules},{tennisFormat:3,badmintonRule:"21"});
 assert.throws(()=>a.parsePeriodTemplate(JSON.stringify({...ruleTemplate,rules:{tennisFormat:4}})));
 console.log("European handicap, diagnostic filter and backward-compatible saved rule profile: PASS");
