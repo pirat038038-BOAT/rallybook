@@ -104,7 +104,7 @@ function renderScoreForecast(p){
  const g=el("div",null,"grid"),bar=el("div",null,"toolbar"),out=el("div"),manual=el("div"),auto=el("div");let result=null;
  const select=(label,options)=>{const l=el("label",label),n=el("select");n.setAttribute("aria-label",label);for(const [v,t] of options){const o=el("option",t);o.value=v;n.append(o);}l.append(n);g.append(l);return n;};
  const sport=select("Score forecast sport",Object.entries(fixtureSports));
- const mode=select("Score forecast model",[["manual","Manual score probabilities"],["poisson","Football · independent Poisson (assumed goals)"]]);
+ const mode=select("Score forecast model",[["manual","Manual score probabilities"],["poisson","Football · independent Poisson (assumed goals)"],["inplay","Football · conditional remaining score"]]);
  const period=select("Score forecast period",[["regulation","Regulation"],["full_match","Full match"],["set","Set"],["quarter","Quarter"],["half","Half"],["game","Game"]]);
  const unit=select("Score forecast unit",[["goals","Goals"],["points","Points"],["sets","Sets"],["games","Games"]]);
  const market=select("Score forecast market",[["1x2","1X2"],["moneyline","Moneyline"],["doubleChance","Double chance"],["handicap","Handicap"],["setHandicap","Set handicap"],["gameHandicap","Game handicap"],["totals","Over/Under"],["oddEven","Odd/Even"]]);
@@ -112,6 +112,8 @@ function renderScoreForecast(p){
  const odds=labelInput(g,"sfOdds","Score forecast decimal odds",x.home),stake=labelInput(g,"sfStake","Score forecast hypothetical stake",x.ss),line=labelInput(g,"sfLine","Score forecast line (selected side)","");
  const confirmLabel=el("label","Confirm score forecast scope"),confirmed=el("input");confirmed.type="checkbox";confirmLabel.append(confirmed);g.append(confirmLabel);
  const ag=el("div",null,"grid"),lambdaA=labelInput(ag,"lambdaA","Assumed goals A",1.5),lambdaB=labelInput(ag,"lambdaB","Assumed goals B",1);auto.append(ag);para(auto,"Poisson ใช้ค่าเฉลี่ยประตูที่กรอกเอง · สมมติประตูสองฝ่ายเป็นอิสระ · จำกัด 0–40 ประตูต่อฝ่ายและรายงานมวลความน่าจะเป็นที่ตัดออก · ไม่ใช่โมเดลที่ผ่านการสอบเทียบ");
+ const live=el("div",null,"grid"),currentA=labelInput(live,"sfCurrentA","Current score A",0),currentB=labelInput(live,"sfCurrentB","Current score B",0),elapsed=labelInput(live,"sfElapsed","Elapsed minutes",60),duration=labelInput(live,"sfDuration","Assumed total minutes",90);
+ auto.append(live);para(auto,"In-play: ใช้สกอร์และเวลาที่กรอกเอง คงอัตราการทำประตูตามสมมติฐานตลอดเวลาที่เหลือ ไม่ใช้ใบแดง ฟอร์ม หรือราคาสด; ไม่ทราบเวลาทดเจ็บจริง");
  const txt=el("textarea");txt.rows=12;txt.style.width="100%";txt.setAttribute("aria-label","Manual score forecast CSV");
  const template=()=>["A,B,Probability_percent",...Array.from({length:30},(_,i)=>Math.floor(i/5)+","+i%5+",")].join("\n");
  txt.value=template();para(manual,"กรอกเปอร์เซ็นต์ของสกอร์แต่ละคู่ รวม 100% (สกอร์ที่ไม่เกิดให้กรอก 0); เพิ่มแถวอื่นได้ถึง 2,000 สกอร์ ไม่อนุญาตสกอร์ซ้ำ");manual.append(txt,button("Load 30 score template",()=>{txt.value=template();invalidate();}));
@@ -121,19 +123,20 @@ function renderScoreForecast(p){
   const lined=["handicap","setHandicap","gameHandicap","totals"].includes(market.value);line.disabled=!lined;line.value=lined?String(market.value==="totals"?x.ou:market.value==="handicap"?x.ah:0):"";
   confirmed.checked=false;invalidate();
  }
- function modeSync(){manual.hidden=mode.value!=="manual";auto.hidden=mode.value!=="poisson";confirmed.checked=false;invalidate();}
- function sportSync(){const allowed={football:["goals"],tennis:["sets","games","points"],basketball:["points"],volleyball:["sets","points"],badminton:["games","points"]}[sport.value];unit.replaceChildren();for(const v of allowed){const o=el("option",v);o.value=v;unit.append(o);}if(sport.value!=="football"&&mode.value==="poisson")mode.value="manual";if(sport.value==="football")period.value="regulation";else period.value="full_match";modeSync();}
+ function modeSync(){manual.hidden=mode.value!=="manual";auto.hidden=mode.value==="manual";live.hidden=mode.value!=="inplay";confirmed.checked=false;invalidate();}
+ function sportSync(){const allowed={football:["goals"],tennis:["sets","games","points"],basketball:["points"],volleyball:["sets","points"],badminton:["games","points"]}[sport.value];unit.replaceChildren();for(const v of allowed){const o=el("option",v);o.value=v;unit.append(o);}if(sport.value!=="football"&&mode.value!=="manual")mode.value="manual";if(sport.value==="football")period.value="regulation";else period.value="full_match";modeSync();}
  market.addEventListener("change",sync);sport.addEventListener("change",sportSync);mode.addEventListener("change",modeSync);
- for(const n of [period,unit,selection,line,odds,stake,lambdaA,lambdaB,txt])n.addEventListener("input",()=>{confirmed.checked=false;invalidate();});
+ for(const n of [period,unit,selection,line,odds,stake,lambdaA,lambdaB,currentA,currentB,elapsed,duration,txt])n.addEventListener("input",()=>{confirmed.checked=false;invalidate();});
  confirmed.addEventListener("change",invalidate);
  function calcScore(){
   invalidate();try{
    if(confirmed.checked!==true)throw Error("Confirm score forecast scope first");
-   if(mode.value==="poisson"&&(sport.value!=="football"||period.value!=="regulation"||unit.value!=="goals"))throw Error("Poisson requires football regulation goals");
-   const numeric=n=>n.value.trim()===""?NaN:Number(n.value),model=mode.value==="poisson"?poissonScoreRows(numeric(lambdaA),numeric(lambdaB)):{rows:scoreForecastCSV(txt.value),model:scoreForecastVersion,omittedMass:0};
+   if(mode.value!=="manual"&&(sport.value!=="football"||period.value!=="regulation"||unit.value!=="goals"))throw Error("Poisson requires football regulation goals");
+   const numeric=n=>n.value.trim()===""?NaN:Number(n.value),model=mode.value==="inplay"?inPlayScoreRows({a:numeric(currentA),b:numeric(currentB),elapsed:numeric(elapsed),duration:numeric(duration),lambdaA:numeric(lambdaA),lambdaB:numeric(lambdaB)}):mode.value==="poisson"?poissonScoreRows(numeric(lambdaA),numeric(lambdaB)):{rows:scoreForecastCSV(txt.value),model:scoreForecastVersion,omittedMass:0};
    const f=scoreForecast(model.rows,{market:market.value,selection:selection.value,period:period.value,unit:unit.value,line:line.disabled?null:numeric(line),odds:numeric(odds),stake:numeric(stake),confirmed:true});
-   result={...f,model:model.model,omittedMass:model.omittedMass,sport:sport.value};exportButton.disabled=false;
+   result={...f,model:model.model,omittedMass:model.omittedMass,sport:sport.value,modelAssumptions:model.assumptions||null};exportButton.disabled=false;
    kv(out,[["Model",model.model],["Score scenarios",f.rows.length],["Omitted probability mass",model.omittedMass.toExponential(3)],["P(A score > B)",pct(f.scoreProbability.A)],["P(equal score)",pct(f.scoreProbability.X)],["P(B score > A)",pct(f.scoreProbability.B)],["Expected P/L",f.expected],["Expected ROI",pct(f.roi)],["Profit probability",pct(f.profitChance)],["Loss probability",pct(f.lossChance)],["Flat probability",pct(f.flatChance)],["Unresolved probability",pct(f.unknown)],["Worst possible (modeled)",f.worst],["Best possible (modeled)",f.best]]);
+   if(model.assumptions)kv(out,Object.entries(model.assumptions).map(([k,v])=>[k,v]));
    if(!f.complete)para(out,"มีสกอร์ที่ตัดสินไม่ได้ (เช่น Moneyline เสมอ) ไม่รายงาน Expected P/L รวมจนกว่าจะกำหนดกติกาที่ถูกต้อง · known contribution "+fmt(f.knownContribution),"notice");
    table(out,["Settlement","Probability"],Object.entries(f.statusMass).map(([k,v])=>[k,pct(v)]));
    const top=f.rows.filter(r=>r.p>0).slice().sort((a,b)=>b.p-a.p).slice(0,20);
@@ -145,7 +148,7 @@ function renderScoreForecast(p){
    msg("คำนวณ Score Forecast แล้ว");
   }catch(e){msg("Score Forecast: "+e.message);}
  }
- const exportButton=button("Export score forecast CSV",()=>{if(!result)return;const f=result,lines=[["Model",f.model],["Sport",f.sport],...Object.entries(f.scope),["Omitted probability mass",f.omittedMass],["Expected P/L",f.expected],["Expected ROI",f.roi],["Unresolved probability",f.unknown],["A","B","Probability","Settlement","P/L","Weighted P/L"],...f.rows.map(r=>[r.a,r.b,r.p,r.status,r.net,r.weighted])];exportFile("score-forecast.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");});
+ const exportButton=button("Export score forecast CSV",()=>{if(!result)return;const f=result,lines=[["Model",f.model],["Sport",f.sport],...Object.entries(f.modelAssumptions||{}),...Object.entries(f.scope),["Omitted probability mass",f.omittedMass],["Expected P/L",f.expected],["Expected ROI",f.roi],["Unresolved probability",f.unknown],["A","B","Probability","Settlement","P/L","Weighted P/L"],...f.rows.map(r=>[r.a,r.b,r.p,r.status,r.net,r.weighted])];exportFile("score-forecast.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");});
  bar.append(button("Calculate score forecast",calcScore,"primary"),exportButton);
  p.append(g,manual,auto,bar,out);
  sport.value="football";sportSync();sync();
@@ -288,13 +291,31 @@ function drawHistoryGraph(host,group,overview=false,fixture=null){
  const legend=el("div",null,"toolbar");series.forEach((s,i)=>{const t=el("span","● "+s.selection+" ("+s.points.length+" จุด)");t.style.color=colors[s.selection]||palette[i%palette.length];legend.append(t);});host.append(legend);
  para(host,"เวลาไทย UTC+7 · สูงสุด 40 จุดล่าสุดต่อเส้น · ไม่เติมจุดที่ขาด · จุดสีน้ำเงิน/แดงเฉพาะผลผู้ชนะที่มีหลักฐานและตลาดตรงเงื่อนไข · ไม่ใช่การตัดสิน Bet Log"+(overview?" · ค่าเฉลี่ยรายชั่วโมงของ Bookmaker ที่มีข้อมูลอย่างน้อย 2 ราย ไม่ใช่ราคาจริงของรายใด":""));
 }
+
+function mountMovementAudit(host,records,g,fixture){
+ const box=el("details");box.append(el("summary","Historical Odds · Point-in-time audit"));
+ para(box,"ตรวจสอบการเคลื่อนไหวที่สังเกตได้จริงใน archive ของชุดราคาเดียวกัน โดยตัดข้อมูลที่ตรวจพบหลังเวลา cutoff ออก ไม่ใช่การพยากรณ์ราคาในอนาคต ไม่ประเมินโอกาสถึงราคาเป้าหมาย");
+ const controls=el("div",null,"grid"),sl=el("label","Movement selection"),selection=el("select");selection.setAttribute("aria-label","Movement selection");
+ for(const v of g.series){const o=el("option",v.selection);o.value=v.selection;selection.append(o);}sl.append(selection);controls.append(sl);
+ const cutoff=labelInput(controls,"movementCutoff","Historical cutoff (ISO + timezone)",new Date().toISOString(),"text"),out=el("div");
+ box.append(controls,button("Check historical movement",()=>{
+  out.replaceChildren();try{
+   const f=historicalMovement(records,g.key,selection.value,cutoff.value);
+   kv(out,[["Status",f.status],["Observations",f.count],["First observed odds",f.first],["Last observed odds",f.last],["Observed change",f.change],["Min",f.min],["Max",f.max],["Up / down / unchanged",f.count?f.up+" / "+f.down+" / "+f.flat:"—"],["Largest observation gap (min)",f.maxGapMinutes],["Age at cutoff (min)",f.ageMinutes]]);
+   if(f.count) table(out,["Checked at UTC","Observed odds"],f.points.slice(-100).map(v=>[new Date(v.t).toISOString(),v.price]));
+   para(out,"เวลาที่ใช้คือ checkedAt เท่านั้น; ช่องว่างระหว่างการเก็บข้อมูลอาจพลาดการเปลี่ยนราคา และไม่ใช่ราคาที่ทำรายการได้ในปัจจุบัน");
+   msg("ตรวจสอบ Historical Movement แล้ว");
+  }catch(e){msg("Historical Movement: "+e.message);}
+ }),out);host.append(box);
+}
+
 function mountHistoryGraph(host,records,prefs={},fixture=null){
  const box=el("div"),controls=el("div",null,"grid"),out=el("div");box.append(el("h3","กราฟประวัติราคาแยกชุดข้อมูล"));
  const label=el("label","แกนเวลา"),basis=el("select");basis.setAttribute("aria-label","Chart time basis");for(const [v,t] of [["checkedAt","เวลาตรวจพบ"],["quotedAt","เวลาราคาต้นทาง"]]){const o=el("option",t);o.value=v;basis.append(o);}basis.value=prefs.basis==="quotedAt"?"quotedAt":"checkedAt";label.append(basis);controls.append(label);
  const ml=el("label","รูปแบบกราฟ"),mode=el("select");mode.setAttribute("aria-label","Chart mode");for(const [v,t] of [["individual","แยก Bookmaker"],["overview","ภาพรวม Bookmaker (เฉลี่ยรายชั่วโมง)"]]){const o=el("option",t);o.value=v;mode.append(o);}mode.value=prefs.mode==="overview"?"overview":"individual";ml.append(mode);controls.append(ml);
  const gl=el("label","ชุดกราฟ"),group=el("select");group.setAttribute("aria-label","Chart scope");gl.append(group);controls.append(gl);box.append(controls,out);host.append(box);
  let data;
- function render(){out.replaceChildren();const g=data.groups.find(g=>g.key===group.value);para(out,"ชุดข้อมูล "+data.groups.length+" · ไม่เข้าเกณฑ์กราฟ "+data.excluded+" แถว · จุดขัดแย้ง "+data.conflicts+" จุด"+(mode.value==="overview"?" · ชั่วโมง/Selection ที่มีน้อยกว่า 2 Bookmakers: "+data.excludedSingle:""));if(!g){para(out,"ไม่มีข้อมูลที่ยืนยันเวลาและแหล่งสำหรับวาดกราฟ");return;}drawHistoryGraph(out,g,mode.value==="overview",fixture);if(mode.value==="overview"){table(out,["เวลา (UTC)","Selection","Average","Bookmakers","Min","Max"],g.series.flatMap(s=>s.points.slice(-40).map(p=>[new Date(p.t).toISOString(),s.selection,p.price,p.count,p.min,p.max])));}}
+ function render(){out.replaceChildren();const g=data.groups.find(g=>g.key===group.value);para(out,"ชุดข้อมูล "+data.groups.length+" · ไม่เข้าเกณฑ์กราฟ "+data.excluded+" แถว · จุดขัดแย้ง "+data.conflicts+" จุด"+(mode.value==="overview"?" · ชั่วโมง/Selection ที่มีน้อยกว่า 2 Bookmakers: "+data.excludedSingle:""));if(!g){para(out,"ไม่มีข้อมูลที่ยืนยันเวลาและแหล่งสำหรับวาดกราฟ");return;}drawHistoryGraph(out,g,mode.value==="overview",fixture);if(mode.value==="individual"&&basis.value==="checkedAt")mountMovementAudit(out,records,g,fixture);if(mode.value==="overview"){table(out,["เวลา (UTC)","Selection","Average","Bookmakers","Min","Max"],g.series.flatMap(s=>s.points.slice(-40).map(p=>[new Date(p.t).toISOString(),s.selection,p.price,p.count,p.min,p.max])));}}
  function load(reset=false){const old=reset?"":group.value||prefs.group;data=mode.value==="overview"?historyOverview(records,basis.value):historyChartGroups(records,basis.value);group.replaceChildren();for(const g of data.groups){const o=el("option",[g.market,g.period,g.unit,g.line,g.bookmaker,g.provider,g.phase,g.basis,g.timezone].map(v=>v||"—").join(" / "));o.value=g.key;group.append(o);}if(data.groups.some(g=>g.key===old))group.value=old;else if(old){group.value="";}render();}
  basis.addEventListener("change",()=>load());mode.addEventListener("change",()=>load(true));group.addEventListener("change",render);load();
 }
