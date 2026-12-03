@@ -23,7 +23,7 @@ jobs:
       - run: node --check dist/score-simulation.js
       - run: node tests/score-simulation.cjs
   browser-regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
