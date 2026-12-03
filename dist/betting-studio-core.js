@@ -37,7 +37,7 @@ function grade(r,a,b){const p=profit(r,a,b);if(p===null||!Number.isFinite(p))ret
 function scoreReview(db,id,period){
  const matches=db["MATCH DB"].filter(m=>same(m[0],id));if(matches.length!==1)throw Error("Select unique Match ID");
  const m=matches[0],f=finalScore(db,id,period),sr=db["SCORE DB"].filter(r=>same(r[1],id)&&same(r[2],period));
- const live=sr.length===1&&same(sr[0][5],"LIVE")&&score(sr[0][3])&&score(sr[0][4])?{a:Number(sr[0][3]),b:Number(sr[0][4])}:null;
+ const live=sr.length===1&&same(sr[0][5],"LIVE")&&score(sr[0][3])&&score(sr[0][4])?{a:Number(sr[0][3]),b:Number(sr[0][4]),source:"SCORE DB"}:sr.length===0&&same(m[12],"LIVE")&&same(m[14],period)&&score(m[15])&&score(m[16])?{a:Number(m[15]),b:Number(m[16]),source:"MATCH DB"}:null;
  return {match:m,final:f,live,rows:db["BET DB"].filter(r=>same(r[1],id)&&same(r[12],period)).map(r=>{const x=ledger(db,r);return {id:r[0],web:r[2],market:r[13],pick:r[14],line:r[15],rule:r[21],startA:r[9],startB:r[10],status:r[22],currency:r[20],a:x.a??null,b:x.b??null,actual:x.actual,actualGrade:x.actual===null?"":grade(r,x.a,x.b),simA:r[25],simB:r[26],sim:x.sim,simGrade:x.sim===null?"":grade(r,r[25],r[26]),liveIfEnd:live&&same(m[12],"LIVE")?profit(r,live.a,live.b):null,difference:x.actual===null||x.sim===null?null:x.actual-x.sim};})};
 }
 function scoreUpdate(db,{id,period,mode,a,b,date="",time="",minute="",correction=false,reason=""}){
@@ -46,7 +46,7 @@ function scoreUpdate(db,{id,period,mode,a,b,date="",time="",minute="",correction
  a=String(Number(a));b=String(Number(b));
  const current=db["SCORE DB"].filter(r=>same(r[1],id)&&same(r[2],p));
  if(current.length>1)throw Error("Duplicate SCORE DB period; resolve before updating");
- const old=current[0],done=old&&same(old[5],"FINAL")&&same(old[9],"OK"),terminal=["CANCELLED","WALKOVER","RETIRED","ABANDONED"].some(s=>same(m[12],s));
+ const old=current[0],done=old&&same(old[5],"FINAL")&&same(old[9],"OK"),terminal=["CANCELLED","WALKOVER","WITHDRAWN","RETIRED","ABANDONED"].some(s=>same(m[12],s));
  if(mode!=="sim"&&terminal)throw Error("Exceptional match status; review manually");
  if(mode==="live"&&(old&&same(old[5],"FINAL")||same(m[12],"FINAL")))throw Error("Confirmed score cannot be replaced by LIVE");
  if(mode==="final"&&done&&(!correction||!note))throw Error("Confirmed result correction requires explicit confirmation and reason");
