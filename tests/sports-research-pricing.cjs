@@ -185,3 +185,21 @@ assert.equal(PeriodProfit.aggregate(periodRows,'week','sport',Settlement,Dashboa
 const profitTrend=PeriodProfit.trend(periodRows,'day',Settlement,Dashboard);assert.equal(profitTrend.length,3);assert.equal(profitTrend[2].cumulative,-10000);assert.equal(profitTrend[2].roi,null);assert.equal(PeriodProfit.trend([],'day',Settlement,Dashboard).length,0);
 for(const id of ['score-run','score-apply','score-verified','pperiod-kind','pperiod-chart','pperiod-export'])assert.ok(ids.includes(id),id);
 console.log('Score settlement and period profit: seven market types, signed quarter lines, pending/void, mixed-market accounting, calendar groups, weighted ROI and cumulative net passed.');
+
+const PeriodEvidence=require('../dist/sports-research-pricing-period-evidence.js');
+const pe=[PeriodEvidence.headers,['M','Tennis','Set',1,6,4,'Final','ref1'],['M','Tennis','Set',2,3,6,'Final','ref2'],['M','Tennis','Set',3,6,2,'Final','ref3'],['M','Tennis','Game',1,4,0,'Final','ref4']];
+const peParsed=PeriodEvidence.parse(pe);assert.equal(peParsed.good.length,4);
+const peScope={matchId:'M',sport:'Tennis',unit:'Set',from:1,to:3,mode:'wins',verified:true};
+const peWins=PeriodEvidence.resolve(peParsed.good,peScope);assert.equal(peWins.a,2);assert.equal(peWins.b,1);
+const peGames=PeriodEvidence.resolve(peParsed.good,{...peScope,mode:'score'});assert.equal(peGames.a,15);assert.equal(peGames.b,12);
+assert.throws(()=>PeriodEvidence.resolve(peParsed.good,{...peScope,to:4}));assert.throws(()=>PeriodEvidence.resolve(peParsed.good,{...peScope,verified:false}));
+const peDup=PeriodEvidence.parse([...pe,pe[1]]);assert.equal(peDup.issues.length,2);assert.throws(()=>PeriodEvidence.resolve(peDup.good,peScope));
+assert.throws(()=>PeriodEvidence.resolve(peParsed.good.map(r=>r.seq===2&&r.unit==='Set'?{...r,status:'Pending'}:r),peScope));
+assert.throws(()=>PeriodEvidence.resolve(peParsed.good.map(r=>r.seq===2&&r.unit==='Set'?{...r,a:6,b:6}:r),peScope));
+assert.equal(PeriodEvidence.parse([PeriodEvidence.headers,['X','Football','Quarter',1,1,0,'Final','ref']]).issues.length,1);
+assert.equal(PeriodEvidence.parse([PeriodEvidence.headers,['X','Basketball','Quarter',5,20,10,'Final','ref']]).issues.length,1);
+assert.equal(PeriodEvidence.parse([PeriodEvidence.headers,['X','Football','Half',1,1,0,'Pending','ref']]).issues.length,1);
+const peAll=PeriodEvidence.parse([PeriodEvidence.headers,['F','Football','Half',1,1,0,'Final','ref'],['B','Basketball','Quarter',1,25,23,'Final','ref'],['V','Volleyball','Set',1,25,19,'Final','ref'],['D','Badminton','Game',1,21,18,'Final','ref']]);assert.equal(peAll.good.length,4);
+assert.throws(()=>PeriodEvidence.resolve(peAll.good,{matchId:'B',sport:'Basketball',unit:'Quarter',from:1,to:1,mode:'wins',verified:true}));
+for(const id of ['pe-run','pe-apply','pe-error-export','pl-lookup-id','pl-load-record'])assert.ok(ids.includes(id),id);
+console.log('Period evidence: all five sports, scoped sequence, duplicate rejection, missing/pending periods, score sums, won units and correction controls passed.');
