@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -198,3 +198,16 @@ const simulatedTransfer=a.transferAccounts(transferred,{...transferArgs,id:"tr-2
 assert.equal(a.accountSummary(simulatedTransfer.pairs[0]).sim,550000);assert.equal(a.accountSummary(simulatedTransfer.pairs[1]).sim,50000);
 assert.equal(a.accountSummary(simulatedTransfer.pairs[0]).real,500000);
 console.log("Transfer ledger: two-sided conservation, independent ledgers, duplicate, orphan and tamper rejection: PASS");
+
+const fullPortfolio=a.portfolioReport(transferred,"2026-12-03");
+assert.equal(fullPortfolio.totals.real,600000);assert.equal(fullPortfolio.totals.realTransfer,0);assert.equal(fullPortfolio.totals.realPL,0);assert.equal(fullPortfolio.totals.realExternal,0);
+assert.ok(Object.values(fullPortfolio.checks).every(n=>n===0));assert.equal(fullPortfolio.points.at(-1).real,600000);
+const beforeTransfer=a.portfolioReport(transferred,"2026-12-01");assert.equal(beforeTransfer.rows[0].real,600000);assert.equal(beforeTransfer.rows[1].real,0);
+const withFuture={version:1,pairs:[withCash,{...transferPair,openDate:"2026-12-05"}]};
+const beforeActual=a.portfolioReport(withFuture,"2026-12-02");assert.equal(beforeActual.rows.length,1);assert.equal(beforeActual.totals.pending,1);assert.equal(beforeActual.totals.real,600000);assert.equal(beforeActual.sports[0].pending,1);
+const afterActual=a.portfolioReport(withFuture,"2026-12-03");assert.equal(afterActual.totals.real,780000);assert.equal(afterActual.totals.realExternal,100000);assert.equal(afterActual.totals.realPL,80000);assert.equal(afterActual.totals.matchedSim,91900);assert.equal(afterActual.sports[0].realPL,80000);
+assert.equal(a.reconcileAccount(withCash,"real","2026-12-03",780000).matched,true);assert.equal(a.reconcileAccount(withCash,"real","2026-12-03",779900).difference,-100);
+assert.equal(a.reconcileAccount(withCash,"real","2026-12-02",600000).matched,true);
+assert.throws(()=>a.reconcileAccount(withCash,"real","2026-11-30",0));assert.throws(()=>a.portfolioReport(transferred,"2026-02-30"));
+assert.equal(a.portfolioReport({version:1,pairs:[]},"2026-12-03").totals.real,0);
+console.log("Portfolio: transfer-neutral balances, as-of pending, opening dates, sport summaries, statement reconciliation: PASS");
