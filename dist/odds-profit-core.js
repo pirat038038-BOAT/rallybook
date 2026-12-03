@@ -509,14 +509,20 @@ function workbookFormulaReport(x,rows){
  S(0)[control+6][1].style=8;S(0)[control+7][1].style=8;
  sheets[0].validations=[validation(yr,"whole","1901","between","9998"),validation(mo,"whole","1","between","12"),validation(sp,"list",'"'+Object.values(fixtureSports).join(",")+'"')];
  sheets[0].conditions=[{range:ok,style:3,f:ok+'<>"VALID"'}];
- S(12)[reviewHeader-1].push("Calendar date serial","Calendar filter match");
+ // Shared dimension filters, independent of calendar year and date range.
+ const countryFilter="E52",leagueFilter="E53",statusFilter="E54";
+ for(const [n,label] of [[52,"Country (exact, blank = all)"],[53,"League (exact, blank = all)"],[54,"Status (blank = all)"]]){while(S(0)[n-1].length<3)S(0)[n-1].push(null);S(0)[n-1].push(label,"");}
+ sheets[0].validations.push(validation(statusFilter,"list",'"'+states.join(",")+'"'));
+ S(12)[reviewHeader-1].push("Calendar date serial","Calendar filter match","Shared dimension filter match");
  const filterRef="'00 Dashboard'!";
  for(let i=0;i<capacity;i++){
   const r=reviewStart+i,j=7+i,q=rows[i],d=q?serial(q.date):0;
-  S(12)[r-1].push(d||null,q&&d>=yrStart&&d<=yrEnd?1:0);
+  S(12)[r-1].push(d||null,q&&d>=yrStart&&d<=yrEnd?1:0,q?1:0);
   cell(12,r,12,'IF('+dateSerial("'11 Bet Log'!B"+j)+'>0,'+dateSerial("'11 Bet Log'!B"+j)+',"")',false);
   S(12)[r-1][11].style=8;
-  cell(12,r,13,'IF(AND('+filterRef+ok+'="VALID",A'+r+'<>"",ISNUMBER(L'+r+'),L'+r+'>='+filterRef+lo+',L'+r+'<='+filterRef+hi+',OR('+filterRef+sp+'="",\'11 Bet Log\'!C'+j+'='+filterRef+sp+'),OR('+filterRef+ma+'="",\'11 Bet Log\'!D'+j+'='+filterRef+ma+')),1,0)',false);
+  const dims=[[sp,"C"],[ma,"D"],[countryFilter,"M"],[leagueFilter,"N"],[statusFilter,"H"]].map(([f,c])=>'OR('+filterRef+f+'="",\'11 Bet Log\'!'+c+j+'='+filterRef+f+')');
+  cell(12,r,14,'IF(AND(A'+r+'<>"",ISNUMBER(L'+r+'),'+dims.join(",")+'),1,0)',false);
+  cell(12,r,13,'IF(AND('+filterRef+ok+'="VALID",N'+r+'=1,L'+r+'>='+filterRef+lo+',L'+r+'<='+filterRef+hi+'),1,0)',false);
  }
  const rr=col=>"'12 Profit Review'!$"+col+"$"+reviewStart+":$"+col+"$"+reviewEnd;
  const activeRows=rows.filter(q=>q.date.slice(0,4)===String(year)),yearReview=review(activeRows);
@@ -578,6 +584,49 @@ function workbookFormulaReport(x,rows){
   ["Quarterly net P/L (selected calendar year)",quarterlyFirst,4,122,10,true],
   ["Annual net P/L (selected calendar year)",yearlyFirst,1,134,8,true]
  ])sheets[0].charts.push({kind:"bar",title,yTitle:"Net P/L",startRow:first,anchorCol:9,anchorRow:top,heightRows:height,labels,series:[{name:"Net P/L",xCol:0,yCol:6,count,color:"0E7490"}]});
+
+ // Independent A/B date ranges share dimension filters, not calendar date/year limits.
+ const comparisonStart=S(0).length+3,priorYear=Math.max(1901,year-1);
+ const aFrom=priorYear+"-01-01",aTo=priorYear+"-12-31",bFrom=year+"-01-01",bTo=year+"-12-31";
+ const comparison=comparePeriods(rows,{from:aFrom,to:aTo},{from:bFrom,to:bTo});
+ S(0).push([],["Independent period comparison (shared dimension filters)"],["A from",aFrom],["A to",aTo],["B from",bFrom],["B to",bTo],["Comparison validation","VALID"],["Overlap",comparison.overlap?"OVERLAP":"No overlap"]);
+ const ca="B"+comparisonStart,cat="B"+(comparisonStart+1),cb="B"+(comparisonStart+2),cbt="B"+(comparisonStart+3),cok="B"+(comparisonStart+4);
+ const dates=[ca,cat,cb,cbt].map(dateSerial);
+ cell(0,comparisonStart+4,2,'IF(AND('+dates.map(d=>d+">0").join(",")+','+dates[0]+"<="+dates[1]+','+dates[2]+"<="+dates[3]+'),"VALID","INVALID FILTER")',false);
+ cell(0,comparisonStart+5,2,'IF('+cok+'<>"VALID","INVALID FILTER",IF(AND('+dates[0]+"<="+dates[3]+','+dates[2]+"<="+dates[1]+'),"OVERLAP","No overlap"))',false);
+ sheets[0].conditions.push({range:cok,style:3,f:cok+'<>"VALID"'},{range:"B"+(comparisonStart+5),style:3,f:'B'+(comparisonStart+5)+'="OVERLAP"'});
+ const maskFor=(from,to)=>rr("N")+',--('+rr("L")+'>='+from+'),--('+rr("L")+'<='+to+')';
+ const aggregate=(mask,key)=>key==="count"?"SUMPRODUCT("+mask+")":key==="settled"?"SUMPRODUCT("+mask+",--ISNUMBER("+R("I")+"))":key==="pending"?'SUMPRODUCT('+mask+',--('+R("H")+'="Pending"))':key==="stake"?"SUMPRODUCT("+mask+",--ISNUMBER("+R("I")+"),"+R("G")+")":"SUMPRODUCT("+mask+",IFERROR(1*"+R("I")+",0))";
+ const comparisonMetrics=[["Days","days"],["Records","count"],["Settled","settled"],["Pending","pending"],["Settled stake","stake"],["Net P/L","net"],["ROI","roi"],["Net P/L per calendar day","netPerDay"]];
+ S(0).push([],["Metric","Period A","Period B","B minus A"]);
+ const metricFirst=S(0).length+1,metricRow=Object.fromEntries(comparisonMetrics.map(([,k],i)=>[k,metricFirst+i]));
+ const cmpGuard=f=>'IF('+cok+'="VALID",'+f+',"INVALID FILTER")';
+ for(const [label,k] of comparisonMetrics){
+  const n=S(0).length+1;
+  S(0).push([label,comparison.a[k],comparison.b[k],comparison.delta[k]]);
+  for(let i=0;i<2;i++){
+   const c=i===0?"B":"C",from=dates[i*2],to=dates[i*2+1],mask=maskFor(from,to);
+   const f=k==="days"?to+"-"+from+"+1":k==="roi"?'IF('+c+metricRow.stake+'>0,'+c+metricRow.net+'/'+c+metricRow.stake+',"")':k==="netPerDay"?c+metricRow.net+"/"+c+metricRow.days:aggregate(mask,k);
+   cell(0,n,i+2,cmpGuard(f),false);
+  }
+  cell(0,n,4,cmpGuard('IF(AND(ISNUMBER(B'+n+'),ISNUMBER(C'+n+')),C'+n+'-B'+n+',"")'),false);
+ }
+ // Ten calendar years ending with Report year, shared dimensions only.
+ S(0).push([],["Multi-year comparison (10 years ending at Report year; ignores calendar date range)"],["Year","Records","Settled","Settled stake","Net P/L","ROI"]);
+ const multiFirst=S(0).length+1;
+ const yearOK='AND(ISNUMBER('+yr+'),'+yr+'>=1901,'+yr+'<=9998,MOD('+yr+',1)=0)';
+ for(let i=0;i<10;i++){
+  const n=S(0).length+1,y=year-9+i,exists=y>=1901,group=exists?rows.filter(q=>q.date.slice(0,4)===String(y)):[],v=review(group);
+  S(0).push([exists?String(y):"",exists?group.length:null,exists?v.settled:null,exists?v.stake:null,exists?v.cumulative:null,v.roi]);
+  const yformula=yr+"-"+(9-i);
+  cell(0,n,1,'IF('+yearOK+',IF('+yformula+'>=1901,'+yformula+'&"",""),"INVALID FILTER")',false);
+  const mask=maskFor("DATE(VALUE(A"+n+"),1,1)","DATE(VALUE(A"+n+"),12,31)");
+  const g=f=>'IF(AND('+yearOK+',A'+n+'<>""),'+f+',"")';
+  for(const [c,k] of [[2,"count"],[3,"settled"],[4,"stake"],[5,"net"]])cell(0,n,c,g(aggregate(mask,k)),false);
+  cell(0,n,6,g('IF(D'+n+'>0,E'+n+'/D'+n+',"")'),false);
+ }
+ sheets[0].charts.push({kind:"bar",title:"Multi-year net P/L (shared filters)",yTitle:"Net P/L",startRow:multiFirst,anchorCol:9,anchorRow:multiFirst-4,heightRows:12,labels:true,series:[{name:"Net P/L",xCol:0,yCol:4,count:10,color:"0E7490"}]});
+ S(13).push([9,"Shared filters","Country, league, status in E52:E54 apply to calendar, independent A/B and multi-year tables. Exact labels; Excel comparison is case-insensitive. Overall review remains unfiltered."],[10,"A/B and multi-year","Two inclusive independent periods, B minus A; ROI difference is a fraction. Multi-year covers ten years ending at Report year. A/B and multi-year ignore calendar month and optional calendar dates. No A/B drawdown formula."]);
  S(13).push([8,"Calendar filters","Dashboard row 51 onward: select calendar year, month for daily report, optional dates, sport and exact market. Weeks are Monday-based and clipped to the selected year. Filtered tables include entry dates only, and do not change overall charts."]);
 
 
