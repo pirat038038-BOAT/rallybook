@@ -20,7 +20,7 @@ assert.ok(Math.abs(r.dd+500)<1e-7);
 assert.equal(stageRows(data,good).errors.length,5);
 assert.equal(profit({status:'Half Loss',stake:100}),-50);
 assert.equal(score({...x,ah:0.25},1,1)[6],47.5);
-assert.equal(score({...x,ou:2.25},1,1)[8],45);
+assert.ok(Math.abs(score({...x,ou:2.25},1,1)[8]-45)<1e-7);
 assert.equal(calc({...x,target:1000}).req,null);
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
