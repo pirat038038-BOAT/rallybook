@@ -99,6 +99,16 @@ const server=http.createServer((req,res)=>{
  assert.match(await page.locator("#reconcileStatus").innerText(),/ยอดไม่ตรง/);
  assert.match(await page.locator("#accountMetrics").innerText(),/5,800\.00/);
  await page.locator("#portfolioAsOf").fill("2026-12-02");await page.locator("#portfolioApply").click();assert.match(await page.locator("#portfolioMetrics").innerText(),/6,000\.00/);
+ // Bill audit uses the frozen Score Real record, with no allocation of real amounts to bills.
+ await page.locator("#ledgerAuditDate").fill("2026-12-02");await page.locator("#ledgerAuditApply").click();
+ assert.equal(await page.locator("#ledgerBillGrid tbody tr").count(),8);
+ assert.equal(await page.locator("#ledgerPendingGrid tbody tr").count(),1);
+ await page.locator("#ledgerAuditDate").fill("2026-12-03");await page.locator("#ledgerAuditMarket").selectOption("AH");await page.locator("#ledgerAuditApply").click();
+ assert.equal(await page.locator("#ledgerBillGrid tbody tr").count(),2);
+ assert.equal(await page.locator("#ledgerPendingGrid tbody tr").count(),0);
+ assert.match(await page.locator("#ledgerAuditMetrics").innerText(),/800\.00/);
+ assert.equal(await page.locator("#ledgerLeagueGrid tbody tr").count(),1);
+ const auditDownload=page.waitForEvent("download");await page.locator("#ledgerAuditExport").click();assert.match((await auditDownload).suggestedFilename(),/score-ledger-audit/);
  // Backup nonempty collections in the actual browser and verify password rejection and restore.
  const secret="Synthetic browser backup 2026!";
  await page.locator("#privatePass").fill(secret);await page.locator("#privatePassConfirm").fill(secret);
