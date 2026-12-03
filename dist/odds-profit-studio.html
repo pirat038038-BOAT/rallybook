@@ -117,7 +117,7 @@ function renderScoreForecast(p){
  const txt=el("textarea");txt.rows=12;txt.style.width="100%";txt.setAttribute("aria-label","Manual score forecast CSV");
  const template=()=>["A,B,Probability_percent",...Array.from({length:30},(_,i)=>Math.floor(i/5)+","+i%5+",")].join("\n");
  txt.value=template();para(manual,"กรอกเปอร์เซ็นต์ของสกอร์แต่ละคู่ รวม 100% (สกอร์ที่ไม่เกิดให้กรอก 0); เพิ่มแถวอื่นได้ถึง 2,000 สกอร์ ไม่อนุญาตสกอร์ซ้ำ");manual.append(txt,button("Load 30 score template",()=>{txt.value=template();invalidate();}));
- function invalidate(){result=null;out.replaceChildren();exportButton.disabled=true;}
+ function invalidate(){result=null;out.replaceChildren();exportButton.disabled=true;if(typeof p._invalidatePortfolio==="function")p._invalidatePortfolio();}
  function sync(){
   selection.replaceChildren();for(const v of historyMarkets[market.value]){const o=el("option",v);o.value=v;selection.append(o);}
   const lined=["handicap","setHandicap","gameHandicap","totals"].includes(market.value);line.disabled=!lined;line.value=lined?String(market.value==="totals"?x.ou:market.value==="handicap"?x.ah:0):"";
@@ -150,11 +150,47 @@ function renderScoreForecast(p){
  }
  const exportButton=button("Export score forecast CSV",()=>{if(!result)return;const f=result,lines=[["Model",f.model],["Sport",f.sport],...Object.entries(f.modelAssumptions||{}),...Object.entries(f.scope),["Omitted probability mass",f.omittedMass],["Expected P/L",f.expected],["Expected ROI",f.roi],["Unresolved probability",f.unknown],["A","B","Probability","Settlement","P/L","Weighted P/L"],...f.rows.map(r=>[r.a,r.b,r.p,r.status,r.net,r.weighted])];exportFile("score-forecast.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");});
  bar.append(button("Calculate score forecast",calcScore,"primary"),exportButton);
- p.append(g,manual,auto,bar,out);
+ p.append(g,manual,auto,bar,out);renderScorePortfolio(p,()=>result);
  sport.value="football";sportSync();sync();
  para(p,"Manual รองรับห้ากีฬาตามหน่วยคะแนนที่เลือก ผู้ใช้ต้องยืนยันกติกาเอง · คำนวณ Win/Half Win/Push/Half Loss/Loss จากสกอร์เท่านั้น ไม่รวมการยกเลิก การถอนตัว ค่าธรรมเนียม หรือ overtime ที่ไม่อยู่ในขอบเขต");
 }
 
+
+
+function renderScorePortfolio(p,getScore){
+ const box=el("details");box.append(el("summary","Multi-Market Score · Portfolio Risk"));
+ para(box,"ใช้สกอร์และความน่าจะเป็นชุดเดียวกันจาก Score Forecast ด้านบนกับรายการจำลองที่กำหนดเองสูงสุด 20 รายการ เพื่อวัดความเสี่ยงร่วม ไม่ถือว่าผลของตลาดในแมตช์เดียวกันเป็นอิสระ ไม่แนะนำรายการหรือขนาดเงิน");
+ const txt=el("textarea");txt.rows=6;txt.style.width="100%";txt.setAttribute("aria-label","Score portfolio positions CSV");txt.value="Market,Selection,Line,Odds,Stake,Fee_percent\n";
+ para(box,"Market: 1x2, doubleChance, moneyline, handicap, setHandicap, gameHandicap, totals, oddEven · Selection ตามตลาดเดิม · Line เว้นว่างหากไม่ใช้เส้น · Fee_percent หักจากกำไรของแต่ละรายการเท่านั้น");
+ const l=el("label","Confirm common portfolio score scope"),confirmed=el("input");confirmed.type="checkbox";l.append(confirmed);
+ const out=el("div"),bar=el("div",null,"toolbar");let result=null;
+ function invalidate(){result=null;out.replaceChildren();download.disabled=true;confirmed.checked=false;}
+ p._invalidatePortfolio=invalidate;
+ txt.addEventListener("input",invalidate);confirmed.addEventListener("change",()=>{result=null;out.replaceChildren();download.disabled=true;});
+ const download=button("Export score portfolio CSV",()=>{
+  if(!result)return;const {f,model,sport}=result,lines=[["Model",model],["Sport",sport],...Object.entries(f.scope),["Exposure",f.exposure],["Expected P/L",f.expected],["Unresolved probability",f.unknown],["Position","Market","Selection","Line","Odds","Stake","Fee fraction"],...f.positions.map((v,i)=>[i+1,v.market,v.selection,v.line,v.odds,v.stake,v.fee]),["A","B","Probability",...f.positions.map((_,i)=>"P/L "+(i+1)),"Total P/L","Weighted P/L"],...f.scenarios.map(v=>[v.a,v.b,v.p,...v.nets,v.net,v.weighted])];exportFile("score-portfolio-risk.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");
+ });download.disabled=true;
+ bar.append(button("Calculate portfolio risk",()=>{
+  result=null;out.replaceChildren();download.disabled=true;
+  try{
+   const base=getScore();if(!base)throw Error("Calculate Score Forecast above first");
+   const f=scorePortfolio(base.rows,{period:base.scope.period,unit:base.scope.unit,confirmed:confirmed.checked},scorePortfolioCSV(txt.value));
+   result={f,model:base.model,sport:base.sport};download.disabled=false;
+   kv(out,[["Score model",base.model],["Scope",base.sport+" / "+f.scope.period+" / "+f.scope.unit],["Total hypothetical exposure",f.exposure],["Expected total P/L",f.expected],["Expected ROI",pct(f.roi)],["Profit probability",pct(f.profitChance)],["Loss probability",pct(f.lossChance)],["Flat probability",pct(f.flatChance)],["Unresolved probability",pct(f.unknown)],["Worst modeled result",f.worst],["Best modeled result",f.best],["P5",f.p05],["Median",f.median],["P95",f.p95],["Mean of worst 5% probability mass",f.lowerTailMean]]);
+   if(!f.complete)para(out,"มีความน่าจะเป็นที่ตัดสินผลไม่ได้: ไม่แสดง Expected P/L หรือ quantile รวมจนกว่ากติกาจะชัดเจน","notice");
+   table(out,["Position","Market","Selection","Exposure","Expected P/L","Unresolved probability"],f.summary.map(v=>[v.index,v.market,v.selection,v.stake,v.expected,pct(v.unknown)]));
+   const top=f.scenarios.filter(v=>v.p>0).slice().sort((a,b)=>b.p-a.p).slice(0,20);
+   table(out,["A","B","Probability",...f.positions.map((_,i)=>"P/L "+(i+1)),"Total P/L","Weighted P/L"],top.map(v=>[v.a,v.b,pct(v.p),...v.nets,v.net,v.weighted]));
+   const distribution=new Map();for(const v of f.scenarios){if(v.p<=0||v.net===null)continue;const k=Math.round(v.net*100)/100;distribution.set(k,(distribution.get(k)||0)+v.p);}
+   const ordered=[...distribution].sort((a,b)=>a[0]-b[0]);
+   para(out,"Distribution: รวมกลุ่มผลตอบแทนที่ปัดสองตำแหน่งเพื่อแสดงผลเท่านั้น; ตัวชี้วัดใช้ค่าก่อนปัด; ตารางแสดงสูงสุด 200 ระดับแรก");
+   table(out,["Combined P/L","Probability"],ordered.slice(0,200).map(([n,v])=>[n,pct(v)]));
+   if(f.complete)chart(out,Array.from({length:101},(_,i)=>{const q=i/100;let mass=0;const sorted=f.scenarios.filter(r=>r.p>0).slice().sort((a,b)=>a.net-b.net);for(const r of sorted){mass+=r.p;if(mass>=q-1e-12)return r.net;}return sorted.at(-1).net;}),"Combined P/L quantiles · 0–100%");
+   msg("คำนวณ Portfolio Risk แล้ว");
+  }catch(e){msg("Portfolio Risk: "+e.message);}
+ },"primary"),download);
+ box.append(txt,l,bar,out);p.append(box);
+}
 
 let hedgeForecastDraft=null;
 function renderHedgeForecast(p){
