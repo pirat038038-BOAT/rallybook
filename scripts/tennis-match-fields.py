@@ -15,6 +15,8 @@ DAILY = ROOT / 'dist/daily'
 TZ = ZoneInfo('Asia/Bangkok')
 MARKETS = runpy.run_path(str(ROOT / 'scripts/market-parser.py'))
 EDITIONS = runpy.run_path(str(ROOT / 'scripts/enrich-daily.py'))
+RANKS = runpy.run_path(str(ROOT / 'scripts/build-doubles.py'))
+ODDS = runpy.run_path(str(ROOT / 'scripts/free-odds-supplement.py'))
 COURTS = {'hard': 'HARD', 'grass': 'GRASS', 'clay': 'CLAY', 'carpet': 'CARPET'}
 ROUNDS = {'final':'F', 'semifinal':'SF', 'quarterfinal':'QF', **{
     f'round of {n}':f'R{n}' for n in (16,32,64,128)}, **{
@@ -107,15 +109,163 @@ def save(path, document):
     tmp.replace(path)
 
 
+def weekly_publications(directory, week):
+    publications = {}
+    for gender in ('men','women'):
+        path = directory / f'{week}-{gender}-singles.json.gz'
+        if not path.is_file():
+            return {}
+        saved = json.loads(gzip.decompress(path.read_bytes()))
+        if not (saved.get('complete') is True and saved.get('date')==week and
+                saved.get('gender')==gender and saved.get('discipline')=='singles'):
+            return {}
+        publications[gender] = saved
+    return publications
+
+
+def apply_singles_rankings(doc, directory, today):
+    if doc['date']>today.isoformat():
+        return 0
+    publications = {}
+    changed = 0
+    for row in doc['matches']:
+        if len(row)<17 or row[10]!='singles' or not isinstance(row[16],dict):
+            continue
+        day = RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12])
+        date = dt.date.fromisoformat(day)
+        week = (date-dt.timedelta(days=date.weekday())).isoformat()
+        if week not in publications:
+            publications[week]=weekly_publications(directory,week)
+        tables=publications[week]
+        if not tables:
+            continue
+        matched=[]
+        for key in row[3:5]:
+            url=doc['players'].get(key,{}).get('url','')
+            if not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):
+                matched.append([])
+                continue
+            matched.append([(gender,table['players'][url.rstrip('/')+'/']) for gender,table in tables.items()
+                            if url.rstrip('/')+'/' in table['players']])
+        genders={g for hits in matched for g,_ in hits}
+        declared=(row[16].get('catalogueTournament') or {}).get('gender') or row[15]
+        if len(genders)!=1 or (declared in ('men','women') and declared not in genders):
+            continue
+        values=list(row[13]) if isinstance(row[13],list) and len(row[13])==2 else [None,None]
+        evidence=dict(row[16].get('singlesRankingEvidence') or {})
+        for side,hits in enumerate(matched):
+            if len(hits)!=1:
+                continue
+            gender,entry=hits[0]
+            rank=entry.get('rank')
+            if type(rank) is not int or rank<=0 or values[side] not in (None,rank):
+                continue
+            key=row[3+side]
+            observation={'rank':rank,'date':week,'source':tables[gender]['source']}
+            if evidence.get(key)!=observation or values[side]!=rank:
+                values[side]=rank
+                evidence[key]=observation
+                changed+=1
+            player=doc['players'][key]
+            country=entry.get('country')
+            if not player.get('country') and isinstance(country,str) and re.fullmatch('[A-Z]{2}',country):
+                player['country']=country
+                changed+=1
+        if evidence:
+            row[13]=values
+            row[16]['singlesRankingEvidence']=evidence
+    return changed
+
+
+def catalogue_tournaments(doc, catalogue):
+    """Link named ITF singles draws to anonymous listings by both full names and start."""
+    if catalogue.get('sport') != 'tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
+        return {}
+    def signature(home, away):
+        names = [ODDS['team_key'](name, 'tennis', '') for name in (home, away)]
+        if len(set(names)) != 2 or not all(n.startswith('fulltokens:') for n in names):
+            return None
+        return tuple(sorted(names))
+    canonical = collections.defaultdict(list)
+    for match in ODDS['tennis_rows'](doc, doc['date']):
+        pair = signature(match['a'], match['b'])
+        if pair:
+            canonical[pair].append(match)
+    candidates = {}
+    catalog_pairs = collections.defaultdict(set)
+    id_signatures = collections.defaultdict(set)
+    for item in catalogue.get('sourceCatalog', []):
+        start = ODDS['instant'](item.get('kickoffUtc'))
+        pair = signature(item.get('home'), item.get('away'))
+        sid = item.get('sourceMatchId')
+        if not (isinstance(sid,str) and sid.isdecimal() and pair and start):
+            continue
+        league = item.get('league') or ''
+        catalog_pairs[pair].add((sid, start))
+        id_signatures[sid].add((pair, start, league))
+        tier = re.fullmatch(r'(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100)) ([^/]{2,100})', league)
+        if not tier or re.search(r'\b(?:MD|WD|XD|doubles|qualifying|juniors?)\b', league, re.I):
+            continue
+        near = [r for r in canonical.get(pair,[]) if abs((ODDS['instant'](r['start'])-start).total_seconds())<=3600]
+        if len(near)!=1 or ODDS['instant'](near[0]['start'])!=start:
+            continue
+        match = near[0]
+        gender = 'men' if tier[1].startswith('M') else 'women'
+        if match['discipline']!='singles' or match['gender'] not in ('', 'unconfirmed', gender):
+            continue
+        if item.get('matchId') not in (None, match['id']):
+            continue
+        candidates[sid] = (match,pair,start,{'sourceMatchId':sid,'title':league,'level':'ITF '+tier[1],
+            'gender':gender,'checkedAt':catalogue['checkedAt'],'source':'https://moviodds.com/odds?sport=tennis'})
+    result = {}
+    for sid,(match,pair,start,proof) in candidates.items():
+        if len(id_signatures[sid])!=1 or sum(abs((t-start).total_seconds())<=3600 for _,t in catalog_pairs[pair])!=1:
+            continue
+        result[match['id']] = {**proof,'matchId':match['id'],'kickoffUtc':start.isoformat()}
+    return result
+
+
+def apply_catalogue(doc, catalogue):
+    candidates = catalogue_tournaments(doc, catalogue)
+    observed_ids = {v.get('sourceMatchId') for v in catalogue.get('sourceCatalog', [])}
+    changed = 0
+    for row in doc['matches']:
+        proof = candidates.get(row[0])
+        if len(row)<17 or not isinstance(row[16],dict):
+            continue
+        if doc['events'].get(row[2],{}).get('eventIdentity')!='unlinked_source_group':
+            continue
+        old = row[16].get('catalogueTournament')
+        if old:
+            if old['checkedAt']>catalogue.get('checkedAt',''):
+                continue
+            if (proof and proof['sourceMatchId']!=old['sourceMatchId']) or (not proof and old['sourceMatchId'] in observed_ids):
+                row[16]['catalogueTournamentConflict']={'previous':row[16].pop('catalogueTournament'),
+                                                       'checkedAt':catalogue['checkedAt']}
+                changed+=1
+                continue
+        if not proof or row[16].get('catalogueTournamentConflict'):
+            continue
+        proof = {**proof,'participants':row[3:5],'localDate':doc['date'],'time':row[1],'discipline':row[10]}
+        if old!=proof:
+            row[16]['catalogueTournament'] = proof
+            changed+=1
+    return changed
+
+
 def quality(doc):
     counts=collections.Counter()
     conflicts=[]
+    catalogue_conflicts=[]
     groups={key:{} for key in ('edition','level','country','gender','discipline','source')}
-    fields=('identity','surface','prize','both','weeklyIdentity','rankAB','priceAB','completed','winner','withSetScore','round')
+    fields=('identity','surface','prize','both','weeklyIdentity','catalogueTitle','specificCourt','rankAB','priceAB','completed','winner','withSetScore','round')
     for row in doc['matches']:
         event=doc['events'].get(row[2],{})
         proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
         detail=proof.get('matchFields') or {}
+        if proof.get('catalogueTournamentConflict'):
+            catalogue_conflicts.append(row[0])
+        external=proof.get('catalogueTournament') or {}
         has_surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](event)
         if detail.get('surface') and EDITIONS['verified_surface'](event) and event['surface'] not in ('MIXED',detail['surface']):
             conflicts.append(row[0])
@@ -129,8 +279,10 @@ def quality(doc):
             teams=[doc['players'].get(k,{}).get('members') or [] for k in row[3:5]]
             ranked=all(len(team)==2 and all(type(m.get('matchRank')) is int and m['matchRank']>0 and
                        '0000'<(m.get('matchRankDate') or '')<=doc['date'] for m in team) for team in teams)
-        stats=dict(matches=1,identity=int(bool(EDITIONS['exact_edition'](event))),
+        stats=dict(matches=1,identity=int(bool(EDITIONS['exact_edition'](event) or external)),
                    surface=int(has_surface),prize=int(has_prize),both=int(has_prize and has_surface),
+                   catalogueTitle=int(bool(external)),
+                   specificCourt=int(has_surface and (detail.get('surface') or event.get('surface'))!='MIXED'),
                    weeklyIdentity=int(bool(EDITIONS['exact_edition'](event)) and '/utr-' not in event.get('url','')),
                    rankAB=int(ranked),
                    priceAB=int(pair(row[8]) and all(type(n) in (int,float) and n>1 for n in row[8])),
@@ -138,31 +290,41 @@ def quality(doc):
                    withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
                    round=int(bool(row[9] or detail.get('round'))))
         counts.update(stats)
-        for key,value in zip(groups,(row[2],event.get('level'),event.get('country') or event.get('hostName'),row[15] or event.get('gender'),row[10],'TennisExplorer')):
+        for key,value in zip(groups,(external.get('title') or row[2],external.get('level') or event.get('level'),event.get('country') or event.get('hostName'),external.get('gender') or row[15] or event.get('gender'),row[10],'TennisExplorer + MoviOdds' if external else 'TennisExplorer')):
             groups[key].setdefault(value or 'unknown',collections.Counter()).update(stats)
-    metrics={}
-    for k in fields:
-        n=counts['completed' if k in ('winner','withSetScore') else 'matches']
-        metrics[k]={'total':n,'known':counts[k],'missing':n-counts[k],'pct':round(100*counts[k]/n,2) if n else None}
-    return {'date':doc['date'],'metrics':metrics,'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':groups,'surfaceConflicts':conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+    def metrics(totals):
+        result={}
+        for key in fields:
+            n=totals['completed' if key in ('winner','withSetScore') else 'matches']
+            result[key]={'total':n,'known':totals[key],'missing':n-totals[key],'pct':round(100*totals[key]/n,2) if n else None}
+        return result
+    grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
+    return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
+            'groups':grouped,'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
 def update(today, cache, daily=DAILY):
+    catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
+    catalogue=json.loads(catalogue_path.read_bytes()) if catalogue_path.exists() else {}
     for offset in range(-2,4):
         day=(today+dt.timedelta(days=offset)).isoformat()
         path=daily/'dates'/(day+'.json.gz')
         if not path.exists():continue
         doc=json.loads(gzip.decompress(path.read_bytes()))
         counts=recover(doc,cache)
-        if counts['written']:
+        counts['catalogueTitles']=apply_catalogue(doc,catalogue)
+        counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
+        if any(counts[key] for key in ('written','catalogueTitles','rankingAndCountryUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
+        report=quality(doc)
+        report['snapshotUpdatedAt']=doc.get('updatedAt')
+        destination=daily/'quality'
+        destination.mkdir(exist_ok=True)
+        save(destination/(day+'.json'),report)
         if offset==0:
-            report=quality(doc)
             report['generatedAt']=dt.datetime.now(TZ).isoformat()
-            report['snapshotUpdatedAt']=doc.get('updatedAt')
             index=json.loads((daily/'index.json').read_bytes())
             audit=json.loads((daily/'reconciliation-report.json').read_bytes())
             report['lastSuccessfulFixtureUpdate']=index.get('lastSuccessAt') or index.get('updatedAt')
