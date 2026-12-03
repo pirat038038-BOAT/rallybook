@@ -89,4 +89,30 @@ function quoteScenario(C,db,archive,quote,config){
  return {quote:r,currency,stake,actual,actualLabel,rows,market:type,line,selection:pick};
 }
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario};});
+
+/* Independent score comparisons, grouped by currency. No combined wager or transaction. */
+function multiQuoteScenario(C,db,archive,configs){
+ if(!Array.isArray(configs)||configs.length<1||configs.length>10)throw Error("Select 1–10 independent matches");
+ const results=[],ids=new Set(),count=Number(configs[0]?.config?.count);
+ if(![15,30].includes(count))throw Error("Select 15 or 30 scenarios");
+ for(const [i,item] of configs.entries()){
+  if(!item||!item.config||Number(item.config.count)!==count)throw Error("All matches must use the same scenario count");
+  const p=quoteScenario(C,db,archive,item.quote,item.config),id=norm(p.quote[0]);
+  if(ids.has(id))throw Error("Duplicate Match ID at row "+(i+1));ids.add(id);results.push(p);
+ }
+ const groups=new Map();
+ for(const p of results){const g=groups.get(p.currency)||[];g.push(p);groups.set(p.currency,g);}
+ const summaries=[];
+ for(const [currency,group] of groups){
+  const stake=group.reduce((s,p)=>s+p.stake,0);
+  for(let i=0;i<count;i++){
+   const ready=group.filter(p=>p.rows[i].pl!==null),actualReady=group.filter(p=>p.actual.pl!==null),comparable=group.filter(p=>p.rows[i].pl!==null&&p.actual.pl!==null);
+   const sum=(a,fn)=>a.length?a.reduce((s,p)=>s+fn(p),0):null;
+   const sim=sum(ready,p=>p.rows[i].pl),actual=sum(actualReady,p=>p.actual.pl),delta=sum(comparable,p=>p.rows[i].pl-p.actual.pl);
+   summaries.push({currency,scenario:i+1,matches:group.length,stake,simReady:ready.length,actualReady:actualReady.length,comparable:comparable.length,sim,actual,delta});
+  }
+ }
+ return {count,results,summaries};
+}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario};});
