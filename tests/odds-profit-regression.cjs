@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -92,6 +92,15 @@ assert.equal(baseChart.series.length,1);assert.equal(baseChart.series[0].points.
 const quotedChart=historyChartGroups(chartRows,"quotedAt");
 assert.equal(quotedChart.excluded,3);assert.equal(quotedChart.conflicts,2);assert.equal(quotedChart.groups.length,4);
 assert.throws(()=>historyChartGroups(chartRows,"bad"));assert.deepEqual(historyChartGroups([]).groups,[]);
+const overviewRows=[chartQuote,{...chartQuote,checkedAt:"2026-12-03T00:30:00Z",price:2.1},{...chartQuote,bookmaker:"Book 2",price:2.3},{...chartQuote,bookmaker:"BOOK 2",price:2.3},{...chartQuote,selection:"B",price:1.8},{...chartQuote,bookmaker:"Book 2",selection:"B",price:1.6},{...chartQuote,bookmaker:"Book 3",provider:"Other",price:9},{...chartQuote,bookmaker:"Book 4",phase:"closing",price:9},{...chartQuote,checkedAt:"2026-12-03T01:00:00Z",price:2.5}];
+const overview=historyOverview(overviewRows);
+assert.equal(overview.groups.length,1);
+assert.equal(overview.excludedSingle,3);
+const oa=overview.groups[0].series.find(s=>s.selection==="A").points[0];
+assert.ok(Math.abs(oa.price-2.2)<1e-9);assert.equal(oa.count,2);assert.equal(oa.min,2.1);assert.equal(oa.max,2.3);
+assert.equal(overview.groups[0].series.find(s=>s.selection==="B").points[0].count,2);
+assert.equal(historyOverview([chartQuote]).groups.length,0);
+assert.throws(()=>historyOverview(overviewRows,"bad"));
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
