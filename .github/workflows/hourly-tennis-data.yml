@@ -169,6 +169,12 @@ jobs:
           if not any(p.get('sourceDate')==today and not p.get('error') and p.get('matches',0)>0 for p in report.get('sourcePages',[])) or not report.get('freshMatches'):
               raise SystemExit('No verified current-day evidence; retain last published snapshot')
           PY
+      # Derived analytics must not block the verified sports data publication.
+      # A failed calculation retains the old report, whose age is shown by the UI.
+      - name: Build automatic research analysis from verified public archives
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node scripts/build-research-auto-analysis.cjs
       - name: Preserve verified data on private main
         shell: bash
         run: |
