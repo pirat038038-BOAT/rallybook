@@ -62,7 +62,7 @@ for(const discipline of ['singles','doubles'])for(const gender of ['men','women'
  const color=winner?'#0057C2':'#C62828',background=winner?'#87CEEB':'#FFC0CB';
  assert(html.includes('<td class="career-result career-result-'+(winner?'win':'loss')+'" style="background-color:'+background+';color:'+color+'">'));
  assert(html.includes('<small style="color:'+color+'">'));
- assert.equal((html.match(/background-color:/g)||[]).length,1);
+ assert.equal((html.match(/background-color:/g)||[]).length,3);
 }
 for(const patch of [{status:'scheduled'},{status:'live'},{status:'unconfirmed'},{status:'walkover'},{status:'cancelled'},{status:'postponed'},{winner:null},{played:false}]){
  const html=C.matchHTML({...chartMatch,...patch},p);
@@ -112,3 +112,23 @@ assert.equal(C.queryOptions(new URLSearchParams('h_chartView=rank')).chartView,'
 assert.equal(priceMarks(C.historyPriceChart(rangeFixtures,'5','rank'),'rank').length,5);
 assert(C.historyPriceChart([],'25','rank').includes('<option value="rank" selected>'));
 console.log('Career chart view: prices-only and rank-only, independent axes and range, win rate, coverage, empty states and URL selection');
+
+for(const discipline of ['singles','doubles'])for(const side of [0,1])for(const winner of [true,false]){
+ const html=C.matchHTML({...chartMatch,discipline,side,winner,played:true},p);
+ const expectedA=side===0?winner:!winner;
+ const prices=[...html.matchAll(/<td class="career-price-cell career-price-([ab])" title="[^"]+"><b class="career-price-highlight career-price-(win|loss)" style="background-color:([^;]+);color:#000000;[^"]+">([^<]+)/g)];
+ assert.equal(prices.length,2);
+ assert.equal(prices[0][1],'a');assert.equal(prices[1][1],'b');
+ assert.equal(prices[0][2],expectedA?'win':'loss');assert.equal(prices[1][2],expectedA?'loss':'win');
+ assert.equal(prices[0][3],expectedA?'#87CEEB':'#FCE1E7');assert.equal(prices[1][3],expectedA?'#FCE1E7':'#87CEEB');
+ assert.equal(prices[0][4],'2.60');assert.equal(prices[1][4],'1.55');
+ assert(!/<td class="career-price-cell[^>]*style=/.test(html),'price cells must retain normal background');
+ assert(/career-price-a[^]*?<\/td><td class="career-price-cell career-price-b/.test(html));
+}
+for(const patch of [{status:'walkover'},{status:'scheduled'},{winner:null},{played:false},{warning:'identity conflict'},{prices:null},{prices:{values:[1.5]}},{prices:{values:[1.5,null]}}]){
+ const html=C.matchHTML({...chartMatch,...patch},p);
+ assert(!html.includes('career-price-win')&&!html.includes('career-price-loss'));
+}
+const careerSource=fs.readFileSync('dist/career-matches.js','utf8');
+assert(careerSource.includes("header('อันดับ B ณ ช่วงแข่ง','rankB')+header('ราคา A','priceA')+header('ราคา B','priceB')"));
+console.log('Adjacent historical price columns, exact A/B outcome mapping, black text, missing and unconfirmed neutral');
