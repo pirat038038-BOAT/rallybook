@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -63,6 +63,17 @@ for(const sport of ["football","basketball","volleyball","badminton"]){
  assert.equal(data.rows[0].matchId,sport+":m1");assert.equal(data.rows[0].league,"Demo");assert.equal(data.rows[0].prices,undefined);
  assert.equal(fixtureRows({sport,date,matches:[m,{...m,b:"Other"}]},sport,date).rows.length,0);
  assert.throws(()=>fixtureRows({sport,date:"2026-12-02",matches:[m]},sport,date));
+}
+for(const sport of ["football","tennis","basketball","volleyball","badminton"]){
+ const f={matchId:sport+":M-1",date,teamA:"Alpha",teamB:"Beta"};
+ const q={matchId:"M-1",sport,a:"Alpha",b:"Beta",market:"moneyline",selection:"A",price:1.9,bookmaker:"Demo",provider:"Demo source",period:"full",unit:"match",phase:"opening",checkedAt:"2026-12-03T00:00:00Z"};
+ const d={sport,date,records:[q,q,{...q,selection:"B",price:2},{...q,matchId:"other"},{...q,a:"Beta"},{...q,price:1},{...q,checkedAt:"03/12 10:00"},{...q,market:"totals",selection:"Over",line:"",unit:"goals"},{...q,market:"1x2",selection:"X",price:3},{...q,market:"1x2",selection:"X",price:3.1},{...q,market:"totals",selection:"Over",line:2.5,unit:"goals",price:1.8},{...q,bookmaker:"",selection:"B"}]};
+ assert.equal(archivePath(sport,date),"odds-history/"+sport+"/"+date+".json.gz");
+ const result=matchHistory(d,sport,date,f);
+ assert.equal(result.records.length,4);assert.equal(result.audit.matched,11);assert.equal(result.audit.invalid,3);
+ assert.equal(result.audit.identityConflict,1);assert.equal(result.audit.duplicates,1);assert.equal(result.audit.conflictingQuotes,1);assert.equal(result.audit.unknownBook,1);
+ assert.ok(result.records.some(r=>r.market==="totals"&&r.line==="2.5"));assert.throws(()=>matchHistory({...d,date:"2026-12-02"},sport,date,f));
+ assert.throws(()=>matchHistory(d,sport,date,{...f,matchId:"other:M-1"}));
 }
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
