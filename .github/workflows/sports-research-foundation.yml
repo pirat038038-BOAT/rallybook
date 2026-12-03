@@ -10,6 +10,7 @@ on:
       - 'tests/sports-research-tennis-elo.cjs'
       - 'tests/sports-research-performance.cjs'
       - 'tests/sports-research-diagnostics.cjs'
+      - 'tests/sports-research-simulation.cjs'
       - '.github/workflows/sports-research-foundation.yml'
   workflow_dispatch:
 permissions:
@@ -35,3 +36,5 @@ jobs:
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-performance.cjs
       - run: node --check dist/sports-research-diagnostics-ui.js
       - run: node tests/sports-research-diagnostics.cjs
+      - run: node --check dist/sports-research-simulation-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-simulation.cjs
