@@ -134,4 +134,17 @@ class Scope(unittest.TestCase):
   self.assertEqual(r['periodScores'],[['20']*4,['15']*4])
   r['status']='postponed'
   self.assertIsNone(B['snapshot']([g],[r],DAY,STAMP)['matches'][0]['canonicalId'])
+ def test_cross_provider_team_ids_match_both_sides(self):
+  start='2026-12-04T01:00:00Z'
+  f={'id':'530609','home':'Weber State W','away':'Utah Tech W','homeId':7260,'awayId':7239,'leagueId':'423',
+     'league':'NCAA Women','season':'2026-2027','country':'USA','status':'NS','kickoff_utc':start}
+  league="NCAA Women's Basketball";slug='womens-college-basketball'
+  ids=[I['BASKETBALL_ESPN_TEAM_ALIASES'][('US','423','NCAA Women')][i][2] for i in (7260,7239)]
+  ctx={'provider':'ESPN','leagueName':league,'leagueSlug':slug,'teamIds':ids,'seasonYear':2027,'feed':'basketball/'+slug,'tableKey':'ESPN|basketball/'+slug+'|2027'}
+  r={'id':'espn-fixture','a':'Weber State Wildcats','b':'Utah Tech Trailblazers','competition':league,'sourceContexts':[ctx],'date':'2026-12-04','gender':'women','start':start,'status':'scheduled'}
+  get=lambda q:I['basketball_alias_proposals']([f],[q],True)
+  self.assertIn(f['id'],get(r))
+  self.assertFalse(get({**r,'sourceContexts':[{**ctx,'teamIds':ids[::-1]}]}))
+  self.assertFalse(get({**r,'gender':'men'}))
+  self.assertFalse(get({**r,'sourceContexts':[{**ctx,'seasonYear':2026}]}))
 if __name__=='__main__':unittest.main(verbosity=2)

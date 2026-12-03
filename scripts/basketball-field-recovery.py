@@ -100,3 +100,39 @@ def explicit_category(row):
     row['gender']=g
     row.setdefault('fieldEvidence',{})['gender']={'provider':row['provider'],'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'basis':basis,'category':label}
     return True
+
+
+def espn_regulation_halves(row):
+    """Use the documented competition format and reconcile each OT to the final."""
+    total=final(row)
+    if not total or row.get('halfScores') not in (None,[],[[],[]]) or row.get('halfScoreConflict') or row.get('periodScoreConflict') or row.get('provider')!='ESPN':
+        return False
+    game=re.fullmatch(r'espn-basketball-([0-9]+)',str(row.get('id','')))
+    sources=[v for v in row.get('sourceContexts',[]) if isinstance(v,dict) and v.get('provider')=='ESPN']
+    if not game or len(sources)!=1 or not instant(row.get('checkedAt')):
+        return False
+    ctx=sources[0]
+    league=ctx.get('leagueSlug','')
+    regular={'mens-college-basketball':2,'womens-college-basketball':4,'nba':4,'wnba':4}.get(league)
+    if not regular or ctx.get('feed')!='basketball/'+league or ctx.get('teamIds')!=[row.get('aId'),row.get('bId')]:
+        return False
+    if ctx.get('source')!=row.get('source') or not re.fullmatch(r'https://www\.espn\.com/'+league+'/game/_/gameId/'+game[1]+r'(?:/[^?#]*)?',str(ctx.get('source'))):
+        return False
+    if (row.get('fieldEvidence') or {}).get('periodScores'):
+        return False
+    breakdown=periods(row,total)
+    if not breakdown or len(breakdown[0])<regular:
+        return False
+    extra=len(breakdown[0])-regular
+    expected='Final' if extra==0 else 'Final/OT' if extra==1 else f'Final/{extra}OT'
+    if row.get('statusDetail')!=expected:
+        return False
+    for end in range(regular,regular+extra):
+        if sum(breakdown[0][:end])!=sum(breakdown[1][:end]):
+            return False
+    half=regular//2
+    row['halfScores']=[[sum(side[:half]) for side in breakdown],[sum(side[half:regular]) for side in breakdown]]
+    row['halfScoreBasis']='reported_halves' if regular==2 else 'verified_quarter_sum'
+    row.setdefault('fieldEvidence',{})['halfScores']={'provider':'ESPN','source':ctx['source'],'sourceMatchId':game[1],
+        'checkedAt':row['checkedAt'],'periodBasis':'reported_halves' if regular==2 else 'verified_quarter_sum','overtimeExcluded':True}
+    return True

@@ -119,4 +119,18 @@ class Recovery(unittest.TestCase):
   b=board();b['matches'][0]['score']=['85','64'];g['status']['short']='AOT'
   self.assertEqual(F['apply'](b,[g],STAMP)['periodScores'],1)
   self.assertEqual(b['matches'][0]['periodScores'],[['20']*4+['5'],['15']*4+['4']])
+ def test_espn_regulation_halves_and_overtime(self):
+  recover=F['F']['espn_regulation_halves']
+  slug='mens-college-basketball';url='https://www.espn.com/'+slug+'/game/_/gameId/77'
+  r={'id':'espn-basketball-77','provider':'ESPN','score':[75,72],'winner':1,'status':'completed',
+     'statusDetail':'Final/OT','periodScores':[[30,35,10],[35,30,7]],'checkedAt':STAMP.isoformat(),'source':url,'aId':'1','bId':'2',
+     'sourceContexts':[{'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'source':url,'teamIds':['1','2']}]}
+  for changes in ({'halfScoreConflict':True},{'periodScoreConflict':True},{'score':[76,72]},{'aId':'2'},{'statusDetail':'Final'}):
+   self.assertFalse(recover({**r,**changes}))
+  self.assertTrue(recover(r));self.assertEqual(r['halfScores'],[[30,35],[35,30]])
+  self.assertFalse(recover(r));self.assertTrue(r['fieldEvidence']['halfScores']['overtimeExcluded'])
+  slug='womens-college-basketball';url='https://www.espn.com/'+slug+'/game/_/gameId/77'
+  r.update(halfScores=None,periodScores=[[19,11,17,18,10],[20,15,14,16,7]],source=url,
+     sourceContexts=[{'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'source':url,'teamIds':['1','2']}])
+  self.assertTrue(recover(r));self.assertEqual(r['halfScores'],[[30,35],[35,30]])
 if __name__=='__main__':unittest.main(verbosity=2)

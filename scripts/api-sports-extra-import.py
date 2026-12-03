@@ -559,6 +559,71 @@ BASKETBALL_ESPN_TEAM_ALIASES={
   8159:("Hannibal-LaGrange W","Hannibal LaGrange Trojans"),
  },
 }
+# Same-start, season-verified API-Basketball / ESPN pairings from Dec 2–4.
+# The third value binds these additional display aliases to ESPN's team ID.
+BASKETBALL_ESPN_TEAM_ALIASES[('US', '116', 'NCAA')].update({
+ 189:('Indiana', 'Indiana Hoosiers', '84'),
+ 210:('California Baptist', 'California Baptist Lancers', '2856'),
+ 244:('Southern Utah', 'Southern Utah Thunderbirds', '253'),
+ 1817:('Arkansas State', 'Arkansas State Red Wolves', '2032'),
+ 1830:('Binghamton', 'Binghamton Bearcats', '2066'),
+ 1943:('Idaho State', 'Idaho State Bengals', '304'),
+ 2008:('Missouri State', 'Missouri State Bears', '2623'),
+ 2012:('Montana', 'Montana Grizzlies', '149'),
+ 2046:('Northern Arizona', 'Northern Arizona Lumberjacks', '2464'),
+ 2087:('Radford', 'Radford Highlanders', '2515'),
+ 2162:('UC Irvine', 'UC Irvine Anteaters', '300'),
+ 2163:('UC Riverside', 'UC Riverside Highlanders', '27'),
+ 2196:('Weber State', 'Weber State Wildcats', '2692'),
+ 2200:('Western Illinois', 'Western Illinois Leathernecks', '2710'),
+ 2363:('UC San Diego', 'UC San Diego Tritons', '28'),
+ 2379:('Utah Tech', 'Utah Tech Trailblazers', '3101'),
+ 3274:('Le Moyne', 'Le Moyne Dolphins', '2330'),
+})
+BASKETBALL_ESPN_TEAM_ALIASES[('US', '423', 'NCAA Women')].update({
+ 6731:('Alabama A&M W', 'Alabama A&M Bulldogs', '2010'),
+ 6733:('Alabama W', 'Alabama Crimson Tide', '333'),
+ 6747:('Arkansas Baptist W', 'Arkansas Baptist Buffaloes', '2027'),
+ 6748:('Arkansas Razorbacks W', 'Arkansas Razorbacks', '8'),
+ 6800:('California Golden Bears W', 'California Golden Bears', '25'),
+ 6838:('Colorado Buffaloes W', 'Colorado Buffaloes', '38'),
+ 6843:('Columbia W', 'Columbia Lions', '171'),
+ 6859:('Delaware W', 'Delaware Blue Hens', '48'),
+ 6861:('Denver W', 'Denver Pioneers', '2172'),
+ 6872:('Eastern Illinois W', 'Eastern Illinois Panthers', '2197'),
+ 6892:('Florida State W', 'Florida State Seminoles', '52'),
+ 6902:('Georgia State W', 'Georgia State Panthers', '2247'),
+ 6903:('Georgia Tech W', 'Georgia Tech Yellow Jackets', '59'),
+ 6909:('Grand Canyon W', 'Grand Canyon Lopes', '2253'),
+ 6925:('Houston Christian W', 'Houston Christian Huskies', '2277'),
+ 6932:('Idaho State W', 'Idaho State Bengals', '304'),
+ 6936:('Illinois State W', 'Illinois State Redbirds', '2287'),
+ 6954:('Kansas W', 'Kansas Jayhawks', '2305'),
+ 6988:('Loyola Maryland Greyhounds W', 'Loyola Maryland Greyhounds', '2352'),
+ 6991:('Maine Black Bears W', 'Maine Black Bears', '311'),
+ 7010:('Michigan State W', 'Michigan State Spartans', '127'),
+ 7019:('Missouri State W', 'Missouri State Lady Bears', '2623'),
+ 7020:('Missouri Tigers W', 'Missouri Tigers', '142'),
+ 7066:('Northern Illinois W', 'Northern Illinois Huskies', '2459'),
+ 7072:('Notre Dame W', 'Notre Dame Fighting Irish', '87'),
+ 7074:('Oakland W', 'Oakland Golden Grizzlies', '2473'),
+ 7082:('Oklahoma Sooners W', 'Oklahoma Sooners', '201'),
+ 7121:('SE Louisiana W', 'SE Louisiana Lady Lions', '2545'),
+ 7132:('San Diego State W', 'San Diego State Aztecs', '21'),
+ 7136:('Santa Clara W', 'Santa Clara Broncos', '2541'),
+ 7159:('Southern Utah W', 'Southern Utah Thunderbirds', '253'),
+ 7180:('Syracuse W', 'Syracuse Orange', '183'),
+ 7190:('Texas A&M W', 'Texas A&M Aggies', '245'),
+ 7213:('UC Irvine Anteaters W', 'UC Irvine Anteaters', '300'),
+ 7214:('UC Riverside W', 'UC Riverside Highlanders', '27'),
+ 7239:('Utah Tech W', 'Utah Tech Trailblazers', '3101'),
+ 7244:('Vanderbilt W', 'Vanderbilt Commodores', '238'),
+ 7252:('Wake Forest W', 'Wake Forest Demon Deacons', '154'),
+ 7260:('Weber State W', 'Weber State Wildcats', '2692'),
+ 7262:('West Virginia W', 'West Virginia Mountaineers', '277'),
+ 7779:('Tuskegee W', 'Tuskegee Golden Tigers', '2657'),
+})
+
 def basketball_alias_proposals(valid,primary,espn_extended=False):
  proposals={}
  for f in valid:
@@ -598,6 +663,11 @@ def basketball_alias_proposals(valid,primary,espn_extended=False):
   row,reverse,espn_only=candidates[0]
   espn=basketball_espn_ncaa_scope(f,row)
   if espn_only and not espn:continue
+  if espn_only:
+   ids=next(c['teamIds'] for c in row['sourceContexts'] if isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in ('basketball/mens-college-basketball','basketball/womens-college-basketball'))
+   ordered=ids[::-1] if reverse else ids
+   if any(extra and len(extra)==3 and extra[2]!=eid for side,eid in zip(('home','away'),ordered)
+          if (extra:=espn_aliases.get(f.get(side+'Id')))):continue
   if not espn and (row.get('competition') not in BASKETBALL_SCOPED_LEAGUES.get(scope,()) or not basketball_special_scope(f,row,scope)):continue
   if (not espn and M['country_key'](row.get('country'))!=scope[0]) or not M['compatible_context'](f,row):continue
   if row.get('date')!=t.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat() or row.get('sourceConflicts'):continue

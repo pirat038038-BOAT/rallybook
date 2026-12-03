@@ -416,6 +416,21 @@ TEAM_ALIASES['football'].setdefault('uruguaygrandfinals',[]).append(('Liverpool 
 TEAM_ALIASES['football'].setdefault('bolivianligaprofesional',[]).append(('Club Aurora','Aurora'))
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
+# Complete school / ESPN display pairs corroborated on the same dated fixtures.
+TEAM_ALIASES['basketball'].setdefault('ncaab',[]).extend([
+ ('Texas State','Texas State Bobcats'),('Louisiana Tech','Louisiana Tech Bulldogs'),
+ ('Eastern Illinois','Eastern Illinois Panthers'),('Illinois State','Illinois State Redbirds'),
+ ('Houston','Houston Cougars'),('Central Arkansas','Central Arkansas Bears'),
+ ('Oklahoma State','Oklahoma State Cowboys'),('Grand Canyon','Grand Canyon Lopes'),
+ ('Santa Clara','Santa Clara Broncos'),('Fresno State','Fresno State Bulldogs'),
+ ('Utah Tech','Utah Tech Trailblazers'),('Weber State','Weber State Wildcats'),
+ ('UC Irvine','UC Irvine Anteaters'),('UC Riverside','UC Riverside Highlanders'),
+ ('Texas A&M','Texas A&M Aggies'),('Stanford','Stanford Cardinal'),
+ ('Mississippi State','Mississippi State Bulldogs'),('Georgia Tech','Georgia Tech Yellow Jackets')])
+TEAM_ALIASES['basketball'].setdefault('wncaab',[]).extend([
+ ('Texas (W)','Texas Longhorns'),('Louisville (W)','Louisville Cardinals'),
+ ('Oregon (W)','Oregon Ducks'),('Southern (W)','Southern Jaguars')])
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -437,6 +452,15 @@ def league_keys(row,sport=None):
   start=instant(row.get('start'))
   if match and row.get('gender')==match[0] and start and '2026-11-30'<=start.date().isoformat()<='2026-12-06':
    keys.add(league_key(match[1],sport))
+ if sport=='basketball':
+  scopes={"NCAA Men's Basketball":('men','mens-college-basketball','ncaab'),
+          "NCAA Women's Basketball":('women','womens-college-basketball','wncaab')}
+  scope=scopes.get(row.get('competition'))
+  contexts=[c for c in row.get('sourceContexts') or [] if isinstance(c,dict) and c.get('provider')=='ESPN']
+  if scope and row.get('gender')==scope[0] and len(contexts)==1 and not row.get('sourceConflicts'):
+   context=contexts[0];ids=context.get('teamIds')
+   if context.get('feed')=='basketball/'+scope[1] and context.get('leagueSlug')==scope[1] and context.get('leagueName')==row['competition'] and context.get('tableKey')=='ESPN|basketball/'+scope[1]+'|'+str(context.get('seasonYear')) and isinstance(ids,list) and len(ids)==2 and ids[0]!=ids[1]:
+    keys.add(scope[2])
  if sport=='football':
   # Only allow a parent scope when no other explicit competition scope
   # contradicts it. Preserve ambiguity when multiple fixtures share a parent.
