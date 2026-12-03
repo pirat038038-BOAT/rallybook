@@ -68,4 +68,36 @@ function groupReview(rows,key){
  return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([label,list])=>({label,count:list.length,...review(list)}));
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview};
+
+const fixtureSports={tennis:"Tennis",football:"Football",basketball:"Basketball",volleyball:"Volleyball",badminton:"Badminton"};
+function fixturePath(sport,date){
+ if(!Object.hasOwn(fixtureSports,sport)||!validDate(date))throw Error("Invalid sport/date");
+ return sport==="tennis"?"daily/dates/"+date+".json.gz":"sports-daily/"+sport+"/"+date+".json.gz";
+}
+function fixtureRows(doc,sport,date){
+ fixturePath(sport,date);
+ if(!doc||!Array.isArray(doc.matches)||(doc.date&&doc.date!==date)||(doc.sport&&doc.sport!==sport))throw Error("Fixture data mismatch");
+ const text=v=>typeof v==="string"?v.trim():"";
+ const idText=v=>typeof v==="string"||Number.isSafeInteger(v)?String(v).trim():"";
+ const results=[],seen=new Map(),conflicts=new Set();let skipped=0;
+ for(const m of doc.matches){
+  let id,a,b,league,country,time,status;
+  if(sport==="tennis"){
+   if(!Array.isArray(m)){skipped++;continue;}
+   const event=doc.events?.[m[2]];
+   id=idText(m[0]);a=text(doc.players?.[m[3]]?.name);b=text(doc.players?.[m[4]]?.name);
+   league=text(event?.title)||text(event?.name);country=text(event?.country);time=text(m[1]);status=text(m[5]);
+  }else{
+   if(!m||typeof m!=="object"||Array.isArray(m)||(m.date&&m.date!==date)){skipped++;continue;}
+   id=idText(m.id);a=text(m.a);b=text(m.b);league=text(m.competition);country=text(m.country);time=text(m.time);status=text(m.status);
+  }
+  if(!id||!a||!b){skipped++;continue;}
+  const row={matchId:sport+":"+id,date,sport:fixtureSports[sport],country,league,teamA:a,teamB:b,time,status};
+  if(seen.has(row.matchId)){if(JSON.stringify(seen.get(row.matchId))!==JSON.stringify(row))conflicts.add(row.matchId);skipped++;continue;}
+  seen.set(row.matchId,row);
+ }
+ for(const [id,row] of seen)if(!conflicts.has(id))results.push(row);else skipped++;
+ return {rows:results,skipped,sourceDate:date,updatedAt:text(doc.updatedAt)||text(doc.asOf)||text(doc.checkedAt)};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows};
