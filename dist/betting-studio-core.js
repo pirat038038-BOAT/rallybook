@@ -48,9 +48,9 @@ function scoreUpdate(db,{id,period,mode,a,b,date="",time="",minute="",correction
  if(current.length>1)throw Error("Duplicate SCORE DB period; resolve before updating");
  const old=current[0],done=old&&same(old[5],"FINAL")&&same(old[9],"OK"),terminal=["CANCELLED","WALKOVER","RETIRED","ABANDONED"].some(s=>same(m[12],s));
  if(mode!=="sim"&&terminal)throw Error("Exceptional match status; review manually");
- if(mode==="live"&&(done||same(m[12],"FINAL")))throw Error("Confirmed score cannot be replaced by LIVE");
+ if(mode==="live"&&(old&&same(old[5],"FINAL")||same(m[12],"FINAL")))throw Error("Confirmed score cannot be replaced by LIVE");
  if(mode==="final"&&done&&(!correction||!note))throw Error("Confirmed result correction requires explicit confirmation and reason");
- if(mode==="live"&&state.live&&(Number(a)<state.live.a||Number(b)<state.live.b)&&(!correction||!note))throw Error("Decreasing LIVE score requires correction and reason");
+ if(mode!=="sim"&&state.live&&(Number(a)<state.live.a||Number(b)<state.live.b)&&(!correction||!note))throw Error("Score below current LIVE requires correction and reason");
  if(mode==="sim"&&state.live&&!same(m[12],"FINAL")&&(Number(a)<state.live.a||Number(b)<state.live.b))throw Error("Projected score must not be below current score of the same period");
  let next={...db},changed=0;
  if(mode==="sim"){
