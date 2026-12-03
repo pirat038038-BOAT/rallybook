@@ -10,7 +10,7 @@ assert(api.linkPlayer(player,'2025-04-01').includes('year=2025'));
 assert(api.linkPlayer(player,'2026-04-01').includes('year=2026'));
 assert(api.linkPlayer({...player,id:99},'2025-04-01').includes('href="https://example.test/player"'));
 assert(api.linkPlayer(player,'2024-04-01').includes('href="https://example.test/player"'));
-const team={members:[{name:'One',birthDate:'2000-01-01',doublesRank:37,doublesRankDate:'2026-11-09'},{name:'Two',birthDate:'1991-03-18',doublesRank:28,doublesRankDate:'2026-11-09'}]};assert(api.age(team,'2025-04-01').includes('25 ปี'));assert(!api.rank(team,'2025-04-01').includes('#28'));assert(api.rank(team,'2026-11-09').includes('#28 คู่'));
+const team={members:[{name:'One',birthDate:'2000-01-01',doublesRank:37,doublesRankDate:'2026-11-09'},{name:'Two',birthDate:'1991-03-18',doublesRank:28,doublesRankDate:'2026-11-09'}]};assert(api.age(team,'2025-04-01').includes('25 ปี'));assert(!api.rank(team,'2025-04-01').includes('#28'));assert(api.rank(team,'2026-11-09').includes('#28</strong> คู่'));
 assert.equal(api.filterRows([{event:{title:'Brisbane',url:'https://example.test/event',level:'ATP Challenger 75'}}]).length,1);assert(api.levelMatches('ATP Challenger 75','ATP Challenger'));assert(api.levelMatches('WTA 125','Challenger'));context.window.rallyBirthdays={women:{42:'2000-01-01'}};assert.equal(context.window.RallybookDaily.opponentBio('women',2025,42,'2025-04-01',null,'FR').age,25);assert.equal(context.window.RallybookDaily.opponentBio('women',2025,99,'2025-04-01',null,null).age,null);
 const tuple=['te-1','12:00','event','a','b','completed',1,'6-1 6-2',[2,3]];
 const archive={events:{event:{title:'Historical event',gender:'women'}},players:{a:{name:'Archive A'},b:{name:'Archive B'}}};
@@ -94,3 +94,10 @@ console.log('PASS: tennis tournament counts, same-name male/female separation, e
  const routes=[...mounted.matchAll(/href="([^"]+)"/g)].map(x=>x[1]);assert.deepEqual(routes,["/daily-overview.html","/sports.html?sport=football","/index.html?section=daily","/sports.html?sport=basketball","/sports.html?sport=volleyball","/sports.html?sport=badminton","/sports.html?sport=beachvolleyball","/sports.html?sport=futsal","/sports.html?sport=baseball","/sports.html?sport=hockey","/sports.html?sport=americanfootball","/sports.html?sport=snooker","/sports.html?sport=tabletennis"]);assert.equal(new Set(routes).size,13);assert(mounted.includes('การแข่งขันทุกกีฬา')&&mounted.includes('min-height:52px')&&mounted.includes('grid-template-columns:repeat(auto-fit'));
  console.log('PASS: prominent homepage all-sports and 12 verified sport links, native/legacy shell parity, duplicate prevention, responsive grid and no private routes');
 }
+
+const rankEmphasis=api.rank({},'2026-12-03',104);
+assert(rankEmphasis.includes('<strong class="daily-rank-number" style="font-size:18px;font-weight:700;line-height:1.35">#104</strong>'));
+assert(api.rank(team,'2026-11-09').includes('>#28</strong> คู่'));
+assert(!api.rank({},'2026-12-03',0).includes('daily-rank-number'));
+assert(!api.rank({},'2026-12-03',null).includes('daily-rank-number'));
+assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
