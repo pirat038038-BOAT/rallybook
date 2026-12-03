@@ -1628,9 +1628,82 @@ function initMpFixture(){
  $("mpFixtureDate").value=accountToday();$("mpFixtureLoad").addEventListener("click",mpLoadFixtures);$("mpFixtureDate").addEventListener("change",mpResetFixtureSearch);$("mpFixtureQuery").addEventListener("input",mpRenderFixtureRows);$("mpFixtureClear").addEventListener("click",mpUnbindFixture);mpResetFixtureSearch();mpShowBinding();
 }
 
+
+/* Retrospective review of an immutable template, never a real account posting. */
+function reviewSettledRow(c,row,bills,audit){
+ if(audit.status!=="COMPLETE")return {...row,values:row.values.map(v=>({...v,net:null,gross:null,outcome:"UNRESOLVED "+audit.status})),net:null,audit};
+ const values=row.values.map((v,i)=>{
+  const p=c.labels.indexOf(bills[i].scope);
+  if(p>=0&&audit.states[p]==="NOT PLAYED")return {...v,score:"—",net:null,gross:null,outcome:"UNRESOLVED NOT PLAYED"};
+  return v;
+ });
+ return {...row,values,net:values.some(v=>v.net===null)?null:values.reduce((n,v)=>n+v.net,0),audit};
+}
+function periodActualReview(template,scores,confirmed){
+ const t=validatePeriodTemplate(template),c=t.config;
+ if(confirmed!==true||!Array.isArray(scores)||scores.length!==c.count*2)throw Error("ยืนยันผลและกรอกคะแนนรายช่วงให้ครบ");
+ scores.forEach(scoreInt);
+ const phases=c.labels.map((_,i)=>scores.slice(i*2,i*2+2).join(":")),audit=periodRulesAudit(c,phases,t.rules);
+ if(audit.status!=="COMPLETE")throw Error("ผลย้อนหลังต้องผ่าน COMPLETE: "+audit.status+" · "+audit.issues.join(" / "));
+ const latest=t.history.at(-1)||null,actualRows=Array.from({length:30},()=>scores.map(String));
+ const actual=reviewSettledRow(c,periodCalculate(c,t.bases,actualRows,t.bills,latest,t.rules)[0],t.bills,audit);
+ const scenarios=periodCalculate(c,t.bases,t.rows,t.bills,latest,t.rules).map(r=>reviewSettledRow(c,r,t.bills,periodRulesAudit(c,r.phases,t.rules)));
+ const comparisons=scenarios.map(r=>({id:r.id,score:r.total,phases:r.phases,status:r.audit.status,net:r.net,actual:actual.net,exact:r.phases.every((p,i)=>p===actual.phases[i]),delta:r.net===null||actual.net===null?null:actual.net-r.net}));
+ const valid=comparisons.filter(r=>r.net!==null),min=valid.length?Math.min(...valid.map(r=>r.net)):null,max=valid.length?Math.max(...valid.map(r=>r.net)):null;
+ return {template:t,actual,comparisons,min,max,exact:comparisons.filter(r=>r.exact).map(r=>r.id),range:actual.net===null||min===null?"UNRESOLVED":actual.net<min-1e-8?"BELOW":actual.net>max+1e-8?"ABOVE":"WITHIN"};
+}
+let mpReviewSource=null,mpReviewData=null;
+function mpReviewStatus(t){$("mpReviewStatus").textContent=t;}
+function clearMpReview(){
+ mpReviewData=null;$("mpReviewExport").disabled=true;
+ for(const id of ["mpReviewMetrics","mpReviewBills","mpReviewCompare"])$(id).replaceChildren();
+}
+function refreshMpReviewSources(){
+ try{const items=readPeriodLibrary(window.localStorage).items;accountSelectOptions("mpReviewSource",items,x=>x.template.name+" · "+x.template.config.sport);}
+ catch(e){$("mpReviewSource").replaceChildren();mpReviewStatus(e.message);}
+}
+function mpReviewSelect(){
+ clearMpReview();mpReviewSource=null;$("mpReviewScoreGrid").replaceChildren();$("mpReviewConfirm").checked=false;$("mpReviewEvidence").value="";$("mpReviewMatch").value="";$("mpReviewRun").disabled=true;
+ try{
+ const item=readPeriodLibrary(window.localStorage).items.find(x=>x.id===$("mpReviewSource").value);
+ if(!item)throw Error("เลือก Template ที่บันทึกในคลัง");
+ const t=validatePeriodTemplate(item.template);mpReviewSource=t;
+ $("mpReviewMatch").value=t.fixture?.matchId||"";$("mpReviewMatch").readOnly=!!t.fixture;
+ table("mpReviewScoreGrid",["ช่วง","A","B"],t.config.labels.map((label,i)=>[label,...[0,1].map(j=>{
+ const e=el("input");e.id="mpReviewScore"+(2*i+j);e.type="number";e.min=0;e.step=1;e.addEventListener("input",()=>{clearMpReview();$("mpReviewConfirm").checked=false;});return e;
+ })]));
+ $("mpReviewRun").disabled=false;mpReviewStatus("ใช้สำเนา Template: "+t.name+" · "+t.config.sport+" · "+t.created+" · "+(t.fixture?t.fixture.a+" – "+t.fixture.b:"กรอก Match ID เอง"));
+ }catch(e){mpReviewStatus(e.message);}
+}
+function mpRunReview(){
+ clearMpReview();
+ try{
+ if(!mpReviewSource)throw Error("เลือก Template");
+ const matchId=$("mpReviewMatch").value.trim(),evidence=$("mpReviewEvidence").value.trim();
+ if(!matchId||matchId.length>160||!evidence||evidence.length>500)throw Error("กรอก Match ID และหลักฐานผลย้อนหลัง");
+ const scores=Array.from({length:mpReviewSource.config.count*2},(_,i)=>advNum("mpReviewScore"+i)),review=periodActualReview(mpReviewSource,scores,$("mpReviewConfirm").checked);
+ mpReviewData={review,matchId,evidence,reviewedAt:new Date().toISOString()};
+ table("mpReviewMetrics",["ข้อมูล","ผลย้อนหลังตามแบบจำลอง"],[["Match ID",matchId],["คะแนนรวม",review.actual.total],["ผลรายช่วง",review.actual.phases.join(" / ")],["ผลสุทธิตามแบบจำลอง",money(review.actual.net)],["ช่วงผลจำลองที่สรุปได้",review.min===null?"—":fmt(review.min)+" ถึง "+fmt(review.max)],["ตำแหน่งในช่วง",review.range],["Scenario คะแนนตรงทุกช่วง",review.exact.join(", ")||"ไม่มี"],["หลักฐานที่กรอก",evidence]]);
+ table("mpReviewBills",["Bill","Market","ช่วง","หน่วย","ฐาน","คะแนนที่ใช้","ผลตามแบบจำลอง","P/L","เงินรับรวมทุน"],review.template.bills.map((b,i)=>[b.id,b.market,b.scope,b.unit||"DEFAULT",b.basis||"FULL",review.actual.values[i].score,review.actual.values[i].outcome,money(review.actual.values[i].net),money(review.actual.values[i].gross)]));
+ table("mpReviewCompare",["Scenario","คะแนนจำลอง","สถานะ","คะแนนตรงทุกช่วง","P/L จำลอง","P/L ย้อนหลัง","ย้อนหลัง − จำลอง"],review.comparisons.map(r=>[r.id,r.phases.join(" / "),r.status,r.exact?"YES":"—",money(r.net),money(r.actual),money(r.delta)]));
+ $("mpReviewExport").disabled=false;mpReviewStatus("ตรวจสอบย้อนหลังแล้ว · ไม่ใช่ยอดเงินจริง · ไม่มีการบันทึกบัญชี");
+ }catch(e){mpReviewStatus(e.message);}
+}
+function mpExportReview(){
+ if(!mpReviewData)return;const {review,matchId,evidence,reviewedAt}=mpReviewData;
+ const q=v=>typeof v==="number"?String(v):'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';
+ const rows=[["Match ID","Template","Template created","Reviewed at","Evidence","Scenario","Simulated phase scores","Actual phase scores","Rule status","Exact","Simulated net","Retrospective model net","Delta"],...review.comparisons.map(r=>[matchId,review.template.name,review.template.created,reviewedAt,evidence,r.id,r.phases.join(" / "),review.actual.phases.join(" / "),r.status,r.exact?"YES":"NO",r.net,r.actual,r.delta])];
+ const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="rallybook-score-real-review.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function initMpReview(){
+ $("mpReviewRefresh").addEventListener("click",refreshMpReviewSources);$("mpReviewSource").addEventListener("change",mpReviewSelect);$("mpReviewRun").addEventListener("click",mpRunReview);$("mpReviewExport").addEventListener("click",mpExportReview);
+ for(const id of ["mpReviewMatch","mpReviewEvidence"])$(id).addEventListener("input",()=>{clearMpReview();$("mpReviewConfirm").checked=false;});
+ $("mpReviewConfirm").addEventListener("change",clearMpReview);refreshMpReviewSources();
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();initMultiPeriod();initMpLibrary();initMpFixture();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();initMultiPeriod();initMpLibrary();initMpFixture();initMpReview();
