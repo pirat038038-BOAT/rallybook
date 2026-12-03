@@ -731,4 +731,27 @@ async function copyPrivateEnvelope(v,oldPass,newPass){
  return next;
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope};
+
+const backupIntervals=[15,30,60];
+function backupIntervalMs(minutes){
+ if(!backupIntervals.includes(minutes))throw Error("Choose 15, 30 or 60 minutes");
+ return minutes*60000;
+}
+async function backupDigest(bundle){
+ const d=privateBundleRead(bundle),canonical=privateBundle(d.inputs,d.log,d.journal),bytes=new TextEncoder().encode(JSON.stringify(canonical));
+ if(bytes.length>vaultLimit)throw Error("Private bundle exceeds 20 MiB");
+ return vaultB64(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+}
+async function openBackupSession(pass){
+ const salt=crypto.getRandomValues(new Uint8Array(16)),key=await vaultKey(pass,salt);
+ return {salt:vaultB64(salt),key};
+}
+async function encryptSessionBundle(bundle,session){
+ privateBundleRead(bundle);
+ const bytes=new TextEncoder().encode(JSON.stringify(bundle));if(bytes.length>vaultLimit)throw Error("Private bundle exceeds 20 MiB");
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(vaultAAD),tagLength:128},session.key,bytes);
+ return {schema:1,kind:"rallybook-odds-encrypted",kdf:"PBKDF2-SHA256",iterations:vaultIterations,cipher:"AES-256-GCM",salt:session.salt,iv:vaultB64(iv),data:vaultB64(new Uint8Array(data))};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle};
