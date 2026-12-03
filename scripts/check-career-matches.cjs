@@ -59,7 +59,7 @@ console.log('Career price A/B solid lines, inverse result colors, above-point la
 
 for(const discipline of ['singles','doubles'])for(const gender of ['men','women','mixed'])for(const side of [0,1])for(const status of ['completed','retired'])for(const winner of [true,false]){
  const html=C.matchHTML({...chartMatch,discipline,gender,side,status,winner,played:true},p);
- const color=winner?'#0057C2':'#C62828',background=winner?'#DCEEFF':'#FCE1E7';
+ const color=winner?'#0057C2':'#C62828',background=winner?'#87CEEB':'#FFC0CB';
  assert(html.includes('<td class="career-result career-result-'+(winner?'win':'loss')+'" style="background-color:'+background+';color:'+color+'">'));
  assert(html.includes('<small style="color:'+color+'">'));
  assert.equal((html.match(/background-color:/g)||[]).length,1);
