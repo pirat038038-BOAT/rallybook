@@ -647,7 +647,7 @@ function validateAccounts(book){
     if(!["sim","real"].includes(e.side)||!["deposit","withdrawal","adjustment","transfer-in","transfer-out"].includes(e.action)||!validCents(e.amount)||e.amount===0||["deposit","transfer-in"].includes(e.action)&&e.amount<0||["withdrawal","transfer-out"].includes(e.action)&&e.amount>0||!e.note.trim())throw Error("รายการเงินเข้า/ออกไม่ถูกต้อง");
     if(e.action.startsWith("transfer-")){
      if(typeof e.transferId!=="string"||!e.transferId||e.transferId.length>120||typeof e.counterparty!=="string"||e.counterparty===p.id||e.id!==e.transferId+(e.action==="transfer-out"?":out":":in"))throw Error("ข้อมูล Transfer ID ไม่ถูกต้อง");
-     const legs=transfers.get(e.transferId)||[];legs.push({pair:p.id,currency:p.currency,...e});transfers.set(e.transferId,legs);
+     const legs=transfers.get(e.transferId)||[];legs.push({...e,pair:p.id,currency:p.currency});transfers.set(e.transferId,legs);
     }else if(e.transferId!==undefined||e.counterparty!==undefined)throw Error("รายการทั่วไปไม่ควรมี Transfer ID");
    }else throw Error("ประเภทรายการไม่รองรับ");
   }
@@ -781,8 +781,8 @@ function recordTransfer(){try{
  if(!window.confirm("บันทึกการโอนภายในสองฝั่งจำนวน "+fmt(amount/100)+" THB? ไม่มีการส่งเงินจริง"))return;
  // A single storage write includes both sides; refuse if another tab changed the book.
  if(JSON.stringify(loadAccounts(store))!==JSON.stringify(book))throw Error("คลังเปลี่ยนแปลง กรุณาตรวจรายการใหม่");
- saveAccounts(store,next);$("transferAmount").value="";$("transferNote").value="";$("transferConfirm").checked=false;refreshAccounts();accountStatus("บันทึกการโอนสองฝั่งแล้ว");
- }catch(e){accountStatus(e.message);}}
+ saveAccounts(store,next);$("transferAmount").value="";$("transferNote").value="";$("transferConfirm").checked=false;refreshAccounts();$("transferStatus").textContent="บันทึกการโอนสองฝั่งแล้ว";accountStatus("บันทึกการโอนสองฝั่งแล้ว");
+ }catch(e){$("transferStatus").textContent=e.message;accountStatus(e.message);}}
 
 function accountToday(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 function accountStatus(s){$("accountStatus").textContent=s;}
