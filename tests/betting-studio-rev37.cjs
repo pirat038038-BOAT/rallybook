@@ -48,3 +48,9 @@ const dsFinal=C.databaseScenarios(end.next,"LIVE1","FT",dsValues);eq(dsFinal[2].
 const dsMixed={...sim.next,"BET DB":sim.next["BET DB"].map((r,i)=>i===1?r.map((v,j)=>j===20?"USD":v):r)};
 assert.equal(C.databaseScenarios(dsMixed,"LIVE1","FT",Array(30).fill(["2","1"])).length,60);assert.equal(JSON.stringify(sim.next),dsBefore);assert.throws(()=>C.databaseScenarios(sim.next,"LIVE1","FT",[["1","1"]]));
 console.log("PASS: 15/30 independent database scenarios, below-live guard, paired delta, currency separation and read-only operation");
+
+
+const eventLog=[["2026-12-03T13:03:00Z","DB SCORE EVENT",JSON.stringify(C.scoreEvent(end,{...opt,mode:"final",a:"3",b:"1"})),1],["2026-12-03T13:02:00Z","DB SCORE EVENT",JSON.stringify(C.scoreEvent(sim,{...opt,mode:"sim",a:"2",b:"1"})),2],["2026-12-03T13:01:00Z","DB SCORE EVENT",JSON.stringify(C.scoreEvent(live,{...opt,mode:"live",a:"1",b:"0",minute:"45"})),1],["2026-12-03T13:00:00Z","DB SCORE EVENT","{bad",1]];
+const timeline=C.scoreHistory(eventLog,"LIVE1","FT");assert.equal(timeline.length,3);assert.equal(timeline[0].mode,"live");assert.equal(timeline[0].minute,"45");assert.equal(timeline[0].totals[0].actual,null);eq(timeline[0].totals[0].live,40);eq(timeline[1].totals[0].sim,40);eq(timeline[2].totals[0].actual,180);assert.equal(timeline[2].live,null);assert.deepEqual(timeline[2].final,[3,1]);assert.equal(timeline[2].totals[0].count,2);assert.equal(C.scoreHistory(eventLog,"LIVE1","1H").length,0);
+const corrupt=JSON.parse(eventLog[0][2]);corrupt.totals[0].actualN=3;assert.equal(C.scoreHistory([[eventLog[0][0],"DB SCORE EVENT",JSON.stringify(corrupt),1]],"LIVE1","FT").length,0);eq(C.scoreHistory(eventLog,"LIVE1","FT")[1].totals[0].sim,40);assert.equal(JSON.stringify(liveDb),initial);
+console.log("PASS: recorded timeline, historical P/L snapshots, period isolation and malformed event rejection");
