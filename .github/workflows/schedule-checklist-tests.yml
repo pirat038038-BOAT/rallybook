@@ -1,0 +1,47 @@
+name: Schedule Checklist Tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/schedule_*.py'
+      - 'scripts/test_schedule_*.py'
+      - 'dist/schedule-checklist.html'
+      - '.github/workflows/schedule-checklist-tests.yml'
+  push:
+    branches:
+      - feature/schedule-checklist-v1
+    paths:
+      - 'scripts/schedule_*.py'
+      - 'scripts/test_schedule_*.py'
+      - 'dist/schedule-checklist.html'
+      - '.github/workflows/schedule-checklist-tests.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: SQLite and API tests
+        run: python -m unittest discover -s scripts -p 'test_schedule_*.py' -v
+      - name: Check inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+          html = Path('dist/schedule-checklist.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
+          assert scripts, 'No inline scripts found'
+          with tempfile.TemporaryDirectory() as tmp:
+              for i, script in enumerate(scripts):
+                  path = Path(tmp) / f'script{i}.js'
+                  path.write_text(script, encoding='utf-8')
+                  subprocess.run(['node', '--check', str(path)], check=True)
+          PY
