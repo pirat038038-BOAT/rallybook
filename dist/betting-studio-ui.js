@@ -5,7 +5,7 @@ const stamp=()=>new Date().toISOString();
 const local=["localhost","127.0.0.1","[::1]"].includes(location.hostname)||location.protocol==="file:";
 const privateSheets=new Set(["BANK DB","ATM DB","WEB DB","MEMBER DB","CONTACT DB","FINANCE TX","CRYPTO ACCOUNTS","CRYPTO WALLET","CRYPTO TX"]);
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-function backup(){download("betting-studio-backup-"+stamp().replace(/[:.]/g,"-")+".json",JSON.stringify({schema:"Rev37",db,log,cursors},null,2),"application/json");}
+function backup(){download("betting-studio-backup-"+stamp().replace(/[:.]/g,"-")+".json",JSON.stringify({schema:"Rev37",db,log,cursors,catalog},null,2),"application/json");}
 function table(el,head,rows){el.replaceChildren();const thead=el.createTHead(),tr=thead.insertRow();head.forEach(h=>{const th=document.createElement("th");th.scope="col";th.textContent=h;tr.append(th);});const body=el.createTBody();for(const row of rows){const tr=body.insertRow();for(const x of row){const td=tr.insertCell();td.textContent=String(x??"");if(["READY","DUPLICATE","ERROR"].includes(x))td.className=x;}}}
 function record(action,t,n){log.unshift([stamp(),action,t,n]);table($("logTable"),["UTC","Action","Table","Rows"],log.slice(0,100));}
 function cancel(){pending=null;$("commit").disabled=true;$("previewTable").replaceChildren();$("previewStats").replaceChildren();}
