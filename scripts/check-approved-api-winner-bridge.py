@@ -40,4 +40,22 @@ class BridgeTest(unittest.TestCase):
     if other!=sport:self.assertEqual(run(other,q)[0]['updated'],0)
    for status in ('live','completed','cancelled'):
     self.assertEqual(run(sport,q,status=status)[0]['updated'],0)
+
+class FootballDoubleChance(unittest.TestCase):
+ def test_triplets_require_one_snapshot(self):
+  now=dt.datetime(2026,12,3,10,tzinfo=dt.timezone.utc)
+  base={'id':'id','a':'Alpha','b':'Beta'}
+  common=dict(matchId='id',a='Alpha',b='Beta',sourceMatchId='11',provider='MoviOdds',source='https://moviodds.com/odds?sport=soccer',period='match',phase='source_display',market='doubleChance',unit='winner',bookmaker='Book',observationBasis='market_polled_at',checkedAt=now.isoformat())
+  qs=[dict(common,selection=k,price=1.3+i/10) for i,k in enumerate(('1X','12','X2'))]
+  row=dict(base);project=B['football_double_chance']
+  self.assertEqual(project([row],qs,now),1)
+  self.assertEqual(project([row],qs,now),0)
+  self.assertEqual(set(row['doubleChanceQuote']['prices']),{'1X','12','X2'})
+  for field,value in [('checkedAt','2026-12-02T10:00:00Z'),('bookmaker','Other'),('period','match-inplay'),('phase','opening'),('a','other'),('sourceMatchId','12'),('market','totals'),('price',1)]:
+   self.assertEqual(project([dict(base)],[*qs[:2],dict(qs[2],**{field:value})],now),0)
+  self.assertEqual(project([dict(base)],qs+[dict(qs[0],price=3.2)],now),0)
+  self.assertEqual(project([dict(base),dict(base)],qs,now),0)
+  self.assertEqual(project([dict(base)],qs+[dict(q,sourceMatchId='12') for q in qs],now),0)
+  live=dict(base);self.assertEqual(project([live],[dict(q,phase='live',period='match-inplay') for q in qs],now),1)
+  self.assertEqual(live['doubleChanceQuote']['stage'],'inplay')
 if __name__=='__main__':unittest.main(verbosity=2)

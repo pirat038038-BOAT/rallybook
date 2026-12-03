@@ -366,3 +366,9 @@ assert.equal(E.eligible({...rows[0],score:rows[0].score.map(String)},q),true);as
 assert.equal(E.evaluate({...doc,matches:rows.slice(0,3)},q).selected,null);assert.throws(()=>E.evaluate(doc,{...q,split:q.from}));assert.throws(()=>E.evaluate(doc,{...q,sport:'tennis'}));
 console.log('PASS sports-only Elo RC: chronological daily batches, verified archive identity, no same-day or holdout leakage, duplicates, result conflicts, minimum sample and scope');
 }
+
+const dcRow={...rows[0],doubleChanceQuote:{prices:{'1X':1.3,'12':1.4,'X2':1.6},stage:'unknown',period:'match',checkedAt:'2026-12-03T03:00:00Z',provider:'MoviOdds',bookmaker:'<book>'}};
+const dcIndex=S.columns('football').indexOf('Double Chance');
+assert(dcIndex>=0 && S.rowCells(dcRow,'football')[dcIndex].includes('1X 1.30 · 12 1.40 · X2 1.60') && S.rowCells(dcRow,'football')[dcIndex].includes('&lt;book&gt;'));
+assert(!S.columns('basketball').includes('Double Chance'));
+assert.equal(S.rowCells({...dcRow,doubleChanceQuote:{...dcRow.doubleChanceQuote,prices:{'1X':1.3}}},'football')[dcIndex],'—');
