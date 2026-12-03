@@ -423,6 +423,16 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await page.getByLabel("Observed or assumed odds B",{exact:true}).fill("1.9");
   assert.equal(await page.getByRole("button",{name:"Export hedge forecast CSV",exact:true}).isEnabled(),false);
   await click("Calculate hedge forecast");await status("Confirm mutually exclusive two-outcome scope first");
+  await page.getByText("Multi-Step Hedge · Execution Stress Test",{exact:true}).click();
+  for(const [label,value] of [["Stress entry A odds","1.88"],["Stress existing A stake","1000"],["Stress A winning profit fee (%)","0"],["Stress additional exposure cap","1000"],["Stress target minimum P/L","0"],["Stress tolerated loss","100"],["Stress reduction of B winning odds premium (%)","10"]])await page.getByLabel(label,{exact:true}).fill(value);
+  await page.getByLabel("Hypothetical hedge steps CSV",{exact:true}).fill("Stake_B,Odds_B,Fee_percent\n400,2.1,0\n455,2.2,0");
+  await page.getByLabel("Confirm stress test two-outcome scope",{exact:true}).check();await click("Calculate execution stress");await status("คำนวณ Execution Stress แล้ว");
+  assert.ok(await page.getByRole("img",{name:"Execution stress · minimum P/L",exact:true}).isVisible());
+  const stressFile=await download("Export execution stress CSV"),stressText=fs.readFileSync(stressFile,"utf8");
+  assert.ok(stressText.includes("Prefix filled 2"));assert.ok(stressText.includes("Price shock"));assert.ok(stressText.includes("No additional exposure"));
+  await page.getByLabel("Stress additional exposure cap",{exact:true}).fill("800");
+  await page.getByLabel("Confirm stress test two-outcome scope",{exact:true}).check();await click("Calculate execution stress");await status("Planned additional exposure exceeds cap");
+  assert.equal(await page.getByRole("button",{name:"Export execution stress CSV",exact:true}).isEnabled(),false);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   console.log("PASS: 18 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
