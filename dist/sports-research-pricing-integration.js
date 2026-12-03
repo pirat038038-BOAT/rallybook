@@ -1,0 +1,8 @@
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RallybookPricingIntegration=api})(typeof globalThis!=='undefined'?globalThis:this,function(){'use strict';
+const types=['odds','book','history'],sheets={odds:'02 Odds Database',book:'06 Bookmakers',history:'09 History Backtest'};
+function audit(data,A){const map=new Map(),get=id=>{if(!map.has(id))map.set(id,{id,odds:[],book:[],history:[]});return map.get(id)};for(const t of types)for(const r of data[t]||[])get(r.matchId)[t].push(r);
+const histories=new Map(A.history(data.history||[]).map(r=>[r.matchId,r]));
+return [...map.values()].map(g=>{const distinct=new Map();for(const r of g.odds){const key=JSON.stringify([r.date,r.sport,r.event,r.a,r.b]);distinct.set(key,r)}const meta=distinct.size===1?[...distinct.values()][0]:null;const hs=histories.get(g.id);const status=!g.odds.length?'No master record':distinct.size!==1?'Conflicting master records':!g.book.length||!g.history.length?'Missing archive':hs.status!=='Complete'?'History incomplete':'Linked by ID';return {id:g.id,date:meta?.date??'',sport:meta?.sport??'',event:meta?.event??'',a:meta?.a??'',b:meta?.b??'',odds:g.odds.length,book:g.book.length,history:g.history.length,sources:new Set(g.book.map(r=>r.bookmaker)).size,historyStatus:hs?.status??'No history',status}}).sort((a,b)=>a.id.localeCompare(b.id))}
+function check(stores,plan,limit=10000){return types.every(t=>{const s=stores[t].snapshot(),p=plan[t];return p&&p.revision===s.revision&&s.rows.length+p.good.length<=limit})}
+return {types,sheets,audit,check};
+});
