@@ -33,3 +33,13 @@ assert.equal(Archive.preview('book',[bh,...quotes],qb.good).good.length,0);
 assert.equal(Archive.preview('history',R.parse(R.csv([hh,...hp.good.map(r=>Archive.raw('history',r))]))).good.length,3);
 for(const id of ['arc-book-append','arc-history-append','arc-history-chart','arc-history-match'])assert.ok(ids.includes(id),id);
 console.log('Archive regression passed: original Excel headers/demo rows, dates, duplicates, source aggregation, stage completeness, order and roundtrip.');
+
+const Integration=require('../dist/sports-research-pricing-integration.js');
+const master={matchId:'DEMO-001',date:'2026-11-01T12:00:00',sport:'Tennis',event:'Example match 01',a:'Player A01',b:'Player B01'};
+const audit=Integration.audit({odds:[master,{...master,matchId:'X'},{...master,matchId:'X',a:'different'}],book:[...qb.good,{...qb.good[0],matchId:'ORPHAN'}],history:hp.good},Archive);
+assert.equal(audit.find(x=>x.id==='DEMO-001').status,'Linked by ID');assert.equal(audit.find(x=>x.id==='DEMO-001').sources,4);assert.equal(audit.find(x=>x.id==='ORPHAN').status,'No master record');assert.equal(audit.find(x=>x.id==='X').status,'Conflicting master records');assert.equal(audit.find(x=>x.id==='X').a,'');
+assert.equal(Integration.audit({odds:[master],book:qb.good,history:hp.good.slice(0,2)},Archive)[0].status,'History incomplete');
+assert.equal(Integration.audit({odds:[master],book:qb.good,history:[]},Archive)[0].status,'Missing archive');
+let rev=0;const stores=Object.fromEntries(Integration.types.map(t=>[t,{snapshot:()=>({revision:rev,rows:[]})}]));const plan=Object.fromEntries(Integration.types.map(t=>[t,{revision:0,good:[master]}]));assert.ok(Integration.check(stores,plan));assert.ok(!Integration.check(stores,plan,0));rev++;assert.ok(!Integration.check(stores,plan));
+for(const id of ['int-file','int-commit','int-audit','int-log','int-error-export','int-log-export'])assert.ok(ids.includes(id),id);
+console.log('Workbook integration: exact IDs, missing and conflicting master data, incomplete histories, stale revisions and capacity checks passed.');
