@@ -268,4 +268,40 @@ function reconciliationHistory(input,db,ledger,linkId,{from="",to="",period="day
 }
 function signedCents(value){const s=String(value).trim();return s.startsWith("-")?-parseCents(s.slice(1)):parseCents(s);}
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext,simLedger,simHistory,parseCents,planPosting,reverseSim,validateSimLinks,simTotalHistory,realAccountRefs,validateReconciliation,reconciliationHistory,signedCents};});
+
+const statementHead=["Date","Closing balance","Currency","Reference"];
+function statementPreview(input,db,ledger,linkId,rows,mapping,recorded,today){
+ const data=validateReconciliation(input,db,ledger),link=data.links.find(l=>l.id===linkId);
+ if(!link||!dateOK(today)||!Array.isArray(rows)||rows.length>10001||!Array.isArray(mapping)||mapping.length!==4||mapping.slice(0,3).some(i=>!Number.isInteger(i)||i<0||i>=256)||!Number.isInteger(mapping[3])||mapping[3]<-1||mapping[3]>=256||new Set(mapping.filter(i=>i>=0)).size!==mapping.filter(i=>i>=0).length)throw Error("Select account, header mapping and valid statement");
+ const stamp=time(recorded),existing=new Map(data.checkpoints.filter(c=>c.linkId===linkId).map(c=>[c.date,c])),seen=new Map(),result=[],conflicts=new Set();
+ for(let i=1;i<rows.length;i++){const raw=rows[i];if(!Array.isArray(raw)||!raw.some(v=>str(v)))continue;
+  try{const [date,balance,currency,note]=mapping.map(j=>j<0?"":str(raw[j]));
+   if(!dateOK(date)||date<link.start||date>today)throw Error("Date must be YYYY-MM-DD within comparison range");
+   if(currency.toUpperCase()!==link.currency)throw Error("Currency mismatch");
+   if(note.length>500)throw Error("Reference too long");
+   const actual=signedCents(balance),r={row:i+1,date,actual,currency:link.currency,note,status:"READY",reason:""};
+   const old=existing.get(date),prior=seen.get(date);
+   if(old){r.status=old.actual===actual?"DUPLICATE":"ERROR";r.reason=old.actual===actual?"Existing closing balance":"Conflicts with saved checkpoint";}
+   else if(prior){r.status=prior.actual===actual?"DUPLICATE":"ERROR";r.reason=prior.actual===actual?"Repeated input date":"Conflicting closing balances in input";if(prior.actual!==actual)conflicts.add(date);}
+   else seen.set(date,r);
+   result.push(r);
+  }catch(e){result.push({row:i+1,date:str(raw[mapping[0]]),actual:null,currency:"",note:"",status:"ERROR",reason:e.message});}
+ }
+ for(const r of result)if(r.status==="READY"&&conflicts.has(r.date)){r.status="ERROR";r.reason="Conflicting closing balances in input";}
+ const ready=result.filter(r=>r.status==="READY");
+ if(data.checkpoints.length+ready.length>10000)throw Error("Checkpoint capacity exceeded");
+ return {rows:result,ready:ready.map(r=>({linkId,date:r.date,actual:r.actual,source:"STATEMENT",note:r.note,recorded:stamp}))};
+}
+function consolidatedReconciliation(input,db,ledger,{currency,group="all",from="",to="",period="day",threshold=5}={}){
+ const data=validateReconciliation(input,db,ledger),l=simLedger(ledger);
+ if(!/^[A-Z]{3}$/.test(currency||"")||!["all","CASH","BANK","BOOKMAKER","CRYPTO","OTHER"].includes(group)||!["day","week","month","year"].includes(period)||from&&!dateOK(from)||to&&!dateOK(to)||from&&to&&from>to||!Number.isFinite(threshold)||threshold<0||threshold>100000)throw Error("Invalid consolidated filters");
+ const accounts=new Map(l.accounts.map(a=>[a.id,a])),links=data.links.filter(x=>x.currency===currency&&(group==="all"||accounts.get(x.simId).group===group)),ids=new Set(links.map(x=>x.id)),events=new Map(),byAccount=new Map();
+ for(const e of l.entries){if(!byAccount.has(e.account))byAccount.set(e.account,[]);byAccount.get(e.account).push(e);}
+ const byLink=new Map();for(const c of data.checkpoints){if(!ids.has(c.linkId))continue;if(!byLink.has(c.linkId))byLink.set(c.linkId,[]);byLink.get(c.linkId).push(c);}
+ for(const link of links){const a=accounts.get(link.simId),es=byAccount.get(a.id)||[],cs=(byLink.get(link.id)||[]).sort((a,b)=>a.date.localeCompare(b.date));let balance=a.opening,i=0;for(const c of cs){while(i<es.length&&es[i].date<=c.date){balance=es[i++].balance;}if(from&&c.date<from||to&&c.date>to)continue;const g=events.get(c.date)||{date:c.date,matched:0,sim:0n,real:0n};g.matched++;g.sim+=BigInt(balance);g.real+=BigInt(c.actual);events.set(c.date,g);}}
+ const safe=n=>{if(n>BigInt(Number.MAX_SAFE_INTEGER)||n< -BigInt(Number.MAX_SAFE_INTEGER))throw Error("Aggregate exceeds safe integer limit");return Number(n);},grouped=new Map();
+ for(const e of [...events.values()].sort((a,b)=>a.date.localeCompare(b.date))){const k=ledgerPeriod(e.date,period),complete=e.matched===links.length,old=grouped.get(k);const v={period:k,date:e.date,matched:e.matched,total:links.length,coverage:links.length?100*e.matched/links.length:null,simulated:complete?safe(e.sim):null,actual:complete?safe(e.real):null,difference:complete?safe(e.sim-e.real):null,variance:complete&&e.real!==0n?100*Number(e.sim-e.real)/Math.abs(Number(e.real)):null};v.status=!complete?"INCOMPLETE":v.variance===null?(v.difference===0?"OK":"ZERO BASE"):Math.abs(v.variance)>threshold?"ALERT":"OK";if(!old||complete||old.matched!==old.total)grouped.set(k,v);}
+ return [...grouped.values()];
+}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext,simLedger,simHistory,parseCents,planPosting,reverseSim,validateSimLinks,simTotalHistory,realAccountRefs,validateReconciliation,reconciliationHistory,signedCents,statementHead,statementPreview,consolidatedReconciliation};});
