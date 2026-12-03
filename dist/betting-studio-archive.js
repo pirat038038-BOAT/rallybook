@@ -145,4 +145,47 @@ function evaluatePlan(C,db,archive,plan,ctx=scenarioContext(db,archive)){
  })};
 }
 
-return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext};});
+
+/* Separate hypothetical ledger. Integer hundredths, no payments or real-account writes. */
+function simLedger(input){
+ const data=input===undefined?{accounts:[],transactions:[]}:input;
+ if(!data||!Array.isArray(data.accounts)||!Array.isArray(data.transactions)||data.accounts.length>200||data.transactions.length>10000)throw Error("Invalid simulation ledger capacity");
+ const idOK=(s,p)=>typeof s==="string"&&s.startsWith(p)&&/^[A-Za-z0-9-]{1,80}$/.test(s.slice(p.length));
+ const cents=(n,positive=false)=>Number.isSafeInteger(n)&&n>=(positive?1:0)&&n<=100000000000000;
+ const accounts=new Map(),ids=new Set(),entries=[],transactions=[];
+ for(const a of data.accounts){
+  if(!a||!idOK(a.id,"SIM-")||accounts.has(a.id)||typeof a.name!=="string"||!a.name.trim()||a.name.length>120||!["CASH","BANK","BOOKMAKER","CRYPTO","OTHER"].includes(a.group)||!/^[A-Z]{3}$/.test(a.currency)||!dateOK(a.date)||!cents(a.opening))throw Error("Invalid simulated account");
+  accounts.set(a.id,{id:a.id,name:a.name.trim(),group:a.group,currency:a.currency,date:a.date,opening:a.opening,balance:a.opening});
+ }
+ let last="";
+ for(const t of data.transactions){
+  if(!t||!idOK(t.id,"STX-")||ids.has(t.id)||!dateOK(t.date)||t.date<last||!["DEPOSIT","WITHDRAW","TRANSFER","ADJUST_PLUS","ADJUST_MINUS"].includes(t.type)||typeof t.from!=="string"||typeof t.to!=="string"||!cents(t.amount,true)||typeof t.note!=="string"||t.note.length>500)throw Error("Invalid or out-of-order simulated transaction");
+  const a=accounts.get(t.from),b=accounts.get(t.to),transfer=t.type==="TRANSFER",debit=["WITHDRAW","ADJUST_MINUS"].includes(t.type);
+  if(transfer?(!a||!b||a===b||a.currency!==b.currency):debit?(!a||t.to!==""):(!b||t.from!==""))throw Error("Invalid simulation account or currency");
+  if(a&&t.date<a.date||b&&t.date<b.date||a&&a.balance<t.amount||b&& !cents(b.balance+t.amount))throw Error("Date before account opening, insufficient simulated balance or limit");
+  ids.add(t.id);last=t.date;
+  const clean={id:t.id,date:t.date,type:t.type,from:t.from,to:t.to,amount:t.amount,note:t.note};
+  transactions.push(clean);
+  if(a){a.balance-=t.amount;entries.push({...clean,account:a.id,currency:a.currency,delta:-t.amount,balance:a.balance});}
+  if(b){b.balance+=t.amount;entries.push({...clean,account:b.id,currency:b.currency,delta:t.amount,balance:b.balance});}
+ }
+ const list=[...accounts.values()];
+ return {data:{accounts:list.map(({balance,...a})=>a),transactions},accounts:list,entries};
+}
+function ledgerPeriod(d,period){
+ if(period==="day")return d;if(period==="month")return d.slice(0,7);if(period==="year")return d.slice(0,4);
+ if(period==="week"){const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x.toISOString().slice(0,10);}
+ throw Error("Invalid ledger period");
+}
+function simHistory(input,account,period="day"){
+ const l=simLedger(input),a=l.accounts.find(x=>x.id===account);if(!a)return [];
+ const groups=new Map(),openingKey=ledgerPeriod(a.date,period);groups.set(openingKey,{period:openingKey,opening:a.opening,in:0,out:0,closing:a.opening,count:0});
+ for(const e of l.entries.filter(e=>e.account===account)){
+  const k=ledgerPeriod(e.date,period),g=groups.get(k)||{period:k,opening:e.balance-e.delta,in:0,out:0,closing:e.balance-e.delta,count:0};
+  if(e.delta>0)g.in+=e.delta;else g.out-=e.delta;g.closing=e.balance;g.count++;groups.set(k,g);
+ }
+ return [...groups.values()];
+}
+function parseCents(value){const s=String(value).trim();if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(s))throw Error("Use nonnegative amount with up to two decimals");const [a,b=""]=s.split("."),v=Number(a)*100+Number(b.padEnd(2,"0"));if(!Number.isSafeInteger(v)||v>100000000000000)throw Error("Amount limit");return v;}
+
+return {MAX,head,validate,plan,fromFeed,manual,series,overview,phaseSummary,outcome,resultMark,marketCoverage,collectFeeds,lineMovement,phaseChart,quoteScenario,multiQuoteScenario,validatePlans,evaluatePlan,scenarioContext,simLedger,simHistory,parseCents};});
