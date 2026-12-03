@@ -715,4 +715,20 @@ async function rotatePrivateEnvelope(v,oldPass,newPass){
  return next;
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope};
+
+function vaultSlotKey(slot){
+ if(!["default","1","2","3","4"].includes(slot))throw Error("Unknown workspace slot");
+ return slot==="default"?"encrypted-private-bundle":"encrypted-private-bundle-"+slot;
+}
+function vaultStorageReport(current,history){
+ const present=current!==undefined,valid=!present||vaultEnvelopeShape(current),entries=vaultHistoryRead(history);
+ return {present,valid,currentChars:present&&valid?current.data.length:0,versions:entries.length,historyChars:entries.reduce((sum,e)=>sum+e.envelope.data.length,0)};
+}
+async function copyPrivateEnvelope(v,oldPass,newPass){
+ const decoded=await decryptPrivateBundle(v,oldPass),bundle=privateBundle(decoded.inputs,decoded.log,decoded.journal);
+ const next=await encryptPrivateBundle(bundle,newPass);
+ if(!inspectPrivateBundle(await decryptPrivateBundle(next,newPass),bundle).identical)throw Error("Copy verification failed");
+ return next;
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope};
