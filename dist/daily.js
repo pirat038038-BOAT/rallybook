@@ -32,7 +32,7 @@ function money(e){
 // each map to one tier in the site's historical records. Mark those as estimates.
 function itfTier(event){
  const explicit=/(?:^|[^a-z0-9])([WM])[ _-]?(\d{2,3})(?![a-z0-9])/i;
- const match=explicit.exec(event.level||'')||explicit.exec(event.title||'');
+ const match=explicit.exec(event.level||'')||explicit.exec(event.title||'')||explicit.exec((event.surfaceSource||'').replace(/\/en\/tournament\//,' '));
  if(match)return {level:'ITF '+match[1].toUpperCase()+match[2]};
  const tiers={15000:'W15',40000:'W50',60000:'W75',100000:'W100'};
  if(/^ITF/i.test(event.level)&&event.gender==='women'&&event.currency==='USD'&&/\/2026\//.test(event.url)&&tiers[event.prize])
@@ -44,8 +44,14 @@ function dailyLevel(event){
  const title=String(event.title||''),level=String(event.level||''),url=String(event.url||'');
  const evidence=title+' '+level+' '+url;
  if(/\bUTR\b/i.test(title+' '+level)||/\/utr-/i.test(url))return 'UTR Series';
+ if(/\bWorld TeamTennis\b/i.test(title))return 'Team competition';
+ const officialWta=String(event.surfaceSource||event.metadataSource||'');
+ if(/^https:\/\/www\.wtatennis\.com\/tournaments\/(1118|2056)\//.test(officialWta)&&/\/2026(?:\/|$)/.test(officialWta))return 'WTA 125';
+ const tier=/(?:^|\b)(ATP|WTA)\s*[-_ ]?\s*(250|500|1000|125)\b/i.exec(title+' '+level);if(tier&&!(tier[1].toUpperCase()==='ATP'&&tier[2]==='125'))return tier[1].toUpperCase()+' '+tier[2];
+ const ch=/\b(?:ATP\s+)?Challenger\s*[-_ ]?\s*(50|75|80|90|100|110|125|175)\b/i.exec(level+' '+title);if(ch&&event.gender!=='women')return 'ATP Challenger '+ch[1];
  if(/\bwheelchair\b/i.test(evidence))return 'Wheelchair';
- if(/\bjunior(?:s)?\b|\b(?:J30|J60|J100|J200|J300|J500)\b/i.test(evidence))return 'Junior';
+ const junior=/\bJ(30|60|100|200|300|500)\b/i.exec(evidence);if(junior)return 'Junior J'+junior[1];
+ if(/\bjunior(?:s)?\b/i.test(evidence))return 'Junior';
  if(/\bNCAA\b|\bcollege tennis\b|\buniversity tennis\b/i.test(evidence))return 'College';
  if(/\bexhibition\b/i.test(evidence))return 'Exhibition';
  if(/\b(?:Davis Cup|Billie Jean King Cup|Fed Cup|United Cup|Laver Cup|ATP Cup|Hopman Cup)\b/i.test(title.replace(/-/g,' ')))return 'Team competition';
@@ -54,7 +60,7 @@ function dailyLevel(event){
  if(/^ITF/i.test(level)||/\bITF\b/i.test(title))return itfTier(event).level;
  if((level==='Challenger'||/\bchallenger\b/i.test(title))&&event.gender==='men')return /^ATP Challenger/i.test(level)?level:'ATP Challenger';
  if(/^WTA\s*125\b/i.test(title)||/^WTA\s*125\b/i.test(level))return 'WTA 125';
- return level||'ไม่ระบุระดับ';
+ return /^(?:unconfirmed|ยังไม่ยืนยันระดับ|ไม่ระบุระดับ)$/i.test(level)||!level?'ยังไม่ยืนยันระดับ':level;
 }
 function levelMatches(level,category){
  if(!category)return true;
@@ -66,9 +72,10 @@ function levelMatches(level,category){
  if(category==='ATP Challenger')return level.startsWith('ATP Challenger');
  if(category==='ATP'||category==='WTA')return level.startsWith(category)&&!challenger;
  if(category==='ITF')return level.startsWith('ITF');
+ if(category==='Junior')return level.startsWith('Junior');
  return level===category;
 }
-function levelLabel(level){if(/^ITF [WM]\d+$/.test(level))return level.replace(' ','_');if(level==='ITF')return 'ITF · ยังไม่ระบุระดับย่อย';return level==='WTA 125'?'WTA 125 (WTA Challenger)':level}
+function levelLabel(level){if(['ATP','WTA','ATP Challenger'].includes(level))return level+' · ยังไม่ระบุระดับย่อย';if(level==='unconfirmed'||level==='ยังไม่ยืนยันระดับ'||level==='ไม่ระบุระดับ')return 'ยังไม่ยืนยันระดับ';if(/^ITF [WM]\d+$/.test(level))return level.replace(' ','_');if(level==='ITF')return 'ITF · ยังไม่ระบุระดับย่อย';return level==='WTA 125'?'WTA 125 (WTA Challenger)':level}
 function searchKey(value){return String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'')}
 function isChallenger(event){return /challenger/i.test((event.level||'')+' '+(event.title||''))||/^WTA\s*125\b/i.test(event.level||'')}
 function verifiedStatus(status,date,time,checkedAt){if(!time&&date<TODAY&&['scheduled','live','unconfirmed'].includes(status))return 'unconfirmed';const start=Date.parse(date+'T'+(time||'23:59')+':00+07:00');const stale=checkedAt&&Date.now()-Date.parse(checkedAt)>90*60000&&Date.now()-start>90*60000;return ['scheduled','live','unconfirmed'].includes(status)&&(Date.now()-start>6*3600000||stale)?'unconfirmed':status}
@@ -386,7 +393,7 @@ function bindTournamentSearch(host,groups,describe,onSelection,onShow=()=>{},spo
  host.onchange=e=>{const master=host.querySelector('[data-tournament-master]');if(master&&e?.target===master){changeVisible(master.checked?'select':'clear');return}onSelection(new Set(entries().filter(e=>e.box.checked).map(e=>e.g.key)));apply()};
  bindTournamentPresets(panel,groups,sport,()=>entries().filter(e=>e.box.checked).map(e=>e.g.key),next=>{for(const e of entries())e.box.checked=next.has(e.g.key);onSelection(next);apply()});apply();
 }
-function resetTournamentSearch(host){const p=host?.previousElementSibling;if(p?.hasAttribute('data-tournament-search-panel')){for(const k of ['search','country','status','level','price'])p.querySelector('[data-tournament-'+k+']').value='';p.querySelector('[data-tournament-selected]').checked=false;p.querySelector('[data-tournament-favorite-only]').checked=false;p.querySelector('[data-tournament-sort]').value='country';p.querySelector('[data-tournament-visible]').textContent=''}}
+function resetTournamentSearch(host){const p=host?.previousElementSibling;if(p?.hasAttribute('data-tournament-search-panel')){for(const k of ['search','country','status','price'])p.querySelector('[data-tournament-'+k+']').value='';const level=p.querySelector('[data-tournament-level]');if(level){for(const box of level.querySelectorAll('input[data-level-choice]'))box.checked=false;const summary=level.querySelector('summary');if(summary)summary.textContent='ทุกระดับ';level.open=false;}p.querySelector('[data-tournament-selected]').checked=false;p.querySelector('[data-tournament-favorite-only]').checked=false;p.querySelector('[data-tournament-sort]').value='country';p.querySelector('[data-tournament-visible]').textContent=''}}
 function tournamentGroups(rows){
  const groups=new Map(),seen=new Set();
  for(const r of rows){if(r.id&&seen.has(r.id))continue;if(r.id)seen.add(r.id);const e=r.event,key=e.groupKey||e.url;let g=groups.get(key);
