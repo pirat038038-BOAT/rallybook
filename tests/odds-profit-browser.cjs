@@ -102,6 +102,8 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   const archiveResponse=()=>page.waitForResponse(r=>r.url().endsWith("/odds-history/football/2026-12-03.json.gz"));
   let next=fixtureResponse(),nextArchive=archiveResponse();await page.getByLabel("Data mode",{exact:true}).selectOption("auto");await Promise.all([next,nextArchive]);
   await page.getByText(/อ่านคลังราคาสำเร็จ/).waitFor();
+  assert.equal(await page.getByLabel("Archive Bookmaker",{exact:true}).inputValue(),"Demo Book");
+  assert.equal(await page.getByLabel("Chart time basis",{exact:true}).inputValue(),"checkedAt");assert.ok(await graph.isVisible());
   assert.equal(await page.evaluate(()=>logInputs[12].value),"Manual Alpha");
   assert.equal(await page.evaluate(()=>logInputs[5].value),"1.91");
   fixtureFail=true;next=fixtureResponse();await page.clock.fastForward(3600000);await next;
