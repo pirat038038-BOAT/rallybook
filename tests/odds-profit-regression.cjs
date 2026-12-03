@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange}=require('../dist/odds-profit-core.js');
+const {defaults,validate,calc,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups}=require('../dist/odds-profit-core.js');
 console.log('Core assertions:',tests());
 const x=defaults();
 assert.deepEqual(validate(x),[]);
@@ -126,6 +126,19 @@ assert.throws(()=>manualJournalRead({schema:1,events:[...removed.events,{...crea
 assert.throws(()=>manualJournalRead({schema:1,events:[created.events[0],{...edited.events[1],before:{...manualQuote,price:8}}]}));
 assert.throws(()=>normalizeManualQuote({...manualQuote,market:"totals",selection:"Over"}));
 assert.throws(()=>normalizeManualQuote({...manualQuote,price:1}));assert.throws(()=>normalizeManualQuote({...manualQuote,date:"2026-02-30"}));
+const trendFixture={sport:"Football",matchId:"football:f-1",date:"2026-12-03",teamA:"Alpha",teamB:"Beta"};
+const t1={...manualQuote,selection:"1",at:"2026-12-03T00:00:00Z",price:2},t2={...t1,at:"2026-12-03T01:00:00Z",price:2.2};
+const trend=manualTrendGroups([t2,t1,{...t1,source:"Other"},{...t1,teamB:"Different"},{...t1,price:1}],trendFixture);
+assert.equal(trend.groups.length,2);assert.equal(trend.excluded,1);
+assert.deepEqual(trend.groups.find(g=>g.source==="Manual record").series[0].points.map(p=>p.price),[2,2.2]);
+assert.equal(manualTrendGroups([t1,{...t1,price:3}],trendFixture).conflicts,1);
+assert.equal(manualTrendGroups(removed.records).groups.length,0);
+const autoTrend={...chartQuote,market:"1x2",selection:"1",period:"full",unit:"match",bookmaker:"Book 1"};
+const combo=combinedTrendGroups([autoTrend,{...autoTrend,selection:"2"},{...autoTrend,period:"half"},{...autoTrend,bookmaker:"Book 2"}],[t1,t2],trendFixture);
+assert.equal(combo.groups.length,1);assert.equal(combo.groups[0].series[0].selection,"Archive");assert.equal(combo.groups[0].series[1].points.length,2);
+assert.equal(combinedTrendGroups([autoTrend],[{...t1,date:"2026-12-02"}],trendFixture).groups.length,0);
+assert.equal(combinedTrendGroups([autoTrend],[{...t1,teamA:"Other"}],trendFixture).groups.length,0);
+assert.equal(combinedTrendGroups([autoTrend],[{...t1,selection:"2"}],trendFixture).groups.length,0);
 const html=fs.readFileSync('dist/odds-profit-studio.html','utf8');
 new vm.Script(html.match(/<script>\s*([\s\S]*)<\/script>/)[1]);
 new vm.Script(fs.readFileSync('dist/odds-profit-import.js','utf8'));
