@@ -553,10 +553,11 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
  if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
   rows,report=collect(now,days);return rows,[report]
  remaining=None;minute=None;blocked=False
- def network(url):
+ def network(url,on_reserved=None):
   nonlocal remaining,minute,blocked
   if blocked or remaining is not None and remaining<=0 or minute is not None and minute<=0:raise Deferred('Provider quota unavailable')
   reserve(ledger_path,dt.datetime.now(dt.timezone.utc),paced=True)
+  if on_reserved is not None:on_reserved()
   req=urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
   try:
    with urllib.request.urlopen(req,timeout=7) as res:
@@ -576,6 +577,12 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
     except (OSError,ValueError,TypeError):raise Deferred('Provider rate limit; unable to persist cooldown') from None
    raise
  get=request or network
+ def optional_get(url,mark):
+  # A locally deferred request must not start an endpoint retry cooldown.
+  # Once reserved, record before I/O even if the provider returns an error.
+  if request is not None:
+   mark();return request(url)
+  return network(url,on_reserved=mark)
  candidates=[]
  try:reference=player_reference_index(read_json(calendar_path,{'schema':1}),now)
  except (OSError,ValueError,TypeError,KeyError,AttributeError):reference={}
@@ -628,8 +635,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   year=next((y for y in order if due(y)),None)
   if year is not None and report['status'] in ('ok','partial'):
    if candidates:report['detailRecoveryStatus']='calendar_priority'
-   record_attempt(f'calendar:{year}')
-   q=calendar_events(get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year})),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
+   q=calendar_events(optional_get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year}),lambda:record_attempt(f'calendar:{year}')),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
    partial=bool(q['rejected'] or q['paginationIncomplete'] or not q['events'])
    old=cache['seasons'].get(str(year),{})
    if partial:
@@ -657,8 +663,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    if kind:
     try:
      if candidates:report['detailRecoveryStatus']='catalog_priority'
-     record_attempt(f'catalog:{kind}')
-     q=catalog_entries(get(CATALOG_URLS[kind]),kind,dt.datetime.now(dt.timezone.utc) if request is None else now)
+     q=catalog_entries(optional_get(CATALOG_URLS[kind],lambda:record_attempt(f'catalog:{kind}')),kind,dt.datetime.now(dt.timezone.utc) if request is None else now)
      catalogs[kind]=q;save_json(calendar_path,cache)
      reports.append({'provider':PROVIDER,'scope':'reference_catalog','catalog':kind,'date':None,'status':'ok','matches':0,'entries':len(q['entries']),'source':CATALOG_URLS[kind]})
     except (Deferred,OSError,ValueError,KeyError,TypeError,AttributeError) as e:
@@ -666,10 +671,11 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    elif candidate is not None and retry_ready('result_detail'):
     # Use the same optional slot; record the individual attempt before I/O.
     try:
-     detail_attempts[detail_attempt_key(candidate)]=now.isoformat()
-     cache['resultDetailAttempts']=dict(sorted(detail_attempts.items(),key=lambda item:item[1],reverse=True)[:1000])
-     record_attempt('result_detail')
-     row=recover_result_detail(candidate,get('https://api.badmintonapi.com/v1/events/'+candidate['id']),dt.datetime.now(dt.timezone.utc) if request is None else now,days)
+     def mark_detail():
+      detail_attempts[detail_attempt_key(candidate)]=now.isoformat()
+      cache['resultDetailAttempts']=dict(sorted(detail_attempts.items(),key=lambda item:item[1],reverse=True)[:1000])
+      record_attempt('result_detail')
+     row=recover_result_detail(candidate,optional_get('https://api.badmintonapi.com/v1/events/'+candidate['id'],mark_detail),dt.datetime.now(dt.timezone.utc) if request is None else now,days)
      rows.append(row)
      report['detailRecoveryStatus']='recovered';report['detailRecoveredMatches']=1
      reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':row['date'],'status':'ok','matches':1,'source':URL,'candidateMatches':len(candidates)})
@@ -692,9 +698,10 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
     name=choose_player_query([*player_names,*search_names(rows)],search,now,player_attempts)
     if name:
      try:
-      player_attempts[name.casefold()]=now.isoformat()
-      cache['playerSearchAttempts']=dict(sorted(player_attempts.items(),key=lambda kv:kv[1],reverse=True)[:2000]);save_json(calendar_path,cache)
-      q=player_search(get(SEARCH_URL+'?'+urllib.parse.urlencode({'q':name,'kind':'player','limit':10})),name,dt.datetime.now(dt.timezone.utc) if request is None else now)
+      def mark_player():
+       player_attempts[name.casefold()]=now.isoformat()
+       cache['playerSearchAttempts']=dict(sorted(player_attempts.items(),key=lambda kv:kv[1],reverse=True)[:2000]);save_json(calendar_path,cache)
+      q=player_search(optional_get(SEARCH_URL+'?'+urllib.parse.urlencode({'q':name,'kind':'player','limit':10}),mark_player),name,dt.datetime.now(dt.timezone.utc) if request is None else now)
       search[name.casefold()]=q
       cache['playerSearch']=dict(sorted(search.items(),key=lambda kv:kv[1].get('checkedAt',''),reverse=True)[:2000]);save_json(calendar_path,cache)
       reports.append({'provider':PROVIDER,'scope':'player_search','date':None,'status':'ok','matches':0,'candidates':len(q['candidates']),'cachedQueries':len(cache['playerSearch']),'source':SEARCH_URL,'bindingStatus':'unverified_candidates'})
