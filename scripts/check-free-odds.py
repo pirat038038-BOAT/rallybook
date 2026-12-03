@@ -983,6 +983,9 @@ for sport in ('football','basketball','volleyball','badminton'):
    ('2026-12-06','2026-12-06T12:00:00Z','d4'),
    ('2026-12-09','2026-12-09T12:00:00Z','d7'),
    ('2026-12-10','2026-12-10T12:00:00Z','d8'),
+   ('2026-12-16','2026-12-16T12:00:00Z','d14'),
+   ('2027-01-01','2027-01-01T12:00:00Z','d30'),
+   ('2027-01-02','2027-01-02T12:00:00Z','d31'),
    ('2026-12-07','2026-12-08T12:00:00Z','wrong-file')]
   payload={'matches':[]}
   for date,kickoff,mid in fixtures:
@@ -992,21 +995,22 @@ for sport in ('football','basketball','volleyball','badminton'):
   payload['matches'].append({'id':'s-unlinked','home':'Unlinked Home','away':'Unlinked Away','league':'Test League','kickoff_utc':'2026-12-06T14:00:00Z','in_play':False})
   primary={p:p.read_bytes() for p in (dist/'sports-daily').rglob('*.gz')}
   result=M['import_board'](payload,sport,reference,dist)
-  assert result['matched']==(2 if sport=='football' else 0), (sport,result)
+  assert result['matched']==(5 if sport=='football' else 0), (sport,result)
   assert result['supplementalMatches']==0
   assert all(p.read_bytes()==v for p,v in primary.items())
-  for date,mid in [('2026-12-06','d4'),('2026-12-09','d7')]:
+  for date,mid in [('2026-12-06','d4'),('2026-12-09','d7'),('2026-12-10','d8'),('2026-12-16','d14'),('2027-01-01','d30')]:
    archive=dist/'odds-history'/sport/(date+'.json.gz')
    if sport=='football':
     assert {x['matchId'] for x in M['read'](archive,{})['records']}=={mid}
    else:assert not archive.exists()
   assert not list((dist/'moviodds-daily').rglob('*.gz'))
-  assert not (dist/'odds-history'/sport/'2026-12-10.json.gz').exists()
+  assert not (dist/'odds-history'/sport/'2027-01-02.json.gz').exists()
+  assert not (dist/'odds-history'/sport/'2026-12-07.json.gz').exists()
   if sport=='football':
    duplicate={**payload['matches'][0],'id':'other-d4'}
    conflict=M['import_board']({'matches':[payload['matches'][0],duplicate]},sport,reference,dist)
    assert conflict['matched']==0 and conflict['unmatchedReasons']['multiple_source_ids_for_fixture']==2
-print('PASS football canonical +7 day coverage, wrong-date guard, no overlay expansion, sport isolation and ambiguity')
+print('PASS football canonical +30 day coverage, wrong-date guard, no overlay expansion, sport isolation and ambiguity')
 
 # Real local Git repositories exercise the stale-main transaction with no
 # provider network, including a dirty worktree and a staged unrelated change.
