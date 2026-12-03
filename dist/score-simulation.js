@@ -1291,8 +1291,64 @@ function mpExport(){
 }
 function initMultiPeriod(){
  mpRows=periodGenerate(mpConfig,mpBases,30,1);mpBills=[mpNewBill("P1"),{...mpNewBill("P2"),scope:"H1"},{...mpNewBill("P3"),scope:"HT/FT",market:"HTFT",pick:"X/1"}];
- $("mpAdvance").addEventListener("click",mpAdvanceUI);$("mpLiveApply").addEventListener("click",mpSnapshotUI);$("mpLiveClear").addEventListener("click",mpClearSnapshot);$("mpProfileApply").addEventListener("click",mpSetProfile);$("mpSport").addEventListener("change",()=>{const p=periodProfiles[$("mpSport").value];$("mpCountPeriods").value=p.labels.length;$("mpMetric").value=p.metrics[0];});
+ $("mpTemplateSave").addEventListener("click",mpSaveTemplate);$("mpTemplateFile").addEventListener("change",clearMpTemplate);$("mpTemplatePreview").addEventListener("click",mpPreviewTemplate);$("mpTemplateApply").addEventListener("click",mpApplyTemplate);$("mpAdvance").addEventListener("click",mpAdvanceUI);$("mpLiveApply").addEventListener("click",mpSnapshotUI);$("mpLiveClear").addEventListener("click",mpClearSnapshot);$("mpProfileApply").addEventListener("click",mpSetProfile);$("mpSport").addEventListener("change",()=>{const p=periodProfiles[$("mpSport").value];$("mpCountPeriods").value=p.labels.length;$("mpMetric").value=p.metrics[0];});
  $("mpGenerate").addEventListener("click",mpGenerateUI);$("mpAddBill").addEventListener("click",()=>{if(mpBills.length>=40){mpStatus("สูงสุด 40 รายการ");return;}let i=1;while(mpBills.some(b=>b.id==="P"+i))i++;mpBills.push(mpNewBill("P"+i));mpRenderBills();mpRecalculate();});$("mpDetail").addEventListener("input",mpRecalculate);$("mpExport").addEventListener("click",mpExport);mpRender();
+}
+
+
+/* Portable formula templates: immutable copies of the multi-period working configuration. */
+const mpTemplateFormat="rallybook.multi-period-template";
+function validatePeriodTemplate(t){
+ if(!t||t.format!==mpTemplateFormat||t.version!==1||typeof t.name!=="string"||!t.name.trim()||t.name.length>120||typeof t.created!=="string"||!Number.isFinite(Date.parse(t.created))||!t.config||!Array.isArray(t.history)||t.history.length>20||!Array.isArray(t.bases)||!Array.isArray(t.rows)||!Array.isArray(t.bills))throw Error("รูปแบบ Template ไม่ถูกต้อง");
+ const c=periodConfig(t.config.sport,t.config.count,t.config.metric);
+ if(t.bases.length!==2*c.count)throw Error("คะแนนฐานไม่ครบ");t.bases.forEach(scoreInt);
+ let previous=null;
+ const history=t.history.map(o=>{
+  if(!o||o.sport!==c.sport||o.count!==c.count||o.metric!==c.metric)throw Error("Snapshot ไม่ตรงโปรไฟล์");
+  const next=previous?advanceObservation(c,previous,o):liveSnapshot(c,o);previous=next;return next;
+ });
+ const latest=history.at(-1)||null;
+ if(t.bills.some(b=>!b||b.entry&& !history.some(o=>JSON.stringify(o)===JSON.stringify(liveSnapshot(c,b.entry)))))throw Error("รายการอ้าง Snapshot ที่ไม่มีในประวัติ");
+ periodCalculate(c,t.bases,t.rows,t.bills,latest);
+ // Copy only fields used by the engine; never import executable code or cached results.
+ const bills=t.bills.map(b=>({id:b.id,scope:b.scope,market:b.market,pick:b.pick,line:Number.isFinite(b.line)?b.line:0,targetA:Number.isFinite(b.targetA)?b.targetA:0,targetB:Number.isFinite(b.targetB)?b.targetB:0,odds:b.odds,stake:b.stake,basis:b.basis||"FULL",entry:b.entry?liveSnapshot(c,b.entry):null}));
+ return {format:mpTemplateFormat,version:1,name:t.name.trim(),created:new Date(t.created).toISOString(),config:c,bases:t.bases.slice(),rows:t.rows.map(r=>r.slice()),bills,history};
+}
+function makePeriodTemplate(name,c,bases,rows,bills,history,created=new Date().toISOString()){
+ return validatePeriodTemplate({format:mpTemplateFormat,version:1,name,created,config:c,bases,rows,bills,history});
+}
+function parsePeriodTemplate(value){
+ if(typeof value!=="string"||value.length>2000000)throw Error("Template เกิน 2 MB");
+ return validatePeriodTemplate(JSON.parse(value));
+}
+let mpTemplatePending=null,mpTemplateEpoch=0;
+function mpTemplateStatus(t){$("mpTemplateStatus").textContent=t;}
+function clearMpTemplate(){mpTemplateEpoch++;mpTemplatePending=null;$("mpTemplateApply").disabled=true;$("mpTemplatePreviewGrid").replaceChildren();}
+function mpSaveTemplate(){
+ try{
+ const t=makePeriodTemplate($("mpTemplateName").value,mpConfig,mpBases,mpRows,mpBills,mpHistory);
+ const url=URL.createObjectURL(new Blob([JSON.stringify(t)],{type:"application/json"})),a=el("a");a.href=url;a.download="rallybook-period-template.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ mpTemplateStatus("สร้างไฟล์ Template แล้ว • ข้อมูลสมมติและ Snapshot ทั้งชุด");
+ }catch(e){mpTemplateStatus(e.message);}
+}
+async function mpPreviewTemplate(){
+ clearMpTemplate();const epoch=mpTemplateEpoch;
+ try{
+ const f=$("mpTemplateFile").files[0];if(!f||!f.name.toLowerCase().endsWith(".json")||f.size>2000000)throw Error("เลือกไฟล์ JSON ไม่เกิน 2 MB");
+ const t=parsePeriodTemplate(await f.text());if(epoch!==mpTemplateEpoch)return;
+ mpTemplatePending=t;table("mpTemplatePreviewGrid",["รายการ","ข้อมูล"],[["ชื่อ",t.name],["กีฬา",t.config.sport],["หน่วย",t.config.metric],["ช่วง",t.config.labels.join(", ")],["Scenario",t.rows.length],["รายการ",t.bills.length],["Snapshot",t.history.length],["สร้างเมื่อ UTC",t.created]]);
+ $("mpTemplateApply").disabled=false;mpTemplateStatus("ตรวจสอบผ่าน • ยังไม่แทนข้อมูลที่กำลังแก้ไข");
+ }catch(e){if(epoch===mpTemplateEpoch)mpTemplateStatus("นำเข้าไม่ได้: "+e.message);}
+}
+function mpApplyTemplate(){
+ try{
+ if(!mpTemplatePending)throw Error("Preview ก่อน");
+ if(!window.confirm("แทนชุด Multi-Period ปัจจุบันด้วย Template ที่ตรวจสอบแล้ว?"))return;
+ const t=validatePeriodTemplate(mpTemplatePending);
+ mpConfig=t.config;mpBases=t.bases;mpRows=t.rows;mpBills=t.bills;mpHistory=t.history;mpObservation=mpHistory.at(-1)||null;
+ $("mpSport").value=mpConfig.sport;$("mpMetric").value=mpConfig.metric;$("mpCountPeriods").value=mpConfig.count;$("mpCount").value=mpRows.length;$("mpTemplateName").value=t.name;$("mpDetail").value=1;
+ clearMpTemplate();mpRender();$("mpPhase").value=String(mpObservation?.phase??mpConfig.count-1);mpTemplateStatus("เปิด Template แล้ว • คำนวณใหม่ ไม่ใช้ผลที่บันทึกไว้");
+ }catch(e){mpTemplateStatus(e.message);}
 }
 
 let importGeneration=0;
