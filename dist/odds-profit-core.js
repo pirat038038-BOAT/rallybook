@@ -96,6 +96,41 @@ function resultMarker(fixture,market,selection,period,unit,line){
  return (w===1&&selection==="A")||(w===2&&selection==="B")?"Win":"Loss";
 }
 
+
+function validateFixtureResultTime(result,date,time){
+ if(result.winner===null)return result;
+ const start=Date.parse(date+"T"+(/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?time:"00:00")+":00+07:00");
+ if(!Number.isFinite(start)||Date.parse(result.checkedAt)<start)return {...result,winner:null,reason:"Result check precedes scheduled start"};
+ return result;
+}
+// Independent, user-confirmed completed-score model. Never a bookmaker settlement.
+function scoreMarketCheck(input){
+ const {market,selection,unit,period,scoreA,scoreB,line,confirmed}=input;
+ if(confirmed!==true)throw Error("Confirm score and exact market scope first");
+ if(![scoreA,scoreB].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=999))throw Error("Scores must be whole numbers 0–999");
+ if(!["regulation","full_match","set","quarter","half","game"].includes(period)||!["goals","points","sets","games"].includes(unit))throw Error("Select exact score period and unit");
+ const a=scoreA,b=scoreB,d=a-b,total=a+b,sel=historySelection(market,selection);
+ const expected=historyMarkets[market];
+ if(!Object.hasOwn(historyMarkets,market)||!["1x2","doubleChance","moneyline","handicap","setHandicap","gameHandicap","totals","oddEven"].includes(market)||!expected.includes(sel))throw Error("Unsupported market/selection");
+ if(market==="setHandicap"&&unit!=="sets"||market==="gameHandicap"&&unit!=="games")throw Error("Market and score unit do not match");
+ const lined=["handicap","setHandicap","gameHandicap","totals"].includes(market);
+ if(lined&&(!Number.isFinite(line)||!Number.isInteger(line*4)||Math.abs(line)>999||market==="totals"&&line<0))throw Error("Line must be a valid quarter-step");
+ if(!lined&&line!==null)throw Error("Leave line empty for this market");
+ const signOf=v=>v>0?1:v<0?-1:0;
+ let legs=[];
+ if(market==="1x2")legs=[sel===(d>0?"1":d<0?"2":"X")?1:-1];
+ else if(market==="doubleChance")legs=[sel.includes(d>0?"1":d<0?"2":"X")?1:-1];
+ else if(market==="moneyline"){if(d===0)return {status:"Undetermined",reason:"Tied score; two-way market rules required",legs:[]};legs=[signOf(sel==="A"?d:-d)];}
+ else if(market==="oddEven")legs=[(total%2===0?"Even":"Odd")===sel?1:-1];
+ else{
+  const low=Math.floor(line*2)/2,high=Math.ceil(line*2)/2;
+  const lines=low===high?[low]:[low,high];
+  legs=lines.map(l=>signOf(market==="totals"?(sel==="Over"?total-l:l-total):(sel==="A"?d+l:-d+l)));
+ }
+ const sum=legs.reduce((n,v)=>n+v,0)/legs.length,status=({"1":"Win","0.5":"Half Win","0":"Void","-0.5":"Half Loss","-1":"Loss"})[String(sum)];
+ return {status,reason:status==="Void"?"Model push only; cancellation rules not inferred":"Score-based mathematical model; bookmaker rules not verified",legs};
+}
+
 function fixtureRows(doc,sport,date){
  fixturePath(sport,date);
  if(!doc||!Array.isArray(doc.matches)||(doc.date&&doc.date!==date)||(doc.sport&&doc.sport!==sport))throw Error("Fixture data mismatch");
@@ -114,7 +149,7 @@ function fixtureRows(doc,sport,date){
    id=idText(m.id);a=text(m.a);b=text(m.b);league=text(m.competition);country=text(m.country);time=text(m.time);status=text(m.status);result=publishedResult(sport,status,m.winner,m.score,m.checkedAt,m.provider,!!m.sourceConflicts?.length);
   }
   if(!id||!a||!b){skipped++;continue;}
-  const row={matchId:sport+":"+id,date,sport:fixtureSports[sport],country,league,teamA:a,teamB:b,time,status,result};
+  const row={matchId:sport+":"+id,date,sport:fixtureSports[sport],country,league,teamA:a,teamB:b,time,status,result:validateFixtureResultTime(result,date,time)};
   if(seen.has(row.matchId)){if(JSON.stringify(seen.get(row.matchId))!==JSON.stringify(row))conflicts.add(row.matchId);skipped++;continue;}
   seen.set(row.matchId,row);
  }
@@ -313,4 +348,4 @@ function workbookReport(x,rows){
  ];
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport};
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck};
