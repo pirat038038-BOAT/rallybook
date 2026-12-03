@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await page.goto(origin+"/odds-profit-studio.html");
   const click=label=>page.getByRole("button",{name:label,exact:true}).click();
   const status=async t=>page.locator("#message").filter({hasText:t}).waitFor({state:"visible"});
-  assert.equal(await page.locator("#tabs button").count(),17);
+  assert.equal(await page.locator("#tabs button").count(),18);
   await click("13 Import Export");
   const fixture=process.argv[2]||path.join(tmp,"fixture.xlsx");
   if(!process.argv[2]){
@@ -415,7 +415,15 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.equal(await page.getByLabel("Score forecast model",{exact:true}).inputValue(),"manual");
   assert.equal(await page.getByLabel("Score forecast unit",{exact:true}).inputValue(),"points");
   assert.equal(await page.getByRole("button",{name:"Export score forecast CSV",exact:true}).isEnabled(),false);
+  await click("04 Hedge");await click("เปิด Hedge Forecast");
+  for(const [label,value] of [["Entry odds A","1.88"],["Existing stake A","1000"],["Observed or assumed odds B","2.2"],["Maximum additional simulated exposure","1500"],["Stake increment","1"],["Fee A on winning profit (%)","0"],["Fee B on winning profit (%)","0"],["Target minimum P/L","25"],["Maximum tolerated loss","100"],["Scenario B odds low","1.5"],["Scenario B odds high","3"],["Scenario B odds step","0.05"]])await page.getByLabel(label,{exact:true}).fill(value);
+  await page.getByLabel("Confirm mutually exclusive two-outcome scope",{exact:true}).check();await click("Calculate hedge forecast");await status("คำนวณ Hedge Forecast แล้ว");
+  assert.ok(await page.getByRole("img",{name:"Conditional minimum P/L by assumed B odds",exact:true}).isVisible());
+  const hedgeCSV=await download("Export hedge forecast CSV");assert.ok(fs.readFileSync(hedgeCSV,"utf8").includes("Threshold B odds"));
+  await page.getByLabel("Observed or assumed odds B",{exact:true}).fill("1.9");
+  assert.equal(await page.getByRole("button",{name:"Export hedge forecast CSV",exact:true}).isEnabled(),false);
+  await click("Calculate hedge forecast");await status("Confirm mutually exclusive two-outcome scope first");
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log("PASS: 17 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
+  console.log("PASS: 18 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
