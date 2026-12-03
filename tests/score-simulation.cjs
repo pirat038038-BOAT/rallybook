@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -178,3 +178,23 @@ assert.equal(a.accountPeriodKey("2027-01-01","week"),"2026-12-28");assert.equal(
 assert.equal(a.accountReport(pair,{}).closing.real,600000);
 assert.throws(()=>a.accountReport(withCash,{from:"2026-12-04",to:"2026-12-02"}));assert.throws(()=>a.accountReport(withCash,{from:"2026-11-30"}));
 console.log("Account reporting: posting versus match dates, pending as-of, period grouping, cash flow and filtered cohort: PASS");
+
+const transferPair={...pair,id:"pair-2",name:"Destination",simOpening:0,realOpening:0,entries:[]};
+const transferBook={version:1,pairs:[pair,transferPair]};
+const transferArgs={from:pair.id,to:transferPair.id,side:"real",date:"2026-12-02",amount:100000,note:"Synthetic transfer",id:"tr-1"};
+const transferred=a.transferAccounts(transferBook,transferArgs);
+assert.equal(a.accountSummary(transferred.pairs[0]).real,500000);assert.equal(a.accountSummary(transferred.pairs[1]).real,100000);
+assert.equal(a.accountSummary(transferred.pairs[0]).sim,600000);assert.equal(a.accountSummary(transferred.pairs[0]).realPL,0);
+assert.equal(a.accountTransfers(transferred).length,1);assert.equal(a.accountTransfers(transferred)[0].amount,100000);
+assert.equal(transferBook.pairs[0].entries.length,0);
+assert.throws(()=>a.transferAccounts(transferred,transferArgs));
+assert.throws(()=>a.transferAccounts(transferBook,{...transferArgs,to:pair.id}));
+assert.throws(()=>a.transferAccounts(transferBook,{...transferArgs,amount:600001}));
+assert.throws(()=>a.transferAccounts(transferBook,{...transferArgs,date:"2026-11-30"}));
+assert.throws(()=>a.validateAccounts({version:1,pairs:[transferred.pairs[0],transferPair]}));
+const tampered=JSON.parse(JSON.stringify(transferred));tampered.pairs[1].entries[0].amount=90000;assert.throws(()=>a.validateAccounts(tampered));
+const tamperedSide=JSON.parse(JSON.stringify(transferred));tamperedSide.pairs[1].entries[0].side="sim";assert.throws(()=>a.validateAccounts(tamperedSide));
+const simulatedTransfer=a.transferAccounts(transferred,{...transferArgs,id:"tr-2",side:"sim",amount:50000});
+assert.equal(a.accountSummary(simulatedTransfer.pairs[0]).sim,550000);assert.equal(a.accountSummary(simulatedTransfer.pairs[1]).sim,50000);
+assert.equal(a.accountSummary(simulatedTransfer.pairs[0]).real,500000);
+console.log("Transfer ledger: two-sided conservation, independent ledgers, duplicate, orphan and tamper rejection: PASS");
