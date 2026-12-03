@@ -47,3 +47,13 @@ const combined=A.multiQuoteScenario(C,md,ma,[one,two]);assert.equal(combined.sum
 const split=A.multiQuoteScenario(C,md,ma,[one,{quote:qb,config:{...cfg,currency:"USD"}}]);assert.equal(split.summaries.length,30);assert.equal(split.summaries.filter(r=>r.currency==="USD").length,15);assert.equal(split.summaries.find(r=>r.currency==="USD"&&r.scenario===2).actual,null);
 assert.throws(()=>A.multiQuoteScenario(C,md,ma,[]));assert.throws(()=>A.multiQuoteScenario(C,md,ma,[one,one]));assert.throws(()=>A.multiQuoteScenario(C,md,ma,Array(11).fill(one)));assert.throws(()=>A.multiQuoteScenario(C,md,ma,[one,{quote:qb,config:{...cfg,count:30}}]));assert.equal(md["BET DB"].length,0);
 console.log("PASS: independent multi-match comparison, paired delta, incomplete scores, currency separation and no database mutation");
+
+
+const saved={id:"PLAN-test-1",name:"Test plan",date,created:"2026-12-03T12:00:00Z",count:15,items:[one,two],baselines:[{currency:"THB",opening:1000}]};
+const frozen=JSON.stringify(saved),dbBefore=JSON.stringify(md),validated=A.validatePlans([saved],md,ma);
+const balance=A.evaluatePlan(C,md,ma,validated[0]);assert.equal(balance.rows.length,15);assert.equal(balance.rows[0].simClosing,null);assert.ok(Math.abs(balance.rows[1].simClosing-1180)<1e-8);assert.equal(balance.rows[1].confirmedClosing,null);assert.equal(balance.rows[1].closingDelta,null);
+const fully={...md,"MATCH DB":md["MATCH DB"].map(r=>{const x=r.slice();x[12]="FINAL";return x;}),"SCORE DB":[...md["SCORE DB"],["","M2","FT","0","1","FINAL","","","","OK",""]]};
+const after=A.evaluatePlan(C,fully,ma,validated[0]);assert.ok(Math.abs(after.rows[1].confirmedClosing-990)<1e-8);assert.ok(Math.abs(after.rows[1].closingDelta-190)<1e-8);
+assert.equal(JSON.stringify(saved),frozen);assert.equal(JSON.stringify(md),dbBefore);assert.equal(R.restore({schema:"Rev37",db:md,archive:ma,plans:validated}).plans.length,1);assert.deepEqual(R.restore({schema:"Rev37",db:md,archive:ma}).plans,[]);
+assert.throws(()=>A.validatePlans([saved,saved],md,ma));assert.throws(()=>A.validatePlans([{...saved,baselines:[]}],md,ma));assert.throws(()=>A.validatePlans([{...saved,baselines:[{currency:"USD",opening:1000}]}],md,ma));assert.throws(()=>A.validatePlans([{...saved,baselines:[{currency:"THB",opening:-1}]}],md,ma));assert.throws(()=>A.validatePlans([saved],md,[qa]));assert.throws(()=>R.restore({schema:"Rev37",db:md,archive:ma,plans:[{...saved,items:[{...one,config:{...cfg,confirmUnit:false}}]}]}));
+console.log("PASS: durable scenario plans, complete-only closing balances, refreshed confirmed score, legacy snapshot compatibility and invalid plan rejection");
