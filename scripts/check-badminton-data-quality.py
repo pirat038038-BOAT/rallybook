@@ -84,3 +84,19 @@ g=next(x for x in Q['column_gaps'](regular,now) if x['column']=='gameScores')
 assert g['eligible']==3 and g['missing']==2
 assert next(x for x in Q['column_gaps']([dict(base,round='TBA')],now) if x['column']=='round')['missing']==1
 print('PASS: consistent regular-game denominators and placeholder coverage')
+
+# The prize amount is not a currency-qualified value. Count calendar
+# fields separately, and exclude stale, wrong-day or disputed evidence.
+calendar_proof={'id':'badmintonapi-tr_synthetic','name':'2026 Open','from':'2026-11-29','to':'2026-12-02','hostCountryCode':'THA','city':'Example','venue':'Example Hall','prizeMoney':{'amount':120000,'currency':None},'provider':'Badminton API','source':'https://badmintonapi.com/documentation/calendar','checkedAt':'2026-11-30T10:00:00+07:00','associationBasis':'exact_event_title_season_and_confirmed_date_range'}
+with_calendar=dict(active,tournamentCalendar=calendar_proof)
+keys=('tournamentCalendarId','hostCountryCode','hostCity','venue','prizeMoneyAmount')
+gaps={x['column']:x for x in Q['column_gaps']([with_calendar],now)}
+assert all(gaps[k]['eligible']==1 and gaps[k]['missing']==0 for k in keys)
+assert gaps['prizeMoneyWithCurrency']['missing']==1
+for bad in (dict(with_calendar,sourceConflicts=True),dict(with_calendar,date='2026-12-03'),dict(with_calendar,tournamentCalendar=dict(calendar_proof,checkedAt='2026-11-28T10:00:00+07:00')),dict(with_calendar,tournamentCalendar=dict(calendar_proof,source='https://example.invalid')),dict(with_calendar,tournamentCalendar=dict(calendar_proof,associationBasis='guess'))):
+ gaps={x['column']:x for x in Q['column_gaps']([bad],now)}
+ assert all(gaps[k]['missing']==1 for k in keys)
+for invalid in (True,-1,'120000'):
+ bad=dict(with_calendar,tournamentCalendar=dict(calendar_proof,prizeMoney={'amount':invalid,'currency':None}))
+ assert next(x for x in Q['column_gaps']([bad],now) if x['column']=='prizeMoneyAmount')['missing']==1
+print('PASS: verified calendar detail quality, stale evidence, date scope and unknown prize currency')

@@ -93,11 +93,29 @@ def stats(rows):
   p=r.get('bwfRanks')
   return isinstance(p,list) and len(p)==2 and all(isinstance(x,dict) and type(x.get('rank')) is int and x['rank']>0 for x in p)
  return dict(records=len(rows),confirmed=len(confirmed),eligibleOdds=len(eligible),priced=sum(priced(r)for r in eligible),eligibleGames=len(games),validGames=sum(valid_games(r)for r in games),rankedBoth=sum(ranked(r)for r in confirmed),unconfirmed=sum(r.get('status')=='unconfirmed' or bool(r.get('sourceConflicts'))for r in rows))
+def calendar_proof(r,now):
+ # Metadata in the detail archive is a tournament observation, not a
+ # new match observation. Reject stale or disputed proof in coverage.
+ p=r.get('tournamentCalendar')
+ if not isinstance(p,dict) or r.get('sourceConflicts') or not now:return {}
+ checked=timestamp(p.get('checkedAt'))
+ if not checked or not dt.timedelta(0)<=now-checked<=dt.timedelta(hours=24):return {}
+ if p.get('provider')!='Badminton API' or p.get('source')!='https://badmintonapi.com/documentation/calendar' or p.get('associationBasis')!='exact_event_title_season_and_confirmed_date_range':return {}
+ if not isinstance(p.get('id'),str) or not re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',p['id']):return {}
+ try:
+  if not dt.date.fromisoformat(p['from'])<=dt.date.fromisoformat(r['date'])<=dt.date.fromisoformat(p['to']):return {}
+ except (KeyError,TypeError,ValueError):return {}
+ return p
 def column_gaps(rows,generated_at):
  now=timestamp(generated_at);active=[r for r in rows if r.get('status') in ('scheduled','live') and not r.get('sourceConflicts')]
  played=[r for r in rows if r.get('status') in ('live','completed') and not r.get('sourceConflicts')]
  finished=[r for r in rows if regular_game_eligible(r)]
  def text(v):return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','tba','ไม่ระบุ','ไม่มีข้อมูล','null','none')
+ def calendar_text(r,k):
+  return text(calendar_proof(r,now).get(k))
+ def prize(r,currency=False):
+  v=calendar_proof(r,now).get('prizeMoney')
+  return isinstance(v,dict) and type(v.get('amount')) is int and v['amount']>=0 and (not currency or isinstance(v.get('currency'),str) and re.fullmatch(r'[A-Z]{3}',v['currency']) is not None)
  def pair(r):
   v=r.get('score')
   return isinstance(v,list) and len(v)==2 and all(re.fullmatch(r'[0-9]+',str(x)) and int(x)<=2 for x in v)
@@ -113,6 +131,12 @@ def column_gaps(rows,generated_at):
  ('competition',rows,lambda r:text(r.get('competition')),['Scores24','SportsAPI','BWF']),
  ('country',rows,lambda r:text(r.get('country')),['SportsAPI','BWF']),
  ('round',rows,lambda r:text(r.get('round')),['SportsAPI','BWF']),
+ ('tournamentCalendarId',rows,lambda r:calendar_text(r,'id'),['Badminton API calendar']),
+ ('hostCountryCode',rows,lambda r:calendar_text(r,'hostCountryCode'),['Badminton API calendar']),
+ ('hostCity',rows,lambda r:calendar_text(r,'city'),['Badminton API calendar']),
+ ('venue',rows,lambda r:calendar_text(r,'venue'),['Badminton API calendar']),
+ ('prizeMoneyAmount',rows,lambda r:prize(r),['Badminton API calendar']),
+ ('prizeMoneyWithCurrency',rows,lambda r:prize(r,True),['Badminton API calendar']),
  ('category',rows,lambda r:text(r.get('gender')) and text(r.get('discipline')),['SportsAPI','BWF']),
  ('participantA',rows,lambda r:text(r.get('a')),['Scores24','SportsAPI','BWF']),
  ('participantB',rows,lambda r:text(r.get('b')),['Scores24','SportsAPI','BWF']),

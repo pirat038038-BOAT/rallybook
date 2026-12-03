@@ -160,9 +160,17 @@ def build():
   matches.sort(key=lambda r:(dt.datetime.fromisoformat(r['start'].replace('Z','+00:00')).timestamp(),r['id']),reverse=True)
   for table in all_tables:
    for row in table['rows']:row['teamKey']=graph.find(row['teamKey'])
+  if sport=='badminton':
+   # Re-establish tournament metadata for the canonical history record
+   # itself, rather than copying a possibly stale or conflicting alias.
+   calendar=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
+   try:calendar_cache=calendar['read_json'](calendar['CALENDAR'],{})
+   except (OSError,ValueError,TypeError):calendar_cache={}
+   calendar_audit=calendar['enrich_fixture_calendar'](matches,calendar_cache,dt.datetime.now(TZ))
   now=dt.datetime.now(TZ).isoformat();coverage={'records':len(matches),'completed':sum(r['status']=='completed'for r in matches),'confirmedResults':sum(r['status']=='completed'and r.get('winner')in [1,2,'draw']and not r.get('sourceConflicts')for r in matches),'from':min((r['date']for r in matches),default=None),'to':max((r['date']for r in matches),default=None),'note':'ประวัติจากรายการที่เก็บในคลังและหน้าประวัติที่ดึงได้ ไม่ใช่ประวัติอาชีพทั้งหมด'}
   save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
   if sport=='badminton':
+   report[sport]['tournamentCalendarCoverage']=calendar_audit
    quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
    save(OUT/sport/'data-quality.json.gz',quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values()))
   if sport != 'badminton':
