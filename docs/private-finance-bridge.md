@@ -1,4 +1,4 @@
-# V1.6.1 — Local Personal Finance Bridge
+# V1.6.2 — Local Personal Finance Bridge
 
 The public repository contains code only. The private vault runs at localhost:8767; the R3.57 finance workspace is separately installed at localhost:8765. The existing finance workspace source/import schema was not available in the inspected default branch or finance branch search. No R3.57 database writes, migrations, endpoint calls, credentials or direct import compatibility are claimed.
 
@@ -16,7 +16,7 @@ The public repository contains code only. The private vault runs at localhost:87
 - Amounts are decimal strings, not binary floats. Current ledger scale is 2 for non-crypto and 8 for crypto; crypto remains coin quantity, not fiat value. Existing opening balance is assumed to precede all transactions.
 - No names, addresses, notes, login credentials, wallet addresses or real account numbers are intentionally exported. External account refs are user-entered; never use identifying values. Transaction IDs and balances are sensitive too.
 - Corrections, deleted transactions, changed mappings and repeated snapshots require explicit reconciliation in the receiver. This version does not sync tombstones or revisions and does not implement receiver-side deduplication.
-- Cash is now supported as a fourth account kind; five-level categories, budgets, subscription matching, asset/liability net worth and bidirectional import are future steps.
+- Cash is now supported as a fourth account kind; budgets, subscription matching, asset/liability net worth and bidirectional import are future steps.
 
 ## Tests
 
@@ -25,3 +25,10 @@ Run `node scripts/test-account-database.cjs`. Use synthetic data until browser a
 ## V1.6.1 — Cash accounts
 
 Existing vaults initialize empty cash column settings on validation; no existing account is reclassified automatically. Create Cash under the account register. Cash uses enabled fiat currencies in FX Master and two decimal places. Cash-specific fields are cash type and storage reference (masked); optional account class and purpose apply across all four kinds. Use classification/date/unit/status filters in the new group overview. Cash-count comparison is read-only and does not persist a count or generate an adjustment. Cash transfers to other accounts require identical unit and scale. Cash is included in the existing dashboard, portfolio, finance bridge and CSV import/export. The receiver still needs explicit support for account_kind=cash. Cash ledger balances may be negative to expose discrepancies; a cash count cannot be negative. No direct bank or R3.57 integration is performed.
+
+
+## V1.6.2 — Transaction category master
+
+Five fixed roots (income, expense, internal transfer, investment/trading, adjustment/other), with editable children to depth five and up to 2,000 nodes including roots. Optional presets install only missing nodes; legacy transactions remain unclassified. Assign one compatible category to each transaction (including historical records) with stable IDs. Category changes do not change balances. A transfer is classified once, not as both income and expense; its fee stays in the existing ledger. Deposits and withdrawals alone do not prove income or expense. Rename preserves references; delete only unused leaf nodes; no reparenting or automatic historical categorization.
+
+Use Reveal to access the master, cascading transaction selectors and descendant filters. Regular ledger CSV accepts an optional categoryId referring to an existing node in the same vault. Export the separate category master CSV for reference; it is not a category master import. Encrypted backup preserves the complete hierarchy. The Finance Bridge v1 CSV remains unchanged, and R3.57 category synchronization is not implemented. Category names and CSV files may be sensitive; do not publish them. Next: categorized income/expense reports, then budgets.
