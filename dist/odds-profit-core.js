@@ -180,4 +180,20 @@ function historyOverview(records,basis="checkedAt"){
  return {groups:groups.sort((a,b)=>a.key.localeCompare(b.key)),excluded:exact.excluded,conflicts,excludedSingle};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview};
+
+function quoteReferenceKey(r){
+ return JSON.stringify([r.market,r.selection,r.period,r.unit,r.line,r.bookmaker,r.provider,r.phase,r.basis,r.timezone,r.quotedAt,r.checkedAt,r.price]);
+}
+function compareRecordedQuote(records,referenceKey,manual){
+ const r=records.find(v=>quoteReferenceKey(v)===referenceKey);
+ if(!r)throw Error("Reference not found in selected archive");
+ if(!r.bookmaker||!r.provider||["ไม่ระบุ bookmaker","unknown","n/a","unspecified"].includes(r.bookmaker.trim().toLowerCase()))throw Error("Reference requires named bookmaker and provider");
+ if(typeof manual.price!=="number"||!Number.isFinite(manual.price)||manual.price<=1||manual.price>=100000)throw Error("Manual decimal odds must be > 1 and < 100000");
+ const manualAt=historyTime(manual.at),refAt=historyTime(r.checkedAt);
+ if(manualAt===null||refAt===null)throw Error("Use ISO date/time including UTC offset or Z");
+ const source=String(manual.source??"").trim();if(!source||source.length>200)throw Error("Manual source required (max 200 characters)");
+ if(!Number.isFinite(r.price)||r.price<=1||r.price>=100000)throw Error("Invalid reference price");
+ return {reference:{...r},manual:{price:manual.price,at:new Date(manualAt).toISOString(),source},difference:manual.price-r.price,elapsedMinutes:(manualAt-refAt)/60000};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote};
