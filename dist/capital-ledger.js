@@ -18,14 +18,15 @@ function validate(s,now=today()){
  const ids=new Set(),periods=new Set(),c=s.config;
  for(const t of s.tx){if(!t||!Number.isSafeInteger(t.id)||t.id<1||t.id>=s.nextId||ids.has(t.id)||!dayOK(t.date)||t.date>now||!inRange(c,t.date.slice(0,7))||!["in","out"].includes(t.type)||!own(t.type==="in"?IN:OUT,t.source)||!centsOK(t.amount)||t.amount===0)throw Error("ธุรกรรมไม่ถูกต้องหรือ ID ซ้ำ");ids.add(t.id)}
  for(const r of s.records){if(!r||!inRange(c,r.period)||periods.has(r.period)||!(r.plan===null||centsOK(r.plan))||!(r.value===null||centsOK(r.value))||(r.value!==null&&r.period>=now.slice(0,7))||typeof r.review!=="boolean"||(r.review&&r.value===null))throw Error("ข้อมูลรายเดือนผิดหรือบันทึกมูลค่าของเดือนที่ยังไม่ปิด");periods.add(r.period)}
+ if(s.flowValues!==undefined){if(!Array.isArray(s.flowValues)||s.flowValues.length>LIMIT)throw Error("ข้อมูลมูลค่าก่อนโอนไม่ถูกต้อง");const daily=new Map(),seen=new Set();for(const t of s.tx)daily.set(t.date,(daily.get(t.date)||0)+(t.type==="in"?t.amount:-t.amount));for(const v of s.flowValues){if(!v||!dayOK(v.date)||seen.has(v.date)||!daily.get(v.date)||!centsOK(v.value)||v.value+daily.get(v.date)<0)throw Error("มูลค่าก่อนโอนไม่ถูกต้องหรือซ้ำ");seen.add(v.date)}}
  return s
 }
 function blank(start=today().slice(0,7)){return {version:1,config:{start,initial:2000000,monthly:1000000,duration:12},tx:[],records:[],nextId:1}}
 function copy(s){return JSON.parse(JSON.stringify(s))}
 function changeConfig(s,c,now=today()){const n=copy(s);n.config=c;if((c.start!==s.config.start||c.initial!==s.config.initial)&&(s.tx.length||s.records.length))throw Error("เปลี่ยนเดือนเริ่มต้นหรือเงินต้นไม่ได้เมื่อมีบันทึกแล้ว ให้ส่งออกข้อมูลก่อนและเปิดแผนใหม่");return validate(n,now)}
-function invalidateFrom(s,period){for(const r of s.records)if(r.period>=period&&r.value!==null)r.review=true}
-function addTx(s,raw,now=today()){const n=copy(s);if(n.tx.length>=LIMIT)throw Error("จำกัด 10,000 ธุรกรรม");n.tx.push({id:n.nextId++,date:raw.date,type:raw.type,source:raw.source,amount:raw.amount});if(typeof raw.date==="string")invalidateFrom(n,raw.date.slice(0,7));return validate(n,now)}
-function removeTx(s,id,now=today()){const t=s.tx.find(t=>t.id===id);if(!t)throw Error("ไม่พบรายการ");const n=copy(s);n.tx=n.tx.filter(x=>x.id!==id);invalidateFrom(n,t.date.slice(0,7));return validate(n,now)}
+function invalidateFrom(s,period,date){if(s.flowValues)s.flowValues=s.flowValues.filter(v=>v.date<date);for(const r of s.records)if(r.period>=period&&r.value!==null)r.review=true}
+function addTx(s,raw,now=today()){const n=copy(s);if(n.tx.length>=LIMIT)throw Error("จำกัด 10,000 ธุรกรรม");n.tx.push({id:n.nextId++,date:raw.date,type:raw.type,source:raw.source,amount:raw.amount});if(typeof raw.date==="string")invalidateFrom(n,raw.date.slice(0,7),raw.date);return validate(n,now)}
+function removeTx(s,id,now=today()){const t=s.tx.find(t=>t.id===id);if(!t)throw Error("ไม่พบรายการ");const n=copy(s);n.tx=n.tx.filter(x=>x.id!==id);invalidateFrom(n,t.date.slice(0,7),t.date);return validate(n,now)}
 function saveMonth(s,period,plan,value,now=today()){const n=copy(s);n.records=n.records.filter(r=>r.period!==period);if(plan!==null||value!==null)n.records.push({period,plan,value,review:false});else if(!inRange(n.config,period))throw Error("เดือนไม่อยู่ในแผน");return validate(n,now)}
 function summarize(s,now=today()){const sums=new Map(),sources=Object.fromEntries(Object.keys(IN).map(k=>[k,0]));let allIn=0,allOut=0;
  for(const t of s.tx){const m=t.date.slice(0,7);if(!sums.has(m))sums.set(m,{in:0,out:0,n:0});const a=sums.get(m);a[t.type]+=t.amount;a.n++;if(t.type==="in"){sources[t.source]+=t.amount;allIn+=t.amount}else allOut+=t.amount}
@@ -57,7 +58,7 @@ function render(){const a=summarize(state),b=$("txRows"),s=$("sourceRows"),m=$("
  put("txNotice","แสดง "+Math.min(ts.length,200)+" / "+ts.length+" รายการล่าสุด; JSON เก็บครบทุกธุรกรรม");
  for(const r of a.rows)row(m,[r.period,money(r.plan),r.future?"—":money(r.in),r.future?"—":money(r.out),money(r.variance),money(r.value),money(r.profit),rowStatus(r)]);
  const l=a.latest;put("latest",l?l.period+(l.review?" · รอตรวจ":""):"—");put("balance",money(l?.value));put("asOfIn",money(l?.cumIn));put("asOfOut",money(l?.cumOut));put("profit",money(l?.profit));chart(a.rows);
- $("txDate").min=state.config.start+"-01";$("txDate").max=today()
+ $("txDate").min=state.config.start+"-01";$("txDate").max=today();if(typeof renderPerformance==="function")renderPerformance()
 }
 function download(content,name,mime){const u=URL.createObjectURL(new Blob([content],{type:mime})),a=el("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function updateAllocation(){const amount=cents($("realized").value),weights=["allocInvest","allocReserve","allocOther"].map(k=>$(k).value.trim()===""?NaN:Number($(k).value)),a=allocation(amount,weights);put("allocationResult",a?"ลงทุนต่อ "+money(a[0])+" บาท · สำรอง "+money(a[1])+" บาท · อื่น ๆ "+money(a[2])+" บาท":"กรุณากรอกจำนวนและเปอร์เซ็นต์จำนวนเต็ม 0–100 รวม 100%")}
