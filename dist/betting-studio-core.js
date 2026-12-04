@@ -210,5 +210,41 @@ function scoreQuality(report,by="sport"){
  return {rows,summary,currency:report.currency};
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality};
+
+/* Read-only structural QA. No credential values or row contents in findings. */
+function databaseQuality(db){
+ const names=Object.keys(schemas),indexes=new Map(),findings=[],summary=[],bad=new Map();
+ for(const t of names){
+  const sc=schemas[t],rows=db[t];if(!Array.isArray(rows))throw Error("Missing database table "+t);
+  const keys=new Map();for(const r of rows){if(!Array.isArray(r)||r.length!==sc.headers.length)continue;const k=norm(sc.key(r));if(k)keys.set(k,(keys.get(k)||0)+1);}indexes.set(t,keys);bad.set(t,new Set());
+ }
+ const add=(t,i,code,severity,field)=>{findings.push({table:t,row:i+1,code,severity,field});bad.get(t).add(i);};
+ const refs=(t,id)=>indexes.get(t).get(norm(id))||0;
+ const currency=v=>/^[A-Z]{3}$/.test(val(v).toUpperCase());
+ const nonnegative=v=>num(v)&&Number(v)>=0;
+ const positive=v=>num(v)&&Number(v)>0;
+ const dateOK=v=>{const d=val(v);return /^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;};
+ const accountCount=id=>refs("BANK DB",id)+refs("WEB DB",id);
+ for(const t of names){const sc=schemas[t];db[t].forEach((r,i)=>{
+  const mark=(code,field,severity="ERROR")=>add(t,i,code,severity,field);
+  if(!Array.isArray(r)||r.length!==sc.headers.length){mark("ROW WIDTH","Row");return;}
+  for(const j of sc.required)if(!present(r[j]))mark("REQUIRED MISSING",sc.headers[j]);
+  if(indexes.get(t).get(norm(sc.key(r)))>1)mark("DUPLICATE KEY","ID / period");
+  const link=(j,target,required=false)=>{if(!present(r[j])){if(required)mark("REFERENCE MISSING",sc.headers[j]);return;}const n=refs(target,r[j]);if(n!==1)mark(n?"REFERENCE AMBIGUOUS":"REFERENCE NOT FOUND",sc.headers[j]);};
+  for(const [j,target] of sc.refs||[])link(j,target);
+  if(t==="SCORE DB"||t==="BET DB")link(1,"MATCH DB",true);
+  if(t==="BET DB")link(2,"WEB DB");
+  if(t==="MATCH DB"){if(present(r[1])&&!dateOK(r[1]))mark("INVALID ISO DATE",sc.headers[1],"WARN");if(r[0].includes("|"))mark("INVALID KEY",sc.headers[0]);for(const j of [15,16])if(present(r[j])&&!score(r[j]))mark("INVALID SCORE",sc.headers[j]);if(same(r[12],"LIVE")&&(!present(r[14])||!score(r[15])||!score(r[16])))mark("LIVE SNAPSHOT INCOMPLETE","LIVE period / score","WARN");}
+  if(t==="SCORE DB"){if(val(r[2]).includes("|"))mark("INVALID PERIOD",sc.headers[2]);for(const j of [3,4])if(present(r[j])&&!score(r[j]))mark("INVALID SCORE",sc.headers[j]);if(same(r[5],"FINAL")&&same(r[9],"OK")&&(!score(r[3])||!score(r[4])))mark("CONFIRMED SCORE INCOMPLETE","Final score");if(same(r[5],"FINAL")&&!same(r[9],"OK"))mark("FINAL AWAITING QA","QA","WARN");}
+  if(t==="BET DB"){if(!positive(r[18])||Number(r[18])<=1)mark("INVALID DECIMAL",sc.headers[18]);if(!positive(r[19]))mark("INVALID STAKE",sc.headers[19]);if(!currency(r[20]))mark("INVALID CURRENCY",sc.headers[20]);if(!["full","remaining"].includes(norm(r[21])))mark("INVALID SCORING RULE",sc.headers[21]);for(const j of [9,10,25,26])if(present(r[j])&&!score(r[j]))mark("INVALID SCORE",sc.headers[j]);if(same(r[21],"REMAINING")&&(!score(r[9])||!score(r[10])))mark("START SCORE MISSING","Start score");}
+  if(t==="BANK DB"||t==="WEB DB"){const j=t==="BANK DB"?5:16,k=t==="BANK DB"?19:32;if(!currency(r[j]))mark("INVALID CURRENCY",sc.headers[j]);if(!nonnegative(r[k]))mark("OPENING BALANCE INVALID",sc.headers[k]);if(same(r[0],"EXT")||accountCount(r[0])>1)mark("ACCOUNT ID CONFLICT",sc.headers[0]);}
+  if(t==="FINANCE TX"){for(const j of [4,5])if(!same(r[j],"EXT")&&accountCount(r[j])!==1)mark("ACCOUNT REFERENCE INVALID",sc.headers[j]);if(same(r[4],r[5]))mark("SAME ACCOUNT","From / To");if(!positive(r[6]))mark("INVALID AMOUNT",sc.headers[6]);if(present(r[8])&&!nonnegative(r[8]))mark("INVALID FEE",sc.headers[8]);if(!currency(r[7]))mark("INVALID CURRENCY",sc.headers[7]);}
+  if(t==="CRYPTO WALLET"&&!nonnegative(r[6]))mark("INVALID OPENING QUANTITY",sc.headers[6]);
+  if(t==="CRYPTO TX"){if(!positive(r[5]))mark("INVALID QUANTITY",sc.headers[5]);if(present(r[6])&&!nonnegative(r[6]))mark("INVALID FEE",sc.headers[6]);}
+  if(t==="SIM SCORE")for(const j of [3,4])if(!score(r[j]))mark("INVALID SCORE",sc.headers[j]);
+ });const list=findings.filter(x=>x.table===t),n=db[t].length;summary.push({table:t,rows:n,flagged:bad.get(t).size,clean:n-bad.get(t).size,errors:list.filter(x=>x.severity==="ERROR").length,warnings:list.filter(x=>x.severity==="WARN").length,cleanPct:n?100*(n-bad.get(t).size)/n:null});}
+ return {summary,findings,totalRows:summary.reduce((n,r)=>n+r.rows,0),flagged:summary.reduce((n,r)=>n+r.flagged,0)};
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality};
 });
