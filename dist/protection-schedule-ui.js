@@ -1,0 +1,21 @@
+(function(){'use strict';
+const get=id=>document.getElementById(id),tasks=[],done=new Set();let seq=0;
+function now(){const p=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()),v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+'-'+v.month+'-'+v.day+'T'+v.hour+':'+v.minute;}
+function el(tag,t){const n=document.createElement(tag);if(t!==undefined)n.textContent=t;return n;}
+function button(root,t,fn){const b=el('button',t);b.type='button';b.onclick=fn;root.append(b);}
+function render(){const root=get('scheduleRows'),list=get('scheduleTasks');root.replaceChildren();list.replaceChildren();const n=now(),start=get('scheduleFrom').value,end=get('scheduleTo').value;
+for(const t of tasks){const box=el('p',t.name+' | '+t.start+' '+t.time+' | '+({once:'ครั้งเดียว',daily:'รายวัน',weekly:'รายสัปดาห์',monthly:'รายเดือน',yearly:'รายปี'})[t.repeat]);button(box,'ลบแผนและประวัติชั่วคราว',()=>{if(confirm('ลบรายการนี้หรือไม่?')){tasks.splice(tasks.indexOf(t),1);for(const k of done)if(k.startsWith(t.id+':'))done.delete(k);render();}});list.append(box);}
+if(!ProtectionSchedule.validDate(start)||!ProtectionSchedule.validDate(end)||start>end||(Date.parse(end)-Date.parse(start))/86400000>366){get('scheduleSummary').textContent='เลือกช่วงวันที่ไม่เกิน 367 วันรวมวันเริ่มต้นและสิ้นสุด';return;}
+const rows=tasks.flatMap(t=>ProtectionSchedule.occurrences(t,start,end).map(date=>({t,date,key:t.id+':'+date}))).sort((a,b)=>(a.date+a.t.time).localeCompare(b.date+b.t.time));
+const counts={done:0,overdue:0,today:0,upcoming:0};for(const row of rows)counts[ProtectionSchedule.status(row.date,row.t.time,n,done.has(row.key))]++;
+get('scheduleSummary').textContent='ทั้งหมด '+rows.length+' | ทำแล้ว '+counts.done+' | เกินกำหนด '+counts.overdue+' | วันนี้ '+counts.today+' | ถัดไป '+counts.upcoming;
+const filter=get('scheduleFilter').value;for(const row of rows.filter(r=>filter==='all'||ProtectionSchedule.status(r.date,r.t.time,n,done.has(r.key))===filter).slice(0,500)){const s=ProtectionSchedule.status(row.date,row.t.time,n,done.has(row.key)),box=el('article');box.append(el('p',row.date+' '+row.t.time+' | '+row.t.name+' | '+({done:'ทำแล้ว',overdue:'เกินกำหนด',today:'วันนี้',upcoming:'ถัดไป'})[s]));if(row.date+'T'+row.t.time<=n||done.has(row.key))button(box,done.has(row.key)?'ยกเลิกสถานะทำแล้ว':'บันทึกว่าทำแล้ว',()=>{if(done.has(row.key))done.delete(row.key);else done.add(row.key);render();});root.append(box);}
+if(rows.length>500)root.append(el('p','แสดงสูงสุด 500 รายการต่อมุมมอง โปรดกรองสถานะหรือจำกัดช่วงวันที่'));
+const links=get('scheduleLinked');links.replaceChildren();if(typeof fmeaRecords!=='undefined')for(const f of fmeaRecords.filter(x=>!x.verified&&x.due<=end&&x.due>=start))links.append(el('p',f.due+' | FMEA: '+f.name+' | '+(f.due<n.slice(0,10)?'เกินกำหนด':'รอทบทวน')));
+for(const p of (window.protectionPlanSummary?.()||[]).filter(x=>x.actual<x.target&&x.end>=start&&x.end<=end))links.append(el('p',p.end+' | เป้าหมายชีวิต: '+p.name+' | '+(p.end<n.slice(0,10)?'เกินกำหนด':'รอทบทวน')));
+for(const c of (window.protectionCapaSchedule?.()||[]).filter(x=>x.date>=start&&x.date<=end))links.append(el('p',c.date+' | CAPA: '+c.name+' | '+c.action+' | '+(c.date<n.slice(0,10)?'เกินกำหนด':'รอทบทวน')));
+}
+function defaults(){const d=now().slice(0,10);get('scheduleDate').value=get('scheduleFrom').value=d;get('scheduleTo').value=ProtectionPlan.dateOffset(d,30);}
+get('scheduleForm').onsubmit=e=>{e.preventDefault();const name=get('scheduleName').value.trim(),start=get('scheduleDate').value,time=get('scheduleTime').value,repeat=get('scheduleRepeat').value;if(!name||!ProtectionSchedule.validDate(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||tasks.length>=100)return;tasks.push({id:++seq,name,start,time,repeat});get('scheduleName').value='';render();};
+for(const id of ['scheduleFrom','scheduleTo','scheduleFilter'])get(id).onchange=render;get('scheduleRefresh').onclick=render;window.addEventListener('protection-data',render);get('reset').addEventListener('click',()=>{tasks.length=0;done.clear();get('scheduleForm').reset();defaults();render();});defaults();render();setInterval(render,60000);
+})();
