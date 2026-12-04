@@ -1,0 +1,21 @@
+"use strict";
+// Consolidate only the THB multi-portfolio register; other files remain independent.
+function mpMaster(s,kind,now=mpDay()){
+ if(!["real","virtual"].includes(kind)||!mpDate(now))throw Error("เลือกกลุ่มและวันที่");
+ const month=now.slice(0,7),x=mpCompute(s,now),a=x.accounts.filter(a=>mpKind(a)===kind),ids=new Set(a.map(a=>a.id)),f=x.flows[kind],h=mpHistory(s,kind,month+"-01",now,"monthly",now).rows[0],budIn=mpbSummary(s,kind,month,"in",now),budOut=mpbSummary(s,kind,month,"out",now);
+ const statements=kind==="real"?mpStatementRows(s).filter(r=>r.date<=now&&ids.has(r.account)):[],latest=new Map();for(const r of statements)if(!latest.has(r.account)||latest.get(r.account).date<r.date)latest.set(r.account,r);
+ const accounts=a.map(r=>{const st=latest.get(r.id),p=(s.monthlyPlans||[]).find(p=>p.account===r.id&&p.month===month),target=p?.target??null;return{id:r.id,name:r.name,type:r.type,balance:r.balance,target,statement:kind==="virtual"?"ไม่ใช้":st?.status??"ไม่มีจุดตรวจ",statementDate:st?.date??null}});
+ const warnings=[];for(const r of budOut.rows.filter(r=>r.exceeded))warnings.push({type:"งบเกิน",ref:r.category,detail:r.label,amount:r.actual-r.amount});
+ for(const b of [budIn,budOut]){if(b.unassigned>0)warnings.push({type:"ยังไม่จัดหมวด "+b.type,ref:month,detail:"ยอดภายนอกที่ยังไม่มีหมวด",amount:b.unassigned});if(b.unbudgeted>0)warnings.push({type:"ไม่มีงบ "+b.type,ref:month,detail:"ยอดจัดหมวดแล้วแต่นอกขอบเขตงบ",amount:b.unbudgeted})}
+ for(const r of accounts)if(kind==="real"&&r.statement!=="ยอดตรงตามที่กรอก")warnings.push({type:"กระทบยอด",ref:r.id,detail:r.statement,amount:null});
+ return{kind,now,month,accounts,flows:f,history:h,budIn,budOut,statements:statements.length,latestMatched:accounts.filter(r=>r.statement==="ยอดตรงตามที่กรอก").length,targets:accounts.filter(r=>r.target!==null).length,warnings};
+}
+function mpMasterCsv(x){return [["as_of","ledger","account","alias","type","recorded_balance_THB","monthly_target_THB","latest_checkpoint_date","latest_checkpoint_status"],...x.accounts.map(r=>[x.now,x.kind,r.id,mpSafe(r.name),r.type,r.balance/100,r.target===null?null:r.target/100,r.statementDate,r.statement])]}
+function mpMasterWarningCsv(x){return [["as_of","ledger","warning","reference","detail","amount_THB"],...x.warnings.map(r=>[x.now,x.kind,r.type,r.ref,mpSafe(r.detail),r.amount===null?null:r.amount/100])]}
+function mpMasterRead(){return mpMaster(mpState,mp$("msKind").value)}
+function mpRenderMaster(){if(!mp$("msKind"))return;const a=mp$("msRows"),b=mp$("msWarnings");a.replaceChildren();b.replaceChildren();try{const x=mpMasterRead(),h=x.history;for(const [id,v] of Object.entries({msBalance:x.accounts.length?x.flows.balance:null,msOpen:h.opening,msIn:h.closing===null?null:h.in,msOut:h.closing===null?null:h.out,msFee:h.closing===null?null:h.fee,msTransfer:h.closing===null?null:h.internal,msBudget:x.budOut.planned,msBudgetActual:x.budOut.matched}))mpPut(id,mpMoney(v));mpPut("msTargets",x.targets+" / "+x.accounts.length);mpPut("msChecked",x.kind==="real"?x.latestMatched+" / "+x.accounts.length:"ไม่ใช้");mpPut("msOver",x.budOut.available?x.budOut.exceeded:"—");mpPut("msCount",x.warnings.length);
+ for(const r of x.accounts)mpRow(a,[r.id,r.name,MP_TYPES[r.type],mpMoney(r.balance),mpMoney(r.target),r.statementDate??"—",r.statement]);for(const r of x.warnings)mpRow(b,[r.type,r.ref,r.detail,mpMoney(r.amount)]);
+ mpPut("msNotice","ณ "+x.now+" · เดือน "+x.month+" · สถานะกระทบยอดใช้จุดตรวจล่าสุด ไม่รับรองยอดวันนี้ · ไม่รวมทะเบียนหลายสกุลหรือ Ledger อื่น");mp$("msExport").disabled=!x.accounts.length;mp$("msWarningExport").disabled=!x.warnings.length}catch(e){mpPut("msNotice",e.message);mp$("msExport").disabled=true;mp$("msWarningExport").disabled=true}}
+function mpResetMaster(){if(mp$("msKind"))mp$("msKind").value="real"}
+function mpInitMaster(){mpResetMaster();mp$("msKind").addEventListener("change",mpRenderMaster);for(const [id,fn,name] of [["msExport",mpMasterCsv,"rallybook-master-accounts.csv"],["msWarningExport",mpMasterWarningCsv,"rallybook-master-warnings.csv"]])mp$(id).addEventListener("click",()=>{try{mpDownload(mpCsvText(fn(mpMasterRead())),name,"text/csv;charset=utf-8")}catch(e){mpPut("msNotice",e.message)}});mpRenderMaster()}
+if(typeof document!=="undefined")mpInitMaster();
