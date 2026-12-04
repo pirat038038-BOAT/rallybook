@@ -1,0 +1,13 @@
+(()=>{'use strict';
+const Q=window.RallybookResearchQualityAudit,D=window.RallybookResearchDiagnostics,$=id=>document.getElementById('qa-'+id),el=(tag,t,p)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(p)p.append(n);return n};
+const pFields=['sport','provider','raw','accepted','excluded','duplicates','acceptancePct',...Q.reasonKeys],eFields=['sport','provider','gender','discipline','train','testCandidates','testN','eligiblePct','minimumTestGap','bothReady','aOnlyMissing','bOnlyMissing','bothMissing','priorSlotsMissing'];
+let report=null,pr=[],er=[];
+function table(host,fields,rs){host.replaceChildren();const w=el('div',undefined,host);w.className='scroll';const t=el('table',undefined,w),h=el('tr',undefined,el('thead',undefined,t));fields.forEach(v=>el('th',v,h));const b=el('tbody',undefined,t);for(const r of rs){const tr=el('tr',undefined,b);fields.forEach(k=>el('td',r[k]==null?'—':k.endsWith('Pct')?r[k].toFixed(2)+'%':String(r[k]),tr))}}
+function draw(){pr=[];er=[];for(const k of ['providers','eligibility','chart'])$(k).replaceChildren();$('provider-csv').disabled=$('eligibility-csv').disabled=true;if(!report){$('status').textContent='รอรายงาน';return}
+ try{const sport=$('sport').value;pr=Q.providerRows(report).filter(v=>!sport||sport===v.sport);er=Q.eligibilityRows(report).filter(v=>!sport||sport===v.sport);$('status').textContent='Generated '+report.generatedAt+' · '+pr.length+' provider rows · '+er.length+' scope rows';table($('providers'),pFields,pr);table($('eligibility'),eFields,er);
+ for(const r of er){const line=el('div',undefined,$('chart'));line.className='barrow';el('span',[r.sport,r.provider,r.gender,r.discipline].join(' / '),line);const track=el('div',undefined,line);track.className='track';if(r.eligiblePct!==null){const bar=el('div',undefined,track);bar.className='bar';bar.style.width=r.eligiblePct+'%'}el('b',r.eligiblePct===null?'—':r.eligiblePct.toFixed(2)+'%',line)}
+ $('provider-csv').disabled=!pr.length;$('eligibility-csv').disabled=!er.length;
+ }catch(e){pr=[];er=[];$('status').textContent=e.message}}
+ function save(name,fields,rows){if(!rows.length)return;const u=URL.createObjectURL(new Blob([D.csv(['generatedAt',...fields],rows.map(v=>({...v,generatedAt:report.generatedAt})))],{type:'text/csv;charset=utf-8'})),a=el('a',undefined,document.body);a.href=u;a.download=name;a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+ window.addEventListener('rallybook:auto-report',e=>{if(report===e.detail)return;report=e.detail||null;draw()});$('sport').onchange=draw;$('provider-csv').onclick=()=>save('research-provider-quality.csv',pFields,pr);$('eligibility-csv').onclick=()=>save('research-test-eligibility.csv',eFields,er);
+})();

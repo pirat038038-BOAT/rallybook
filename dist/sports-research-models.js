@@ -17,7 +17,7 @@ function compare(rows,q,G){
  const advanced=q.advanced===true,engine=advanced&&k===2?G?.create():null;
  if(advanced&&k===2&&!engine)throw Error('Glicko module required');
  const state=new Map(),pairs=new Map(),pending=new Map(),pairPending=new Map(),models=[...names,...(advanced?['Train-weighted ensemble']:[]),...(engine?['Glicko-2 symmetric']:[])].map(name=>({name,rows:[]}));
- const losses=[0,0,0];let weightN=0,weights=null,last='',h2hKnown=0,testCandidates=0,trainRows=0;
+ const losses=[0,0,0];let weightN=0,weights=null,last='',h2hKnown=0,testCandidates=0,trainRows=0;const eligibility={bothReady:0,aOnlyMissing:0,bOnlyMissing:0,bothMissing:0,priorSlotsMissing:0};
  const get=id=>state.get(id)||{all:zeros(k),recent:[],recentTotal:zeros(k)};
  const pairKey=(a,b)=>JSON.stringify([a,b].sort());
  function updatePending(map,key,index){const a=map.get(key)||zeros(k);a[index]++;map.set(key,a)}
@@ -36,7 +36,7 @@ function compare(rows,q,G){
   const a=get(r.aKey),b=get(r.bKey),pair=pairKey(r.aKey,r.bKey),flip=r.aKey>r.bKey;
   const y=r.winner===1?0:r.winner===2?k-1:1,raw=pairs.get(pair)||zeros(k),prior=flip?reverse(raw):raw;
   const training=r.date<q.split;
-  if(training)trainRows++;else testCandidates++;
+  if(training)trainRows++;else{testCandidates++;const da=Math.max(0,5-sum(a.all)),db=Math.max(0,5-sum(b.all));eligibility[da&&db?'bothMissing':da?'aOnlyMissing':db?'bOnlyMissing':'bothReady']++;eligibility.priorSlotsMissing+=da+db}
   if(!training&&advanced&&!weights){const raw=weightN>=30?losses.map(v=>1/(.05+v/weightN)):[1,1,1];weights=raw.map(v=>v/sum(raw))}
   if(sum(a.all)>=5&&sum(b.all)>=5){
    const historical=mean(smooth(a.all),reverse(smooth(b.all))),recent=mean(smooth(a.recentTotal),reverse(smooth(b.recentTotal))),h2h=smooth(prior),components=[historical,recent,h2h];
@@ -54,7 +54,7 @@ function compare(rows,q,G){
  }
  flush();
  const n=models[0].rows.length,ratings=engine?engine.finish():[];
- return {ratings,weights,weightN,version,scope:{...q},classes:k===3?['A','Draw','B']:['A','B'],count:scoped.length,trainRows,testCandidates,testN:n,h2hKnown,models:n>=20?models:[]};
+ return {ratings,weights,weightN,version,scope:{...q},classes:k===3?['A','Draw','B']:['A','B'],count:scoped.length,trainRows,testCandidates,testN:n,h2hKnown,eligibility,models:n>=20?models:[]};
 }
 function metrics(rows,k){
  if(!rows.length)return {n:0,brier:null,logloss:null,accuracy:null};

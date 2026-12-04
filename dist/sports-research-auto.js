@@ -28,7 +28,7 @@ function build(io,lib,now){
     if(r.missingDays.length){r.status='incomplete_archive';report.sports.push(r);continue}
     sample=P.fromTennis(days);r.archiveAt=report.indexAt;
    }else{
-    const doc=io.gz('sports-detail/'+sport+'/history.json.gz');sample=P.fromSports(doc,sport);r.archiveAt=doc.generatedAt||null;
+    const doc=io.gz('sports-detail/'+sport+'/history.json.gz');sample=P.fromSports(doc,sport);r.archiveQuality=sample.quality||null;r.archiveAt=doc.generatedAt||null;
     if(sport==='football'){const a=F.adapt(doc,P);r.footballEvidence={counts:a.counts,reasons:a.reasons}}
    }
    const rows=sample.rows.filter(v=>v.date>=w.from&&v.date<=w.to);
@@ -39,7 +39,7 @@ function build(io,lib,now){
    if(!selected){r.status='insufficient_training';report.sports.push(r);continue}
    r.scope={provider:selected.provider,gender:selected.gender,discipline:selected.discipline};
    const a=M.compare(rows,{sport,scope:selected.key,from:w.from,split:w.split,to:w.to,recent:10,surface:'',advanced:true},G);
-   r.scoped=a.count;r.trainN=a.trainRows;r.testCandidates=a.testCandidates;r.testN=a.testN;r.ratings=a.ratings.length;r.weightN=a.weightN;
+   r.scoped=a.count;r.trainN=a.trainRows;r.testCandidates=a.testCandidates;r.testN=a.testN;r.eligibility=a.eligibility||null;r.ratings=a.ratings.length;r.weightN=a.weightN;
    r.models=M.report(a).map(v=>({name:v.name,n:v.n,brier:v.brier,logloss:v.logloss,accuracy:v.accuracy}));
    r.status=r.models.length?'ready':'insufficient_test';
   }catch{r.status='analysis_error';r.models=[];errors.push(sport+':analysis')}
