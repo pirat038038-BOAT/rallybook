@@ -106,3 +106,29 @@ assert.ok(!JSON.stringify(dq).includes("PRIVATE-DO-NOT-EXPORT"));assert.equal(JS
 assert.equal(C.databaseQuality(C.empty()).findings.length,0);assert.equal(C.databaseQuality({...C.empty(),"MATCH DB":[[]]}).findings[0].code,"ROW WIDTH");
 assert.equal(C.databaseQuality(large).summary.length,13);
 console.log("PASS: 13-table structural QA, duplicate and orphan detection, row-level coverage, no private cell values and no mutation");
+
+const periodDb=C.empty();
+function pm(id,sport,status="FINAL"){const r=Array(C.schemas["MATCH DB"].headers.length).fill("");Object.assign(r,{0:id,3:sport,10:"A",11:"B",12:status});periodDb["MATCH DB"].push(r);}
+function ps(id,p,a,b,qa="OK"){periodDb["SCORE DB"].push(["",id,p,String(a),String(b),"FINAL","","","",qa,""]);}
+pm("F","ฟุตบอล");ps("F","HT",1,0);ps("F","1H",2,0);ps("F","2H",2,1);ps("F","FT",1,1);
+pm("F2","football");ps("F2","1H",1,0);ps("F2","2H",1,1);ps("F2","FT",3,1);
+pm("B","basketball");for(let i=1;i<=4;i++)ps("B","Q"+i,20,20);ps("B","FT",79,80);
+pm("B2","บาสเกตบอล");for(let i=1;i<=4;i++)ps("B2","Q"+i,20,20);ps("B2","FT",85,82);
+pm("B3","basketball");for(let i=1;i<=4;i++)ps("B3","Q"+i,20,20);ps("B3","OT",5,2);ps("B3","FT",85,82);
+pm("T","เทนนิส");ps("T","SET1",6,4);ps("T","SET2",6,3);ps("T","FT",0,2);
+pm("V","volleyball");ps("V","SET1",25,20);ps("V","SET2",25,18);ps("V","SET3",25,19);ps("V","FT",3,0);
+pm("D","แบดมินตัน");ps("D","SET1",21,19);ps("D","SET2",21,21);ps("D","FT",2,0);
+pm("P","tennis");ps("P","SET1",6,4);ps("P","FT",0,1,"PENDING");
+pm("U","tennis");ps("U","SET1",6,4);ps("U","SET2",6,3);ps("U","FT",12,7);
+pm("X","tennis","RETIRED");ps("X","SET1",3,3);ps("X","FT",1,0);
+pm("Z","football");ps("Z","HT",1,0);ps("Z","HT",2,0);ps("Z","FT",0,0);
+const periodBefore=JSON.stringify(periodDb),periodQA=C.databaseQuality(periodDb);
+const flaggedPeriod=periodQA.findings.filter(x=>/CONFLICT|BELOW|SUM REVIEW|EXTRA SCORE|SET TALLY|FINAL SET TIED/.test(x.code)).map(x=>[periodDb["SCORE DB"][x.row-1][1],x.code,x.severity]);
+assert.deepEqual(flaggedPeriod,[
+ ["F","HT / 1H CONFLICT","WARN"],["F","FT BELOW HALF SCORE","WARN"],
+ ["F2","FOOTBALL PERIOD SUM REVIEW","WARN"],["B","FT BELOW QUARTER SUM","WARN"],
+ ["B2","BASKETBALL EXTRA SCORE REVIEW","WARN"],["T","SET TALLY REVIEW","WARN"],["D","FINAL SET TIED REVIEW","WARN"]
+]);
+assert.equal(JSON.stringify(periodDb),periodBefore);
+assert.equal(periodQA.summary.find(x=>x.table==="SCORE DB").warnings,8); // includes pending final
+console.log("PASS: five-sport period QA, confirmed-only, unknown-unit/exception/duplicate safeguards and no mutation");
