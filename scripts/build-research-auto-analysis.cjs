@@ -19,6 +19,8 @@ function assemble(now=Date.now(),prior=null){
  try{const metadata=require('../dist/sports-research-metadata.js').build({json:p=>read(p,false),gz:p=>read(p,true)},lib.P,report.window.today);if(Buffer.byteLength(JSON.stringify({...report,metadata}))<=900000)report.metadata=metadata;else report.errors.push('metadata:report_limit')}catch{report.errors.push('metadata:unavailable')}
  try{const route=generateRoute(Date.parse(report.generatedAt));if(Buffer.byteLength(JSON.stringify({...report,route}))<=900000)report.route=route;else report.errors.push('route:report_limit')}catch{report.errors.push('route:unavailable')}
  try{const scopeRoot=generateScopeRoot(Date.parse(report.generatedAt));if(Buffer.byteLength(JSON.stringify({...report,scopeRoot}))<=899000)report.scopeRoot=scopeRoot;else report.errors.push('scope_root:report_limit')}catch{report.errors.push('scope_root:unavailable')}
+ // Observed provenance only: not a recovery run or a simulated gain.
+ try{const recoveryMonitor=require('../dist/sports-research-recovery-monitor.js').build({gz:p=>read(p,true)},lib.P,report.generatedAt,prior?.recoveryMonitor||null);if(Buffer.byteLength(JSON.stringify({...report,recoveryMonitor}))<=899000)report.recoveryMonitor=recoveryMonitor;else report.errors.push('recovery_monitor:report_limit')}catch{report.errors.push('recovery_monitor:unavailable')}
  if(Buffer.byteLength(JSON.stringify(report))>900000)throw Error('Research report exceeds UI limit');
  return report;
 }
