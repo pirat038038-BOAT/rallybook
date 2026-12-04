@@ -1,7 +1,7 @@
 /* Five-sport retrospective probability model comparison. No live prediction or price input. */
 (function(root){
 'use strict';
-const version='8.5.0-rc2',sports=['tennis','football','basketball','volleyball','badminton'];
+const version='8.5.0-rc30',sports=['tennis','football','basketball','volleyball','badminton'];
 const names=['Neutral','Historical form','Recent form','H2H','Equal-weight ensemble'];
 const dayOk=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
 const scopeKey=r=>JSON.stringify([r.provider,r.gender,r.discipline]);
@@ -57,6 +57,16 @@ function compare(rows,q,G){
  const k=q.sport==='football'?3:2,validWinners=k===3?[1,2,'draw']:[1,2],seen=new Set();
  const scoped=rows.filter(r=>scopeKey(r)===q.scope&&r.date>=q.from&&r.date<=q.to&&(!q.surface||r.surface===q.surface)).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  for(const r of scoped){if(!dayOk(r.date)||typeof r.id!=='string'||!r.id||seen.has(r.id)||typeof r.aKey!=='string'||!r.aKey||typeof r.bKey!=='string'||!r.bKey||r.aKey===r.bKey||!validWinners.includes(r.winner))throw Error('Invalid/duplicate scoped result');seen.add(r.id)}
+ // Tennis archive often lists the winner first. Model-side A/B must not
+ // depend on source order or outcome. Preserve archive records unchanged.
+ const orientation=q.sport==='tennis'?'lexical_participant_key':'source_order',sourceOutcomeCounts=zeros(k),orientedOutcomeCounts=zeros(k);
+ let flippedRows=0;
+ for(let i=0;i<scoped.length;i++){
+  const r=scoped[i];sourceOutcomeCounts[r.winner===1?0:r.winner===2?k-1:1]++;
+  if(q.sport==='tennis'&&r.aKey>r.bKey){scoped[i]={...r,aKey:r.bKey,bKey:r.aKey,a:r.b,b:r.a,winner:3-r.winner};flippedRows++}
+  const y=scoped[i].winner;orientedOutcomeCounts[y===1?0:y===2?k-1:1]++;
+ }
+ const orientationAudit={basis:orientation,flippedRows,sourceOutcomeCounts,orientedOutcomeCounts};
  const advanced=q.advanced===true,engine=advanced&&k===2?G?.create():null;
  if(advanced&&k===2&&!engine)throw Error('Glicko module required');
  const state=new Map(),pairs=new Map(),pending=new Map(),pairPending=new Map(),models=[...names,...(advanced?['Train-weighted ensemble']:[]),...(engine?['Glicko-2 symmetric']:[]),...(q.bayesian===true?[bayesianName]:[])].map(name=>({name,rows:[]}));
@@ -106,7 +116,7 @@ function compare(rows,q,G){
  const n=models[0].rows.length,ratings=engine?engine.finish():[];
  const deficitRows=[...deficits.values()].sort((a,b)=>b.affected-a.affected||b.slots-a.slots||a.id.localeCompare(b.id)),deficitAudit=q.deficitAudit===true?{unique:deficitRows.length,affectedSides:deficitRows.reduce((n,v)=>n+v.affected,0),slots:deficitRows.reduce((n,v)=>n+v.slots,0),shown:Math.min(30,deficitRows.length),rows:deficitRows.slice(0,30)}:null;
  if(q.logistic===true&&logistic===null)logistic=logisticFit(logisticTraining,k);
- return {ratings,weights,weightN,logistic,version,scope:{...q},classes:k===3?['A','Draw','B']:['A','B'],count:scoped.length,trainRows,testCandidates,testN:n,h2hKnown,eligibility,deficitAudit,models:n>=20?models:[]};
+ return {ratings,weights,weightN,logistic,orientationAudit,version,scope:{...q},classes:k===3?['A','Draw','B']:['A','B'],count:scoped.length,trainRows,testCandidates,testN:n,h2hKnown,eligibility,deficitAudit,models:n>=20?models:[]};
 }
 function metrics(rows,k){
  if(!rows.length)return {n:0,brier:null,logloss:null,accuracy:null};
@@ -158,7 +168,7 @@ function sheets(result){
  const detail=[['Model','Match ID','Date','A','B',...result.classes.map(c=>'P('+c+')'),'Outcome','Prior A','Prior B','Recent A','Recent B','Prior H2H']];
  for(const m of result.models)for(const x of m.rows)detail.push([m.name,x.id,x.date,x.a,x.b,...x.p,result.classes[x.y],x.priorA,x.priorB,x.recentA,x.recentB,x.h2hN]);
  const top=[['Model index','Mean class Brier','Log loss','Model'],...r.map((v,i)=>[i+1,v.brier,v.logloss,v.name])];
- const out=[{name:'Scope and method',rows:[['Field','Value'],['Version',result.version],...Object.entries(q),['Class count',k],['Training matches',result.trainRows],['Test candidates',result.testCandidates],['Eligible test matches',result.testN],['Matches with prior H2H',result.h2hKnown],['Method','Laplace +1; daily batches; retrospective archive only. Optional ensemble weights frozen at split; Glicko binary only.'],['Bayesian method',q.bayesian===true?'Empirical non-H2H prior (Laplace +1), fixed concentration 10; pre-day H2H posterior mean; retrospective only.':'Not enabled'],['Logistic method',q.logistic===true?'Symmetric regularized logistic / softmax; 80 fixed epochs, L2 .02, training only.':'Not enabled'],['Logistic training status',result.logistic?.status??'—'],['Logistic eligible training N',result.logistic?.trainN??''],['Logistic class counts',result.logistic?.classCounts.join(' / ')??''],['Logistic coefficients',result.logistic?.coefficients?.join(' / ')??''],['Weight training N',result.weightN??0],['Historical / Recent / H2H weights',result.weights?.join(' / ')||'—'],['Brier','Mean squared error across classes; compare only within same class count/sample.']]},{name:'Model comparison',rows:[['Model',...head],...r.map(v=>[v.name,...metricRow(v)])]},{name:'Weekly results',rows:[['Model','Week',...head],...r.flatMap(v=>v.weeks.map(w=>[v.name,w.week,w.n,w.n>=5?w.brier:'',w.n>=5?w.logloss:'',w.n>=5?w.accuracy:'']))]},{name:'Test predictions',rows:detail}];
+ const out=[{name:'Scope and method',rows:[['Field','Value'],['Version',result.version],...Object.entries(q),['Class count',k],['Side orientation',result.orientationAudit?.basis??'source_order'],['Source outcome counts',result.orientationAudit?.sourceOutcomeCounts.join(' / ')??''],['Model outcome counts',result.orientationAudit?.orientedOutcomeCounts.join(' / ')??''],['Training matches',result.trainRows],['Test candidates',result.testCandidates],['Eligible test matches',result.testN],['Matches with prior H2H',result.h2hKnown],['Method','Laplace +1; daily batches; retrospective archive only. Optional ensemble weights frozen at split; Glicko binary only.'],['Bayesian method',q.bayesian===true?'Empirical non-H2H prior (Laplace +1), fixed concentration 10; pre-day H2H posterior mean; retrospective only.':'Not enabled'],['Logistic method',q.logistic===true?'Symmetric regularized logistic / softmax; 80 fixed epochs, L2 .02, training only.':'Not enabled'],['Logistic training status',result.logistic?.status??'—'],['Logistic eligible training N',result.logistic?.trainN??''],['Logistic class counts',result.logistic?.classCounts.join(' / ')??''],['Logistic coefficients',result.logistic?.coefficients?.join(' / ')??''],['Weight training N',result.weightN??0],['Historical / Recent / H2H weights',result.weights?.join(' / ')||'—'],['Brier','Mean squared error across classes; compare only within same class count/sample.']]},{name:'Model comparison',rows:[['Model',...head],...r.map(v=>[v.name,...metricRow(v)])]},{name:'Weekly results',rows:[['Model','Week',...head],...r.flatMap(v=>v.weeks.map(w=>[v.name,w.week,w.n,w.n>=5?w.brier:'',w.n>=5?w.logloss:'',w.n>=5?w.accuracy:'']))]},{name:'Test predictions',rows:detail}];
  if(r.length)out.push({name:'Model chart',rows:top,filter:false,chart:{title:'Mean class Brier (lower is better)',yTitle:'Brier',series:[{name:'Brier',xCol:0,yCol:1,count:r.length}]}});
  if(q.calibration===true&&result.models.length){const c=calibration(result,true);out.push({name:'Calibration summary',rows:[['Model','N','Mean class ECE','Delta Brier vs Historical','Days','Better days','Worse days','Tie days'],...c.map(v=>[v.model,v.n,v.meanClassECE,v.deltaBrier,v.days,v.betterDays,v.worseDays,v.tieDays])]},{name:'Calibration bins',rows:[['Model','Class','Lower','Upper','N','Mean P','Observed frequency','Sparse N<5'],...c.flatMap(v=>v.classes.flatMap(x=>x.bins.map(b=>[v.model,x.class,b.lower,b.upper,b.n,b.mean??'',b.observed??'',b.sparse?'yes':'no'])))]})}
  if(result.ratings?.length)out.push({name:'Glicko end ratings',rows:[['Source ID','Rating','RD','Volatility','Match','Last active'],...result.ratings.map(v=>[v.id,v.rating,v.rd,v.volatility,v.n,v.last])]});

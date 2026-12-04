@@ -1,8 +1,8 @@
 // Dependency-free actual Chromium integration smoke. Requires Node 22 + Chrome/Chromium.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn,spawnSync}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'rallybook-browser-')),profile=path.join(temp,'profile'),dist=path.resolve('dist');
-const names=['sports-research-pricing.js','sports-research-diagnostics.js','sports-research-models.js','sports-research-glicko.js','sports-research-manual.js','sports-research-workbook.js','sports-research-mapping.js','sports-research-review.js','excel-export.js','sports-research-manual-ui.js'];
-const section=fs.readFileSync(path.join(dist,'sports-research.html'),'utf8').match(/<section id="manual-research">[\s\S]*?<\/section>/)[0],file=path.join(temp,'test.html');
+const names=['sports-research-pricing.js','sports-research-diagnostics.js','sports-research-models.js','sports-research-glicko.js','sports-research-manual.js','sports-research-workbook.js','sports-research-mapping.js','sports-research-review.js','excel-export.js','sports-research-manual-ui.js','sports-research-models-ui.js'];
+const page=fs.readFileSync(path.join(dist,'sports-research.html'),'utf8'),section=['manual-research','model-lab'].map(id=>page.match(new RegExp('<section id="'+id+'">[\\s\\S]*?<\\/section>'))[0]).join(''),file=path.join(temp,'test.html');
 fs.writeFileSync(file,'<!doctype html><meta charset="utf-8">'+section+names.map(n=>'<script src="'+pathToFileURL(path.join(dist,n)).href+'"></script>').join(''));
 const chrome=process.env.CHROME_BIN||['google-chrome','chromium','chromium-browser'].find(n=>spawnSync('which',[n]).status===0);
 if(!chrome)throw Error('Chrome / Chromium unavailable');
@@ -30,7 +30,15 @@ async function main(){
   $('review-line').value='2';$('review-action').value='exclude_from_manual_sandbox';$('review-note').value='review test';$('review-save').click();assert($('audit').textContent.includes('review test'),'annotation shown');
   $('review-status').value='outcome_conflict';$('review-status').dispatchEvent(new Event('input'));assert($('review-page').textContent==='1–1 / 1','filter page');
   window.dispatchEvent(new Event('rallybook:performance-sample-changed'));assert($('export').disabled&&!$('audit').textContent,'stale audit cleared');
-  $('clear').click();assert($('compare').disabled&&$('map-run').disabled,'clear state');return 'PASS native XLSX, repeat sheet selection, mapping, review, filter and reset';
+  $('clear').click();assert($('compare').disabled&&$('map-run').disabled,'clear state');const m=id=>document.getElementById('models-'+id),modelRows=Array.from({length:60},(_,i)=>{const win=i%3!==0;return {id:'test'+i,date:new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10),provider:'Test',gender:'men',discipline:'singles',aKey:win?'A':'B',bKey:win?'B':'A',a:win?'Alpha':'Beta',b:win?'Beta':'Alpha',winner:1}});
+  window.RallybookResearchPerformanceSample=()=>({sport:'tennis',scope:JSON.stringify(['Test','men','singles']),rows:modelRows});
+  m('load').click();m('split').value='2026-02-10';m('run').click();
+  assert(m('summary').textContent.includes('Symmetric logistic regression'),'logistic model rendered');
+  assert(m('summary').textContent.includes('fitted'),'fit status rendered');assert(m('calibration').textContent.includes('Mean class ECE'),'calibration rendered');assert(!m('xlsx').disabled,'model export enabled');
+  m('logistic').checked=false;m('logistic').dispatchEvent(new Event('change'));assert(m('xlsx').disabled&&!m('calibration').textContent,'model filter resets');
+  m('run').click();assert(!m('summary').textContent.includes('Symmetric logistic regression'),'logistic toggle applied');
+  window.dispatchEvent(new Event('rallybook:performance-sample-changed'));assert(m('run').disabled&&m('xlsx').disabled&&!m('calibration').textContent,'model sample reset');
+  return 'PASS native XLSX, repeat sheet selection, mapping, review, filter and reset; model lab orientation, logistic, calibration and reset';
  }).toString()+')()');console.log(result);
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{ws?.close();proc.kill();await delay(300);fs.rmSync(temp,{recursive:true,force:true})});

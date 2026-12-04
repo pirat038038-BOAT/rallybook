@@ -17,7 +17,7 @@ function build(io,lib,now){
  for(const [k,path] of Object.entries({tennis:'daily/index.json',sports:'sports-daily/index.json',enrichment:'sports-daily/enrichment-health.json',health:'daily/update-health.json'})){
   try{docs[k]=io.json(path)}catch{errors.push(k)}
  }
- const report={schema,generatedAt:new Date(now).toISOString(),window:w,indexAt:docs.tennis?.lastSuccessAt||docs.tennis?.updatedAt||null,sportsIndexAt:docs.sports?.updatedAt||null,healthAt:docs.health?.generatedAt||null,oddsAt:docs.health?.oddsFreshness?.generatedAt||null,errors,sports:[]};
+ const report={schema,modelOrientation:'tennis_lexical_participant_key_v1',generatedAt:new Date(now).toISOString(),window:w,indexAt:docs.tennis?.lastSuccessAt||docs.tennis?.updatedAt||null,sportsIndexAt:docs.sports?.updatedAt||null,healthAt:docs.health?.generatedAt||null,oddsAt:docs.health?.oddsFreshness?.generatedAt||null,errors,sports:[]};
  for(const sport of sports){
   const r={sport,status:'unavailable',archiveAt:null,scope:null,accepted:null,excluded:null,duplicates:null,scoped:null,trainN:null,testCandidates:null,testN:null,ratings:null,weightN:null,models:[],missingDays:[],snapshot:null,fresh:null,footballEvidence:null};
   try{const v=R.summarize(R.rowsFor(sport,docs,w.today,w.today));r.snapshot={matches:v.matches,priced:v.priced,coverage:v.coverage};const f=R.freshPrimary(sport,docs.health,w.today,now);r.fresh={market:f.market,matches:f.matches,complete:f.complete,coverage:f.coverage}}catch{errors.push(sport+':coverage')}

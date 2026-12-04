@@ -59,7 +59,9 @@ function replay(rows,q,k=32,mode='fixed',focus='',collect=false){
  const predictions=[];let last='';const get=id=>state.get(id)||{rating:1500,n:0,name:''};
  function add(id,name,delta){const p=pending.get(id)||{delta:0,n:0,name};p.delta+=delta;p.n++;p.name=name;pending.set(id,p)}
  function flush(){if(!last)return;for(const [id,p] of pending){const s=get(id),v={rating:s.rating+p.delta,n:s.n+p.n,name:p.name};state.set(id,v);if(id===focus)history.push({date:last,elo:v.rating,matches:v.n})}pending.clear()}
- for(const r of rows){
+ for(const source of rows){
+  // Stable model A/B independent of the archived winner-first ordering.
+  const r=source.aKey>source.bKey?{...source,aKey:source.bKey,bKey:source.aKey,a:source.b,b:source.a,winner:3-source.winner}:source;
   if(r.availableDay!==last){flush();last=r.availableDay}
   const a=get(r.aKey),b=get(r.bKey),p=1/(1+10**Math.max(-15,Math.min(15,(b.rating-a.rating)/400))),y=r.winner===1?1:0;
   if(a.n>=5&&b.n>=5){const m=metrics[r.availableDay<q.split?'train':'test'];m.n++;m.brier+=(p-y)**2;m.logloss-=Math.log(Math.max(1e-15,y?p:1-p));m.correct+=p===.5?.5:Number((p>.5)===(y===1));if(collect&&r.availableDay>=q.split)predictions.push({id:r.id,date:r.availableDay,p,y})}
