@@ -1083,4 +1083,22 @@ function compareRiskPlans(first,second){
  return {a:A,b:B,metrics:keys.map(k=>({key:k,a:A[k],b:B[k],delta:B[k]-A[k]}))};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio,riskPathSimulation,riskGroupsCSV,riskSimulationInput,riskPlanRecord,riskPlanLibraryRead,compareRiskPlans};
+
+const riskArchiveLimit=4*1024*1024,riskArchiveAAD="rallybook-risk-plans-v1|PBKDF2-SHA256|600000|AES-256-GCM";
+async function encryptRiskPlanLibrary(plans,pass){
+ const value={schema:1,kind:"rallybook-risk-plans",plans:riskPlanLibraryRead({schema:1,kind:"rallybook-risk-plans",plans})};
+ const plain=new TextEncoder().encode(JSON.stringify(value));if(plain.length>riskArchiveLimit)throw Error("Risk plan archive exceeds 4 MiB");
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await vaultKey(pass,salt);
+ const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(riskArchiveAAD),tagLength:128},key,plain);
+ return {schema:1,kind:"rallybook-risk-plans-encrypted",kdf:"PBKDF2-SHA256",iterations:vaultIterations,cipher:"AES-256-GCM",salt:vaultB64(salt),iv:vaultB64(iv),data:vaultB64(new Uint8Array(data))};
+}
+async function decryptRiskPlanLibrary(v,pass){
+ if(!v||v.schema!==1||v.kind!=="rallybook-risk-plans-encrypted"||v.kdf!=="PBKDF2-SHA256"||v.iterations!==vaultIterations||v.cipher!=="AES-256-GCM")throw Error("Unsupported encrypted risk plan archive");
+ const salt=vaultBytes(v.salt,16),iv=vaultBytes(v.iv,12),data=vaultBytes(v.data,riskArchiveLimit+16);
+ if(salt.length!==16||iv.length!==12||data.length<16)throw Error("Invalid risk plan archive");
+ const key=await vaultKey(pass,salt);let plain;
+ try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(riskArchiveAAD),tagLength:128},key,data);}catch{throw Error("Incorrect passphrase or damaged risk plan archive");}
+ return riskPlanLibraryRead(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain)));
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio,riskPathSimulation,riskGroupsCSV,riskSimulationInput,riskPlanRecord,riskPlanLibraryRead,compareRiskPlans,encryptRiskPlanLibrary,decryptRiskPlanLibrary};
