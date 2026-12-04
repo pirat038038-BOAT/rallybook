@@ -44,9 +44,9 @@ def create_app(store, origin):
                         raise ValueError("Invalid notes")
                     return reply("200 OK",store.write_notes(user,data["section"],data["text"],data["revision"]))
                 if path.endswith("/assess"):
-                    if set(data)-{"answers","urge","custom"}:
+                    if set(data)-{"answers","urge","custom","factor_ids"}:
                         raise ValueError("Unknown field")
-                    return reply("200 OK",store.assess(user,data.get("answers"),data.get("urge"),data.get("custom",[])))
+                    return reply("200 OK",store.assess(user,data.get("answers"),data.get("urge"),data.get("custom",[]),data.get("factor_ids",[])))
                 if set(data)-{"hours","extend"} or type(data.get("extend",False)) is not bool:
                     raise ValueError("Invalid pause")
                 store.pause(user,data.get("hours",24),data.get("extend",False))
