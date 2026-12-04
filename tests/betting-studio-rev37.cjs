@@ -71,3 +71,14 @@ const extended={...mon,rows:[...mon.rows,{...mon.rows.find(r=>r.period==="FT"&&r
 const extGroups=C.monitorGroups(extended,"month").rows;assert.equal(extGroups.length,3);eq(extGroups[1].cumulativeDelta,280);assert.equal(extGroups[1].cumulativePaired,4);assert.equal(extGroups[2].label,"UNKNOWN DATE");assert.equal(extGroups[2].cumulativeDelta,null);eq(extGroups[2].delta,140);
 const blank=C.monitorGroups(C.databaseMonitor(monitorDb,{currency:"USD"}),"day");assert.equal(blank.rows[0].simCoverage,null);assert.equal(blank.rows[0].delta,null);assert.equal(blank.rows[0].cumulativeSim,null);assert.equal(JSON.stringify(mon),groupInput);assert.throws(()=>C.monitorGroups(mon,"invalid"));
 console.log("PASS: grouped monitoring, distinct matches, Monday week, calendar months/years, paired coverage, cumulative scope and unknown dates");
+
+
+const large=C.empty();
+for(let i=0;i<10000;i++){
+ const id="LOAD-"+i,m=match.slice();Object.assign(m,{0:id,1:"2026-12-03",5:"Load League",12:"FINAL"});large["MATCH DB"].push(m);
+ large["SCORE DB"].push(["",id,"FT","2","1","FINAL","","","","OK",""]);
+ const r=mk("LOAD-B"+i,"FT","FULL","AH","A","-0.25");Object.assign(r,{1:id,25:"1",26:"1"});large["BET DB"].push(r);
+}
+const loadStart=Date.now(),load=C.databaseMonitor(large,{currency:"THB"}),loadGroups=C.monitorGroups(load,"month"),loadElapsed=Date.now()-loadStart;
+assert.equal(load.matches,10000);assert.equal(load.total.paired,10000);assert.equal(loadGroups.rows[0].matches,10000);assert.ok(Math.abs(loadGroups.rows[0].delta-1400000)<1e-6);assert.equal(loadGroups.rows[0].pairedCoverage,100);
+console.log("PASS: synthetic 10,000 matches / 10,000 scores / 10,000 bills; indexed monitoring + grouped comparison in "+loadElapsed+" ms (runtime-dependent)");
