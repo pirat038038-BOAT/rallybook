@@ -1,6 +1,7 @@
 (function(){'use strict';
 const get=id=>document.getElementById(id), records=[], periods=[7,30,90,180,365];
 window.protectionIncidentSummary=()=>records.map(r=>({name:r.name,date:r.date,closed:r.closed}));
+window.protectionCapaSchedule=()=>records.filter(r=>!r.closed).flatMap(r=>r.completed?periods.filter(d=>!r.reviews[d]).map(d=>({name:r.name,date:addDays(r.completed,d),action:'ทบทวน '+d+' วัน'})):[{name:r.name,date:r.due,action:r.needsRevision?'ปรับมาตรการ':'ดำเนินมาตรการ'}]);
 const form=get('incidentForm'), factorSelect=get('incidentFactor');
 for(const f of ProtectionRules.factors){const o=document.createElement('option');o.value=f.id;o.textContent=f.name;factorSelect.append(o)}
 const val=id=>get(id).value.trim();
