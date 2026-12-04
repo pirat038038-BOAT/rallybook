@@ -174,3 +174,14 @@ assert.deepEqual(linkCodes,[
 assert.equal(JSON.stringify(linkQA),linkBefore);
 assert.equal(C.databaseQuality(C.empty()).findings.length,0);
 console.log("PASS: linked score readiness, exact period, missing/pending/duplicate final, live disagreement, partial/stale simulation and read-only QA");
+
+
+const issueDb=C.empty(),issueM=match.slice();Object.assign(issueM,{0:"ISSUE-M",12:"FINAL",24:"FT"});issueDb["MATCH DB"]=[issueM];issueDb["SCORE DB"]=[["","ISSUE-M","FT","2","1","FINAL","","","","PENDING",""]];
+const finding=C.databaseQuality(issueDb).findings.find(x=>x.code==="FINAL AWAITING QA"),meta={id:"QA-test",utc:"2026-12-04T12:00:00.000Z",cause:"Pending verification",action:"Review source"};
+const opened=C.registerIssue(issueDb,[],finding,meta);assert.equal(C.issueReview(issueDb,opened)[0].verification,"DETECTED");assert.throws(()=>C.registerIssue(issueDb,opened,finding,{...meta,id:"QA-other"}));assert.throws(()=>C.transitionIssue(issueDb,opened,"QA-test","CLOSED",meta));
+const fixedIssue=C.scoreUpdate(issueDb,{id:"ISSUE-M",period:"FT",mode:"final",a:"2",b:"1",date:"2026-12-04",time:"19:00:00"}).next;
+assert.equal(C.issueReview(fixedIssue,opened)[0].verification,"NOT DETECTED");
+const closed=C.transitionIssue(fixedIssue,opened,"QA-test","CLOSED",{...meta,utc:"2026-12-04T12:01:00.000Z",cause:"Verified",action:"Confirmed score"});assert.equal(closed[0].events.length,2);assert.equal(C.issueReview(fixedIssue,closed)[0].status,"CLOSED");assert.equal(C.issueReview(issueDb,closed)[0].verification,"DETECTED");assert.throws(()=>C.transitionIssue(fixedIssue,closed,"QA-test","OPEN",meta));
+const reopened=C.transitionIssue(issueDb,closed,"QA-test","OPEN",{...meta,utc:"2026-12-04T12:02:00.000Z"});assert.equal(reopened[0].events.length,3);assert.equal(opened[0].events.length,1);
+assert.equal(C.issueReview(C.empty(),opened)[0].verification,"IDENTITY UNRESOLVED");assert.throws(()=>C.transitionIssue(C.empty(),opened,"QA-test","CLOSED",meta));assert.throws(()=>C.registerIssue({...issueDb,"SCORE DB":[...issueDb["SCORE DB"],issueDb["SCORE DB"][0]]},[],finding,meta));assert.throws(()=>C.validateIssues([{...opened[0],events:[{...opened[0].events[0],status:"CLOSED"}]}]));assert.deepEqual(C.validateIssues(undefined),[]);
+console.log("PASS: QA issue registration, verified closure, recurrence, missing/duplicate identity, event validation and nonmutation");
