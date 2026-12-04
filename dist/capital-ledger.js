@@ -36,6 +36,15 @@ function validate(s,now=today()){
  ids.add(r.id);map.set(r.id,r)}
  for(const r of a)if(r.parent){const p=map.get(r.parent);if(!p||p.topic!==r.topic||p.status!=="closed"||!p.verified||p.verified>=r.occurred)throw Error("เหตุซ้ำต้องอ้างเหตุเดิมหมวดเดียวกันที่ปิดและตรวจแล้วก่อนวันเกิดเหตุใหม่")}
  }
+
+ if(s.incidentExposure!==undefined){
+ const a=s.incidentExposure;if(!Array.isArray(a)||a.length>2000)throw Error("ทะเบียนโอกาสเกิดเหตุไม่ถูกต้องหรือเกิน 2,000 รายการ");
+ const seen=new Set(),str=(v,n)=>typeof v==="string"&&v.length>0&&v.length<=n&&v===v.trim();
+ for(const r of a){const key=r?.topic+"|"+r?.period;if(!r||!/^FIN-C0[1-6]$/.test(r.topic)||!monthOK(r.period)||r.period>=now.slice(0,7)||seen.has(key)||!Number.isSafeInteger(r.exposure)||r.exposure<1||r.exposure>1000000000||!str(r.unit,80)||!str(r.scope,500)||!str(r.evidence,500)||typeof r.review!=="boolean"||!dayOK(r.confirmed)||r.confirmed>now||r.confirmed.slice(0,7)<=r.period||!Array.isArray(r.ids)||r.ids.length>2000||r.ids.some(id=>typeof id!=="string"||!/^FI-[A-Z0-9_-]{1,24}$/.test(id))||new Set(r.ids).size!==r.ids.length)throw Error("ข้อมูลโอกาสเกิดเหตุผิดหรือซ้ำ");
+ const ids=(s.finIncidents||[]).filter(x=>x.topic===r.topic&&x.occurred.slice(0,7)===r.period).map(x=>x.id).sort();
+ if(!r.review&&JSON.stringify([...r.ids].sort())!==JSON.stringify(ids))throw Error("รายการเหตุเปลี่ยน ต้องตรวจโอกาสเกิดเหตุใหม่");
+ seen.add(key)}
+ }
  return s
 }
 function blank(start=today().slice(0,7)){return {version:1,config:{start,initial:2000000,monthly:1000000,duration:12},tx:[],records:[],nextId:1}}
@@ -75,7 +84,7 @@ function render(){const a=summarize(state),b=$("txRows"),s=$("sourceRows"),m=$("
  put("txNotice","แสดง "+Math.min(ts.length,200)+" / "+ts.length+" รายการล่าสุด; JSON เก็บครบทุกธุรกรรม");
  for(const r of a.rows)row(m,[r.period,money(r.plan),r.future?"—":money(r.in),r.future?"—":money(r.out),money(r.variance),money(r.value),money(r.profit),rowStatus(r)]);
  const l=a.latest;put("latest",l?l.period+(l.review?" · รอตรวจ":""):"—");put("balance",money(l?.value));put("asOfIn",money(l?.cumIn));put("asOfOut",money(l?.cumOut));put("profit",money(l?.profit));chart(a.rows);
- $("txDate").min=state.config.start+"-01";$("txDate").max=today();if(typeof renderPerformance==="function")renderPerformance();renderPeriods();if(typeof renderLedgerV34==="function"&&typeof ASSET_BUCKETS!=="undefined")renderLedgerV34();if(typeof renderBaseline==="function"&&typeof CAPITAL_LEVELS!=="undefined")renderBaseline();if(typeof renderFinancialReviews==="function"&&typeof FIN_CHECKS!=="undefined")renderFinancialReviews();if(typeof renderIncidents==="function"&&typeof INCIDENT_TOPICS!=="undefined")renderIncidents()
+ $("txDate").min=state.config.start+"-01";$("txDate").max=today();if(typeof renderPerformance==="function")renderPerformance();renderPeriods();if(typeof renderLedgerV34==="function"&&typeof ASSET_BUCKETS!=="undefined")renderLedgerV34();if(typeof renderBaseline==="function"&&typeof CAPITAL_LEVELS!=="undefined")renderBaseline();if(typeof renderFinancialReviews==="function"&&typeof FIN_CHECKS!=="undefined")renderFinancialReviews();if(typeof renderIncidents==="function"&&typeof INCIDENT_TOPICS!=="undefined")renderIncidents();if(typeof renderExposure==="function")renderExposure()
 }
 function download(content,name,mime){const u=URL.createObjectURL(new Blob([content],{type:mime})),a=el("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function updateAllocation(){const amount=cents($("realized").value),weights=["allocInvest","allocReserve","allocOther"].map(k=>$(k).value.trim()===""?NaN:Number($(k).value)),a=allocation(amount,weights);put("allocationResult",a?"ลงทุนต่อ "+money(a[0])+" บาท · สำรอง "+money(a[1])+" บาท · อื่น ๆ "+money(a[2])+" บาท":"กรุณากรอกจำนวนและเปอร์เซ็นต์จำนวนเต็ม 0–100 รวม 100%")}
@@ -91,10 +100,10 @@ function init(){ $("periodMode").addEventListener("change",renderPeriods);$("per
  $("txForm").addEventListener("submit",e=>{e.preventDefault();try{state=addTx(state,{date:$("txDate").value,type:$("txType").value,source:$("txSource").value,amount:cents($("txAmount").value)});$("txAmount").value="";render();put("message","เพิ่มธุรกรรมแล้ว · มูลค่าปลายเดือนที่มีผลกระทบต้องตรวจใหม่")}catch(e){put("message",e.message)}});
  $("period").addEventListener("change",editMonth);
  $("monthForm").addEventListener("submit",e=>{e.preventDefault();try{const period=$("period").value,value=$("valuation").disabled?null:cents($("valuation").value,true);if(value!==null&&!confirm("ยืนยันว่ามูลค่าปลายเดือนรวมเงินเข้า/ออกทั้งหมดถึงเดือนนี้แล้วหรือไม่?"))return;state=saveMonth(state,period,cents($("override").value,true),value);render();put("message","บันทึกเดือน "+period+" แล้ว")}catch(e){put("message",e.message)}});
- $("newPlan").addEventListener("click",()=>{if(!confirm("เริ่มแผนใหม่และล้างข้อมูลในหน้านี้หรือไม่? ส่งออก JSON ก่อนหากต้องการเก็บข้อมูล"))return;state=blank();writeSetup();syncPeriods();if(typeof resetFinancialReviewForm==="function")resetFinancialReviewForm();if(typeof resetIncidentForm==="function")resetIncidentForm();render();put("message","เริ่มแผนใหม่แล้ว")});
+ $("newPlan").addEventListener("click",()=>{if(!confirm("เริ่มแผนใหม่และล้างข้อมูลในหน้านี้หรือไม่? ส่งออก JSON ก่อนหากต้องการเก็บข้อมูล"))return;state=blank();writeSetup();syncPeriods();if(typeof resetFinancialReviewForm==="function")resetFinancialReviewForm();if(typeof resetIncidentForm==="function")resetIncidentForm();if(typeof resetExposureForm==="function")resetExposureForm();render();put("message","เริ่มแผนใหม่แล้ว")});
  $("exportTx").addEventListener("click",()=>download(csvText(txExportRows(state)),"rallybook-capital-transactions.csv","text/csv;charset=utf-8"));
  $("backup").addEventListener("click",()=>download(JSON.stringify(state,null,2),"rallybook-capital-ledger.json","application/json"));
- $("restore").addEventListener("click",async()=>{try{const f=$("restoreFile").files[0];if(!f||f.size>10*1024*1024)throw Error("เลือกไฟล์ JSON ไม่เกิน 10 MB");const n=validate(JSON.parse(await f.text()));if(!confirm("แทนข้อมูลเดิมทั้งหมดหรือไม่?"))return;state=n;writeSetup();syncPeriods();if(typeof resetFinancialReviewForm==="function")resetFinancialReviewForm();if(typeof resetIncidentForm==="function")resetIncidentForm();render();put("message","เปิดไฟล์แล้ว · ตรวจสอบความถูกต้องของยอดด้วยตนเอง")}catch(e){put("message",e.message)}});
+ $("restore").addEventListener("click",async()=>{try{const f=$("restoreFile").files[0];if(!f||f.size>10*1024*1024)throw Error("เลือกไฟล์ JSON ไม่เกิน 10 MB");const n=validate(JSON.parse(await f.text()));if(!confirm("แทนข้อมูลเดิมทั้งหมดหรือไม่?"))return;state=n;writeSetup();syncPeriods();if(typeof resetFinancialReviewForm==="function")resetFinancialReviewForm();if(typeof resetIncidentForm==="function")resetIncidentForm();if(typeof resetExposureForm==="function")resetExposureForm();render();put("message","เปิดไฟล์แล้ว · ตรวจสอบความถูกต้องของยอดด้วยตนเอง")}catch(e){put("message",e.message)}});
  $("export").addEventListener("click",()=>download(csvText(exportRows(state)),"rallybook-capital-plan-actual.csv","text/csv;charset=utf-8"));
  for(const k of ["realized","allocInvest","allocReserve","allocOther"])$(k).addEventListener("input",updateAllocation)
 }
