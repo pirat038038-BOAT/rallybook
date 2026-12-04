@@ -203,3 +203,19 @@ const peAll=PeriodEvidence.parse([PeriodEvidence.headers,['F','Football','Half',
 assert.throws(()=>PeriodEvidence.resolve(peAll.good,{matchId:'B',sport:'Basketball',unit:'Quarter',from:1,to:1,mode:'wins',verified:true}));
 for(const id of ['pe-run','pe-apply','pe-error-export','pl-lookup-id','pl-load-record'])assert.ok(ids.includes(id),id);
 console.log('Period evidence: all five sports, scoped sequence, duplicate rejection, missing/pending periods, score sums, won units and correction controls passed.');
+
+{
+const Reconcile=require('../dist/sports-research-pricing-reconcile.js');
+const sr=[Reconcile.headers,['PL-1','A','Book 1',1800,0,'statement A'],['PL-1','B','Book 2',0,0,'statement B']];
+const st=Reconcile.parse(sr);assert.equal(st.good.length,2);assert.equal(Reconcile.audit([rowProfit],st,Settlement).filter(r=>r.status==='Matched').length,2);
+const diff=Reconcile.parse([Reconcile.headers,['PL-1','A','Book 1',1799.99,.05,'reference']]);const dd=Reconcile.audit([rowProfit],diff,Settlement);assert.equal(dd[0].status,'Difference');assert.equal(dd[0].deltaReturn,-1);assert.equal(dd[0].deltaFee,5);assert.equal(dd[0].deltaNet,-6);assert.equal(dd[1].status,'Missing statement');
+const dupStatement=Reconcile.parse([...sr,sr[1]]);assert.equal(dupStatement.issues.length,2);assert.equal(Reconcile.audit([rowProfit],dupStatement,Settlement)[0].status,'Ambiguous statement');
+assert.equal(Reconcile.audit([{...rowProfit,statusA:'Pending'}],st,Settlement)[0].status,'Pending ledger with statement');
+assert.equal(Reconcile.audit([{...rowProfit,bookA:'Different'}],st,Settlement)[0].status,'Bookmaker mismatch');
+assert.equal(Reconcile.audit([],st,Settlement)[0].status,'No active ledger leg');
+assert.equal(Reconcile.parse([Reconcile.headers,['PL-1','A','Book 1','1.001',0,'ref']]).issues.length,1);
+const matchSummary=Reconcile.matches([rowProfit,{...rowProfit,recordId:'PL-2',statusA:'Loss',statusB:'Win'}],Settlement);assert.equal(matchSummary.length,1);assert.equal(matchSummary[0].net,-10000);
+const reportSheets=Reconcile.sheets([rowProfit],st,Settlement,PeriodProfit,Dashboard);assert.equal(reportSheets.length,7);assert.equal(reportSheets[1].rows.length,2);assert.equal(reportSheets[5].rows.length,3);
+for(const id of ['rec-file','rec-audit','rec-match-export','rec-xlsx','rec-error-export'])assert.ok(ids.includes(id),id);
+console.log('Reconciliation: exact cents, returns/fees, pending, duplicate statements, unmatched records, grouped totals and seven-sheet report passed.');
+}
