@@ -17,3 +17,17 @@ assert.equal(c.issues.length,0);assert.equal(c.tx[3].source,-305);assert.equal(c
 const row=db["BANK DB"][0];assert.equal(F.masked("BANK DB",row)[2],"••••••");assert.equal(F.masked("BANK DB",row,true)[2],"Example Owner");assert.equal(F.masked("BANK DB",row,true)[16],"[Vault reference hidden]");near(F.derived(db,"BANK DB",row,c)[22],18945);
 add("FINANCE TX",{0:"WRONG",3:"ฝากเว็บ",4:"B001",5:"W001",6:"100",7:"USD",9:"POSTED"});add("CRYPTO TX",{0:"WRONG",3:"CW001",4:"ฝาก",5:"1",6:"1",7:"POSTED"});const invalid=F.calculate(db);assert.equal(invalid.issues.length,2);near(invalid.accounts[0].balance,18945);near(invalid.wallets[0].balance,0.1149);
 console.log("PASS: Rev33 7 bank/web balances and available balances, 2 crypto balances and values, posted/pending, fees, masking and invalid transaction isolation");
+
+const real=C.empty();function ra(t,fields){const r=Array(C.schemas[t].headers.length).fill("");Object.assign(r,fields);real[t].push(r);return r;}
+ra("BANK DB",{0:"BANK",1:"Example bank",5:"THB",19:"1000"});ra("BANK DB",{0:"CASH",1:"Cash wallet",4:"CASH",5:"THB",19:"100"});ra("WEB DB",{0:"WEB",1:"Example account",16:"THB",32:"200"});
+ra("MATCH DB",{0:"M",3:"football",10:"A",11:"B",12:"FINAL"});ra("SCORE DB",{1:"M",2:"FT",3:"2",4:"1",5:"FINAL",9:"OK"});
+const bill=ra("BET DB",{0:"B1",1:"M",2:"WEB",12:"FT",13:"1X2",14:"A",18:"1.9",19:"100",20:"THB",21:"FULL",22:"ACTIVE",25:"0",26:"0"});
+function rt(id,type,from,to,v,fee="0",ref="",status="POSTED"){return ra("FINANCE TX",{0:id,3:type,4:from,5:to,6:v,7:"THB",8:fee,9:status,10:ref});}
+rt("T1","โอนบัญชี","BANK","CASH","100","2");rt("T2","รายจ่าย","CASH","EXT","30");rt("T3","ฝากเว็บ","BANK","WEB","50");rt("T4","รายรับ","EXT","CASH","20","0","","PENDING");
+const first=F.actualLedger(real);near(first.totals[0].total,1268);near(first.totals[0].cash,170);near(first.totals[0].bank,848);near(first.totals[0].bookmaker,250);near(first.settlements[0].expected,90);assert.equal(first.settlements[0].recorded,null);assert.equal(first.settlements[0].status,"AWAITING RECORDED NET");
+const postedRow=rt("T5","รับผลบิล","EXT","WEB","90","0","B1");const withNet=F.actualLedger(real);near(withNet.totals[0].total,1358);near(withNet.settlements[0].recorded,90);assert.equal(withNet.settlements[0].status,"MATCHED");assert.equal(withNet.issues.length,0);
+const before=JSON.stringify(real);bill[25]="99";bill[26]="99";near(F.actualLedger(real).totals[0].total,1358);bill[25]="0";bill[26]="0";assert.equal(JSON.stringify(real),before);
+postedRow[6]="89";const diff=F.actualLedger(real);near(diff.settlements[0].difference,-1);assert.equal(diff.settlements[0].status,"DIFFERENCE");near(diff.totals[0].bookmaker,339);
+postedRow[6]="90";real["SCORE DB"][0][3]="0";const corrected=F.actualLedger(real);near(corrected.totals[0].total,1358);near(corrected.settlements[0].expected,-100);near(corrected.settlements[0].difference,190);
+rt("T6","รับผลบิล","EXT","WEB","90","0","B1");const dup=F.actualLedger(real);near(dup.totals[0].bookmaker,250);assert.ok(dup.issues.some(x=>x.reason==="Duplicate net settlement reference"));
+console.log("PASS: actual-record bank/cash/bookmaker ledger, pending and transfer fees, independent score reconciliation, duplicate net evidence and no simulation impact");
