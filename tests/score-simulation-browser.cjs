@@ -345,6 +345,17 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator("#accountBillChart [data-compare-indicator]").count(),2);
  assert.match(await page.locator("#accountBillDeltaGrid").innerText(),/-20\.00/);
  console.log("Itemized actual comparison chart and signed difference: PASS");
+ const evidencePair=await page.locator("#accountSelect").inputValue();
+ await page.locator("#ledgerAuditPair").selectOption(evidencePair);await page.locator("#ledgerAuditMarket").selectOption("");await page.locator("#ledgerAuditDate").fill("2026-12-03");await page.locator("#ledgerAuditApply").click();
+ assert.match(await page.locator("#ledgerEvidenceMarketGrid").innerText(),/-20\.00/);
+ assert.equal(await page.locator("#ledgerEvidenceSportGrid tbody tr").count(),1);
+ assert.equal(await page.locator("#ledgerAgingGrid tbody tr").count(),4);
+ await page.locator("#ledgerAuditDate").fill("2026-12-02");await page.locator("#ledgerAuditApply").click();
+ assert.equal(await page.locator("#ledgerPendingGrid tbody tr").count(),1);
+ assert.doesNotMatch(await page.locator("#ledgerEvidenceMarketGrid").innerText(),/-20\.00/);
+ assert.ok(await page.locator("#accountBalanceChart [data-balance-indicator]").count()>0);
+ assert.ok(await page.locator("#portfolioChart [data-balance-indicator]").count()>0);
+ console.log("Ledger evidence and aging dashboard, balance indicators and historical cutoff: PASS");
  console.log("Itemized actual browser confirmation and no second posting: PASS");
  assert.match(await page.locator("#accountMetrics").innerText(),/6,080\.00/);
  console.log("V4 account bridge browser separate actual confirmation and duplicate protection: PASS");
