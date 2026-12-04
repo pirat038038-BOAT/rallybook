@@ -13,7 +13,7 @@ if(require.main===module){
  const prior=fs.existsSync(target)?A.validate(read('research/auto-analysis.json',false)):null;
  report.trends=T.append(prior?.trends||null,report);
  // Extended audit is optional: never block the existing 90-day report.
- try{const ext=generateExtended(Date.parse(report.generatedAt));if(Buffer.byteLength(JSON.stringify({...report,extended:ext}))<=900000)report.extended=ext;else report.errors.push('extended:report_limit')}catch{report.errors.push('extended:unavailable')}
+ try{const ext=generateExtended(Date.parse(report.generatedAt));if(Buffer.byteLength(JSON.stringify({...report,extended:ext}))<=900000){report.extended=ext;try{const recovery=require('../dist/sports-research-recovery.js').build(ext);if(Buffer.byteLength(JSON.stringify({...report,recovery}))<=900000)report.recovery=recovery;else report.errors.push('recovery:report_limit')}catch{report.errors.push('recovery:unavailable')}}else report.errors.push('extended:report_limit')}catch{report.errors.push('extended:unavailable')}
  if(Buffer.byteLength(JSON.stringify(report))>900000)throw Error('Research report exceeds UI limit');
  fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(tmp,JSON.stringify(report)+'\n');fs.renameSync(tmp,target);
  console.log('Research auto-analysis',JSON.stringify(report.sports.map(s=>({sport:s.sport,status:s.status,accepted:s.accepted,testN:s.testN}))));

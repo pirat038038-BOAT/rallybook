@@ -44,7 +44,7 @@ function build(io,lib,today){
    // Detailed day audit retained once for 365 days, not duplicated for all three windows.
    const {days,...quality}=a;
    const r={sport,...w,...quality,archiveBasis:sport==='tennis'?'daily_files':'consolidated_partial_unknown',archiveReadDays:sport==='tennis'?readDays.size:null,archiveUnreadDays:unread,accepted:rows?.length??null,status:'unavailable',scope:null,trainN:null,testCandidates:null,testN:null,models:[]};
-   if(w.days===365)r.calendar=days;
+   if(w.days===365)r.calendar=days.map(d=>({...d,rawCount:sport==='tennis'?tennisDays.get(d.date)?.inputCount??null:null}));
    if(sport==='tennis'&&unread)r.status=limited?'archive_limit_or_missing':'incomplete_archive';
    else if(rows!==null)try{Object.assign(r,analyze(rows,sport,w,P,M,G))}catch{r.status='analysis_error';errors.push(sport+':'+w.days+':analysis')}
    out.push(r);
