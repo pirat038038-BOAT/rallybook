@@ -12,6 +12,7 @@ async function request(path,data){
 }
 function statusText(data){
  if(!Number.isSafeInteger(data.until_epoch)||data.until_epoch<0||!Number.isFinite(data.remaining_seconds)||data.remaining_seconds<0)throw new Error('Invalid status');
+ if(data.remaining_seconds>0){until=Math.max(until,Date.now()+data.remaining_seconds*1000);persistCooldown();renderStatus();}
  get('serverProtectionStatus').textContent=data.remaining_seconds>0?'Server: อยู่ระหว่างพัก '+Math.ceil(data.remaining_seconds/60)+' นาที':'Server: ไม่มีช่วงพักที่กำลังทำงาน — ไม่ใช่การอนุญาตให้เดิมพัน';
 }
 async function run(fn){
@@ -29,10 +30,11 @@ get('serverConsent').onchange=()=>{if(!get('serverConsent').checked){enabled=fal
 get('serverSaveAssessment').onclick=()=>run(async()=>{
  if(!enabled||!get('serverConsent').checked)return;
  const answers=Array.from(get('questions').querySelectorAll('select'),s=>s.value),custom=Array.from(get('customQuestions').querySelectorAll('select'),s=>s.value),urge=get('urge').valueAsNumber;
- const result=ProtectionRules.assess(answers,urge,custom);
+ const factorIds=ProtectionRules.factors.filter(x=>chosen.has(x.id)).map(x=>x.id);
+ const result=ProtectionRules.assess(answers,urge,custom,factorIds);
  if(result.status==='incomplete'){get('serverProtectionStatus').textContent='กรอก Checklist ให้ครบก่อนบันทึก';return;}
  if(result.hours)lock(result.hours);
- const data=await request('assess',{answers,custom,urge});if(!enabled)return;statusText(data);
+ const data=await request('assess',{answers,custom,urge,factor_ids:factorIds});if(!enabled)return;statusText(data);
 });
 get('serverPause').onclick=()=>{lock(24);return run(async()=>{if(!enabled||!get('serverConsent').checked)return;const data=await request('pause',{hours:24,extend:false});if(enabled)statusText(data);});};
 get('serverHistory').onclick=()=>run(async()=>{
