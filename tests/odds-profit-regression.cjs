@@ -481,6 +481,10 @@ assert.throws(()=>riskPathSimulation({...riskArgs,groups:[{id:"bad",exposure:100
 assert.throws(()=>riskPathSimulation({...riskArgs,groups:[{id:"bad",exposure:100,outcomes:[{p:1,net:null}]}]}));
 assert.throws(()=>riskPathSimulation({...riskArgs,groups:[{id:"bad",exposure:100,outcomes:[{p:1,net:-101}]}]}));
 assert.throws(()=>riskGroupsCSV("Group_ID,Exposure,Net,Probability_percent\na,100,0,50\na,200,0,50"));
+assert.equal(risk.modeledWorst,-50);assert.equal(risk.modeledBest,150);
+assert.equal(risk.drawdownBands.length,3);assert.equal(risk.drawdownBands[0].p95,0);
+assert.equal(risk.drawdownBands[2].p95,risk.p95Drawdown);
+assert.ok(risk.drawdownBands.every((v,i)=>i===0||v.p95>=risk.drawdownBands[i-1].p95));
 const planA=riskPlanRecord({id:"00000000-0000-4000-8000-000000000001",at:"2026-12-03T00:00:00Z",name:" baseline ",model:"fixed-exposure-independent-v1",input:riskArgs,derived:123});
 const planB=riskPlanRecord({...planA,id:"00000000-0000-4000-8000-000000000002",name:"alternative",input:{...riskArgs,groups:[riskArgs.groups[0],{id:"b",exposure:100,outcomes:[{net:0,p:1}]}]}});
 assert.equal(planA.name,"baseline");assert.equal(Object.hasOwn(planA,"derived"),false);
