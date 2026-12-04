@@ -140,3 +140,37 @@ const ql=[["2026-12-04T18:00:00Z","DB QUALITY CHECKPOINT",JSON.stringify(qh2),1]
 const dailyQ=C.qualityHistory(ql);assert.equal(dailyQ.accepted,3);assert.equal(dailyQ.rows.length,2);assert.equal(dailyQ.rows[0].date,"2026-12-04");assert.equal(dailyQ.rows[1].date,"2026-12-05");assert.equal(dailyQ.rows[1].scans,2);assert.equal(dailyQ.rows[1].rows,0);assert.equal(dailyQ.rows[1].cleanPct,null);assert.equal(dailyQ.rows[1].flaggedChange,-5);assert.equal(dailyQ.rows[1].qualityChange,null);
 assert.equal(C.qualityHistory(ql,{period:"week"}).rows[0].period,"2026-11-30");assert.equal(C.qualityHistory(ql,{period:"month"}).rows[0].scans,3);assert.equal(C.qualityHistory(ql,{period:"year"}).rows[0].period,"2026");assert.equal(C.qualityHistory(ql,{table:"MATCH DB",to:"2026-12-04"}).rows[0].flagged,2);assert.throws(()=>C.qualityHistory(ql,{from:"2026-02-30"}));assert.throws(()=>C.qualityHistory(ql,{table:"BAD"}));assert.throws(()=>C.qualityCheckpoint({summary:[]}));assert.equal(C.qualityHistory([]).rows.length,0);
 console.log("PASS: QA history checkpoints, latest per period, Thai midnight boundary, empty tables, malformed events and aggregate-only privacy");
+
+const linkQA=C.empty();
+function lqm(id,status,expected="",livePeriod="",a="",b=""){const r=match.slice();Object.assign(r,{0:id,12:status,24:expected,14:livePeriod,15:a,16:b});linkQA["MATCH DB"].push(r);}
+function lqs(id,p,a,b,status="FINAL",qa="OK"){linkQA["SCORE DB"].push(["",id,p,String(a),String(b),status,"","","",qa,""]);}
+lqm("L1","FINAL","FT");lqs("L1","HT",1,0);
+lqm("L2","FINAL","FT");lqs("L2","FT",1,0,"FINAL","PENDING");
+lqm("L3","FINAL","FT");lqs("L3","FT",1,0);lqs("L3","FT",2,0);
+lqm("L4","FINAL","FT");lqs("L4","FT",0,0);
+lqm("L5","LIVE","FT","FT","2","1");lqs("L5","FT",3,1,"LIVE","PENDING");
+lqm("L6","LIVE","FT","HT","1","0");lqs("L6","HT",1,0);
+lqm("L7","LIVE","FT","FT","2","0");lqs("L7","FT",2,0,"LIVE","PENDING");lqs("L7","FT",3,0,"LIVE","PENDING");
+lqm("L8","LIVE","FT","FT","1","0");
+lqm("L9","FINAL","");lqm("L10","RETIRED","FT");
+function lqb(id,p,a,b,status="ACTIVE"){const r=mk("QA-"+linkQA["BET DB"].length,p,"FULL","AH","A","-0.25",status);Object.assign(r,{1:id,25:a,26:b});linkQA["BET DB"].push(r);}
+lqb("L5","FT","2","1");lqb("L5","FT","3","");lqb("L5","HT","0","0");lqb("L7","FT","0","0");lqb("L8","FT","0","0");lqb("L8","FT","0","0","VOID");lqb("L4","FT","0","0");
+function lqsim(id,p,a,b){linkQA["SIM SCORE"].push(["S"+linkQA["SIM SCORE"].length,id,p,a,b,"YES","","","",""]);}
+lqsim("L5","FT","2","1");lqsim("L5","HT","0","0");lqsim("L7","FT","0","0");lqsim("L8","FT","0","0");
+const linkBefore=JSON.stringify(linkQA),linkReport=C.databaseQuality(linkQA);
+const linkCodes=linkReport.findings.filter(x=>/EXPECTED FINAL|LIVE SOURCES DIFFER|LIVE PERIOD ALREADY FINAL|SIM SCORE PAIR|STORED SIM BELOW LIVE|SCENARIO BELOW LIVE/.test(x.code)).map(x=>[x.table,linkQA[x.table][x.row-1][x.table==="MATCH DB"?0:1],x.code,x.severity]);
+assert.deepEqual(linkCodes,[
+ ["MATCH DB","L1","EXPECTED FINAL PERIOD MISSING","WARN"],
+ ["MATCH DB","L2","EXPECTED FINAL NOT CONFIRMED","WARN"],
+ ["MATCH DB","L3","EXPECTED FINAL PERIOD AMBIGUOUS","WARN"],
+ ["MATCH DB","L5","LIVE SOURCES DIFFER","WARN"],
+ ["MATCH DB","L6","LIVE PERIOD ALREADY FINAL REVIEW","WARN"],
+ ["BET DB","L5","STORED SIM BELOW LIVE REVIEW","WARN"],
+ ["BET DB","L5","SIM SCORE PAIR INCOMPLETE","WARN"],
+ ["BET DB","L8","STORED SIM BELOW LIVE REVIEW","WARN"],
+ ["SIM SCORE","L5","SCENARIO BELOW LIVE REVIEW","WARN"],
+ ["SIM SCORE","L8","SCENARIO BELOW LIVE REVIEW","WARN"]
+]);
+assert.equal(JSON.stringify(linkQA),linkBefore);
+assert.equal(C.databaseQuality(C.empty()).findings.length,0);
+console.log("PASS: linked score readiness, exact period, missing/pending/duplicate final, live disagreement, partial/stale simulation and read-only QA");
