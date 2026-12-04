@@ -289,6 +289,14 @@ const server=http.createServer((req,res)=>{
  await page.locator("#mpReviewConfirm").check();await page.locator("#mpReviewRun").click();
  assert.match(await page.locator("#mpReviewMetrics").innerText(),/100\.00/);
  assert.equal(await page.locator("#mpReviewCompare tbody tr").count(),30);
+ assert.equal(await page.locator("#mpReviewChart [data-compare-point]").count(),30);
+ assert.equal(await page.locator("#mpReviewChart [data-compare-indicator]").count(),30);
+ await page.locator("#mpReviewChartPage").selectOption("2");
+ assert.equal(await page.locator("#mpReviewChart [data-compare-point]").first().getAttribute("data-compare-point"),"16");
+ await page.locator("#mpReviewChartFilter").selectOption("EXACT");
+ assert.equal(await page.locator("#mpReviewChart [data-compare-point]").count(),2);
+ await page.locator("#mpReviewChartFilter").selectOption("ALL");
+ console.log("Retrospective chart browser filters, indicators and paging: PASS");
  assert.equal(await page.locator("#mpReviewExport").isDisabled(),false);
  await page.locator("#mpReviewSave").click();assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),1);
  await page.locator("#mpReviewSave").click();assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),1);
@@ -333,6 +341,10 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator("#accountBillActualApply").isDisabled(),true);
  assert.equal(await page.locator("#accountPending option").count(),1);
  assert.match(await page.locator("#accountBillActualGrid").innerText(),/80\.00/);
+ assert.equal(await page.locator("#accountBillChart [data-compare-point]").count(),2);
+ assert.equal(await page.locator("#accountBillChart [data-compare-indicator]").count(),2);
+ assert.match(await page.locator("#accountBillDeltaGrid").innerText(),/-20\.00/);
+ console.log("Itemized actual comparison chart and signed difference: PASS");
  console.log("Itemized actual browser confirmation and no second posting: PASS");
  assert.match(await page.locator("#accountMetrics").innerText(),/6,080\.00/);
  console.log("V4 account bridge browser separate actual confirmation and duplicate protection: PASS");
