@@ -1101,4 +1101,41 @@ async function decryptRiskPlanLibrary(v,pass){
  return riskPlanLibraryRead(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(plain)));
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio,riskPathSimulation,riskGroupsCSV,riskSimulationInput,riskPlanRecord,riskPlanLibraryRead,compareRiskPlans,encryptRiskPlanLibrary,decryptRiskPlanLibrary};
+
+const forecastEvaluationVersion="manual-binary-evaluation-v1";
+function forecastActualRecord(raw){
+ if(!raw||typeof raw.forecastId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw.forecastId)||typeof raw.matchId!=="string"||!raw.matchId.trim()||raw.matchId.trim().length>160||!["A","B"].includes(raw.outcome)||raw.confirmed!==true||typeof raw.source!=="string"||!raw.source.trim()||raw.source.trim().length>200)throw Error("Invalid actual result or unconfirmed market scope");
+ const start=historyTime(raw.startAt),end=historyTime(raw.endAt),observed=historyTime(raw.observedAt);
+ if(start===null||end===null||observed===null||start>=end||end>observed||observed>Date.now())throw Error("Require start < end <= observed <= now, with timezone");
+ return {forecastId:raw.forecastId.toLowerCase(),matchId:raw.matchId.trim(),outcome:raw.outcome,startAt:new Date(start).toISOString(),endAt:new Date(end).toISOString(),observedAt:new Date(observed).toISOString(),source:raw.source.trim(),confirmed:true};
+}
+function forecastEvaluationRead(value){
+ if(!value||value.schema!==1||value.kind!=="rallybook-forecast-evaluation"||!Array.isArray(value.actuals)||value.actuals.length>forecastLimit)throw Error("Invalid forecast evaluation data");
+ const forecasts=forecastHistoryRead({schema:1,kind:"rallybook-forecast-history",records:value.forecasts});
+ const map=new Map();for(const f of forecasts){const id=f.id.toLowerCase();if(map.has(id))throw Error("Duplicate forecast ID");map.set(id,f);}
+ const ids=new Set(),matches=new Set(),actuals=value.actuals.map(raw=>{
+  const a=forecastActualRecord(raw),f=map.get(a.forecastId);
+  if(!f||!f.matchId||f.matchId!==a.matchId)throw Error("Forecast and actual match identity mismatch");
+  if(historyTime(f.at)===null||Date.parse(f.at)>=Date.parse(a.startAt))throw Error("Forecast must be recorded before reported match start");
+  if(ids.has(a.forecastId)||matches.has(a.matchId))throw Error("One evaluation per match");
+  ids.add(a.forecastId);matches.add(a.matchId);return a;
+ });
+ return {schema:1,kind:"rallybook-forecast-evaluation",forecasts,actuals};
+}
+function forecastEvaluate(value){
+ const v=forecastEvaluationRead(value),map=new Map(v.forecasts.map(f=>[f.id.toLowerCase(),f])),bins=Array.from({length:10},(_,i)=>({low:i/10,high:(i+1)/10,count:0,sumP:0,sumY:0}));
+ const rows=v.actuals.map(a=>{
+  const f=map.get(a.forecastId),p=f.assumptions.p,y=a.outcome==="A"?1:0,calc=forecastTwoWay(f.assumptions),marketP=calc.market.noVigA;
+  const brier=(p-y)**2,marketBrier=(marketP-y)**2,clip=prob=>Math.max(1e-15,Math.min(1-1e-15,prob)),logloss=-(y*Math.log(clip(p))+(1-y)*Math.log(1-clip(p)));
+  const bin=bins[Math.min(9,Math.floor(p*10))];bin.count++;bin.sumP+=p;bin.sumY+=y;
+  const d=calc.base.combined,net=d.outcomes.find(o=>o.outcome===a.outcome).net;
+  return {forecastId:f.id,matchId:a.matchId,forecastAt:f.at,startAt:a.startAt,observedAt:a.observedAt,source:a.source,p,marketP,outcome:a.outcome,y,brier,marketBrier,logloss,expected:d.expected,modeledRealized:net,exposure:d.exposure};
+ }).sort((a,b)=>a.startAt.localeCompare(b.startAt)||a.matchId.localeCompare(b.matchId));
+ const n=rows.length,sum=k=>rows.reduce((s,r)=>s+r[k],0),exposure=sum("exposure"),expected=sum("expected"),modeledRealized=sum("modeledRealized");
+ const calibration=bins.map(b=>({low:b.low,high:b.high,count:b.count,meanP:b.count?b.sumP/b.count:null,actualRate:b.count?b.sumY/b.count:null}));
+ let cumulativeExpected=0,cumulativeRealized=0;
+ const timeline=rows.map(r=>({matchId:r.matchId,expected:cumulativeExpected+=r.expected,modeledRealized:cumulativeRealized+=r.modeledRealized}));
+ return {model:forecastEvaluationVersion,count:n,unlinked:v.forecasts.length-n,brier:n?sum("brier")/n:null,marketBrier:n?sum("marketBrier")/n:null,logloss:n?sum("logloss")/n:null,calibrationError:n?calibration.reduce((s,b)=>s+(b.count?b.count*Math.abs(b.meanP-b.actualRate):0),0)/n:null,exposure,expected,modeledRealized,expectedROI:exposure?expected/exposure:null,modeledROI:exposure?modeledRealized/exposure:null,calibration,rows,timeline};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio,riskPathSimulation,riskGroupsCSV,riskSimulationInput,riskPlanRecord,riskPlanLibraryRead,compareRiskPlans,encryptRiskPlanLibrary,decryptRiskPlanLibrary,forecastActualRecord,forecastEvaluationRead,forecastEvaluate};
