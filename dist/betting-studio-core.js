@@ -485,5 +485,75 @@ function transitionIssue(db,input,id,status,{utc,cause,action}){
  return validateIssues(rows.map(x=>x.id===id?{...x,events:[...x.events,{utc,status,cause,action}]}:x));
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,simulationHistoryReport,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
+
+/* Local website account directory. Never accepts or returns website passwords.
+ * PM: references are opaque labels for a separate password manager. */
+const webAccountFields={"WEB DB":{user:9,ref:10,email:11,phone:12,bank:23,kyc:13,active:31,mfa:28},"MEMBER DB":{user:7,ref:8,email:9,backup:10,phone:11,bank:23,kyc:21,active:26,mfa:18}};
+const verifyChannels=["EMAIL","RECOVERY EMAIL","PHONE","IDENTITY","BANK","MFA"];
+const verifyStatuses=["UNKNOWN","NOT VERIFIED","PENDING","VERIFIED","FAILED","EXPIRED","NOT REQUIRED"];
+const webIdOK=x=>typeof x==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(x);
+const pmRefOK=x=>typeof x==="string"&&/^PM:[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(x);
+function webAccountUpdate(db,input){
+ const {table,id,webId="",name="",username="",reference="",email="",backupEmail="",phone="",bankId="",clearReference=false}=input||{},f=webAccountFields[table];
+ if(!f||!webIdOK(id)||typeof clearReference!=="boolean"||![[name,100],[username,200],[email,254],[backupEmail,254],[phone,40],[bankId,80],[reference,83]].every(([x,n])=>typeof x==="string"&&x.length<=n))throw Error("Invalid account metadata");
+ if(reference&&!pmRefOK(reference)||reference&&clearReference)throw Error("Use an opaque PM: item reference, not a password");
+ const emailOK=x=>!x||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x),phoneOK=x=>!x||/^\+?[0-9 ()-]{5,40}$/.test(x)&&x.replace(/\D/g,"").length>=5&&x.replace(/\D/g,"").length<=15;
+ if(!emailOK(email)||!emailOK(backupEmail)||!phoneOK(phone)||table==="WEB DB"&&backupEmail)throw Error("Invalid email / phone");
+ const rows=db[table],found=rows.filter(r=>same(r[0],id));if(found.length>1)throw Error("Ambiguous account ID");
+ const old=found[0],r=old?old.slice():Array(schemas[table].headers.length).fill("");
+ if(!old&&rows.length>=10000)throw Error("Account capacity exceeded");
+ if(table==="MEMBER DB"){
+  if(!webIdOK(webId)||db["WEB DB"].filter(x=>same(x[0],webId)).length!==1)throw Error("Select unique parent website");
+  if(old&&!same(old[1],webId))throw Error("Existing website association cannot be changed here");
+  r[1]=db["WEB DB"].find(x=>same(x[0],webId))[0];
+ }else{
+  if(!name.trim())throw Error("Website name required");r[1]=name.trim();
+ }
+ if(bankId&&(!webIdOK(bankId)||db["BANK DB"].filter(x=>same(x[0],bankId)).length!==1))throw Error("Select unique bank account");
+ r[0]=old?old[0]:id;r[f.user]=username.trim();r[f.email]=email.trim();r[f.phone]=phone.trim();r[f.bank]=bankId?db["BANK DB"].find(x=>same(x[0],bankId))[0]:"";
+ if(f.backup!==undefined)r[f.backup]=backupEmail.trim();
+ if(reference||clearReference)r[f.ref]=reference;
+ return {...db,[table]:old?rows.map(x=>x===old?r:x):[...rows,r]};
+}
+function webVerificationHistory(log){
+ const out=[];
+ for(const r of log){
+  if(!Array.isArray(r)||r[1]!=="WEB ACCOUNT VERIFICATION"||typeof r[2]!=="string"||r[2].length>1000||typeof r[0]!=="string"||!Number.isFinite(Date.parse(r[0])))continue;
+  try{const e=JSON.parse(r[2]);if(e.v!==1||!Object.hasOwn(webAccountFields,e.table)||!webIdOK(e.id))continue;
+   if(e.channel==="ALL"&&e.status==="RESET"||verifyChannels.includes(e.channel)&&verifyStatuses.includes(e.status))out.push({table:e.table,id:e.id,channel:e.channel,status:e.status,utc:new Date(r[0]).toISOString()});
+  }catch{}
+ }
+ return out; // existing audit order is newest first
+}
+function websiteDirectory(db,log=[]){
+ const histories=new Map(),resets=new Map(),key=(t,id)=>JSON.stringify([t,norm(id)]),counts=new Map(),webs=new Map(),banks=new Map();
+ const count=(m,k,r)=>m.set(k,m.has(k)?null:r);
+ for(const r of db["WEB DB"])count(webs,norm(r[0]),r);
+ for(const r of db["BANK DB"])count(banks,norm(r[0]),r);
+ for(const t of Object.keys(webAccountFields))for(const r of db[t]){const k=key(t,r[0]);counts.set(k,(counts.get(k)||0)+1);}
+ for(const e of webVerificationHistory(log)){
+  const k=key(e.table,e.id);if(resets.has(k))continue;
+  if(e.channel==="ALL"){resets.set(k,e.utc);continue;}
+  const m=histories.get(k)||new Map();if(!m.has(e.channel))m.set(e.channel,e);histories.set(k,m);
+ }
+ const masked=v=>!present(v)?"—":"••••••",rows=[];
+ for(const [table,f] of Object.entries(webAccountFields))for(const r of db[table]){
+  const k=key(table,r[0]),w=table==="WEB DB"?r:webs.get(norm(r[1])),bank=present(r[f.bank])?banks.get(norm(r[f.bank])):null;
+  const valid=webIdOK(r[0])&&counts.get(k)===1&&!!w&&(table!=="WEB DB"||webs.get(norm(r[0]))===r);
+  const linked={"EMAIL":present(r[f.email]),"RECOVERY EMAIL":f.backup!==undefined&&present(r[f.backup]),"PHONE":present(r[f.phone]),"IDENTITY":true,"BANK":!!bank,"MFA":true};
+  const channels=verifyChannels.filter(x=>x!=="RECOVERY EMAIL"||f.backup!==undefined).map(channel=>{
+   const e=valid?histories.get(k)?.get(channel):null;
+   return {channel,linked:linked[channel],status:!valid?"UNKNOWN":e?.status==="VERIFIED"&&!linked[channel]?"LINK REVIEW":e?.status||"UNKNOWN",utc:e?.utc||null};
+  });
+  rows.push({table,id:r[0],webId:table==="WEB DB"?r[0]:r[1],website:w?val(w[1]):"UNKNOWN / AMBIGUOUS",valid,username:masked(r[f.user]),email:masked(r[f.email]),backupEmail:f.backup===undefined?"—":masked(r[f.backup]),phone:masked(r[f.phone]),bankId:bank?bank[0]:"—",bankLink:present(r[f.bank])?(bank?"LINKED":"REVIEW"):"NOT LINKED",passwordRef:pmRefOK(r[f.ref])?"PM LINKED":present(r[f.ref])?"LEGACY REF / REVIEW":"NOT LINKED",channels,resetUTC:resets.get(k)||null});
+ }
+ return rows;
+}
+function websiteVerificationEvent(db,log,{table,id,channel,status}){
+ const r=websiteDirectory(db,log).find(x=>x.table===table&&same(x.id,id)),c=r?.channels.find(x=>x.channel===channel);
+ if(!r?.valid||!c||!verifyStatuses.includes(status)||status==="VERIFIED"&&!c.linked)throw Error("Account / verification link requires review");
+ return {v:1,table,id:r.id,channel,status};
+}
+
+return {webAccountUpdate,websiteDirectory,websiteVerificationEvent,webVerificationHistory,schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,simulationHistoryReport,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
 });
