@@ -1,6 +1,6 @@
 "use strict";
 // Budgets are monthly external cash-flow targets, not profit estimates.
-function mpbSave(s,r,now=mpDay()){const n=mpCopy(s);n.categoryBudgets=[...(n.categoryBudgets||[]).filter(x=>x.kind!==r.kind||x.month!==r.month||x.category!==r.category),{kind:r.kind,month:r.month,category:r.category,amount:r.amount,note:r.note.trim(),updated:now}];return mpValidate(n,now)}
+function mpbSave(s,r,now=mpDay()){const n=mpCopy(s),old=(n.categoryBudgets||[]).find(x=>x.kind===r.kind&&x.month===r.month&&x.category===r.category);if(old&&old.amount!==r.amount)for(const d of n.dailyBudgets||[])if(d.kind===r.kind&&d.month===r.month&&d.category===r.category)d.review=true;n.categoryBudgets=[...(n.categoryBudgets||[]).filter(x=>x.kind!==r.kind||x.month!==r.month||x.category!==r.category),{kind:r.kind,month:r.month,category:r.category,amount:r.amount,note:r.note.trim(),updated:now}];return mpValidate(n,now)}
 function mpbDelete(s,r,now=mpDay()){const n=mpCopy(s);n.categoryBudgets=(n.categoryBudgets||[]).filter(x=>x.kind!==r.kind||x.month!==r.month||x.category!==r.category);if(n.dailyBudgets)n.dailyBudgets=n.dailyBudgets.filter(x=>x.kind!==r.kind||x.month!==r.month||x.category!==r.category);return mpValidate(n,now)}
 function mpbSummary(s,kind,month,type,now=mpDay()){
  if(!["real","virtual"].includes(kind)||!["in","out"].includes(type)||!mpDate(month+"-01"))throw Error("เลือกกลุ่ม เดือน และทิศทาง");
