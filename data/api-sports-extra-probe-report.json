@@ -1,31 +1,31 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-04T18:12:09.552756+00:00",
-      "reservedHour": "2026-12-04T18",
-      "requests": 2,
+      "attemptedAt": "2026-12-04T19:21:09.624620+00:00",
+      "reservedHour": "2026-12-04T19",
+      "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
       "status": "stopped",
       "marketGaps": {
         "2026-12-05": {
           "moneyline": {
-            "missing": 184,
-            "stale": 3,
-            "fresh": 21
+            "missing": 168,
+            "stale": 2,
+            "fresh": 20
           },
           "handicap": {
-            "missing": 187,
+            "missing": 170,
             "stale": 0,
-            "fresh": 21
+            "fresh": 20
           },
           "totals": {
-            "missing": 208,
+            "missing": 190,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 208,
+            "missing": 190,
             "stale": 0,
             "fresh": 0
           }
@@ -63,70 +63,16 @@
           "oddsArchive": "ok"
         }
       },
-      "targetDate": "2026-12-05",
-      "upcomingCanonical": 208,
-      "missingOrStaleMarketWeight": 1577,
+      "targetDate": "2026-12-06",
+      "upcomingCanonical": 269,
+      "missingOrStaleMarketWeight": 2131,
       "quotaChecks": [
         {
           "endpoint": "/games",
-          "limit": "free_100",
-          "remaining": "valid"
-        },
-        {
-          "endpoint": "/odds",
           "limit": "missing",
           "remaining": "missing"
         }
       ],
-      "remaining": 86,
-      "sourceBoard": {
-        "sourceCount": 282,
-        "normalized": 282,
-        "matched": 23,
-        "reasons": {
-          "duplicateSourceId": 0,
-          "participant_or_competition_unresolved": 240,
-          "matched": 23,
-          "competition_or_context_mismatch": 18,
-          "context_conflict": 1
-        },
-        "saved": true,
-        "sourceSnapshotStatus": "replace_snapshot",
-        "previousSourceInputStatus": "ok",
-        "canonicalInputStatus": "ok",
-        "gameRecovery": {
-          "duplicateSourceId": 0,
-          "sourceFixtures": 282,
-          "matched": 23,
-          "identityRejected": 0
-        },
-        "mappingDiagnostics": {
-          "canonicalRows": 244,
-          "sourceRows": 282,
-          "counts": {
-            "one_team_same_country_time_review": 75,
-            "matched": 23,
-            "no_exact_identity_candidate": 159,
-            "same_teams_exact_time_review": 19,
-            "same_league_country_time_review": 6
-          },
-          "reviewOnly": true
-        }
-      },
-      "gameRecovery": {
-        "duplicateSourceId": 0,
-        "sourceFixtures": 282,
-        "matched": 23,
-        "identityRejected": 0
-      },
-      "gameCount": 282,
-      "matchedUpcoming": 22,
-      "excludedNoAdvertisedOdds": 7,
-      "excludedOddsCooldown": 10,
-      "oddsBackoff": {
-        "reason": "repeated_distinct_scope_plan_denials",
-        "until": "2026-12-05T18:12:18.374863+00:00"
-      },
       "reason": "provider_plan_restricted"
     }
   }
