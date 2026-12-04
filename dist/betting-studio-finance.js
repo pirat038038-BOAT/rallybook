@@ -55,17 +55,17 @@ function actualLedger(db){
  const basic={"ฝากเว็บ":["BANK","BOOKMAKER"],"ถอนเว็บ":["BOOKMAKER","BANK"],"โอนธนาคาร":["BANK","BANK"],"ฝากภายนอก":["EXT","BANK"],"ถอนภายนอก":["BANK","EXT"]};
  for(const r of db["FINANCE TX"]){
   const id=key(r[0]),from=key(r[4]),to=key(r[5]),a=accounts.get(from),b=accounts.get(to),fa=from==="EXT"?"EXT":a?.group,tb=to==="EXT"?"EXT":b?.group,type=String(r[3]).trim(),status=key(r[9]),currency=key(r[7]),v=cents(r[6]),f=String(r[8]).trim()===""?0:cents(r[8]),net=netTypes.has(type),ref=key(r[10]);let reason="";
-  const route=basic[type],routeOK=route?fa===route[0]&&tb===route[1]:type==="โอนบัญชี"?!!a&&!!b:type==="รายรับ"?fa==="EXT"&&["BANK","CASH"].includes(tb):type==="รายจ่าย"?["BANK","CASH"].includes(fa)&&tb==="EXT":type==="รับผลบิล"?fa==="EXT"&&tb==="BOOKMAKER":type==="จ่ายผลบิล"?fa==="BOOKMAKER"&&tb==="EXT":false;
+  const route=basic[type],routeOK=route?fa===route[0]&&tb===route[1]:type==="โอนบัญชี"?!!a&&!!b:type==="เพิ่มทุน"?fa==="EXT"&&!!b:type==="ถอนทุน"?!!a&&tb==="EXT":type==="ค่าธรรมเนียม"?!!a&&tb==="EXT":type==="รายรับ"?fa==="EXT"&&["BANK","CASH"].includes(tb):type==="รายจ่าย"?["BANK","CASH"].includes(fa)&&tb==="EXT":type==="รับผลบิล"?fa==="EXT"&&tb==="BOOKMAKER":type==="จ่ายผลบิล"?fa==="BOOKMAKER"&&tb==="EXT":false;
   if(!id||tc.get(id)!==1)reason="Duplicate / missing TX ID";
   else if(!routeOK||from===to)reason="Invalid account route";
   else if(!allowedCurrencies.includes(currency)||a&&a.currency!==currency||b&&b.currency!==currency)reason="Currency mismatch";
-  else if(v===null||v<=0||f===null||from==="EXT"&&f!==0||net&&f!==0)reason="Invalid amount / fee";
+  else if(v===null||v<=0||f===null||from==="EXT"&&f!==0||net&&f!==0||type==="ค่าธรรมเนียม"&&f!==0)reason="Invalid amount / fee";
   else if(!["POSTED","PENDING","CANCELLED","VOID"].includes(status))reason="Unknown status";
   else if(net){const bet=bets.get(ref),web=type==="รับผลบิล"?b:a;if(!bet||key(bet[2])!==key(web.id)||key(bet[20])!==currency)reason="Unknown / mismatched bill reference";else if(status==="POSTED"&&refs.get(ref)!==1)reason="Duplicate net settlement reference";}
   if(reason){mark("FINANCE TX",r[0],reason);if(a)a.review++;if(b)b.review++;}
   const ok=!reason&&status==="POSTED",delta=ok&&net?(type==="รับผลบิล"?v:-v):null;
   if(ok){if(a){a.out+=v+f;if(net)a.net-=v;}if(b){b.in+=v;if(net)b.net+=v;}if(net)posted.set(ref,delta);}
-  tx.push({id:r[0],type,from:r[4],to:r[5],reference:r[10],currency,status,source:reason?null:money(ok&&a?-(v+f):0),destination:reason?null:money(ok&&b?v:0),qa:reason||(!ok?"NOT POSTED":"RECORDED")});
+  tx.push({id:r[0],date:String(r[1]??"").trim(),type,from:r[4],to:r[5],reference:r[10],currency,status,amount:reason?null:money(v),fee:reason?null:money(f),source:reason?null:money(ok&&a?-(v+f):0),destination:reason?null:money(ok&&b?v:0),qa:reason||(!ok?"NOT POSTED":"RECORDED")});
  }
  for(const [id,r] of bets){if(!r){mark("BET DB",id,"Duplicate bill ID");continue;}const a=accounts.get(key(r[2])),m=matches.get(key(r[1])),s=scores.get(sk(r[1],r[12])),st=key(r[22]);const confirmed=m&&!["CANCELLED","CANCELED","RETIRED","WALKOVER","WITHDRAWN","ABANDONED","POSTPONED"].includes(key(m[12]))&&s&&key(s[5])==="FINAL"&&key(s[9])==="OK";
   const raw=confirmed&&a&&a.group==="BOOKMAKER"&&a.currency===key(r[20])?C.profit(r,s[3],s[4]):null;
@@ -79,4 +79,42 @@ function actualLedger(db){
  return {accounts:[...accounts.values()].map(a=>convert(a,["opening","in","out","net","balance"])),totals:[...totals.values()].map(a=>convert(a,["bank","cash","bookmaker","total"])),tx,settlements,issues};
 }
 
-return {calculate,derived,masked,fields,secret,actualLedger};});
+
+/* One accounting source for posted flows. The scope boundary determines
+ * transfer-in/out; internal transfers cancel for the all-account view. */
+function linkedMoneyReport(db,{currency="THB",group="ALL",account="",by="month",from="",to=""}={}){
+ const dateOK=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
+ if(!["THB","USD","EUR","GBP","CNY","AUD"].includes(currency)||!["ALL","BANK","CASH","BOOKMAKER"].includes(group)||!["day","week","month","year"].includes(by)||from&&!dateOK(from)||to&&!dateOK(to)||from&&to&&from>to)throw Error("Invalid finance report filters");
+ const ledger=actualLedger(db),accounts=ledger.accounts.filter(a=>a.currency===currency&&(group==="ALL"||a.group===group)&&(!account||norm(a.id)===norm(account))),ids=new Set(accounts.map(a=>norm(a.id))),cent=v=>Math.round(v*100);
+ const fresh=()=>({capitalIn:0,capitalOut:0,income:0,expense:0,profit:0,loss:0,fee:0,transferIn:0,transferOut:0,internal:0,deposit:0,withdrawal:0,transactions:0,delta:0});
+ const apply=(g,t)=>{
+  const a=ids.has(norm(t.from)),b=ids.has(norm(t.to)),v=cent(t.amount),f=cent(t.fee),type=t.type;g.transactions++;
+  g.delta+=cent(a?t.source:0)+cent(b?t.destination:0);
+  if(a)g.fee+=f;
+  if(type==="รับผลบิล"){if(b)g.profit+=v;return;}
+  if(type==="จ่ายผลบิล"){if(a)g.loss+=v;return;}
+  if(type==="ค่าธรรมเนียม"){if(a)g.fee+=v;return;}
+  if(norm(t.from)==="EXT"){if(b)g[type==="รายรับ"?"income":"capitalIn"]+=v;return;}
+  if(norm(t.to)==="EXT"){if(a)g[type==="รายจ่าย"?"expense":"capitalOut"]+=v;return;}
+  if(type==="ฝากเว็บ")g.deposit+=v;if(type==="ถอนเว็บ")g.withdrawal+=v;
+  if(a&&b)g.internal+=v;else if(a)g.transferOut+=v;else if(b)g.transferIn+=v;
+ };
+ const valid=ledger.tx.filter(t=>t.qa==="RECORDED"&&t.currency===currency&&(ids.has(norm(t.from))||ids.has(norm(t.to)))),undated=valid.filter(t=>!dateOK(t.date)),dated=valid.filter(t=>dateOK(t.date)).sort((a,b)=>a.date.localeCompare(b.date));
+ const opening=accounts.reduce((n,a)=>n+cent(a.opening),0),closing=accounts.reduce((n,a)=>n+cent(a.balance),0),all=fresh();for(const t of valid)apply(all,t);
+ const identity=g=>g.capitalIn-g.capitalOut+g.income-g.expense+g.profit-g.loss-g.fee+g.transferIn-g.transferOut;
+ const convert=g=>Object.fromEntries(Object.entries(g).map(([k,v])=>[k,k==="transactions"?v:v/100]));
+ const summary={...convert(all),opening:opening/100,closing:closing/100,netProfit:(all.profit-all.loss)/100,operatingNet:(all.income-all.expense+all.profit-all.loss-all.fee)/100,identityOK:identity(all)===all.delta&&opening+all.delta===closing};
+ const bucket=d=>{if(by==="day")return d;if(by==="month")return d.slice(0,7);if(by==="year")return d.slice(0,4);const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);};
+ const groups=new Map(),rows=[];let balance=opening;
+ // Dates are required to establish historical balances; never place undated
+ // items on an invented date. Opening is assumed before all recorded flows.
+ if(!undated.length){
+  for(const t of dated){if(from&&t.date<from){const g=fresh();apply(g,t);balance+=g.delta;continue;}if(to&&t.date>to)continue;
+   const k=bucket(t.date),g=groups.get(k)||fresh();apply(g,t);groups.set(k,g);
+  }
+  for(const [period,g] of groups){const start=balance;balance+=g.delta;rows.push({period,...convert(g),opening:start/100,closing:balance/100,netProfit:(g.profit-g.loss)/100,identityOK:identity(g)===g.delta});}
+ }
+ return {currency,group,account,by,summary,rows,accounts:accounts.length,undated:undated.length,excluded:ledger.tx.filter(t=>t.currency===currency&&t.qa!=="RECORDED"&&t.qa!=="NOT POSTED"&&(ids.has(norm(t.from))||ids.has(norm(t.to)))).length,issues:ledger.issues.length};
+}
+
+return {calculate,derived,masked,fields,secret,actualLedger,linkedMoneyReport};});
