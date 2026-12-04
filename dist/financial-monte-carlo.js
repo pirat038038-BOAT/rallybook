@@ -1,0 +1,51 @@
+"use strict";
+const names=["A · ฐาน 0%","B · สมมติฐานกลาง","C · สมมติฐานอื่น","D · B + Stress"];
+const defaults=[[0,0,0],[3,8,0.5],[5,15,0.5]];
+const specs=[[-50,50,.1],[0,100,.1],[0,10,.1]];
+const initialInputs={initial:20000,target:10000000,basis:"nominal",years:30,monthly:10000,growth:0,inflation:2,runs:3000,seed:20261204,shock:30,shockMonth:180,pauseMonth:1,pauseLength:12};
+function valid(v,min,max,step=1){return Number.isFinite(v)&&v>=min&&v<=max&&Math.abs((v-min)/step-Math.round((v-min)/step))<1e-6}
+function validInputs(g){return valid(g.initial,0,1e9)&&valid(g.target,1,1e9)&&["nominal","real"].includes(g.basis)&&valid(g.years,1,40)&&valid(g.monthly,0,1e6)&&valid(g.growth,-50,50,.1)&&valid(g.inflation,0,30,.1)&&[1000,3000,5000].includes(g.runs)&&valid(g.seed,1,4294967295)&&valid(g.shock,0,100)&&valid(g.shockMonth,0,480)&&valid(g.pauseMonth,1,480)&&valid(g.pauseLength,0,480)&&(!g.shock||g.shockMonth<=g.years*12)&&(!g.pauseLength||g.pauseMonth+g.pauseLength-1<=g.years*12)}
+function validProfile(p){return Array.isArray(p)&&p.length===3&&p.every((v,i)=>valid(v,...specs[i]))}
+function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296}}
+function normal(r){let u=1-r(),v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function quantile(sorted,p){const i=(sorted.length-1)*p,j=Math.floor(i),f=i-j;return sorted[j]+(sorted[Math.min(j+1,sorted.length-1)]-sorted[j])*f}
+function wilson(k,n){const p=k/n,z=1.95996398454,d=1+z*z/n,c=(p+z*z/(2*n))/d,h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d;return [Math.max(0,c-h),Math.min(1,c+h)]}
+function schedule(g,stress){const n=g.years*12,contrib=new Float64Array(n+1),principal=new Float64Array(n+1),target=new Float64Array(n+1);principal[0]=g.initial;target[0]=g.target;
+ for(let m=1;m<=n;m++){const paused=stress&&m>=g.pauseMonth&&m<g.pauseMonth+g.pauseLength;contrib[m]=paused?0:g.monthly*Math.pow(1+g.growth/100,Math.floor((m-1)/12));principal[m]=principal[m-1]+contrib[m];target[m]=g.target*(g.basis==="real"?Math.pow(1+g.inflation/100,m/12):1)}
+ return{contrib,principal,target}}
+function simulate(g,p,stress=false){
+ if(!validInputs(g)||!validProfile(p))throw Error("สมมติฐานไม่ถูกต้อง");
+ const n=g.years*12,sc=schedule(g,stress),r=rng(g.seed),sigma=p[1]/100,mu=(Math.log1p(p[0]/100)-sigma*sigma/2)/12+Math.log1p(-p[2]/100)/12,sd=sigma/Math.sqrt(12),shockFactor=1-g.shock/100;
+ const samples=Array.from({length:g.years+1},()=>new Float64Array(g.runs)),dd=new Float64Array(g.runs),hits=new Uint32Array(g.years+1);let ever=0,loss=0,underwater=0,dd30=0;
+ for(let i=0;i<g.runs;i++){const initialShock=stress&&g.shockMonth===0?shockFactor:1;let value=g.initial*initialShock,index=initialShock,peak=1,maxDD=1-index,hit=value>=sc.target[0];samples[0][i]=value;if(hit)hits[0]++;
+  for(let m=1;m<=n;m++){let factor=Math.exp(mu+sd*normal(r));if(stress&&m===g.shockMonth)factor*=shockFactor;value=value*factor+sc.contrib[m];index*=factor;peak=Math.max(peak,index);maxDD=Math.max(maxDD,1-index/peak);if(value>=sc.target[m])hit=true;
+   if(m%12===0){samples[m/12][i]=value;if(value>=sc.target[m])hits[m/12]++}}
+  if(hit)ever++;if(value+1e-7<sc.principal[n])loss++;if(index<peak*(1-1e-12))underwater++;dd[i]=maxDD;if(maxDD>=.3-1e-12)dd30++;
+ }
+ const rows=samples.map((a,y)=>{a.sort();return{year:y,principal:sc.principal[y*12],p5:quantile(a,.05),p50:quantile(a,.5),p95:quantile(a,.95),hits:hits[y],fraction:hits[y]/g.runs}});dd.sort();const end=rows.at(-1);
+ return{rows,end,ever:ever/g.runs,loss:loss/g.runs,interval:wilson(end.hits,g.runs),realMedian:end.p50/Math.pow(1+g.inflation/100,g.years),dd50:quantile(dd,.5),dd95:quantile(dd,.95),dd30:dd30/g.runs,underwater:underwater/g.runs}
+}
+function recovery(v){return valid(v,0,100,.1)?v===100?Infinity:v/(100-v):null}
+const $=id=>document.getElementById(id),el=(tag,v)=>{const e=document.createElement(tag);if(v!==undefined)e.textContent=String(v);return e},put=(id,v)=>$(id).textContent=String(v),money=v=>v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}),pct=v=>(v*100).toFixed(2)+"%";
+function row(b,values){const tr=el("tr");values.forEach(v=>tr.append(el("td",v)));b.append(tr)}
+function num(id){const v=$(id).value.trim();return v===""?NaN:Number(v)}
+function readInputs(){return Object.fromEntries(Object.keys(initialInputs).map(k=>[k,k==="basis"?$(k).value:num(k)]))}
+function readProfiles(){return defaults.map((p,i)=>p.map((_,j)=>num("p"+i+"_"+j)))}
+let state=null;
+function renderInputs(){const b=$("profileRows"),s=$("selected");defaults.forEach((p,i)=>{const tr=el("tr");tr.append(el("td",names[i]));p.forEach((v,j)=>{const td=el("td"),n=el("input");n.id="p"+i+"_"+j;n.type="number";n.min=specs[j][0];n.max=specs[j][1];n.step=specs[j][2];n.value=String(v);n.setAttribute("aria-label",names[i]+" parameter "+(j+1));td.append(n);tr.append(td)});b.append(tr)});names.forEach((name,i)=>{const o=el("option",name);o.value=String(i);s.append(o)});s.value="1"}
+function svg(tag,attrs,v){const e=document.createElementNS("http://www.w3.org/2000/svg",tag);Object.entries(attrs).forEach(([k,x])=>e.setAttribute(k,String(x)));if(v!==undefined)e.textContent=String(v);return e}
+function chart(rows){const b=$("chart"),w=Math.max(900,rows.length*120+100),max=Math.max(1,...rows.map(r=>r.p95)),x=i=>75+i*(w-145)/Math.max(1,rows.length-1),y=v=>260-195*v/max,short=v=>new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:2}).format(v);
+ b.replaceChildren();b.setAttribute("viewBox","0 0 "+w+" 335");b.style.minWidth=w+"px";
+ for(let j=0;j<=4;j++){const v=max*j/4,yy=y(v);b.append(svg("line",{x1:65,x2:w-50,y1:yy,y2:yy,stroke:"#dce5df"}),svg("text",{x:60,y:yy+4,"font-size":10,"text-anchor":"end",fill:"#52655b"},short(v)))}
+ for(const [k,color,offset] of [["p5","#a65e39",17],["p50","#267557",-10],["p95","#527a95",-29]]){b.append(svg("polyline",{points:rows.map((r,i)=>x(i)+","+y(r[k])).join(" "),fill:"none",stroke:color,"stroke-width":2}));rows.forEach((r,i)=>{const c=svg("circle",{cx:x(i),cy:y(r[k]),r:3.5,fill:color});c.append(svg("title",{},k.toUpperCase()+" "+money(r[k])+" บาท"));b.append(c,svg("text",{x:x(i),y:y(r[k])+offset,"text-anchor":"middle","font-size":11,fill:color},short(r[k])))})}
+ rows.forEach((r,i)=>b.append(svg("text",{x:x(i),y:310,"font-size":11,"text-anchor":"middle",fill:"#183b30"},"ปี "+r.year)));b.append(svg("text",{x:75,y:328,fill:"#183b30","font-size":12},"P5 น้ำตาล · P50 เขียว · P95 น้ำเงิน"))}
+function selected(){if(!state)return;const p=state.results[Number($("selected").value)]||state.results[1];put("median",money(p.end.p50));put("success",pct(p.end.fraction));put("interval",p.interval.map(pct).join(" – "));put("loss",pct(p.loss));const b=$("yearRows");b.replaceChildren();p.rows.forEach(r=>row(b,[r.year,money(r.principal),money(r.p5),money(r.p50),money(r.p95),pct(r.fraction)]));chart(p.rows)}
+function clear(){state=null;$("export").disabled=true;for(const id of ["comparison","yearRows","drawRows","chart"])$(id).replaceChildren();for(const id of ["median","success","interval","loss"])put(id,"—")}
+function run(){const g=readInputs(),profiles=readProfiles();if(!validInputs(g)||!profiles.every(validProfile)){clear();put("message","ตรวจสอบตัวเลขและช่วงเดือนของ Stress ให้ตรงกับระยะเวลาแผน");return}try{const results=[...profiles.map(p=>simulate(g,p)),simulate(g,profiles[1],true)];state={g,profiles,results};const b=$("comparison"),d=$("drawRows");b.replaceChildren();d.replaceChildren();results.forEach((p,i)=>{row(b,[names[i],money(p.end.principal),money(p.end.p5),money(p.end.p50),money(p.end.p95),money(p.realMedian),pct(p.end.fraction),pct(p.ever),pct(p.loss)]);row(d,[names[i],pct(p.dd50),pct(p.dd95),pct(p.dd30),pct(p.underwater)])});selected();$("export").disabled=false;put("message","คำนวณ "+(g.runs*4).toLocaleString("en-US")+" เส้นทาง (4 กรณีใช้ seed เดียวกัน) · ผลจำลองเท่านั้น")}catch(e){clear();put("message",e.message)}}
+function updateRecovery(){const r=recovery(num("recovery"));put("recoveryResult",r===null?"กรอก 0–100%":r===Infinity?"ไม่สามารถฟื้นจากทุนเดิม":pct(r))}
+function csv(rows){return "\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n")}
+function exportRows(s){const g=s.g;return [["scenario","year","initial","target","basis","years","monthly","growth_pct","inflation_pct","runs","seed","annual_mean_pct","annual_log_sd_pct","annual_fee_pct","shock_pct","shock_month","pause_start","pause_length","principal","p5","p50","p95","goal_fraction","terminal_ever_fraction","terminal_loss_fraction","terminal_dd50","terminal_dd95","terminal_dd30","terminal_underwater","terminal_goal_ci_low","terminal_goal_ci_high","terminal_real_median"],...s.results.flatMap((p,i)=>p.rows.map(r=>[names[i],r.year,g.initial,g.target,g.basis,g.years,g.monthly,g.growth,g.inflation,g.runs,g.seed,...s.profiles[i===3?1:i],i===3?g.shock:0,i===3?g.shockMonth:null,i===3?g.pauseMonth:null,i===3?g.pauseLength:0,r.principal,r.p5,r.p50,r.p95,r.fraction,p.ever,p.loss,p.dd50,p.dd95,p.dd30,p.underwater,...p.interval,p.realMedian]))]}
+function download(){if(!state)return;const u=URL.createObjectURL(new Blob([csv(exportRows(state))],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=u;a.download="rallybook-financial-monte-carlo.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function reset(){Object.entries(initialInputs).forEach(([k,v])=>$(k).value=String(v));defaults.forEach((p,i)=>p.forEach((v,j)=>$("p"+i+"_"+j).value=String(v)));$("recovery").value="30";updateRecovery();clear();put("message","คืนค่าตัวอย่างแล้ว กดคำนวณ")}
+function init(){renderInputs();$("run").addEventListener("click",run);$("reset").addEventListener("click",reset);$("export").addEventListener("click",download);$("selected").addEventListener("change",selected);$("recovery").addEventListener("input",updateRecovery);for(const id of [...Object.keys(initialInputs),...defaults.flatMap((p,i)=>p.map((_,j)=>"p"+i+"_"+j))])$(id).addEventListener("input",()=>{clear();put("message","สมมติฐานเปลี่ยน กรุณาคำนวณใหม่")});updateRecovery();put("message","พร้อมคำนวณ · ยังไม่มีผลจำลอง")}
+if(typeof document!=="undefined")init();
