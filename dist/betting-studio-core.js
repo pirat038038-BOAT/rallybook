@@ -97,7 +97,7 @@ function scoreEvent(update,choice){
   groups.set(currency,g);
  }
  const totals=[...groups.values()].map(g=>{for(const k of ["sim","live","actual"])if(!g[k+"N"]||!Number.isFinite(g[k]))g[k]=null;return g;});
- return {v:1,id:s.match[0],period:val(choice.period).toUpperCase(),mode:choice.mode,source:choice.source||"MANUAL",a:Number(choice.a),b:Number(choice.b),minute:val(choice.minute),reason:val(choice.reason),correction:choice.correction===true,changed:update.changed,live:s.live&&same(s.match[12],"LIVE")?[s.live.a,s.live.b]:null,final:s.final.status==="FINAL"?[s.final.a,s.final.b]:null,totals};
+ return {v:1,matchStatus:val(s.match[12]).toUpperCase(),id:s.match[0],period:val(choice.period).toUpperCase(),mode:choice.mode,source:choice.source||"MANUAL",a:Number(choice.a),b:Number(choice.b),minute:val(choice.minute),reason:val(choice.reason),correction:choice.correction===true,changed:update.changed,live:s.live&&same(s.match[12],"LIVE")?[s.live.a,s.live.b]:null,final:s.final.status==="FINAL"?[s.final.a,s.final.b]:null,totals};
 }
 function scoreHistory(log,id,period){
  const out=[],pair=v=>v===null||Array.isArray(v)&&v.length===2&&v.every(n=>typeof n==="number"&&score(n)),count=n=>Number.isInteger(n)&&n>=0&&n<=10000;
@@ -113,6 +113,40 @@ function scoreHistory(log,id,period){
 
 
 /* Read-only indexed database monitoring; one currency per report. */
+
+/* Historical manual simulation entries, not reconstructed from current BET DB.
+ * Status at recording is local evidence only, never proof of official kickoff. */
+function simulationVersions(db,log,id,period){
+ const events=scoreHistory(log,id,period);
+ const m=db["MATCH DB"].filter(r=>same(r[0],id));
+ const exceptional=["CANCELLED","CANCELED","RETIRED","WALKOVER","WITHDRAWN","ABANDONED","POSTPONED"];
+ const result=m.length===1&&!exceptional.some(x=>same(m[0][12],x))?finalScore(db,id,period):{status:"CHECK"};
+ const actual=result.status==="FINAL"?[result.a,result.b]:null;
+ // Any retained observed result (including unconfirmed source result) is
+ // a conservative barrier against calling a later entry pre/live-result.
+ const evidence=events.filter(e=>e.mode==="final"||e.mode==="pending"||e.final!==null).map(e=>e.utc).sort()[0]||null;
+ const liveEvidence=events.filter(e=>e.mode==="live"||e.live!==null).map(e=>e.utc).sort()[0]||null;
+ const rows=[];let previous=null;
+ for(const e of events){
+  if(e.mode!=="sim")continue;
+  const status=typeof e.matchStatus==="string"?e.matchStatus:"";
+  let phase="UNKNOWN";
+  if(e.final!==null||status==="FINAL"||evidence&&e.utc>evidence)phase="RESULT KNOWN";
+  else if(evidence&&e.utc===evidence)phase="UNKNOWN";
+  else if(exceptional.includes(status))phase="EXCEPTION";
+  else if(status==="LIVE"||e.live!==null)phase="LIVE STATUS";
+  else if(["UPCOMING","CONFIRMED"].includes(status)&&(!liveEvidence||e.utc<liveEvidence))phase="PRE STATUS";
+  const sim=[e.a,e.b],errorA=actual?actual[0]-sim[0]:null,errorB=actual?actual[1]-sim[1]:null;
+  rows.push({version:rows.length+1,utc:e.utc,phase,recordedStatus:status||"LEGACY / UNKNOWN",minute:e.minute,sim,live:e.live,actual,changeA:previous?sim[0]-previous[0]:null,changeB:previous?sim[1]-previous[1]:null,errorA,errorB,absoluteError:actual?Math.abs(errorA)+Math.abs(errorB):null,exact:actual?errorA===0&&errorB===0:null});
+  previous=sim;
+ }
+ const summary=["PRE STATUS","LIVE STATUS","RESULT KNOWN","UNKNOWN","EXCEPTION"].map(phase=>{
+  const group=rows.filter(r=>r.phase===phase),ready=group.filter(r=>r.actual!==null),exact=ready.filter(r=>r.exact).length;
+  return {phase,versions:group.length,compared:ready.length,exact,exactPct:ready.length?100*exact/ready.length:null,mae:ready.length?ready.reduce((n,r)=>n+r.absoluteError,0)/ready.length:null};
+ });
+ return {rows,summary,actual,actualStatus:result.status};
+}
+
 function databaseMonitor(db,filters={}){
  const {currency="THB",sport="",league="",web="",status="",period="",from="",to="",query=""}=filters,cur=val(currency).toUpperCase();
  const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
@@ -417,5 +451,5 @@ function transitionIssue(db,input,id,status,{utc,cause,action}){
  return validateIssues(rows.map(x=>x.id===id?{...x,events:[...x.events,{utc,status,cause,action}]}:x));
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
 });
