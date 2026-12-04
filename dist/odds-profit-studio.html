@@ -11,8 +11,8 @@
 <div id="auto-backup-status" aria-live="polite"></div><div id="panels"></div><footer>ก่อนปิดหรือโหลดหน้าใหม่ ให้ตรวจสอบการสำรองข้อมูลใน 13 Import Export; Auto Backup ไม่ทำงานเมื่อปิดหรือซ่อนแท็บ</footer></main>
 <script src="/runtime-data.js?v=github-20261127"></script><script src="/api/data/odds-profit-core.js"></script><script src="/api/data/odds-profit-import.js"></script><script src="/api/data/excel-export.js"></script><script src="/api/data/hub-core.js"></script><script>
 "use strict";
-const titles=["00 Dashboard","01 Inputs","02 Odds Analysis","03 Fair EV","04 Hedge","05 Scenarios","06 Profit Target","07 Break Even","08 Arbitrage","09 Score Sim","10 Bankroll","11 Bet Log","12 Profit Review","13 Import Export","14 Guide Tests","15 Forecast Dashboard","16 Score Forecast","17 Hedge Forecast"];
-const names=["ภาพรวม","ตั้งค่า","วิเคราะห์ราคา","Fair EV","Hedge","จำลองราคา B","เป้าหมายกำไร","จุดคุ้มทุน","Arbitrage","จำลองสกอร์","เงินทุนจำลอง","ประวัติ","ทบทวนผล","นำเข้า / ส่งออก","คู่มือและทดสอบ","Forecast / วิเคราะห์ความเสี่ยง","ความน่าจะเป็นสกอร์จำลอง","แผนจำลองออกตัวและคุ้มทุน"];
+const titles=["00 Dashboard","01 Inputs","02 Odds Analysis","03 Fair EV","04 Hedge","05 Scenarios","06 Profit Target","07 Break Even","08 Arbitrage","09 Score Sim","10 Bankroll","11 Bet Log","12 Profit Review","13 Import Export","14 Guide Tests","15 Forecast Dashboard","16 Score Forecast","17 Hedge Forecast","18 Risk Simulation"];
+const names=["ภาพรวม","ตั้งค่า","วิเคราะห์ราคา","Fair EV","Hedge","จำลองราคา B","เป้าหมายกำไร","จุดคุ้มทุน","Arbitrage","จำลองสกอร์","เงินทุนจำลอง","ประวัติ","ทบทวนผล","นำเข้า / ส่งออก","คู่มือและทดสอบ","Forecast / วิเคราะห์ความเสี่ยง","ความน่าจะเป็นสกอร์จำลอง","แผนจำลองออกตัวและคุ้มทุน","จำลองความเสี่ยงหลายแมตช์"];
 const $=id=>document.getElementById(id);
 let x=defaults(),rows=[],staged=null,active=0,inputs={},logInputs={},source="ตัวอย่าง Inputs จากไฟล์",logFilter="",reviewFilter={from:"",to:"",sport:"",market:"",status:"",country:"",league:""},reviewGroup="sport",reviewPeriod="month",reviewOrder="record";
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
@@ -47,10 +47,12 @@ case 14:para(section,"ผลทดสอบสูตรพื้นฐานใ�
 case 15:renderForecast(section);break;
 case 16:renderScoreForecast(section);break;
 case 17:renderHedgeForecast(section);break;
+case 18:renderRiskSimulation(section);break;
 }}
 
 let forecastHistory=[],forecastDraft=null;
 function renderForecast(p){
+ p.append(button("เปิด Risk Simulation",()=>$("tabs").children[18].click()));
  p.append(button("เปิด Hedge Forecast",()=>$("tabs").children[17].click()));
  p.append(button("เปิด Score Forecast",()=>$("tabs").children[16].click()));
  para(p,"Forecast แบบสมมติฐาน Manual สำหรับตลาดสองผลลัพธ์ที่ครอบคลุมและไม่ซ้อนกันเท่านั้น · ไม่ใช่การทำนายผลจาก AI หรือราคาจริงล่วงหน้า · ไม่รวมค่าธรรมเนียม Push/Void และ Half outcomes · ไม่แนะนำการจัดสรรเงินหรือรับประกันกำไร","notice");
@@ -164,18 +166,29 @@ function renderScorePortfolio(p,getScore){
  para(box,"Market: 1x2, doubleChance, moneyline, handicap, setHandicap, gameHandicap, totals, oddEven · Selection ตามตลาดเดิม · Line เว้นว่างหากไม่ใช้เส้น · Fee_percent หักจากกำไรของแต่ละรายการเท่านั้น");
  const l=el("label","Confirm common portfolio score scope"),confirmed=el("input");confirmed.type="checkbox";l.append(confirmed);
  const out=el("div"),bar=el("div",null,"toolbar");let result=null;
- function invalidate(){result=null;out.replaceChildren();download.disabled=true;confirmed.checked=false;}
+ function invalidate(){result=null;out.replaceChildren();download.disabled=true;sendRisk.disabled=true;confirmed.checked=false;}
  p._invalidatePortfolio=invalidate;
- txt.addEventListener("input",invalidate);confirmed.addEventListener("change",()=>{result=null;out.replaceChildren();download.disabled=true;});
+ txt.addEventListener("input",invalidate);confirmed.addEventListener("change",()=>{result=null;out.replaceChildren();download.disabled=true;sendRisk.disabled=true;});
  const download=button("Export score portfolio CSV",()=>{
   if(!result)return;const {f,model,sport,modelAssumptions,omittedMass}=result,lines=[["Model",model],["Sport",sport],...Object.entries(modelAssumptions||{}),["Omitted probability mass",omittedMass],...Object.entries(f.scope),["Exposure",f.exposure],["Expected P/L",f.expected],["Unresolved probability",f.unknown],["Position","Market","Selection","Line","Odds","Stake","Fee fraction"],...f.positions.map((v,i)=>[i+1,v.market,v.selection,v.line,v.odds,v.stake,v.fee]),["A","B","Probability",...f.positions.map((_,i)=>"P/L "+(i+1)),"Total P/L","Weighted P/L"],...f.scenarios.map(v=>[v.a,v.b,v.p,...v.nets,v.net,v.weighted])];exportFile("score-portfolio-risk.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");
  });download.disabled=true;
+ const groupId=labelInput(box,"riskMatchGroup","Risk match group ID","","text");
+ const sendRisk=button("Add complete portfolio to risk groups",()=>{
+  try{
+   if(!result?.f.complete)throw Error("Resolve portfolio outcomes first");
+   const id=groupId.value.trim();if(!id||id.length>160||riskGroupDraft.some(g=>g.id===id))throw Error("Unique match group ID required");
+   if(riskGroupDraft.length>=50)throw Error("Maximum 50 match groups");
+   const f=result.f,group={id,exposure:f.exposure,outcomes:f.scenarios.filter(r=>r.p>0).map(r=>({p:r.p,net:r.net}))};
+   if(riskGroupDraft.reduce((s,g)=>s+g.outcomes.length,0)+group.outcomes.length>10000)throw Error("Maximum 10,000 distribution rows");
+   riskGroupDraft=[...riskGroupDraft,group];msg("เพิ่ม Portfolio เข้า Risk Simulation แล้ว");
+  }catch(e){msg(e.message);}
+ });sendRisk.disabled=true;
  bar.append(button("Calculate portfolio risk",()=>{
-  result=null;out.replaceChildren();download.disabled=true;
+  result=null;out.replaceChildren();download.disabled=true;sendRisk.disabled=true;
   try{
    const base=getScore();if(!base)throw Error("Calculate Score Forecast above first");
    const f=scorePortfolio(base.rows,{period:base.scope.period,unit:base.scope.unit,confirmed:confirmed.checked},scorePortfolioCSV(txt.value));
-   result={f,model:base.model,sport:base.sport,modelAssumptions:base.modelAssumptions,omittedMass:base.omittedMass};download.disabled=false;
+   result={f,model:base.model,sport:base.sport,modelAssumptions:base.modelAssumptions,omittedMass:base.omittedMass};download.disabled=false;sendRisk.disabled=!f.complete;
    kv(out,[["Score model",base.model],["Scope",base.sport+" / "+f.scope.period+" / "+f.scope.unit],["Total hypothetical exposure",f.exposure],["Expected total P/L",f.expected],["Expected ROI",pct(f.roi)],["Profit probability",pct(f.profitChance)],["Loss probability",pct(f.lossChance)],["Flat probability",pct(f.flatChance)],["Unresolved probability",pct(f.unknown)],["Worst modeled result",f.worst],["Best modeled result",f.best],["P5",f.p05],["Median",f.median],["P95",f.p95],["Mean of worst 5% probability mass",f.lowerTailMean]]);
    if(!f.complete)para(out,"มีความน่าจะเป็นที่ตัดสินผลไม่ได้: ไม่แสดง Expected P/L หรือ quantile รวมจนกว่ากติกาจะชัดเจน","notice");
    table(out,["Position","Market","Selection","Exposure","Expected P/L","Unresolved probability"],f.summary.map(v=>[v.index,v.market,v.selection,v.stake,v.expected,pct(v.unknown)]));
@@ -188,10 +201,47 @@ function renderScorePortfolio(p,getScore){
    if(f.complete){const sorted=f.scenarios.filter(r=>r.p>0).slice().sort((a,b)=>a.net-b.net);chart(out,Array.from({length:101},(_,i)=>{const q=i/100;let mass=0;for(const r of sorted){mass+=r.p;if(mass>=q-1e-12)return r.net;}return sorted.at(-1).net;}),"Combined P/L quantiles · 0–100%");}
    msg("คำนวณ Portfolio Risk แล้ว");
   }catch(e){msg("Portfolio Risk: "+e.message);}
- },"primary"),download);
+ },"primary"),download,sendRisk,button("เปิด Risk Simulation",()=>$("tabs").children[18].click()));
  box.append(txt,l,bar,out);p.append(box);
 }
 
+
+let riskGroupDraft=[];
+function renderRiskSimulation(p){
+ para(p,"Monte Carlo Risk Simulation · ใช้ข้อมูลการกระจายผลกำไร/ขาดทุนที่กำหนดเองหรือส่งมาจาก Score Portfolio เท่านั้น ไม่ใช่การคาดการณ์ราคาหรือคำแนะนำการเดิมพัน","notice");
+ para(p,"หนึ่งกลุ่ม = หนึ่งแมตช์ (รวมรายการที่สัมพันธ์กันใน Score Portfolio ก่อน) · สมมติผลระหว่างกลุ่มเป็นอิสระ · คงจำนวนเงินจำลองทุกกลุ่ม ไม่ทบเงินหรือเพิ่มเงินเมื่อขาดทุน · รวมเงินที่มีความเสี่ยงต้องไม่เกินทุนเริ่มต้น");
+ const g=el("div",null,"grid"),bar=el("div",null,"toolbar"),out=el("div");
+ const bank=labelInput(g,"riskBank","Risk starting capital",x.bank),loss=labelInput(g,"riskLoss","Risk loss / drawdown threshold",Math.round(x.bank*.1*100)/100),seed=labelInput(g,"riskSeed","Risk simulation seed",42);
+ const label=el("label","Risk simulation runs"),runs=el("select");runs.setAttribute("aria-label","Risk simulation runs");
+ for(const n of [1000,5000,10000]){const o=el("option",String(n));o.value=String(n);runs.append(o);}label.append(runs);g.append(label);
+ const cl=el("label","Confirm independent match groups and fixed exposure"),confirmed=el("input");confirmed.type="checkbox";cl.append(confirmed);g.append(cl);
+ const txt=el("textarea");txt.rows=10;txt.style.width="100%";txt.setAttribute("aria-label","Risk group distributions CSV");
+ const draftText=()=>["Group_ID,Exposure,Net,Probability_percent",...riskGroupDraft.flatMap(g=>g.outcomes.map(o=>[csvCell(g.id),g.exposure,o.net,o.p*100].join(",")))].join("\n");
+ txt.value=draftText();
+ para(p,"CSV: Group_ID,Exposure,Net,Probability_percent · 1–50 กลุ่ม · สูงสุด 2,000 ผลลัพธ์ต่อกลุ่ม และ 10,000 แถวรวม · Probability ของแต่ละกลุ่มรวม 100% · ลำดับกลุ่มตามแถวแรกที่พบ");
+ let result=null;
+ function invalidate(){result=null;out.replaceChildren();download.disabled=true;}
+ for(const n of [bank,loss,seed,runs,txt])n.addEventListener("input",()=>{confirmed.checked=false;invalidate();});
+ confirmed.addEventListener("change",invalidate);
+ const download=button("Export Monte Carlo risk CSV",()=>{
+  if(!result)return;const f=result,lines=[["Model","Independent fixed-exposure Monte Carlo"],["Seed",f.seed],["Runs",f.runs],["Capital",f.bankroll],["Threshold",f.lossLimit],["Total exposure",f.totalExposure],["Exact expected P/L",f.exactExpected],["Sample mean",f.sampleMean],["P(profit)",f.profitChance],["P(loss)",f.lossChance],["P(flat)",f.flatChance],["Loss threshold breach",f.lossLimitBreach],["Drawdown threshold breach",f.drawdownLimitBreach],["P5",f.p05],["Median",f.median],["P95",f.p95],["Mean lowest 5% sample",f.lowerTailMean],["P95 drawdown",f.p95Drawdown],["Group","Exposure","Expected P/L"],...f.groups.map(v=>[v.id,v.exposure,v.expected]),["Step","P5 capital","Median capital","P95 capital"],...f.bands.map(v=>[v.step,v.p05,v.median,v.p95])];
+  exportFile("monte-carlo-risk.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");
+ });download.disabled=true;
+ bar.append(button("Calculate Monte Carlo risk",()=>{
+  invalidate();try{
+   const numeric=n=>n.value.trim()===""?NaN:Number(n.value);
+   const groups=riskGroupsCSV(txt.value),f=riskPathSimulation({groups,runs:Number(runs.value),seed:numeric(seed),bankroll:numeric(bank),lossLimit:numeric(loss),confirmed:confirmed.checked});
+   riskGroupDraft=groups;result=f;download.disabled=false;
+   kv(out,[["Simulation runs",f.runs],["Seed",f.seed],["Match groups",f.groups.length],["Total hypothetical exposure",f.totalExposure],["Exact expected P/L",f.exactExpected],["Sample mean P/L",f.sampleMean],["P(profit) · simulated",pct(f.profitChance)],["P(loss) · simulated",pct(f.lossChance)],["P(flat) · simulated",pct(f.flatChance)],["Loss threshold exceeded at any step",pct(f.lossLimitBreach)],["Drawdown threshold exceeded at any step",pct(f.drawdownLimitBreach)],["P5 net",f.p05],["Median net",f.median],["P95 net",f.p95],["Worst sampled net",f.worstSample],["Best sampled net",f.bestSample],["Mean lowest 5% sample",f.lowerTailMean],["Median maximum drawdown",f.medianDrawdown],["P95 maximum drawdown",f.p95Drawdown]]);
+   table(out,["Group","Exposure","Expected P/L"],f.groups.map(v=>[v.id,v.exposure,v.expected]));
+   chart(out,f.bands.map(v=>v.p05),"Simulated capital · P5");chart(out,f.bands.map(v=>v.median),"Simulated capital · median");chart(out,f.bands.map(v=>v.p95),"Simulated capital · P95");
+   table(out,["Step","P5 capital","Median capital","P95 capital"],f.bands.map(v=>[v.step,v.p05,v.median,v.p95]));
+   para(out,"ค่าควอนไทล์เป็นรายขั้น ไม่ใช่เส้นทางจริงเส้นเดียว · ผลที่แย่ที่สุดจากการสุ่มไม่ใช่ขาดทุนสูงสุดที่รับประกัน · ความสัมพันธ์ระหว่างแมตช์และความคลาดเคลื่อนของ Probability อาจเปลี่ยนผลอย่างมาก");
+   msg("คำนวณ Monte Carlo Risk แล้ว");
+  }catch(e){msg("Monte Carlo Risk: "+e.message);}
+ },"primary"),download,button("Clear risk groups",()=>{if(confirm("ล้างกลุ่มจำลองในแท็บนี้?")){riskGroupDraft=[];txt.value=draftText();confirmed.checked=false;invalidate();}}));
+ p.append(g,txt,bar,out);para(p,"ข้อมูลกลุ่มอยู่ในหน่วยความจำของแท็บเท่านั้น ยังไม่รวมใน Private Backup หรือ Forecast History; CSV รายงานไม่ได้จัดเก็บข้อมูลกลุ่มต้นฉบับทั้งหมด");
+}
 let hedgeForecastDraft=null;
 function renderHedgeForecast(p){
  para(p,"Hedge Forecast · เครื่องมือจำลองความเสี่ยงของรายการ A ที่มีอยู่แล้วเท่านั้น ไม่ใช่คำแนะนำให้ลงเงินเพิ่ม ไม่รับประกันว่าราคา B จะเกิดขึ้นหรือทำรายการได้จริง","notice");
