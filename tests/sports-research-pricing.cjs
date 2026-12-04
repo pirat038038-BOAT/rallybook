@@ -259,3 +259,23 @@ assert.equal(Risk.values(r.series[3])[8],2200);
 for(const id of ['risk-daily','risk-drawdown','risk-open','risk-alerts','risk-chart','risk-export'])assert.ok(ids.includes(id),id);
 console.log('Risk monitoring: opening zero, peak/trough, max and current drawdown, pending-only groups, exact limit equality, streaks and recovery passed.');
 }
+
+{
+const Capital=require('../dist/sports-research-pricing-capital.js');
+const raw=[Capital.headers,['C1','2026-12-31','Opening','','Wallet',1000,'Opening evidence'],['C2','2026-12-31','Opening','','Bank',500,'Opening evidence'],['C3','2027-01-01','Deposit','','Wallet',100,'External'],['C4','2027-01-01','Transfer','Wallet','Bank',200,'Internal'],['C5','2027-01-02','Withdrawal','Bank','',50,'External'],['C6','2027-01-02','Other Expense','Wallet','',.01,'Fee']];
+const cp=Capital.preview(raw);assert.equal(cp.good.length,6);assert.equal(cp.issues.length,0);
+const ca=Capital.evaluate(cp.good,'2027-01-02');assert.equal(ca.opening,150000);assert.equal(ca.deposit,10000);assert.equal(ca.withdrawal,5000);assert.equal(ca.otherNet,-1);assert.equal(ca.balance,154999);assert.equal(ca.accounts.find(x=>x.name==='Wallet').balance,89999);assert.equal(ca.accounts.find(x=>x.name==='Bank').balance,65000);assert.equal(ca.warnings.length,0);
+assert.equal(Capital.evaluate(cp.good,'2026-12-31').balance,150000);
+assert.equal(Capital.periods(ca,'week',Dashboard).length,1);assert.equal(Capital.periods(ca,'month',Dashboard).length,2);assert.equal(Capital.periods(ca,'year',Dashboard)[1].balance,154999);assert.equal(Capital.periods(ca,'day',Dashboard)[1].transfer,20000);
+const rc=Capital.reconcile(ca,[{account:'Wallet',amount:'899.99'},{account:'Bank',amount:'649.98'},{account:'Unknown',amount:'10'}]);assert.equal(rc.find(x=>x.account==='Wallet').status,'Matched');assert.equal(rc.find(x=>x.account==='Bank').delta,-2);assert.equal(rc.find(x=>x.status==='No ledger account').actual,1000);
+assert.throws(()=>Capital.reconcile(ca,[{account:'Wallet',amount:1},{account:'wallet',amount:1}]));
+assert.equal(Capital.preview(raw,cp.good).issues.length,6);
+assert.throws(()=>Capital.validate(['C7','2027-01-02','Transfer','Wallet','wallet',100,'Invalid']));
+assert.throws(()=>Capital.validate(['C7','2027-01-02','Deposit','Wallet','Bank',100,'Invalid']));
+assert.throws(()=>Capital.validate(['C7','2027-01-02','Deposit','','Bank',.001,'Invalid']));
+assert.throws(()=>Capital.evaluate([...cp.good,Capital.validate(['C7','2027-01-02','Opening','','Wallet',100,'Duplicate'])],'2027-01-02'));
+assert.equal(Capital.evaluate([Capital.validate(['C8','2027-01-02','Withdrawal','New','',100,'Evidence'])],'2027-01-02').warnings.length,2);
+assert.equal(Capital.preview(R.parse(R.csv([Capital.headers,...cp.good.map(Capital.raw)]))).good.length,6);
+for(const id of ['capital-add','capital-replace','capital-observe','capital-period-kind','capital-period-export','capital-backup'])assert.ok(ids.includes(id),id);
+console.log('Capital register: exact cents, opening constraints, internal transfer conservation, external movements, as-of dates, periods, observed balance differences and CSV roundtrip passed.');
+}
