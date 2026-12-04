@@ -84,3 +84,18 @@ def verify_backup_checksum(path, expected):
     if not isinstance(expected,str) or not re.fullmatch(r"[0-9a-fA-F]{64}",expected):
         raise ValueError("Invalid SHA-256 digest")
     return hmac.compare_digest(backup_metadata(path)["sha256"],expected.lower())
+
+def restore_verified_database(backup, destination, expected_sha256):
+    """Verify an offline, immutable snapshot against a trusted digest before restore.
+    Both paths must be controlled by the administrator, outside web roots.
+    """
+    if not verify_backup_checksum(backup, expected_sha256):
+        raise ValueError("Backup checksum mismatch")
+    candidate=restore_database(backup,destination)
+    try:
+        if not verify_backup_checksum(backup,expected_sha256):
+            raise ValueError("Backup changed during restore")
+        return candidate
+    except BaseException:
+        candidate.unlink(missing_ok=True)
+        raise
