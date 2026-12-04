@@ -75,5 +75,45 @@ class CatalogTests(unittest.TestCase):
             BackupCatalog(self.catalog_path)
         self.catalog_path.chmod(0o600)
 
+    def test_monitoring_empty(self):
+        s=self.catalog.monitoring_summary()
+        self.assertEqual(s["total"],0)
+        self.assertIsNone(s["success_rate"])
+        self.assertIsNone(s["last_success_age_seconds"])
+        self.assertEqual(s["recorded_success_bytes"],0)
+
+    def test_monitoring_counts_and_privacy(self):
+        entry=self.catalog.create(self.source,self.target)
+        self.catalog.verify(entry,self.target)
+        with self.assertRaises(FileExistsError):
+            self.catalog.create(self.source,self.target)
+        s=self.catalog.monitoring_summary()
+        self.assertEqual((s["total"],s["success"],s["failed"]),(2,1,1))
+        self.assertEqual(s["success_rate"],50)
+        self.assertEqual(s["verification"]["match"],1)
+        self.assertEqual(s["recorded_success_bytes"],self.target.stat().st_size)
+        self.assertIsNotNone(s["last_verification_utc"])
+        self.assertGreaterEqual(s["last_success_age_seconds"],0)
+        import json
+        self.assertNotIn(self.target.name,json.dumps(s))
+        self.assertNotIn(self.catalog.history()[1]["sha256"],json.dumps(s))
+
+    def test_stale_pending_is_read_only(self):
+        from datetime import datetime,timezone,timedelta
+        now=datetime.now(timezone.utc)
+        with self.catalog.connect() as db:
+            for age in (2,48):
+                db.execute("INSERT INTO backup_history(created_utc,kind,name,status) VALUES (?,?,?,'pending')",((now-timedelta(hours=age)).isoformat(),"daily",str(age)))
+        s=self.catalog.monitoring_summary(24)
+        self.assertEqual(s["pending"],2)
+        self.assertEqual(s["stale_pending"],1)
+        self.assertIsNone(s["success_rate"])
+        self.assertTrue(all(r["status"]=="pending" for r in self.catalog.history()))
+
+    def test_monitoring_threshold_validation(self):
+        for value in (0,8761,True,1.5):
+            with self.assertRaises(ValueError):
+                self.catalog.monitoring_summary(value)
+
 if __name__=="__main__":
     unittest.main()
