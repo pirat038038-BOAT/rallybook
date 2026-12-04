@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await page.goto(origin+"/odds-profit-studio.html");
   const click=label=>page.getByRole("button",{name:label,exact:true}).click();
   const status=async t=>page.locator("#message").filter({hasText:t}).waitFor({state:"visible"});
-  assert.equal(await page.locator("#tabs button").count(),18);
+  assert.equal(await page.locator("#tabs button").count(),19);
   await click("13 Import Export");
   const fixture=process.argv[2]||path.join(tmp,"fixture.xlsx");
   if(!process.argv[2]){
@@ -429,6 +429,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await click("Calculate portfolio risk");await status("คำนวณ Portfolio Risk แล้ว");
   assert.ok(await page.getByRole("img",{name:"Combined P/L quantiles · 0–100%",exact:true}).isVisible());
   const portfolioFile=await download("Export score portfolio CSV");assert.ok(fs.readFileSync(portfolioFile,"utf8").includes('"Total P/L"'));
+  await page.getByLabel("Risk match group ID",{exact:true}).fill("test-match-1");
+  await click("Add complete portfolio to risk groups");await status("เพิ่ม Portfolio เข้า Risk Simulation แล้ว");
+  await click("Add complete portfolio to risk groups");await status("Unique match group ID required");
   await page.getByLabel("Score forecast sport",{exact:true}).selectOption("basketball");
   assert.equal(await page.getByRole("button",{name:"Export score portfolio CSV",exact:true}).isEnabled(),false);
   assert.equal(await page.getByLabel("Score forecast model",{exact:true}).inputValue(),"manual");
@@ -452,7 +455,20 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await page.getByLabel("Stress additional exposure cap",{exact:true}).fill("800");
   await page.getByLabel("Confirm stress test two-outcome scope",{exact:true}).check();await click("Calculate execution stress");await status("Planned additional exposure exceeds cap");
   assert.equal(await page.getByRole("button",{name:"Export execution stress CSV",exact:true}).isEnabled(),false);
+  await click("18 Risk Simulation");
+  assert.ok((await page.getByLabel("Risk group distributions CSV",{exact:true}).inputValue()).includes("test-match-1"));
+  await page.getByLabel("Risk group distributions CSV",{exact:true}).fill("Group_ID,Exposure,Net,Probability_percent\na,100,-100,50\na,100,100,50\nb,100,50,100");
+  await page.getByLabel("Risk starting capital",{exact:true}).fill("200");
+  await page.getByLabel("Risk loss / drawdown threshold",{exact:true}).fill("50");
+  await page.getByLabel("Risk simulation runs",{exact:true}).selectOption("1000");
+  await page.getByLabel("Confirm independent match groups and fixed exposure",{exact:true}).check();
+  await click("Calculate Monte Carlo risk");await status("คำนวณ Monte Carlo Risk แล้ว");
+  assert.ok(await page.getByRole("img",{name:"Simulated capital · P5",exact:true}).isVisible());
+  const riskFile=await download("Export Monte Carlo risk CSV");assert.ok(fs.readFileSync(riskFile,"utf8").includes('"Exact expected P/L","50"'));
+  await page.getByLabel("Risk starting capital",{exact:true}).fill("199");
+  assert.equal(await page.getByRole("button",{name:"Export Monte Carlo risk CSV",exact:true}).isEnabled(),false);
+  await page.getByLabel("Confirm independent match groups and fixed exposure",{exact:true}).check();await click("Calculate Monte Carlo risk");await status("Total hypothetical exposure exceeds starting capital");
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log("PASS: 18 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
+  console.log("PASS: 19 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
