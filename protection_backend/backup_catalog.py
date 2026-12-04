@@ -81,3 +81,29 @@ class BackupCatalog:
         with self.connect() as db:
             db.execute("UPDATE backup_history SET verified_utc=?,verification=? WHERE id=?",(utc_now(),result,entry))
         return result
+
+    def monitoring_summary(self, stale_hours=24):
+        """Admin-only aggregate; no file names, paths, digests or user records."""
+        from datetime import timedelta
+        if type(stale_hours) is not int or not 1<=stale_hours<=8760:
+            raise ValueError("Invalid stale threshold")
+        now=datetime.now(timezone.utc)
+        cutoff=(now-timedelta(hours=stale_hours)).isoformat()
+        with self.connect() as db:
+            db.execute("BEGIN")
+            counts={r["status"]:r["n"] for r in db.execute("SELECT status,COUNT(*) AS n FROM backup_history GROUP BY status")}
+            checks={r["verification"]:r["n"] for r in db.execute("SELECT verification,COUNT(*) AS n FROM backup_history WHERE status='success' GROUP BY verification")}
+            latest=db.execute("SELECT MAX(created_utc) FROM backup_history WHERE status='success'").fetchone()[0]
+            verified=db.execute("SELECT MAX(verified_utc) FROM backup_history WHERE status='success'").fetchone()[0]
+            pending=db.execute("SELECT COUNT(*) FROM backup_history WHERE status='pending' AND created_utc<=?",(cutoff,)).fetchone()[0]
+            recorded_bytes=db.execute("SELECT COALESCE(SUM(size_bytes),0) FROM backup_history WHERE status='success'").fetchone()[0]
+        success,failed=counts.get("success",0),counts.get("failed",0)
+        age=None if latest is None else max(0,(now-datetime.fromisoformat(latest)).total_seconds())
+        return {"as_of_utc":now.isoformat(),"total":sum(counts.values()),
+                "success":success,"failed":failed,"pending":counts.get("pending",0),
+                "stale_pending":pending,"stale_hours":stale_hours,
+                "success_rate":None if success+failed==0 else 100*success/(success+failed),
+                "last_success_started_utc":latest,"last_success_age_seconds":age,
+                "last_verification_utc":verified,
+                "verification":{**{k:checks.get(k,0) for k in ("match","mismatch","unavailable")},"unchecked":checks.get(None,0)},
+                "recorded_success_bytes":recorded_bytes}
