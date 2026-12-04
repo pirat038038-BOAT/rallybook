@@ -1002,26 +1002,35 @@ function scorePortfolio(raw,scope,positions){
 }
 
 
-function riskPathSimulation(raw){
+function riskSimulationInput(raw){
  const {groups,runs,seed,bankroll,lossLimit,confirmed}=raw||{};
  if(confirmed!==true)throw Error("Confirm independent match groups and fixed hypothetical exposure");
  if(![1000,5000,10000].includes(runs)||!Number.isInteger(seed)||seed<0||seed>4294967295||!Number.isFinite(bankroll)||bankroll<=0||bankroll>1e9||!Number.isFinite(lossLimit)||lossLimit<0||lossLimit>1e9)throw Error("Invalid simulation configuration");
  if(!Array.isArray(groups)||groups.length<1||groups.length>50)throw Error("Use 1–50 distinct match groups");
- const ids=new Set(),prepared=groups.map(g=>{
+ const ids=new Set();let rowCount=0;const normalized=groups.map(g=>{
   if(!g||typeof g.id!=="string"||!g.id.trim()||g.id.length>160||ids.has(g.id.trim()))throw Error("Unique match group IDs required");
   ids.add(g.id.trim());
   if(!Number.isFinite(g.exposure)||g.exposure<=0||g.exposure>2e8||!Array.isArray(g.outcomes)||g.outcomes.length<1||g.outcomes.length>2000)throw Error("Invalid match distribution");
-  let mass=0,expected=0;const points=[];
+  rowCount+=g.outcomes.length;if(rowCount>10000)throw Error("Maximum 10,000 distribution rows");
+  let mass=0;const outcomes=[];
   for(const o of g.outcomes){
    if(!o||!Number.isFinite(o.p)||o.p<0||o.p>1||!Number.isFinite(o.net)||o.net< -g.exposure-1e-7||o.net>1e12)throw Error("Invalid modeled net or unresolved outcome");
-   if(o.p===0)continue;mass+=o.p;expected+=o.p*o.net;points.push({cdf:mass,net:o.net});
+   if(o.p===0)continue;mass+=o.p;outcomes.push({p:o.p,net:o.net});
   }
   if(Math.abs(mass-1)>1e-8)throw Error("Match probability must total 100%");
-  for(const p of points)p.cdf/=mass;points.at(-1).cdf=1;
-  return {id:g.id.trim(),exposure:g.exposure,expected:expected/mass,points};
+  return {id:g.id.trim(),exposure:g.exposure,outcomes};
  });
- const totalExposure=prepared.reduce((s,g)=>s+g.exposure,0);
+ const totalExposure=normalized.reduce((s,g)=>s+g.exposure,0);
  if(totalExposure>bankroll+1e-7)throw Error("Total hypothetical exposure exceeds starting capital");
+ return {groups:normalized,runs,seed,bankroll,lossLimit,confirmed:true};
+}
+function riskPathSimulation(raw){
+ const {groups,runs,seed,bankroll,lossLimit}=riskSimulationInput(raw);
+ const totalExposure=groups.reduce((s,g)=>s+g.exposure,0),prepared=groups.map(g=>{
+  let mass=0,expected=0;const points=g.outcomes.map(o=>{mass+=o.p;expected+=o.p*o.net;return {cdf:mass,net:o.net};});
+  for(const p of points)p.cdf/=mass;points.at(-1).cdf=1;
+  return {id:g.id,exposure:g.exposure,expected:expected/mass,points};
+ });
  let state=seed>>>0;
  const rng=()=>{state=(state+0x6D2B79F5)>>>0;let t=state;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};
  const sample=g=>{const u=rng();let lo=0,hi=g.points.length-1;while(lo<hi){const mid=(lo+hi)>>>1;if(u<g.points[mid].cdf)hi=mid;else lo=mid+1;}return g.points[lo].net;};
@@ -1050,4 +1059,28 @@ function riskGroupsCSV(text){
  return [...groups.values()];
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio,riskPathSimulation,riskGroupsCSV};
+
+const riskPlanVersion="fixed-exposure-independent-v1",riskPlanLimit=20,riskPlanRowLimit=20000;
+function riskPlanRecord(raw){
+ if(!raw||typeof raw.id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw.id)||raw.model!==riskPlanVersion||typeof raw.at!=="string"||historyTime(raw.at)===null||typeof raw.name!=="string"||!raw.name.trim()||raw.name.trim().length>100)throw Error("Invalid risk plan metadata");
+ return {id:raw.id,at:new Date(raw.at).toISOString(),name:raw.name.trim(),model:riskPlanVersion,input:riskSimulationInput(raw.input)};
+}
+function riskPlanLibraryRead(value){
+ if(!value||value.schema!==1||value.kind!=="rallybook-risk-plans"||!Array.isArray(value.plans)||value.plans.length>riskPlanLimit)throw Error("Invalid risk plan library (maximum 20 plans)");
+ const ids=new Set();let rows=0;
+ return value.plans.map(raw=>{
+  const p=riskPlanRecord(raw),id=p.id.toLowerCase();if(ids.has(id))throw Error("Duplicate plan ID");ids.add(id);
+  rows+=p.input.groups.reduce((n,g)=>n+g.outcomes.length,0);if(rows>riskPlanRowLimit)throw Error("Plan library exceeds 20,000 distribution rows");
+  return p;
+ });
+}
+function compareRiskPlans(first,second){
+ const a=riskPlanRecord(first),b=riskPlanRecord(second),x=a.input,y=b.input;
+ if(a.id.toLowerCase()===b.id.toLowerCase())throw Error("Choose two distinct plans");
+ if(x.bankroll!==y.bankroll||x.lossLimit!==y.lossLimit||x.seed!==y.seed||x.runs!==y.runs||JSON.stringify(x.groups.map(g=>g.id))!==JSON.stringify(y.groups.map(g=>g.id)))throw Error("Comparison requires identical capital, threshold, seed, runs and ordered match group IDs");
+ const A=riskPathSimulation(x),B=riskPathSimulation(y);
+ const keys=["totalExposure","exactExpected","sampleMean","profitChance","lossChance","flatChance","lossLimitBreach","drawdownLimitBreach","p05","median","p95","lowerTailMean","medianDrawdown","p95Drawdown"];
+ return {a:A,b:B,metrics:keys.map(k=>({key:k,a:A[k],b:B[k],delta:B[k]-A[k]}))};
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio,riskPathSimulation,riskGroupsCSV,riskSimulationInput,riskPlanRecord,riskPlanLibraryRead,compareRiskPlans};
