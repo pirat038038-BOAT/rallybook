@@ -1,9 +1,20 @@
 "use strict";
 // Frozen assumptions for ordinary savings/investment, not gambling.
 const CAPITAL_LEVELS=[25000,30000,40000,50000,75000,100000,150000,200000,300000,500000,750000,1000000,1500000,2000000,3000000,4000000,5000000,6000000,8000000,10000000];
+
+function archiveBaseline(s,reason,now=today()){
+ const n=copy(s);if(!n.forecastBaseline)return n;
+ const history=n.baselineHistory||[];if(history.length>=50)throw Error("ประวัติเต็ม 50 รุ่น ส่งออก JSON และเริ่มชุดแผนใหม่ก่อน");
+ n.baselineHistory=[...history,{...n.forecastBaseline,archived:now,reason}];delete n.forecastBaseline;return n
+}
+function retireBaseline(s,now=today()){return validate(archiveBaseline(s,"retired",now),now)}
+function historyForecast(b){let value=b.initial;const factor=Math.pow(1+b.rate/100,1/12);for(const p of b.plans)value=value*factor+p;return value}
+function historyCsv(s){return [["version","created","archived","reason","start_month","initial_THB","target_THB","annual_net_assumption_pct","month","planned_contribution_THB","forecast_THB"],...(s.baselineHistory||[]).flatMap((b,i)=>{let value=b.initial;const factor=Math.pow(1+b.rate/100,1/12);return b.plans.map((p,j)=>{value=value*factor+p;return[i+1,b.created,b.archived,b.reason,b.start,b.initial/100,b.target/100,b.rate,monthAt(b.start,j),p/100,value/100]})})]}
+function renderBaselineHistory(){const b=$("historyRows");if(!b)return;b.replaceChildren();const h=state.baselineHistory||[];for(const [i,x] of h.entries())row(b,[i+1,x.created,x.archived,x.reason==="replaced"?"แทนด้วยแผนใหม่":"ยุติการใช้แผน",x.start,x.plans.length,money(x.initial),money(x.target),x.rate.toFixed(1)+"%",money(historyForecast(x))]);put("historyNotice",h.length+" / 50 รุ่นที่เก็บไว้ · แสดงสมมติฐานเดิม ไม่ใช่ยอดจริงย้อนหลัง ณ วันที่เก็บ");$("historyExport").disabled=!h.length}
+
 function lockForecast(s,rate,target,now=today()){
  if(!Number.isFinite(rate)||rate< -50||rate>50||Math.abs(rate*10-Math.round(rate*10))>1e-7||!centsOK(target)||target===0)throw Error("ตรวจผลตอบแทนสมมติ -50 ถึง 50% และเป้าหมาย");
- const n=copy(s);n.forecastBaseline={created:now,start:s.config.start,initial:s.config.initial,rate,target,plans:summarize(s,now).rows.map(r=>r.plan)};return validate(n,now)
+ const n=archiveBaseline(s,"replaced",now);n.forecastBaseline={created:now,start:s.config.start,initial:s.config.initial,rate,target,plans:summarize(s,now).rows.map(r=>r.plan)};return validate(n,now)
 }
 function compareForecast(s,now=today()){
  const b=s.forecastBaseline;if(!b)return null;
@@ -22,7 +33,7 @@ function forecastChart(rows){const b=$("baselineChart");b.replaceChildren();cons
  for(let k=0;k<=4;k++){const v=max*k/4;b.append(svg("line",{x1:55,x2:w-45,y1:y(v),y2:y(v),stroke:"#dce5df"}),svg("text",{x:50,y:y(v)+4,"text-anchor":"end","font-size":10},short(v)))}
  b.append(svg("polyline",{points:rows.map((r,i)=>x(i)+","+y(r.forecast)).join(" "),fill:"none",stroke:"#527a95","stroke-width":2}));
  rows.forEach((r,i)=>{if(i&&r.actual!==null&&rows[i-1].actual!==null)b.append(svg("line",{x1:x(i-1),y1:y(rows[i-1].actual),x2:x(i),y2:y(r.actual),stroke:"#398165","stroke-width":2}));for(const [k,color,offset] of [["forecast","#527a95",-10],["actual","#398165",18]])if(r[k]!==null){const c=svg("circle",{cx:x(i),cy:y(r[k]),r:4,fill:color});c.append(svg("title",{},money(r[k])+" บาท"));b.append(c,svg("text",{x:x(i),y:y(r[k])+offset,"text-anchor":"middle","font-size":11,fill:color},short(r[k])))}b.append(svg("text",{x:x(i),y:290,"text-anchor":"middle","font-size":10},r.period))})}
-function renderBaseline(){const x=compareForecast(state),b=$("baselineRows"),l=$("baselineLevels"),issues=$("baselineIssues"),sel=$("baselineWindow");b.replaceChildren();l.replaceChildren();issues.replaceChildren();$("baselineExport").disabled=!x;$("baselineRemove").disabled=!x;
+function renderBaseline(){renderBaselineHistory();const x=compareForecast(state),b=$("baselineRows"),l=$("baselineLevels"),issues=$("baselineIssues"),sel=$("baselineWindow");b.replaceChildren();l.replaceChildren();issues.replaceChildren();$("baselineExport").disabled=!x;$("baselineRemove").disabled=!x;
  if(!x){sel.replaceChildren();forecastChart([]);for(const k of ["baselineDate","baselineCoverage","baselineGap","baselineSavingGap","baselineEnd"])put(k,"—");put("baselineStatus","ยังไม่มีแผนฐาน");return}
  const old=sel.value;sel.replaceChildren();for(let i=0;i<x.rows.length;i+=24)option(sel,String(i),x.rows[i].period+" – "+x.rows[Math.min(i+23,x.rows.length-1)].period);sel.value=[...Array(Math.ceil(x.rows.length/24)).keys()].some(i=>String(i*24)===old)?old:"0";
  put("baselineDate",x.baseline.created);put("baselineCoverage",x.known+" / "+x.eligible);put("baselineGap",money(x.latest?.gap));put("baselineSavingGap",money(x.latest?.contributionGap));put("baselineEnd",money(x.rows.at(-1).forecast));
@@ -34,8 +45,9 @@ function renderBaseline(){const x=compareForecast(state),b=$("baselineRows"),l=$
  forecastChart(x.rows.slice(Number(sel.value),Number(sel.value)+24))
 }
 function initBaseline(){
- $("baselineLock").addEventListener("click",()=>{try{const raw=$("baselineRate").value.trim(),rate=raw===""?NaN:Number(raw),target=cents($("baselineTarget").value);const n=lockForecast(state,rate,target);if(state.forecastBaseline&&!confirm("แทนแผนฐานเดิมด้วยสมมติฐานใหม่หรือไม่? ส่งออก JSON ก่อนหากต้องการเก็บประวัติเดิม"))return;state=n;renderBaseline()}catch(e){put("baselineStatus",e.message)}});
- $("baselineRemove").addEventListener("click",()=>{if(!confirm("ลบแผนฐานเท่านั้น? ธุรกรรมและยอดจริงไม่ถูกลบ"))return;delete state.forecastBaseline;renderBaseline()});
+ $("historyExport").addEventListener("click",()=>download(csvText(historyCsv(state)),"rallybook-baseline-history.csv","text/csv;charset=utf-8"));
+ $("baselineLock").addEventListener("click",()=>{try{const raw=$("baselineRate").value.trim(),rate=raw===""?NaN:Number(raw),target=cents($("baselineTarget").value);const n=lockForecast(state,rate,target);if(state.forecastBaseline&&!confirm("แทนแผนฐานเดิมด้วยสมมติฐานใหม่หรือไม่? ระบบเก็บแผนเดิมในประวัติ"))return;state=n;renderBaseline()}catch(e){put("baselineStatus",e.message)}});
+ $("baselineRemove").addEventListener("click",()=>{if(!confirm("ยุติแผนฐานและเก็บในประวัติ? ธุรกรรมและยอดจริงไม่ถูกลบ"))return;try{state=retireBaseline(state);renderBaseline()}catch(e){put("baselineStatus",e.message)}});
  $("baselineWindow").addEventListener("change",()=>{const x=compareForecast(state);if(x)forecastChart(x.rows.slice(Number($("baselineWindow").value),Number($("baselineWindow").value)+24))});
  $("baselineExport").addEventListener("click",()=>{const a=baselineCsv(state);if(a.length)download(csvText(a),"rallybook-forecast-vs-actual.csv","text/csv;charset=utf-8")});renderBaseline()
 }
