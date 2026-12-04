@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from protection_backend.store import ProtectionStore
-from protection_backend.backup import backup_database, restore_database
+from protection_backend.backup import backup_database, restore_database, backup_metadata, verify_backup_checksum
 
 class BackupTests(unittest.TestCase):
     def setUp(self):
@@ -93,6 +93,34 @@ class BackupTests(unittest.TestCase):
             restore_database(self.target,restored)
         self.assertFalse(restored.exists())
         self.assertTrue(self.target.exists())
+
+    def test_checksum_known_vector(self):
+        self.target.write_bytes(b"abc")
+        meta=backup_metadata(self.target)
+        self.assertEqual(meta["sha256"],"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        self.assertEqual(meta["size_bytes"],3)
+        self.assertEqual(meta["name"],self.target.name)
+        self.assertTrue(verify_backup_checksum(self.target,meta["sha256"].upper()))
+
+    def test_checksum_detects_changed_backup(self):
+        backup_database(self.source,self.target)
+        digest=backup_metadata(self.target)["sha256"]
+        self.assertTrue(verify_backup_checksum(self.target,digest))
+        with self.target.open("ab") as stream:
+            stream.write(b"changed")
+        self.assertFalse(verify_backup_checksum(self.target,digest))
+
+    def test_checksum_invalid_digest(self):
+        self.target.write_bytes(b"example")
+        for invalid in (None,"","g"*64,"a"*63,123):
+            with self.assertRaises(ValueError):
+                verify_backup_checksum(self.target,invalid)
+
+    def test_checksum_large_file(self):
+        import hashlib
+        data=b"12345678"*300000
+        self.target.write_bytes(data)
+        self.assertEqual(backup_metadata(self.target)["sha256"],hashlib.sha256(data).hexdigest())
 
 if __name__=="__main__":
     unittest.main()
