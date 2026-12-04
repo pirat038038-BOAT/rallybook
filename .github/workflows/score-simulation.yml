@@ -1,0 +1,38 @@
+name: Score Simulation workbook regression
+on:
+  pull_request:
+    paths:
+      - 'dist/score-simulation.*'
+      - 'tests/score-simulation.cjs'
+      - 'tests/score-simulation-browser.cjs'
+      - 'dist/hub-core.js'
+      - 'dist/runtime-data.js'
+      - '.github/workflows/score-simulation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  workbook-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/score-simulation.js
+      - run: node tests/score-simulation.cjs
+  browser-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/score-browser" --no-audit --no-fund --no-package-lock playwright@1.58.2
+          node "$RUNNER_TEMP/score-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Browser regression
+        run: NODE_PATH="$RUNNER_TEMP/score-browser/node_modules" node tests/score-simulation-browser.cjs
