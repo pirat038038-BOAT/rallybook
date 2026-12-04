@@ -206,21 +206,21 @@ function renderScorePortfolio(p,getScore){
 }
 
 
-let riskGroupDraft=[];
+let riskGroupDraft=[],riskPlans=[],riskInputDraft=null;
 function renderRiskSimulation(p){
  para(p,"Monte Carlo Risk Simulation · ใช้ข้อมูลการกระจายผลกำไร/ขาดทุนที่กำหนดเองหรือส่งมาจาก Score Portfolio เท่านั้น ไม่ใช่การคาดการณ์ราคาหรือคำแนะนำการเดิมพัน","notice");
  para(p,"หนึ่งกลุ่ม = หนึ่งแมตช์ (รวมรายการที่สัมพันธ์กันใน Score Portfolio ก่อน) · สมมติผลระหว่างกลุ่มเป็นอิสระ · คงจำนวนเงินจำลองทุกกลุ่ม ไม่ทบเงินหรือเพิ่มเงินเมื่อขาดทุน · รวมเงินที่มีความเสี่ยงต้องไม่เกินทุนเริ่มต้น");
  const g=el("div",null,"grid"),bar=el("div",null,"toolbar"),out=el("div");
- const bank=labelInput(g,"riskBank","Risk starting capital",x.bank),loss=labelInput(g,"riskLoss","Risk loss / drawdown threshold",Math.round(x.bank*.1*100)/100),seed=labelInput(g,"riskSeed","Risk simulation seed",42);
+ const bank=labelInput(g,"riskBank","Risk starting capital",riskInputDraft?.bankroll??x.bank),loss=labelInput(g,"riskLoss","Risk loss / drawdown threshold",riskInputDraft?.lossLimit??Math.round(x.bank*.1*100)/100),seed=labelInput(g,"riskSeed","Risk simulation seed",riskInputDraft?.seed??42);
  const label=el("label","Risk simulation runs"),runs=el("select");runs.setAttribute("aria-label","Risk simulation runs");
- for(const n of [1000,5000,10000]){const o=el("option",String(n));o.value=String(n);runs.append(o);}label.append(runs);g.append(label);
+ for(const n of [1000,5000,10000]){const o=el("option",String(n));o.value=String(n);runs.append(o);}runs.value=String(riskInputDraft?.runs??1000);label.append(runs);g.append(label);
  const cl=el("label","Confirm independent match groups and fixed exposure"),confirmed=el("input");confirmed.type="checkbox";cl.append(confirmed);g.append(cl);
  const txt=el("textarea");txt.rows=10;txt.style.width="100%";txt.setAttribute("aria-label","Risk group distributions CSV");
  const draftText=()=>["Group_ID,Exposure,Net,Probability_percent",...riskGroupDraft.flatMap(g=>g.outcomes.map(o=>['"'+g.id.replace(/"/g,'""')+'"',g.exposure,o.net,o.p*100].join(",")))].join("\n");
  txt.value=draftText();
  para(p,"CSV: Group_ID,Exposure,Net,Probability_percent · 1–50 กลุ่ม · สูงสุด 2,000 ผลลัพธ์ต่อกลุ่ม และ 10,000 แถวรวม · Probability ของแต่ละกลุ่มรวม 100% · ลำดับกลุ่มตามแถวแรกที่พบ");
- let result=null;
- function invalidate(){result=null;out.replaceChildren();download.disabled=true;}
+ let result=null,calculatedInput=null;
+ function invalidate(){result=null;calculatedInput=null;out.replaceChildren();download.disabled=true;}
  for(const n of [bank,loss,seed,runs,txt])n.addEventListener("input",()=>{confirmed.checked=false;invalidate();});
  confirmed.addEventListener("change",invalidate);
  const download=button("Export Monte Carlo risk CSV",()=>{
@@ -230,8 +230,8 @@ function renderRiskSimulation(p){
  bar.append(button("Calculate Monte Carlo risk",()=>{
   invalidate();try{
    const numeric=n=>n.value.trim()===""?NaN:Number(n.value);
-   const groups=riskGroupsCSV(txt.value),f=riskPathSimulation({groups,runs:Number(runs.value),seed:numeric(seed),bankroll:numeric(bank),lossLimit:numeric(loss),confirmed:confirmed.checked});
-   riskGroupDraft=groups;result=f;download.disabled=false;
+   const groups=riskGroupsCSV(txt.value),input=riskSimulationInput({groups,runs:Number(runs.value),seed:numeric(seed),bankroll:numeric(bank),lossLimit:numeric(loss),confirmed:confirmed.checked}),f=riskPathSimulation(input);
+   riskGroupDraft=input.groups;riskInputDraft=input;calculatedInput=input;result=f;download.disabled=false;
    kv(out,[["Simulation runs",f.runs],["Seed",f.seed],["Match groups",f.groups.length],["Total hypothetical exposure",f.totalExposure],["Exact expected P/L",f.exactExpected],["Sample mean P/L",f.sampleMean],["P(profit) · simulated",pct(f.profitChance)],["P(loss) · simulated",pct(f.lossChance)],["P(flat) · simulated",pct(f.flatChance)],["Loss threshold exceeded at any step",pct(f.lossLimitBreach)],["Drawdown threshold exceeded at any step",pct(f.drawdownLimitBreach)],["P5 net",f.p05],["Median net",f.median],["P95 net",f.p95],["Worst sampled net",f.worstSample],["Best sampled net",f.bestSample],["Mean lowest 5% sample",f.lowerTailMean],["Median maximum drawdown",f.medianDrawdown],["P95 maximum drawdown",f.p95Drawdown]]);
    table(out,["Group","Exposure","Expected P/L"],f.groups.map(v=>[v.id,v.exposure,v.expected]));
    chart(out,f.bands.map(v=>v.p05),"Simulated capital · P5");chart(out,f.bands.map(v=>v.median),"Simulated capital · median");chart(out,f.bands.map(v=>v.p95),"Simulated capital · P95");
@@ -241,7 +241,83 @@ function renderRiskSimulation(p){
   }catch(e){msg("Monte Carlo Risk: "+e.message);}
  },"primary"),download,button("Clear risk groups",()=>{if(confirm("ล้างกลุ่มจำลองในแท็บนี้?")){riskGroupDraft=[];txt.value=draftText();confirmed.checked=false;invalidate();}}));
  p.append(g,txt,bar,out);para(p,"ข้อมูลกลุ่มอยู่ในหน่วยความจำของแท็บเท่านั้น ยังไม่รวมใน Private Backup หรือ Forecast History; CSV รายงานไม่ได้จัดเก็บข้อมูลกลุ่มต้นฉบับทั้งหมด");
+ renderRiskPlanCenter(p,()=>calculatedInput,input=>{riskGroupDraft=input.groups;riskInputDraft=input;bank.value=input.bankroll;loss.value=input.lossLimit;seed.value=input.seed;runs.value=String(input.runs);txt.value=draftText();confirmed.checked=false;invalidate();});
 }
+
+function renderRiskPlanCenter(p,getInput,loadInput){
+ const box=el("details");box.append(el("summary","Forecast Plan Database & Comparison Center"));
+ para(box,"บันทึกแผนจำลองที่คำนวณแล้วสูงสุด 20 แผน / 20,000 แถวรวม · บันทึกสมมติฐานและ seed ไม่บันทึกผลลัพธ์ที่แก้ไขได้ · คำนวณใหม่เมื่อเปรียบเทียบ · ไม่ใช่ผลจริงหรือคำแนะนำให้เลือกแผน");
+ const g=el("div",null,"grid"),name=labelInput(g,"riskPlanName","Forecast plan name","","text");name.maxLength=100;
+ const makeSelect=label=>{const l=el("label",label),n=el("select");n.setAttribute("aria-label",label);l.append(n);g.append(l);return n;};
+ const first=makeSelect("Baseline risk plan"),second=makeSelect("Comparison risk plan"),out=el("div"),list=el("div"),bar=el("div",null,"toolbar");
+ let comparison=null;
+ const selected=n=>riskPlans.find(v=>v.id===n.value);
+ function invalidate(){comparison=null;out.replaceChildren();csv.disabled=true;}
+ function draw(){
+  const oldA=first.value,oldB=second.value;for(const n of [first,second]){
+   n.replaceChildren();const empty=el("option","Select plan");empty.value="";n.append(empty);
+   for(const v of riskPlans){const o=el("option",v.name+" · "+v.at);o.value=v.id;n.append(o);}
+  }
+  first.value=riskPlans.some(v=>v.id===oldA)?oldA:"";second.value=riskPlans.some(v=>v.id===oldB)?oldB:"";
+  list.replaceChildren();para(list,"Saved plans "+riskPlans.length+" / "+riskPlanLimit);
+  table(list,["Name","Recorded UTC","Groups","Exposure","Capital","Runs","Seed"],riskPlans.map(v=>[v.name,v.at,v.input.groups.length,v.input.groups.reduce((n,g)=>n+g.exposure,0),v.input.bankroll,v.input.runs,v.input.seed]));
+  invalidate();
+ }
+ const csv=button("Export plan comparison CSV",()=>{
+  if(!comparison)return;const {a,b,report}=comparison,lines=[["Baseline",a.name],["Comparison",b.name],["Model",riskPlanVersion],["Metric","Baseline","Comparison","Delta B minus A"],...report.metrics.map(v=>[v.key,v.a,v.b,v.delta])];
+  exportFile("risk-plan-comparison.csv","\uFEFF"+lines.map(a=>a.map(csvCell).join(",")).join("\r\n"),"text/csv;charset=utf-8");
+ });csv.disabled=true;
+ first.addEventListener("change",invalidate);second.addEventListener("change",invalidate);
+ bar.append(button("Save calculated risk plan",()=>{
+  try{const input=getInput();if(!input)throw Error("Calculate Monte Carlo risk first");
+   const v=riskPlanRecord({id:crypto.randomUUID(),at:new Date().toISOString(),name:name.value,model:riskPlanVersion,input});
+   riskPlans=riskPlanLibraryRead({schema:1,kind:"rallybook-risk-plans",plans:[...riskPlans,v]});name.value="";draw();msg("บันทึก Forecast Plan แล้ว");
+  }catch(e){msg("Forecast Plan: "+e.message);}
+ }),button("Load baseline plan inputs",()=>{
+  const v=selected(first);if(!v)return msg("Choose baseline plan");
+  if(confirm("โหลดเฉพาะสมมติฐานของแผนที่เลือก? ไม่เปลี่ยน Bet Log")){loadInput(v.input);msg("โหลด Forecast Plan แล้ว · ยืนยันและคำนวณใหม่");}
+ }),button("Compare risk plans",()=>{
+  invalidate();try{const a=selected(first),b=selected(second);if(!a||!b)throw Error("Choose two plans");
+   const report=compareRiskPlans(a,b);comparison={a,b,report};csv.disabled=false;
+   const ratio=new Set(["profitChance","lossChance","flatChance","lossLimitBreach","drawdownLimitBreach"]);
+   table(out,["Metric",a.name,b.name,"Delta B − A"],report.metrics.map(v=>[v.key,...[v.a,v.b,v.delta].map(n=>ratio.has(v.key)?pct(n):n)]));
+   chart(out,report.a.bands.map(v=>v.median),"Baseline capital median");chart(out,report.b.bands.map(v=>v.median),"Comparison capital median");
+   para(out,"ต้องตรงกันทั้งทุน เกณฑ์ขาดทุน seed จำนวนรอบ และลำดับ Match ID · ผลต่างสะท้อนสมมติฐานและ exposure ที่เปลี่ยน ไม่ใช่การยืนยันว่าแผนใดดีกว่าในโลกจริง");
+   msg("เปรียบเทียบ Forecast Plans แล้ว");
+  }catch(e){msg("Forecast Plan: "+e.message);}
+ }),csv,button("Delete selected baseline plan",()=>{
+  const v=selected(first);if(!v)return msg("Choose baseline plan");
+  if(confirm("ลบแผนนี้จากรายการในแท็บ? ไฟล์สำรองเดิมไม่เปลี่ยน")){riskPlans=riskPlans.filter(r=>r.id!==v.id);draw();}
+ }));
+ box.append(g,bar,list,out);renderRiskPlanArchive(box,draw);p.append(box);draw();
+}
+function renderRiskPlanArchive(p,refresh){
+ const box=el("details");box.append(el("summary","Encrypted Forecast Plan Archive"));
+ para(box,"สำรองแผนทั้งหมดแบบเข้ารหัสแยกจาก Private Backup และ Activity Archive · เก็บหนึ่งชุดบนเบราว์เซอร์นี้ หรือส่งออกไฟล์เข้ารหัส · ไม่บันทึกอัตโนมัติ ไม่ใช่ Login");
+ const g=el("div",null,"grid"),pass=labelInput(g,"riskArchivePass","Risk archive passphrase","","password"),repeat=labelInput(g,"riskArchiveRepeat","Confirm risk archive passphrase","","password");
+ for(const n of [pass,repeat]){n.minLength=12;n.maxLength=256;n.autocomplete="new-password";}
+ const file=el("input");file.type="file";file.accept=".json";file.setAttribute("aria-label","Encrypted risk plan archive file");
+ const bar=el("div",null,"toolbar"),out=el("div"),key="encrypted-risk-plan-library";let busy=false;
+ async function run(fn){
+  if(busy)return;busy=true;out.replaceChildren();for(const n of [pass,repeat,file,...bar.children])n.disabled=true;msg("กำลังตรวจสอบ Risk Plan Archive…");
+  try{await fn();}catch(e){msg("Risk Plan Archive: "+e.message);}finally{pass.value=repeat.value="";for(const n of [pass,repeat,file,...bar.children])n.disabled=false;busy=false;}
+ }
+ async function create(){if(pass.value!==repeat.value)throw Error("Passphrases do not match");return encryptRiskPlanLibrary(riskPlans,pass.value);}
+ async function saved(){const v=await localRequest("get",undefined,key);if(!v)throw Error("No saved risk plan archive");return v;}
+ async function readFile(){const f=file.files[0];if(!f||f.size>6*1024*1024)throw Error("Choose encrypted risk plan JSON (max 6 MiB)");return JSON.parse(await f.text());}
+ async function inspect(v,restore){
+  const next=await decryptRiskPlanLibrary(v,pass.value);if(!box.isConnected)throw Error("Page changed");
+  table(out,["Plan","Recorded UTC","Groups"],next.map(v=>[v.name,v.at,v.input.groups.length]));
+  if(restore){if(!confirm("แทนที่รายการ Forecast Plan ทั้งหมดด้วย "+next.length+" แผน? ไม่เปลี่ยนฐานข้อมูลหลัก"))return;riskPlans=next;refresh();msg("โหลด Risk Plan Archive แล้ว");}
+  else msg("ตรวจสอบ Risk Plan Archive สำเร็จ");
+ }
+ bar.append(button("Save encrypted risk plan archive",()=>run(async()=>{
+  if(!confirm("บันทึกและแทนที่ Risk Plan Archive เดิม? ไม่มี version history"))return;
+  const v=await create();if(!box.isConnected)throw Error("Page changed");await localRequest("put",v,key);msg("บันทึก Risk Plan Archive แล้ว");
+ })),button("Export encrypted risk plan archive",()=>run(async()=>{const v=await create();if(!box.isConnected)throw Error("Page changed");exportFile("rallybook-risk-plans-encrypted.json",JSON.stringify(v),"application/json");msg("Export Risk Plan Archive แล้ว");})),button("Verify saved risk plan archive",()=>run(async()=>inspect(await saved(),false))),button("Load saved risk plan archive",()=>run(async()=>inspect(await saved(),true))),button("Verify risk plan archive file",()=>run(async()=>inspect(await readFile(),false))),button("Restore risk plan archive file",()=>run(async()=>inspect(await readFile(),true))),button("Delete saved risk plan archive",()=>run(async()=>{if(confirm("ลบเฉพาะ Risk Plan Archive ที่บันทึกไว้?")){await localRequest("delete",undefined,key);msg("ลบ Risk Plan Archive แล้ว");}})));
+ box.append(g,file,bar,out);para(box,"รหัสผ่านอย่างน้อย 12 ตัวอักษร · AES-256-GCM · ข้อมูลที่ถอดรหัสอยู่ในหน่วยความจำ · ไม่สามารถกู้รหัสผ่านที่ลืมได้ · ไฟล์เปรียบเทียบ CSV ไม่เข้ารหัส");p.append(box);
+}
+
 let hedgeForecastDraft=null;
 function renderHedgeForecast(p){
  para(p,"Hedge Forecast · เครื่องมือจำลองความเสี่ยงของรายการ A ที่มีอยู่แล้วเท่านั้น ไม่ใช่คำแนะนำให้ลงเงินเพิ่ม ไม่รับประกันว่าราคา B จะเกิดขึ้นหรือทำรายการได้จริง","notice");
