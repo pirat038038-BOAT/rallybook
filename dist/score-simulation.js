@@ -682,7 +682,7 @@ function accountBillComparison(entry){
 }
 let billActualSelection="";
 function clearBillActualForm(){
- billActualSelection="";$("accountBillActualGrid").replaceChildren();$("accountBillActualConfirm").checked=false;$("accountBillActualApply").disabled=true;
+ billActualSelection="";billChartRows=[];for(const id of ["accountBillChart","accountBillChartPage","accountBillDeltaGrid"])$(id).replaceChildren();$("accountBillChartStatus").textContent="";$("accountBillActualGrid").replaceChildren();$("accountBillActualConfirm").checked=false;$("accountBillActualApply").disabled=true;
 }
 function refreshBillActualForm(){
  clearBillActualForm();
@@ -690,7 +690,7 @@ function refreshBillActualForm(){
  const p=currentPair(loadAccounts(window.localStorage)),e=p.entries.find(x=>x.id===$("accountBillActualEntry").value&&x.kind==="score");
  if(!e)return;
  billActualSelection=p.id+":"+e.id;
- const rows=accountBillComparison(e),pending=e.real===null;
+ const rows=accountBillComparison(e),pending=e.real===null;billChartRows=rows;refreshBillChart(true);
  table("accountBillActualGrid",["Bill ID","Market","ช่วง","หน่วย","Pick","จำลอง THB","ยอดจริงสุทธิ THB","หลักฐานรายบิล"],rows.map((b,i)=>{
  if(!pending||b.model===null)return [b.id,b.market,b.scope,b.unit,b.pick,b.model===null?"—":money(b.model/100),b.real===null?"—":money(b.real/100),b.reference||"—"];
  const amount=el("input"),ref=el("input");amount.id="actualBillAmount"+i;amount.inputMode="decimal";ref.id="actualBillRef"+i;ref.maxLength=500;
@@ -1041,6 +1041,7 @@ function exportAccount(){try{const p=currentPair(loadAccounts(window.localStorag
  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),link=el("a");link.href=url;link.download="rallybook-paired-accounts.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){accountStatus(e.message);}}
 function initAccounts(){
+ $("accountBillChartPage").addEventListener("change",()=>refreshBillChart());
  $("accountBillActualDate").value=accountToday();$("accountBillActualEntry").addEventListener("change",refreshBillActualForm);$("accountBillActualApply").addEventListener("click",recordRealBillsUI);for(const id of ["accountBillActualDate","accountBillActualReference"])$(id).addEventListener("input",()=>{$("accountBillActualConfirm").checked=false;});
  for(const id of ["accountOpenDate","accountRealDate","accountCashDate","transferDate","portfolioAsOf","reconcileDate","ledgerAuditDate"])$(id).value=accountToday();
  $("ledgerAuditApply").addEventListener("click",refreshScoreLedgerAudit);$("ledgerAuditExport").addEventListener("click",exportScoreLedgerAudit);for(const id of ["ledgerAuditDate","ledgerAuditPair","ledgerAuditSport","ledgerAuditQuery","ledgerAuditState","ledgerAuditMarket"])$(id).addEventListener("input",()=>{clearScoreLedgerAudit();$("ledgerAuditStatus").textContent="ตัวกรองเปลี่ยน กรุณาแสดงรายงานใหม่";});$("portfolioApply").addEventListener("click",refreshPortfolio);$("reconcileRun").addEventListener("click",runReconcile);for(const id of ["reconcileSide","reconcileDate","reconcileStatement"])$(id).addEventListener("input",clearReconcile);$("accountReportApply").addEventListener("click",refreshAccountReport);$("accountReportReset").addEventListener("click",()=>{for(const id of ["accountFrom","accountTo","accountSport","accountMatchQuery"])$(id).value="";$("accountGrain").value="month";refreshAccountReport();});$("transferRecord").addEventListener("click",recordTransfer);$("accountCreate").addEventListener("click",createAccountPair);$("accountSelect").addEventListener("change",()=>{$("accountUnitConfirm").checked=false;$("accountV4Confirm").checked=false;$("accountRealConfirm").checked=false;refreshAccounts();});$("accountRefresh").addEventListener("click",refreshAccounts);$("accountLink").addEventListener("click",linkAccountScore);$("accountV4Link").addEventListener("click",linkAccountV4);$("accountRecordReal").addEventListener("click",recordAccountReal);$("accountCashAdd").addEventListener("click",recordAccountCash);$("accountExport").addEventListener("click",exportAccount);
@@ -1746,7 +1747,7 @@ let mpReviewSource=null,mpReviewData=null;
 function mpReviewStatus(t){$("mpReviewStatus").textContent=t;}
 function clearMpReview(){
  mpReviewData=null;$("mpReviewExport").disabled=true;$("mpReviewSave").disabled=true;
- for(const id of ["mpReviewMetrics","mpReviewBills","mpReviewCompare"])$(id).replaceChildren();
+ for(const id of ["mpReviewMetrics","mpReviewBills","mpReviewCompare","mpReviewChart","mpReviewChartPage"])$(id).replaceChildren();$("mpReviewChartStatus").textContent="";
 }
 function refreshMpReviewSources(){
  try{const items=readPeriodLibrary(window.localStorage).items;accountSelectOptions("mpReviewSource",items,x=>x.template.name+" · "+x.template.config.sport);}
@@ -1780,7 +1781,7 @@ function renderMpReview(){
  table("mpReviewMetrics",["ข้อมูล","ผลย้อนหลังตามแบบจำลอง"],[["Match ID",matchId],["คะแนนรวม",review.actual.total],["ผลรายช่วง",review.actual.phases.join(" / ")],["ผลสุทธิตามแบบจำลอง",money(review.actual.net)],["ช่วงผลจำลองที่สรุปได้",review.min===null?"—":fmt(review.min)+" ถึง "+fmt(review.max)],["ตำแหน่งในช่วง",review.range],["Scenario คะแนนตรงทุกช่วง",review.exact.join(", ")||"ไม่มี"],["หลักฐานที่กรอก",evidence]]);
  table("mpReviewBills",["Bill","Market","ช่วง","หน่วย","ฐาน","คะแนนที่ใช้","ผลตามแบบจำลอง","P/L","เงินรับรวมทุน"],review.template.bills.map((b,i)=>[b.id,b.market,b.scope,b.unit||"DEFAULT",b.basis||"FULL",review.actual.values[i].score,review.actual.values[i].outcome,money(review.actual.values[i].net),money(review.actual.values[i].gross)]));
  table("mpReviewCompare",["Scenario","คะแนนจำลอง","สถานะ","คะแนนตรงทุกช่วง","P/L จำลอง","P/L ย้อนหลัง","ย้อนหลัง − จำลอง"],review.comparisons.map(r=>[r.id,r.phases.join(" / "),r.status,r.exact?"YES":"—",money(r.net),money(r.actual),money(r.delta)]));
- $("mpReviewExport").disabled=false;$("mpReviewSave").disabled=false;mpReviewStatus("ตรวจสอบย้อนหลังแล้ว · ไม่ใช่ยอดเงินจริง · ไม่มีการบันทึกบัญชี");
+ $("mpReviewChartFilter").value="ALL";refreshReviewChart(true);$("mpReviewExport").disabled=false;$("mpReviewSave").disabled=false;mpReviewStatus("ตรวจสอบย้อนหลังแล้ว · ไม่ใช่ยอดเงินจริง · ไม่มีการบันทึกบัญชี");
 }
 function mpExportReview(){
  if(!mpReviewData)return;const {review,matchId,evidence,reviewedAt}=mpReviewData;
@@ -1789,6 +1790,7 @@ function mpExportReview(){
  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="rallybook-score-real-review.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function initMpReview(){
+ $("mpReviewChartFilter").addEventListener("change",()=>refreshReviewChart(true));$("mpReviewChartPage").addEventListener("change",()=>refreshReviewChart());
  $("mpReviewRefresh").addEventListener("click",refreshMpReviewSources);$("mpReviewSource").addEventListener("change",mpReviewSelect);$("mpReviewRun").addEventListener("click",mpRunReview);$("mpReviewExport").addEventListener("click",mpExportReview);
  for(const id of ["mpReviewMatch","mpReviewEvidence"])$(id).addEventListener("input",()=>{clearMpReview();$("mpReviewConfirm").checked=false;});
  $("mpReviewConfirm").addEventListener("change",clearMpReview);refreshMpReviewSources();
@@ -1862,6 +1864,67 @@ function initMpReviewHistory(){
  $("mpReviewSave").addEventListener("click",mpSaveReviewHistory);$("mpReviewHistoryOpen").addEventListener("click",mpOpenReviewHistory);$("mpReviewHistoryDelete").addEventListener("click",mpDeleteReviewHistory);
  for(const id of ["mpReviewHistoryQuery","mpReviewHistorySport"])$(id).addEventListener("input",refreshMpReviewHistory);
  window.addEventListener("storage",e=>{if(e.key===mpReviewHistoryKey)refreshMpReviewHistory();});refreshMpReviewHistory();
+}
+
+
+/* Two-series comparison is descriptive only. Nulls are not zero; alternatives are not cumulative. */
+function comparisonChartData(rows){
+ if(!Array.isArray(rows)||rows.length>300)throw Error("จำนวนข้อมูลกราฟไม่ถูกต้อง");
+ const points=rows.map(r=>{
+  if(!r||![r.model,r.reported].every(v=>v===null||Number.isFinite(v)))throw Error("ค่ากราฟไม่ถูกต้อง");
+  return {id:String(r.id),label:String(r.label||""),model:r.model,reported:r.reported,exact:r.exact===true};
+ });
+ const values=points.flatMap(p=>[p.model,p.reported]).filter(v=>v!==null);
+ return {points,scale:Math.max(1,...values.map(Math.abs)),paired:points.filter(p=>p.model!==null&&p.reported!==null).length};
+}
+function reviewComparisonSeries(review,filter="ALL"){
+ if(!["ALL","COMPLETE","EXACT"].includes(filter))throw Error("ตัวกรองไม่ถูกต้อง");
+ return comparisonChartData(review.comparisons.filter(r=>filter==="ALL"||filter==="COMPLETE"&&r.status==="COMPLETE"||filter==="EXACT"&&r.exact).map(r=>({id:r.id,label:r.score,model:r.net,reported:r.actual,exact:r.exact})));
+}
+function billComparisonSeries(rows){
+ return comparisonChartData(rows.map(b=>({id:b.id,label:b.market,model:b.model===null?null:b.model/100,reported:b.real===null?null:b.real/100})));
+}
+function renderComparisonChart(hostId,series,page=1,pageSize=15,labels=["จำลอง","ย้อนหลัง"]){
+ const host=$(hostId);host.replaceChildren();
+ const pts=series.points.slice((page-1)*pageSize,page*pageSize);
+ if(!pts.length){host.append(el("p","ไม่มีข้อมูลตรงตัวกรอง"));return;}
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),L=115,R=25,T=38,B=82,h=340,w=Math.max(780,L+R+pts.length*208),zero=(h-B+T)/2,half=(h-B-T)/2-20;
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("width",w);svg.setAttribute("height",h);svg.setAttribute("role","img");svg.setAttribute("aria-label","เปรียบเทียบ "+labels.join(" กับ ")+" ต่อรายการ");
+ const make=(tag,attrs,txt)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(txt!==undefined)e.textContent=txt;svg.append(e);return e;};
+ const y=v=>zero-half*v/series.scale;
+ for(const frac of [-1,-.5,0,.5,1]){const yy=y(frac*series.scale);make("line",{x1:L,x2:w-R,y1:yy,y2:yy,stroke:frac===0?"#506476":"#d6dfd4","stroke-width":frac===0?1.5:1});make("text",{x:L-8,y:yy+4,"text-anchor":"end","font-size":11,fill:"#193a32"},fmt(frac*series.scale));}
+ pts.forEach((p,i)=>{
+  const center=L+(w-L-R)*(i+.5)/pts.length;
+  for(const [j,key] of ["model","reported"].entries()){
+   const value=p[key],missing=value===null,v=missing?0:value,x=center+(j===0?-48:48),yy=y(v),col=missing?"#94a3b8":v>1e-8?"#2563eb":v< -1e-8?"#dc2626":"#d6a800";
+   if(!missing)make("rect",{x:x-13,y:Math.min(zero,yy)-(Math.abs(v)<=1e-8?1:0),width:26,height:Math.max(2,Math.abs(yy-zero)),fill:j===0?col:"white",stroke:col,"stroke-width":2,"stroke-dasharray":j===1?"4 2":"none"});
+   const dot=make("circle",{cx:x,cy:yy,r:4,fill:missing?"white":col,stroke:col,"data-compare-point":p.id,"data-series":key,"data-state":missing?"unresolved":v>1e-8?"positive":v< -1e-8?"negative":"zero"});
+   const title=document.createElementNS(ns,"title");title.textContent=p.id+" · "+labels[j]+" · "+(missing?"ไม่ทราบ":fmt(v));dot.append(title);
+   make("text",{x,y:yy-10,"text-anchor":"middle","font-size":11,fill:"#172b2b","data-compare-indicator":p.id},missing?"—":fmt(v));
+   make("text",{x,y:h-B+21,"text-anchor":"middle","font-size":10,fill:"#193a32"},labels[j]);
+  }
+  make("text",{x:center,y:h-B+42,"text-anchor":"middle","font-size":11,fill:"#193a32"},p.id+(p.exact?" *":""));
+  make("text",{x:center,y:h-B+59,"text-anchor":"middle","font-size":10,fill:"#193a32"},p.label);
+ });
+ host.append(svg);
+}
+function comparisonPager(id,count,pageSize,reset=false){
+ const sel=$(id),old=reset?1:Number(sel.value)||1,pages=Math.max(1,Math.ceil(count/pageSize)),page=Math.min(old,pages);
+ sel.replaceChildren();for(let i=1;i<=pages;i++){const o=el("option",i+" / "+pages);o.value=i;sel.append(o);}sel.value=String(page);return {page,pages};
+}
+function refreshReviewChart(reset=false){
+ $("mpReviewChart").replaceChildren();$("mpReviewChartStatus").textContent="";
+ if(!mpReviewData){$("mpReviewChartPage").replaceChildren();return;}
+ const series=reviewComparisonSeries(mpReviewData.review,$("mpReviewChartFilter").value),{page,pages}=comparisonPager("mpReviewChartPage",series.points.length,15,reset);
+ renderComparisonChart("mpReviewChart",series,page,15,["จำลอง","ย้อนหลัง"]);
+ $("mpReviewChartStatus").textContent=series.points.length+" Scenario · เปรียบเทียบได้ "+series.paired+" · หน้า "+page+"/"+pages+" · * คะแนนตรงทุกช่วง · ผลย้อนหลังเป็นค่าตามแบบจำลอง ไม่ใช่ยอดเงินจริง";
+}
+let billChartRows=[];
+function refreshBillChart(reset=false){
+ const series=billComparisonSeries(billChartRows),{page,pages}=comparisonPager("accountBillChartPage",series.points.length,15,reset);
+ renderComparisonChart("accountBillChart",series,page,15,["จำลอง","ยอดจริง"]);
+ $("accountBillChartStatus").textContent=series.points.length+" Bill · มีข้อมูลทั้งสองฝั่ง "+series.paired+" · หน้า "+page+"/"+pages+" · หน่วย THB · ไม่จัดสรรยอดจริงระดับ Match เป็นรายบิล";
+ table("accountBillDeltaGrid",["Bill","Market","จำลอง (THB)","จริง (THB)","จริง − จำลอง (THB)"],billChartRows.map(b=>[b.id,b.market,money(b.model===null?null:b.model/100),money(b.real===null?null:b.real/100),money(b.delta===null?null:b.delta/100)]));
 }
 
 let importGeneration=0;
