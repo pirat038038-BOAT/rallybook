@@ -79,3 +79,7 @@ assert.throws(()=>F.moneyCorrection(adj.next,{originalId:"ADJ-1",id:"REV-ADJ",da
 const invalidAdjustment=adj.row.slice();invalidAdjustment[0]="BAD-ADJ";invalidAdjustment[4]="BANK";const ajBad={...correctionDb,"FINANCE TX":[...correctionDb["FINANCE TX"],invalidAdjustment]};near(F.actualLedger(ajBad).totals[0].total,1870);assert.ok(F.actualLedger(ajBad).issues.some(x=>x.reason==="Adjustment account / currency mismatch"));
 const noOriginal={...adj.next,"FINANCE TX":adj.next["FINANCE TX"].filter(r=>r[0]!=="L5")};assert.equal(F.actualLedger(noOriginal).settlements[0].recorded,null);assert.ok(F.actualLedger(noOriginal).issues.some(x=>x.reason==="Original accepted bill settlement required"));
 console.log("PASS: evidence-based settlement adjustment, retained original, signed reporting, zero corrected net, duplicate and account guards");
+
+const acc=F.linkedMoneyReport(adj.next,{by:"day",from:"2026-12-04"});assert.equal(acc.rows.length,1);near(acc.rows[0].accCapital,1790);near(acc.rows[0].accProfit,90);near(acc.rows[0].accLoss,0);near(acc.rows[0].accAdjustment,-5);near(acc.rows[0].accNet,85);near(acc.rows[0].accFees,5);near(acc.rows[0].closing,1865);
+const accRev=F.linkedMoneyReport(cr.next,{by:"day",from:"2026-12-04"});near(accRev.rows[0].accFees,3);near(accRev.rows[0].accCapital,1790);near(accRev.rows[0].accNet,90);
+console.log("PASS: cumulative capital, original profits/losses, net adjustments and fees retain pre-filter history");
