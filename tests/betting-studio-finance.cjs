@@ -50,3 +50,19 @@ const compared=unified.comparisons.find(a=>a.id==="WEB");assert.equal(compared.p
 const badScore={...linked,"SCORE DB":linked["SCORE DB"].map(r=>r.map((v,j)=>j===3?"":v))};assert.equal(F.actualLedger(badScore).settlements[0].score,null);near(F.recordedDerived(badScore,"WEB DB",linked["WEB DB"][0])[36],320);
 const badAcct={...linked,"WEB DB":[...linked["WEB DB"],linked["WEB DB"][0]]};assert.equal(F.recordedDerived(badAcct,"WEB DB",linked["WEB DB"][0])[36],"");
 console.log("PASS: unified account and transaction read model, independent paired result comparison, unavailable funds blank and invalid score safety");
+
+const correctionDb={...linked,"FINANCE TX":linked["FINANCE TX"].filter(r=>r[0]!=="L12").map(r=>r.slice())};
+const beforeCorrection=JSON.stringify(correctionDb),cr=F.moneyCorrection(correctionDb,{originalId:"L2",id:"REV-1",date:"2026-12-04",today:"2026-12-04",reason:"Incorrect recorded transfer"});
+assert.equal(JSON.stringify(correctionDb),beforeCorrection);assert.equal(cr.next["FINANCE TX"].length,correctionDb["FINANCE TX"].length+1);
+const revLedger=F.actualLedger(cr.next);near(revLedger.totals[0].total,1872);near(revLedger.accounts.find(a=>a.id==="BANK").balance,1492);near(revLedger.accounts.find(a=>a.id==="CASH").balance,60);
+assert.equal(revLedger.tx.find(t=>t.id==="L2").reversedBy,"REV-1");assert.equal(revLedger.tx.find(t=>t.id==="REV-1").qa,"RECORDED");
+const revHistory=F.linkedMoneyReport(cr.next,{by:"day"});assert.equal(revHistory.summary.identityOK,true);near(revHistory.rows.at(-1).fee,-2);near(revHistory.rows.at(-1).internal,-100);near(revHistory.rows.at(-1).closing,1872);assert.equal(revHistory.rows.at(-1).identityOK,true);
+const replacement=correctionDb["FINANCE TX"].find(r=>r[0]==="L2").slice();replacement[6]="80";replacement[8]="1";
+const fix=F.moneyCorrection(correctionDb,{originalId:"L2",id:"REV-2",date:"2026-12-04",today:"2026-12-04",reason:"Correct amount",replacement:{id:"FIX-2",row:replacement}});
+near(F.actualLedger(fix.next).totals[0].total,1871);near(F.actualLedger(fix.next).accounts.find(a=>a.id==="BANK").balance,1411);near(F.actualLedger(fix.next).accounts.find(a=>a.id==="CASH").balance,140);assert.equal(F.linkedMoneyReport(fix.next).summary.identityOK,true);
+assert.throws(()=>F.moneyCorrection(cr.next,{originalId:"L2",id:"REV-3",date:"2026-12-04",today:"2026-12-04",reason:"Again"}));
+assert.throws(()=>F.moneyCorrection(correctionDb,{originalId:"L5",id:"REV-4",date:"2026-12-04",today:"2026-12-04",reason:"Settlement"}));
+assert.throws(()=>F.moneyCorrection(correctionDb,{originalId:"L2",id:"REV-5",date:"2026-11-29",today:"2026-12-04",reason:"Bad date"}));
+const invalidRev=cr.added[0].slice();invalidRev[6]="999";const badReversal={...correctionDb,"FINANCE TX":[...correctionDb["FINANCE TX"],invalidRev]};near(F.actualLedger(badReversal).totals[0].total,1870);assert.ok(F.actualLedger(badReversal).issues.some(x=>x.reason.startsWith("Reversal must mirror")));
+const dupRev=cr.added[0].slice();dupRev[0]="REV-DUP";const duplicated={...cr.next,"FINANCE TX":[...cr.next["FINANCE TX"],dupRev]};near(F.actualLedger(duplicated).totals[0].total,1870);assert.ok(F.actualLedger(duplicated).issues.some(x=>x.reason==="Multiple reversal records for original"));
+console.log("PASS: append-only transfer reversal, fee reversal, atomic correction, historical identities, duplicate and malformed reversal guards");
