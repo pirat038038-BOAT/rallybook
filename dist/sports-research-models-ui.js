@@ -12,7 +12,7 @@ function load(){clear();sample=window.RallybookResearchPerformanceSample?.();$('
  $('status').textContent=sample.sport+' · '+JSON.parse(sample.scope).join(' / ')+' · '+dates.length+' ผลก่อนวันนี้ · เลือกช่วงทดสอบ';$('run').disabled=false;
 }
 function run(){clear();if(!sample)return;try{
- const q={sport:sample.sport,scope:sample.scope,from:$('from').value,split:$('split').value,to:$('to').value,advanced:true,recent:Number($('recent').value),surface:sample.sport==='tennis'?$('surface').value:''};
+ const q={sport:sample.sport,scope:sample.scope,from:$('from').value,split:$('split').value,to:$('to').value,advanced:true,bayesian:$('bayesian').checked,recent:Number($('recent').value),surface:sample.sport==='tennis'?$('surface').value:''};
  if(q.to>=today())throw Error('ทดสอบเฉพาะวันก่อนวันนี้');
  result=M.compare(sample.rows,q,window.RallybookResearchGlicko);const r=result,m=M.report(r);
  $('status').textContent=q.sport+' · Train '+r.trainRows+' · Test candidates '+r.testCandidates+' · ผ่านเงื่อนไข '+r.testN+' · มี H2H ก่อนแข่ง '+r.h2hKnown+(m.length?'':' · N<20 ไม่แสดงคะแนนโมเดล');
@@ -26,7 +26,7 @@ function run(){clear();if(!sample)return;try{
 function excel(){if(window.RallybookExcel?.workbook)return Promise.resolve(window.RallybookExcel);if(!excelPromise)excelPromise=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='/api/data/excel-export.js';s.onload=()=>window.RallybookExcel?.workbook?resolve(window.RallybookExcel):reject(Error('Excel module missing'));s.onerror=()=>reject(Error('Excel load failed'));document.head.append(s)}).catch(e=>{excelPromise=null;throw e});return excelPromise}
 $('xlsx').onclick=async()=>{if(!result)return;const r=result,token=epoch;$('xlsx').disabled=true;try{const X=await excel();if(token!==epoch)return;const url=URL.createObjectURL(new Blob([X.workbook(M.sheets(r))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=el('a',undefined,document.body);a.href=url;a.download='research-model-comparison.xlsx';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){if(token===epoch)$('status').textContent=e.message}finally{if(token===epoch)$('xlsx').disabled=false}};
 $('load').onclick=load;$('run').onclick=run;
-for(const k of ['from','split','to','surface','recent'])$(k).onchange=clear;
+for(const k of ['from','split','to','surface','recent','bayesian'])$(k).onchange=clear;
 window.addEventListener('rallybook:performance-sample-changed',()=>{clear();sample=null;$('run').disabled=true;$('status').textContent='ขอบเขต Performance เปลี่ยนแล้ว · กดใช้คลังใหม่'});
 clear();
 })();

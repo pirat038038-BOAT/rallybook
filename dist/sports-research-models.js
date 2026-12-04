@@ -8,6 +8,17 @@ const scopeKey=r=>JSON.stringify([r.provider,r.gender,r.discipline]);
 const zeros=k=>Array(k).fill(0),sum=a=>a.reduce((s,n)=>s+n,0),add=(a,b)=>a.map((n,i)=>n+b[i]),reverse=a=>[...a].reverse(),mean=(a,b)=>a.map((n,i)=>(n+b[i])/2);
 const smooth=a=>a.map(n=>(n+1)/(sum(a)+a.length));
 const recentNs=[5,10,15,20,25,30,50,100];
+const bayesianName='Bayesian H2H shrinkage',bayesianStrength=10;
+// Empirical Dirichlet prior from non-H2H results only; then update with
+// the pair's pre-day H2H counts. Fixed strength, no test-based tuning.
+// B's counts are in A orientation. This is a descriptive research model.
+function bayesian(a,b,h){
+ if(!Array.isArray(a)||![2,3].includes(a.length)||!Array.isArray(b)||!Array.isArray(h)||a.length!==b.length||a.length!==h.length||![...a,...b,...h].every(v=>Number.isSafeInteger(v)&&v>=0))throw Error('Invalid Bayesian counts');
+ const br=reverse(b),aa=a.map((v,i)=>v-h[i]),bb=br.map((v,i)=>v-h[i]);
+ if([...aa,...bb].some(v=>v<0))throw Error('Inconsistent H2H counts');
+ const prior=mean(smooth(aa),smooth(bb)),alpha=prior.map(v=>v*bayesianStrength),posterior=alpha.map((v,i)=>v+h[i]);
+ return posterior.map(v=>v/sum(posterior));
+}
 function compare(rows,q,G){
  if(!q||!sports.includes(q.sport)||!recentNs.includes(q.recent)||!dayOk(q.from)||!dayOk(q.split)||!dayOk(q.to)||!(q.from<q.split&&q.split<=q.to)||!q.scope||!Array.isArray(rows)||rows.length>100000)throw Error('Invalid model scope');
  if(q.surface&&!['hard','clay','grass','carpet'].includes(q.surface)||q.surface&&q.sport!=='tennis')throw Error('Invalid surface');
@@ -16,7 +27,7 @@ function compare(rows,q,G){
  for(const r of scoped){if(!dayOk(r.date)||typeof r.id!=='string'||!r.id||seen.has(r.id)||typeof r.aKey!=='string'||!r.aKey||typeof r.bKey!=='string'||!r.bKey||r.aKey===r.bKey||!validWinners.includes(r.winner))throw Error('Invalid/duplicate scoped result');seen.add(r.id)}
  const advanced=q.advanced===true,engine=advanced&&k===2?G?.create():null;
  if(advanced&&k===2&&!engine)throw Error('Glicko module required');
- const state=new Map(),pairs=new Map(),pending=new Map(),pairPending=new Map(),models=[...names,...(advanced?['Train-weighted ensemble']:[]),...(engine?['Glicko-2 symmetric']:[])].map(name=>({name,rows:[]}));
+ const state=new Map(),pairs=new Map(),pending=new Map(),pairPending=new Map(),models=[...names,...(advanced?['Train-weighted ensemble']:[]),...(engine?['Glicko-2 symmetric']:[]),...(q.bayesian===true?[bayesianName]:[])].map(name=>({name,rows:[]}));
  const losses=[0,0,0];let weightN=0,weights=null,last='',h2hKnown=0,testCandidates=0,trainRows=0;const eligibility={bothReady:0,aOnlyMissing:0,bOnlyMissing:0,bothMissing:0,priorSlotsMissing:0};
  const deficits=new Map();
  function recordDeficit(id,name,date,prior){const missing=Math.max(0,5-prior);if(!missing)return;const d=deficits.get(id)||{id,name:String(name||id).slice(0,160),affected:0,maxMissing:0,slots:0,first:date,last:date,minPrior:prior};d.affected++;d.maxMissing=Math.max(d.maxMissing,missing);d.slots+=missing;d.last=date;d.minPrior=Math.min(d.minPrior,prior);deficits.set(id,d)}
@@ -47,6 +58,7 @@ function compare(rows,q,G){
     const ensemble=historical.map((v,i)=>(v+recent[i]+h2h[i])/3),ps=[Array(k).fill(1/k),historical,recent,h2h,ensemble];
     if(advanced)ps.push(historical.map((_,i)=>components.reduce((v,p,j)=>v+p[i]*weights[j],0)));
     if(engine){const p=engine.predict(r.aKey,r.bKey);ps.push([p,1-p])}
+    if(q.bayesian===true)ps.push(bayesian(a.all,b.all,prior));
     if(sum(prior)>0)h2hKnown++;
     ps.forEach((p,i)=>models[i].rows.push({id:r.id,date:r.date,a:r.a,b:r.b,aKey:r.aKey,bKey:r.bKey,p,y,h2hN:sum(prior),priorA:sum(a.all),priorB:sum(b.all),recentA:sum(a.recentTotal),recentB:sum(b.recentTotal)}));
    }
@@ -80,10 +92,10 @@ function sheets(result){
  const detail=[['Model','Match ID','Date','A','B',...result.classes.map(c=>'P('+c+')'),'Outcome','Prior A','Prior B','Recent A','Recent B','Prior H2H']];
  for(const m of result.models)for(const x of m.rows)detail.push([m.name,x.id,x.date,x.a,x.b,...x.p,result.classes[x.y],x.priorA,x.priorB,x.recentA,x.recentB,x.h2hN]);
  const top=[['Model index','Mean class Brier','Log loss','Model'],...r.map((v,i)=>[i+1,v.brier,v.logloss,v.name])];
- const out=[{name:'Scope and method',rows:[['Field','Value'],['Version',result.version],...Object.entries(q),['Class count',k],['Training matches',result.trainRows],['Test candidates',result.testCandidates],['Eligible test matches',result.testN],['Matches with prior H2H',result.h2hKnown],['Method','Laplace +1; daily batches; retrospective archive only. Optional ensemble weights frozen at split; Glicko binary only.'],['Weight training N',result.weightN??0],['Historical / Recent / H2H weights',result.weights?.join(' / ')||'—'],['Brier','Mean squared error across classes; compare only within same class count/sample.']]},{name:'Model comparison',rows:[['Model',...head],...r.map(v=>[v.name,...metricRow(v)])]},{name:'Weekly results',rows:[['Model','Week',...head],...r.flatMap(v=>v.weeks.map(w=>[v.name,w.week,w.n,w.n>=5?w.brier:'',w.n>=5?w.logloss:'',w.n>=5?w.accuracy:'']))]},{name:'Test predictions',rows:detail}];
+ const out=[{name:'Scope and method',rows:[['Field','Value'],['Version',result.version],...Object.entries(q),['Class count',k],['Training matches',result.trainRows],['Test candidates',result.testCandidates],['Eligible test matches',result.testN],['Matches with prior H2H',result.h2hKnown],['Method','Laplace +1; daily batches; retrospective archive only. Optional ensemble weights frozen at split; Glicko binary only.'],['Bayesian method',q.bayesian===true?'Empirical non-H2H prior (Laplace +1), fixed concentration 10; pre-day H2H posterior mean; retrospective only.':'Not enabled'],['Weight training N',result.weightN??0],['Historical / Recent / H2H weights',result.weights?.join(' / ')||'—'],['Brier','Mean squared error across classes; compare only within same class count/sample.']]},{name:'Model comparison',rows:[['Model',...head],...r.map(v=>[v.name,...metricRow(v)])]},{name:'Weekly results',rows:[['Model','Week',...head],...r.flatMap(v=>v.weeks.map(w=>[v.name,w.week,w.n,w.n>=5?w.brier:'',w.n>=5?w.logloss:'',w.n>=5?w.accuracy:'']))]},{name:'Test predictions',rows:detail}];
  if(r.length)out.push({name:'Model chart',rows:top,filter:false,chart:{title:'Mean class Brier (lower is better)',yTitle:'Brier',series:[{name:'Brier',xCol:0,yCol:1,count:r.length}]}});
  if(result.ratings?.length)out.push({name:'Glicko end ratings',rows:[['Source ID','Rating','RD','Volatility','Match','Last active'],...result.ratings.map(v=>[v.id,v.rating,v.rd,v.volatility,v.n,v.last])]});
  return out;
 }
-const api={compare,report,metrics,sheets};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookResearchModels=api;
+const api={compare,report,metrics,sheets,bayesian,bayesianName,bayesianStrength};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookResearchModels=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
