@@ -167,5 +167,30 @@ function sourceScoreEvents(before,after){
  return events;
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents};
+
+/* Aggregate the same filtered monitor rows without re-counting match periods as matches.
+ * Paired results are calculated only on the common ready cohort. */
+function monitorGroups(report,by="month"){
+ if(!["day","week","month","year","sport","league"].includes(by)||!report||!Array.isArray(report.rows))throw Error("Invalid monitoring group");
+ const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
+ function periodKey(d){if(!dateOK(d))return "UNKNOWN DATE";if(by==="day")return d;if(by==="month")return d.slice(0,7);if(by==="year")return d.slice(0,4);const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);}
+ const groups=new Map(),counts=["bills","eligible","excluded","simReady","actualReady","liveReady","staleSim","paired"],money=["sim","actual","live","pairedSim","pairedActual"];
+ for(const r of report.rows){
+  const label=by==="sport"?r.sport||"(unknown sport)":by==="league"?(r.sport||"(unknown sport)")+" / "+(r.league||"(unknown league)"):periodKey(r.date),k=by==="league"?JSON.stringify([norm(r.sport),norm(r.league)]):norm(label);
+  let g=groups.get(k);if(!g){g={label,ids:new Set(),finals:new Set(),liveMatches:new Set(),upcoming:new Set(),periods:0,...Object.fromEntries([...counts,...money].map(k=>[k,0]))};groups.set(k,g);}
+  const id=norm(r.id);g.ids.add(id);if(r.status==="FINAL")g.finals.add(id);if(r.status==="LIVE")g.liveMatches.add(id);if(r.status==="UPCOMING")g.upcoming.add(id);g.periods++;
+  for(const k of counts)g[k]+=r[k];for(const k of money)if(Number.isFinite(r[k]))g[k]+=r[k];
+ }
+ const chronological=["day","week","month","year"].includes(by),rows=[...groups.values()].sort((a,b)=>a.label.localeCompare(b.label)),out=[];let cumSim=0,cumActual=0,cumPaired=0;
+ for(const g of rows){
+  const {ids,finals,liveMatches,upcoming,...v}=g;
+  const pairedSim=g.paired?g.pairedSim:null,pairedActual=g.paired?g.pairedActual:null;
+  const dated=chronological&&g.label!=="UNKNOWN DATE";
+  if(dated&&g.paired){cumSim+=g.pairedSim;cumActual+=g.pairedActual;cumPaired+=g.paired;}
+  out.push({...v,matches:ids.size,finalMatches:finals.size,liveMatches:liveMatches.size,upcomingMatches:upcoming.size,sim:g.simReady?g.sim:null,actual:g.actualReady?g.actual:null,live:g.liveReady?g.live:null,pairedSim,pairedActual,delta:g.paired?pairedActual-pairedSim:null,simCoverage:g.eligible?100*g.simReady/g.eligible:null,actualCoverage:g.eligible?100*g.actualReady/g.eligible:null,pairedCoverage:g.eligible?100*g.paired/g.eligible:null,cumulativePaired:dated?cumPaired:null,cumulativeSim:dated&&cumPaired?cumSim:null,cumulativeActual:dated&&cumPaired?cumActual:null,cumulativeDelta:dated&&cumPaired?cumActual-cumSim:null});
+ }
+ return {by,currency:report.currency,rows:out};
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups};
 });
