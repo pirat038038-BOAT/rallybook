@@ -18,6 +18,7 @@ function assemble(now=Date.now(),prior=null){
  try{const ext=generateExtended(Date.parse(report.generatedAt));if(Buffer.byteLength(JSON.stringify({...report,extended:ext}))<=900000){report.extended=ext;try{const recovery=require('../dist/sports-research-recovery.js').build(ext);if(Buffer.byteLength(JSON.stringify({...report,recovery}))<=900000)report.recovery=recovery;else report.errors.push('recovery:report_limit')}catch{report.errors.push('recovery:unavailable')}}else report.errors.push('extended:report_limit')}catch{report.errors.push('extended:unavailable')}
  try{const metadata=require('../dist/sports-research-metadata.js').build({json:p=>read(p,false),gz:p=>read(p,true)},lib.P,report.window.today);if(Buffer.byteLength(JSON.stringify({...report,metadata}))<=900000)report.metadata=metadata;else report.errors.push('metadata:report_limit')}catch{report.errors.push('metadata:unavailable')}
  try{const route=generateRoute(Date.parse(report.generatedAt));if(Buffer.byteLength(JSON.stringify({...report,route}))<=900000)report.route=route;else report.errors.push('route:report_limit')}catch{report.errors.push('route:unavailable')}
+ try{const scopeRoot=generateScopeRoot(Date.parse(report.generatedAt));if(Buffer.byteLength(JSON.stringify({...report,scopeRoot}))<=899000)report.scopeRoot=scopeRoot;else report.errors.push('scope_root:report_limit')}catch{report.errors.push('scope_root:unavailable')}
  if(Buffer.byteLength(JSON.stringify(report))>900000)throw Error('Research report exceeds UI limit');
  return report;
 }
@@ -32,4 +33,5 @@ if(require.main===module){
 }
 function generateMetadata(now=Date.now()){return require('../dist/sports-research-metadata.js').build({json:p=>read(p,false),gz:p=>read(p,true)},lib.P,A.windowFor(now).today)}
 function generateRoute(now=Date.now()){return require('../dist/sports-research-route.js').build({gz:p=>read(p,true)},lib.P,A.windowFor(now).today)}
-module.exports={generate,generateExtended,generateMetadata,generateRoute,assemble,writeReport};
+function generateScopeRoot(now=Date.now()){return require('../dist/sports-research-scope-root.js').build({gz:p=>read(p,true)},lib.P,A.windowFor(now).today)}
+module.exports={generate,generateExtended,generateMetadata,generateRoute,generateScopeRoot,assemble,writeReport};
