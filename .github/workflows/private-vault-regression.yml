@@ -1,0 +1,28 @@
+name: Private vault regression
+on:
+  pull_request:
+    paths:
+      - 'dist/account-database.html'
+      - 'scripts/*vault*.cjs'
+      - 'scripts/test-account-database.cjs'
+      - '.github/workflows/private-vault-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  vault:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vault logic
+        run: node scripts/test-account-database.cjs
+      - name: WebCrypto round trip and tamper rejection
+        if: ${{ !cancelled() }}
+        run: node scripts/test-private-vault-crypto.cjs
+      - name: Local gate HTTP
+        if: ${{ !cancelled() }}
+        run: node scripts/test-local-vault-gate.cjs
