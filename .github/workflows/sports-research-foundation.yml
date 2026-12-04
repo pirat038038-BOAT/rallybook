@@ -40,6 +40,9 @@ on:
       - 'scripts/check-scores24-basketball-category.py'
       - 'scripts/check-basketball-category-rebuild.py'
       - 'scripts/research-rebuild-impact.cjs'
+      - 'scripts/football-aiscore-category.py'
+      - 'scripts/expanded-sports.py'
+      - 'scripts/check-football-aiscore-category.py'
       - 'tests/sports-research-rebuild-impact.cjs'
       - 'scripts/build-research-auto-analysis.cjs'
       - '.github/workflows/hourly-tennis-data.yml'
@@ -128,3 +131,5 @@ jobs:
       - name: Isolated basketball archive rebuild and readback
         timeout-minutes: 2
         run: python3 scripts/check-basketball-category-rebuild.py
+      - run: python3 -m py_compile scripts/football-aiscore-category.py scripts/expanded-sports.py scripts/build-sports-details.py
+      - run: python3 scripts/check-football-aiscore-category.py

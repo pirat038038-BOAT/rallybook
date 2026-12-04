@@ -1,7 +1,7 @@
 """Publish league snapshots and deduplicated, evidenced team/H2H histories for every stored sport."""
 import collections,datetime as dt,gzip,hashlib,json,pathlib,runpy,re
 from zoneinfo import ZoneInfo
-ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));OUT=ROOT/'dist/sports-detail';TZ=ZoneInfo('Asia/Bangkok')
+ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));OUT=ROOT/'dist/sports-detail';TZ=ZoneInfo('Asia/Bangkok');RFEF_SCOPE=runpy.run_path(str(ROOT/'scripts/football-aiscore-category.py'))
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def save(p,x):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(x,ensure_ascii=False,separators=(',',':')).encode();temp=p.with_suffix('.tmp');temp.write_bytes(gzip.compress(b,mtime=0));temp.replace(p)
@@ -70,11 +70,11 @@ def build(selected=None):
   # Restore verified retained categories before computing source-scoped keys.
   # Rebuild only; never overwrite the raw retained fixtures or their result.
   category_recovered=0
-  if sport=='basketball':
+  if sport in ('basketball','football'):
    for i,old in enumerate(rows):
     row=dict(old)
     if isinstance(row.get('fieldEvidence'),dict):row['fieldEvidence']=dict(row['fieldEvidence'])
-    category_recovered+=int(S['recover_basketball_category'](row))
+    category_recovered+=int(S['recover_basketball_category'](row) if sport=='basketball' else RFEF_SCOPE['recover'](row))
     rows[i]=row
     # Use the same recovered scope for daily form lookup, not the original blank key.
     daily_key=(old.get('date'),old.get('id'))
@@ -162,9 +162,9 @@ def build(selected=None):
      if best.get('matchMetadata'):record['matchMetadata']=best['matchMetadata']
      enriched=summary['enrich'](record,summary_entries)
      if enriched:record['matchMetadata']=enriched
-    if sport=='basketball':
+    if sport in ('basketball','football'):
      evidence=best.get('fieldEvidence');proof=evidence.get('gender') if isinstance(evidence,dict) else None
-     if isinstance(proof,dict) and proof.get('basis')=='exact_scores24_basketball_category':
+     if isinstance(proof,dict) and proof.get('basis')==('exact_scores24_basketball_category' if sport=='basketball' else 'verified_aiscore_rfef_league_id'):
       record['fieldEvidence']={'gender':dict(proof)}
     priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]
     if priced:
@@ -197,7 +197,7 @@ def build(selected=None):
    calendar_audit=calendar['enrich_fixture_calendar'](matches,calendar_cache,dt.datetime.now(TZ))
   now=dt.datetime.now(TZ).isoformat();coverage={'records':len(matches),'completed':sum(r['status']=='completed'for r in matches),'confirmedResults':sum(r['status']=='completed'and r.get('winner')in [1,2,'draw']and not r.get('sourceConflicts')for r in matches),'from':min((r['date']for r in matches),default=None),'to':max((r['date']for r in matches),default=None),'note':'ประวัติจากรายการที่เก็บในคลังและหน้าประวัติที่ดึงได้ ไม่ใช่ประวัติอาชีพทั้งหมด'}
   save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
-  if sport=='basketball':report[sport]['retainedCategoryRecovered']=category_recovered
+  if sport in ('basketball','football'):report[sport]['retainedCategoryRecovered']=category_recovered
   if sport=='badminton':
    report[sport]['tournamentCalendarCoverage']=calendar_audit
    quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
