@@ -264,6 +264,55 @@ function periodQuality(db){
  return out;
 }
 
+
+/* Read-only cross-table score readiness; exact match/period, no inferred results. */
+function scoreLinkQuality(db){
+ const out=[],matches=new Map(),scores=new Map();
+ const key=(id,p)=>JSON.stringify([norm(id),norm(p)]);
+ const valid=(t,r)=>Array.isArray(r)&&r.length===schemas[t].headers.length;
+ const add=(t,i,code,field)=>out.push({table:t,row:i,code,field});
+ const unique=(map,k,v)=>map.set(k,map.has(k)?null:v);
+ const pair=(r,a,b)=>score(r[a])&&score(r[b])?[Number(r[a]),Number(r[b])]:null;
+ const below=(a,b)=>a[0]<b[0]||a[1]<b[1];
+ for(const r of db["MATCH DB"])if(valid("MATCH DB",r)&&present(r[0]))unique(matches,norm(r[0]),r);
+ for(const r of db["SCORE DB"])if(valid("SCORE DB",r)&&present(r[1])&&present(r[2]))unique(scores,key(r[1],r[2]),r);
+ const final=r=>r&&same(r[5],"FINAL")&&same(r[9],"OK")&&pair(r,3,4);
+ const current=(m,p)=>{
+  if(!same(m[12],"LIVE"))return null;
+  const k=key(m[0],p),r=scores.get(k);
+  if(scores.has(k))return r&&same(r[5],"LIVE")?pair(r,3,4):null;
+  return same(m[14],p)?pair(m,15,16):null;
+ };
+ db["MATCH DB"].forEach((m,i)=>{
+  if(!valid("MATCH DB",m)||matches.get(norm(m[0]))!==m)return;
+  if(same(m[12],"FINAL")&&present(m[24])){
+   const k=key(m[0],m[24]),r=scores.get(k);
+   if(!scores.has(k))add("MATCH DB",i,"EXPECTED FINAL PERIOD MISSING","Expected result period");
+   else if(!r)add("MATCH DB",i,"EXPECTED FINAL PERIOD AMBIGUOUS","Expected result period");
+   else if(!final(r))add("MATCH DB",i,"EXPECTED FINAL NOT CONFIRMED","Expected result period");
+  }
+  if(same(m[12],"LIVE")&&present(m[14])){
+   const k=key(m[0],m[14]),r=scores.get(k),a=pair(m,15,16),b=r&&same(r[5],"LIVE")?pair(r,3,4):null;
+   if(a&&b&&(a[0]!==b[0]||a[1]!==b[1]))add("MATCH DB",i,"LIVE SOURCES DIFFER","LIVE period / score");
+   if(r&&same(r[5],"FINAL"))add("MATCH DB",i,"LIVE PERIOD ALREADY FINAL REVIEW","LIVE period / score");
+  }
+ });
+ db["BET DB"].forEach((r,i)=>{
+  if(!valid("BET DB",r)||!["ACTIVE","SETTLED"].some(s=>same(r[22],s)))return;
+  const m=matches.get(norm(r[1]));if(!m||!present(r[12]))return;
+  const p=pair(r,25,26),live=current(m,r[12]);
+  if(present(r[25])!==present(r[26]))add("BET DB",i,"SIM SCORE PAIR INCOMPLETE","Simulated A / B");
+  if(p&&live&&below(p,live))add("BET DB",i,"STORED SIM BELOW LIVE REVIEW","Simulated A / B");
+ });
+ db["SIM SCORE"].forEach((r,i)=>{
+  if(!valid("SIM SCORE",r)||!present(r[2]))return;
+  const m=matches.get(norm(r[1]));if(!m)return;
+  const p=pair(r,3,4),live=current(m,r[2]);
+  if(p&&live&&below(p,live))add("SIM SCORE",i,"SCENARIO BELOW LIVE REVIEW","Simulated A / B");
+ });
+ return out;
+}
+
 function databaseQuality(db){
  const names=Object.keys(schemas),indexes=new Map(),findings=[],summary=[],bad=new Map();
  for(const t of names){
@@ -277,6 +326,7 @@ function databaseQuality(db){
  const positive=v=>num(v)&&Number(v)>0;
  const dateOK=v=>{const d=val(v);return /^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;};
  const accountCount=id=>refs("BANK DB",id)+refs("WEB DB",id);
+ const scoreLinks=scoreLinkQuality(db);
  for(const t of names){const sc=schemas[t];db[t].forEach((r,i)=>{
   const mark=(code,field,severity="ERROR")=>add(t,i,code,severity,field);
   if(!Array.isArray(r)||r.length!==sc.headers.length){mark("ROW WIDTH","Row");return;}
@@ -294,7 +344,7 @@ function databaseQuality(db){
   if(t==="CRYPTO WALLET"&&!nonnegative(r[6]))mark("INVALID OPENING QUANTITY",sc.headers[6]);
   if(t==="CRYPTO TX"){if(!positive(r[5]))mark("INVALID QUANTITY",sc.headers[5]);if(present(r[6])&&!nonnegative(r[6]))mark("INVALID FEE",sc.headers[6]);}
   if(t==="SIM SCORE")for(const j of [3,4])if(!score(r[j]))mark("INVALID SCORE",sc.headers[j]);
- });if(t==="SCORE DB")for(const x of periodQuality(db))add(t,x.row,x.code,"WARN",x.field);const list=findings.filter(x=>x.table===t),n=db[t].length;summary.push({table:t,rows:n,flagged:bad.get(t).size,clean:n-bad.get(t).size,errors:list.filter(x=>x.severity==="ERROR").length,warnings:list.filter(x=>x.severity==="WARN").length,cleanPct:n?100*(n-bad.get(t).size)/n:null});}
+ });if(t==="SCORE DB")for(const x of periodQuality(db))add(t,x.row,x.code,"WARN",x.field);for(const x of scoreLinks)if(x.table===t)add(t,x.row,x.code,"WARN",x.field);const list=findings.filter(x=>x.table===t),n=db[t].length;summary.push({table:t,rows:n,flagged:bad.get(t).size,clean:n-bad.get(t).size,errors:list.filter(x=>x.severity==="ERROR").length,warnings:list.filter(x=>x.severity==="WARN").length,cleanPct:n?100*(n-bad.get(t).size)/n:null});}
  return {summary,findings,totalRows:summary.reduce((n,r)=>n+r.rows,0),flagged:summary.reduce((n,r)=>n+r.flagged,0)};
 }
 
