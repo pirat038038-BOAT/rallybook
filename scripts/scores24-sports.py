@@ -67,6 +67,47 @@ def volleyball_board_sets(raw,status,scores,winner):
   if any(abs(a-b)<2 for a,b in ordered) or wins!=scores or winner not in (1,2) or wins[winner-1]<=wins[2-winner]:return [[],[]],True
  return [[str(p[i]) for p in ordered] for i in (0,1)],False
 
+
+def recover_basketball_category(row):
+ # Source-bound exact NBA/WNBA category, not inferred from team names.
+ if not isinstance(row,dict) or row.get('provider')!='Scores24' or row.get('gender') not in (None,'') or row.get('sourceConflicts') or row.get('periodScoreConflict'):return False
+ mid=re.fullmatch(r'scores24-basketball-([A-Za-z0-9_-]{1,120})',str(row.get('id','')))
+ if not mid:return False
+ category=row.get('competition')
+ if not isinstance(category,str):return False
+ gender={'nba':'men','wnba':'women'}.get(category.strip().casefold())
+ if not gender:return False
+ def ident(v):
+  return str(v) if isinstance(v,(str,int)) and not isinstance(v,bool) and re.fullmatch(r'[A-Za-z0-9_:-]{1,120}',str(v)) and str(v) not in ('0','-1','-2','None') else None
+ ids=[ident(row.get(k)) for k in ('aId','bId')]
+ if None in ids or ids[0]==ids[1]:return False
+ source=row.get('source')
+ if not isinstance(source,str) or not re.fullmatch(r'https://scores24\.live/en/basketball/m-[A-Za-z0-9._%-]+/?',source):return False
+ for k in ('start','checkedAt'):
+  try:
+   t=dt.datetime.fromisoformat(row[k].replace('Z','+00:00'))
+   if t.utcoffset() is None:return False
+  except (KeyError,TypeError,ValueError,AttributeError,OverflowError):return False
+ contexts=row.get('sourceContexts')
+ if not isinstance(contexts,list):return False
+ own=[c for c in contexts if isinstance(c,dict) and c.get('provider')=='Scores24']
+ if not own:return False
+ keys=set()
+ for c in own:
+  slug=c.get('leagueSlug');name=c.get('leagueName')
+  if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,160}',slug):return False
+  if c.get('tableEligible') is False or c.get('providerMatchId')!=mid[1] or c.get('source')!=source or c.get('teamIds')!=ids or c.get('sourceTeamIds')!=ids:return False
+  if not isinstance(name,str) or name.strip().casefold()!=category.strip().casefold() or c.get('gender') not in (None,'',gender):return False
+  if c.get('tableKey')!='Scores24|basketball|'+slug:return False
+  keys.add(c['tableKey'])
+ if len(keys)!=1:return False
+ evidence=row.get('fieldEvidence')
+ if evidence is not None and (not isinstance(evidence,dict) or 'gender' in evidence):return False
+ row['gender']=gender
+ if evidence is None:row['fieldEvidence']={}
+ row['fieldEvidence']['gender']={'provider':'Scores24','source':source,'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'basis':'exact_scores24_basketball_category','category':category,'tableKey':next(iter(keys))}
+ return True
+
 def normalize(m,league,sport,checked):
  if sport=='badminton':
   if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid badminton fixture')
@@ -91,7 +132,10 @@ def normalize(m,league,sport,checked):
  period_conflict=False
  if sport=='badminton':parts,period_conflict=badminton_board_games(m.get('resultScores'),status,scores,winner)
  if sport=='volleyball':parts,period_conflict=volleyball_board_sets(m.get('resultScores'),status,scores,winner)
- return {**({'periodScoreConflict':True} if period_conflict else {}),'id':'scores24-'+sport+'-'+str(m['id']),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':stamp,'a':teams[0]['name'],'b':teams[1]['name'],'aId':str(teams[0]['id']),'bId':str(teams[1]['id']),'competition':name,'country':league.get('country',{}).get('name',''),'countryBasis':'league','gender':gender,'discipline':m.get('type') if m.get('type') in ('singles','doubles') else 'teams' if sport!='badminton' else 'doubles' if re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if re.search(r'singles|\b[MW]S\b',name,re.I) else '','status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':parts,'prices':[None,None],'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'provider':'Scores24','checkedAt':checked,'sourceContexts':[{'provider':'Scores24','providerMatchId':str(m['id']),'sourceTeamIds':[str(t['id'])for t in teams],'teamIds':[str(t['id'])for t in teams],'leagueName':name,'leagueSlug':league.get('slug') or m.get('leagueSlug'),'tableKey':'Scores24|'+sport+'|'+str(league.get('slug') or m.get('leagueSlug')),'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug']}]}
+ row={**({'periodScoreConflict':True} if period_conflict else {}),'id':'scores24-'+sport+'-'+str(m['id']),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':stamp,'a':teams[0]['name'],'b':teams[1]['name'],'aId':str(teams[0]['id']),'bId':str(teams[1]['id']),'competition':name,'country':league.get('country',{}).get('name',''),'countryBasis':'league','gender':gender,'discipline':m.get('type') if m.get('type') in ('singles','doubles') else 'teams' if sport!='badminton' else 'doubles' if re.search(r'doubles|\b[MWX]D\b',name,re.I) else 'singles' if re.search(r'singles|\b[MW]S\b',name,re.I) else '','status':status,'statusDetail':raw,'score':[str(v) if v is not None else None for v in scores],'winner':winner,'periodScores':parts,'prices':[None,None],'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'provider':'Scores24','checkedAt':checked,'sourceContexts':[{'provider':'Scores24','providerMatchId':str(m['id']),'sourceTeamIds':[str(t['id'])for t in teams],'teamIds':[str(t['id'])for t in teams],'leagueName':name,'leagueSlug':league.get('slug') or m.get('leagueSlug'),'tableKey':'Scores24|'+sport+'|'+str(league.get('slug') or m.get('leagueSlug')),'source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug']}]}
+ # Apply only the explicit source category before any downstream identity graph.
+ if sport=='basketball':recover_basketball_category(row)
+ return row
 def badminton_board_quotes(raw,row,source,checked,audit=None):
  """Only complete, unambiguous same-bookmaker W1/W2 from the verified match row."""
  def note(key):

@@ -55,7 +55,16 @@ def build():
   daily_paths=list((ROOT/'dist/sports-daily'/sport).glob('*.gz'))
   for p in daily_paths:
    for row in read(p)['matches']:row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id']);daily_rows[row['date'],row['id']]=row
-  rows.extend(extra.get('matches',{}).get(sport,{}).values());rows=[C['apply_event_metadata'](r,state)for r in rows];graph=Union()
+  rows.extend(extra.get('matches',{}).get(sport,{}).values());rows=[C['apply_event_metadata'](r,state)for r in rows]
+  # Restore verified retained categories before computing source-scoped keys.
+  # Rebuild only; never overwrite the raw retained fixtures or their result.
+  category_recovered=0
+  if sport=='basketball':
+   rows=[dict(r) for r in rows]
+   for row in rows:
+    if isinstance(row.get('fieldEvidence'),dict):row['fieldEvidence']=dict(row['fieldEvidence'])
+    category_recovered+=int(S['recover_basketball_category'](row))
+  graph=Union()
   # Link provider IDs only when an existing verified fixture/standing mapping proves them.
   for row in rows:
    keys=row_keys(row,sport)
@@ -138,6 +147,10 @@ def build():
      if best.get('matchMetadata'):record['matchMetadata']=best['matchMetadata']
      enriched=summary['enrich'](record,summary_entries)
      if enriched:record['matchMetadata']=enriched
+    if sport=='basketball':
+     proof=(best.get('fieldEvidence') or {}).get('gender')
+     if isinstance(proof,dict) and proof.get('basis')=='exact_scores24_basketball_category':
+      record['fieldEvidence']={'gender':dict(proof)}
     priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]
     if priced:
      price=max(priced,key=lambda r:dt.datetime.fromisoformat(r['priceInfo']['checkedAt'].replace('Z','+00:00')).timestamp());record['prices']=list(price['prices']);record['priceInfo']=json.loads(json.dumps(price['priceInfo']))
@@ -169,6 +182,7 @@ def build():
    calendar_audit=calendar['enrich_fixture_calendar'](matches,calendar_cache,dt.datetime.now(TZ))
   now=dt.datetime.now(TZ).isoformat();coverage={'records':len(matches),'completed':sum(r['status']=='completed'for r in matches),'confirmedResults':sum(r['status']=='completed'and r.get('winner')in [1,2,'draw']and not r.get('sourceConflicts')for r in matches),'from':min((r['date']for r in matches),default=None),'to':max((r['date']for r in matches),default=None),'note':'ประวัติจากรายการที่เก็บในคลังและหน้าประวัติที่ดึงได้ ไม่ใช่ประวัติอาชีพทั้งหมด'}
   save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
+  if sport=='basketball':report[sport]['retainedCategoryRecovered']=category_recovered
   if sport=='badminton':
    report[sport]['tournamentCalendarCoverage']=calendar_audit
    quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))

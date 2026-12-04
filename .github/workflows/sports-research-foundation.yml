@@ -35,6 +35,9 @@ on:
       - 'tests/sports-research-route.cjs'
       - 'tests/sports-research-quality-history.cjs'
       - 'tests/sports-research-scope-root.cjs'
+      - 'scripts/scores24-sports.py'
+      - 'scripts/build-sports-details.py'
+      - 'scripts/check-scores24-basketball-category.py'
       - 'scripts/build-research-auto-analysis.cjs'
       - '.github/workflows/hourly-tennis-data.yml'
       - '.github/workflows/sports-research-foundation.yml'
@@ -116,3 +119,5 @@ jobs:
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-quality-history.cjs
       - run: node --check dist/sports-research-scope-root-ui.js
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-scope-root.cjs
+      - run: python3 -m py_compile scripts/scores24-sports.py scripts/build-sports-details.py
+      - run: python3 scripts/check-scores24-basketball-category.py
