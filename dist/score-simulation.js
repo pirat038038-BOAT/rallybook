@@ -1947,9 +1947,108 @@ function refreshBillChart(reset=false){
  table("accountBillDeltaGrid",["Bill","Market","จำลอง (THB)","จริง (THB)","จริง − จำลอง (THB)"],billChartRows.map(b=>[b.id,b.market,money(b.model===null?null:b.model/100),money(b.real===null?null:b.real/100),money(b.delta===null?null:b.delta/100)]));
 }
 
+
+/* IndexedDB staging archive. Existing live Local Storage is never removed or silently replaced.
+   One transaction stores the complete validated snapshot and its manifest. */
+const scoreDbName="rallybook-score-archive",scoreDbStore="snapshots",scoreDbSlot="manual-migration-v1";
+function scoreDbCounts(payload){
+ validatePrivatePayload(payload);
+ return {library:payload.library.items.length,actual:payload.actual.items.length,pairs:payload.accounts?.pairs.length||0,entries:payload.accounts?.pairs.reduce((n,p)=>n+p.entries.length,0)||0,templates:payload.periodLibrary?.items.length||0,reviews:payload.periodReviews?.items.length||0};
+}
+function scoreDbCapture(storage){
+ const before=privateStores().map(([key])=>storage.getItem(key)),payload=privatePayload(storage);
+ if(privateStores().some(([key],i)=>storage.getItem(key)!==before[i]))throw Error("ข้อมูลเปลี่ยนระหว่างอ่าน กรุณาตรวจใหม่");
+ return {before,payload,counts:scoreDbCounts(payload)};
+}
+async function scoreDbDigest(payload){
+ if(!globalThis.crypto?.subtle)throw Error("ต้องใช้ HTTPS หรือ localhost สำหรับตรวจ checksum");
+ const bytes=new TextEncoder().encode(JSON.stringify(payload));
+ if(bytes.length>privateBackupMax)throw Error("ข้อมูลเกิน 7 MiB ของ snapshot รุ่นนี้");
+ const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+ return {bytes:bytes.length,sha256:[...hash].map(x=>x.toString(16).padStart(2,"0")).join("")};
+}
+async function scoreDbRecord(payload){
+ const counts=scoreDbCounts(payload),digest=await scoreDbDigest(payload);
+ return {id:scoreDbSlot,version:1,savedAt:new Date().toISOString(),payload,counts,...digest};
+}
+async function verifyScoreDbRecord(record){
+ if(!record||record.id!==scoreDbSlot||record.version!==1||typeof record.savedAt!=="string"||!Number.isFinite(Date.parse(record.savedAt)))throw Error("ไม่พบ snapshot หรือ schema ไม่ถูกต้อง");
+ const counts=scoreDbCounts(record.payload),digest=await scoreDbDigest(record.payload);
+ if(record.bytes!==digest.bytes||record.sha256!==digest.sha256||Object.keys(counts).some(k=>counts[k]!==record.counts?.[k]))throw Error("Integrity check ไม่ผ่าน");
+ return {counts,...digest,savedAt:record.savedAt};
+}
+function openScoreDb(){
+ return new Promise((resolve,reject)=>{
+  if(!globalThis.indexedDB){reject(Error("เบราว์เซอร์ไม่รองรับ IndexedDB"));return;}
+  const req=indexedDB.open(scoreDbName,1);let blocked=false;
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(scoreDbStore))req.result.createObjectStore(scoreDbStore,{keyPath:"id"});};
+  req.onblocked=()=>{blocked=true;reject(Error("ฐานข้อมูลถูกเปิดค้าง กรุณาปิดแท็บอื่น"));};
+  req.onerror=()=>reject(req.error||Error("เปิดฐานข้อมูลไม่ได้"));
+  req.onsuccess=()=>{const db=req.result;if(blocked){db.close();return;}db.onversionchange=()=>db.close();resolve(db);};
+ });
+}
+async function scoreDbAction(mode,action){
+ const db=await openScoreDb();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction(scoreDbStore,mode),store=tx.objectStore(scoreDbStore),req=action(store);let result;
+  req.onsuccess=()=>{result=req.result;};
+  tx.oncomplete=()=>resolve(result);
+  tx.onabort=()=>reject(tx.error||req.error||Error("IndexedDB transaction ยกเลิก"));
+  tx.onerror=()=>reject(tx.error||req.error||Error("IndexedDB transaction ไม่สำเร็จ"));
+ });}finally{db.close();}
+}
+async function readScoreDb(){return scoreDbAction("readonly",store=>store.get(scoreDbSlot));}
+async function writeScoreDb(record){await verifyScoreDbRecord(record);await scoreDbAction("readwrite",store=>store.put(record));}
+let scoreDbPreview=null,scoreDbBusy=false;
+function scoreDbStatus(t){$("scoreDbStatus").textContent=t;}
+function scoreDbButtons(){for(const id of ["scoreDbPreview","scoreDbCheck","scoreDbClear"])$(id).disabled=scoreDbBusy;$("scoreDbCopy").disabled=scoreDbBusy||!scoreDbPreview;}
+function showScoreDbCounts(id,counts,meta){
+ const labels={library:"Simulation Library",actual:"Score Real รุ่นเดิม",pairs:"คู่บัญชี",entries:"รายการบัญชี",templates:"Formula Template",reviews:"Score Real History V4"};
+ table(id,["คลัง / รายการ","จำนวน"],[...Object.entries(labels).map(([k,label])=>[label,counts[k]]),...(meta?[["ขนาด UTF-8 (bytes)",meta.bytes],["SHA-256",meta.sha256],["บันทึก UTC",meta.savedAt||"—"]]:[])]);
+}
+async function previewScoreDb(){
+ if(scoreDbBusy)return;scoreDbBusy=true;scoreDbPreview=null;scoreDbButtons();$("scoreDbSourceGrid").replaceChildren();
+ try{const capture=scoreDbCapture(window.localStorage),digest=await scoreDbDigest(capture.payload);scoreDbPreview=capture;showScoreDbCounts("scoreDbSourceGrid",capture.counts,digest);scoreDbStatus("ตรวจข้อมูลต้นทางผ่าน · ยังไม่เขียน IndexedDB");}
+ catch(e){scoreDbStatus(e.message);}finally{scoreDbBusy=false;scoreDbButtons();}
+}
+async function copyScoreDb(){
+ if(scoreDbBusy||!scoreDbPreview)return;
+ if(!window.confirm("คัดลอก snapshot ทั้ง 5 คลังไปยัง IndexedDB? จะแทนเฉพาะสำเนา IndexedDB เดิม ไม่ลบ Local Storage"))return;
+ scoreDbBusy=true;scoreDbButtons();
+ try{
+ const capture=scoreDbPreview;
+ if(privateStores().some(([key],i)=>window.localStorage.getItem(key)!==capture.before[i]))throw Error("ต้นทางเปลี่ยนหลัง Preview กรุณาตรวจใหม่");
+ const record=await scoreDbRecord(capture.payload);
+ if(privateStores().some(([key],i)=>window.localStorage.getItem(key)!==capture.before[i]))throw Error("ต้นทางเปลี่ยนระหว่างเตรียมสำเนา กรุณาตรวจใหม่");
+ await writeScoreDb(record);
+ const saved=await verifyScoreDbRecord(await readScoreDb());
+ if(saved.sha256!==record.sha256)throw Error("สำเนาเปลี่ยนระหว่างตรวจ กรุณาตรวจฐานข้อมูลใหม่");
+ showScoreDbCounts("scoreDbStoredGrid",saved.counts,saved);scoreDbStatus("คัดลอกและอ่านกลับตรวจ checksum ผ่าน · Local Storage เดิมไม่ถูกลบ");
+ }catch(e){scoreDbStatus(e.message);}finally{scoreDbPreview=null;scoreDbBusy=false;scoreDbButtons();}
+}
+async function checkScoreDb(){
+ if(scoreDbBusy)return;scoreDbBusy=true;scoreDbButtons();$("scoreDbStoredGrid").replaceChildren();
+ try{const record=await readScoreDb();if(!record){scoreDbStatus("ยังไม่มี snapshot ใน IndexedDB");return;}
+ const saved=await verifyScoreDbRecord(record);showScoreDbCounts("scoreDbStoredGrid",saved.counts,saved);
+ let same=false;try{const current=scoreDbCapture(window.localStorage);same=privateStores().every(([,field])=>JSON.stringify(current.payload[field])===JSON.stringify(record.payload[field]));}catch{}
+ scoreDbStatus("Integrity check ผ่าน · "+(same?"ข้อมูลตรงกับ Local Storage ปัจจุบัน":"สำเนาอาจเก่ากว่า/ต่างจาก Local Storage ปัจจุบัน"));
+ }catch(e){scoreDbStatus(e.message);}finally{scoreDbBusy=false;scoreDbButtons();}
+}
+async function clearScoreDb(){
+ if(scoreDbBusy||!window.confirm("ลบเฉพาะ snapshot ใน IndexedDB? ไม่ลบข้อมูลที่ใช้งานอยู่ใน Local Storage"))return;
+ scoreDbBusy=true;scoreDbButtons();
+ try{await scoreDbAction("readwrite",store=>store.delete(scoreDbSlot));$("scoreDbStoredGrid").replaceChildren();scoreDbStatus("ลบเฉพาะสำเนา IndexedDB แล้ว");}
+ catch(e){scoreDbStatus(e.message);}finally{scoreDbBusy=false;scoreDbButtons();}
+}
+function initScoreDb(){
+ $("scoreDbPreview").addEventListener("click",previewScoreDb);$("scoreDbCopy").addEventListener("click",copyScoreDb);$("scoreDbCheck").addEventListener("click",checkScoreDb);$("scoreDbClear").addEventListener("click",clearScoreDb);
+ window.addEventListener("storage",e=>{if(e.key===null||privateStores().some(([key])=>key===e.key)){scoreDbPreview=null;scoreDbButtons();}});
+ scoreDbButtons();
+}
+
 let importGeneration=0;
 $("file").addEventListener("change",()=>{importGeneration++;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("status").textContent="เลือกไฟล์แล้ว กด Preview";});
 $("preview").addEventListener("click",async()=>{const token=++importGeneration;pending=null;$("apply").disabled=true;$("previewBox").replaceChildren();$("auditBox").replaceChildren();try{const f=$("file").files[0];if(!f||!/\.(xlsx|csv)$/i.test(f.name)||f.size>12*1024*1024)throw Error("เลือกไฟล์ .xlsx หรือ CSV snapshot ขนาดไม่เกิน 12 MB");$("status").textContent="กำลังตรวจไฟล์…";const sheets=/\.csv$/i.test(f.name)?decodeSnapshotCsv(await f.text()):await readWorkbook(f);if(token!==importGeneration)return;showPreview(sheets);const mapped=mapWorkbook(sheets);const report=reconcileWorkbook(sheets,mapped);showAudit(report);if(report.tests.some(t=>!t.pass))throw Error("Reference TEST_CASES ไม่ผ่าน — กรุณาตรวจข้อมูลก่อนนำเข้า");pending=mapped;raw=sheets;$("status").textContent="พบครบ 8 Sheet • 8 Bills • 30 Scenarios • 12 Test Cases\nตรวจข้อมูลผ่าน — ตรวจ Import reconciliation ก่อนยืนยันแทนข้อมูลจำลองในหน้านี้";$("apply").disabled=false;}catch(e){if(token===importGeneration)$("status").textContent="นำเข้าไม่ได้: "+e.message;}});
 $("apply").addEventListener("click",()=>{if(!pending)return;state=pending;pending=null;clearLibrarySelection();$("apply").disabled=true;$("status").textContent="นำเข้าแล้ว • คำนวณผลใหม่จากข้อมูลที่กรอก ไม่ใช้สูตร Excel ที่ฝังมา";render();});
 $("reset").addEventListener("click",()=>{importGeneration++;state=defaults();pending=null;raw=null;clearLibrarySelection();$("file").value="";$("previewBox").replaceChildren();$("auditBox").replaceChildren();$("apply").disabled=true;$("status").textContent="คืนค่าตัวอย่างแล้ว";render();});
-$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();initMultiPeriod();initMpLibrary();initMpFixture();initMpReview();initMpReviewHistory();
+$("export").addEventListener("click",()=>{const quote=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';let rows=[["No.","Score",...state.bets.map(b=>b[0]),"Net P/L"],...last.map(r=>[r.id,r.score,...r.out,r.net])];const csv="\ufeff"+rows.map(r=>r.map(v=>typeof v==="number"?String(v):quote(v)).join(",")).join("\r\n"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})),a=el("a");a.href=url;a.download="score-simulation-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});$("snapshotCsv").addEventListener("click",downloadSnapshot);$("snapshotExcel").addEventListener("click",downloadExcelSnapshot);render();initLibrary();initActual();initFixtureBridge();initMulti();initPrivateBackup();initAccounts();initAdvanced();initMultiPeriod();initMpLibrary();initMpFixture();initMpReview();initMpReviewHistory();initScoreDb();
