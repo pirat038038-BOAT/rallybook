@@ -464,7 +464,7 @@ function validateIssues(input){
   const k=JSON.stringify([x.table,x.key,x.code,x.field]);if(keys.has(k))throw Error("Duplicate QA issue");keys.add(k);ids.add(x.id);
   let previous="",status="";
   const events=x.events.map(e=>{if(!e||!utc(e.utc)||e.utc<previous||!s(e.cause,500)||!s(e.action,500)||!e.cause.trim()||!e.action.trim()||!["OPEN","CLOSED"].includes(e.status)||e.status===status||!status&&e.status!=="OPEN")throw Error("Invalid QA issue history");previous=e.utc;status=e.status;return {utc:e.utc,status:e.status,cause:e.cause,action:e.action};});
-  return {id:x.id,table:x.table,key:x.key,code:x.code,field:x.field,severity:x.severity,events};
+  return {id:x.id,table:x.table,key:x.key,code:x.code,field:x.field,severity:x.severity,events,...(x.capa===undefined?{}:{capa:validateCapa(x.capa,events)})};
  });
 }
 function issueReview(db,input,report=databaseQuality(db)){
@@ -584,5 +584,41 @@ function issueMonitoring(input,{table="ALL",severity="ALL",period="day",from="",
  return {table,severity,period,from,end,opening,open:open.length,closed,avgOpenAge:avg,oldestOpenAge:open.length?Math.max(...open.map(r=>r.age)):null,rows:rows.sort((a,b)=>(a.status==="OPEN"?0:1)-(b.status==="OPEN"?0:1)||b.age-a.age||a.id.localeCompare(b.id)),trend,pareto:p,bands:bands.map(({label,count})=>({label,count}))};
 }
 
-return {issueMonitoring,webAccountUpdate,websiteDirectory,websiteVerificationEvent,webVerificationHistory,schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,simulationHistoryReport,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
+
+/* CAPA records are independent from issue closure. A recurrence starts a new
+ * cycle and must not inherit a previous cycle's verified completion. */
+const capaDay=utc=>new Date(Date.parse(utc)+7*3600000).toISOString().slice(0,10);
+function capaDateOK(d){return typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;}
+function validateCapa(input,events){
+ if(!Array.isArray(input)||input.length>100)throw Error("Invalid CAPA revision capacity");
+ let prior="",lastCycle=-1;
+ return input.map(r=>{
+  const text=(v,n)=>typeof v==="string"&&v.trim().length>0&&v.length<=n,utc=r?.utc;
+  if(!r||typeof utc!=="string"||!Number.isFinite(Date.parse(utc))||new Date(utc).toISOString()!==utc||utc<prior||!Number.isInteger(r.cycle)||r.cycle<lastCycle||events[r.cycle]?.status!=="OPEN"||utc<events[r.cycle].utc||!text(r.owner,100)||!capaDateOK(r.target)||r.target<capaDay(events[r.cycle].utc)||!text(r.preventive,500)||!Number.isInteger(r.stage)||r.stage<0||r.stage>4||typeof r.evidence!=="string"||r.evidence.length>500||r.stage===4&&!r.evidence.trim())throw Error("Invalid CAPA revision");
+  const nextOpen=events.slice(r.cycle+1).find(e=>e.status==="OPEN");
+  if(nextOpen&&utc>nextOpen.utc)throw Error("CAPA revision outside its issue cycle");
+  prior=utc;lastCycle=r.cycle;return {utc,cycle:r.cycle,owner:r.owner,target:r.target,preventive:r.preventive,stage:r.stage,evidence:r.evidence};
+ });
+}
+function updateCapa(db,input,id,{utc,owner,target,preventive,stage,evidence=""}){
+ const rows=issueReview(db,input),x=rows.find(r=>r.id===id);
+ if(!x)throw Error("Select QA issue");
+ const cycle=x.events.findLastIndex(e=>e.status==="OPEN"),revs=x.capa||[],prev=revs.filter(r=>r.cycle===cycle).at(-1);
+ if(typeof utc!=="string"||utc<x.events.at(-1).utc)throw Error("CAPA timestamp precedes current issue event");
+ if(stage===4&&x.verification!=="NOT DETECTED")throw Error("Effectiveness requires a fresh QA check: original issue not detected");
+ if(stage===4&&(!prev||prev.stage<3))throw Error("Record preventive action completion before effectiveness verification");
+ const next={utc,cycle,owner,target,preventive,stage,evidence};
+ return validateIssues(rows.map(r=>r.id===id?{...r,capa:[...revs,next]}:r));
+}
+function capaReport(db,input,asOf){
+ if(!capaDateOK(asOf))throw Error("Invalid CAPA report date");
+ const rows=issueReview(db,input).map(x=>{
+  const cycle=x.events.findLastIndex(e=>e.status==="OPEN"),r=(x.capa||[]).filter(v=>v.cycle===cycle).at(-1),complete=r?.stage===4,actual=complete?capaDay(r.utc):null,overdue=!!r&&!complete&&asOf>r.target,late=!!actual&&actual>r.target;
+  const status=!r?"UNPLANNED":complete&&x.verification!=="NOT DETECTED"?"REVIEW EFFECTIVENESS":complete?late?"COMPLETED LATE":"COMPLETED":overdue?"OVERDUE":"IN PROGRESS";
+  return {id:x.id,table:x.table,code:x.code,issueStatus:x.status,verification:x.verification,cycle:cycle/2+1,owner:r?.owner||"",target:r?.target||"",actual,stage:r?.stage??null,progress:r?r.stage*25:null,status,overdue,late,history:x.capa||[]};
+ });
+ return {asOf,rows,planned:rows.filter(r=>r.stage!==null).length,unplanned:rows.filter(r=>r.stage===null).length,overdue:rows.filter(r=>r.overdue).length,completed:rows.filter(r=>["COMPLETED","COMPLETED LATE"].includes(r.status)).length,review:rows.filter(r=>r.status==="REVIEW EFFECTIVENESS").length};
+}
+
+return {updateCapa,capaReport,issueMonitoring,webAccountUpdate,websiteDirectory,websiteVerificationEvent,webVerificationHistory,schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,simulationHistoryReport,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
 });
