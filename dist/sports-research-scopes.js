@@ -21,21 +21,22 @@ function build(rows,sport,w,P,M,G,K){
   const [provider,gender,discipline]=JSON.parse(g.key),scope={provider,gender,discipline},r={scope,train:g.train,testCandidates:g.test,testN:null,ratings:null,status:'analysis_error',models:[]};
   const selectedComps=byScope.get(g.key)||[],pendingCompetitions=[];
   try{
-   const a=M.compare(g.rows,{sport,scope:g.key,from:w.from,split:w.split,to:w.to,recent:10,surface:'',advanced:true,deficitAudit:true,bayesian:true},G);
+   const a=M.compare(g.rows,{sport,scope:g.key,from:w.from,split:w.split,to:w.to,recent:10,surface:'',advanced:true,deficitAudit:true,bayesian:true,logistic:true},G);
    r.testN=a.testN;r.eligibility=a.eligibility;r.deficitAudit=a.deficitAudit;r.ratings=a.ratings.length;r.status=a.models.length?'ready':'insufficient_test';
    const metrics=M.report(a).map(m=>({name:m.name,n:m.n,brier:m.brier,logloss:m.logloss,accuracy:m.accuracy}));
    r.bayesian=metrics.find(m=>m.name===M.bayesianName)||null;
-   r.models=metrics.filter(m=>m.name!==M.bayesianName);
+   r.logistic={...a.logistic,metric:metrics.find(m=>m.name===M.logisticName)||null};
+   r.models=metrics.filter(m=>m.name!==M.bayesianName&&m.name!==M.logisticName);
    if(K&&sport!=='football')r.leaders=K.leaders(a.ratings,g.rows,w.to);
    // Test subsets use the SAME scope-trained predictions, not a new competition-trained model.
    const ids=new Map(g.rows.map(v=>[v.id,ck(v)]));
    for(const c of selectedComps){const {key,scope:_,...meta}=c;
-    const models=a.models.filter(m=>m.name!==M.bayesianName).map(m=>({name:m.name,rows:m.rows.filter(v=>ids.get(v.id)===key)})),n=models[0]?.rows.length??null;
+    const models=a.models.filter(m=>m.name!==M.bayesianName&&m.name!==M.logisticName).map(m=>({name:m.name,rows:m.rows.filter(v=>ids.get(v.id)===key)})),n=models[0]?.rows.length??null;
     if(models.some(m=>m.rows.length!==n))throw Error('Competition sample mismatch');
     pendingCompetitions.push({...meta,scope,testN:n,status:n===null?'scope_insufficient_test':n<20?'insufficient_test':'ready',models:n!==null&&n>=20?models.map(m=>({name:m.name,...M.metrics(m.rows,a.classes.length)})):[]});
    }
    competitions.push(...pendingCompetitions);
-  }catch{r.status='analysis_error';r.models=[];r.testN=null;r.ratings=null;delete r.eligibility;delete r.deficitAudit;delete r.leaders;delete r.bayesian;for(const c of selectedComps){const {key,scope:_,...meta}=c;if(!competitions.some(v=>v.scope===scope&&v.country===meta.country&&v.competition===meta.competition&&v.level===meta.level))competitions.push({...meta,scope,testN:null,status:'analysis_error',models:[]})}}
+  }catch{r.status='analysis_error';r.models=[];r.testN=null;r.ratings=null;delete r.eligibility;delete r.deficitAudit;delete r.leaders;delete r.bayesian;delete r.logistic;for(const c of selectedComps){const {key,scope:_,...meta}=c;if(!competitions.some(v=>v.scope===scope&&v.country===meta.country&&v.competition===meta.competition&&v.level===meta.level))competitions.push({...meta,scope,testN:null,status:'analysis_error',models:[]})}}
   scopes.push(r);
  }
  return {schema:'rallybook.research.scopes.v1',totalScopes:groups.size,trainingScopes:ranked.length,omittedTrainingScopes:Math.max(0,ranked.length-SCOPE_CAP),testOnlyScopes:groups.size-ranked.length,totalCompetitions:comps.size,eligibleCompetitionGroups:compRanked.length,omittedCompetitionGroups:comps.size-compSelected.length,unknownCompetition,scopes,competitions};
