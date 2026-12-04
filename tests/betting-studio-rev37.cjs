@@ -220,3 +220,22 @@ const secondMatch=histDb["MATCH DB"][0].map((v,i)=>i===0?"SECOND":i===5?"League 
 const hTwo=C.simulationHistoryReport({...histDb,"MATCH DB":[...histDb["MATCH DB"],secondMatch],"SCORE DB":[...histDb["SCORE DB"],secondScore]},[...hLog,secondEvent],{phase:"PRE STATUS"});assert.equal(hTwo.summary.length,2);assert.equal(hTwo.rows.length,2);
 assert.equal(JSON.stringify([histDb,hLog]),hBefore);assert.throws(()=>C.simulationHistoryReport(histDb,hLog,{from:"2026-02-30"}));assert.throws(()=>C.simulationHistoryReport(histDb,hLog,{pick:"best"}));
 console.log("PASS: historical simulation QA groups, first/latest per phase, match weighting, date filters, league isolation and missing actual");
+
+const wd=C.empty();const bank=Array(C.schemas["BANK DB"].headers.length).fill("");Object.assign(bank,{0:"BANK-1",1:"Example bank"});wd["BANK DB"].push(bank);
+const w1=C.webAccountUpdate(wd,{table:"WEB DB",id:"SITE-1",name:"Example website",username:"private-user",reference:"PM:item-abc",email:"user@example.invalid",phone:"+66 123456789",bankId:"BANK-1"});
+const w2=C.webAccountUpdate(w1,{table:"MEMBER DB",id:"USER-2",webId:"SITE-1",username:"private-user-2",email:"second@example.invalid",backupEmail:"backup@example.invalid",phone:"0123456789",bankId:"BANK-1"});
+assert.equal(wd["WEB DB"].length,0);assert.equal(w2["MEMBER DB"][0][1],"SITE-1");
+const e1=C.websiteVerificationEvent(w2,[],{table:"WEB DB",id:"SITE-1",channel:"EMAIL",status:"VERIFIED"}),wl=[["2026-12-04T01:00:00Z","WEB ACCOUNT VERIFICATION",JSON.stringify(e1),1]];
+const wr=C.websiteDirectory(w2,wl);assert.equal(wr.length,2);assert.equal(wr[0].channels.find(x=>x.channel==="EMAIL").status,"VERIFIED");assert.equal(wr[0].passwordRef,"PM LINKED");assert.equal(wr[1].channels.find(x=>x.channel==="EMAIL").status,"UNKNOWN");assert.equal(wr[1].bankId,"BANK-1");
+assert.ok(!JSON.stringify(wr).includes("private-user"));assert.ok(!JSON.stringify(wr).includes("example.invalid"));assert.ok(!JSON.stringify(wr).includes("item-abc"));assert.ok(!JSON.stringify(e1).includes("example.invalid"));
+const reset=["2026-12-04T02:00:00Z","WEB ACCOUNT VERIFICATION",JSON.stringify({v:1,table:"WEB DB",id:"SITE-1",channel:"ALL",status:"RESET"}),1];
+assert.equal(C.websiteDirectory(w2,[reset,...wl])[0].channels[0].status,"UNKNOWN");
+const w3=C.webAccountUpdate(w2,{table:"WEB DB",id:"SITE-1",name:"Example website",username:"new-user",email:"",phone:"",bankId:""});
+assert.equal(w3["WEB DB"][0][10],"PM:item-abc");assert.equal(C.websiteDirectory(w3,wl)[0].channels[0].status,"LINK REVIEW");
+assert.throws(()=>C.websiteVerificationEvent(w3,[],{table:"WEB DB",id:"SITE-1",channel:"EMAIL",status:"VERIFIED"}));
+assert.throws(()=>C.webAccountUpdate(w2,{table:"WEB DB",id:"SITE-2",name:"Test",reference:"ordinary-secret"}));
+assert.throws(()=>C.webAccountUpdate(w2,{table:"MEMBER DB",id:"U-3",webId:"missing"}));
+assert.throws(()=>C.webAccountUpdate(w2,{table:"WEB DB",id:"SITE-2",name:"Test",bankId:"missing"}));
+assert.equal(C.websiteDirectory({...w2,"WEB DB":[...w2["WEB DB"],w2["WEB DB"][0]]},wl)[0].valid,false);
+assert.equal(C.webVerificationHistory([["bad","WEB ACCOUNT VERIFICATION","{}",1]]).length,0);
+console.log("PASS: website account directory, member / bank links, external password manager references, masked reports and manual verification history");
