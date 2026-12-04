@@ -239,4 +239,51 @@ function settlementAdjustment(db,{betId,id,date,today,reason,correctedNet}={}){
  return {next,row:r,betId:b.id,account:b.account,currency:b.currency,expected:b.expected,before:b.recorded,after:a.recorded,delta:delta/100,balanceBefore:oldAccount.balance,balanceAfter:newAccount.balance,status:a.status};
 }
 
-return {calculate,derived,masked,fields,secret,actualLedger,linkedMoneyReport,unifiedFinance,recordedDerived,moneyCorrection,settlementAdjustment};});
+
+const statementCents=v=>{const s=String(v??"").trim();return /^-?\d{1,10}(?:\.\d{1,2})?$/.test(s)?Math.round(Number(s)*100):null;};
+function accountStatement(db,{account,date}={},ledger=actualLedger(db)){
+ const a=ledger.accounts.find(x=>norm(x.id)===norm(account));
+ if(!a||!moneyDateOK(date))throw Error("Select valid account and closing date");
+ const relevant=ledger.tx.filter(t=>norm(t.from)===norm(a.id)||norm(t.to)===norm(a.id)),accepted=relevant.filter(t=>t.qa==="RECORDED"),undated=accepted.filter(t=>!moneyDateOK(t.date)).length;
+ const rejected=relevant.filter(t=>t.status==="POSTED"&&t.qa!=="RECORDED"&&(!moneyDateOK(t.date)||t.date<=date)).length;
+ const rows=accepted.filter(t=>moneyDateOK(t.date)&&t.date<=date).sort((x,y)=>x.date.localeCompare(y.date)||String(x.id).localeCompare(String(y.id))).map(t=>({id:t.id,date:t.date,type:t.type,delta:(Math.round((norm(t.from)===norm(a.id)?t.source:0)*100)+Math.round((norm(t.to)===norm(a.id)?t.destination:0)*100))/100}));
+ const known=(Math.round(a.opening*100)+rows.reduce((n,r)=>n+Math.round(r.delta*100),0))/100;
+ return {account:a.id,group:a.group,currency:a.currency,date,opening:a.opening,known,closing:undated||rejected?null:known,undated,rejected,rows};
+}
+function statementCheck(db,{account,date,today,observed,reference,id}={}){
+ if(!moneyDateOK(today)||!moneyDateOK(date)||date>today||typeof id!=="string"||!/^ST-[A-Za-z0-9-]{1,80}$/.test(id)||typeof reference!=="string"||!reference.trim()||reference.length>200||statementCents(observed)===null)throw Error("Invalid statement evidence / date / ID");
+ const a=accountStatement(db,{account,date});
+ return {v:1,id,account:a.account,currency:a.currency,date,observed:statementCents(observed)/100,reference:reference.trim(),recordedClosing:a.closing};
+}
+function statementHistory(db,log=[]){
+ const ledger=actualLedger(db),out=[],seen=new Set(),cache=new Map();
+ for(const r of log){
+  if(!Array.isArray(r)||r[1]!=="ACCOUNT STATEMENT CHECK"||typeof r[2]!=="string"||r[2].length>2000||typeof r[0]!=="string"||!Number.isFinite(Date.parse(r[0])))continue;
+  try{
+   const e=JSON.parse(r[2]);if(e.v!==1||typeof e.id!=="string"||!/^ST-[A-Za-z0-9-]{1,80}$/.test(e.id)||typeof e.account!=="string"||!e.account||e.account.length>100||!["THB","USD","EUR","GBP","CNY","AUD"].includes(e.currency)||!moneyDateOK(e.date)||typeof e.observed!=="number"||statementCents(e.observed)===null||typeof e.reference!=="string"||!e.reference.trim()||e.reference.length>200||!(e.recordedClosing===null||typeof e.recordedClosing==="number"&&Number.isFinite(e.recordedClosing))||seen.has(e.id))continue;
+   seen.add(e.id);let current=null,group="",status="ACCOUNT REVIEW";
+   const a=ledger.accounts.find(x=>norm(x.id)===norm(e.account)&&x.currency===e.currency);
+   if(a){group=a.group;const k=JSON.stringify([a.id,e.date]);if(!cache.has(k))cache.set(k,accountStatement(db,{account:a.id,date:e.date},ledger).closing);current=cache.get(k);status=current===null?"LEDGER REVIEW":Math.round(current*100)===Math.round(e.observed*100)?"MATCHED":"DIFFERENCE";}
+   out.push({...e,group,utc:new Date(r[0]).toISOString(),current,difference:current===null?null:(Math.round(e.observed*100)-Math.round(current*100))/100,drift:current===null||e.recordedClosing===null?null:(Math.round(current*100)-Math.round(e.recordedClosing*100))/100,status});
+  }catch{}
+  if(out.length>=1000)break;
+ }
+ return out;
+}
+function statementTransactions(db,{account,from,to,rows}={}){
+ if(!moneyDateOK(from)||!moneyDateOK(to)||from>to||!Array.isArray(rows)||rows.length>10001||!Array.isArray(rows[0])||rows[0].length!==3||rows[0].some((v,i)=>String(v).trim().toLowerCase()!==["tx id","date","net movement"][i]))throw Error("Expected CSV: TX ID,Date,Net movement; valid date range");
+ const a=accountStatement(db,{account,date:to}),local=a.rows.filter(r=>r.date>=from),external=[],counts=new Map();
+ for(let i=1;i<rows.length;i++){const r=rows[i];if(!Array.isArray(r)||r.length!==3)throw Error("Invalid CSV row "+(i+1));if(r.every(v=>String(v).trim()===""))continue;
+  const id=String(r[0]).trim(),date=String(r[1]).trim(),c=statementCents(r[2]);if(!id||id.length>100||!moneyDateOK(date)||date<from||date>to||c===null)throw Error("Invalid statement row "+(i+1));
+  external.push({id,date,c});const k=norm(id);counts.set(k,(counts.get(k)||0)+1);
+ }
+ const known=new Map(local.map(r=>[norm(r.id),r])),seen=new Set(),details=[];
+ for(const e of external){const k=norm(e.id),r=known.get(k);seen.add(k);const status=counts.get(k)>1?"DUPLICATE STATEMENT ID":!r?"STATEMENT ONLY":r.date!==e.date?"DATE DIFFERENCE":Math.round(r.delta*100)!==e.c?"AMOUNT DIFFERENCE":"MATCHED";
+  details.push({id:e.id,statementDate:e.date,ledgerDate:r?.date||"",statement:e.c/100,ledger:r?.delta??null,difference:r?(e.c-Math.round(r.delta*100))/100:null,status});
+ }
+ for(const r of local)if(!seen.has(norm(r.id)))details.push({id:r.id,statementDate:"",ledgerDate:r.date,statement:null,ledger:r.delta,difference:null,status:"LEDGER ONLY"});
+ const duplicates=external.some(e=>counts.get(norm(e.id))>1),statementNet=duplicates?null:external.reduce((n,e)=>n+e.c,0)/100,ledgerNet=local.reduce((n,r)=>n+Math.round(r.delta*100),0)/100;
+ return {account:a.account,currency:a.currency,from,to,statementNet,ledgerNet,netDifference:statementNet===null||a.closing===null?null:(Math.round(statementNet*100)-Math.round(ledgerNet*100))/100,undated:a.undated,rejected:a.rejected,details,matched:details.filter(r=>r.status==="MATCHED").length};
+}
+
+return {calculate,derived,masked,fields,secret,actualLedger,linkedMoneyReport,unifiedFinance,recordedDerived,moneyCorrection,settlementAdjustment,accountStatement,statementCheck,statementHistory,statementTransactions};});
