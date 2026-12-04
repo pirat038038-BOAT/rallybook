@@ -79,6 +79,23 @@ async function main() {
     await check('reveal');
     await check('personalReveal');
     await loc('uxSearchPanel').waitFor({state:'visible'});
+    for (const key of ['Account','Personal','Website','Tx']) {
+      await click('uxWide'+key);
+      assert.equal(await loc('uxWide'+key).getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator('.uxDataTable.uxExpanded').count(),1);
+      assert.equal(await loc('uxTable'+key).evaluate(el=>el.classList.contains('uxExpanded')),true);
+      await click('uxWrap'+key);
+      assert.equal(await loc('uxWrap'+key).getAttribute('aria-pressed'),'true');
+      assert.equal(await loc('uxTable'+key).evaluate(el=>el.classList.contains('uxWrapped')),true);
+    }
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.uxDataTable.uxExpanded').count(),0);
+    await click('uxWidePersonal');
+    await check('personalReveal',false);
+    assert.equal(await page.locator('.uxDataTable.uxExpanded,.uxDataTable.uxWrapped').count(),0);
+    assert.equal(await loc('uxWidePersonal').isDisabled(),true);
+    await check('personalReveal');
+    console.log('PASS four expanded and wrapped tables, Escape and reveal reset');
     await loc('personalGroup').selectOption('email');
     await click('personalNew');
     await page.locator('#personalFields [name="email"]').fill(email);
