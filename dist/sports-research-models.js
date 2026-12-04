@@ -123,6 +123,35 @@ function report(result){
  const k=result.classes.length;
  return result.models.map(m=>{const weeks=new Map();for(const r of m.rows){const t=Date.parse(r.date+'T00:00:00Z'),week=new Date(t-((new Date(t).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);if(!weeks.has(week))weeks.set(week,[]);weeks.get(week).push(r)}return {name:m.name,...metrics(m.rows,k),weeks:[...weeks].map(([week,rs])=>({week,...metrics(rs,k)}))}});
 }
+// Calibration is an evaluation, not a fitted probability correction.
+function calibration(result,detail=false){
+ const k=result.classes?.length,models=result.models;
+ if(![2,3].includes(k)||!Array.isArray(models)||models.length>12)throw Error('Invalid calibration scope');
+ if(!models.length)return [];
+ const base=models.find(m=>m.name==='Historical form');
+ if(!base||base.rows.length<20||base.rows.length!==result.testN||base.rows.length>100000)throw Error('Invalid calibration baseline');
+ const by=new Map();for(const r of base.rows){if(typeof r.id!=='string'||!r.id||by.has(r.id)||!dayOk(r.date)||r.date<result.scope.split||r.date>result.scope.to)throw Error('Invalid calibration identity');by.set(r.id,r)}
+ metrics(base.rows,k);
+ const names=new Set(),loss=r=>sum(r.p.map((v,i)=>(v-Number(i===r.y))**2))/k;
+ return models.map(m=>{
+  if(typeof m.name!=='string'||names.has(m.name)||!Array.isArray(m.rows)||m.rows.length!==by.size)throw Error('Calibration model sample differs');names.add(m.name);
+  metrics(m.rows,k);
+  const seen=new Set(),days=new Map(),bins=Array.from({length:k},()=>Array.from({length:10},()=>({n:0,p:0,y:0})));
+  for(const r of m.rows){
+   const b=by.get(r.id);if(!b||seen.has(r.id)||b.date!==r.date||b.y!==r.y||b.aKey!==r.aKey||b.bKey!==r.bKey)throw Error('Calibration model identity differs');seen.add(r.id);
+   const d=days.get(r.date)||{n:0,delta:0};d.n++;d.delta+=loss(r)-loss(b);days.set(r.date,d);
+   for(let j=0;j<k;j++){const v=r.p[j],bin=bins[j][Math.min(9,Math.floor(v*10))];bin.n++;bin.p+=v;bin.y+=Number(r.y===j)}
+  }
+  const classes=bins.map((bs,j)=>{
+   const n=m.rows.length,p=sum(bs.map(x=>x.p)),y=sum(bs.map(x=>x.y));
+   const summary={class:result.classes[j],n,observed:y/n,mean:p/n,bias:(p-y)/n,ece:sum(bs.map(x=>Math.abs(x.p-x.y)))/n,sparseN:sum(bs.filter(x=>x.n<5).map(x=>x.n))};
+   if(detail)summary.bins=bs.map((x,i)=>({bin:i,lower:i/10,upper:(i+1)/10,n:x.n,mean:x.n?x.p/x.n:null,observed:x.n?x.y/x.n:null,sparse:x.n<5}));
+   return summary;
+  });
+  const ds=[...days.values()],delta=sum(ds.map(v=>v.delta))/m.rows.length,betterDays=ds.filter(v=>v.delta < -1e-12*v.n).length,worseDays=ds.filter(v=>v.delta > 1e-12*v.n).length;
+  return {model:m.name,n:m.rows.length,meanClassECE:sum(classes.map(v=>v.ece))/k,deltaBrier:delta,days:ds.length,betterDays,worseDays,tieDays:ds.length-betterDays-worseDays,classes};
+ });
+}
 function sheets(result){
  const r=report(result),q=result.scope,k=result.classes.length,metricRow=v=>[v.n,v.brier??'',v.logloss??'',v.accuracy??''];
  const head=['N','Mean class Brier','Log loss','Accuracy'];
@@ -131,8 +160,9 @@ function sheets(result){
  const top=[['Model index','Mean class Brier','Log loss','Model'],...r.map((v,i)=>[i+1,v.brier,v.logloss,v.name])];
  const out=[{name:'Scope and method',rows:[['Field','Value'],['Version',result.version],...Object.entries(q),['Class count',k],['Training matches',result.trainRows],['Test candidates',result.testCandidates],['Eligible test matches',result.testN],['Matches with prior H2H',result.h2hKnown],['Method','Laplace +1; daily batches; retrospective archive only. Optional ensemble weights frozen at split; Glicko binary only.'],['Bayesian method',q.bayesian===true?'Empirical non-H2H prior (Laplace +1), fixed concentration 10; pre-day H2H posterior mean; retrospective only.':'Not enabled'],['Logistic method',q.logistic===true?'Symmetric regularized logistic / softmax; 80 fixed epochs, L2 .02, training only.':'Not enabled'],['Logistic training status',result.logistic?.status??'—'],['Logistic eligible training N',result.logistic?.trainN??''],['Logistic class counts',result.logistic?.classCounts.join(' / ')??''],['Logistic coefficients',result.logistic?.coefficients?.join(' / ')??''],['Weight training N',result.weightN??0],['Historical / Recent / H2H weights',result.weights?.join(' / ')||'—'],['Brier','Mean squared error across classes; compare only within same class count/sample.']]},{name:'Model comparison',rows:[['Model',...head],...r.map(v=>[v.name,...metricRow(v)])]},{name:'Weekly results',rows:[['Model','Week',...head],...r.flatMap(v=>v.weeks.map(w=>[v.name,w.week,w.n,w.n>=5?w.brier:'',w.n>=5?w.logloss:'',w.n>=5?w.accuracy:'']))]},{name:'Test predictions',rows:detail}];
  if(r.length)out.push({name:'Model chart',rows:top,filter:false,chart:{title:'Mean class Brier (lower is better)',yTitle:'Brier',series:[{name:'Brier',xCol:0,yCol:1,count:r.length}]}});
+ if(q.calibration===true&&result.models.length){const c=calibration(result,true);out.push({name:'Calibration summary',rows:[['Model','N','Mean class ECE','Delta Brier vs Historical','Days','Better days','Worse days','Tie days'],...c.map(v=>[v.model,v.n,v.meanClassECE,v.deltaBrier,v.days,v.betterDays,v.worseDays,v.tieDays])]},{name:'Calibration bins',rows:[['Model','Class','Lower','Upper','N','Mean P','Observed frequency','Sparse N<5'],...c.flatMap(v=>v.classes.flatMap(x=>x.bins.map(b=>[v.model,x.class,b.lower,b.upper,b.n,b.mean??'',b.observed??'',b.sparse?'yes':'no'])))]})}
  if(result.ratings?.length)out.push({name:'Glicko end ratings',rows:[['Source ID','Rating','RD','Volatility','Match','Last active'],...result.ratings.map(v=>[v.id,v.rating,v.rd,v.volatility,v.n,v.last])]});
  return out;
 }
-const api={compare,report,metrics,sheets,bayesian,bayesianName,bayesianStrength,logisticName,logisticConfig,logisticFeatures,logisticFit,logisticPredict};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookResearchModels=api;
+const api={compare,report,metrics,sheets,bayesian,bayesianName,bayesianStrength,logisticName,logisticConfig,logisticFeatures,logisticFit,logisticPredict,calibration};if(typeof module==='object'&&module.exports)module.exports=api;root.RallybookResearchModels=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

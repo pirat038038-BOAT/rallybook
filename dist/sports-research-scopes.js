@@ -27,6 +27,8 @@ function build(rows,sport,w,P,M,G,K){
    r.bayesian=metrics.find(m=>m.name===M.bayesianName)||null;
    r.logistic={...a.logistic,metric:metrics.find(m=>m.name===M.logisticName)||null};
    r.models=metrics.filter(m=>m.name!==M.bayesianName&&m.name!==M.logisticName);
+   // Keep calibration optional and compact; no per-match or per-bin auto payload.
+   try{r.calibration=M.calibration(a)}catch{r.calibration=null;r.calibrationError='invalid_sample'}
    if(K&&sport!=='football')r.leaders=K.leaders(a.ratings,g.rows,w.to);
    // Test subsets use the SAME scope-trained predictions, not a new competition-trained model.
    const ids=new Map(g.rows.map(v=>[v.id,ck(v)]));
@@ -36,7 +38,7 @@ function build(rows,sport,w,P,M,G,K){
     pendingCompetitions.push({...meta,scope,testN:n,status:n===null?'scope_insufficient_test':n<20?'insufficient_test':'ready',models:n!==null&&n>=20?models.map(m=>({name:m.name,...M.metrics(m.rows,a.classes.length)})):[]});
    }
    competitions.push(...pendingCompetitions);
-  }catch{r.status='analysis_error';r.models=[];r.testN=null;r.ratings=null;delete r.eligibility;delete r.deficitAudit;delete r.leaders;delete r.bayesian;delete r.logistic;for(const c of selectedComps){const {key,scope:_,...meta}=c;if(!competitions.some(v=>v.scope===scope&&v.country===meta.country&&v.competition===meta.competition&&v.level===meta.level))competitions.push({...meta,scope,testN:null,status:'analysis_error',models:[]})}}
+  }catch{r.status='analysis_error';r.models=[];r.testN=null;r.ratings=null;delete r.eligibility;delete r.deficitAudit;delete r.leaders;delete r.bayesian;delete r.logistic;delete r.calibration;delete r.calibrationError;for(const c of selectedComps){const {key,scope:_,...meta}=c;if(!competitions.some(v=>v.scope===scope&&v.country===meta.country&&v.competition===meta.competition&&v.level===meta.level))competitions.push({...meta,scope,testN:null,status:'analysis_error',models:[]})}}
   scopes.push(r);
  }
  return {schema:'rallybook.research.scopes.v1',totalScopes:groups.size,trainingScopes:ranked.length,omittedTrainingScopes:Math.max(0,ranked.length-SCOPE_CAP),testOnlyScopes:groups.size-ranked.length,totalCompetitions:comps.size,eligibleCompetitionGroups:compRanked.length,omittedCompetitionGroups:comps.size-compSelected.length,unknownCompetition,scopes,competitions};

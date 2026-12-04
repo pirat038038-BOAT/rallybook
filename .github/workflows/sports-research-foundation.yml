@@ -18,6 +18,7 @@ on:
       - 'tests/sports-research-advanced.cjs'
       - 'tests/sports-research-bayesian.cjs'
       - 'tests/sports-research-logistic.cjs'
+      - 'tests/sports-research-calibration29.cjs'
       - 'tests/sports-research-football.cjs'
       - 'tests/sports-research-rating-history.cjs'
       - 'tests/sports-research-auto.cjs'
@@ -147,3 +148,5 @@ jobs:
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-bayesian.cjs
       - run: node --check dist/sports-research-logistic-ui.js
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-logistic.cjs
+      - run: node --check dist/sports-research-calibration29-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-calibration29.cjs

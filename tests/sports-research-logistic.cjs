@@ -25,6 +25,34 @@ console.log('28 logistic regression assertions passed');
 if(process.env.RESEARCH_REAL_ARCHIVE==='1'){
  const r=require('../scripts/build-research-auto-analysis.cjs').generate(Date.parse('2026-12-03T14:20:00Z')),out=[];
  for(const s of r.sports)for(const v of s.breakdown?.scopes||[]){const f=v.logistic;assert.ok(f);assert.ok(f.trainN<=v.train);if(f.metric){assert.equal(f.metric.n,v.testN);assert.equal(f.status,'fitted');assert.ok(f.metric.brier>=0&&f.metric.brier<=1)}out.push({sport:s.sport,scope:v.scope,fitN:f.trainN,fitStatus:f.status,testN:v.testN,metric:f.metric,historical:v.models.find(m=>m.name==='Historical form')?.brier??null,bayesian:v.bayesian?.brier??null})}
- assert.ok(out.some(v=>v.metric));assert.ok(Buffer.byteLength(JSON.stringify(r))<350000);
+ // Actual archive availability is not a fixed invariant. Assert the exact
+ // fit gate and score eligibility instead of requiring a ready model.
+ for(const s of r.sports)for(const v of s.breakdown?.scopes||[]){
+  const f=v.logistic,expected=f.trainN<30?'insufficient_training':f.classCounts.some(n=>n<5)?'insufficient_classes':'fitted';
+  assert.equal(f.classCounts.reduce((a,b)=>a+b,0),f.trainN);
+  assert.equal(f.status,expected);
+  assert.equal(Boolean(f.metric),expected==='fitted'&&v.status==='ready');
+  assert.equal(f.coefficients!==null,expected==='fitted');
+ }
+ assert.ok(Buffer.byteLength(JSON.stringify(r))<350000);
+ console.log('RC28 actual logistic fit gates',JSON.stringify(r.sports.flatMap(s=>(s.breakdown?.scopes||[]).map(v=>({sport:s.sport,scope:v.scope,trainN:v.logistic.trainN,classes:v.logistic.classCounts,fit:v.logistic.status,testN:v.testN})))));
+ // Separate historical replay with a predeclared 60% chronological split
+ // and largest archived scope, no selection by model performance.
+ const fs=require('node:fs'),z=require('node:zlib'),checks=[];
+ for(const sport of ['football','basketball','volleyball','badminton']){
+  const doc=JSON.parse(z.gunzipSync(fs.readFileSync('dist/sports-detail/'+sport+'/history.json.gz'))),p=P.fromSports(doc,sport),scope=P.scopes(p.rows)[0]?.key;
+  if(!scope)continue;
+  const dates=p.rows.filter(x=>JSON.stringify([x.provider,x.gender,x.discipline])===scope&&x.date<'2026-12-03').map(x=>x.date).sort();
+  if(dates.length<2)continue;
+  const from=dates[0],split=dates[Math.floor(dates.length*.6)],to=dates.at(-1);
+  if(from>=split||split>to)continue;
+  const a=M.compare(p.rows,{sport,scope,from,split,to,recent:10,logistic:true,advanced:true},G),f=a.logistic,m=a.models.find(x=>x.name===M.logisticName);
+  const expected=f.trainN<30?'insufficient_training':f.classCounts.some(n=>n<5)?'insufficient_classes':'fitted';
+  assert.equal(f.status,expected);assert.equal(Boolean(m),expected==='fitted'&&a.testN>=20);
+  if(m){assert.equal(m.rows.length,a.testN);assert.ok(m.rows.every((x,i)=>x.id===a.models[0].rows[i].id&&x.y===a.models[0].rows[i].y));M.metrics(m.rows,a.classes.length)}
+  checks.push({sport,scope,from,split,to,fit:f.status,trainN:f.trainN,classCounts:f.classCounts,testN:a.testN,metric:m?M.metrics(m.rows,a.classes.length):null});
+ }
+ assert.ok(checks.length>0);
+ console.log('RC29 separate chronological logistic replay',JSON.stringify(checks));
  console.log('RC28 actual logistic same-sample metrics',JSON.stringify(out));
 }
