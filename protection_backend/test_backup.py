@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from protection_backend.store import ProtectionStore
-from protection_backend.backup import backup_database, restore_database, backup_metadata, verify_backup_checksum
+from protection_backend.backup import backup_database, restore_database, backup_metadata, verify_backup_checksum, restore_verified_database
 
 class BackupTests(unittest.TestCase):
     def setUp(self):
@@ -121,6 +121,44 @@ class BackupTests(unittest.TestCase):
         data=b"12345678"*300000
         self.target.write_bytes(data)
         self.assertEqual(backup_metadata(self.target)["sha256"],hashlib.sha256(data).hexdigest())
+
+    def test_verified_restore_success(self):
+        self.store.write_notes("a","journal","verified snapshot",0)
+        backup_database(self.source,self.target)
+        digest=backup_metadata(self.target)["sha256"]
+        restored=self.root/"verified.sqlite3"
+        self.assertEqual(restore_verified_database(self.target,restored,digest),restored)
+        self.assertEqual(ProtectionStore(restored).read_notes("a","journal")["text"],"verified snapshot")
+        self.assertTrue(verify_backup_checksum(self.target,digest))
+
+    def test_verified_restore_rejects_modified_backup(self):
+        backup_database(self.source,self.target)
+        digest=backup_metadata(self.target)["sha256"]
+        with self.target.open("ab") as stream:
+            stream.write(b"changed")
+        restored=self.root/"verified.sqlite3"
+        with self.assertRaisesRegex(ValueError,"checksum mismatch"):
+            restore_verified_database(self.target,restored,digest)
+        self.assertFalse(restored.exists())
+
+    def test_verified_restore_detects_post_copy_mismatch(self):
+        from unittest.mock import patch
+        backup_database(self.source,self.target)
+        digest=backup_metadata(self.target)["sha256"]
+        restored=self.root/"verified.sqlite3"
+        with patch("protection_backend.backup.verify_backup_checksum",side_effect=[True,False]):
+            with self.assertRaisesRegex(ValueError,"changed during restore"):
+                restore_verified_database(self.target,restored,digest)
+        self.assertFalse(restored.exists())
+        self.assertTrue(self.target.exists())
+
+    def test_verified_restore_never_overwrites_live_database(self):
+        backup_database(self.source,self.target)
+        digest=backup_metadata(self.target)["sha256"]
+        before=self.source.read_bytes()
+        with self.assertRaises(FileExistsError):
+            restore_verified_database(self.target,self.source,digest)
+        self.assertEqual(self.source.read_bytes(),before)
 
 if __name__=="__main__":
     unittest.main()
