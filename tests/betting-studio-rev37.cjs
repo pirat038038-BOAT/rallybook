@@ -246,3 +246,16 @@ const imBefore=JSON.stringify(imSeed),im=C.issueMonitoring(imSeed,{asOf:"2026-12
 assert.equal(im.opening,2);assert.equal(im.open,3);assert.equal(im.closed,0);assert.deepEqual(im.trend.map(r=>[r.period,r.opened,r.closed,r.reopened,r.backlog]),[["2026-12-01",1,0,0,3],["2026-12-02",0,1,0,2],["2026-12-03",0,0,1,3]]);assert.equal(im.oldestOpenAge,33);assert.deepEqual(im.bands.map(r=>r.count),[2,0,0,1]);assert.equal(im.pareto[0].count,2);assert.equal(im.pareto.at(-1).cumulativePct,100);
 const imEnd=C.issueMonitoring(imSeed,{asOf:"2026-12-05",to:"2026-12-02",period:"week"});assert.equal(imEnd.open,2);assert.equal(imEnd.closed,1);assert.equal(imEnd.rows.find(r=>r.id==="QA-im1").age,3);assert.equal(imEnd.trend.at(-1).period,"2026-11-30");assert.equal(C.issueMonitoring(imSeed,{asOf:"2026-12-05",severity:"ERROR"}).open,1);assert.equal(C.issueMonitoring(imSeed,{asOf:"2026-12-05",table:"SCORE DB",period:"month"}).trend.length,2);assert.equal(C.issueMonitoring([], {asOf:"2026-12-05"}).avgOpenAge,null);assert.throws(()=>C.issueMonitoring(imSeed,{asOf:"2026-12-04",to:"2026-12-05"}));assert.equal(JSON.stringify(imSeed),imBefore);
 console.log("PASS: issue aging, Thai date, opening backlog, historical state, reopening, Pareto and filter scope");
+
+
+const caBase={utc:"2026-12-04T12:00:30.000Z",owner:"QA test",target:"2026-12-04",preventive:"Check source before confirmation",stage:0,evidence:""};
+const ca0=C.updateCapa(issueDb,opened,"QA-test",caBase);
+assert.equal(C.capaReport(issueDb,ca0,"2026-12-04").rows[0].progress,0);assert.equal(C.capaReport(issueDb,ca0,"2026-12-05").overdue,1);
+assert.throws(()=>C.updateCapa(fixedIssue,ca0,"QA-test",{...caBase,stage:4,evidence:"Checked"}));
+const ca3=C.updateCapa(issueDb,ca0,"QA-test",{...caBase,utc:"2026-12-04T12:01:00.000Z",stage:3});
+assert.throws(()=>C.updateCapa(issueDb,ca3,"QA-test",{...caBase,utc:"2026-12-04T12:02:00.000Z",stage:4,evidence:"Checked"}));
+const ca4=C.updateCapa(fixedIssue,ca3,"QA-test",{...caBase,utc:"2026-12-04T18:00:00.000Z",stage:4,evidence:"Original rule not detected"});
+const caRep=C.capaReport(fixedIssue,ca4,"2026-12-05");assert.equal(caRep.completed,1);assert.equal(caRep.rows[0].status,"COMPLETED LATE");assert.equal(caRep.rows[0].actual,"2026-12-05");assert.equal(caRep.rows[0].progress,100);assert.equal(caRep.rows[0].issueStatus,"OPEN");assert.equal(C.capaReport(issueDb,ca4,"2026-12-05").review,1);
+const caClosed=C.transitionIssue(fixedIssue,ca4,"QA-test","CLOSED",{...meta,utc:"2026-12-05T01:00:00.000Z"}),caReopened=C.transitionIssue(issueDb,caClosed,"QA-test","OPEN",{...meta,utc:"2026-12-05T02:00:00.000Z"});assert.equal(C.capaReport(issueDb,caReopened,"2026-12-05").rows[0].status,"UNPLANNED");assert.equal(caReopened[0].capa.length,3);assert.equal(C.capaReport(issueDb,caReopened,"2026-12-05").rows[0].cycle,2);
+assert.throws(()=>C.updateCapa(issueDb,caReopened,"QA-test",{...caBase,utc:"2026-12-05T03:00:00.000Z"}));assert.throws(()=>C.validateIssues([{...ca4[0],capa:[ca4[0].capa.at(-1)]}]));assert.equal(opened[0].capa,undefined);assert.deepEqual(C.validateIssues(ca4),ca4);
+console.log("PASS: CAPA stages, overdue, Thai completion date, effectiveness gate, recurrence reset, legacy compatibility and nonmutation");
