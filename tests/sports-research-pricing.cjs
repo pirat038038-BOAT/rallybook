@@ -239,3 +239,23 @@ assert.throws(()=>Journal.append(Array(Journal.limit).fill(j[0]),'Add',[{after:q
 for(const id of ['pl-audit-reason','journal-table','journal-detail','journal-before','journal-after','journal-backup'])assert.ok(ids.includes(id),id);
 console.log('Audit journal: add/import/replace/clear, before/after, exact delta, reason validation, no-op, snapshot isolation and capacity passed.');
 }
+
+{
+const Risk=require('../dist/sports-research-pricing-risk.js');
+const rows=[
+ {...rowProfit,recordId:'R1',date:'2026-12-01',statusA:'Win',statusB:'Win'},
+ {...rowProfit,recordId:'R2',date:'2026-12-02',statusA:'Loss',statusB:'Loss'},
+ {...rowProfit,recordId:'R3',date:'2026-12-03',statusA:'Pending',statusB:'Pending'},
+ {...rowProfit,recordId:'R4',date:'2026-12-04',statusA:'Win',statusB:'Loss'}
+];
+const r=Risk.evaluate(rows,{daily:'200',drawdown:'2200',open:'2000'},Settlement,PeriodProfit,Dashboard);
+assert.equal(r.peak,190000);assert.equal(r.maxDrawdown,220000);assert.equal(r.currentDrawdown,220000);assert.equal(r.maxPeakDate,'2026-12-01');assert.equal(r.maxTroughDate,'2026-12-04');assert.equal(r.maxStreak,2);assert.equal(r.series[2].lossStreak,1);assert.equal(r.total.openStake,200000);assert.equal(r.dailyBreaches,2);assert.equal(r.drawdownBreaches,1);assert.equal(r.alerts.filter(a=>a.status==='Limit reached').length,3);
+const initial=Risk.evaluate([rows[1]],{},Settlement,PeriodProfit,Dashboard);assert.equal(initial.maxDrawdown,200000);assert.equal(initial.maxPeakDate,null);assert.equal(initial.alerts[0].status,'Not configured');
+const empty=Risk.evaluate([],{daily:'100'},Settlement,PeriodProfit,Dashboard);assert.equal(empty.currentDrawdown,null);assert.equal(empty.alerts[0].status,'No data');
+const pending=Risk.evaluate([rows[2]],{daily:'100'},Settlement,PeriodProfit,Dashboard);assert.equal(pending.alerts[0].status,'No data');assert.equal(pending.maxStreak,0);
+const recovered=Risk.evaluate([rows[1],{...rows[0],date:'2026-12-05'}],{},Settlement,PeriodProfit,Dashboard);assert.equal(recovered.currentDrawdown,10000);assert.equal(recovered.maxDrawdown,200000);assert.equal(recovered.streak,0);
+assert.equal(Risk.limit('0.01'),1);assert.equal(Risk.limit(''),null);assert.throws(()=>Risk.limit('0'));assert.throws(()=>Risk.limit('10.001'));assert.throws(()=>Risk.limit('-5'));
+assert.equal(Risk.values(r.series[3])[8],2200);
+for(const id of ['risk-daily','risk-drawdown','risk-open','risk-alerts','risk-chart','risk-export'])assert.ok(ids.includes(id),id);
+console.log('Risk monitoring: opening zero, peak/trough, max and current drawdown, pending-only groups, exact limit equality, streaks and recovery passed.');
+}
