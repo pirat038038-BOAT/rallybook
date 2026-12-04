@@ -555,5 +555,34 @@ function websiteVerificationEvent(db,log,{table,id,channel,status}){
  return {v:1,table,id:r.id,channel,status};
 }
 
-return {webAccountUpdate,websiteDirectory,websiteVerificationEvent,webVerificationHistory,schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,simulationHistoryReport,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
+
+/* Issue lifecycle reporting uses retained events and Thai calendar dates.
+ * Backlog is reconstructed, not inferred from current row verification. */
+function issueMonitoring(input,{table="ALL",severity="ALL",period="day",from="",to="",asOf}={}){
+ const issues=validateIssues(input),dateOK=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
+ if(!["ALL",...Object.keys(schemas)].includes(table)||!["ALL","ERROR","WARN"].includes(severity)||!["day","week","month","year"].includes(period)||!dateOK(asOf)||from&&!dateOK(from)||to&&!dateOK(to)||from&&to&&from>to||to&&to>asOf||from&&from>asOf)throw Error("Invalid issue monitoring scope");
+ const end=to||asOf,thai=utc=>new Date(Date.parse(utc)+7*3600000).toISOString().slice(0,10),days=(a,b)=>Math.round((Date.parse(b+"T00:00:00Z")-Date.parse(a+"T00:00:00Z"))/86400000);
+ function key(d){if(period==="day")return d;if(period==="month")return d.slice(0,7);if(period==="year")return d.slice(0,4);const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);}
+ const groups=new Map(),rows=[],pareto=new Map();let opening=0;
+ for(const x of issues){
+  if(table!=="ALL"&&x.table!==table||severity!=="ALL"&&x.severity!==severity)continue;
+  const events=x.events.map(e=>({...e,date:thai(e.utc)})).filter(e=>e.date<=end);if(!events.length)continue;
+  for(const [i,e] of events.entries()){
+   const action=e.status==="CLOSED"?"closed":i===0?"opened":"reopened",delta=action==="closed"?-1:1;
+   if(from&&e.date<from){opening+=delta;continue;}
+   const k=key(e.date),g=groups.get(k)||{period:k,opened:0,closed:0,reopened:0};g[action]++;groups.set(k,g);
+  }
+  const last=events.at(-1),start=events.filter(e=>e.status==="OPEN").at(-1);
+  const age=days(start.date,last.status==="OPEN"?end:last.date);
+  const row={id:x.id,table:x.table,code:x.code,field:x.field,severity:x.severity,status:last.status,created:events[0].date,cycleStart:start.date,lastEvent:last.date,age,reopens:events.filter(e=>e.status==="OPEN").length-1};rows.push(row);
+  if(last.status==="OPEN"){const k=JSON.stringify([x.table,x.code]),g=pareto.get(k)||{table:x.table,code:x.code,count:0};g.count++;pareto.set(k,g);}
+ }
+ let balance=opening;const trend=[...groups.values()].sort((a,b)=>a.period.localeCompare(b.period)).map(g=>{const start=balance;balance+=g.opened+g.reopened-g.closed;return {...g,opening:start,backlog:balance};});
+ const open=rows.filter(r=>r.status==="OPEN"),closed=rows.length-open.length,avg=open.length?open.reduce((n,r)=>n+r.age,0)/open.length:null;
+ const bands=[{label:"0–7",min:0,max:7,count:0},{label:"8–14",min:8,max:14,count:0},{label:"15–30",min:15,max:30,count:0},{label:"31+",min:31,max:Infinity,count:0}];for(const r of open)bands.find(b=>r.age>=b.min&&r.age<=b.max).count++;
+ let cum=0;const p=[...pareto.values()].sort((a,b)=>b.count-a.count||a.table.localeCompare(b.table)||a.code.localeCompare(b.code)).map(g=>{cum+=g.count;return {...g,pct:100*g.count/open.length,cumulativePct:100*cum/open.length};});
+ return {table,severity,period,from,end,opening,open:open.length,closed,avgOpenAge:avg,oldestOpenAge:open.length?Math.max(...open.map(r=>r.age)):null,rows:rows.sort((a,b)=>(a.status==="OPEN"?0:1)-(b.status==="OPEN"?0:1)||b.age-a.age||a.id.localeCompare(b.id)),trend,pareto:p,bands:bands.map(({label,count})=>({label,count}))};
+}
+
+return {issueMonitoring,webAccountUpdate,websiteDirectory,websiteVerificationEvent,webVerificationHistory,schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,simulationHistoryReport,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
 });
