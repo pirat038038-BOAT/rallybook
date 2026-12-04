@@ -13,11 +13,12 @@ groups.trigger.push(...["โฆษณาบนโซเชียล","ข้อ�
 groups.life.push(...["นอนดึกเพราะติดตามผล","ละเลยมื้ออาหาร","เลิกออกกำลังกาย","ขาดสมาธิ","ทำงานผิดพลาด","มาสาย","ขาดงาน","ละเลยหน้าที่ครอบครัว","ทะเลาะกับคนใกล้ชิด","แยกตัวจากสังคม","หยุดงานอดิเรก","ใช้โทรศัพท์ระหว่างขับรถ","ละเลยนัดหมาย","ไม่พักสายตา","ตื่นกลางคืนเพื่อตรวจผล","ปิดบังเวลาใช้งาน","เปิดเว็บไซต์ซ้ำโดยไม่ตั้งใจ","ฝ่าฝืนแผนพัก","หลีกเลี่ยงผู้ช่วยเหลือ","ไม่กล้าขอความช่วยเหลือ","ละเลยการรักษาสุขภาพ","ใช้เวลาว่างทั้งหมดกับผลการแข่งขัน","ละเลยเป้าหมายเรียนรู้","ผิดนัดชำระเงิน","ไม่สามารถสนุกกับกิจกรรมอื่น","ใช้กิจกรรมเพื่อหนีปัญหา","เปลี่ยนตารางชีวิตตามการแข่งขัน","ละเลยสุขอนามัย","มีความขัดแย้งเรื่องเงิน","ไม่ทบทวนแผนชีวิต","ไม่รักษาข้อตกลงกับตนเอง","กลับสู่สิ่งกระตุ้นหลังพัก"]);
 const actions={emotion:'ออกจากสิ่งกระตุ้นและเลือกกิจกรรมพักผ่อน',thinking:'เขียนข้อเท็จจริงที่ขัดกับความคิด และเลือกไม่เดิมพัน',money:'หยุดการเติมเงิน ปกป้องเงินจำเป็น และขอความช่วยเหลือ',trigger:'ปิดแจ้งเตือนและออกจากหน้าที่กระตุ้น',life:'หยุดกิจกรรมและดูแลสุขภาพ งาน และครอบครัว'};
 const factors=Object.entries(groups).flatMap(([group,names])=>names.map((name,i)=>({id:group+'-'+(i+1),group,name,action:actions[group]})));
-function assess(answers,urge,custom=[]){
-if(!Array.isArray(answers)||answers.length!==6||!Array.isArray(custom)||custom.length>230||[...answers,...custom].some(x=>!['yes','no','unknown'].includes(x))||!Number.isInteger(urge)||urge<0||urge>10)return {status:'incomplete',hours:0};
-if(answers.slice(0,4).some(x=>x!=='no')||urge>=8)return {status:'stop',hours:24};
+const criticalIds=new Set(['money-1','money-3','money-4','money-5','money-6','life-7',...Array.from({length:13},(_,i)=>'money-'+(i+9))]);
+function assess(answers,urge,custom=[],factorIds=[]){
+if(!Array.isArray(answers)||answers.length!==6||!Array.isArray(custom)||custom.length>230||!Array.isArray(factorIds)||factorIds.length>custom.length||new Set(factorIds).size!==factorIds.length||factorIds.some(id=>!factors.some(f=>f.id===id))||[...answers,...custom].some(x=>!['yes','no','unknown'].includes(x))||!Number.isInteger(urge)||urge<0||urge>10)return {status:'incomplete',hours:0};
+if(answers.slice(0,4).some(x=>x!=='no')||urge>=8||factorIds.some((id,i)=>criticalIds.has(id)&&custom[i]!=='no'))return {status:'stop',hours:24};
 if([...answers,...custom].some(x=>x!=='no')||urge>=4)return {status:'pause',hours:1};
 return {status:'review',hours:0};
 }
-const api={factors,assess};if(typeof module==='object'&&module.exports)module.exports=api;else root.ProtectionRules=api;
+const api={factors,assess,criticalIds};if(typeof module==='object'&&module.exports)module.exports=api;else root.ProtectionRules=api;
 })(globalThis);
