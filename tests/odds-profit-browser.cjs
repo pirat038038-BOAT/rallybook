@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://local
   await page.goto(origin+"/odds-profit-studio.html");
   const click=label=>page.getByRole("button",{name:label,exact:true}).click();
   const status=async t=>page.locator("#message").filter({hasText:t}).waitFor({state:"visible"});
-  assert.equal(await page.locator("#tabs button").count(),19);
+  assert.equal(await page.locator("#tabs button").count(),20);
   await click("13 Import Export");
   const fixture=process.argv[2]||path.join(tmp,"fixture.xlsx");
   if(!process.argv[2]){
@@ -499,7 +499,25 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await page.getByLabel("Risk starting capital",{exact:true}).fill("199");
   assert.equal(await page.getByRole("button",{name:"Export Monte Carlo risk CSV",exact:true}).isEnabled(),false);
   await page.getByLabel("Confirm independent match groups and fixed exposure",{exact:true}).check();await click("Calculate Monte Carlo risk");await status("Total hypothetical exposure exceeds starting capital");
+  await click("19 Forecast vs Actual");
+  const evaluationId="00000000-0000-4000-8000-000000000123",syntheticForecast={id:evaluationId,at:"2020-01-01T00:00:00Z",model:"manual-two-way-v1",source:"manual-assumption",matchId:"synthetic:match",assumptions:{a:1.88,b:1.94,sa:1000,sb:900,p:.52,low:.47,high:.57}};
+  const evaluationFixture={schema:1,kind:"rallybook-forecast-evaluation",forecasts:[syntheticForecast],actuals:[]};
+  await page.getByLabel("Forecast evaluation JSON",{exact:true}).setInputFiles({name:"evaluation-synthetic.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(evaluationFixture))});
+  await click("Restore forecast evaluation JSON");await status("Restore Forecast Evaluation แล้ว");
+  await page.getByLabel("Evaluation forecast snapshot",{exact:true}).selectOption(evaluationId);
+  for(const [label,value] of [["Reported match start ISO","2020-01-01T01:00:00Z"],["Reported match end ISO","2020-01-01T02:00:00Z"],["Result observed ISO","2020-01-01T03:00:00Z"],["Actual result source","Synthetic test"]])await page.getByLabel(label,{exact:true}).fill(value);
+  await page.getByLabel("Actual binary outcome",{exact:true}).selectOption("A");
+  await page.getByLabel("Confirm same match, orientation and exhaustive binary settlement",{exact:true}).check();
+  await click("Link manual actual result");await status("บันทึกผลเพื่อประเมิน Forecast แล้ว");
+  assert.ok(await page.getByRole("img",{name:"Cumulative realized modeled P/L",exact:true}).isVisible());
+  const evaluationCSV=await download("Export forecast evaluation CSV");assert.ok(fs.readFileSync(evaluationCSV,"utf8").includes("Modeled realized P/L"));
+  await page.getByLabel("Confirm same match, orientation and exhaustive binary settlement",{exact:true}).check();await click("Link manual actual result");await status("One evaluation per match");
+  assert.equal(await page.evaluate(()=>forecastActuals.length),1);
+  const evaluationJSON=await download("Export forecast evaluation JSON");
+  await click("Unlink selected actual result");assert.equal(await page.evaluate(()=>forecastActuals.length),0);
+  await page.getByLabel("Forecast evaluation JSON",{exact:true}).setInputFiles(evaluationJSON);await click("Restore forecast evaluation JSON");await status("Restore Forecast Evaluation แล้ว");
+  assert.equal(await page.evaluate(()=>forecastActuals.length),1);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log("PASS: 19 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
+  console.log("PASS: 20 modules, compressed XLSX import, duplicate blocking, XLSX and JSON download/restore, review filters and charts, IndexedDB save/reload/delete, no external requests.");
  }finally{if(browser)await browser.close();server.close();fs.rmSync(tmp,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
