@@ -1,5 +1,7 @@
 """Private protection storage foundation. Not an HTTP service."""
 import json
+import math
+from datetime import date, datetime, timezone, timedelta
 import sqlite3
 import time
 from pathlib import Path
@@ -26,6 +28,13 @@ CREATE TABLE IF NOT EXISTS protection_private_notes (
     revision INTEGER NOT NULL CHECK(revision > 0),
     updated_epoch INTEGER NOT NULL,
     PRIMARY KEY(user_id,section)
+);
+CREATE TABLE IF NOT EXISTS protection_daily (
+    user_id TEXT NOT NULL REFERENCES protection_users(user_id),
+    day TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK(revision > 0),
+    PRIMARY KEY(user_id,day)
 );
 CREATE INDEX IF NOT EXISTS protection_assessments_user_time
 ON protection_assessments(user_id, created_epoch);
@@ -132,6 +141,45 @@ class ProtectionStore:
             db.execute("INSERT INTO protection_private_notes VALUES (?,?,?,?,?) ON CONFLICT(user_id,section) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updated_epoch=excluded.updated_epoch",(user_id,section,payload,current+1,now))
             db.commit()
         return {"text":text,"revision":current+1,"updated_epoch":now}
+
+    DAILY_FIELDS = ("free","money","control","triggers","activity","review")
+
+    @staticmethod
+    def _day(value):
+        if not isinstance(value,str) or len(value)!=10 or date.fromisoformat(value).isoformat()!=value:
+            raise ValueError("Invalid date")
+        return value
+
+    def daily_history(self,user_id,start,end):
+        self._day(start)
+        self._day(end)
+        if start>end or (date.fromisoformat(end)-date.fromisoformat(start)).days>366:
+            raise ValueError("Invalid date range")
+        with self.connect() as db:
+            rows=db.execute("SELECT payload,revision FROM protection_daily WHERE user_id=? AND day BETWEEN ? AND ? ORDER BY day",(user_id,start,end)).fetchall()
+        return [{**json.loads(payload),"revision":revision} for payload,revision in rows]
+
+    def save_daily(self,user_id,row,revision):
+        if not isinstance(row,dict) or set(row)!={"date","urge","saved","note",*self.DAILY_FIELDS} or type(revision) is not int or revision<0:
+            raise ValueError("Invalid daily record")
+        day=self._day(row["date"])
+        today=datetime.now(timezone(timedelta(hours=7))).date().isoformat()
+        if day>today or type(row["urge"]) is not int or not 0<=row["urge"]<=10 or type(row["saved"]) not in (int,float) or not 0<=row["saved"]<=1e8 or not math.isfinite(row["saved"]) or not isinstance(row["note"],str) or len(row["note"])>500 or any(row[k] not in ("yes","no","unknown") for k in self.DAILY_FIELDS):
+            raise ValueError("Invalid daily values")
+        status="stop" if row["urge"]>=8 or row["money"]!="yes" or row["control"]!="yes" else "pause" if row["urge"]>=4 or any(row[k]!="yes" for k in self.DAILY_FIELDS) else "review"
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._user(db,user_id)
+            existing=db.execute("SELECT revision FROM protection_daily WHERE user_id=? AND day=?",(user_id,day)).fetchone()
+            current=existing[0] if existing else 0
+            if current!=revision:
+                db.rollback()
+                raise RevisionConflict("Reload daily record")
+            db.execute("INSERT INTO protection_daily VALUES (?,?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET payload=excluded.payload,revision=excluded.revision",(user_id,day,json.dumps(row,ensure_ascii=True),current+1))
+            if status!="review":
+                self._extend(db,user_id,24 if status=="stop" else 1)
+            db.commit()
+        return {"record":{**row,"revision":current+1},"status":status,**self.status(user_id)}
 
 class RevisionConflict(Exception):
     pass
