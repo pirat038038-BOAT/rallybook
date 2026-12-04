@@ -94,7 +94,7 @@ for(const [sport,api] of [['tennis',tennis],['football',sports],['basketball',sp
  const total=api.tournamentTotals(gs);assert.equal(total.timedMatches,4);assert.equal(total.timeEligible,8);assert.equal(total.firstTime,'00:00');assert.equal(total.lastTime,'23:30');
  const html=api.tournamentListHTML(gs,new Set([g.key]));assert(html.includes('00:00 – 23:30')&&html.includes('ทราบเวลา 3/6'));
  const header=html.match(/<thead[^>]*>([\s\S]*?)<\/thead>/)[1];const foot=html.match(/<tfoot[^>]*>([\s\S]*?)<\/tfoot>/)[1];const n=(header.match(/<th\b/g)||[]).length;
- for(const tr of foot.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g))assert.equal((tr[1].match(/<td\b/g)||[]).length+(sport==='tennis'?3:2),n);
+ for(const tr of foot.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g))assert.equal((tr[1].match(/<td\b/g)||[]).length+2,n);
  const sheets=api.tournamentReportSheets(gs,[g],new Set([g.key]),x=>x,sport,'2026-12-01');assert.deepEqual(Array.from(sheets[0].rows[2].slice(-4)),['00:00','23:30',3,6]);assert.deepEqual(Array.from(sheets[2].rows[1].slice(-4)),['00:00','23:30',3,6]);
 }
 for(const path of ['dist/daily.js','dist/sports-daily.js']){
