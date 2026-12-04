@@ -21,8 +21,8 @@ function build(rows,sport,w,P,M,G,K){
   const [provider,gender,discipline]=JSON.parse(g.key),scope={provider,gender,discipline},r={scope,train:g.train,testCandidates:g.test,testN:null,ratings:null,status:'analysis_error',models:[]};
   const selectedComps=byScope.get(g.key)||[];
   try{
-   const a=M.compare(g.rows,{sport,scope:g.key,from:w.from,split:w.split,to:w.to,recent:10,surface:'',advanced:true},G);
-   r.testN=a.testN;r.eligibility=a.eligibility;r.ratings=a.ratings.length;r.status=a.models.length?'ready':'insufficient_test';
+   const a=M.compare(g.rows,{sport,scope:g.key,from:w.from,split:w.split,to:w.to,recent:10,surface:'',advanced:true,deficitAudit:true},G);
+   r.testN=a.testN;r.eligibility=a.eligibility;r.deficitAudit=a.deficitAudit;r.ratings=a.ratings.length;r.status=a.models.length?'ready':'insufficient_test';
    r.models=M.report(a).map(m=>({name:m.name,n:m.n,brier:m.brier,logloss:m.logloss,accuracy:m.accuracy}));
    if(K&&sport!=='football')r.leaders=K.leaders(a.ratings,g.rows,w.to);
    // Test subsets use the SAME scope-trained predictions, not a new competition-trained model.
