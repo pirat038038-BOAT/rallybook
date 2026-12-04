@@ -83,5 +83,56 @@ class ApiTests(unittest.TestCase):
             (status,_),_=self.call(path,user,"POST",body,origin)
             self.assertTrue(status.startswith(expected))
 
+    def configure_admin(self):
+        from protection_backend.backup_catalog import BackupCatalog
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root=Path(tmp.name)
+        store=ProtectionStore(root/"source.sqlite3")
+        catalog=BackupCatalog(root/"catalog.sqlite3")
+        catalog.create(root/"source.sqlite3",root/"private-backup.sqlite3")
+        self.app=create_app(store,"https://example.invalid",backup_catalog=catalog,admin_users=("admin-example",))
+        return catalog
+
+    def test_admin_monitoring_authorization(self):
+        self.configure_admin()
+        path="/api/protection/admin/backup-summary"
+        for user,expected in ((None,"401"),("ordinary","403"),("ADMIN-EXAMPLE","403"),("admin-example","200")):
+            (status,headers),data=self.call(path,user)
+            self.assertTrue(status.startswith(expected))
+            self.assertEqual(headers["Cache-Control"],"no-store")
+        self.assertEqual(data["success"],1)
+        self.assertNotIn("private-backup.sqlite3",json.dumps(data))
+
+    def test_admin_monitoring_disabled_default(self):
+        (status,_),_=self.call("/api/protection/admin/backup-summary","admin-example")
+        self.assertTrue(status.startswith("404"))
+
+    def test_admin_monitoring_read_only(self):
+        catalog=self.configure_admin()
+        before=catalog.history()
+        for method in ("POST","PUT","DELETE"):
+            (status,_),_=self.call("/api/protection/admin/backup-summary","admin-example",method,{})
+            self.assertTrue(status.startswith("405"))
+        self.assertEqual(catalog.history(),before)
+
+    def test_admin_monitoring_query_validation(self):
+        self.configure_admin()
+        path="/api/protection/admin/backup-summary"
+        for query in ("stale_hours=0","stale_hours=8761","stale_hours=","stale_hours=1&stale_hours=2","user_id=admin-example"):
+            (status,_),_=self.call(path,"admin-example",query=query)
+            self.assertTrue(status.startswith("400"))
+        (status,_),data=self.call(path,"admin-example",query="stale_hours=12")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(data["stale_hours"],12)
+
+    def test_admin_header_cannot_grant_access(self):
+        self.configure_admin()
+        env={"PATH_INFO":"/api/protection/admin/backup-summary","REQUEST_METHOD":"GET",
+             "REMOTE_USER":"ordinary","HTTP_REMOTE_USER":"admin-example","HTTP_X_ROLE":"admin"}
+        result=[]
+        self.app(env,lambda code,headers:result.append(code))
+        self.assertTrue(result[0].startswith("403"))
+
 if __name__=="__main__":
     unittest.main()
