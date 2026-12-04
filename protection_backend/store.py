@@ -82,10 +82,15 @@ class ProtectionStore:
         end = row[0] if row else 0
         return {"until_epoch":end,"remaining_seconds":max(0,end-int(time.time()))}
 
-    def assess(self,user_id,answers,urge,custom=()):
+    def assess(self,user_id,answers,urge,custom=(),factor_ids=()):
         if type(urge) is not int or not 0<=urge<=10 or not isinstance(answers,(list,tuple)) or len(answers)!=6 or not isinstance(custom,(list,tuple)) or len(custom)>230 or any(x not in ('yes','no','unknown') for x in (*answers,*custom)):
             raise ValueError("Incomplete assessment")
-        status = 'stop' if any(x!='no' for x in answers[:4]) or urge>=8 else 'pause' if any(x!='no' for x in (*answers,*custom)) or urge>=4 else 'review'
+        valid_ids={f"{group}-{i}" for group in ("emotion","thinking","money","trigger","life") for i in range(1,41)}
+        critical_ids={"money-1","money-3","money-4","money-5","money-6","life-7"} | {f"money-{i}" for i in range(9,22)}
+        if not isinstance(factor_ids,(list,tuple)) or len(factor_ids)>len(custom) or any(not isinstance(x,str) or x not in valid_ids for x in factor_ids) or len(set(factor_ids))!=len(factor_ids):
+            raise ValueError("Invalid risk factor identifiers")
+        critical=any(x in critical_ids and custom[i]!="no" for i,x in enumerate(factor_ids))
+        status = 'stop' if critical or any(x!='no' for x in answers[:4]) or urge>=8 else 'pause' if any(x!='no' for x in (*answers,*custom)) or urge>=4 else 'review'
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._user(db,user_id)
