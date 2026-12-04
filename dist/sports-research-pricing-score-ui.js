@@ -1,0 +1,15 @@
+(()=>{'use strict';
+const C=window.RallybookPricingScore,$=id=>document.getElementById('score-'+id),p=id=>document.getElementById('pl-'+id),el=(tag,t,parent)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(parent)parent.append(n);return n};
+let result=null;
+function reset(){result=null;$('apply').disabled=true;$('status').textContent='ตรวจสอบเงื่อนไขและคำนวณใหม่';$('result').replaceChildren()}
+function choices(side){const m=C.markets[$('market'+side).value],sel=$('selection'+side),prior=sel.value;sel.replaceChildren();for(const v of m.choices){const o=el('option',v,sel);o.value=v}sel.value=m.choices.includes(prior)?prior:side==='B'&&m.choices.includes('B')?'B':m.choices[0];$('line'+side).disabled=!m.line;if(!m.line)$('line'+side).value='';reset()}
+for(const side of ['A','B']){for(const [key,m] of Object.entries(C.markets)){const o=el('option',m.label,$('market'+side));o.value=key}$('market'+side).onchange=()=>{$('verified').checked=false;choices(side)};choices(side)}
+const num=id=>$(id).value.trim()===''?null:$(id).valueAsNumber;
+function read(){const r={a:num('a'),b:num('b'),period:$('period').value.trim(),state:$('state').value,verified:$('verified').checked};for(const side of ['A','B'])r[side]={active:$('active'+side).checked,market:$('market'+side).value,selection:$('selection'+side).value,line:num('line'+side)};return r}
+for(const id of ['a','b','period','state','activeA','activeB','selectionA','selectionB','lineA','lineB'])$(id).oninput=()=>{$('verified').checked=false;reset()};$('verified').onchange=reset;
+$('run').onclick=()=>{reset();try{const r=read();if(!r.A.active&&!r.B.active)throw Error('เลือกอย่างน้อยหนึ่งฝั่ง');const out=C.evaluate(r);result={r,out};const table=el('table',undefined,$('result')),h=el('tr',undefined,el('thead',undefined,table));['Ledger leg','Market / selection','Settlement'].forEach(x=>el('th',x,h));const b=el('tbody',undefined,table);for(const side of ['A','B']){const tr=el('tr',undefined,b);[side,C.describe(r[side]),out[side]].forEach((v,i)=>{const td=el('td',v,tr);if(i===2){td.style.color=v.includes('Win')?'#174ea6':v.includes('Loss')?'#b42318':v==='Void'?'#946200':''}})}$('status').textContent='ตรวจสอบผลตามกติกาที่เลือก · ยังไม่ได้บันทึก Ledger';$('apply').disabled=false}catch(e){$('status').textContent=e.message}};
+$('apply').onclick=()=>{if(!result)return;const {r,out}=result;for(const side of ['A','B']){if(r[side].active&&!(p('stake'+side).valueAsNumber>0)){ $('status').textContent='กรุณาระบุ Stake ฝั่ง '+side+' ใน Profit Studio ก่อน';return}}for(const side of ['A','B']){if(!r[side].active){p('stake'+side).value='0';p('manual'+side).value='';p('fee'+side).value='0'}}
+for(const side of ['A','B']){if(!r[side].active)continue;p('status'+side).value=out[side];p('manual'+side).value='';if(out[side]==='Pending')p('fee'+side).value='0'}
+p('market').value=r.period+' | A: '+C.describe(r.A)+' | B: '+C.describe(r.B);p('run').click();$('status').textContent='ส่งผลชำระและตลาดไปยัง Profit Studio แล้ว · ตรวจราคา ยอดเงิน และผลคำนวณก่อนเพิ่ม Record';document.getElementById('settlement-profit').scrollIntoView({block:'start'})};
+reset();
+})();

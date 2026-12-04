@@ -1,0 +1,64 @@
+name: Sports Research Foundation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dist/sports-research*'
+      - 'dist/rallybook-systems.html'
+      - 'tests/sports-research-foundation.cjs'
+      - 'tests/sports-research-history.cjs'
+      - 'tests/sports-research-tennis-elo.cjs'
+      - 'tests/sports-research-performance.cjs'
+      - 'tests/sports-research-diagnostics.cjs'
+      - 'tests/sports-research-simulation.cjs'
+      - 'tests/sports-research-walk.cjs'
+      - 'tests/sports-research-release.cjs'
+      - 'tests/sports-research-pricing.cjs'
+      - '.github/workflows/sports-research-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/sports-research-foundation.cjs
+      - run: node --check dist/sports-research-ui.js
+      - run: node --check dist/sports-research-history-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-history.cjs
+      - run: node --check dist/sports-research-tennis-elo-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-tennis-elo.cjs
+      - run: node --check dist/sports-research-performance-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-performance.cjs
+      - run: node --check dist/sports-research-diagnostics-ui.js
+      - run: node tests/sports-research-diagnostics.cjs
+      - run: node --check dist/sports-research-simulation-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-simulation.cjs
+      - run: node --check dist/sports-research-walk-ui.js
+      - run: node tests/sports-research-walk.cjs
+      - run: node tests/sports-research-release.cjs
+
+      - run: node --check dist/sports-research-pricing-ui.js
+      - run: node --check dist/sports-research-pricing-archive-ui.js
+      - run: node --check dist/sports-research-pricing-lab.js
+      - run: node --check dist/sports-research-pricing-integration-ui.js
+      - run: node --check dist/sports-research-pricing-mapping-ui.js
+      - run: node --check dist/sports-research-pricing-source-ui.js
+      - run: node --check dist/sports-research-pricing-dashboard-ui.js
+      - run: node --check dist/sports-research-pricing-backtest-ui.js
+      - run: node --check dist/sports-research-pricing-settlement-ui.js
+      - run: node --check dist/sports-research-pricing-score-ui.js
+      - run: node --check dist/sports-research-pricing-profit-periods-ui.js
+      - run: node --check dist/sports-research-pricing-period-evidence-ui.js
+      - run: node --check dist/sports-research-pricing-reconcile-ui.js
+      - run: node --check dist/sports-research-pricing-journal-ui.js
+      - run: node --check dist/sports-research-pricing-risk-ui.js
+      - run: node --check dist/sports-research-pricing-capital-ui.js
+      - run: node tests/sports-research-pricing.cjs
