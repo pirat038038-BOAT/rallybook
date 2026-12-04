@@ -1001,4 +1001,53 @@ function scorePortfolio(raw,scope,positions){
  return {positions:legs,scope:{period,unit},scenarios,exposure,complete,unknown,expected:complete?expected:null,roi:complete?expected/exposure:null,profitChance:win,lossChance:loss,flatChance:flat,worst,best,p05:complete?quantile(.05):null,median:complete?quantile(.5):null,p95:complete?quantile(.95):null,lowerTailMean:tail,summary:summary.map(r=>({...r,expected:r.unknown>0?null:r.expected}))};
 }
 
-if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio};
+
+function riskPathSimulation(raw){
+ const {groups,runs,seed,bankroll,lossLimit,confirmed}=raw||{};
+ if(confirmed!==true)throw Error("Confirm independent match groups and fixed hypothetical exposure");
+ if(![1000,5000,10000].includes(runs)||!Number.isInteger(seed)||seed<0||seed>4294967295||!Number.isFinite(bankroll)||bankroll<=0||bankroll>1e9||!Number.isFinite(lossLimit)||lossLimit<0||lossLimit>1e9)throw Error("Invalid simulation configuration");
+ if(!Array.isArray(groups)||groups.length<1||groups.length>50)throw Error("Use 1–50 distinct match groups");
+ const ids=new Set(),prepared=groups.map(g=>{
+  if(!g||typeof g.id!=="string"||!g.id.trim()||g.id.length>160||ids.has(g.id.trim()))throw Error("Unique match group IDs required");
+  ids.add(g.id.trim());
+  if(!Number.isFinite(g.exposure)||g.exposure<=0||g.exposure>2e8||!Array.isArray(g.outcomes)||g.outcomes.length<1||g.outcomes.length>2000)throw Error("Invalid match distribution");
+  let mass=0,expected=0;const points=[];
+  for(const o of g.outcomes){
+   if(!o||!Number.isFinite(o.p)||o.p<0||o.p>1||!Number.isFinite(o.net)||o.net< -g.exposure-1e-7||o.net>1e12)throw Error("Invalid modeled net or unresolved outcome");
+   if(o.p===0)continue;mass+=o.p;expected+=o.p*o.net;points.push({cdf:mass,net:o.net});
+  }
+  if(Math.abs(mass-1)>1e-8)throw Error("Match probability must total 100%");
+  for(const p of points)p.cdf/=mass;points.at(-1).cdf=1;
+  return {id:g.id.trim(),exposure:g.exposure,expected:expected/mass,points};
+ });
+ const totalExposure=prepared.reduce((s,g)=>s+g.exposure,0);
+ if(totalExposure>bankroll+1e-7)throw Error("Total hypothetical exposure exceeds starting capital");
+ let state=seed>>>0;
+ const rng=()=>{state=(state+0x6D2B79F5)>>>0;let t=state;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};
+ const sample=g=>{const u=rng();let lo=0,hi=g.points.length-1;while(lo<hi){const mid=(lo+hi)>>>1;if(u<g.points[mid].cdf)hi=mid;else lo=mid+1;}return g.points[lo].net;};
+ const outcomes=[],drawdowns=[],paths=Array.from({length:prepared.length+1},()=>[]);
+ let positive=0,negative=0,flat=0,breaches=0,drawdownBreaches=0,sum=0;
+ for(let i=0;i<runs;i++){
+  let net=0,peak=0,dd=0,breach=false;paths[0].push(bankroll);
+  for(let j=0;j<prepared.length;j++){net+=sample(prepared[j]);peak=Math.max(peak,net);dd=Math.max(dd,peak-net);if(net< -lossLimit-1e-8)breach=true;paths[j+1].push(bankroll+net);}
+  sum+=net;outcomes.push(net);drawdowns.push(dd);if(net>1e-8)positive++;else if(net< -1e-8)negative++;else flat++;if(breach)breaches++;if(dd>lossLimit+1e-8)drawdownBreaches++;
+ }
+ outcomes.sort((a,b)=>a-b);drawdowns.sort((a,b)=>a-b);
+ const q=(list,p)=>list[Math.max(0,Math.ceil(p*list.length)-1)];
+ const bands=paths.map((v,i)=>{v.sort((a,b)=>a-b);return {step:i,p05:q(v,.05),median:q(v,.5),p95:q(v,.95)};});
+ return {runs,seed,bankroll,lossLimit,totalExposure,groups:prepared.map(({id,exposure,expected})=>({id,exposure,expected})),exactExpected:prepared.reduce((s,g)=>s+g.expected,0),sampleMean:sum/runs,profitChance:positive/runs,lossChance:negative/runs,flatChance:flat/runs,lossLimitBreach:breaches/runs,drawdownLimitBreach:drawdownBreaches/runs,p05:q(outcomes,.05),median:q(outcomes,.5),p95:q(outcomes,.95),worstSample:outcomes[0],bestSample:outcomes.at(-1),lowerTailMean:outcomes.slice(0,runs/20).reduce((s,v)=>s+v,0)/(runs/20),medianDrawdown:q(drawdowns,.5),p95Drawdown:q(drawdowns,.95),bands};
+}
+function riskGroupsCSV(text){
+ const raw=csvRead(text);if(raw[0]?.map(v=>v.trim().toLowerCase()).join(",")!=="group_id,exposure,net,probability_percent")throw Error("Required header: Group_ID,Exposure,Net,Probability_percent");
+ const body=raw.slice(1).filter(r=>r.some(v=>v.trim()!==""));if(!body.length||body.length>10000)throw Error("Use 1–10,000 rows");
+ const groups=new Map();
+ for(const r of body){
+  if(r.length!==4||r.some(v=>v.trim()===""))throw Error("Missing risk distribution field");
+  const id=r[0].trim(),exposure=Number(r[1]);if(!groups.has(id))groups.set(id,{id,exposure,outcomes:[]});
+  const g=groups.get(id);if(g.exposure!==exposure)throw Error("Exposure differs within group "+id);
+  g.outcomes.push({net:Number(r[2]),p:Number(r[3])/100});
+ }
+ return [...groups.values()];
+}
+
+if(typeof module!=='undefined')module.exports={defaults,validate,calc,hedge,score,profit,review,csvRead,csvRows,stageRows,tests,backupRead,filterLog,groupReview,fixturePath,fixtureRows,archivePath,matchHistory,historyChartGroups,historyOverview,quoteReferenceKey,compareRecordedQuote,normalizeManualQuote,manualJournalRead,manualJournalChange,manualTrendGroups,combinedTrendGroups,publishedResult,resultMarker,workbookReport,validateFixtureResultTime,scoreMarketCheck,workbookFormulaReport,periodReview,comparePeriods,privateBundle,privateBundleRead,encryptPrivateBundle,decryptPrivateBundle,inspectPrivateBundle,vaultEnvelopeShape,vaultHistoryRead,vaultArchivePrevious,rotatePrivateEnvelope,vaultSlotKey,vaultStorageReport,copyPrivateEnvelope,backupIntervalMs,backupDigest,openBackupSession,encryptSessionBundle,activityAdd,studioHealth,activityArchiveRead,encryptActivityArchive,decryptActivityArchive,forecastAssumptions,forecastTwoWay,forecastDistribution,forecastRecord,forecastHistoryRead,scoreForecastRows,scoreForecastCSV,poissonScoreRows,scoreForecast,hedgePlanInput,hedgePlan,hedgeExecutionRows,hedgeExecutionStress,inPlayScoreRows,historicalMovement,scorePortfolioCSV,scorePortfolio,riskPathSimulation,riskGroupsCSV};
