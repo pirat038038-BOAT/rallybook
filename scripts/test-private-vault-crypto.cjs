@@ -1,0 +1,42 @@
+'use strict';
+// Exercises the actual inline vault cryptographic functions with Node WebCrypto.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {webcrypto}=require('node:crypto');
+const html=fs.readFileSync(path.join(__dirname,'../dist/account-database.html'),'utf8');
+const code=html.split('<script>')[1].split('</script>')[0];
+const core=code.slice(code.indexOf('const $='),code.indexOf('async function change(')).replace(/const permitted=.*?;\n/,'const permitted=true;\n');
+const run=new Function('crypto','assert',core+String.raw`
+return (async()=>{
+ const password='synthetic-test-password-2026',s=random(16),k=await derive(password,s);
+ assert.equal(k.extractable,false);assert.equal(k.algorithm.length,256);
+ const d=fresh();validate(d);
+ d.accounts.push({id:'bank',kind:'bank',name:'Synthetic bank',unit:'THB',opening:'10000'});
+ d.personal.rows.push({id:'mail',group:'email',values:{email:'synthetic@example.invalid'}});
+ wrSave(d,{name:'Synthetic site',domain:'example.invalid',username:'synthetic-user',category:'other',method:'password',manager:'none',secretRef:'',created:'',changed:'',life:'active',links:['p:mail','a:bank']},'web','2026-12-04');
+ d.tx.push({id:'t1',from:'bank',to:null,type:'deposit',amount:'2000',fee:'10',date:'2026-12-04',note:''});
+ bkRecord(d,'bk','2026-12-04','saved');qcCapture(d,'2026-12-04');validate(d);
+ const a=await pack(d,k,s),b=await pack(d,k,s);
+ assert.notEqual(a,b);assert.equal(a.includes('synthetic@example.invalid'),false);assert.equal(a.includes(password),false);
+ const env=parseEnvelope(a),other=parseEnvelope(b);
+ assert.notEqual(env.iv,other.iv);assert.equal(un64(env.iv).length,12);assert.equal(un64(env.salt).length,16);
+ const restored=await unpack(env,await derive(password,un64(env.salt)));
+ assert.deepEqual(restored,d);assert.deepEqual(backupInventory(restored),backupInventory(d));
+ assert.equal(perfLedgerIndex(restored).get('bank').balance,11990n);
+ const wrong=await derive('incorrect-test-password',s);await assert.rejects(()=>unpack(env,wrong));
+ const flip=(v)=>{const bytes=un64(v);bytes[0]^=1;return b64(bytes)};
+ for(const field of ['iv','cipher'])await assert.rejects(()=>unpack({...env,[field]:flip(env[field])},k));
+ await assert.rejects(async()=>unpack({...env,salt:flip(env.salt)},await derive(password,un64(flip(env.salt)))));
+ assert.throws(()=>parseEnvelope(JSON.stringify({...env,version:2})));
+ assert.throws(()=>parseEnvelope(JSON.stringify({...env,extra:true})));
+ assert.throws(()=>parseEnvelope(JSON.stringify({...env,cipher:'AAAA'})));
+ assert.throws(()=>parseEnvelope(a.slice(0,-2)));
+ const invalid=JSON.parse(JSON.stringify(d));invalid.websiteRegistry.items[0].links=['p:nonexistent'];
+ await assert.rejects(async()=>unpack(parseEnvelope(await pack(invalid,k,s)),k));
+ const legacy={version:1,accounts:[],tx:[],custom:{bank:[],bookmaker:[],crypto:[],cash:[]},hidden:{bank:[],bookmaker:[],crypto:[],cash:[]},order:{bank:[],bookmaker:[],crypto:[],cash:[]}};
+ const migrated=await unpack(parseEnvelope(await pack(legacy,k,s)),k);
+ assert.equal(migrated.accessPolicy.idle,5);assert.equal(migrated.qualityCases.length,0);assert.equal(migrated.personal.importAudit.length,0);
+ await assert.rejects(()=>pack({payload:'x'.repeat(16*1024*1024)},k,s));
+ console.log('Vault real WebCrypto round-trip, tamper, wrong password, migration and size tests passed');
+})();
+`);
+run(webcrypto,assert).catch(e=>{console.error(e);process.exitCode=1});
