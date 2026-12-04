@@ -375,6 +375,22 @@ const server=http.createServer((req,res)=>{
  await page.evaluate(()=>localStorage.setItem("rallybook.multi-period-review.history.v1","{\"version\":1,\"items\":[]} "));
  await page.locator("#scoreDbCopy").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ต้นทางเปลี่ยนหลัง Preview"));
  await page.evaluate(v=>localStorage.setItem("rallybook.multi-period-review.history.v1",v),beforeDb["rallybook.multi-period-review.history.v1"]);
+ // Recover a removed active collection, retaining the verified IndexedDB snapshot.
+ await page.evaluate(()=>localStorage.removeItem("rallybook.score-simulation.accounts.v1"));
+ await page.locator("#scoreDbRestorePreview").click();await page.waitForFunction(()=>document.querySelectorAll("#scoreDbRestoreGrid tbody tr").length>0);
+ assert.equal(await page.locator("#scoreDbRestoreApply").isDisabled(),true);
+ assert.equal(await page.evaluate(()=>localStorage.getItem("rallybook.score-simulation.accounts.v1")),null);
+ await page.locator("#scoreDbRestoreConfirm").check();
+ // A same-tab change after preview must block replacement.
+ await page.evaluate(()=>localStorage.setItem("rallybook.score-simulation.accounts.v1",'{"version":1,"pairs":[]}'));
+ await page.locator("#scoreDbRestoreApply").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("คลังเปลี่ยนหลัง Preview"));
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("rallybook.score-simulation.accounts.v1")).pairs.length),0);
+ await page.locator("#scoreDbRestorePreview").click();await page.waitForFunction(()=>document.querySelectorAll("#scoreDbRestoreGrid tbody tr").length>0);
+ await page.locator("#scoreDbRestoreConfirm").check();await page.locator("#scoreDbRestoreApply").click();
+ await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("เรียกคืน Local Storage ทั้ง 5 คลังและอ่านกลับตรวจผ่าน"));
+ assert.deepEqual(await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))),beforeDb);
+ await page.reload();await page.locator("#scoreDbCheck").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ข้อมูลตรงกับ Local Storage"));
+ console.log("IndexedDB recovery browser: explicit confirmation, stale destination rejection, restored collections and retained snapshot: PASS");
  await page.locator("#scoreDbClear").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ลบเฉพาะสำเนา IndexedDB แล้ว"));
  await page.locator("#scoreDbCheck").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ยังไม่มี snapshot"));
  assert.deepEqual(await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))),beforeDb);
