@@ -212,6 +212,58 @@ function scoreQuality(report,by="sport"){
 
 
 /* Read-only structural QA. No credential values or row contents in findings. */
+
+/* Read-only cross-period score QA. Never infer missing periods or change a result.
+ * FT/period units and competition rules are not explicitly stored in Rev37:
+ * all cross-period findings are advisory, not settlement decisions. */
+function periodQuality(db){
+ const out=[],matches=new Map(),periods=new Map(),sportMap={
+  football:"football","ฟุตบอล":"football",basketball:"basketball","บาสเกตบอล":"basketball","บาสเก็ตบอล":"basketball",
+  tennis:"tennis","เทนนิส":"tennis",volleyball:"volleyball","วอลเลย์บอล":"volleyball",
+  badminton:"badminton","แบดมินตัน":"badminton","แบตมินตัน":"badminton"};
+ for(const m of db["MATCH DB"]){if(!Array.isArray(m)||m.length!==schemas["MATCH DB"].headers.length)continue;const k=norm(m[0]);if(k)matches.set(k,matches.has(k)?null:m);}
+ for(const [i,r] of db["SCORE DB"].entries()){
+  if(!Array.isArray(r)||r.length!==schemas["SCORE DB"].headers.length)continue;
+  const k=norm(r[1]),p=val(r[2]).toUpperCase();if(!matches.get(k)||!p)continue;
+  if(!periods.has(k))periods.set(k,new Map());const group=periods.get(k);
+  group.set(p,group.has(p)?null:{r,i});
+ }
+ const pair=e=>e&&same(e.r[5],"FINAL")&&same(e.r[9],"OK")&&score(e.r[3])&&score(e.r[4])?[Number(e.r[3]),Number(e.r[4])]:null;
+ const differs=(a,b)=>a[0]!==b[0]||a[1]!==b[1],below=(a,b)=>a[0]<b[0]||a[1]<b[1],sum=ps=>ps.reduce((s,p)=>[s[0]+p[0],s[1]+p[1]],[0,0]);
+ const flag=(e,code,field)=>out.push({row:e.i,code,field});
+ for(const [id,g] of periods){
+  const m=matches.get(id),sport=sportMap[norm(m[3])];
+  if(!sport||["CANCELLED","CANCELED","WALKOVER","WITHDRAWN","RETIRED","ABANDONED","POSTPONED"].some(x=>same(m[12],x)))continue;
+  const ft=g.get("FT"),f=pair(ft);
+  if(sport==="football"){
+   const ht=pair(g.get("HT")),h1=pair(g.get("1H")),h2=pair(g.get("2H"));
+   if(ht&&h1&&differs(ht,h1))flag(g.get("1H"),"HT / 1H CONFLICT","HT / 1H");
+   if(f){
+    const first=ht&&h1&&differs(ht,h1)?null:ht||h1;
+    if(first&&below(f,first)||h2&&below(f,h2))flag(ft,"FT BELOW HALF SCORE","FT / HT / 1H / 2H");
+    else if(first&&h2&&differs(f,sum([first,h2])))flag(ft,"FOOTBALL PERIOD SUM REVIEW","FT / 1H / 2H");
+   }
+  }else if(sport==="basketball"&&f){
+   const qs=["Q1","Q2","Q3","Q4"].map(p=>pair(g.get(p)));
+   if(qs.every(Boolean)){
+    const reg=sum(qs),ot=pair(g.get("OT"));
+    if(below(f,reg))flag(ft,"FT BELOW QUARTER SUM","FT / Q1–Q4");
+    else if(ot&&differs(f,sum([reg,ot])))flag(ft,"BASKETBALL OT SUM REVIEW","FT / Q1–Q4 / OT");
+    else if(!ot&&differs(f,reg))flag(ft,"BASKETBALL EXTRA SCORE REVIEW","FT / Q1–Q4 / OT");
+   }
+  }else if(["tennis","volleyball","badminton"].includes(sport)){
+   const limit=sport==="badminton"?3:5,sets=[];
+   for(let n=1;n<=limit;n++){const e=g.get("SET"+n),p=pair(e);if(p){sets.push({n,p});if(p[0]===p[1])flag(e,"FINAL SET TIED REVIEW","SET"+n);}}
+   // Only inspect a plausible set-count FT, never treat game/point totals as sets.
+   if(f&&f[0]+f[1]>0&&f[0]+f[1]<=limit&&sets.length===f[0]+f[1]&&sets.every((s,i)=>s.n===i+1&&s.p[0]!==s.p[1])){
+    const tally=sum(sets.map(s=>s.p[0]>s.p[1]?[1,0]:[0,1]));
+    if(differs(f,tally))flag(ft,"SET TALLY REVIEW","FT / SET1–SET"+limit);
+   }
+  }
+ }
+ return out;
+}
+
 function databaseQuality(db){
  const names=Object.keys(schemas),indexes=new Map(),findings=[],summary=[],bad=new Map();
  for(const t of names){
@@ -242,7 +294,7 @@ function databaseQuality(db){
   if(t==="CRYPTO WALLET"&&!nonnegative(r[6]))mark("INVALID OPENING QUANTITY",sc.headers[6]);
   if(t==="CRYPTO TX"){if(!positive(r[5]))mark("INVALID QUANTITY",sc.headers[5]);if(present(r[6])&&!nonnegative(r[6]))mark("INVALID FEE",sc.headers[6]);}
   if(t==="SIM SCORE")for(const j of [3,4])if(!score(r[j]))mark("INVALID SCORE",sc.headers[j]);
- });const list=findings.filter(x=>x.table===t),n=db[t].length;summary.push({table:t,rows:n,flagged:bad.get(t).size,clean:n-bad.get(t).size,errors:list.filter(x=>x.severity==="ERROR").length,warnings:list.filter(x=>x.severity==="WARN").length,cleanPct:n?100*(n-bad.get(t).size)/n:null});}
+ });if(t==="SCORE DB")for(const x of periodQuality(db))add(t,x.row,x.code,"WARN",x.field);const list=findings.filter(x=>x.table===t),n=db[t].length;summary.push({table:t,rows:n,flagged:bad.get(t).size,clean:n-bad.get(t).size,errors:list.filter(x=>x.severity==="ERROR").length,warnings:list.filter(x=>x.severity==="WARN").length,cleanPct:n?100*(n-bad.get(t).size)/n:null});}
  return {summary,findings,totalRows:summary.reduce((n,r)=>n+r.rows,0),flagged:summary.reduce((n,r)=>n+r.flagged,0)};
 }
 
