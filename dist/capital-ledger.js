@@ -31,7 +31,8 @@ function validate(s,now=today()){
  for(const r of a){
  if(!r||typeof r.id!=="string"||!/^FI-[A-Z0-9_-]{1,24}$/.test(r.id)||ids.has(r.id)||!/^FIN-C0[1-6]$/.test(r.topic)||!date(r.occurred)||!str(r.description,500)||!r.description||!str(r.evidence,500)||!r.evidence||!(r.loss===null||centsOK(r.loss))||!["open","action","verify","closed"].includes(r.status)||!str(r.owner,100)||!str(r.correct,500)||!str(r.prevent,500)||!str(r.criterion,500)||!str(r.result,500)||!str(r.verifyEvidence,500)||!str(r.parent,27)||!(r.due===null||dayOK(r.due)&&r.due>=r.occurred)||!(r.implemented===null||date(r.implemented)&&r.implemented>=r.occurred)||!(r.verified===null||date(r.verified)&&r.implemented!==null&&r.verified>=r.implemented))throw Error("เหตุการณ์หรือข้อมูล CAPA ไม่ถูกต้อง: "+(r?.id||""));
  if(["verify","closed"].includes(r.status)&&!(r.owner&&r.correct&&r.prevent&&r.criterion&&r.due&&r.implemented))throw Error("รอตรวจ/ปิดต้องมีผู้รับผิดชอบ แผนแก้ไข ป้องกัน เกณฑ์ วันเป้า และวันดำเนินจริง");
- if(r.status==="closed"&&!(r.verified&&r.result&&r.verifyEvidence))throw Error("ปิด CAPA ต้องมีวันตรวจ ผลตรวจ และหลักฐานตรวจประสิทธิผล");
+ if(!["unknown","pass","fail"].includes(r.outcome)||r.outcome!=="unknown"&&!(r.verified&&r.result&&r.verifyEvidence))throw Error("ผลตรวจต้องมีวันตรวจ ผลตรวจ และหลักฐาน");
+ if(r.status==="closed"&&!(r.outcome==="pass"&&r.verified&&r.result&&r.verifyEvidence))throw Error("ปิด CAPA ต้องบันทึกผลผ่าน พร้อมวันตรวจ ผลตรวจ และหลักฐานตรวจประสิทธิผล");
  ids.add(r.id);map.set(r.id,r)}
  for(const r of a)if(r.parent){const p=map.get(r.parent);if(!p||p.topic!==r.topic||p.status!=="closed"||!p.verified||p.verified>=r.occurred)throw Error("เหตุซ้ำต้องอ้างเหตุเดิมหมวดเดียวกันที่ปิดและตรวจแล้วก่อนวันเกิดเหตุใหม่")}
  }
