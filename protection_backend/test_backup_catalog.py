@@ -115,5 +115,40 @@ class CatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.catalog.monitoring_summary(value)
 
+    def seed_series(self):
+        with self.catalog.connect() as db:
+            db.executemany("INSERT INTO backup_history(created_utc,kind,name,status,size_bytes) VALUES (?,?,?,?,?)",[
+                ("2026-11-30T16:59:59+00:00","daily","outside","success",999),
+                ("2026-11-30T17:00:00+00:00","daily","a","success",100),
+                ("2026-12-01T05:00:00+00:00","daily","b","failed",None),
+                ("2026-12-01T17:00:00+00:00","manual","c","pending",None),
+                ("2026-12-03T17:00:00+00:00","daily","outside-end","success",999)])
+
+    def test_series_daily_bangkok_boundaries(self):
+        self.seed_series()
+        rows=self.catalog.monitoring_series("2026-12-01","2026-12-03")["records"]
+        self.assertEqual([r["period"] for r in rows],["2026-12-01","2026-12-02","2026-12-03"])
+        self.assertEqual([r["total"] for r in rows],[2,1,0])
+        self.assertEqual([r["success_rate"] for r in rows],[50,None,None])
+        self.assertEqual(sum(r["recorded_bytes"] for r in rows),100)
+
+    def test_series_periods_and_filter(self):
+        self.seed_series()
+        for period,label in (("weekly","2026-11-30"),("monthly","2026-12-01"),("yearly","2026-01-01")):
+            rows=self.catalog.monitoring_series("2026-12-01","2026-12-03",period,"daily")["records"]
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows[0]["period"],label)
+            self.assertEqual(rows[0]["total"],2)
+            self.assertEqual(rows[0]["pending"],0)
+
+    def test_series_year_boundary(self):
+        rows=self.catalog.monitoring_series("2026-12-31","2027-01-01","yearly")["records"]
+        self.assertEqual([r["period"] for r in rows],["2026-01-01","2027-01-01"])
+
+    def test_series_invalid_requests(self):
+        for args in (("2026-02-30","2026-03-01"),("2026-12-02","2026-12-01"),("2025-01-01","2026-12-01"),("20261201","2026-12-01"),("2026-12-01","2026-12-01","hourly"),("2026-12-01","2026-12-01","daily","invalid")):
+            with self.assertRaises(ValueError):
+                self.catalog.monitoring_series(*args)
+
 if __name__=="__main__":
     unittest.main()
