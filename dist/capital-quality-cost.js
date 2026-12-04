@@ -28,7 +28,7 @@ function renderQualityCosts(){if(!$("qcRows"))return;const b=$("qcRows"),c=$("qc
  qualityCharts(x);put("qcNotice","แสดง "+Math.min(200,x.a.length)+" / "+x.a.length+" รายการ · ยอดเฉพาะที่บันทึก ไม่รับรองความครบถ้วน");$("qcExport").disabled=!x.a.length;$("qcPeriodExport").disabled=!x.a.length
 }
 function initQualityCosts(){const m=today().slice(0,7);$("qcFrom").value=m.slice(0,4)+"-01";$("qcTo").value=m;resetQualityCostForm();for(const k of ["qcFrom","qcTo"])$(k).addEventListener("change",renderQualityCosts);
- $("qcForm").addEventListener("submit",e=>{e.preventDefault();try{const r=qualityRead(),n=qualitySave(state,r);if((state.qualityCosts||[]).some(x=>x.id===r.id)&&!confirm("แก้ไขรายการต้นทุนรหัสเดิม?"))return;state=n;renderQualityCosts();put("qcMessage","บันทึกแล้ว · ไม่เปลี่ยนยอด Ledger หรือ Incident")}catch(e){put("qcMessage",e.message)}});
+ $("qcForm").addEventListener("submit",e=>{e.preventDefault();try{const r=qualityRead(),n=qualitySave(state,r);if((state.qualityCosts||[]).some(x=>x.id===r.id)&&!confirm("แก้ไขรายการต้นทุนรหัสเดิม?"))return;state=n;renderQualityCosts();if(typeof renderFinancialRiskMaster==="function")renderFinancialRiskMaster();put("qcMessage","บันทึกแล้ว · ไม่เปลี่ยนยอด Ledger หรือ Incident")}catch(e){put("qcMessage",e.message)}});
  $("qcClear").addEventListener("click",resetQualityCostForm);
  for(const [id,fn,name] of [["qcExport",qualityCsv,"rallybook-quality-costs.csv"],["qcPeriodExport",qualityPeriodCsv,"rallybook-quality-cost-periods.csv"]])$(id).addEventListener("click",()=>{try{download(csvText(fn(readQualitySummary())),name,"text/csv;charset=utf-8")}catch(e){put("qcNotice",e.message)}});renderQualityCosts()}
 if(typeof document!=="undefined")initQualityCosts();
