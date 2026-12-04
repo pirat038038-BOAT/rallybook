@@ -1,0 +1,29 @@
+name: Protection backup browser tests
+on:
+  push:
+    branches: [feature/self-control-protection-mvp]
+    paths:
+      - 'dist/protection-backup-monitor*'
+      - 'protection_backend/browser_tests/**'
+      - '.github/workflows/protection-browser-tests.yml'
+  pull_request:
+    paths:
+      - 'dist/protection-backup-monitor*'
+      - 'protection_backend/browser_tests/**'
+      - '.github/workflows/protection-browser-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test dependency
+        run: npm install --no-save --package-lock=false playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node --test protection_backend/browser_tests/backup-monitor.cjs
