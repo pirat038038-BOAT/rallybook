@@ -27,6 +27,10 @@
     "37|2026-2027": {
       "reason": "provider_plan_restricted",
       "checkedAt": "2026-12-04T15:24:17.135375+00:00"
+    },
+    "93|2026-2027": {
+      "reason": "provider_plan_restricted",
+      "checkedAt": "2026-12-04T17:26:21.630063+00:00"
     }
   }
 }
