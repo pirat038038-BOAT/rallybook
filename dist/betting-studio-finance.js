@@ -67,7 +67,7 @@ function actualLedger(db){
   if(ok){if(a){a.out+=v+f;if(net)a.net-=v;}if(b){b.in+=v;if(net)b.net+=v;}if(net)posted.set(ref,delta);}
   tx.push({id:r[0],date:String(r[1]??"").trim(),type,from:r[4],to:r[5],reference:r[10],currency,status,amount:reason?null:money(v),fee:reason?null:money(f),source:reason?null:money(ok&&a?-(v+f):0),destination:reason?null:money(ok&&b?v:0),qa:reason||(!ok?"NOT POSTED":"RECORDED")});
  }
- for(const [id,r] of bets){if(!r){mark("BET DB",id,"Duplicate bill ID");continue;}const a=accounts.get(key(r[2])),m=matches.get(key(r[1])),s=scores.get(sk(r[1],r[12])),st=key(r[22]);const confirmed=m&&!["CANCELLED","CANCELED","RETIRED","WALKOVER","WITHDRAWN","ABANDONED","POSTPONED"].includes(key(m[12]))&&s&&key(s[5])==="FINAL"&&key(s[9])==="OK";
+ for(const [id,r] of bets){if(!r){mark("BET DB",id,"Duplicate bill ID");continue;}const a=accounts.get(key(r[2])),m=matches.get(key(r[1])),s=scores.get(sk(r[1],r[12])),st=key(r[22]);const confirmed=m&&!["CANCELLED","CANCELED","RETIRED","WALKOVER","WITHDRAWN","ABANDONED","POSTPONED"].includes(key(m[12]))&&s&&key(s[5])==="FINAL"&&key(s[9])==="OK"&&[s[3],s[4]].every(v=>String(v??"").trim()!==""&&Number.isSafeInteger(Number(v))&&Number(v)>=0);
   const raw=confirmed&&a&&a.group==="BOOKMAKER"&&a.currency===key(r[20])?C.profit(r,s[3],s[4]):null;
   const expected=Number.isFinite(raw)&&Math.abs(raw)<=1e10?Math.sign(raw)*Math.round((Math.abs(raw)+Number.EPSILON)*100):null,actual=posted.has(id)?posted.get(id):null;
   const status=!a||a.group!=="BOOKMAKER"||a.currency!==key(r[20])?"ACCOUNT REVIEW":actual!==null&&expected===null?"RECORDED / SCORE REVIEW":expected===null?["VOID","CANCELLED","REFUND"].includes(st)?"EXCEPTION / NO EXPECTATION":"WAITING / REVIEW":actual===null?expected===0?"ZERO EXPECTED / NOT VERIFIED":"AWAITING RECORDED NET":expected===actual?"MATCHED":"DIFFERENCE";
@@ -117,4 +117,33 @@ function linkedMoneyReport(db,{currency="THB",group="ALL",account="",by="month",
  return {currency,group,account,by,summary,rows,accounts:accounts.length,undated:undated.length,excluded:ledger.tx.filter(t=>t.currency===currency&&t.qa!=="RECORDED"&&t.qa!=="NOT POSTED"&&(ids.has(norm(t.from))||ids.has(norm(t.to)))).length,issues:ledger.issues.length};
 }
 
-return {calculate,derived,masked,fields,secret,actualLedger,linkedMoneyReport};});
+
+/* Shared read model for account tables and finance reports. Legacy crypto
+ * calculations remain separate; score-derived cash is never merged in. */
+function unifiedFinance(db){
+ const actual=actualLedger(db),legacy=calculate(db),accounts=new Map(actual.accounts.map(a=>[norm(a.id),a])),txIndex=new Map();
+ for(const t of actual.tx){const k=norm(t.id);txIndex.set(k,txIndex.has(k)?null:t);}
+ const quality=actual.issues.concat(legacy.issues.filter(x=>x.table.startsWith("CRYPTO")));
+ const comparisons=actual.accounts.map(a=>{
+  const group=actual.settlements.filter(r=>norm(r.account)===norm(a.id)&&r.currency===a.currency);
+  const paired=group.filter(r=>r.expected!==null&&r.recorded!==null);
+  const sum=(rs,k)=>rs.reduce((n,r)=>n+Math.round(r[k]*100),0)/100;
+  return {id:a.id,group:a.group,currency:a.currency,opening:a.opening,closing:a.balance,recordedNet:a.net,bills:group.length,paired:paired.length,matched:paired.filter(r=>r.status==="MATCHED").length,expectedPaired:paired.length?sum(paired,"expected"):null,recordedPaired:paired.length?sum(paired,"recorded"):null,difference:paired.length?sum(paired,"difference"):null,awaiting:group.filter(r=>r.status==="AWAITING RECORDED NET"||r.status==="ZERO EXPECTED / NOT VERIFIED").length,review:a.review};
+ });
+ return {actual,legacy,accounts,txIndex,quality,comparisons};
+}
+function recordedDerived(db,t,r,model=unifiedFinance(db)){
+ const a=r.slice(),id=norm(r[0]);
+ if(t==="BANK DB"||t==="WEB DB"){
+  const x=model.accounts.get(id);
+  if(t==="BANK DB")Object.assign(a,{20:x?.table===t?x.in:"",21:x?.table===t?x.out:"",22:x?.table===t?x.balance:""});
+  else{
+   Object.assign(a,{33:x?.table===t?x.in:"",34:x?.table===t?x.out:"",35:x?.table===t?x.net:"",36:x?.table===t?x.balance:"",37:"",38:""});
+   const bank=db["BANK DB"].filter(b=>norm(b[0])===norm(r[23])&&norm(r[23]));Object.assign(a,{24:bank.length===1?bank[0][1]:"",25:bank.length===1?bank[0][2]:"",26:bank.length===1?bank[0][3]:"",27:bank.length===1?bank[0][6]:""});
+  }return a;
+ }
+ if(t==="FINANCE TX"){const x=model.txIndex.get(id);Object.assign(a,{12:x?.source??"",13:x?.destination??"",14:x?.qa||"DUPLICATE / UNKNOWN"});return a;}
+ return derived(db,t,r,model.legacy);
+}
+
+return {calculate,derived,masked,fields,secret,actualLedger,linkedMoneyReport,unifiedFinance,recordedDerived};});
