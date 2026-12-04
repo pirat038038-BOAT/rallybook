@@ -185,3 +185,23 @@ const closed=C.transitionIssue(fixedIssue,opened,"QA-test","CLOSED",{...meta,utc
 const reopened=C.transitionIssue(issueDb,closed,"QA-test","OPEN",{...meta,utc:"2026-12-04T12:02:00.000Z"});assert.equal(reopened[0].events.length,3);assert.equal(opened[0].events.length,1);
 assert.equal(C.issueReview(C.empty(),opened)[0].verification,"IDENTITY UNRESOLVED");assert.throws(()=>C.transitionIssue(C.empty(),opened,"QA-test","CLOSED",meta));assert.throws(()=>C.registerIssue({...issueDb,"SCORE DB":[...issueDb["SCORE DB"],issueDb["SCORE DB"][0]]},[],finding,meta));assert.throws(()=>C.validateIssues([{...opened[0],events:[{...opened[0].events[0],status:"CLOSED"}]}]));assert.deepEqual(C.validateIssues(undefined),[]);
 console.log("PASS: QA issue registration, verified closure, recurrence, missing/duplicate identity, event validation and nonmutation");
+
+const vPre=C.scoreUpdate(liveDb,{...opt,mode:"sim",a:"1",b:"1"}),vAfter=C.scoreUpdate(end.next,{...opt,mode:"sim",a:"4",b:"1"});
+function vRow(utc,update,mode,a,b,legacy=false){const e=C.scoreEvent(update,{...opt,mode,a,b});if(legacy)delete e.matchStatus;return [utc,"DB SCORE EVENT",JSON.stringify(e),1];}
+const vLog=[
+ vRow("2026-12-03T13:04:00Z",vAfter,"sim","4","1"),
+ ...eventLog,
+ vRow("2026-12-03T12:59:00Z",vPre,"sim","1","1"),
+ vRow("2026-12-03T12:58:00Z",vPre,"sim","1","1",true)
+];
+const vBefore=JSON.stringify([vLog,end.next]),versions=C.simulationVersions(end.next,vLog,"LIVE1","FT");
+assert.deepEqual(versions.rows.map(r=>r.phase),["UNKNOWN","PRE STATUS","LIVE STATUS","RESULT KNOWN"]);
+assert.deepEqual(versions.rows.map(r=>r.version),[1,2,3,4]);assert.equal(versions.rows[2].changeA,1);assert.equal(versions.rows[2].errorA,1);assert.equal(versions.rows[3].errorA,-1);assert.equal(versions.rows[2].absoluteError,1);assert.equal(versions.summary.find(r=>r.phase==="PRE STATUS").mae,2);
+assert.equal(C.simulationVersions(live.next,vLog,"LIVE1","FT").rows[1].exact,null);
+assert.equal(C.simulationVersions(end.next,vLog,"LIVE1","1H").rows.length,0);
+assert.equal(JSON.stringify([vLog,end.next]),vBefore);
+const vPending=[vRow("2026-12-03T13:04:00Z",vPre,"sim","1","1"),vRow("2026-12-03T13:03:00Z",end,"pending","3","1")];
+assert.equal(C.simulationVersions(end.next,vPending,"LIVE1","FT").rows[0].phase,"RESULT KNOWN");
+const vRetired={...end.next,"MATCH DB":end.next["MATCH DB"].map(r=>r.map((v,j)=>j===12?"RETIRED":v))};assert.equal(C.simulationVersions(vRetired,vLog,"LIVE1","FT").actual,null);
+assert.equal(C.simulationVersions(end.next,[vRow("2026-12-03T13:03:00Z",vPre,"sim","1","1"),vPending[1]],"LIVE1","FT").rows[0].phase,"UNKNOWN");
+console.log("PASS: recorded simulation versions, local phase evidence, pending result barrier, legacy uncertainty, actual error and no mutation");
