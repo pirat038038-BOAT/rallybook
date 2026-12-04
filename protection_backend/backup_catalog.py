@@ -107,3 +107,52 @@ class BackupCatalog:
                 "last_verification_utc":verified,
                 "verification":{**{k:checks.get(k,0) for k in ("match","mismatch","unavailable")},"unchecked":checks.get(None,0)},
                 "recorded_success_bytes":recorded_bytes}
+
+    def monitoring_series(self, start, end, period="daily", kind="all"):
+        """Aggregate by backup start date in UTC+7; include empty periods."""
+        from datetime import date, timedelta
+        if period not in ("daily","weekly","monthly","yearly"):
+            raise ValueError("Invalid period")
+        if kind not in ("all","manual","daily","weekly","monthly","yearly"):
+            raise ValueError("Invalid backup kind")
+        def parse(value):
+            if not isinstance(value,str):
+                raise ValueError("Invalid date")
+            d=date.fromisoformat(value)
+            if d.isoformat()!=value:
+                raise ValueError("Invalid date format")
+            return d
+        a,b=parse(start),parse(end)
+        if not 0<=(b-a).days<=366 or a.year<1970 or b.year>9998:
+            raise ValueError("Invalid date range")
+        def bucket(d):
+            if period=="weekly":
+                return d-timedelta(days=d.weekday())
+            if period=="monthly":
+                return d.replace(day=1)
+            if period=="yearly":
+                return d.replace(month=1,day=1)
+            return d
+        rows={}
+        for offset in range((b-a).days+1):
+            key=bucket(a+timedelta(days=offset)).isoformat()
+            rows.setdefault(key,{"period":key,"success":0,"failed":0,"pending":0,"recorded_bytes":0})
+        tz=timezone(timedelta(hours=7))
+        lo=datetime.combine(a,datetime.min.time(),tzinfo=tz).astimezone(timezone.utc).isoformat()
+        hi=datetime.combine(b+timedelta(days=1),datetime.min.time(),tzinfo=tz).astimezone(timezone.utc).isoformat()
+        with self.connect() as db:
+            for row in db.execute("""SELECT date(created_utc,'+7 hours') AS day,status,
+                COUNT(*) AS n,COALESCE(SUM(size_bytes),0) AS bytes
+                FROM backup_history WHERE created_utc>=? AND created_utc<?
+                AND (?='all' OR kind=?) GROUP BY day,status""",(lo,hi,kind,kind)):
+                key=bucket(date.fromisoformat(row["day"])).isoformat()
+                item=rows[key]
+                item[row["status"]]+=row["n"]
+                if row["status"]=="success":
+                    item["recorded_bytes"]+=row["bytes"]
+        for item in rows.values():
+            n=item["success"]+item["failed"]
+            item["total"]=n+item["pending"]
+            item["success_rate"]=100*item["success"]/n if n else None
+        return {"start":start,"end":end,"period":period,"kind":kind,
+                "timezone":"Asia/Bangkok","records":list(rows.values())}
