@@ -2,7 +2,7 @@
 const INCIDENT_TOPICS={"FIN-C01":"ธุรกรรม","FIN-C02":"ยอดทรัพย์สิน","FIN-C03":"งบและเงินออม","FIN-C04":"เงินสำรอง","FIN-C05":"สมมติฐานและเป้าหมาย","FIN-C06":"อารมณ์และการไล่คืนทุน"};
 const INCIDENT_STATUS={open:"เปิด",action:"กำลังแก้ไข",verify:"รอตรวจ",closed:"ปิดตามผลตรวจที่บันทึก"};
 const INC_FIELDS=["id","topic","occurred","description","evidence","loss","status","owner","correct","prevent","criterion","result","verifyEvidence","parent","due","implemented","verified","outcome"];
-function incidentSave(s,r,now=today()){const n=copy(s),a=n.finIncidents||[];n.finIncidents=[...a.filter(x=>x.id!==r.id),Object.fromEntries(INC_FIELDS.map(k=>[k,r[k]]))];return validate(n,now)}
+function incidentSave(s,r,now=today()){const n=copy(s),a=n.finIncidents||[];const old=a.find(x=>x.id===r.id);n.finIncidents=[...a.filter(x=>x.id!==r.id),Object.fromEntries(INC_FIELDS.map(k=>[k,r[k]]))];for(const x of n.incidentExposure||[])if([old,r].some(v=>v&&v.topic===x.topic&&v.occurred.slice(0,7)===x.period))x.review=true;return validate(n,now)}
 function incidentSummary(s,from,to,now=today()){
  if(!dayOK(from)||!dayOK(to)||from>to||to>now)throw Error("ช่วงวันที่ไม่ถูกต้อง");
  const a=(s.finIncidents||[]).filter(r=>r.occurred>=from&&r.occurred<=to).sort((a,b)=>a.occurred.localeCompare(b.occurred)||a.id.localeCompare(b.id));
@@ -29,7 +29,7 @@ function renderIncidents(){if(!$("incFrom"))return;const b=$("incRows"),p=$("inc
  incidentCharts(x);put("incNotice","แสดง "+Math.min(200,x.total)+" / "+x.total+" รายการ; กราฟ 24 เดือนที่มีบันทึกล่าสุด · ไม่ใช่อัตราเกิดเหตุจริง");$("incExport").disabled=!x.total;$("incTrendExport").disabled=!x.total
 }
 function initIncidents(){const now=today();$("incFrom").value=now.slice(0,4)+"-01-01";$("incTo").value=now;resetIncidentForm();for(const k of ["incFrom","incTo"])$(k).addEventListener("change",renderIncidents);
- $("incForm").addEventListener("submit",e=>{e.preventDefault();try{const r=incidentRead(),n=incidentSave(state,r);if((state.finIncidents||[]).some(x=>x.id===r.id)&&!confirm("ยืนยันแก้ไขเหตุการณ์รหัสเดิม?"))return;state=n;renderIncidents();put("incMessage","บันทึกแล้ว · ข้อมูลและผลตรวจจากผู้ใช้")}catch(e){put("incMessage",e.message)}});
+ $("incForm").addEventListener("submit",e=>{e.preventDefault();try{const r=incidentRead(),n=incidentSave(state,r);if((state.finIncidents||[]).some(x=>x.id===r.id)&&!confirm("ยืนยันแก้ไขเหตุการณ์รหัสเดิม?"))return;state=n;renderIncidents();if(typeof renderExposure==="function")renderExposure();put("incMessage","บันทึกแล้ว · ข้อมูลและผลตรวจจากผู้ใช้")}catch(e){put("incMessage",e.message)}});
  $("incClear").addEventListener("click",resetIncidentForm);
  for(const [id,fn,name] of [["incExport",incidentCsv,"rallybook-financial-incidents.csv"],["incTrendExport",incidentTrendCsv,"rallybook-financial-incident-trend.csv"]])$(id).addEventListener("click",()=>{try{const x=incidentSummary(state,$("incFrom").value,$("incTo").value);download(csvText(fn(x)),name,"text/csv;charset=utf-8")}catch(e){put("incNotice",e.message)}});renderIncidents()}
 if(typeof document!=="undefined")initIncidents();
