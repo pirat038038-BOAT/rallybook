@@ -132,3 +132,11 @@ assert.deepEqual(flaggedPeriod,[
 assert.equal(JSON.stringify(periodDb),periodBefore);
 assert.equal(periodQA.summary.find(x=>x.table==="SCORE DB").warnings,8); // includes pending final
 console.log("PASS: five-sport period QA, confirmed-only, unknown-unit/exception/duplicate safeguards and no mutation");
+
+
+const qh1=C.qualityCheckpoint(dq,"MANUAL"),qh2=C.qualityCheckpoint(C.databaseQuality(C.empty()),"IMPORT");
+assert.ok(!JSON.stringify(qh1).includes("PRIVATE-DO-NOT-EXPORT"));
+const ql=[["2026-12-04T18:00:00Z","DB QUALITY CHECKPOINT",JSON.stringify(qh2),1],["2026-12-04T17:01:00Z","DB QUALITY CHECKPOINT",JSON.stringify(qh1),1],["2026-12-04T16:59:00Z","DB QUALITY CHECKPOINT",JSON.stringify(qh1),1],["2026-12-04T17:30:00Z","DB QUALITY CHECKPOINT","{}",1]];
+const dailyQ=C.qualityHistory(ql);assert.equal(dailyQ.accepted,3);assert.equal(dailyQ.rows.length,2);assert.equal(dailyQ.rows[0].date,"2026-12-04");assert.equal(dailyQ.rows[1].date,"2026-12-05");assert.equal(dailyQ.rows[1].scans,2);assert.equal(dailyQ.rows[1].rows,0);assert.equal(dailyQ.rows[1].cleanPct,null);assert.equal(dailyQ.rows[1].flaggedChange,-5);assert.equal(dailyQ.rows[1].qualityChange,null);
+assert.equal(C.qualityHistory(ql,{period:"week"}).rows[0].period,"2026-11-30");assert.equal(C.qualityHistory(ql,{period:"month"}).rows[0].scans,3);assert.equal(C.qualityHistory(ql,{period:"year"}).rows[0].period,"2026");assert.equal(C.qualityHistory(ql,{table:"MATCH DB",to:"2026-12-04"}).rows[0].flagged,2);assert.throws(()=>C.qualityHistory(ql,{from:"2026-02-30"}));assert.throws(()=>C.qualityHistory(ql,{table:"BAD"}));assert.throws(()=>C.qualityCheckpoint({summary:[]}));assert.equal(C.qualityHistory([]).rows.length,0);
+console.log("PASS: QA history checkpoints, latest per period, Thai midnight boundary, empty tables, malformed events and aggregate-only privacy");
