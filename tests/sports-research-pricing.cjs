@@ -219,3 +219,23 @@ const reportSheets=Reconcile.sheets([rowProfit],st,Settlement,PeriodProfit,Dashb
 for(const id of ['rec-file','rec-audit','rec-match-export','rec-xlsx','rec-error-export'])assert.ok(ids.includes(id),id);
 console.log('Reconciliation: exact cents, returns/fees, pending, duplicate statements, unmatched records, grouped totals and seven-sheet report passed.');
 }
+
+{
+const Journal=require('../dist/sports-research-pricing-journal.js');
+const ts='2026-12-04T10:00:00.000Z',p={...rowProfit,statusB:'Pending'},q={...rowProfit,statusB:'Loss'};
+let j=Journal.append([],'Add',[{after:p}],'Manual entry',ts,Settlement);
+assert.equal(j.length,1);assert.equal(j[0].before,null);assert.equal(j[0].afterOpen,100000);assert.equal(j[0].afterNet,80000);
+j=Journal.append(j,'Replace',[{before:p,after:q}],'Verified statement',ts,Settlement);
+assert.equal(j.length,2);assert.equal(j[1].seq,2);assert.equal(j[1].deltaNet,-100000);assert.equal(j[1].afterOpen,0);assert.ok(j[1].changed.includes('statusB'));
+assert.equal(Journal.append(j,'Replace',[{before:q,after:q}],'No change',ts,Settlement).length,2);
+assert.throws(()=>Journal.append(j,'Replace',[{before:p,after:q}],' ',ts,Settlement));
+assert.throws(()=>Journal.append(j,'Replace',[{before:p,after:{...q,recordId:'OTHER'}}],'Invalid ID',ts,Settlement));
+assert.throws(()=>Journal.append(j,'Clear',[{before:q}],'Clear','bad date',Settlement));
+j=Journal.append(j,'Import',[{after:{...q,recordId:'PL-2'}}],'CSV import',ts,Settlement);
+j=Journal.append(j,'Clear',[{before:q},{before:{...q,recordId:'PL-2'}}],'Confirmed clear',ts,Settlement);
+assert.equal(j.length,5);assert.equal(j[3].after,null);assert.equal(j[4].seq,5);assert.equal(Journal.values(j[1])[9],-1000);
+const copied=Journal.copy(j);copied[0].after.stakeA=0;copied[1].changed.length=0;assert.equal(j[0].after.stakeA,1000);assert.ok(j[1].changed.length);
+assert.throws(()=>Journal.append(Array(Journal.limit).fill(j[0]),'Add',[{after:q}],'Full',ts,Settlement));
+for(const id of ['pl-audit-reason','journal-table','journal-detail','journal-before','journal-after','journal-backup'])assert.ok(ids.includes(id),id);
+console.log('Audit journal: add/import/replace/clear, before/after, exact delta, reason validation, no-op, snapshot isolation and capacity passed.');
+}
