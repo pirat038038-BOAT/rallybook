@@ -42,3 +42,11 @@ const lw=F.linkedMoneyReport(linked,{account:"WEB",from:"2026-12-02",by:"day"});
 assert.equal(F.linkedMoneyReport(linked,{by:"week"}).rows[0].period,"2026-11-30");assert.equal(F.linkedMoneyReport(linked,{by:"year"}).rows[0].period,"2026");assert.equal(JSON.stringify(linked),lrBefore);
 lt("L12","","เพิ่มทุน","EXT","CASH","1");const unknown=F.linkedMoneyReport(linked);assert.equal(unknown.undated,1);assert.equal(unknown.rows.length,0);near(unknown.summary.closing,1871);
 console.log("PASS: linked money flow identities, internal transfer cancellation, fees, capital, scoped historical balances and undated guard");
+
+const unified=F.unifiedFinance(linked),bankView=F.recordedDerived(linked,"BANK DB",linked["BANK DB"][0],unified),webView=F.recordedDerived(linked,"WEB DB",linked["WEB DB"][0],unified);
+near(bankView[22],1390);near(webView[36],320);near(webView[35],90);assert.equal(webView[37],"");assert.equal(webView[38],"");const cashView=F.recordedDerived(linked,"BANK DB",linked["BANK DB"][1],unified);near(cashView[22],161);
+const capitalView=F.recordedDerived(linked,"FINANCE TX",linked["FINANCE TX"][0],unified);near(capitalView[13],500);assert.equal(capitalView[14],"RECORDED");
+const compared=unified.comparisons.find(a=>a.id==="WEB");assert.equal(compared.paired,1);near(compared.expectedPaired,90);near(compared.recordedPaired,90);near(compared.difference,0);assert.equal(compared.matched,1);
+const badScore={...linked,"SCORE DB":linked["SCORE DB"].map(r=>r.map((v,j)=>j===3?"":v))};assert.equal(F.actualLedger(badScore).settlements[0].score,null);near(F.recordedDerived(badScore,"WEB DB",linked["WEB DB"][0])[36],320);
+const badAcct={...linked,"WEB DB":[...linked["WEB DB"],linked["WEB DB"][0]]};assert.equal(F.recordedDerived(badAcct,"WEB DB",linked["WEB DB"][0])[36],"");
+console.log("PASS: unified account and transaction read model, independent paired result comparison, unavailable funds blank and invalid score safety");
