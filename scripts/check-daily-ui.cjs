@@ -80,7 +80,7 @@ console.log('PASS: tennis tournament counts, same-name male/female separation, e
  const groups=X.tournamentGroups(fixtures),g=groups.find(r=>r.title==='Time League'),single=groups.find(r=>r.title==='Other League');
  assert.equal(g.matches,6);assert.equal(g.firstTime,'00:00');assert.equal(g.lastTime,'23:10');assert.equal(g.timedMatches,2);assert.equal(g.timeEligible,4);assert.equal(single.firstTime,'09:30');assert.equal(single.lastTime,'09:30');
  const html=X.tournamentListHTML(groups,new Set(groups.map(r=>r.key)));assert(html.includes('เวลาเริ่มคู่แรก – คู่สุดท้าย (ไทย)')&&html.includes('00:00 – 23:10')&&html.includes('ทราบเวลา 2/4')&&html.includes('09:30 – 09:30'));
- const rowWidths=[...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(m=>[...m[1].matchAll(/<t[dh](?:\s[^>]*)?>/g)].reduce((n,c)=>n+Number(c[0].match(/colspan="(\d+)"/)?.[1]||1),0));assert(rowWidths.every(n=>n===15));
+ const rowWidths=[...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(m=>[...m[1].matchAll(/<t[dh](?:\s[^>]*)?>/g)].reduce((n,c)=>n+Number(c[0].match(/colspan="(\d+)"/)?.[1]||1),0));assert(rowWidths.every(n=>n===15));assert(html.includes('ประเภท: '));
  const missing={...g,key:'missing',firstTime:null,lastTime:null};assert.equal(X.tournamentSort([single,missing,g],'start-asc',r=>r)[0].key,g.key);assert.equal(X.tournamentSort([single,missing,g],'end-desc',r=>r).at(-1).key,'missing');
  const sheet=X.tournamentReportSheets(groups,groups,new Set(groups.map(r=>r.key)),r=>r,'tennis','2026-12-01')[1].rows;const row=sheet.find(r=>r[3]==='Time League');assert.equal(row.at(-4),'00:00');assert.equal(row.at(-3),'23:10');assert.equal(row.at(-2),2);assert.equal(row.at(-1),4);assert.equal(row.length,sheet[0].length);
  console.log('PASS: tournament kickoff range, Thai midnight, missing time, excluded postponed/cancelled, sorting, aligned footer and export');
@@ -101,3 +101,12 @@ assert(api.rank(team,'2026-11-09').includes('>#28</strong> คู่'));
 assert(!api.rank({},'2026-12-03',0).includes('daily-rank-number'));
 assert(!api.rank({},'2026-12-03',null).includes('daily-rank-number'));
 assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
+
+{
+ const X=context.window.RallybookDaily;
+ const types=[['women','singles','ws'],['men','singles','ms'],['women','doubles','wd'],['men','doubles','md'],['mixed','doubles','xd'],['','singles','unknown']];
+ const rows=types.map(([gender,discipline],i)=>({id:'type-'+i,event:{url:'type-test',title:'Type test',gender},discipline,status:'scheduled'}));
+ const groups=X.tournamentGroups(rows);assert.equal(groups.length,1);assert.equal(groups[0].matches,6);for(const [,,key] of types)assert.equal(groups[0].types[key],1);
+ const html=X.tournamentListHTML(groups,null);for(const label of ['หญิงเดี่ยว','ชายเดี่ยว','หญิงคู่','ชายคู่','คู่ผสม','ยังไม่ยืนยันประเภท'])assert(html.includes(label));
+ console.log('PASS: competition types and mixed-format count reconciliation');
+}
