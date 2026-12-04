@@ -62,7 +62,7 @@ function mpValidate(s,now=mpDay()){
  if(s.dailyBudgets!==undefined){
  if(!Array.isArray(s.dailyBudgets)||s.dailyBudgets.length>1000)throw Error("แผนรายวันผิดรูปแบบหรือเกิน 1,000 ชุด");
  const parents=new Set((s.categoryBudgets||[]).map(r=>r.kind+"|"+r.month+"|"+r.category)),keys=new Set();
- for(const r of s.dailyBudgets){const k=r?.kind+"|"+r?.month+"|"+r?.category;if(!r||!parents.has(k)||keys.has(k)||!mpAmount(r.anchor)||!mpDate(r.updated)||r.updated>now||!Array.isArray(r.amounts)||!mpDate(r.month+"-01"))throw Error("แผนรายวันผิดหรือไม่มีงบแม่");const d=new Date(r.month+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);if(r.amounts.length!==d.getUTCDate()||!r.amounts.every(v=>mpAmount(v))||r.amounts.reduce((a,b)=>a+b,0)!==r.anchor)throw Error("ยอดรายวันต้องครบทุกวันและรวมเท่างบฐาน");keys.add(k)}
+ for(const r of s.dailyBudgets){const k=r?.kind+"|"+r?.month+"|"+r?.category;if(!r||!parents.has(k)||keys.has(k)||!mpAmount(r.anchor)||(r.review!==undefined&&typeof r.review!=="boolean")||!mpDate(r.updated)||r.updated>now||!Array.isArray(r.amounts)||!mpDate(r.month+"-01"))throw Error("แผนรายวันผิดหรือไม่มีงบแม่");const d=new Date(r.month+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);if(r.amounts.length!==d.getUTCDate()||!r.amounts.every(v=>mpAmount(v))||r.amounts.reduce((a,b)=>a+b,0)!==r.anchor)throw Error("ยอดรายวันต้องครบทุกวันและรวมเท่างบฐาน");keys.add(k)}
  }
  mpCompute(s,now);return s
 }
