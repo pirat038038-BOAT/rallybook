@@ -136,14 +136,14 @@ function databaseMonitor(db,filters={}){
    const k=key(id,p),rs=bets.get(k)||[];if(web&&!rs.length)continue;
    const sr=scores.get(k),confirmed=sr&&same(sr[5],"FINAL")&&same(sr[9],"OK")&&score(sr[3])&&score(sr[4]);
    const live=same(m[12],"LIVE")&&(sr&&same(sr[5],"LIVE")&&score(sr[3])&&score(sr[4])?[Number(sr[3]),Number(sr[4])]:!scores.has(k)&&same(m[14],p)&&score(m[15])&&score(m[16])?[Number(m[15]),Number(m[16])]:null);
-   const actual=confirmed?[Number(sr[3]),Number(sr[4])]:null,g=fresh();g.bills=rs.length;
-   for(const r of rs){if(!["ACTIVE","SETTLED"].some(v=>same(r[22],v))){g.excluded++;continue;}g.eligible++;
+   const actual=confirmed?[Number(sr[3]),Number(sr[4])]:null,g=fresh(),projections=new Map();let missingProjection=0;g.bills=rs.length;
+   for(const r of rs){if(!["ACTIVE","SETTLED"].some(v=>same(r[22],v))){g.excluded++;continue;}g.eligible++;if(score(r[25])&&score(r[26])){const pair=[Number(r[25]),Number(r[26])];projections.set(JSON.stringify(pair),pair);}else missingProjection++;
     const stale=live&&score(r[25])&&score(r[26])&&(Number(r[25])<live[0]||Number(r[26])<live[1]);if(stale)g.staleSim++;
     const x=stale?null:profit(r,r[25],r[26]),y=actual?profit(r,...actual):null,z=live?profit(r,...live):null;
     add(g,"sim",x);add(g,"actual",y);add(g,"live",z);if(Number.isFinite(x)&&Number.isFinite(y)){g.paired++;g.pairedSim+=x;g.pairedActual+=y;}
    }
    const qa=scores.has(k)&&!sr?"DUPLICATE SCORE":actual?"FINAL + OK":sr&&same(sr[5],"FINAL")?"FINAL PENDING":live?"LIVE":"WAITING";
-   rows.push({id:m[0],date:m[1],time:m[2],sport:m[3],league:m[5],a:m[10],b:m[11],status:val(m[12]).toUpperCase()||"UNKNOWN",period:display,liveScore:live,final:actual,qa,...finish(g)});
+   rows.push({id:m[0],date:m[1],time:m[2],sport:m[3],league:m[5],a:m[10],b:m[11],status:val(m[12]).toUpperCase()||"UNKNOWN",period:display,liveScore:live,final:actual,qa,projection:projections.size===1?[...projections.values()][0]:null,projectionCount:projections.size,missingProjection,...finish(g)});
    if(!matchIds.has(id)){matchIds.add(id);const st=val(m[12]).toUpperCase()||"UNKNOWN";statusCounts[st]=(statusCounts[st]||0)+1;}
    accumulate(total,g);const d=dateOK(m[1])?m[1]:"UNKNOWN DATE",dg=days.get(d)||fresh();accumulate(dg,g);days.set(d,dg);
   }
@@ -156,7 +156,7 @@ function databaseMonitor(db,filters={}){
 /* Record accepted source score rows, including corrections, never promote QA. */
 function sourceScoreEvents(before,after){
  const key=r=>JSON.stringify([norm(r[1]),norm(r[2])]),old=new Map(before["SCORE DB"].map(r=>[key(r),r])),matches=new Map(after["MATCH DB"].map(m=>[norm(m[0]),m])),bets=new Map();
- for(const r of after["BET DB"]){const k=key(r),g=bets.get(k)||[];g.push(r);bets.set(k,g);}
+ for(const r of after["BET DB"]){const k=JSON.stringify([norm(r[1]),norm(r[12])]),g=bets.get(k)||[];g.push(r);bets.set(k,g);}
  const events=[];
  for(const r of after["SCORE DB"]){
   const k=key(r),prev=old.get(k),m=matches.get(norm(r[1]));
@@ -192,5 +192,23 @@ function monitorGroups(report,by="month"){
  return {by,currency:report.currency,rows:out};
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups};
+
+/* Descriptive QA of current stored scores; not a prospective forecast evaluation.
+ * One observation per match/period, and never aggregate unlike sports/periods. */
+function scoreQuality(report,by="sport"){
+ if(!report||!Array.isArray(report.rows)||!["sport","league"].includes(by))throw Error("Invalid score quality report");
+ const groups=new Map(),rows=[];
+ for(const r of report.rows){
+  const status=!r.eligible?"NO ELIGIBLE":r.qa==="DUPLICATE SCORE"?"DUPLICATE FINAL":!r.final?"WAITING FINAL":r.staleSim?"STALE SIM":r.projectionCount>1?"MULTIPLE SIM":r.missingProjection||!r.projection?"MISSING SIM":"READY";
+  const ready=status==="READY",a=ready?r.final[0]-r.projection[0]:null,b=ready?r.final[1]-r.projection[1]:null;
+  const row={id:r.id,date:r.date,sport:r.sport,league:r.league,period:r.period,eligible:r.eligible,missing:r.missingProjection,distinct:r.projectionCount,sim:r.projection,final:r.final,status,errorA:a,errorB:b,totalError:ready?a+b:null,marginError:ready?a-b:null,exact:ready?a===0&&b===0:null};
+  rows.push(row);
+  const k=JSON.stringify([norm(r.sport),by==="league"?norm(r.league):"",norm(r.period)]),g=groups.get(k)||{sport:r.sport||"(unknown sport)",league:by==="league"?r.league||"(unknown league)":"",period:r.period,count:0,ready:0,exact:0,absA:0,absB:0,absTotal:0,absMargin:0,biasA:0,biasB:0};
+  g.count++;if(ready){g.ready++;g.exact+=Number(row.exact);g.absA+=Math.abs(a);g.absB+=Math.abs(b);g.absTotal+=Math.abs(a+b);g.absMargin+=Math.abs(a-b);g.biasA+=a;g.biasB+=b;}groups.set(k,g);
+ }
+ const summary=[...groups.values()].map(g=>({...g,coverage:g.count?100*g.ready/g.count:null,exactPct:g.ready?100*g.exact/g.ready:null,maeA:g.ready?g.absA/g.ready:null,maeB:g.ready?g.absB/g.ready:null,maeTotal:g.ready?g.absTotal/g.ready:null,maeMargin:g.ready?g.absMargin/g.ready:null,meanErrorA:g.ready?g.biasA/g.ready:null,meanErrorB:g.ready?g.biasB/g.ready:null})).sort((a,b)=>a.sport.localeCompare(b.sport)||a.league.localeCompare(b.league)||a.period.localeCompare(b.period));
+ return {rows,summary,currency:report.currency};
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality};
 });
