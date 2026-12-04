@@ -1,4 +1,5 @@
 """Private protection storage foundation. Not an HTTP service."""
+import json
 import sqlite3
 import time
 from pathlib import Path
@@ -17,6 +18,14 @@ CREATE TABLE IF NOT EXISTS protection_assessments (
     created_epoch INTEGER NOT NULL,
     urge INTEGER NOT NULL CHECK(urge BETWEEN 0 AND 10),
     status TEXT NOT NULL CHECK(status IN ('stop','pause','review'))
+);
+CREATE TABLE IF NOT EXISTS protection_private_notes (
+    user_id TEXT NOT NULL REFERENCES protection_users(user_id),
+    section TEXT NOT NULL CHECK(section IN ('rules','journal','plans','fmea','capa','reminders')),
+    payload TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK(revision > 0),
+    updated_epoch INTEGER NOT NULL,
+    PRIMARY KEY(user_id,section)
 );
 CREATE INDEX IF NOT EXISTS protection_assessments_user_time
 ON protection_assessments(user_id, created_epoch);
@@ -91,3 +100,33 @@ class ProtectionStore:
             raise ValueError("Invalid limit")
         with self.connect() as db:
             return db.execute("SELECT created_epoch,urge,status FROM protection_assessments WHERE user_id=? ORDER BY created_epoch DESC,id DESC LIMIT ?",(user_id,limit)).fetchall()
+
+    SECTIONS = frozenset(("rules","journal","plans","fmea","capa","reminders"))
+
+    def read_notes(self,user_id,section):
+        if section not in self.SECTIONS:
+            raise ValueError("Invalid section")
+        with self.connect() as db:
+            row=db.execute("SELECT payload,revision,updated_epoch FROM protection_private_notes WHERE user_id=? AND section=?",(user_id,section)).fetchone()
+        return {"text":json.loads(row[0]),"revision":row[1],"updated_epoch":row[2]} if row else {"text":"","revision":0,"updated_epoch":None}
+
+    def write_notes(self,user_id,section,text,revision):
+        if section not in self.SECTIONS or not isinstance(text,str) or len(text)>4000 or type(revision) is not int or revision<0:
+            raise ValueError("Invalid note")
+        # Revision is checked inside the write transaction to prevent stale overwrites.
+        payload=json.dumps(text,ensure_ascii=True)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._user(db,user_id)
+            row=db.execute("SELECT revision FROM protection_private_notes WHERE user_id=? AND section=?",(user_id,section)).fetchone()
+            current=row[0] if row else 0
+            if revision!=current:
+                db.rollback()
+                raise RevisionConflict("Reload latest revision")
+            now=int(time.time())
+            db.execute("INSERT INTO protection_private_notes VALUES (?,?,?,?,?) ON CONFLICT(user_id,section) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updated_epoch=excluded.updated_epoch",(user_id,section,payload,current+1,now))
+            db.commit()
+        return {"text":text,"revision":current+1,"updated_epoch":now}
+
+class RevisionConflict(Exception):
+    pass
