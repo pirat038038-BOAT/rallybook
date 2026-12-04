@@ -24,6 +24,7 @@ on:
       - 'tests/sports-research-scopes.cjs'
       - 'tests/sports-research-leaders.cjs'
       - 'tests/sports-research-manual.cjs'
+      - 'tests/sports-research-mapping.cjs'
       - 'scripts/build-research-auto-analysis.cjs'
       - '.github/workflows/hourly-tennis-data.yml'
       - '.github/workflows/sports-research-foundation.yml'
@@ -83,3 +84,5 @@ jobs:
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-leaders.cjs
       - run: node --check dist/sports-research-manual-ui.js
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-manual.cjs
+      - run: node --check dist/sports-research-workbook.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-mapping.cjs

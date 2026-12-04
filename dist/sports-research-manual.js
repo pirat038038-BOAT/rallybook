@@ -14,7 +14,7 @@ function preview(grid,today){
   if(row.every(v=>String(v??'').trim()===''))continue;
   const r=Object.fromEntries(fields.map((k,j)=>[k,String(row[idx[j]]??'').trim()]));
   if(r.sport&&r.provider&&r.id){const k=key(r);seen.set(k,(seen.get(k)||0)+1)}
-  if(row.length!==head.length||fields.some(k=>!r[k]||r[k].length>240||/[\x00-\x1f\x7f]/.test(r[k]))){issues.push({line:i+1,reason:'missing_or_invalid_field'});continue}
+  if(row.length!==head.length||fields.some(k=>!r[k]||r[k].length>240||/[\x00-\x1f\x7f]/.test(r[k])||['[FORMULA NOT IMPORTED]','[INVALID CELL TYPE]'].includes(r[k]))){issues.push({line:i+1,reason:'missing_or_invalid_field'});continue}
   if(!sports.includes(r.sport)||!['men','women','mixed'].includes(r.gender)||!['singles','doubles','teams'].includes(r.discipline)||(['tennis','badminton'].includes(r.sport)?r.discipline==='teams'||r.gender==='mixed'&&r.discipline==='singles':r.discipline!=='teams')){issues.push({line:i+1,reason:'invalid_scope'});continue}
   if(!dayOk(r.date)||r.date>=today){issues.push({line:i+1,reason:'invalid_or_nonhistorical_date'});continue}
   if(r.aKey===r.bKey||!['1','2',...(r.sport==='football'?['draw']:[])].includes(r.winner)){issues.push({line:i+1,reason:'invalid_participants_or_outcome'});continue}
