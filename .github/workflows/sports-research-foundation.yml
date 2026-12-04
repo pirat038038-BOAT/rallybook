@@ -59,4 +59,5 @@ jobs:
       - run: node --check dist/sports-research-pricing-period-evidence-ui.js
       - run: node --check dist/sports-research-pricing-reconcile-ui.js
       - run: node --check dist/sports-research-pricing-journal-ui.js
+      - run: node --check dist/sports-research-pricing-risk-ui.js
       - run: node tests/sports-research-pricing.cjs
