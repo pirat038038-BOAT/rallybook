@@ -7,7 +7,7 @@ const js=fs.readFileSync(path.join(__dirname,"../dist/score-simulation.js"),"utf
 const sandbox={TextDecoder,TextEncoder,Blob,console,crypto:require('node:crypto').webcrypto,btoa,atob};
 vm.createContext(sandbox);
 vm.runInContext(js.slice(0,js.indexOf("let importGeneration=0;"))+
-";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity,periodActualReview,validateMpReviewRecord,validateMpReviewHistory,loadMpReviewHistory,saveMpReviewHistory,addMpReviewHistory,privateStores,accountV4Record,accountScoreReview,accountScoreSport,accountBillActuals,confirmRealBills,accountBillComparison,comparisonChartData,reviewComparisonSeries,billComparisonSeries,ledgerEvidenceSummary,scoreDbCounts,scoreDbCapture,scoreDbRecord,verifyScoreDbRecord};",sandbox);
+";globalThis.api={defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook,snapshotSheets,encodeSnapshotCsv,decodeSnapshotCsv,snapshotXlsx,unzip,librarySummary,libraryCompare,loadLibrary,saveLibrary,actualAnalysis,actualRecordValid,loadActualLog,saveActualLog,fixturePath,fixtureIndexPath,fixtureDayInfo,normalizeFixtures,fixtureBindingValid,multiMatchAnalysis,multiArchive,parseMultiArchive,actualChartSeries,privatePayload,validatePrivatePayload,encryptPrivateBackup,decryptPrivateBackup,restorePrivatePayload,accountCents,validateAccounts,loadAccounts,saveAccounts,addScoreEntry,confirmRealEntry,accountSummary,accountReport,accountPeriodKey,transferAccounts,accountTransfers,portfolioReport,reconcileAccount,scoreLedgerAudit,scoreFormula,advancedGenerate,advancedScoreRows,advancedSettle,advancedCalculate,periodConfig,periodScopes,periodScore,periodGenerate,periodCalculate,liveSnapshot,liveScenarioCheck,liveAppliedScore,modelReturn,advanceObservation,billObservation,makePeriodTemplate,parsePeriodTemplate,validatePeriodLibrary,readPeriodLibrary,writePeriodLibrary,appendPeriodLibrary,removePeriodLibrary,periodLibrarySearch,periodRulesAudit,setScoreState,periodReviewedRows,periodRuleOptions,periodChartData,periodMarketBreakdown,periodFixtureIdentity,periodActualReview,validateMpReviewRecord,validateMpReviewHistory,loadMpReviewHistory,saveMpReviewHistory,addMpReviewHistory,privateStores,accountV4Record,accountScoreReview,accountScoreSport,accountBillActuals,confirmRealBills,accountBillComparison,comparisonChartData,reviewComparisonSeries,billComparisonSeries,ledgerEvidenceSummary,scoreDbCounts,scoreDbCapture,scoreDbRecord,verifyScoreDbRecord,prepareScoreDbRestore,restoreScoreDbRecord};",sandbox);
 const {defaults,checkData,metrics,settle,mapWorkbook,testDefault,reconcileWorkbook}=sandbox.api;
 let d=defaults();checkData(d);
 for(const t of testDefault)assert.ok(Math.abs(settle(...t.slice(0,7)).net-t[7])<1e-7);
@@ -565,4 +565,25 @@ console.log("Ledger evidence dashboard: as-of aging, matched-only market and spo
  let reads=0;const changing={getItem(k){return ++reads>5&&k.includes(".library.")?"changed":null;}};
  assert.throws(()=>a.scoreDbCapture(changing));
  console.log("IndexedDB staging manifest: validated five stores, byte count, hash tamper, source change and no source mutation: PASS");
+})().catch(e=>{console.error(e);process.exitCode=1;});
+
+(async()=>{
+ const mem=()=>({data:new Map(),getItem(k){return this.data.get(k)??null;},setItem(k,v){this.data.set(k,v);},removeItem(k){this.data.delete(k);}});
+ const src=mem(),dst=mem(),keys=a.privateStores().map(([key])=>key);
+ a.saveAccounts(src,{version:1,pairs:[v4Itemized]});a.writePeriodLibrary(src,{version:1,items:[{id:"restore-template",template:boundTemplate}]});a.saveMpReviewHistory(src,savedHistory);
+ const record=await a.scoreDbRecord(a.privatePayload(src)),preview=await a.prepareScoreDbRestore(record,dst);
+ assert.equal(preview.current.pairs,0);assert.equal(preview.counts.pairs,1);assert.equal(dst.data.size,0);
+ dst.setItem(keys[0],"{}");await assert.rejects(a.restoreScoreDbRecord(record,dst,preview));assert.equal(dst.getItem(keys[0]),"{}");
+ const repair=await a.prepareScoreDbRestore(record,dst);assert.equal(repair.current,null);
+ await assert.rejects(a.restoreScoreDbRecord({...record,savedAt:"2026-01-01T00:00:00Z"},dst,repair));
+ await assert.rejects(a.restoreScoreDbRecord({...record,sha256:"0".repeat(64)},dst,repair));
+ const restored=await a.restoreScoreDbRecord(record,dst,repair);assert.equal(restored.pairs,1);assert.equal(restored.reviews,1);assert.equal(dst.data.size,5);
+ assert.equal(a.accountSummary(a.loadAccounts(dst).pairs[0]).real,615000);
+ const rollback=mem(),oldRaw="broken-but-preserved";rollback.setItem(keys[0],oldRaw);
+ const failed=await a.prepareScoreDbRestore(record,rollback),write=rollback.setItem;
+ rollback.setItem=function(k,v){if(k===keys[4])throw Error("quota");write.call(this,k,v);};
+ await assert.rejects(a.restoreScoreDbRecord(record,rollback,failed));assert.equal(rollback.data.size,1);assert.equal(rollback.getItem(keys[0]),oldRaw);
+ const incomplete={...record.payload};delete incomplete.periodReviews;
+ await assert.rejects(a.prepareScoreDbRestore(await a.scoreDbRecord(incomplete),mem()));
+ console.log("IndexedDB recovery: explicit preview, corrupt-source repair, stale target/snapshot rejection, five-store restore and rollback: PASS");
 })().catch(e=>{console.error(e);process.exitCode=1;});
