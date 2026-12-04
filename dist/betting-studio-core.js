@@ -298,5 +298,35 @@ function databaseQuality(db){
  return {summary,findings,totalRows:summary.reduce((n,r)=>n+r.rows,0),flagged:summary.reduce((n,r)=>n+r.flagged,0)};
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality};
+
+/* Aggregate-only QA checkpoints, retained in the existing encrypted audit log. */
+function qualityCheckpoint(report,source="MANUAL"){
+ if(!["MANUAL","IMPORT"].includes(source)||!report||!Array.isArray(report.summary))throw Error("Invalid QA checkpoint");
+ const tables=report.summary.map(r=>[r.table,r.rows,r.flagged,r.errors,r.warnings]);
+ const event={v:1,source,tables};
+ if(!validQualityCheckpoint(event))throw Error("Invalid QA counts");
+ return event;
+}
+function validQualityCheckpoint(e){
+ const names=Object.keys(schemas),count=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000;
+ return !!e&&e.v===1&&["MANUAL","IMPORT"].includes(e.source)&&Array.isArray(e.tables)&&e.tables.length===names.length&&e.tables.every((r,i)=>Array.isArray(r)&&r.length===5&&r[0]===names[i]&&r.slice(1).every(count)&&r[1]<=10000&&r[2]<=r[1]&&r[3]+r[4]>=r[2]&&(r[2]>0||r[3]+r[4]===0));
+}
+function qualityHistory(log,{table="ALL",period="day",from="",to=""}={}){
+ if(!["ALL",...Object.keys(schemas)].includes(table)||!["day","week","month","year"].includes(period))throw Error("Invalid QA history scope");
+ const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
+ if(from&&!dateOK(from)||to&&!dateOK(to)||from&&to&&from>to)throw Error("Invalid date range");
+ const bucket=d=>{if(period==="day")return d;if(period==="month")return d.slice(0,7);if(period==="year")return d.slice(0,4);const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);};
+ const groups=new Map();let accepted=0;
+ for(const r of log){
+  if(!Array.isArray(r)||r[1]!=="DB QUALITY CHECKPOINT"||typeof r[2]!=="string"||r[2].length>10000||!Number.isFinite(Date.parse(r[0])))continue;
+  try{const e=JSON.parse(r[2]);if(!validQualityCheckpoint(e))continue;const utc=new Date(r[0]).toISOString(),d=new Date(Date.parse(utc)+7*3600000).toISOString().slice(0,10);if(from&&d<from||to&&d>to)continue;accepted++;
+   const k=bucket(d),old=groups.get(k),tot=e.tables.filter(t=>table==="ALL"||t[0]===table).reduce((a,t)=>a.map((n,i)=>n+t[i+1]),[0,0,0,0]);
+   const [rows,flagged,errors,warnings]=tot,g={period:k,date:d,utc,source:e.source,rows,flagged,errors,warnings,clean:rows-flagged,cleanPct:rows?100*(rows-flagged)/rows:null,scans:(old?.scans||0)+1};
+   if(!old||utc>old.utc)groups.set(k,g);else old.scans++;
+  }catch{}
+ }
+ const rows=[...groups.values()].sort((a,b)=>a.period.localeCompare(b.period));return {table,period,accepted,rows:rows.map((r,i)=>({...r,flaggedChange:i?r.flagged-rows[i-1].flagged:null,qualityChange:i&&r.cleanPct!==null&&rows[i-1].cleanPct!==null?r.cleanPct-rows[i-1].cleanPct:null}))};
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory};
 });
