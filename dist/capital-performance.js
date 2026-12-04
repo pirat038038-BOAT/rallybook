@@ -1,0 +1,31 @@
+"use strict";
+// Uses the existing ledger's validated state, cents and date helpers.
+function perfEnd(period){return new Date(Date.parse(monthAt(period,1)+"-01")-86400000).toISOString().slice(0,10)}
+function perfStart(s){return new Date(Date.parse(s.config.start+"-01")-86400000).toISOString().slice(0,10)}
+function perfFlows(s,end){const m=new Map();for(const t of s.tx){if(t.date>end)continue;m.set(t.date,(m.get(t.date)||0)+(t.type==="in"?t.amount:-t.amount))}return [...m].filter(x=>x[1]!==0).sort((a,b)=>a[0].localeCompare(b[0])).map(([date,net])=>({date,net}))}
+function perfXirr(s,end,value){const m=new Map([[perfStart(s),-s.config.initial]]);for(const f of perfFlows(s,end))m.set(f.date,(m.get(f.date)||0)-f.net);m.set(end,(m.get(end)||0)+value);const a=[...m].filter(x=>x[1]!==0).sort((x,y)=>x[0].localeCompare(y[0]));if(a.length<2||a[0][1]>=0||a.at(-1)[1]<=0||a.slice(1).filter((x,i)=>Math.sign(x[1])!==Math.sign(a[i][1])).length!==1)return {value:null,reason:"ไม่มีรากแบบเงินลงทุนปกติหรือมีหลายช่วงเปลี่ยนเครื่องหมาย"};
+ const d0=Date.parse(a[0][0]),t=a.map(x=>(Date.parse(x[0])-d0)/31536000000),scale=Math.max(...a.map(x=>Math.abs(x[1]))),v=a.map(x=>x[1]/scale);
+ function npv(log){const shift=log<0?-log*t.at(-1):0;let sum=0;for(let i=0;i<t.length;i++)sum+=v[i]*Math.exp(-log*t[i]-shift);return sum}
+ let lo=-20,hi=20;if(!(npv(lo)>0&&npv(hi)<0))return{value:null,reason:"รากอยู่นอกช่วงคำนวณหรือไม่สามารถแยกได้"};for(let i=0;i<100;i++){const mid=(lo+hi)/2;if(npv(mid)>0)lo=mid;else hi=mid}return{value:Math.expm1((lo+hi)/2),reason:"คำนวณจากกระแสเงินสดที่บันทึก"}
+}
+function perfTwr(s,end,value){const f=perfFlows(s,end),pre=new Map((s.flowValues||[]).map(x=>[x.date,x.value])),coverage=f.filter(x=>pre.has(x.date)).length;
+ const result=(reason)=>({value:null,annual:null,coverage,total:f.length,reason});
+ if(coverage!==f.length)return result("ขาดมูลค่าก่อนโอน");
+ let base=s.config.initial,mult=1;
+ for(const x of f){const before=pre.get(x.date),after=before+x.net;if(base<=0||after<0)return result("ยอดฐานเป็นศูนย์หรือยอดหลังโอนไม่สมเหตุสมผล");mult*=before/base;base=after;if(!Number.isFinite(mult))return result("ผลคำนวณเกินขอบเขต")}
+ if(base<=0)return result("ยอดฐานช่วงท้ายเป็นศูนย์");mult*=value/base;const years=(Date.parse(end)-Date.parse(perfStart(s)))/31536000000;
+ const annual=Math.pow(mult,1/years)-1;if(!Number.isFinite(mult)||!Number.isFinite(annual))return result("ผลคำนวณเกินขอบเขต");
+ return{value:mult-1,annual,coverage,total:f.length,reason:"คำนวณภายใต้สมมติฐานเงินโอนพร้อมกันปลายวัน"}
+}
+function perfSave(s,date,value){const n=copy(s),f=perfFlows(n,today()).find(x=>x.date===date);if(!f||!(value===null||centsOK(value))||value!==null&&value+f.net<0)throw Error("วันหรือมูลค่าก่อนโอนไม่ถูกต้อง ยอดหลังโอนต้องไม่ติดลบ");n.flowValues=(n.flowValues||[]).filter(x=>x.date!==date);if(value!==null)n.flowValues.push({date,value});return validate(n)}
+function perfResult(s,now=today()){const a=summarize(s,now),l=a.latest;if(!l||l.review)return{end:null,reason:l?"ยอดปิดเดือนล่าสุดต้องกระทบยอดใหม่":"ยังไม่มียอดปิดเดือน",rows:a.rows};const end=perfEnd(l.period);return{end,xirr:perfXirr(s,end,l.value),twr:perfTwr(s,end,l.value),rows:a.rows}}
+function perfPercent(x){return x===null||x===undefined?"—":(x*100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+"%"}
+function perfEdit(){const d=$("perfFlowDate").value,x=(state.flowValues||[]).find(v=>v.date===d);$("perfPre").value=x?String(x.value/100):""}
+function perfChart(rows){const b=$("perfChart"),a=rows.filter(r=>r.profit!==null).slice(-24);b.replaceChildren();b.setAttribute("viewBox","0 0 "+Math.max(800,a.length*110+100)+" 300");b.style.minWidth=Math.max(800,a.length*110+100)+"px";if(!a.length){b.append(svg("text",{x:20,y:30,fill:"#183b30"},"ยังไม่มีข้อมูลผลตอบแทนที่ตรวจยอดแล้ว"));return}const max=Math.max(1,...a.map(r=>Math.abs(r.profit))),zero=150; b.append(svg("line",{x1:35,x2:Math.max(750,a.length*110+50),y1:zero,y2:zero,stroke:"#708579"}));
+ a.forEach((r,i)=>{const x=50+110*i,h=r.profit/max*100,y=zero-Math.max(h,0),color=h>=0?"#398165":"#b84c46";b.append(svg("rect",{x,y,width:42,height:Math.abs(h),fill:color}),svg("text",{x:x+21,y:h>=0?y-8:zero-h+15,"text-anchor":"middle","font-size":11,fill:color},money(r.profit)),svg("text",{x:x+21,y:285,"text-anchor":"middle","font-size":11},r.period))})}
+function renderPerformance(){if(!$("perfDate"))return;const p=perfResult(state),all=perfFlows(state,today()),map=new Map((state.flowValues||[]).map(x=>[x.date,x.value])),select=$("perfFlowDate"),old=select.value;select.replaceChildren();all.forEach(x=>option(select,x.date,x.date));select.value=all.some(x=>x.date===old)?old:all[0]?.date||"";$("perfSave").disabled=!all.length;perfEdit();
+ const b=$("perfFlowRows");b.replaceChildren();for(const x of all.slice(-200)){const v=map.get(x.date);row(b,[x.date,money(x.net),money(v),v===undefined?"—":money(v+x.net)])}put("perfFlowNotice","แสดง "+Math.min(200,all.length)+" / "+all.length+" วันล่าสุด; เลือกวันทั้งหมดได้จากรายการ");
+ put("perfDate",p.end||"—");put("perfXirr",perfPercent(p.xirr?.value));put("perfTwr",perfPercent(p.twr?.value));put("perfTwrAnnual",perfPercent(p.twr?.annual));put("perfCoverage",p.end?p.twr.coverage+" / "+p.twr.total:"—");put("perfReason",p.end?"XIRR: "+p.xirr.reason+" · TWR: "+p.twr.reason:p.reason);$("perfExport").disabled=!p.end;perfChart(p.rows)}
+function perfExportRows(s){const p=perfResult(s);if(!p.end)return [];return [["measurement_date","xirr_annual_fraction","xirr_status","twr_fraction","twr_annual_fraction","twr_status","flow_dates_valued","flow_dates_total"],[p.end,p.xirr.value,p.xirr.reason,p.twr.value,p.twr.annual,p.twr.reason,p.twr.coverage,p.twr.total]]}
+function initPerformance(){$("perfFlowDate").addEventListener("change",perfEdit);$("perfForm").addEventListener("submit",e=>{e.preventDefault();try{state=perfSave(state,$("perfFlowDate").value,cents($("perfPre").value,true));renderPerformance();put("message","บันทึกมูลค่าก่อนโอนแล้ว")}catch(e){put("perfReason",e.message)}});$("perfExport").addEventListener("click",()=>{const r=perfExportRows(state);if(r.length)download(csvText(r),"rallybook-capital-performance.csv","text/csv;charset=utf-8")});renderPerformance()}
+if(typeof document!=="undefined")initPerformance();
