@@ -72,7 +72,7 @@ def recover_basketball_category(row):
  # Source-bound exact NBA/WNBA category, not inferred from team names.
  if not isinstance(row,dict) or row.get('provider')!='Scores24' or row.get('gender') not in (None,'') or row.get('sourceConflicts') or row.get('periodScoreConflict'):return False
  mid=re.fullmatch(r'scores24-basketball-([A-Za-z0-9_-]{1,120})',str(row.get('id','')))
- if not mid:return False
+ if not mid or mid[1].startswith('history-'):return False
  category=row.get('competition')
  if not isinstance(category,str):return False
  gender={'nba':'men','wnba':'women'}.get(category.strip().casefold())
@@ -96,6 +96,9 @@ def recover_basketball_category(row):
  for c in own:
   slug=c.get('leagueSlug');name=c.get('leagueName')
   if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,160}',slug):return False
+  # Reject explicitly contradictory league-slug tokens as well.
+  slug_tokens=set(re.split(r'[-_]',slug.casefold()))
+  if ('wnba' in slug_tokens and gender=='men') or ('nba' in slug_tokens and gender=='women'):return False
   if c.get('tableEligible') is False or c.get('providerMatchId')!=mid[1] or c.get('source')!=source or c.get('teamIds')!=ids or c.get('sourceTeamIds')!=ids:return False
   if not isinstance(name,str) or name.strip().casefold()!=category.strip().casefold() or c.get('gender') not in (None,'',gender):return False
   if c.get('tableKey')!='Scores24|basketball|'+slug:return False

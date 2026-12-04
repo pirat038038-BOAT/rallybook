@@ -60,10 +60,14 @@ def build():
   # Rebuild only; never overwrite the raw retained fixtures or their result.
   category_recovered=0
   if sport=='basketball':
-   rows=[dict(r) for r in rows]
-   for row in rows:
+   for i,old in enumerate(rows):
+    row=dict(old)
     if isinstance(row.get('fieldEvidence'),dict):row['fieldEvidence']=dict(row['fieldEvidence'])
     category_recovered+=int(S['recover_basketball_category'](row))
+    rows[i]=row
+    # Use the same recovered scope for daily form lookup, not the original blank key.
+    daily_key=(old.get('date'),old.get('id'))
+    if daily_rows.get(daily_key) is old:daily_rows[daily_key]=row
   graph=Union()
   # Link provider IDs only when an existing verified fixture/standing mapping proves them.
   for row in rows:
@@ -148,7 +152,7 @@ def build():
      enriched=summary['enrich'](record,summary_entries)
      if enriched:record['matchMetadata']=enriched
     if sport=='basketball':
-     proof=(best.get('fieldEvidence') or {}).get('gender')
+     evidence=best.get('fieldEvidence');proof=evidence.get('gender') if isinstance(evidence,dict) else None
      if isinstance(proof,dict) and proof.get('basis')=='exact_scores24_basketball_category':
       record['fieldEvidence']={'gender':dict(proof)}
     priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]

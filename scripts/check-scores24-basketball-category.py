@@ -31,6 +31,11 @@ class CategoryTest(unittest.TestCase):
             self.assertFalse(S['recover_basketball_category'](r),patch)
         r=retained();r['sourceContexts'].append(dict(r['sourceContexts'][0],leagueSlug='other',tableKey='Scores24|basketball|other'))
         self.assertFalse(S['recover_basketball_category'](r))
+    def test_conflicting_slug_and_synthetic_id(self):
+        self.assertEqual(fixture('NBA','wnba')['gender'],'')
+        self.assertEqual(fixture('WNBA','nba')['gender'],'')
+        r=retained();r['id']='scores24-basketball-history-alpha-beta';r['sourceContexts'][0]['providerMatchId']='history-alpha-beta'
+        self.assertFalse(S['recover_basketball_category'](r))
     def test_nonbasketball_not_modified(self):
         r=retained();r['id']='scores24-football-123';self.assertFalse(S['recover_basketball_category'](r))
     def test_replay_existing_local(self):
