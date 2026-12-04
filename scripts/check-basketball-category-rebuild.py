@@ -115,5 +115,8 @@ def main():
         assert x['accepted']+x['excluded']+x['duplicates']==len(old['matches'])
         assert y['accepted']+y['excluded']+y['duplicates']==len(new['matches'])
         assert input_digest()==hashes,'Raw input was modified'
+        impact=json.loads(subprocess.check_output(['node','scripts/research-rebuild-impact.cjs',str(root/'baseline'/p),str(root/'recovery'/p),'2026-12-03'],cwd=ROOT,text=True))
+        assert impact['accepted']=={'baseline':x['accepted'],'recovery':y['accepted'],'delta':y['accepted']-x['accepted']}
+        print('RC23 rebuild impact',json.dumps(impact,ensure_ascii=False))
         print('RC22 isolated basketball rebuild',json.dumps({'baseline':b,'recovery':a,'baselineGate':x,'recoveryGate':y,'acceptedDelta':y['accepted']-x['accepted'],'confirmedDailyCompared':compared,'changedConfirmedDaily':changed,'becameUnconfirmed':became_unconfirmed,'dailyIds':len(daily_ids),'formRows':forms,'proofs':dict(proofs),'sourceFilesUnchanged':len(hashes)},ensure_ascii=False))
 if __name__=='__main__':main()
