@@ -1,0 +1,36 @@
+const assert=require("node:assert/strict"),C=require("../dist/betting-studio-core.js"),I=require("../dist/betting-studio-import.js");
+const date="2026-12-03",raw={id:"source-1",a:"A",b:"B",competition:"League",date,time:"12:30",status:"completed",score:[2,1],prices:[1.8,2.1]};
+let db=C.empty();for(const sport of ["football","basketball","volleyball","badminton"]){const b=I.adapt(sport,date,{date,matches:[raw]});const p=I.sportsPlan(db,b);assert.equal(p.added,2);db=p.next;}
+const t=I.adapt("tennis",date,{date,matches:[["t1","13:00","e","a","b","completed",1,"6-4 7-6(5)",[1.8,2.1]]],players:{a:{name:"A"},b:{name:"B"}},events:{e:{title:"Cup"}}});
+let p=I.sportsPlan(db,t);assert.equal(p.added,2);db=p.next;assert.equal(db["MATCH DB"].length,5);assert.equal(db["SCORE DB"].length,5);assert.equal(db["BET DB"].length,0);assert.ok(db["SCORE DB"].every(r=>r[9]==="PENDING"));assert.equal(C.finalScore(db,t.tables["MATCH DB"][1][0],"FT").status,"WAITING");assert.equal(I.sportsPlan(db,t).added,0);
+const change=I.adapt("football",date,{matches:[{...raw,score:[3,1]}]});p=I.sportsPlan(db,change);assert.equal(p.added,0);assert.ok(p.details.some(r=>r[3].includes("Existing score differs")));
+const wrong=I.adapt("football",date,{matches:[{...raw,b:"Wrong"}]});p=I.sportsPlan(db,wrong);assert.equal(p.added,0);assert.ok(p.details.some(r=>r[3].includes("Identity conflict")));
+const live=I.adapt("football",date,{matches:[{...raw,id:"live",status:"live"}]});assert.equal(live.tables["SCORE DB"].length,1);
+const bad=I.adapt("football",date,{matches:[{...raw,id:"bad",score:[null,0]}]});assert.equal(bad.tables["SCORE DB"].length,1);assert.equal(bad.warnings.length,1);
+assert.deepEqual(I.paste('A\tB\r\n"one, two"\t"line 1\nline 2"'),[["A","B"],["one, two","line 1\nline 2"]]);assert.deepEqual(I.paste('A,B\n1,2'),[["A","B"],["1","2"]]);assert.throws(()=>I.paths("football","2026-02-30"));assert.equal(I.paths("tennis",date),"daily/dates/"+date+".json.gz");
+const m=Array(C.schemas["MATCH DB"].headers.length).fill("");Object.assign(m,{0:"manual",3:"ฟุตบอล",10:"X",11:"Y"});const s=Array(C.schemas["SCORE DB"].headers.length).fill("");Object.assign(s,{1:"manual",2:"FT",3:"0",4:"0",5:"FINAL",9:"OK"});p=I.plan(C.empty(),{"SCORE DB":[C.schemas["SCORE DB"].headers,s],"MATCH DB":[C.schemas["MATCH DB"].headers,m]});assert.equal(p.added,2);assert.equal(C.finalScore(p.next,"manual","FT").status,"FINAL");console.log("PASS: five sports, duplicate and identity checks, pending scores, manual TSV and dependency order");
+
+assert.deepEqual(I.dates("2026-12-29","2027-01-02"),["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02"]);
+assert.throws(()=>I.dates("2026-12-01","2026-12-08"));assert.throws(()=>I.dates("2026-12-03","2026-12-02"));
+const alternate=[["Code","Home","Away","Sport"],["EXT-01","Alpha","Beta","ฟุตบอล"]],map=I.suggestMapping("MATCH DB",alternate);Object.assign(map,{0:0,10:1,11:2,3:3});const mapped=I.mappedRows("MATCH DB",alternate,map);assert.equal(I.plan(C.empty(),{"MATCH DB":mapped}).added,1);
+const repeated=map.slice();repeated[11]=1;assert.throws(()=>I.mappedRows("MATCH DB",alternate,repeated));const missing=map.slice();missing[0]=-1;assert.throws(()=>I.mappedRows("MATCH DB",alternate,missing));const derived=map.slice();derived[25]=0;assert.throws(()=>I.mappedRows("MATCH DB",alternate,derived));
+const d1=I.adapt("football",date,{matches:[raw]}),d2=I.adapt("football","2026-12-04",{matches:[{...raw,date:"2026-12-04"}]});for(const t of Object.keys(d1.tables))d1.tables[t].push(...d2.tables[t].slice(1));const collision=I.sportsPlan(C.empty(),d1);assert.equal(collision.added,0);assert.ok(collision.details.some(r=>r[3].includes("Identity conflict")));
+console.log("PASS: bounded date ranges, year boundary, manual column mapping, invalid mappings and cross-date source identity conflicts");
+
+
+const started=I.adapt("football",date,{matches:[{...raw,status:"scheduled"}]}),finished=I.adapt("football",date,{matches:[raw]});
+let base=I.sportsPlan(C.empty(),started).next;const proposals=I.changes(base,finished);assert.equal(proposals.length,1);assert.equal(proposals[0].before,"UPCOMING");assert.equal(proposals[0].after,"FINAL");
+const reviewed=I.applyChanges(base,finished,proposals);assert.equal(reviewed["MATCH DB"][0][12],"FINAL");assert.equal(base["MATCH DB"][0][12],"UPCOMING");assert.equal(reviewed["BET DB"].length,0);
+const changedLocal={...base,"MATCH DB":base["MATCH DB"].map(r=>{const x=r.slice();x[17]="Manual note";return x;})};assert.throws(()=>I.applyChanges(changedLocal,finished,proposals));
+assert.throws(()=>I.applyChanges(base,finished,[{...proposals[0],after:"LIVE"}]));
+base=I.sportsPlan(reviewed,finished).next;const corrected=I.adapt("football",date,{matches:[{...raw,score:[3,1]}]});const sc=I.changes(base,corrected);assert.equal(sc.length,1);assert.equal(sc[0].before,"2:1");assert.equal(sc[0].after,"3:1");const changed=I.applyChanges(base,corrected,sc);assert.equal(changed["SCORE DB"][0][3],"3");assert.equal(changed["SCORE DB"][0][9],"PENDING");assert.equal(C.finalScore(changed,changed["MATCH DB"][0][0],"FT").status,"WAITING");
+const confirmed={...base,"SCORE DB":base["SCORE DB"].map(r=>{const x=r.slice();x[9]="OK";return x;})};assert.equal(I.changes(confirmed,corrected).length,0);assert.equal(I.changes(base,started).length,0);
+const rr=[date,"football","local","2026-12-03T09:00:00Z",10,9,3,1,"OK",""],er=[date,"football","local","2026-12-03T10:00:00Z","","","",1,"ERROR","HTTP 503"];const hist=I.history([[rr[3],"SPORTS SOURCE RUN",JSON.stringify(rr),0],[er[3],"SPORTS SOURCE RUN",JSON.stringify(er),0],["","SPORTS SOURCE RUN","bad",0]]);assert.equal(hist.length,2);assert.deepEqual(I.historySummary(hist),[["2026-12","football",2,1,1,2]]);
+console.log("PASS: explicit source status transitions, stale local edit rejection, pending score correction, confirmed score protection and import history");
+
+
+assert.equal(I.periodKey("2027-01-01","week"),"2026-W53");assert.equal(I.periodKey("2027-01-04","week"),"2027-W01");assert.equal(I.thaiDate("2026-12-03T18:00:00Z"),"2026-12-04");
+const sample=[rr,er,["2026-12-01","tennis","local","2026-12-03T18:00:00Z",4,4,2,0,"OK",""]];
+const mon=I.monitor(sample,{period:"day",basis:"fetched"});assert.equal(mon.total.reads,3);assert.equal(mon.total.successPct,66.67);assert.equal(mon.total.errorPct,33.33);assert.equal(mon.total.mappingPct,92.86);assert.equal(mon.rows[1].period,"2026-12-04");assert.equal(mon.last.find(r=>r.sport==="football").status,"ERROR");assert.equal(mon.last.find(r=>r.sport==="football").success,Date.parse(rr[3]));assert.equal(I.monitor(sample,{sport:"tennis",basis:"match",from:"2026-12-01",to:"2026-12-01"}).total.reads,1);assert.equal(I.monitor([]).total.successPct,null);assert.equal(I.monitor([er]).total.mappingPct,null);assert.throws(()=>I.monitor(sample,{from:"2026-12-04",to:"2026-12-01"}));
+const cov=I.localCoverage(base).find(r=>r.sport==="football");assert.equal(cov.matches,1);assert.equal(cov.completed,1);assert.equal(cov.scorePct,100);assert.equal(cov.confirmedPct,0);assert.equal(cov.pricePct,100);assert.equal(I.localCoverage(confirmed).find(r=>r.sport==="football").confirmedPct,100);assert.equal(I.localCoverage(C.empty())[0].scorePct,null);
+console.log("PASS: Thai day boundary, ISO week/year, grouped rates, weighted mapping, last success and local completeness");

@@ -1,0 +1,45 @@
+name: Betting Studio regression
+on:
+  push:
+    paths:
+      - 'dist/betting-studio*'
+      - 'tests/betting-studio*'
+      - '.github/workflows/betting-studio-regression.yml'
+  pull_request:
+    paths:
+      - 'dist/betting-studio*'
+      - 'tests/betting-studio*'
+      - '.github/workflows/betting-studio-regression.yml'
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/betting-studio-rev37.cjs
+      - run: node tests/betting-studio-dropdowns.cjs
+      - run: node tests/betting-studio-reports.cjs
+      - run: node tests/betting-studio-finance.cjs
+      - run: node tests/betting-studio-vault.cjs
+      - run: node tests/betting-studio-import.cjs
+      - run: node tests/betting-studio-archive.cjs
+      - run: |
+          for f in dist/betting-studio*.js; do node --check "$f"; done
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save playwright@1.56.1
+          "$RUNNER_TEMP/studio-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test local encrypted workspace in Chromium
+        run: NODE_PATH="$RUNNER_TEMP/studio-browser/node_modules" node tests/betting-studio-vault-browser.cjs

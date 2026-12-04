@@ -1,0 +1,15 @@
+const assert=require("node:assert/strict"),C=require("../dist/betting-studio-core.js"),D=require("../dist/betting-studio-dropdowns.js");
+assert.deepEqual(Object.values(D.maps).map(x=>Object.keys(x).length),[25,9,28]);
+assert.equal(D.create().HANDICAP.length,21);
+const h=C.schemas["MATCH DB"].headers,row=Array(h.length).fill("");Object.assign(row,{0:"M00001",3:"ฟุตบอล",10:"A",11:"B",24:"FT"});
+const blank=Array(h.length).fill("");blank[24]="FT";
+const p=C.preview("MATCH DB",[h,row,...Array(199).fill(blank)],C.empty());assert.equal(p.length,1);
+const db=C.append("MATCH DB",p,C.empty());
+const bh=C.schemas["BET DB"].headers,r=Array(bh.length).fill("");Object.assign(r,{0:"BET001",1:"M00001",3:"ฟุตบอล",12:"FT",13:"OU",14:"OVER",15:"44.5",18:"1.9",19:"100",20:"THB",21:"FULL",22:"ACTIVE",25:"25",26:"22",30:"B001"});
+const bet=C.preview("BET DB",[bh,r],db)[0];assert.equal(bet.status,"READY");assert.equal(bet.data[30],"B001");assert.equal(bet.data[3],"ฟุตบอล");assert.equal(bet.data[15],"44.5");
+assert.ok(Math.abs(C.profit(bet.data,"25","22")-90)<1e-8);
+const bulk=Array.from({length:10000},(_,i)=>{const x=row.slice();x[0]="M"+i;return x;});
+const bp=C.preview("MATCH DB",[h,...bulk],C.empty());assert.equal(bp.length,10000);assert.ok(bp.every(x=>x.status==="READY"));assert.equal(C.append("MATCH DB",bp,C.empty())["MATCH DB"].length,10000);
+const rows=Array.from({length:6},()=>[]);rows[5][15]="44.5";assert.equal(D.fromWorkbook(rows).HANDICAP[0],"44.5");
+assert.ok(D.options("BET DB",1,D.create(),db).includes("M00001"));
+console.log("PASS: 62 dropdown mappings, 21 lines, custom input, editable IDs, template defaults and 10,000-match import");
