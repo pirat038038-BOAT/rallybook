@@ -1,0 +1,83 @@
+"""Private administrative backup catalog, separate from application data.
+Keep both catalog and snapshots outside source checkout and web roots.
+No public HTTP access. Digests are trusted only if catalog access is restricted.
+"""
+import os
+import sqlite3
+from pathlib import Path
+from contextlib import closing
+from datetime import datetime, timezone
+from .backup import backup_database, backup_metadata, verify_backup_checksum
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat()
+
+class BackupCatalog:
+    def __init__(self, path):
+        self.path=Path(path).resolve()
+        if not self.path.parent.is_dir():
+            raise ValueError("Private catalog directory required")
+        fd=os.open(self.path,os.O_CREAT|os.O_RDWR,0o600)
+        os.close(fd)
+        if os.name=="posix" and self.path.stat().st_mode & 0o077:
+            raise ValueError("Catalog permissions must be private")
+        with self.connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS backup_history (
+                id INTEGER PRIMARY KEY,
+                created_utc TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('manual','daily','weekly','monthly','yearly')),
+                name TEXT NOT NULL,
+                size_bytes INTEGER,
+                sha256 TEXT,
+                status TEXT NOT NULL CHECK(status IN ('pending','success','failed')),
+                verified_utc TEXT,
+                verification TEXT CHECK(verification IN ('match','mismatch','unavailable'))
+            )""")
+
+    def connect(self):
+        db=sqlite3.connect(self.path,timeout=10,isolation_level=None)
+        db.row_factory=sqlite3.Row
+        return closing(db)
+
+    def create(self, source, destination, kind="manual"):
+        source=Path(source).resolve()
+        destination=Path(destination).resolve()
+        if kind not in ("manual","daily","weekly","monthly","yearly"):
+            raise ValueError("Invalid backup kind")
+        if self.path in (source,destination):
+            raise ValueError("Catalog must be separate")
+        with self.connect() as db:
+            entry=db.execute("INSERT INTO backup_history(created_utc,kind,name,status) VALUES (?,?,?,'pending')",
+                (utc_now(),kind,destination.name)).lastrowid
+        try:
+            result=backup_database(source,destination)
+            meta=backup_metadata(result)
+            with self.connect() as db:
+                db.execute("UPDATE backup_history SET size_bytes=?,sha256=?,status='success' WHERE id=?",
+                    (meta["size_bytes"],meta["sha256"],entry))
+        except Exception:
+            with self.connect() as db:
+                db.execute("UPDATE backup_history SET status='failed' WHERE id=?",(entry,))
+            raise
+        return entry
+
+    def history(self, limit=100):
+        if type(limit) is not int or not 1<=limit<=1000:
+            raise ValueError("Invalid limit")
+        with self.connect() as db:
+            return [dict(row) for row in db.execute("SELECT * FROM backup_history ORDER BY id DESC LIMIT ?",(limit,))]
+
+    def verify(self, entry, path):
+        if type(entry) is not int or entry<1:
+            raise ValueError("Invalid backup ID")
+        with self.connect() as db:
+            row=db.execute("SELECT name,sha256,status FROM backup_history WHERE id=?",(entry,)).fetchone()
+        if not row or row["status"]!="success" or Path(path).name!=row["name"]:
+            raise ValueError("Backup record does not match")
+        try:
+            result="match" if verify_backup_checksum(path,row["sha256"]) else "mismatch"
+        except (OSError,ValueError):
+            result="unavailable"
+        with self.connect() as db:
+            db.execute("UPDATE backup_history SET verified_utc=?,verification=? WHERE id=?",(utc_now(),result,entry))
+        return result
