@@ -369,6 +369,21 @@ const server=http.createServer((req,res)=>{
  await page.locator("#scoreDbPreview").click();await page.waitForFunction(()=>!document.getElementById("scoreDbCopy").disabled);
  await page.locator("#scoreDbCopy").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("อ่านกลับตรวจ checksum ผ่าน"));
  assert.match(await page.locator("#scoreDbStoredGrid").innerText(),/SHA-256/);
+ // Search projections are materialized from the verified snapshot only.
+ await page.locator("#scoreIndexBuild").click();await page.waitForFunction(()=>document.getElementById("scoreIndexStatus").textContent.includes("สร้างดัชนีแล้ว"));
+ await page.locator("#scoreIndexStore").selectOption("accounts");await page.locator("#scoreIndexSearch").click();
+ await page.waitForFunction(()=>document.getElementById("scoreIndexStatus").textContent.includes("index:"));
+ assert.ok(await page.locator("#scoreIndexGrid tbody tr").count()>0);
+ await page.locator("#scoreIndexStore").selectOption("transactions");await page.locator("#scoreIndexSport").selectOption("Football");await page.locator("#scoreIndexSearch").click();
+ await page.waitForFunction(()=>document.getElementById("scoreIndexStatus").textContent.includes("index: sport"));
+ assert.ok(await page.locator("#scoreIndexGrid tbody tr").count()>0);
+ await page.locator("#scoreIndexMatchId").fill("not-a-real-match-id");await page.locator("#scoreIndexSearch").click();
+ await page.waitForFunction(()=>document.getElementById("scoreIndexStatus").textContent.includes("0 รายการ"));
+ assert.equal(await page.locator("#scoreIndexGrid tbody tr").count(),0);
+ await page.locator("#scoreIndexMatchId").fill("");await page.locator("#scoreIndexSport").selectOption("");await page.locator("#scoreIndexSize").selectOption("10");
+ await page.locator("#scoreIndexSearch").click();await page.waitForFunction(()=>document.getElementById("scoreIndexStatus").textContent.includes("index:"));
+ assert.ok(await page.locator("#scoreIndexGrid tbody tr").count()<=10);
+ console.log("IndexedDB explorer browser: projections, indexed filters and page size: PASS");
  assert.deepEqual(await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))),beforeDb);
  await page.reload();await page.locator("#scoreDbCheck").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ข้อมูลตรงกับ Local Storage"));
  await page.locator("#scoreDbPreview").click();await page.waitForFunction(()=>!document.getElementById("scoreDbCopy").disabled);
@@ -393,6 +408,9 @@ const server=http.createServer((req,res)=>{
  console.log("IndexedDB recovery browser: explicit confirmation, stale destination rejection, restored collections and retained snapshot: PASS");
  await page.locator("#scoreDbClear").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ลบเฉพาะสำเนา IndexedDB แล้ว"));
  await page.locator("#scoreDbCheck").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ยังไม่มี snapshot"));
+ await page.locator("#scoreIndexSearch").click();await page.waitForFunction(()=>document.getElementById("scoreIndexStatus").textContent.includes("ยังไม่มีดัชนี"));
+ assert.equal(await page.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("rallybook-score-archive",2);r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction("transactions","readonly"),q=tx.objectStore("transactions").count();q.onsuccess=()=>resolve(q.result);tx.oncomplete=()=>db.close();};})),0);
+
  assert.deepEqual(await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))),beforeDb);
  console.log("IndexedDB staging browser copy, reload, stale preview rejection and isolated deletion: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
