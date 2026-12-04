@@ -1,4 +1,6 @@
 import io
+import hashlib
+import hmac
 import json
 import tempfile
 import unittest
@@ -15,13 +17,16 @@ class ScheduleApiTests(unittest.TestCase):
         # Fake verified sessions only for tests; never use these callbacks in production.
         self.app = make_schedule_api(self.store,
             lambda e: {"test-a": "owner-a", "test-b": "owner-b"}.get(e.get("test.session")),
-            lambda e: e.get("test.csrf") is True)
+            lambda e: e.get("test.csrf") is True, b"test-only-secret-not-for-production")
 
     def request(self, method="GET", session="test-a", csrf=True, data=None, **overrides):
         raw = json.dumps(data).encode() if data is not None else b""
         env = {"PATH_INFO": "/api/schedule", "REQUEST_METHOD": method,
                "CONTENT_TYPE": "application/json", "CONTENT_LENGTH": str(len(raw)),
                "wsgi.input": io.BytesIO(raw), "test.session": session, "test.csrf": csrf}
+        owner = {"test-a": "owner-a", "test-b": "owner-b"}.get(session)
+        if owner:
+            env["HTTP_X_SCHEDULE_SCOPE"] = hmac.new(b"test-only-secret-not-for-production", b"rallybook-schedule-v1:" + owner.encode(), hashlib.sha256).hexdigest()
         env.update(overrides)
         response = []
         result = b"".join(self.app(env, lambda status, headers: response.extend([status, dict(headers)])))
@@ -39,7 +44,10 @@ class ScheduleApiTests(unittest.TestCase):
     def test_isolation_and_conflict(self):
         a = payload()
         a["tasks"] = [{"id": "t1", "title": "แผนงาน"}]
-        self.assertEqual(self.request("PUT", data={"revision": 0, "payload": a}), (200, {"revision": 1}))
+        status, result = self.request("PUT", data={"revision": 0, "payload": a})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["revision"], 1)
+        self.assertEqual(result["scope"], self.request()[1]["scope"])
         self.assertEqual(self.request()[1]["payload"], a)
         self.assertIsNone(self.request(session="test-b")[1]["payload"])
         self.assertEqual(self.request("PUT", session="test-b", data={"revision": 0, "payload": payload()})[0], 200)
@@ -49,6 +57,16 @@ class ScheduleApiTests(unittest.TestCase):
     def test_owner_injection(self):
         self.assertEqual(self.request("PUT", data={"owner_id": "owner-b", "revision": 0, "payload": payload()})[0], 400)
         self.assertEqual(self.store.load("owner-b")["revision"], 0)
+
+    def test_scope_switch(self):
+        scope_a = self.request()[1]["scope"]
+        scope_b = self.request(session="test-b")[1]["scope"]
+        self.assertNotEqual(scope_a, scope_b)
+        data = {"revision": 0, "payload": payload()}
+        self.assertEqual(self.request("PUT", session="test-b", data=data, HTTP_X_SCHEDULE_SCOPE=scope_a)[0], 403)
+        self.assertEqual(self.request("PUT", data=data, HTTP_X_SCHEDULE_SCOPE="")[0], 403)
+        self.assertEqual(self.store.load("owner-b")["revision"], 0)
+        self.assertEqual(self.request("PUT", session="test-b", data=data, HTTP_X_SCHEDULE_SCOPE=scope_b)[0], 200)
 
     def test_request_validation(self):
         for method, extra, expected in [
