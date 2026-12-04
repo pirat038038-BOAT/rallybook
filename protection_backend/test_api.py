@@ -12,9 +12,9 @@ class ApiTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.app=create_app(ProtectionStore(Path(tmp.name)/"private.sqlite3"),"https://example.invalid")
 
-    def call(self,path,user=None,method="GET",data=None,origin="https://example.invalid"):
+    def call(self,path,user=None,method="GET",data=None,origin="https://example.invalid",query=""):
         body=json.dumps(data).encode() if data is not None else b""
-        env={"PATH_INFO":path,"REQUEST_METHOD":method,"CONTENT_TYPE":"application/json","CONTENT_LENGTH":str(len(body)),"HTTP_ORIGIN":origin,"wsgi.input":io.BytesIO(body)}
+        env={"QUERY_STRING":query,"PATH_INFO":path,"REQUEST_METHOD":method,"CONTENT_TYPE":"application/json","CONTENT_LENGTH":str(len(body)),"HTTP_ORIGIN":origin,"wsgi.input":io.BytesIO(body)}
         if user is not None:
             env["REMOTE_USER"]=user
         result=[]
@@ -46,6 +46,42 @@ class ApiTests(unittest.TestCase):
     def test_invalid_pause(self):
         (status,_),_=self.call("/api/protection/pause","a","POST",{"hours":0})
         self.assertTrue(status.startswith("400"))
+
+    def test_commitment_round_trip_and_isolation(self):
+        path="/api/protection/commitments"
+        row={"date":"2026-01-01","done":[True,False,True,False,True,False],"note":"ทบทวน"}
+        (status,headers),result=self.call(path,"a","POST",{"record":row,"revision":0})
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(headers["Cache-Control"],"no-store")
+        self.assertEqual(result["record"]["revision"],1)
+        query="start=2026-01-01&end=2026-01-31"
+        _,mine=self.call(path,"a",query=query)
+        _,other=self.call(path,"b",query=query)
+        self.assertEqual(mine["records"],[{**row,"revision":1}])
+        self.assertEqual(other["records"],[])
+
+    def test_commitment_stale_revision(self):
+        path="/api/protection/commitments"
+        row={"date":"2026-01-01","done":[False]*6,"note":"first"}
+        self.call(path,"a","POST",{"record":row,"revision":0})
+        (status,_),_=self.call(path,"a","POST",{"record":{**row,"note":"stale"},"revision":0})
+        self.assertTrue(status.startswith("409"))
+        _,data=self.call(path,"a",query="start=2026-01-01&end=2026-01-01")
+        self.assertEqual(data["records"][0]["note"],"first")
+
+    def test_commitment_invalid_values(self):
+        path="/api/protection/commitments"
+        row={"date":"2026-01-01","done":[False]*6,"note":""}
+        for bad in [{**row,"date":"2026-02-30"},{**row,"done":[1]*6},{**row,"note":"x"*501},{**row,"date":"9999-01-01"}]:
+            (status,_),_=self.call(path,"a","POST",{"record":bad,"revision":0})
+            self.assertTrue(status.startswith("400"))
+
+    def test_commitment_auth_origin_and_identity(self):
+        path="/api/protection/commitments"
+        row={"date":"2026-01-01","done":[False]*6,"note":""}
+        for user,origin,body,expected in [(None,"https://example.invalid",{"record":row,"revision":0},"401"),("a","https://other.invalid",{"record":row,"revision":0},"403"),("a","https://example.invalid",{"record":row,"revision":0,"user_id":"b"},"400")]:
+            (status,_),_=self.call(path,user,"POST",body,origin)
+            self.assertTrue(status.startswith(expected))
 
 if __name__=="__main__":
     unittest.main()
