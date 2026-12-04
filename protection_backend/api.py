@@ -6,7 +6,12 @@ import sqlite3
 from .store import RevisionConflict
 from urllib.parse import parse_qs
 
-def create_app(store, origin):
+def create_app(store, origin, *, backup_catalog=None, admin_users=()):
+    if isinstance(admin_users,str):
+        raise ValueError('Use an explicit collection of authenticated admin identities')
+    admins=frozenset(admin_users)
+    if any(not isinstance(u,str) or not u.strip() or len(u)>200 for u in admins):
+        raise ValueError('Invalid admin identity')
     if not origin.startswith("https://"):
         raise ValueError("Configure an explicit HTTPS origin")
     def app(env, start_response):
@@ -20,6 +25,17 @@ def create_app(store, origin):
         method=env.get("REQUEST_METHOD")
         path=env.get("PATH_INFO")
         try:
+            if path=="/api/protection/admin/backup-summary":
+                if backup_catalog is None:
+                    return reply("404 Not Found",{"error":"not_found"})
+                if user not in admins:
+                    return reply("403 Forbidden",{"error":"admin_required"})
+                if method!="GET":
+                    return reply("405 Method Not Allowed",{"error":"read_only"})
+                query=parse_qs(env.get("QUERY_STRING",""),keep_blank_values=True)
+                if set(query)-{"stale_hours"} or any(len(v)!=1 for v in query.values()):
+                    raise ValueError("Invalid monitoring query")
+                return reply("200 OK",backup_catalog.monitoring_summary(int(query.get("stale_hours",["24"])[0])))
             if method=="GET" and path=="/api/protection/status":
                 return reply("200 OK",store.status(user))
             if method=="GET" and path=="/api/protection/history":
