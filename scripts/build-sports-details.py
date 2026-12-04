@@ -1,7 +1,7 @@
 """Publish league snapshots and deduplicated, evidenced team/H2H histories for every stored sport."""
 import collections,datetime as dt,gzip,hashlib,json,pathlib,runpy,re
 from zoneinfo import ZoneInfo
-ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));OUT=ROOT/'dist/sports-detail';TZ=ZoneInfo('Asia/Bangkok');RFEF_SCOPE=runpy.run_path(str(ROOT/'scripts/football-aiscore-category.py'))
+ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));OUT=ROOT/'dist/sports-detail';TZ=ZoneInfo('Asia/Bangkok');RFEF_SCOPE=runpy.run_path(str(ROOT/'scripts/football-aiscore-category.py'));BAD_SCOPE=runpy.run_path(str(ROOT/'scripts/badminton-retained-scope.py'))
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def save(p,x):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(x,ensure_ascii=False,separators=(',',':')).encode();temp=p.with_suffix('.tmp');temp.write_bytes(gzip.compress(b,mtime=0));temp.replace(p)
@@ -77,6 +77,13 @@ def build(selected=None):
     category_recovered+=int(S['recover_basketball_category'](row) if sport=='basketball' else RFEF_SCOPE['recover'](row))
     rows[i]=row
     # Use the same recovered scope for daily form lookup, not the original blank key.
+    daily_key=(old.get('date'),old.get('id'))
+    if daily_rows.get(daily_key) is old:daily_rows[daily_key]=row
+  badminton_scope_stats={}
+  if sport=='badminton':
+   replacements,badminton_scope_stats=BAD_SCOPE['plan'](rows)
+   for i,row in replacements.items():
+    old=rows[i];rows[i]=row
     daily_key=(old.get('date'),old.get('id'))
     if daily_rows.get(daily_key) is old:daily_rows[daily_key]=row
   graph=Union()
@@ -199,6 +206,7 @@ def build(selected=None):
   save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
   if sport in ('basketball','football'):report[sport]['retainedCategoryRecovered']=category_recovered
   if sport=='badminton':
+   report[sport]['retainedScopeRecovery']=badminton_scope_stats
    report[sport]['tournamentCalendarCoverage']=calendar_audit
    quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
    save(OUT/sport/'data-quality.json.gz',quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values()))
