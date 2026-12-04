@@ -23,7 +23,7 @@ async function run(fn){
 get('serverConnect').onclick=()=>run(async()=>{
  enabled=false;get('serverHistoryRows').replaceChildren();
  if(!get('serverConsent').checked){get('serverProtectionStatus').textContent='กรุณายืนยันความยินยอมก่อนเชื่อมต่อ';return;}
- const data=await request('status');statusText(data);enabled=true;
+ const data=await request('status');if(!get('serverConsent').checked)return;statusText(data);enabled=true;
 });
 get('serverConsent').onchange=()=>{if(!get('serverConsent').checked){enabled=false;get('serverHistoryRows').replaceChildren();get('serverProtectionStatus').textContent='ยกเลิกการเชื่อมต่อในหน้านี้แล้ว';for(const id of ['serverSaveAssessment','serverPause','serverHistory'])get(id).disabled=true;}};
 get('serverSaveAssessment').onclick=()=>run(async()=>{
@@ -43,5 +43,29 @@ get('serverHistory').onclick=()=>run(async()=>{
  for(const row of data.records){if(!Array.isArray(row)||row.length!==3||!Number.isFinite(row[0])||!Number.isInteger(row[1])||row[1]<0||row[1]>10||!['stop','pause','review'].includes(row[2]))continue;const p=document.createElement('p');p.textContent=new Date(row[0]*1000).toLocaleString('th-TH')+' | ความอยาก '+row[1]+'/10 | '+({stop:'หยุด',pause:'พัก',review:'ทบทวน'})[row[2]];root.append(p);}
  if(!root.childNodes.length)root.textContent='ยังไม่มีประวัติ';
 });
+const notesSection=get('privateNoteSection'), notesText=get('privateNoteText'), notesStatus=get('privateNoteStatus');
+let revision=null, loadedSection=null, original='';
+function clearNote(){revision=null;loadedSection=null;original='';notesText.value='';notesStatus.textContent='ยังไม่ได้โหลดข้อมูล';}
+notesSection.onchange=()=>{if(notesText.value!==original&&!window.confirm('ละทิ้งข้อความที่ยังไม่ได้บันทึกหรือไม่?')){notesSection.value=loadedSection||'journal';return}clearNote()};
+get('privateNoteLoad').onclick=()=>run(async()=>{
+ if(!enabled||!get('serverConsent').checked){notesStatus.textContent='กรุณาเชื่อมต่อ Server ก่อน';return}
+ if(notesText.value!==original&&!window.confirm('โหลดข้อมูลแทนข้อความที่ยังไม่ได้บันทึกหรือไม่?'))return;
+ const section=notesSection.value;
+ const data=await request('notes?section='+encodeURIComponent(section));
+ if(!enabled||!get('serverConsent').checked||notesSection.value!==section)return;
+ if(typeof data.text!=='string'||!Number.isInteger(data.revision)||data.revision<0)throw new Error('Invalid note');
+ notesText.value=original=data.text;revision=data.revision;loadedSection=section;notesStatus.textContent='Revision '+revision+(data.updated_epoch?' | '+new Date(data.updated_epoch*1000).toLocaleString('th-TH'):'');
+});
+get('privateNoteSave').onclick=()=>run(async()=>{
+ if(!enabled||!get('serverConsent').checked||revision===null||loadedSection!==notesSection.value){notesStatus.textContent='กรุณาโหลดข้อมูลก่อนบันทึก';return}
+ const section=loadedSection,text=notesText.value;
+ try{const data=await request('notes',{section,text,revision});if(!enabled||!get('serverConsent').checked||notesSection.value!==section)return;
+ if(!Number.isInteger(data.revision)||data.revision<=revision)throw new Error('Invalid revision');
+ revision=data.revision;original=text;notesStatus.textContent='บันทึกแล้ว | Revision '+revision+(notesText.value!==original?' | มีข้อความใหม่ที่ยังไม่บันทึก':'');
+ }catch{notesStatus.textContent='บันทึกไม่สำเร็จ อาจมีข้อมูลเวอร์ชันใหม่บน Server เก็บข้อความของคุณไว้ก่อนโหลดใหม่';}
+});
+notesText.oninput=()=>{if(notesText.value!==original)notesStatus.textContent='มีข้อความที่ยังไม่ได้บันทึก';};
+get('serverConsent').addEventListener('change',()=>{if(!get('serverConsent').checked)clearNote()});
+get('reset').addEventListener('click',clearNote);
 get('reset').addEventListener('click',()=>{get('serverHistoryRows').replaceChildren();get('serverConsent').checked=false;get('serverConsent').onchange();});
 })();
