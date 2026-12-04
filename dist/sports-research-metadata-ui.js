@@ -1,0 +1,13 @@
+(()=>{'use strict';
+const D=window.RallybookResearchDiagnostics,$=id=>document.getElementById('meta-'+id),el=(tag,t,p)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(p)p.append(n);return n};
+const sf=['sport','raw','missing','baselineAccepted','previewAccepted','eligibleAdditional','candidateCount','selectedDays','readDays','sourceRowsRead'],pf=['sport','provider','missing','genderMissing','disciplineMissing','bothMissing','candidate','eligibleAdditional','status'],ef=['sport','provider','id','date','gender','discipline','basis','eligible'];let report=null,ss=[],ps=[],es=[];
+function table(host,heads,rows){host.replaceChildren();const w=el('div',undefined,host);w.className='scroll';const t=el('table',undefined,w),h=el('tr',undefined,el('thead',undefined,t));heads.forEach(v=>el('th',v,h));const b=el('tbody',undefined,t);for(const r of rows){const tr=el('tr',undefined,b);heads.forEach(k=>el('td',typeof r[k]==='object'&&r[k]!==null?JSON.stringify(r[k]):String(r[k]??'—'),tr))}}
+function draw(){ss=[];ps=[];es=[];for(const k of ['summary','providers','examples'])$(k).replaceChildren();$('csv').disabled=$('examples-csv').disabled=true;const v=report?.metadata;
+ if(v?.schema!=='rallybook.research.metadata.v1'||v.mode!=='local_preview_only'||v.today!==report.window.today||!Array.isArray(v.sports)||v.sports.length>4){$('status').textContent='รอ Metadata report';return}
+ try{ss=v.sports.filter(r=>!$('sport').value||r.sport===$('sport').value);ps=ss.flatMap(r=>r.groups.map(g=>({...g,sport:r.sport})));es=ss.flatMap(r=>r.examples.map(g=>({...g,sport:r.sport})));
+ $('status').textContent='Report '+report.generatedAt+' · '+(v.errors.join(' / ')||'ไม่มีข้อผิดพลาดที่รายงาน')+' · preview เท่านั้น ไม่แก้ข้อมูลจริง';
+ table($('summary'),sf,ss);table($('providers'),pf,ps);table($('examples'),ef,es);$('csv').disabled=!ps.length;$('examples-csv').disabled=!es.length
+ }catch(e){ps=[];es=[];$('status').textContent=e.message}}
+ function save(name,fields,rs){if(!rs.length)return;const u=URL.createObjectURL(new Blob([D.csv(['generatedAt',...fields],rs.map(r=>({...r,generatedAt:report.generatedAt,status:r.status?JSON.stringify(r.status):undefined})))],{type:'text/csv;charset=utf-8'})),a=el('a',undefined,document.body);a.href=u;a.download=name;a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+ window.addEventListener('rallybook:auto-report',e=>{if(report===e.detail)return;report=e.detail||null;draw()});$('sport').onchange=draw;$('csv').onclick=()=>save('research-metadata-provider-review.csv',pf,ps);$('examples-csv').onclick=()=>save('research-metadata-candidate-examples.csv',ef,es);
+})();

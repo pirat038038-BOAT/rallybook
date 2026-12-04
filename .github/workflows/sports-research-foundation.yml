@@ -1,7 +1,7 @@
 name: Sports Research Foundation
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/sports-research-foundation-v8454]
     paths:
       - 'dist/sports-research*'
       - 'dist/rallybook-systems.html'
@@ -14,6 +14,49 @@ on:
       - 'tests/sports-research-walk.cjs'
       - 'tests/sports-research-release.cjs'
       - 'tests/sports-research-pricing.cjs'
+      - 'tests/sports-research-models.cjs'
+      - 'tests/sports-research-advanced.cjs'
+      - 'tests/sports-research-bayesian.cjs'
+      - 'tests/sports-research-logistic.cjs'
+      - 'tests/sports-research-calibration29.cjs'
+      - 'tests/sports-research-orientation.cjs'
+      - 'tests/sports-research-multisport-rebuild.cjs'
+      - 'tests/sports-research-recovery-monitor.cjs'
+      - 'scripts/check-multisport-category-rebuild.py'
+      - 'tests/sports-research-football.cjs'
+      - 'tests/sports-research-rating-history.cjs'
+      - 'tests/sports-research-auto.cjs'
+      - 'tests/sports-research-monitor.cjs'
+      - 'tests/sports-research-trends.cjs'
+      - 'tests/sports-research-scopes.cjs'
+      - 'tests/sports-research-leaders.cjs'
+      - 'tests/sports-research-manual.cjs'
+      - 'tests/sports-research-mapping.cjs'
+      - 'tests/sports-research-review.cjs'
+      - 'tests/sports-research-browser.cjs'
+      - 'tests/sports-research-extended.cjs'
+      - 'tests/sports-research-recovery.cjs'
+      - 'tests/sports-research-quality-audit.cjs'
+      - 'tests/sports-research-deficits.cjs'
+      - 'tests/sports-research-metadata.cjs'
+      - 'tests/sports-research-route.cjs'
+      - 'tests/sports-research-quality-history.cjs'
+      - 'tests/sports-research-scope-root.cjs'
+      - 'scripts/scores24-sports.py'
+      - 'scripts/build-sports-details.py'
+      - 'scripts/check-scores24-basketball-category.py'
+      - 'scripts/check-basketball-category-rebuild.py'
+      - 'scripts/research-rebuild-impact.cjs'
+      - 'scripts/football-aiscore-category.py'
+      - 'scripts/expanded-sports.py'
+      - 'scripts/check-football-aiscore-category.py'
+      - 'scripts/badminton-retained-scope.py'
+      - 'scripts/check-badminton-retained-scope.py'
+      - 'scripts/volleyball-retained-scope.py'
+      - 'scripts/check-volleyball-retained-scope.py'
+      - 'tests/sports-research-rebuild-impact.cjs'
+      - 'scripts/build-research-auto-analysis.cjs'
+      - '.github/workflows/hourly-tennis-data.yml'
       - '.github/workflows/sports-research-foundation.yml'
   workflow_dispatch:
 permissions:
@@ -62,3 +105,70 @@ jobs:
       - run: node --check dist/sports-research-pricing-risk-ui.js
       - run: node --check dist/sports-research-pricing-capital-ui.js
       - run: node tests/sports-research-pricing.cjs
+
+      - run: node --check dist/sports-research-models-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-models.cjs
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-advanced.cjs
+      - run: node --check dist/sports-research-football-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-football.cjs
+      - run: node --check dist/sports-research-rating-history-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-rating-history.cjs
+      - run: node --check dist/sports-research-auto-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-auto.cjs
+      - run: node --check dist/sports-research-monitor-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-monitor.cjs
+      - run: node --check dist/sports-research-trends-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-trends.cjs
+      - run: node --check dist/sports-research-scopes-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-scopes.cjs
+      - run: node --check dist/sports-research-leaders-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-leaders.cjs
+      - run: node --check dist/sports-research-manual-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-manual.cjs
+      - run: node --check dist/sports-research-workbook.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-mapping.cjs
+      - run: node tests/sports-research-review.cjs
+      - name: Browser integration smoke (Chrome)
+        timeout-minutes: 2
+        run: node tests/sports-research-browser.cjs
+      - run: node --check dist/sports-research-extended-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-extended.cjs
+      - run: node --check dist/sports-research-recovery-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-recovery.cjs
+      - run: node --check dist/sports-research-quality-audit-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-quality-audit.cjs
+      - run: node --check dist/sports-research-deficits-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-deficits.cjs
+      - run: node --check dist/sports-research-metadata-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-metadata.cjs
+      - run: node --check dist/sports-research-route-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-route.cjs
+      - run: node --check dist/sports-research-quality-history-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-quality-history.cjs
+      - run: node --check dist/sports-research-scope-root-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-scope-root.cjs
+      - run: python3 -m py_compile scripts/scores24-sports.py scripts/build-sports-details.py
+      - run: python3 scripts/check-scores24-basketball-category.py
+      - run: node tests/sports-research-rebuild-impact.cjs
+      - name: Isolated basketball archive rebuild and readback
+        timeout-minutes: 2
+        run: python3 scripts/check-basketball-category-rebuild.py
+      - run: python3 -m py_compile scripts/football-aiscore-category.py scripts/expanded-sports.py scripts/build-sports-details.py
+      - run: python3 scripts/check-football-aiscore-category.py
+      - run: python3 -m py_compile scripts/badminton-retained-scope.py scripts/build-sports-details.py
+      - run: python3 scripts/check-badminton-retained-scope.py
+      - run: python3 -m py_compile scripts/volleyball-retained-scope.py scripts/build-sports-details.py
+      - run: python3 scripts/check-volleyball-retained-scope.py
+      - run: node --check dist/sports-research-bayesian-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-bayesian.cjs
+      - run: node --check dist/sports-research-logistic-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-logistic.cjs
+      - run: node --check dist/sports-research-calibration29-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-calibration29.cjs
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-orientation.cjs
+      - run: node tests/sports-research-multisport-rebuild.cjs
+      - name: Isolated football volleyball badminton rebuild
+        timeout-minutes: 3
+        run: python3 scripts/check-multisport-category-rebuild.py
+      - run: node --check dist/sports-research-recovery-monitor-ui.js
+      - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-recovery-monitor.cjs

@@ -7,13 +7,13 @@ $('from').value=date(-30);$('to').value=date(-1);$('split').value=date(-7);
 const key=()=>[$('from').value,$('to').value].join('|');
 function table(host,heads,rows){host.replaceChildren();const wrap=el('div',undefined,host);wrap.className='scroll';const t=el('table',undefined,wrap),h=el('tr',undefined,el('thead',undefined,t));heads.forEach(v=>el('th',v,h));const b=el('tbody',undefined,t);for(const r of rows){const tr=el('tr',undefined,b);r.forEach(v=>el('td',String(v??'—'),tr))}}
 function clearOutput(){result=null;window.dispatchEvent(new Event('rallybook:elo-result-changed'));for(const id of ['metrics','training','leaders','chart'])$(id).replaceChildren();$('focus').replaceChildren()}
-function reset(){epoch++;ctrl?.abort();days=[];loaded='';$('calculate').disabled=true;window.dispatchEvent(new Event('rallybook:tennis-sample-changed'));clearOutput();$('status').textContent='เลือกช่วงย้อนหลังสูงสุด 31 วัน ไม่รวมวันนี้ แล้วกดโหลด'}
+function reset(){epoch++;ctrl?.abort();days=[];loaded='';$('calculate').disabled=true;window.dispatchEvent(new Event('rallybook:tennis-sample-changed'));clearOutput();$('status').textContent='เลือกช่วงย้อนหลังสูงสุด 90 วัน ไม่รวมวันนี้ แล้วกดโหลด'}
 async function load(){
  reset();const token=epoch,from=$('from').value,to=$('to').value,a=Date.parse(from+'T00:00:00Z'),b=Date.parse(to+'T00:00:00Z');
- if(!E.dateOk(from)||!E.dateOk(to)||a>b||b-a>=31*86400000||to>=today()){$('status').textContent='ช่วงวันที่ไม่ถูกต้อง (สูงสุด 31 วันย้อนหลัง ไม่รวมวันนี้)';return}
+ if(!E.dateOk(from)||!E.dateOk(to)||a>b||b-a>=90*86400000||to>=today()){$('status').textContent='ช่วงวันที่ไม่ถูกต้อง (สูงสุด 90 วันย้อนหลัง ไม่รวมวันนี้)';return}
  const dates=[];for(let t=a;t<=b;t+=86400000)dates.push(new Date(t).toISOString().slice(0,10));
  ctrl=new AbortController();const active=ctrl,local=[],fail=[];let next=0;
- const timer=setTimeout(()=>active.abort(),90000);
+ const timer=setTimeout(()=>active.abort(),180000);
  async function worker(){while(next<dates.length&&!active.signal.aborted){const d=dates[next++];try{const doc=await window.RallybookResearchArchiveReader('daily/dates/'+d+'.json.gz',active.signal);local.push(E.adapt(doc,d))}catch(e){fail.push(d)}if(epoch===token)$('status').textContent='ตรวจแล้ว '+(local.length+fail.length)+' / '+dates.length+' วัน'}}
  try{await Promise.all([worker(),worker()])}finally{clearTimeout(timer)}
  if(token!==epoch)return;
@@ -44,5 +44,5 @@ function calculate(){if(loaded!==key()||$('calculate').disabled)return;try{
 $('focus').onchange=()=>{if(result&&$('focus').value)chart(E.evaluate(days,query(),$('focus').value))};
 for(const id of ['from','to'])$(id).onchange=reset;
 for(const id of ['split','gender','discipline','surface'])$(id).onchange=clearOutput;
-$('load').onclick=load;$('calculate').onclick=calculate;reset();
+$('90').onclick=()=>{$('from').value=date(-90);$('to').value=date(-1);$('split').value=date(-21);reset()};$('load').onclick=load;$('calculate').onclick=calculate;reset();
 })();
