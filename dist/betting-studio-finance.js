@@ -35,6 +35,10 @@ if(t==="CRYPTO TX"){x=find(b.crypto,r[0]);if(x)a[10]=x.net??"";}return a;}
 /* Actual-record reconciliation: separate from the legacy score-derived model.
  * Cash wallets use BANK DB account type CASH. Net result movements only;
  * no gross stake/return feed, payment execution or simulated entries. */
+const moneyDateOK=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
+const reversalType="กลับรายการ";
+const billTypes=new Set(["รับผลบิล","จ่ายผลบิล"]);
+
 function actualLedger(db){
  const key=v=>norm(v),counts=rows=>{const m=new Map();for(const r of rows){const k=key(r[0]);m.set(k,(m.get(k)||0)+1);}return m;};
  const cents=v=>{const s=String(v??"").trim();if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s))return null;const [a,b=""]=s.split(".");return Number(a)*100+Number(b.padEnd(2,"0"));};
@@ -54,6 +58,7 @@ function actualLedger(db){
  const refs=new Map();for(const r of db["FINANCE TX"])if(key(r[9])==="POSTED"&&netTypes.has(String(r[3]).trim())){const k=key(r[10]);refs.set(k,(refs.get(k)||0)+1);}
  const basic={"ฝากเว็บ":["BANK","BOOKMAKER"],"ถอนเว็บ":["BOOKMAKER","BANK"],"โอนธนาคาร":["BANK","BANK"],"ฝากภายนอก":["EXT","BANK"],"ถอนภายนอก":["BANK","EXT"]};
  for(const r of db["FINANCE TX"]){
+  if(String(r[3]).trim()===reversalType)continue;
   const id=key(r[0]),from=key(r[4]),to=key(r[5]),a=accounts.get(from),b=accounts.get(to),fa=from==="EXT"?"EXT":a?.group,tb=to==="EXT"?"EXT":b?.group,type=String(r[3]).trim(),status=key(r[9]),currency=key(r[7]),v=cents(r[6]),f=String(r[8]).trim()===""?0:cents(r[8]),net=netTypes.has(type),ref=key(r[10]);let reason="";
   const route=basic[type],routeOK=route?fa===route[0]&&tb===route[1]:type==="โอนบัญชี"?!!a&&!!b:type==="เพิ่มทุน"?fa==="EXT"&&!!b:type==="ถอนทุน"?!!a&&tb==="EXT":type==="ค่าธรรมเนียม"?!!a&&tb==="EXT":type==="รายรับ"?fa==="EXT"&&["BANK","CASH"].includes(tb):type==="รายจ่าย"?["BANK","CASH"].includes(fa)&&tb==="EXT":type==="รับผลบิล"?fa==="EXT"&&tb==="BOOKMAKER":type==="จ่ายผลบิล"?fa==="BOOKMAKER"&&tb==="EXT":false;
   if(!id||tc.get(id)!==1)reason="Duplicate / missing TX ID";
@@ -67,6 +72,30 @@ function actualLedger(db){
   if(ok){if(a){a.out+=v+f;if(net)a.net-=v;}if(b){b.in+=v;if(net)b.net+=v;}if(net)posted.set(ref,delta);}
   tx.push({id:r[0],date:String(r[1]??"").trim(),type,from:r[4],to:r[5],reference:r[10],currency,status,amount:reason?null:money(v),fee:reason?null:money(f),source:reason?null:money(ok&&a?-(v+f):0),destination:reason?null:money(ok&&b?v:0),qa:reason||(!ok?"NOT POSTED":"RECORDED")});
  }
+
+ // Append-only compensating rows: original transaction remains in history.
+ // Non-settlement corrections only; bill settlements need a separate lifecycle.
+ const originalRows=new Map(db["FINANCE TX"].filter(r=>String(r[3]).trim()!==reversalType&&tc.get(key(r[0]))===1).map(r=>[key(r[0]),r]));
+ const originalTx=new Map(tx.filter(t=>t.qa==="RECORDED").map(t=>[key(t.id),t]));
+ const candidates=[],reversalCounts=new Map();
+ for(const r of db["FINANCE TX"]){
+  if(String(r[3]).trim()!==reversalType)continue;
+  const target=key(r[10]),o=originalRows.get(target),p=originalTx.get(target),date=String(r[1]??"").trim(),id=key(r[0]),status=key(r[9]),a=accounts.get(key(r[4])),b=accounts.get(key(r[5]));let reason="";
+  if(!id||tc.get(id)!==1)reason="Duplicate / missing TX ID";
+  else if(!o||!p||billTypes.has(p.type))reason="Original not reversible / settlement requires review";
+  else if(status!=="POSTED"||!moneyDateOK(date)||!moneyDateOK(p.date)||date<p.date||!String(r[11]??"").trim()||String(r[11]).length>500)reason="Invalid reversal date / status / reason";
+  else if(key(r[4])!==key(o[4])||key(r[5])!==key(o[5])||key(r[7])!==key(o[7])||cents(r[6])!==cents(o[6])||(String(r[8]).trim()===""?0:cents(r[8]))!==(String(o[8]).trim()===""?0:cents(o[8])))reason="Reversal must mirror original amount, fee, currency and accounts";
+  if(!reason)reversalCounts.set(target,(reversalCounts.get(target)||0)+1);
+  candidates.push({r,target,p,date,a,b,reason});
+ }
+ for(const x of candidates){
+  const {r,target,p,date,a,b}=x;let reason=x.reason;
+  if(!reason&&reversalCounts.get(target)!==1)reason="Multiple reversal records for original";
+  if(reason){mark("FINANCE TX",r[0],reason);if(a)a.review++;if(b)b.review++;}
+  else {if(a)a.out-=Math.round(-p.source*100);if(b)b.in-=Math.round(p.destination*100);p.reversedBy=r[0];}
+  tx.push({id:r[0],date,type:reversalType,originalType:p?.type||"",reversalOf:r[10],from:r[4],to:r[5],reference:r[10],currency:key(r[7]),status:key(r[9]),amount:reason?null:p.amount,fee:reason?null:p.fee,source:reason?null:-p.source,destination:reason?null:-p.destination,qa:reason||"RECORDED"});
+ }
+
  for(const [id,r] of bets){if(!r){mark("BET DB",id,"Duplicate bill ID");continue;}const a=accounts.get(key(r[2])),m=matches.get(key(r[1])),s=scores.get(sk(r[1],r[12])),st=key(r[22]);const confirmed=m&&!["CANCELLED","CANCELED","RETIRED","WALKOVER","WITHDRAWN","ABANDONED","POSTPONED"].includes(key(m[12]))&&s&&key(s[5])==="FINAL"&&key(s[9])==="OK"&&[s[3],s[4]].every(v=>String(v??"").trim()!==""&&Number.isSafeInteger(Number(v))&&Number(v)>=0);
   const raw=confirmed&&a&&a.group==="BOOKMAKER"&&a.currency===key(r[20])?C.profit(r,s[3],s[4]):null;
   const expected=Number.isFinite(raw)&&Math.abs(raw)<=1e10?Math.sign(raw)*Math.round((Math.abs(raw)+Number.EPSILON)*100):null,actual=posted.has(id)?posted.get(id):null;
@@ -88,7 +117,7 @@ function linkedMoneyReport(db,{currency="THB",group="ALL",account="",by="month",
  const ledger=actualLedger(db),accounts=ledger.accounts.filter(a=>a.currency===currency&&(group==="ALL"||a.group===group)&&(!account||norm(a.id)===norm(account))),ids=new Set(accounts.map(a=>norm(a.id))),cent=v=>Math.round(v*100);
  const fresh=()=>({capitalIn:0,capitalOut:0,income:0,expense:0,profit:0,loss:0,fee:0,transferIn:0,transferOut:0,internal:0,deposit:0,withdrawal:0,transactions:0,delta:0});
  const apply=(g,t)=>{
-  const a=ids.has(norm(t.from)),b=ids.has(norm(t.to)),v=cent(t.amount),f=cent(t.fee),type=t.type;g.transactions++;
+  const a=ids.has(norm(t.from)),b=ids.has(norm(t.to)),sign=t.type===reversalType?-1:1,v=sign*cent(t.amount),f=sign*cent(t.fee),type=t.originalType||t.type;g.transactions++;
   g.delta+=cent(a?t.source:0)+cent(b?t.destination:0);
   if(a)g.fee+=f;
   if(type==="รับผลบิล"){if(b)g.profit+=v;return;}
@@ -146,4 +175,27 @@ function recordedDerived(db,t,r,model=unifiedFinance(db)){
  return derived(db,t,r,model.legacy);
 }
 
-return {calculate,derived,masked,fields,secret,actualLedger,linkedMoneyReport,unifiedFinance,recordedDerived};});
+
+/* Preview a reversal with optional corrected replacement, without mutation.
+ * Correction date is the actual date of the bookkeeping adjustment. */
+function moneyCorrection(db,{originalId,id,date,reason,replacement=null,today}={}){
+ const clean=x=>typeof x==="string"?x.trim():"",validId=x=>typeof x==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/.test(x);
+ if(!validId(id)||!moneyDateOK(date)||!moneyDateOK(today)||date>today||!clean(reason)||reason.length>500)throw Error("Invalid correction ID / date / reason");
+ const before=actualLedger(db),p=before.tx.find(x=>norm(x.id)===norm(originalId)&&x.qa==="RECORDED");
+ if(!p||p.reversedBy||p.type===reversalType||billTypes.has(p.type)||!moneyDateOK(p.date)||date<p.date)throw Error("Original not eligible for correction");
+ const original=db["FINANCE TX"].find(r=>norm(r[0])===norm(p.id)),rows=db["FINANCE TX"];
+ if(rows.length+(replacement?2:1)>10000||rows.some(r=>norm(r[0])===norm(id)))throw Error("Duplicate correction ID / capacity");
+ const rev=original.slice();Object.assign(rev,{0:id,1:date,2:"",3:reversalType,9:"POSTED",10:p.id,11:clean(reason),12:"",13:"",14:""});
+ const added=[rev];
+ if(replacement){
+  if(!validId(replacement.id)||norm(replacement.id)===norm(id)||rows.some(r=>norm(r[0])===norm(replacement.id))||!Array.isArray(replacement.row)||replacement.row.length!==C.schemas["FINANCE TX"].headers.length)throw Error("Invalid replacement");
+  const r=replacement.row.slice();if(String(r[3]).trim()===reversalType||billTypes.has(String(r[3]).trim()))throw Error("Settlement / reversal replacement not supported");
+  Object.assign(r,{0:replacement.id,1:date,2:"",9:"POSTED",11:"Correction of "+p.id+" · "+clean(reason),12:"",13:"",14:""});added.push(r);
+ }
+ const next={...db,"FINANCE TX":[...rows,...added]},after=actualLedger(next);
+ for(const r of added){const x=after.tx.find(t=>norm(t.id)===norm(r[0]));if(!x||x.qa!=="RECORDED")throw Error(x?.qa||"Correction failed");}
+ const changes=after.accounts.map(a=>{const old=before.accounts.find(x=>norm(x.id)===norm(a.id));return {id:a.id,currency:a.currency,before:old.balance,after:a.balance,delta:Math.round((a.balance-old.balance)*100)/100};}).filter(a=>a.delta!==0);
+ return {next,added,changes,original:p.id};
+}
+
+return {calculate,derived,masked,fields,secret,actualLedger,linkedMoneyReport,unifiedFinance,recordedDerived,moneyCorrection};});
