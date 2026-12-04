@@ -1,0 +1,25 @@
+name: Protection backend tests
+on:
+  push:
+    branches: [feature/self-control-protection-mvp]
+    paths:
+      - 'protection_backend/**'
+      - '.github/workflows/protection-tests.yml'
+  pull_request:
+    paths:
+      - 'protection_backend/**'
+      - '.github/workflows/protection-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run SQLite and API tests
+        run: python -m unittest discover -s protection_backend -p 'test_*.py' -v
