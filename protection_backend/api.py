@@ -3,6 +3,7 @@ REMOTE_USER must be set by the server, never by a client-supplied header.
 """
 import json
 import sqlite3
+from .store import RevisionConflict
 from urllib.parse import parse_qs
 
 def create_app(store, origin):
@@ -24,17 +25,24 @@ def create_app(store, origin):
             if method=="GET" and path=="/api/protection/history":
                 limit=int(parse_qs(env.get("QUERY_STRING","")).get("limit",["100"])[0])
                 return reply("200 OK",{"records":store.history(user,limit)})
-            if method=="POST" and path in ("/api/protection/assess","/api/protection/pause"):
+            if method=="GET" and path=="/api/protection/notes":
+                section=parse_qs(env.get("QUERY_STRING","")).get("section",[""])[0]
+                return reply("200 OK",store.read_notes(user,section))
+            if method=="POST" and path in ("/api/protection/assess","/api/protection/pause","/api/protection/notes"):
                 if env.get("HTTP_ORIGIN")!=origin:
                     return reply("403 Forbidden",{"error":"origin_rejected"})
                 if env.get("CONTENT_TYPE","").split(";")[0].strip()!="application/json":
                     return reply("415 Unsupported Media Type",{"error":"json_required"})
                 size=int(env.get("CONTENT_LENGTH","0"))
-                if not 0<size<=16384:
+                if not 0<size<=65536:
                     return reply("400 Bad Request",{"error":"invalid_size"})
                 data=json.loads(env["wsgi.input"].read(size))
                 if not isinstance(data,dict):
                     raise ValueError("Invalid payload")
+                if path.endswith("/notes"):
+                    if set(data)!={"section","text","revision"} or not isinstance(data["section"],str):
+                        raise ValueError("Invalid notes")
+                    return reply("200 OK",store.write_notes(user,data["section"],data["text"],data["revision"]))
                 if path.endswith("/assess"):
                     if set(data)-{"answers","urge","custom"}:
                         raise ValueError("Unknown field")
@@ -46,6 +54,8 @@ def create_app(store, origin):
             return reply("404 Not Found",{"error":"not_found"})
         except (ValueError,TypeError,UnicodeError):
             return reply("400 Bad Request",{"error":"invalid_request"})
+        except RevisionConflict:
+            return reply("409 Conflict",{"error":"revision_conflict"})
         except sqlite3.Error:
             return reply("503 Service Unavailable",{"error":"protection_state_unavailable"})
     return app
