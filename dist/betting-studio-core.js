@@ -591,13 +591,14 @@ const capaDay=utc=>new Date(Date.parse(utc)+7*3600000).toISOString().slice(0,10)
 function capaDateOK(d){return typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;}
 function validateCapa(input,events){
  if(!Array.isArray(input)||input.length>100)throw Error("Invalid CAPA revision capacity");
- let prior="",lastCycle=-1;
+ let prior="",lastCycle=-1,lastStage=-1;
  return input.map(r=>{
   const text=(v,n)=>typeof v==="string"&&v.trim().length>0&&v.length<=n,utc=r?.utc;
   if(!r||typeof utc!=="string"||!Number.isFinite(Date.parse(utc))||new Date(utc).toISOString()!==utc||utc<prior||!Number.isInteger(r.cycle)||r.cycle<lastCycle||events[r.cycle]?.status!=="OPEN"||utc<events[r.cycle].utc||!text(r.owner,100)||!capaDateOK(r.target)||r.target<capaDay(events[r.cycle].utc)||!text(r.preventive,500)||!Number.isInteger(r.stage)||r.stage<0||r.stage>4||typeof r.evidence!=="string"||r.evidence.length>500||r.stage===4&&!r.evidence.trim())throw Error("Invalid CAPA revision");
   const nextOpen=events.slice(r.cycle+1).find(e=>e.status==="OPEN");
   if(nextOpen&&utc>nextOpen.utc)throw Error("CAPA revision outside its issue cycle");
-  prior=utc;lastCycle=r.cycle;return {utc,cycle:r.cycle,owner:r.owner,target:r.target,preventive:r.preventive,stage:r.stage,evidence:r.evidence};
+  if(r.stage===4&&(lastCycle!==r.cycle||lastStage<3))throw Error("CAPA completion requires prior preventive action revision");
+  prior=utc;lastCycle=r.cycle;lastStage=r.stage;return {utc,cycle:r.cycle,owner:r.owner,target:r.target,preventive:r.preventive,stage:r.stage,evidence:r.evidence};
  });
 }
 function updateCapa(db,input,id,{utc,owner,target,preventive,stage,evidence=""}){
