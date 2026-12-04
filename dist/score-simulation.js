@@ -1980,11 +1980,127 @@ async function verifyScoreDbRecord(record){
  if(record.bytes!==digest.bytes||record.sha256!==digest.sha256||Object.keys(counts).some(k=>counts[k]!==record.counts?.[k]))throw Error("Integrity check ไม่ผ่าน");
  return {counts,...digest,savedAt:record.savedAt};
 }
+
+/* Version 2: rebuildable read-only search projection, not the live account database. */
+const scoreIndexStores=["accounts","transactions","matches","templates","history"],scoreIndexMeta="searchManifest";
+const scoreIndexFields=["accountId","matchId","sport","date","market"];
+function scoreIndexRows(payload){
+ validatePrivatePayload(payload);
+ const out=Object.fromEntries(scoreIndexStores.map(k=>[k,[]]));
+ const row=(store,key,fields)=>out[store].push({key:JSON.stringify(key),accountId:"",matchId:"",sport:"",date:"",market:[],name:"",source:"",model:null,real:null,...fields});
+ const markets=bs=>[...new Set(bs.map(b=>b.market).filter(Boolean))].sort();
+ for(const p of payload.accounts?.pairs||[]){
+  row("accounts",[p.id],{accountId:p.id,date:p.openDate,name:p.name,source:"account",model:p.simOpening,real:p.realOpening});
+  for(const e of p.entries){
+   const fields={accountId:p.id,date:e.date,name:p.name,source:e.kind==="cash"?e.action:"score",model:e.kind==="cash"?(e.side==="sim"?e.amount:null):e.sim,real:e.kind==="cash"?(e.side==="real"?e.amount:null):e.real};
+   if(e.kind==="score"){const r=e.record;Object.assign(fields,{matchId:r.matchId,sport:accountScoreSport(r),market:markets(accountScoreReview(r).bills),name:r.teamA+" – "+r.teamB});
+    row("matches",["account",p.id,e.id],{...fields,source:"account reference"});
+   }
+   row("transactions",[p.id,e.id],fields);
+  }
+ }
+ for(const i of payload.library.items)row("templates",["legacy",i.id],{name:i.name,sport:i.data.config[0],date:i.created.slice(0,10),source:"legacy template"});
+ for(const i of payload.periodLibrary?.items||[]){const t=i.template;row("templates",["v4",i.id],{name:t.name,sport:t.config.sport,date:t.created.slice(0,10),matchId:t.fixture?.matchId||"",market:markets(t.bills),source:"V4 template"});}
+ for(const i of payload.actual.items){const a=actualRecordValid(i),f={matchId:i.matchId,sport:i.data.config[0],date:i.date,name:i.teamA+" – "+i.teamB,market:markets(a.bills),source:"legacy history"};row("history",["legacy",i.id],f);row("matches",["legacy",i.id],f);}
+ for(const i of payload.periodReviews?.items||[]){const t=i.template,f={matchId:i.matchId,sport:t.config.sport,date:t.fixture?.date||"",name:t.fixture?t.fixture.a+" – "+t.fixture.b:t.name,market:markets(t.bills),source:"V4 history"};row("history",["v4",i.id],f);row("matches",["v4",i.id],f);}
+ return out;
+}
+function scoreIndexFilter(input={}){
+ const store=input.store||"transactions",page=Number(input.page||1),size=Number(input.size||20);
+ if(!scoreIndexStores.includes(store)||!Number.isSafeInteger(page)||page<1||page>100000||![10,20,50,100].includes(size))throw Error("ตัวกรองฐานข้อมูลไม่ถูกต้อง");
+ const f={store,page,size};for(const k of ["accountId","matchId","sport","market","from","to","query"]){f[k]=String(input[k]||"").trim();if(f[k].length>200)throw Error("ตัวกรองยาวเกินกำหนด");}
+ if(f.from&&!fixtureDateValid(f.from)||f.to&&!fixtureDateValid(f.to)||f.from&&f.to&&f.from>f.to)throw Error("ช่วงวันที่ไม่ถูกต้อง");
+ return f;
+}
+function scoreIndexMatches(r,f){
+ return (!f.accountId||r.accountId===f.accountId)&&(!f.matchId||r.matchId===f.matchId)&&(!f.sport||r.sport===f.sport)&&(!f.market||r.market.includes(f.market))&&(!f.from||r.date&&r.date>=f.from)&&(!f.to||r.date&&r.date<=f.to)&&(!f.query||[r.name,r.accountId,r.matchId,r.source].join(" ").toLowerCase().includes(f.query.toLowerCase()));
+}
+function scoreIndexPlan(f){
+ for(const k of ["accountId","matchId","sport","market"])if(f[k])return {index:k,value:f[k]};
+ if(f.from||f.to)return {index:"date",from:f.from||"0000-01-01",to:f.to||"9999-12-31"};
+ return {index:null};
+}
+function upgradeScoreDb(db,tx){
+ if(!db.objectStoreNames.contains(scoreDbStore))db.createObjectStore(scoreDbStore,{keyPath:"id"});
+ if(!db.objectStoreNames.contains(scoreIndexMeta))db.createObjectStore(scoreIndexMeta,{keyPath:"id"});
+ for(const name of scoreIndexStores){
+  const store=db.objectStoreNames.contains(name)?tx.objectStore(name):db.createObjectStore(name,{keyPath:"key"});
+  for(const field of scoreIndexFields)if(!store.indexNames.contains(field))store.createIndex(field,field,{multiEntry:field==="market"});
+ }
+}
+async function scoreDbMulti(mode,names,work){
+ const db=await openScoreDb();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction(names,mode);let result,err;
+  const fail=e=>{err=e;try{tx.abort();}catch{reject(e);}};
+  tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(err||tx.error||Error("IndexedDB transaction ยกเลิก"));tx.onerror=()=>{err=err||tx.error;};
+  try{work(tx,v=>{result=v;},fail);}catch(e){fail(e);}
+ });}finally{db.close();}
+}
+async function replaceScoreDb(record){
+ if(record)await verifyScoreDbRecord(record);
+ return scoreDbMulti("readwrite",[scoreDbStore,scoreIndexMeta,...scoreIndexStores],tx=>{
+  for(const k of [scoreIndexMeta,...scoreIndexStores])tx.objectStore(k).clear();
+  const store=tx.objectStore(scoreDbStore);if(record)store.put(record);else store.delete(scoreDbSlot);
+ });
+}
+async function buildScoreIndexes(){
+ const record=await readScoreDb(),verified=await verifyScoreDbRecord(record),rows=scoreIndexRows(record.payload);
+ const manifest={id:"current",sha256:verified.sha256,savedAt:verified.savedAt,counts:Object.fromEntries(scoreIndexStores.map(k=>[k,rows[k].length]))};
+ return scoreDbMulti("readwrite",[scoreDbStore,scoreIndexMeta,...scoreIndexStores],(tx,done,fail)=>{
+  const req=tx.objectStore(scoreDbStore).get(scoreDbSlot);
+  req.onsuccess=()=>{try{
+   const now=req.result;if(!now||now.sha256!==manifest.sha256||now.savedAt!==manifest.savedAt||JSON.stringify(now.payload)!==JSON.stringify(record.payload))throw Error("snapshot เปลี่ยนระหว่างสร้างดัชนี");
+   for(const k of scoreIndexStores){const store=tx.objectStore(k);store.clear();for(const r of rows[k])store.put(r);}
+   tx.objectStore(scoreIndexMeta).put(manifest);done(manifest);
+  }catch(e){fail(e);}};
+ });
+}
+async function queryScoreIndexes(input){
+ const f=scoreIndexFilter(input),plan=scoreIndexPlan(f);
+ return scoreDbMulti("readonly",[scoreDbStore,scoreIndexMeta,f.store],(tx,done,fail)=>{
+  const meta=tx.objectStore(scoreIndexMeta).get("current"),snap=tx.objectStore(scoreDbStore).get(scoreDbSlot);
+  snap.onsuccess=()=>{try{
+   if(!meta.result||!snap.result||meta.result.sha256!==snap.result.sha256||meta.result.savedAt!==snap.result.savedAt)throw Error("ยังไม่มีดัชนีของ snapshot ปัจจุบัน กรุณาสร้างดัชนี");
+   const store=tx.objectStore(f.store),source=plan.index?store.index(plan.index):store;
+   const range=plan.value?IDBKeyRange.only(plan.value):plan.from?IDBKeyRange.bound(plan.from,plan.to):null;
+   const req=source.openCursor(range);let total=0;const rows=[];
+   req.onsuccess=()=>{try{const c=req.result;if(!c){done({rows,total,page:f.page,size:f.size,manifest:meta.result,index:plan.index||"primary key"});return;}
+    if(scoreIndexMatches(c.value,f)){if(total>=(f.page-1)*f.size&&rows.length<f.size)rows.push(c.value);total++;}c.continue();
+   }catch(e){fail(e);}};
+  }catch(e){fail(e);}};
+ });
+}
+let scoreIndexEpoch=0;
+function clearScoreIndexView(){scoreIndexEpoch++;$("scoreIndexGrid").replaceChildren();$("scoreIndexStatus").textContent="กรุณาค้นหาดัชนีของ snapshot ปัจจุบัน";}
+async function refreshScoreIndexView(reset=false){
+ if(scoreDbBusy)return;const token=++scoreIndexEpoch;$("scoreIndexGrid").replaceChildren();
+ try{
+ if(reset)$("scoreIndexPage").value=1;
+ const input={store:$("scoreIndexStore").value,page:$("scoreIndexPage").value,size:$("scoreIndexSize").value};
+ for(const k of ["accountId","matchId","sport","market","from","to","query"])input[k]=$("scoreIndex"+k[0].toUpperCase()+k.slice(1)).value;
+ const result=await queryScoreIndexes(input);if(token!==scoreIndexEpoch)return;
+ const m=n=>n===null?"—":money(n/100);
+ table("scoreIndexGrid",["ชื่อ / คู่แข่งขัน","Account ID","Match ID","กีฬา","วันที่","Market","ที่มา","จำลอง / ยอดเปิด","จริงที่บันทึก / ยอดเปิด"],result.rows.map(r=>[r.name,r.accountId||"—",r.matchId||"—",r.sport||"—",r.date||"—",r.market.join(", ")||"—",r.source,m(r.model),m(r.real)]));
+ $("scoreIndexStatus").textContent="snapshot "+result.manifest.savedAt+" · "+result.total+" รายการ · หน้า "+result.page+"/"+Math.max(1,Math.ceil(result.total/result.size))+" · index: "+result.index+" · ไม่ใช่ข้อมูลสด";
+ }catch(e){if(token===scoreIndexEpoch)$("scoreIndexStatus").textContent=e.message;}
+}
+async function buildScoreIndexUI(){
+ if(scoreDbBusy)return;scoreDbBusy=true;scoreDbButtons();clearScoreIndexView();
+ try{const m=await buildScoreIndexes();$("scoreIndexStatus").textContent="สร้างดัชนีแล้ว: "+Object.entries(m.counts).map(([k,n])=>k+" "+n).join(" · ");}
+ catch(e){$("scoreIndexStatus").textContent=e.message;}finally{scoreDbBusy=false;scoreDbButtons();}
+}
+function initScoreIndex(){
+ $("scoreIndexBuild").addEventListener("click",buildScoreIndexUI);$("scoreIndexSearch").addEventListener("click",()=>refreshScoreIndexView(true));
+ $("scoreIndexPage").addEventListener("change",()=>refreshScoreIndexView());
+ for(const k of ["Store","Size","AccountId","MatchId","Sport","Market","From","To","Query"])$("scoreIndex"+k).addEventListener("input",clearScoreIndexView);
+}
+
 function openScoreDb(){
  return new Promise((resolve,reject)=>{
   if(!globalThis.indexedDB){reject(Error("เบราว์เซอร์ไม่รองรับ IndexedDB"));return;}
-  const req=indexedDB.open(scoreDbName,1);let blocked=false;
-  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(scoreDbStore))req.result.createObjectStore(scoreDbStore,{keyPath:"id"});};
+  const req=indexedDB.open(scoreDbName,2);let blocked=false;
+  req.onupgradeneeded=()=>upgradeScoreDb(req.result,req.transaction);
   req.onblocked=()=>{blocked=true;reject(Error("ฐานข้อมูลถูกเปิดค้าง กรุณาปิดแท็บอื่น"));};
   req.onerror=()=>reject(req.error||Error("เปิดฐานข้อมูลไม่ได้"));
   req.onsuccess=()=>{const db=req.result;if(blocked){db.close();return;}db.onversionchange=()=>db.close();resolve(db);};
@@ -2001,10 +2117,10 @@ async function scoreDbAction(mode,action){
  });}finally{db.close();}
 }
 async function readScoreDb(){return scoreDbAction("readonly",store=>store.get(scoreDbSlot));}
-async function writeScoreDb(record){await verifyScoreDbRecord(record);await scoreDbAction("readwrite",store=>store.put(record));}
+async function writeScoreDb(record){await replaceScoreDb(record);clearScoreIndexView();}
 let scoreDbPreview=null,scoreDbBusy=false;
 function scoreDbStatus(t){$("scoreDbStatus").textContent=t;}
-function scoreDbButtons(){for(const id of ["scoreDbPreview","scoreDbCheck","scoreDbClear","scoreDbRestorePreview","scoreDbRestoreConfirm"])$(id).disabled=scoreDbBusy;$("scoreDbCopy").disabled=scoreDbBusy||!scoreDbPreview;$("scoreDbRestoreApply").disabled=scoreDbBusy||!scoreDbRestorePreview||!$("scoreDbRestoreConfirm").checked;}
+function scoreDbButtons(){for(const id of ["scoreDbPreview","scoreDbCheck","scoreDbClear","scoreDbRestorePreview","scoreDbRestoreConfirm","scoreIndexBuild","scoreIndexSearch"])$(id).disabled=scoreDbBusy;$("scoreDbCopy").disabled=scoreDbBusy||!scoreDbPreview;$("scoreDbRestoreApply").disabled=scoreDbBusy||!scoreDbRestorePreview||!$("scoreDbRestoreConfirm").checked;}
 function showScoreDbCounts(id,counts,meta){
  const labels={library:"Simulation Library",actual:"Score Real รุ่นเดิม",pairs:"คู่บัญชี",entries:"รายการบัญชี",templates:"Formula Template",reviews:"Score Real History V4"};
  table(id,["คลัง / รายการ","จำนวน"],[...Object.entries(labels).map(([k,label])=>[label,counts[k]]),...(meta?[["ขนาด UTF-8 (bytes)",meta.bytes],["SHA-256",meta.sha256],["บันทึก UTC",meta.savedAt||"—"]]:[])]);
@@ -2040,7 +2156,7 @@ async function checkScoreDb(){
 async function clearScoreDb(){
  if(scoreDbBusy||!window.confirm("ลบเฉพาะ snapshot ใน IndexedDB? ไม่ลบข้อมูลที่ใช้งานอยู่ใน Local Storage"))return;
  clearScoreDbRestore();scoreDbBusy=true;scoreDbButtons();
- try{await scoreDbAction("readwrite",store=>store.delete(scoreDbSlot));$("scoreDbStoredGrid").replaceChildren();scoreDbStatus("ลบเฉพาะสำเนา IndexedDB แล้ว");}
+ try{await replaceScoreDb(null);clearScoreIndexView();$("scoreDbStoredGrid").replaceChildren();scoreDbStatus("ลบเฉพาะสำเนา IndexedDB แล้ว");}
  catch(e){scoreDbStatus(e.message);}finally{scoreDbBusy=false;scoreDbButtons();}
 }
 
@@ -2091,6 +2207,7 @@ async function applyScoreDbRestore(){
 }
 
 function initScoreDb(){
+ initScoreIndex();
  $("scoreDbRestorePreview").addEventListener("click",previewScoreDbRestore);$("scoreDbRestoreConfirm").addEventListener("change",scoreDbButtons);$("scoreDbRestoreApply").addEventListener("click",applyScoreDbRestore);
  $("scoreDbPreview").addEventListener("click",previewScoreDb);$("scoreDbCopy").addEventListener("click",copyScoreDb);$("scoreDbCheck").addEventListener("click",checkScoreDb);$("scoreDbClear").addEventListener("click",clearScoreDb);
  window.addEventListener("storage",e=>{if(e.key===null||privateStores().some(([key])=>key===e.key)){scoreDbPreview=null;clearScoreDbRestore();}});
