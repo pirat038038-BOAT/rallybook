@@ -378,5 +378,44 @@ function qualityHistory(log,{table="ALL",period="day",from="",to=""}={}){
  const rows=[...groups.values()].sort((a,b)=>a.period.localeCompare(b.period));return {table,period,accepted,rows:rows.map((r,i)=>({...r,flaggedChange:i?r.flagged-rows[i-1].flagged:null,qualityChange:i&&r.cleanPct!==null&&rows[i-1].cleanPct!==null?r.cleanPct-rows[i-1].cleanPct:null}))};
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory};
+
+/* Explicit issue lifecycle. Row numbers are not identities; ambiguous keys are
+ * intentionally untrackable until resolved. No raw cell values in history. */
+function issueIdentity(db,issue){
+ const sc=schemas[issue.table],rows=db[issue.table];if(!sc||!Array.isArray(rows))return null;
+ const r=rows[issue.row-1];if(!Array.isArray(r)||r.length!==sc.headers.length)return null;
+ const k=norm(sc.key(r));if(!k||k.length>2000||sc.required.some(j=>!present(r[j])&&(j===0||issue.table==="SCORE DB"&&[1,2].includes(j))))return null;
+ return rows.filter(x=>Array.isArray(x)&&x.length===sc.headers.length&&norm(sc.key(x))===k).length===1?k:null;
+}
+function validateIssues(input){
+ if(input===undefined)return [];
+ if(!Array.isArray(input)||input.length>2000)throw Error("Invalid QA issue capacity");
+ const ids=new Set(),keys=new Set(),s=(v,n)=>typeof v==="string"&&v.length<=n,utc=v=>s(v,30)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
+ return input.map(x=>{
+  if(!x||!s(x.id,90)||!/^QA-[A-Za-z0-9-]+$/.test(x.id)||ids.has(x.id)||!Object.hasOwn(schemas,x.table)||!s(x.key,2000)||!x.key||norm(x.key)!==x.key||!s(x.code,100)||!x.code||!s(x.field,200)||!x.field||!["ERROR","WARN"].includes(x.severity)||!Array.isArray(x.events)||!x.events.length||x.events.length>100)throw Error("Invalid QA issue");
+  const k=JSON.stringify([x.table,x.key,x.code,x.field]);if(keys.has(k))throw Error("Duplicate QA issue");keys.add(k);ids.add(x.id);
+  let previous="",status="";
+  const events=x.events.map(e=>{if(!e||!utc(e.utc)||e.utc<previous||!s(e.cause,500)||!s(e.action,500)||!e.cause.trim()||!e.action.trim()||!["OPEN","CLOSED"].includes(e.status)||e.status===status||!status&&e.status!=="OPEN")throw Error("Invalid QA issue history");previous=e.utc;status=e.status;return {utc:e.utc,status:e.status,cause:e.cause,action:e.action};});
+  return {id:x.id,table:x.table,key:x.key,code:x.code,field:x.field,severity:x.severity,events};
+ });
+}
+function issueReview(db,input,report=databaseQuality(db)){
+ const issues=validateIssues(input),maps=new Map(),findings=new Map();
+ for(const t of Object.keys(schemas)){const sc=schemas[t],m=new Map();db[t].forEach((r,i)=>{if(Array.isArray(r)&&r.length===sc.headers.length){const k=norm(sc.key(r));if(k)m.set(k,m.has(k)?null:i+1);}});maps.set(t,m);}
+ for(const f of report.findings){const k=JSON.stringify([f.table,f.row,f.code,f.field]);findings.set(k,true);}
+ return issues.map(x=>{const row=maps.get(x.table).get(x.key),present=Number.isInteger(row),detected=present&&findings.has(JSON.stringify([x.table,row,x.code,x.field]));return {...x,status:x.events.at(-1).status,row:present?row:null,verification:!present?"IDENTITY UNRESOLVED":detected?"DETECTED":"NOT DETECTED"};});
+}
+function registerIssue(db,input,finding,{id,utc,cause,action}){
+ const report=databaseQuality(db),f=report.findings.find(x=>x.table===finding.table&&x.row===finding.row&&x.code===finding.code&&x.field===finding.field&&x.severity===finding.severity);
+ if(!f)throw Error("Finding changed; scan again");
+ const key=issueIdentity(db,f);if(!key)throw Error("Issue requires unique stable row key");
+ return validateIssues([...validateIssues(input),{id,table:f.table,key,code:f.code,field:f.field,severity:f.severity,events:[{utc,status:"OPEN",cause,action}]}]);
+}
+function transitionIssue(db,input,id,status,{utc,cause,action}){
+ const rows=issueReview(db,input),r=rows.find(x=>x.id===id);
+ if(!r||status===r.status||status==="CLOSED"&&r.verification!=="NOT DETECTED"||status==="OPEN"&&r.verification!=="DETECTED"||!["OPEN","CLOSED"].includes(status))throw Error("QA verification does not permit this transition");
+ return validateIssues(rows.map(x=>x.id===id?{...x,events:[...x.events,{utc,status,cause,action}]}:x));
+}
+
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
 });
