@@ -103,7 +103,7 @@ function scoreHistory(log,id,period){
  const out=[],pair=v=>v===null||Array.isArray(v)&&v.length===2&&v.every(n=>typeof n==="number"&&score(n)),count=n=>Number.isInteger(n)&&n>=0&&n<=10000;
  for(const r of log){
   if(!Array.isArray(r)||r[1]!=="DB SCORE EVENT"||typeof r[2]!=="string"||r[2].length>2000000||typeof r[0]!=="string"||!Number.isFinite(Date.parse(r[0])))continue;
-  try{const e=JSON.parse(r[2]);if(e.v!==1||typeof e.id!=="string"||typeof e.period!=="string"||!same(e.id,id)||!same(e.period,period)||!["live","sim","final","pending"].includes(e.mode)||!pair([e.a,e.b])||!pair(e.live)||!pair(e.final)||typeof e.minute!=="string"||e.minute.length>80||typeof e.reason!=="string"||e.reason.length>500||typeof e.correction!=="boolean"||!count(e.changed)||!Array.isArray(e.totals)||e.totals.length>10000)continue;
+  try{const e=JSON.parse(r[2]);if(e.v!==1||typeof e.id!=="string"||typeof e.period!=="string"||(id!==null&&!same(e.id,id))||(period!==null&&!same(e.period,period))||!["live","sim","final","pending"].includes(e.mode)||!pair([e.a,e.b])||!pair(e.live)||!pair(e.final)||typeof e.minute!=="string"||e.minute.length>80||typeof e.reason!=="string"||e.reason.length>500||typeof e.correction!=="boolean"||!count(e.changed)||!Array.isArray(e.totals)||e.totals.length>10000)continue;
    const seen=new Set();if(e.totals.some(g=>!g||!/^[A-Z]{3}$/.test(g.currency)||seen.has(g.currency)||!seen.add(g.currency)||!count(g.count)||!g.count||["sim","live","actual"].some(k=>!count(g[k+"N"])||g[k+"N"]>g.count||!(g[k]===null||typeof g[k]==="number"&&Number.isFinite(g[k]))||g[k+"N"]===0&&g[k]!==null)))continue;
    out.push({...e,utc:new Date(r[0]).toISOString()});
   }catch{}
@@ -117,7 +117,9 @@ function scoreHistory(log,id,period){
 /* Historical manual simulation entries, not reconstructed from current BET DB.
  * Status at recording is local evidence only, never proof of official kickoff. */
 function simulationVersions(db,log,id,period){
- const events=scoreHistory(log,id,period);
+ return simulationVersionsFromEvents(db,scoreHistory(log,id,period),id,period);
+}
+function simulationVersionsFromEvents(db,events,id,period){
  const m=db["MATCH DB"].filter(r=>same(r[0],id));
  const exceptional=["CANCELLED","CANCELED","RETIRED","WALKOVER","WITHDRAWN","ABANDONED","POSTPONED"];
  const result=m.length===1&&!exceptional.some(x=>same(m[0][12],x))?finalScore(db,id,period):{status:"CHECK"};
@@ -145,6 +147,38 @@ function simulationVersions(db,log,id,period){
   return {phase,versions:group.length,compared:ready.length,exact,exactPct:ready.length?100*exact/ready.length:null,mae:ready.length?ready.reduce((n,r)=>n+r.absoluteError,0)/ready.length:null};
  });
  return {rows,summary,actual,actualStatus:result.status};
+}
+
+
+/* Historical descriptive QA across matches. One observation per match/period/
+ * phase; no mixing of sports, leagues or periods in error aggregates. */
+function simulationHistoryReport(db,log,filters={}){
+ const {by="month",pick="first",sport="",league="",period="",phase="",from="",to=""}=filters;
+ const phases=["PRE STATUS","LIVE STATUS","RESULT KNOWN","UNKNOWN","EXCEPTION"];
+ const validDate=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
+ if(!["day","week","month","year"].includes(by)||!["first","latest"].includes(pick)||phase&&!phases.includes(phase)||from&&!validDate(from)||to&&!validDate(to)||from&&to&&from>to)throw Error("Invalid history filters");
+ const bucket=d=>{if(!validDate(d))return "UNKNOWN DATE";if(by==="day")return d;if(by==="month")return d.slice(0,7);if(by==="year")return d.slice(0,4);const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);};
+ const key=(id,p)=>JSON.stringify([norm(id),norm(p)]),matches=new Map(),scores=new Map(),events=new Map();
+ for(const m of db["MATCH DB"]){const k=norm(m[0]);matches.set(k,matches.has(k)?null:m);}
+ for(const r of db["SCORE DB"]){const k=key(r[1],r[2]),g=scores.get(k)||[];g.push(r);scores.set(k,g);}
+ for(const e of scoreHistory(log,null,null)){const k=key(e.id,e.period),g=events.get(k)||[];g.push(e);events.set(k,g);}
+ const rows=[],groups=new Map();let excludedIdentity=0;
+ for(const [k,es] of events){
+  if(!es.some(e=>e.mode==="sim"))continue;
+  const m=matches.get(norm(es[0].id));if(!m){excludedIdentity++;continue;}
+  const p=val(es[0].period).toUpperCase(),d=val(m[1]);if(!p||sport&&!same(m[3],sport)||league&&!same(m[5],league)||period&&!same(p,period)||from&&(!validDate(d)||d<from)||to&&(!validDate(d)||d>to))continue;
+  const v=simulationVersionsFromEvents({"MATCH DB":[m],"SCORE DB":scores.get(k)||[]},es,m[0],p);
+  const selected=new Map(),counts=new Map();
+  for(const r of v.rows){if(phase&&r.phase!==phase)continue;counts.set(r.phase,(counts.get(r.phase)||0)+1);const old=selected.get(r.phase);if(!old||(pick==="first"?r.utc<old.utc:r.utc>=old.utc))selected.set(r.phase,r);}
+  for(const [ph,r] of selected){
+   const row={...r,id:m[0],date:validDate(d)?d:"UNKNOWN DATE",sport:val(m[3])||"UNKNOWN SPORT",league:val(m[5])||"UNKNOWN LEAGUE",period:p,bucket:bucket(d),versions:counts.get(ph)};
+   rows.push(row);const gk=JSON.stringify([row.bucket,norm(row.sport),norm(row.league),norm(p),ph]),g=groups.get(gk)||{bucket:row.bucket,sport:row.sport,league:row.league,period:p,phase:ph,observations:0,versions:0,compared:0,exact:0,absA:0,absB:0,biasA:0,biasB:0};
+   g.observations++;g.versions+=row.versions;if(r.actual!==null){g.compared++;g.exact+=Number(r.exact);g.absA+=Math.abs(r.errorA);g.absB+=Math.abs(r.errorB);g.biasA+=r.errorA;g.biasB+=r.errorB;}groups.set(gk,g);
+  }
+ }
+ const cmp=(a,b)=>a.bucket.localeCompare(b.bucket)||a.sport.localeCompare(b.sport)||a.league.localeCompare(b.league)||a.period.localeCompare(b.period)||a.phase.localeCompare(b.phase);
+ const summary=[...groups.values()].map(g=>({...g,coverage:100*g.compared/g.observations,exactPct:g.compared?100*g.exact/g.compared:null,maeA:g.compared?g.absA/g.compared:null,maeB:g.compared?g.absB/g.compared:null,maeSum:g.compared?(g.absA+g.absB)/g.compared:null,meanErrorA:g.compared?g.biasA/g.compared:null,meanErrorB:g.compared?g.biasB/g.compared:null})).sort(cmp);
+ return {by,pick,rows:rows.sort((a,b)=>cmp(a,b)||a.id.localeCompare(b.id)),summary,excludedIdentity};
 }
 
 function databaseMonitor(db,filters={}){
@@ -451,5 +485,5 @@ function transitionIssue(db,input,id,status,{utc,cause,action}){
  return validateIssues(rows.map(x=>x.id===id?{...x,events:[...x.events,{utc,status,cause,action}]}:x));
 }
 
-return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
+return {schemas,empty,parseCSV,csv,preview,append,finalScore,profit,ledger,grade,scoreReview,scoreUpdate,databaseScenarios,scoreEvent,scoreHistory,simulationVersions,simulationHistoryReport,databaseMonitor,sourceScoreEvents,monitorGroups,scoreQuality,databaseQuality,qualityCheckpoint,qualityHistory,issueIdentity,validateIssues,issueReview,registerIssue,transitionIssue};
 });
