@@ -83,7 +83,7 @@ class ProtectionStore:
         return {"until_epoch":end,"remaining_seconds":max(0,end-int(time.time()))}
 
     def assess(self,user_id,answers,urge,custom=()):
-        if type(urge) is not int or not 0<=urge<=10 or not isinstance(answers,(list,tuple)) or len(answers)!=6 or not isinstance(custom,(list,tuple)) or len(custom)>70 or any(x not in ('yes','no','unknown') for x in (*answers,*custom)):
+        if type(urge) is not int or not 0<=urge<=10 or not isinstance(answers,(list,tuple)) or len(answers)!=6 or not isinstance(custom,(list,tuple)) or len(custom)>230 or any(x not in ('yes','no','unknown') for x in (*answers,*custom)):
             raise ValueError("Incomplete assessment")
         status = 'stop' if any(x!='no' for x in answers[:4]) or urge>=8 else 'pause' if any(x!='no' for x in (*answers,*custom)) or urge>=4 else 'review'
         with self.connect() as db:
