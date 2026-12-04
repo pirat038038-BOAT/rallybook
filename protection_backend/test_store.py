@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from protection_backend.store import ProtectionStore
+from protection_backend.store import ProtectionStore, RevisionConflict
 
 class StoreTests(unittest.TestCase):
     def setUp(self):
@@ -41,6 +41,23 @@ class StoreTests(unittest.TestCase):
     def test_pause_not_shortened(self):
         end=self.store.pause("a",24)
         self.assertEqual(self.store.pause("a",1),end)
+
+    def test_private_notes_persistence_and_isolation(self):
+        result=self.store.write_notes("a","journal","ทบทวนและพัก",0)
+        self.assertEqual(result["revision"],1)
+        self.assertEqual(ProtectionStore(self.path).read_notes("a","journal")["text"],"ทบทวนและพัก")
+        self.assertEqual(self.store.read_notes("b","journal")["revision"],0)
+
+    def test_stale_revision(self):
+        self.store.write_notes("a","plans","first",0)
+        with self.assertRaises(RevisionConflict):
+            self.store.write_notes("a","plans","stale",0)
+        self.assertEqual(self.store.read_notes("a","plans")["text"],"first")
+
+    def test_notes_validation(self):
+        for section,value,revision in [("unknown","x",0),("rules","x"*4001,0),("rules",{},0),("rules","x",True)]:
+            with self.assertRaises(ValueError):
+                self.store.write_notes("a",section,value,revision)
 
 if __name__=="__main__":
     unittest.main()
