@@ -1,5 +1,6 @@
 (function(){'use strict';
 const get=id=>document.getElementById(id), records=[];
+window.protectionIncidentSummary=()=>records.map(r=>({name:r.name,date:r.date,closed:r.closed}));
 const form=get('incidentForm'), factorSelect=get('incidentFactor');
 for(const f of ProtectionRules.factors){const o=document.createElement('option');o.value=f.id;o.textContent=f.name;factorSelect.append(o)}
 const val=id=>get(id).value.trim();
@@ -7,7 +8,7 @@ function localDate(){const d=new Date();return [d.getFullYear(),String(d.getMont
 function addDays(date,days){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
 function line(box,label,value){const p=document.createElement('p');p.textContent=label+': '+value;box.append(p)}
 function button(box,title,handler){const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=handler;box.append(b)}
-function render(){const root=get('capaRecords');root.replaceChildren();const closed=records.filter(r=>r.closed).length;get('capaSummary').textContent='เหตุการณ์ '+records.length+' | ติดตาม '+(records.length-closed)+' | ปิดแล้ว '+closed+' | เกิดซ้ำ '+records.filter((r,i)=>records.slice(0,i).some(x=>x.factor===r.factor)).length;
+function render(){window.dispatchEvent(new Event('protection-data'));const root=get('capaRecords');root.replaceChildren();const closed=records.filter(r=>r.closed).length;get('capaSummary').textContent='เหตุการณ์ '+records.length+' | ติดตาม '+(records.length-closed)+' | ปิดแล้ว '+closed+' | เกิดซ้ำ '+records.filter((r,i)=>records.slice(0,i).some(x=>x.factor===r.factor)).length;
 for(const r of records){const box=document.createElement('article');box.style.borderTop='1px solid #cddbe2';const h=document.createElement('h3');h.textContent=r.name+' — '+(r.closed?'ปิดแผนแล้ว':r.completed?'ติดตามประสิทธิผล':'รอดำเนินการ');box.append(h);
 line(box,'วันที่เกิดเหตุ',r.date);line(box,'จำนวนเหตุการณ์กลุ่มเดียวกัน',records.filter(x=>x.factor===r.factor).length);line(box,'รายละเอียด',r.detail);line(box,'Containment',r.containment);r.whys.forEach((w,i)=>{if(w)line(box,'Why '+(i+1),w)});line(box,'Corrective action',r.corrective);line(box,'Preventive action',r.preventive);line(box,'กำหนดเสร็จ',r.due+(r.due<localDate()&&!r.completed?' (เกินกำหนด)':''));
 if(!r.completed){button(box,'บันทึกว่าดำเนินมาตรการแล้ว',()=>{r.completed=localDate();render()})}
