@@ -19,21 +19,22 @@ function open(buf){
   const name=decode.decode(u.subarray(at+46,at+46+nl));if(entries.has(name))throw Error('Duplicate ZIP entry');entries.set(name,{flags,method,sum,packed,plain,off});at+=46+nl+xl+cl;
  }
  if(at!==e)throw Error('Invalid ZIP directory size');
- let expanded=0;
- async function read(name){
+ let expanded=0;const cache=new Map();
+ async function readPart(name){
   const z=entries.get(name);if(!z)throw Error('Missing workbook part');
   if((z.flags&1)||z.plain>MAX_XML||expanded+z.plain>MAX_TOTAL||v.getUint32(z.off,true)!==0x04034b50)throw Error('Unsupported ZIP part');
   const nl=v.getUint16(z.off+26,true),xl=v.getUint16(z.off+28,true),p=z.off+30+nl+xl;
   if(p+z.packed>start||v.getUint16(z.off+8,true)!==z.method||v.getUint16(z.off+6,true)!==z.flags||decode.decode(u.subarray(z.off+30,z.off+30+nl))!==name)throw Error('Invalid local ZIP header');
-  let bytes=u.slice(p,p+z.packed);
+  expanded+=z.plain;let bytes=u.slice(p,p+z.packed);
   if(z.method===8){if(typeof DecompressionStream==='undefined')throw Error('Browser cannot decompress XLSX; use CSV');
    const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),chunks=[];let total=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>z.plain||total>MAX_XML)throw Error('Expanded ZIP too large');chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
    bytes=new Uint8Array(total);let i=0;for(const b of chunks){bytes.set(b,i);i+=b.length}
   }else if(z.method!==0)throw Error('Unsupported compression');
-  if(bytes.length!==z.plain||crc(bytes)!==z.sum)throw Error('ZIP checksum or size mismatch');expanded+=bytes.length;
+  if(bytes.length!==z.plain||crc(bytes)!==z.sum)throw Error('ZIP checksum or size mismatch');
   const s=decode.decode(bytes);if(/<!DOCTYPE|<!ENTITY/i.test(s))throw Error('Unsafe workbook XML');return s;
  }
+ function read(name){if(cache.has(name))return cache.get(name);const p=readPart(name);cache.set(name,p);return p}
  return {has:k=>entries.has(k),read};
 }
 const tags=(x,n)=>Array.from(x.getElementsByTagNameNS('*',n));

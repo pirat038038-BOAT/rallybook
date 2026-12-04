@@ -25,6 +25,8 @@ on:
       - 'tests/sports-research-leaders.cjs'
       - 'tests/sports-research-manual.cjs'
       - 'tests/sports-research-mapping.cjs'
+      - 'tests/sports-research-review.cjs'
+      - 'tests/sports-research-browser.cjs'
       - 'scripts/build-research-auto-analysis.cjs'
       - '.github/workflows/hourly-tennis-data.yml'
       - '.github/workflows/sports-research-foundation.yml'
@@ -86,3 +88,7 @@ jobs:
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-manual.cjs
       - run: node --check dist/sports-research-workbook.js
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-mapping.cjs
+      - run: node tests/sports-research-review.cjs
+      - name: Browser integration smoke (Chrome)
+        timeout-minutes: 2
+        run: node tests/sports-research-browser.cjs
