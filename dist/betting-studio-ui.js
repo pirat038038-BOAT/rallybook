@@ -462,22 +462,11 @@ dmPanel.append(sqPanel);
 let sqResult=null;
 const sqHead=["Match ID","Date","Sport","League","Period","Eligible rows","Missing SIM","Distinct SIM","SIM A:B","FINAL A:B","Error A","Error B","Total error","Margin error","Exact","QA"];
 const sqGroupHead=["Sport","League","Period","Match/periods","Comparable","Coverage %","Exact matches","Exact %","MAE A","MAE B","MAE total","MAE margin","Mean signed error A","Mean signed error B"];
-function clearSq(){sqResult=null;$("sqGraph").replaceChildren();$("sqGraph").replaceChildren();$("sqSummary").replaceChildren();$("sqTable").replaceChildren();$("sqInfo").textContent="";$("sqExport").disabled=true;}
+function clearSq(){sqResult=null;$("sqGraph").replaceChildren();$("sqSummary").replaceChildren();$("sqTable").replaceChildren();$("sqInfo").textContent="";$("sqExport").disabled=true;}
 function sqRows(rows){return rows.map(r=>[r.id,r.date,r.sport,r.league,r.period,r.eligible,r.missing,r.distinct,r.sim?dsPair(...r.sim):"—",r.final?dsPair(...r.final):"—",r.errorA??"—",r.errorB??"—",r.totalError??"—",r.marginError??"—",r.exact===null?"—":r.exact?"YES":"NO",r.status]);}
 function sqGroups(){return sqResult.summary.map(r=>[r.sport,r.league,r.period,r.count,r.ready,dsFmt(r.coverage),r.exact,dsFmt(r.exactPct),dsFmt(r.maeA),dsFmt(r.maeB),dsFmt(r.maeTotal),dsFmt(r.maeMargin),dsFmt(r.meanErrorA),dsFmt(r.meanErrorB)]);}
 function sqFiltered(){return sqResult.rows.filter(r=>!$("sqStatus").value||r.status===$("sqStatus").value);}
 function sqPage(){if(!sqResult)return;const rows=sqFiltered(),count=rows.length,p=Math.max(1,Math.min(Math.ceil(count/100)||1,Math.floor(Number($("sqPage").value)||1)));$("sqPage").value=p;table($("sqTable"),sqHead,sqRows(rows.slice((p-1)*100,p*100)));$("sqInfo").textContent=sqResult.rows.length+" Match/Period · "+sqResult.rows.filter(r=>r.status==="READY").length+" READY · รายละเอียด "+count+" แถว · หน้า "+p+"/"+(Math.ceil(count/100)||1)+" · ตารางสรุปไม่ขึ้นกับตัวกรองสถานะรายละเอียด";}
-
-function drawSqGraph(){
- const d=sqResult.summary.slice(0,30),box=$("sqGraph");box.replaceChildren();if(!d.length)return;
- const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),h=62+d.length*38;svg.setAttribute("viewBox","0 0 1080 "+h);svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","Score data comparison coverage by sport and period");
- const add=(tag,attrs,txt)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(txt!==undefined)e.textContent=txt;svg.append(e);};
- add("text",{x:10,y:16,"font-size":12},"Coverage = เปรียบเทียบได้ / Match-Period ทั้งหมด · 30 กลุ่มแรก");
- for(const pct of [0,25,50,75,100]){const x=380+pct*5.8;add("line",{x1:x,y1:35,x2:x,y2:h-7,stroke:"#dbe3ee"});add("text",{x,y:30,"font-size":11,"text-anchor":"middle"},pct+"%");}
- d.forEach((r,i)=>{const y=43+i*38,label=[r.sport,r.league,r.period].filter(Boolean).join(" / ");add("text",{x:10,y:y+11,"font-size":11},label.length>46?label.slice(0,43)+"…":label);add("text",{x:10,y:y+26,"font-size":10},r.ready+" / "+r.count);if(r.coverage!==null){add("rect",{x:380,y,width:Math.max(1,r.coverage*5.8),height:15,fill:"#1263bb"});add("text",{x:970,y:y+12,"font-size":11},dsFmt(r.coverage)+"%");}});
- box.append(svg);
-}
-
 
 function drawSqGraph(){
  const box=$("sqGraph");box.replaceChildren();if(!sqResult)return;
