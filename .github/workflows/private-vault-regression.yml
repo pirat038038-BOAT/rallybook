@@ -26,3 +26,20 @@ jobs:
       - name: Local gate HTTP
         if: ${{ !cancelled() }}
         run: node scripts/test-local-vault-gate.cjs
+
+  browser-uat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/private-vault-uat" --no-package-lock --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/private-vault-uat/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Synthetic Chromium UAT
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/private-vault-uat/node_modules"
+          node scripts/test-private-vault-browser.cjs
