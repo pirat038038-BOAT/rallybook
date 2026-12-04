@@ -205,3 +205,18 @@ assert.equal(C.simulationVersions(end.next,vPending,"LIVE1","FT").rows[0].phase,
 const vRetired={...end.next,"MATCH DB":end.next["MATCH DB"].map(r=>r.map((v,j)=>j===12?"RETIRED":v))};assert.equal(C.simulationVersions(vRetired,vLog,"LIVE1","FT").actual,null);
 assert.equal(C.simulationVersions(end.next,[vRow("2026-12-03T13:03:00Z",vPre,"sim","1","1"),vPending[1]],"LIVE1","FT").rows[0].phase,"UNKNOWN");
 console.log("PASS: recorded simulation versions, local phase evidence, pending result barrier, legacy uncertainty, actual error and no mutation");
+
+const histDb={...end.next,"MATCH DB":[end.next["MATCH DB"][0].map((v,i)=>i===1?"2026-12-03":i===5?"League A":v)]};
+const hEarly=vRow("2026-12-03T12:57:00Z",vPre,"sim","0","0"),hLatest=vRow("2026-12-03T13:00:00Z",vPre,"sim","3","1"),hLog=[vLog[0],...eventLog,hLatest,...vLog.slice(-2),hEarly];
+const hBefore=JSON.stringify([histDb,hLog]),hFirst=C.simulationHistoryReport(histDb,hLog,{phase:"PRE STATUS",pick:"first",by:"week"});
+assert.equal(hFirst.rows.length,1);assert.equal(hFirst.rows[0].bucket,"2026-11-30");assert.deepEqual(hFirst.rows[0].sim,[0,0]);assert.equal(hFirst.summary[0].observations,1);assert.equal(hFirst.summary[0].versions,3);assert.equal(hFirst.summary[0].maeSum,4);assert.equal(hFirst.summary[0].coverage,100);
+const hLast=C.simulationHistoryReport(histDb,hLog,{phase:"PRE STATUS",pick:"latest"});assert.equal(hLast.summary[0].exactPct,100);assert.equal(hLast.summary[0].maeSum,0);assert.equal(hLast.rows[0].bucket,"2026-12");
+assert.equal(C.simulationHistoryReport(histDb,hLog,{phase:"LIVE STATUS",by:"year"}).summary[0].bucket,"2026");
+assert.equal(C.simulationHistoryReport(histDb,hLog,{sport:"tennis"}).rows.length,0);assert.equal(C.simulationHistoryReport(histDb,hLog,{from:"2026-12-04"}).rows.length,0);
+assert.equal(C.simulationHistoryReport({...histDb,"SCORE DB":[]},hLog,{phase:"PRE STATUS"}).summary[0].exactPct,null);
+assert.equal(C.simulationHistoryReport({...histDb,"MATCH DB":[...histDb["MATCH DB"],histDb["MATCH DB"][0]]},hLog).excludedIdentity,1);
+assert.equal(C.simulationHistoryReport({...histDb,"MATCH DB":[histDb["MATCH DB"][0].map((v,i)=>i===1?"":v)]},hLog).summary[0].bucket,"UNKNOWN DATE");
+const secondMatch=histDb["MATCH DB"][0].map((v,i)=>i===0?"SECOND":i===5?"League B":v),secondScore=histDb["SCORE DB"].find(r=>r[2]==="FT").map((v,i)=>i===1?"SECOND":v),secondEvent=hEarly.map((v,i)=>i===2?JSON.stringify({...JSON.parse(v),id:"SECOND"}):v);
+const hTwo=C.simulationHistoryReport({...histDb,"MATCH DB":[...histDb["MATCH DB"],secondMatch],"SCORE DB":[...histDb["SCORE DB"],secondScore]},[...hLog,secondEvent],{phase:"PRE STATUS"});assert.equal(hTwo.summary.length,2);assert.equal(hTwo.rows.length,2);
+assert.equal(JSON.stringify([histDb,hLog]),hBefore);assert.throws(()=>C.simulationHistoryReport(histDb,hLog,{from:"2026-02-30"}));assert.throws(()=>C.simulationHistoryReport(histDb,hLog,{pick:"best"}));
+console.log("PASS: historical simulation QA groups, first/latest per phase, match weighting, date filters, league isolation and missing actual");
