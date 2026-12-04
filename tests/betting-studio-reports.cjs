@@ -16,3 +16,8 @@ let next=R.restore(payload);assert.deepEqual(next.db,db);assert.equal(next.curso
 function tamper(fn){const x=JSON.parse(JSON.stringify(payload));fn(x);assert.throws(()=>R.restore(x));}
 tamper(x=>x.db["BET DB"].push(x.db["BET DB"][0]));tamper(x=>x.db["BET DB"][0][1]="UNKNOWN");tamper(x=>delete x.db["MATCH DB"]);tamper(x=>x.cursors["BET DB"]=4);tamper(x=>x.db["SCORE DB"][0][3]="-1");tamper(x=>x.catalog.HANDICAP=Array(196).fill("x"));assert.equal(db["BET DB"].length,3);
 console.log("PASS: 5 report views, currency/filter separation, pending, scenario baseline, restore and six invalid backups");
+
+const pendingIssue=C.databaseQuality(db).findings.find(x=>x.table==="BET DB"&&x.code==="REFERENCE NOT FOUND");
+const issues=C.registerIssue(db,[],pendingIssue,{id:"QA-restore",utc:"2026-12-04T12:00:00.000Z",cause:"Missing parent",action:"Review link"});
+assert.deepEqual(R.restore({...payload,qualityIssues:issues}).qualityIssues,issues);assert.deepEqual(R.restore(payload).qualityIssues,[]);tamper(x=>x.qualityIssues=[...issues,...issues]);
+console.log("PASS: QA issue backup compatibility and duplicate validation");
