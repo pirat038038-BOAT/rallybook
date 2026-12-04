@@ -1,7 +1,7 @@
 """Publish league snapshots and deduplicated, evidenced team/H2H histories for every stored sport."""
 import collections,datetime as dt,gzip,hashlib,json,pathlib,runpy,re
 from zoneinfo import ZoneInfo
-ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));OUT=ROOT/'dist/sports-detail';TZ=ZoneInfo('Asia/Bangkok');RFEF_SCOPE=runpy.run_path(str(ROOT/'scripts/football-aiscore-category.py'));BAD_SCOPE=runpy.run_path(str(ROOT/'scripts/badminton-retained-scope.py'))
+ROOT=pathlib.Path(__file__).resolve().parents[1];C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));OUT=ROOT/'dist/sports-detail';TZ=ZoneInfo('Asia/Bangkok');RFEF_SCOPE=runpy.run_path(str(ROOT/'scripts/football-aiscore-category.py'));BAD_SCOPE=runpy.run_path(str(ROOT/'scripts/badminton-retained-scope.py'));VOL_SCOPE=runpy.run_path(str(ROOT/'scripts/volleyball-retained-scope.py'))
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def save(p,x):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(x,ensure_ascii=False,separators=(',',':')).encode();temp=p.with_suffix('.tmp');temp.write_bytes(gzip.compress(b,mtime=0));temp.replace(p)
@@ -79,9 +79,9 @@ def build(selected=None):
     # Use the same recovered scope for daily form lookup, not the original blank key.
     daily_key=(old.get('date'),old.get('id'))
     if daily_rows.get(daily_key) is old:daily_rows[daily_key]=row
-  badminton_scope_stats={}
-  if sport=='badminton':
-   replacements,badminton_scope_stats=BAD_SCOPE['plan'](rows)
+  retained_scope_stats={}
+  if sport in ('badminton','volleyball'):
+   replacements,retained_scope_stats=(BAD_SCOPE if sport=='badminton' else VOL_SCOPE)['plan'](rows)
    for i,row in replacements.items():
     old=rows[i];rows[i]=row
     daily_key=(old.get('date'),old.get('id'))
@@ -173,6 +173,10 @@ def build(selected=None):
      evidence=best.get('fieldEvidence');proof=evidence.get('gender') if isinstance(evidence,dict) else None
      if isinstance(proof,dict) and proof.get('basis')==('exact_scores24_basketball_category' if sport=='basketball' else 'verified_aiscore_rfef_league_id'):
       record['fieldEvidence']={'gender':dict(proof)}
+    if sport=='volleyball':
+     evidence=best.get('fieldEvidence');proof=evidence.get('gender') if isinstance(evidence,dict) else None
+     if isinstance(proof,dict) and proof.get('basis')=='exact_same_day_volleyball_standings_gender':
+      record['fieldEvidence']={'gender':dict(proof)}
     priced=[r for r in batch if r.get('priceInfo')and len(r.get('prices',[]))==2 and all(isinstance(p,(int,float))and p>1 for p in r['prices'])]
     if priced:
      price=max(priced,key=lambda r:dt.datetime.fromisoformat(r['priceInfo']['checkedAt'].replace('Z','+00:00')).timestamp());record['prices']=list(price['prices']);record['priceInfo']=json.loads(json.dumps(price['priceInfo']))
@@ -205,8 +209,8 @@ def build(selected=None):
   now=dt.datetime.now(TZ).isoformat();coverage={'records':len(matches),'completed':sum(r['status']=='completed'for r in matches),'confirmedResults':sum(r['status']=='completed'and r.get('winner')in [1,2,'draw']and not r.get('sourceConflicts')for r in matches),'from':min((r['date']for r in matches),default=None),'to':max((r['date']for r in matches),default=None),'note':'ประวัติจากรายการที่เก็บในคลังและหน้าประวัติที่ดึงได้ ไม่ใช่ประวัติอาชีพทั้งหมด'}
   save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
   if sport in ('basketball','football'):report[sport]['retainedCategoryRecovered']=category_recovered
+  if sport in ('badminton','volleyball'):report[sport]['retainedScopeRecovery']=retained_scope_stats
   if sport=='badminton':
-   report[sport]['retainedScopeRecovery']=badminton_scope_stats
    report[sport]['tournamentCalendarCoverage']=calendar_audit
    quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
    save(OUT/sport/'data-quality.json.gz',quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values()))

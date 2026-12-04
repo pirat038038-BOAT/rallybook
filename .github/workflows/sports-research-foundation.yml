@@ -45,6 +45,8 @@ on:
       - 'scripts/check-football-aiscore-category.py'
       - 'scripts/badminton-retained-scope.py'
       - 'scripts/check-badminton-retained-scope.py'
+      - 'scripts/volleyball-retained-scope.py'
+      - 'scripts/check-volleyball-retained-scope.py'
       - 'tests/sports-research-rebuild-impact.cjs'
       - 'scripts/build-research-auto-analysis.cjs'
       - '.github/workflows/hourly-tennis-data.yml'
@@ -137,3 +139,5 @@ jobs:
       - run: python3 scripts/check-football-aiscore-category.py
       - run: python3 -m py_compile scripts/badminton-retained-scope.py scripts/build-sports-details.py
       - run: python3 scripts/check-badminton-retained-scope.py
+      - run: python3 -m py_compile scripts/volleyball-retained-scope.py scripts/build-sports-details.py
+      - run: python3 scripts/check-volleyball-retained-scope.py
