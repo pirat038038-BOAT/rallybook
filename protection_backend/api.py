@@ -25,10 +25,13 @@ def create_app(store, origin):
             if method=="GET" and path=="/api/protection/history":
                 limit=int(parse_qs(env.get("QUERY_STRING","")).get("limit",["100"])[0])
                 return reply("200 OK",{"records":store.history(user,limit)})
+            if method=="GET" and path=="/api/protection/daily":
+                query=parse_qs(env.get("QUERY_STRING",""))
+                return reply("200 OK",{"records":store.daily_history(user,query.get("start",[""])[0],query.get("end",[""])[0])})
             if method=="GET" and path=="/api/protection/notes":
                 section=parse_qs(env.get("QUERY_STRING","")).get("section",[""])[0]
                 return reply("200 OK",store.read_notes(user,section))
-            if method=="POST" and path in ("/api/protection/assess","/api/protection/pause","/api/protection/notes"):
+            if method=="POST" and path in ("/api/protection/assess","/api/protection/pause","/api/protection/notes","/api/protection/daily"):
                 if env.get("HTTP_ORIGIN")!=origin:
                     return reply("403 Forbidden",{"error":"origin_rejected"})
                 if env.get("CONTENT_TYPE","").split(";")[0].strip()!="application/json":
@@ -39,6 +42,10 @@ def create_app(store, origin):
                 data=json.loads(env["wsgi.input"].read(size))
                 if not isinstance(data,dict):
                     raise ValueError("Invalid payload")
+                if path.endswith("/daily"):
+                    if set(data)!={"record","revision"}:
+                        raise ValueError("Invalid daily request")
+                    return reply("200 OK",store.save_daily(user,data["record"],data["revision"]))
                 if path.endswith("/notes"):
                     if set(data)!={"section","text","revision"} or not isinstance(data["section"],str):
                         raise ValueError("Invalid notes")
