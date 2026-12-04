@@ -1034,17 +1034,17 @@ function riskPathSimulation(raw){
  let state=seed>>>0;
  const rng=()=>{state=(state+0x6D2B79F5)>>>0;let t=state;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};
  const sample=g=>{const u=rng();let lo=0,hi=g.points.length-1;while(lo<hi){const mid=(lo+hi)>>>1;if(u<g.points[mid].cdf)hi=mid;else lo=mid+1;}return g.points[lo].net;};
- const outcomes=[],drawdowns=[],paths=Array.from({length:prepared.length+1},()=>[]);
+ const outcomes=[],drawdowns=[],paths=Array.from({length:prepared.length+1},()=>[]),ddPaths=Array.from({length:prepared.length+1},()=>[]);
  let positive=0,negative=0,flat=0,breaches=0,drawdownBreaches=0,sum=0;
  for(let i=0;i<runs;i++){
-  let net=0,peak=0,dd=0,breach=false;paths[0].push(bankroll);
-  for(let j=0;j<prepared.length;j++){net+=sample(prepared[j]);peak=Math.max(peak,net);dd=Math.max(dd,peak-net);if(net< -lossLimit-1e-8)breach=true;paths[j+1].push(bankroll+net);}
+  let net=0,peak=0,dd=0,breach=false;paths[0].push(bankroll);ddPaths[0].push(0);
+  for(let j=0;j<prepared.length;j++){net+=sample(prepared[j]);peak=Math.max(peak,net);dd=Math.max(dd,peak-net);if(net< -lossLimit-1e-8)breach=true;paths[j+1].push(bankroll+net);ddPaths[j+1].push(dd);}
   sum+=net;outcomes.push(net);drawdowns.push(dd);if(net>1e-8)positive++;else if(net< -1e-8)negative++;else flat++;if(breach)breaches++;if(dd>lossLimit+1e-8)drawdownBreaches++;
  }
  outcomes.sort((a,b)=>a-b);drawdowns.sort((a,b)=>a-b);
  const q=(list,p)=>list[Math.max(0,Math.ceil(p*list.length)-1)];
- const bands=paths.map((v,i)=>{v.sort((a,b)=>a-b);return {step:i,p05:q(v,.05),median:q(v,.5),p95:q(v,.95)};});
- return {runs,seed,bankroll,lossLimit,totalExposure,groups:prepared.map(({id,exposure,expected})=>({id,exposure,expected})),exactExpected:prepared.reduce((s,g)=>s+g.expected,0),sampleMean:sum/runs,profitChance:positive/runs,lossChance:negative/runs,flatChance:flat/runs,lossLimitBreach:breaches/runs,drawdownLimitBreach:drawdownBreaches/runs,p05:q(outcomes,.05),median:q(outcomes,.5),p95:q(outcomes,.95),worstSample:outcomes[0],bestSample:outcomes.at(-1),lowerTailMean:outcomes.slice(0,runs/20).reduce((s,v)=>s+v,0)/(runs/20),medianDrawdown:q(drawdowns,.5),p95Drawdown:q(drawdowns,.95),bands};
+ const bands=paths.map((v,i)=>{v.sort((a,b)=>a-b);return {step:i,p05:q(v,.05),median:q(v,.5),p95:q(v,.95)};}),drawdownBands=ddPaths.map((v,i)=>{v.sort((a,b)=>a-b);return {step:i,p05:q(v,.05),median:q(v,.5),p95:q(v,.95)};});
+ return {runs,seed,bankroll,lossLimit,totalExposure,groups:prepared.map(({id,exposure,expected})=>({id,exposure,expected})),exactExpected:prepared.reduce((s,g)=>s+g.expected,0),sampleMean:sum/runs,profitChance:positive/runs,lossChance:negative/runs,flatChance:flat/runs,lossLimitBreach:breaches/runs,drawdownLimitBreach:drawdownBreaches/runs,p05:q(outcomes,.05),median:q(outcomes,.5),p95:q(outcomes,.95),worstSample:outcomes[0],bestSample:outcomes.at(-1),lowerTailMean:outcomes.slice(0,runs/20).reduce((s,v)=>s+v,0)/(runs/20),medianDrawdown:q(drawdowns,.5),p95Drawdown:q(drawdowns,.95),bands,drawdownBands,modeledWorst:prepared.reduce((n,g)=>n+Math.min(...g.points.map(p=>p.net)),0),modeledBest:prepared.reduce((n,g)=>n+Math.max(...g.points.map(p=>p.net)),0)};
 }
 function riskGroupsCSV(text){
  const raw=csvRead(text);if(raw[0]?.map(v=>v.trim().toLowerCase()).join(",")!=="group_id,exposure,net,probability_percent")throw Error("Required header: Group_ID,Exposure,Net,Probability_percent");
@@ -1079,7 +1079,7 @@ function compareRiskPlans(first,second){
  if(a.id.toLowerCase()===b.id.toLowerCase())throw Error("Choose two distinct plans");
  if(x.bankroll!==y.bankroll||x.lossLimit!==y.lossLimit||x.seed!==y.seed||x.runs!==y.runs||JSON.stringify(x.groups.map(g=>g.id))!==JSON.stringify(y.groups.map(g=>g.id)))throw Error("Comparison requires identical capital, threshold, seed, runs and ordered match group IDs");
  const A=riskPathSimulation(x),B=riskPathSimulation(y);
- const keys=["totalExposure","exactExpected","sampleMean","profitChance","lossChance","flatChance","lossLimitBreach","drawdownLimitBreach","p05","median","p95","lowerTailMean","medianDrawdown","p95Drawdown"];
+ const keys=["totalExposure","exactExpected","sampleMean","profitChance","lossChance","flatChance","lossLimitBreach","drawdownLimitBreach","p05","median","p95","lowerTailMean","medianDrawdown","p95Drawdown","modeledWorst","modeledBest"];
  return {a:A,b:B,metrics:keys.map(k=>({key:k,a:A[k],b:B[k],delta:B[k]-A[k]}))};
 }
 
