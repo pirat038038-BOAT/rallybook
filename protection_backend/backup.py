@@ -59,3 +59,28 @@ def restore_database(backup, destination):
     except BaseException:
         candidate.unlink(missing_ok=True)
         raise
+
+def backup_metadata(path):
+    """Compute metadata for a completed, immutable offline snapshot."""
+    import hashlib
+    from datetime import datetime, timezone
+    path=Path(path).resolve(strict=True)
+    digest=hashlib.sha256()
+    with path.open("rb") as stream:
+        before=os.fstat(stream.fileno())
+        for chunk in iter(lambda: stream.read(1024*1024),b""):
+            digest.update(chunk)
+        after=os.fstat(stream.fileno())
+        if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):
+            raise ValueError("Backup changed during hashing")
+    return {"name":path.name,"size_bytes":after.st_size,
+            "modified_utc":datetime.fromtimestamp(after.st_mtime,timezone.utc).isoformat(),
+            "sha256":digest.hexdigest()}
+
+def verify_backup_checksum(path, expected):
+    """Compare against a digest obtained from a trusted separate record."""
+    import hmac
+    import re
+    if not isinstance(expected,str) or not re.fullmatch(r"[0-9a-fA-F]{64}",expected):
+        raise ValueError("Invalid SHA-256 digest")
+    return hmac.compare_digest(backup_metadata(path)["sha256"],expected.lower())
