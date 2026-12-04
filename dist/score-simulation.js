@@ -809,15 +809,15 @@ function accountReport(pair,{from="",to="",grain="month",sport="",query=""}={}){
 }
 function renderAccountBalanceChart(report,hostId="accountBalanceChart"){
  const host=$(hostId);host.replaceChildren();
- const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),w=900,h=290,L=105,R=26,T=26,B=47;
- svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("role","img");svg.setAttribute("aria-label","กราฟยอดปิดรายวันที่มีรายการ เปรียบเทียบสองบัญชี");
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),w=Math.max(900,140+report.points.length*165),h=320,L=105,R=65,T=52,B=47;
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("width",String(w));svg.setAttribute("height",String(h));host.style.overflowX="auto";svg.style.maxWidth="none";svg.setAttribute("role","img");svg.setAttribute("aria-label","กราฟยอดปิดรายวันที่มีรายการ เปรียบเทียบสองบัญชี");
  const make=(tag,attrs,text)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=String(text);svg.append(e);return e;};
  const pts=report.points,values=pts.flatMap(p=>[p.sim,p.real]),min=Math.min(...values),max=Math.max(...values),pad=Math.max(100,Math.ceil((max-min)*.1)),lo=min-pad,hi=max+pad;
  const x=i=>L+(w-L-R)*i/Math.max(1,pts.length-1),y=v=>T+(h-T-B)*(hi-v)/(hi-lo);
  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,yy=y(v);make("line",{x1:L,x2:w-R,y1:yy,y2:yy,stroke:"#d6dfd4"});make("text",{x:L-8,y:yy+4,"text-anchor":"end","font-size":11,fill:"#193a32"},fmt(v/100));}
  for(const [key,color] of [["sim","#2563eb"],["real","#ea580c"]]){
   make("polyline",{points:pts.map((p,i)=>x(i)+","+y(p[key])).join(" "),fill:"none",stroke:color,"stroke-width":2.5});
-  pts.forEach((p,i)=>{const dot=make("circle",{cx:x(i),cy:y(p[key]),r:3,fill:color});const title=document.createElementNS(ns,"title");title.textContent=p.date+" "+(p.label||"ปิดวัน")+" · "+fmt(p[key]/100)+" THB";dot.append(title);});
+  pts.forEach((p,i)=>{const dot=make("circle",{cx:x(i),cy:y(p[key]),r:3,fill:color});const title=document.createElementNS(ns,"title");title.textContent=p.date+" "+(p.label||"ปิดวัน")+" · "+fmt(p[key]/100)+" THB";dot.append(title);const other=key==="sim"?p.real:p.sim,close=Math.abs(y(p[key])-y(other))<18;make("text",{x:x(i),y:y(p[key])-(close&&key==="real"?28:10),"text-anchor":"middle","font-size":11,fill:color,"data-balance-indicator":key},fmt(p[key]/100));});
  }
  const step=Math.max(1,Math.ceil(pts.length/6));
  pts.forEach((p,i)=>{if(i===0||i===pts.length-1||i%step===0&&i<pts.length-2)make("text",{x:x(i),y:h-18,"text-anchor":i===0?"start":i===pts.length-1?"end":"middle","font-size":10,fill:"#193a32"},p.date);});
