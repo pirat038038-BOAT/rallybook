@@ -364,6 +364,21 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator("#mpReviewHistoryGrid tbody tr").count(),0);
  console.log("Retrospective history browser persistence, duplicate, reopen and delete: PASS");
  console.log("Archive match binding and independent retrospective review browser test: PASS");
+ // Staging copy preserves all active stores and can be inspected after reload.
+ const beforeDb=await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)])));
+ await page.locator("#scoreDbPreview").click();await page.waitForFunction(()=>!document.getElementById("scoreDbCopy").disabled);
+ await page.locator("#scoreDbCopy").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("อ่านกลับตรวจ checksum ผ่าน"));
+ assert.match(await page.locator("#scoreDbStoredGrid").innerText(),/SHA-256/);
+ assert.deepEqual(await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))),beforeDb);
+ await page.reload();await page.locator("#scoreDbCheck").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ข้อมูลตรงกับ Local Storage"));
+ await page.locator("#scoreDbPreview").click();await page.waitForFunction(()=>!document.getElementById("scoreDbCopy").disabled);
+ await page.evaluate(()=>localStorage.setItem("rallybook.multi-period-review.history.v1","{\"version\":1,\"items\":[]} "));
+ await page.locator("#scoreDbCopy").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ต้นทางเปลี่ยนหลัง Preview"));
+ await page.evaluate(v=>localStorage.setItem("rallybook.multi-period-review.history.v1",v),beforeDb["rallybook.multi-period-review.history.v1"]);
+ await page.locator("#scoreDbClear").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ลบเฉพาะสำเนา IndexedDB แล้ว"));
+ await page.locator("#scoreDbCheck").click();await page.waitForFunction(()=>document.getElementById("scoreDbStatus").textContent.includes("ยังไม่มี snapshot"));
+ assert.deepEqual(await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).sort().map(k=>[k,localStorage.getItem(k)]))),beforeDb);
+ console.log("IndexedDB staging browser copy, reload, stale preview rejection and isolated deletion: PASS");
  assert.deepEqual(errors,[]);console.log("Browser XLSX round-trip, local library, Score Real, archive read, multi-match backup/restore: PASS");
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
