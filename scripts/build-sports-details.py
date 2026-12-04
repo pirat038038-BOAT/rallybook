@@ -44,13 +44,24 @@ def badminton_game_evidence(batch,best):
   result.update(periodScores=None,periodScoreConflict=True)
  elif reports:result['periodScores']=[list(side)for side in reports[0]]
  return result
-def build():
- summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
- ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows,rank_source=ranks['ingest_exports'](dt.datetime.now(TZ).date());rank_index=ranks['rank_index'](ranking_rows)
- ranking_center=runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'));rank_center=ranking_center['build'](ranking_rows,today=dt.datetime.now(TZ).date())
- ranking_center['atomic'](ROOT/'dist/badminton-ranking/source-health.json',{'checkedAt':dt.datetime.now(TZ).isoformat(),**rank_source,'categories':ranks['ranking_health'](ranking_rows,dt.datetime.now(TZ).date()),'source':'https://extranet-api.bwf.sport/'})
- state=C['read_state']();football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state);extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
- for sport in ['football','basketball','volleyball','badminton']:
+def build(selected=None):
+ # A selected sport build is also used by isolated offline regression; the
+ # existing hourly entrypoint keeps all four sports and its normal outputs.
+ allowed=('football','basketball','volleyball','badminton')
+ sports=allowed if selected is None else tuple(selected)
+ if not sports or len(set(sports))!=len(sports) or any(s not in allowed for s in sports):
+  raise ValueError('Invalid selected sports')
+ if 'football' in sports:
+  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
+ if 'badminton' in sports:
+  ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows,rank_source=ranks['ingest_exports'](dt.datetime.now(TZ).date());rank_index=ranks['rank_index'](ranking_rows)
+  ranking_center=runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'));rank_center=ranking_center['build'](ranking_rows,today=dt.datetime.now(TZ).date())
+  ranking_center['atomic'](ROOT/'dist/badminton-ranking/source-health.json',{'checkedAt':dt.datetime.now(TZ).isoformat(),**rank_source,'categories':ranks['ranking_health'](ranking_rows,dt.datetime.now(TZ).date()),'source':'https://extranet-api.bwf.sport/'})
+ state=C['read_state']()
+ if 'football' in sports:
+  football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state)
+ extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
+ for sport in sports:
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
   daily_paths=list((ROOT/'dist/sports-daily'/sport).glob('*.gz'))
   for p in daily_paths:

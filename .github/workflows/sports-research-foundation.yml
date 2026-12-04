@@ -38,6 +38,7 @@ on:
       - 'scripts/scores24-sports.py'
       - 'scripts/build-sports-details.py'
       - 'scripts/check-scores24-basketball-category.py'
+      - 'scripts/check-basketball-category-rebuild.py'
       - 'scripts/build-research-auto-analysis.cjs'
       - '.github/workflows/hourly-tennis-data.yml'
       - '.github/workflows/sports-research-foundation.yml'
@@ -121,3 +122,6 @@ jobs:
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-scope-root.cjs
       - run: python3 -m py_compile scripts/scores24-sports.py scripts/build-sports-details.py
       - run: python3 scripts/check-scores24-basketball-category.py
+      - name: Isolated basketball archive rebuild and readback
+        timeout-minutes: 2
+        run: python3 scripts/check-basketball-category-rebuild.py
