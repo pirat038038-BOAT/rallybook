@@ -612,13 +612,16 @@ async function previewPrivate(){
  $("privateApply").disabled=false;privateStatus("ตรวจไฟล์ผ่าน • ยังไม่ได้แก้ข้อมูลบนเครื่อง");
  }catch(e){if(token===privateEpoch)privateStatus(e.message);}finally{$("privateRestorePass").value="";}
 }
+function refreshRestoredScoreStores(){
+ clearPrivatePreview();clearLibrarySelection();refreshActualSources();$("actualSource").value="";actualSelectSource();clearFixtureBinding();refreshActualHistory();buildMultiInputs();refreshAccounts();clearMpTemplate();refreshMpLibrary();refreshMpReviewSources();$("mpReviewSource").value="";mpReviewSelect();refreshMpReviewHistory();
+ $("compareGrid").replaceChildren();$("compareMetrics").replaceChildren();$("compareStatus").textContent="ข้อมูลคลังถูกแทนที่";
+}
 function applyPrivate(){
  try{
  if(!privatePending)throw Error("ตรวจไฟล์ก่อน");
  if(!window.confirm("แทนที่คลังที่ระบุในไฟล์สำรองทั้งรุ่นเดิมและ V4 ในเบราว์เซอร์นี้? ควรสำรองข้อมูลเดิมก่อน"))return;
  restorePrivatePayload(window.localStorage,privatePending.payload,privatePending.before);
- clearPrivatePreview();clearLibrarySelection();refreshActualSources();$("actualSource").value="";actualSelectSource();clearFixtureBinding();refreshActualHistory();buildMultiInputs();refreshAccounts();clearMpTemplate();refreshMpLibrary();refreshMpReviewSources();$("mpReviewSource").value="";mpReviewSelect();refreshMpReviewHistory();
- $("compareGrid").replaceChildren();$("compareMetrics").replaceChildren();$("compareStatus").textContent="ข้อมูลคลังถูกแทนที่";
+ refreshRestoredScoreStores();
  privateStatus("เรียกคืนคลังที่บันทึกแล้ว • ไม่เปลี่ยนชุดจำลองที่กำลังแก้ไข");
  }catch(e){clearPrivatePreview();privateStatus(e.message);}
 }
@@ -2001,7 +2004,7 @@ async function readScoreDb(){return scoreDbAction("readonly",store=>store.get(sc
 async function writeScoreDb(record){await verifyScoreDbRecord(record);await scoreDbAction("readwrite",store=>store.put(record));}
 let scoreDbPreview=null,scoreDbBusy=false;
 function scoreDbStatus(t){$("scoreDbStatus").textContent=t;}
-function scoreDbButtons(){for(const id of ["scoreDbPreview","scoreDbCheck","scoreDbClear"])$(id).disabled=scoreDbBusy;$("scoreDbCopy").disabled=scoreDbBusy||!scoreDbPreview;}
+function scoreDbButtons(){for(const id of ["scoreDbPreview","scoreDbCheck","scoreDbClear","scoreDbRestorePreview","scoreDbRestoreConfirm"])$(id).disabled=scoreDbBusy;$("scoreDbCopy").disabled=scoreDbBusy||!scoreDbPreview;$("scoreDbRestoreApply").disabled=scoreDbBusy||!scoreDbRestorePreview||!$("scoreDbRestoreConfirm").checked;}
 function showScoreDbCounts(id,counts,meta){
  const labels={library:"Simulation Library",actual:"Score Real รุ่นเดิม",pairs:"คู่บัญชี",entries:"รายการบัญชี",templates:"Formula Template",reviews:"Score Real History V4"};
  table(id,["คลัง / รายการ","จำนวน"],[...Object.entries(labels).map(([k,label])=>[label,counts[k]]),...(meta?[["ขนาด UTF-8 (bytes)",meta.bytes],["SHA-256",meta.sha256],["บันทึก UTC",meta.savedAt||"—"]]:[])]);
@@ -2014,7 +2017,7 @@ async function previewScoreDb(){
 async function copyScoreDb(){
  if(scoreDbBusy||!scoreDbPreview)return;
  if(!window.confirm("คัดลอก snapshot ทั้ง 5 คลังไปยัง IndexedDB? จะแทนเฉพาะสำเนา IndexedDB เดิม ไม่ลบ Local Storage"))return;
- scoreDbBusy=true;scoreDbButtons();
+ clearScoreDbRestore();scoreDbBusy=true;scoreDbButtons();
  try{
  const capture=scoreDbPreview;
  if(privateStores().some(([key],i)=>window.localStorage.getItem(key)!==capture.before[i]))throw Error("ต้นทางเปลี่ยนหลัง Preview กรุณาตรวจใหม่");
@@ -2036,13 +2039,61 @@ async function checkScoreDb(){
 }
 async function clearScoreDb(){
  if(scoreDbBusy||!window.confirm("ลบเฉพาะ snapshot ใน IndexedDB? ไม่ลบข้อมูลที่ใช้งานอยู่ใน Local Storage"))return;
- scoreDbBusy=true;scoreDbButtons();
+ clearScoreDbRestore();scoreDbBusy=true;scoreDbButtons();
  try{await scoreDbAction("readwrite",store=>store.delete(scoreDbSlot));$("scoreDbStoredGrid").replaceChildren();scoreDbStatus("ลบเฉพาะสำเนา IndexedDB แล้ว");}
  catch(e){scoreDbStatus(e.message);}finally{scoreDbBusy=false;scoreDbButtons();}
 }
+
+/* Explicit recovery from the staged copy. Destination validation may fail before recovery:
+   preserve raw strings for stale checks and rollback even if Local Storage contains invalid JSON. */
+async function prepareScoreDbRestore(record,storage){
+ const before=privateStores().map(([key])=>storage.getItem(key));
+ const saved=await verifyScoreDbRecord(record);
+ if(privateStores().some(([,field])=>record.payload[field]===undefined))throw Error("snapshot ต้องมีครบ 5 คลัง");
+ if(privateStores().some(([key],i)=>storage.getItem(key)!==before[i]))throw Error("ข้อมูลปลายทางเปลี่ยนระหว่างตรวจ");
+ let current=null;try{current=scoreDbCounts(privatePayload(storage));}catch{}
+ return {sha256:saved.sha256,savedAt:saved.savedAt,before,counts:saved.counts,current};
+}
+async function restoreScoreDbRecord(record,storage,preview){
+ if(!preview||!Array.isArray(preview.before)||preview.before.length!==privateStores().length)throw Error("ตรวจสำเนาก่อน");
+ const saved=await verifyScoreDbRecord(record);
+ if(saved.sha256!==preview.sha256||saved.savedAt!==preview.savedAt)throw Error("สำเนา IndexedDB เปลี่ยนหลัง Preview กรุณาตรวจใหม่");
+ if(privateStores().some(([,field])=>record.payload[field]===undefined))throw Error("snapshot ต้องมีครบ 5 คลัง");
+ restorePrivatePayload(storage,record.payload,preview.before);
+ const actual=scoreDbCapture(storage);
+ if(privateStores().some(([,field])=>JSON.stringify(actual.payload[field])!==JSON.stringify(record.payload[field])))throw Error("อ่านกลับไม่ตรงสำเนา กรุณาตรวจคลังและไฟล์สำรอง");
+ return actual.counts;
+}
+let scoreDbRestorePreview=null;
+function clearScoreDbRestore(){
+ scoreDbRestorePreview=null;$("scoreDbRestoreGrid").replaceChildren();$("scoreDbRestoreConfirm").checked=false;scoreDbButtons();
+}
+async function previewScoreDbRestore(){
+ if(scoreDbBusy)return;clearScoreDbRestore();scoreDbBusy=true;scoreDbButtons();
+ try{
+ const record=await readScoreDb(),p=await prepareScoreDbRestore(record,window.localStorage);
+ const labels={library:"Simulation Library",actual:"Score Real รุ่นเดิม",pairs:"คู่บัญชี",entries:"รายการบัญชี",templates:"Formula Template",reviews:"Score Real History V4"};
+ table("scoreDbRestoreGrid",["คลัง","Local Storage ปัจจุบัน","สำเนาที่จะเรียกคืน"],[...Object.entries(labels).map(([k,label])=>[label,p.current?p.current[k]:"ตรวจไม่ได้",p.counts[k]]),["เวลาสำเนา UTC","—",p.savedAt],["SHA-256","—",p.sha256]]);
+ scoreDbRestorePreview=p;scoreDbStatus("ตรวจสำเนาสำหรับเรียกคืนผ่าน · "+(p.current?"ยังไม่เปลี่ยนข้อมูลที่ใช้งาน":"ข้อมูลปัจจุบันตรวจสอบไม่ได้ กรุณาเก็บสำเนาดิบก่อนแทนที่"));
+ }catch(e){scoreDbStatus(e.message);}finally{scoreDbBusy=false;scoreDbButtons();}
+}
+async function applyScoreDbRestore(){
+ if(scoreDbBusy||!scoreDbRestorePreview||!$("scoreDbRestoreConfirm").checked)return;
+ if(!window.confirm("แทนที่ข้อมูล Local Storage ทั้ง 5 คลังด้วยสำเนาที่ตรวจแล้ว? ไม่ใช่การรวมข้อมูล ควรมีไฟล์สำรองเดิมก่อน"))return;
+ scoreDbBusy=true;scoreDbButtons();
+ try{
+ const preview=scoreDbRestorePreview,record=await readScoreDb();
+ if(!preview||preview!==scoreDbRestorePreview)throw Error("Preview ถูกยกเลิก กรุณาตรวจใหม่");
+ await restoreScoreDbRecord(record,window.localStorage,preview);
+ scoreDbPreview=null;refreshRestoredScoreStores();
+ scoreDbStatus("เรียกคืน Local Storage ทั้ง 5 คลังและอ่านกลับตรวจผ่าน · สำเนา IndexedDB ยังคงอยู่");
+ }catch(e){scoreDbStatus(e.message);}finally{scoreDbBusy=false;clearScoreDbRestore();}
+}
+
 function initScoreDb(){
+ $("scoreDbRestorePreview").addEventListener("click",previewScoreDbRestore);$("scoreDbRestoreConfirm").addEventListener("change",scoreDbButtons);$("scoreDbRestoreApply").addEventListener("click",applyScoreDbRestore);
  $("scoreDbPreview").addEventListener("click",previewScoreDb);$("scoreDbCopy").addEventListener("click",copyScoreDb);$("scoreDbCheck").addEventListener("click",checkScoreDb);$("scoreDbClear").addEventListener("click",clearScoreDb);
- window.addEventListener("storage",e=>{if(e.key===null||privateStores().some(([key])=>key===e.key)){scoreDbPreview=null;scoreDbButtons();}});
+ window.addEventListener("storage",e=>{if(e.key===null||privateStores().some(([key])=>key===e.key)){scoreDbPreview=null;clearScoreDbRestore();}});
  scoreDbButtons();
 }
 
