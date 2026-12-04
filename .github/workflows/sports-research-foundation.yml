@@ -20,6 +20,8 @@ on:
       - 'tests/sports-research-logistic.cjs'
       - 'tests/sports-research-calibration29.cjs'
       - 'tests/sports-research-orientation.cjs'
+      - 'tests/sports-research-multisport-rebuild.cjs'
+      - 'scripts/check-multisport-category-rebuild.py'
       - 'tests/sports-research-football.cjs'
       - 'tests/sports-research-rating-history.cjs'
       - 'tests/sports-research-auto.cjs'
@@ -152,3 +154,7 @@ jobs:
       - run: node --check dist/sports-research-calibration29-ui.js
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-calibration29.cjs
       - run: RESEARCH_REAL_ARCHIVE=1 node tests/sports-research-orientation.cjs
+      - run: node tests/sports-research-multisport-rebuild.cjs
+      - name: Isolated football volleyball badminton rebuild
+        timeout-minutes: 3
+        run: python3 scripts/check-multisport-category-rebuild.py
