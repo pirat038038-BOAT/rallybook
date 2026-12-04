@@ -31,4 +31,52 @@ if(t==="CRYPTO ACCOUNTS"){x=ref("BANK DB",r[12]);if(x)Object.assign(a,{13:x[2],1
 if(t==="CRYPTO WALLET"){x=ref("CRYPTO ACCOUNTS",r[1]);if(x)a[2]=x[2];x=find(b.wallets,r[0]);if(x)Object.assign(a,{7:x.in,8:x.out,9:x.balance??"",11:x.value??""});}
 if(t==="FINANCE TX"){x=find(b.tx,r[0]);if(x)Object.assign(a,{12:x.source??"",13:x.destination??"",14:x.qa});}
 if(t==="CRYPTO TX"){x=find(b.crypto,r[0]);if(x)a[10]=x.net??"";}return a;}
-return {calculate,derived,masked,fields,secret};});
+
+/* Actual-record reconciliation: separate from the legacy score-derived model.
+ * Cash wallets use BANK DB account type CASH. Net result movements only;
+ * no gross stake/return feed, payment execution or simulated entries. */
+function actualLedger(db){
+ const key=v=>norm(v),counts=rows=>{const m=new Map();for(const r of rows){const k=key(r[0]);m.set(k,(m.get(k)||0)+1);}return m;};
+ const cents=v=>{const s=String(v??"").trim();if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s))return null;const [a,b=""]=s.split(".");return Number(a)*100+Number(b.padEnd(2,"0"));};
+ const money=n=>n===null?null:n/100,accounts=new Map(),issues=[],tx=[],settlements=[],totals=new Map(),bets=new Map(),matches=new Map(),scores=new Map(),posted=new Map();
+ const mark=(table,id,reason)=>issues.push({table,id,reason});
+ const accountRows=[...db["BANK DB"].map(r=>["BANK DB",r,5,19]),...db["WEB DB"].map(r=>["WEB DB",r,16,32])],ac=counts(accountRows.map(x=>x[1])),tc=counts(db["FINANCE TX"]);
+ const allowedCurrencies=["THB","USD","EUR","GBP","CNY","AUD"];
+ for(const [table,r,ci,oi] of accountRows){const id=key(r[0]),currency=key(r[ci]),opening=cents(r[oi]),group=table==="WEB DB"?"BOOKMAKER":["CASH","เงินสด"].includes(key(r[4]))?"CASH":"BANK";
+  if(!id||id==="EXT"||ac.get(id)!==1||!allowedCurrencies.includes(currency)||opening===null){mark(table,r[0],"Invalid / duplicate account, opening or unsupported currency");continue;}
+  accounts.set(id,{id:r[0],table,group,currency,opening,in:0,out:0,net:0,review:0});
+ }
+ const unique=(map,k,r)=>map.set(k,map.has(k)?null:r),sk=(id,p)=>JSON.stringify([key(id),key(p)]);
+ for(const r of db["BET DB"])if(key(r[0]))unique(bets,key(r[0]),r);
+ for(const r of db["MATCH DB"])if(key(r[0]))unique(matches,key(r[0]),r);
+ for(const r of db["SCORE DB"])unique(scores,sk(r[1],r[2]),r);
+ const netTypes=new Set(["รับผลบิล","จ่ายผลบิล"]);
+ const refs=new Map();for(const r of db["FINANCE TX"])if(key(r[9])==="POSTED"&&netTypes.has(String(r[3]).trim())){const k=key(r[10]);refs.set(k,(refs.get(k)||0)+1);}
+ const basic={"ฝากเว็บ":["BANK","BOOKMAKER"],"ถอนเว็บ":["BOOKMAKER","BANK"],"โอนธนาคาร":["BANK","BANK"],"ฝากภายนอก":["EXT","BANK"],"ถอนภายนอก":["BANK","EXT"]};
+ for(const r of db["FINANCE TX"]){
+  const id=key(r[0]),from=key(r[4]),to=key(r[5]),a=accounts.get(from),b=accounts.get(to),fa=from==="EXT"?"EXT":a?.group,tb=to==="EXT"?"EXT":b?.group,type=String(r[3]).trim(),status=key(r[9]),currency=key(r[7]),v=cents(r[6]),f=String(r[8]).trim()===""?0:cents(r[8]),net=netTypes.has(type),ref=key(r[10]);let reason="";
+  const route=basic[type],routeOK=route?fa===route[0]&&tb===route[1]:type==="โอนบัญชี"?!!a&&!!b:type==="รายรับ"?fa==="EXT"&&["BANK","CASH"].includes(tb):type==="รายจ่าย"?["BANK","CASH"].includes(fa)&&tb==="EXT":type==="รับผลบิล"?fa==="EXT"&&tb==="BOOKMAKER":type==="จ่ายผลบิล"?fa==="BOOKMAKER"&&tb==="EXT":false;
+  if(!id||tc.get(id)!==1)reason="Duplicate / missing TX ID";
+  else if(!routeOK||from===to)reason="Invalid account route";
+  else if(!allowedCurrencies.includes(currency)||a&&a.currency!==currency||b&&b.currency!==currency)reason="Currency mismatch";
+  else if(v===null||v<=0||f===null||from==="EXT"&&f!==0||net&&f!==0)reason="Invalid amount / fee";
+  else if(!["POSTED","PENDING","CANCELLED","VOID"].includes(status))reason="Unknown status";
+  else if(net){const bet=bets.get(ref),web=type==="รับผลบิล"?b:a;if(!bet||key(bet[2])!==key(web.id)||key(bet[20])!==currency)reason="Unknown / mismatched bill reference";else if(status==="POSTED"&&refs.get(ref)!==1)reason="Duplicate net settlement reference";}
+  if(reason){mark("FINANCE TX",r[0],reason);if(a)a.review++;if(b)b.review++;}
+  const ok=!reason&&status==="POSTED",delta=ok&&net?(type==="รับผลบิล"?v:-v):null;
+  if(ok){if(a){a.out+=v+f;if(net)a.net-=v;}if(b){b.in+=v;if(net)b.net+=v;}if(net)posted.set(ref,delta);}
+  tx.push({id:r[0],type,from:r[4],to:r[5],reference:r[10],currency,status,source:reason?null:money(ok&&a?-(v+f):0),destination:reason?null:money(ok&&b?v:0),qa:reason||(!ok?"NOT POSTED":"RECORDED")});
+ }
+ for(const [id,r] of bets){if(!r){mark("BET DB",id,"Duplicate bill ID");continue;}const a=accounts.get(key(r[2])),m=matches.get(key(r[1])),s=scores.get(sk(r[1],r[12])),st=key(r[22]);const confirmed=m&&!["CANCELLED","CANCELED","RETIRED","WALKOVER","WITHDRAWN","ABANDONED","POSTPONED"].includes(key(m[12]))&&s&&key(s[5])==="FINAL"&&key(s[9])==="OK";
+  const raw=confirmed&&a&&a.group==="BOOKMAKER"&&a.currency===key(r[20])?C.profit(r,s[3],s[4]):null;
+  const expected=Number.isFinite(raw)&&Math.abs(raw)<=1e10?Math.sign(raw)*Math.round((Math.abs(raw)+Number.EPSILON)*100):null,actual=posted.has(id)?posted.get(id):null;
+  const status=!a||a.group!=="BOOKMAKER"||a.currency!==key(r[20])?"ACCOUNT REVIEW":actual!==null&&expected===null?"RECORDED / SCORE REVIEW":expected===null?["VOID","CANCELLED","REFUND"].includes(st)?"EXCEPTION / NO EXPECTATION":"WAITING / REVIEW":actual===null?expected===0?"ZERO EXPECTED / NOT VERIFIED":"AWAITING RECORDED NET":expected===actual?"MATCHED":"DIFFERENCE";
+  if(["ACCOUNT REVIEW","RECORDED / SCORE REVIEW","DIFFERENCE"].includes(status)){mark("BET DB",r[0],status);if(a)a.review++;}
+  settlements.push({id:r[0],match:r[1],period:r[12],account:r[2],currency:key(r[20]),score:confirmed?[Number(s[3]),Number(s[4])]:null,expected:money(expected),recorded:money(actual),difference:expected!==null&&actual!==null?money(actual-expected):null,status});
+ }
+ for(const a of accounts.values()){const balance=a.opening+a.in-a.out,g=totals.get(a.currency)||{currency:a.currency,bank:0,cash:0,bookmaker:0,total:0,review:0};g[a.group.toLowerCase()]+=balance;g.total+=balance;if(balance<0){a.review++;mark(a.table,a.id,"Negative recorded balance");}g.review+=a.review;totals.set(a.currency,g);a.balance=balance;}
+ const convert=(o,keys)=>({...o,...Object.fromEntries(keys.map(k=>[k,money(o[k])]))});
+ return {accounts:[...accounts.values()].map(a=>convert(a,["opening","in","out","net","balance"])),totals:[...totals.values()].map(a=>convert(a,["bank","cash","bookmaker","total"])),tx,settlements,issues};
+}
+
+return {calculate,derived,masked,fields,secret,actualLedger};});
