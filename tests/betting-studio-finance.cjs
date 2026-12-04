@@ -83,3 +83,19 @@ console.log("PASS: evidence-based settlement adjustment, retained original, sign
 const acc=F.linkedMoneyReport(adj.next,{by:"day",from:"2026-12-04"});assert.equal(acc.rows.length,1);near(acc.rows[0].accCapital,1790);near(acc.rows[0].accProfit,90);near(acc.rows[0].accLoss,0);near(acc.rows[0].accAdjustment,-5);near(acc.rows[0].accNet,85);near(acc.rows[0].accFees,5);near(acc.rows[0].closing,1865);
 const accRev=F.linkedMoneyReport(cr.next,{by:"day",from:"2026-12-04"});near(accRev.rows[0].accFees,3);near(accRev.rows[0].accCapital,1790);near(accRev.rows[0].accNet,90);
 console.log("PASS: cumulative capital, original profits/losses, net adjustments and fees retain pre-filter history");
+
+const cleanStmt={...correctionDb,"FINANCE TX":correctionDb["FINANCE TX"].filter(r=>r[0]!=="L11")};
+const bankStatement=F.accountStatement(cleanStmt,{account:"BANK",date:"2026-11-30"});near(bankStatement.closing,1398);assert.equal(bankStatement.rows.length,2);
+const webStatement=F.accountStatement({...adj.next,"FINANCE TX":adj.next["FINANCE TX"].filter(r=>r[0]!=="L11")},{account:"WEB",date:"2026-12-04"});near(webStatement.closing,315);assert.equal(webStatement.rows.length,4);
+assert.equal(F.accountStatement(adj.next,{account:"WEB",date:"2026-12-04"}).closing,null);
+const check=F.statementCheck(cleanStmt,{account:"WEB",date:"2026-12-03",today:"2026-12-04",observed:"320.00",reference:"Closing screenshot",id:"ST-1"});near(check.recordedClosing,320);
+const checkLog=[["2026-12-04T10:00:00Z","ACCOUNT STATEMENT CHECK",JSON.stringify(check),1]];
+const checkHistory=F.statementHistory(cleanStmt,checkLog);assert.equal(checkHistory[0].status,"MATCHED");near(checkHistory[0].difference,0);
+const late=adj.row.slice();late[1]="2026-12-03";const lateDb={...cleanStmt,"FINANCE TX":[...cleanStmt["FINANCE TX"],late]};const changed=F.statementHistory(lateDb,checkLog)[0];near(changed.current,315);near(changed.drift,-5);near(changed.difference,5);assert.equal(changed.status,"DIFFERENCE");
+assert.equal(F.accountStatement(linked,{account:"CASH",date:"2026-12-03"}).closing,null);
+const txReview=F.statementTransactions(cleanStmt,{account:"WEB",from:"2026-12-01",to:"2026-12-03",rows:[["TX ID","Date","Net movement"],["L3","2026-12-01","50"],["L5","2026-12-02","89"],["MISSING","2026-12-03","10"]]});
+assert.equal(txReview.matched,1);assert.equal(txReview.details.find(x=>x.id==="L5").status,"AMOUNT DIFFERENCE");assert.equal(txReview.details.find(x=>x.id==="MISSING").status,"STATEMENT ONLY");assert.equal(txReview.details.find(x=>x.id==="L6").status,"LEDGER ONLY");
+const dupStmt=F.statementTransactions(cleanStmt,{account:"WEB",from:"2026-12-01",to:"2026-12-03",rows:[["TX ID","Date","Net movement"],["L3","2026-12-01","50"],["L3","2026-12-01","50"]]});assert.equal(dupStmt.statementNet,null);assert.equal(dupStmt.netDifference,null);
+assert.throws(()=>F.statementCheck(cleanStmt,{account:"WEB",date:"2026-12-05",today:"2026-12-04",observed:"320",reference:"Future",id:"ST-2"}));
+assert.throws(()=>F.statementTransactions(cleanStmt,{account:"WEB",from:"2026-12-01",to:"2026-12-03",rows:[["TX ID","Date","Net movement"],["L3","2026-12-31","50"]]}));
+console.log("PASS: account closing checkpoints, historical drift, undated and rejected posting guards, strict statement transaction matching");
