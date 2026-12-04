@@ -155,14 +155,15 @@ function linkedMoneyReport(db,{currency="THB",group="ALL",account="",by="month",
  const convert=g=>Object.fromEntries(Object.entries(g).map(([k,v])=>[k,k==="transactions"?v:v/100]));
  const summary={...convert(all),opening:opening/100,closing:closing/100,netProfit:(all.profit-all.loss+all.adjustment)/100,operatingNet:(all.income-all.expense+all.profit-all.loss+all.adjustment-all.fee)/100,identityOK:identity(all)===all.delta&&opening+all.delta===closing};
  const bucket=d=>{if(by==="day")return d;if(by==="month")return d.slice(0,7);if(by==="year")return d.slice(0,4);const x=new Date(d+"T00:00:00Z");x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);};
- const groups=new Map(),rows=[];let balance=opening;
+ const groups=new Map(),rows=[],carry=fresh();let balance=opening;
+ const cumulative=()=>({accCapital:(opening+carry.capitalIn-carry.capitalOut)/100,accProfit:carry.profit/100,accLoss:carry.loss/100,accAdjustment:carry.adjustment/100,accNet:(carry.profit-carry.loss+carry.adjustment)/100,accFees:carry.fee/100});
  // Dates are required to establish historical balances; never place undated
  // items on an invented date. Opening is assumed before all recorded flows.
  if(!undated.length){
-  for(const t of dated){if(from&&t.date<from){const g=fresh();apply(g,t);balance+=g.delta;continue;}if(to&&t.date>to)continue;
+  for(const t of dated){if(from&&t.date<from){const g=fresh();apply(g,t);balance+=g.delta;apply(carry,t);continue;}if(to&&t.date>to)continue;
    const k=bucket(t.date),g=groups.get(k)||fresh();apply(g,t);groups.set(k,g);
   }
-  for(const [period,g] of groups){const start=balance;balance+=g.delta;rows.push({period,...convert(g),opening:start/100,closing:balance/100,netProfit:(g.profit-g.loss+g.adjustment)/100,identityOK:identity(g)===g.delta});}
+  for(const [period,g] of groups){const start=balance;balance+=g.delta;for(const k of Object.keys(carry))carry[k]+=g[k];rows.push({period,...convert(g),...cumulative(),opening:start/100,closing:balance/100,netProfit:(g.profit-g.loss+g.adjustment)/100,identityOK:identity(g)===g.delta});}
  }
  return {currency,group,account,by,summary,rows,accounts:accounts.length,undated:undated.length,excluded:ledger.tx.filter(t=>t.currency===currency&&t.qa!=="RECORDED"&&t.qa!=="NOT POSTED"&&(ids.has(norm(t.from))||ids.has(norm(t.to)))).length,issues:ledger.issues.length};
 }
