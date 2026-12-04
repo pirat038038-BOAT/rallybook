@@ -92,3 +92,17 @@ assert.equal(C.scoreQuality(load).summary[0].ready,10000);assert.throws(()=>C.sc
 const srcMatch=match.slice();Object.assign(srcMatch,{0:"RB:football:61",22:"Rallybook:football",12:"FINAL"});const srcScore=["","RB:football:61","FT","3","1","FINAL","","","Rallybook:football · source full score","PENDING",""],srcBet=mk("SRC-B","FT","FULL","AH","A","-0.25");Object.assign(srcBet,{1:srcMatch[0],2:"WEB-OTHER",25:"2",26:"1"});
 const sourceBefore={...C.empty(),"MATCH DB":[srcMatch],"BET DB":[srcBet]},sourceAfter={...sourceBefore,"SCORE DB":[srcScore]},srcEvent=C.sourceScoreEvents(sourceBefore,sourceAfter)[0];assert.equal(srcEvent.totals[0].count,1);assert.equal(srcEvent.totals[0].simN,1);assert.equal(srcEvent.totals[0].actual,null);
 console.log("PASS: score QA one match/period, multiple and missing projections, exact comparison, group isolation, large dataset and source event period linkage");
+
+
+const qaDb=C.empty(),qaMatch=match.slice();Object.assign(qaMatch,{0:"QA-MATCH",1:"2026-02-30",12:"LIVE",14:"FT",15:"1",16:""});
+qaDb["MATCH DB"]=[qaMatch,qaMatch.slice()];
+const qaBank=Array(C.schemas["BANK DB"].headers.length).fill("");Object.assign(qaBank,{0:"A1",5:"THB",19:"100",16:"PRIVATE-DO-NOT-EXPORT"});qaDb["BANK DB"]=[qaBank];
+const qaWeb=Array(C.schemas["WEB DB"].headers.length).fill("");Object.assign(qaWeb,{0:"a1",16:"THB",32:"100",23:"MISSING"});qaDb["WEB DB"]=[qaWeb];
+const qaBet=mk("QA-B","FT","REMAINING","AH","A","-0.25");Object.assign(qaBet,{1:"QA-MATCH",2:"MISSING",9:"",18:"1",20:"BAD-CURRENCY"});qaDb["BET DB"]=[qaBet];
+const beforeQa=JSON.stringify(qaDb),dq=C.databaseQuality(qaDb);
+assert.equal(dq.summary.length,13);assert.equal(dq.totalRows,5);assert.equal(dq.flagged,5);assert.equal(dq.summary.find(r=>r.table==="MATCH DB").flagged,2);assert.equal(dq.summary.find(r=>r.table==="CONTACT DB").cleanPct,null);
+for(const code of ["DUPLICATE KEY","INVALID ISO DATE","LIVE SNAPSHOT INCOMPLETE","ACCOUNT ID CONFLICT","REFERENCE NOT FOUND","REFERENCE AMBIGUOUS","INVALID DECIMAL","INVALID CURRENCY","START SCORE MISSING"])assert.ok(dq.findings.some(r=>r.code===code));
+assert.ok(!JSON.stringify(dq).includes("PRIVATE-DO-NOT-EXPORT"));assert.equal(JSON.stringify(qaDb),beforeQa);
+assert.equal(C.databaseQuality(C.empty()).findings.length,0);assert.equal(C.databaseQuality({...C.empty(),"MATCH DB":[[]]}).findings[0].code,"ROW WIDTH");
+assert.equal(C.databaseQuality(large).summary.length,13);
+console.log("PASS: 13-table structural QA, duplicate and orphan detection, row-level coverage, no private cell values and no mutation");
