@@ -90,6 +90,7 @@ async function main() {
     await fill('wrName',label);
     await fill('wrDomain','example.invalid');
     await fill('wrUser','synthetic-user');
+    await loc('wrCategory').selectOption('other');
     const link = await loc('wrEmails').locator('option').first().getAttribute('value');
     assert.ok(link);
     await loc('wrEmails').selectOption(link);
