@@ -36,6 +36,13 @@ CREATE TABLE IF NOT EXISTS protection_daily (
     revision INTEGER NOT NULL CHECK(revision > 0),
     PRIMARY KEY(user_id,day)
 );
+CREATE TABLE IF NOT EXISTS protection_commitments (
+    user_id TEXT NOT NULL REFERENCES protection_users(user_id),
+    day TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK(revision > 0),
+    PRIMARY KEY(user_id,day)
+);
 CREATE INDEX IF NOT EXISTS protection_assessments_user_time
 ON protection_assessments(user_id, created_epoch);
 """
@@ -180,6 +187,33 @@ class ProtectionStore:
                 self._extend(db,user_id,24 if status=="stop" else 1)
             db.commit()
         return {"record":{**row,"revision":current+1},"status":status,**self.status(user_id)}
+
+    def commitment_history(self,user_id,start,end):
+        self._day(start)
+        self._day(end)
+        if start>end or (date.fromisoformat(end)-date.fromisoformat(start)).days>366:
+            raise ValueError("Invalid date range")
+        with self.connect() as db:
+            rows=db.execute("SELECT payload,revision FROM protection_commitments WHERE user_id=? AND day BETWEEN ? AND ? ORDER BY day",(user_id,start,end)).fetchall()
+        return [{**json.loads(payload),"revision":revision} for payload,revision in rows]
+
+    def save_commitment(self,user_id,row,revision):
+        if not isinstance(row,dict) or set(row)!={"date","done","note"} or type(revision) is not int or revision<0:
+            raise ValueError("Invalid commitment record")
+        day=self._day(row["date"])
+        if day>datetime.now(timezone(timedelta(hours=7))).date().isoformat() or not isinstance(row["done"],list) or len(row["done"])!=6 or any(type(x) is not bool for x in row["done"]) or not isinstance(row["note"],str) or len(row["note"])>500:
+            raise ValueError("Invalid commitment values")
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._user(db,user_id)
+            existing=db.execute("SELECT revision FROM protection_commitments WHERE user_id=? AND day=?",(user_id,day)).fetchone()
+            current=existing[0] if existing else 0
+            if current!=revision:
+                db.rollback()
+                raise RevisionConflict("Reload commitment record")
+            db.execute("INSERT INTO protection_commitments VALUES (?,?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET payload=excluded.payload,revision=excluded.revision",(user_id,day,json.dumps(row,ensure_ascii=True),current+1))
+            db.commit()
+        return {"record":{**row,"revision":current+1}}
 
 class RevisionConflict(Exception):
     pass
