@@ -936,6 +936,22 @@ function runReconcile(){
 
 
 /* Score audit: model bill results are not allocated to real bills without evidence. */
+
+/* Reconciliation summaries use matched evidence only, never impute match totals to bills. */
+function ledgerEvidenceSummary(a){
+ const groups=new Map(),sports=new Map(),buckets=[{label:"0–2 วัน",min:0,max:2,count:0},{label:"3–7 วัน",min:3,max:7,count:0},{label:"8–30 วัน",min:8,max:30,count:0},{label:"31+ วัน",min:31,max:Infinity,count:0}];
+ for(const r of a.pending){const b=buckets.find(b=>r.age>=b.min&&r.age<=b.max);if(b)b.count++;}
+ for(const r of a.matches){
+ const g=sports.get(r.sport)||{sport:r.sport,count:0,pending:0,aggregate:0,itemized:0,matchedModel:0,real:0};
+ g.count++;if(r.state==="pending")g.pending++;else{g[r.evidenceMode]++;g.matchedModel+=r.model;g.real+=r.real;}sports.set(r.sport,g);
+ }
+ for(const r of a.rows){
+ const g=groups.get(r.market)||{market:r.market,active:0,paired:0,missing:0,model:0,real:0};
+ if(r.net!==null){g.active++;if(r.billReal===null)g.missing++;else{g.paired++;g.model+=r.net;g.real+=r.billReal;}}groups.set(r.market,g);
+ }
+ return {aging:buckets,sports:[...sports.values()].map(g=>({...g,delta:g.aggregate+g.itemized?g.real-g.matchedModel:null})),markets:[...groups.values()].map(g=>({...g,delta:g.paired?g.real-g.model:null})),itemized:a.matches.filter(r=>r.evidenceMode==="itemized").length,aggregate:a.matches.filter(r=>r.evidenceMode==="aggregate").length};
+}
+
 function scoreLedgerAudit(book,{asOf,pairId="",sport="",query="",status="",market=""}){
  validateAccounts(book);
  if(!fixtureDateValid(asOf)||!["","pending","confirmed"].includes(status))throw Error("ตัวกรองไม่ถูกต้อง");
@@ -950,16 +966,17 @@ function scoreLedgerAudit(book,{asOf,pairId="",sport="",query="",status="",marke
    if(sport&&sport!==sp||status&&status!==state||q&&![r.matchId,r.teamA,r.teamB,league,p.name].join(" ").toLowerCase().includes(q))continue;
    const review=accountScoreReview(r),active=review.bills.filter(b=>b.net!==null),rounded=active.reduce((v,b)=>v+Math.round(b.net*100),0),residual=e.sim-rounded;
    allModel+=e.sim;rounding+=residual;
-   const match={pair:p.name,pairId:p.id,entryId:e.id,date:e.date,matchId:r.matchId,sport:sp,league,teams:r.teamA+" – "+r.teamB,score:review.score,state,model:e.sim,real:state==="confirmed"?e.real:null,realDate:state==="confirmed"?e.realDate:null,residual,billCount:active.length};
+   const match={pair:p.name,pairId:p.id,entryId:e.id,date:e.date,matchId:r.matchId,sport:sp,league,teams:r.teamA+" – "+r.teamB,score:review.score,state,model:e.sim,real:state==="confirmed"?e.real:null,realDate:state==="confirmed"?e.realDate:null,residual,billCount:active.length,evidenceMode:state==="pending"?"pending":e.realBills?"itemized":"aggregate"};
    matches.push(match);
    if(state==="pending")pending.push({...match,age:Math.round((Date.parse(asOf)-Date.parse(e.date))/86400000)});
    else{confirmedReal+=e.real;matchedModel+=e.sim;}
    const lk=JSON.stringify([sp,league]),lg=leagues.get(lk)||{sport:sp,league,records:0,pending:0,matched:0,model:0,matchedModel:0,real:0};
    lg.records++;lg.model+=e.sim;if(state==="pending")lg.pending++;else{lg.matched++;lg.matchedModel+=e.sim;lg.real+=e.real;}leagues.set(lk,lg);
+   const itemized=new Map((state==="confirmed"?e.realBills||[]:[]).map(x=>[x.billId,x]));
    for(const b of review.bills){
     if(market&&b.market!==market)continue;
     const net=b.net===null?null:Math.round(b.net*100);
-    rows.push({...match,billId:b.id,market:b.market,pick:b.pick,line:b.line,odds:b.odds,stake:b.stake,outcome:b.outcome,net});
+    rows.push({...match,billId:b.id,market:b.market,pick:b.pick,line:b.line,odds:b.odds,stake:b.stake,outcome:b.outcome,net,billReal:itemized.get(b.id)?.amount??null});
     const g=groups.get(b.market)||{market:b.market,active:0,skipped:0,model:0};
     if(net===null)g.skipped++;else{g.active++;g.model+=net;visibleModel+=net;}groups.set(b.market,g);
    }
@@ -967,7 +984,7 @@ function scoreLedgerAudit(book,{asOf,pairId="",sport="",query="",status="",marke
  }
  return {asOf,rows,matches,pending:pending.sort((a,b)=>b.age-a.age||a.matchId.localeCompare(b.matchId)),markets:[...groups.values()],leagues:[...leagues.values()],allModel,visibleModel,rounding,confirmedReal,matchedModel,matched:matches.length-pending.length,check:market?null:allModel-visibleModel-rounding};
 }
-function clearScoreLedgerAudit(){for(const id of ["ledgerAuditMetrics","ledgerBillGrid","ledgerPendingGrid","ledgerMarketGrid","ledgerLeagueGrid"])$(id).replaceChildren();$("ledgerAuditExport").disabled=true;ledgerAuditResult=null;}
+function clearScoreLedgerAudit(){for(const id of ["ledgerAuditMetrics","ledgerBillGrid","ledgerPendingGrid","ledgerMarketGrid","ledgerLeagueGrid","ledgerAgingGrid","ledgerEvidenceMarketGrid","ledgerEvidenceSportGrid"])$(id).replaceChildren();$("ledgerAuditExport").disabled=true;ledgerAuditResult=null;}
 let ledgerAuditResult=null;
 function refreshScoreLedgerAudit(){
  clearScoreLedgerAudit();
@@ -975,9 +992,12 @@ function refreshScoreLedgerAudit(){
  const book=loadAccounts(window.localStorage);accountSelectOptions("ledgerAuditPair",book.pairs,p=>p.name);
  // Empty selection means all pairs, not a missing account.
  const a=scoreLedgerAudit(book,{asOf:$("ledgerAuditDate").value,pairId:$("ledgerAuditPair").value,sport:$("ledgerAuditSport").value,query:$("ledgerAuditQuery").value,status:$("ledgerAuditState").value,market:$("ledgerAuditMarket").value}),m=n=>money(n/100);
- const marketFiltered=$("ledgerAuditMarket").value!=="";
+ const marketFiltered=$("ledgerAuditMarket").value!=="",ev=ledgerEvidenceSummary(a);
+ table("ledgerAgingGrid",["อายุจากวันแข่งขัน","Match รอตรวจ"],ev.aging.map(b=>[b.label,b.count]));
+ table("ledgerEvidenceSportGrid",["กีฬา","Match","รอตรวจ","ยืนยันรวม","ยืนยันรายบิล","จำลองเฉพาะที่ยืนยัน","จริงที่ยืนยัน","ส่วนต่าง"],ev.sports.map(g=>[g.sport,g.count,g.pending,g.aggregate,g.itemized,g.aggregate+g.itemized?m(g.matchedModel):"—",g.aggregate+g.itemized?m(g.real):"—",g.delta===null?"—":m(g.delta)]));
+ table("ledgerEvidenceMarketGrid",["Market","บิลที่คำนวณได้","มีหลักฐานทั้งสองฝั่ง","ไม่มียอดจริงรายบิล","จำลองเฉพาะคู่ที่ตรงกัน","ยอดจริงรายบิล","ส่วนต่าง"],ev.markets.map(g=>[g.market,g.active,g.paired,g.missing,g.paired?m(g.model):"—",g.paired?m(g.real):"—",g.delta===null?"—":m(g.delta)]));
  table("ledgerAuditMetrics",["ตรวจสอบ ณ "+a.asOf,"ค่า"],[["รายการ Score Real",a.matches.length],["รายการรอยอดจริง",a.pending.length],["ผลจำลองรวมระดับ Match",m(a.allModel)],["ผลจำลองรวมรายบิลที่แสดง",m(a.visibleModel)],["ผลต่างจากการปัดเศษรายบิลทั้งหมด",m(a.rounding)],["ตรวจผลรวมรายบิล + เศษเทียบ Match",a.check===null?"ไม่เทียบเมื่อกรอง Market":m(a.check)],["ยอดจริงที่ยืนยันระดับ Match",a.matched?m(a.confirmedReal):"—"],["ผลต่างจริง − จำลองเฉพาะ Match ที่ยืนยัน",a.matched?m(a.confirmedReal-a.matchedModel):"—"]]);
- table("ledgerBillGrid",["คู่บัญชี","วันแข่ง","Match ID","กีฬา","รายการ","Score","Bill ID","Market","Pick","Line","ราคาเดิม","ทุนเดิม","ผลตามแบบจำลอง","P/L จำลอง","สถานะยอดจริงระดับ Match"],a.rows.map(r=>[r.pair,r.date,r.matchId,r.sport,r.league,r.score,r.billId,r.market,r.pick,r.line,r.odds,r.stake,r.outcome,r.net===null?"—":m(r.net),r.state==="pending"?"รอยอดจริง":"ยืนยันระดับ Match"]));
+ table("ledgerBillGrid",["คู่บัญชี","วันแข่ง","Match ID","กีฬา","รายการ","Score","Bill ID","Market","Pick","Line","ราคาเดิม","ทุนเดิม","ผลตามแบบจำลอง","P/L จำลอง","ยอดจริงรายบิล","ส่วนต่างรายบิล","สถานะยอดจริงระดับ Match"],a.rows.map(r=>[r.pair,r.date,r.matchId,r.sport,r.league,r.score,r.billId,r.market,r.pick,r.line,r.odds,r.stake,r.outcome,r.net===null?"—":m(r.net),r.billReal===null?"—":m(r.billReal),r.billReal===null||r.net===null?"—":m(r.billReal-r.net),r.state==="pending"?"รอยอดจริง":r.evidenceMode==="itemized"?"ยืนยันรายบิล":"ยืนยันระดับ Match"]));
  table("ledgerPendingGrid",["คู่บัญชี","วันแข่ง","Match ID","คู่แข่งขัน","Score","วันตั้งแต่วันแข่ง","ผลจำลอง (ไม่ใช่ยอดค้างรับจริง)"],a.pending.map(r=>[r.pair,r.date,r.matchId,r.teams,r.score,r.age,m(r.model)]));
  table("ledgerMarketGrid",["Market","บิลที่คำนวณ","บิลไม่ใช้","P/L จำลอง"],a.markets.map(g=>[g.market,g.active,g.skipped,m(g.model)]));
  table("ledgerLeagueGrid",["กีฬา","รายการ / ลีก","Match","รอตรวจ","ยืนยัน","จำลองรวม","จริงระดับ Match","ผลต่างเฉพาะที่ยืนยัน"],a.leagues.map(g=>[g.sport,g.league,g.records,g.pending,g.matched,m(g.model),g.matched?m(g.real):"—",g.matched?m(g.real-g.matchedModel):"—"]));
@@ -988,7 +1008,7 @@ function exportScoreLedgerAudit(){
  try{
  if(!ledgerAuditResult)throw Error("แสดงรายงานก่อน");
  const a=ledgerAuditResult,q=v=>typeof v==="number"?String(v):'"'+String(v??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replaceAll('"','""')+'"';
- const rows=[["As of","Pair","Match date","Match ID","Sport","League","Score","Bill ID","Market","Pick","Line","Recorded odds","Recorded stake","Model outcome","Model net THB","Match real status"],...a.rows.map(r=>[a.asOf,r.pair,r.date,r.matchId,r.sport,r.league,r.score,r.billId,r.market,r.pick,r.line,r.odds,r.stake,r.outcome,r.net===null?"":r.net/100,r.state]),[],["Pair","Match ID","Match model net","Reported real net","Reported real date","Rounding residual"],...a.matches.map(r=>[r.pair,r.matchId,r.model/100,r.real===null?"PENDING":r.real/100,r.realDate,r.residual/100])];
+ const rows=[["As of","Pair","Match date","Match ID","Sport","League","Score","Bill ID","Market","Pick","Line","Recorded odds","Recorded stake","Model outcome","Model net THB","Reported bill net THB","Bill difference THB","Evidence mode","Match real status"],...a.rows.map(r=>[a.asOf,r.pair,r.date,r.matchId,r.sport,r.league,r.score,r.billId,r.market,r.pick,r.line,r.odds,r.stake,r.outcome,r.net===null?"":r.net/100,r.billReal===null?"":r.billReal/100,r.billReal===null||r.net===null?"":(r.billReal-r.net)/100,r.evidenceMode,r.state]),[],["Pair","Match ID","Match model net","Reported real net","Reported real date","Rounding residual"],...a.matches.map(r=>[r.pair,r.matchId,r.model/100,r.real===null?"PENDING":r.real/100,r.realDate,r.residual/100])];
  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),link=el("a");link.href=url;link.download="rallybook-score-ledger-audit.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){$("ledgerAuditStatus").textContent=e.message;}
 }
