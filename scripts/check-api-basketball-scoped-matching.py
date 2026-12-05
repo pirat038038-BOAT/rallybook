@@ -38,7 +38,8 @@ class Scope(unittest.TestCase):
    self.assertIn(sid,review([f],[r]))
    for changes in ({'id':'other'},{'season':'2024'},{'leagueId':'999'},{'homeId':99999},{'status':'FT'},{'reportedTotal':[1,2]},{'kickoff_utc':'2026-12-01T01:00:00+00:00'}):
     self.assertEqual(review([{**f,**changes}],[r]),{})
-   for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']},{'status':'postponed'},{'competition':'Other League'},{'country':'Japan' if e['country']!='Japan' else 'Canada'}):
+   wrong_gender='men' if e.get('gender')=='women' else 'women'
+   for changes in ({'id':'other'},{'gender':wrong_gender},{'score':[1,2]},{'sourceConflicts':['test']},{'status':'postponed'},{'competition':'Other League'},{'country':'Japan' if e['country']!='Japan' else 'Canada'}):
     self.assertEqual(review([f],[{**r,**changes}]),{},(sid,changes))
    self.assertEqual(review([f],[r,{**r,'id':'duplicate'}]),{})
    self.assertEqual(review([f,{**f,'id':'duplicate-source'}],[r]),{})
@@ -51,6 +52,14 @@ class Scope(unittest.TestCase):
     self.assertEqual(review([f],[r,{**original,'a':original['b'],'b':original['a']}]),{})
     self.assertEqual(review([f],[original]),{})
     self.assertEqual(review([{**f,'home':e['canonicalTeams'][0],'away':e['canonicalTeams'][1]}],[r]),{})
+   if e.get('reviewedBothNames'):
+    for a,b in ((e['teams'][0],e['canonicalTeams'][1]),(e['canonicalTeams'][0],e['teams'][1])):
+     mixed={**r,'id':'mixed-spelling','a':a,'b':b}
+     self.assertEqual(review([f],[r,mixed]),{})
+     self.assertEqual(review([f],[mixed]),{})
+   if e.get('gender')=='women':
+    self.assertIn(sid,review([f],[{**r,'gender':'women'}]))
+    self.assertEqual(review([f],[{**r,'competition':'Australia. NBL'}]),{})
    final_f={**f,'status':'FT','reportedTotal':[80,71]}
    final_r={**r,'status':'completed','score':['80','71']}
    self.assertIn(sid,review([final_f],[final_r]))
