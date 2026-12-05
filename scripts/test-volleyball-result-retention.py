@@ -49,6 +49,45 @@ class RetentionTests(unittest.TestCase):
             before=deepcopy(r)
             self.assertFalse(M["retain"](r,p))
             self.assertEqual(r,before)
+    def test_native_set_fallback_requires_valid_sequence_and_source(self):
+        from copy import deepcopy
+        base=dict(provider="Scores24",source="https://example.invalid/match/v1",competition="League")
+        p=row(**base,checkedAt="2026-11-30T14:00:00Z",periodScores=[[25]*3,[20]*3])
+        r=row(**base,checkedAt="2026-11-30T15:00:00Z")
+        self.assertTrue(M["retain_native_sets"](r,p))
+        self.assertEqual(r["periodScores"],p["periodScores"])
+        self.assertIsNot(r["periodScores"],p["periodScores"])
+        self.assertEqual(r["volleyballNativeSetRetention"]["checkedAt"],p["checkedAt"])
+        next_row=row(**base,checkedAt="2026-11-30T16:00:00Z")
+        self.assertTrue(M["retain_native_sets"](next_row,r))
+        self.assertEqual(next_row["volleyballNativeSetRetention"],r["volleyballNativeSetRetention"])
+        for change in (dict(provider="Other"),dict(source="https://example.invalid/other"),
+                       dict(competition="Other"),dict(sourceConflicts=["disputed"]),
+                       dict(checkedAt="2026-11-30T13:00:00Z"),dict(winner=2),
+                       dict(periodScores=[[25],[]])):
+            bad=row(**(base|dict(checkedAt="2026-11-30T15:00:00Z")|change))
+            snapshot=deepcopy(bad)
+            self.assertFalse(M["retain_native_sets"](bad,p))
+            self.assertEqual(bad,snapshot)
+        for change in (dict(periodScores=[[25]*3,[24]*3]),
+                       dict(periodScores=[[10]*3,[2]*3]),
+                       dict(sourceConflicts=["disputed"]),
+                       dict(volleyballResultRecovery={"provider":"VolleyballAPI"}),
+                       dict(volleyballNativeSetRetention={"provider":"Other"})):
+            bad=dict(p,**change)
+            fresh=row(**base,checkedAt="2026-11-30T15:00:00Z")
+            self.assertFalse(M["retain_native_sets"](fresh,bad))
+            self.assertEqual(fresh["periodScores"],[[],[]])
+
+    def test_native_set_fallback_alternate_format_and_deciding_set(self):
+        base=dict(provider="Scores24",source="https://example.invalid/match/v1",competition="League",score=[2,1])
+        p=row(**base,checkedAt="2026-11-30T14:00:00Z",periodScores=[[25,20,15],[20,25,13]])
+        r=row(**base,checkedAt="2026-11-30T15:00:00Z")
+        self.assertTrue(M["retain_native_sets"](r,p))
+        for parts in ([[25,25,13],[20,20,15]],[[25,20,25],[20,25,20]]):
+            fresh=row(**base,checkedAt="2026-11-30T15:00:00Z")
+            self.assertFalse(M["retain_native_sets"](fresh,dict(p,periodScores=parts)))
+
     def test_missing_provenance(self):
         p=prior();del p["volleyballResultRecovery"]
         self.assertFalse(M["retain"](row(),p))
