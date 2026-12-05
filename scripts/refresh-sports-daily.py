@@ -1141,14 +1141,22 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  # Bangkok midnight can also be retained within the seven-day horizon.
  badminton_days=badminton_write_days(days,today,badminton_sample_day,reports['badminton'],results['badminton'])
  existing_dates={}
- for day in sorted(set(days)|badminton_days):
-  p=OUT/'badminton'/(day.isoformat()+'.json.gz')
-  if p.exists():
-   for row in read(p)['matches']:
-    if row.get('provider')=='BWF import':existing_dates.setdefault(row['id'],set()).add(row['date'])
- # Import only dates actually writable in this bounded refresh. Restore a
- # displaced base-window date if the supplied export has valid fixtures.
- bwf,bwf_report=BWF_IMPORT['scope_rows'](bwf,{d.isoformat() for d in set(days)|badminton_days},existing_dates,bwf_report)
+ bwf_days=BWF_IMPORT['import_days'](set(days)|badminton_days,today,bwf)
+ # Scan the bounded archive window, including aliases on canonical rows.
+ # No additional network requests or changes to the shared board schedule.
+ if bwf:
+  scan_days=bwf_days|{today+dt.timedelta(days=n) for n in range(-7,BWF_IMPORT['FUTURE_HORIZON_DAYS']+1)}
+  try:
+   for day in sorted(scan_days):
+    p=OUT/'badminton'/(day.isoformat()+'.json.gz')
+    if p.exists():BWF_IMPORT['archive_dates'](read(p),day.isoformat(),existing_dates)
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):
+   bwf_report.update(status='partial',archiveScopeDeferred=len(bwf))
+   bwf_report.setdefault('rejected',[]).append({'error':'Archive scope unavailable; official import deferred'})
+   bwf=[]
+ bwf,bwf_report=BWF_IMPORT['scope_rows'](bwf,{d.isoformat() for d in bwf_days},existing_dates,bwf_report)
+ bwf_report['parsedMatches']+=bwf_report.get('archiveScopeDeferred',0)
+ bwf_report['authorizedFutureHorizonDays']=BWF_IMPORT['FUTURE_HORIZON_DAYS']
  for row in bwf:
   results['badminton'].append(row)
   badminton_days.add(dt.date.fromisoformat(row['date']))

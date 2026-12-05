@@ -107,3 +107,33 @@ def scope_rows(rows,allowed_days,existing_dates,report):
   if stamp(row['checkedAt'])>stamp(entry['checkedAt']):entry['checkedAt']=row['checkedAt']
  if selected:report['checkedAt']=max((row['checkedAt'] for row in selected),key=stamp)
  return selected,report
+
+
+FUTURE_HORIZON_DAYS=30
+
+def import_days(base_days,today,rows):
+ # Extend only the local authorized BWF export, not network board jobs.
+ # Never generate empty future snapshots from calendar dates alone.
+ allowed=set(base_days)
+ for row in rows:
+  try:day=dt.date.fromisoformat(row['date'])
+  except (KeyError,TypeError,ValueError):continue
+  if row.get('provider')=='BWF import' and today<=day<=today+dt.timedelta(days=FUTURE_HORIZON_DAYS):
+   allowed.add(day)
+ return allowed
+
+def archive_dates(doc,day,existing):
+ # A canonical row may already represent the official fixture as an alias.
+ # Count both direct and retained explicit BWF source IDs for reschedules.
+ if not isinstance(doc,dict) or doc.get('sport')!='badminton' or doc.get('date')!=day or not isinstance(doc.get('matches'),list):
+  raise ValueError('Invalid badminton archive scope')
+ for row in doc['matches']:
+  if not isinstance(row,dict) or row.get('date')!=day:continue
+  ids=[]
+  if row.get('provider')=='BWF import':ids.append(row.get('id'))
+  for proof in row.get('alsoReportedBy',[]) or []:
+   if isinstance(proof,dict) and proof.get('provider')=='BWF import':ids.append(proof.get('sourceMatchId'))
+  for mid in ids:
+   if isinstance(mid,str) and mid.startswith('bwf-badminton-'):
+    existing.setdefault(mid,set()).add(day)
+ return existing
