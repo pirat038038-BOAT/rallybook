@@ -488,3 +488,11 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,contextRetainedRows:6}}).includes('รายการที่เก็บบริบท'));
  console.log('PASS football replay identity transitions and context audit UI');
 }
+
+
+{
+ const replay={mode:'retained_identity_replay_only',sourceRows:5,primaryDateFiles:1,counts:{candidateCanonical:1,notBound:4,previouslyUnresolvedCandidate:1},duplicateReviewPriorities:{exact_cross_provider_review:1,kickoff_disagreement:1},duplicateProviderGroups:{'espn + scores24':2},previouslyUnresolvedByHorizon:{next_4_to_7_days:1},duplicateByLeague:{'<test>':2}};
+ const html=S.footballCoverageHtml({footballRetainedReplay:replay});
+ assert(html.includes('เวลาเดียวกัน หลายแหล่ง รอตรวจ 1')&&html.includes('espn + scores24 2')&&html.includes('&lt;test&gt;: 2')&&html.includes('ล่วงหน้า 4–7 วัน 1'));
+ console.log('PASS football replay review priorities and recovery horizons UI');
+}
