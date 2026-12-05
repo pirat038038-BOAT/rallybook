@@ -1246,3 +1246,18 @@ test_doc={'sport':'badminton','date':'2026-12-05','matches':[dict(sync_row),dict
 assert SYNC['apply'](test_doc,archive,audit_now)['filledMatches']==1
 assert test_doc['matches'][1]['prices']==[None,None]
 print('PASS: badminton provider gap counts reconcile and archive projection excludes cross-date duplicate IDs')
+
+# A displayed archive bridge is not a second independent observation.
+# Preserve real named observations, even when a projection was selected.
+arch_quotes=BADMINTON_ARCHIVE['badminton_archive_quotes']
+projection=SYNC['pairs']([sync_row],sync_records,audit_now)['sync']
+projected_row=dict(sync_row,prices=[1.8,2.1],priceInfo=projection,priceQuotes=[projection])
+assert arch_quotes(projected_row,audit_now,Q)==[]
+assert arch_quotes(dict(projected_row,priceQuotes=[]),audit_now,Q)==[]
+legacy_projection=dict(board_quote,observationBasis='archive_verified_pair')
+assert arch_quotes(dict(projected_row,priceInfo=legacy_projection,priceQuotes=[]),audit_now,Q)==[]
+assert arch_quotes(dict(projected_row,priceQuotes=[projection,board_quote]),audit_now,Q)==[board_quote]
+assert arch_quotes(dict(projected_row,priceInfo=board_quote),audit_now,Q)==[board_quote]
+assert arch_quotes(dict(projected_row,priceInfo=board_quote,prices=[1.9,2.1]),audit_now,Q)==[]
+assert BADMINTON_ARCHIVE['badminton_archive_evidence'](sync_row,dict(board_quote,sameBookmaker=False))['identityVerified'] is False
+print('PASS: badminton archive projection never re-enters source history and explicit bookmaker conflict remains unverified')

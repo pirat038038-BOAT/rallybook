@@ -47,7 +47,7 @@ def badminton_archive_evidence(row,quote):
   valid=isinstance(b,dict) and set(b) in (keys,keys|{'provider'}) and all(isinstance(row.get(k),str) and row[k].strip() and b[k]==row[k] for k in b)
   if valid:proof['dailyBinding']=dict(b)
   else:proof['identityVerified']=False
- if row.get('sourceConflicts') or quote.get('sourceConflicts') or quote.get('conflict'):proof['identityVerified']=False
+ if row.get('sourceConflicts') or quote.get('sourceConflicts') or quote.get('conflict') or quote.get('sameBookmaker') is False:proof['identityVerified']=False
  return proof
 
 def badminton_archive_quotes(row,now,quality):
@@ -57,9 +57,14 @@ def badminton_archive_quotes(row,now,quality):
  offers=row.get('priceQuotes')
  quotes=list(offers) if isinstance(offers,list) else []
  selected=row.get('priceInfo')
- if not quotes:return [selected] if isinstance(selected,dict) else []
+ # A MoviOdds bridge is a display projection of existing observations,
+ # not an independent source poll. Re-archiving it loses source selection
+ # and download IDs and creates an artificial duplicate at the old time.
+ def projected(q):return isinstance(q,dict) and (q.get('dailyArchiveBridge') is True or q.get('observationBasis')=='archive_verified_pair')
+ if not quotes:return [selected] if isinstance(selected,dict) and not projected(selected) else []
+ quotes=[q for q in quotes if not projected(q)]
  if (row.get('status') in ('scheduled','live') and isinstance(selected,dict)
-     and not row.get('sourceConflicts') and not selected.get('sourceConflicts')
+     and not projected(selected) and not row.get('sourceConflicts') and not selected.get('sourceConflicts')
      and not selected.get('conflict') and selected not in quotes
      and quality['selected_quote_state'](row,now) in ('fresh','stale')):
   quotes.append(selected)
