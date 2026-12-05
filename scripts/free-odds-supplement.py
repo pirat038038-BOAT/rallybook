@@ -741,7 +741,7 @@ def resolve_board(matches,rows,sport,approvals):
    reasons[sid]='approval_conflicts_with_automatic';continue
   result=reviewed or auto
   if result:
-   if sport=='volleyball' and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
+   if sport in ('football','volleyball') and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
     reasons[sid]='conflicting_canonical_identity';continue
    links[sid]=result
  targets=Counter(r['id'] for r in links.values())
@@ -1616,6 +1616,16 @@ def recovery_report(coverage_report,day,stamp,dist=D):
   history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]})
   out[sport]=recovery_queue(fixtures,history['records'],list(s['marketCoverage']),stamp)
  return out
+def football_mapping_summary(doc):
+ # Use the original catalogue timestamp when quota prevents another board read.
+ catalog=doc.get('sourceCatalog')
+ if doc.get('sport')!='football' or not isinstance(catalog,list) or not instant(doc.get('checkedAt')):return None
+ retained=[r for r in catalog if not simulated_football(r.get('league'))]
+ excluded=len(catalog)-len(retained)+len(doc.get('excludedSimulated',[]))
+ states=Counter(r.get('state','unknown') for r in retained)
+ return {'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
+         'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states)}
+
 def report_plan():
  t=now();ledger=report_ledger();month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
@@ -1631,7 +1641,8 @@ def report_plan():
   save(ROOT/'data/odds-recovery-queue.json',{'date':audit.get('date'),'generatedAt':t.isoformat(),'sports':recovery,'networkRequests':0})
  except Exception as e:
   recovery={};recovery_status='failed_'+type(e).__name__
- return {'generatedAt':t.isoformat(),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ mapping=football_mapping_summary(read(ROOT/'data/moviodds-mapping/football.json',{}))
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballMapping':mapping,'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}

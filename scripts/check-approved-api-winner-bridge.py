@@ -3,6 +3,7 @@ import datetime as dt
 import pathlib
 import runpy
 import unittest
+import tempfile
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 B=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
@@ -75,4 +76,30 @@ class FootballDoubleChance(unittest.TestCase):
   ah=[dict(q,market='handicap',selection=s,line=-0.75) for q,s in zip(pair,('A','B'))]
   self.assertNotIn('asianHandicapQuote',project(ah))
   self.assertEqual(project([dict(q,sourceMarketName='asian handicap') for q in ah])['asianHandicapQuote']['prices'],{'A':1.8,'B':1.9})
+class FootballHistory(unittest.TestCase):
+ def test_replay_only_fills_past_missing_fields(self):
+  with tempfile.TemporaryDirectory() as work:
+   root=pathlib.Path(work)
+   boards=root/'sports-daily'/'football'; boards.mkdir(parents=True)
+   archives=root/'odds-history'/'football'; archives.mkdir(parents=True)
+   base=dict(id='fixture',a='Alpha',b='Beta',date=DAY,score=[2,1],doubleChanceQuote={'retained':True})
+   quote=dict(matchId='fixture',a='Alpha',b='Beta',market='totals',line=2.5,unit='goals',phase='source_display',period='match',bookmaker='Book',provider='MoviOdds',sourceMatchId='44',source='https://moviodds.com/odds?sport=soccer',observationBasis='market_polled_at',checkedAt=NOW.isoformat())
+   records=[dict(quote,selection=k,price=v) for k,v in [('Over',2.1),('Under',1.9)]]
+   path=boards/(DAY+'.json.gz'); archive=archives/path.name
+   B['save'](path,dict(sport='football',date=DAY,matches=[base]))
+   B['save'](archive,dict(sport='football',date=DAY,records=records))
+   raw=archive.read_bytes()
+   self.assertEqual(B['recover_football_history'](root,DAY,NOW),{})
+   self.assertEqual(B['recover_football_history'](root,'2026-12-02',NOW)[DAY],{'totals':1})
+   filled=B['read'](path)['matches'][0]
+   self.assertEqual(filled.pop('goalsTotalQuote')['prices'],{'Over':2.1,'Under':1.9})
+   self.assertEqual(filled,base)
+   board_bytes=path.read_bytes()
+   cache={}
+   self.assertEqual(B['recover_football_history'](root,'2026-12-02',NOW,cache)[DAY],{})
+   self.assertEqual(B['recover_football_history'](root,'2026-12-02',NOW,cache),{})
+   B['save'](path,dict(sport='football',date=DAY,matches=[base]))
+   self.assertEqual(B['recover_football_history'](root,'2026-12-02',NOW,cache)[DAY],{'totals':1})
+   self.assertEqual((path.read_bytes(),archive.read_bytes()),(board_bytes,raw))
+
 if __name__=='__main__':unittest.main(verbosity=2)

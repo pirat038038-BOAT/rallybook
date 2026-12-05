@@ -1,7 +1,7 @@
 """Publish validated supplemental winner observations to the daily board.
 No new requests. No fixture creation, result changes, or fabricated timestamps.
 """
-import datetime as dt,gzip,json,pathlib,runpy,collections,math
+import datetime as dt,gzip,json,pathlib,runpy,collections,math,hashlib,time
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 R=runpy.run_path(str(ROOT/'scripts/report-odds-freshness.py'))
@@ -186,6 +186,52 @@ def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 def save(path,doc):
     tmp=path.with_suffix('.tmp');tmp.write_bytes(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));tmp.replace(path)
+def recover_football_history(dist, today, now, cache=None, deadline=None):
+    """Replay retained full-match observations into existing historical boards only."""
+    result = {}
+    boards = dist/'sports-daily'/'football'
+    for path in sorted(boards.glob('????-??-??.json.gz'), reverse=True):
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+        day = path.name[:10]
+        if day >= today:
+            continue
+        archive_path = dist/'odds-history'/'football'/path.name
+        if not archive_path.is_file():
+            continue
+        board = read(path)
+        if board.get('sport') != 'football' or board.get('date') != day or not isinstance(board.get('matches'), list):
+            continue
+        rows = [row for row in board['matches'] if row.get('date') == day]
+        # Other jobs update check times on old days. Only identity, conflicting
+        # evidence or the markets that this projection fills require a replay.
+        def board_hash():
+            keys = ['id', 'a', 'b', 'sourceConflicts', *(field for field, _ in FOOTBALL_MARKETS.values())]
+            data = [[r.get(k) for k in keys] for r in rows]
+            return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+        if cache is not None:
+            archive_hash = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+            if cache.get(day) == [archive_hash, board_hash()]:
+                continue
+        archive = read(archive_path)
+        if archive.get('sport') != 'football' or archive.get('date') != day or not isinstance(archive.get('records'), list):
+            continue
+        projections = [dict(row) for row in rows]
+        football_market_quotes(projections, archive['records'], now)
+        additions = collections.Counter()
+        for row, projected in zip(rows, projections):
+            for market, (field, _) in FOOTBALL_MARKETS.items():
+                if row.get(field) is None and projected.get(field) is not None:
+                    row[field] = projected[field]
+                    additions[market] += 1
+        if additions:
+            save(path, board)
+        if cache is not None:
+            cache[day] = [archive_hash, board_hash()]
+        result[day] = dict(additions)
+    return result
+
+
 def main():
     now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
     report={'checkedAt':now.isoformat(),'sports':{}}
@@ -203,5 +249,19 @@ def main():
     print(json.dumps(report,ensure_ascii=False),flush=True)
 if __name__=='__main__':
     with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer') as acquired:
-        if acquired:main()
+        if acquired:
+            import sys
+            if sys.argv[1:]==['--backfill-football']:
+                now=dt.datetime.now(dt.timezone.utc)
+                state=ROOT/'data/football-history-projection.json'
+                cache=json.loads(state.read_text()) if state.exists() else {}
+                results=recover_football_history(D,now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat(),now,cache,time.monotonic()+60)
+                tmp=state.with_suffix('.tmp')
+                tmp.write_text(json.dumps(cache,sort_keys=True,separators=(',',':')))
+                tmp.replace(state)
+                print(json.dumps(results))
+            elif sys.argv[1:]:
+                raise SystemExit('Unknown bridge arguments')
+            else:
+                main()
         else:print('Skipped: another sports writer is active',flush=True)
