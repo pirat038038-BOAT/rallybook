@@ -1954,6 +1954,56 @@ def football_league_gap_summary(catalog,stamp):
   out[horizon].append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'gapTo80':gap})
  return {k:{'leagueCount':len(rows),'rows':sorted(rows,key=lambda r:(-r['gapTo80'],-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))[:50]} for k,rows in sorted(out.items())}
 
+def football_retained_mapping_replay(doc,dist,stamp):
+ # Re-evaluate only retained source identities against existing primary files.
+ # No provider request, no archive mutation, no quote recovery, no promotion.
+ catalog=doc.get('sourceCatalog') if isinstance(doc,dict) and doc.get('sport')=='football' else None
+ checked=instant(doc.get('checkedAt')) if isinstance(doc,dict) else None
+ if not isinstance(catalog,list) or not checked or checked>stamp:return None
+ base=checked.astimezone(TZ).date();current=stamp.astimezone(TZ).date()
+ sources=[];original={};dates=set()
+ for e in catalog:
+  if not isinstance(e,dict) or simulated_football(e.get('league')):continue
+  sid=e.get('sourceMatchId');t=instant(e.get('kickoffUtc'))
+  if not isinstance(sid,str) or not sid or not t:continue
+  day=t.astimezone(TZ).date()
+  if not -1<=(day-base).days<=120 or not -1<=(day-current).days<=120:continue
+  if not all(isinstance(e.get(k),str) and e[k] for k in ('home','away','league')):continue
+  sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc']})
+  original[sid]=e.get('state');dates.update(day+dt.timedelta(days=n) for n in (-1,0,1))
+ rows=[];files=0
+ for day in sorted(dates):
+  if not -1<=(day-current).days<=120:continue
+  path=dist/'sports-daily'/'football'/(day.isoformat()+'.json.gz')
+  if not path.exists():continue
+  data=read(path,{})
+  if data.get('sport')!='football' or data.get('date')!=day.isoformat() or not isinstance(data.get('matches'),list):continue
+  files+=1
+  for r in data['matches']:
+   if not isinstance(r,dict) or not r.get('id'):continue
+   t=instant(r.get('start'))
+   if not t or t.astimezone(TZ).date()!=day:continue
+   if (day-current).days>90 and (r.get('provider')!='ESPN' or r.get('kickoffConfirmed') is not True or r.get('time')!=t.astimezone(TZ).strftime('%H:%M') or r.get('status')!='scheduled' or r.get('sourceConflicts')):continue
+   rows.append(r)
+ valid,links,reasons=resolve_board(sources,rows,'football',{})
+ index=mapping_index(rows,'football')
+ counts=Counter();gains=Counter();duplicates=Counter()
+ for m in valid:
+  sid=m['id'];state=original.get(sid)
+  if sid in links:
+   counts['candidateCanonical']+=1
+   if state in ('unmatched','review_only'):
+    counts['previouslyUnresolvedCandidate']+=1;gains[m['league']]+=1
+   elif state=='supplemental':counts['supplementalCandidate']+=1
+   elif state=='matched':counts['previousCanonicalCandidate']+=1
+  else:
+   counts['notBound']+=1
+   e=football_duplicate_evidence(m,index)
+   if e:duplicates[e['classification']]+=1
+ return {'mode':'retained_identity_replay_only','sourceCheckedAt':checked.isoformat(),'evaluatedAt':stamp.isoformat(),
+  'sourceRows':len(valid),'primaryDateFiles':files,'counts':dict(counts),'duplicateClasses':dict(duplicates),
+  'previouslyUnresolvedByLeague':dict(gains.most_common(30))}
+
 def football_mapping_summary(doc):
  # Use the original catalogue timestamp when quota prevents another board read.
  catalog=doc.get('sourceCatalog')
@@ -1979,8 +2029,11 @@ def report_plan():
   save(ROOT/'data/odds-recovery-queue.json',{'date':audit.get('date'),'generatedAt':t.isoformat(),'sports':recovery,'networkRequests':0})
  except Exception as e:
   recovery={};recovery_status='failed_'+type(e).__name__
- mapping=football_mapping_summary(read(ROOT/'data/moviodds-mapping/football.json',{}))
- return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballMapping':mapping,'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ retained_mapping=read(ROOT/'data/moviodds-mapping/football.json',{})
+ mapping=football_mapping_summary(retained_mapping)
+ try:replay=football_retained_mapping_replay(retained_mapping,D,t)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):replay=None
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballMapping':mapping,'footballRetainedReplay':replay,'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}

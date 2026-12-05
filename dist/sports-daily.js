@@ -288,6 +288,18 @@ function footballCoverageHtml(report) {
   html+='<p>MoviOdds · ตรวจ '+esc(map.sourceCheckedAt)+' · แยกรายการจำลอง '+map.excludedSimulated+' จาก '+esc(map.catalogued)+' รายการต้นทาง</p><dl>'+
    [['จับคู่กับฐานหลัก','matched'],['แมตช์เสริม','supplemental'],['รอตรวจ','review_only'],['ยังจับคู่ไม่ได้','unmatched']].map(([label,key])=>'<dt>'+label+'</dt><dd>'+fraction(states[key]??0,map.eligible)+'</dd>').join('')+'</dl>';
  }
+ const replay=report?.footballRetainedReplay;
+ if(replay?.mode==='retained_identity_replay_only'&&count(replay.sourceRows)&&count(replay.primaryDateFiles)){
+  const c=replay.counts||{},candidate=c.candidateCanonical??0,unbound=c.notBound??0,previous=c.previouslyUnresolvedCandidate??0;
+  if([candidate,unbound,previous].every(count)&&candidate+unbound===replay.sourceRows&&previous<=candidate){
+   html+='<h4>ตรวจจับคู่ซ้ำจากข้อมูลที่เก็บไว้ (ไม่เรียก API)</h4><p>ต้นทาง '+esc(replay.sourceCheckedAt)+' · ประเมิน '+esc(replay.evaluatedAt)+' · ไฟล์วันแข่งขัน '+replay.primaryDateFiles+'</p><p>คู่ที่มีตัวตนตรงตามกฎปัจจุบัน: '+fraction(candidate,replay.sourceRows)+' · คู่ที่เคยไม่สำเร็จแต่พบตัวเลือกใหม่ '+previous+' · ไม่ใช่ผลดึงราคาจริงหรือการเปลี่ยน Coverage ต้นทาง</p>';
+   const names={cross_provider_candidates:'หลายผู้ให้บริการ',same_provider_multiple_ids:'หลาย ID จากผู้ให้บริการเดียว',repeated_canonical_id:'ID ฐานหลักซ้ำ',unknown_namespace:'ไม่ทราบผู้ให้บริการ'};
+   const duplicates=Object.entries(replay.duplicateClasses||{}).filter(([k,v])=>Object.hasOwn(names,k)&&count(v)&&v>0);
+   if(duplicates.length)html+='<p>รายการต้องตรวจสอบซ้ำ: '+duplicates.map(([k,v])=>names[k]+' '+v).join(' · ')+'</p>';
+   const leagues=Object.entries(replay.previouslyUnresolvedByLeague||{}).filter(([k,v])=>k.length<=160&&count(v)&&v>0).sort((a,b)=>b[1]-a[1]).slice(0,30);
+   if(leagues.length)html+='<ul>'+leagues.map(([k,v])=>'<li>'+esc(k)+': '+v+'</li>').join('')+'</ul>';
+  }
+ }
  const fresh=report?.footballSourceFreshness,quota=report?.quotaSlotStatus;
  const freshnessLabels={within_hour:'ข้อมูลต้นทางไม่เกิน 1 ชั่วโมง ณ เวลารายงาน',older_than_hour:'ข้อมูลต้นทางเกิน 1 ชั่วโมง ณ เวลารายงาน',unknown:'ไม่ทราบอายุข้อมูลต้นทาง'};
  if(fresh&&Object.hasOwn(freshnessLabels,fresh.state))html+='<p>สถานะข้อมูล: '+freshnessLabels[fresh.state]+(count(fresh.ageMinutes)?' · '+fresh.ageMinutes+' นาที':'')+'</p>';
