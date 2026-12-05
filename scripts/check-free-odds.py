@@ -1718,3 +1718,35 @@ assert M['football_source_freshness']({'sourceCheckedAt':'2026-12-05T02:41:00Z'}
 assert M['football_source_freshness']({'sourceCheckedAt':'2026-12-05T03:43:00Z'},diag_stamp)=={'state':'unknown','ageMinutes':None}
 assert M['football_source_freshness'](None,diag_stamp)=={'state':'unknown','ageMinutes':None}
 print('PASS read-only hourly quota skip reason and source freshness')
+
+
+# Offline replay must not overwrite the observed mapping, bind prices, or
+# choose between duplicate canonical identities. Only aggregate counts leave it.
+replay_stamp=M['instant']('2026-12-05T03:50:00Z')
+replay_day='2026-12-09';replay_kick='2026-12-09T12:00:00Z'
+replay_doc={'sport':'football','checkedAt':'2026-12-05T03:13:00Z','sourceCatalog':[
+ {'sourceMatchId':'1','home':'Man City','away':'PSG','league':'UEFA Champions League','kickoffUtc':replay_kick,'state':'unmatched'},
+ {'sourceMatchId':'2','home':'Alpha','away':'Beta','league':'UEFA Europa League','kickoffUtc':replay_kick,'state':'review_only'},
+ {'sourceMatchId':'3','home':'One','away':'Two','league':'Test League','kickoffUtc':replay_kick,'state':'supplemental'},
+ {'sourceMatchId':'4','home':'Three','away':'Four','league':'Test League','kickoffUtc':replay_kick,'state':'matched'},
+ {'sourceMatchId':'5','home':'Missing','away':'Other','league':'Test League','kickoffUtc':replay_kick,'state':'unmatched'},
+]}
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp)
+ rows=[dict(id=mid,a=a,b=b,competition=league,start=replay_kick) for mid,a,b,league in [
+ ('espn-football-1','Manchester City','Paris Saint-Germain','UEFA Champions League, League Phase'),
+ ('espn-football-2','Alpha','Beta','UEFA Europa League, League Phase'),
+ ('scores24-football-2','Alpha','Beta','UEFA Europa League'),
+ ('espn-football-3','One','Two','Test League'),
+ ('espn-football-4','Three','Four','Test League')]]
+ p=dist/'sports-daily'/'football'/(replay_day+'.json.gz')
+ M['save'](p,{'sport':'football','date':replay_day,'matches':rows})
+ before=copy.deepcopy(replay_doc);raw=p.read_bytes()
+ r=M['football_retained_mapping_replay'](replay_doc,dist,replay_stamp)
+ assert r['sourceRows']==5 and r['primaryDateFiles']==1
+ assert r['counts']=={'candidateCanonical':3,'previouslyUnresolvedCandidate':1,'notBound':2,'supplementalCandidate':1,'previousCanonicalCandidate':1}
+ assert r['duplicateClasses']=={'cross_provider_candidates':1}
+ assert r['previouslyUnresolvedByLeague']=={'UEFA Champions League':1}
+ assert replay_doc==before and p.read_bytes()==raw and list(dist.rglob('*.gz'))==[p]
+ assert M['football_retained_mapping_replay'](replay_doc,dist,M['instant']('2026-12-05T03:00:00Z')) is None
+print('PASS retained football replay, no writes, separate observed counts and duplicate quarantine')
