@@ -26,13 +26,24 @@ def integer(v,minimum=0,maximum=10000):
     return type(v) is int and minimum<=v<=maximum
 def identity(v):
     return ''.join(c for c in unicodedata.normalize('NFKD',str(v or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
+def source_contexts(row):
+    contexts=row.get('sourceContexts')
+    return [c for c in contexts if isinstance(c,dict)] if isinstance(contexts,list) else []
 def target(row):
+    if row.get('kickoffConfirmed') is False:return None
     if row.get('status') not in ('scheduled','live') or row.get('gender')=='women' or row.get('gender')=='mixed' or row.get('sourceConflicts') or row.get('supplemental'):return None
     keys=set()
-    for c in row.get('sourceContexts',[]):
+    for c in source_contexts(row):
         feed=c.get('feed');year=c.get('seasonYear');ids=c.get('teamIds')
         if c.get('provider')=='ESPN' and feed in FEEDS and integer(year,1900,2100) and c.get('tableEligible') is not False and c.get('tableKey')==f'ESPN|{feed}|{year}' and isinstance(ids,list) and len(ids)==2 and all(isinstance(v,str) and v.strip() and v not in ('0','-1','-2') for v in ids) and ids[0]!=ids[1]:keys.add((feed,year))
     return next(iter(keys)) if len(keys)==1 else None
+def exclusion_reason(row):
+    if row.get('sourceConflicts'):return 'sourceConflict'
+    if row.get('kickoffConfirmed') is False:return 'pendingKickoff'
+    if row.get('supplemental'):return 'supplemental'
+    if row.get('gender') in ('women','mixed'):return 'genderOutsideScope'
+    if not any(c.get('provider')=='ESPN' and c.get('feed') in FEEDS for c in source_contexts(row)):return 'noSupportedLeagueContext'
+    return 'unverifiedOrAmbiguousLeagueContext'
 def missing(row):
     result=0
     for side in range(2):
@@ -142,12 +153,7 @@ def inspect_targets(docs):
                 if gap:
                     summary['ineligibleFixturesWithGaps']+=1
                     summary['ineligibleMissingFields']+=gap
-                    if row.get('sourceConflicts'):reason='sourceConflict'
-                    elif row.get('supplemental'):reason='supplemental'
-                    elif row.get('gender') in ('women','mixed'):reason='genderOutsideScope'
-                    elif not any(isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in FEEDS for c in (row.get('sourceContexts') or [])):reason='noSupportedLeagueContext'
-                    else:reason='unverifiedOrAmbiguousLeagueContext'
-                    summary['excludedGap_'+reason]+=1
+                    summary['excludedGap_'+exclusion_reason(row)]+=1
                 continue
             summary['eligibleFixtures']+=1
             if gap:
@@ -163,7 +169,7 @@ def league_gap_report(docs):
         for row in doc.get('matches',[]):
             if row.get('status') not in ('scheduled','live'):continue
             labels=tuple(str(row.get(k) or 'unknown') for k in ('provider','country','competition','gender'))
-            item=groups.setdefault(labels,{'activeFixtures':0,'fixturesWithGaps':0,'missingFields':0,'eligibleFixtures':0,'eligibleMissingFields':0})
+            item=groups.setdefault(labels,{'activeFixtures':0,'fixturesWithGaps':0,'missingFields':0,'eligibleFixtures':0,'eligibleMissingFields':0,'excludedGapReasons':{}})
             gap=missing(row)
             item['activeFixtures']+=1
             item['fixturesWithGaps']+=bool(gap)
@@ -171,6 +177,9 @@ def league_gap_report(docs):
             if target(row):
                 item['eligibleFixtures']+=1
                 item['eligibleMissingFields']+=gap
+            elif gap:
+                reason=exclusion_reason(row)
+                item['excludedGapReasons'][reason]=item['excludedGapReasons'].get(reason,0)+1
     rows=[]
     for key,item in groups.items():
         total=item['activeFixtures']*10
