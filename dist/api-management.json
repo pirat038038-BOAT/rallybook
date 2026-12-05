@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-05T19:08:48.822506+00:00",
+  "generatedAt": "2026-12-05T20:08:51.744068+00:00",
   "accounts": [
     {
       "id": "sportradar_badminton",
@@ -32,8 +32,8 @@
       "localQuota": {
         "scope": "UTC day",
         "limit": 90,
-        "used": 69,
-        "remaining": 21
+        "used": 72,
+        "remaining": 18
       }
     },
     {
@@ -52,8 +52,8 @@
       "localQuota": {
         "scope": "UTC day",
         "limit": 45,
-        "used": 34,
-        "remaining": 11
+        "used": 36,
+        "remaining": 9
       }
     },
     {
@@ -149,14 +149,14 @@
         {
           "scope": "UTC day reservations",
           "limit": 120,
-          "used": 100,
-          "remaining": 20
+          "used": 105,
+          "remaining": 15
         },
         {
           "scope": "UTC month reservations",
           "limit": 4000,
-          "used": 400,
-          "remaining": 3600
+          "used": 405,
+          "remaining": 3595
         },
         {
           "scope": "UTC hour reservations",
@@ -187,14 +187,14 @@
         {
           "scope": "UTC day reservations",
           "limit": 120,
-          "used": 76,
-          "remaining": 44
+          "used": 80,
+          "remaining": 40
         },
         {
           "scope": "UTC month reservations",
           "limit": 3600,
-          "used": 281,
-          "remaining": 3319
+          "used": 285,
+          "remaining": 3315
         },
         {
           "scope": "UTC hour reservations",
@@ -240,7 +240,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-06T02:01:16.777300+07:00"
+      "sourceSnapshotAt": "2026-12-06T03:02:00.895902+07:00"
     },
     "basketball": {
       "fallbackCandidates": [
@@ -269,7 +269,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-06T02:01:16.777300+07:00"
+      "sourceSnapshotAt": "2026-12-06T03:02:00.895902+07:00"
     },
     "volleyball": {
       "fallbackCandidates": [
@@ -298,7 +298,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-06T02:01:16.777300+07:00"
+      "sourceSnapshotAt": "2026-12-06T03:02:00.895902+07:00"
     },
     "badminton": {
       "fallbackCandidates": [
@@ -328,7 +328,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-06T02:01:16.777300+07:00"
+      "sourceSnapshotAt": "2026-12-06T03:02:00.895902+07:00"
     }
   },
   "policy": "Existing independent collectors continue under their own permissions and quota limits; no automatic paid upgrade. Dates must be confirmed by administrator."
