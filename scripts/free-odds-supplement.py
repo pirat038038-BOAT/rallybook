@@ -762,6 +762,12 @@ TEAM_ALIASES['football'].setdefault('aleague',[]).extend([
  ('Western Sydney Wanderers','Western Sydney Wanderers FC'),
  ('Perth Glory','Perth Glory FC')])
 
+# Football-Data.org DED retained board corroborates these club labels.
+# Scope to Dutch top flight; preserve youth and reserve qualifiers.
+TEAM_ALIASES['football'].setdefault('netherlandseredivisie',[]).extend([
+ ('Ajax','AFC Ajax'),('Telstar','Telstar 1963'),
+ ('Feyenoord','Feyenoord Rotterdam'),('Cambuur Leeuwarden','SC Cambuur-Leeuwarden')])
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.

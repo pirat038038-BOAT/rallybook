@@ -2633,3 +2633,20 @@ ww_approval={ww_source['id']:{'sport':'football','status':'approved','source':M[
 assert M['approved_bind'](ww_source,[ww_bad],ww_approval,'football') is None
 assert M['resolve_board']([ww_source],[ww_good,ww_bad],'football',{})[1][ww_source['id']]['id']==ww_good['id']
 print('PASS qualifier context consistency across automatic, reviewed and diagnostic paths')
+
+
+# DED full names from the retained Football-Data.org board. Later dates
+# are synthetic scope checks, not a claim of independently verified fixtures.
+for i,(h,a,x,y,kick) in enumerate([
+ ('Ajax','FC Utrecht','AFC Ajax','FC Utrecht','2026-12-06T13:30:00Z'),
+ ('PSV','Telstar','PSV','Telstar 1963','2026-12-13T11:15:00Z'),
+ ('FC Groningen','Feyenoord','FC Groningen','Feyenoord Rotterdam','2026-12-13T13:30:00Z'),
+ ('Ajax','Cambuur Leeuwarden','AFC Ajax','SC Cambuur-Leeuwarden','2026-12-13T19:00:00Z')]):
+ m=dict(id=str(i),league='Netherlands Eredivisie',home=h,away=a,kickoff_utc=kick)
+ r=dict(id='espn-football-ded-'+str(i),provider='ESPN',a=x,b=y,competition='Eredivisie',country='Netherlands',start=kick)
+ def bind_ded(rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+ assert bind_ded([r])['id']==r['id']
+ for wrong in ({'country':'Belgium'},{'country':''},{'competition':'Eerste Divisie'},{'competition':'Eredivisie Women'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']}):
+  assert not bind_ded([{**r,**wrong}]),wrong
+ assert not bind_ded([r,{**r,'id':'scores24-football-ded-'+str(i)}])
+print('PASS Dutch Eredivisie scoped full club names and duplicate guards')
