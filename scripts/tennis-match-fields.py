@@ -887,6 +887,55 @@ def competition_type_gap_audit(doc,directory,today):
             'byDiscipline':dict(collections.Counter(g['discipline'] for g in gaps)),'matches':gaps}
 
 
+def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names=None):
+    """Read-only exact-time token review for abbreviated doubles source rows."""
+    if catalogue_batch_timestamp(catalogue) is None:
+        return {'batchValid':False,'observations':0,'byReason':{},'rows':[]}
+    import unicodedata
+    def tokens(name):
+        plain=''.join(c for c in unicodedata.normalize('NFKD',name).casefold() if not unicodedata.combining(c))
+        parts=re.findall(r'[^\W\d_]+',plain,flags=re.UNICODE)
+        return frozenset(parts) if parts and all(len(p)>=2 for p in parts) and not re.search(r'\d',plain) else None
+    def source_team(label):
+        if not isinstance(label,str):return None
+        names=[tokens(p) for p in re.split(r'\s*[/&+]\s*',label)]
+        return names if len(names)==2 and all(names) and names[0]!=names[1] else None
+    def team_fits(short,full):
+        return (short[0]<=full[0] and short[1]<=full[1]) or (short[0]<=full[1] and short[1]<=full[0])
+    by_start=collections.defaultdict(list)
+    for m in catalogue_fixture_rows(doc,profile_catalog,ranking_names):
+        pair=catalogue_pair_signature(m['a'],m['b'])
+        start=ODDS['instant'](m['start'])
+        if m['discipline']!='doubles' or not pair or len(pair[0])!=2 or not start:continue
+        full=[[frozenset(p.split(':',1)[1].split('|')) for p in team] for team in pair]
+        by_start[start].append((m,full))
+    conflicts=catalogue_conflicting_ids(catalogue)
+    rows=[];seen=set()
+    for item in catalogue['sourceCatalog']:
+        sid=item.get('sourceMatchId');league=item.get('league')
+        if not isinstance(sid,str) or not sid.isdecimal() or sid in seen:continue
+        draw=catalogue_doubles_draw(league)
+        if not draw or catalogue_pair_signature(item.get('home'),item.get('away')):continue
+        start=ODDS['instant'](item.get('kickoffUtc'))
+        if not start or start.astimezone(TZ).date().isoformat()!=doc['date']:continue
+        seen.add(sid)
+        out={'sourceMatchId':sid,'league':league,'kickoffUtc':start.isoformat(),'home':item.get('home'),'away':item.get('away'),'candidateMatchIds':[]}
+        a,b=source_team(item.get('home')),source_team(item.get('away'))
+        if sid in conflicts:out['reason']='conflicting_source_id'
+        elif not a or not b:out['reason']='insufficient_source_tokens'
+        else:
+            ids=set()
+            for m,full in by_start[start]:
+                if m['gender'] not in ('','unconfirmed',draw[1]) or item.get('matchId') not in (None,m['id']):continue
+                if (team_fits(a,full[0]) and team_fits(b,full[1])) or (team_fits(a,full[1]) and team_fits(b,full[0])):
+                    ids.add(m['id'])
+            out['candidateMatchIds']=sorted(ids)
+            out['reason']='single_review_candidate' if len(ids)==1 else 'ambiguous_review_candidates' if ids else 'no_exact_time_token_candidate'
+        rows.append(out)
+    return {'batchValid':True,'basis':'Abbreviated source MD/WD rows on the report date; exact kickoff and all four participant token subsets, preserving teams. Review only; never authorizes identity or odds binding.',
+            'observations':len(rows),'byReason':dict(collections.Counter(r['reason'] for r in rows)),'rows':rows}
+
+
 def update(today, cache, daily=DAILY):
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
     try:
@@ -921,6 +970,7 @@ def update(today, cache, daily=DAILY):
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
+        report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']['batchValid']=catalogue_valid
