@@ -962,3 +962,24 @@ for bad in (dict(board_row,status='live'),dict(board_row,sourceConflicts=[{}]),d
  state2={'offers':{board_row['id']:[named]}}
  assert retain(state2,bad,unnamed)==0
 print('PASS: exact badminton named board evidence survives unnamed detail without invented names or timestamps')
+
+# A valid selected observation must survive a nonempty unrelated/unnamed
+# offers list. Neither selection nor archiving may transplant its evidence.
+archive=runpy.run_path(str(root/'scripts/build-odds-history.py'))['badminton_archive_quotes']
+quality=runpy.run_path(str(root/'scripts/badminton-data-quality.py'))
+now_fixed=dt.datetime.fromisoformat('2026-12-05T02:20:00+00:00')
+newer=dict(pre,identityVerified=False,checkedAt='2026-12-05T02:15:00Z')
+retained=dict(fixture,status='scheduled',prices=[1.8,2.1],priceInfo=pre,priceQuotes=[newer])
+assert archive(retained,now_fixed,quality)==[newer,pre]
+chosen=selector(dict(retained),now_fixed)
+assert chosen['priceInfo']==pre and chosen['priceQuotes']==[newer,pre]
+assert selector(chosen,now_fixed)['priceQuotes']==[newer,pre]
+for rejected in (dict(retained,prices=[1.9,2.1]),dict(retained,sourceConflicts=[{}]),dict(retained,priceInfo=dict(pre,rowBinding={})),dict(retained,priceInfo=dict(pre,conflict=True)),dict(retained,status='live')):
+ assert archive(rejected,now_fixed,quality)==[newer]
+ assert selector(dict(rejected),now_fixed)['prices']==[None,None]
+fresh=dict(pre,checkedAt='2026-12-05T02:12:00Z',sides=[dict(pre['sides'][0],price=1.9),pre['sides'][1]])
+both=dict(retained,priceQuotes=[fresh])
+assert archive(both,now_fixed,quality)==[fresh,pre]
+assert selector(dict(both),now_fixed)['priceInfo']==fresh
+assert archive(dict(retained,priceQuotes=[pre]),now_fixed,quality)==[pre]
+print('PASS: independently verified selected badminton evidence survives nonempty offer lists and archives without duplicate promotion')
