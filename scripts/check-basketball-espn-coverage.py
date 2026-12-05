@@ -98,3 +98,26 @@ assert rows[0]['score']==['75','62'] and rows[0]['winner']==1
 assert rows[1]['winner'] is None
 assert [r['error'] for r in rejected]==['final_winner_conflict','final_winner_conflict','invalid_final_score','invalid_final_score']
 print('PASS NCAA normalizer integration: Bangkok date, side ordering, season/gender, valid final and quarantine conflicting or invalid final')
+
+# Volleyball NCAA scope: independent of free-text tournament title; no venue inference.
+node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='volleyball_espn_feed_metadata')
+exec(compile(ast.Module(body=[node],type_ignores=[]),str(path),'exec'),scope)
+for gender,slug in [('women','womens-college-volleyball'),('men','mens-college-volleyball')]:
+    vfeed='volleyball/'+slug
+    vmeta={'slug':slug,'name':'NCAA Volleyball','season':{'year':2027}}
+    vr=scope['normalize'](deepcopy(event),'volleyball','NCAA Volleyball','stamp',vfeed,vmeta)
+    assert vr['gender']==gender and vr['discipline']=='teams'
+    assert vr['country']=='' and vr['countryBasis']=='venue'
+    assert vr['sourceContexts'][0]['feed']==vfeed
+    assert vr['competition']=='Conference Challenge'
+    try:
+        scope['normalize'](deepcopy(event),'volleyball','NCAA Volleyball','stamp',vfeed,dict(vmeta,slug='other'))
+    except ValueError as e:assert str(e)=='Volleyball feed league mismatch'
+    else:raise AssertionError('Wrong volleyball league accepted')
+    bad=deepcopy(event);bad['competitions'][0]['altGameNote']="Men's Volleyball" if gender=='women' else "Women's Volleyball"
+    try:
+        scope['normalize'](bad,'volleyball','NCAA Volleyball','stamp',vfeed,vmeta)
+    except ValueError as e:assert str(e)=='Volleyball feed gender conflict'
+    else:raise AssertionError('Conflicting volleyball gender accepted')
+assert 'discipline' not in scope['normalize'](deepcopy(event),'basketball','NCAA women','stamp',feed,meta)
+print('PASS volleyball NCAA team discipline and gender scope, conflicting metadata rejected and no inferred venue')
