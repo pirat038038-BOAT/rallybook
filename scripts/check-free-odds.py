@@ -1496,3 +1496,37 @@ for group in ('Asian Handicap','Alternative Asian Handicap'):
   for changed in ({'handicap':None},{'line':None},{'line':-line},{'handicap':-line},{'side':'Unknown'},{'label':'0,1'},{'label':'-0.5,1'},{'group_name':'Handicap 2-Way'},{'period':'half-1'}):
    assert not M['market_row']({**base,**changed},dc_match,dc_row,'football',dc_stamp),changed
 print('PASS independently corroborated football split lines, reverse orientation and rejection controls')
+
+
+# Retained December 5 10:13 ICT same-kickoff single-candidate reviews.
+for i,(league,comp,h,a,x,y,country,wrong) in enumerate([
+ ('Italy Serie B','Italian Serie B','Mantova','Ascoli','Mantova','Ascoli','Italy','Italian Serie A'),
+ ('Italy Serie B','Italian Serie B','Modena','Arezzo','Modena','Arezzo','Italy','Italian Serie C'),
+ ('India Super League','Indian Super League','Inter Kashi FC','Mohun Bagan SG','Inter Kashi','Mohun Bagan Super Giant','India','India I League'),
+]):
+ t='2026-12-05T14:00:00Z'
+ m=dict(id='horizon-dec5-'+str(i),league=league,home=h,away=a,kickoff_utc=t,country=country)
+ r=dict(id='horizon-dec5-fixture-'+str(i),competition=comp,a=x,b=y,start=t,country=country)
+ def lookup(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert lookup(m,[r])['id']==r['id'],(league,h,a)
+ assert lookup({**m,'home':a,'away':h},[r])['_movioddsReversed']
+ assert not lookup(m,[r,{**r,'id':'duplicate'}])
+ assert not lookup(m,[{**r,'competition':wrong}])
+ assert not lookup(m,[{**r,'country':'Japan'}])
+ assert not lookup(m,[{**r,'sourceConflicts':['test']}])
+ assert not lookup(m,[{**r,'start':(M['instant'](t)+dt.timedelta(minutes=2)).isoformat()}])
+stamp='2026-12-05T03:13:20+00:00'
+summary=M['football_mapping_summary']({'sport':'football','checkedAt':stamp,'sourceCatalog':[
+ {'league':'Italy Serie B','kickoffUtc':'2026-12-05T14:00:00Z','state':'matched'},
+ {'league':'Italy Serie B','kickoffUtc':'2026-12-05T18:00:00Z','state':'supplemental'},
+ {'league':'Italy Serie B','kickoffUtc':'2026-12-09T14:00:00Z','state':'unmatched'},
+ {'league':'eSoccer','kickoffUtc':'2026-12-05T14:00:00Z','state':'matched'},
+]})
+horizon=summary['dateCoverage']
+assert horizon['referenceDate']=='2026-12-05' and horizon['timezone']=='Asia/Bangkok'
+assert horizon['byHorizon']['today']['total']==1
+assert horizon['byHorizon']['next_1_to_3_days']['states']=={'supplemental':1}
+assert horizon['byHorizon']['next_4_to_7_days']['states']=={'unmatched':1}
+assert horizon['overlayWindow']['total']==2 and horizon['overlayWindow']['canonicalOrSupplementalPct']==100
+assert summary['eligible']==3 and summary['excludedSimulated']==1
+print('PASS retained Italy/India identities and Bangkok-date aggregate mapping coverage')
