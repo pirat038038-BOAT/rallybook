@@ -10,6 +10,21 @@ def sample():
  r={'id':'m1','date':DAY,'start':g['date'],'competition':'Lebanon. Division 1','country':'Lebanon','a':'Antranik Beirut','b':'Chabeb Batroun','status':'scheduled'}
  return g,r
 class Scope(unittest.TestCase):
+ def test_second_international_crosswalk(self):
+  for country,lid,league,comp,aid,a,bid,b,ca,cb in [
+   ('Poland',72,'Energa Basket Liga','Poland. Energa Basket Liga',908,'Gdynia',2272,'Dziki Warszawa','AMW Arka Gdynia','Dziki Warszawa'),
+   ('Portugal',261,'Proliga','Portugal. Proliga',939,'Lusitania',938,'Illiabum','S.C. Lusitania','Illiabum'),
+   ('Lithuania',61,'NKL','Lithuania. NKL',806,'Neptunas 2',3109,'Kauno Atletas','Neptunas II','Kauno Atletas'),
+   ('Spain',117,'ACB','Spain. Liga ACB',2337,'Obradoiro CAB',1695,'Bilbao','Obradoiro','Bilbao')]:
+   g,r=sample();g['country']['name']=country;g['league'].update(id=lid,name=league)
+   g['teams']={'home':{'id':aid,'name':a},'away':{'id':bid,'name':b}}
+   r.update(country=country,competition=comp,a=ca,b=cb,gender='men')
+   self.assertIn(str(g['id']),I['eligible_links']([g],[r],'basketball'))
+   for field,value in [('gender','women'),('competition',comp+' Women'),('status','postponed'),('start','2026-12-01T21:46:00+07:00')]:
+    self.assertEqual(I['eligible_links']([g],[{**r,field:value}],'basketball'),{},field)
+   other=copy.deepcopy(g);other['teams']['home']['id']=999999
+   self.assertEqual(I['eligible_links']([other],[r],'basketball'),{})
+   self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'duplicate'}],'basketball'),{})
  def test_dec05_international_crosswalk(self):
   for country,lid,league,comp,aid,a,bid,b,ca,cb in [
    ('Australia',1,'NBL','Australia. NBL',6,'Illawarra Hawks',4,'Sydney','Illawarra Hawks','Sydney Kings'),
