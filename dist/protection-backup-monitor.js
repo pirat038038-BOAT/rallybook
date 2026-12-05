@@ -33,11 +33,12 @@ $("loadForm").addEventListener("submit",async e=>{
  try{
  const res=await fetch("/api/protection/admin/backup-summary?stale_hours="+hours,{credentials:"same-origin",cache:"no-store",redirect:"error",signal:controller.signal,headers:{"Accept":"application/json"}});
  if(current!==generation)return;
- if(!res.ok){$("status").textContent=({401:"กรุณาเข้าสู่ระบบ",403:"ไม่มีสิทธิ์ผู้ดูแล",404:"ยังไม่ได้เปิดใช้งาน Monitoring API",503:"ฐานข้อมูลไม่พร้อมใช้งาน"})[res.status]||"โหลดข้อมูลไม่สำเร็จ";return}
+ if(!res.ok){$("status").textContent=({401:"กรุณาเข้าสู่ระบบ",403:"ไม่มีสิทธิ์ผู้ดูแล",404:"ยังไม่ได้เปิดใช้งาน Monitoring API",503:"ฐานข้อมูลไม่พร้อมใช้งาน"})[res.status]||"โหลดข้อมูลไม่สำเร็จ";if(res.status===401||res.status===403)window.dispatchEvent(new Event("protection-monitor-denied"));return}
  if(!(res.headers.get("content-type")||"").includes("application/json"))throw Error("invalid");
  const d=validate(await res.json());if(current!==generation)return;render(d);$("status").textContent="โหลดข้อมูลจริงสำเร็จ";
  }catch{if(current===generation){clear();$("status").textContent="ไม่สามารถโหลดหรือยืนยันข้อมูลจาก Server ได้"}}
  finally{if(current===generation)$("refresh").disabled=false}
 });
+window.addEventListener("protection-series-denied",()=>{generation++;controller?.abort();clear();$("refresh").disabled=false;$("status").textContent="กรุณาตรวจสอบสิทธิ์และโหลดข้อมูลใหม่"});
 window.addEventListener("pagehide",()=>{generation++;controller?.abort();clear();$("refresh").disabled=false;$("status").textContent="กรุณาโหลดข้อมูลใหม่"});
 })();
