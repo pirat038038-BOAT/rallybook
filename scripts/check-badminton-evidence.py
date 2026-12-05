@@ -962,3 +962,17 @@ for bad in (dict(board_row,status='live'),dict(board_row,sourceConflicts=[{}]),d
  state2={'offers':{board_row['id']:[named]}}
  assert retain(state2,bad,unnamed)==0
 print('PASS: exact badminton named board evidence survives unnamed detail without invented names or timestamps')
+
+# All shared consumers must reject explicit placeholder bookmakers,
+# historical stage/basis and quote-level identity disputes.
+QUALITY_GUARD=runpy.run_path(str(root/'scripts/badminton-data-quality.py'))
+guard_now=dt.datetime.fromisoformat('2026-12-05T10:15:00+07:00')
+guard_quote={'market':'match_winner','phase':'source_display','source':'https://example.invalid','identityVerified':True,'sameBookmaker':True,'checkedAt':'2026-12-05T10:00:00+07:00','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
+assert QUALITY_GUARD['quote_state'](guard_quote,guard_now)=='fresh'
+for placeholder in ('None','NULL','TBD','TBA','not_available','not-disclosed','no data','ไม่ระบุ','ไม่มีข้อมูล','-','unknown'):
+ q=dict(guard_quote,sides=[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}])
+ assert QUALITY_GUARD['quote_state'](q,guard_now)=='unverified'
+for bad in (dict(guard_quote,stage='history'),dict(guard_quote,phase='Historical'),dict(guard_quote,observationBasis='last-price-change'),dict(guard_quote,sourceConflicts=[{}]),dict(guard_quote,conflict=True)):
+ assert QUALITY_GUARD['quote_state'](bad,guard_now)=='unverified'
+assert QUALITY_GUARD['quote_state'](guard_quote,guard_now+dt.timedelta(hours=2))=='stale'
+print('PASS: shared badminton quality rejects placeholder names and historical or disputed observations')
