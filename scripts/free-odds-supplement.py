@@ -525,6 +525,40 @@ TEAM_ALIASES['football'].setdefault('uefachampionsleague',[]).extend([
  ('Man City','Manchester City'),('Roma','AS Roma'),('Sporting','Sporting CP'),
  ('PSG','Paris Saint-Germain'),('Man Utd','Manchester United'),
  ('Inter Milan','Internazionale'),('PSV','PSV Eindhoven')])
+# Retained Dec 5 board and Dec 10/11 Bangkok-date archive: explicit
+# senior UEFA league phases. Normalize only observed names in each cup.
+# Include Scores24 spellings too so duplicate canonical rows are quarantined
+# rather than silently selecting one provider's ID over another.
+FOOTBALL_PARENT_SCOPES.update({
+ 'uefaeuropaleagueleaguephase':'uefaeuropaleague',
+ 'uefaconferenceleagueleaguephase':'uefaconferenceleague'})
+SPORT_LEAGUE_ALIASES['football'].update({'europaleague':'uefaeuropaleague'})
+TEAM_ALIASES['football'].setdefault('uefaeuropaleague',[]).extend([
+ ('AZ','AZ Alkmaar'),('SK Sturm Graz','Sturm'),
+ ('Marseille','Olympique Marseille'),('Celta Vigo','Celta de Vigo'),
+ ('Rennes','Stade Rennais','Stade Rennes'),('TSG Hoffenheim','Hoffenheim'),
+ ('NK Celje','Celje'),('Jagiellonia Bialystok','Jagiellonia'),
+ ('Hapoel Beer Sheva',"Hapoel Be'er"),('NEC','NEC Nijmegen'),
+ ('Bayer Leverkusen','Bayer 04 Leverkusen'),('OFI Crete','OFI'),
+ ('AC Milan','Milan'),('Lyon','Olympique Lyon'),
+ ('Union Saint Gilloise','Union St.-Gilloise'),
+ ('FC Salzburg','RB Salzburg'),('Lech Poznan','Lech'),
+ ('Ferencvarosi TC','Ferencvaros','Ferencvarosi'),
+ ('Bournemouth','AFC Bournemouth'),('Levski Sofia','Levski')])
+TEAM_ALIASES['football'].setdefault('uefaconferenceleague',[]).extend([
+ ('Kairat Almaty','Kairat'),('CS U Craiova','Universitatea Craiova','Craiova'),
+ ('SC Freiburg','Freiburg'),('FC Copenhagen','F.C. København','Copenhagen'),
+ ('Lugano','FC Lugano'),("Inter Club d'Escaldes","Inter D'Escaldes",'Inter Escaldes'),
+ ('Lincoln Red Imps FC','Lincoln Red Imps','Lincoln'),('Midtjylland','FC Midtjylland'),
+ ('SK Brann','Brann'),('FK Jablonec','Jablonec'),('Riga FC','Riga'),
+ ('FC Iberia 1999','Iberia 1999'),('Crvena Zvezda','Red Star Belgrade','Red Star'),
+ ('KuPS Kuopio','KuPS'),('Brighton','Brighton & Hove Albion'),('Monaco','AS Monaco'),
+ ('Sint-Truidense','St. Truidense VV'),('Ajax','Ajax Amsterdam'),
+ ('Hearts','Heart of Midlothian'),('Hajduk Split','HNK Hajduk Split'),
+ ('FC Nordsjaelland','FC Nordsjælland','Nordsjalland'),('AGF Aarhus','AGF','Aarhus'),
+ ('FC Twente','Twente'),('FC Thun','Thun'),('Gent','KAA Gent'),
+ ('Pafos FC','Pafos'),('KF Egnatia','Egnatia','KF Egnatia Rrogozhine'),
+ ('FK Kauno Zalgiris','Kauno Zalgiris','Zalgiris Kaunas')])
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.
