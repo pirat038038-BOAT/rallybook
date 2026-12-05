@@ -226,6 +226,12 @@ def recover_unlinked_event(record,doc,diagnostic=None):
   edition_links+=1
   if m[2] not in {record['date'][:4],record['sourceDate'][:4]}:continue
   dated_links+=1
+  # A draw-specific link must agree with the actual match format. An
+  # explicit listing gender must also agree; generic Futures is unknown.
+  declared=record['tournament'].get('gender')
+  linked_gender='women' if m[3]=='wta-women' else 'men'
+  if declared in ('men','women','mixed') and declared!=linked_gender:return reject('listing_gender_conflict')
+  if m[4] and record.get('discipline')!=('singles' if m[4]=='single' else 'doubles'):return reject('edition_discipline_conflict')
   name=S['text'](a)
   if not clean_name(name):continue
   named_links+=1
@@ -359,9 +365,21 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
   g=group_key(item)
   if g not in groups:groups[g]=item
   else:deferred.append(item)
+ # Keep the existing diverse rotation, but reserve one slot for today's
+ # ready group when historical untested records would otherwise crowd it out.
+ # This does not increase the request budget or bypass cooldown.
  selected=list(groups.values())[:limit]
- if len(selected)<limit:selected.extend(deferred[:limit-len(selected)])
- return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected}),'deferredBudget':max(0,len(ready)-len(selected))}
+ today=now.date().isoformat()
+ if selected and not any(x[3]['date']==today for x in selected):
+  current=next((x for x in ready if x[3]['date']==today),None)
+  if current:
+   same=next((i for i,x in enumerate(selected) if group_key(x)==group_key(current)),None)
+   selected[same if same is not None else -1]=current
+ used={x[3]['id'] for x in selected}
+ if len(selected)<limit:
+  selected.extend(x for x in deferred if x[3]['id'] not in used)
+  selected=selected[:limit]
+ return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected}),'deferredBudget':max(0,len(ready)-len(selected)),'todayReady':sum(x[3]['date']==today for x in ready),'todaySelected':sum(x[3]['date']==today for x in selected)}
 
 def event_only_attempt_record(record,original_event,recovered,error,reason):
  # Record the original source group, even when recovery replaces the event.
