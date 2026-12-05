@@ -185,6 +185,45 @@ def apply_event_metadata(row,state):
    if league(ctx.get('leagueName'))!=league(row['competition']):ctx['tableEligible']=False
  return row
 
+def merge_volleyball_exact_offer(state,row,quote):
+ # Exact event responses frequently omit the bookmaker. They must not
+ # erase a still-current, separately verified named board observation.
+ # Keep both original observations; never copy a bookmaker into a quote.
+ retained=[]
+ def instant(v):
+  try:
+   t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+   return t if t.tzinfo is not None else None
+  except (TypeError,ValueError,AttributeError):return None
+ stamp=instant(quote.get('checkedAt'));kickoff=instant(row.get('start'))
+ sid=quote.get('sourceMatchId');ids=quote.get('teamIds')
+ binding={k:row.get(k) for k in ('id','provider','aId','bId','start')}
+ if (row.get('status')=='scheduled' and not row.get('sourceConflicts')
+     and all(binding.values()) and stamp and kickoff and stamp<kickoff
+     and quote.get('provider')=='Scores24' and quote.get('market')=='match_winner'
+     and quote.get('identityVerified') is True and quote.get('bookmakerStatus')=='not_disclosed'
+     and isinstance(sid,str) and sid and isinstance(ids,list) and len(ids)==2 and ids[0]!=ids[1]
+     and quote.get('phase')=='source_display' and not quote.get('inPlay')
+     and not quote.get('sourceConflicts') and not quote.get('conflict')):
+  for old in state.get('offers',{}).get(row['id'],[]):
+   if not isinstance(old,dict):continue
+   if (old.get('provider')!='Scores24' or old.get('market')!='match_winner'
+       or old.get('identityVerified') is not True or old.get('sameBookmaker') is not True
+       or old.get('rowBinding')!=binding or old.get('sourceMatchId')!=sid
+       or old.get('teamIds')!=ids or old.get('sourceTeamIds')!=quote.get('sourceTeamIds')
+       or old.get('phase')!='source_display' or old.get('inPlay') or old.get('sourceConflicts') or old.get('conflict')):continue
+   if not re.fullmatch(r'https://scores24\.live/en/volleyball/odds(?:\?date=\d{4}-\d{2}-\d{2})?',str(old.get('source',''))):continue
+   if old.get('stage') not in (None,'','prematch','pre_match','source_display') or old.get('observationBasis') not in (None,'','source_display','observation'):continue
+   observed=instant(old.get('checkedAt'))
+   if not observed or not 0<=(stamp-observed).total_seconds()<=3600:continue
+   sides=old.get('sides')
+   if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and type(x.get('price')) in (int,float) and math.isfinite(x['price']) and x['price']>1 for x in sides):continue
+   books=[str(x.get('bookmaker') or '').strip().casefold() for x in sides]
+   if books[0]!=books[1] or books[0] in ('','unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd','ไม่ระบุ bookmaker'):continue
+   retained.append(old)
+ merge_offers(state,row['id'],[quote]+retained)
+ return len(retained)
+
 def apply(row,state,sport=None):
  apply_event_metadata(row,state)
  saved=state.get('contexts',{}).get(row['id'],{})
