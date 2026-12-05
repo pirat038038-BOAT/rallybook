@@ -106,3 +106,37 @@ two={'a':entry('a'),'b':entry('b')}
 assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':{'status':'deferred','attemptedAt':at},'b':{'status':'ok','attemptedAt':stamp}}},'volleyball',clock)==['a','b']
 assert P['ordered_recovery_slugs'](two,today,{'marketChecks':{'a':d,'b':{'status':'ok','attemptedAt':'2026-11-15T01:00:00Z'}}},'volleyball',clock)==['b','a']
 print('PASS: volleyball near-term recovery and genuine attempt timestamps across source cooldowns')
+
+# Volleyball gap diagnostics must not convert incomplete market evidence to a
+# complete current-price result, nor count repeated bindings as new matches.
+vraw={**raw,'sport_slug':'volleyball','markets':[{'name':'w1','value':1.8,'bookmaker':{'name':'Book'}},{'name':'w2','value':2.1,'bookmaker':{'name':'Book'}}]}
+vctx={**ctx,'source':'https://scores24.live/en/volleyball/m-'+slug}
+vtargets={slug:[(row,vctx)]}
+def why(payload,conflicts=None):
+ return resolve(payload,'volleyball',[slug],vtargets,stamp,conflicts)[0][3]['priceGapReason']
+assert why([vraw])=='named_same_bookmaker_pair'
+assert why([])=='missing_response'
+assert why([vraw],{slug})=='ambiguous_identity'
+assert why([{**vraw,'markets':[]}])=='no_markets'
+assert why([{**vraw,'markets':[vraw['markets'][0]]}])=='missing_winner_side'
+assert why([{**vraw,'markets':[{**vraw['markets'][0],'value':0},vraw['markets'][1]]}])=='invalid_winner_price'
+assert why([{**vraw,'markets':[{**vraw['markets'][0],'bookmaker':None},vraw['markets'][1]]}])=='bookmaker_not_disclosed'
+assert why([{**vraw,'markets':[{**vraw['markets'][0],'bookmaker':{'name':'Other'}},vraw['markets'][1]]}])=='different_bookmakers'
+assert why([{**vraw,'id':'other'}])=='invalid_identity_or_market'
+assert why([vraw,{**vraw,'markets':[]}])=='conflicting_response'
+# Isolated function test: no network or dependency initialization.
+import ast
+path=ROOT/'scripts/refresh-sports-context.py'
+tree=ast.parse(path.read_text())
+node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='badminton_exact_market_scope')
+ns={}
+exec(compile(ast.Module(body=[node],type_ignores=[]),str(path),'exec'),ns)
+day=today.isoformat()
+docs={('volleyball',day):(None,{'matches':[row,dict(row,id='live',status='live'),dict(row,id='untargeted'),dict(row,id='finished',status='completed')]}),('badminton',day):(None,{'matches':[row]})}
+obs={(day,row['id']):{'missing_winner_side','different_bookmakers'},(day,'live'):{'source_backoff'}}
+scope=ns['badminton_exact_market_scope'](docs,today,obs,'volleyball')['dates'][day]['byStatus']
+assert scope['scheduled']=={'fixtures':2,'withExactTarget':1,'reasonCounts':{'multiple_binding_outcomes':1,'not_targeted':1}}
+assert scope['live']=={'fixtures':1,'withExactTarget':1,'reasonCounts':{'source_backoff':1}}
+assert scope['other']['fixtures']==1
+assert ns['badminton_exact_market_scope'](docs,today,{})['dates'][day]['byStatus']['scheduled']['fixtures']==1
+print('PASS volleyball exact-market reason diagnostics and unique daily fixture scope')
