@@ -35,7 +35,22 @@ exec(compile(ast.Module(body=[node],type_ignores=[]),str(root),'exec'),scope)
 recover=scope[node.name]
 m=dict(row,provider='Scores24',date='2026-11-30',start='2026-11-30T12:00:00Z',a='A',b='B',sourceContexts=[{'provider':'Scores24','providerMatchId':'42','teamIds':['a','b']}],priceQuotes=quotes)
 doc={'sport':'badminton','matches':[]};docs={('badminton',m['date']):(None,doc)};idx={}
-assert recover(m,docs,idx,{})=='fixture_recovered' and len(doc['matches'])==1
+cache_state={'offers':{}}
+production_merge=runpy.run_path(str(root/'scripts/sports-context.py'))['merge_offers']
+def checked_merge(state,row_id,quotes):
+ state.setdefault('offers',{})
+ production_merge(state,row_id,quotes)
+scope['C']['merge_offers']=checked_merge
+assert recover(m,docs,idx,cache_state)=='fixture_recovered' and len(doc['matches'])==1
+direct_binding={k:m[k] for k in ('id','provider','aId','bId','start')}
+assert doc['matches'][0]['priceQuotes']==[dict(quotes[0],rowBinding=direct_binding)]
+assert cache_state['offers'][m['id']]==doc['matches'][0]['priceQuotes']
+assert 'rowBinding' not in quotes[0]
+for invalid in (dict(quotes[0],identityVerified=False),dict(quotes[0],sourceMatchId='other'),dict(quotes[0],teamIds=['b','a']),dict(quotes[0],rowBinding=dict(direct_binding,aId='wrong'))):
+ incoming=dict(m,priceQuotes=[invalid])
+ isolated={'sport':'badminton','matches':[]};saved={'offers':{}}
+ assert recover(incoming,{('badminton',m['date']):(None,isolated)},{},saved)=='fixture_recovered'
+ assert not isolated['matches'][0]['priceQuotes'] and not saved['offers']
 assert recover(m,docs,idx,{})=='quotes_recovered' and len(doc['matches'])==1
 assert recover(dict(m,start='2026-11-30T13:00:00Z'),docs,idx,{})=='identity_conflict'
 assert recover(dict(m,id='scores24-badminton-43',sourceContexts=[{'provider':'Scores24','providerMatchId':'43','teamIds':['a','b']}]),docs,idx,{})=='unbound_alias'
@@ -50,6 +65,7 @@ def try_binding(prior,incoming):
  result=recover(incoming,local_docs,index,{})
  return result
 assert try_binding(archived,new)=='quotes_recovered'
+assert try_binding(archived,dict(new,status='live'))=='stage_mismatch'
 assert try_binding(dict(archived,start='2026-11-30T12:00:00.500Z'),new)=='identity_conflict'
 assert try_binding(dict(archived,date='2026-12-01'),new)=='identity_conflict'
 assert try_binding(dict(archived,sourceContexts=[dict(ctx,leagueSlug='open-b')]),new)=='identity_conflict'
