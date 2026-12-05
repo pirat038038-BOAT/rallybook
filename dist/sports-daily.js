@@ -486,7 +486,7 @@ function footballMarketCell(m, market, now=Date.now()) {
  const fields={doubleChance:'doubleChanceQuote',handicap:'asianHandicapQuote',totals:'goalsTotalQuote'};
  const keys={doubleChance:['1X','12','X2'],handicap:['A','B'],totals:['Over','Under']}[market];
  const q=m[fields[market]], stamp=Date.parse(q?.checkedAt);
- if(!q || (Array.isArray(m.sourceConflicts)?m.sourceConflicts.length:m.sourceConflicts) || q.provider!=='MoviOdds' || !q.bookmaker || !Number.isFinite(stamp) || stamp>now || !keys.every(k=>Number.isFinite(q.prices?.[k])&&q.prices[k]>1))return '—';
+ if(!q || (Array.isArray(m.sourceConflicts)?m.sourceConflicts.length:m.sourceConflicts) || !['MoviOdds','API-Football'].includes(q.provider) || !q.bookmaker || !Number.isFinite(stamp) || stamp>now || !keys.every(k=>Number.isFinite(q.prices?.[k])&&q.prices[k]>1))return '—';
  if(!['match','match-inplay'].includes(q.period) || (q.period==='match-inplay')!==(q.stage==='inplay'))return '—';
  if(market!=='doubleChance' && (!Number.isFinite(q.line) || market==='totals' && q.line<0))return '—';
  const date=new Date(stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'});
@@ -496,7 +496,7 @@ function footballMarketCell(m, market, now=Date.now()) {
  const signed=n=>n>0?'+'+n:String(n);
  const labels=market==='handicap'?['A ('+signed(q.line)+')','B ('+signed(-q.line)+')']:keys;
  const prices=keys.map((k,i)=>labels[i]+' '+q.prices[k].toFixed(2)).join(' · ');
- return (market==='totals'?'เส้น '+q.line+' · ':'')+prices+'<small>'+recency+' · '+esc(q.bookmaker)+' · '+stage+' · บันทึก '+esc(date)+' เวลาไทย</small>';
+ return (market==='totals'?'เส้น '+q.line+' · ':'')+prices+'<small>'+recency+' · '+esc(q.bookmaker)+' · '+esc(q.provider)+' · '+stage+' · บันทึก '+esc(date)+' เวลาไทย</small>';
 }
 function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   if(extraSports.has(sport)){

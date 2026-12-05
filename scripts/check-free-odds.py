@@ -318,6 +318,14 @@ for sport in M['SPORTS']:
    assert any(v['matchId']==r['id'] for v in archived)
    assert any(v['matchId']==canonical['id'] and v.get('originalSupplementalMatchId')==r['id'] for v in archived)
    assert primary.read_bytes()==before
+   if sport=='football':
+    before_repeat=history.read_bytes()
+    assert M['import_board'](payload,sport,stamp,dist)['newRecords']==0
+    assert history.read_bytes()==before_repeat
+    src_rows=[v for v in archived if v['matchId']==r['id']]
+    canonical_rows=[v for v in archived if v['matchId']==canonical['id']]
+    assert len(src_rows)==len(canonical_rows)
+    assert not M['bridge_supplemental_history'](src_rows,str(source['id']),r['id'],{**canonical,'_movioddsReversed':False},{**source,'away':'Unrelated'})
 # Guard against near-duplicate fixtures with conflicting league labels and
 # do not reuse a supplemental history ID if the source identity changes.
 src={**match,'home':'River City','away':'Harbor Town','in_play':False}
@@ -1250,3 +1258,90 @@ summary_doc={'sport':'football','checkedAt':dc_stamp.isoformat(),'sourceCatalog'
 legacy=M['football_mapping_summary'](summary_doc)
 current=M['football_mapping_summary']({**summary_doc,'sourceCatalog':summary_doc['sourceCatalog'][:1],'excludedSimulated':summary_doc['sourceCatalog'][1:]})
 assert legacy==current and legacy['eligible']==1 and legacy['catalogued']==2 and legacy['states']=={'matched':1} and legacy['sourceCheckedAt']==summary_doc['checkedAt']
+
+
+# Six additional League Two candidates observed at the exact same kickoff.
+for home,away,a,b in [
+ ('Barnet','Rotherham','Barnet','Rotherham United'),
+ ('Cheltenham','Rochdale','Cheltenham Town','Rochdale'),
+ ('Chesterfield','Exeter','Chesterfield','Exeter City'),
+ ('Gillingham','Swindon','Gillingham','Swindon Town'),
+ ('Grimsby','Colchester','Grimsby Town','Colchester United'),
+ ('Northampton','Fleetwood Town','Northampton Town','Fleetwood Town')]:
+ src={'home':home,'away':away,'league':'England League 2','kickoff_utc':'2026-12-01T19:45:00Z'}
+ dst={'id':'league-two-case','a':a,'b':b,'competition':'EFL League Two','start':src['kickoff_utc']}
+ def checked_bind(source,rows):
+  return M['smart_bind'](source,M['mapping_index'](rows,'football'),'football')
+ assert checked_bind(src,[dst]),(src,dst)
+ assert checked_bind(src,[{**dst,'a':b,'b':a}])['_movioddsReversed']
+ assert not checked_bind(src,[dst,{**dst,'id':'duplicate'}])
+ assert not checked_bind(src,[{**dst,'competition':'EFL League One'}])
+ assert not checked_bind(src,[{**dst,'competition':'EFL League Two U21'}])
+ assert not checked_bind(src,[{**dst,'competition':'EFL League Two Women'}])
+ assert not checked_bind(src,[{**dst,'start':'2026-12-01T19:47:00Z'}])
+print('PASS six retained League Two cases, orientation, competition qualifiers, ambiguity and time guards')
+
+# Archived Dec 5 review evidence; exercise canonical orientation and exact division.
+for league,home,away,start,competition,a,b in [
+ ('Australian Championship', 'Broadmeadow Magic', 'South Melbourne', '2026-12-05T04:00:00Z', 'Australian Championship (Play-off)', 'Broadmeadow Magic', 'South Melbourne'),
+ ('Japan J2-League', 'Fujieda MYFC', 'Blaublitz Akita', '2026-12-05T05:00:00Z', 'Japan. J-League Division 2', 'Fujieda MYFC', 'Blaublitz Akita'),
+ ('Japan J2-League', 'Hokkaido Consadole Sapporo', 'Albirex Niigata', '2026-12-05T05:00:00Z', 'Japan. J-League Division 2', 'Consadole Sapporo', 'Albirex Niigata'),
+ ('Japan J2-League', 'Tochigi City', 'Tegevajaro Miyazaki', '2026-12-05T05:00:00Z', 'Japan. J-League Division 2', 'Tochigi City', 'Tegevajaro Miyazaki'),
+ ('Japan J2-League', 'Tokushima Vortis', 'Jubilo Iwata', '2026-12-05T05:00:00Z', 'Japan. J-League Division 2', 'Tokushima Vortis', 'Jubilo Iwata'),
+ ('Japan J2-League', 'Ventforet Kofu', 'Sagan Tosu', '2026-12-05T05:00:00Z', 'Japan. J-League Division 2', 'Ventforet Kofu', 'Sagan Tosu'),
+ ('Japan J2-League', 'Yokohama FC', 'Vanraure Hachinohe', '2026-12-05T05:00:00Z', 'Japan. J-League Division 2', 'Yokohama', 'Vanraure Hachinohe'),
+ ('South Korea K League 1', 'FC Anyang', 'Gwangju FC', '2026-12-05T05:00:00Z', 'South Korea. K League 1 (Relegation Group)', 'Anyang', 'Gwangju'),
+ ('South Korea K League 1', 'Gimcheon Sangmu FC', 'Pohang Steelers', '2026-12-05T05:00:00Z', 'South Korea. K League 1 (Relegation Group)', 'Gimcheon Sangmu', 'Pohang Steelers'),
+ ('South Korea K League 1', 'Jeju SK', 'Bucheon FC 1995', '2026-12-05T05:00:00Z', 'South Korea. K League 1 (Relegation Group)', 'Jeju SK', 'Bucheon 1995'),
+ ('Japan J3-League', 'FC Gifu', 'Reilac Shiga', '2026-12-05T05:00:00Z', 'Japan. J3 League', 'Gifu', 'Reilac Shiga'),
+ ('Japan J3-League', 'Giravanz Kitakyushu', 'Tochigi SC', '2026-12-05T05:00:00Z', 'Japan. J3 League', 'Giravanz Kitakyushu', 'Tochigi'),
+ ('Japan J3-League', 'Matsumoto Y FC', 'Kochi United', '2026-12-05T05:00:00Z', 'Japan. J3 League', 'Matsumoto Yamaga', 'Kochi United'),
+ ('Vietnam V-League 2', 'Lam Dong', 'Hung Yen FC', '2026-12-05T08:30:00Z', 'Vietnam. V-League. Division 2', 'Lam Dong', 'Hung Yen'),
+ ('Indonesia Liga Nusantara', 'PSN Ngada', 'Perseden Denpasar', '2026-12-05T08:30:00Z', 'Indonesia. Liga Nusantara (First stage)', 'PSN Ngada', 'Perseden Denpasar'),
+ ('Indonesia Super League', 'Persijap Jepara', 'Arema FC', '2026-12-05T08:30:00Z', 'Indonesia. Super League', 'Persijap Jepara', 'Arema'),
+ ('Malaysia Super League', 'Sabah FC', 'Melaka FC', '2026-12-05T09:00:00Z', 'Malaysia. SuperLeague', 'Sabah', 'Melaka'),
+ ('Romania Liga II', 'CSM Resita', 'CS Dinamo Bucuresti', '2026-12-05T09:00:00Z', 'Romania. Liga 2', 'Resita', 'CS Dinamo Bucuresti'),
+ ('Romania Liga II', 'CSC Dumbravita', 'AFC Metalul Buzau', '2026-12-05T09:00:00Z', 'Romania. Liga 2', 'Dumbravita', 'Metalul Buzau'),
+ ('Romania Liga II', 'FC Bihor Oradea', 'Metaloglobus Bucuresti', '2026-12-05T09:00:00Z', 'Romania. Liga 2', 'Bihor Oradea', 'CS Metaloglobus Bucuresti'),
+ ('Romania Liga II', 'SCM Ramnicu Valcea', 'CSC 1599 Selimbar', '2026-12-05T09:00:00Z', 'Romania. Liga 2', 'Ramnicu Valcea', 'CSC 1599 Selimbar'),
+ ('Indonesia Super League', 'Garudayaksa', 'Borneo FC', '2026-12-05T12:00:00Z', 'Indonesia. Super League', 'Garuda Yaksa', 'Borneo'),
+ ('Indonesia Super League', 'Java United FC', 'PSIM Yogyakarta', '2026-12-05T12:00:00Z', 'Indonesia. Super League', 'Java United', 'PSIM Yogyakarta'),
+]:
+ src=dict(id='source',league=league,home=home,away=away,kickoff_utc=start)
+ dst=dict(id='canonical',competition=competition,a=a,b=b,start=start)
+ def one(source,fixtures):
+  return M['resolve_board']([source],fixtures,'football',{})[1].get('source')
+ assert one(src,[dst])['_movioddsReversed'] is False,(league,a,b)
+ assert one(dict(src,home=away,away=home),[dst])['_movioddsReversed'] is True
+ assert not one(src,[dst,dict(dst,id='other')])
+ assert not one(src,[dict(dst,competition=competition+' U19')])
+ assert not one(src,[dict(dst,start=(M['instant'](start)+dt.timedelta(minutes=2)).isoformat())])
+print('PASS Dec 5 retained football division mappings, reverse orientation and ambiguity controls')
+
+for item,expect in [
+ ({'label':'Under 2.75'},('Under',2.75)),
+ ({'side':'Over','label':'2.5','line':2.5},('Over',2.5)),
+ ({'side':'Under','label':'Over 2.5'},None),
+ ({'side':'Over','label':'Over 2.5','line':3.5},None),
+ ({'side':'Under','line':'2,2.5'},None),
+ ({'label':'Exactly 2'},None),
+ ({'side':'Over','line':2.5,'handicap':-2.5},None),
+]:
+ quote=dict(dc_quote(''),group_name='Alternative Total Goals',**{k:v for k,v in item.items() if k!='label'})
+ if 'label' in item:quote['label']=item['label']
+ r=M['market_row'](quote,dc_match,dc_row,'football',dc_stamp)
+ assert ((r['selection'],r['line']) if r else None)==expect
+ assert not M['market_row'](dict(quote,group_name='Alternative Team Total Goals'),dc_match,dc_row,'football',dc_stamp)
+print('PASS full-match alternative goal lines require consistent direction, line and scope')
+
+for params,expected in [
+ ({'label':dc_match['home']+' -0.75'},('A',-0.75)),
+ ({'label':dc_match['away']+' +0.75','side':'Away','handicap':0.75},('B',-0.75)),
+ ({'label':dc_match['away']+' +0.75','side':'Home'},None),
+ ({'label':'Away +0.75','handicap':-0.75},None),
+ ({'label':'Away','line':'0,0.5'},None),
+]:
+ r=M['market_row']({**dc_quote(''),**params,'group_name':'Asian Handicap'},dc_match,dc_row,'football',dc_stamp)
+ assert ((r['selection'],r['line']) if r else None)==expected
+ if r:assert r['sourceMarketName']=='asian handicap'
+print('PASS unambiguous signed Asian handicap name, side agreement, line and units')

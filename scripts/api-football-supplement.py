@@ -109,12 +109,9 @@ def normalized_quote(bet,value,source,row,book,stamp,updated):
 def import_page(payload,fixtures,primary,stamp,dist=D):
  source_counts=Counter(f['id'] for f in fixtures)
  sources={f['id']:f for f in fixtures if source_counts[f['id']]==1}
- index=M['mapping_index'](primary,'football');dates={r['id']:r['date'] for r in primary}
- additions=defaultdict(list);counts=Counter();proposals={}
- for fid,f in sources.items():
-  row=M['smart_bind'](f,index,'football')
-  if row:proposals[fid]=row
- targets=Counter(row['id'] for row in proposals.values())
+ dates={r['id']:r['date'] for r in primary}
+ additions=defaultdict(list);counts=Counter()
+ _,proposals,_=M['resolve_board'](list(sources.values()),primary,'football',{})
  for item in payload['response']:
   if not isinstance(item,dict):continue
   fid=str((item.get('fixture') or {}).get('id',''));counts['sourceFixtures']+=1
@@ -125,7 +122,7 @@ def import_page(payload,fixtures,primary,stamp,dist=D):
   if str(league.get('id',''))!=f['leagueId'] or instant(fixture.get('date'))!=instant(f['kickoff_utc']):
    counts['identityConflict']+=1;continue
   row=proposals.get(fid)
-  if not row or targets[row['id']]!=1:counts['unmatched']+=1;continue
+  if not row:counts['unmatched']+=1;continue
   updated=instant(item.get('update'))
   if not updated or updated>stamp:counts['invalidUpdate']+=1;continue
   counts['matched']+=1

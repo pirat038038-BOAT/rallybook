@@ -24,6 +24,12 @@ FOOTBALL_MARKETS = {
 }
 
 
+FOOTBALL_QUOTE_SOURCES = {
+    'MoviOdds': ('https://moviodds.com/odds?sport=soccer', 'market_polled_at'),
+    'API-Football': ('https://www.api-football.com/', 'provider_snapshot_update'),
+}
+
+
 def football_market_quotes(rows, records, now):
     """Project one complete observed line per market. The archive retains every line."""
     counts = collections.Counter(row.get('id') for row in rows)
@@ -33,7 +39,12 @@ def football_market_quotes(rows, records, now):
         if not isinstance(q, dict):
             continue
         market = q.get('market')
-        if market not in FOOTBALL_MARKETS or q.get('provider') != 'MoviOdds' or q.get('source') != 'https://moviodds.com/odds?sport=soccer':
+        provider = q.get('provider')
+        if market not in FOOTBALL_MARKETS or provider not in FOOTBALL_QUOTE_SOURCES:
+            continue
+        if (q.get('source'), q.get('observationBasis')) != FOOTBALL_QUOTE_SOURCES[provider]:
+            continue
+        if provider == 'API-Football' and (q.get('period') != 'match' or q.get('stage') != 'prematch' or not str(q.get('sourceMatchId', '')).isdecimal()):
             continue
         row = fixtures.get(q.get('matchId'))
         if not row or not row.get('a') or not row.get('b') or row['a'] == row['b'] or (q.get('a'), q.get('b')) != (row['a'], row['b']):
@@ -55,29 +66,29 @@ def football_market_quotes(rows, records, now):
             continue
         stamp = R['instant'](q.get('checkedAt'))
         book = R['named_book'](q)
-        if not book or not stamp or stamp > now or not R['valid_id'](q.get('sourceMatchId')) or q.get('observationBasis') != 'market_polled_at':
+        if not book or not stamp or stamp > now or not R['valid_id'](q.get('sourceMatchId')):
             continue
         stage = R['quote_stage'](q)
         if (stage == 'inplay') != (period == 'match-inplay'):
             continue
-        key = (row['id'], market, stamp, book, str(q['sourceMatchId']), period, stage, line)
+        key = (row['id'], market, stamp, book, provider, str(q['sourceMatchId']), period, stage, line)
         groups.setdefault(key, {}).setdefault(choice, set()).add(q['price'])
 
     # At the newest observation choose one actual bookmaker, then the most
     # evenly priced complete line. Conflicting IDs or stages at that observation
     # cannot be resolved by selecting a more attractive line.
     latest = {}
-    for (mid, market, stamp, book, sid, period, stage, line), legs in groups.items():
+    for (mid, market, stamp, book, provider, sid, period, stage, line), legs in groups.items():
         _, selections = FOOTBALL_MARKETS[market]
         if set(legs) != set(selections) or any(len(v) != 1 for v in legs.values()):
             continue
-        key, order, identity = (mid, market), (stamp, book), (sid, period, stage)
+        key, order, identity = (mid, market), (stamp, book), (provider, sid, period, stage)
         if key not in latest or order > latest[key][0]:
             latest[key] = (order, {})
         if order != latest[key][0]:
             continue
         prices = {k: next(iter(legs[k])) for k in selections}
-        quote = dict(prices=prices, checkedAt=stamp.isoformat(), bookmaker=book, provider='MoviOdds',
+        quote = dict(prices=prices, checkedAt=stamp.isoformat(), bookmaker=book, provider=provider,
                      sourceMatchId=sid, period=period, stage=stage)
         if line is not None:
             quote['line'] = line
@@ -211,7 +222,7 @@ def recover_football_history(dist, today, now, cache=None, deadline=None):
             return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
         if cache is not None:
             archive_hash = hashlib.sha256(archive_path.read_bytes()).hexdigest()
-            if cache.get(day) == [archive_hash, board_hash()]:
+            if cache.get(day) == [2, archive_hash, board_hash()]:
                 continue
         archive = read(archive_path)
         if archive.get('sport') != 'football' or archive.get('date') != day or not isinstance(archive.get('records'), list):
@@ -227,7 +238,7 @@ def recover_football_history(dist, today, now, cache=None, deadline=None):
         if additions:
             save(path, board)
         if cache is not None:
-            cache[day] = [archive_hash, board_hash()]
+            cache[day] = [2, archive_hash, board_hash()]
         result[day] = dict(additions)
     return result
 
