@@ -350,3 +350,21 @@ with tempfile.TemporaryDirectory() as tmp:
     r[15]='women'
     assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==0
 print('Passed exact singles classification, conflicting and incomplete rankings, and independent competition type coverage.')
+
+# Canonical team members can supply full names without changing visible labels.
+fixture={'date':'2026-12-03','matches':[copy.deepcopy(row)],'players':{},'events':{'same':{'title':'Futures 2026','eventIdentity':'unlinked_source_group'}}}
+r=fixture['matches'][0];r[10]='doubles';r[15]='men';r[16]={}
+for key,slugs,names in zip(r[3:5],(('one','two'),('three','four')),(('Alan One','Bert Two'),('Carl Three','Drew Four'))):
+    fixture['players'][key]={'name':'/'.join(slugs),'url':'https://www.tennisexplorer.com/doubles-team/'+'/'.join(slugs)+'/',
+                            'members':[{'name':n,'url':'https://www.tennisexplorer.com/player/'+slug+'/'} for slug,n in zip(slugs,names)]}
+item=dict(entry,home='Alan One/Bert Two',away='Carl Three/Drew Four',league='M25 Madrid MD')
+cat=dict(catalogue,sourceCatalog=[item])
+assert fields['catalogue_tournaments'](fixture,cat)[r[0]]['title']=='M25 Madrid MD'
+assert fields['catalogue_identity_audit'](fixture,cat)['byReason']['eligible_exact_binding']['matches']==1
+assert fields['catalogue_identity_audit'](fixture,dict(cat,sourceCatalog=[]))['byReason']['no_exact_full_name_pair_in_source_batch']['matches']==1
+assert fields['catalogue_identity_audit'](fixture,dict(cat,sourceCatalog=[dict(item,kickoffUtc='2026-12-03T01:30:00Z')]))['byReason']['exact_names_but_start_mismatch']['matches']==1
+assert not fields['catalogue_tournaments'](fixture,dict(cat,sourceCatalog=[dict(item,home='One/Two')]))
+fixture['players'][r[3]]['members'][0]['url']='https://www.tennisexplorer.com/player/wrong/'
+assert not fields['catalogue_tournaments'](fixture,cat)
+assert fields['catalogue_identity_audit'](fixture,cat)['byReason']['canonical_full_names_missing']['matches']==1
+print('Passed exact team-member name expansion and actionable identity gap diagnostics.')

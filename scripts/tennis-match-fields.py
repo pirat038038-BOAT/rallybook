@@ -328,6 +328,61 @@ def catalogue_pair_signature(home, away):
     return tuple(sorted(sides))
 
 
+def catalogue_fixture_rows(doc):
+    """Use intact doubles member names when the team URL binds both profiles."""
+    rows={r[0]:r for r in doc['matches']}
+    for match in ODDS['tennis_rows'](doc,doc['date']):
+        row=rows[match['id']]
+        gender=singles_type_gender(doc,row) or doubles_type_gender(doc,row)
+        if gender and match['gender'] in ('','unconfirmed'):
+            match={**match,'gender':gender}
+        if match['discipline']=='doubles':
+            names=[]
+            for key in row[3:5]:
+                team=doc['players'].get(key,{})
+                team_url=team.get('url') or ''
+                binding=re.fullmatch(r'https://www\.tennisexplorer\.com/doubles-team/([a-z0-9-]+)/([a-z0-9-]+)/?',team_url)
+                members=team.get('members') or []
+                if not binding or len(members)!=2:break
+                urls=[m.get('url') or '' for m in members]
+                expected={'https://www.tennisexplorer.com/player/'+part+'/' for part in binding.groups()}
+                if {u.rstrip('/')+'/' for u in urls}!=expected or len(expected)!=2:break
+                full=[m.get('name') for m in members]
+                if not all(isinstance(n,str) and ODDS['team_key'](n,'tennis','').startswith('fulltokens:') for n in full):break
+                names.append('/'.join(full))
+            if len(names)==2:
+                match={**match,'a':names[0],'b':names[1]}
+        yield match
+
+
+def catalogue_identity_audit(doc,catalogue):
+    """Explain missing identity without authorizing relaxed matching or new prices."""
+    candidates=catalogue_tournaments(doc,catalogue)
+    source=collections.defaultdict(list)
+    for item in catalogue.get('sourceCatalog',[]):
+        pair=catalogue_pair_signature(item.get('home'),item.get('away'))
+        start=ODDS['instant'](item.get('kickoffUtc'))
+        if pair and start:source[pair].append((start,item))
+    canonical={m['id']:m for m in catalogue_fixture_rows(doc)}
+    groups=collections.defaultdict(list)
+    for row in doc['matches']:
+        if doc['events'].get(row[2],{}).get('eventIdentity')!='unlinked_source_group':continue
+        evidence=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        if evidence.get('catalogueTournamentConflict'):reason='quarantined_conflict'
+        elif evidence.get('catalogueTournament'):continue
+        elif row[0] in candidates:reason='eligible_exact_binding'
+        elif row[0] not in canonical:reason='missing_canonical_time_or_names'
+        else:
+            m=canonical[row[0]];pair=catalogue_pair_signature(m['a'],m['b'])
+            if not pair:reason='canonical_full_names_missing'
+            elif not source.get(pair):reason='no_exact_full_name_pair_in_source_batch'
+            elif not any(start==ODDS['instant'](m['start']) for start,_ in source[pair]):reason='exact_names_but_start_mismatch'
+            else:reason='exact_names_and_start_but_identity_guard_rejected'
+        groups[reason].append(row[0])
+    return {'checkedAt':catalogue.get('checkedAt'),'basis':'Current source batch only; missing pair is not evidence of missing global fixture. No relaxed matching.',
+            'byReason':{k:{'matches':len(set(ids)),'matchIds':sorted(set(ids))} for k,ids in sorted(groups.items())}}
+
+
 def catalogue_conflicting_ids(catalogue):
     """Account for all observations, even malformed or abbreviated rows."""
     observations=collections.defaultdict(set)
@@ -349,7 +404,7 @@ def catalogue_tournaments(doc, catalogue):
     signature=catalogue_pair_signature
     conflicting_ids=catalogue_conflicting_ids(catalogue)
     canonical = collections.defaultdict(list)
-    for match in ODDS['tennis_rows'](doc, doc['date']):
+    for match in catalogue_fixture_rows(doc):
         pair = signature(match['a'], match['b'])
         if pair:
             canonical[pair].append(match)
@@ -681,6 +736,7 @@ def update(today, cache, daily=DAILY):
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
+        report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue)
         destination=daily/'quality'
         destination.mkdir(exist_ok=True)
         save(destination/(day+'.json'),report)
