@@ -134,3 +134,23 @@ with tempfile.TemporaryDirectory() as tmp:
  assert subprocess.run(command,capture_output=True).returncode!=0
  assert store.read_bytes()==before
 print('PASS: manual ranking CSV validation, canonical doubles IDs and atomic rejection')
+
+
+# Future observations must not hide the most recent eligible actual publication.
+recent=dict(base,publishedDate='2026-11-25',rank=18)
+future=dict(base,publishedDate='2026-12-01',rank=1)
+mixed_idx=R['rank_index']([recent,future])
+cutoff=dt.date(2026,11,30)
+fixture=dict(aKey=key,bKey=other,gender='men',discipline='singles',date='2026-12-02')
+ranks=R['match_ranks'](mixed_idx,fixture,cutoff)
+assert ranks[0]['rank']==18 and ranks[0]['ageDays']==7 and ranks[1] is None
+assert R['match_ranks'](mixed_idx,dict(fixture,date='2026-12-09'),cutoff)[0]['ageDays']==14
+assert R['match_ranks'](mixed_idx,dict(fixture,date='2026-12-10'),cutoff)==[None,None]
+assert R['match_ranks'](mixed_idx,dict(fixture,bKey=key),cutoff)==[None,None]
+for day in (None,'2026-02-30','not-a-date'):
+ assert R['match_ranks'](mixed_idx,dict(fixture,date=day),cutoff)==[None,None]
+assert R['match_ranks'](mixed_idx,{k:v for k,v in fixture.items() if k!='date'},cutoff)==[None,None]
+assert R['as_of']({('MS',key):[recent,base]},key,'MS','2026-11-30')['rank']==18
+projected=dict(p_row,date='2026-12-02',start='2026-12-02T09:00:00+07:00')
+assert R['daily_projection']([projected],mixed_idx,mapping,cutoff)['2026-12-02']['daily-1']['ranks']==ranks
+print('PASS: shared ranking cutoff, actual fixture age, invalid dates and duplicate identities')

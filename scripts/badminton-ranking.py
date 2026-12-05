@@ -138,18 +138,20 @@ def match_discipline(row):
 def match_ranks(index,row,today=None):
  discipline=match_discipline(row)
  if not discipline or row.get('sourceConflicts'):return [None,None]
- ranks=[as_of(index,row.get(k),discipline,row['date'])for k in ('aKey','bKey')]
- if today is not None:
-  ranks=[r if not r or date(r['publishedDate'])<=today else None for r in ranks]
- return ranks
-def as_of(index,key,discipline,match_date):
+ keys=[row.get(k) for k in ('aKey','bKey')]
+ if keys[0] and keys[0]==keys[1]:return [None,None]
+ return [as_of(index,key,discipline,row.get('date'),today) for key in keys]
+def as_of(index,key,discipline,match_date,today=None):
  # Publication time is unknown. Never use same-day or future snapshots.
  if not key or discipline not in DISCIPLINES:return None
- day=date(match_date)
- candidates=[r for r in index.get((discipline,key),[]) if date(r['publishedDate'])<day]
+ try:day=date(match_date)
+ except (TypeError,ValueError):return None
+ # Filter by the observation cutoff BEFORE selecting the latest eligible
+ # ranking. Future publications must not hide earlier valid evidence.
+ candidates=[r for r in index.get((discipline,key),[]) if date(r['publishedDate'])<day and (today is None or date(r['publishedDate'])<=today)]
  if not candidates:return None
- latest=candidates[-1]
- # Missing weekly publications are not current rankings. Expose stale separately.
+ latest=max(candidates,key=lambda r:r['publishedDate'])
+ # Age is measured at actual kickoff, not the current refresh date.
  age=(day-date(latest['publishedDate'])).days
  if age>14:return None
  return {k:latest[k]for k in ('publishedDate','rank','points','source','bwfId')}|{'ageDays':age}
@@ -166,17 +168,9 @@ def daily_projection(rows,index,canonical,today):
   if any(v is None or str(v) in ('','0','-1','-2','None') for v in raw) or str(raw[0])==str(raw[1]):continue
   keys=['|'.join([row['provider'],'badminton',row.get('gender') or '',row.get('discipline') or '',str(v)]) for v in raw]
   if not all(k in canonical for k in keys) or canonical[keys[0]]==canonical[keys[1]]:continue
-  # A future fixture may use only rankings already published as of today.
-  try:fixture_day=date(day)
-  except (ValueError,TypeError):continue
-  effective=min(fixture_day,today+dt.timedelta(days=1)).isoformat()
-  ranks=[as_of(index,canonical[k],d,effective) for k in keys]
-  # Never label a future-dated fixture with a ranking stale at its own kickoff.
-  for i,q in enumerate(ranks):
-   if q:
-    age=(date(day)-date(q['publishedDate'])).days
-    if age>14:ranks[i]=None
-    else:q['ageDays']=age
+  # Use the identical publication cutoff and fixture-age rules for
+  # archive details and daily projections.
+  ranks=[as_of(index,canonical[k],d,day,today) for k in keys]
   if any(ranks):
    out.setdefault(day,{})[row['id']]={'binding':{k:row.get(k) for k in ('provider','aId','bId','start','gender','discipline')},'ranks':ranks}
  return out
