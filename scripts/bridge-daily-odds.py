@@ -199,9 +199,11 @@ def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 def save(path,doc):
     tmp=path.with_suffix('.tmp');tmp.write_bytes(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));tmp.replace(path)
-def recover_football_history(dist, today, now, cache=None, deadline=None, progress=None):
+def recover_football_history(dist, today, now, cache=None, deadline=None, progress=None, dry_run=False):
     """Replay retained full-match observations into existing historical boards only."""
     result = {}
+    if dry_run and cache is not None:
+        cache = dict(cache)
     boards = dist/'sports-daily'/'football'
     paths = [p for p in sorted(boards.glob('????-??-??.json.gz'), reverse=True) if p.name[:10] < today]
     counts = collections.Counter(); projected_counts = collections.Counter(); totals = collections.Counter(); dates = []
@@ -222,8 +224,15 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
         if not archive_path.is_file():
             counts['archiveMissing'] += 1
             continue
-        board = read(path)
+        try:
+            board = read(path)
+        except (OSError, ValueError, EOFError):
+            counts['invalidBoard'] += 1
+            continue
         if not isinstance(board, dict) or board.get('sport') != 'football' or board.get('date') != day or not isinstance(board.get('matches'), list):
+            counts['invalidBoard'] += 1
+            continue
+        if any(not isinstance(row, dict) or not isinstance(row.get('id'), str) for row in board['matches']):
             counts['invalidBoard'] += 1
             continue
         rows = [row for row in board['matches'] if row.get('date') == day]
@@ -234,16 +243,30 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
             data = [[r.get(k) for k in keys] for r in rows]
             return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
         if cache is not None:
-            archive_hash = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+            try:
+                archive_hash = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+            except OSError:
+                counts['invalidArchive'] += 1
+                continue
             if cache.get(day) == [3, archive_hash, board_hash()]:
                 record_day(day, rows, 'cacheHit')
                 continue
-        archive = read(archive_path)
+        try:
+            archive = read(archive_path)
+        except (OSError, ValueError, EOFError):
+            counts['invalidArchive'] += 1
+            continue
         if not isinstance(archive, dict) or archive.get('sport') != 'football' or archive.get('date') != day or not isinstance(archive.get('records'), list):
             counts['invalidArchive'] += 1
             continue
         projections = [dict(row) for row in rows]
-        football_market_quotes(projections, archive['records'], now)
+        try:
+            football_market_quotes(projections, archive['records'], now)
+        except (TypeError, ValueError, KeyError, AttributeError):
+            # A malformed stored quote must not abort all older dates. Do not
+            # partially project a failed archive or mark its cache successful.
+            counts['invalidArchive'] += 1
+            continue
         additions = collections.Counter()
         # Previously projected values must not survive a new identity conflict,
         # pending kickoff, or duplicated canonical ID. Do not otherwise erase
@@ -260,7 +283,7 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
                 if row.get(field) is None and projected.get(field) is not None:
                     row[field] = projected[field]
                     additions[market] += 1
-        if additions:
+        if additions and not dry_run:
             save(path, board)
         if cache is not None:
             cache[day] = [3, archive_hash, board_hash()]
@@ -275,7 +298,7 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
             'cacheHit':counts['cacheHit'],'replayed':counts['replayed'],'eligibleRows':totals['eligible'],'inspectedRows':totals['rows'],
             'projectedFieldPresence':dict(projected_counts),'changes':dict(changes),'dates':dates,
             'dateDetailsTruncated':counts['cacheHit']+counts['replayed']>len(dates),
-            'measurement':'projected field presence on visited eligible historical rows with archive; not new quote collection or verified all-market coverage','networkRequests':0})
+            'measurement':'projected field presence on visited eligible historical rows with archive; not new quote collection or verified all-market coverage','networkRequests':0,'dryRun':bool(dry_run)})
     return result
 
 
