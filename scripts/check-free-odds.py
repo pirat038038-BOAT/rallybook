@@ -2057,3 +2057,23 @@ recover(M['D'],historical_now.astimezone(M['TZ']).date().isoformat(),historical_
  historical_cache,deadline=history_time.monotonic()+15,progress=asian_history_health,dry_run=True,audit_asian=True)
 assert asian_history_health['dryRun'] and asian_history_health['networkRequests']==0
 print('FOOTBALL HISTORICAL ASIAN AUDIT '+json.dumps({k:asian_history_health[k] for k in ('visited','deferred','archiveMissing','invalidArchive','asianArchiveAudit','changes')},ensure_ascii=False,sort_keys=True))
+
+
+# Football board growth must not disable the collector or remove the bound.
+import gzip as board_gzip
+assert M['decoded_board_cap']('football')==320000000
+assert all(M['decoded_board_cap'](sport)==128000000 for sport in ('tennis','basketball','volleyball','badminton'))
+decode=M['decode_board']
+payload=b'{"matches":[]}'
+compressed=board_gzip.compress(payload)
+assert decode(compressed,'gzip',len(payload))==payload
+assert decode(compressed,None,len(payload))==payload
+assert decode(payload,None,len(payload))==payload
+for raw,encoding in ((compressed,'gzip'),(compressed,None),(payload,None)):
+ try:decode(raw,encoding,len(payload)-1)
+ except ValueError as exc:assert str(exc)=='decoded_limit'
+ else:raise AssertionError('decoded cap must fail closed')
+try:decode(b'not gzip','gzip',100)
+except OSError:pass
+else:raise AssertionError('invalid compressed body must fail')
+print('PASS bounded larger football board decoder, gzip magic, exact limits and sport isolation')
