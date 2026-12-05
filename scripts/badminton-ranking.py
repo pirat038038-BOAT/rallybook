@@ -2,7 +2,8 @@
 
 CSV columns: publishedDate,discipline,bwfId,participantKey,rank,points,source.
 participantKey may be empty until a provider-to-BWF identity is verified.
-This is an offline importer, not a scraper.
+This is an offline importer, not a scraper. Supply only authorized BWF exports;
+manual CSV imports use the same source, date and identity checks as the inbox.
 """
 import argparse,csv,datetime as dt,json,pathlib,re
 from urllib.parse import urlparse
@@ -56,6 +57,23 @@ def read(path=STORE):
 # Approved, normalized BWF ranking exports (not scraped or guessed from names).
 EXPORTS=ROOT/'data/badminton-ranking-inbox'
 OFFICIAL_HOSTS={'bwfbadminton.com','www.bwfbadminton.com','system.bwfbadminton.com','bwf.tournamentsoftware.com','extranet-api.bwf.sport','bwf.sport'}
+def approved_observation(raw,today):
+ # Both manual CSV and automated approved exports must use the same evidence rules.
+ r=normalize(raw)
+ u=urlparse(r['source'])
+ if u.hostname not in OFFICIAL_HOSTS or u.username or u.password or u.query or u.fragment:raise ValueError('Unapproved or credential-bearing source link')
+ if date(r['publishedDate'])>today:raise ValueError('Future ranking publication')
+ if not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',r['bwfId']):raise ValueError('Stable BWF ID required')
+ if r['discipline'] in ('MD','WD','XD'):
+  pair=r['bwfId'].split('+')
+  if len(pair)!=2 or len(set(pair))!=2 or '0' in pair:raise ValueError('Two actual BWF member IDs required for doubles')
+  r['bwfId']='+'.join(sorted(pair,key=int))
+ elif '+' in r['bwfId']:raise ValueError('Singles cannot use pair ID')
+ if r['participantKey']:
+  provider,sport,gender,discipline,ident=r['participantKey'].split('|')
+  expected={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[r['discipline']]
+  if not provider or not ident or (gender,discipline)!=expected:raise ValueError('Binding category mismatch')
+ return r
 def ingest_exports(today,folder=EXPORTS,store=STORE):
  try:rows=read(store)
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
@@ -71,20 +89,7 @@ def ingest_exports(today,folder=EXPORTS,store=STORE):
    if payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('rows'),list):raise ValueError('Missing approved ranking export schema')
    incoming=[]
    for raw in payload['rows']:
-    r=normalize(raw)
-    u=urlparse(r['source'])
-    if u.hostname not in OFFICIAL_HOSTS or u.username or u.password or u.query or u.fragment:raise ValueError('Unapproved or credential-bearing source link')
-    if date(r['publishedDate'])>today:raise ValueError('Future ranking publication')
-    if not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',r['bwfId']):raise ValueError('Stable BWF ID required')
-    if r['discipline'] in ('MD','WD','XD'):
-     pair=r['bwfId'].split('+')
-     if len(pair)!=2 or len(set(pair))!=2 or '0' in pair:raise ValueError('Two actual BWF member IDs required for doubles')
-     r['bwfId']='+'.join(sorted(pair,key=int))
-    elif '+' in r['bwfId']:raise ValueError('Singles cannot use pair ID')
-    if r['participantKey']:
-     provider,sport,gender,discipline,ident=r['participantKey'].split('|')
-     expected={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[r['discipline']]
-     if not provider or not ident or (gender,discipline)!=expected:raise ValueError('Binding category mismatch')
+    r=approved_observation(raw,today)
     incoming.append(r)
    # Conflicts reject the entire export: never rewrite an older verified snapshot.
    rows=combine(rows+incoming);report['acceptedFiles']+=1
@@ -178,7 +183,10 @@ def daily_projection(rows,index,canonical,today):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('csv',type=pathlib.Path);parser.add_argument('--output',type=pathlib.Path,default=STORE);args=parser.parse_args()
- with args.csv.open(encoding='utf-8-sig',newline='')as f:rows=combine(read(args.output)+list(csv.DictReader(f)))
+ today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+ with args.csv.open(encoding='utf-8-sig',newline='')as f:
+  incoming=[approved_observation(raw,today) for raw in csv.DictReader(f)]
+ rows=combine(read(args.output)+incoming)
  args.output.parent.mkdir(parents=True,exist_ok=True);tmp=args.output.with_suffix('.tmp')
  tmp.write_text(json.dumps({'rows':rows},ensure_ascii=False,indent=2)+'\n',encoding='utf-8');tmp.replace(args.output)
  print('Stored',len(rows),'ranking observations')

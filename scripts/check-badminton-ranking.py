@@ -102,3 +102,35 @@ with tempfile.TemporaryDirectory() as tmp:
 assert R['daily_projection']([dict(p_row,date='not-a-date')],idx,mapping,dt.date(2026,11,18))=={}
 assert R['daily_projection']([dict(p_row,supplemental=True)],idx,mapping,dt.date(2026,11,18))=={}
 print('PASS: corrupt archive isolation, invalid date and source-only fixture rejection')
+
+
+# Manual CSV imports must not bypass the approved inbox evidence rules.
+import csv,subprocess,sys
+approved=dict(base,source='https://bwfbadminton.com/rankings/')
+pair=dict(approved,discipline='XD',bwfId='200+100',participantKey='Scores24|badminton|mixed|doubles|9')
+assert R['approved_observation'](pair,dt.date(2026,11,30))['bwfId']=='100+200'
+for bad in (dict(approved,source='https://example.invalid/'),
+            dict(approved,source='https://bwfbadminton.com/rankings/?key=fake'),
+            dict(approved,publishedDate='9999-01-01'),
+            dict(approved,bwfId='100+200'),
+            dict(pair,bwfId='100+100'),
+            dict(pair,participantKey=key)):
+ try:R['approved_observation'](bad,dt.date(2026,11,30))
+ except ValueError:pass
+ else:raise AssertionError('Invalid approved observation accepted')
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);source=p/'rank.csv';store=p/'store.json'
+ def write_csv(rows):
+  with source.open('w',encoding='utf-8',newline='') as stream:
+   writer=csv.DictWriter(stream,fieldnames=list(approved))
+   writer.writeheader();writer.writerows(rows)
+ command=[sys.executable,str(pathlib.Path(__file__).with_name('badminton-ranking.py')),str(source),'--output',str(store)]
+ write_csv([approved,pair])
+ subprocess.run(command,check=True,capture_output=True)
+ assert len(R['read'](store))==2
+ assert any(row['bwfId']=='100+200' for row in R['read'](store))
+ before=store.read_bytes()
+ write_csv([dict(approved,publishedDate='2026-11-11'),dict(approved,source='https://example.invalid/')])
+ assert subprocess.run(command,capture_output=True).returncode!=0
+ assert store.read_bytes()==before
+print('PASS: manual ranking CSV validation, canonical doubles IDs and atomic rejection')
