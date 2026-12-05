@@ -42,6 +42,14 @@ def replay(day,baseline=None):
     result['coverageByLifecycle']=coverage_breakdown(source,new,lambda row:str(row.get('status') or 'unknown'))
     result['coverageByGroup']=coverage_breakdown(source,new,lambda row:{'116':'NCAA Men','423':'NCAA Women'}.get(row.get('leagueId'),'International'))
     result['coverageByCountry']=coverage_breakdown(source,new,lambda row:row.get('country') or 'unknown')
+    # Independently measure archived market completeness on eligible
+    # canonical schedules, not on the fixture-identity coverage denominator.
+    odds,os=P['read_input'](M['read'],d/'odds-history'/'basketball'/(day+'.json.gz'),day,'records')
+    cutoff=P['instant'](src.get('checkedAt'))
+    result['archivedMarketCoverage']={'reviewOnly':True,'inputStatus':os,'cutoff':src.get('checkedAt'),'basis':'retained_canonical_schedules_at_source_cutoff'}
+    if os=='ok' and cutoff:
+        result['archivedMarketCoverage'].update(archive_coverage(can['matches'],odds['records'],day,cutoff,new))
+    elif not cutoff:result['archivedMarketCoverage']['cutoffStatus']='unavailable'
     scopes={}
     for r in source:
         key=(r.get('country') or 'unknown',r.get('leagueId') or '',r.get('league') or 'unknown')
@@ -67,6 +75,19 @@ def coverage_breakdown(source,links,group):
         e['source']+=1;e['matched']+=int(row['id'] in links)
     return {k:{**e,'unmatched':e['source']-e['matched'],'coveragePct':round(100*e['matched']/e['source'],2)} for k,e in sorted(totals.items())}
 
+def archive_coverage(rows,records,day,cutoff,links):
+    """Read-only complete paired market evidence using the existing validator.
+    A source timestamp is an audit cutoff, not evidence of the current time
+    or a historical reconstruction of the canonical board.
+    """
+    graded=P['grades'](rows,records,day,cutoff)
+    targets=set(links.values())
+    matched={mid:v for mid,v in graded.items() if mid in targets}
+    def summarize(group):
+        n=len(group)
+        return {'eligibleFixtures':n,'markets':{market:{**counts,'complete':counts['fresh']+counts['stale'],'completePct':round(100*(counts['fresh']+counts['stale'])/n,2) if n else None,'freshPct':round(100*counts['fresh']/n,2) if n else None} for market,counts in P['summarize'](group).items()}}
+    return {'archiveRecords':len(records),'archiveSha256':fingerprint(records),'canonicalUpcoming':summarize(graded),'matchedUpcoming':summarize(matched)}
+
 def self_test():
     source=[{'id':'a','status':'FT'},{'id':'b','status':'NS'},{'id':'c','status':'NS'},{'id':'d'}]
     links={'a':'canon-a','b':'canon-b'}
@@ -75,6 +96,20 @@ def self_test():
     assert coverage_breakdown([],{},lambda r:'all')=={}
     assert fingerprint([{'a':1,'b':2}])==fingerprint([{'b':2,'a':1}])
     assert fingerprint([{'a':1}])!=fingerprint([{'a':2}])
+    day='2026-12-05';cutoff=P['instant'](day+'T08:00:00+07:00')
+    row={'id':'match','a':'Alpha','b':'Beta','date':day,'start':day+'T10:00:00+07:00','status':'scheduled'}
+    base={'matchId':'match','a':'Alpha','b':'Beta','market':'moneyline','period':'match','unit':'winner','line':None,'phase':'prematch','checkedAt':day+'T07:30:00+07:00','price':1.9,'provider':'test','bookmaker':'Test Book','source':'https://example.com/test','observationBasis':'market_polled_at'}
+    paired=[{**base,'selection':side} for side in ('A','B')]
+    audit=archive_coverage([row],paired,day,cutoff,{'source':'match'})
+    assert audit['canonicalUpcoming']['markets']['moneyline']['completePct']==100.0
+    assert audit['matchedUpcoming']['markets']['moneyline']['freshPct']==100.0
+    assert audit['canonicalUpcoming']['markets']['handicap']['missing']==1
+    assert archive_coverage([row],paired[:1],day,cutoff,{})['canonicalUpcoming']['markets']['moneyline']['completePct']==0.0
+    assert archive_coverage([row],paired,day,cutoff,{})['matchedUpcoming']['markets']['moneyline']['completePct'] is None
+    assert archive_coverage([row],[{**q,'checkedAt':day+'T09:00:00+07:00'} for q in paired],day,cutoff,{})['canonicalUpcoming']['markets']['moneyline']['completePct']==0.0
+    assert archive_coverage([{**row,'status':'completed'}],paired,day,cutoff,{})['canonicalUpcoming']['eligibleFixtures']==0
+    assert archive_coverage([row,row],paired,day,cutoff,{})['canonicalUpcoming']['eligibleFixtures']==0
+    print('PASS archived market coverage: paired evidence, cutoff, denominator and duplicate guards')
     print('PASS replay coverage breakdown and fingerprints')
 
 if __name__=='__main__':
