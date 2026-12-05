@@ -1597,3 +1597,62 @@ for m,r in ucl_pairs:
  for wrong in ('UEFA Europa League, League Phase','UEFA Conference League, League Phase','UEFA Womens Champions League, League Phase','UEFA Youth League','AFC Champions League Elite, League Stage','UEFA Champions League, Qualification'):
   assert not lookup(m,[{**r,'competition':wrong}])
 print('PASS 18 retained UCL league-phase fixture identities, duplicate, reverse, scope and kickoff guards')
+
+
+# Retained Dec 10/11 Bangkok archive. Distinct provider rows that normalize
+# to the same match must remain in review. No selection based on provider.
+europe_cases=[
+ ('UEFA Europa League','10','17:45','AZ','SK Sturm Graz','AZ Alkmaar','SK Sturm Graz','AZ','Sturm'),
+ ('UEFA Europa League','10','17:45','Marseille','Celta Vigo','Marseille','Celta Vigo','Olympique Marseille','Celta de Vigo'),
+ ('UEFA Europa League','10','17:45','Rennes','Dinamo Zagreb','Stade Rennais','Dinamo Zagreb','Stade Rennes','Dinamo Zagreb'),
+ ('UEFA Europa League','10','17:45','Anderlecht','TSG Hoffenheim','Anderlecht','TSG Hoffenheim','Anderlecht','Hoffenheim'),
+ ('UEFA Europa League','10','17:45','NK Celje','Olympiacos','NK Celje','Olympiacos','Celje','Olympiacos'),
+ ('UEFA Europa League','10','17:45','Jagiellonia Bialystok','Crystal Palace','Jagiellonia Bialystok','Crystal Palace','Jagiellonia','Crystal Palace'),
+ ('UEFA Europa League','10','17:45','Omonia Nicosia','Celtic','Omonia Nicosia','Celtic',None,None),
+ ('UEFA Europa League','10','17:45','Hapoel Beer Sheva','Juventus',"Hapoel Be'er",'Juventus','Hapoel Beer Sheva','Juventus'),
+ ('UEFA Europa League','10','17:45','Ararat Armenia','NEC','Ararat-Armenia','NEC Nijmegen',None,None),
+ ('UEFA Europa League','10','20:00','Bayer Leverkusen','Besiktas','Bayer Leverkusen','Besiktas','Bayer 04 Leverkusen','Besiktas'),
+ ('UEFA Europa League','10','20:00','Benfica','OFI Crete','Benfica','OFI Crete','Benfica','OFI'),
+ ('UEFA Europa League','10','20:00','AC Milan','Sunderland','AC Milan','Sunderland','Milan','Sunderland'),
+ ('UEFA Europa League','10','20:00','Lyon','Union Saint Gilloise','Lyon','Union St.-Gilloise','Olympique Lyon','Union Saint-Gilloise'),
+ ('UEFA Europa League','10','20:00','Real Sociedad','Torreense','Real Sociedad','Torreense',None,None),
+ ('UEFA Europa League','10','20:00','FC Salzburg','Sparta Prague','RB Salzburg','Sparta Prague',None,None),
+ ('UEFA Europa League','10','20:00','Lech Poznan','Ferencvarosi TC','Lech Poznan','Ferencvaros','Lech','Ferencvarosi'),
+ ('UEFA Europa League','10','20:00','Bournemouth','Viktoria Plzen','AFC Bournemouth','Viktoria Plzen','Bournemouth','Viktoria Plzen'),
+ ('UEFA Europa League','10','20:00','Levski Sofia','Lillestrom','Levski Sofia','Lillestrom','Levski','Lillestrom'),
+ ('UEFA Conference League','10','15:30','Kairat Almaty','CS U Craiova','Kairat Almaty','Universitatea Craiova','Kairat','Craiova'),
+ ('UEFA Conference League','10','17:45','SC Freiburg','Panathinaikos','SC Freiburg','Panathinaikos','Freiburg','Panathinaikos'),
+ ('UEFA Conference League','10','17:45','FC Copenhagen','Lugano','F.C. København','FC Lugano','Copenhagen','Lugano'),
+ ('UEFA Conference League','10','17:45','Getafe',"Inter Club d'Escaldes",'Getafe',"Inter D'Escaldes",'Getafe','Inter Escaldes'),
+ ('UEFA Conference League','10','17:45','Lincoln Red Imps FC','Midtjylland','Lincoln Red Imps','FC Midtjylland','Lincoln','Midtjylland'),
+ ('UEFA Conference League','10','17:45','SK Brann','Braga','SK Brann','Braga','Brann','Braga'),
+ ('UEFA Conference League','10','17:45','Trabzonspor','FK Jablonec','Trabzonspor','Jablonec',None,None),
+ ('UEFA Conference League','10','17:45','Riga FC','Atalanta','Riga FC','Atalanta','Riga','Atalanta'),
+ ('UEFA Conference League','10','17:45','FC Iberia 1999','Crvena Zvezda','Iberia 1999','Red Star Belgrade',None,None),
+ ('UEFA Conference League','10','17:45','KuPS Kuopio','CSKA Sofia','KuPS Kuopio','CSKA Sofia','KuPS','CSKA Sofia'),
+ ('UEFA Conference League','10','20:00','Brighton','Monaco','Brighton & Hove Albion','AS Monaco','Brighton & Hove Albion','Monaco'),
+ ('UEFA Conference League','10','20:00','Sint-Truidense','Ajax','Sint-Truidense','Ajax Amsterdam','St. Truidense VV','Ajax'),
+ ('UEFA Conference League','10','20:00','Hearts','Borac Banja Luka','Heart of Midlothian','Borac Banja Luka',None,None),
+ ('UEFA Conference League','10','20:00','Hajduk Split','FC Nordsjaelland','Hajduk Split','FC Nordsjælland','HNK Hajduk Split','Nordsjalland'),
+ ('UEFA Conference League','10','20:00','AGF Aarhus','FC Twente','AGF','FC Twente','Aarhus','Twente'),
+ ('UEFA Conference League','10','20:00','FC Thun','Gent','FC Thun','KAA Gent','Thun','Gent'),
+ ('UEFA Conference League','10','20:00','Mjällby AIF','Pafos FC','Mjällby AIF','Pafos',None,None),
+ ('UEFA Conference League','10','20:00','KF Egnatia','FK Kauno Zalgiris','Egnatia','Kauno Zalgiris','KF Egnatia Rrogozhine','Zalgiris Kaunas'),
+]
+for i,(league,d,clock,h,a,x,y,u,v) in enumerate(europe_cases):
+ t='2026-12-'+d+'T'+clock+':00Z'
+ m=dict(id='uefa-source-'+str(i),league=league,home=h,away=a,kickoff_utc=t)
+ r=dict(id='uefa-fixture-'+str(i),competition=league+', League Phase',a=x,b=y,start=t)
+ def lookup(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert lookup(m,[r])['id']==r['id'],(league,h,a)
+ assert lookup({**m,'home':a,'away':h},[r])['_movioddsReversed']
+ assert not lookup(m,[r,{**r,'id':'duplicate'}])
+ assert not lookup(m,[{**r,'sourceConflicts':['test']}])
+ assert not lookup(m,[{**r,'start':(M['instant'](t)+dt.timedelta(minutes=2)).isoformat()}])
+ for wrong in ('UEFA Champions League, League Phase','UEFA Youth League',league+', Qualification',league+' Women', 'UEFA Conference League, League Phase' if league=='UEFA Europa League' else 'UEFA Europa League, League Phase'):
+  assert not lookup(m,[{**r,'competition':wrong}])
+ if u:
+  other=dict(id='scores24-uefa-'+str(i),competition='Europa League' if league=='UEFA Europa League' else league,a=u,b=v,start=t)
+  assert lookup(m,[other])['id']==other['id']
+  assert not lookup(m,[r,other]),(league,h,a)
+print('PASS 36 retained Europa and Conference fixture identities; cross-provider duplicate quarantine')
