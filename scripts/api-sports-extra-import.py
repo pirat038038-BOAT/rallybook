@@ -1033,6 +1033,8 @@ def basketball_alias_proposals(valid,primary,espn_extended=False):
 # Broad labels and season anomalies may be linked only to the specific observed
 # source/canonical IDs with exact names, timestamp and matching final result.
 BASKETBALL_REVIEWED_FINAL_FIXTURES={
+ # CI 47487833057: NBA Cup final corroborated by exact ESPN event and score.
+ "535657":{"day":"2026-12-05","leagueId":"422","league":"NBA Cup","country":"USA","season":"2026","teamIds":[138,158],"teams":["Dallas Mavericks","San Antonio Spurs"],"start":"2026-12-05T02:30:00+00:00","score":[122,129],"canonicalId":"espn-basketball-401909451","canonicalTeams":["Dallas Mavericks","San Antonio Spurs"],"competition":"National Basketball Association","gender":"men","reversed":False},
  # CI 47487467431: newly corroborated final, one exact opponent.
  "504813":{"day":"2026-12-05","leagueId":"56","league":"B League","country":"Japan","season":"2026-2027","teamIds":[1584,6349],"teams":["Kobe","Altiri Chiba"],"start":"2026-12-05T03:05:00+00:00","score":[77,74],"canonicalId":"betapilive-basketball-6afadcb0cdd963bcfc251490","canonicalTeams":["Kobe Storks","Altiri Chiba"],"competition":"Japan. B League Premier","gender":"men","reversed":False},
  # CI 47484271315: matching provider-reported final and exact event identity.
