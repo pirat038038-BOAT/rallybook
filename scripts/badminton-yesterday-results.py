@@ -94,6 +94,15 @@ def detail_participant_reference(p):
   if player_name(p):return (None,player_name(p))
  return None
 
+def detail_tournament_label(tour):
+ # A human-readable title can corroborate an independently fetched event,
+ # but is never a provider ID or a standalone calendar/player binding.
+ if not isinstance(tour,str) or any(c in tour for c in '\r\n\t/\\<>'):return None
+ label=' '.join(tour.split()).casefold()
+ if not 5<=len(label)<=160 or label.startswith(('tr_','ev_','pl_')) or label in ('not available','not disclosed','unknown tournament','unknown event','no data','not applicable','ไม่มีข้อมูล','ไม่ระบุ'):return None
+ if sum(any(c.isalpha() for c in word) for word in label.split())<2:return None
+ return label
+
 def detail_eligibility(x,now,days):
  # Fixed reason labels only; never report raw player names, IDs or values.
  if not isinstance(x,dict):return 'row_shape'
@@ -116,7 +125,7 @@ def detail_eligibility(x,now,days):
  except ValueError as e:
   return {'Invalid result':'invalid_match_score','Missing complete game scores':'incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement'}.get(str(e),'invalid_score_value')
  tour=x.get('tournament')
- if not result_tournament_id(tour):return 'tournament_identity'
+ if not result_tournament_id(tour) and not detail_tournament_label(tour):return 'tournament_identity'
  incomplete_tournament=not isinstance(tour,dict) or tour.get('name') in (None,'')
  incomplete_player=any(isinstance(v,str) or isinstance(v,dict) and v.get('name') in (None,'') for p in sides for v in p)
  if not incomplete_tournament and not incomplete_player:return 'no_string_participant'
@@ -161,7 +170,14 @@ def recover_result_detail(original,payload,now,days):
  row=normalize(detail,observed)
  if not detail_candidate(original,now,days) or row['date'] not in days:raise ValueError('Unverified detail scope')
  if any(original.get(k)!=detail.get(k) for k in ('id','discipline','status','team_event','sets','games','winner')):raise ValueError('Conflicting detail result')
- if result_tournament_id(original.get('tournament'))!=detail['tournament']['id']:raise ValueError('Conflicting detail tournament')
+ original_tour=original.get('tournament')
+ original_id=result_tournament_id(original_tour)
+ if original_id is not None:
+  if original_id!=detail['tournament']['id']:raise ValueError('Conflicting detail tournament')
+ else:
+  label=detail_tournament_label(original_tour)
+  if not label or label!=detail_tournament_label(detail['tournament']['name']):raise ValueError('Conflicting detail tournament')
+  row['tournamentIdentityEvidence']={'provider':PROVIDER,'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'sourceTournamentId':row['sourceTournamentId'],'associationBasis':'exact_event_detail_id_title_and_result'}
  if dt.datetime.fromisoformat(original['start'].replace('Z','+00:00'))!=dt.datetime.fromisoformat(detail['start'].replace('Z','+00:00')):raise ValueError('Conflicting detail start')
  for k in ('side1','side2'):
   # Match each explicit member in the same side exactly to an ID or
@@ -297,7 +313,7 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
   raw=x.get('tournament') if isinstance(x,dict) else None
   if isinstance(raw,dict):
    kind='object_with_id_and_name' if isinstance(raw.get('id'),str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',raw['id']) and isinstance(raw.get('name'),str) and raw['name'].strip() else 'object_with_id_only' if isinstance(raw.get('id'),str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',raw['id']) and raw.get('name') in (None,'') else 'other_object'
-  else:kind='provider_tournament_id' if isinstance(raw,str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',raw) else 'other_string' if isinstance(raw,str) else 'missing_or_null' if raw is None else 'other_type'
+  else:kind='provider_tournament_id' if isinstance(raw,str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',raw) else 'detail_title_candidate' if detail_tournament_label(raw) else 'other_string' if isinstance(raw,str) else 'missing_or_null' if raw is None else 'other_type'
   tournament_shapes[kind]=tournament_shapes.get(kind,0)+1
  for x,tournament_proof in prepared:
   try:
@@ -347,6 +363,7 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
    if reason=='eligible':detail_candidates.append(x)
    eligibility[reason]=eligibility.get(reason,0)+1
   report['detailEligibilityReasons']=dict(sorted(eligibility.items()))
+  report['namedTournamentDetailCandidates']=sum(bool(detail_tournament_label(x.get('tournament'))) for x in detail_candidates)
  accepted=[r for r in rows.values() if r['date'] in days]
  incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
  return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),rejectedParticipantTypes=dict(sorted(shapes.items())),rejectedParticipantStringTypes=dict(sorted(string_types.items())),referenceRecoveredMatches=sum(bool(r.get('playerIdentityEvidence')) for r in accepted),tournamentReferenceShapes=dict(sorted(tournament_shapes.items())),tournamentReferenceResolvedObservations=sum(p is not None for _,p in prepared),tournamentReferenceRecoveredMatches=sum(bool(r.get('tournamentIdentityEvidence')) for r in accepted),detailCandidateMatches=len(detail_candidates) if detail_candidates is not None else None,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
