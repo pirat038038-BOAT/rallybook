@@ -526,3 +526,11 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({footballHistoricalRecovery:{...history,visited:3}}).includes('ความคืบหน้ากู้ราคาย้อนหลัง'));
  console.log('PASS football historical recovery progress UI and count guards');
 }
+
+
+{
+ const history={networkRequests:0,boardRowsWithoutArchive:110,archiveGapDates:[{date:'2026-11-13',state:'archiveMissing',boardRows:110},{date:'<script>',state:'archiveMissing',boardRows:2}]};
+ const html=S.footballCoverageHtml({footballHistoricalRecovery:history});
+ assert(html.includes('2026-11-13')&&html.includes('พบ 110 แถว')&&!html.includes('<script>'));
+ console.log('PASS football missing historical archive dates and date validation');
+}
