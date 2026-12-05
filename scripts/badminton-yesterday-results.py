@@ -625,6 +625,29 @@ def enrich_fixture_calendar(rows,cache,now):
   row['tournamentCalendar']=proof;result['matched']+=1
  return result
 
+def prioritize_result_detail(cache,now,candidate,attempts):
+ # Yesterday results expire, unlike reference catalogs. Allow a bounded
+ # priority slot only while the current season has recent usable evidence.
+ # A real detail attempt yields priority back to calendar/catalog for 4h.
+ if candidate is None:return False
+ try:
+  last=dt.datetime.fromisoformat(attempts['result_detail'])
+  if last.tzinfo is not None and dt.timedelta(0)<=now-last<dt.timedelta(hours=4):return False
+ except (KeyError,ValueError,TypeError):pass
+ try:
+  season=cache['seasons'][str(now.astimezone(TZ).year)]
+  checked=dt.datetime.fromisoformat(season['checkedAt'])
+  if checked.tzinfo is None or not dt.timedelta(0)<=now-checked<=dt.timedelta(hours=12):return False
+  if season.get('status') not in ('ok','partial'):return False
+  for e in season['events']:
+   if not isinstance(e,dict) or e.get('retainedPrevious') is not False or e.get('provider')!=PROVIDER or e.get('source')!='https://badmintonapi.com/documentation/calendar':continue
+   try:
+    stamp=dt.datetime.fromisoformat(e['observedAt'])
+    if stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=12):return True
+   except (KeyError,ValueError,TypeError):continue
+ except (KeyError,TypeError,ValueError,AttributeError):return False
+ return False
+
 def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None,player_names=()):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  if request is None and (not key.strip() or os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true'):
@@ -711,7 +734,9 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
   # On every other hour give a due next-season request first chance.
   # Otherwise a failing current-season response can starve next year.
   order=years if int(now.timestamp()//3600)%2==0 else years[::-1]
-  year=next((y for y in order if due(y)),None)
+  detail_priority=retry_ready('result_detail') and prioritize_result_detail(cache,now,candidate,attempts)
+  report['boundedDetailPriority']=detail_priority
+  year=None if detail_priority else next((y for y in order if due(y)),None)
   if year is not None and report['status'] in ('ok','partial'):
    if candidates:report['detailRecoveryStatus']='calendar_priority'
    q=calendar_events(optional_get(CALENDAR_URL+'?'+urllib.parse.urlencode({'year':year}),lambda:record_attempt(f'calendar:{year}')),year,dt.datetime.now(dt.timezone.utc) if request is None else now)
@@ -738,7 +763,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
     try:
      stamp=dt.datetime.fromisoformat(catalogs[kind]['checkedAt']);return stamp.tzinfo is None or now-stamp>=dt.timedelta(days=1) or stamp>now
     except (KeyError,ValueError,TypeError):return True
-   kind=next((k for k in CATALOG_URLS if catalog_due(k)),None)
+   kind=None if detail_priority else next((k for k in CATALOG_URLS if catalog_due(k)),None)
    if kind:
     try:
      if candidates:report['detailRecoveryStatus']='catalog_priority'

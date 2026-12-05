@@ -577,3 +577,32 @@ explicit=dict(object_summary,side1={'players':[{'id':'pl_a','name':'Explicit Pla
 row=Y['normalize_with_reference'](explicit,ref_clock,ref_index)
 assert row['a']=='Explicit Player Name' and len(row['playerIdentityEvidence'])==1
 print('PASS: cache-based ID-only player object recovery before optional detail calls')
+
+# Yesterday results expire at UTC rollover. When a fresh current-season
+# observation already exists, give one eligible detail candidate priority
+# over due catalogs and next season, then return to normal rotation.
+priority_event=dict(ref_event,observedAt=(ref_clock-dt.timedelta(hours=7)).isoformat())
+priority_cache={'schema':1,'seasons':{'2026':{'checkedAt':priority_event['observedAt'],'status':'partial','events':[priority_event]}}}
+assert Y['prioritize_result_detail'](priority_cache,ref_clock,summary,{})
+assert not Y['prioritize_result_detail'](priority_cache,ref_clock,None,{})
+assert not Y['prioritize_result_detail'](priority_cache,ref_clock,summary,{'result_detail':(ref_clock-dt.timedelta(hours=3)).isoformat()})
+assert Y['prioritize_result_detail'](priority_cache,ref_clock,summary,{'result_detail':(ref_clock-dt.timedelta(hours=4)).isoformat()})
+assert not Y['prioritize_result_detail'](priority_cache,ref_clock+dt.timedelta(hours=6),summary,{})
+for invalid in (dict(priority_event,retainedPrevious=True),dict(priority_event,source='https://example.invalid')):
+ bad_cache={'schema':1,'seasons':{'2026':dict(priority_cache['seasons']['2026'],events=[invalid])}}
+ assert not Y['prioritize_result_detail'](bad_cache,ref_clock,summary,{})
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[]
+ Y['save_json'](cache,priority_cache)
+ def priority_fetch(url):
+  calls.append(url)
+  if '/events/' in url:return {'data':match,'meta':{'as_of':ref_clock.isoformat()}}
+  if '/calendar' in url:return {'data':[],'meta':{'as_of':ref_clock.isoformat()}}
+  return {'data':[summary],'meta':{'as_of':ref_clock.isoformat()}}
+ rows,reports=Y['collect_free'](ref_clock,ref_day,cache,p/'quota.json',priority_fetch)
+ assert len(calls)==2 and '/events/' in calls[-1] and len(rows)==1
+ assert reports[0]['boundedDetailPriority'] is True and reports[0]['detailRecoveryStatus']=='recovered'
+ rows,reports=Y['collect_free'](ref_clock,ref_day,cache,p/'quota.json',priority_fetch)
+ assert len(calls)==4 and '/calendar' in calls[-1] and not rows
+ assert reports[0]['boundedDetailPriority'] is False
+print('PASS: bounded expiring-result priority, metadata refresh guard and unchanged optional call budget')
