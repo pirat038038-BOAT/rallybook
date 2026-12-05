@@ -51,6 +51,7 @@ on:
       - "scripts/build-daily-data.py"
       - "scripts/check-daily-reconcile.py"
       - "scripts/tennis-match-fields.py"
+      - "scripts/reviewed-tennis-catalogue-metadata.json"
       - "scripts/check-tennis-match-fields.py"
       - "dist/odds-history.html"
       - "dist/in-play.html"
