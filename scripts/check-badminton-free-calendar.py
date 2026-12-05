@@ -528,3 +528,17 @@ for bad in (dict(ref_event,retainedPrevious=True),dict(ref_event,observedAt=(ref
 duplicate={'schema':1,'seasons':{'2026':{'events':[ref_event,ref_event]}}}
 assert Y['tournament_reference'](ref_summary,duplicate,ref_clock)==(ref_summary,None)
 print('PASS: strict tournament reference recovery, detail eligibility, stale and ambiguous calendar guards')
+
+# A summary with a stable tournament ID can use the existing detail slot
+# even without a usable calendar. Only a complete matching detail is published.
+for tour in ('tr_test',{'id':'tr_test'}):
+ candidate=dict(summary,tournament=tour)
+ assert Y['detail_eligibility'](candidate,ref_clock,ref_day)=='eligible'
+ row=Y['recover_result_detail'](candidate,{'data':match,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+ assert row['sourceTournamentId']=='tr_test' and row['competition']=='Test'
+ try:Y['recover_result_detail'](candidate,{'data':dict(match,tournament={'id':'tr_other','name':'Test'}),'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+ except ValueError:pass
+ else:raise AssertionError('Mismatched detail tournament ID accepted')
+ for invalid_tour in ('Test',None,{'id':'tr_test','name':42}):
+  assert Y['detail_eligibility'](dict(candidate,tournament=invalid_tour),ref_clock,ref_day)=='tournament_identity'
+print('PASS: exact ID-only tournament detail eligibility without calendar and no name-only association')
