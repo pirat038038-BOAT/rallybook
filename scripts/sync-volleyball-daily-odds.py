@@ -38,16 +38,22 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
     groups=defaultdict(lambda:defaultdict(set))
     seen=set(); eligible=set(); incomplete=set(); conflicting=set()
     rejected=defaultdict(Counter)
+    invalid_ids=0
     def reject(record,reason):
         mid=record.get('matchId')
         if rejection_details is not None and isinstance(mid,str) and mid in index:rejected[mid][reason]+=1
     for r in records:
         if not isinstance(r,dict) or r.get("market")!="moneyline" or r.get("period") not in ("match","match-inplay") or r.get("unit")!="winner" or r.get("line") not in ("",None):
             continue
-        if isinstance(r.get("matchId"),str) and r["matchId"] in counts:seen.add(r["matchId"])
+        mid=r.get("matchId")
+        # An unhashable or malformed archive identity must not abort valid pairs.
+        if not isinstance(mid,str) or not mid.strip():
+            invalid_ids+=1
+            continue
+        if mid in counts:seen.add(mid)
         if r.get("identityVerified") is False or r.get("sourceConflicts") or r.get("conflict"):
             reject(r,"recordIdentityConflict");continue
-        m=index.get(r.get("matchId"))
+        m=index.get(mid)
         if not m or not m.get("a") or not m.get("b") or m["a"]==m["b"] or (r.get("a"),r.get("b"))!=(m.get("a"),m.get("b")):
             reject(r,"fixtureSidesMismatch");continue
         if any(norm(r.get(k)) in HISTORICAL for k in ("phase","stage")) or norm(r.get("observationBasis"))=="last_price_change":
@@ -81,7 +87,7 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
         if type(p) not in (int,float) or not 1<p<100000 or side not in ("A","B"):
             reject(r,"invalidPriceOrSelection");continue
         sid=r.get("sourceMatchId")
-        if sid is not None and not isinstance(sid,(str,int)):
+        if sid is not None and (type(sid) not in (str,int) or isinstance(sid,str) and not sid.strip()):
             reject(r,"invalidSourceMatchId");continue
         basis=r.get("observationBasis")
         if basis is not None and not isinstance(basis,str):
@@ -121,7 +127,8 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
             records_by_reason.update(rejected[mid])
             fixtures_by_reason.update(rejected[mid].keys())
         rejection_details.update(fixtures=len(mids),recordsByFirstRejectedGate=dict(sorted(records_by_reason.items())),
-                                 fixturesByRejectedGate=dict(sorted(fixtures_by_reason.items())))
+                                 fixturesByRejectedGate=dict(sorted(fixtures_by_reason.items())),
+                                 invalidArchiveMatchIds=invalid_ids)
     return best
 
 def apply(doc,archive,now):
@@ -185,7 +192,7 @@ def recover_superlega_round(doc,manifest,now):
             result["conflictingRows"]+=1;continue
         result["matchedRows"]+=1
         for k,v in values.items():
-            if not missing(row.get(k)):continue
+            if not missing(row.get(k)) or isinstance(evidence,dict) and k in evidence:continue
             row[k]=v
             if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
             row["fieldEvidence"][k]={"provider":"Lega Pallavolo Serie A","source":manifest["source"],
