@@ -1069,3 +1069,27 @@ bad_summary=dict(score_sample,homeScore={'current':1,'periods':{'period1':21}})
 assert not SA['final_score_gap'](SA['normalize'](bad_summary,score_day,score_stamp))
 assert not SA['final_score_gap'](SA['normalize'](dict(score_sample,status={'type':'finished','finish':'retired'}),score_day,score_stamp))
 print('PASS: SportsAPI badminton missing final totals recover only with exact corroborating regular detail')
+
+# A complete game sequence with missing winner and totals warrants an
+# exact result-detail query, not an inferred public final.
+no_final=copy.deepcopy(full)
+no_final.pop('winner')
+for k in ('homeScore','awayScore'):no_final[k].pop('current')
+missing_both=SA['normalize'](no_final,score_day,score_stamp)
+assert missing_both['status']=='unconfirmed' and missing_both['winner'] is None and missing_both['score']==[None,None]
+assert missing_both['sourceFinalScoreMissing']=={'winner':1,'score':[None,None],'basis':'complete_regular_game_counts'}
+assert SA['final_score_gap'](missing_both)
+assert SA['detail_targets']([missing_both],[score_day],0)==[missing_both]
+trial=copy.deepcopy(missing_both)
+assert SA['recover_detail'](trial,full,score_stamp)==1 and SA['valid_games'](trial)
+assert trial['score']==['2','0'] and trial['winner']==1
+# Different but valid detail series cannot replace observed games.
+other=copy.deepcopy(full)
+other['awayScore']['periods']['period2']=19
+trial=copy.deepcopy(missing_both)
+assert SA['recover_detail'](trial,other,score_stamp)==0 and trial['status']=='unconfirmed'
+assert not SA['final_score_gap'](dict(missing_both,periodScores=[['21'],['15']]))
+assert not SA['final_score_gap'](dict(missing_both,sourceFinalScoreMissing={'winner':2,'score':[None,None],'basis':'complete_regular_game_counts'}))
+for bad in (dict(no_final,winner='unknown'),dict(no_final,homeScore={'current':1,'periods':no_final['homeScore']['periods']}),dict(no_final,awayScore={'periods':{'period1':15}}),dict(no_final,stale=True)):
+ assert not SA['final_score_gap'](SA['normalize'](bad,score_day,score_stamp))
+print('PASS: SportsAPI badminton complete games target missing final evidence without inferring public results')
