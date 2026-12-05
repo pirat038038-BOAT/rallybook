@@ -401,6 +401,35 @@ def badminton_competition_key(value,with_category=False):
   if suffix:gender=suffix[1].lower();v=v[:suffix.start()].strip()
  key=identity(v)
  return (key,gender,discipline) if with_category else key
+def badminton_category_recovery(rows,now):
+ # Fill only missing fields from an explicit terminal source title, never
+ # from a player's name, the tournament's gender mix or a guessed default.
+ audit={'genderFilled':0,'disciplineFilled':0,'conflictingRows':0,'unverifiedRows':0}
+ missing=lambda v:v is None or isinstance(v,str) and v.strip().casefold() in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')
+ for row in rows:
+  key,gender,discipline=badminton_competition_key(row.get('competition'),with_category=True)
+  claims={'gender':gender,'discipline':discipline}
+  if not key or not any(claims.values()):continue
+  if any(value and not missing(row.get(field)) and (not isinstance(row[field],str) or row[field].strip().casefold()!=value) for field,value in claims.items()) or (gender=='mixed' and (discipline=='singles' or row.get('discipline')=='singles')) or (discipline=='singles' and row.get('gender')=='mixed'):
+   audit['conflictingRows']+=1;continue
+  gaps=[field for field,value in claims.items() if value and missing(row.get(field))]
+  if not gaps:continue
+  proofs=row.get('fieldEvidence',{})
+  if row.get('sourceConflicts') or not isinstance(proofs,dict) or any(field in proofs for field in gaps) or not all(isinstance(row.get(k),str) and row[k].strip() for k in ('id','provider','source','checkedAt')):
+   audit['unverifiedRows']+=1;continue
+  if any(isinstance(p,dict) and p.get('mappingConflict') and p.get('provider')==row['provider'] and p.get('source')==row['source'] for p in row.get('alsoReportedBy',[]) or []):
+   audit['unverifiedRows']+=1;continue
+  try:
+   stamp=dt.datetime.fromisoformat(row['checkedAt'].replace('Z','+00:00'))
+   if stamp.tzinfo is None or stamp>now:raise ValueError('Invalid timestamp')
+  except (TypeError,ValueError,AttributeError):
+   audit['unverifiedRows']+=1;continue
+  for field in gaps:
+   row[field]=claims[field]
+   row.setdefault('fieldEvidence',{})[field]={k:row[k] for k in ('provider','source','checkedAt')}
+   row['fieldEvidence'][field].update(sourceMatchId=row['id'],associationBasis='explicit_source_competition_category')
+   audit[field+'Filled']+=1
+ return audit
 def badminton_exact_association(a,b):
  # Names, complete kickoff, competition and known category must agree.
  # No fuzzy matching or name-only binding. Unknown fields may be filled.
@@ -1163,6 +1192,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    doc={'sport':sport,'date':day.isoformat(),'attemptedAt':checked,'matches':clean,'errors':errors,'coverage':'ESPN + Scores24 + AiScore + Betapilive'+('  + BWF import / SportsAPI (เมื่อได้รับอนุญาต)' if sport=='badminton' else '')+' · รวมทุกหน้าที่ดึงได้จากแต่ละแหล่ง ไม่รับรองว่าครบทุกลีกทั่วโลก','connectionStatus':'partial' if errors else 'ok','providerCounts':{p:sum(m['provider']==p for m in clean) for p in (['ESPN','Scores24','AiScore','Betapilive','BWF import','SportsAPI','Badminton API'] if sport=='badminton' else ['ESPN','Scores24','AiScore','Betapilive'])}}
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
    if sport=='badminton':
+    doc['categoryRecovery']=badminton_category_recovery(clean,dt.datetime.now(dt.timezone.utc))
     doc['tournamentCalendarCoverage']=BADMINTONAPI['enrich_fixture_calendar'](clean,badminton_calendar,dt.datetime.now(dt.timezone.utc))
     doc['duplicateReview']=badminton_duplicate_review(clean)
     doc['initialAliasReview']=badminton_initial_review(clean)
@@ -1179,6 +1209,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     available[day.isoformat()]['initialAliasReviewPairs']=doc['initialAliasReview']['uniqueReviewPairs']
     available[day.isoformat()]['doublesOrderReviewPairs']=doc['doublesOrderReview']['uniqueReviewPairs']
     available[day.isoformat()]['tournamentCalendarCoverage']=doc['tournamentCalendarCoverage']
+    available[day.isoformat()]['categoryRecovery']=doc['categoryRecovery']
   state['sports'][sport]={'dates':available,'coverage':doc['coverage'],'connectionStatus':doc['connectionStatus'],'sources':reports[sport],'lastAttemptAt':checked}
   if sport=='football':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
