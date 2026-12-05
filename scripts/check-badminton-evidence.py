@@ -142,6 +142,29 @@ with tempfile.TemporaryDirectory() as temp:
  p.write_text(json.dumps({'schema':1,'authorized':False,'matches':[x]}))
  assert I['load'](p,now)[1]['status']=='failed'
 print('PASS: authorized schedule input, Bangkok date, duplicates, invalid URLs and unknown prices')
+# Invalid newer or same-time observations must not resurrect old fixtures.
+with tempfile.TemporaryDirectory() as temp:
+ p=pathlib.Path(temp)/'feed.json'
+ def load_rows(items):
+  p.write_text(json.dumps({'schema':1,'authorized':True,'matches':items}))
+  return I['load'](p,now)
+ other=dict(x,matchId='m2')
+ for invalid in (dict(x,checkedAt='2026-11-30T21:00:00+07:00',start='bad'),
+                 dict(x,start='bad'),dict(x,checkedAt='bad')):
+  for items in ([x,invalid,other],[invalid,x,other]):
+   rows,report=load_rows(items)
+   assert [r['sourceMatchId'] for r in rows]==['m2']
+   assert report['blockedIdentityGroups']==1 and report['status']=='partial'
+ older=dict(x,checkedAt='2026-11-30T19:00:00+07:00',start='bad')
+ rows,report=load_rows([x,older])
+ assert len(rows)==1 and report['blockedIdentityGroups']==0
+ newer=dict(x,checkedAt='2026-11-30T21:00:00+07:00',status='cancelled')
+ rows,report=load_rows([newer,x])
+ assert len(rows)==1 and rows[0]['status']=='cancelled'
+ rows,report=load_rows([dict(x,eventId='a-b',matchId='c'),dict(x,eventId='a',matchId='b-c'),other])
+ assert len(rows)==1 and report['blockedIdentityGroups']==2
+print('PASS: order-of-play newer malformed updates, exact identity collision and independent valid fixture retention')
+
 
 # Documented optional source, strict fixture identity and no fabricated odds.
 SA=runpy.run_path(str(root/'scripts/badminton-sportsapi.py'))
