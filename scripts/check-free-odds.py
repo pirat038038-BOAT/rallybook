@@ -1786,7 +1786,25 @@ with tempfile.TemporaryDirectory() as tmp:
  assert audit['counts'].get('previouslyUnresolvedCandidate',0)==0
  assert audit['counts']['candidateCanonical']==2 and audit['counts']['notBound']==3
  assert doc==before and p.read_bytes()==raw
-print('PASS retained context conflicts and canonical ID transition review')
+ # Round-trip safety flags must survive retention; old catalogues without
+ # flags keep the existing behavior. No raw conflict payload is stored.
+ pending={'country':'France','kickoffConfirmed':False}
+ conflicted={'sourceConflicts':[{'private':'do not retain'}]}
+ assert M['football_source_context'](pending)==pending
+ assert M['football_source_context'](conflicted)=={'sourceConflicts':True}
+ assert M['football_source_context']({'kickoffConfirmed':'false'})=={}
+ assert M['football_source_context']({'kickoffConfirmed':True})=={'kickoffConfirmed':True}
+ safety={'sport':'football','checkedAt':doc['checkedAt'],'sourceCatalog':[
+  {**doc['sourceCatalog'][0],'state':'unmatched','matchId':None,'sourceContext':pending},
+  {**doc['sourceCatalog'][1],'state':'unmatched','matchId':None,'sourceContext':M['football_source_context'](conflicted)}]}
+ result=M['football_retained_mapping_replay'](safety,dist,replay_stamp)
+ assert result['counts']=={'notBound':2}
+ assert result['unboundReasons']=={'unconfirmed_participants_or_kickoff':1,'conflicting_canonical_identity':1}
+ source={'id':'overlay-safety','home':'Safe A','away':'Safe B','league':'Test League','kickoff_utc':'2026-12-05T10:00:00Z','in_play':False}
+ assert M['valid_supplemental'](source,'football',replay_stamp)
+ assert M['valid_supplemental']({**source,'kickoffConfirmed':False},'football',replay_stamp) is None
+ assert M['valid_supplemental']({**source,**conflicted},'football',replay_stamp) is None
+print('PASS retained context conflicts, safety flag round trip, overlay quarantine and canonical ID transition review')
 # Print the actual retained archive replay for CI visibility, without network
 # access, publishing data, or treating identity candidates as live coverage.
 retained=M['read'](M['ROOT']/'data/moviodds-mapping/football.json',{})
