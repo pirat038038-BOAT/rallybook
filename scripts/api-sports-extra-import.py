@@ -1297,14 +1297,24 @@ def basketball_reviewed_ncaa_proposals(valid,primary):
   if not stamp or stamp!=instant(e['start']) or stamp.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=e['day']:continue
   # A verified opposite-gender ESPN fixture is a different competition;
   # unknown context, conflicts and same-gender duplicates remain vetoes.
-  expected={M['textkey'](v) for v in e['canonicalTeams']}
+  ordered=[M['textkey'](v) for v in e['canonicalTeams']]
+  raw=[M['textkey'](v) for v in e['teams']]
+  if not all(ordered) or not all(raw) or len(set(ordered))!=2 or len(set(raw))!=2:continue
+  possible=[{a,b} for a in {raw[0],ordered[0]} for b in {raw[1],ordered[1]}]
+  source_candidates=[g for g in valid if instant(g.get('kickoff_utc'))==stamp and (M['country_key'](g.get('country')),g.get('leagueId'),g.get('league'))==scope and ({M['textkey'](g.get('home')),M['textkey'](g.get('away'))} in possible or (g.get('homeId'),g.get('awayId')) in (tuple(e['teamIds']),tuple(reversed(e['teamIds']))))]
+  if len(source_candidates)!=1:continue
   candidates=[]
   for r in primary:
    if instant(r.get('start'))!=stamp:continue
-   if {M['textkey'](r.get('a')),M['textkey'](r.get('b'))}!=expected:continue
    ctx=basketball_espn_ncaa_context(r)
    if ctx and ctx[0]!=gender:continue
-   candidates.append(r)
+   same_names={M['textkey'](r.get('a')),M['textkey'](r.get('b'))} in possible
+   # Verified ESPN team IDs expose duplicates even if names differ.
+   same_ids=False
+   if ctx:
+    ids=next(c['teamIds'] for c in r['sourceContexts'] if isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in ('basketball/mens-college-basketball','basketball/womens-college-basketball'))
+    same_ids=set(ids)==set(e['espnIds'])
+   if same_names or same_ids:candidates.append(r)
   if len(candidates)!=1:continue
   r=candidates[0]
   if r.get('id')!='espn-basketball-'+e['eventId'] or r.get('date')!=e['day'] or not basketball_espn_ncaa_scope(f,r):continue
