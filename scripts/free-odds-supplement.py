@@ -587,6 +587,10 @@ for division,aliases in {
  'romanialigaii':[('ASA Targu Mures','Targu Mures'),('CSM Olimpia Satu Mare','CSM Satu Mare')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Two retained 5 Dec 11:18 ICT single-candidate Czech top-flight reviews.
+# Scope club-name variants to the already normalized Czech Chance League.
+TEAM_ALIASES['football'].setdefault('czechchancefirstleague',[]).extend([
+ ('SK Artis Brno','Artis Brno'),('Slovacko','1. Slovacko'),('FK Jablonec','Jablonec')])
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.
@@ -762,6 +766,25 @@ def football_duplicate_evidence(m,index):
   'distinctIds':len(ids),'allExactKickoff':len(exact)==len(rows),
   'hasSourceConflicts':any(bool(r.get('sourceConflicts')) for r in rows),
   'status':'review_required'}
+def football_duplicate_candidate_details(m,index):
+ # Private review evidence only; independent links and original IDs are
+ # retained for review, never a new approved link or an odds transfer.
+ league=league_key(m.get('league'),'football');start=instant(m.get('kickoff_utc'))
+ h,a=(team_key(m.get(k),'football',league) for k in ('home','away'))
+ if not league or not start or not h or not a or h==a:return []
+ rows=[r for r in index.get((league,tuple(sorted((h,a)))),[]) if compatible_context(m,r) and instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
+ if len(rows)<2:return []
+ out=[]
+ for r in sorted(rows,key=lambda r:str(r['id']))[:10]:
+  t=instant(r['start']);ak,bk=(team_key(r.get(k),'football',league) for k in ('a','b'))
+  # Do not copy price records, arbitrary provider payloads or credentials.
+  url=r.get('source')
+  if not isinstance(url,str) or not re.fullmatch(r'https://[A-Za-z0-9.-]+(?::[0-9]+)?/[^?#\s]*',url):url=None
+  out.append({'matchId':r['id'],'provider':r.get('provider'),'fixture':fixture_signature(r),
+   'kickoffDifferenceSeconds':abs((t-start).total_seconds()),'reversed':(h,a)==(bk,ak),
+   'source':url,'sourceCheckedAt':r.get('checkedAt'),'status':r.get('status'),
+   'hasSourceConflicts':bool(r.get('sourceConflicts')),'pendingKickoff':PENDING_ESPN(r)})
+ return out
 def football_duplicate_review_report(catalog):
  queue=[{k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','duplicateEvidence')} for e in catalog if e.get('duplicateEvidence')]
  categories=Counter(e['duplicateEvidence']['classification'] for e in queue)
@@ -1536,6 +1559,7 @@ def import_board(payload,sport,stamp,dist=D):
     evidence=football_duplicate_evidence(m,scoped_index)
     if evidence:
      entry['duplicateEvidence']=evidence
+     entry['duplicateEvidence']['reviewCandidates']=football_duplicate_candidate_details(m,scoped_index)
      entry['state']='review_only'
    start=instant(m.get('kickoff_utc'))
    if start and start.astimezone(TZ).date()==day:today_diagnostics[diagnostic]+=1
