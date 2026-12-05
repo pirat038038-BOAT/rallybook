@@ -650,6 +650,10 @@ for division,aliases in {
  'malaysiasuperleague':[('DPMM FC','Brunei DPMM')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Dec 5 13:19 ICT retained review: one same-group, same-kickoff pair.
+# No alias for mismatched Hong Kong cup, Philippines league, or Turkish group.
+TEAM_ALIASES['football'].setdefault('turkiye3liggroup1',[]).extend([
+ ('Galataspor','Galata'),('Karabuk Idmanyurdu Spor','Karabuk Idman Yurdu')])
 # Dec 5 retained catalogue and Bangkok Dec 5–7 primary boards.
 # Explicit 2026-27 CAF group scopes only; do not conflate the two cups.
 FOOTBALL_PARENT_SCOPES.update({
@@ -990,7 +994,8 @@ def resolve_board(matches,rows,sport,approvals):
    reasons[sid]='approval_conflicts_with_automatic';continue
   result=reviewed or auto
   if result:
-   if sport=='football' and PENDING_ESPN(result):
+   # Explicitly unconfirmed kickoff is unsafe regardless of provider.
+   if sport=='football' and (PENDING_ESPN(result) or result.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False):
     reasons[sid]='unconfirmed_participants_or_kickoff';continue
    if sport in ('football','volleyball') and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
     reasons[sid]='conflicting_canonical_identity';continue

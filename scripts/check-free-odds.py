@@ -2311,3 +2311,22 @@ for a,b,pairs in [
  e=M['football_duplicate_evidence'](m,M['mapping_index'](rows,'football'))
  assert e and e['candidateCount']==len(rows),(a,b,e)
 print('PASS 10 scoped CAF/Belgian/German fixtures and six observed German duplicate clusters')
+
+
+# Retained 13:19 ICT same-competition review. Scoped aliases must not
+# resolve other groups, reserve teams, duplicate providers or shifted times.
+m=dict(id='turkish-review',league='Türkiye 3.Lig Group 1',home='Galataspor',away='Karabuk Idmanyurdu Spor',kickoff_utc='2026-12-05T10:00:00Z',country='Türkiye')
+r=dict(id='betapilive-football-6b0b4589cdd963bcfc41f42c',provider='BetapiLive',competition='Turkey. TFF 3. Lig. Group 1',a='Galata',b='Karabuk Idman Yurdu',start='2026-12-05T17:00:00+07:00',country='Türkiye')
+def bind_turkey_review(source,rows):
+ return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+assert bind_turkey_review(m,[r])['id']==r['id']
+assert bind_turkey_review({**m,'home':m['away'],'away':m['home']},[r])['_movioddsReversed']
+for change in ({'competition':'Turkey. TFF 3. Lig. Group 2'},{'a':'Galata U19'},{'b':'Karabuk Idman Yurdu II'},{'country':'Greece'},{'start':'2026-12-05T17:15:00+07:00'},{'sourceConflicts':['test']},{'kickoffConfirmed':False}):
+ assert not bind_turkey_review(m,[{**r,**change}]),change
+assert not bind_turkey_review(m,[r,{**r,'id':'scores24-football-turkish-duplicate'}])
+assert not bind_turkey_review({**m,'kickoffConfirmed':False},[r])
+for provider in ('ESPN','Betapilive','Scores24','AiScore','API-Football'):
+ assert not bind_turkey_review(m,[{**r,'provider':provider,'kickoffConfirmed':False}]),provider
+assert bind_turkey_review(m,[{**r,'kickoffConfirmed':True}])['id']==r['id']
+
+print('PASS retained Turkish group 1 fixture and eight ambiguity/context safeguards')
