@@ -29,6 +29,14 @@ class SyncTests(unittest.TestCase):
     def test_live_only(self):
         self.assertEqual(apply([fixture(status="live",start="2026-11-30T14:00:00Z")],[quote("A"),quote("B")])["changed"],0)
         self.assertEqual(apply([fixture(status="live",start="2026-11-30T14:00:00Z")],[quote("A",phase="live"),quote("B",phase="live")])["changed"],1)
+    def test_placeholder_bookmaker_not_projected(self):
+        for book in ("null","None","TBD","undefined","—","-","ไม่ระบุ","ไม่มีข้อมูล"):
+            m=fixture()
+            result=apply([m],[quote(s,bookmaker=book) for s in ("A","B")])
+            self.assertEqual(result["changed"],0,book)
+            self.assertEqual(result["activeArchiveRejectionDetails"]["recordsByFirstRejectedGate"],{"unnamedBookmaker":2})
+        self.assertEqual(apply([fixture()],[quote(s,bookmakerStatus="not_disclosed") for s in ("A","B")])["changed"],0)
+
     def test_no_overwrite_existing_newer(self):
         m=fixture(prices=[2.0,1.8],priceInfo=dict(sameBookmaker=True,phase="prematch",checkedAt="2026-11-30T14:45:00Z",sides=[dict(bookmaker="Book",price=2.0),dict(bookmaker="Book",price=1.8)]))
         self.assertEqual(apply([m],[quote("A"),quote("B")])["changed"],0)
