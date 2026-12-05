@@ -22,6 +22,7 @@ class BackupCatalog:
         if os.name=="posix" and self.path.stat().st_mode & 0o077:
             raise ValueError("Catalog permissions must be private")
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS backup_history (
                 id INTEGER PRIMARY KEY,
                 created_utc TEXT NOT NULL,
@@ -33,13 +34,23 @@ class BackupCatalog:
                 verified_utc TEXT,
                 verification TEXT CHECK(verification IN ('match','mismatch','unavailable'))
             )""")
+            columns={r["name"] for r in db.execute("PRAGMA table_info(backup_history)")}
+            if "key_id" not in columns:
+                db.execute("ALTER TABLE backup_history ADD COLUMN key_id TEXT")
+            db.execute("COMMIT")
 
     def connect(self):
         db=sqlite3.connect(self.path,timeout=10,isolation_level=None)
         db.row_factory=sqlite3.Row
         return closing(db)
 
-    def create(self, source, destination, kind="manual"):
+    def create(self, source, destination, kind="manual", *, keyring=None):
+        """Legacy plaintext backups remain supported; supply keyring for encryption."""
+        if keyring is not None:
+            from .backup_keyring import BackupKeyring
+            if not isinstance(keyring,BackupKeyring):
+                raise ValueError("Invalid backup keyring")
+        key_id=None if keyring is None else keyring.active_id
         source=Path(source).resolve()
         destination=Path(destination).resolve()
         if kind not in ("manual","daily","weekly","monthly","yearly"):
@@ -47,10 +58,15 @@ class BackupCatalog:
         if self.path in (source,destination):
             raise ValueError("Catalog must be separate")
         with self.connect() as db:
-            entry=db.execute("INSERT INTO backup_history(created_utc,kind,name,status) VALUES (?,?,?,'pending')",
-                (utc_now(),kind,destination.name)).lastrowid
+            entry=db.execute("INSERT INTO backup_history(created_utc,kind,name,status,key_id) VALUES (?,?,?,'pending',?)",
+                (utc_now(),kind,destination.name,key_id)).lastrowid
         try:
-            result=backup_database(source,destination)
+            if keyring is None:
+                result=backup_database(source,destination)
+            else:
+                result,used_id=keyring.create(source,destination)
+                if used_id!=key_id:
+                    raise ValueError("Backup key identifier changed")
             meta=backup_metadata(result)
             with self.connect() as db:
                 db.execute("UPDATE backup_history SET size_bytes=?,sha256=?,status='success' WHERE id=?",
@@ -60,6 +76,30 @@ class BackupCatalog:
                 db.execute("UPDATE backup_history SET status='failed' WHERE id=?",(entry,))
             raise
         return entry
+
+    def restore_encrypted(self, entry, source, destination, keyring):
+        """Offline restore using private catalog metadata and an authenticated key."""
+        from .backup_keyring import BackupKeyring
+        if type(entry) is not int or entry<1 or not isinstance(keyring,BackupKeyring):
+            raise ValueError("Invalid restore request")
+        source=Path(source).resolve(strict=True)
+        destination=Path(destination).resolve()
+        if self.path in (source,destination):
+            raise ValueError("Catalog must be separate")
+        with self.connect() as db:
+            row=db.execute("SELECT name,sha256,status,key_id FROM backup_history WHERE id=?",(entry,)).fetchone()
+        if not row or row["status"]!="success" or not row["key_id"] or source.name!=row["name"]:
+            raise ValueError("Encrypted backup record does not match")
+        if not verify_backup_checksum(source,row["sha256"]):
+            raise ValueError("Backup checksum mismatch")
+        candidate=keyring.restore(source,destination,row["key_id"])
+        try:
+            if not verify_backup_checksum(source,row["sha256"]):
+                raise ValueError("Backup changed during restore")
+            return candidate
+        except BaseException:
+            candidate.unlink(missing_ok=True)
+            raise
 
     def history(self, limit=100):
         if type(limit) is not int or not 1<=limit<=1000:
