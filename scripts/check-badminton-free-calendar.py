@@ -643,3 +643,19 @@ with tempfile.TemporaryDirectory() as td:
  rows,reports=Y['collect_free'](ref_clock,ref_day,cache,p/'quota.json',named_fetch)
  assert len(calls)==2 and len(rows)==1 and reports[0]['detailRecoveredMatches']==1
 print('PASS: named tournament corroboration through exact event detail, duplicate quarantine and unchanged request limit')
+
+# Equivalent normalized observations with different reconstruction proofs
+# are not conflicting results. Direct evidence supersedes reconstruction.
+for data in ([match,dict(match,tournament='tr_test')],[dict(match,tournament='tr_test'),match],[match,object_summary],[object_summary,match]):
+ rows,report=Y['collect'](ref_clock,ref_day,fetch=lambda:{'data':data,'meta':{'as_of':ref_clock.isoformat()}},enabled=True,player_reference=ref_index,tournament_cache=ref_cache)
+ assert len(rows)==1 and report['rejected']==0 and report['conflictingIds']==0
+ assert not rows[0].get('playerIdentityEvidence') and not rows[0].get('tournamentIdentityEvidence')
+for data in ([dict(match,tournament='tr_test'),dict(match,tournament={'id':'tr_test','name':'Different Open'})],[object_summary,dict(match,side1={'players':[{'id':'pl_a','name':'Other Player'}]})]):
+ rows,report=Y['collect'](ref_clock,ref_day,fetch=lambda:{'data':data,'meta':{'as_of':ref_clock.isoformat()}},enabled=True,player_reference=ref_index,tournament_cache=ref_cache)
+ assert not rows and report['rejected']==2 and report['conflictingIds']==1
+for original in (summary,dict(summary,tournament={'id':'tr_test','name':' Test '})):
+ assert Y['recover_result_detail'](original,{'data':match,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)['competition']=='Test'
+ try:Y['recover_result_detail'](original,{'data':dict(match,tournament={'id':'tr_test','name':'Different Open'}),'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+ except ValueError:pass
+ else:raise AssertionError('Contradictory title with matching tournament ID accepted')
+print('PASS: equivalent reconstructed results deduplicate; conflicting identities and supplied tournament titles remain rejected')

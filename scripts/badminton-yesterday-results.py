@@ -174,6 +174,11 @@ def recover_result_detail(original,payload,now,days):
  original_id=result_tournament_id(original_tour)
  if original_id is not None:
   if original_id!=detail['tournament']['id']:raise ValueError('Conflicting detail tournament')
+  # A supplied title is an independent claim, even with a matching ID.
+  # Do not silently replace a contradictory explicit or calendar title.
+  if isinstance(original_tour,dict) and original_tour.get('name') not in (None,''):
+   title=lambda v:' '.join(v.split()).casefold()
+   if title(original_tour['name'])!=title(detail['tournament']['name']):raise ValueError('Conflicting detail tournament')
  else:
   label=detail_tournament_label(original_tour)
   if not label or label!=detail_tournament_label(detail['tournament']['name']):raise ValueError('Conflicting detail tournament')
@@ -322,13 +327,22 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
    if tournament_proof:row['tournamentIdentityEvidence']=tournament_proof
    if row['date'] not in days:outside+=1
    if mid in conflicts:raise ValueError('Conflicting ID')
-   if mid in rows and rows[mid]!=row:
+   # Different recovery provenance is not a different match observation.
+   # Require every substantive normalized field to match, then prefer
+   # the directly supplied identities over cached reconstructions.
+   evidence_keys={'tournamentIdentityEvidence','playerIdentityEvidence'}
+   comparable=lambda r:{k:v for k,v in r.items() if k not in evidence_keys}
+   if mid in rows and comparable(rows[mid])!=comparable(row):
     # Quarantine every observation for this ID, including prior exact repeats.
     # The conflicting new row is counted by the exception handler below.
     conflicts.add(mid);rows.pop(mid)
     prior=seen_counts.pop(mid);rejected+=prior
     reasons['conflicting_source_id']=reasons.get('conflicting_source_id',0)+prior
     raise ValueError('Conflicting ID')
+   if mid in rows:
+    # Preserve the proof of whichever reconstruction remains necessary.
+    for k in evidence_keys:
+     if k not in rows[mid] or k not in row:row.pop(k,None)
    rows[mid]=row;seen_counts[mid]=seen_counts.get(mid,0)+1
   except (ValueError,TypeError,KeyError,AttributeError) as e:
    rejected+=1
