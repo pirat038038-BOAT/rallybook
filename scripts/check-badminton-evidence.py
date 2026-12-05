@@ -1000,3 +1000,28 @@ for q in (dict(guard_q,stage='history'),dict(guard_q,phase='Historical'),dict(gu
  assert guard['selected_quote_state'](row,guard_now)=='unverified'
 assert guard['quote_state'](dict(guard_q,sides=[{'price':1.8,'bookmaker':'Book-A'},{'price':2.1,'bookmaker':'Book A'}]),guard_now)=='unverified'
 print('PASS: shared badminton quote quality rejects placeholder, historical and disputed evidence without conflating distinct named bookmakers')
+
+# Exact-source quote classification and shared quality must agree. Keep
+# original labels and never derive a bookmaker from the opposing side.
+exact_ctx={'source':'https://scores24.live/en/badminton/m-guard-test','providerMatchId':'123','teamIds':['a','b'],'sourceTeamIds':['a','b']}
+def exact_sample(a,b,sport='badminton'):
+ return {'sport_slug':sport,'slug':'guard-test','id':123,'markets':[{'name':'w1','value':1.8,'bookmaker':a},{'name':'w2','value':2.1,'bookmaker':b}]}
+for placeholder in ('not__disclosed','N.A.','TBA','—','no data'):
+ raw=exact_sample({'name':placeholder},{'name':placeholder})
+ parsed=MKT['quote'](raw,'badminton',exact_ctx,guard_now.isoformat())
+ assert parsed['bookmakerStatus']=='not_disclosed' and parsed['sameBookmaker'] is None
+ assert MKT['badminton_market_gap'](raw,parsed,exact_ctx)=='bookmaker_not_disclosed'
+ assert guard['quote_state'](parsed,guard_now)=='unverified'
+raw=exact_sample({'name':'Book A','id':7},{'name':'book  a','id':'7'})
+parsed=MKT['quote'](raw,'badminton',exact_ctx,guard_now.isoformat())
+assert parsed['sameBookmaker'] is True and parsed['sides'][1]['bookmaker']=='book  a'
+assert guard['quote_state'](parsed,guard_now)=='fresh'
+assert MKT['badminton_market_gap'](raw,parsed,exact_ctx)=='named_same_bookmaker_pair'
+for right in ({'name':'Book-A','id':7},{'name':'Book A','id':8}):
+ raw=exact_sample({'name':'Book A','id':7},right)
+ parsed=MKT['quote'](raw,'badminton',exact_ctx,guard_now.isoformat())
+ assert parsed['sameBookmaker'] is False and guard['quote_state'](parsed,guard_now)=='unverified'
+ assert MKT['badminton_market_gap'](raw,parsed,exact_ctx)=='different_bookmakers'
+raw=exact_sample({'name':'Book A'},{'name':'book a'},'volleyball')
+assert MKT['quote'](raw,'volleyball',exact_ctx,guard_now.isoformat())['sameBookmaker'] is False
+print('PASS: badminton exact-source labels share quality rules without inventing names or merging conflicting bookmaker IDs')
