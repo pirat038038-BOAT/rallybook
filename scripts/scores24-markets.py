@@ -1,7 +1,8 @@
 """Public, unauthenticated match markets used by Scores24's own visible frontend.
 No API keys, page tokens, affiliates or script execution. Unattributed prices stay unattributed.
 """
-import re,urllib.parse,datetime as dt
+import re,urllib.parse,datetime as dt,pathlib,runpy
+BADMINTON_QUALITY=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('badminton-data-quality.py')))
 from collections import defaultdict
 BASE='https://scores24.live/rapi/localized/matches/markets';SLUG={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton'}
 def request_url(sport,slugs):
@@ -59,13 +60,29 @@ def winner_coverage_gap(row,sport,now):
  # A full winner market needs all outcomes from one identified bookmaker.
  def price(v):return type(v) in (int,float) and 1<v<100000
  def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed','not_disclosed','n/a','-') else None
+ if sport=='badminton':
+  if row.get('sourceConflicts') or row.get('status') not in ('scheduled','live'):return 2
+  kickoff=BADMINTON_QUALITY['timestamp'](row.get('start'))
+  if not kickoff or row['status']=='scheduled' and now>=kickoff:return 2
+  offers=list(row.get('priceQuotes') or [])
+  # A selected-only quote must agree with the displayed pair.
+  selected=BADMINTON_QUALITY['selected_quote_state'](row,now)
+  if selected in ('fresh','stale'):offers.append(row['priceInfo'])
+  stale=False
+  for q in offers:
+   if not isinstance(q,dict) or q.get('sourceConflicts') or q.get('conflict') or not BADMINTON_QUALITY['row_binding_matches'](row,q) or not BADMINTON_QUALITY['phase_compatible'](row,q):continue
+   stamp=BADMINTON_QUALITY['timestamp'](q.get('checkedAt'))
+   if not stamp or row['status']=='live' and stamp<kickoff:continue
+   status=BADMINTON_QUALITY['quote_state'](q,now)
+   if status=='fresh':return 0
+   if status=='stale':stale=True
+  return 1 if stale else 2
  if sport=='volleyball' and row.get('sourceConflicts'):return 2
  offers=list(row.get('priceQuotes') or [])
  if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
  stale=False
  for q in offers:
   if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:continue
-  if sport=='badminton' and q.get('identityVerified') is not True:continue
   if sport=='volleyball':
    if q.get('sourceConflicts') or q.get('conflict'):continue
    norm=lambda v:str(v or '').strip().casefold().replace('-','_').replace(' ','_')
@@ -80,10 +97,6 @@ def winner_coverage_gap(row,sport,now):
    if kickoff.tzinfo is None or row.get('status')=='scheduled' and now>=kickoff:continue
   if any(str(q.get(k) or '').strip().casefold() in ('opening','open','previous','closing','close','final') for k in ('phase','stage')):continue
   if str(q.get('observationBasis') or '').strip().casefold()=='last_price_change':continue
-  if sport=='badminton':
-   phase=str(q.get('phase') or '').strip().casefold();stage=str(q.get('stage') or '').strip().casefold()
-   live=phase in ('live','inplay','in_play') or stage in ('live','inplay','in_play') or q.get('inPlay') is True
-   if row.get('status')=='live' and not live or row.get('status')=='scheduled' and live:continue
   sides=q.get('sides') or []
   if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) and price(s.get('price')) for s in sides):continue
   name=book(sides[0].get('bookmaker'))
@@ -119,7 +132,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    attempted=check.get('attemptedAt') or check.get('checkedAt') or ''
    # Older volleyball deferrals recorded the skip time as a request attempt.
    # Only new, explicitly separated deferrals carry valid preserved timestamps.
-   if sport=='volleyball' and check.get('status')=='deferred' and not check.get('deferredAt'):attempted=''
+   if sport in ('badminton','volleyball') and check.get('status')=='deferred' and not check.get('deferredAt'):attempted=''
    active=str(row.get('status') or '').strip().casefold() in ('scheduled','live','upcoming','not_started')
    gap=winner_coverage_gap(row,sport,now)
    # For badminton, tomorrow's scheduled price gaps are more useful than

@@ -49,7 +49,7 @@ assert P['ordered_slugs'](queue,today,state)==['gap-b','priced-a','gap-a','price
 
 # Strict fresh named-bookmaker recovery, independent of provider request budget.
 clock=dt.datetime(2026,11,17,1,tzinfo=dt.timezone.utc)
-valid={'market':'match_winner','identityVerified':True,'phase':'source_display','checkedAt':'2026-11-17T00:30:00Z','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
+valid={'market':'match_winner','source':'https://scores24.live/','identityVerified':True,'phase':'source_display','checkedAt':'2026-11-17T00:30:00Z','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
 gap=P['winner_coverage_gap']
 def withq(q):return {**row,'priceQuotes':[q]}
 assert gap(withq(valid),'basketball',clock)==0
@@ -58,7 +58,8 @@ football={**valid,'draw':3.4,'drawBookmaker':'Book A'}
 assert gap(withq(football),'football',clock)==0
 assert gap(withq({**football,'drawBookmaker':'Other'}),'football',clock)==2
 assert gap(dict(withq({**valid,'checkedAt':'2026-11-16T23:59:59Z'}),start='2026-11-17T02:00:00Z'),'volleyball',clock)==1
-assert gap(withq({**valid,'checkedAt':'2026-11-17T00:00:00Z'}),'badminton',clock)==0
+assert gap(dict(withq({**valid,'checkedAt':'2026-11-17T00:00:00Z'}),start='2026-11-17T02:00:00Z'),'badminton',clock)==0
+assert gap(withq(valid),'badminton',clock)==2  # scheduled kickoff already passed
 assert gap(withq({**valid,'checkedAt':'2026-11-17T01:00:01Z'}),'basketball',clock)==2
 assert gap(withq({**valid,'checkedAt':'2026-11-17T00:30:00'}),'basketball',clock)==2
 assert gap(withq({**valid,'phase':'opening'}),'basketball',clock)==2
@@ -86,11 +87,12 @@ print('PASS: explicit bookmaker rejection, placeholder names and normalized obse
 
 # Badminton: new next-day schedules outrank terminal/historical records.
 future_queue={'today-gap':entry('today-gap'),'today-fresh':entry('today-fresh',valid),'tomorrow-gap':entry('tomorrow-gap',date='2026-11-18'),'tomorrow-fresh':entry('tomorrow-fresh',valid,date='2026-11-18'),'day2-gap':entry('day2-gap',date='2026-11-19'),'terminal':entry('terminal',status='completed'),'yesterday':entry('yesterday',date='2026-11-16',status='completed')}
-assert P['ordered_recovery_slugs'](future_queue,today,{},'badminton',clock)==['today-gap','today-fresh','tomorrow-gap','day2-gap','tomorrow-fresh','terminal','yesterday']
-assert gap(withq({k:v for k,v in valid.items() if k!='identityVerified'}),'badminton',clock)==2
+badminton_queue={slug:[(dict(r,start=r['date']+'T02:00:00Z'),c) for r,c in entries] for slug,entries in future_queue.items()}
+assert P['ordered_recovery_slugs'](badminton_queue,today,{},'badminton',clock)==['today-gap','today-fresh','tomorrow-gap','day2-gap','tomorrow-fresh','terminal','yesterday']
+assert gap(dict(withq({k:v for k,v in valid.items() if k!='identityVerified'}),start='2026-11-17T02:00:00Z'),'badminton',clock)==2
 assert gap(dict(withq(valid),status='live'),'badminton',clock)==2
 assert gap(dict(withq(dict(valid,phase='live')),status='live'),'badminton',clock)==0
-assert gap(withq(dict(valid,phase='live')),'badminton',clock)==2
+assert gap(dict(withq(dict(valid,phase='live')),start='2026-11-17T02:00:00Z'),'badminton',clock)==2
 print('PASS: upcoming badminton priority and strict live/identity coverage gaps')
 
 # Volleyball: prioritize upcoming matches without sacrificing same-day freshness.
