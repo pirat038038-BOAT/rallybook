@@ -6,7 +6,7 @@ import sqlite3
 from .store import RevisionConflict
 from urllib.parse import parse_qs
 
-def create_app(store, origin, *, backup_catalog=None, admin_users=()):
+def create_app(store, origin, *, backup_catalog=None, schedule_monitor=None, admin_users=()):
     if isinstance(admin_users,str):
         raise ValueError('Use an explicit collection of authenticated admin identities')
     admins=frozenset(admin_users)
@@ -25,6 +25,23 @@ def create_app(store, origin, *, backup_catalog=None, admin_users=()):
         method=env.get("REQUEST_METHOD")
         path=env.get("PATH_INFO")
         try:
+            if path in ("/api/protection/admin/backup-plan","/api/protection/admin/backup-interrupted"):
+                if schedule_monitor is None:
+                    return reply("404 Not Found",{"error":"not_found"})
+                if user not in admins:
+                    return reply("403 Forbidden",{"error":"admin_required"})
+                if method!="GET":
+                    return reply("405 Method Not Allowed",{"error":"read_only"})
+                query=parse_qs(env.get("QUERY_STRING",""),keep_blank_values=True)
+                if path.endswith("/backup-plan"):
+                    if set(query)!={"start","end"} or any(len(v)!=1 for v in query.values()):
+                        raise ValueError("Invalid schedule query")
+                    return reply("200 OK",schedule_monitor.plan_actual(query["start"][0],query["end"][0]))
+                if set(query)-{"stale_hours"} or any(len(v)!=1 for v in query.values()):
+                    raise ValueError("Invalid interrupted query")
+                hours=int(query.get("stale_hours",["24"])[0])
+                rows=schedule_monitor.review_interrupted(stale_hours=hours)
+                return reply("200 OK",{"stale_hours":hours,"records":rows,"returned_count":len(rows),"limit":1000})
             if path in ("/api/protection/admin/backup-summary","/api/protection/admin/backup-series"):
                 if backup_catalog is None:
                     return reply("404 Not Found",{"error":"not_found"})
