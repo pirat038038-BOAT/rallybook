@@ -358,6 +358,12 @@ function footballCoverageHtml(report) {
     return '<tr><th>'+label+'</th><td>'+gap(m?.recordedFullMatchCount)+'</td><td>'+gap(m?.freshFullMatchCount)+'</td></tr>';
    }).join('')+'</tbody></table></details>';
  }
+ const history=report?.footballHistoricalRecovery;
+ if(history&&history.networkRequests===0&&[history.historicalBoardFiles,history.visited,history.deferred,history.archiveMissing,history.invalidBoard,history.invalidArchive,history.cacheHit,history.replayed,history.eligibleRows].every(count)&&history.visited+history.deferred===history.historicalBoardFiles&&history.archiveMissing+history.invalidBoard+history.invalidArchive+history.cacheHit+history.replayed===history.visited){
+  const markets=[['Double Chance','doubleChance'],['Asian Handicap','handicap'],['Over/Under','totals']];
+  const rows=markets.map(([label,k])=>'<tr><th>'+label+'</th><td>'+fraction(history.projectedFieldPresence?.[k],history.eligibleRows)+'</td><td>'+esc(count(history.changes?.[k])?history.changes[k]:0)+'</td><td>'+esc(count(history.changes?.[k+'Quarantined'])?history.changes[k+'Quarantined']:0)+'</td></tr>');
+  html+='<details><summary>ความคืบหน้ากู้ราคาย้อนหลัง</summary><p>ก่อนวันที่ '+esc(history.beforeDate)+' · ตรวจ '+esc(history.checkedAt)+' · ตรวจไฟล์ '+history.visited+' / '+history.historicalBoardFiles+' · ประมวลผลใหม่ '+history.replayed+' · ใช้ผลเดิม '+history.cacheHit+' · ไม่มีคลังราคา '+history.archiveMissing+' · รอตรวจ '+history.deferred+' · ไฟล์ผิดรูปแบบ '+(history.invalidBoard+history.invalidArchive)+'</p><p>จำนวนช่องราคาที่มีอยู่บนแผ่นข้อมูลย้อนหลังซึ่งตรวจได้ ไม่ใช่ความครอบคลุมราคาจากต้นทางทั้งหมด · ไม่เรียก API เพิ่ม</p><table><thead><tr><th>ตลาด</th><th>มีช่องราคาบนฐานย้อนหลัง</th><th>เพิ่มรอบนี้</th><th>ระงับรอบนี้</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></details>';
+ }
  const recovery=report?.recoveryPlanning?.sports?.football;
  if(report?.recoveryPlanning?.status==='ok'&&recovery?.marketGaps&&count(odds?.matches)&&odds.matches>0){
   const labels=[['1X2','1x2'],['Double Chance','doubleChance'],['Asian Handicap','explicitAsianHandicap'],['Handicap รวม','handicap'],['Over/Under','totals'],['Correct Score (มีข้อมูล)','correctScore'],['Odd/Even','oddEven']];
