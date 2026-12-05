@@ -219,12 +219,12 @@ def recover_football_history(dist, today, now, cache=None, deadline=None):
         # Other jobs update check times on old days. Only identity, conflicting
         # evidence or the markets that this projection fills require a replay.
         def board_hash():
-            keys = ['id', 'a', 'b', 'sourceConflicts', *(field for field, _ in FOOTBALL_MARKETS.values())]
+            keys = ['id', 'a', 'b', 'provider', 'date', 'time', 'start', 'kickoffConfirmed', 'sourceConflicts', *(field for field, _ in FOOTBALL_MARKETS.values())]
             data = [[r.get(k) for k in keys] for r in rows]
             return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
         if cache is not None:
             archive_hash = hashlib.sha256(archive_path.read_bytes()).hexdigest()
-            if cache.get(day) == [2, archive_hash, board_hash()]:
+            if cache.get(day) == [3, archive_hash, board_hash()]:
                 continue
         archive = read(archive_path)
         if archive.get('sport') != 'football' or archive.get('date') != day or not isinstance(archive.get('records'), list):
@@ -232,15 +232,25 @@ def recover_football_history(dist, today, now, cache=None, deadline=None):
         projections = [dict(row) for row in rows]
         football_market_quotes(projections, archive['records'], now)
         additions = collections.Counter()
+        # Previously projected values must not survive a new identity conflict,
+        # pending kickoff, or duplicated canonical ID. Do not otherwise erase
+        # retained historical prices just because the archive has been trimmed.
+        ids = collections.Counter(row.get('id') for row in rows)
         for row, projected in zip(rows, projections):
+            blocked = bool(row.get('sourceConflicts') or PENDING_ESPN(row) or not row.get('id') or ids[row.get('id')]!=1)
             for market, (field, _) in FOOTBALL_MARKETS.items():
+                if blocked:
+                    if field in row:
+                        row.pop(field)
+                        additions[market+'Quarantined'] += 1
+                    continue
                 if row.get(field) is None and projected.get(field) is not None:
                     row[field] = projected[field]
                     additions[market] += 1
         if additions:
             save(path, board)
         if cache is not None:
-            cache[day] = [2, archive_hash, board_hash()]
+            cache[day] = [3, archive_hash, board_hash()]
         result[day] = dict(additions)
     return result
 

@@ -1902,3 +1902,42 @@ with tempfile.TemporaryDirectory() as tmp:
  assert result['marketGaps']['explicitAsianHandicap']['gapAfterAllActiveRecovery']==3
  assert result['activeRecoveryCandidates']==1
 print('PASS football recovery action counts and quarantine of unconfirmed fixtures')
+
+
+# Historical projection must invalidate its cache on changed kickoff
+# evidence and quarantine only fields on conflicting canonical fixtures.
+history_bridge=runpy.run_path(str(M['ROOT']/'scripts/bridge-daily-odds.py'))
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-04'
+ now=M['instant']('2026-12-05T04:30:00Z')
+ row=dict(id='espn-football-123',provider='ESPN',date=day,time='19:00',start=day+'T12:00:00Z',a='Alpha',b='Beta',status='completed',score=['2','1'],winner=1,kickoffConfirmed=True)
+ quotes=[dict(matchId=row['id'],a=row['a'],b=row['b'],market='handicap',sourceMarketName='asian handicap',unit='goals',line=-0.5,selection=side,price=price,provider='MoviOdds',source='https://moviodds.com/odds?sport=soccer',observationBasis='market_polled_at',bookmaker='bet365',sourceMatchId='12345',period='match',phase='source_display',stage='prematch',checkedAt=day+'T11:00:00Z') for side,price in [('A',1.9),('B',2.0)]]
+ board_path=dist/'sports-daily'/'football'/(day+'.json.gz')
+ archive_path=dist/'odds-history'/'football'/(day+'.json.gz')
+ M['save'](board_path,{'sport':'football','date':day,'matches':[row]})
+ M['save'](archive_path,{'sport':'football','date':day,'records':quotes})
+ cache={}
+ recover=history_bridge['recover_football_history']
+ assert recover(dist,'2026-12-05',now,cache)=={day:{'handicap':1}}
+ assert cache[day][0]==3
+ saved=M['read'](board_path,{})
+ assert saved['matches'][0]['asianHandicapQuote']['line']==-0.5
+ original_archive=archive_path.read_bytes()
+ assert recover(dist,'2026-12-05',now,cache)=={}
+ saved['matches'][0]['kickoffConfirmed']=False
+ M['save'](board_path,saved)
+ assert recover(dist,'2026-12-05',now,cache)=={day:{'handicapQuarantined':1}}
+ fixed=M['read'](board_path,{})['matches'][0]
+ assert 'asianHandicapQuote' not in fixed and fixed['score']==['2','1'] and fixed['winner']==1
+ assert archive_path.read_bytes()==original_archive
+ assert recover(dist,'2026-12-05',now,cache)=={}
+ fixed['kickoffConfirmed']=True
+ M['save'](board_path,{'sport':'football','date':day,'matches':[fixed]})
+ assert recover(dist,'2026-12-05',now,cache)=={day:{'handicap':1}}
+ saved=M['read'](board_path,{})
+ saved['matches'].append(dict(saved['matches'][0]))
+ M['save'](board_path,saved)
+ assert recover(dist,'2026-12-05',now,cache)=={day:{'handicapQuarantined':2}}
+ assert all('asianHandicapQuote' not in r for r in M['read'](board_path,{})['matches'])
+ assert archive_path.read_bytes()==original_archive
+print('PASS historical football replay cache, kickoff and duplicate quarantine, archive and result preservation')
