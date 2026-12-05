@@ -117,6 +117,8 @@ class SourceBoard(unittest.TestCase):
    self.assertFalse(preview['saved']);self.assertEqual(can.read_bytes(),before)
    result=run(DAY,d,True)
    self.assertTrue(result['saved'])
+   self.assertTrue(result['protectedFieldsVerified'])
+   self.assertTrue(result['readbackVerified'])
    self.assertEqual(src.read_bytes(),source_before)
    saved=B['M']['read'](can,{})['matches'][0]
    self.assertEqual(saved['halfScores'],[[40,30],[40,30]])
@@ -124,6 +126,27 @@ class SourceBoard(unittest.TestCase):
    after=can.read_bytes()
    self.assertFalse(run(DAY,d,True)['saved'])
    self.assertEqual(can.read_bytes(),after)
+ def test_backfill_protected_field_validation(self):
+  backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
+  check=backfill['verified_delta']
+  g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+  before=G['board']();doc=B['snapshot']([g],before['matches'],DAY,STAMP)
+  after=copy.deepcopy(before)
+  result=B['recover_retained_results'](after,doc,STAMP)
+  self.assertEqual(result['changedFixtures'],1)
+  self.assertTrue(check(before,after,result['changes']))
+  for field,value in [('score',['0','0']),('status','live'),('prices',[1.8,2.1]),('a','Other')]:
+   bad=copy.deepcopy(after);bad['matches'][0][field]=value
+   self.assertFalse(check(before,bad,result['changes']),field)
+  bad=copy.deepcopy(after);bad['attemptedAt']='different'
+  self.assertFalse(check(before,bad,result['changes']))
+  bad=copy.deepcopy(after);bad['matches'][0]['fieldEvidence']['country']={'provider':'unknown'}
+  self.assertFalse(check(before,bad,result['changes']))
+  bad=copy.deepcopy(after);bad['matches'][0]['fieldEvidence']['halfScores']['sourceMatchId']='999'
+  self.assertFalse(check(before,bad,result['changes']))
+  self.assertFalse(check(before,after,[]))
+  self.assertFalse(check(before,after,result['changes']*2))
+  self.assertTrue(check(before,copy.deepcopy(before),[]))
  def test_recent_retained_backfill(self):
   backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
   self.assertEqual(backfill['recent_dates'](dt.datetime(2026,11,30,17,tzinfo=dt.timezone.utc)),['2026-11-29','2026-11-30',DAY])
