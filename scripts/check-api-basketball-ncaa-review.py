@@ -98,6 +98,26 @@ class Review(unittest.TestCase):
                 self.assertEqual(I['resolve_games']([f],[{**r,**changes}],'basketball')[1],{})
             self.assertEqual(I['resolve_games']([{**f,'homeId':999999}],[r],'basketball')[1],{})
             self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
+    def test_second_dec05_completed_espn_aliases(self):
+        I=R['I']
+        cases=[
+            ('116','NCAA','men','Iona','Quinnipiac',1949,241,'Iona Gaels','Quinnipiac Bobcats'),
+            ('423','NCAA Women','women','North Florida W','South Alabama W',7060,7146,'North Florida Ospreys','South Alabama Jaguars')]
+        for lid,league,gender,a,b,aid,bid,ca,cb in cases:
+            f={'id':'1','leagueId':lid,'league':league,'country':'USA','season':'2026-2027',
+               'home':a,'away':b,'homeId':aid,'awayId':bid,'kickoff_utc':START,'status':'FT',
+               'reportedTotal':[71,63],'sport':I['M']['SPORTS']['basketball']}
+            slug=gender+'s-college-basketball'
+            label="NCAA "+gender.capitalize()+"'s Basketball"
+            ctx={'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'leagueName':label,
+                 'seasonYear':2027,'tableKey':'ESPN|basketball/'+slug+'|2027','teamIds':['101','102']}
+            r=row(10,ca,cb,gender)
+            r.update(competition=label,country='',status='completed',score=[71,63],sourceContexts=[ctx])
+            self.assertIn('1',I['resolve_games']([f],[r],'basketball')[1])
+            for changes in ({'score':[72,63]},{'sourceContexts':[]},{'start':DAY+'T05:00:00+00:00'}):
+                self.assertEqual(I['resolve_games']([f],[{**r,**changes}],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([{**f,'homeId':999999}],[r],'basketball')[1],{})
+            self.assertEqual(I['resolve_games']([f],[r,{**r,'id':'11'}],'basketball')[1],{})
     def test_scope_and_hints(self):
         report=R['evaluate']([source(1,'116','Example State','Example College'),source(2,'423','Example State W','Example College W')],[row(10,'Example State Wildcats','Example College','men')],DAY)
         self.assertTrue(report['reviewOnly'])
