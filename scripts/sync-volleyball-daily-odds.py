@@ -36,6 +36,7 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
     counts=Counter(m["id"] for m in matches)
     index={m["id"]:m for m in matches if counts[m["id"]]==1 and m.get("status") in ("scheduled","live") and not m.get("sourceConflicts")}
     groups=defaultdict(lambda:defaultdict(set))
+    labels=defaultdict(set)
     seen=set(); eligible=set(); incomplete=set(); conflicting=set()
     rejected=defaultdict(Counter)
     invalid_ids=0
@@ -72,7 +73,7 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
         if m["status"]=="live" and t<start:
             reject(r,"liveBeforeKickoff");continue
         book=r.get("bookmaker")
-        if not isinstance(book,str) or norm(book) in ("","_","—","unknown","ไม่ระบุ_bookmaker","not_disclosed","n/a","none","null","tbd","undefined","ไม่ระบุ","ไม่มีข้อมูล") or r.get("bookmakerStatus")=="not_disclosed":
+        if not isinstance(book,str) or norm(" ".join(book.split())) in ("","_","—","unknown","ไม่ระบุ_bookmaker","not_disclosed","n/a","none","null","tbd","undefined","ไม่ระบุ","ไม่มีข้อมูล") or r.get("bookmakerStatus")=="not_disclosed":
             reject(r,"unnamedBookmaker");continue
         source,provider=r.get("source"),r.get("provider")
         if not isinstance(source,str) or not isinstance(provider,str) or not provider.strip():
@@ -92,17 +93,23 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
         basis=r.get("observationBasis")
         if basis is not None and not isinstance(basis,str):
             reject(r,"invalidObservationBasis");continue
-        key=(m["id"],t,provider,source,book.strip(),st,r["period"],str(sid or ""),basis or "")
+        # Case and whitespace are formatting only; retain the exact provider,
+        # event ID, source URL, observation time, scope and stage boundaries.
+        label=" ".join(book.split())
+        key=(m["id"],t,provider,source,label.casefold(),st,r["period"],str(sid) if sid is not None else "",basis or "")
         groups[key][side].add(p)
+        labels[key].add(label)
         eligible.add(m['id'])
     best={}
-    for (mid,t,provider,source,book,st,period,sid,basis),sides in sorted(groups.items()):
+    for key,sides in sorted(groups.items()):
+        mid,t,provider,source,book,st,period,sid,basis=key
         if any(len(v)!=1 for v in sides.values()):
             conflicting.add(mid);continue
         if set(sides)!={"A","B"}:
             incomplete.add(mid);continue
-        q=dict(market="match_winner",phase=st,checkedAt=t.isoformat(),provider=provider,source=source,
-               sameBookmaker=True,sides=[dict(bookmaker=book,price=next(iter(sides[s]))) for s in ("A","B")],
+        label=min(labels[key])
+        q=dict(market="match_winner",period=period,phase=st,checkedAt=t.isoformat(),provider=provider,source=source,
+               sameBookmaker=True,sides=[dict(bookmaker=label,price=next(iter(sides[s]))) for s in ("A","B")],
                observationBasis="archive_verified_pair")
         if sid:q["sourceMatchId"]=sid
         if basis:q["archiveObservationBasis"]=basis
