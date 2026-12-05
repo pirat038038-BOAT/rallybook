@@ -1728,6 +1728,19 @@ def import_board(payload,sport,stamp,dist=D):
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
  return {**counts,'volleyballMatchedQuoteAudit':dict(quote_audits),'volleyballRejectedMarketShapes':dict(shape_counts.most_common(30)),'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
+# One observed football board exceeded 256 MB decoded at 12:02 ICT.
+# Allow bounded growth for football only, not unbounded decompression.
+WIRE_CAP=64000000
+FOOTBALL_DECODED_CAP=320000000
+OTHER_DECODED_CAP=128000000
+def decoded_board_cap(sport):
+ return FOOTBALL_DECODED_CAP if sport=='football' else OTHER_DECODED_CAP
+def decode_board(raw,encoding,cap):
+ if str(encoding or '').strip().lower()=='gzip' or raw[:2]==b'\x1f\x8b':
+  with gzip.GzipFile(fileobj=io.BytesIO(raw)) as z:data=z.read(cap+1)
+ else:data=raw
+ if len(data)>cap:raise ValueError('decoded_limit')
+ return data
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
@@ -1743,20 +1756,19 @@ def collect():
   if slot(now())!=ticket['slot']:
    report['deferredSports']=[s for s in ticket['sports'] if s not in report['sports']];report['deferReason']='hour_boundary';break
   if sport not in SPORTS:continue
+  raw=data=payload=None
+  stage='download';decoded_cap=decoded_board_cap(sport);wire_bytes=None;decoded_bytes=None
   try:
    url='https://moviodds.com/odds?sport='+SPORTS[sport]
-   stage='download';req=urllib.request.Request(url,headers={'X-API-Key':os.environ['MOVIODDS_FREE_KEY'],'Accept-Encoding':'gzip'})
+   req=urllib.request.Request(url,headers={'X-API-Key':os.environ['MOVIODDS_FREE_KEY'],'Accept-Encoding':'gzip'})
    with urllib.request.urlopen(req,timeout=30) as response:
-    raw=response.read(64000001)
-    if len(raw)>64000000:raise ValueError('wire_limit')
+    raw=response.read(WIRE_CAP+1);wire_bytes=len(raw)
+    if wire_bytes>WIRE_CAP:raise ValueError('wire_limit')
     stage='decode'
-    decoded_cap=256000000 if sport=='football' else 128000000
-    if response.headers.get('Content-Encoding','').lower()=='gzip' or raw[:2]==b'\x1f\x8b':
-     with gzip.GzipFile(fileobj=io.BytesIO(raw)) as z:data=z.read(decoded_cap+1)
-    else:data=raw
-    if len(data)>decoded_cap:raise ValueError('decoded_limit')
-   stage='json';payload=json.loads(data);stage='schema_or_import'
-   report['sports'][sport]={'status':'ok','responseBytes':len(data),**import_board(payload,sport,now())}
+    data=decode_board(raw,response.headers.get('Content-Encoding'),decoded_cap)
+   decoded_bytes=len(data);raw=None
+   stage='json';payload=json.loads(data);data=None;stage='schema_or_import'
+   report['sports'][sport]={'status':'ok','responseBytes':decoded_bytes,'wireBytes':wire_bytes,'decodedCapBytes':decoded_cap,**import_board(payload,sport,now())}
   except urllib.error.HTTPError as e:
    report['sports'][sport]={'status':'failed','httpStatus':e.code}
    if e.code==429:report['blockedMonth']=slot(now())[:7]
@@ -1766,7 +1778,14 @@ def collect():
   except Exception as e:
    # A supplemental provider/schema failure must not stop the other sports.
    # No raw response, credential or exception URL is exposed.
-   report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage if 'stage' in locals() else 'request','detail':'supplement_failed_safely'}
+   report['sports'][sport]={'status':'failed','errorType':type(e).__name__,'stage':stage,'detail':'supplement_failed_safely'}
+  finally:
+   raw=data=payload=None
+   outcome=report['sports'].get(sport)
+   if isinstance(outcome,dict) and outcome.get('status')=='failed':
+    outcome['decodedCapBytes']=decoded_cap
+    if wire_bytes is not None:outcome['wireBytesRead']=wire_bytes
+    if outcome.get('detail')=='decoded_limit':outcome['decodedBytesAtLeast']=decoded_cap+1
  return report
 def complete_market_ids(records,ids):
  # Count matches with a complete comparable selection set, not a solitary
