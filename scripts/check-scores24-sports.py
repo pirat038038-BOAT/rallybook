@@ -33,3 +33,28 @@ row['resultScores']=raw+[{'type':'1','value':'20:25'}]
 m=S['normalize'](row,g['league'],'volleyball','stamp')
 assert m['periodScoreConflict'] and m['periodScores']==[[],[]]
 print('PASS: explicit volleyball set order, gaps, duplicates, final reconciliation and retained public source fixture')
+
+# Volleyball: malformed set containers do not discard valid fixture identity.
+original=copy.deepcopy(g['matches'][0])
+for invalid in (None,{},[None,42]):
+    malformed=copy.deepcopy(original);malformed['resultScores']=invalid
+    normalized=S['normalize'](malformed,g['league'],'volleyball','stamp')
+    assert normalized['id']=='scores24-volleyball-'+str(original['id']) and normalized['periodScores']==[[],[]]
+for change in ({'id':True},{'slug':'bad/slug'},{'matchDate':'2026-11-15T12:00:00'},{'teams':[None,None]}):
+    try:S['normalize']({**original,**change},g['league'],'volleyball','stamp')
+    except (ValueError,TypeError):pass
+    else:raise AssertionError('Invalid volleyball identity accepted')
+badwinner=dict(original,winner=True)
+assert S['normalize'](badwinner,g['league'],'volleyball','stamp')['status']=='unconfirmed'
+# Exercise the actual fetch path using retained hydration and a fake HTTP response.
+from unittest.mock import patch
+import io
+second=copy.deepcopy(original);second['id']=str(original['id'])+'1'
+conflict=copy.deepcopy(original);conflict['teams'][0]['name']='Conflicting team'
+testquery=copy.deepcopy(q);testquery['state']['data']['data']=[dict(g,matches=[original,second,None,conflict,original,second])]
+wrapped='window.__REACT_QUERY_STATE__=JSON.parse('+json.dumps(json.dumps({'queries':[testquery]}))+');'
+with patch('urllib.request.urlopen',return_value=io.BytesIO(wrapped.encode())):
+    rows,report=S['fetch']('volleyball','2026-11-15','stamp')
+assert [r['id'] for r in rows]==['scores24-volleyball-'+str(second['id'])]
+assert report['status']=='partial' and report['conflictingSourceIds']==1 and len(report['rejected'])==3
+print('PASS malformed volleyball rows isolated, duplicate conflicts quarantined, valid adjacent rows retained')
