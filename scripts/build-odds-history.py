@@ -34,6 +34,22 @@ def merge_records(old,pending):
    prior=current
  if changed:old.sort(key=sort_key)
  return added,changed
+def badminton_archive_evidence(row,quote):
+ # Retain the actual source match identifier and explicit identity result,
+ # never manufacture a successful identity check from a fixture ID alone.
+ proof={}
+ sid=quote.get('sourceMatchId')
+ if isinstance(sid,str) and sid.strip() or type(sid) is int:proof['sourceMatchId']=sid
+ flag=quote.get('identityVerified')
+ if type(flag) is bool:proof['identityVerified']=flag
+ if 'rowBinding' in quote:
+  b=quote['rowBinding'];keys={'id','aId','bId','start'}
+  valid=isinstance(b,dict) and set(b) in (keys,keys|{'provider'}) and all(isinstance(row.get(k),str) and row[k].strip() and b[k]==row[k] for k in b)
+  if valid:proof['dailyBinding']=dict(b)
+  else:proof['identityVerified']=False
+ if row.get('sourceConflicts') or quote.get('sourceConflicts') or quote.get('conflict'):proof['identityVerified']=False
+ return proof
+
 def build():
  cutoff=(dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()-dt.timedelta(days=7)).isoformat();count=0;started=time.monotonic();written=0;unchanged=0
  for sport in ['tennis','football','basketball','volleyball','badminton']:
@@ -50,6 +66,7 @@ def build():
      if isinstance(evidence.get('stage'),str) and evidence['stage'].strip():r['stage']=evidence['stage']
      if type(evidence.get('inPlay')) is bool:r['inPlay']=evidence['inPlay']
      if isinstance(evidence.get('observationBasis'),str) and evidence['observationBasis'].strip():r['observationBasis']=evidence['observationBasis']
+    if sport=='badminton' and evidence is not None:r.update(badminton_archive_evidence(m,evidence))
     key=record_key(r)
     pending.setdefault(key,r)
    if sport=='tennis':
