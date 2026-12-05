@@ -319,6 +319,66 @@ def catalogue_doubles_audit(catalogue):
     return {k:counts[k] for k in ('rows','fullNameCandidates','insufficientParticipantEvidence','unsupportedOrConflictingDraw')}
 
 
+def utr_catalogue_locations(doc,catalogue):
+    """Recover a source location label, not an official weekly tournament ID."""
+    if catalogue.get('sport')!='tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
+        return {}
+    rows={r[0]:r for r in doc['matches']}
+    canonical=collections.defaultdict(list)
+    for m in ODDS['tennis_rows'](doc,doc['date']):
+        pair=catalogue_pair_signature(m['a'],m['b'])
+        if pair:canonical[pair].append(m)
+    source_pairs=collections.defaultdict(set)
+    ids=collections.defaultdict(set)
+    candidates=[]
+    for item in catalogue.get('sourceCatalog',[]):
+        sid=item.get('sourceMatchId')
+        start=ODDS['instant'](item.get('kickoffUtc'))
+        pair=catalogue_pair_signature(item.get('home'),item.get('away'))
+        label=item.get('league')
+        if not isinstance(sid,str) or not sid.isdecimal() or not start or not pair or not isinstance(label,str):
+            continue
+        source_pairs[pair].add((sid,start))
+        ids[sid].add((pair,start,label,item.get('matchId')))
+        if len(pair[0])!=1 or not re.fullmatch(r'UTR Pro [A-Za-z][A-Za-z .-]{1,79}',label) or re.search(r'\b(?:MD|WD|XD|women|men|doubles|qualifying)\b',label,re.I):
+            continue
+        near=[m for m in canonical.get(pair,[]) if abs((ODDS['instant'](m['start'])-start).total_seconds())<=3600]
+        if len(near)!=1 or ODDS['instant'](near[0]['start'])!=start:
+            continue
+        match=near[0];row=rows[match['id']]
+        edition=EDITIONS['exact_edition'](doc['events'].get(row[2],{}))
+        if not edition or '/utr-' not in edition or match['discipline']!='singles' or item.get('matchId') not in (None,match['id']):
+            continue
+        candidates.append((sid,pair,start,label,match,row))
+    result={}
+    week=dt.date.fromisoformat(doc['date']).isocalendar()
+    for sid,pair,start,label,match,row in candidates:
+        if len(ids[sid])!=1 or sum(abs((t-start).total_seconds())<=3600 for _,t in source_pairs[pair])!=1:
+            continue
+        result[match['id']]={'matchId':match['id'],'participants':row[3:5],'localDate':doc['date'],
+             'time':row[1],'discipline':row[10],'sourceMatchId':sid,'sourceLabel':label,
+             'fixtureIsoWeek':f'{week.year}-W{week.week:02d}','kickoffUtc':start.isoformat(),
+             'checkedAt':catalogue['checkedAt'],'source':'https://moviodds.com/odds?sport=tennis',
+             'basis':'Exact fixture location label only; ISO week is the fixture date, not official edition dates.'}
+    return result
+
+
+def apply_utr_locations(doc,catalogue):
+    matches=utr_catalogue_locations(doc,catalogue)
+    observed={item.get('sourceMatchId') for item in catalogue.get('sourceCatalog',[])}
+    changed=0
+    for row in doc['matches']:
+        if len(row)<17 or not isinstance(row[16],dict):continue
+        evidence=row[16];old=evidence.get('utrLocation');new=matches.get(row[0])
+        if old and old['checkedAt']>catalogue.get('checkedAt',''):continue
+        if old and ((new and (new['sourceMatchId'],new['sourceLabel'])!=(old['sourceMatchId'],old['sourceLabel'])) or (not new and old['sourceMatchId'] in observed)):
+            evidence['utrLocationConflict']={'previous':evidence.pop('utrLocation'),'checkedAt':catalogue['checkedAt']}
+            changed+=1;continue
+        if new and not evidence.get('utrLocationConflict') and old!=new:
+            evidence['utrLocation']=new;changed+=1
+    return changed
+
+
 def metadata_recovery_queue(doc):
     """Separate known-edition metadata gaps from identity and recurring-series gaps."""
     groups={}
@@ -346,9 +406,11 @@ def metadata_recovery_queue(doc):
             lane='catalogue_only_needs_edition'
         else:
             lane='unresolved_identity'
-        key=(lane,edition or external.get('title') or row[2])
+        location=proof.get('utrLocation') if lane=='recurring_week_unverified' else None
+        label=location.get('sourceLabel')+' | '+location['fixtureIsoWeek'] if location else None
+        key=(lane,label or edition or external.get('title') or row[2])
         group=groups.setdefault(key,{'lane':lane,'editionOrGroup':key[1],
-                 'title':external.get('title') or event.get('title') or row[2],
+                 'title':label or external.get('title') or event.get('title') or row[2],
                  'missingSurface':0,'missingPrize':0,'affectedMatches':0,'matchIds':[]})
         group['missingSurface']+=int(not surface)
         group['missingPrize']+=int(not prize)
@@ -429,8 +491,9 @@ def update(today, cache, daily=DAILY):
         doc=json.loads(gzip.decompress(path.read_bytes()))
         counts=recover(doc,cache)
         counts['catalogueTitles']=apply_catalogue(doc,catalogue)
+        counts['utrLocations']=apply_utr_locations(doc,catalogue)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','rankingAndCountryUpdates')):
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','rankingAndCountryUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)

@@ -595,6 +595,11 @@ def retain_match_metadata(row,previous):
   tournament=prior_proof.get('catalogueTournament') or {}
   if tournament.get('matchId')==row[0] and tournament.get('participants')==prior[3:5] and tournament.get('localDate')==previous_day and tournament.get('time')==row[1] and tournament.get('discipline')==row[10]:
    row[16]['catalogueTournament']={**tournament,'participants':row[3:5]}
+  if prior_proof.get('utrLocationConflict'):
+   row[16]['utrLocationConflict']=prior_proof['utrLocationConflict']
+  location=prior_proof.get('utrLocation') or {}
+  if location.get('matchId')==row[0] and location.get('participants')==prior[3:5] and location.get('localDate')==previous_day and location.get('time')==row[1] and location.get('discipline')==row[10]:
+   row[16]['utrLocation']={**location,'participants':row[3:5]}
   for field in (13,14):
    if isinstance(prior[field],list) and len(prior[field])==2:row[field]=[prior[field][j] for j in order]
 
