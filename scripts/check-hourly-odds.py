@@ -1047,3 +1047,27 @@ assert goals['1x2']==R['primary_goal']('football',R['primary_coverage_audit'](ma
 missing=R['football_market_goals'](market_fixture,[],market_ids,market_now,True,False)
 assert all(v['activeFixtures']['completeFreshMatches'] is None for v in missing.values())
 print('PASS football four-market all/active gaps, stale prices, mixed lines, conflicting statuses and absent archives')
+
+# Badminton archive vs daily verified prices use the same clock and IDs.
+audit_now=dt.datetime.fromisoformat('2026-12-05T10:15:00+07:00')
+audit_stamp='2026-12-05T10:00:00+07:00'
+def badminton_row(mid,**kw):
+ return dict({'id':mid,'date':'2026-12-05','a':'Alpha','b':'Beta','aId':'a','bId':'b','start':'2026-12-05T12:00:00+07:00','status':'scheduled','prices':[None,None]},**kw)
+def badminton_records(mid,**kw):
+ base={'matchId':mid,'market':'moneyline','period':'match','unit':'winner','line':'','bookmaker':'Book A','checkedAt':audit_stamp,'source':'https://example.invalid','provider':'example','phase':'prematch'}
+ return [dict(base,selection=side,price=price,**kw) for side,price in [('A',1.8),('B',2.1)]]
+board_quote={'market':'match_winner','checkedAt':audit_stamp,'source':'https://example.invalid','identityVerified':True,'sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'Book A'}],'phase':'prematch'}
+board={'date':'2026-12-05','matches':[badminton_row('both',prices=[1.8,2.1],priceInfo=board_quote),badminton_row('archive'),badminton_row('board',priceQuotes=[board_quote]),badminton_row('inactive',status='completed'),badminton_row('missing')]}
+records=badminton_records('both',identityVerified=True)+badminton_records('archive')+badminton_records('inactive')
+quality={'asOf':'2026-12-05','generatedAt':audit_stamp,'freshnessToday':{'eligible':4,'fresh':1}}
+audit=R['badminton_price_reconciliation'](board,records,audit_now,True,quality)
+assert audit['matches']==5 and audit['activeMatches']==4
+assert audit['archiveCompleteFresh']==3 and audit['archiveExplicitIdentityCompleteFresh']==1
+assert audit['archiveWithoutExplicitPairIdentity']==2
+assert audit['selectedBoardFresh']==1 and audit['allVerifiedBoardFresh']==2
+assert audit['both']==1 and audit['archiveOnly']==2 and audit['boardOnly']==1
+assert audit['archiveOnlyActiveIds']==['archive'] and audit['archiveOnlyInactiveIds']==['inactive']
+assert audit['boardOnlyIds']==['board'] and audit['canonicalQualitySnapshot']['fresh']==1
+assert R['badminton_price_reconciliation'](board,records,audit_now,False,quality)['status']=='not_measured'
+assert R['badminton_price_reconciliation'](board,records,audit_now+dt.timedelta(hours=2),True,quality)['archiveCompleteFresh']==0
+print('PASS: badminton same-time board/archive reconciliation and explicit identity evidence')
