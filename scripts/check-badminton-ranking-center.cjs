@@ -45,3 +45,14 @@ const dailySrc=require('node:fs').readFileSync('dist/sports-daily.js','utf8');
 assert(dailySrc.includes('sports.html?sport=badminton&section=ranking'));
 assert(dailySrc.includes('standalone:true,category:q.get'));
 console.log('PASS: dedicated ranking route, five disciplines, weekly freshness and missing/future data');
+
+const styledRows=[{bwfId:'1',rank:1,name:'<Player>',country:'THA',points:1000,weekChange:2,archiveStats:{matches:4,wins:3,losses:1,winPct:75,opponentRankAvg:20.5,opponentRankSamples:2,pricedMatches:1}},{bwfId:'2',rank:2,name:'Pair',points:900,archiveStats:null}];
+const styled=M.table(styledRows,{discipline:'MS',date:'2026-12-01'},'rank','asc');
+assert(styled.includes('ชุดอันดับ BWF')&&styled.includes('วันเกิด')&&styled.includes('ส่วนสูง')&&styled.includes('75%')&&styled.includes('20.5 (2)')&&styled.includes('ประกาศ 2026-12-01'));
+assert(styled.includes('&lt;Player&gt;')&&styled.includes('data-rank-participant="1"')&&styled.includes('aria-sort="ascending"'));
+assert.equal(M.selectRows(styledRows,{sort:'wins',direction:'desc'})[0].bwfId,'1');
+assert.equal(M.selectRows(styledRows,{sort:'wins',direction:'asc'})[0].bwfId,'1');
+assert.equal(M.selectRows(styledRows,{sort:'rank',direction:'desc'})[0].bwfId,'2');
+const exported=M.sheets({discipline:'MS',date:'2026-12-01'},styledRows)[0].rows;
+assert(exported[0].includes('Opponent rank sample')&&exported[1].at(-1)===1&&exported[2].at(-1)===null);
+console.log('PASS: tennis-style rank table, sortable headers, archive statistics and export');
