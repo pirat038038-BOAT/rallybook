@@ -2251,3 +2251,49 @@ for i,(league,primary,a,b,x,y,clock) in enumerate(domestic_cases):
  if league=='England FA Cup':
   assert not bind_dom(m,[{**r,'competition':'English FA Cup, Qualifying Round'}])
 print('PASS 24 scoped domestic fixture identity cases and duplicate/kickoff guards')
+
+
+# Retained Dec 5–7 boards: exact CAF group and domestic division evidence.
+caf_cases=[
+ ('CAF Champions League','CAF Champions League, 2026-27 CAF Champions League - Group B','Club Africain','Young Africans FC','Club Africain','Young Africans','2026-12-05T16:00:00Z'),
+ ('CAF Confederations Cup','CAF Confederation Cup, 2026-27 CAF Confederation Cup - Group A','Primeiro de Agosto','Raja Casablanca','CD Primeiro de Agosto','Raja Casablanca','2026-12-05T16:00:00Z'),
+ ('CAF Confederations Cup','CAF Confederation Cup, 2026-27 CAF Confederation Cup - Group D','Black Bulls','USM Alger','Associação Black Bulls','USM Alger','2026-12-06T13:00:00Z'),
+ ('CAF Champions League','CAF Champions League, 2026-27 CAF Champions League - Group D','Horoya','Pyramids FC','Horoya','Pyramids FC','2026-12-06T16:00:00Z'),
+ ('CAF Champions League','CAF Champions League, 2026-27 CAF Champions League - Group A','Wiliete SC','Petro Luanda','Wiliete SC','Petro de Luanda','2026-12-06T16:00:00Z'),
+ ('CAF Confederations Cup','CAF Confederation Cup, 2026-27 CAF Confederation Cup - Group D','Real Bamako','CS Sfaxien','Réal Bamako','Club Sportif Sfaxien','2026-12-06T16:00:00Z'),
+ ('CAF Champions League','CAF Champions League, 2026-27 CAF Champions League - Group A','FC Nouadhibou','Esperance de Tunis','FC Nouadhibou','Esperance Sportive de Tunis','2026-12-06T19:00:00Z'),
+ ('Belgium First Division B','Belgium. Challenger Pro League','Genk II','Francs Borains','Genk II','Francs Borains','2026-12-05T15:00:00Z'),
+ ('Germany Bundesliga I','Bundesliga','Eintracht Frankfurt','Werder Bremen','Eintracht Frankfurt','Werder Bremen','2026-12-05T17:30:00Z'),
+ ('Germany Bundesliga I','Bundesliga','Schalke','Borussia Dortmund','Schalke 04','Borussia Dortmund','2026-12-06T14:30:00Z')]
+for i,(league,primary,a,b,x,y,t) in enumerate(caf_cases):
+ m=dict(id=str(i),league=league,home=a,away=b,kickoff_utc=t)
+ r=dict(id='espn-football-'+str(i),provider='ESPN',competition=primary,a=x,b=y,start=t,country='Germany' if league=='Germany Bundesliga I' else '')
+ def bind_caf(m,rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+ assert bind_caf(m,[r])['id']==r['id'],(league,a,b)
+ assert bind_caf({**m,'home':b,'away':a},[r])['_movioddsReversed']
+ for wrong in ({'competition':'Unrelated Cup'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](t)+dt.timedelta(minutes=15)).isoformat()}):
+  assert not bind_caf(m,[{**r,**wrong}]),(league,a,b,wrong)
+ assert not bind_caf(m,[r,{**r,'id':'scores24-football-duplicate'}])
+ if league.startswith('CAF'):
+  wrong_cup='CAF Confederation Cup, 2026-27 CAF Confederation Cup - Group A' if league=='CAF Champions League' else 'CAF Champions League, 2026-27 CAF Champions League - Group A'
+  assert not bind_caf(m,[{**r,'competition':wrong_cup}])
+ if league=='Belgium First Division B':
+  assert not bind_caf(m,[{**r,'a':'Genk'}])
+ if league=='Germany Bundesliga I':
+  assert not bind_caf(m,[{**r,'country':'Austria'}])
+# Real German duplicate clusters: all known alternate spellings must enter
+# the same scoped candidate set, not create an apparent unique fixture.
+for a,b,pairs in [
+ ('Augsburg','Cologne',[('FC Augsburg','FC Cologne'),('Augsburg','1. Koln'),('Augsburg','Köln')]),
+ ('SC Freiburg','TSG Hoffenheim',[('SC Freiburg','TSG Hoffenheim'),('Freiburg','TSG 1899 Hoffenheim'),('Freiburg','Hoffenheim')]),
+ ('Bayer Leverkusen',"Borussia M'gladbach",[('Bayer Leverkusen','Borussia Mönchengladbach'),('Bayer 04 Leverkusen','Borussia Monchengladbach'),('Bayer 04 Leverkusen',"Borussia M'gladbach")]),
+ ('RB Leipzig','Mainz',[('RB Leipzig','Mainz'),('RasenBallsport Leipzig','1. FSV Mainz 05'),('RB Leipzig','Mainz 05')]),
+ ('Union Berlin','Hamburg',[('1. FC Union Berlin','Hamburg SV'),('Union Berlin','Hamburger')]),
+ ('Elversberg','VfB Stuttgart',[('SV Elversberg','VfB Stuttgart'),('Elversberg','Stuttgart')])]:
+ t='2026-12-05T14:30:00Z'
+ m=dict(id='duplicate',league='Germany Bundesliga I',home=a,away=b,kickoff_utc=t)
+ rows=[dict(id=p+'-football-'+str(i),provider=p,competition='Germany. Bundesliga' if p=='betapilive' else 'Bundesliga',a=x,b=y,start=t,country='Germany') for i,((x,y),p) in enumerate(zip(pairs,('espn','betapilive','scores24')))]
+ assert not bind_caf(m,rows),(a,b)
+ e=M['football_duplicate_evidence'](m,M['mapping_index'](rows,'football'))
+ assert e and e['candidateCount']==len(rows),(a,b,e)
+print('PASS 10 scoped CAF/Belgian/German fixtures and six observed German duplicate clusters')
