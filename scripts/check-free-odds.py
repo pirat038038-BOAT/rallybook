@@ -1860,3 +1860,22 @@ for unsafe in ('https://example.org/match?token=secret','https://example.org/mat
  assert details[1]['source'] is None,unsafe
 assert review_details[0]['source']=='https://www.espn.com/soccer/match/1'
 print('PASS duplicate source URL path and unsafe URL guards')
+
+
+# API-Football readiness: private probe evidence is not publication consent.
+ready_stamp=M['instant']('2026-12-05T04:30:00Z')
+ready_last={'attemptedAt':'2026-12-05T00:06:31Z','mode':'private_probe','status':'ok','results':10,'pages':68,'remaining':99,'rawPayload':{'secret':'not reportable'}}
+ready_ledger={'slots':{'2026-12-04T01':1,'2026-12-05T00':1}}
+ready=M['football_api_readiness'](ready_last,ready_ledger,ready_stamp,True,False)
+assert ready['mode']=='private_probe' and ready['status']=='ok' and ready['publicationApproved'] is False
+assert ready['reservedToday']==1 and ready['remainingInternalDaily']==89
+assert ready['probePages']==68 and ready['probePageResults']==10 and ready['providerRemainingAtProbe']==99
+assert 'rawPayload' not in ready and 'secret' not in json.dumps(ready)
+assert M['football_api_readiness'](ready_last,ready_ledger,ready_stamp,False,False)['status']=='disabled'
+assert M['football_api_readiness'](ready_last,ready_ledger,ready_stamp,True,True)['mode']=='approved_supplement'
+stale=M['football_api_readiness'](ready_last,ready_ledger,ready_stamp+dt.timedelta(days=1),True,False)
+assert stale['status']=='not_checked_today' and 'probePages' not in stale and stale['reservedToday']==0
+future=M['football_api_readiness'](ready_last,ready_ledger,ready_stamp-dt.timedelta(hours=5),True,False)
+assert future['attemptedAt'] is None and 'probePages' not in future
+assert M['football_api_readiness']({**ready_last,'blockedDay':'2026-12-05'},ready_ledger,ready_stamp,True,False)['providerDayBlocked']
+print('PASS API-Football aggregate readiness, consent gate, stale probe and quota distinctions')

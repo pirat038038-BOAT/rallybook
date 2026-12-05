@@ -496,3 +496,13 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(html.includes('เวลาเดียวกัน หลายแหล่ง รอตรวจ 1')&&html.includes('espn + scores24 2')&&html.includes('&lt;test&gt;: 2')&&html.includes('ล่วงหน้า 4–7 วัน 1'));
  console.log('PASS football replay review priorities and recovery horizons UI');
 }
+
+
+{
+ const api={mode:'private_probe',status:'ok',reservedToday:1,internalDailyCap:90,remainingInternalDaily:89,probePages:68,probePageResults:10,providerRemainingAtProbe:99};
+ const html=S.footballCoverageHtml({footballApiReadiness:api});
+ assert(html.includes('68 หน้า')&&html.includes('เหลือ 89')&&html.includes('ไม่เผยแพร่ราคา'));
+ assert(!S.footballCoverageHtml({footballApiReadiness:{...api,mode:'approved_supplement'}}).includes('68 หน้า'));
+ assert(!S.footballCoverageHtml({footballApiReadiness:{...api,status:'__proto__'}}).includes('<h4>API-Football</h4>'));
+ console.log('PASS football API readiness UI and private probe scope');
+}
