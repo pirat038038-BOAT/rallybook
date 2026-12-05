@@ -850,21 +850,13 @@ print('PASS: explicit source category gap recovery, original evidence and confli
 
 # A canonical merge must retain a valid provider-qualified quote rather
 # than rejecting its fifth field; invalid bindings may never migrate.
-owner=dict(base,priceQuotes=[])
-partner=dict(other,priceQuotes=[])
+# AiScore sorts before Scores24 for these existing synthetic fixture IDs.
+owner=dict(other,priceQuotes=[])
+partner=dict(base,priceQuotes=[])
 binding={k:owner[k] for k in ('id','aId','bId','start','provider')}
 qualified=dict(verified,rowBinding=binding)
 legacy=dict(qualified,rowBinding={k:v for k,v in binding.items() if k!='provider'},checkedAt='2026-12-01T01:05:00Z')
-owner['priceQuotes']=[qualified,legacy,dict(qualified,rowBinding=dict(binding,provider='AiScore')),dict(qualified,rowBinding={}),dict(qualified,rowBinding=None)]
-partner['priceQuotes']=[dict(qualified,rowBinding={k:partner[k] for k in binding})]
-# AiScore sorts before Scores24 for the synthetic base IDs: choose the
-# same canonical provider deterministically by the actual sort rule.
-owner['id']='aiscore-badminton-binding-owner';owner['provider']='AiScore'
-partner['id']='scores24-badminton-binding-partner';partner['provider']='Scores24'
-owner_binding={k:owner[k] for k in binding}
-qualified=dict(qualified,rowBinding=owner_binding)
-legacy=dict(legacy,rowBinding={k:v for k,v in owner_binding.items() if k!='provider'})
-owner['priceQuotes']=[qualified,legacy,dict(qualified,rowBinding=dict(owner_binding,provider='Scores24')),dict(qualified,rowBinding={}),dict(qualified,rowBinding=None)]
+owner['priceQuotes']=[qualified,legacy,dict(qualified,rowBinding=dict(binding,provider='Scores24')),dict(qualified,rowBinding={}),dict(qualified,rowBinding=None)]
 partner['priceQuotes']=[dict(qualified,rowBinding={k:partner[k] for k in binding})]
 merged=scope['deduplicate']([owner,partner])
 assert len(merged)==1 and merged[0]['id']==owner['id']
