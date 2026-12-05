@@ -1278,3 +1278,22 @@ for duplicate_rows in (duplicate_fresh,duplicate_fresh[::-1]):
  assert duplicate_report['archiveActiveCoveragePct']==50
  assert duplicate_report['archiveOnlyActiveIds']==['dupe']
 print('PASS: badminton unique active board numerators and explicit coverage denominators reconcile')
+
+# Explain archive-only candidates using the real display bridge validator
+# without writing a daily board or changing coverage.
+bridge_doc={'date':'2026-12-05','matches':[sync_row,badminton_row('legacy-only')]}
+bridge_history=sync_records+badminton_records('legacy-only',identityVerified=True)
+bridge_report=R['badminton_price_reconciliation'](bridge_doc,bridge_history,audit_now,True,{})
+bridge_checks={v['id']:v for v in bridge_report['archiveOnlyBridgeAudit']['fixtures']}
+assert bridge_checks['sync']['status']=='eligible_now'
+assert bridge_checks['legacy-only']['status']=='not_eligible_now'
+assert bridge_checks['legacy-only']['diagnostics']['rejectedRecords']['other_provider_or_market']==2
+assert bridge_report['selectedBoardFresh']==0 and bridge_report['archiveCompleteFresh']==2
+assert sync_row['prices']==[None,None]
+dup_doc={'date':'2026-12-05','matches':[sync_row,dict(sync_row)]}
+dup_report=R['badminton_price_reconciliation'](dup_doc,sync_records,audit_now,True,{})
+assert dup_report['archiveOnlyBridgeAudit']['fixtures']==[{'id':'sync','status':'duplicate_fixture'}]
+wrong_day_doc={'date':'2026-12-05','matches':[dict(sync_row,date='2026-12-06')]}
+wrong_day_report=R['badminton_price_reconciliation'](wrong_day_doc,sync_records,audit_now,True,{})
+assert wrong_day_report['archiveOnlyBridgeAudit']['fixtures']==[{'id':'sync','status':'date_mismatch'}]
+print('PASS: badminton archive-only display eligibility diagnostics use the real bridge without writes')
