@@ -32,6 +32,12 @@ class Scope(unittest.TestCase):
    for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']},{'status':'postponed'},{'competition':'Other League'},{'country':'China'}):
     self.assertEqual(review([f],[{**r,**changes}]),{})
    self.assertEqual(review([f],[r,{**r,'id':'duplicate'}]),{})
+   if e.get('reviewedNameVariant'):
+    original={**r,'id':'duplicate-original-spelling','a':e['teams'][0],'b':e['teams'][1]}
+    self.assertEqual(review([f],[r,original]),{})
+    self.assertEqual(review([f],[r,{**original,'a':original['b'],'b':original['a']}]),{})
+    self.assertEqual(review([f],[original]),{})
+    self.assertEqual(review([{**f,'home':e['canonicalTeams'][0],'away':e['canonicalTeams'][1]}],[r]),{})
    final_f={**f,'status':'FT','reportedTotal':[80,71]}
    final_r={**r,'status':'completed','score':['80','71']}
    self.assertIn(sid,review([final_f],[final_r]))
