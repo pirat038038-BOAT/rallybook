@@ -10,6 +10,7 @@ on:
       - 'scripts/check-api-basketball-scoped-matching.py'
       - 'scripts/replay-api-basketball-matching.py'
       - 'scripts/review-api-basketball-ncaa.py'
+      - 'scripts/review-api-basketball-international.py'
       - 'scripts/check-api-basketball-ncaa-review.py'
       - 'scripts/api-basketball-standings.py'
       - 'scripts/check-api-basketball-standings.py'
@@ -43,6 +44,8 @@ jobs:
       - run: python scripts/check-api-basketball-scoped-matching.py
       - run: python scripts/check-api-basketball-ncaa-review.py
       - run: python scripts/review-api-basketball-ncaa.py
+      - run: python scripts/review-api-basketball-international.py --self-test
+      - run: python scripts/review-api-basketball-international.py
       - name: Fetch exact baseline for controlled basketball replay
         env:
           BASELINE_SHA: ${{ github.event.pull_request.base.sha }}

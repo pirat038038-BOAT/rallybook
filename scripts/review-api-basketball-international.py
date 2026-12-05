@@ -1,0 +1,84 @@
+"""Offline international basketball matching evidence, not an auto-linker."""
+import argparse, pathlib, runpy, json
+from collections import Counter, defaultdict
+from difflib import SequenceMatcher
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
+M=B['M']; P=B['P']; I=B['I']
+def key(v):return M['textkey'](v)
+def score(v):
+    if not isinstance(v,list) or len(v)!=2:return None
+    if not all(type(x) is int or isinstance(x,str) and x.isascii() and x.isdecimal() and len(x)<5 for x in v):return None
+    a,b=map(int,v)
+    return (a,b) if 0<=a<10000 and 0<=b<10000 and a!=b else None
+def review(src,can,day,limit=50):
+    source=[r for r in src if isinstance(r,dict) and r.get('leagueId') not in ('116','423')]
+    normalized=[{'id':r['sourceMatchId'],'home':r['a'],'away':r['b'],'homeId':r.get('aId'),'awayId':r.get('bId'),'league':r['competition'],'leagueId':r['leagueId'],'season':r.get('season'),'country':r.get('country'),'kickoff_utc':r['start'],'status':r.get('sourceStatus'),'reportedTotal':r.get('score') if r.get('scoreBasis')=='provider_reported' else None,'sport':M['SPORTS']['basketball']} for r in src if isinstance(r,dict) and all(isinstance(r.get(k),str) and r[k] for k in ('sourceMatchId','a','b','competition','leagueId','start'))]
+    _,links,_=I['resolve_games'](normalized,can,'basketball')
+    by_time=defaultdict(list)
+    ids=Counter(r.get('id') for r in can if isinstance(r,dict) and isinstance(r.get('id'),str))
+    for r in can:
+        if not isinstance(r,dict) or r.get('date')!=day or r.get('sourceConflicts') or not isinstance(r.get('id'),str) or ids[r['id']]!=1:continue
+        t=M['instant'](r.get('start'))
+        a,b=key(r.get('a')),key(r.get('b'))
+        if t and a and b and a!=b:by_time[t].append(r)
+    counts=Counter(); scopes=defaultdict(Counter);examples=[]
+    for f in source:
+        scope=(str(f.get('country') or ''),str(f.get('leagueId') or ''),str(f.get('competition') or ''))
+        scopes[scope]['source']+=1
+        if f.get('sourceMatchId') in links:
+            counts['matched']+=1;scopes[scope]['matched']+=1;continue
+        t=M['instant'](f.get('start'));a,b=key(f.get('a')),key(f.get('b'))
+        if not t or not a or not b or a==b:counts['invalid_identity']+=1;continue
+        country=M['country_key'](f.get('country'));league=M['league_key'](f.get('competition'),'basketball')
+        total=score(f.get('score')) if f.get('scoreBasis')=='provider_reported' else None
+        candidates=[]
+        for r in by_time.get(t,[]):
+            x,y=key(r.get('a')),key(r.get('b'))
+            same_country=bool(country and country==M['country_key'](r.get('country')))
+            same_league=bool(league and league in M['league_keys'](r,'basketball'))
+            for reverse,(u,v) in enumerate(((x,y),(y,x))):
+                exact=int(a==u)+int(b==v)
+                similarity=min(SequenceMatcher(None,a,u,autojunk=False).ratio(),SequenceMatcher(None,b,v,autojunk=False).ratio())
+                final=score(r.get('score'))
+                same_final=bool(total and final and f.get('sourceStatus') in ('FT','AOT') and r.get('status')=='completed' and total==(final[::-1] if reverse else final))
+                scheduled=f.get('sourceStatus')=='NS' and r.get('status')=='scheduled'
+                # Score alone is never identity; do not use fuzzy hints outside a
+                # known country and league. Exact pairs can expose label mismatch.
+                if not (exact==2 or same_country and (exact==1 or same_league and similarity>=0.60)):continue
+                candidates.append({'id':r['id'],'teams':[r.get('a'),r.get('b')],'country':r.get('country'),'competition':r.get('competition'),'gender':r.get('gender'),'status':r.get('status'),'score':r.get('score'),'exactTeams':exact,'sameCountry':same_country,'sameLeague':same_league,'sameFinal':same_final,'bothScheduled':scheduled,'similarity':round(similarity,3),'reversed':bool(reverse)})
+        candidates.sort(key=lambda c:(-c['exactTeams'],-int(c['sameFinal']),-int(c['sameCountry']),-int(c['sameLeague']),-c['similarity'],c['id'],c['reversed']))
+        if not candidates:kind='no_exact_time_identity_hint'
+        elif len(candidates)>1:kind='ambiguous_candidates'
+        elif candidates[0]['sameFinal']:kind='unique_final_score_review'
+        elif candidates[0]['bothScheduled']:kind='unique_scheduled_review'
+        else:kind='lifecycle_or_score_review'
+        counts[kind]+=1;scopes[scope][kind]+=1
+        if candidates:
+            examples.append({'kind':kind,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','country','competition','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates),'candidates':candidates[:3]})
+    priority={'unique_final_score_review':0,'unique_scheduled_review':1,'lifecycle_or_score_review':2,'ambiguous_candidates':3}
+    examples.sort(key=lambda e:(priority[e['kind']],-e['candidates'][0]['exactTeams'],e['source']['sourceMatchId'] or ''))
+    return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit]}
+def self_test():
+    day='2026-12-05';start=day+'T08:00:00+07:00'
+    f={'sourceMatchId':'1','leagueId':'999','competition':'Source League','season':'2026','country':'France','a':'Alpha','b':'Beta','aId':11,'bId':12,'start':start,'sourceStatus':'FT','score':[80,70],'scoreBasis':'provider_reported'}
+    r={'id':'test','date':day,'start':start,'country':'France','competition':'Other League','a':'Beta','b':'Alpha','status':'completed','score':['70','80']}
+    x=review([f],[r],day)
+    assert x['counts']=={'unique_final_score_review':1} and x['examples'][0]['candidates'][0]['reversed']
+    assert review([f],[r,{**r,'id':'test2'}],day)['counts']=={'ambiguous_candidates':1}
+    assert review([f],[{**r,'score':[71,80]}],day)['counts']=={'lifecycle_or_score_review':1}
+    assert review([f],[{**r,'a':'Unrelated','b':'Unknown'}],day)['counts']=={'no_exact_time_identity_hint':1}
+    assert review([f],[{**r,'sourceConflicts':['bad']}],day)['counts']=={'no_exact_time_identity_hint':1}
+    assert review([{**f,'leagueId':'116'}],[r],day)['sourceRows']==0
+    print('PASS international review: final orientation, ambiguity, score conflict, unrelated team and NCAA exclusion')
+def main():
+    p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');args=p.parse_args()
+    if args.self_test:self_test();return
+    d=ROOT/'dist'
+    for path in sorted((d/'basketball-api').glob('????-??-??.json.gz'))[-3:]:
+        day=path.name[:10]
+        src,ss=P['read_input'](M['read'],path,day,'matches')
+        can,cs=P['read_input'](M['read'],d/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+        if ss!='ok' or cs!='ok' or src.get('provider')!='API-Basketball' or src.get('sourceOnly') is not True:continue
+        print('INTERNATIONAL_BASKETBALL_REVIEW '+json.dumps(review(src['matches'],can['matches'],day),ensure_ascii=True),flush=True)
+if __name__=='__main__':main()
