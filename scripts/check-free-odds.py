@@ -1821,6 +1821,14 @@ with tempfile.TemporaryDirectory() as tmp:
  assert audit['duplicateReviewPriorities']=={'exact_cross_provider_review':1,'kickoff_disagreement':1,'source_conflict':1,'id_namespace_or_repetition':1}
  assert audit['duplicateProviderGroups']=={'espn + scores24':3}
  assert audit['duplicateByLeague']=={'Test League':4}
+ assert audit['duplicateReviewByDate']==[{'date':day,'total':4,'priorities':audit['duplicateReviewPriorities']}]
+ rows[2]['kickoffConfirmed']=False # one member of the first duplicate cluster
+ M['save'](p,{'sport':'football','date':day,'matches':rows})
+ pending=M['football_retained_mapping_replay'](doc,dist,replay_stamp)
+ assert pending['duplicateReviewPriorities']['pending_kickoff']==1
+ assert 'exact_cross_provider_review' not in pending['duplicateReviewPriorities']
+ assert pending['duplicateReviewByDate'][0]['total']==4
+ assert pending['counts']['candidateCanonical']==1
  assert audit['counts']['candidateCanonical']==1 and audit['counts']['notBound']==4
 print('PASS football replay duplicate priorities and recovery horizons')
 

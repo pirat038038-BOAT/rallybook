@@ -851,7 +851,8 @@ def football_duplicate_evidence(m,index):
  return {'providerIdCounts':known,'unknownIdCount':len(providers.get('unknown',set())),
   'classification':classification,'candidateIds':ids,'candidateCount':len(rows),'exactKickoffCount':len(exact),
   'distinctIds':len(ids),'allExactKickoff':len(exact)==len(rows),
-  'hasSourceConflicts':any(bool(r.get('sourceConflicts')) for r in rows),
+  'hasSourceConflicts':bool(m.get('sourceConflicts')) or any(bool(r.get('sourceConflicts')) for r in rows),
+  'hasPendingKickoff':m.get('kickoffConfirmed') is False or any(PENDING_ESPN(r) or r.get('kickoffConfirmed') is False for r in rows),
   'status':'review_required'}
 def football_duplicate_candidate_details(m,index):
  # Private review evidence only; independent links and original IDs are
@@ -870,7 +871,7 @@ def football_duplicate_candidate_details(m,index):
   out.append({'matchId':r['id'],'provider':r.get('provider'),'fixture':fixture_signature(r),
    'kickoffDifferenceSeconds':abs((t-start).total_seconds()),'reversed':(h,a)==(bk,ak),
    'source':url,'sourceCheckedAt':r.get('checkedAt'),'status':r.get('status'),
-   'hasSourceConflicts':bool(r.get('sourceConflicts')),'pendingKickoff':PENDING_ESPN(r)})
+   'hasSourceConflicts':bool(r.get('sourceConflicts')),'pendingKickoff':PENDING_ESPN(r) or r.get('kickoffConfirmed') is False})
  return out
 def football_duplicate_review_report(catalog):
  queue=[{k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','duplicateEvidence')} for e in catalog if e.get('duplicateEvidence')]
@@ -2154,7 +2155,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
  counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter();duplicate_leagues=Counter();duplicate_pairs=Counter();duplicate_review=Counter();candidate_horizons=Counter()
- exact_index=defaultdict(list);date_gaps=defaultdict(Counter)
+ exact_index=defaultdict(list);date_gaps=defaultdict(Counter);duplicate_dates=defaultdict(Counter)
  for r in rows:
   key=identity(r.get('a'),r.get('b'),r.get('start'))
   if key:exact_index[key].append(r)
@@ -2186,10 +2187,13 @@ def football_retained_mapping_replay(doc,dist,stamp):
     duplicates[e['classification']]+=1;duplicate_leagues[m['league']]+=1
     # Aggregate review priorities only. Exact kickoff alone cannot authorize
     # merging IDs, even if both providers agree on the club names.
-    if e['hasSourceConflicts']:duplicate_review['source_conflict']+=1
-    elif e['classification']!='cross_provider_candidates':duplicate_review['id_namespace_or_repetition']+=1
-    elif not e['allExactKickoff']:duplicate_review['kickoff_disagreement']+=1
-    else:duplicate_review['exact_cross_provider_review']+=1
+    if e['hasSourceConflicts']:priority='source_conflict'
+    elif e['hasPendingKickoff']:priority='pending_kickoff'
+    elif e['classification']!='cross_provider_candidates':priority='id_namespace_or_repetition'
+    elif not e['allExactKickoff']:priority='kickoff_disagreement'
+    else:priority='exact_cross_provider_review'
+    duplicate_review[priority]+=1
+    duplicate_dates[instant(m['kickoff_utc']).astimezone(TZ).date().isoformat()][priority]+=1
     if e['classification']=='cross_provider_candidates':
      pair=' + '.join(sorted(e['providerIdCounts']))
      duplicate_pairs[pair]+=1
@@ -2209,6 +2213,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   'previouslyUnresolvedByHorizon':dict(candidate_horizons),
   'duplicateReviewPriorities':dict(duplicate_review),'duplicateProviderGroups':dict(duplicate_pairs.most_common(20)),
   'duplicateByLeague':dict(duplicate_leagues.most_common(30)),
+  'duplicateReviewByDate':[{'date':d,'total':sum(c.values()),'priorities':dict(c)} for d,c in sorted(duplicate_dates.items())],
   'combinedIdentityScenario':scenario,'unresolvedDateInventory':[{ 'date':d,**dict(v)} for d,v in sorted(date_gaps.items())],
   'dateInventoryScope':'previously unmatched or review-only source rows still unbound; same-date file presence only'}
 
