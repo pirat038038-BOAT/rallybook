@@ -314,7 +314,7 @@ with tempfile.TemporaryDirectory() as td:
 print('PASS: participant type diagnostics, detail status and HTTP errors without raw values or extra calls')
 
 # Don't use the free detail request on rows whose other evidence is invalid.
-for bad in (dict(summary,winner=True),dict(summary,games=[]),dict(summary,tournament={'id':'unknown','name':'Test'}),dict(summary,side1={'players':['unknown']}),dict(summary,side2={'players':[{'id':'pl_b','name':''}]})):
+for bad in (dict(summary,winner=True),dict(summary,games=[]),dict(summary,tournament={'id':'unknown','name':'Test'}),dict(summary,side1={'players':['unknown']}),dict(summary,side2={'players':[{'id':'pl_b','name':42}]})):
  assert not Y['detail_candidate'](bad,clock,day)
 assert Y['detail_candidate'](summary,clock,day)
 second=dict(summary,id='ev_second')
