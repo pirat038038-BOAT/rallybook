@@ -153,5 +153,29 @@ class TvfRetentionTests(unittest.TestCase):
                 for proof in bad["fieldEvidence"].values():proof.update(change)
                 self.assertEqual(M["retain_metadata"](deepcopy(base),bad),0)
 
+class CvfMetadataTests(unittest.TestCase):
+    def test_reviewed_exact_bindings_and_retention(self):
+        import json
+        from copy import deepcopy
+        root=Path(__file__).resolve().parents[1]
+        manifest=json.loads((root/"data/volleyball-cvf-official-fixtures-20261205.json").read_text())
+        now=M["instant"]("2026-12-05T06:00:00Z")
+        rows=[dict(f["binding"],start=f["start"],date=manifest["date"],status="completed",checkedAt=now.isoformat(),gender="",round="") for f in manifest["fixtures"]]
+        recovered=deepcopy(rows)
+        self.assertEqual(M["apply_cvf_metadata"](recovered,manifest["date"],now),dict(matchedRows=7,genderFilled=7,roundFilled=4,conflicts=0))
+        self.assertEqual(M["apply_cvf_metadata"](recovered,manifest["date"],now),dict(matchedRows=7,genderFilled=0,roundFilled=0,conflicts=0))
+        for base,prior in zip(rows,recovered):
+            self.assertEqual(M["retain_metadata"](deepcopy(base),prior),1+bool(prior["round"]))
+            for change in (dict(aId="wrong"),dict(country="Other"),dict(competition="Other"),dict(status="postponed"),dict(sourceConflicts=["disputed"]),dict(start="2026-12-05T03:00:00+07:00"),dict(date="2026-12-06"),dict(gender="women")):
+                sample=dict(base,**change);before=deepcopy(sample)
+                self.assertEqual(M["apply_cvf_metadata"]([sample],manifest["date"],now)["matchedRows"],0)
+                self.assertEqual(sample,before)
+            forged=deepcopy(prior)
+            for proof in forged["fieldEvidence"].values():proof["officialMatchId"]=999
+            self.assertEqual(M["retain_metadata"](deepcopy(base),forged),0)
+        self.assertEqual(M["apply_cvf_metadata"]([rows[0],deepcopy(rows[0])],manifest["date"],now)["matchedRows"],0)
+        self.assertEqual(M["apply_cvf_metadata"](rows,"2026-12-06",now)["matchedRows"],0)
+        self.assertEqual(M["apply_cvf_metadata"](rows,manifest["date"],M["instant"]("2026-12-04T10:00:00Z"))["matchedRows"],0)
+
 if __name__=="__main__":
     unittest.main()
