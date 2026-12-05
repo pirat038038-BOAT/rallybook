@@ -1101,6 +1101,9 @@ def basketball_reviewed_final_proposals(valid,primary):
 # Individually reviewed exact-team schedules, CI 47476296475.
 # Do not generalize Bundesliga 2, BLS or NBA labels across provider leagues.
 BASKETBALL_REVIEWED_SCHEDULE_FIXTURES={
+ # Exact SLB provider country labels from retained Dec 6 CI 47493283600.
+ "514316":{"day":"2026-12-06","leagueId":"108","league":"SLB","country":"United Kingdom","canonicalCountry":"England","season":"2026-2027","teamIds":[1324,7611],"teams":["Bristol Flyers","Surrey 89ers"],"start":"2026-12-06T15:00:00+00:00","canonicalId":"scores24-basketball-ts_y39mp4t0l83gmoj","canonicalTeams":["Bristol Flyers","Surrey 89ers"],"competition":"SLB","gender":"men"},
+ "514317":{"day":"2026-12-06","leagueId":"108","league":"SLB","country":"United Kingdom","canonicalCountry":"England","season":"2026-2027","teamIds":[1333,1331],"teams":["Sheffield Sharks","Newcastle Eagles"],"start":"2026-12-06T16:00:00+00:00","canonicalId":"scores24-basketball-ts_pxwrx5tx4061qyk","canonicalTeams":["Sheffield Sharks","Newcastle Eagles"],"competition":"SLB","gender":"men"},
  # CI 47484785048: one exact opponent and reviewed club-name variant.
  "524126":{"day":"2026-12-05","leagueId":"85","league":"First League","country":"Serbia","season":"2026-2027","teamIds":[3427,1054],"teams":["Borac Zemun","KK Metalac"],"start":"2026-12-05T16:45:00+00:00","canonicalId":"betapilive-basketball-6ae75f8b7762417de8ad3576","canonicalTeams":["Borac Zemun","Metalac Valjevo"],"competition":"Serbia. BLS","reviewedNameVariant":True},
  "525952":{"day":"2026-12-05","leagueId":"57","league":"National League","country":"Kazakhstan","season":"2026-2027","teamIds":[1587,766],"teams":["Almaty","Aktobe"],"start":"2026-12-05T10:00:00+00:00","canonicalId":"betapilive-basketball-6b0a2df9cdd963bcfc3fe16c","canonicalTeams":["Almaty Legion","Aktobe"],"competition":"Kazakhstan Championship","reviewedNameVariant":True},
@@ -1183,7 +1186,14 @@ def basketball_reviewed_schedule_proposals(valid,primary):
   if len(candidates)!=1:continue
   r=candidates[0]
   if r.get('id')!=e['canonicalId'] or r.get('date')!=e['day'] or r.get('sourceConflicts'):continue
-  if M['country_key'](r.get('country'))!=M['country_key'](e['country']) or r.get('competition')!=e['competition']:continue
+  # Only the two reviewed SLB fixtures may bridge the provider's
+  # United Kingdom scope to England; no global country equivalence.
+  canonical_country=e.get('canonicalCountry',e['country'])
+  if 'canonicalCountry' in e and (e['country'],e['leagueId'],e['league'],e['competition'],canonical_country)!=('United Kingdom','108','SLB','SLB','England'):continue
+  if 'canonicalCountry' in e:
+   if r.get('country')!=canonical_country or r.get('provider')!='Scores24':continue
+  elif M['country_key'](r.get('country'))!=M['country_key'](canonical_country):continue
+  if r.get('competition')!=e['competition']:continue
   if [r.get('a'),r.get('b')]!=e['canonicalTeams']:continue
   gender=M['textkey'](r.get('gender'))
   if e.get('gender')=='women':
