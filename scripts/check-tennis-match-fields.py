@@ -319,3 +319,34 @@ with tempfile.TemporaryDirectory() as tmp:
     assert fields['apply_doubles_type'](fixture,directory,dt.date(2026,12,5))==1
     assert fields['doubles_type_gender'](fixture,r) is None
 print('Passed exact four-profile doubles composition, mixed partners, missing and conflicting ranking evidence.')
+
+# Two exact singles profiles classify a match without promoting tournament identity.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    fixture['events']['same']={'eventIdentity':'unlinked_source_group','gender':'unconfirmed'}
+    r=fixture['matches'][0];r[10]='singles';r[15]='unconfirmed';r[16]={}
+    urls=['https://www.tennisexplorer.com/player/single-test-'+str(i)+'/' for i in range(2)]
+    for key,url in zip(r[3:5],urls):fixture['players'][key]={'url':url}
+    week='2026-11-30'
+    def publication(g,indices):
+        data={'complete':True,'date':week,'gender':g,'discipline':'singles','source':'https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+week+'&t=singles','players':{urls[i]:{'rank':i+1} for i in indices}}
+        (directory/f'{week}-{g}-singles.json.gz').write_bytes(gzip.compress(json.dumps(data).encode()))
+    publication('men',range(2));publication('women',[])
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==1
+    metrics=fields['quality'](fixture)['metrics']
+    assert metrics['competitionType']['known']==1 and metrics['identity']['known']==0
+    assert fields['singles_type_gender'](fixture,r)=='men'
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==0
+    publication('men',[]);publication('women',range(2))
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==1
+    assert fields['singles_type_gender'](fixture,r)=='women'
+    publication('men',[0])
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==1
+    assert fields['singles_type_gender'](fixture,r) is None
+    publication('men',[0]);publication('women',[1])
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==0
+    publication('men',range(2));publication('women',[])
+    r[15]='women'
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==0
+print('Passed exact singles classification, conflicting and incomplete rankings, and independent competition type coverage.')
