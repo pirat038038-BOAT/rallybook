@@ -11,18 +11,52 @@ def score(v):
     if not all(type(x) is int or isinstance(x,str) and x.isascii() and x.isdecimal() and len(x)<5 for x in v):return None
     a,b=map(int,v)
     return (a,b) if 0<=a<10000 and 0<=b<10000 and a!=b else None
+def missing_evidence(f,rows,t,day):
+    """Separate missing board coverage from different kickoff and name evidence.
+    These are diagnostics, not proof of a missing real-world fixture or a link.
+    Country must be explicit; competition aliases must be scoped, not inferred.
+    """
+    country=M['country_key'](f.get('country'))
+    if not country:return {'reason':'source_country_missing'}
+    a,b=key(f.get('a')),key(f.get('b'))
+    scope=(country,f.get('leagueId'),f.get('competition'))
+    labels=I['BASKETBALL_SCOPED_LEAGUES'].get(scope,())
+    league=M['league_key'](f.get('competition'),'basketball')
+    country_rows=[];league_rows=[];pair_rows=[]
+    for r,u in rows:
+        if M['country_key'](r.get('country'))!=country:continue
+        country_rows.append((r,u))
+        x,y=key(r.get('a')),key(r.get('b'))
+        if {a,b}=={x,y}:pair_rows.append((r,u))
+        normalized={'country':f.get('country'),'league':f.get('competition')}
+        if r.get('competition') in labels or I['basketball_country_qualified_league'](normalized,r) or league and league in M['league_keys'](r,'basketball'):
+            league_rows.append((r,u))
+    near=sorted(pair_rows,key=lambda q:(abs((q[1]-t).total_seconds()),q[0]['id']))
+    if near:
+        r,u=near[0]
+        delta=int((u-t).total_seconds())
+        reason='exact_pair_minute_offset_review' if abs(delta)<60 else 'exact_pair_other_kickoff_review'
+        return {'reason':reason,'candidateCount':len(near),'nearestSeconds':delta,'candidateId':r['id'],'candidateStart':r.get('start'),'candidateCompetition':r.get('competition'),'countryRows':len(country_rows),'leagueRows':len(league_rows)}
+    if not country_rows:reason='no_usable_country_rows'
+    elif not league_rows:reason='no_recognized_league_rows'
+    elif any(u==t for _,u in league_rows):reason='league_at_kickoff_no_team_identity'
+    else:reason='league_present_other_kickoff'
+    return {'reason':reason,'countryRows':len(country_rows),'leagueRows':len(league_rows)}
+
 def review(src,can,day,limit=50):
     source=[r for r in src if isinstance(r,dict) and r.get('leagueId') not in ('116','423')]
     normalized=[{'id':r['sourceMatchId'],'home':r['a'],'away':r['b'],'homeId':r.get('aId'),'awayId':r.get('bId'),'league':r['competition'],'leagueId':r['leagueId'],'season':r.get('season'),'country':r.get('country'),'kickoff_utc':r['start'],'status':r.get('sourceStatus'),'reportedTotal':r.get('score') if r.get('scoreBasis')=='provider_reported' else None,'sport':M['SPORTS']['basketball']} for r in src if isinstance(r,dict) and all(isinstance(r.get(k),str) and r[k] for k in ('sourceMatchId','a','b','competition','leagueId','start'))]
     _,links,_=I['resolve_games'](normalized,can,'basketball')
-    by_time=defaultdict(list)
+    by_time=defaultdict(list); usable=[]
     ids=Counter(r.get('id') for r in can if isinstance(r,dict) and isinstance(r.get('id'),str))
     for r in can:
         if not isinstance(r,dict) or r.get('date')!=day or r.get('sourceConflicts') or not isinstance(r.get('id'),str) or ids[r['id']]!=1:continue
         t=M['instant'](r.get('start'))
         a,b=key(r.get('a')),key(r.get('b'))
-        if t and a and b and a!=b:by_time[t].append(r)
+        if t and a and b and a!=b:
+            by_time[t].append(r);usable.append((r,t))
     counts=Counter(); scopes=defaultdict(Counter);examples=[]
+    missing_counts=Counter();missing_scopes=defaultdict(Counter);missing_examples=[]
     for f in source:
         scope=(str(f.get('country') or ''),str(f.get('leagueId') or ''),str(f.get('competition') or ''))
         scopes[scope]['source']+=1
@@ -48,7 +82,12 @@ def review(src,can,day,limit=50):
                 if not (exact==2 or same_country and (exact==1 or same_league and similarity>=0.60)):continue
                 candidates.append({'id':r['id'],'teams':[r.get('a'),r.get('b')],'country':r.get('country'),'competition':r.get('competition'),'gender':r.get('gender'),'status':r.get('status'),'score':r.get('score'),'exactTeams':exact,'sameCountry':same_country,'sameLeague':same_league,'sameFinal':same_final,'bothScheduled':scheduled,'similarity':round(similarity,3),'reversed':bool(reverse)})
         candidates.sort(key=lambda c:(-c['exactTeams'],-int(c['sameFinal']),-int(c['sameCountry']),-int(c['sameLeague']),-c['similarity'],c['id'],c['reversed']))
-        if not candidates:kind='no_exact_time_identity_hint'
+        if not candidates:
+            kind='no_exact_time_identity_hint'
+            detail=missing_evidence(f,usable,t,day)
+            missing_counts[detail['reason']]+=1;missing_scopes[scope][detail['reason']]+=1
+            if len(missing_examples)<100:
+                missing_examples.append({'sourceId':f.get('sourceMatchId'),'leagueId':f.get('leagueId'),'country':f.get('country'),'competition':f.get('competition'),'teams':[f.get('a'),f.get('b')],'start':f.get('start'),**detail})
         elif len(candidates)>1:kind='ambiguous_candidates'
         elif candidates[0]['sameFinal']:kind='unique_final_score_review'
         elif candidates[0]['bothScheduled']:kind='unique_scheduled_review'
@@ -58,7 +97,9 @@ def review(src,can,day,limit=50):
             examples.append({'kind':kind,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','country','competition','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates),'candidates':candidates[:3]})
     priority={'unique_final_score_review':0,'unique_scheduled_review':1,'lifecycle_or_score_review':2,'ambiguous_candidates':3}
     examples.sort(key=lambda e:(priority[e['kind']],-e['candidates'][0]['exactTeams'],e['source']['sourceMatchId'] or ''))
-    return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit]}
+    return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit],
+        'missingEvidence':{'counts':dict(missing_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(missing_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25],
+        'examples':sorted(missing_examples,key=lambda e:(not e['reason'].startswith('exact_pair'),e['sourceId'] or ''))[:20]}}
 def self_test():
     day='2026-12-05';start=day+'T08:00:00+07:00'
     f={'sourceMatchId':'1','leagueId':'999','competition':'Source League','season':'2026','country':'France','a':'Alpha','b':'Beta','aId':11,'bId':12,'start':start,'sourceStatus':'FT','score':[80,70],'scoreBasis':'provider_reported'}
@@ -70,6 +111,19 @@ def self_test():
     assert review([f],[{**r,'a':'Unrelated','b':'Unknown'}],day)['counts']=={'no_exact_time_identity_hint':1}
     assert review([f],[{**r,'sourceConflicts':['bad']}],day)['counts']=={'no_exact_time_identity_hint':1}
     assert review([{**f,'leagueId':'116'}],[r],day)['sourceRows']==0
+    def reasons(rows):return review([f],rows,day)['missingEvidence']['counts']
+    assert reasons([])=={'no_usable_country_rows':1}
+    assert reasons([{**r,'country':'Germany','a':'Gamma','b':'Delta'}])=={'no_usable_country_rows':1}
+    other={**r,'a':'Gamma','b':'Delta'}
+    assert reasons([other])=={'no_recognized_league_rows':1}
+    other['competition']='France. Source League'
+    assert reasons([other])=={'league_at_kickoff_no_team_identity':1}
+    other['start']=day+'T09:00:00+07:00'
+    assert reasons([other])=={'league_present_other_kickoff':1}
+    assert reasons([{**r,'start':day+'T08:00:30+07:00'}])=={'exact_pair_minute_offset_review':1}
+    assert reasons([{**r,'start':day+'T09:00:00+07:00'}])=={'exact_pair_other_kickoff_review':1}
+    assert reasons([{**r,'sourceConflicts':['bad']}])=={'no_usable_country_rows':1}
+    print('PASS missing evidence categories: country, league, team identity, kickoff and conflicting rows')
     print('PASS international review: final orientation, ambiguity, score conflict, unrelated team and NCAA exclusion')
 def main():
     p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');args=p.parse_args()
