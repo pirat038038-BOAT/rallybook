@@ -24,3 +24,24 @@ with tempfile.TemporaryDirectory() as d:
  assert index['categories']['MS']['participants']==2 and index['categories']['MS']['observations']==4
  assert json.loads(gzip.decompress((out/'WS/history.json.gz').read_bytes()))['participants']=={}
 print('PASS: historical snapshots, future exclusion, coverage and empty categories')
+
+# Ranking archive stats: only exact verified participant keys, category,
+# completed results and matches before the selected ranking publication.
+base_key='Test|badminton|men|singles|1'
+other_key='Test|badminton|men|singles|2'
+stamp='2026-11-20T10:00:00+07:00'
+match={'id':'m1','date':'2026-11-20','start':stamp,'status':'completed','winner':1,'gender':'men','discipline':'singles','aKey':base_key,'bKey':other_key,'bwfRanks':[None,{'rank':40,'publishedDate':'2026-11-17'}],'prices':[1.8,2.1],'priceInfo':{'market':'match_winner','checkedAt':stamp,'source':'https://example.invalid','identityVerified':True,'sides':[{'price':1.8,'bookmaker':'Test'},{'price':2.1,'bookmaker':'Test'}]}}
+second=dict(match,id='m2',winner=2,date='2026-11-21',start='2026-11-21T10:00:00+07:00',priceInfo=None,bwfRanks=[None,None])
+future=dict(match,id='future',date='2026-11-25',start='2026-11-25T10:00:00+07:00')
+bad=dict(match,id='bad',sourceConflicts=True)
+dup=dict(match,id='dup')
+wrong=dict(match,id='wrong',discipline='doubles')
+index=B['archive_index']([match,second,future,bad,dup,dup,wrong],dt.datetime(2026,11,30,tzinfo=dt.timezone.utc))
+bound=dict(base,participantKey=base_key)
+canon={base_key:base_key,other_key:other_key}
+stats=B['archive_stats'](index,canon,bound,'2026-11-24')
+assert stats=={'matches':2,'wins':1,'losses':1,'winPct':50.0,'pricedMatches':1,'opponentRankAvg':40.0,'opponentRankSamples':1},stats
+assert B['archive_stats'](index,canon,base,'2026-11-24') is None
+assert B['archive_stats'](index,canon,bound,'2026-11-20') is None
+assert B['archive_stats'](index,canon,bound,'2027-01-01') is None
+print('PASS: tennis-style ranking archive statistics, exact discipline and cutoff guards')
