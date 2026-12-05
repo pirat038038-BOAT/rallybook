@@ -426,3 +426,23 @@ for(const changed of [{start:'other'},{sourceMatchId:'11'},{a:'Beta'},{provider:
 const sourceStandings={providerStandings:{[mo.id]:{binding:[mo.provider,mo.sourceMatchId,null,null,mo.a,mo.b,mo.start,mo.competition],standings:[{rank:6,wins:0,draws:2,losses:1},{rank:4,wins:1,draws:0,losses:2}]}}};
 assert.strictEqual(S.footballProviderStandings(mo,sourceStandings).standings[0].wins,0);
 assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings).standings,undefined);
+
+
+{
+ const horizon={timezone:'Asia/Bangkok',referenceDate:'2026-12-05',overlayWindow:{total:1356,states:{matched:129,supplemental:1023,review_only:24,unmatched:180}},byHorizon:{
+  today:{total:694,states:{matched:77,supplemental:537,review_only:24,unmatched:56}},
+  next_1_to_3_days:{total:662,states:{matched:52,supplemental:486,unmatched:124}},
+  next_4_to_7_days:{total:127,states:{matched:29,unmatched:98}},
+  next_8_plus_days:{total:79,states:{matched:20,unmatched:59}},
+  invalid_kickoff:{total:1,states:{matched:2}}
+ }};
+ const html=S.footballCoverageHtml({footballMapping:{dateCoverage:horizon}});
+ assert(html.includes('614 / 694 (88.5%)'));
+ assert(html.includes('538 / 662 (81.3%)'));
+ assert(html.includes('1152 / 1356 (85.0%)'));
+ assert(html.includes('29 / 127 (22.8%)'));
+ assert(html.includes('20 / 79 (25.3%)'));
+ assert(!html.includes('เวลาไม่ถูกต้อง'));
+ assert(!S.footballCoverageHtml({footballMapping:{dateCoverage:{...horizon,timezone:'UTC'}}}).includes('ความครอบคลุมตามช่วงวันแข่งขัน'));
+ console.log('PASS football horizon dashboard uses explicit Bangkok dates and valid state totals');
+}
