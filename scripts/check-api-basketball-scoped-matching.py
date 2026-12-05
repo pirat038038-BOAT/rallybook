@@ -29,9 +29,19 @@ class Scope(unittest.TestCase):
    self.assertIn(sid,review([f],[r]))
    for changes in ({'id':'other'},{'season':'2024'},{'leagueId':'999'},{'homeId':99999},{'status':'FT'},{'reportedTotal':[1,2]},{'kickoff_utc':'2026-12-01T01:00:00+00:00'}):
     self.assertEqual(review([{**f,**changes}],[r]),{})
-   for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']},{'status':'postponed'},{'competition':'Other League'},{'country':'China'}):
-    self.assertEqual(review([f],[{**r,**changes}]),{})
+   for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']},{'status':'postponed'},{'competition':'Other League'},{'country':'Japan' if e['country']!='Japan' else 'Canada'}):
+    self.assertEqual(review([f],[{**r,**changes}]),{},(sid,changes))
    self.assertEqual(review([f],[r,{**r,'id':'duplicate'}]),{})
+   self.assertEqual(review([f,{**f,'id':'duplicate-source'}],[r]),{})
+   self.assertEqual(review([f,{**f,'id':'duplicate-ids','home':'Other A','away':'Other B'}],[r]),{})
+   if e.get('reviewedNameVariant'):
+    alternate={**f,'id':'duplicate-alternate','home':e['canonicalTeams'][0],'away':e['canonicalTeams'][1],'homeId':999998,'awayId':999999}
+    self.assertEqual(review([f,alternate],[r]),{})
+    original={**r,'id':'duplicate-original-spelling','a':e['teams'][0],'b':e['teams'][1]}
+    self.assertEqual(review([f],[r,original]),{})
+    self.assertEqual(review([f],[r,{**original,'a':original['b'],'b':original['a']}]),{})
+    self.assertEqual(review([f],[original]),{})
+    self.assertEqual(review([{**f,'home':e['canonicalTeams'][0],'away':e['canonicalTeams'][1]}],[r]),{})
    final_f={**f,'status':'FT','reportedTotal':[80,71]}
    final_r={**r,'status':'completed','score':['80','71']}
    self.assertIn(sid,review([final_f],[final_r]))

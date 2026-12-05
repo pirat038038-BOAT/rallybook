@@ -1070,6 +1070,12 @@ def basketball_reviewed_final_proposals(valid,primary):
 # Individually reviewed exact-team schedules, CI 47476296475.
 # Do not generalize Bundesliga 2, BLS or NBA labels across provider leagues.
 BASKETBALL_REVIEWED_SCHEDULE_FIXTURES={
+ # CI 47481958336: one exact opponent and reviewed same-club name variant.
+ # Permit only these specific event IDs, never a general club alias.
+ "522685":{"day":"2026-12-05","leagueId":"31","league":"CBA","country":"China","season":"2026-2027","teamIds":[423,422],"teams":["Beijing Royal Fighters","Beijing"],"start":"2026-12-05T11:35:00+00:00","canonicalId":"betapilive-basketball-6ae5d1827762417de8aa25eb","canonicalTeams":["Beijing Royal Fighters","Beijing Shougang Ducks"],"competition":"China Championship","reviewedNameVariant":True},
+ "502234":{"day":"2026-12-06","leagueId":"42","league":"Pro A","country":"Germany","season":"2026-2027","teamIds":[569,6492],"teams":["Bochum","ETB Miners"],"start":"2026-12-05T18:00:00+00:00","canonicalId":"betapilive-basketball-6b0a2ca5cdd963bcfc3fddca","canonicalTeams":["SparkassenStars Bochum","ETB Miners"],"competition":"Germany. Bundesliga 2","reviewedNameVariant":True},
+ "502238":{"day":"2026-12-06","leagueId":"42","league":"Pro A","country":"Germany","season":"2026-2027","teamIds":[525,528],"teams":["Crailsheim Merlins","Gottingen"],"start":"2026-12-05T19:00:00+00:00","canonicalId":"betapilive-basketball-6b0a2ca5cdd963bcfc3fddcc","canonicalTeams":["Crailsheim Merlins","BG Goettingen"],"competition":"Germany. Bundesliga 2","reviewedNameVariant":True},
+ "524128":{"day":"2026-12-06","leagueId":"85","league":"First League","country":"Serbia","season":"2026-2027","teamIds":[7982,3421],"teams":["KK Nis","Dynamic"],"start":"2026-12-05T18:00:00+00:00","canonicalId":"betapilive-basketball-6b0a4678cdd963bcfc400fdb","canonicalTeams":["Nis","Dynamic"],"competition":"Serbia. BLS","reviewedNameVariant":True},
  "502233":{"day":"2026-12-06","leagueId":"42","league":"Pro A","country":"Germany","season":"2026-2027","teamIds":[556,583],"teams":["Nurnberger","OrangeAcademy"],"start":"2026-12-05T17:30:00+00:00","canonicalId":"betapilive-basketball-6b0a2f70cdd963bcfc3fe4d6","canonicalTeams":["Nurnberger","Orange Academy"],"competition":"Germany. Bundesliga 2"},
  "524133":{"day":"2026-12-06","leagueId":"85","league":"First League","country":"Serbia","season":"2026-2027","teamIds":[5173,1058],"teams":["Zlatibor","OKK Beograd"],"start":"2026-12-05T17:00:00+00:00","canonicalId":"betapilive-basketball-6ae75f8b7762417de8ad3580","canonicalTeams":["Zlatibor","OKK Beograd"],"competition":"Serbia. BLS"},
  "535658":{"day":"2026-12-06","leagueId":"422","league":"NBA Cup","country":"USA","season":"2026","teamIds":[140,133],"teams":["Detroit Pistons","Boston Celtics"],"start":"2026-12-06T00:30:00+00:00","canonicalId":"espn-basketball-401909452","canonicalTeams":["Detroit Pistons","Boston Celtics"],"competition":"National Basketball Association"},
@@ -1085,8 +1091,18 @@ def basketball_reviewed_schedule_proposals(valid,primary):
   stamp=instant(f.get('kickoff_utc'))
   if not stamp or stamp!=instant(e['start']) or stamp.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=e['day']:continue
   ordered=[M['textkey'](v) for v in e['canonicalTeams']]
-  if ordered!=[M['textkey'](v) for v in e['teams']] or not all(ordered) or len(set(ordered))!=2:continue
-  candidates=[r for r in primary if instant(r.get('start'))==stamp and {M['textkey'](r.get('a')),M['textkey'](r.get('b'))}==set(ordered)]
+  source_order=[M['textkey'](v) for v in e['teams']]
+  if not all(ordered) or len(set(ordered))!=2 or not all(source_order) or len(set(source_order))!=2:continue
+  if ordered!=source_order:
+   if e.get('reviewedNameVariant') is not True or sum(a==b for a,b in zip(ordered,source_order))!=1:continue
+  # Veto duplicates expressed using either reviewed spelling, including
+  # reversed order. Never pick one of several same-time candidate events.
+  possible=[{a,b} for a in {source_order[0],ordered[0]} for b in {source_order[1],ordered[1]}]
+  # A second source event may carry the alternate name or the same team IDs.
+  # Quarantine instead of treating it as a new independent fixture.
+  source_candidates=[g for g in valid if instant(g.get('kickoff_utc'))==stamp and M['country_key'](g.get('country'))==M['country_key'](e['country']) and g.get('leagueId')==e['leagueId'] and ({M['textkey'](g.get('home')),M['textkey'](g.get('away'))} in possible or (g.get('homeId'),g.get('awayId')) in (tuple(e['teamIds']),tuple(reversed(e['teamIds']))))]
+  if len(source_candidates)!=1:continue
+  candidates=[r for r in primary if instant(r.get('start'))==stamp and {M['textkey'](r.get('a')),M['textkey'](r.get('b'))} in possible]
   if len(candidates)!=1:continue
   r=candidates[0]
   if r.get('id')!=e['canonicalId'] or r.get('date')!=e['day'] or r.get('sourceConflicts'):continue
