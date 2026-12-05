@@ -645,6 +645,24 @@ for sid,approval in reviewed.items():
  assert not M['resolve_board']([m,m.copy()],[r],'volleyball',reviewed)[1]
 print('PASS all reviewed volleyball fixture links, exact signatures, duplicate and context guards')
 
+# Three December 5 TVF fixtures, corroborated by the existing reviewed official
+# federation calendar and round notice. The reviewed link is fixture-specific.
+tvf=json.loads((ROOT/'data'/'volleyball-tvf-official-fixtures-20261205.json').read_text())
+tvf_rows={item['binding']['id']:item for item in tvf['fixtures']}
+turkish_ids=('205114533','205114534','205114536')
+for sid in turkish_ids:
+ approval=reviewed[sid]; source=approval['source']; official=tvf_rows[approval['matchId']]
+ r=dict(official['binding'],gender='men')
+ m=dict(id=sid,home=source['home'],away=source['away'],league=source['league'],kickoff_utc=source['kickoffUtc'],gender='men')
+ assert M['fixture_signature'](r)==approval['fixture']
+ assert M['instant'](official['officialStart'])==M['instant'](m['kickoff_utc'])
+ assert approval['evidence']==[tvf['source'],tvf['roundSource']]
+ assert M['resolve_board']([m],[r],'volleyball',reviewed)[1][sid]['id']==r['id']
+ assert not M['resolve_board']([m],[dict(r,start='2026-12-05T23:00:00+07:00')],'volleyball',reviewed)[1]
+ assert not M['resolve_board']([m],[dict(r,sourceConflicts=['disputed'])],'volleyball',reviewed)[1]
+print('PASS three exact TVF corroborated Turkish volleyball fixture links')
+
+
 # Reviewed volleyball IDs must not fall back to automatic binding after
 # identity drift, nor accept disputed/duplicate canonical identities.
 v={'id':'v-1','a':'Alpha','b':'Beta','competition':'Example League','start':'2026-12-01T15:00:00Z','gender':'women'}
