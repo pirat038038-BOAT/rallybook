@@ -641,7 +641,8 @@ fixture['matches'].append(duplicate)
 audit=fields['daily_price_recovery_queue'](fixture)
 assert (audit['total'],audit['known'],audit['missing'],audit['targetMatches'],audit['additionalPairsNeeded'])==(6,1,5,6,5)
 assert audit['byReason']=={'one_valid_side':1,'missing_pair':1,'no_valid_side':1,'invalid_pair_shape':1,'conflicting_duplicate':1}
-assert audit['byStatus']['scheduled']=={'total':2,'known':0,'missing':2}
+assert audit['byStatus']['scheduled']=={'total':2,'known':0,'missing':2,'pct':0.0}
+assert audit['scheduledFixtures']==audit['byStatus']['scheduled']
 assert len({mid for group in audit['groups'] for mid in group['matchIds']})==5
 assert fields['quality'](fixture)['dailyPriceRecoveryQueue']==audit
 assert not fields['valid_daily_price'](float('nan'))
@@ -649,3 +650,24 @@ assert not fields['valid_daily_price'](float('inf'))
 assert not fields['valid_daily_price'](True)
 assert fields['daily_price_recovery_queue']({'matches':[]})['pct'] is None
 print('Passed archived daily price gap queue, strict finite values, duplicate protection and target count.')
+
+
+# Complete but different quote pairs, swapped participant IDs and changed
+# fixture times are conflicts, never new verified prices.
+fixture=copy.deepcopy(doc)
+original=copy.deepcopy(row)
+original[8]=[1.25,4.0]
+original[5]='scheduled'
+fixture['matches']=[original,copy.deepcopy(original)]
+assert fields['daily_price_recovery_queue'](fixture)['known']==1
+for index,value in ((8,[1.3,4.0]),(3,original[4]),(4,original[3]),
+                    (1,'09:00'),(12,'2026-12-04')):
+    fixture['matches'][1]=copy.deepcopy(original)
+    fixture['matches'][1][index]=value
+    report=fields['daily_price_recovery_queue'](fixture)
+    assert report['known']==0 and report['total']==1
+    assert report['byReason']=={'conflicting_duplicate':1}
+    assert report['scheduledFixtures']['pct'] is None
+fixture['matches']=[original]
+assert fields['daily_price_recovery_queue'](fixture)['scheduledFixtures']['pct']==100
+print('Passed conflicting complete A/B quote and duplicate fixture identity guards.')

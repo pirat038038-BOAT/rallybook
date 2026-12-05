@@ -803,7 +803,11 @@ def daily_price_recovery_queue(doc):
             valid=sum(valid_daily_price(value) for value in values)
             reason=('complete_pair' if valid==2 else 'one_valid_side' if valid==1
                     else 'no_valid_side')
-        observations[row[0]].add((row[5] or 'unknown',row[2],reason))
+        # Never combine prices from distinct sides or conflicting duplicate fixtures.
+        # Normalise only valid decimal values; invalid values remain missing.
+        signature=tuple(value if valid_daily_price(value) else None for value in values) if isinstance(values,list) and len(values)==2 else ()
+        observations[row[0]].add((row[5] or 'unknown',row[2],reason,
+                                 row[3],row[4],row[1],row[12],signature))
     by_status={}
     by_reason=collections.Counter()
     groups={}
@@ -812,7 +816,7 @@ def daily_price_recovery_queue(doc):
         if len(records)!=1:
             status,event,reason='unknown','unknown','conflicting_duplicate'
         else:
-            status,event,reason=next(iter(records))
+            status,event,reason,*_=next(iter(records))
         tally=by_status.setdefault(status,{'total':0,'known':0,'missing':0})
         tally['total']+=1
         if reason=='complete_pair':
@@ -826,11 +830,14 @@ def daily_price_recovery_queue(doc):
         group['matchIds'].append(match_id)
     total=len(observations)
     target=(9*total+9)//10
-    return {'basis':'Unique daily fixture IDs; archived A/B values only, not verified fresh bookmaker odds. Conflicting duplicate states are not counted as complete.',
+    for tally in by_status.values():
+        tally['pct']=round(100*tally['known']/tally['total'],2)
+    active=by_status.get('scheduled',{'total':0,'known':0,'missing':0,'pct':None})
+    return {'basis':'Unique daily fixture IDs; archived A/B values only, not verified fresh bookmaker odds. Conflicting duplicate fixture identities or valid price values are not counted as complete.',
             'total':total,'known':known,'missing':total-known,
             'pct':round(100*known/total,2) if total else None,
             'targetPct':90,'targetMatches':target,'additionalPairsNeeded':max(0,target-known),
-            'byStatus':by_status,'byReason':dict(by_reason),
+            'byStatus':by_status,'scheduledFixtures':dict(active),'byReason':dict(by_reason),
             'groups':sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['status'],g['event'],g['reason']))}
 
 
