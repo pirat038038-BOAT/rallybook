@@ -72,6 +72,21 @@ def official_metadata_proof(row,field,value,proof,checked):
     from zoneinfo import ZoneInfo
     provider=proof.get("provider")
     if proof.get("identityBasis")!="exact_reviewed_provider_fixture":return False
+    if provider=="Turkish Volleyball Federation" and field in ("gender","round"):
+        # Reuse the committed exact-binding validator, with only a temporary row.
+        import runpy
+        try:
+            manifest=json.loads((Path(__file__).resolve().parents[1]/"data/volleyball-tvf-official-fixtures-20261205.json").read_text())
+        except (OSError,ValueError):return False
+        candidate=deepcopy(row)
+        candidate["gender"]="";candidate["round"]=""
+        candidate.pop("fieldEvidence",None)
+        candidate["date"]=row.get("date")
+        recover=runpy.run_path(str(Path(__file__).with_name("sync-volleyball-daily-odds.py")))["recover_tvf_metadata"]
+        result=recover({"sport":"volleyball","date":candidate["date"],"matches":[candidate]},manifest,checked)
+        return (result["matchedRows"]==1 and candidate.get(field)==value
+                and candidate.get("fieldEvidence",{}).get(field)==proof
+                and row.get("gender") in ("men",None,"","unknown","-"))
     if provider=="CEV" and field=="round":
         filename="volleyball-cev-official-rounds-20261202.json"
     elif provider=="Lega Pallavolo Serie A" and field in ("gender","round"):
@@ -138,7 +153,7 @@ def retain_metadata(row,prior):
         if not missing(row.get(field)):
             # Keep provenance for an agreeing current observation, but never
             # count it as a newly filled field or replace existing evidence.
-            if (row[field]==value and proof.get("provider") in ("CEV","Lega Pallavolo Serie A")
+            if (row[field]==value and proof.get("provider") in ("CEV","Lega Pallavolo Serie A","Turkish Volleyball Federation")
                     and row.get("status") in ("scheduled","live","completed")
                     and prior.get("status") in ("scheduled","live","completed")
                     and official_metadata_proof(row,field,value,proof,checked)):
