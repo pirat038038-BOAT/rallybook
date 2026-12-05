@@ -114,18 +114,53 @@ def stats(rows):
   p=r.get('bwfRanks')
   return isinstance(p,list) and len(p)==2 and all(isinstance(x,dict) and type(x.get('rank')) is int and x['rank']>0 for x in p)
  return dict(records=len(rows),confirmed=len(confirmed),eligibleOdds=len(eligible),priced=sum(priced(r)for r in eligible),eligibleGames=len(games),validGames=sum(valid_games(r)for r in games),rankedBoth=sum(ranked(r)for r in confirmed),unconfirmed=sum(r.get('status')=='unconfirmed' or bool(r.get('sourceConflicts'))for r in rows))
+def calendar_label(value):
+ # Revalidate the exact title and explicit edition independently of the
+ # stored association flag. Only strip recognized terminal categories.
+ if not isinstance(value,str):return '',None
+ title=' '.join(value.split()).casefold()
+ title=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)$','',title)
+ title=re.sub(r'[,.]\s*(?:men|women|mixed|ms|ws|md|wd|xd)$','',title)
+ tokens=title.split()
+ if not tokens:return '',None
+ years={int(x) for x in (tokens[0],tokens[-1]) if re.fullmatch(r'(?:19|20)\d{2}',x)}
+ if len(years)>1:return '',None
+ year=next(iter(years),None)
+ if year is not None:
+  title=re.sub(r'^'+str(year)+r'\s+','',title)
+  title=re.sub(r'\s+'+str(year)+r'$','',title)
+ title=' '.join(title.split())
+ if not title or title in ('unknown','n/a','-','tbd','tba','null','none','ไม่ระบุ','ไม่มีข้อมูล') or re.fullmatch(r'(?:19|20)\d{2}',title):return '',None
+ return title,year
+
 def calendar_proof(r,now):
  # Metadata in the detail archive is a tournament observation, not a
  # new match observation. Reject stale or disputed proof in coverage.
  p=r.get('tournamentCalendar')
  if not isinstance(p,dict) or r.get('sourceConflicts') or not now:return {}
+ links=r.get('alsoReportedBy',[])
+ if not isinstance(links,list) or any(not isinstance(a,dict) or a.get('mappingConflict') for a in links):return {}
  checked=timestamp(p.get('checkedAt'))
  if not checked or not dt.timedelta(0)<=now-checked<=dt.timedelta(hours=24):return {}
  if p.get('provider')!='Badminton API' or p.get('source')!='https://badmintonapi.com/documentation/calendar' or p.get('associationBasis')!='exact_event_title_season_and_confirmed_date_range':return {}
  if not isinstance(p.get('id'),str) or not re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',p['id']):return {}
  try:
-  if not dt.date.fromisoformat(p['from'])<=dt.date.fromisoformat(r['date'])<=dt.date.fromisoformat(p['to']):return {}
+  start,day,end=(dt.date.fromisoformat(v) for v in (p['from'],r['date'],p['to']))
+  if not start<=day<=end:return {}
  except (KeyError,TypeError,ValueError):return {}
+ fixture,fixture_year=calendar_label(r.get('competition'))
+ event,event_year=calendar_label(p.get('name'))
+ if not fixture or fixture!=event:return {}
+ years={v for v in (fixture_year,event_year) if v is not None}
+ if len(years)>1 or any(v not in (start.year,end.year) for v in years):return {}
+ if r.get('provider')=='Badminton API' and r.get('sourceTournamentId'):
+  source_id=r['sourceTournamentId']
+  if not isinstance(source_id,str) or p['id']!='badmintonapi-'+source_id:return {}
+ country=r.get('country')
+ country=country.strip().casefold() if isinstance(country,str) else ''
+ if country not in ('','world','international','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล'):
+  hosts={p[k].strip().casefold() for k in ('hostCountryCode','hostCountry') if isinstance(p.get(k),str) and p[k].strip()}
+  if country not in hosts:return {}
  return p
 def column_gaps(rows,generated_at):
  now=timestamp(generated_at);active=[r for r in rows if r.get('status') in ('scheduled','live') and not r.get('sourceConflicts')]
