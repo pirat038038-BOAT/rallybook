@@ -355,7 +355,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
  for day in day_order:
   if budget<=0:
    reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
-  cursor=None;seen=set();accepted={};conflicts=set();occurrences={};rejected=0;received=0;duplicates=0;complete=False;reason=''
+  cursor=None;seen=set();accepted={};conflicts=set();invalid_ids=set();occurrences={};rejected=0;received=0;duplicates=0;complete=False;reason=''
   # Reserve one request for exact detail when today's board has gaps.
   while budget>0:
    # Keep a detail call for an actual gap, including on a multi-page today board.
@@ -373,21 +373,36 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     received+=len(data)
     checked=dt.datetime.now(TZ).isoformat()
     for x in data:
+     # Count an explicit same-sport positive ID before normalization.
+     # A malformed or stale copy must not leave a valid copy of that ID
+     # eligible for publication or a follow-up detail request.
+     ident='sportsapi-badminton-'+str(x['id']) if isinstance(x,dict) and x.get('sport')=='badminton' and integer(x.get('id')) and x['id']>0 else None
+     if ident is not None:
+      occurrences[ident]=occurrences.get(ident,0)+1
+      if ident in conflicts:rejected+=1;continue
      try:
       row=normalize(x,day,checked)
       if x.get('stale') is True:raise ValueError('Stale upstream fixture; retain previous evidence')
-      ident=row['id']
-      occurrences[ident]=occurrences.get(ident,0)+1
-      if ident in conflicts:rejected+=1;continue
       if ident in accepted:
-       if fixture_content(accepted[ident])!=fixture_content(row):
-        conflicts.add(ident);accepted.pop(ident)
-        duplicates-=occurrences[ident]-2
-        rejected+=occurrences[ident]
-        continue
+       if fixture_content(accepted[ident])!=fixture_content(row):raise ValueError('Conflicting duplicate fixture')
        duplicates+=1
       accepted[ident]=row
-     except (ValueError,TypeError,KeyError,AttributeError):rejected+=1
+     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+      if ident is not None and ident in accepted:
+       accepted.pop(ident)
+       duplicates-=occurrences[ident]-2
+       rejected+=occurrences[ident]
+       conflicts.add(ident)
+      else:
+       rejected+=1
+       if ident is not None:
+        # Remember even a single malformed observation so a later copy
+        # cannot resurrect it. Only repeated IDs count as conflicts.
+        invalid_ids.add(ident)
+     if ident is not None and ident in invalid_ids and occurrences[ident]>1:
+      if ident in accepted:
+       accepted.pop(ident);rejected+=1
+      conflicts.add(ident)
     cursor=next_cursor
     if meta.get('complete') is not True:reason='Partial upstream response';break
     if not cursor:
