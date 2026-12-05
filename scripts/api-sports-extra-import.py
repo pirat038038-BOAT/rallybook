@@ -1090,6 +1090,14 @@ def basketball_reviewed_final_proposals(valid,primary):
 # Individually reviewed exact-team schedules, CI 47476296475.
 # Do not generalize Bundesliga 2, BLS or NBA labels across provider leagues.
 BASKETBALL_REVIEWED_SCHEDULE_FIXTURES={
+ # CI 47483371718 and retained source board: specific reviewed schedule
+ # pairs with two different club-name spellings; never global name aliases.
+ "502518":{"day":"2026-12-05","leagueId":"3","league":"NBL W","country":"Australia","season":"2026-2027","teamIds":[31,28],"teams":["Townsville W","Adelaide Lightning W"],"start":"2026-12-05T08:00:00+00:00","canonicalId":"betapilive-basketball-6ae828637762417de8ae2cb6","canonicalTeams":["Townsville Fire (Women)","Adelaide Lightning (Women)"],"competition":"Australia. WNBL","gender":"women","reviewedNameVariant":True,"reviewedBothNames":True},
+ "504815":{"day":"2026-12-05","leagueId":"56","league":"B League","country":"Japan","season":"2026-2027","teamIds":[754,1585],"teams":["Kyoto","Hiroshima D."],"start":"2026-12-05T05:35:00+00:00","canonicalId":"betapilive-basketball-6afadd59cdd963bcfc25163a","canonicalTeams":["Kyoto Hannaryz","Hiroshima Dragonflies"],"competition":"Japan. B League Premier","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
+ "505836":{"day":"2026-12-05","leagueId":"68","league":"BLNO","country":"Norway","season":"2026-2027","teamIds":[881,880],"teams":["Tromso","Nidaros Jets"],"start":"2026-12-05T14:00:00+00:00","canonicalId":"betapilive-basketball-6b0a9186cdd963bcfc409866","canonicalTeams":["Tromso Storm","Nidaros Jets Trondheim"],"competition":"Norway. BLNO","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
+ "502232":{"day":"2026-12-06","leagueId":"42","league":"Pro A","country":"Germany","season":"2026-2027","teamIds":[552,549],"teams":["Heidelberg","Bremerhaven"],"start":"2026-12-05T17:00:00+00:00","canonicalId":"betapilive-basketball-6b0a2ca5cdd963bcfc3fddc9","canonicalTeams":["MLP Academics Heidelberg","Eisbaren Bremerhaven"],"competition":"Germany. Bundesliga 2","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
+ "502235":{"day":"2026-12-06","leagueId":"42","league":"Pro A","country":"Germany","season":"2026-2027","teamIds":[523,527],"teams":["Bayreuth","Giessen"],"start":"2026-12-05T18:00:00+00:00","canonicalId":"betapilive-basketball-6b0a2f70cdd963bcfc3fe4d7","canonicalTeams":["BBC Bayreuth","Giessen 46 ers"],"competition":"Germany. Bundesliga 2","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
+ "505984":{"day":"2026-12-06","leagueId":"261","league":"Proliga","country":"Portugal","season":"2026-2027","teamIds":[3928,3388],"teams":["Vasco Da Gama","Sangalhos"],"start":"2026-12-05T18:30:00+00:00","canonicalId":"betapilive-basketball-6ae611cf7762417de8aac1ce","canonicalTeams":["Vasco Da Gama Porto","Alianca Sangalhos"],"competition":"Portugal. Proliga","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
  # CI 47481958336: one exact opponent and reviewed same-club name variant.
  # Permit only these specific event IDs, never a general club alias.
  "522685":{"day":"2026-12-05","leagueId":"31","league":"CBA","country":"China","season":"2026-2027","teamIds":[423,422],"teams":["Beijing Royal Fighters","Beijing"],"start":"2026-12-05T11:35:00+00:00","canonicalId":"betapilive-basketball-6ae5d1827762417de8aa25eb","canonicalTeams":["Beijing Royal Fighters","Beijing Shougang Ducks"],"competition":"China Championship","reviewedNameVariant":True},
@@ -1114,7 +1122,9 @@ def basketball_reviewed_schedule_proposals(valid,primary):
   source_order=[M['textkey'](v) for v in e['teams']]
   if not all(ordered) or len(set(ordered))!=2 or not all(source_order) or len(set(source_order))!=2:continue
   if ordered!=source_order:
-   if e.get('reviewedNameVariant') is not True or sum(a==b for a,b in zip(ordered,source_order))!=1:continue
+   expected_exact=0 if e.get('reviewedBothNames') is True else 1
+   if e.get('reviewedNameVariant') is not True or sum(a==b for a,b in zip(ordered,source_order))!=expected_exact:continue
+   if {source_order[0],ordered[0]} & {source_order[1],ordered[1]}:continue
   # Veto duplicates expressed using either reviewed spelling, including
   # reversed order. Never pick one of several same-time candidate events.
   possible=[{a,b} for a in {source_order[0],ordered[0]} for b in {source_order[1],ordered[1]}]
@@ -1127,7 +1137,11 @@ def basketball_reviewed_schedule_proposals(valid,primary):
   r=candidates[0]
   if r.get('id')!=e['canonicalId'] or r.get('date')!=e['day'] or r.get('sourceConflicts'):continue
   if M['country_key'](r.get('country'))!=M['country_key'](e['country']) or r.get('competition')!=e['competition']:continue
-  if [r.get('a'),r.get('b')]!=e['canonicalTeams'] or M['textkey'](r.get('gender')) not in ('','men','male','m'):continue
+  if [r.get('a'),r.get('b')]!=e['canonicalTeams']:continue
+  gender=M['textkey'](r.get('gender'))
+  if e.get('gender')=='women':
+   if gender not in ('','women','female','w') or e['competition']!='Australia. WNBL' or e['leagueId']!='3' or not all(v.endswith(' (Women)') for v in e['canonicalTeams']):continue
+  elif gender not in ('','men','male','m'):continue
   # Revalidate both states on every refresh. A completed fixture needs
   # independently reported, equal non-tied final scores; no live-state link.
   total=f.get('reportedTotal');score=r.get('score')
