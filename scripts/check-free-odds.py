@@ -1239,3 +1239,14 @@ for name in ('eFootball League','Virtual Football Cup','Simulated Reality League
 for name in ('FIFA Intercontinental Cup','Major League Soccer','English Football League'):
  assert not M['simulated_football'](name)
 print('PASS simulated football separated from real source coverage before linking, no archive writes')
+
+# A non-matching second row can reuse the canonical ID at another kickoff.
+m,r=pairs[0]
+for rows,sources in [([r,{**r,'a':'Other Club','start':'2026-12-04T10:00:00Z'}],[m]),([dict(r,sourceConflicts=True)],[m]),([r],[dict(m,sourceConflicts=True)])]:
+ _,links,reasons=M['resolve_board'](sources,rows,'football',{})
+ assert not links and reasons[str(m['id'])]=='conflicting_canonical_identity'
+print('PASS football reused canonical IDs and source conflicts withheld')
+summary_doc={'sport':'football','checkedAt':dc_stamp.isoformat(),'sourceCatalog':[{'state':'matched','league':'FIFA Intercontinental Cup'},{'state':'supplemental','league':'Esoccer Battle'}]}
+legacy=M['football_mapping_summary'](summary_doc)
+current=M['football_mapping_summary']({**summary_doc,'sourceCatalog':summary_doc['sourceCatalog'][:1],'excludedSimulated':summary_doc['sourceCatalog'][1:]})
+assert legacy==current and legacy['eligible']==1 and legacy['catalogued']==2 and legacy['states']=={'matched':1} and legacy['sourceCheckedAt']==summary_doc['checkedAt']

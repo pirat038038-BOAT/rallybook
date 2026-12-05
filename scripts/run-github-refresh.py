@@ -135,6 +135,12 @@ except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Optional API-Sports capability probe failed safely:',type(e).__name__,flush=True)
 # Recover complete verified supplemental prices before measuring current coverage.
 subprocess.run([sys.executable,'scripts/bridge-daily-odds.py'],cwd=ROOT,check=True,timeout=90)
+# Recover retained football boards separately from the time budget for today's
+# prices. Unprocessed dates remain eligible in subsequent hourly runs.
+try:
+ subprocess.run([sys.executable,'scripts/bridge-daily-odds.py','--backfill-football'],cwd=ROOT,check=True,timeout=150)
+except (subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Historical football replay incomplete:',type(e).__name__,flush=True)
 # Apply volleyball live-price projection and audit the final daily columns.
 try:
  subprocess.run([sys.executable,'scripts/sync-volleyball-daily-odds.py'],cwd=ROOT,check=True,timeout=45)

@@ -389,3 +389,5 @@ assert.equal(S.rowCells({...dcRow,doubleChanceQuote:{...dcRow.doubleChanceQuote,
 }
 assert(S.simulatedFootball({competition:'Esoccer Battle - 8 mins play'}));
 assert(!S.simulatedFootball({competition:'FIFA Intercontinental Cup'}));
+const fbCoverage=S.footballCoverageHtml({coverageDate:'2026-12-05',generatedAt:'08:00Z',footballMapping:{eligible:4,states:{matched:1,supplemental:2,unmatched:1},catalogued:5,excludedSimulated:1,sourceCheckedAt:'<time>'},coverage:{football:{matches:10,marketCoverage:{doubleChance:{recordedFullMatchCount:4,freshFullMatchCount:2}}}}});
+assert(fbCoverage.includes('1 / 4 (25.0%)')&&fbCoverage.includes('4 / 10 (40.0%)')&&fbCoverage.includes('2 / 10 (20.0%)')&&fbCoverage.includes('&lt;time&gt;'));
