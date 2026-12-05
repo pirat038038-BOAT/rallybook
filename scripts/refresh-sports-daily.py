@@ -773,14 +773,17 @@ def badminton_source_history(previous,reports,today,checked):
  allowed={'Scores24','SportsAPI','Betapilive','AiScore','Badminton API','BWF import'}
  scopes={'board','yesterday UTC results only','yesterday_result_detail','exact_fixture_detail'}
  dates={(today+dt.timedelta(days=n)).isoformat() for n in range(-7,8)}
+ distant={(today+dt.timedelta(days=n)).isoformat() for n in range(8,15)}
+ def in_scope(provider,scope,day):
+  return day in dates|{None} or provider=='Scores24' and scope=='board' and day in distant
  old=previous if isinstance(previous,dict) else {}
  result={}
  for key,value in old.items():
-  if not isinstance(value,dict) or value.get('provider') not in allowed or value.get('scope') not in scopes or value.get('date') not in dates|{None}:continue
+  if not isinstance(value,dict) or value.get('provider') not in allowed or value.get('scope') not in scopes or not in_scope(value.get('provider'),value.get('scope'),value.get('date')):continue
   result[key]=copy.deepcopy(value)
  for r in reports:
   provider=r.get('provider');day=r.get('date');scope=r.get('scope') or 'board'
-  if provider not in allowed or scope not in scopes or day not in dates|{None}:continue
+  if provider not in allowed or scope not in scopes or not in_scope(provider,scope,day):continue
   status=r.get('status')
   if status not in ('ok','partial','failed','deferred','not_configured'):continue
   key='|'.join((provider,day or '-',scope))
@@ -972,7 +975,8 @@ def football_future_rows(rows,days,today,prior_dates):
 
 def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None,extended=False):
  # Hourly collection normally ends at D+2. Reuse that one badminton
- # public-board slot to sample D+2..D+7, keeping D0/D+1 and history.
+ # public-board slot to sample D+2..D+7 and bounded D+8..D+14,
+ # keeping D0/D+1 and history.
  # Full/manual wider windows remain unchanged. Do not add a request.
  if ahead!=2:return jobs,None
  original=('scores24','badminton',None,None,today+dt.timedelta(days=2))
