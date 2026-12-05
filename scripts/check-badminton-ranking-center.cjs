@@ -66,3 +66,8 @@ console.log('PASS: weekly missing reference is not substituted with older public
 for(const host of ['https://bwfbadminton.com/','https://bwfbadminton.com/rankings/','https://bwf.tournamentsoftware.com/','https://extranet-api.bwf.sport/'])assert(M.rankingHealthHtml(null,{}).includes('href="'+host+'"'));
 assert(M.rankingHealthHtml(null,{}).includes('ไม่ใช่สถานะเชื่อมต่อ API'));
 console.log('PASS: official BWF source links remain distinct from measured connectivity');
+
+const sr=M.sportradarCatalogHtml();assert(sr.includes('19 รายการ')&&sr.includes('ranking.type_id')&&sr.includes('competitor.players.player.date_of_birth')&&sr.includes('competitor_ranking.points'));
+for(const key of ['profile','daily','history','tournament','bracket','timeline','probability','derived']){const h=M.sportradarCatalogHtml(key);assert(h.includes('<table')&&h.includes('สถานะ'));assert(!h.includes('api.sportradar.com/badminton/trial'))}
+assert(M.sportradarCatalogHtml('history').includes('30 แมตช์'));assert(M.sportradarCatalogHtml('derived').includes('ต้องมีหลักฐานเพิ่ม'));assert(M.sportradarCatalogPanel().includes('ไม่มีข้อมูล Trial จริง'));assert(M.sportradarCatalogHtml('<script>')===sr);
+console.log('PASS: schema-only Sportradar field catalog, nine data groups and no trial API calls');
