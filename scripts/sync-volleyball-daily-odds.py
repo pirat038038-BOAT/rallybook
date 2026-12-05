@@ -255,7 +255,8 @@ def recover_tvf_metadata(doc,manifest,now):
     """Apply reviewed Turkish federation fixture metadata, not inferred aliases."""
     result={"reviewedRows":0,"matchedRows":0,"genderFilled":0,"roundFilled":0,"conflictingRows":0}
     if not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
-    if (manifest.get("sport"),manifest.get("season"),manifest.get("checkedDate"),manifest.get("source"),manifest.get("officialCompetition"),manifest.get("officialStage"),manifest.get("gender"),manifest.get("round"))!=("volleyball","2026/27","2026-12-05","https://fikstur.tvf.org.tr/Takvim","SMS Grup Efeler Ligi","Lig Etabı","men","League Stage"):return result
+    if (manifest.get("sport"),manifest.get("season"),manifest.get("checkedDate"),manifest.get("source"),manifest.get("officialCompetition"),manifest.get("officialStage"),manifest.get("gender"),manifest.get("round"))!=("volleyball","2026/27","2026-12-05","https://fikstur.tvf.org.tr/Takvim","SMS Grup Efeler Ligi","Lig Etabı","men","Regular Season - Round 9"):return result
+    if (manifest.get("officialRound"),manifest.get("roundSource"),manifest.get("roundSourcePublishedDate"))!=(9,"https://tvf.org.tr/icerik/sms-grup-efeler-liginde-9-hafta-basliyor-1","2026-12-03"):return result
     if doc.get("date")!="2026-12-05" or now.astimezone(TH).date().isoformat()<manifest["checkedDate"]:return result
     fixtures=manifest.get("fixtures")
     if not isinstance(fixtures,list):return result
@@ -279,7 +280,7 @@ def recover_tvf_metadata(doc,manifest,now):
         if row.get("sourceConflicts") or row.get("status") not in ("scheduled","live","completed"):continue
         evidence=row.get("fieldEvidence")
         if evidence is not None and not isinstance(evidence,dict):continue
-        values={"gender":"men","round":"League Stage"}
+        values={"gender":"men","round":"Regular Season - Round 9"}
         def missing(v):return v is None or isinstance(v,str) and v.strip().casefold() in ("","-","—","unknown","n/a","tbd","ไม่ระบุ","ไม่มีข้อมูล")
         if any(not missing(row.get(k)) and row[k]!=v for k,v in values.items()):
             result["conflictingRows"]+=1;continue
@@ -291,6 +292,7 @@ def recover_tvf_metadata(doc,manifest,now):
             row["fieldEvidence"][k]={"provider":"Turkish Volleyball Federation","source":manifest["source"],
                 "verifiedDate":manifest["checkedDate"],"season":manifest["season"],"officialCompetition":manifest["officialCompetition"],
                 "officialStage":manifest["officialStage"],"officialStart":fixture["officialStart"],
+                "officialRound":manifest["officialRound"],"roundSource":manifest["roundSource"],"roundSourcePublishedDate":manifest["roundSourcePublishedDate"],
                 "identityBasis":"exact_reviewed_provider_fixture"}
             result[k+"Filled"]+=1
     return result
