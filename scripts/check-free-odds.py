@@ -739,6 +739,31 @@ for sid,h,a,league,rid,home,away,competition,kickoff in (
 assert M['team_key']('Menorca (W)','volleyball','spainsuperliga')!=M['team_key']('Menorca (Women)','volleyball','spainsuperliga')
 print('PASS Spanish and Slovak volleyball scoped women suffix normalization')
 
+# Observed national cup, regional division and French women's top-tier
+# matches with the same ordered teams and exact kickoff.
+for sid,h,a,league,rid,home,away,competition,kickoff in (
+ ('205715761','Brondby (W)','Gentofte (W)','Denmark Cup Women','betapilive-volleyball-6b0ac0a0cdd963bcfc40f560','Brondby (Women)','Gentofte (Women)','Denmark. Landspokal Cup. Women','2026-12-05T12:00:00Z'),
+ ('205658240','Grun-Weiss Eimsbuttel (W)','Schweriner II (W)','Germany 2 North Women','betapilive-volleyball-6b0ac028cdd963bcfc40f46b','Grun-Weiss Eimsbuttel (Women)','Schweriner II (Women)','Germany. Bundesliga 2. North. Women','2026-12-05T15:00:00Z'),
+ ('205123518','Evreux (W)','Saint Die des Vosges (W)','France Ligue A Women','betapilive-volleyball-6b0a3fcdcdd963bcfc4004be','Evreux (Women)','Saint Die Des Vosges (Women)','France. Pro A. Women','2026-12-05T18:00:00Z'),
+):
+ source=dict(id=sid,home=h,away=a,league=league,kickoff_utc=kickoff,gender='women')
+ canonical=dict(id=rid,a=home,b=away,competition=competition,start=kickoff,gender='women')
+ def lookup(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert lookup(source,[canonical])['id']==rid
+ assert lookup(dict(source,home=a,away=h),[canonical])['_movioddsReversed']
+ assert lookup(source,[canonical,dict(canonical,id='duplicate')]) is None
+ assert lookup(source,[dict(canonical,gender='men')]) is None
+ assert lookup(source,[dict(canonical,sourceConflicts=['disputed'])]) is None
+ assert lookup(source,[dict(canonical,start=(M['instant'](kickoff)+dt.timedelta(minutes=5)).isoformat())]) is None
+ assert lookup(source,[dict(canonical,competition=competition.replace('. Women',''))]) is None
+ assert lookup(source,[dict(canonical,b=away+' II')]) is None
+assert M['league_key']('Germany 2 North Women','volleyball')!=M['league_key']('Germany 2 South Women','volleyball')
+assert M['league_key']('Germany 2 North Women','volleyball')!=M['league_key']('Germany 2.Bundesliga Pro Women','volleyball')
+assert M['league_key']('Denmark Cup Women','volleyball')!=M['league_key']('Denmark Elitedivision Women','volleyball')
+assert M['league_key']('France Ligue A Women','volleyball')!=M['league_key']('France Ligue B Women','volleyball')
+print('PASS Danish, German regional and French women scoped volleyball fixture mappings')
+
+
 
 
 

@@ -230,7 +230,12 @@ SPORT_LEAGUE_ALIASES['volleyball'].update({
  'denmarkelitedivisionwomen':'denmarkvolleyligaenwomen',
  # Explicit national top-tier label variants from December 5 source review.
  'swedeneliteserien':'swedenelitserien',
- 'swedeneliteserienwomen':'swedenelitserienwomen'})
+ 'swedeneliteserienwomen':'swedenelitserienwomen',
+ # Exact observed national cup and division/region labels; never alias
+ # regional Bundesliga 2 to the separate nationwide Pro competition.
+ 'denmarkcupwomen':'denmarklandspokalcupwomen',
+ 'germany2northwomen':'germanybundesliga2northwomen',
+ 'franceligueawomen':'franceproawomen'})
 # Same-tier, country-specific spelling variants observed in the November 28
 # mapping audit. No generic aliases for ambiguous leagues, stages or youth.
 SPORT_LEAGUE_ALIASES['football'].update({
@@ -782,7 +787,7 @@ def team_key(name,sport,league):
  if sport=='football' and league in FOOTBALL_WOMEN_SCOPES:
   key=textkey(re.sub(r'\s*\((?:w|women)\)\s*$','',str(name or ''),flags=re.I))
  # Only equivalent terminal women markers in an explicitly women's league.
- if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen') or (sport=='volleyball' and league in ('brazilsuperligawomen','cevcupwomen','cevchampionsleaguewomen','czechrepublicextraligawomen','denmarkvolleyligaenwomen','swedenelitserienwomen','norwayeliteserienwomen','finlandmestaruusliigawomen','spainsuperligawomen','slovakiaextraligawomen')):
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen') or (sport=='volleyball' and league in ('brazilsuperligawomen','cevcupwomen','cevchampionsleaguewomen','czechrepublicextraligawomen','denmarkvolleyligaenwomen','swedenelitserienwomen','norwayeliteserienwomen','finlandmestaruusliigawomen','spainsuperligawomen','slovakiaextraligawomen','denmarklandspokalcupwomen','germanybundesliga2northwomen','franceproawomen')):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])
