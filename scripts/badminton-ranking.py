@@ -189,9 +189,51 @@ def daily_projection(rows,index,canonical,today):
    out.setdefault(day,{})[mid]={'binding':binding,'ranks':ranks}
  return {day:kept for day,entries in out.items() if (kept:={mid:value for mid,value in entries.items() if mid not in blocked})}
 
+def weekly_export(paths,today,authorized=False):
+ # Normalize an actual authorized source export, never guess missing dates,
+ # IDs, ranks, pair membership or publication permission from page access.
+ if authorized is not True:raise ValueError('Explicit source permission required')
+ rows=[]
+ required={'publishedDate','discipline','bwfId','rank','points','source'}
+ for path in paths:
+  if path.is_symlink() or path.stat().st_size>5*1024*1024:raise ValueError('Invalid input size or path')
+  with path.open(encoding='utf-8-sig',newline='') as f:
+   reader=csv.DictReader(f)
+   if not reader.fieldnames or len(set(reader.fieldnames))!=len(reader.fieldnames) or not required.issubset(reader.fieldnames):raise ValueError('Missing or duplicated CSV columns')
+   for raw in reader:
+    if None in raw:raise ValueError('Invalid CSV row width')
+    rows.append(approved_observation(raw,today))
+    if len(rows)>50000:raise ValueError('Weekly export row limit exceeded')
+ rows=combine(rows)
+ dates={r['publishedDate'] for r in rows}
+ if len(dates)!=1 or {r['discipline'] for r in rows}!=DISCIPLINES:raise ValueError('One publication date and all five disciplines required')
+ return {'schema':1,'authorized':True,'rows':rows}
+def write_weekly_export(payload,folder=EXPORTS):
+ day=payload['rows'][0]['publishedDate']
+ target=folder/('bwf-weekly-'+day+'.json')
+ raw=(json.dumps(payload,ensure_ascii=False,separators=(',',':'))+'\n').encode('utf-8')
+ if len(raw)>5*1024*1024:raise ValueError('Weekly export exceeds inbox limit')
+ folder.mkdir(parents=True,exist_ok=True)
+ if target.is_symlink():raise ValueError('Invalid output path')
+ if target.exists():
+  if target.read_bytes()!=raw:raise ValueError('Existing publication export differs; review before replacement')
+  return target
+ with target.open('xb') as f:f.write(raw)
+ return target
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('csv',type=pathlib.Path);parser.add_argument('--output',type=pathlib.Path,default=STORE);args=parser.parse_args()
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('csv',type=pathlib.Path);parser.add_argument('--output',type=pathlib.Path,default=STORE)
+ parser.add_argument('--weekly-inbox',action='store_true',help='Prepare a dated five-discipline inbox export instead of changing the archive')
+ parser.add_argument('--additional-csv',type=pathlib.Path,action='append',default=[])
+ parser.add_argument('--authorized',action='store_true',help='Assert actual permission to collect and publish the supplied data')
+ parser.add_argument('--inbox-folder',type=pathlib.Path,default=EXPORTS)
+ args=parser.parse_args()
  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+ if args.weekly_inbox:
+  payload=weekly_export([args.csv]+args.additional_csv,today,args.authorized)
+  target=write_weekly_export(payload,args.inbox_folder)
+  print('Prepared approved weekly export:',target.name,'observations:',len(payload['rows']))
+  return
+ if args.additional_csv:parser.error('--additional-csv requires --weekly-inbox')
  with args.csv.open(encoding='utf-8-sig',newline='')as f:
   incoming=[approved_observation(raw,today) for raw in csv.DictReader(f)]
  rows=combine(read(args.output)+incoming)
