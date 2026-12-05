@@ -160,6 +160,9 @@ def overlap(rows, archive, day):
     blocked_gaps = Counter()
     metadata_conflicts = Counter()
     recoverable_rows = 0
+    recovery_targets = set()
+    game_recovery_targets = set()
+    final_review_targets = set()
     result_gaps = Counter()
     def known(v):
         return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','tba','null','none','ไม่ระบุ','ไม่มีข้อมูล')
@@ -227,7 +230,11 @@ def overlap(rows, archive, day):
             b = old[candidates[0]]
             if same_provider(a,b):existing += 1
             else:unique += 1
+            before_game=result_gaps['possibleGameScoreRecovery']
+            before_final=result_gaps['possibleFinalStatusReview']
             result_audit(a,b)
+            if result_gaps['possibleGameScoreRecovery']>before_game:game_recovery_targets.add(candidates[0])
+            if result_gaps['possibleFinalStatusReview']>before_final:final_review_targets.add(candidates[0])
             # Exercise the real field-fill policy on a private copy. A
             # populated source value is not proof it can fill the archive.
             target=copy.deepcopy(b)
@@ -245,11 +252,13 @@ def overlap(rows, archive, day):
                 elif known(a.get(field)) and known(b.get(field)) and a[field].strip().casefold()!=b[field].strip().casefold():
                     metadata_conflicts[field] += 1
             recoverable_rows += int(filled)
+            if filled:recovery_targets.add(candidates[0])
     # Reverse coverage is measured against this observed archive only.
     # Assign every retained row to exactly one category. Duplicated archive
     # identities never count as verified even if only one kickoff matches.
     reverse = Counter()
     by_status = {}
+    by_tournament = {}
     for i,r in enumerate(old):
         if i in safe_targets:state='verified'
         elif i in ambiguous_targets:state='ambiguous'
@@ -259,11 +268,21 @@ def overlap(rows, archive, day):
         status=r.get('status')
         status=status if isinstance(status,str) and status in ('scheduled','live','completed','postponed','cancelled','unconfirmed') else 'other'
         by_status.setdefault(status,Counter())[state]+=1
+        # Use observed archive labels, not inferred tournament editions.
+        # Keep countries and categories separate; no fuzzy grouping.
+        group=tuple(r[k].strip() if known(r.get(k)) else '' for k in ('competition','country','gender','discipline'))
+        entry=by_tournament.setdefault(group,Counter())
+        entry[state]+=1
+        entry['metadataRecoveryRows']+=int(i in recovery_targets)
+        entry['gameRecoveryRows']+=int(i in game_recovery_targets)
+        entry['finalStatusReviewRows']+=int(i in final_review_targets)
     def counts(c):
-        return {'rows':sum(c.values()),**{k:c[k] for k in ('verified','ambiguous','blocked','noExactCandidate')}}
+        return {'rows':sum(c[k] for k in ('verified','ambiguous','blocked','noExactCandidate')),**{k:c[k] for k in ('verified','ambiguous','blocked','noExactCandidate')}}
     return dict(status='review_only',archiveRows=len(old),archiveAttemptedAt=archive.get('attemptedAt'),
                 archiveOverlap=counts(reverse),
                 archiveOverlapByStatus={k:counts(v) for k,v in sorted(by_status.items())},
+                archiveOverlapByTournament=[dict(zip(('competition','country','gender','discipline'),group))|counts(c)|{k:c[k] for k in ('metadataRecoveryRows','gameRecoveryRows','finalStatusReviewRows')} for group,c in sorted(by_tournament.items())],
+                tournamentGroupingBasis='observed_archive_labels_not_verified_editions',
                 duplicateArchiveIds=sum(n>1 for n in archive_id_counts.values()),
                 previewRows=len(rows),uniqueExactPairs=unique,ambiguousPreviewRows=ambiguous,
                 unmatchedPreviewRows=unmatched,blockedIdentityRows=blocked,existingSourceRows=existing,
@@ -384,10 +403,22 @@ def self_test():
     result=overlap([],archive,day)
     assert result['archiveOverlap']['noExactCandidate']==1
     assert result['archiveOverlap']['verified']==0
+    # Tournament groups use archive labels and preserve independent
+    # denominator and recovery counts, including missing labels.
+    groups=overlap(full,dict(archive,matches=[candidate,dict(no_match,country='Malaysia'),dict(no_match,id='unknown',competition=None,country='TBD')]),day)
+    breakdown=groups['archiveOverlapByTournament']
+    assert len(breakdown)==3 and sum(g['rows'] for g in breakdown)==3
+    for field in ('verified','ambiguous','blocked','noExactCandidate'):
+        assert sum(g[field] for g in breakdown)==groups['archiveOverlap'][field]
+    assert sum(g['metadataRecoveryRows'] for g in breakdown)==1
+    assert next(g for g in breakdown if not g['competition'])['country']==''
+    assert next(g for g in breakdown if g['country']=='Malaysia')['noExactCandidate']==1
+    assert overlap([],dict(archive,matches=[]),day)['archiveOverlapByTournament']==[]
     # Archive sides are reversed: incoming 2:0 becomes 0:2.
     reversed_final=dict(candidate,score=['0','2'],winner=2,periodScores=[[],[]])
     result=overlap(full,dict(archive,matches=[reversed_final]),day)['resultReview']
     assert result['agreeingFinalResults']==1 and result['possibleGameScoreRecovery']==1
+    assert overlap(full,dict(archive,matches=[reversed_final]),day)['archiveOverlapByTournament'][0]['gameRecoveryRows']==1
     result=overlap(full,dict(archive,matches=[dict(reversed_final,score=['2','0'],winner=1)]),day)['resultReview']
     assert result['conflictingFinalResults']==1 and result['possibleGameScoreRecovery']==0
     result=overlap(full,dict(archive,matches=[dict(reversed_final,periodScores=[['16','18'],['21','21']])]),day)['resultReview']
@@ -396,6 +427,7 @@ def self_test():
     assert result['blockedPeriodConflicts']==1
     result=overlap(full,dict(archive,matches=[dict(reversed_final,status='scheduled',score=[None,None],winner=None)]),day)['resultReview']
     assert result['possibleFinalStatusReview']==1 and result['possibleGameScoreRecovery']==0
+    assert overlap(full,dict(archive,matches=[dict(reversed_final,status='scheduled',score=[None,None],winner=None)]),day)['archiveOverlapByTournament'][0]['finalStatusReviewRows']==1
     compact,_=preview([page([summary])],day,checked,mode='summary')
     assert overlap(compact,dict(archive,matches=[reversed_final]),day)['resultReview']['summaryFinalUnverified']==1
     assert reversed_final['periodScores']==[[],[]]
