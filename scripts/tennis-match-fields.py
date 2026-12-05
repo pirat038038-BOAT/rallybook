@@ -328,9 +328,55 @@ def catalogue_pair_signature(home, away):
     return tuple(sorted(sides))
 
 
+def canonical_profile_url(value):
+    if isinstance(value,str) and re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',value):
+        return value.rstrip('/')+'/'
+    return None
+
+
+def bound_team_members(team):
+    url=team.get('url')
+    binding=re.fullmatch(r'https://www\.tennisexplorer\.com/doubles-team/([a-z0-9-]+)/([a-z0-9-]+)/?',url) if isinstance(url,str) else None
+    members=team.get('members')
+    if not binding or not isinstance(members,list) or len(members)!=2 or not all(isinstance(m,dict) for m in members):
+        return []
+    expected={'https://www.tennisexplorer.com/player/'+part+'/' for part in binding.groups()}
+    if len(expected)!=2 or {canonical_profile_url(m.get('url')) for m in members}!=expected:
+        return []
+    return members
+
+
+def exact_profile_names(doc):
+    """Reuse full names from exact same-day profile URLs, never from initials alone."""
+    observations=collections.defaultdict(dict)
+    def observe(p):
+        url=canonical_profile_url(p.get('url'))
+        name=p.get('name')
+        if not url or not isinstance(name,str):return
+        key=ODDS['team_key'](name,'tennis','')
+        if key.startswith('fulltokens:'):
+            observations[url].setdefault(key,name)
+    for key,p in doc['players'].items():
+        if not isinstance(p,dict):continue
+        url=canonical_profile_url(p.get('url'))
+        if url and key==url.split('www.tennisexplorer.com/',1)[1].rstrip('/'):
+            observe(p)
+        team_url=p.get('url')
+        if isinstance(team_url,str) and team_url.rstrip('/')=='https://www.tennisexplorer.com/'+key:
+            for member in bound_team_members(p):
+                observe(member)
+    return {url:next(iter(names.values())) for url,names in observations.items() if len(names)==1}
+
+
 def catalogue_fixture_rows(doc):
-    """Use intact doubles member names when the team URL binds both profiles."""
+    """Expand abbreviated names with exact URL-bound, unambiguous same-day evidence."""
     rows={r[0]:r for r in doc['matches']}
+    profile_names=exact_profile_names(doc)
+    def resolved(p):
+        name=p.get('name')
+        if isinstance(name,str) and ODDS['team_key'](name,'tennis','').startswith('fulltokens:'):
+            return name
+        return profile_names.get(canonical_profile_url(p.get('url')))
     for match in ODDS['tennis_rows'](doc,doc['date']):
         row=rows[match['id']]
         gender=singles_type_gender(doc,row) or doubles_type_gender(doc,row)
@@ -340,17 +386,21 @@ def catalogue_fixture_rows(doc):
             names=[]
             for key in row[3:5]:
                 team=doc['players'].get(key,{})
-                team_url=team.get('url') or ''
-                binding=re.fullmatch(r'https://www\.tennisexplorer\.com/doubles-team/([a-z0-9-]+)/([a-z0-9-]+)/?',team_url)
-                members=team.get('members') or []
-                if not binding or len(members)!=2:break
-                urls=[m.get('url') or '' for m in members]
-                expected={'https://www.tennisexplorer.com/player/'+part+'/' for part in binding.groups()}
-                if {u.rstrip('/')+'/' for u in urls}!=expected or len(expected)!=2:break
-                full=[m.get('name') for m in members]
-                if not all(isinstance(n,str) and ODDS['team_key'](n,'tennis','').startswith('fulltokens:') for n in full):break
+                members=bound_team_members(team)
+                if not members:break
+                full=[resolved(m) for m in members]
+                if not all(full):break
                 names.append('/'.join(full))
             if len(names)==2:
+                match={**match,'a':names[0],'b':names[1]}
+        elif match['discipline']=='singles':
+            names=[]
+            for key in row[3:5]:
+                p=doc['players'].get(key,{})
+                url=canonical_profile_url(p.get('url'))
+                if not url or url.rstrip('/')!='https://www.tennisexplorer.com/'+key:break
+                names.append(resolved(p))
+            if len(names)==2 and all(names):
                 match={**match,'a':names[0],'b':names[1]}
         yield match
 

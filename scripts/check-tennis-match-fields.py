@@ -405,3 +405,43 @@ for mode in ('catalogue','utr'):
     assert evidence_key not in record[16]
     assert record[16][evidence_key+'Conflict']['previous']==retained[evidence_key]
 print('Passed invalid-batch and timezone-aware chronology safeguards for both tennis identity paths.')
+
+
+# Exact same-day URLs can expand abbreviated names across singles/team records.
+profile_doc={'date':'2026-12-03','matches':[copy.deepcopy(row)],'events':{'same':{'title':'Futures 2026','eventIdentity':'unlinked_source_group'}},'players':{}}
+rr=profile_doc['matches'][0]
+rr[3:5]=['doubles-team/one/two','doubles-team/three/four']
+rr[10]='doubles';rr[15]='men';rr[16]={}
+for key,slugs,labels in zip(rr[3:5],(('one','two'),('three','four')),(('One A.','Bert Two'),('Carl Three','Drew Four'))):
+    profile_doc['players'][key]={'name':' / '.join(labels),'url':'https://www.tennisexplorer.com/'+key+'/',
+        'members':[{'name':name,'url':'https://www.tennisexplorer.com/player/'+slug+'/'} for slug,name in zip(slugs,labels)]}
+source_item=dict(entry,home='Alan One/Bert Two',away='Carl Three/Drew Four',league='M25 Madrid MD')
+source_batch=dict(catalogue,sourceCatalog=[source_item])
+assert not fields['catalogue_tournaments'](profile_doc,source_batch)
+profile_doc['players']['player/one']={'name':'Alan One','url':'https://www.tennisexplorer.com/player/one/'}
+assert fields['catalogue_tournaments'](profile_doc,source_batch)[rr[0]]['title']=='M25 Madrid MD'
+assert profile_doc['players'][rr[3]]['members'][0]['name']=='One A.'
+# A similar-looking name attached to another URL cannot be reused.
+wrong=copy.deepcopy(profile_doc)
+wrong['players']['player/one']['url']='https://www.tennisexplorer.com/player/other/'
+assert not fields['catalogue_tournaments'](wrong,source_batch)
+# A conflicting full name from another intact team is not a unique identity.
+conflict=copy.deepcopy(profile_doc)
+other='doubles-team/one/five'
+conflict['players'][other]={'url':'https://www.tennisexplorer.com/'+other+'/',
+    'members':[{'name':'Albert One','url':'https://www.tennisexplorer.com/player/one/'},
+               {'name':'Edward Five','url':'https://www.tennisexplorer.com/player/five/'}]}
+assert not fields['catalogue_tournaments'](conflict,source_batch)
+# Ignore unbound member evidence; accept surname-first equivalent full tokens.
+conflict['players'][other]['members'][1]['url']='https://www.tennisexplorer.com/player/wrong/'
+assert fields['catalogue_tournaments'](conflict,source_batch)
+profile_doc['players']['player/one']['name']='One Alan'
+assert fields['catalogue_tournaments'](profile_doc,source_batch)
+# Singles may use a full name in an intact same-day doubles record.
+singles=copy.deepcopy(profile_doc)
+sr=singles['matches'][0];sr[3:5]=['player/one','player/two'];sr[10]='singles'
+singles['players']['player/two']={'name':'Two B.','url':'https://www.tennisexplorer.com/player/two/'}
+single_batch=dict(catalogue,sourceCatalog=[dict(source_item,home='Alan One',away='Bert Two',league='M25 Madrid')])
+assert fields['catalogue_tournaments'](singles,single_batch)
+assert singles['players']['player/two']['name']=='Two B.'
+print('Passed exact same-day profile name recovery, conflict quarantine and no display mutation.')
