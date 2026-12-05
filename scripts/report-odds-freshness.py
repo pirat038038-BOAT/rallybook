@@ -306,6 +306,24 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
   counts_for_provider=provider_gaps.setdefault(provider,{'activeMatches':0,**dict.fromkeys(gap_reasons,0)})
   counts_for_provider['activeMatches']+=1;counts_for_provider[reason]+=1
   if reason!='verified_current':gap_rows.append({'id':mid,'provider':provider,'reason':reason})
+ # Explain the exact display bridge eligibility for archive-only active
+ # fixtures. This is a read-only replay at the audit time, not a claim
+ # that a prior bridge run attempted or rejected the same observation.
+ archive_only_active=(archive-all_board)&eligible
+ bridge_audit=[]
+ if archive_only_active:
+  bridge=runpy.run_path(str(ROOT/'scripts/sync-badminton-daily-odds.py'))
+  by_match={mid:[] for mid in archive_only_active}
+  for record in records:
+   if isinstance(record,dict) and valid_id(record.get('matchId')) and record['matchId'] in by_match:by_match[record['matchId']].append(record)
+  for mid in sorted(archive_only_active,key=str):
+   if counts[mid]!=1:
+    bridge_audit.append({'id':mid,'status':'duplicate_fixture'});continue
+   row=by_id[mid]
+   if row.get('date')!=fixture.get('date'):
+    bridge_audit.append({'id':mid,'status':'date_mismatch'});continue
+   diag={};pairs=bridge['pairs']([row],by_match[mid],now,diag)
+   bridge_audit.append({'id':mid,'status':'eligible_now' if mid in pairs else 'not_eligible_now','diagnostics':diag})
  quality=quality if isinstance(quality,dict) and quality.get('asOf')==fixture.get('date') else {}
  q=quality.get('freshnessToday',{})
  return {'status':'measured','measuredAt':now.isoformat(),'matches':len(ids),'activeMatches':len(eligible),
@@ -316,7 +334,8 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
   'verifiedBoardActiveCoveragePct':round(100*len(all_board)/len(eligible),2) if eligible else None,
   'archiveActiveCoveragePct':round(100*len(archive&eligible)/len(eligible),2) if eligible else None,
   'archiveOnly':len(archive-all_board),'boardOnly':len(all_board-archive),
-  'archiveOnlyActiveIds':sorted((archive-all_board)&eligible,key=str),
+  'archiveOnlyActiveIds':sorted(archive_only_active,key=str),
+  'archiveOnlyBridgeAudit':{'basis':'read_only_current_eligibility_not_previous_run_outcome','fixtures':bridge_audit},
   'archiveOnlyInactiveIds':sorted((archive-all_board)-eligible,key=str),
   'boardOnlyIds':sorted(all_board-archive,key=str),
   'activeFixtureGapReasons':gap_reasons,'activeFixtureGaps':gap_rows,
