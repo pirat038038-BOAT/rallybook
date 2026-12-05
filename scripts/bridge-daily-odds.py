@@ -1,7 +1,7 @@
 """Publish validated supplemental winner observations to the daily board.
 No new requests. No fixture creation, result changes, or fabricated timestamps.
 """
-import datetime as dt,gzip,json,pathlib,runpy,collections
+import datetime as dt,gzip,json,pathlib,runpy,collections,math
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 R=runpy.run_path(str(ROOT/'scripts/report-odds-freshness.py'))
@@ -17,43 +17,89 @@ def complete_existing(row,sport,now):
     if not name or R['named_book'](s[1])!=name or q.get('sameBookmaker') is False:return None
     if sport=='football' and (not valid_price(q.get('draw')) or R['named_book']({'bookmaker':q.get('drawBookmaker')})!=name):return None
     return t
-def football_double_chance(rows, records, now):
-    """Keep the latest complete, single-book observation for each verified match."""
-    counts=collections.Counter(r.get('id') for r in rows)
-    fixtures={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and not r.get('sourceConflicts')}
-    groups={}
+FOOTBALL_MARKETS = {
+    'doubleChance': ('doubleChanceQuote', ('1X', '12', 'X2')),
+    'totals': ('goalsTotalQuote', ('Over', 'Under')),
+    'handicap': ('asianHandicapQuote', ('A', 'B')),
+}
+
+
+def football_market_quotes(rows, records, now):
+    """Project one complete observed line per market. The archive retains every line."""
+    counts = collections.Counter(row.get('id') for row in rows)
+    fixtures = {r['id']: r for r in rows if r.get('id') and counts[r['id']] == 1 and not r.get('sourceConflicts')}
+    groups = {}
     for q in records:
-        if q.get('market')!='doubleChance' or q.get('provider')!='MoviOdds' or q.get('source')!='https://moviodds.com/odds?sport=soccer':continue
-        row=fixtures.get(q.get('matchId'))
-        if not row or not row.get('a') or row['a']==row.get('b') or (q.get('a'),q.get('b'))!=(row['a'],row.get('b')):continue
-        choice=q.get('selection');period=q.get('period')
-        if choice not in ('1X','12','X2') or period not in ('match','match-inplay') or q.get('unit')!='winner' or q.get('line') not in (None,''):continue
-        if q.get('identityVerified') is False or not valid_price(q.get('price')) or q.get('phase') not in ('source_display','live') or R['historical'](q):continue
-        observed=R['instant'](q.get('checkedAt'));book=R['named_book'](q)
-        if not book or not observed or observed>now or not R['valid_id'](q.get('sourceMatchId')) or q.get('observationBasis')!='market_polled_at':continue
-        stage=R['quote_stage'](q)
-        if stage=='inplay' and period!='match-inplay' or period=='match-inplay' and stage!='inplay':continue
-        key=(row['id'],str(q['sourceMatchId']),book,observed,period,stage)
-        groups.setdefault(key,{}).setdefault(choice,set()).add(q['price'])
-    latest={}
-    for (mid,sid,book,stamp,period,stage),legs in groups.items():
-        if set(legs)!={'1X','12','X2'} or any(len(values)!=1 for values in legs.values()):continue
-        quote={'prices':{k:next(iter(legs[k])) for k in ('1X','12','X2')},'checkedAt':stamp.isoformat(),
-               'bookmaker':book,'provider':'MoviOdds','sourceMatchId':sid,'period':period,'stage':stage}
-        order=(stamp,book)
-        if mid not in latest or order>latest[mid][0]:
-            latest[mid]=(order,quote)
-        elif order==latest[mid][0] and quote!=latest[mid][1]:
-            latest[mid]=(order,None)
-    changed=0
+        if not isinstance(q, dict):
+            continue
+        market = q.get('market')
+        if market not in FOOTBALL_MARKETS or q.get('provider') != 'MoviOdds' or q.get('source') != 'https://moviodds.com/odds?sport=soccer':
+            continue
+        row = fixtures.get(q.get('matchId'))
+        if not row or not row.get('a') or not row.get('b') or row['a'] == row['b'] or (q.get('a'), q.get('b')) != (row['a'], row['b']):
+            continue
+        _, selections = FOOTBALL_MARKETS[market]
+        choice, period, line = q.get('selection'), q.get('period'), q.get('line')
+        if choice not in selections or period not in ('match', 'match-inplay'):
+            continue
+        if market == 'doubleChance':
+            if q.get('unit') != 'winner' or line not in (None, ''):
+                continue
+            line = None
+        else:
+            if q.get('unit') != 'goals' or type(line) not in (float, int) or not math.isfinite(line):
+                continue
+            if market == 'totals' and line < 0 or market == 'handicap' and q.get('sourceMarketName') != 'asian handicap':
+                continue
+        if q.get('identityVerified') is False or not valid_price(q.get('price')) or q.get('phase') not in ('source_display', 'live') or R['historical'](q) or R['conflicting_phase'](q):
+            continue
+        stamp = R['instant'](q.get('checkedAt'))
+        book = R['named_book'](q)
+        if not book or not stamp or stamp > now or not R['valid_id'](q.get('sourceMatchId')) or q.get('observationBasis') != 'market_polled_at':
+            continue
+        stage = R['quote_stage'](q)
+        if (stage == 'inplay') != (period == 'match-inplay'):
+            continue
+        key = (row['id'], market, stamp, book, str(q['sourceMatchId']), period, stage, line)
+        groups.setdefault(key, {}).setdefault(choice, set()).add(q['price'])
+
+    # At the newest observation choose one actual bookmaker, then the most
+    # evenly priced complete line. Conflicting IDs or stages at that observation
+    # cannot be resolved by selecting a more attractive line.
+    latest = {}
+    for (mid, market, stamp, book, sid, period, stage, line), legs in groups.items():
+        _, selections = FOOTBALL_MARKETS[market]
+        if set(legs) != set(selections) or any(len(v) != 1 for v in legs.values()):
+            continue
+        key, order, identity = (mid, market), (stamp, book), (sid, period, stage)
+        if key not in latest or order > latest[key][0]:
+            latest[key] = (order, {})
+        if order != latest[key][0]:
+            continue
+        prices = {k: next(iter(legs[k])) for k in selections}
+        quote = dict(prices=prices, checkedAt=stamp.isoformat(), bookmaker=book, provider='MoviOdds',
+                     sourceMatchId=sid, period=period, stage=stage)
+        if line is not None:
+            quote['line'] = line
+        rank = (max(prices.values()) - min(prices.values()), line or 0)
+        candidates = latest[key][1]
+        if identity not in candidates or rank < candidates[identity][0]:
+            candidates[identity] = (rank, quote)
+
+    changed = collections.Counter()
     for row in rows:
-        value=latest.get(row.get('id'))
-        quote=value[1] if value else None
-        if row.get('doubleChanceQuote')==quote:continue
-        if quote is None:row.pop('doubleChanceQuote',None)
-        else:row['doubleChanceQuote']=quote
-        changed+=1
-    return changed
+        for market, (field, _) in FOOTBALL_MARKETS.items():
+            candidates = latest.get((row.get('id'), market), (None, {}))[1]
+            quote = next(iter(candidates.values()))[1] if len(candidates) == 1 else None
+            if row.get(field) == quote:
+                continue
+            if quote is None:
+                row.pop(field, None)
+            else:
+                row[field] = quote
+            changed[market] += 1
+    return dict(changed)
+
 
 def bridge(doc,archive,sport,day,now):
     rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
@@ -70,7 +116,14 @@ def bridge(doc,archive,sport,day,now):
     if not isinstance(archive,dict) or archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list):return result
     result['archiveAvailable']=True
     if sport=='football':
-        result['doubleChanceChanged']=football_double_chance([r for r in rows if r.get('date')==day],archive['records'],now)
+        changes=football_market_quotes([r for r in rows if r.get('date')==day],archive['records'],now)
+        result['doubleChanceChanged']=changes.get('doubleChance',0)
+        result['footballMarketChanges']=changes
+        result['footballMarketCoverage']={}
+        for market,(field,_) in FOOTBALL_MARKETS.items():
+            quotes=[r[field] for r in rows if r.get('date')==day and r.get(field)]
+            fresh=sum(0 <= (now-R['instant'](q['checkedAt'])).total_seconds() <= 3600 for q in quotes if R['instant'](q.get('checkedAt')))
+            result['footballMarketCoverage'][market]={'fixtures':len(rows),'complete':len(quotes),'observedWithinHour':fresh}
 
     if sport=='badminton':
         projector=runpy.run_path(str(ROOT/'scripts/sync-badminton-daily-odds.py'))
@@ -143,7 +196,7 @@ def main():
             doc=read(path)
             if doc is None:continue
             stats=bridge(doc,read(D/'odds-history'/sport/(day+'.json.gz')),sport,day,now)
-            if stats['updated'] or stats.get('archiveEvidenceChanged') or stats.get('doubleChanceChanged'):
+            if stats['updated'] or stats.get('archiveEvidenceChanged') or stats.get('footballMarketChanges'):
                 doc['archiveOddsBridgedAt']=now.isoformat();save(path,doc)
             report['sports'][sport][day]=stats
     p=D/'sports-daily/archive-odds-bridge-health.json';tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')));tmp.replace(p)

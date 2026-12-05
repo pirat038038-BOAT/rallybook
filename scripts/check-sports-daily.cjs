@@ -372,3 +372,20 @@ const dcIndex=S.columns('football').indexOf('Double Chance');
 assert(dcIndex>=0 && S.rowCells(dcRow,'football')[dcIndex].includes('1X 1.30 · 12 1.40 · X2 1.60') && S.rowCells(dcRow,'football')[dcIndex].includes('&lt;book&gt;'));
 assert(!S.columns('basketball').includes('Double Chance'));
 assert.equal(S.rowCells({...dcRow,doubleChanceQuote:{...dcRow.doubleChanceQuote,prices:{'1X':1.3}}},'football')[dcIndex],'—');
+{
+ const now=Date.parse('2026-12-05T12:00:00Z'), stamp=new Date(now-3600000).toISOString();
+ const match={...dcRow,status:'scheduled',start:'2026-12-05T14:00:00Z',doubleChanceQuote:{...dcRow.doubleChanceQuote,stage:'prematch',checkedAt:stamp}};
+ const total={...match.doubleChanceQuote,prices:{Over:1.91,Under:1.95},line:2.5};
+ const handicap={...match.doubleChanceQuote,prices:{A:1.82,B:2.01},line:-0.75};
+ assert(S.footballMarketCell(match,'doubleChance',now).includes('ตรวจพบภายใน 1 ชั่วโมง'));
+ assert(S.footballMarketCell(match,'doubleChance',now+1).includes('ราคาเก่า'));
+ assert(S.footballMarketCell({...match,status:'completed'},'doubleChance',now).includes('ราคาที่บันทึกไว้'));
+ assert.equal(S.footballMarketCell(match,'doubleChance',now-3600001),'—');
+ assert.equal(S.footballMarketCell({...match,sourceConflicts:true},'doubleChance',now),'—');
+ assert(S.footballMarketCell({...match,goalsTotalQuote:total},'totals',now).includes('เส้น 2.5 · Over 1.91 · Under 1.95'));
+ assert(S.footballMarketCell({...match,asianHandicapQuote:handicap},'handicap',now).includes('A (-0.75) 1.82 · B (+0.75) 2.01'));
+ assert(!S.columns('volleyball').includes('Asian Handicap'));
+ console.log('PASS football totals, signed spread, freshness boundary, future and completed guards');
+}
+assert(S.simulatedFootball({competition:'Esoccer Battle - 8 mins play'}));
+assert(!S.simulatedFootball({competition:'FIFA Intercontinental Cup'}));
