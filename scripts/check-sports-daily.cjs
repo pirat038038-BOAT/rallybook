@@ -459,7 +459,10 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(html.indexOf('&lt;league&gt;')<html.indexOf('No gap'));
  assert(!html.includes('Invalid'));
  assert(!S.footballCoverageHtml({footballMapping:{leagueGapsByHorizon:{today:{leagueCount:0,rows:report.footballMapping.leagueGapsByHorizon.today.rows}}}}).includes('ลีกที่ควรเร่งกู้ข้อมูล'));
- console.log('PASS football league gap UI ranking and validation');
+ const canonicalRows=[{league:'Supplemental only',total:5,matched:0,supplemental:5,reviewOnly:0,unmatched:0,gapTo80:4},{league:'Wrong canonical gap',total:5,matched:0,supplemental:5,reviewOnly:0,unmatched:0,gapTo80:0}];
+ const canonHtml=S.footballCoverageHtml({footballMapping:{canonicalLeagueGapsByHorizon:{today:{leagueCount:2,rows:canonicalRows}}}});
+ assert(canonHtml.includes('ลีกที่ควรเร่งจับคู่ฐานหลัก')&&canonHtml.includes('Supplemental only')&&canonHtml.includes('0 / 5 (0.0%)')&&!canonHtml.includes('Wrong canonical gap'));
+ console.log('PASS football league gap UI ranking, distinct canonical target and validation');
 }
 
 

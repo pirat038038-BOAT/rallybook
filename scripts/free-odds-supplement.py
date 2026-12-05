@@ -2095,7 +2095,7 @@ def recovery_report(coverage_report,day,stamp,dist=D):
    out[sport]['priorityCounts']=dict(by_priority)
    out[sport]['missingByAction']={m:dict(by_market[m]) for m in markets}
  return out
-def football_league_gap_summary(catalog,stamp):
+def football_league_gap_summary(catalog,stamp,canonical_only=False):
  # Aggregate only, split by Bangkok date. Source labels are not canonical
  # competition identities; never count supplemental rows as canonical.
  groups=defaultdict(Counter);base=stamp.astimezone(TZ).date()
@@ -2108,7 +2108,7 @@ def football_league_gap_summary(catalog,stamp):
   groups[(horizon,league)][state]+=1
  out=defaultdict(list)
  for (horizon,league),c in groups.items():
-  n=sum(c.values());gap=max(0,(4*n+4)//5-c['matched']-c['supplemental'])
+  n=sum(c.values());gap=max(0,(4*n+4)//5-c['matched']-(0 if canonical_only else c['supplemental']))
   out[horizon].append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'gapTo80':gap})
  return {k:{'leagueCount':len(rows),'rows':sorted(rows,key=lambda r:(-r['gapTo80'],-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))[:50]} for k,rows in sorted(out.items())}
 
@@ -2214,7 +2214,7 @@ def football_mapping_summary(doc):
  retained=[r for r in catalog if not simulated_football(r.get('league'))]
  excluded=len(catalog)-len(retained)+len(doc.get('excludedSimulated',[]))
  states=Counter(r.get('state','unknown') for r in retained)
- return {'lineMarketAudit':doc.get('lineMarketAudit'),'dateCoverage':football_date_coverage(retained,instant(doc['checkedAt'])),'leagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt'])),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
+ return {'lineMarketAudit':doc.get('lineMarketAudit'),'dateCoverage':football_date_coverage(retained,instant(doc['checkedAt'])),'leagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt'])),'canonicalLeagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt']),canonical_only=True),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
          'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states)}
 
 def report_plan():
