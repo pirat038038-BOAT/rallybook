@@ -606,3 +606,40 @@ with tempfile.TemporaryDirectory() as td:
  assert len(calls)==4 and '/calendar' in calls[-1] and not rows
  assert reports[0]['boundedDetailPriority'] is False
 print('PASS: bounded expiring-result priority, metadata refresh guard and unchanged optional call budget')
+
+# A plain tournament title cannot publish a result or bind a calendar ID.
+# It may corroborate the independently fetched exact event detail, where
+# both sides, start, category and complete score must still match.
+named_summary=dict(summary,tournament='Example International Open',side1={'players':['Player A']},side2={'players':['Player B']})
+named_detail=dict(match,tournament={'id':'tr_test','name':'Example International Open'})
+named_payload={'data':[named_summary],'meta':{'as_of':ref_clock.isoformat()}}
+candidates=[]
+rows,report=Y['collect'](ref_clock,ref_day,fetch=lambda:named_payload,enabled=True,detail_candidates=candidates,tournament_cache=ref_cache)
+assert not rows and candidates==[named_summary]
+assert report['tournamentReferenceShapes']=={'detail_title_candidate':1} and report['namedTournamentDetailCandidates']==1
+assert report['tournamentReferenceResolvedObservations']==0
+assert Y['detail_eligibility'](named_summary,ref_clock,ref_day)=='eligible'
+assert Y['detail_eligibility'](dict(named_summary,tournament='example international open'),ref_clock,ref_day)=='eligible'
+row=Y['recover_result_detail'](named_summary,{'data':named_detail,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+assert row['sourceTournamentId']=='tr_test' and row['aId']=='pl_a' and row['bId']=='pl_b'
+assert row['tournamentIdentityEvidence']['associationBasis']=='exact_event_detail_id_title_and_result'
+assert row['tournamentIdentityEvidence']['sourceTournamentId']=='tr_test'
+for title in ('Unknown tournament','not available','not disclosed','Test','tr_bad id','https://example.invalid/Open','2026 1234'):
+ assert Y['detail_eligibility'](dict(named_summary,tournament=title),ref_clock,ref_day)=='tournament_identity'
+for bad in (dict(named_detail,tournament={'id':'tr_test','name':'Example International Junior Open'}),dict(named_detail,id='ev_other'),dict(named_detail,start='2026-12-01T01:00:01Z'),dict(named_detail,side1={'players':[{'id':'pl_a','name':'Different Player'}]}),dict(named_detail,sets=[2,1],games=[[21,15],[15,21],[21,17]])):
+ try:Y['recover_result_detail'](named_summary,{'data':bad,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+ except ValueError:pass
+ else:raise AssertionError('Uncorroborated tournament detail accepted')
+dupes=[]
+rows,report=Y['collect'](ref_clock,ref_day,fetch=lambda:dict(named_payload,data=[named_summary,named_summary]),enabled=True,detail_candidates=dupes)
+assert not rows and not dupes and report['detailEligibilityReasons']=={'duplicate_event_observation':2}
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[]
+ stamp=ref_clock.isoformat()
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}}})
+ def named_fetch(url):
+  calls.append(url)
+  return {'data':named_detail,'meta':{'as_of':stamp}} if '/events/' in url else named_payload
+ rows,reports=Y['collect_free'](ref_clock,ref_day,cache,p/'quota.json',named_fetch)
+ assert len(calls)==2 and len(rows)==1 and reports[0]['detailRecoveredMatches']==1
+print('PASS: named tournament corroboration through exact event detail, duplicate quarantine and unchanged request limit')
