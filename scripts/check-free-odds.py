@@ -2185,3 +2185,28 @@ for a,b,x,y,t,u in [
  r=dict(id='espn-football-99',provider='ESPN',competition='Coupe de France, Round of 64',a=x,b=y,start=u)
  assert not bind_fr(m,[r]),(a,b)
 print('PASS 27 retained France Cup identities and four kickoff discrepancies remain withheld')
+
+
+# Conditional identity coverage uses the identical retained denominator.
+# Supplemental candidates do not count twice; changed prior IDs are not stable.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-09';kick=day+'T12:00:00Z'
+ doc={'sport':'football','checkedAt':'2026-12-05T03:13:00Z','sourceCatalog':[]}
+ rows=[]
+ for i,state in enumerate(('matched','matched','supplemental','unmatched','review_only','unmatched')):
+  h,a='Home '+str(i),'Away '+str(i)
+  t='2026-12-10T12:00:00Z' if i==5 else kick
+  mid='espn-football-'+str(i)
+  doc['sourceCatalog'].append(dict(sourceMatchId=str(i),home=h,away=a,league='Test League',kickoffUtc=t,state=state,matchId=mid if i==0 else 'espn-football-old' if i==1 else None))
+  if i<4:rows.append(dict(id=mid,a=h,b=a,competition='Test League',start=kick))
+ p=dist/'sports-daily'/'football'/(day+'.json.gz')
+ M['save'](p,{'sport':'football','date':day,'matches':rows})
+ original=copy.deepcopy(doc);raw=p.read_bytes()
+ report=M['football_retained_mapping_replay'](doc,dist,replay_stamp)
+ assert report['combinedIdentityScenario']=={'sourceRows':6,'baselineCombined':3,'stableCanonical':1,'retainedSupplemental':1,'newCandidates':1,'priorCanonicalNeedsReview':1,'scenarioCombined':3,'targetCount':5,'gapTo80':2,'mode':'conditional_identity_only'}
+ assert report['unresolvedDateInventory']==[{'date':day,'unresolved':1,'sameDateBoardAvailable':1},{'date':'2026-12-10','unresolved':1,'sameDateBoardMissing':1}]
+ assert doc==original and p.read_bytes()==raw
+ for bad in ({**doc,'sourceCatalog':doc['sourceCatalog']+[doc['sourceCatalog'][0]]},
+             {**doc,'sourceCatalog':doc['sourceCatalog']+[{**doc['sourceCatalog'][0],'sourceMatchId':'extra','state':'unknown'}]}):
+  assert M['football_retained_mapping_replay'](bad,dist,replay_stamp)['combinedIdentityScenario'] is None
+print('PASS conditional football target, same-denominator guards and date-specific unresolved inventory')
