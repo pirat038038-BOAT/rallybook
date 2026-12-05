@@ -1348,3 +1348,16 @@ for params,expected in [
  assert ((r['selection'],r['line']) if r else None)==expected
  if r:assert r['sourceMarketName']=='asian handicap'
 print('PASS unambiguous signed Asian handicap name, side agreement, line and units')
+
+# ESPN tournament draws can have numeric source IDs for TBD Home/TBD Away
+# and a placeholder event timestamp even while the official clock is null.
+fixture={'id':'espn-football-401912259','start':'2027-02-03T20:00Z','competition':'Coppa Italia','provider':'ESPN','time':'03:00','a':'Team B','b':'Team A'}
+quote_match={'id':'test-pending','league':'Coppa Italia','kickoff_utc':fixture['start'],'home':'Team A','away':'Team B'}
+for changes in ({'time':None},{'a':'TBD Home'},{'b':'TBD Away'},{'kickoffConfirmed':False}):
+ provisional=dict(fixture)
+ provisional.update(changes)
+ source={**quote_match,'home':provisional['b'],'away':provisional['a']}
+ _,linked,reasons=M['resolve_board']([source],[provisional],'football',{})
+ assert not linked and reasons[source['id']]=='unconfirmed_participants_or_kickoff'
+ assert M['resolve_board']([quote_match],[fixture],'football',{})[1][quote_match['id']]['id']==fixture['id']
+print('PASS future football ESPN draws and unconfirmed kickoff cannot acquire a canonical price')

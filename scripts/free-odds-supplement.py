@@ -6,6 +6,7 @@ from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';TZ=ZoneInfo('Asia/Bangkok')
+PENDING_ESPN=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['pending_espn_fixture']
 SPORTS={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton','tennis':'tennis'}
 LEDGER=ROOT/'data/free-odds-quota.json';TICKET=pathlib.Path(os.environ.get('RUNNER_TEMP','/tmp'))/'rallybook-free-odds-ticket.json'
 MONTH_CAP=4000;DAY_CAP=120
@@ -770,6 +771,8 @@ def resolve_board(matches,rows,sport,approvals):
    reasons[sid]='approval_conflicts_with_automatic';continue
   result=reviewed or auto
   if result:
+   if sport=='football' and PENDING_ESPN(result):
+    reasons[sid]='unconfirmed_participants_or_kickoff';continue
    if sport in ('football','volleyball') and (row_counts[result['id']]!=1 or result.get('sourceConflicts') or m.get('sourceConflicts')):
     reasons[sid]='conflicting_canonical_identity';continue
    links[sid]=result
@@ -1587,7 +1590,7 @@ def football_asian_monitor(rows,records,stamp):
  # Use the exact publication rules on the same archived observations. A
  # generic two-way handicap or an unmatched pair of prices is insufficient.
  if stamp is None:return None
- targets=[{k:r.get(k) for k in ('id','a','b','sourceConflicts')} for r in rows]
+ targets=[dict(r) for r in rows]
  named=[r for r in records if r.get('market')=='handicap' and r.get('sourceMarketName')=='asian handicap']
  if named:
   bridge=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))

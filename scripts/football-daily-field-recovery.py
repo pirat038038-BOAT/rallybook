@@ -4,6 +4,12 @@ from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 PROVIDERS={'ESPN','Scores24','AiScore','Betapilive'}
 FIELDS=('time','country','gender','discipline','round')
+def pending_espn_fixture(row):
+    if row.get('provider')!='ESPN':return False
+    names=[str(row.get(side) or '').strip() for side in ('a','b')]
+    pending_name=any(re.fullmatch(r'(?:tbd|tba|unknown|to be determined|to be announced)(?:\s+(?:home|away))?',name,re.I) for name in names)
+    return bool(pending_name or row.get('kickoffConfirmed') is False or ('time' in row and not row['time']))
+
 def identity(v):
     return ''.join(c for c in unicodedata.normalize('NFKD',str(v or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
 def instant(v):
@@ -12,6 +18,7 @@ def instant(v):
         return t if t.tzinfo is not None else None
     except (TypeError,ValueError):return None
 def key(r):
+    if r.get('kickoffConfirmed') is False:return None
     start=instant(r.get('start'))
     names=sorted(identity(r.get(k)) for k in ('a','b'))
     league=identity(r.get('competition'))
