@@ -479,3 +479,12 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,sourceRows:4}}).includes('ตรวจจับคู่ซ้ำจากข้อมูลที่เก็บไว้'));
  console.log('PASS football retained replay dashboard and denominator guard');
 }
+
+
+{
+ const replay={mode:'retained_identity_replay_only',sourceRows:5,primaryDateFiles:1,counts:{candidateCanonical:2,notBound:3},contextRetainedRows:5,canonicalTransitions:{sameCanonicalId:1,changedCanonicalId:1,previousCanonicalNotBound:1},unboundReasons:{context_conflict:2,participant_or_competition_unresolved:1}};
+ const html=S.footballCoverageHtml({footballRetainedReplay:replay});
+ assert(html.includes('ID เปลี่ยน ต้องตรวจสอบ 1')&&html.includes('ไม่พบคู่เดิม 1')&&html.includes('บริบทขัดแย้ง 2'));
+ assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,contextRetainedRows:6}}).includes('รายการที่เก็บบริบท'));
+ console.log('PASS football replay identity transitions and context audit UI');
+}
