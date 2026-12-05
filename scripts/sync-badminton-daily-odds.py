@@ -5,6 +5,7 @@ import collections,datetime as dt,gzip,json,pathlib,tempfile,runpy
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TH=ZoneInfo('Asia/Bangkok')
+BADMINTON_BINDING=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['row_binding_matches']
 def instant(v):
  try:
   t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
@@ -61,7 +62,7 @@ def apply(doc,archive,now):
   if not q:continue
   old=row.get('priceInfo');old=old if isinstance(old,dict) else {};t=instant(old.get('checkedAt'));s=old.get('sides') or []
   verified=old.get('market')=='match_winner' and old.get('identityVerified') is True and old.get('sameBookmaker') is True and len(s)==2 and all(isinstance(x,dict) and valid(x.get('price')) for x in s) and [x['price'] for x in s]==row.get('prices') and isinstance(s[0].get('bookmaker'),str) and s[0]['bookmaker'].strip().casefold() not in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') and s[0]['bookmaker']==s[1].get('bookmaker')
-  if old.get('rowBinding') and old['rowBinding']!=binding(row):verified=False
+  if not BADMINTON_BINDING(row,old):verified=False
   phase=str(old.get('phase') or '').lower()
   compatible=(row['status']=='live' and phase in ('live','inplay','in_play')) or (row['status']=='scheduled' and phase in ('prematch','pre_match','source_display','current'))
   quotes=row.get('priceQuotes');quotes=quotes if isinstance(quotes,list) else []

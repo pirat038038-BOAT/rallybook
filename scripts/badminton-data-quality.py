@@ -26,6 +26,16 @@ def quote_state(q,now):
 def phase_compatible(r,q):
  live=any(str(q.get(k) or '').lower() in ('live','inplay','in_play') for k in ('phase','stage')) or q.get('inPlay') is True
  return not ((r.get('status')=='live' and not live) or (r.get('status')=='scheduled' and live))
+def row_binding_matches(r,q):
+ # Direct archive bridges use four fields; the Scores24 cross-source
+ # board collector also includes the canonical provider. Validate both
+ # exact schemas, including the provider whenever supplied.
+ if 'rowBinding' not in q:return True
+ b=q['rowBinding']
+ if not isinstance(b,dict):return False
+ keys=('id','aId','bId','start')
+ if set(b) not in (set(keys),set(keys)|{'provider'}):return False
+ return all(isinstance(r.get(k),str) and bool(r[k].strip()) and b[k]==r[k] for k in b)
 def selected_quote_state(r,now):
  p=r.get('prices');q=r.get('priceInfo')
  if not isinstance(p,list) or len(p)!=2 or not all(valid_price(v)for v in p):return 'missing'
@@ -33,7 +43,7 @@ def selected_quote_state(r,now):
  sides=q.get('sides')
  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'unverified'
  if [x['price']for x in sides]!=p:return 'unverified'
- if q.get('rowBinding') and q['rowBinding']!={k:r.get(k) for k in ('id','aId','bId','start')}:return 'unverified'
+ if not row_binding_matches(r,q):return 'unverified'
  state=quote_state(q,now)
  if not phase_compatible(r,q):return 'unverified'
  return 'unverified' if state=='missing' else state
@@ -52,7 +62,7 @@ def daily_quote_index(raw_rows,lookup,canonical):
   if timestamp(r.get('start')) is None or timestamp(r.get('start'))!=timestamp(match.get('start')):continue
   q=r.get('priceQuotes')
   if isinstance(q,list):
-   usable=[x for x in q if isinstance(x,dict) and (not x.get('rowBinding') or x['rowBinding']=={k:r.get(k) for k in ('id','aId','bId','start')}) and phase_compatible(r,x)]
+   usable=[x for x in q if isinstance(x,dict) and row_binding_matches(r,x) and phase_compatible(r,x)]
    if usable:by_id[mid].extend(usable)
   # A selected observation must match the displayed pair before being reused.
   if selected_quote_state(r,timestamp((r.get('priceInfo')or {}).get('checkedAt')) if isinstance(r.get('priceInfo'),dict) else None)=='fresh':by_id[mid].append(r['priceInfo'])

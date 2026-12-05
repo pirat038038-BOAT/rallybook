@@ -1071,3 +1071,33 @@ assert audit['boardOnlyIds']==['board'] and audit['canonicalQualitySnapshot']['f
 assert R['badminton_price_reconciliation'](board,records,audit_now,False,quality)['status']=='not_measured'
 assert R['badminton_price_reconciliation'](board,records,audit_now+dt.timedelta(hours=2),True,quality)['archiveCompleteFresh']==0
 print('PASS: badminton same-time board/archive reconciliation and explicit identity evidence')
+
+# The production Scores24 cross-source collector attaches a provider-qualified
+# binding; the archive bridge uses the older four-field binding.
+Q=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
+BADMINTON_ARCHIVE=runpy.run_path(str(ROOT/'scripts/build-odds-history.py'))
+row=badminton_row('bound',provider='Betapilive',prices=[1.8,2.1])
+binding={k:row[k] for k in ('id','aId','bId','start','provider')}
+bound=dict(board_quote,rowBinding=binding,sourceMatchId='123')
+row['priceInfo']=bound
+assert Q['selected_quote_state'](row,audit_now)=='fresh'
+assert Q['daily_quote_index']([row],{'bound':'bound'},{'bound':row})
+proof=BADMINTON_ARCHIVE['badminton_archive_evidence'](row,bound)
+assert proof=={'identityVerified':True,'sourceMatchId':'123','dailyBinding':binding}
+legacy_binding={k:v for k,v in binding.items() if k!='provider'}
+assert Q['selected_quote_state'](dict(row,priceInfo=dict(bound,rowBinding=legacy_binding)),audit_now)=='fresh'
+for bad in (dict(binding,provider='Scores24'),dict(binding,aId='wrong'),dict(binding,start='wrong'),{},None,{'id':'bound'}):
+ quote=dict(bound,rowBinding=bad)
+ assert Q['selected_quote_state'](dict(row,priceInfo=quote),audit_now)=='unverified'
+ assert not Q['daily_quote_index']([dict(row,priceInfo=quote,priceQuotes=[quote])],{'bound':'bound'},{'bound':row})
+ assert BADMINTON_ARCHIVE['badminton_archive_evidence'](row,quote)['identityVerified'] is False
+assert BADMINTON_ARCHIVE['badminton_archive_evidence'](row,{})=={}
+assert BADMINTON_ARCHIVE['badminton_archive_evidence'](row,{'identityVerified':False})=={'identityVerified':False}
+assert BADMINTON_ARCHIVE['badminton_archive_evidence'](dict(row,sourceConflicts=['disputed']),bound)['identityVerified'] is False
+print('PASS: exact provider-qualified quote binding and preserved archive identity evidence')
+
+# The daily bridge must use the same binding policy as the quality report.
+BADMINTON_BRIDGE=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
+assert BADMINTON_BRIDGE['complete_existing'](row,'badminton',audit_now)==Q['timestamp'](audit_stamp)
+assert BADMINTON_BRIDGE['complete_existing'](dict(row,priceInfo=dict(bound,rowBinding=dict(binding,provider='wrong'))),'badminton',audit_now) is None
+print('PASS: provider-qualified proof retained by the daily bridge')
