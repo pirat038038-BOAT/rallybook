@@ -41,6 +41,36 @@ def exact(a,b):
     if any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ('gender','discipline')):return False
     return True
 
+def retained_api_halves(target,source):
+    """Preserve verified regulation halves through a subsequent canonical
+    refresh. Do not infer a new observation time or change a final score.
+    """
+    if not exact(target,source) or any(r.get(k) for r in (target,source) for k in ('sourceConflicts','periodScoreConflict','halfScoreConflict')):return False
+    if target.get('halfScores') not in (None,[],[[],[]]):return False
+    old=final(target);new=final(source)
+    if old is None or old!=new:return False
+    breakdown=periods(source,new)
+    if not breakdown or periods(target,old)!=breakdown or len(breakdown[0]) not in (4,5):return False
+    regulation=[sum(side[:4]) for side in breakdown]
+    if len(breakdown[0])==4 and regulation[0]==regulation[1]:return False
+    if len(breakdown[0])==5 and (regulation[0]!=regulation[1] or not any(side[4] for side in breakdown)):return False
+    halves=[[sum(side[:2]) for side in breakdown],[sum(side[2:4]) for side in breakdown]]
+    if source.get('halfScores')!=halves or source.get('halfScoreBasis')!='verified_quarter_sum':return False
+    evidence=source.get('fieldEvidence')
+    proof=evidence.get('halfScores') if isinstance(evidence,dict) else None
+    if not isinstance(proof,dict) or proof.get('provider')!='API-Basketball' or proof.get('source')!='https://api-sports.io/sports/basketball' or proof.get('basis')!='authorized_exact_fixture' or proof.get('periodBasis')!='verified_quarter_sum' or proof.get('overtimeExcluded') is not True or proof.get('totalBasis') not in ('provider_reported','complete_period_sum'):return False
+    sid=proof.get('sourceMatchId');stamp=instant(proof.get('checkedAt'));kickoff=instant(source.get('start'))
+    if not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or not stamp or not kickoff or stamp<=kickoff:return False
+    if target.get('fieldEvidence') is not None and not isinstance(target.get('fieldEvidence'),dict):return False
+    # Reject explicitly identified NCAA men's two-half format; its own
+    # ESPN recovery is responsible for regulation halves.
+    if identity(target.get('competition')) in ('ncaamensbasketball','ncaamen','mensncaabasketball','ncaam') or (identity(target.get('competition'))=='ncaa' and target.get('gender')=='men'):return False
+    if target.get('fieldEvidence') is None:target['fieldEvidence']={}
+    target['halfScores']=copy.deepcopy(halves)
+    target['halfScoreBasis']='verified_quarter_sum'
+    target['fieldEvidence']['halfScores']=copy.deepcopy(proof)
+    return True
+
 def fill(target,source):
     if not exact(target,source) or target.get('sourceConflicts') or source.get('sourceConflicts'):return []
     if source.get('provider') not in ('ESPN','Scores24','AiScore','Betapilive') or not isinstance(source.get('source'),str) or not source['source'].startswith('https://') or not instant(source.get('checkedAt')) or not source.get('id'):return []
@@ -67,6 +97,7 @@ def fill(target,source):
         good=periods(source,new);before=target.get('periodScores') or [[],[]]
         if good and not periods(target,old) and isinstance(before,list) and len(before)==2 and all(isinstance(x,list) and len(x)<=len(y) and all(points(v)==z for v,z in zip(x,y)) for x,y in zip(before,good)):
             put('periodScores',[[str(x) for x in side] for side in good])
+    if retained_api_halves(target,source):changed.append('halfScores')
     return changed
 
 # Explicit league/feed categories only. Generic NCAA, qualifiers and mixed
