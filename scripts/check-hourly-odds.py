@@ -1101,3 +1101,18 @@ BADMINTON_BRIDGE=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
 assert BADMINTON_BRIDGE['complete_existing'](row,'badminton',audit_now)==Q['timestamp'](audit_stamp)
 assert BADMINTON_BRIDGE['complete_existing'](dict(row,priceInfo=dict(bound,rowBinding=dict(binding,provider='wrong'))),'badminton',audit_now) is None
 print('PASS: provider-qualified proof retained by the daily bridge')
+
+# Badminton must not certify a pre-match quote as a live quote, or accept
+# contradictory stage evidence that the archive already rejects.
+for spelling in ('live','inplay','in-play','in_play','In Play'):
+ live_quote=dict(bound,phase='source_display',stage=spelling,inPlay=True)
+ live_row=dict(row,status='live',priceInfo=live_quote)
+ assert Q['selected_quote_state'](live_row,audit_now)=='fresh'
+ assert Q['selected_quote_state'](dict(row,priceInfo=live_quote),audit_now)=='unverified'
+for bad_quote in (dict(bound,phase='live',stage='prematch'),dict(bound,phase='live',inPlay=False),dict(bound,stage='pre-match',inPlay=True),dict(bound,observationBasis='Last Price Change'),dict(bound,observationBasis='last-price-change')):
+ for status in ('scheduled','live'):
+  fixture=dict(row,status=status,priceInfo=bad_quote,priceQuotes=[bad_quote])
+  assert Q['selected_quote_state'](fixture,audit_now)=='unverified'
+  assert Q['fresh_state'](fixture,audit_now,[bad_quote])=='unverified'
+assert Q['selected_quote_state'](dict(row,priceInfo=dict(bound,phase='source_display',stage='pre-match',inPlay=False)),audit_now)=='fresh'
+print('PASS: badminton board/archive phase compatibility and explicit historical observation exclusions')

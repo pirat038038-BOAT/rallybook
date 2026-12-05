@@ -19,12 +19,18 @@ def quote_state(q,now):
  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'missing'
  if not q.get('source') or q.get('identityVerified') is not True or q.get('sameBookmaker') is False:return 'unverified'
  if not book(sides[0].get('bookmaker')) or book(sides[0].get('bookmaker'))!=book(sides[1].get('bookmaker')):return 'unverified'
- if any(str(q.get(k)or '').strip().lower() in ('open','opening','previous','close','closing','final')for k in ('phase','stage')) or str(q.get('observationBasis')or '').strip().lower()=='last_price_change':return 'unverified'
+ if any(str(q.get(k)or '').strip().lower() in ('open','opening','previous','close','closing','final')for k in ('phase','stage')) or str(q.get('observationBasis')or '').strip().lower().replace('-','_').replace(' ','_')=='last_price_change':return 'unverified'
  checked=timestamp(q.get('checkedAt'))
  if not checked or not now or checked>now:return 'unverified'
  return 'fresh' if (now-checked).total_seconds()<=3600 else 'stale'
 def phase_compatible(r,q):
- live=any(str(q.get(k) or '').lower() in ('live','inplay','in_play') for k in ('phase','stage')) or q.get('inPlay') is True
+ # Use the same stage vocabulary as the archived market audit. Unknown
+ # legacy stages can be scheduled evidence, but never prove a live quote.
+ def norm(v):return str(v or '').strip().lower().replace('-','_').replace(' ','_')
+ phases={norm(q.get(k)) for k in ('phase','stage')}
+ live=bool(phases & {'live','inplay','in_play'}) or q.get('inPlay') is True
+ pre=bool(phases & {'prematch','pre_match','pre_game','pregame'}) or q.get('inPlay') is False
+ if live and pre:return False
  return not ((r.get('status')=='live' and not live) or (r.get('status')=='scheduled' and live))
 def row_binding_matches(r,q):
  # Direct archive bridges use four fields; the Scores24 cross-source
