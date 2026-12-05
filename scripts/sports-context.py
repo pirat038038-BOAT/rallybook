@@ -185,6 +185,32 @@ def apply_event_metadata(row,state):
    if league(ctx.get('leagueName'))!=league(row['competition']):ctx['tableEligible']=False
  return row
 
+def merge_badminton_exact_offer(state,row,quote):
+ # An unnamed exact-event response must not replace independently
+ # verified named board evidence for the same event and side orientation.
+ retained=[]
+ stamp=BADMINTON_QUALITY['timestamp'](quote.get('checkedAt'))
+ kickoff=BADMINTON_QUALITY['timestamp'](row.get('start'))
+ sid=quote.get('sourceMatchId');ids=quote.get('teamIds');original=quote.get('sourceTeamIds')
+ binding={k:row.get(k) for k in ('id','provider','aId','bId','start')}
+ if (row.get('status')=='scheduled' and not row.get('sourceConflicts')
+     and all(isinstance(v,str) and v.strip() for v in binding.values())
+     and stamp and kickoff and stamp<kickoff
+     and quote.get('provider')=='Scores24' and quote.get('market')=='match_winner'
+     and quote.get('identityVerified') is True and quote.get('bookmakerStatus')=='not_disclosed'
+     and isinstance(sid,str) and sid and isinstance(ids,list) and len(ids)==2 and ids[0]!=ids[1]
+     and isinstance(original,list) and len(original)==2 and set(original)==set(ids)
+     and quote.get('phase')=='source_display' and BADMINTON_QUALITY['phase_compatible'](row,quote)
+     and not quote.get('sourceConflicts') and not quote.get('conflict')):
+  for old in state.get('offers',{}).get(row['id'],[]):
+   if not isinstance(old,dict) or old.get('provider')!='Scores24' or old.get('rowBinding')!=binding or old.get('sourceMatchId')!=sid or old.get('teamIds')!=ids or old.get('sourceTeamIds')!=original:continue
+   if old.get('sourceConflicts') or old.get('conflict') or old.get('sameBookmaker') is not True:continue
+   if not re.fullmatch(r'https://scores24\.live/en/badminton/odds(?:\?date=\d{4}-\d{2}-\d{2})?',str(old.get('source',''))):continue
+   if BADMINTON_QUALITY['quote_state'](old,stamp)!='fresh' or not BADMINTON_QUALITY['phase_compatible'](row,old):continue
+   retained.append(old)
+ merge_offers(state,row['id'],[quote]+retained)
+ return len(retained)
+
 def merge_volleyball_exact_offer(state,row,quote):
  # Exact event responses frequently omit the bookmaker. They must not
  # erase a still-current, separately verified named board observation.
