@@ -327,6 +327,12 @@ function footballCoverageHtml(report) {
   if(api.mode==='private_probe'&&count(api.probePages)&&count(api.probePageResults))html+='<p>ผลตรวจสอบต้นทาง: '+api.probePages+' หน้า · หน้าแรก '+api.probePageResults+' รายการ'+(count(api.providerRemainingAtProbe)?' · โควตาตามผลตรวจ '+api.providerRemainingAtProbe:'')+' · ยังไม่ใช่ข้อมูลราคาที่นำเข้า</p>';
   if(api.providerDayBlocked===true)html+='<p>ผู้ให้บริการจำกัดการเรียก API วันนี้</p>';
  }
+ const attempt=report?.lastAttempt?.sports?.football;
+ if(attempt?.status==='failed'){
+  const reasons={decoded_limit:'ขนาดข้อมูลหลังคลายบีบอัดเกินขีดจำกัด',wire_limit:'ขนาดข้อมูลที่ดาวน์โหลดเกินขีดจำกัด',inspect_source_shape:'ต้องตรวจสอบรูปแบบข้อมูลต้นทาง',supplement_failed_safely:'หยุดการนำเข้าเพื่อรักษาข้อมูลเดิม'};
+  const why=Object.hasOwn(reasons,attempt.detail)?reasons[attempt.detail]:count(attempt.httpStatus)?'HTTP '+attempt.httpStatus:'การเก็บข้อมูลไม่สำเร็จ';
+  html+='<p>MoviOdds ฟุตบอล: รอบเก็บล่าสุดไม่สำเร็จ · '+why+' · '+esc(report.lastAttempt.attemptedAt)+' · ตัวเลข Coverage ยังคงอ้างอิงข้อมูลที่บันทึกสำเร็จก่อนหน้า'+(count(attempt.decodedCapBytes)?' · ขีดจำกัดข้อมูล '+Math.round(attempt.decodedCapBytes/1000000)+' MB':'')+'</p>';
+ }
  const fresh=report?.footballSourceFreshness,quota=report?.quotaSlotStatus;
  const freshnessLabels={within_hour:'ข้อมูลต้นทางไม่เกิน 1 ชั่วโมง ณ เวลารายงาน',older_than_hour:'ข้อมูลต้นทางเกิน 1 ชั่วโมง ณ เวลารายงาน',unknown:'ไม่ทราบอายุข้อมูลต้นทาง'};
  if(fresh&&Object.hasOwn(freshnessLabels,fresh.state))html+='<p>สถานะข้อมูล: '+freshnessLabels[fresh.state]+(count(fresh.ageMinutes)?' · '+fresh.ageMinutes+' นาที':'')+'</p>';
