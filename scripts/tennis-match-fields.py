@@ -604,14 +604,14 @@ def catalogue_draw_audit(catalogue):
     return {k:result.get(k,{'observations':0,'insufficientNames':0,'unsupportedDraw':0}) for k in ('MD','WD','XD')}
 
 
-def utr_catalogue_locations(doc,catalogue):
+def utr_catalogue_locations(doc,catalogue,profile_catalog=None):
     """Recover a source location label, not an official weekly tournament ID."""
     if catalogue.get('sport')!='tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
         return {}
     conflicting_ids=catalogue_conflicting_ids(catalogue)
     rows={r[0]:r for r in doc['matches']}
     canonical=collections.defaultdict(list)
-    for m in ODDS['tennis_rows'](doc,doc['date']):
+    for m in catalogue_fixture_rows(doc,profile_catalog):
         pair=catalogue_pair_signature(m['a'],m['b'])
         if pair:canonical[pair].append(m)
     source_pairs=collections.defaultdict(set)
@@ -649,11 +649,11 @@ def utr_catalogue_locations(doc,catalogue):
     return result
 
 
-def apply_utr_locations(doc,catalogue):
+def apply_utr_locations(doc,catalogue,profile_catalog=None):
     checked=catalogue_batch_timestamp(catalogue)
     if checked is None:
         return 0
-    matches=utr_catalogue_locations(doc,catalogue)
+    matches=utr_catalogue_locations(doc,catalogue,profile_catalog)
     observed={item.get('sourceMatchId') for item in catalogue.get('sourceCatalog',[])}
     changed=0
     for row in doc['matches']:
@@ -883,7 +883,7 @@ def update(today, cache, daily=DAILY):
         doc=json.loads(gzip.decompress(path.read_bytes()))
         counts=recover(doc,cache)
         counts['catalogueTitles']=apply_catalogue(doc,catalogue,profile_catalog)
-        counts['utrLocations']=apply_utr_locations(doc,catalogue)
+        counts['utrLocations']=apply_utr_locations(doc,catalogue,profile_catalog)
         counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesTypeUpdates']=apply_doubles_type(doc,daily/'rankings',today)
