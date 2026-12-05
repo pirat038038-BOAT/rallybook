@@ -170,13 +170,13 @@ def merge_badminton_board(m,docs,rows_by_signature,state):
  if quotes:
   C['merge_offers'](state,row['id'],quotes);row['priceQuotes']=row.get('priceQuotes',[])+quotes
  return 'quotes_recovered' if quotes else 'no_complete_quote'
-def badminton_exact_market_scope(docs,today,observations):
+def badminton_exact_market_scope(docs,today,observations,target_sport='badminton'):
  # Separate the daily fixture denominator from batch bindings spanning
  # historical and future dates. Count each canonical row once, not each
  # source context. A response is not proof of a complete fresh price.
  result={}
  for (sport,day),(_,doc) in sorted(docs.items()):
-  if sport!='badminton':continue
+  if sport!=target_sport:continue
   cohorts={k:{'fixtures':0,'withExactTarget':0,'reasonCounts':{}} for k in ('scheduled','live','other')}
   for row in doc['matches']:
    status=row.get('status');bucket=cohorts[status if status in ('scheduled','live') else 'other']
@@ -271,6 +271,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   except Exception as e:return job,[],None,{'source':P['BASE'],'error':str(e)}
  market_health={sport:{'plannedSlugs':0,'responseSlugs':0,'verifiedQuotes':0,'statuses':{}} for sport in index['sports']}
  badminton_market_observations={}
+ volleyball_market_observations={}
  with concurrent.futures.ThreadPoolExecutor(max_workers=4)as pool:
   for job,data,stamp,error in pool.map(market_fetch,market_jobs):
    sport,slugs,targets,conflicts=job;health=market_health[sport]
@@ -291,6 +292,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
       else:checks[row['id']]={'status':status,'source':ctx['source'],'checkedAt':at,'attemptedAt':at}
       if sport=='volleyball':
        gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
+       volleyball_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
       health['statuses'][status]=health['statuses'].get(status,0)+1
       if sport=='badminton':
        state['marketChecks'][row['id']]['priceGapReason']=reason
@@ -305,10 +307,15 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
      reason=check.get('priceGapReason','unclassified')
      gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
      badminton_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
+    if sport=='volleyball':
+     reason=check.get('priceGapReason','unclassified')
+     gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
+     volleyball_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
     if q:
      health['verifiedQuotes']+=1
      row['priceQuotes']=row.get('priceQuotes',[])+[q];C['merge_offers'](state,row['id'],[q])
  if 'badminton' in market_health:market_health['badminton']['fixtureScope']=badminton_exact_market_scope(docs,today,badminton_market_observations)
+ if 'volleyball' in market_health:market_health['volleyball']['fixtureScope']=badminton_exact_market_scope(docs,today,volleyball_market_observations,'volleyball')
  save(C['STATE'],state);print('Public exact-event market batches checked',len(market_jobs),flush=True)
  if hourly_odds:start=time.monotonic()
  # Explicit current NCAA/NBA tables also serve unique official school aliases across providers.

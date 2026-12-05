@@ -137,13 +137,13 @@ def target_conflicts(targets):
     ids[sid].add((slug,identity));slugs[slug].add((sid,identity));canonical[row['id']].add((sid,slug))
  return {slug for slug,values in slugs.items() if len(values)!=1 or any(len(ids[sid])!=1 or len(canonical[identity[0]])!=1 for sid,identity in values)}
 
-def badminton_market_gap(raw,q,ctx):
+def badminton_market_gap(raw,q,ctx,sport='badminton'):
  # Diagnostic only; preserve the existing quote and eligibility policies.
  # Identity must be verified before attributing any market-shape reason.
  try:
   slug=ctx['source'].rstrip('/').split('/m-',1)[-1]
   original=ctx.get('sourceTeamIds');ordered=ctx.get('teamIds')
-  if raw.get('sport_slug')!='badminton' or raw.get('slug')!=slug or str(raw.get('id'))!=ctx.get('providerMatchId') or len(original or [])!=2 or len(set(original))!=2 or sorted(original)!=sorted(ordered or []):return 'invalid_identity_or_market'
+  if raw.get('sport_slug')!=SLUG[sport] or raw.get('slug')!=slug or str(raw.get('id'))!=ctx.get('providerMatchId') or len(original or [])!=2 or len(set(original))!=2 or sorted(original)!=sorted(ordered or []):return 'invalid_identity_or_market'
  except (KeyError,TypeError,AttributeError):return 'invalid_identity_or_market'
  markets=raw.get('markets')
  if markets is None or markets==[]:return 'no_markets'
@@ -181,11 +181,11 @@ def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
      check['status']='ok' if q else 'no_price'
     except (KeyError,TypeError,ValueError,AttributeError):
      check['status']='invalid_identity_or_market'
-   if sport=='badminton':
+   if sport in ('badminton','volleyball'):
     status=check['status']
     # Identity conflicts take precedence over market-shape diagnostics.
     if status in ('missing_response','ambiguous_identity','conflicting_response'):reason=status
-    else:reason=badminton_market_gap(returned[slug][0],q,ctx)
+    else:reason=badminton_market_gap(returned[slug][0],q,ctx,sport)
     check['priceGapReason']=reason
    results.append((row,ctx,q,check))
  return results

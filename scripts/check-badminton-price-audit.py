@@ -117,10 +117,18 @@ for payload,reason,status in cases:
 for data,conflicts,reason in (([],None,'missing_response'),([dict(event,markets=markets)],{'example'},'ambiguous_identity'),([dict(event,markets=markets),dict(event,markets=[])],None,'conflicting_response')):
     _,_,q,check=P['resolve_batch'](data,'badminton',['example'],target,'t',conflicts)[0]
     assert not q and check['priceGapReason']==reason
+# Volleyball now opts into the same diagnostic schema, without changing quotes.
 other=dict(event,sport_slug='volleyball',markets=markets)
-_,_,q,check=P['resolve_batch']([other],'volleyball',['example'],target,'t')[0]
-assert q and 'priceGapReason' not in check
-print('PASS: 14 exact-event badminton price-gap diagnostics; quote policy and other sports unchanged')
+vctx=dict(ctx,source='https://scores24.live/en/volleyball/m-example')
+_,_,q,check=P['resolve_batch']([other],'volleyball',['example'],{'example':[(row,vctx)]},'t')[0]
+assert q==P['quote'](other,'volleyball',vctx,'t') and check['priceGapReason']=='named_same_bookmaker_pair'
+# Football and basketball remain outside this diagnostic scope.
+for sport,slug in (('football','soccer'),('basketball','basketball')):
+    other=dict(event,sport_slug=slug,markets=markets)
+    other_ctx=dict(ctx,source='https://scores24.live/en/'+slug+'/m-example')
+    _,_,q,check=P['resolve_batch']([other],sport,['example'],{'example':[(row,other_ctx)]},'t')[0]
+    assert q and 'priceGapReason' not in check
+print('PASS: 14 exact-event badminton diagnostics; volleyball opt-in, unchanged quote policy and other sports')
 
 # Exercise the actual fetch boundary without network, credentials or repo
 # data. A denied host cannot cause repeated requests in the same cooldown.
