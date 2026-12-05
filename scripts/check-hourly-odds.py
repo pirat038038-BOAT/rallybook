@@ -1199,3 +1199,19 @@ for bad_counts in ({'source_backoff':8,'not_targeted':16},{'source_backoff':6,'n
  malformed['exactMarketBatchHealth']['badminton']['fixtureScope']['dates']['2026-12-05']['byStatus']['scheduled']['reasonCounts']=bad_counts
  assert availability(malformed,source_ledger,audit_now,'2026-12-05')['todayExactMarketScope'] is None
 print('PASS: inconsistent badminton source scope remains unmeasured')
+
+# Report all measured exact-target causes, not just cooldown or time budget.
+# Today's source scope is diagnostic only, not a fresh-price coverage numerator.
+named_missing=copy.deepcopy(source_health)
+named_missing['exactMarketBatchHealth']['badminton']['fixtureScope']['dates']['2026-12-05']['byStatus']['scheduled']['reasonCounts']={'bookmaker_not_disclosed':7,'not_targeted':16}
+audit=availability(named_missing,source_ledger,audit_now,'2026-12-05')
+assert audit['todayExactMarketReasons']=={'bookmaker_not_disclosed':7,'not_targeted':16}
+assert audit['todayExactMarketScope']['sourceBackoff']==0 and audit['hostBackoffActive']
+mixed=copy.deepcopy(named_missing)
+mixed['exactMarketBatchHealth']['badminton']['fixtureScope']['dates']['2026-12-05']['byStatus']['live']={'fixtures':3,'withExactTarget':3,'reasonCounts':{'bookmaker_not_disclosed':1,'no_markets':2}}
+assert availability(mixed,{},audit_now,'2026-12-05')['todayExactMarketReasons']=={'bookmaker_not_disclosed':8,'no_markets':2,'not_targeted':16}
+assert availability(named_missing,{},audit_now+dt.timedelta(hours=2),'2026-12-05')['todayExactMarketReasons'] is None
+invalid=copy.deepcopy(named_missing)
+invalid['exactMarketBatchHealth']['badminton']['fixtureScope']['dates']['2026-12-05']['byStatus']['scheduled']['reasonCounts']={'':7,'not_targeted':16}
+assert availability(invalid,{},audit_now,'2026-12-05')['todayExactMarketReasons'] is None
+print('PASS: badminton exact-market reasons distinguish unnamed bookmaker responses and untargeted fixtures from host pause')
