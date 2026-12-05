@@ -201,8 +201,13 @@ def final_score_gap(row):
  if not all(isinstance(v,str) and re.fullmatch(r'[0-9]{1,2}',v) for side in games for v in side):return False
  counts=complete_game_counts([{'periods':{'period'+str(i+1):int(v) for i,v in enumerate(side)}} for side in games])
  return counts is not None and counts[win-1]==2 and all(v is None or v==str(counts[i]) for i,v in enumerate(score))
+def result_gap_type(row):
+ if winner_gap(row):return 'missing_winner'
+ if final_score_gap(row):return 'missing_winner_and_totals' if row['sourceFinalScoreMissing'].get('basis')=='complete_regular_game_counts' else 'missing_final_totals'
+ if game_gap(row):return 'missing_or_incomplete_games'
+ return None
 def detail_gaps(row):
- return sum(not metadata_text(row.get(k)) for k in ('country','round','gender','discipline'))+int(game_gap(row) or winner_gap(row) or final_score_gap(row))
+ return sum(not metadata_text(row.get(k)) for k in ('country','round','gender','discipline'))+int(result_gap_type(row) is not None)
 
 def recover_detail(row,raw,checked):
  # Same SportsAPI ID, ordered participants, competition ID and kickoff.
@@ -406,15 +411,28 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
  available=[r for r in candidates if eligible(r)]
  targets=detail_targets(available,days,int(dt.datetime.now(TZ).timestamp()//3600))
  summary={'provider':PROVIDER,'scope':'exact_fixture_detail','date':None,'status':'deferred','matches':0,'requested':0,'filledFields':0,'failedDetails':0,'candidateMatches':len(candidates),'eligibleMatches':len(available),'cooldownMatches':len(candidates)-len(available),'source':BASE}
+ # Measure result recovery independently of metadata fills and calls.
+ # A failed or deferred request cannot count as a recovered final.
+ result_audit={kind:{'candidates':0,'eligible':0,'requested':0,'recovered':0} for kind in ('missing_winner','missing_final_totals','missing_winner_and_totals','missing_or_incomplete_games')}
+ for row in candidates:
+  kind=result_gap_type(row)
+  if kind:result_audit[kind]['candidates']+=1
+ for row in available:
+  kind=result_gap_type(row)
+  if kind:result_audit[kind]['eligible']+=1
+ summary['resultRecovery']=result_audit
  if not blocked:
   for row in targets[:budget]:
    if deadline is not None and time.monotonic()+8>deadline:break
    summary['requested']+=1
+   kind=result_gap_type(row)
+   if kind:result_audit[kind]['requested']+=1
    try:
     signature=detail_signature(row)
     raw=fetch(row['source'])['data'];count=recover_detail(row,raw,dt.datetime.now(TZ).isoformat())
     history[row['id']]={'signature':signature,'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'filled':count}
     summary['matches']+=int(count>0);summary['filledFields']+=count
+    if kind and count>0 and valid_games(row) and result_gap_type(row) is None:result_audit[kind]['recovered']+=1
    except QuotaDeferred as e:
     summary['error']=str(e);break
    except urllib.error.HTTPError as e:
