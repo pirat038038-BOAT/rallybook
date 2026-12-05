@@ -525,3 +525,25 @@ with tempfile.TemporaryDirectory() as tmp:
     fixture['players'][r[4]]['members'][1]['url']=urls[1]
     assert fields['apply_doubles_type'](fixture,directory,dt.date(2026,12,5))==0
 print('Passed recent mixed doubles evidence, declared category precedence and duplicate-member rejection.')
+
+
+# Unknown-type gap audit does not change match evidence or inflate coverage.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    fixture['events']['same']={'eventIdentity':'unlinked_source_group','gender':'unconfirmed'}
+    r=fixture['matches'][0];r[10]='singles';r[15]='unconfirmed';r[16]={};r[13]=[None,None]
+    urls=['https://www.tennisexplorer.com/player/gap-'+str(i)+'/' for i in range(2)]
+    for key,url in zip(r[3:5],urls):fixture['players'][key]={'url':url}
+    before=copy.deepcopy(fixture)
+    audit=fields['competition_type_gap_audit'](fixture,directory,dt.date(2026,12,5))
+    assert audit['unknownMatches']==1 and audit['byDiscipline']=={'singles':1}
+    assert audit['matches'][0]['profiles'][0]['reason']=='no_complete_paired_publication'
+    assert fixture==before and fields['quality'](fixture)['metrics']['competitionType']['known']==0
+    fixture['players'][r[4]]['url']=urls[0]
+    assert fields['competition_type_gap_audit'](fixture,directory,dt.date(2026,12,5))['byReason']=={'duplicate_participant':1}
+    r[16]['catalogueTournamentConflict']={'previous':{}}
+    assert fields['competition_type_gap_audit'](fixture,directory,dt.date(2026,12,5))['byReason']=={'catalogue_conflict':1}
+    r[16]={};r[15]='women'
+    assert fields['competition_type_gap_audit'](fixture,directory,dt.date(2026,12,5))['unknownMatches']==0
+print('Passed read-only competition type gap audit, missing publications, duplicate identities and conflict diagnostics.')
