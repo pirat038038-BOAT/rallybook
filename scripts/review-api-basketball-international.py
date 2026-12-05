@@ -296,6 +296,8 @@ def review(src,can,day,limit=50):
     gap_review_counts=Counter();gap_review_examples=[]
     lifecycle_counts=Counter();lifecycle_scopes=defaultdict(Counter)
     final_counts=Counter();final_scopes=defaultdict(Counter);final_examples=[]
+    occupied={row['id'] for row in links.values()}
+    target_sources=defaultdict(set);stale_gap_examples=[]
     source_ids=Counter(r.get('sourceMatchId') for r in source)
     source_pairs=Counter(M['identity'](r.get('a'),r.get('b'),r.get('start')) for r in source)
     for f in source:
@@ -323,6 +325,7 @@ def review(src,can,day,limit=50):
                 if not (exact==2 or same_country and (exact==1 or same_league and similarity>=0.60)):continue
                 candidates.append({'id':r['id'],'teams':[r.get('a'),r.get('b')],'country':r.get('country'),'competition':r.get('competition'),'gender':r.get('gender'),'status':r.get('status'),'score':r.get('score'),'exactTeams':exact,'sameCountry':same_country,'sameLeague':same_league,'sameFinal':same_final,'bothScheduled':scheduled,'similarity':round(similarity,3),'reversed':bool(reverse)})
         candidates.sort(key=lambda c:(-c['exactTeams'],-int(c['sameFinal']),-int(c['sameCountry']),-int(c['sameLeague']),-c['similarity'],c['id'],c['reversed']))
+        for candidate in candidates:target_sources[candidate['id']].add(f.get('sourceMatchId'))
         if not candidates:
             kind='no_exact_time_identity_hint'
             detail=missing_evidence(f,usable,t,day)
@@ -333,18 +336,21 @@ def review(src,can,day,limit=50):
             hints=detail.get('nameReviewCandidates',[])
             count=detail.get('nameReviewCandidateCount',0)
             if count:
+                for hint in hints:target_sources[hint['id']].add(f.get('sourceMatchId'))
                 candidate=hints[0]
                 final=score(candidate.get('score'))
                 ids=[f.get('aId'),f.get('bId')]
                 if not f.get('sourceMatchId') or source_ids[f['sourceMatchId']]!=1 or source_pairs[M['identity'](f.get('a'),f.get('b'),f.get('start'))]!=1 or not all(type(v) is int and v>0 for v in ids) or ids[0]==ids[1]:
                     reason='source_identity_review'
                 elif count!=1:reason='ambiguous_name_review'
-                elif candidate['id'] in {row['id'] for row in links.values()}:reason='occupied_candidate_review'
+                elif candidate['id'] in occupied:reason='occupied_candidate_review'
                 elif total and final and f.get('sourceStatus') in ('FT','AOT') and candidate.get('status')=='completed' and total==(final[::-1] if candidate['reversed'] else final):
                     reason='matching_final_review'
                 elif f.get('sourceStatus')=='NS' and candidate.get('status')=='scheduled' and f.get('score') is None and candidate.get('score') in (None,[None,None]):
                     reason='scheduled_name_review'
                 else:reason='lifecycle_or_score_review'
+                if reason=='lifecycle_or_score_review' and total and f.get('sourceStatus') in ('FT','AOT') and candidate.get('status')=='scheduled' and candidate.get('score') in (None,[None,None]):
+                    stale_gap_examples.append({'sourceId':f.get('sourceMatchId'),'canonicalId':candidate['id'],'country':scope[0],'leagueId':scope[1],'league':scope[2],'teams':[f.get('a'),f.get('b')],'canonicalTeams':candidate['teams'],'canonicalCompetition':candidate['competition'],'start':f.get('start'),'sourceScore':f.get('score'),'sourceTeamIds':ids,'season':f.get('season'),'priority':'unverified_name_refresh_review'})
                 gap_review_counts[reason]+=1
                 gap_review_examples.append({**evidence,'reviewReason':reason,'sourceTeamIds':ids,'season':f.get('season'),'sourceStatus':f.get('sourceStatus'),'sourceScore':f.get('score'),'scoreBasis':f.get('scoreBasis')})
         elif len(candidates)>1:kind='ambiguous_candidates'
@@ -366,12 +372,16 @@ def review(src,can,day,limit=50):
         counts[kind]+=1;scopes[scope][kind]+=1
         if candidates:
             examples.append({'kind':kind,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','country','competition','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates),'candidates':candidates[:3]})
-    # Do not prioritize competing source candidates for the same canonical event.
+    # Use every retained candidate, including ambiguous lists and name-gap
+    # hints, not only the stale-final subset. Occupied targets cannot be
+    # refresh priorities for a different source event.
     targets=Counter(e['canonicalId'] for e in final_examples)
     for e in final_examples:
         old=e['priority']
-        if old not in FINAL_REFRESH_PRIORITIES or targets[e['canonicalId']]==1:continue
-        new='competing_source_candidate_review'
+        if old not in FINAL_REFRESH_PRIORITIES:continue
+        if e['canonicalId'] in occupied:new='occupied_candidate_review'
+        elif targets[e['canonicalId']]!=1 or len(target_sources[e['canonicalId']])!=1:new='competing_source_candidate_review'
+        else:continue
         scope=(e['country'],e['leagueId'],e['league'])
         final_counts[old]-=1;final_counts[new]+=1
         final_scopes[scope][old]-=1;final_scopes[scope][new]+=1
@@ -387,6 +397,7 @@ def review(src,can,day,limit=50):
     return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit],
         'ncaaReview':ncaa_review(src,can,day,links),
         'coverageAudit':coverage_audit(source,can,usable,day,links,resolver_reasons),
+        'staleNameRefreshReview':{'reviewOnly':True,'count':len(stale_gap_examples),'examples':sorted(({**e,'priority':'occupied_candidate_review' if e['canonicalId'] in occupied else 'competing_source_candidate_review' if len(target_sources[e['canonicalId']])!=1 else e['priority']} for e in stale_gap_examples),key=lambda e:(e['priority'],e['sourceId'] or ''))[:50]},
         'finalSyncReview':{'reviewOnly':True,'counts':dict(final_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(final_scopes.items(),key=lambda p:(-sum(p[1][k] for k in FINAL_REFRESH_PRIORITIES),-sum(p[1].values()),p[0]))][:25],
         'examples':sorted(final_examples,key=lambda e:(e['priority'] not in FINAL_REFRESH_PRIORITIES,e['sourceId'] or ''))[:50]},
         'lifecycleEvidence':{'counts':dict(lifecycle_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(lifecycle_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25]},
@@ -466,6 +477,17 @@ def self_test():
     scheduled={**r,'competition':'France. Source League','status':'scheduled','score':[None,None]}
     check=lambda src,rows:review([src],rows,day)['finalSyncReview']['counts']
     assert check(f,[scheduled])=={'exact_pair_refresh_priority':1}
+    stale_gap={**gap_row,'status':'scheduled','score':[None,None]}
+    stale_report=review([gap_source],[stale_gap],day)['staleNameRefreshReview']
+    assert stale_report['count']==1 and stale_report['examples'][0]['priority']=='unverified_name_refresh_review'
+    assert review([gap_source],[{**stale_gap,'status':'completed'}],day)['staleNameRefreshReview']['count']==0
+    assert review([{**gap_source,'aId':None}],[stale_gap],day)['staleNameRefreshReview']['count']==0
+    # A scheduled source with the same canonical candidate is a competing
+    # claim even when it is not itself in the stale-final refresh queue.
+    competing={**f,'sourceMatchId':'other','a':'Other Team','aId':999,'sourceStatus':'NS','score':None,'scoreBasis':None}
+    contested=review([f,competing],[scheduled],day)['finalSyncReview']['counts']
+    assert contested=={'competing_source_candidate_review':1},contested
+
     assert check(f,[{**scheduled,'competition':'Other League'}])=={'league_review':1}
     assert check({**f,'aId':None},[scheduled])=={'source_team_id_review':1}
     assert check({**f,'scoreBasis':None},[scheduled])=={'source_final_unverified':1}
