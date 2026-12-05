@@ -615,21 +615,37 @@ def recover_calendar_country(rows,cache,now):
   row.setdefault('fieldEvidence',{})['country']={'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'sourceTournamentId':ident,'sourceMatchId':row['id']}
   filled+=1
  return filled
-def calendar_title(value,year):
- # Strip only the explicit season and terminal badminton category labels.
- # Keep all other event words, including geography and junior/para labels.
+def calendar_categoryless_title(value):
+ # Only known terminal category labels, not words inside the event title.
  if not isinstance(value,str):return ''
  title=' '.join(value.split()).casefold()
+ title=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)$','',title)
+ title=re.sub(r'[,.]\s*(?:men|women|mixed|ms|ws|md|wd|xd)$','',title)
+ return ' '.join(title.split())
+
+def calendar_title(value,year):
+ # Strip the explicit matching season before OR after category removal.
+ # A different explicit edition year is never discarded for association.
+ title=calendar_categoryless_title(value)
  title=re.sub(r'^'+str(year)+r'\s+','',title)
  title=re.sub(r'\s+'+str(year)+r'$','',title)
- title=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)$','',title)
- title=re.sub(r'[,.]\s*(?:men|women|mixed)$','',title)
  return ' '.join(title.split())
+
+def calendar_edition_parts(value):
+ # Used for diagnostics only. A same-series title in a different year
+ # is not evidence that the source fixture belongs to this edition.
+ title=calendar_categoryless_title(value)
+ tokens=title.split()
+ if not tokens:return '',None
+ years=[int(x) for x in (tokens[0],tokens[-1]) if re.fullmatch(r'(?:19|20)\d{2}',x)]
+ if len(set(years))!=1:return title,None
+ year=years[0]
+ return calendar_title(value,year),year
 
 def enrich_fixture_calendar(rows,cache,now):
  # Tournament-level evidence only. No player alias, match identity, prize
  # currency inference, or change to the canonical fixture's source IDs.
- result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0}
+ result={'matched':0,'venue':0,'prizeMoney':0,'hostCountry':0,'ambiguous':0,'countryConflict':0,'staleOrUnverified':0,'unmatched':0,'editionYearConflict':0}
  cache=cache if isinstance(cache,dict) and cache.get('schema')==1 else {}
  seasons=cache.get('seasons',{})
  seasons=seasons if isinstance(seasons,dict) else {}
@@ -651,17 +667,29 @@ def enrich_fixture_calendar(rows,cache,now):
   try:day=calendar_date(row['date'])
   except (KeyError,TypeError,ValueError):result['unmatched']+=1;continue
   title=calendar_title(row.get('competition'),day.year)
-  candidates=[]
+  candidates=[];edition_conflict=False
+  base_title,explicit_year=calendar_edition_parts(row.get('competition'))
   for year in (day.year-1,day.year):
    season=seasons.get(str(year),{})
    if not isinstance(season,dict):continue
    for e in season.get('events',[]):
-    if not isinstance(e,dict) or not title or calendar_title(e.get('name'),year)!=title:continue
+    if not isinstance(e,dict) or not title:continue
     try:
-     if calendar_date(e['from'])<=day<=calendar_date(e['to']):candidates.append(e)
+     if not calendar_date(e['from'])<=day<=calendar_date(e['to']):continue
     except (KeyError,TypeError,ValueError):continue
+    event_title=calendar_title(e.get('name'),year)
+    if event_title==title:candidates.append(e)
+    elif explicit_year is not None and explicit_year!=year and base_title and event_title==base_title:
+     # Diagnostic only; confirm actual calendar provenance and date evidence.
+     try:
+      stamp=dt.datetime.fromisoformat(e['observedAt'])
+      if stamp.tzinfo is not None and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24) and e.get('retainedPrevious') is False and e.get('provider')==PROVIDER and e.get('source')=='https://badmintonapi.com/documentation/calendar' and e.get('dateStatus')=='confirmed_range' and re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',e['id']):
+       edition_conflict=True
+     except (KeyError,TypeError,ValueError,AttributeError):pass
   if len(candidates)!=1:
-   result['ambiguous' if len(candidates)>1 else 'unmatched']+=1;continue
+   result['ambiguous' if len(candidates)>1 else 'unmatched']+=1
+   if not candidates and edition_conflict:result['editionYearConflict']+=1
+   continue
   e=candidates[0]
   try:
    stamp=dt.datetime.fromisoformat(e['observedAt'])
