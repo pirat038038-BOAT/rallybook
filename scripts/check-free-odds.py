@@ -1658,3 +1658,26 @@ for i,(league,d,clock,h,a,x,y,u,v) in enumerate(europe_cases):
   assert lookup(m,[other])['id']==other['id']
   assert not lookup(m,[r,other]),(league,h,a)
 print('PASS 36 retained Europa and Conference fixture identities; cross-provider duplicate quarantine')
+
+
+# Dec 5 retained single-candidate domestic reviews. Exact kickoff and both
+# participants required, and the Turkish third-division group must match.
+for i,(league,comp,h,a,x,y,clock,country,wrong) in enumerate([
+ ('Türkiye 3.Lig Group 2','Turkey. TFF 3. Lig. Group 2','Kepezspor','Bursa Yildirimspor','Kepez','Bursa Yildirimspor','10:00','Turkey','Turkey. TFF 3. Lig. Group 1'),
+ ('Türkiye 3.Lig Group 2','Turkey. TFF 3. Lig. Group 2','Soke 1970 SK','Aksehirspor','Soke 1970','1922 Aksehirspor','12:00','Turkey','Turkey. TFF 3. Lig. Group 1'),
+ ('Türkiye 3.Lig Group 2','Turkey. TFF 3. Lig. Group 2','Gaziemirspor','Bigaspor','Gaziemir GOG Spor','Bigaspor','12:30','Turkey','Turkey. TFF 3. Lig. Group 1'),
+ ('Romania Liga II','Romania. Liga 2','CS Stefanesti','ASA Targu Mures','CS Stefanesti','Targu Mures','09:00','Romania','Romania. Liga 3'),
+ ('Romania Liga II','Romania. Liga 2','CSM Slatina','CSM Olimpia Satu Mare','CSM Slatina','CSM Satu Mare','10:00','Romania','Romania. Liga 3'),
+]):
+ t='2026-12-05T'+clock+':00Z'
+ m=dict(id='domestic-source-'+str(i),league=league,home=h,away=a,kickoff_utc=t,country=country)
+ r=dict(id='domestic-fixture-'+str(i),competition=comp,a=x,b=y,start=t,country=country)
+ def lookup(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert lookup(m,[r])['id']==r['id'],(league,h,a)
+ assert lookup({**m,'home':a,'away':h},[r])['_movioddsReversed']
+ assert not lookup(m,[r,{**r,'id':'duplicate'}])
+ assert not lookup(m,[{**r,'competition':wrong}])
+ assert not lookup(m,[{**r,'country':'Japan'}])
+ assert not lookup(m,[{**r,'sourceConflicts':['test']}])
+ assert not lookup(m,[{**r,'start':(M['instant'](t)+dt.timedelta(minutes=2)).isoformat()}])
+print('PASS five retained domestic football fixture identities and division safeguards')
