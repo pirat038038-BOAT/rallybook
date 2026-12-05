@@ -730,7 +730,13 @@ def activation_reason(key,hard_limit,automatic,manual):
 def main():
     report={'attemptedAt':now().isoformat(),'reserved':0,'requests':0,'endpoints':[],
             'publicationReady':False,'status':'disabled'}
-    key=os.environ.get('TENNIS_API_FREE_KEY')
+    lifecycle=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
+    env,accounts=lifecycle['apply'](os.environ,now())
+    key=env.get('TENNIS_API_FREE_KEY')
+    account=next(a for a in accounts if a['id']=='tennis_rapidapi')
+    if not account['automaticRequestsAllowed']:
+        report['reason']=account['state']
+        finish(report);return
     manual=os.environ.get('TENNIS_API_MANUAL')=='true'
     report['mode']='manual' if manual else 'hourly'
     report['limits']={'rolling24h':CAP,'rollingHour':HOURLY}
