@@ -8,6 +8,21 @@ BASE='https://scores24.live/rapi/localized/matches/markets';SLUG={'football':'so
 def request_url(sport,slugs):
  if sport not in SLUG or not slugs or len(slugs)>40 or any(not re.fullmatch(r'[a-zA-Z0-9-]+',s)for s in slugs):raise ValueError('Invalid public market batch')
  return BASE+'?'+urllib.parse.urlencode([('lang','en'),('audience','en'),*[(f'slugs[{SLUG[sport]}][{i}]',slug)for i,slug in enumerate(slugs)]])
+def badminton_selection_issue(selections):
+ # Source selection evidence belongs to the exact observation. Never
+ # convert an opening, set or explicitly disputed price to match winner.
+ live_flags=[]
+ for m in selections:
+  norm=lambda v:re.sub(r'[\s_-]+','_',str(v or '').strip().casefold())
+  phases={norm(m.get(k)) for k in ('phase','stage')}
+  live=bool(phases & {'live','inplay','in_play'}) or m.get('inPlay') is True
+  pre=bool(phases & {'prematch','pre_match','pregame','pre_game'}) or m.get('inPlay') is False
+  if m.get('identityVerified') is False or m.get('sameBookmaker') is False or m.get('sourceConflicts') or m.get('conflict'):return 'disputed_winner_selection',False
+  if m.get('period') not in (None,'','match','match-inplay') or m.get('unit') not in (None,'','winner') or m.get('line') not in (None,''):return 'invalid_winner_scope',False
+  if (live and pre or phases & {'open','opening','previous','close','closing','final','historical','history'} or norm(m.get('observationBasis')) in ('last_price_change','historical','history') or m.get('period')=='match-inplay' and not live):return 'non_current_winner_selection',False
+  live_flags.append(live)
+ if any(live_flags) and not all(live_flags):return 'mixed_winner_stage',False
+ return None,all(live_flags)
 def quote(raw,sport,ctx,checked):
  slug=ctx['source'].rstrip('/').split('/m-',1)[-1]
  if raw.get('sport_slug')!=SLUG[sport] or raw.get('slug')!=slug or str(raw.get('id'))!=ctx.get('providerMatchId'):raise ValueError('Public quote event/sport/slug identity mismatch')
@@ -23,6 +38,12 @@ def quote(raw,sport,ctx,checked):
   m=markets.get(key,{});value=m.get('value')
   if not isinstance(value,(int,float))or not 1<value<100000:return None
   book=m.get('bookmaker')or {};name=book.get('name') if isinstance(book,dict) else None;sides.append({'price':value,'bookmaker':name.strip() if isinstance(name,str) and name.strip() else None})
+ live=False
+ if sport=='badminton':
+  issue,live=badminton_selection_issue([markets['w1'],markets['w2']])
+  if issue:return None
+  for side,key in zip(sides,('w1','w2')):
+   if markets[key].get('bookmakerStatus')=='not_disclosed' or str(side['bookmaker']).strip().casefold()=='undefined':side['bookmaker']=None
  if original!=ordered:sides=sides[::-1]
  known=all(s['bookmaker']for s in sides)
  same=sides[0]['bookmaker']==sides[1]['bookmaker'] if known else None
@@ -33,10 +54,12 @@ def quote(raw,sport,ctx,checked):
   # Explicit conflicting source bookmaker IDs override label equality.
   books=[markets[k].get('bookmaker') for k in ('w1','w2')]
   ids=[v.get('id') if isinstance(v,dict) else None for v in books]
-  if all(type(v) in (str,int) and str(v).strip() for v in ids) and str(ids[0])!=str(ids[1]):same=False
+  if all(type(v) in (str,int) and str(v).strip() for v in ids) and str(ids[0]).strip()!=str(ids[1]).strip():same=False
  draw=markets.get('x',{}).get('value');draw=draw if isinstance(draw,(int,float))and 1<draw<100000 else None
  drawbook=markets.get('x',{}).get('bookmaker');drawname=drawbook.get('name') if isinstance(drawbook,dict) else None
- return {'sides':sides,'draw':draw,'drawBookmaker':drawname.strip() if draw and isinstance(drawname,str) and drawname.strip() else None,'market':'match_winner','phase':'source_display','sameBookmaker':same,'bookmakerStatus':'confirmed'if known else 'not_disclosed','provider':'Scores24','source':ctx['source'],'checkedAt':checked,'identityVerified':True,'sourceMatchId':str(raw['id']),'teamIds':list(ordered),'sourceTeamIds':list(original)}
+ out={'sides':sides,'draw':draw,'drawBookmaker':drawname.strip() if draw and isinstance(drawname,str) and drawname.strip() else None,'market':'match_winner','phase':'source_display','sameBookmaker':same,'bookmakerStatus':'confirmed'if known else 'not_disclosed','provider':'Scores24','source':ctx['source'],'checkedAt':checked,'identityVerified':True,'sourceMatchId':str(raw['id']),'teamIds':list(ordered),'sourceTeamIds':list(original)}
+ if sport=='badminton' and live:out.update(phase='live',stage='live',inPlay=True)
+ return out
 
 def market_priority(entries,today,state):
  # Today's unpriced nonterminal fixtures first, then oldest checked current
@@ -196,6 +219,9 @@ def badminton_market_gap(raw,q,ctx,sport='badminton'):
  if any(len(v)>1 and any(m!=v[0] for m in v[1:]) for v in selections.values()):return 'conflicting_winner_selections'
  if not all(selections.values()):return 'missing_winner_side'
  if not all(type(v[0].get('value')) in (int,float) and 1<v[0]['value']<100000 for v in selections.values()):return 'invalid_winner_price'
+ if sport=='badminton':
+  issue,_=badminton_selection_issue([selections[k][0] for k in ('w1','w2')])
+  if issue:return issue
  if q is None:return 'invalid_identity_or_market'
  if sport=='badminton':
   if any(not BADMINTON_QUALITY['bookmaker_key'](side.get('bookmaker')) for side in q['sides']):return 'bookmaker_not_disclosed'
@@ -224,12 +250,14 @@ def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
     try:
      q=quote(returned[slug][0],sport,ctx,checked)
      check['status']='ok' if q else 'no_price'
+     if sport=='badminton' and q and row.get('status') in ('scheduled','live') and not BADMINTON_QUALITY['phase_compatible'](row,q):
+      q=None;check['status']='stage_mismatch'
     except (KeyError,TypeError,ValueError,AttributeError):
      check['status']='invalid_identity_or_market'
    if sport in ('badminton','volleyball'):
     status=check['status']
     # Identity conflicts take precedence over market-shape diagnostics.
-    if status in ('missing_response','ambiguous_identity','conflicting_response'):reason=status
+    if status in ('missing_response','ambiguous_identity','conflicting_response','stage_mismatch'):reason=status
     else:reason=badminton_market_gap(returned[slug][0],q,ctx,sport)
     check['priceGapReason']=reason
    results.append((row,ctx,q,check))
