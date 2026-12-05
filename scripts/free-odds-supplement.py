@@ -2090,14 +2090,14 @@ def football_retained_mapping_replay(doc,dist,stamp):
   if isinstance(ctx,dict):context_rows+=1
   sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc'],**fields})
   original[sid]=e;dates.update(day+dt.timedelta(days=n) for n in (-1,0,1))
- rows=[];files=0
+ rows=[];files=0;usable_dates=set()
  for day in sorted(dates):
   if not -1<=(day-current).days<=120:continue
   path=dist/'sports-daily'/'football'/(day.isoformat()+'.json.gz')
   if not path.exists():continue
   data=read(path,{})
   if data.get('sport')!='football' or data.get('date')!=day.isoformat() or not isinstance(data.get('matches'),list):continue
-  files+=1
+  files+=1;usable_dates.add(day)
   for r in data['matches']:
    if not isinstance(r,dict) or not r.get('id'):continue
    t=instant(r.get('start'))
@@ -2107,7 +2107,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
  counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter();duplicate_leagues=Counter();duplicate_pairs=Counter();duplicate_review=Counter();candidate_horizons=Counter()
- exact_index=defaultdict(list)
+ exact_index=defaultdict(list);date_gaps=defaultdict(Counter)
  for r in rows:
   key=identity(r.get('a'),r.get('b'),r.get('start'))
   if key:exact_index[key].append(r)
@@ -2127,7 +2127,13 @@ def football_retained_mapping_replay(doc,dist,stamp):
   else:
    counts['notBound']+=1
    if state=='matched':transitions['previousCanonicalNotBound']+=1
-   failures[reasons.get(sid) or mapping_rejection(m,index,exact_index,'football')]+=1
+   reason=reasons.get(sid) or mapping_rejection(m,index,exact_index,'football')
+   failures[reason]+=1
+   if state in ('unmatched','review_only'):
+    date=instant(m['kickoff_utc']).astimezone(TZ).date()
+    date_gaps[date.isoformat()]['unresolved']+=1
+    date_gaps[date.isoformat()]['sameDateBoardAvailable' if date in usable_dates else 'sameDateBoardMissing']+=1
+    if reason in ('kickoff_review_required','kickoff_outside_window'):date_gaps[date.isoformat()]['kickoffReview']+=1
    e=football_duplicate_evidence(m,index)
    if e:
     duplicates[e['classification']]+=1;duplicate_leagues[m['league']]+=1
@@ -2140,13 +2146,24 @@ def football_retained_mapping_replay(doc,dist,stamp):
     if e['classification']=='cross_provider_candidates':
      pair=' + '.join(sorted(e['providerIdCounts']))
      duplicate_pairs[pair]+=1
+ # Only compare the exact same source universe. Do not count supplemental
+ # candidates twice or assume changed canonical IDs are still verified.
+ retained=[e for e in catalog if isinstance(e,dict) and not simulated_football(e.get('league'))]
+ states=Counter(e.get('state') for e in retained)
+ scenario=None
+ if len(valid)==len(retained)==len(original) and set(states)<= {'matched','supplemental','review_only','unmatched'} and retained:
+  baseline=states['matched']+states['supplemental'];stable=transitions['sameCanonicalId'];gain=counts['previouslyUnresolvedCandidate'];projected=stable+states['supplemental']+gain
+  target=(80*len(retained)+99)//100
+  scenario={'sourceRows':len(retained),'baselineCombined':baseline,'stableCanonical':stable,'retainedSupplemental':states['supplemental'],'newCandidates':gain,'priorCanonicalNeedsReview':states['matched']-stable,'scenarioCombined':projected,'targetCount':target,'gapTo80':max(0,target-projected),'mode':'conditional_identity_only'}
  return {'mode':'retained_identity_replay_only','sourceCheckedAt':checked.isoformat(),'evaluatedAt':stamp.isoformat(),
   'sourceRows':len(valid),'primaryDateFiles':files,'counts':dict(counts),'duplicateClasses':dict(duplicates),
   'contextRetainedRows':context_rows,'canonicalTransitions':dict(transitions),'unboundReasons':dict(failures),
   'previouslyUnresolvedByLeague':dict(gains.most_common(30)),
   'previouslyUnresolvedByHorizon':dict(candidate_horizons),
   'duplicateReviewPriorities':dict(duplicate_review),'duplicateProviderGroups':dict(duplicate_pairs.most_common(20)),
-  'duplicateByLeague':dict(duplicate_leagues.most_common(30))}
+  'duplicateByLeague':dict(duplicate_leagues.most_common(30)),
+  'combinedIdentityScenario':scenario,'unresolvedDateInventory':[{ 'date':d,**dict(v)} for d,v in sorted(date_gaps.items())],
+  'dateInventoryScope':'previously unmatched or review-only source rows still unbound; same-date file presence only'}
 
 def football_mapping_summary(doc):
  # Use the original catalogue timestamp when quota prevents another board read.
