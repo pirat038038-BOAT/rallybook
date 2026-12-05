@@ -154,3 +154,20 @@ assert R['as_of']({('MS',key):[recent,base]},key,'MS','2026-11-30')['rank']==18
 projected=dict(p_row,date='2026-12-02',start='2026-12-02T09:00:00+07:00')
 assert R['daily_projection']([projected],mixed_idx,mapping,cutoff)['2026-12-02']['daily-1']['ranks']==ranks
 print('PASS: shared ranking cutoff, actual fixture age, invalid dates and duplicate identities')
+
+# Conflicting daily identities cannot overwrite or resurrect an older
+# projection, even when the conflicting row has no usable rank itself.
+for bad in (dict(p_row,start='2026-11-18T10:00:00+07:00'),
+            dict(p_row,aId='3'),dict(p_row,sourceConflicts=True),
+            dict(p_row,supplemental=True),
+            dict(p_row,date='2026-11-19',start='2026-11-19T09:00:00+07:00')):
+ for pair in ([p_row,bad],[bad,p_row]):
+  assert R['daily_projection'](pair,idx,mapping,dt.date(2026,11,18))=={}
+ independent=dict(p_row,id='independent')
+ assert set(R['daily_projection']([p_row,bad,independent],idx,mapping,dt.date(2026,11,18))['2026-11-18'])=={'independent'}
+assert R['daily_projection']([p_row,p_row],idx,mapping,dt.date(2026,11,18))==projection
+for invalid_start in ('2026-11-18T09:00:00','2026-11-17T16:59:00Z','invalid',None):
+ assert R['daily_projection']([dict(p_row,start=invalid_start)],idx,mapping,dt.date(2026,11,18))=={}
+assert R['daily_projection']([dict(p_row,start='2026-11-17T17:00:00Z')],idx,mapping,dt.date(2026,11,18))
+assert R['daily_projection']([dict(p_row,aId=True)],idx,mapping,dt.date(2026,11,18))=={}
+print('PASS: duplicate ranking projection quarantine, independent fixtures and Bangkok midnight boundaries')
