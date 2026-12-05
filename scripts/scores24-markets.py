@@ -59,12 +59,25 @@ def winner_coverage_gap(row,sport,now):
  # A full winner market needs all outcomes from one identified bookmaker.
  def price(v):return type(v) in (int,float) and 1<v<100000
  def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed','not_disclosed','n/a','-') else None
+ if sport=='volleyball' and row.get('sourceConflicts'):return 2
  offers=list(row.get('priceQuotes') or [])
  if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
  stale=False
  for q in offers:
   if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is False or q.get('sameBookmaker') is False:continue
   if sport=='badminton' and q.get('identityVerified') is not True:continue
+  if sport=='volleyball':
+   if q.get('sourceConflicts') or q.get('conflict'):continue
+   norm=lambda v:str(v or '').strip().casefold().replace('-','_').replace(' ','_')
+   phase,stage=norm(q.get('phase')),norm(q.get('stage'))
+   if {phase,stage}&{'opening','open','previous','closing','close','final','historical','history'} or norm(q.get('observationBasis'))=='last_price_change':continue
+   live=bool({phase,stage}&{'live','inplay','in_play'}) or q.get('inPlay') is True
+   pre=bool({phase,stage}&{'prematch','pre_match','pregame','pre_game'}) or q.get('inPlay') is False
+   if live and pre or row.get('status')=='live' and not live or row.get('status')=='scheduled' and live:continue
+   if row.get('status') not in ('scheduled','live'):continue
+   try:kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+   except (KeyError,TypeError,ValueError,AttributeError):continue
+   if kickoff.tzinfo is None or row.get('status')=='scheduled' and now>=kickoff:continue
   if any(str(q.get(k) or '').strip().casefold() in ('opening','open','previous','closing','close','final') for k in ('phase','stage')):continue
   if str(q.get('observationBasis') or '').strip().casefold()=='last_price_change':continue
   if sport=='badminton':
@@ -75,10 +88,12 @@ def winner_coverage_gap(row,sport,now):
   if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) and price(s.get('price')) for s in sides):continue
   name=book(sides[0].get('bookmaker'))
   if not name or book(sides[1].get('bookmaker'))!=name:continue
+  if sport=='volleyball' and name in ('none','null','tbd','ไม่ระบุ','ไม่มีข้อมูล'):continue
   if sport=='football' and (not price(q.get('draw')) or book(q.get('drawBookmaker'))!=name):continue
   try:t=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
   except (KeyError,TypeError,ValueError,AttributeError):continue
   if t.tzinfo is None or t>now:continue
+  if sport=='volleyball' and row.get('status')=='live' and t<kickoff:continue
   if (now-t).total_seconds()<=3600:return 0
   stale=True
  return 1 if stale else 2
