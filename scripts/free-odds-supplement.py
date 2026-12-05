@@ -478,6 +478,12 @@ FOOTBALL_PARENT_SCOPES.update({
  'uefaeuropeanu19championshipwomenqualificationround1leaguea':'u19eurochampionshipqualwomen',
  'uefaeuropeanu19championshipwomenqualificationround1leagueb':'u19eurochampionshipqualwomen'})
 FOOTBALL_WOMEN_SCOPES.add('u19eurochampionshipqualwomen')
+# Retained Dec 5 Iceland/Portugal review shows both explicit women's
+# World Cup playoff scopes. Never alias men's or youth qualifying rounds.
+FOOTBALL_PARENT_SCOPES.update({
+ 'wwcquefaplayoffphasesecondround':'womensworldcupqual',
+ 'worldcupqualificationwomenpromotionplayoff':'womensworldcupqual'})
+FOOTBALL_WOMEN_SCOPES.add('womensworldcupqual')
 SPORT_LEAGUE_ALIASES['football'].update({
  'spainterceradivisionrfefgroup15':'spainterceragroup15'})
 TEAM_ALIASES['football'].setdefault('spainterceragroup15',[]).extend([
@@ -865,6 +871,7 @@ def smart_bind(m,index,sport):
  for r in index.get((league,tuple(sorted((h,a)))),[]):
   if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
   if not compatible_context(m,r):continue
+  if sport=='football' and league=='womensworldcupqual' and any(textkey(v.get('gender')) in ('men','male','mixed') for v in (m,r)):continue
   t=instant(r.get('start'))
   if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
  # Repeated meetings in a one-hour window are never resolved by ranking.
