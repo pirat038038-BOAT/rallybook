@@ -684,6 +684,12 @@ assert three[a_key]['lastUsableAt']==t3 and three[a_key]['lastUsableRows']==0
 assert three[b_key]['lastUsableAt']==t1 and len(three)==2
 assert a_key not in source_history(three,[],day+dt.timedelta(days=8),t3)
 print('PASS: source observation history, quota deferrals, rejected rows, empty dated boards and bounded dates')
+distant=(day+dt.timedelta(days=14)).isoformat()
+far=source_history({},[dict(sa,provider='Scores24',date=distant,matches=3),dict(sa,date=distant),dict(sa,provider='Scores24',date=(day+dt.timedelta(days=15)).isoformat())],day,t1)
+assert len(far)==1 and far['Scores24|'+distant+'|board']['lastUsableRows']==3
+assert source_history(far,[],day,t2)==far
+print('PASS: distant public board health retains only Scores24 date scope')
+
 
 
 # Explicit doubles partner reordering is a review signal, not proof that
