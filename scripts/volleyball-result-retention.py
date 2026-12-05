@@ -51,6 +51,13 @@ def retain(row,prior):
     if not pair(row) or pair(row)!=pair(prior) or not full_sets(prior):return False
     proof=prior.get("volleyballResultRecovery")
     if not valid_proof(proof,row.get("start")):return False
+    # Never carry evidence from a future observation or overwrite an existing
+    # independent recovery record, including an explicitly disputed one.
+    if "checkedAt" in row:
+        checked=instant(row.get("checkedAt"))
+        if checked is None or instant(proof["checkedAt"])>checked:return False
+    current=row.get("volleyballResultRecovery")
+    if current is not None and current!=proof:return False
     parts=row.get("periodScores") or [[],[]]
     old=prior["periodScores"]
     if not isinstance(parts,list) or len(parts)!=2:return False
@@ -58,7 +65,12 @@ def retain(row,prior):
         if not isinstance(side,list) or len(side)>len(old[i]):return False
         for j,v in enumerate(side):
             if v not in (None,"") and count(v)!=count(old[i][j]):return False
-    if full_sets(row):return False
+    if full_sets(row):
+        # Scores already agree numerically. Keep the original corroboration
+        # available for later refreshes without rewriting scores or reporting
+        # a newly filled set sequence.
+        if current is None:row["volleyballResultRecovery"]=deepcopy(proof)
+        return False
     row["periodScores"]=deepcopy(old)
     row["volleyballResultRecovery"]=deepcopy(proof)
     # Evidence timestamp belongs to the original observation, not this refresh.
