@@ -304,6 +304,16 @@ function footballCoverageHtml(report) {
    const names={cross_provider_candidates:'หลายผู้ให้บริการ',same_provider_multiple_ids:'หลาย ID จากผู้ให้บริการเดียว',repeated_canonical_id:'ID ฐานหลักซ้ำ',unknown_namespace:'ไม่ทราบผู้ให้บริการ'};
    const duplicates=Object.entries(replay.duplicateClasses||{}).filter(([k,v])=>Object.hasOwn(names,k)&&count(v)&&v>0);
    if(duplicates.length)html+='<p>รายการต้องตรวจสอบซ้ำ: '+duplicates.map(([k,v])=>names[k]+' '+v).join(' · ')+'</p>';
+   const priorityLabels={exact_cross_provider_review:'เวลาเดียวกัน หลายแหล่ง รอตรวจ',kickoff_disagreement:'เวลาแข่งขันต่างกัน',source_conflict:'ข้อมูลขัดแย้ง',id_namespace_or_repetition:'ID ซ้ำหรือไม่ชัดเจน'};
+   const priorities=Object.entries(replay.duplicateReviewPriorities||{}).filter(([k,v])=>Object.hasOwn(priorityLabels,k)&&count(v)&&v>0);
+   if(priorities.length)html+='<p>ลำดับตรวจสอบรายการซ้ำ: '+priorities.map(([k,v])=>priorityLabels[k]+' '+v).join(' · ')+'</p>';
+   const providerGroups=Object.entries(replay.duplicateProviderGroups||{}).filter(([k,v])=>k.length<=120&&count(v)&&v>0).sort((a,b)=>b[1]-a[1]).slice(0,20);
+   if(providerGroups.length)html+='<p>กลุ่มแหล่งข้อมูลซ้ำ: '+providerGroups.map(([k,v])=>esc(k)+' '+v).join(' · ')+'</p>';
+   const horizons={previous_day:'เมื่อวาน',today:'วันนี้',next_1_to_3_days:'ล่วงหน้า 1–3 วัน',next_4_to_7_days:'ล่วงหน้า 4–7 วัน',next_8_plus_days:'ล่วงหน้า 8 วันขึ้นไป'};
+   const gains=Object.entries(replay.previouslyUnresolvedByHorizon||{}).filter(([k,v])=>Object.hasOwn(horizons,k)&&count(v)&&v>0);
+   if(gains.length)html+='<p>ตัวเลือกกู้ข้อมูลตามวัน: '+gains.map(([k,v])=>horizons[k]+' '+v).join(' · ')+'</p>';
+   const duplicateLeagues=Object.entries(replay.duplicateByLeague||{}).filter(([k,v])=>k.length<=160&&count(v)&&v>0).sort((a,b)=>b[1]-a[1]).slice(0,30);
+   if(duplicateLeagues.length)html+='<details><summary>ลีกที่ต้องตรวจรายการซ้ำ</summary><ul>'+duplicateLeagues.map(([k,v])=>'<li>'+esc(k)+': '+v+'</li>').join('')+'</ul></details>';
    const leagues=Object.entries(replay.previouslyUnresolvedByLeague||{}).filter(([k,v])=>k.length<=160&&count(v)&&v>0).sort((a,b)=>b[1]-a[1]).slice(0,30);
    if(leagues.length)html+='<ul>'+leagues.map(([k,v])=>'<li>'+esc(k)+': '+v+'</li>').join('')+'</ul>';
   }
