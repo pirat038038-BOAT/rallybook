@@ -177,5 +177,37 @@ class CvfMetadataTests(unittest.TestCase):
         self.assertEqual(M["apply_cvf_metadata"](rows,"2026-12-06",now)["matchedRows"],0)
         self.assertEqual(M["apply_cvf_metadata"](rows,manifest["date"],M["instant"]("2026-12-04T10:00:00Z"))["matchedRows"],0)
 
+
+    def test_corrupt_manifest_duplicate_official_id_and_evidence_conflict(self):
+        import json
+        from copy import deepcopy
+        from unittest.mock import patch
+        root=Path(__file__).resolve().parents[1]
+        manifest=json.loads((root/"data/volleyball-cvf-official-fixtures-20261205.json").read_text())
+        day=manifest["date"]
+        now=M["instant"]("2026-12-05T06:00:00Z")
+        apply=M["apply_cvf_metadata"]
+        rows=[dict(f["binding"],start=f["start"],date=day,status="completed",checkedAt=now.isoformat(),gender="",round="") for f in manifest["fixtures"]]
+        for broken in (None,[],dict(manifest,fixtures=[None]),dict(manifest,fixtures=[{"binding":None}]),dict(manifest,fixtures=[{"binding":{"id":[]}}])):
+            sample=deepcopy(rows)
+            with patch("pathlib.Path.read_text",return_value=json.dumps(broken)):
+                self.assertEqual(apply(sample,day,now)["matchedRows"],0)
+            self.assertEqual(sample,rows)
+        duplicate=deepcopy(manifest)
+        duplicate["fixtures"][1]["officialMatchId"]=duplicate["fixtures"][0]["officialMatchId"]
+        duplicate["fixtures"][1]["officialSource"]=duplicate["fixtures"][0]["officialSource"]
+        sample=deepcopy(rows)
+        with patch("pathlib.Path.read_text",return_value=json.dumps(duplicate)):
+            self.assertEqual(apply(sample,day,now)["matchedRows"],5)
+        self.assertEqual(sample[:2],rows[:2])
+        for field in ("gender","round"):
+            sample=dict(rows[0],fieldEvidence={field:{"provider":"unrelated"}})
+            before=deepcopy(sample)
+            self.assertEqual(apply([sample],day,now)["conflicts"],1)
+            self.assertEqual(sample,before)
+        sample=deepcopy(rows[0])
+        self.assertEqual(apply([None,{"id":[]},sample],day,now)["matchedRows"],1)
+        self.assertEqual(apply(rows,day,now.replace(tzinfo=None))["matchedRows"],0)
+
 if __name__=="__main__":
     unittest.main()
