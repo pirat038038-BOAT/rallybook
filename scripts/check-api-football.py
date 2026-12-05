@@ -38,3 +38,20 @@ with tempfile.TemporaryDirectory() as tmp:
  assert M['import_page'](payload,[source],[{**row,'competition':'Wrong League'}],t,d).get('matched',0)==0
  assert archive.read_bytes()==old and p.read_bytes()==before
 print('PASS: private probe quota, 72/day schedule, hard 90 cap, exact identity, orientation, bookmaker, provider timestamps and byte-preserved primary data')
+
+# Quote recognition is exercised through the actual API normalizer and the
+# public-archive reader. Private probe mode never invokes import_page.
+bridge=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))['football_market_quotes']
+outrow=dict(row)
+bridge([outrow],data,t+dt.timedelta(minutes=2))
+assert outrow['asianHandicapQuote']['line']==1.5 and outrow['asianHandicapQuote']['provider']=='API-Football'
+assert outrow['goalsTotalQuote']['prices']=={'Over':1.9,'Under':1.9}
+ah=[q for q in data if q['market']=='handicap']
+for change in ({'provider':'MoviOdds'},{'source':'https://example.com/'},{'observationBasis':'market_polled_at'},{'stage':'inplay'},{'sourceMatchId':'456'}):
+ sample=dict(row);bridge([sample],[ah[0],dict(ah[1],**change)],t)
+ assert 'asianHandicapQuote' not in sample
+with tempfile.TemporaryDirectory() as tmp:
+ for primary in [[row,dict(row,a='Another',start='2026-12-02T10:00:00Z')],[dict(row,sourceConflicts=True)]]:
+  out=M['import_page'](payload,[source],primary,t,pathlib.Path(tmp))
+  assert not out.get('matched') and not out.get('newRecords')
+print('PASS approved archive separate provider/book/time identity, reversed Asian lines and conflicting target IDs')

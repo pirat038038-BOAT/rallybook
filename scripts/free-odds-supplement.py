@@ -446,6 +446,35 @@ TEAM_ALIASES['football'].setdefault('saudiarabiaproleague',[]).extend([
  ('Al Draih','Al Diriyah')])
 TEAM_ALIASES['football'].setdefault('uruguaygrandfinals',[]).append(('Liverpool Montevideo','Liverpool'))
 TEAM_ALIASES['football'].setdefault('bolivianligaprofesional',[]).append(('Club Aurora','Aurora'))
+# Reviewed December 1 League Two source spellings. Scope every short club
+# name to this league; never strip youth, reserve or women's qualifiers.
+TEAM_ALIASES['football'].setdefault('eflleaguetwo',[]).extend([
+ ('Rotherham United','Rotherham'),('Cheltenham Town','Cheltenham'),
+ ('Exeter City','Exeter'),('Swindon Town','Swindon'),
+ ('Grimsby Town','Grimsby'),('Colchester United','Colchester'),
+ ('Northampton Town','Northampton')])
+# Retained Dec 5 catalogue. Scope short club names to the exact division;
+# keep distinct promotion/relegation stages available for ambiguity checks.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'japanjleaguedivision2':'japanj2league',
+ 'romanialiga2':'romanialigaii',
+ 'vietnamvleaguedivision2':'vietnamvleague2',
+})
+FOOTBALL_PARENT_SCOPES.update({
+ 'australianchampionshipplayoff':'australianchampionship',
+ 'southkoreakleague1relegationgroup':'southkoreakleague1',
+ 'indonesialiganusantarafirststage':'indonesialiganusantara',
+})
+for division,aliases in {
+ 'japanj2league':[('Hokkaido Consadole Sapporo','Consadole Sapporo'),('Yokohama FC','Yokohama')],
+ 'japanj3league':[('FC Gifu','Gifu'),('Tochigi SC','Tochigi'),('Matsumoto Yamaga','Matsumoto Y FC')],
+ 'southkoreakleague1':[('FC Anyang','Anyang'),('Gwangju FC','Gwangju'),('Gimcheon Sangmu FC','Gimcheon Sangmu'),('Bucheon FC 1995','Bucheon 1995')],
+ 'vietnamvleague2':[('Hung Yen FC','Hung Yen')],
+ 'indonesiasuperleague':[('Arema FC','Arema'),('Borneo FC','Borneo'),('Java United FC','Java United')],
+ 'malaysiasuperleague':[('Sabah FC','Sabah'),('Melaka FC','Melaka')],
+ 'romanialigaii':[('CSM Resita','Resita'),('CS Afumati','Afumati'),('CSC Dumbravita','Dumbravita'),('AFC Metalul Buzau','Metalul Buzau'),('FC Bihor Oradea','Bihor Oradea'),('CS Metaloglobus Bucuresti','Metaloglobus Bucuresti'),('SCM Ramnicu Valcea','Ramnicu Valcea')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.
@@ -764,6 +793,62 @@ def live_subperiod(sport,period,name):
    return scope,mapping[name]
  return None
 
+def football_goal_line(q):
+ # Accept an explicit over/under side and a single full-match goal line.
+ # A split line or "team total" must not silently become a match total.
+ directions={'o':'Over','over':'Over','u':'Under','under':'Under'}
+ sides=set();lines=set()
+ for field in ('side','label'):
+  value=q.get(field)
+  if value is None:continue
+  value=str(value).strip().casefold()
+  if not value:continue
+  if value in directions:
+   sides.add(directions[value]);continue
+  n=number(value)
+  if n is not None:
+   lines.add(n);continue
+  part=re.fullmatch(r'(over|under)\s+([0-9]+(?:\.[0-9]+)?)',value)
+  if not part:return None
+  sides.add(directions[part[1]]);lines.add(float(part[2]))
+ for field in ('line','handicap'):
+  value=q.get(field)
+  if value in ('',None):continue
+  n=number(value)
+  if n is None:return None
+  lines.add(n)
+ if len(sides)!=1 or len(lines)!=1:return None
+ line=lines.pop()
+ return (sides.pop(),line) if 0<=line<100000 else None
+
+def football_asian_line(q, team):
+ # Labels may combine the exact provider-side participant and a signed
+ # spread. Require every independent side/line supplied to agree.
+ sides=set();lines=set()
+ for field in ('side','label'):
+  value=q.get(field)
+  if value in (None,''):continue
+  value=str(value).strip()
+  selection=team(value)
+  if selection:
+   sides.add(selection);continue
+  n=number(value)
+  if n is not None:
+   lines.add(n);continue
+  part=re.fullmatch(r'(.+?)\s+([+-]\d+(?:\.\d+)?|0)',value)
+  if not part or not (selection:=team(part[1])):return None
+  sides.add(selection);lines.add(float(part[2]))
+ for field in ('line','handicap'):
+  value=q.get(field)
+  if value in (None,''):continue
+  n=number(value)
+  if n is None:return None
+  lines.add(n)
+ if len(sides)!=1 or len(lines)!=1:return None
+ selection=sides.pop();line=lines.pop()
+ if not -100000<line<100000:return None
+ return selection,(-line if selection=='B' else line)
+
 def market_row(q,m,row,sport,stamp,reasons=None):
  def reject(reason):
   if reasons is not None:reasons[reason]+=1
@@ -831,7 +916,18 @@ def market_row(q,m,row,sport,stamp,reasons=None):
  standalone_winner=sport in ('volleyball','badminton') and name=='winner' and line in (None,'') and q.get('period') in (None,'','match')
  if sport=='volleyball' and standalone_winner and team(side) and team(label) and team(side)!=team(label):
   return reject('winner_grid_identity_or_scope')
- if sport=='football' and (group in ('40','1777') or name=='full time result'):
+ if sport=='football' and scope=='match' and name in ('alternative total goals','goals over/under','goal line','match goals'):
+  if group in ('40','1777'):return reject('football_conflicting_market_group')
+  total=football_goal_line(q)
+  if not total:return reject('total_unit_or_line')
+  sel,linevalue=total
+  market='totals';unit='goals'
+ elif sport=='football' and scope=='match' and name=='asian handicap':
+  if group in ('40','1777'):return reject('football_conflicting_market_group')
+  handicap=football_asian_line(q,team)
+  if not handicap:return reject('handicap_unit_line_or_side')
+  sel,linevalue=handicap;market='handicap';unit='goals'
+ elif sport=='football' and (group in ('40','1777') or name=='full time result'):
   market='1x2';sel=sel or ('X' if textkey(label) in ('draw','x') else None)
   if not sel:sel={'1':'B' if rev else 'A','2':'A' if rev else 'B','X':'X'}.get(str(q.get('n2','')).upper())
  elif (sport=='tennis' and group in ('83','67')) or name in ('to win match','match winner','money line','moneyline','to win') or standalone_winner or volleyball_grid_winner or (grid and linekind=='to win'):
@@ -967,13 +1063,14 @@ def supplemental_price(row,records,sport):
   phase='source_display',sameBookmaker=True,sides=[{'price':a['price'],'bookmaker':a['bookmaker']},{'price':b['price'],'bookmaker':b['bookmaker']}])
  if sport=='football':price.update(draw=qs['X']['price'],drawBookmaker=qs['X']['bookmaker'])
  row['prices']=[a['price'],b['price']];row['priceInfo']=price;row['priceQuotes']=[price]
-def bridge_supplemental_history(records,source_id,supplemental_mid,row):
+def bridge_supplemental_history(records,source_id,supplemental_mid,row,football_source=None):
  # Copy only the exact same source identity (signature-derived ID), never
  # another primary fixture's prices. Preserve old time and original history.
  if not supplemental_mid:return []
  out=[];rev=row['_movioddsReversed']
  for r in records:
   if r.get('matchId')!=supplemental_mid or r.get('provider')!='MoviOdds' or r.get('sourceMatchId')!=source_id:continue
+  if football_source and (r.get('source')!='https://moviodds.com/odds?sport=soccer' or (r.get('a'),r.get('b'))!=(football_source['home'],football_source['away'])):continue
   n={**r,'matchId':row['id'],'a':row.get('archiveA',row['a']),'b':row.get('archiveB',row['b']),'originalSupplementalMatchId':supplemental_mid}
   if rev:
    sel=n.get('selection')
@@ -1237,6 +1334,7 @@ def import_board(payload,sport,stamp,dist=D):
    if candidate:overlay_candidates[sid]=candidate
  # Guard against duplicates within the supplemental board too.
  board_guard=duplicate_guard(list(overlay_candidates.values()),sport)
+ football_lines=defaultdict(Counter)
  added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter();rejected=Counter()
  for m in valid:
   counts['sourceMatches']+=1;sid=str(m['id']);row=links.get(sid)
@@ -1290,7 +1388,7 @@ def import_board(payload,sport,stamp,dist=D):
     for old in read(dist/'odds-history'/sport/(source_day+'.json.gz'),{'records':[]})['records']:
      if str(old.get('matchId','')).startswith('mo-'+sport+'-'):previous[old['matchId']].append(old)
     history_cache[source_day]=previous
-   bridge=bridge_supplemental_history(history_cache[source_day].get(old_mid,[]),sid,old_mid,row)
+   bridge=bridge_supplemental_history(history_cache[source_day].get(old_mid,[]),sid,old_mid,row,m if sport=='football' else None)
    if bridge:added[rows_by_id[row['id']]].extend(bridge)
   mode=row['_movioddsMappingMode'];modes[mode]+=1
   verified.append({'sourceMatchId':str(m['id']),'matchId':row['id'],'mode':mode,'reversed':row['_movioddsReversed'],'sourceLeague':str(m.get('league',''))[:160],'kickoff':str(m.get('kickoff_utc',''))[:50]})
@@ -1312,6 +1410,13 @@ def import_board(payload,sport,stamp,dist=D):
     record=market_row(q,m,row,sport,stamp,individual)
     dc_rejected.update(individual);local_rejects.update(individual)
     if individual.get('market_or_selection_unmapped'):dc_shapes[football_double_chance_shape(q,m)]+=1
+   elif sport=='football' and rows_by_id.get(row['id'])==day.isoformat() and (group_name:=str(q.get('group_name','')).strip().casefold()) in ('asian handicap','alternative asian handicap','handicap 2-way','alternative total goals','goal line','alternative goal line'):
+    reasons=Counter()
+    record=market_row(q,m,row,sport,stamp,reasons)
+    football_lines[group_name]['offered']+=1
+    if record:football_lines[group_name]['accepted']+=1
+    else:football_lines[group_name].update(reasons)
+    local_rejects.update(reasons)
    else:
     if sport=='football' and str(q.get('group_name','')).strip().casefold()=='double chance/goals range':dc_source['combined']+=1
     record=market_row(q,m,row,sport,stamp,local_rejects)
@@ -1334,8 +1439,12 @@ def import_board(payload,sport,stamp,dist=D):
    ignored={'downloadedAt'}
    # Carry phase/name evidence on new observations; a replay of identical
    # historical prices must not become a new observation after this upgrade.
-   if sport=='football' and r.get('provider')=='MoviOdds' and r.get('market') in ('doubleChance','totals','handicap'):
-    ignored.update(('stage','sourceMarketName'))
+   if sport=='football' and r.get('provider')=='MoviOdds':
+    # A verified copy and a directly returned quote may describe the same
+    # observation. Preserve the first provenance, not a second price event.
+    ignored.add('originalSupplementalMatchId')
+    if r.get('market') in ('doubleChance','totals','handicap'):
+     ignored.update(('stage','sourceMarketName'))
    return json.dumps({k:v for k,v in r.items() if k not in ignored},sort_keys=True)
   seen={observation_key(r) for r in doc['records']};new_count=0
   for r in records:
@@ -1372,6 +1481,7 @@ def import_board(payload,sport,stamp,dist=D):
  if dist==D:
   mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
   if sport=='football':
+   mapping_doc['lineMarketAudit']={'date':day.isoformat(),'groups':dict(football_lines)}
    mapping_doc['excludedSimulated']=excluded
    mapping_doc['coverageAudit']=football_mapping_audit(catalog)
    mapping_doc['coverageAudit'].update(rawSourceCount=len(payload['matches']),excludedSimulatedCount=len(excluded))
@@ -1623,7 +1733,7 @@ def football_mapping_summary(doc):
  retained=[r for r in catalog if not simulated_football(r.get('league'))]
  excluded=len(catalog)-len(retained)+len(doc.get('excludedSimulated',[]))
  states=Counter(r.get('state','unknown') for r in retained)
- return {'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
+ return {'lineMarketAudit':doc.get('lineMarketAudit'),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
          'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states)}
 
 def report_plan():
