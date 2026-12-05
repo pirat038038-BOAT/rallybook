@@ -395,3 +395,8 @@ assert(fbCoverage.includes('1 / 4 (25.0%)')&&fbCoverage.includes('4 / 10 (40.0%)
 const apiQuote={...dcRow.doubleChanceQuote,provider:'API-Football',stage:'prematch',line:-0.5,prices:{A:1.8,B:2.1}};
 const apiMarket=S.footballMarketCell({...dcRow,asianHandicapQuote:apiQuote},'handicap');
 assert(apiMarket.includes('API-Football') && apiMarket.includes('A (-0.5) 1.80') && apiMarket.includes('B (+0.5) 2.10'));
+const footballMarkets=S.footballCoverageHtml({footballMapping:{lineMarketAudit:{date:'2026-12-05',groups:{'<probe>':{offered:5,accepted:3,stale_market:2}}}},coverage:{football:{matches:10,explicitAsianHandicap:{recordedFullMatchCount:1,freshFullMatchCount:0},marketCoverage:{handicap:{recordedFullMatchCount:4,freshFullMatchCount:3}}}}});
+assert(footballMarkets.includes('<th>Asian Handicap</th><td>1 / 10 (10.0%)')&&footballMarkets.includes('<th>Handicap ทุกประเภท</th><td>4 / 10 (40.0%)'));
+assert(footballMarkets.includes('&lt;probe&gt;')&&footballMarkets.includes('ราคาเก่า 2'));
+assert(fbCoverage.includes('<th>Asian Handicap</th><td>—</td>'));
+console.log('PASS separate named Asian, generic handicap and source rejection counts in football coverage');

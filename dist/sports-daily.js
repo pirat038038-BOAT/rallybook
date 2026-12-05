@@ -290,10 +290,23 @@ function footballCoverageHtml(report) {
  }
  if(odds?.marketCoverage && count(odds.matches)){
   html+='<p>ราคาฐานหลักประจำวันที่ '+esc(report.coverageDate)+' · เวลารายงาน '+esc(report.generatedAt)+'</p><table><thead><tr><th>ตลาดเต็มแมตช์</th><th>บันทึกครบ</th><th>ตรวจภายใน 1 ชม.</th></tr></thead><tbody>'+
-  [['1X2','1x2'],['Double Chance','doubleChance'],['Handicap ทุกประเภท','handicap'],['Over/Under','totals']].map(([label,key])=>{
-   const market=odds.marketCoverage[key];
+  [['1X2','1x2'],['Double Chance','doubleChance'],['Asian Handicap','explicitAsianHandicap'],['Handicap ทุกประเภท','handicap'],['Over/Under','totals']].map(([label,key])=>{
+   const market=key==='explicitAsianHandicap'?odds.explicitAsianHandicap:odds.marketCoverage[key];
    return '<tr><th>'+label+'</th><td>'+fraction(market?.recordedFullMatchCount,odds.matches)+'</td><td>'+fraction(market?.freshFullMatchCount,odds.matches)+'</td></tr>';
   }).join('')+'</tbody></table>';
+ }
+ const audit=map?.lineMarketAudit;
+ if(audit?.groups && typeof audit.groups==='object'){
+  const groups=Object.entries(audit.groups).filter(([,g])=>g && count(g.offered));
+  if(groups.length){
+   html+='<details><summary>ราคาที่ MoviOdds ส่งมาในคู่ฐานหลัก · '+esc(audit.date)+'</summary><table><thead><tr><th>ชื่อตลาดต้นทาง</th><th>จำนวนราคา</th><th>รับเข้าได้</th><th>เหตุผลที่ข้าม</th></tr></thead><tbody>';
+   const labels={stale_market:'ราคาเก่า',market_time_conflict:'เวลาราคาขัดแย้ง',market_or_selection_unmapped:'ยืนยันตลาดหรือฝั่งไม่ได้'};
+   for(const [name,g] of groups){
+    const reasons=Object.entries(g).filter(([k,v])=>k!=='accepted' && k!=='offered' && count(v) && v>0);
+    html+='<tr><th>'+esc(name)+'</th><td>'+g.offered+'</td><td>'+esc(g.accepted??0)+'</td><td>'+reasons.map(([k,v])=>esc(Object.hasOwn(labels,k)?labels[k]:k)+' '+v).join(' · ')+'</td></tr>';
+   }
+   html+='</tbody></table></details>';
+  }
  }
  return html||'ยังไม่มีรายงานฟุตบอลที่ตรวจสอบได้';
 }
