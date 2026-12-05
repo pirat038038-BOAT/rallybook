@@ -252,9 +252,12 @@ class TvfMetadataTests(unittest.TestCase):
         recover=M["recover_tvf_metadata"]
         res=recover(doc,manifest,now)
         self.assertEqual((res["matchedRows"],res["genderFilled"],res["roundFilled"]),(6,6,6))
-        self.assertTrue(all(r["gender"]=="men" and r["round"]=="League Stage" for r in rows))
+        self.assertTrue(all(r["gender"]=="men" and r["round"]=="Regular Season - Round 9" for r in rows))
         self.assertTrue(all(r["fieldEvidence"]["round"]["verifiedDate"]=="2026-12-05" for r in rows))
+        self.assertTrue(all(r["fieldEvidence"]["round"]["officialRound"]==9 and r["fieldEvidence"]["round"]["roundSource"]==manifest["roundSource"] for r in rows))
         self.assertEqual(recover(doc,manifest,now)["roundFilled"],0)
+        invalid_round=copy.deepcopy(manifest);invalid_round["officialRound"]=10
+        self.assertEqual(recover(copy.deepcopy(baseline),invalid_round,now)["matchedRows"],0)
         for change in (dict(aId="wrong"),dict(start="2026-12-05T19:00:00+07:00"),dict(gender="women"),dict(round="Final"),dict(status="postponed"),dict(sourceConflicts=["disputed"]),dict(fieldEvidence={"round":{"provider":"Existing"},"gender":{"provider":"Existing"}})):
             r=dict(baseline["matches"][0],**change)
             before=copy.deepcopy(r)
