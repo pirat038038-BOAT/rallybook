@@ -237,3 +237,21 @@ audit=fields['catalogue_draw_audit'](dict(cat,sourceCatalog=[dict(source,league=
 assert audit['MD']['observations']==1 and audit['MD']['insufficientNames']==1
 assert audit['WD']['observations']==0 and audit['XD']['unsupportedDraw']==1
 print('Passed incomplete observation ID conflicts, changed tournament quarantine and explicit draw audit.')
+
+# Reviewed official prize/court values apply only to the bound catalogue fixture.
+reviewed_fixture=copy.deepcopy(doc);reviewed_fixture['matches']=[copy.deepcopy(row)]
+reviewed_fixture['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+reviewed_fixture['matches'][0][15]='men';reviewed_fixture['matches'][0][16]={}
+assert fields['apply_catalogue'](reviewed_fixture,dict(catalogue,sourceCatalog=[dict(entry,league='M15 San Diego')]))==1
+reviewed=json.loads((HERE/'reviewed-tennis-catalogue-metadata.json').read_text())
+assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed)==1
+assert reviewed_fixture['matches'][0][16]['catalogueMetadata']['prize']==15000
+assert fields['quality'](reviewed_fixture)['metrics']['prize']['known']==1
+assert fields['quality'](reviewed_fixture)['metrics']['weeklyIdentity']['known']==0
+assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed)==0
+assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed+reviewed)==1
+assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed)==1
+reviewed_fixture['matches'][0][16]['matchFields']={'surface':'CLAY'}
+assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed)==1
+assert 'catalogueMetadata' not in reviewed_fixture['matches'][0][16]
+print('Passed reviewed date-bound official prize/court crosswalk, conflicts and no official draw inference.')

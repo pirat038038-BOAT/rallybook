@@ -411,6 +411,44 @@ def apply_utr_locations(doc,catalogue):
     return changed
 
 
+def reviewed_catalogue_metadata(doc,row,event,records):
+    """Use reviewed exact label/date crosswalks only with existing fixture proof."""
+    if event.get('eventIdentity')!='unlinked_source_group' or len(row)<17 or not isinstance(row[16],dict):
+        return {}
+    evidence=row[16];p=evidence.get('catalogueTournament') or {}
+    start=ODDS['instant'](p.get('kickoffUtc'))
+    if evidence.get('catalogueTournamentConflict') or not start or p.get('source')!='https://moviodds.com/odds?sport=tennis':
+        return {}
+    if p.get('matchId')!=row[0] or p.get('participants')!=row[3:5] or p.get('localDate')!=doc['date'] or p.get('time')!=row[1] or p.get('discipline')!=row[10] or start.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=doc['date']+' '+str(row[1]):
+        return {}
+    if row[15] not in (None,'','unconfirmed',p.get('gender')):
+        return {}
+    candidates=[r for r in records if all(r.get(k)==p.get(k) for k in ('title','level','gender')) and r['startDate']<=row[12]<=r['endDate'] and r['startDate']<=doc['date']<=r['endDate']]
+    if len(candidates)!=1:return {}
+    r=candidates[0]
+    if not EDITIONS['valid_prize'](r) or r.get('surface') not in COURTS.values() or r.get('venue') not in ('I','O') or not r.get('source','').startswith('https://www.world.tennis/en/tournament/'):
+        return {}
+    detail=evidence.get('matchFields') or {}
+    if detail.get('surface') not in (None,r['surface']) or detail.get('venue') not in (None,r['venue']):
+        return {}
+    return {**r,'matchId':row[0],'participants':row[3:5],'sourceMatchId':p['sourceMatchId'],
+            'localDate':doc['date'],'time':row[1],'discipline':row[10],
+            'basis':'Reviewed official tournament label/date crosswalk; match linkage from exact MoviOdds fixture proof, not an official draw verification.'}
+
+
+def apply_reviewed_metadata(doc,records):
+    changed=0
+    for row in doc['matches']:
+        if len(row)<17 or not isinstance(row[16],dict):continue
+        new=reviewed_catalogue_metadata(doc,row,doc['events'].get(row[2],{}),records)
+        old=row[16].get('catalogueMetadata')
+        if new and old!=new:
+            row[16]['catalogueMetadata']=new;changed+=1
+        elif old and not new:
+            row[16].pop('catalogueMetadata');changed+=1
+    return changed
+
+
 def metadata_recovery_queue(doc):
     """Separate known-edition metadata gaps from identity and recurring-series gaps."""
     groups={}
@@ -424,8 +462,9 @@ def metadata_recovery_queue(doc):
         detail=proof.get('matchFields') or {}
         external=proof.get('catalogueTournament') or {}
         edition=EDITIONS['exact_edition'](event)
-        surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](event)
-        prize=EDITIONS['valid_prize'](event)
+        metadata=proof.get('catalogueMetadata') or {}
+        surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](event) or EDITIONS['verified_surface'](metadata)
+        prize=EDITIONS['valid_prize'](event) or EDITIONS['valid_prize'](metadata)
         if surface and prize:
             continue
         if proof.get('catalogueTournamentConflict'):
@@ -471,10 +510,11 @@ def quality(doc):
         if proof.get('catalogueTournamentConflict'):
             catalogue_conflicts.append(row[0])
         external=proof.get('catalogueTournament') or {}
-        has_surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](event)
+        metadata=proof.get('catalogueMetadata') or {}
+        has_surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](event) or EDITIONS['verified_surface'](metadata)
         if detail.get('surface') and EDITIONS['verified_surface'](event) and event['surface'] not in ('MIXED',detail['surface']):
             conflicts.append(row[0])
-        has_prize=EDITIONS['valid_prize'](event)
+        has_prize=EDITIONS['valid_prize'](event) or EDITIONS['valid_prize'](metadata)
         completed=row[5]=='completed'
         def pair(values):
             return isinstance(values,list) and len(values)==2
@@ -487,7 +527,7 @@ def quality(doc):
         stats=dict(matches=1,identity=int(bool(EDITIONS['exact_edition'](event) or external)),
                    surface=int(has_surface),prize=int(has_prize),both=int(has_prize and has_surface),
                    catalogueTitle=int(bool(external)),
-                   specificCourt=int(has_surface and (detail.get('surface') or event.get('surface'))!='MIXED'),
+                   specificCourt=int(has_surface and (detail.get('surface') or event.get('surface') or metadata.get('surface'))!='MIXED'),
                    weeklyIdentity=int(bool(EDITIONS['exact_edition'](event)) and '/utr-' not in event.get('url','')),
                    rankAB=int(ranked),
                    priceAB=int(pair(row[8]) and all(type(n) in (int,float) and n>1 for n in row[8])),
@@ -516,6 +556,7 @@ def quality(doc):
 def update(today, cache, daily=DAILY):
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
     catalogue=json.loads(catalogue_path.read_bytes()) if catalogue_path.exists() else {}
+    reviewed=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_bytes())
     for offset in range(-2,4):
         day=(today+dt.timedelta(days=offset)).isoformat()
         path=daily/'dates'/(day+'.json.gz')
@@ -524,8 +565,9 @@ def update(today, cache, daily=DAILY):
         counts=recover(doc,cache)
         counts['catalogueTitles']=apply_catalogue(doc,catalogue)
         counts['utrLocations']=apply_utr_locations(doc,catalogue)
+        counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','rankingAndCountryUpdates')):
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)

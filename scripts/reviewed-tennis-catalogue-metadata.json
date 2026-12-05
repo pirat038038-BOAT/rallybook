@@ -1,0 +1,72 @@
+[
+  {
+    "title": "M15 San Diego",
+    "level": "ITF M15",
+    "gender": "men",
+    "startDate": "2026-11-30",
+    "endDate": "2026-12-06",
+    "officialId": "M-ITF-USA-2026-054",
+    "source": "https://www.world.tennis/en/tournament/m15-san-diego-ca/usa/2026/m-itf-usa-2026-054/",
+    "prize": 15000,
+    "currency": "USD",
+    "surface": "HARD",
+    "venue": "O",
+    "reviewedOn": "2026-12-05"
+  },
+  {
+    "title": "M15 Heraklion",
+    "level": "ITF M15",
+    "gender": "men",
+    "startDate": "2026-11-30",
+    "endDate": "2026-12-06",
+    "officialId": "M-ITF-GRE-2026-019",
+    "source": "https://www.world.tennis/en/tournament/m15-heraklion/gre/2026/m-itf-gre-2026-019/",
+    "prize": 15000,
+    "currency": "USD",
+    "surface": "HARD",
+    "venue": "O",
+    "reviewedOn": "2026-12-05"
+  },
+  {
+    "title": "M25 Punta Cana",
+    "level": "ITF M25",
+    "gender": "men",
+    "startDate": "2026-11-30",
+    "endDate": "2026-12-06",
+    "officialId": "M-ITF-DOM-2026-001",
+    "source": "https://www.world.tennis/en/tournament/m25-punta-cana/dom/2026/m-itf-dom-2026-001/",
+    "prize": 30000,
+    "currency": "USD",
+    "surface": "CLAY",
+    "venue": "O",
+    "reviewedOn": "2026-12-05"
+  },
+  {
+    "title": "M15 Tallahassee",
+    "level": "ITF M15",
+    "gender": "men",
+    "startDate": "2026-11-30",
+    "endDate": "2026-12-06",
+    "officialId": "M-ITF-USA-2026-052",
+    "source": "https://www.world.tennis/en/tournament/m15-tallahassee-fl/usa/2026/m-itf-usa-2026-052/",
+    "prize": 15000,
+    "currency": "USD",
+    "surface": "HARD",
+    "venue": "I",
+    "reviewedOn": "2026-12-05"
+  },
+  {
+    "title": "M15 Antalya",
+    "level": "ITF M15",
+    "gender": "men",
+    "startDate": "2026-11-30",
+    "endDate": "2026-12-06",
+    "officialId": "M-ITF-TUR-2026-031",
+    "source": "https://www.world.tennis/en/tournament/m15-antalya/tur/2026/m-itf-tur-2026-031/",
+    "prize": 15000,
+    "currency": "USD",
+    "surface": "CLAY",
+    "venue": "O",
+    "reviewedOn": "2026-12-05"
+  }
+]
