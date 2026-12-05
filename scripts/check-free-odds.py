@@ -1967,3 +1967,48 @@ with tempfile.TemporaryDirectory() as tmp:
  recover(dist,'2026-12-05',now,cache,deadline=0,progress=deferred)
  assert deferred['visited']==0 and deferred['deferred']==2 and deferred['eligibleRows']==0
 print('PASS historical football progress, cache, missing archive and deadline accounting')
+
+
+# Dry-run must not modify actual files or the caller's cache. Corrupt data
+# must not prevent a valid older date from being reprocessed.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-04'
+ bp=dist/'sports-daily'/'football'/(day+'.json.gz')
+ ap=dist/'odds-history'/'football'/(day+'.json.gz')
+ M['save'](bp,{'sport':'football','date':day,'matches':[row]})
+ M['save'](ap,{'sport':'football','date':day,'records':quotes})
+ bad_day='2026-12-03'
+ bad_bp=bp.with_name(bad_day+'.json.gz');bad_ap=ap.with_name(bad_day+'.json.gz')
+ M['save'](bad_bp,{'sport':'football','date':bad_day,'matches':[]})
+ bad_ap.write_bytes(b'not gzip')
+ bad2_day='2026-12-02'
+ bad2_bp=bp.with_name(bad2_day+'.json.gz');bad2_ap=ap.with_name(bad2_day+'.json.gz')
+ bad2_bp.write_bytes(b'not gzip')
+ M['save'](bad2_ap,{'sport':'football','date':bad2_day,'records':[]})
+ older='2026-12-01'
+ older_bp=bp.with_name(older+'.json.gz');older_ap=ap.with_name(older+'.json.gz')
+ older_row={**row,'date':older,'start':older+'T12:00:00Z'}
+ M['save'](older_bp,{'sport':'football','date':older,'matches':[older_row]})
+ M['save'](older_ap,{'sport':'football','date':older,'records':[dict(q,checkedAt=older+'T11:00:00Z') for q in quotes]})
+ before={p:p.read_bytes() for p in dist.rglob('*.gz')};cache={};health={}
+ changes=recover(dist,'2026-12-05',now,cache,progress=health,dry_run=True)
+ assert changes=={day:{'handicap':1},older:{'handicap':1}}
+ assert health['invalidArchive']==1 and health['invalidBoard']==1 and health['replayed']==2 and health['visited']==4
+ assert health['dryRun'] is True and health['changes']=={'handicap':2}
+ assert not cache and all(p.read_bytes()==raw for p,raw in before.items())
+ actual={}
+ assert recover(dist,'2026-12-05',now,cache,progress=actual)==changes
+ assert actual['dryRun'] is False and len(cache)==2
+ assert bad_ap.read_bytes()==before[bad_ap] and bad2_bp.read_bytes()==before[bad2_bp]
+print('PASS historical replay dry run and corrupt-date isolation')
+# CI reports aggregate real retained historical evidence without writing
+# production boards. Bound this read-only audit to the existing time budget.
+import time as history_time
+historical_now=dt.datetime.now(dt.timezone.utc)
+historical_health={}
+historical_cache=M['read'](M['ROOT']/'data/football-history-projection.json',{})
+recover(M['D'],historical_now.astimezone(M['TZ']).date().isoformat(),historical_now,
+ historical_cache,deadline=history_time.monotonic()+12,progress=historical_health,dry_run=True)
+assert historical_health['dryRun'] is True and historical_health['networkRequests']==0
+assert historical_health['visited']+historical_health['deferred']==historical_health['historicalBoardFiles']
+print('FOOTBALL HISTORICAL REPLAY AUDIT '+json.dumps({k:v for k,v in historical_health.items() if k!='dates'},ensure_ascii=False,sort_keys=True))
