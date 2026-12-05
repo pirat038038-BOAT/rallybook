@@ -17,7 +17,7 @@ def pairs(rows,records,now,diagnostics=None):
  rejected=collections.Counter();group_rejected=collections.Counter();ambiguous=0
  counts=collections.Counter(r.get('id') for r in rows)
  active={r['id']:r for r in rows if counts[r.get('id')]==1 and r.get('status') in ('scheduled','live') and not r.get('sourceConflicts') and not r.get('supplemental') and all(binding(r).values()) and str(r.get('aId'))!=str(r.get('bId')) and all(str(r.get(k)) not in ('None','0','-1','-2') for k in ('aId','bId'))}
- groups=collections.defaultdict(lambda:collections.defaultdict(set))
+ groups=collections.defaultdict(lambda:collections.defaultdict(set));disputed=set()
  for q in records:
   if not isinstance(q,dict):rejected['invalid_record']+=1;continue
   if q.get('provider')!='MoviOdds' or q.get('market')!='moneyline' or q.get('unit')!='winner' or q.get('line') not in ('',None):rejected['other_provider_or_market']+=1;continue
@@ -27,8 +27,6 @@ def pairs(rows,records,now,diagnostics=None):
   if q.get('dailyBinding')!=binding(row) or (q.get('a'),q.get('b'))!=(row.get('a'),row.get('b')) or q.get('originalSupplementalMatchId'):rejected['identity_binding']+=1;continue
   start=instant(row.get('start'));t=instant(q.get('checkedAt'));download=instant(q.get('downloadedAt'));quoted=instant(q.get('quotedAt'))
   if not start or not t or not download or not quoted or not quoted<=t<=download<=now or not 0<=(now-t).total_seconds()<=3600:rejected['invalid_or_stale_time']+=1;continue
-  if q.get('identityVerified') is False or q.get('sameBookmaker') is False:rejected['explicit_identity_conflict']+=1;continue
-  if not QUALITY['phase_compatible'](row,q):rejected['phase_mismatch']+=1;continue
   phase=q.get('phase')
   if row['status']=='scheduled':
    if not now<start or phase!='source_display' or q.get('period')!='match':rejected['phase_mismatch']+=1;continue
@@ -37,11 +35,17 @@ def pairs(rows,records,now,diagnostics=None):
    if phase!='live' or q.get('period')!='match-inplay' or t<start:rejected['phase_mismatch']+=1;continue
    stage='live'
   if q.get('source')!='https://moviodds.com/odds?sport=badminton' or q.get('bookmaker')!='bet365' or not q.get('sourceMatchId') or not q.get('sourceSelectionId') or not q.get('sourceMarketGroupId') or any(str(q.get(k)).strip().lower() in ('none','null','0','unknown','') for k in ('sourceMatchId','sourceSelectionId','sourceMarketGroupId')):rejected['source_book_or_selection_identity']+=1;continue
-  if not valid(q.get('price')) or q.get('selection') not in ('A','B'):rejected['invalid_price_or_side']+=1;continue
   key=(row['id'],str(q['sourceMatchId']),str(q['sourceMarketGroupId']),t,download,stage)
+  # A contradictory observation for the same exact source snapshot
+  # invalidates the entire pair, even if a duplicate claims verification.
+  if q.get('identityVerified') is False or q.get('sameBookmaker') is False or q.get('sourceConflicts') or q.get('conflict'):
+   disputed.add(key);rejected['explicit_identity_conflict']+=1;continue
+  if not QUALITY['phase_compatible'](row,q):disputed.add(key);rejected['phase_mismatch']+=1;continue
+  if not valid(q.get('price')) or q.get('selection') not in ('A','B'):rejected['invalid_price_or_side']+=1;continue
   groups[key][q['selection']].add((q['price'],str(q['sourceSelectionId']),quoted))
  candidates=collections.defaultdict(list)
  for (mid,sid,group,t,download,stage),sides in groups.items():
+  if (mid,sid,group,t,download,stage) in disputed:group_rejected['disputed_observation']+=1;continue
   if set(sides)!={'A','B'}:group_rejected['incomplete_pair']+=1;continue
   if any(len(v)!=1 for v in sides.values()):group_rejected['conflicting_side']+=1;continue
   a,b=[next(iter(sides[s])) for s in ('A','B')]
