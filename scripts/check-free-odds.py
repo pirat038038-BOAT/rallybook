@@ -1225,3 +1225,17 @@ for i,wrong in [(0,'Myanmar. First Division'),(1,'Lebanon. Second Division'),(3,
 m,r=pairs[1]
 assert M['smart_bind']({**m,'home':'Shabab Al-Sahel','away':'AC Tripoli'},M['mapping_index']([{**r,'a':'Shabab Al-Sahel','b':'Tripoli'}],'football'),'football') is None
 print('PASS seven regional football alias cases, narrow division/age scopes, ambiguity and kickoff guards')
+
+# A simulation can have the same kickoff and names as a real club fixture.
+# Keep its source count visible without linking or writing its prices.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp)
+ payload={'matches':[dict(dc_match,league='Esoccer Battle - 8 mins play',quotes=observed_dc())]}
+ out=M['import_board'](payload,'football',dc_stamp,dist)
+ assert out['sourceMatches']==0 and out['rawSourceMatches']==1 and out['excludedSimulated']==1 and out['newRecords']==0
+ assert not list((dist/'odds-history').rglob('*.gz'))
+for name in ('eFootball League','Virtual Football Cup','Simulated Reality League','E-Soccer Cup'):
+ assert M['simulated_football'](name)
+for name in ('FIFA Intercontinental Cup','Major League Soccer','English Football League'):
+ assert not M['simulated_football'](name)
+print('PASS simulated football separated from real source coverage before linking, no archive writes')

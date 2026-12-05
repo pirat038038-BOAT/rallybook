@@ -47,7 +47,8 @@ class FootballDoubleChance(unittest.TestCase):
   base={'id':'id','a':'Alpha','b':'Beta'}
   common=dict(matchId='id',a='Alpha',b='Beta',sourceMatchId='11',provider='MoviOdds',source='https://moviodds.com/odds?sport=soccer',period='match',phase='source_display',market='doubleChance',unit='winner',bookmaker='Book',observationBasis='market_polled_at',checkedAt=now.isoformat())
   qs=[dict(common,selection=k,price=1.3+i/10) for i,k in enumerate(('1X','12','X2'))]
-  row=dict(base);project=B['football_double_chance']
+  row=dict(base)
+  def project(rows,records,now):return B['football_market_quotes'](rows,records,now).get('doubleChance',0)
   self.assertEqual(project([row],qs,now),1)
   self.assertEqual(project([row],qs,now),0)
   self.assertEqual(set(row['doubleChanceQuote']['prices']),{'1X','12','X2'})
@@ -58,4 +59,20 @@ class FootballDoubleChance(unittest.TestCase):
   self.assertEqual(project([dict(base)],qs+[dict(q,sourceMatchId='12') for q in qs],now),0)
   live=dict(base);self.assertEqual(project([live],[dict(q,phase='live',period='match-inplay') for q in qs],now),1)
   self.assertEqual(live['doubleChanceQuote']['stage'],'inplay')
+ def test_line_markets(self):
+  now=dt.datetime(2026,12,5,12,tzinfo=dt.timezone.utc)
+  common=dict(matchId='fixture',a='Alpha',b='Beta',sourceMatchId='12',provider='MoviOdds',source='https://moviodds.com/odds?sport=soccer',period='match',phase='source_display',market='totals',unit='goals',bookmaker='Book',observationBasis='market_polled_at',checkedAt=now.isoformat(),stage='prematch')
+  pair=[dict(common,selection=s,price=p,line=2.5) for s,p in [('Over',1.8),('Under',1.9)]]
+  def project(records):
+   row=dict(id='fixture',a='Alpha',b='Beta')
+   B['football_market_quotes']([row],records,now)
+   self.assertEqual(B['football_market_quotes']([row],records,now),{})
+   return row
+  self.assertEqual(project(pair)['goalsTotalQuote']['line'],2.5)
+  self.assertEqual(project(pair+[dict(q,line=3.5,price=p) for q,p in zip(pair,[1.12,2.9])])['goalsTotalQuote']['line'],2.5)
+  for key,value in [('line',3),('line',True),('unit','corners'),('stage','live'),('period','half-1'),('a','Beta'),('checkedAt','2027-01-01T00:00:00Z'),('observationBasis','last_price_change')]:
+   self.assertNotIn('goalsTotalQuote',project([pair[0],dict(pair[1],**{key:value})]))
+  ah=[dict(q,market='handicap',selection=s,line=-0.75) for q,s in zip(pair,('A','B'))]
+  self.assertNotIn('asianHandicapQuote',project(ah))
+  self.assertEqual(project([dict(q,sourceMarketName='asian handicap') for q in ah])['asianHandicapQuote']['prices'],{'A':1.8,'B':1.9})
 if __name__=='__main__':unittest.main(verbosity=2)

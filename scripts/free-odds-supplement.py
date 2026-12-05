@@ -652,6 +652,13 @@ def football_date_coverage(catalog,stamp):
  return {'timezone':'Asia/Bangkok','referenceDate':base.isoformat(),
   'overlayWindow':summarize(inside),'byDate':{k:summarize(c) for k,c in sorted(days.items())},
   'byHorizon':{k:summarize(c) for k,c in sorted(windows.items())}}
+# Competition labels only. FIFA, team nicknames and kickoff duration alone
+# are also seen in real football and are not evidence of simulation.
+SIMULATED_FOOTBALL = re.compile(r'\b(?:e[\s-]?(?:soccer|football)|virtual (?:soccer|football)|simulated reality league)\b', re.I)
+
+def simulated_football(league):
+ return bool(SIMULATED_FOOTBALL.search(str(league or '')))
+
 def football_mapping_audit(catalog):
  # Distinguish canonical links from supplemental fixtures and unresolved rows.
  # Group by original provider league and diagnostic, never guess identities.
@@ -853,6 +860,10 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
  if not market or not sel:return reject('market_or_selection_unmapped')
  record=dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
+ if sport=='football' and market in ('doubleChance','totals','handicap'):
+  record['stage']=phase
+  if market=='handicap' and name=='asian handicap':
+   record['sourceMarketName']=name
  if sport=='badminton' and row.get('_movioddsMappingMode') and not row.get('supplemental') and row.get('aId') and row.get('bId') and row.get('start'):
   record['dailyBinding']={k:row.get(k) for k in ('id','aId','bId','start')}
   record['sourceMarketGroupId']=str(q.get('group_id') or '')
@@ -1005,6 +1016,7 @@ def reconcile_overlays(dist,stamp):
    guard=duplicate_guard(primary,sport);kept=[]
    for original in doc['matches']:
     r=dict(original)
+    if sport=='football' and simulated_football(r.get('competition')):continue
     if possible_duplicate(r,guard,sport):continue
     t=instant(r.get('start'))
     if not t or t<=stamp:r['status']='unconfirmed'
@@ -1205,7 +1217,12 @@ def import_board(payload,sport,stamp,dist=D):
  if dist==D:
   try:approvals=read(ROOT/'data'/'moviodds-verified-links.json',{}).get(sport,{})
   except (OSError,ValueError,TypeError,AttributeError):approvals={}
- valid,links,link_errors=resolve_board(payload['matches'],all_rows,sport,approvals)
+ source_matches=payload['matches']
+ excluded=[]
+ if sport=='football':
+  excluded=[{'sourceMatchId':str(m.get('id','')),**source_signature(m)} for m in source_matches if isinstance(m,dict) and simulated_football(m.get('league'))]
+  source_matches=[m for m in source_matches if not isinstance(m,dict) or not simulated_football(m.get('league'))]
+ valid,links,link_errors=resolve_board(source_matches,all_rows,sport,approvals)
  scoped_index=mapping_index(all_rows,sport);mapping_diagnostics=Counter();today_diagnostics=Counter()
  day_mapping=board_day_metrics(valid,links,rows_by_id,day)
  # Spend the bounded manual-review budget on today's nearest fixtures first.
@@ -1313,7 +1330,13 @@ def import_board(payload,sport,stamp,dist=D):
  # fixtures have their own ID and never alter a canonical match.
  for date,records in added.items():
   p=dist/'odds-history'/sport/(date+'.json.gz');doc=read(p,{'sport':sport,'date':date,'records':[]})
-  def observation_key(r):return json.dumps({k:v for k,v in r.items() if k!='downloadedAt'},sort_keys=True)
+  def observation_key(r):
+   ignored={'downloadedAt'}
+   # Carry phase/name evidence on new observations; a replay of identical
+   # historical prices must not become a new observation after this upgrade.
+   if sport=='football' and r.get('provider')=='MoviOdds' and r.get('market') in ('doubleChance','totals','handicap'):
+    ignored.update(('stage','sourceMarketName'))
+   return json.dumps({k:v for k,v in r.items() if k not in ignored},sort_keys=True)
   seen={observation_key(r) for r in doc['records']};new_count=0
   for r in records:
    k=observation_key(r)
@@ -1334,6 +1357,7 @@ def import_board(payload,sport,stamp,dist=D):
   old=read(dist/'moviodds-daily'/sport/(date+'.json.gz'),{'matches':[]})
   fresh=overlay_dates[date];fresh_by_id={r['id']:r for r in fresh}
   for r in old['matches']:
+   if sport=='football' and simulated_football(r.get('competition')):continue
    if r['id'] in fresh_by_id:
     # A temporary absence of a complete price must not erase verified odds.
     newer=fresh_by_id[r['id']]
@@ -1348,11 +1372,16 @@ def import_board(payload,sport,stamp,dist=D):
  if dist==D:
   mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
   if sport=='football':
+   mapping_doc['excludedSimulated']=excluded
    mapping_doc['coverageAudit']=football_mapping_audit(catalog)
+   mapping_doc['coverageAudit'].update(rawSourceCount=len(payload['matches']),excludedSimulatedCount=len(excluded))
    mapping_doc['dateCoverage']=football_date_coverage(catalog,stamp)
    mapping_doc['duplicateReview']=football_duplicate_review_report(catalog)
    mapping_doc['doubleChanceAudit']=football_double_chance_summary(catalog,day)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
+ if sport=='football':
+  counts['rawSourceMatches']=len(payload['matches'])
+  counts['excludedSimulated']=len(excluded)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
