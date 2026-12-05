@@ -62,9 +62,15 @@ def pairs(rows,records,now,diagnostics=None):
  return out
 def apply(doc,archive,now):
  if doc.get('sport')!='badminton' or archive.get('sport')!='badminton' or doc.get('date')!=archive.get('date'):raise ValueError('Snapshot identity mismatch')
- diagnostics={};recovered=pairs([r for r in doc['matches'] if r.get('date')==doc['date']],archive['records'],now,diagnostics);changed=0;retained=0;updated=filled=refreshed=0
- for row in doc['matches']:
-  q=recovered.get(row['id'])
+ # Exclude repeated IDs across the entire document, even when one row
+ # has a conflicting date. Never project a pair onto a different date.
+ rows=[r for r in doc['matches'] if isinstance(r,dict)]
+ counts=collections.Counter(r.get('id') for r in rows)
+ diagnostics={};recovered=pairs([r for r in rows if r.get('date')==doc['date'] and counts[r.get('id')]==1],archive['records'],now,diagnostics);changed=0;retained=0;updated=filled=refreshed=0
+ diagnostics['duplicateFixtureIds']=sum(v>1 for v in counts.values())
+ for row in rows:
+  if row.get('date')!=doc['date'] or counts[row.get('id')]!=1:continue
+  q=recovered.get(row.get('id'))
   if not q:continue
   old=row.get('priceInfo');old=old if isinstance(old,dict) else {};t=instant(old.get('checkedAt'))
   # Keep a newer selected observation only when the same quality validator
