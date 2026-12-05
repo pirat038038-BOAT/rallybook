@@ -257,8 +257,17 @@ assert 'catalogueMetadata' not in reviewed_fixture['matches'][0][16]
 print('Passed reviewed date-bound official prize/court crosswalk, conflicts and no official draw inference.')
 
 # Six additional ITF fact sheets for the same week, with explicit source IDs.
-expected={'M15 Sharm El Sheikh':(15000,'HARD'),'M15 Islamabad':(15000,'HARD'),'M15 Monastir':(15000,'HARD'),'M15 Madrid':(15000,'CLAY'),'M25 Barueri':(30000,'HARD'),'M15 Lima':(15000,'CLAY')}
-assert len(reviewed)==11 and len({r['officialId'] for r in reviewed})==11
+expected={'M15 Sharm El Sheikh':(15000,'HARD'),'M15 Islamabad':(15000,'HARD'),'M15 Monastir':(15000,'HARD'),'M15 Madrid':(15000,'CLAY'),'M25 Barueri':(30000,'HARD'),'M15 Lima':(15000,'CLAY'),
+          'M15 Santa Cruz':(15000,'CLAY'),'M25 Monastir':(30000,'HARD')}
+assert len(reviewed)==len({r['officialId'] for r in reviewed})
+assert set(expected).issubset({r['title'] for r in reviewed})
+for r in reviewed:
+    assert r['startDate']<=r['endDate']
+    assert r['officialId'].lower() in r['source']
+    assert metadata['valid_prize'](r)
+    for other in reviewed:
+        if r is other or (r['title'],r['level'],r['gender'])!=(other['title'],other['level'],other['gender']):continue
+        assert r['endDate']<other['startDate'] or other['endDate']<r['startDate']
 for title,(prize,surface) in expected.items():
     fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
     fixture['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
@@ -270,7 +279,7 @@ for title,(prize,surface) in expected.items():
     bad=[dict(r,officialId='M-ITF-XXX-2026-999') if r['title']==title else r for r in reviewed]
     assert fields['apply_reviewed_metadata'](fixture,bad)==1
     assert 'catalogueMetadata' not in fixture['matches'][0][16]
-print('Passed six reviewed ITF metadata extensions and official ID consistency.')
+print('Passed reviewed ITF metadata extensions and official ID consistency.')
 
 # Indoor-only detail is not itself a hard court. Explicit reviewed ITF hard
 # evidence must carry its source so the coverage guard accepts it.
