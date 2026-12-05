@@ -1,8 +1,8 @@
 {
-  "verifiedDailyMatches": 289978,
+  "verifiedDailyMatches": 290070,
   "days": 719,
   "pricedHistoryRows": 230392,
-  "addedPriceRows": 135,
+  "addedPriceRows": 0,
   "historyCoverage": {
     "men-2025": {
       "players": 1946,
@@ -29,7 +29,7 @@
       "resultRows": 65618
     }
   },
-  "upcomingPlayers": 236,
+  "upcomingPlayers": 250,
   "allChecks": "passed_structural_checks_with_price_snapshots_to_review",
   "priceSnapshotDifferences": [
     {
