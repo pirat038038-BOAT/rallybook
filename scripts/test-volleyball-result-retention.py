@@ -64,7 +64,7 @@ class RetentionTests(unittest.TestCase):
         for change in (dict(provider="Other"),dict(source="https://example.invalid/other"),
                        dict(competition="Other"),dict(sourceConflicts=["disputed"]),
                        dict(checkedAt="2026-11-30T13:00:00Z"),dict(winner=2),
-                       dict(periodScores=[[25],[]])):
+                       dict(periodScores=[[24],[]])):
             bad=row(**(base|dict(checkedAt="2026-11-30T15:00:00Z")|change))
             snapshot=deepcopy(bad)
             self.assertFalse(M["retain_native_sets"](bad,p))
@@ -78,6 +78,29 @@ class RetentionTests(unittest.TestCase):
             fresh=row(**base,checkedAt="2026-11-30T15:00:00Z")
             self.assertFalse(M["retain_native_sets"](fresh,bad))
             self.assertEqual(fresh["periodScores"],[[],[]])
+
+    def test_native_partial_recovery_preserves_agreeing_values_and_proof(self):
+        from copy import deepcopy
+        base=dict(provider="Scores24",source="https://example.invalid/match/v1",competition="League")
+        p=row(**base,checkedAt="2026-11-30T14:00:00Z",periodScores=[[25]*3,[20]*3])
+        for partial in ([[25],[]], [["25",None,25],[20,"",20]], [[],[20,20]]):
+            r=row(**base,checkedAt="2026-11-30T15:00:00Z",periodScores=partial)
+            self.assertTrue(M["retain_native_sets"](r,p))
+            self.assertEqual(r["periodScores"],p["periodScores"])
+        for invalid in ([[25,24],[20]], [[25]*4,[20]], [True,[]], False, [[True],[20]]):
+            r=row(**base,checkedAt="2026-11-30T15:00:00Z",periodScores=invalid)
+            before=deepcopy(r)
+            self.assertFalse(M["retain_native_sets"](r,p))
+            self.assertEqual(r,before)
+        recovered=row(**base,checkedAt="2026-11-30T15:00:00Z")
+        self.assertTrue(M["retain_native_sets"](recovered,p))
+        complete=row(**base,checkedAt="2026-11-30T16:00:00Z",periodScores=[["25"]*3,["20"]*3])
+        self.assertFalse(M["retain_native_sets"](complete,recovered))
+        self.assertEqual(complete["periodScores"],[["25"]*3,["20"]*3])
+        self.assertEqual(complete["volleyballNativeSetRetention"]["checkedAt"],p["checkedAt"])
+        later=row(**base,checkedAt="2026-11-30T17:00:00Z",periodScores=[[25,None],[20]])
+        self.assertTrue(M["retain_native_sets"](later,complete))
+        self.assertEqual(later["volleyballNativeSetRetention"],complete["volleyballNativeSetRetention"])
 
     def test_native_set_fallback_alternate_format_and_deciding_set(self):
         base=dict(provider="Scores24",source="https://example.invalid/match/v1",competition="League",score=[2,1])
