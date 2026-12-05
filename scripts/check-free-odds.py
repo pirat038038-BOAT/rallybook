@@ -697,6 +697,28 @@ assert M['league_key']('Denmark Elitedivision Women','volleyball')!=M['league_ke
 assert M['team_key']('Aalborg (W)','volleyball','denmarkvolleyligaen')!=M['team_key']('Aalborg (Women)','volleyball','denmarkvolleyligaen')
 print('PASS Czech and Danish volleyball exact scoped league label recovery')
 
+# Observed December 5 review-only Nordic fixtures with exact kickoff.
+nordic_pairs=[
+ ('205571048','Habo','Sollentuna','Sweden Eliteserien','betapilive-volleyball-6b0ac3d1cdd963bcfc40fcdf','Habo','Sollentuna','Sweden. Elitserien','2026-12-05T14:00:00Z','men'),
+ ('205721832','Randaberg IL (W)','Viking TIF (W)','Norway Eliteserien Women','betapilive-volleyball-6b0a55c9cdd963bcfc402a97','Randaberg IL (Women)','Viking TIF (Women)','Norway. Eliteserien. Women','2026-12-05T13:00:00Z','women'),
+ ('205583274','Puijo (W)','Arctic Volley (W)','Finland Mestaruusliiga Women','betapilive-volleyball-6b0ac2d7cdd963bcfc40fac7','Puijo (Women)','Arctic Volley (Women)','Finland. Mestaruusliiga. Women','2026-12-05T15:00:00Z','women'),
+]
+for sid,h,a,league,rid,home,away,competition,kickoff,gender in nordic_pairs:
+ source=dict(id=sid,home=h,away=a,league=league,kickoff_utc=kickoff,gender=gender)
+ canonical=dict(id=rid,a=home,b=away,competition=competition,start=kickoff,gender=gender)
+ def lookup(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert lookup(source,[canonical])['id']==rid
+ assert lookup(source,[canonical,dict(canonical,id='other')]) is None
+ assert lookup(source,[dict(canonical,gender='mixed')]) is None
+ assert lookup(source,[dict(canonical,sourceConflicts=['disputed'])]) is None
+ assert lookup(source,[dict(canonical,start=(M['instant'](kickoff)+dt.timedelta(minutes=5)).isoformat())]) is None
+ assert lookup(source,[dict(canonical,a=home+' II')]) is None
+ assert lookup(source,[dict(canonical,competition=competition+' Cup')]) is None
+assert M['league_key']('Sweden Eliteserien Women','volleyball')!=M['league_key']('Sweden Eliteserien','volleyball')
+assert M['team_key']('Puijo (W)','volleyball','finlandmestaruusliiga')!=M['team_key']('Puijo (Women)','volleyball','finlandmestaruusliiga')
+print('PASS Nordic volleyball scoped league recovery and exact team identity guards')
+
+
 
 # Source-side diagnostics never count a rejected, old, one-sided or mismatched
 # winner quote as a current complete price pair.
