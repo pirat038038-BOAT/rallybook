@@ -461,3 +461,12 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({footballMapping:{leagueGapsByHorizon:{today:{leagueCount:0,rows:report.footballMapping.leagueGapsByHorizon.today.rows}}}}).includes('ลีกที่ควรเร่งกู้ข้อมูล'));
  console.log('PASS football league gap UI ranking and validation');
 }
+
+
+{
+ const html=S.footballCoverageHtml({footballSourceFreshness:{state:'older_than_hour',ageMinutes:61},quotaSlotStatus:{reason:'hour_already_reserved',utcHour:'2026-12-05T03',remainingDaily:100,remainingMonthly:3680,nextHourUtc:'2026-12-05T04:00:00Z'}});
+ assert(html.includes('61 นาที')&&html.includes('จองโควตาชั่วโมงนี้แล้ว')&&html.includes('3680'));
+ assert(S.footballCoverageHtml({footballSourceFreshness:{state:'unknown',ageMinutes:null}}).includes('ไม่ทราบอายุข้อมูลต้นทาง'));
+ assert(!S.footballCoverageHtml({quotaSlotStatus:{reason:'__proto__'}}).includes('โควตา MoviOdds'));
+ console.log('PASS football quota and observation freshness UI');
+}
