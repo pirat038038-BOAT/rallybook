@@ -161,6 +161,21 @@ assert gap(dict(active,priceQuotes=[dict(live,checkedAt='2026-11-16T23:59:59Z')]
 assert gap(dict(active,priceQuotes=[dict(live,sides=[dict(price=1.8,bookmaker='null'),dict(price=2.1,bookmaker='null')])]),'volleyball',clock)==2
 print('PASS volleyball recovery priority rejects wrong phase, conflicting evidence, invalid kickoff and non-current quotes')
 
+# Scope and binding gaps must remain eligible for recovery, not appear fresh.
+bound_row=dict(scheduled,aId='a',bId='b',provider='Scores24')
+binding={k:bound_row[k] for k in ('id','aId','bId','start','provider')}
+bound_quote=dict(valid,rowBinding=binding,period='match')
+assert gap(dict(bound_row,priceQuotes=[bound_quote]),'volleyball',clock)==0
+for change in (dict(period='set-1'),dict(period='match-inplay'),dict(bookmakerStatus='not_disclosed'),dict(rowBinding=None),dict(rowBinding={'id':bound_row['id']}),dict(rowBinding=dict(binding,aId='wrong')),dict(rowBinding=dict(binding,provider='Other'))):
+ assert gap(dict(bound_row,priceQuotes=[dict(bound_quote,**change)]),'volleyball',clock)==2
+for placeholder in ('undefined','—','not   disclosed','ไม่ระบุ','ไม่มีข้อมูล'):
+ assert gap(dict(bound_row,priceQuotes=[dict(bound_quote,sides=[dict(price=1.8,bookmaker=placeholder),dict(price=2.1,bookmaker=placeholder)])]),'volleyball',clock)==2
+assert gap(dict(bound_row,priceQuotes=True),'volleyball',clock)==2
+assert gap(dict(bound_row,priceQuotes=True,priceInfo=bound_quote),'volleyball',clock)==0
+assert gap(dict(active,priceQuotes=[dict(live,period='match-inplay')]),'volleyball',clock)==0
+print('PASS volleyball recovery priority respects exact market scope and optional canonical binding')
+
+
 # Volleyball odds-board parsing and binding: offline source fixture with
 # synthetic named bookmaker quotes, never a new published price.
 import runpy
