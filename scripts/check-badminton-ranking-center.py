@@ -45,3 +45,29 @@ assert B['archive_stats'](index,canon,base,'2026-11-24') is None
 assert B['archive_stats'](index,canon,bound,'2026-11-20') is None
 assert B['archive_stats'](index,canon,bound,'2027-01-01') is None
 print('PASS: tennis-style ranking archive statistics, exact discipline and cutoff guards')
+
+# Canonical aliases with conflicting BWF identities cannot share the
+# same archive stats, although their independent source ranks remain.
+import copy
+with tempfile.TemporaryDirectory() as tmp:
+ out=pathlib.Path(tmp)
+ one=dict(base,participantKey=base_key,publishedDate='2026-11-24',rank=1,points=100)
+ two=dict(one,bwfId='99',participantKey='Test2|badminton|men|singles|99',rank=2)
+ links={base_key:base_key,two['participantKey']:base_key,other_key:other_key}
+ B['build']([one,two],out,dt.date(2026,11,30),matches=[match],canonical=links)
+ snap=json.loads(gzip.decompress((out/'MS/2026-11-24.json.gz').read_bytes()))
+ assert len(snap['rows'])==2 and all(v['archiveStats'] is None for v in snap['rows'])
+ B['build']([one],out,dt.date(2026,11,30),matches=[match],canonical=links)
+ snap=json.loads(gzip.decompress((out/'MS/2026-11-24.json.gz').read_bytes()))
+ assert snap['rows'][0]['archiveStats']['matches']==1
+ # A correction one day earlier must not replace the weekly reference.
+ older=dict(one,publishedDate='2026-11-17',rank=8)
+ correction=dict(one,publishedDate='2026-11-23',rank=4)
+ B['build']([older,correction,one],out,dt.date(2026,11,30))
+ snap=json.loads(gzip.decompress((out/'MS/2026-11-24.json.gz').read_bytes()))
+ assert snap['weeklyDate']=='2026-11-17' and snap['previousDate']=='2026-11-23'
+ assert snap['rows'][0]['weekChange']==7 and snap['rows'][0]['previousChange']==3
+ B['build']([older,dict(one,publishedDate='2026-12-01')],out,dt.date(2026,12,2))
+ snap=json.loads(gzip.decompress((out/'MS/2026-12-01.json.gz').read_bytes()))
+ assert snap['weeklyDate'] is None and snap['rows'][0]['weekChange'] is None and snap['rows'][0]['previousChange']==7
+print('PASS: canonical ranking conflict isolation and genuine prior-week comparison')
