@@ -1892,6 +1892,7 @@ def import_board(payload,sport,stamp,dist=D):
    mapping_doc['dateCoverage']=football_date_coverage(catalog,stamp)
    mapping_doc['duplicateReview']=football_duplicate_review_report(catalog)
    mapping_doc['doubleChanceAudit']=football_double_chance_summary(catalog,day)
+   mapping_doc['sourceContextShapeAudit']=football_context_shape_audit(valid)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])
@@ -1899,7 +1900,7 @@ def import_board(payload,sport,stamp,dist=D):
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
- return {**counts,'volleyballMatchedQuoteAudit':dict(quote_audits),'volleyballRejectedMarketShapes':dict(shape_counts.most_common(30)),'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
+ return {**counts,**({'sourceContextShapeAudit':football_context_shape_audit(valid)} if sport=='football' else {}),'volleyballMatchedQuoteAudit':dict(quote_audits),'volleyballRejectedMarketShapes':dict(shape_counts.most_common(30)),'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
 # Football has repeatedly hit the decoded board limit (Dec 5 retained attempt).
 # Allow one bounded 25% increase from 320 MB. Keep wire and other-sport caps.
 # This is a recovery trial, not evidence of successful live collection.
@@ -2211,6 +2212,22 @@ def football_source_context(m):
  if isinstance(m.get('kickoffConfirmed'),bool):ctx['kickoffConfirmed']=m['kickoffConfirmed']
  if m.get('sourceConflicts'):ctx['sourceConflicts']=True
  return ctx
+
+def football_context_shape_audit(matches):
+ # Bounded key-presence counts only. Alternative spellings are leads
+ # for schema review, not normalized evidence or authority to bind.
+ keys=('country','gender','discipline','kickoffConfirmed','sourceConflicts')
+ alternatives=('country_code','country_name','countryCode','countryName','gender_name','competition_gender','sport_type','kickoff_confirmed','source_conflicts','competition','tournament','league_id','league_country','leagueCountry','category','metadata')
+ fields={k:Counter() for k in keys};shapes=Counter();rows=0;usable=0
+ for m in matches:
+  if not isinstance(m,dict):continue
+  rows+=1;ctx=football_source_context(m)
+  if ctx:usable+=1
+  for k in keys:
+   fields[k]['retained' if k in ctx else 'present_unusable' if k in m else 'absent']+=1
+  for k in alternatives:
+   if k in m:shapes[k]+=1
+ return {'eligibleRows':rows,'rowsWithRetainedContext':usable,'fields':{k:{s:c[s] for s in ('retained','present_unusable','absent')} for k,c in fields.items()},'alternativeKeysPresent':dict(shapes),'mode':'key_presence_only'}
 
 def football_retained_mapping_replay(doc,dist,stamp):
  # Re-evaluate only retained source identities against existing primary files.
