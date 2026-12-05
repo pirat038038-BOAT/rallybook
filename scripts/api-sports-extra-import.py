@@ -92,6 +92,23 @@ BASKETBALL_DEC05_INTERNATIONAL_SCOPES={
  ("HR","227","Prva Liga"):("Croatia. 1 Liga",),
  ("AR","18","Liga A"):("Argentina. LNB",),
 }
+# Second international review: exact-start observed league labels, Dec 5–6.
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("SE","99","Superettan")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("SE","99","Superettan"),())+("Sweden. Superettan",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("PL","72","Energa Basket Liga")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("PL","72","Energa Basket Liga"),())+("Poland. Energa Basket Liga",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("NO","68","BLNO")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("NO","68","BLNO"),())+("Norway. BLNO",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("PT","261","Proliga")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("PT","261","Proliga"),())+("Portugal. Proliga",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("CH","100","SB League")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("CH","100","SB League"),())+("Switzerland. SB League",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("LT","60","LKL")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("LT","60","LKL"),())+("Lithuania. LKL",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("QA","77","QBL")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("QA","77","QBL"),())+("Qatar. QBL",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("RO","78","Divizia A")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("RO","78","Divizia A"),())+("Romania. Liga Nationala",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("CY","115","Division A")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("CY","115","Division A"),())+("Cyprus. Division A",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("PT","74","LPB")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("PT","74","LPB"),())+("Portugal. LPB",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("DE","40","BBL")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("DE","40","BBL"),())+("Germany. BBL",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("BG","113","NBL")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("BG","113","NBL"),())+("Bulgaria. NBL",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("BH","122","Premier League")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("BH","122","Premier League"),())+("Bahrain. Premier League",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("AT","121","Austria Cup")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("AT","121","Austria Cup"),())+("Austria Cup",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("ES","117","ACB")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("ES","117","ACB"),())+("Spain. Liga ACB",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("SI","89","Liga Nova KBM")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("SI","89","Liga Nova KBM"),())+("Slovenia. Liga OTP banka",)))
 for scope,labels in BASKETBALL_DEC05_INTERNATIONAL_SCOPES.items():
  BASKETBALL_SCOPED_LEAGUES[scope]=tuple(dict.fromkeys(BASKETBALL_SCOPED_LEAGUES.get(scope,())+labels))
 def basketball_country_qualified_league(f,row):
@@ -318,6 +335,35 @@ for scope,aliases in {
  ("SK","87","Extraliga"):{1069:("BC Prievidza","HBK Prievidza")},
 }.items():
  BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).update(aliases)
+# Second international review, run 47474517857. Do not overwrite prior IDs.
+for scope,aliases in {
+ ("SE","99","Superettan"):{7960:("Cross Over","Crossover BA Goteborg")},
+ ("PL","72","Energa Basket Liga"):{908:("Gdynia","AMW Arka Gdynia")},
+ ("NO","68","BLNO"):{875:("Centrum Tigers","Centrum Tigers Oslo"),878:("Gimle","Gimle BBK Bergen")},
+ ("PT","261","Proliga"):{5579:("Santo Andre","ABC Santo Andre"),939:("Lusitania","S.C. Lusitania")},
+ ("CH","100","SB League"):{1237:("Sdent BBC Nyon","Nyon"),1231:("Geneva Lions","Les Lions de Geneve")},
+ ("LT","60","LKL"):{2315:("Jonava","Jonavos")},
+ ("QA","77","QBL"):{963:("Al Sadd","Al Sadd Sports Club Doha")},
+ ("RO","78","Divizia A"):{970:("BC Steaua Bucuresti","CSA Steaua Bucuresti")},
+ ("CY","115","Division A"):{1397:("Paralimni","Enosis Neon Paralimni")},
+ ("PT","74","LPB"):{933:("Benfica","S.L. Benfica")},
+ ("DE","40","BBL"):{530:("Ludwigsburg","MHP Riesen Ludwigsburg")},
+ ("BG","113","NBL"):{6103:("Minyor","Miner 2015")},
+ ("BH","122","Premier League"):{1043:("Al Ittihad","Al Ittihad Bahrain"),959:("Al Ahli","Al Ahli Manama")},
+ ("AT","121","Austria Cup"):{1406:("St. Polten","UBC St. Polten"),82:("Dornbirn Lions","Raiffeisen Dornbirn Lions")},
+ ("ES","117","ACB"):{2337:("Obradoiro CAB","Obradoiro"),2329:("Barcelona","FC Barcelona"),2338:("Real Madrid","Real Madrid BC")},
+ ("SI","89","Liga Nova KBM"):{2261:("KK Triglav Kranj","Triglav")},
+ ("FI","37","Korisliiga"):{489:("Karhu Basket","Kauhajoen Karhu"),493:("Lahti Basketball","Lahti")},
+ ("LT","61","NKL"):{806:("Neptunas 2","Neptunas II"),809:("Rytas 2","Rytas II"),7968:("Alytaus Patriotai","Alytus Patriots")},
+ ("GR","44","A2"):{6174:("Komotini","GAS Komotinis"),7527:("Chalkida","AGE Chalkida")},
+ ("GR","45","Basket League"):{617:("Promitheas","Promitheas Patras"),590:("AS Karditsas","Karditsas"),610:("Kolossos Rhodes","Kolossos Rodou"),606:("Aris","Aris Thessaloniki")},
+ ("TR","104","Basketbol Süper Ligi"):{5505:("Denizli Basket","Yukatel Denizli")},
+ ("HR","227","Prva Liga"):{413:("Gorica","Velika Gorica"),412:("GKK Sibenka","Sibenka")},
+ ("HU","46","NB I A"):{629:("Szedeak","Spielplan Naturtex-SZTE-Szedeak")},
+ ("RU","82","VTB United League"):{1030:("Unics Kazan","BC Uniks Kazan"),1025:("Lokomotiv Kuban","BC Lokomotiv Kuban Krasnodar")},
+}.items():
+ for team_id,names in aliases.items():
+  BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).setdefault(team_id,names)
 def basketball_ncaa_gender_ok(f,row):
  # NCAA provider league IDs explicitly distinguish the two competitions.
  # Apply to every binding path, including the shared exact-name resolver.
@@ -337,6 +383,8 @@ def basketball_special_scope(f,row,scope):
  # These two observed labels are not generic regional or playoff rules.
  # Require the observed season for the MPBL stage and explicit women's
  # classification for the EuroCup label. Never infer a gender from a nickname.
+ if scope in {('LT','61','NKL'),('FI','37','Korisliiga')}:
+  return M['textkey'](row.get('gender')) in ('','men','male','m')
  if scope in BASKETBALL_DEC05_INTERNATIONAL_SCOPES:
   return f.get('season')=='2026-2027' and M['textkey'](row.get('gender')) in ('','men','male','m')
  if scope==('PH','426','MPBL'):
