@@ -195,3 +195,35 @@ assert env['raw_bad_daily'][0]['sourceConflicts'] is True
 assert not R['daily_projection'](env['raw_bad_daily'],idx,mapping,dt.date(2026,11,18))
 assert "ranks['daily_projection'](raw_bad_daily," in builder.read_text()
 print('PASS: raw daily archive observations reach ranking projection before duplicate collapse')
+
+# Authorized source export preparation does not touch the ranking store.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);src=p/'official.csv';folder=p/'inbox';store=p/'store.json'
+ sample=[dict(approved,discipline=d,bwfId='200+100' if d in ('MD','WD','XD') else '100',participantKey='',publishedDate='2026-11-24') for d in ('MS','WS','MD','WD','XD')]
+ def write_week_rows(items):
+  with src.open('w',encoding='utf-8',newline='') as f:
+   writer=csv.DictWriter(f,fieldnames=list(approved));writer.writeheader();writer.writerows(items)
+ write_week_rows(sample)
+ for auth in (False,None,'true'):
+  try:R['weekly_export']([src],dt.date(2026,11,30),auth)
+  except ValueError:pass
+  else:raise AssertionError('Unapproved export accepted')
+ payload=R['weekly_export']([src],dt.date(2026,11,30),True)
+ assert len(payload['rows'])==5 and not store.exists()
+ target=R['write_weekly_export'](payload,folder)
+ assert target.name=='bwf-weekly-2026-11-24.json'
+ assert R['write_weekly_export'](payload,folder)==target
+ stored,report=R['ingest_exports'](dt.date(2026,11,30),folder,store)
+ assert len(stored)==5 and report['acceptedFiles']==1
+ before=target.read_bytes()
+ write_week_rows([dict(r,rank=99) for r in sample])
+ try:R['write_weekly_export'](R['weekly_export']([src],dt.date(2026,11,30),True),folder)
+ except ValueError:pass
+ else:raise AssertionError('Existing export overwritten')
+ assert target.read_bytes()==before
+ for invalid in (sample[:-1],sample[:-1]+[dict(sample[-1],publishedDate='2026-11-25')],sample[:-1]+[dict(sample[-1],source='https://example.invalid/')]):
+  write_week_rows(invalid)
+  try:R['weekly_export']([src],dt.date(2026,11,30),True)
+  except ValueError:pass
+  else:raise AssertionError('Incomplete or unsupported weekly input accepted')
+print('PASS: authorized five-category export preparation, idempotent inbox and existing ingestion')

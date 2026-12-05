@@ -62,3 +62,7 @@ assert.equal(weeklyExport[1][7],null);
 assert(weeklyExport[0].includes('Weekly reference date'));
 assert(M.table([]).includes('เปลี่ยนจากสัปดาห์ก่อน'));
 console.log('PASS: weekly missing reference is not substituted with older publication');
+
+for(const host of ['https://bwfbadminton.com/','https://bwfbadminton.com/rankings/','https://bwf.tournamentsoftware.com/','https://extranet-api.bwf.sport/'])assert(M.rankingHealthHtml(null,{}).includes('href="'+host+'"'));
+assert(M.rankingHealthHtml(null,{}).includes('ไม่ใช่สถานะเชื่อมต่อ API'));
+console.log('PASS: official BWF source links remain distinct from measured connectivity');
