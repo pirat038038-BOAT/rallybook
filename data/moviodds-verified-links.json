@@ -78,6 +78,84 @@
       ],
       "note": "CVL women schedule citing federation feed and independent calendar agree on 19:00 Beijing / 11:00 UTC."
     },
+    "205114533": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Alanya Bld",
+        "away": "Galatasaray",
+        "league": "Türkiye Efeler League",
+        "kickoffUtc": "2026-12-05T13:00:00+00:00"
+      },
+      "fixture": {
+        "a": "Alanya",
+        "b": "Galatasaray Istanbul",
+        "competition": "Turkey. Efe League",
+        "startUtc": "2026-12-05T13:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b0ac281cdd963bcfc40fa4b",
+      "reversed": false,
+      "reviewedBy": "ChatGPT review of committed TVF fixture evidence and MoviOdds catalog",
+      "reviewedAt": "2026-12-05T07:02:10.664226+00:00",
+      "gender": "men",
+      "evidence": [
+        "https://fikstur.tvf.org.tr/Takvim",
+        "https://tvf.org.tr/icerik/sms-grup-efeler-liginde-9-hafta-basliyor-1"
+      ],
+      "note": "Exact ordered teams and UTC kickoff corroborated by existing reviewed TVF fixture manifest; source catalog snapshot 2026-12-05T07:02:10.664226+00:00. Official names: ON HOTELS ALANYA BELEDİYESPOR / GALATASARAY MADEŞ MOBİLYA. Identity only; no quote availability asserted."
+    },
+    "205114534": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "TFL Altekma",
+        "away": "Sultanbeyli Bld",
+        "league": "Türkiye Efeler League",
+        "kickoffUtc": "2026-12-05T13:00:00+00:00"
+      },
+      "fixture": {
+        "a": "TFL Altekma",
+        "b": "Sultanbeyli Belediyespor",
+        "competition": "Turkey. Efe League",
+        "startUtc": "2026-12-05T13:00:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b0ac281cdd963bcfc40fa48",
+      "reversed": false,
+      "reviewedBy": "ChatGPT review of committed TVF fixture evidence and MoviOdds catalog",
+      "reviewedAt": "2026-12-05T07:02:10.664226+00:00",
+      "gender": "men",
+      "evidence": [
+        "https://fikstur.tvf.org.tr/Takvim",
+        "https://tvf.org.tr/icerik/sms-grup-efeler-liginde-9-hafta-basliyor-1"
+      ],
+      "note": "Exact ordered teams and UTC kickoff corroborated by existing reviewed TVF fixture manifest; source catalog snapshot 2026-12-05T07:02:10.664226+00:00. Official names: ALTEKMA / SULTANBEYLİ BELEDİYE SPOR. Identity only; no quote availability asserted."
+    },
+    "205114536": {
+      "sport": "volleyball",
+      "status": "approved",
+      "source": {
+        "home": "Fenerbahce",
+        "away": "Onikisubat Bld",
+        "league": "Türkiye Efeler League",
+        "kickoffUtc": "2026-12-05T13:30:00+00:00"
+      },
+      "fixture": {
+        "a": "Fenerbahce",
+        "b": "Onikisubat",
+        "competition": "Turkey. Efe League",
+        "startUtc": "2026-12-05T13:30:00+00:00"
+      },
+      "matchId": "betapilive-volleyball-6b0ac281cdd963bcfc40fa4d",
+      "reversed": false,
+      "reviewedBy": "ChatGPT review of committed TVF fixture evidence and MoviOdds catalog",
+      "reviewedAt": "2026-12-05T07:02:10.664226+00:00",
+      "gender": "men",
+      "evidence": [
+        "https://fikstur.tvf.org.tr/Takvim",
+        "https://tvf.org.tr/icerik/sms-grup-efeler-liginde-9-hafta-basliyor-1"
+      ],
+      "note": "Exact ordered teams and UTC kickoff corroborated by existing reviewed TVF fixture manifest; source catalog snapshot 2026-12-05T07:02:10.664226+00:00. Official names: FENERBAHÇE MEDICANA / AKEDAŞ ONİKİŞUBAT BELEDİYE SPOR. Identity only; no quote availability asserted."
+    },
     "205123796": {
       "sport": "volleyball",
       "status": "approved",
