@@ -305,97 +305,7 @@ def catalogue_doubles_audit(catalogue):
     counts=collections.Counter()
     for item in catalogue.get('sourceCatalog',[]):
         league=item.get('league')
-        if not isinstance(league,str) or not re.search(r' (?:MD|WD|XD)
-    counts=collections.Counter()
-    conflicts=[]
-    catalogue_conflicts=[]
-    groups={key:{} for key in ('edition','level','country','gender','discipline','source','competitionType')}
-    fields=('identity','surface','prize','both','weeklyIdentity','catalogueTitle','specificCourt','rankAB','priceAB','completed','winner','withSetScore','round')
-    for row in doc['matches']:
-        event=doc['events'].get(row[2],{})
-        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
-        detail=proof.get('matchFields') or {}
-        if proof.get('catalogueTournamentConflict'):
-            catalogue_conflicts.append(row[0])
-        external=proof.get('catalogueTournament') or {}
-        has_surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](event)
-        if detail.get('surface') and EDITIONS['verified_surface'](event) and event['surface'] not in ('MIXED',detail['surface']):
-            conflicts.append(row[0])
-        has_prize=EDITIONS['valid_prize'](event)
-        completed=row[5]=='completed'
-        def pair(values):
-            return isinstance(values,list) and len(values)==2
-        rank=row[13] if len(row)>13 else []
-        ranked = pair(rank) and all(type(n) is int and n>0 for n in rank)
-        if row[10]=='doubles':
-            teams=[doc['players'].get(k,{}).get('members') or [] for k in row[3:5]]
-            ranked=all(len(team)==2 and all(type(m.get('matchRank')) is int and m['matchRank']>0 and
-                       '0000'<(m.get('matchRankDate') or '')<=doc['date'] for m in team) for team in teams)
-        stats=dict(matches=1,identity=int(bool(EDITIONS['exact_edition'](event) or external)),
-                   surface=int(has_surface),prize=int(has_prize),both=int(has_prize and has_surface),
-                   catalogueTitle=int(bool(external)),
-                   specificCourt=int(has_surface and (detail.get('surface') or event.get('surface'))!='MIXED'),
-                   weeklyIdentity=int(bool(EDITIONS['exact_edition'](event)) and '/utr-' not in event.get('url','')),
-                   rankAB=int(ranked),
-                   priceAB=int(pair(row[8]) and all(type(n) in (int,float) and n>1 for n in row[8])),
-                   completed=int(completed),winner=int(completed and type(row[6]) is int and row[6] in (1,2)),
-                   withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
-                   round=int(bool(row[9] or detail.get('round'))))
-        counts.update(stats)
-        gender=external.get('gender') or row[15] or event.get('gender')
-        competition_type={('women','singles'):'WS',('men','singles'):'MS',
-                          ('women','doubles'):'WD',('men','doubles'):'MD',
-                          ('mixed','doubles'):'XD'}.get((gender,row[10]),'unknown')
-        for key,value in zip(groups,(external.get('title') or row[2],external.get('level') or event.get('level'),event.get('country') or event.get('hostName'),external.get('gender') or row[15] or event.get('gender'),row[10],'TennisExplorer + MoviOdds' if external else 'TennisExplorer',competition_type)):
-            groups[key].setdefault(value or 'unknown',collections.Counter()).update(stats)
-    def metrics(totals):
-        result={}
-        for key in fields:
-            n=totals['completed' if key in ('winner','withSetScore') else 'matches']
-            result[key]={'total':n,'known':totals[key],'missing':n-totals[key],'pct':round(100*totals[key]/n,2) if n else None}
-        return result
-    grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
-    return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
-            'setScoreBasis':'Completed matches with at least one recorded set score.'}
-
-
-def update(today, cache, daily=DAILY):
-    catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
-    catalogue=json.loads(catalogue_path.read_bytes()) if catalogue_path.exists() else {}
-    for offset in range(-2,4):
-        day=(today+dt.timedelta(days=offset)).isoformat()
-        path=daily/'dates'/(day+'.json.gz')
-        if not path.exists():continue
-        doc=json.loads(gzip.decompress(path.read_bytes()))
-        counts=recover(doc,cache)
-        counts['catalogueTitles']=apply_catalogue(doc,catalogue)
-        counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','rankingAndCountryUpdates')):
-            save(path,doc)
-            if path.with_suffix('').exists():save(path.with_suffix(''),doc)
-        report=quality(doc)
-        report['snapshotUpdatedAt']=doc.get('updatedAt')
-        destination=daily/'quality'
-        destination.mkdir(exist_ok=True)
-        save(destination/(day+'.json'),report)
-        if offset==0:
-            report['generatedAt']=dt.datetime.now(TZ).isoformat()
-            index=json.loads((daily/'index.json').read_bytes())
-            audit=json.loads((daily/'reconciliation-report.json').read_bytes())
-            report['lastSuccessfulFixtureUpdate']=index.get('lastSuccessAt') or index.get('updatedAt')
-            report['sourceErrors']=audit.get('sourceFailures',[])+audit.get('detailFailures',[])
-            report['listingAudit']=audit.get('listingIdentityAudit')
-            report['bookmakerAndQuotaReport']='odds-history/free-quota-plan.json'
-            report['catalogueDoublesAudit']={**catalogue_doubles_audit(catalogue),'checkedAt':catalogue.get('checkedAt'),
-                                            'basis':'Source catalogue batch, not daily fixture coverage; candidates are not confirmed matches.'}
-            save(daily/'tennis-match-quality.json',report)
-        print('Tennis match detail fields',day,dict(counts),flush=True)
-
-
-if __name__=='__main__':
-    update(dt.datetime.now(TZ).date(),pathlib.Path('/tmp/rally-market-cache'))
-,league):
+        if not isinstance(league,str) or not league.endswith((' MD',' WD',' XD')):
             continue
         counts['rows']+=1
         if not catalogue_doubles_draw(league):
@@ -491,6 +401,8 @@ def update(today, cache, daily=DAILY):
             report['sourceErrors']=audit.get('sourceFailures',[])+audit.get('detailFailures',[])
             report['listingAudit']=audit.get('listingIdentityAudit')
             report['bookmakerAndQuotaReport']='odds-history/free-quota-plan.json'
+            report['catalogueDoublesAudit']={**catalogue_doubles_audit(catalogue),'checkedAt':catalogue.get('checkedAt'),
+                                            'basis':'Source catalogue batch, not daily fixture coverage; candidates are not confirmed matches.'}
             save(daily/'tennis-match-quality.json',report)
         print('Tennis match detail fields',day,dict(counts),flush=True)
 
