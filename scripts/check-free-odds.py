@@ -1555,3 +1555,45 @@ assert lg['next_4_to_7_days']['rows'][0]['gapTo80']==2
 assert lg['next_4_to_7_days']['rows'][1]['gapTo80']==0
 assert len(M['football_league_gap_summary']([{'league':str(i),'kickoffUtc':'2026-12-09T14:00:00Z','state':'unmatched'} for i in range(60)],league_stamp)['next_4_to_7_days']['rows'])==50
 print('PASS aggregate league gap ranking by Bangkok horizon and bounded publication')
+
+
+# Retained MoviOdds board 10:13 ICT and canonical Dec 9/10 Bangkok dates.
+# These are archived fixture observations, not externally verified schedules.
+ucl_cases=[
+ ('08','17:45','Villarreal','Sabah','Villarreal','Sabah FK'),
+ ('08','17:45','Viking FK','Feyenoord','Viking FK','Feyenoord Rotterdam'),
+ ('08','20:00','Bayern Munich','Slavia Prague','Bayern Munich','Slavia Prague'),
+ ('08','20:00','Barcelona','Man City','Barcelona','Manchester City'),
+ ('08','20:00','Roma','Sporting','AS Roma','Sporting CP'),
+ ('08','20:00','Aston Villa','PSG','Aston Villa','Paris Saint-Germain'),
+ ('08','20:00','Man Utd','RB Leipzig','Manchester United','RB Leipzig'),
+ ('08','20:00','Napoli','Club Brugge','Napoli','Club Brugge'),
+ ('08','20:00','AEK Athens','Galatasaray','AEK Athens','Galatasaray'),
+ ('09','17:45','Real Betis','Como','Real Betis','Como'),
+ ('09','17:45','Slovan Bratislava','Shakhtar Donetsk','Slovan Bratislava','Shakhtar Donetsk'),
+ ('09','20:00','Liverpool','FC Porto','Liverpool','FC Porto'),
+ ('09','20:00','Arsenal','Real Madrid','Arsenal','Real Madrid'),
+ ('09','20:00','Borussia Dortmund','Inter Milan','Borussia Dortmund','Internazionale'),
+ ('09','20:00','PSV','Atletico Madrid','PSV Eindhoven','Atlético Madrid'),
+ ('09','20:00','VfB Stuttgart','Lille','VfB Stuttgart','Lille'),
+ ('09','20:00','LASK Linz','Fenerbahce','LASK Linz','Fenerbahce'),
+ ('09','20:00','Lens','Bodo/Glimt','Lens','Bodo/Glimt'),
+]
+ucl_pairs=[]
+for i,(daynum,clock,h,a,x,y) in enumerate(ucl_cases):
+ t='2026-12-'+daynum+'T'+clock+':00Z'
+ m=dict(id='ucl-source-'+str(i),league='UEFA Champions League',home=h,away=a,kickoff_utc=t)
+ r=dict(id='ucl-fixture-'+str(i),competition='UEFA Champions League, League Phase',a=x,b=y,start=t)
+ ucl_pairs.append((m,r))
+valid,links,reasons=M['resolve_board']([m for m,r in ucl_pairs],[r for m,r in ucl_pairs],'football',{})
+assert len(valid)==len(links)==18 and not reasons,(len(links),reasons)
+for m,r in ucl_pairs:
+ def lookup(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert lookup(m,[r])['id']==r['id']
+ assert lookup({**m,'home':m['away'],'away':m['home']},[r])['_movioddsReversed']
+ assert not lookup(m,[r,{**r,'id':'duplicate'}])
+ assert not lookup(m,[{**r,'sourceConflicts':['test']}])
+ assert not lookup(m,[{**r,'start':(M['instant'](r['start'])+dt.timedelta(minutes=2)).isoformat()}])
+ for wrong in ('UEFA Europa League, League Phase','UEFA Conference League, League Phase','UEFA Womens Champions League, League Phase','UEFA Youth League','AFC Champions League Elite, League Stage','UEFA Champions League, Qualification'):
+  assert not lookup(m,[{**r,'competition':wrong}])
+print('PASS 18 retained UCL league-phase fixture identities, duplicate, reverse, scope and kickoff guards')
