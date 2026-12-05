@@ -571,3 +571,37 @@ assert fields['quality'](fixture)['metrics']['prize']['known']==0
 assert fields['quality'](fixture)['metrics']['surface']['known']==0
 assert fields['apply_utr_locations'](fixture,cat,retained)==0
 print('Passed retained exact profile UTR location recovery with no weekly edition, surface or prize imputation.')
+
+
+# Exact ranking names are additional evidence, not a replacement for archived profiles.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    fixture['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+    fixture['matches'][0][15]='men';fixture['matches'][0][16]={}
+    fixture['players']['player/a']['name']='Alpha P.'
+    fixture['players']['player/b']['name']='Player Bravo'
+    url='https://www.tennisexplorer.com/player/a/'
+    cat=dict(catalogue,sourceCatalog=[entry])
+    def publication(date,gender,players,source=None):
+        draw='singles'
+        data={'complete':True,'date':date,'gender':gender,'discipline':draw,'source':source or 'https://www.tennisexplorer.com/ranking/'+('atp-men' if gender=='men' else 'wta-women')+'/?date='+date+'&t='+draw,'players':players}
+        (directory/f'{date}-{gender}-{draw}.json.gz').write_bytes(gzip.compress(json.dumps(data).encode()))
+    publication('2026-11-30','men',{url:{'name':'Player Alpha','rank':100}})
+    assert not fields['ranking_profile_names'](directory,fixture['date'],dt.date(2026,12,5),{})
+    publication('2026-11-30','women',{})
+    names=fields['ranking_profile_names'](directory,fixture['date'],dt.date(2026,12,5),{})
+    assert names[url]==['Player Alpha']
+    assert fields['catalogue_tournaments'](fixture,cat,None,names)
+    assert not fields['catalogue_tournaments'](fixture,cat,{url:{'name':'Peter Alpha'}},names)
+    publication('2026-12-07','men',{url:{'name':'Peter Alpha','rank':100}})
+    publication('2026-12-07','women',{})
+    assert fields['ranking_profile_names'](directory,fixture['date'],dt.date(2026,12,8),{})[url]==['Player Alpha']
+    before=copy.deepcopy(fixture)
+    assert fields['catalogue_identity_audit'](fixture,cat,None,names)['byReason']['eligible_exact_binding']['matches']==1
+    assert fixture==before
+    publication('2026-11-23','men',{url:{'name':'Peter Alpha','rank':100}})
+    publication('2026-11-23','women',{})
+    names=fields['ranking_profile_names'](directory,fixture['date'],dt.date(2026,12,5),{})
+    assert not fields['catalogue_tournaments'](fixture,cat,None,names)
+print('Passed exact ranking full-name recovery, incomplete publications, conflicting profiles, future cutoff and read-only audit.')

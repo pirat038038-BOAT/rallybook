@@ -361,7 +361,30 @@ def bound_team_members(team):
     return members
 
 
-def exact_profile_names(doc,profile_catalog=None):
+def ranking_profile_names(directory,day,today,cache):
+    """Read recent exact URL/full-name observations without assigning any match rank."""
+    date=min(dt.date.fromisoformat(day),today)
+    week=date-dt.timedelta(days=date.weekday())
+    names=collections.defaultdict(list)
+    for age in (0,7,14,21):
+        stamp=(week-dt.timedelta(days=age)).isoformat()
+        for draw in ('singles','doubles'):
+            key=(stamp,draw)
+            if key not in cache:cache[key]=weekly_publications(directory,stamp,draw)
+            tables=cache[key]
+            if set(tables)!={'men','women'}:continue
+            if any(tables[g]['source']!='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+stamp+'&t='+draw for g in tables):continue
+            for table in tables.values():
+                for url,p in table['players'].items():
+                    if canonical_profile_url(url)!=url or not isinstance(p,dict):continue
+                    if 'url' in p and canonical_profile_url(p['url'])!=url:continue
+                    rank=p.get('rank');name=p.get('name')
+                    if type(rank) is int and rank>0 and isinstance(name,str) and ODDS['team_key'](name,'tennis','').startswith('fulltokens:'):
+                        names[url].append(name)
+    return names
+
+
+def exact_profile_names(doc,profile_catalog=None,ranking_names=None):
     """Reuse full names from exact daily and retained profile URLs, never initials alone."""
     observations=collections.defaultdict(dict)
     wanted=set()
@@ -399,13 +422,16 @@ def exact_profile_names(doc,profile_catalog=None):
         if not isinstance(team,dict) or ('url' in team and team['url']!=url):continue
         for member in bound_team_members({**team,'url':url}):
             observe(member)
+    for url in sorted(wanted):
+        for name in (ranking_names or {}).get(url,[]):
+            observe({'url':url,'name':name})
     return {url:next(iter(names.values())) for url,names in observations.items() if len(names)==1}
 
 
-def catalogue_fixture_rows(doc,profile_catalog=None):
+def catalogue_fixture_rows(doc,profile_catalog=None,ranking_names=None):
     """Expand abbreviated names with exact URL-bound, unambiguous same-day evidence."""
     rows={r[0]:r for r in doc['matches']}
-    profile_names=exact_profile_names(doc,profile_catalog)
+    profile_names=exact_profile_names(doc,profile_catalog,ranking_names)
     def resolved(p):
         name=p.get('name')
         if isinstance(name,str) and ODDS['team_key'](name,'tennis','').startswith('fulltokens:'):
@@ -439,15 +465,15 @@ def catalogue_fixture_rows(doc,profile_catalog=None):
         yield match
 
 
-def catalogue_identity_audit(doc,catalogue,profile_catalog=None):
+def catalogue_identity_audit(doc,catalogue,profile_catalog=None,ranking_names=None):
     """Explain missing identity without authorizing relaxed matching or new prices."""
-    candidates=catalogue_tournaments(doc,catalogue,profile_catalog)
+    candidates=catalogue_tournaments(doc,catalogue,profile_catalog,ranking_names)
     source=collections.defaultdict(list)
     for item in catalogue.get('sourceCatalog',[]):
         pair=catalogue_pair_signature(item.get('home'),item.get('away'))
         start=ODDS['instant'](item.get('kickoffUtc'))
         if pair and start:source[pair].append((start,item))
-    canonical={m['id']:m for m in catalogue_fixture_rows(doc,profile_catalog)}
+    canonical={m['id']:m for m in catalogue_fixture_rows(doc,profile_catalog,ranking_names)}
     groups=collections.defaultdict(list)
     for row in doc['matches']:
         if doc['events'].get(row[2],{}).get('eventIdentity')!='unlinked_source_group':continue
@@ -481,14 +507,14 @@ def catalogue_conflicting_ids(catalogue):
     return {sid for sid,values in observations.items() if len(values)>1}
 
 
-def catalogue_tournaments(doc, catalogue,profile_catalog=None):
+def catalogue_tournaments(doc, catalogue,profile_catalog=None,ranking_names=None):
     """Link explicitly named draws by all full names and exact start."""
     if catalogue.get('sport') != 'tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
         return {}
     signature=catalogue_pair_signature
     conflicting_ids=catalogue_conflicting_ids(catalogue)
     canonical = collections.defaultdict(list)
-    for match in catalogue_fixture_rows(doc,profile_catalog):
+    for match in catalogue_fixture_rows(doc,profile_catalog,ranking_names):
         pair = signature(match['a'], match['b'])
         if pair:
             canonical[pair].append(match)
@@ -538,11 +564,11 @@ def catalogue_batch_timestamp(catalogue):
     return ODDS['instant'](checked)
 
 
-def apply_catalogue(doc, catalogue,profile_catalog=None):
+def apply_catalogue(doc, catalogue,profile_catalog=None,ranking_names=None):
     checked = catalogue_batch_timestamp(catalogue)
     if checked is None:
         return 0
-    candidates = catalogue_tournaments(doc, catalogue,profile_catalog)
+    candidates = catalogue_tournaments(doc, catalogue,profile_catalog,ranking_names)
     observed_ids = {v.get('sourceMatchId') for v in catalogue.get('sourceCatalog', [])}
     changed = 0
     for row in doc['matches']:
@@ -604,14 +630,14 @@ def catalogue_draw_audit(catalogue):
     return {k:result.get(k,{'observations':0,'insufficientNames':0,'unsupportedDraw':0}) for k in ('MD','WD','XD')}
 
 
-def utr_catalogue_locations(doc,catalogue,profile_catalog=None):
+def utr_catalogue_locations(doc,catalogue,profile_catalog=None,ranking_names=None):
     """Recover a source location label, not an official weekly tournament ID."""
     if catalogue.get('sport')!='tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
         return {}
     conflicting_ids=catalogue_conflicting_ids(catalogue)
     rows={r[0]:r for r in doc['matches']}
     canonical=collections.defaultdict(list)
-    for m in catalogue_fixture_rows(doc,profile_catalog):
+    for m in catalogue_fixture_rows(doc,profile_catalog,ranking_names):
         pair=catalogue_pair_signature(m['a'],m['b'])
         if pair:canonical[pair].append(m)
     source_pairs=collections.defaultdict(set)
@@ -649,11 +675,11 @@ def utr_catalogue_locations(doc,catalogue,profile_catalog=None):
     return result
 
 
-def apply_utr_locations(doc,catalogue,profile_catalog=None):
+def apply_utr_locations(doc,catalogue,profile_catalog=None,ranking_names=None):
     checked=catalogue_batch_timestamp(catalogue)
     if checked is None:
         return 0
-    matches=utr_catalogue_locations(doc,catalogue,profile_catalog)
+    matches=utr_catalogue_locations(doc,catalogue,profile_catalog,ranking_names)
     observed={item.get('sourceMatchId') for item in catalogue.get('sourceCatalog',[])}
     changed=0
     for row in doc['matches']:
@@ -876,14 +902,16 @@ def update(today, cache, daily=DAILY):
     except (OSError,ValueError):
         profile_catalog={}
     reviewed=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_bytes())
+    ranking_cache={}
     for offset in range(-2,4):
         day=(today+dt.timedelta(days=offset)).isoformat()
         path=daily/'dates'/(day+'.json.gz')
         if not path.exists():continue
         doc=json.loads(gzip.decompress(path.read_bytes()))
         counts=recover(doc,cache)
-        counts['catalogueTitles']=apply_catalogue(doc,catalogue,profile_catalog)
-        counts['utrLocations']=apply_utr_locations(doc,catalogue,profile_catalog)
+        ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
+        counts['catalogueTitles']=apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
+        counts['utrLocations']=apply_utr_locations(doc,catalogue,profile_catalog,ranking_names)
         counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesTypeUpdates']=apply_doubles_type(doc,daily/'rankings',today)
@@ -894,7 +922,7 @@ def update(today, cache, daily=DAILY):
         report=quality(doc)
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
-        report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog)
+        report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog,ranking_names)
         report['catalogueIdentityAudit']['batchValid']=catalogue_valid
         if not catalogue_valid:
             report['catalogueIdentityAudit']['basis']='No valid tennis source batch; absence cannot establish a coverage gap or revoke retained proof.'
