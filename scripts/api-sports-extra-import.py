@@ -109,6 +109,9 @@ BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("BH","122","Premier League")]=tuple(dict.
 BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("AT","121","Austria Cup")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("AT","121","Austria Cup"),())+("Austria Cup",)))
 BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("ES","117","ACB")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("ES","117","ACB"),())+("Spain. Liga ACB",)))
 BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("SI","89","Liga Nova KBM")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("SI","89","Liga Nova KBM"),())+("Slovenia. Liga OTP banka",)))
+# Third international review: specific observed competition labels only.
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("GE","39","Superleague")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("GE","39","Superleague"),())+("Georgia. Superliga",)))
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("DK","129","Denmark Cup")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("DK","129","Denmark Cup"),())+("Denmark Cup",)))
 for scope,labels in BASKETBALL_DEC05_INTERNATIONAL_SCOPES.items():
  BASKETBALL_SCOPED_LEAGUES[scope]=tuple(dict.fromkeys(BASKETBALL_SCOPED_LEAGUES.get(scope,())+labels))
 def basketball_country_qualified_league(f,row):
@@ -361,6 +364,14 @@ for scope,aliases in {
  ("HR","227","Prva Liga"):{413:("Gorica","Velika Gorica"),412:("GKK Sibenka","Sibenka")},
  ("HU","46","NB I A"):{629:("Szedeak","Spielplan Naturtex-SZTE-Szedeak")},
  ("RU","82","VTB United League"):{1030:("Unics Kazan","BC Uniks Kazan"),1025:("Lokomotiv Kuban","BC Lokomotiv Kuban Krasnodar")},
+}.items():
+ for team_id,names in aliases.items():
+  BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).setdefault(team_id,names)
+# Third international review: exact provider IDs, CI run 47474949860.
+for scope,aliases in {
+ ("GE","39","Superleague"):{511:("Kutaisi","Kutaisi 2010")},
+ ("DK","129","Denmark Cup"):{8177:("OMAGO CPH Basketball","Omago"),2664:("Vejen","Vejen 81"),469:("Randers","Randers Cimbria")},
+ ("LT","61","NKL"):{7969:("Kedainiai BC","Kedainiai")},
 }.items():
  for team_id,names in aliases.items():
   BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).setdefault(team_id,names)
@@ -972,6 +983,40 @@ def basketball_alias_proposals(valid,primary,espn_extended=False):
   proposals[str(f['id'])]={**row,'_movioddsReversed':reverse,'_movioddsMappingMode':'api_basketball_observed_team_id_alias'}
  return proposals
 
+# Reviewed completed fixture evidence, not a general competition alias.
+# Broad labels and season anomalies may be linked only to the specific observed
+# source/canonical IDs with exact names, timestamp and matching final result.
+BASKETBALL_REVIEWED_FINAL_FIXTURES={
+ "535209":{'day':"2026-12-04",'leagueId':"152",'league':"Governors Cup",'country':"Philippines",'season':"2025",'teamIds':[2767,2776],'teams':["Barangay Ginebra San Miguel","TNT Tropang 5G"],'start':"2026-12-04T09:15:00+00:00",'score':[90,96],'canonicalId':"betapilive-basketball-6b09131acdd963bcfc3da56e",'canonicalTeams':["Barangay Ginebra San Miguel","TNT Tropang 5G"],'competition':"Philippines. Governors Cup (Play-off)",'reversed':False},
+ "535210":{'day':"2026-12-04",'leagueId':"152",'league':"Governors Cup",'country':"Philippines",'season':"2025",'teamIds':[4899,2771],'teams':["Converge FiberXers","NLEX Road Warriors"],'start':"2026-12-04T11:30:00+00:00",'score':[117,118],'canonicalId':"betapilive-basketball-6b09131acdd963bcfc3da56d",'canonicalTeams':["Converge Fiberxers","Nlex Road Warriors"],'competition':"Philippines. Governors Cup (Play-off)",'reversed':False},
+ "522679":{'day':"2026-12-04",'leagueId':"31",'league':"CBA",'country':"China",'season':"2026-2027",'teamIds':[427,436],'teams':["Jiangsu Dragons","Sichuan"],'start':"2026-12-04T11:35:00+00:00",'score':[87,73],'canonicalId':"betapilive-basketball-6ae723537762417de8accc37",'canonicalTeams':["Jiangsu Dragons","Sichuan Blue Whales"],'competition':"China Championship",'reversed':False},
+ "522681":{'day':"2026-12-04",'leagueId':"31",'league':"CBA",'country':"China",'season':"2026-2027",'teamIds':[3187,430],'teams':["Ningbo Rockets","Nanjing Tongxi"],'start':"2026-12-04T11:35:00+00:00",'score':[106,110],'canonicalId':"betapilive-basketball-6ae7232a7762417de8accbcf",'canonicalTeams':["Ningbo Rockets","Nanjing Monkey King"],'competition':"China Championship",'reversed':False},
+ "535338":{'day':"2026-12-04",'leagueId':"110",'league':"Liga Uruguaya",'country':"Uruguay",'season':"2026-2027",'teamIds':[5515,2992],'teams':["Union Atletica","Defensor"],'start':"2026-12-04T00:30:00+00:00",'score':[95,78],'canonicalId':"betapilive-basketball-6b09130ecdd963bcfc3da560",'canonicalTeams':["Union Atletica","Defensor Sporting"],'competition':"Uruguay Championship",'reversed':False},
+ "535340":{'day':"2026-12-05",'leagueId':"110",'league':"Liga Uruguaya",'country':"Uruguay",'season':"2026-2027",'teamIds':[7998,6286],'teams':["Larranaga","Penarol"],'start':"2026-12-05T00:30:00+00:00",'score':[75,88],'canonicalId':"betapilive-basketball-6b0ac6facdd963bcfc4105ab",'canonicalTeams':["Larranaga","Penarol Montevideo"],'competition':"Uruguay Championship",'reversed':False},
+}
+def basketball_reviewed_final_proposals(valid,primary):
+ proposals={}
+ for f in valid:
+  sid=str(f['id']);e=BASKETBALL_REVIEWED_FINAL_FIXTURES.get(sid)
+  if not e or f.get('status') not in ('FT','AOT'):continue
+  if (f.get('leagueId'),f.get('league'),f.get('season'),f.get('country'))!=(e['leagueId'],e['league'],e['season'],e['country']):continue
+  if [f.get('homeId'),f.get('awayId')]!=e['teamIds'] or [f.get('home'),f.get('away')]!=e['teams']:continue
+  stamp=instant(f.get('kickoff_utc'))
+  if not stamp or stamp!=instant(e['start']) or f.get('reportedTotal')!=e['score']:continue
+  # Any competing canonical representation of the observed pair vetoes the link.
+  expected={M['textkey'](v) for v in e['canonicalTeams']}
+  candidates=[r for r in primary if instant(r.get('start'))==stamp and {M['textkey'](r.get('a')),M['textkey'](r.get('b'))}==expected]
+  if len(candidates)!=1:continue
+  r=candidates[0]
+  if r.get('id')!=e['canonicalId'] or r.get('date')!=e['day'] or r.get('sourceConflicts'):continue
+  if M['country_key'](r.get('country'))!=M['country_key'](e['country']) or r.get('competition')!=e['competition']:continue
+  if [r.get('a'),r.get('b')]!=e['canonicalTeams'] or r.get('status')!='completed' or M['textkey'](r.get('gender')) not in ('','men','male','m'):continue
+  score=r.get('score')
+  if not isinstance(score,list) or len(score)!=2 or not all(type(v) is int or isinstance(v,str) and v.isascii() and v.isdecimal() and len(v)<5 for v in score):continue
+  if [int(v) for v in score]!=(e['score'][::-1] if e['reversed'] else e['score']):continue
+  proposals[sid]={**r,'_movioddsReversed':e['reversed'],'_movioddsMappingMode':'api_basketball_reviewed_final_fixture'}
+ return proposals
+
 def resolve_games(sources,primary,sport):
  valid,links,reasons=M['resolve_board'](sources,primary,sport,{})
  if sport!='basketball':return valid,links,reasons
@@ -1053,6 +1098,15 @@ def resolve_games(sources,primary,sport):
   if row['id'] in occupied or row_counts[row['id']]!=1 or proposed[row['id']]!=1:continue
   if base_proposals[row['id']]-{sid}:continue
   if not basketball_espn_ncaa_scope(by_id[sid],row) or not basketball_ncaa_gender_ok(by_id[sid],row):continue
+  links[sid]=row
+  occupied.add(row['id'])
+ # Last additive pass: reviewed completed fixtures only; preserve all earlier links.
+ reviewed=basketball_reviewed_final_proposals(valid,primary)
+ reviewed_targets=Counter(r['id'] for r in reviewed.values())
+ for sid,row in reviewed.items():
+  if sid in links or sid in reasons or counts[sid]!=1:continue
+  if row_counts[row['id']]!=1 or reviewed_targets[row['id']]!=1 or row['id'] in occupied or base_proposals[row['id']]-{sid}:continue
+  if source_identities[M['identity'](by_id[sid].get('home'),by_id[sid].get('away'),by_id[sid].get('kickoff_utc'))]!=1:continue
   links[sid]=row
   occupied.add(row['id'])
  return valid,links,reasons
