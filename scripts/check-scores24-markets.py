@@ -241,3 +241,23 @@ for patch in (dict(bookmakerStatus='confirmed'),dict(sourceMatchId='other'),dict
 for patch in (dict(status='live'),dict(status='completed'),dict(sourceConflicts=['disputed']),dict(aId='changed')):
  assert try_keep(row=dict(fixture,**patch))==(0,[unknown])
 print('PASS volleyball independently verified named board evidence survives unnamed detail without timestamp or bookmaker inference')
+
+# A newer unnamed detail must not replace the selected fresh named board
+# quote. Preserve the old timestamp and reject mismatched fixture proof.
+choose=C['select_price'];check=C['volleyball_named_current']
+now=dt.datetime.fromisoformat('2026-12-05T11:46:00+07:00')
+vrow=dict(fixture,sourceContexts=[dict(m['sourceContexts'][0],provider='Scores24',providerMatchId=named['sourceMatchId'],teamIds=named['teamIds'],sourceTeamIds=named['sourceTeamIds'])],priceQuotes=[copy.deepcopy(unknown),copy.deepcopy(named)])
+assert check(vrow,named,now)
+chosen=choose(copy.deepcopy(vrow),now)
+assert chosen['priceInfo']==named and chosen['prices']==[s['price'] for s in named['sides']]
+assert chosen['priceQuotes']==vrow['priceQuotes']
+for patch in (dict(checkedAt='2026-12-05T10:45:59+07:00'),dict(sourceMatchId='other'),dict(rowBinding=dict(binding,aId='wrong')),dict(stage='live'),dict(identityVerified=False),dict(bookmakerStatus='not_disclosed'),dict(sides=[{'price':1.8,'bookmaker':'null'},{'price':2.1,'bookmaker':'null'}])):
+ assert not check(vrow,dict(named,**patch),now)
+assert not check(dict(vrow,sourceContexts=[]),named,now)
+assert not check(dict(vrow,sourceConflicts=['disputed']),named,now)
+assert not check(dict(vrow,status='live'),named,now)
+assert not check(dict(vrow,start='2026-12-05T11:00:00+07:00'),named,now)
+# Without a fresh verified alternative, existing selection behavior is unchanged.
+stale=dict(named,checkedAt='2026-12-05T10:00:00+07:00')
+assert choose(dict(vrow,priceQuotes=[stale,unknown]),now)['priceInfo']==unknown
+print('PASS volleyball preferred named current price preserves original observation and exact source identity')
