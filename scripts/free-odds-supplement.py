@@ -45,6 +45,28 @@ def quota_slot_status(ledger,t,last,configured):
   'reservedThisMonth':month_used,'remainingMonthly':max(0,MONTH_CAP-month_used),
   'nextHourUtc':(t.astimezone(dt.timezone.utc).replace(minute=0,second=0,microsecond=0)+dt.timedelta(hours=1)).isoformat()}
 
+def football_api_readiness(last,ledger,t,configured,publication_approved):
+ # Only aggregate diagnostics leave the private probe. An authenticated
+ # probe is not publication permission, coverage, or a guarantee of capacity.
+ last=last if isinstance(last,dict) else {}
+ slots=ledger.get('slots',{}) if isinstance(ledger,dict) else {}
+ utc_day=t.astimezone(dt.timezone.utc).date().isoformat()
+ used=sum(v for k,v in slots.items() if isinstance(k,str) and k.startswith(utc_day+'T') and type(v) is int and 0<=v<=90) if isinstance(slots,dict) else None
+ attempted=instant(last.get('attemptedAt'))
+ today=bool(attempted and attempted<=t and attempted.astimezone(dt.timezone.utc).date().isoformat()==utc_day)
+ mode='disabled' if not configured else 'approved_supplement' if publication_approved else 'private_probe'
+ status=last.get('status') if today and last.get('status') in ('ok','stopped','failed','started') else 'not_checked_today'
+ if not configured:status='disabled'
+ result={'mode':mode,'status':status,'attemptedAt':attempted.isoformat() if attempted and attempted<=t else None,
+  'reservedToday':used,'internalDailyCap':90,'remainingInternalDaily':max(0,90-used) if used is not None else None,
+  'publicationApproved':bool(publication_approved),'privateProbeDailyCap':1,'approvedHourlyCap':3,
+  'providerDayBlocked':last.get('blockedDay')==utc_day}
+ if today and last.get('mode')=='private_probe' and status=='ok':
+  for src,dst in (('results','probePageResults'),('pages','probePages'),('remaining','providerRemainingAtProbe')):
+   v=last.get(src)
+   if type(v) is int and 0<=v<=100000:result[dst]=v
+ return result
+
 def football_source_freshness(mapping,t):
  checked=instant(mapping.get('sourceCheckedAt')) if isinstance(mapping,dict) else None
  age=(t-checked).total_seconds() if checked else None
@@ -2087,7 +2109,7 @@ def report_plan():
  mapping=football_mapping_summary(retained_mapping)
  try:replay=football_retained_mapping_replay(retained_mapping,D,t)
  except (OSError,ValueError,TypeError,KeyError,AttributeError):replay=None
- return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballMapping':mapping,'footballRetainedReplay':replay,'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballMapping':mapping,'footballRetainedReplay':replay,'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
