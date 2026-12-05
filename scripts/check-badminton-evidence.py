@@ -36,7 +36,11 @@ recover=scope[node.name]
 m=dict(row,provider='Scores24',date='2026-11-30',start='2026-11-30T12:00:00Z',a='A',b='B',sourceContexts=[{'provider':'Scores24','providerMatchId':'42','teamIds':['a','b']}],priceQuotes=quotes)
 doc={'sport':'badminton','matches':[]};docs={('badminton',m['date']):(None,doc)};idx={}
 cache_state={'offers':{}}
-scope['C']['merge_offers']=runpy.run_path(str(root/'scripts/sports-context.py'))['merge_offers']
+production_merge=runpy.run_path(str(root/'scripts/sports-context.py'))['merge_offers']
+def checked_merge(state,row_id,quotes):
+ state.setdefault('offers',{})
+ production_merge(state,row_id,quotes)
+scope['C']['merge_offers']=checked_merge
 assert recover(m,docs,idx,cache_state)=='fixture_recovered' and len(doc['matches'])==1
 direct_binding={k:m[k] for k in ('id','provider','aId','bId','start')}
 assert doc['matches'][0]['priceQuotes']==[dict(quotes[0],rowBinding=direct_binding)]
