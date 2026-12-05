@@ -217,3 +217,25 @@ rows=env['odds_page'](payload,'volleyball','2026-11-15',url,stamp,rejected,audit
 assert len(rows)==1 and rows[0]['id']=='scores24-volleyball-'+str(other['id'])
 assert len(rejected)==3 and audit['conflictingFixtureIds']==1 and audit['acceptedFixtures']==1
 print('PASS volleyball board same-bookmaker quotes, exact source binding, reverse orientation, ambiguity quarantine and malformed-row isolation')
+
+# Retain the independently observed named pair when a subsequent exact
+# response contains no bookmaker; do not fabricate a combined observation.
+keep=C['merge_volleyball_exact_offer']
+fixture=dict(bound,status='scheduled',start='2026-12-05T15:00:00+07:00')
+binding={k:fixture.get(k) for k in ('id','provider','aId','bId','start')}
+named=dict(quotes[0],rowBinding=binding,checkedAt='2026-12-05T11:30:00+07:00')
+unknown=dict(named,source='https://scores24.live/en/volleyball/m-example',checkedAt='2026-12-05T11:45:00+07:00',bookmakerStatus='not_disclosed',sameBookmaker=None,sides=[{'price':1.81,'bookmaker':None},{'price':2.09,'bookmaker':None}])
+unknown.pop('rowBinding',None)
+def try_keep(old=named,new=unknown,row=fixture):
+ state={'offers':{row['id']:[copy.deepcopy(old)]}}
+ result=keep(state,row,copy.deepcopy(new))
+ return result,state['offers'][row['id']]
+assert try_keep()==(1,[unknown,named])
+for patch in (dict(checkedAt='2026-12-05T10:44:59+07:00'),dict(checkedAt='2026-12-05T11:46:00+07:00'),dict(rowBinding=dict(binding,aId='wrong')),dict(sourceMatchId='other'),dict(teamIds=named['teamIds'][::-1]),dict(sourceTeamIds=named['sourceTeamIds'][::-1]),dict(identityVerified=False),dict(source='https://example.com/odds'),dict(phase='closing'),dict(stage='live'),dict(inPlay=True),dict(sides=[{'price':1.8,'bookmaker':'unknown'},{'price':2.1,'bookmaker':'unknown'}])):
+ assert try_keep(dict(named,**patch))==(0,[unknown])
+for patch in (dict(bookmakerStatus='confirmed'),dict(sourceMatchId='other'),dict(identityVerified=False),dict(checkedAt='2026-12-05T15:00:00+07:00')):
+ q=dict(unknown,**patch)
+ assert try_keep(new=q)==(0,[q])
+for patch in (dict(status='live'),dict(status='completed'),dict(sourceConflicts=['disputed']),dict(aId='changed')):
+ assert try_keep(row=dict(fixture,**patch))==(0,[unknown])
+print('PASS volleyball independently verified named board evidence survives unnamed detail without timestamp or bookmaker inference')
