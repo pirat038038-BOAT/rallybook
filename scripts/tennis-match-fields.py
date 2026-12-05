@@ -186,12 +186,17 @@ def apply_singles_rankings(doc, directory, today):
     return changed
 
 
-def type_ranking_observation(player,week,discipline,directory,cache):
+def type_ranking_observation(player,week,discipline,directory,cache,diagnostic=None):
     """Use recent exact ranked identities only, not rank imputation or inferred gender."""
+    def unresolved(reason):
+        if diagnostic is not None:diagnostic['reason']=reason
+        return None
     url=player.get('url','')
-    if not isinstance(url,str) or not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):return None
+    if not isinstance(url,str) or not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):return unresolved('invalid_profile_url')
     url=url.rstrip('/')+'/'
+    if diagnostic is not None:diagnostic['url']=url
     observations=[]
+    complete_pairs=0
     first=dt.date.fromisoformat(week)
     for age in (0,7,14,21):
         date=(first-dt.timedelta(days=age)).isoformat()
@@ -200,14 +205,18 @@ def type_ranking_observation(player,week,discipline,directory,cache):
             if key not in cache:cache[key]=weekly_publications(directory,date,draw)
             tables=cache[key]
             if set(tables)!={'men','women'} or any(tables[g]['source']!='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+date+'&t='+draw for g in tables):continue
+            complete_pairs+=1
             for g,table in tables.items():
                 entry=table['players'].get(url)
                 rank=entry.get('rank') if isinstance(entry,dict) else None
                 if type(rank) is int and rank>0:
                     observations.append({'url':url,'gender':g,'rank':rank,'source':table['source'],'rankingDate':date,'rankingDiscipline':draw})
-    if len({v['gender'] for v in observations})!=1:return None
+    if diagnostic is not None:diagnostic['completePairs']=complete_pairs
+    if not observations:return unresolved('no_exact_ranked_profile' if complete_pairs else 'no_complete_paired_publication')
+    if len({v['gender'] for v in observations})!=1:return unresolved('conflicting_ranked_tours')
     best=observations[0]
-    if player.get('gender') not in (None,'','unconfirmed',best['gender']):return None
+    if player.get('gender') not in (None,'','unconfirmed',best['gender']):return unresolved('conflicting_declared_profile')
+    if diagnostic is not None:diagnostic['reason']='verified_profile'
     return best
 
 
@@ -810,6 +819,48 @@ def quality(doc):
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
+def competition_type_gap_audit(doc,directory,today):
+    """Read-only, per-match reasons for unknown draws; no coverage or rank imputation."""
+    cache={};gaps=[];seen=set()
+    for row in doc['matches']:
+        if row[0] in seen:continue
+        seen.add(row[0])
+        event=doc['events'].get(row[2],{})
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        gender=(proof.get('catalogueTournament') or {}).get('gender') or singles_type_gender(doc,row) or doubles_type_gender(doc,row) or row[15] or event.get('gender')
+        draw=row[10]
+        if (gender,draw) in {('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')}:continue
+        gap={'matchId':row[0],'discipline':draw,'event':row[2],'profiles':[]}
+        if doc['date']>today.isoformat():gap['reason']='future_date_not_classified'
+        elif proof.get('catalogueTournamentConflict'):gap['reason']='catalogue_conflict'
+        elif draw not in ('singles','doubles') or len(row)<17:gap['reason']='unsupported_fixture'
+        else:
+            day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
+            week=(day-dt.timedelta(days=day.weekday())).isoformat()
+            gap['rankingWeek']=week
+            sides=[doc['players'].get(k,{}) for k in row[3:5]]
+            teams=[[p] for p in sides] if draw=='singles' else [p.get('members') or [] for p in sides]
+            expected=1 if draw=='singles' else 2
+            if len(teams)!=2 or any(not isinstance(team,list) or len(team)!=expected or not all(isinstance(p,dict) for p in team) for team in teams):
+                gap['reason']='incomplete_participants'
+            else:
+                observations=[]
+                for team in teams:
+                    for player in team:
+                        diagnostic={}
+                        observations.append(type_ranking_observation(player,week,draw,directory,cache,diagnostic))
+                        gap['profiles'].append(diagnostic)
+                urls=[p.get('url') for p in gap['profiles'] if p.get('url')]
+                if len(set(urls))!=len(urls):gap['reason']='duplicate_participant'
+                elif any(p['reason'] in ('conflicting_ranked_tours','conflicting_declared_profile') for p in gap['profiles']):gap['reason']='conflicting_profile_evidence'
+                elif any(p is None for p in observations):gap['reason']='missing_profile_evidence'
+                else:gap['reason']='composition_or_declaration_requires_review'
+        gaps.append(gap)
+    return {'basis':'Distinct unknown daily match IDs; ranking evidence audit only, no classification or rank mutation.',
+            'unknownMatches':len(gaps),'byReason':dict(collections.Counter(g['reason'] for g in gaps)),
+            'byDiscipline':dict(collections.Counter(g['discipline'] for g in gaps)),'matches':gaps}
+
+
 def update(today, cache, daily=DAILY):
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
     try:
@@ -841,6 +892,7 @@ def update(today, cache, daily=DAILY):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
+        report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog)
         report['catalogueIdentityAudit']['batchValid']=catalogue_valid
