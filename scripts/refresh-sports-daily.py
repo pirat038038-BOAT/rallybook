@@ -777,7 +777,28 @@ def badminton_beta_page_history(previous,reports,today,checked):
   if h is not None:output[r['date']]={**h,'lastBoardAttemptAt':checked}
  return dict(sorted(output.items()))
 
-def football_upcoming_jobs(jobs,today,ahead,now,observations=None):
+def football_upcoming_demand(doc,today,now):
+ # Use recent retained aggregate evidence, never raw odds or source identities.
+ # Only dates with missing canonical coverage can influence equal-age slots.
+ if not isinstance(doc,dict) or doc.get('sport')!='football':return {}
+ try:checked=dt.datetime.fromisoformat(doc['checkedAt'].replace('Z','+00:00'))
+ except (KeyError,TypeError,ValueError,AttributeError):return {}
+ if not checked.tzinfo or not 0<=(now-checked).total_seconds()<=6*3600:return {}
+ report=doc.get('dateCoverage')
+ if not isinstance(report,dict) or report.get('timezone')!='Asia/Bangkok' or report.get('referenceDate')!=checked.astimezone(TZ).date().isoformat():return {}
+ rows=report.get('byDate')
+ if not isinstance(rows,dict):return {}
+ out={}
+ for n in range(2,31):
+  date=today+dt.timedelta(days=n);r=rows.get(date.isoformat())
+  if not isinstance(r,dict) or not isinstance(r.get('states'),dict):continue
+  states=r['states'];counts=[states.get(k,0) for k in ('matched','supplemental','review_only','unmatched')]
+  total=r.get('total')
+  if type(total) is not int or total<=0 or any(type(v) is not int or v<0 for v in counts) or sum(counts)!=total:continue
+  out[date]=counts[2]+counts[3]
+ return out
+
+def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None):
  # Reuse one existing ESPN scoreboard slot; D0/D1 and other providers
  # stay in place. Rotate by least recently attempted exact board date.
  if ahead!=2:return jobs,None
@@ -811,7 +832,16 @@ def football_upcoming_jobs(jobs,today,ahead,now,observations=None):
   candidates=[min(deep,key=last_milestone)]
  elif all(t!=float('-inf') for t in near_attempts) and max(map(attempted,distant))<=now.timestamp()-4*3600:
   candidates=distant
- selected=min(candidates,key=attempted)
+ # Keep oldest-attempt priority and milestone guarantees. Only break ties
+ # among equally due ordinary dates by verified unresolved source counts.
+ demand=demand if isinstance(demand,dict) else {}
+ def priority(date):
+  offset=(date-today).days
+  milestone=0 if candidates==distant and offset in (14,30) else 1
+  missing=demand.get(date,0)
+  if type(missing) is not int or missing<0:missing=0
+  return attempted(date),milestone,-missing
+ selected=min(candidates,key=priority)
  result=list(jobs);result[result.index(original)]=(*original[:4],selected)
  return result,selected
 
@@ -945,7 +975,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if day!=today:jobs.append(('beta',sport,None,None,day))
    jobs.append(('scores24',sport,None,None,day))
    for feed,label in feeds:jobs.append(('espn',sport,feed,label,day))
- jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'))
+ try:football_demand=football_upcoming_demand(read(ROOT/'data/moviodds-mapping/football.json'),today,now)
+ except (OSError,ValueError,TypeError,AttributeError):football_demand={}
+ jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand)
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'))
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
