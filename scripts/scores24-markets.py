@@ -24,9 +24,19 @@ def quote(raw,sport,ctx,checked):
   if not isinstance(value,(int,float))or not 1<value<100000:return None
   book=m.get('bookmaker')or {};name=book.get('name') if isinstance(book,dict) else None;sides.append({'price':value,'bookmaker':name.strip() if isinstance(name,str) and name.strip() else None})
  if original!=ordered:sides=sides[::-1]
- known=all(s['bookmaker']for s in sides);draw=markets.get('x',{}).get('value');draw=draw if isinstance(draw,(int,float))and 1<draw<100000 else None
+ known=all(s['bookmaker']for s in sides)
+ same=sides[0]['bookmaker']==sides[1]['bookmaker'] if known else None
+ if sport=='badminton':
+  names=[BADMINTON_QUALITY['bookmaker_key'](side['bookmaker']) for side in sides]
+  known=all(names)
+  same=names[0]==names[1] if known else None
+  # Explicit conflicting source bookmaker IDs override label equality.
+  books=[markets[k].get('bookmaker') for k in ('w1','w2')]
+  ids=[v.get('id') if isinstance(v,dict) else None for v in books]
+  if all(type(v) in (str,int) and str(v).strip() for v in ids) and str(ids[0])!=str(ids[1]):same=False
+ draw=markets.get('x',{}).get('value');draw=draw if isinstance(draw,(int,float))and 1<draw<100000 else None
  drawbook=markets.get('x',{}).get('bookmaker');drawname=drawbook.get('name') if isinstance(drawbook,dict) else None
- return {'sides':sides,'draw':draw,'drawBookmaker':drawname.strip() if draw and isinstance(drawname,str) and drawname.strip() else None,'market':'match_winner','phase':'source_display','sameBookmaker':sides[0]['bookmaker']==sides[1]['bookmaker']if known else None,'bookmakerStatus':'confirmed'if known else 'not_disclosed','provider':'Scores24','source':ctx['source'],'checkedAt':checked,'identityVerified':True,'sourceMatchId':str(raw['id']),'teamIds':list(ordered),'sourceTeamIds':list(original)}
+ return {'sides':sides,'draw':draw,'drawBookmaker':drawname.strip() if draw and isinstance(drawname,str) and drawname.strip() else None,'market':'match_winner','phase':'source_display','sameBookmaker':same,'bookmakerStatus':'confirmed'if known else 'not_disclosed','provider':'Scores24','source':ctx['source'],'checkedAt':checked,'identityVerified':True,'sourceMatchId':str(raw['id']),'teamIds':list(ordered),'sourceTeamIds':list(original)}
 
 def market_priority(entries,today,state):
  # Today's unpriced nonterminal fixtures first, then oldest checked current
@@ -182,7 +192,9 @@ def badminton_market_gap(raw,q,ctx,sport='badminton'):
  if not all(selections.values()):return 'missing_winner_side'
  if not all(type(v[0].get('value')) in (int,float) and 1<v[0]['value']<100000 for v in selections.values()):return 'invalid_winner_price'
  if q is None:return 'invalid_identity_or_market'
- if any(not isinstance(side.get('bookmaker'),str) or side['bookmaker'].strip().casefold() in ('','unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd','ไม่ระบุ bookmaker') for side in q['sides']):return 'bookmaker_not_disclosed'
+ if sport=='badminton':
+  if any(not BADMINTON_QUALITY['bookmaker_key'](side.get('bookmaker')) for side in q['sides']):return 'bookmaker_not_disclosed'
+ elif any(not isinstance(side.get('bookmaker'),str) or side['bookmaker'].strip().casefold() in ('','unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd','ไม่ระบุ bookmaker') for side in q['sides']):return 'bookmaker_not_disclosed'
  if q.get('sameBookmaker') is not True:return 'different_bookmakers'
  return 'named_same_bookmaker_pair'
 
