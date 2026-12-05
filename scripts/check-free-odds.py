@@ -1681,3 +1681,21 @@ for i,(league,comp,h,a,x,y,clock,country,wrong) in enumerate([
  assert not lookup(m,[{**r,'sourceConflicts':['test']}])
  assert not lookup(m,[{**r,'start':(M['instant'](t)+dt.timedelta(minutes=2)).isoformat()}])
 print('PASS five retained domestic football fixture identities and division safeguards')
+
+
+# Football recovery uses the same explicit Asian quote validator as display.
+scope_stamp=M['instant']('2026-12-05T03:30:00Z')
+scope_rows=[{'id':'scope-1','a':'Home','b':'Away','status':'scheduled','start':'2026-12-05T05:00:00Z','asianHandicapQuote':{'checkedAt':scope_stamp.isoformat()}},
+ {'id':'scope-2','a':'Alpha','b':'Beta','status':'scheduled','start':'2026-12-05T05:00:00Z'}]
+assert M['football_asian_monitor'](scope_rows,[],scope_stamp)=={'recordedFullMatchCount':0,'freshFullMatchCount':0}
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-05'
+ M['save'](dist/'sports-daily'/'football'/(day+'.json.gz'),{'matches':scope_rows})
+ M['save'](dist/'odds-history'/'football'/(day+'.json.gz'),{'records':[]})
+ scope=M['recovery_report']({'football':{'marketCoverage':{'1x2':{},'moneyline':{},'handicap':{}}}},day,scope_stamp,dist)['football']
+ assert set(scope['marketGaps'])=={'1x2','handicap','explicitAsianHandicap'}
+ assert scope['marketGaps']['explicitAsianHandicap']['missing']==2
+ assert scope['marketGaps']['explicitAsianHandicap']['gapTo80']==2
+ assert all('moneyline' not in r['missingMarkets'] for r in scope['fixtures'])
+ assert all('explicitAsianHandicap' in r['missingMarkets'] for r in scope['fixtures'])
+print('PASS football recovery market scope and stale projected Asian price rejection')
