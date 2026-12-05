@@ -506,3 +506,14 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({footballApiReadiness:{...api,status:'__proto__'}}).includes('<h4>API-Football</h4>'));
  console.log('PASS football API readiness UI and private probe scope');
 }
+
+
+{
+ const gaps={missing:238,recoverableMissing:164,unconfirmedStatusMissing:17,terminalMissing:57,gapTo80:177,gapAfterAllActiveRecovery:13};
+ const report={coverage:{football:{matches:308}},recoveryPlanning:{status:'ok',sports:{football:{marketGaps:{explicitAsianHandicap:gaps}}}}};
+ const html=S.footballCoverageHtml(report);
+ assert(html.includes('<th>Asian Handicap</th><td>238</td><td>164</td><td>17</td><td>57</td><td>177</td><td>13</td>'));
+ assert(!S.footballCoverageHtml({...report,recoveryPlanning:{...report.recoveryPlanning,status:'failed'}}).includes('แผนกู้ข้อมูลราคาที่ขาดตามสถานะแมตช์'));
+ assert(!S.footballCoverageHtml({coverage:report.coverage,recoveryPlanning:{status:'ok',sports:{football:{marketGaps:{explicitAsianHandicap:{...gaps,missing:239}}}}}}).includes('แผนกู้ข้อมูลราคาที่ขาดตามสถานะแมตช์'));
+ console.log('PASS football recovery market gap UI and count validation');
+}
