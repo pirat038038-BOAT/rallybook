@@ -204,3 +204,27 @@ for d in dates.values():
   assert c['withExactTarget']==c['fixtures']-c['reasonCounts'].get('not_targeted',0)
 assert report['policy']=='unique_archive_rows_per_day_not_complete_price_coverage'
 print('PASS: exact badminton fixture scope, daily active and terminal partitions, duplicate binding outcomes and unchanged price eligibility')
+
+# Exact-event selection scope is independently validated; explicit live
+# evidence must agree on both sides and with the bound fixture lifecycle.
+stage_event={'id':42,'slug':'example','sport_slug':'badminton'}
+stage_row={'id':'scores24-badminton-42','status':'scheduled'}
+stage_ctx={'source':'https://scores24.live/en/badminton/m-example','providerMatchId':'42','sourceTeamIds':['a','b'],'teamIds':['a','b']}
+stage_markets=[{'name':'w1','value':1.8,'bookmaker':{'name':'Book A'}},{'name':'w2','value':2.1,'bookmaker':{'name':'Book A'}}]
+def exact_stage(selections,status='scheduled'):
+ payload=dict(stage_event,markets=selections)
+ return P['resolve_batch']([payload],'badminton',['example'],{'example':[(dict(stage_row,status=status),stage_ctx)]},'2026-12-05T07:00:00Z')[0][2:]
+for flags,reason in (({'period':'set1'},'invalid_winner_scope'),({'line':0.5},'invalid_winner_scope'),({'stage':'opening'},'non_current_winner_selection'),({'observationBasis':'Last  Price--Change'},'non_current_winner_selection'),({'identityVerified':False},'disputed_winner_selection'),({'sourceConflicts':[{}]},'disputed_winner_selection'),({'stage':'live'},'mixed_winner_stage')):
+ q,check=exact_stage([stage_markets[0],dict(stage_markets[1],**flags)])
+ assert q is None and check['priceGapReason']==reason,(flags,check)
+live_markets=[dict(m,stage='in-play',inPlay=True,period='match-inplay') for m in stage_markets]
+q,check=exact_stage(live_markets,'live')
+assert q and q['phase']=='live' and q['inPlay'] is True
+assert check['priceGapReason']=='named_same_bookmaker_pair'
+for selections,status in ((live_markets,'scheduled'),(stage_markets,'live')):
+ q,check=exact_stage(selections,status)
+ assert q is None and check['priceGapReason']=='stage_mismatch'
+q,check=exact_stage([stage_markets[0],dict(stage_markets[1],bookmakerStatus='not_disclosed')])
+assert q and q['sides'][1]['bookmaker'] is None and check['priceGapReason']=='bookmaker_not_disclosed'
+assert P['quote'](dict(stage_event,sport_slug='volleyball',markets=[stage_markets[0],dict(stage_markets[1],period='set1')]),'volleyball',dict(stage_ctx,source='https://scores24.live/en/volleyball/m-example'),'t')
+print('PASS: badminton exact selection scope, explicit live stage and lifecycle guards')
