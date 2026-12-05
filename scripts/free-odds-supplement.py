@@ -494,6 +494,15 @@ for division,aliases in {
  'cafconfederationscup':[('Red Arrows FC','Red Arrows')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Retained Dec 5 09:15 ICT catalogue: five additional same-kickoff,
+# single-candidate cases in exact divisions. Reserve variants keep B/II;
+# no generic removal of team or age-group markers.
+for division,aliases in {
+ 'romanialigaii':[('Cetatea 1932 Suceava','Cetatea Suceava'),('CSA Steaua Bucuresti','CSA Steaua'),('FC Unirea 2004 Slobozia','Unirea Slobozia')],
+ 'greecesuperleague2':[('Hellas Syrou','Ellas Syrou'),('Asteras Tripolis B','Asteras Tripolis II'),('Anagennisi Karditsas','Anagennisi Karditsa')],
+ 'spainsegundadivisionrfefgroup3':[('Real Murcia B','Real Murcia II')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.

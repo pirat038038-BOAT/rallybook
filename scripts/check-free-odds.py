@@ -1422,3 +1422,27 @@ for group in ('Handicap 2-Way','Asian Handicap','Goal Line'):
  assert M['market_row'](q,dc_match,dc_row,'football',dc_stamp) is None
 assert M['bounded_double_chance_shapes']({'a':4,'b':2,'c':1},2)=={'counts':{'a':4,'b':2},'otherCount':1}
 print('PASS bounded football line-market rejection diagnostics, numeric/split shape privacy and unchanged parser guards')
+
+
+# Five further retained same-kickoff single-candidate cases, Dec 5 09:15 ICT.
+for i,(league,comp,h,a,x,y,clock,country,wrong) in enumerate([
+ ('Romania Liga II','Romania. Liga 2','Cetatea 1932 Suceava','CS Afumati','Cetatea Suceava','Afumati','09:00','Romania','Romania. Liga 1'),
+ ('Romania Liga II','Romania. Liga 2','CSA Steaua Bucuresti','FC Unirea 2004 Slobozia','CSA Steaua','Unirea Slobozia','12:30','Romania','Romania. Liga 3'),
+ ('Greece Super League 2','Greece. SuperLeague 2','Hellas Syrou','Asteras Tripolis B','Ellas Syrou','Asteras Tripolis II','11:00','Greece','Greece. SuperLeague 1'),
+ ('Greece Super League 2','Greece. SuperLeague 2','Panthrakikos','Anagennisi Karditsas','Panthrakikos','Anagennisi Karditsa','13:00','Greece','Greece. SuperLeague 1'),
+ ('Spain Segunda Division RFEF Group 3','Spain. Segunda Division RFEF. Group 3','Elche Ilicitano','Real Murcia B','Elche Ilicitano','Real Murcia II','10:00','Spain','Spain. Segunda Division RFEF. Group 4'),
+]):
+ t='2026-12-05T'+clock+':00Z'
+ m=dict(id='extra-dec5-'+str(i),league=league,home=h,away=a,kickoff_utc=t,country=country)
+ r=dict(id='extra-dec5-fixture-'+str(i),competition=comp,a=x,b=y,start=t,country=country)
+ def lookup(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert lookup(m,[r])['id']==r['id'],(league,h,a)
+ assert lookup({**m,'home':a,'away':h},[r])['_movioddsReversed']
+ assert not lookup(m,[r,{**r,'id':'duplicate'}])
+ assert not lookup(m,[{**r,'competition':wrong}])
+ assert not lookup(m,[{**r,'sourceConflicts':['test']}])
+ assert not lookup(m,[{**r,'country':'Japan'}])
+ assert not lookup(m,[{**r,'start':(M['instant'](r['start'])+dt.timedelta(minutes=2)).isoformat()}])
+ if i in (2,4):
+  assert not lookup(m,[{**r,'b':y.removesuffix(' II')}])
+print('PASS five additional December 5 scoped fixture identities and negative guards')
