@@ -231,10 +231,58 @@ def ncaa_review(src,can,day,links,limit=40):
     return {'reviewOnly':True,'verifiedEspnRows':sum(len(v) for v in contexts.values()),'byGender':{k:dict(v) for k,v in sorted(counts.items())},'examples':examples[:limit],
         'weakNameReview':{'reviewOnly':True,'counts':dict(weak_counts),'examples':sorted(weak_examples,key=lambda e:(e['reason']!='unique_weak_hint',not e['candidates'][0]['sameFinal'],-e['candidates'][0]['prefixTeams'],e['source']['sourceMatchId']))[:limit]}}
 
+def coverage_audit(source,canonical,usable,day,links,reasons):
+    """Read-only source coverage by country and league, independent of fuzzy hints.
+    Distinguish absent country rows from invalid/conflicting canonical records.
+    A gap is a board coverage observation, not proof a fixture does not exist.
+    """
+    raw=defaultdict(list);clean=defaultdict(list)
+    canonical_ids=Counter(r.get('id') for r in canonical if isinstance(r,dict) and isinstance(r.get('id'),str))
+    for r in canonical:
+        if isinstance(r,dict):raw[M['country_key'](r.get('country'))].append(r)
+    for r,t in usable:clean[M['country_key'](r.get('country'))].append((r,t))
+    scopes=defaultdict(list)
+    for f in source:
+        if isinstance(f,dict):
+            scopes[(M['country_key'](f.get('country')),str(f.get('leagueId') or ''),str(f.get('competition') or ''))].append(f)
+    totals=Counter();result=[]
+    for (country,lid,league),fixtures in scopes.items():
+        labels=I['BASKETBALL_SCOPED_LEAGUES'].get((country,lid,league),())
+        lk=M['league_key'](league,'basketball')
+        rows=clean[country] if country else []
+        league_rows=[(r,t) for r,t in rows if r.get('competition') in labels or I['basketball_country_qualified_league']({'country':fixtures[0].get('country'),'league':league},r) or lk and lk in M['league_keys'](r,'basketball')]
+        times={t for _,t in league_rows}
+        counts=Counter();resolver=Counter()
+        for f in fixtures:
+            sid=f.get('sourceMatchId')
+            if sid in links:counts['matched']+=1;continue
+            resolver[str(reasons.get(sid) or 'no_explicit_resolver_reason')]+=1
+            if not country:kind='missing_source_country'
+            elif not raw[country]:kind='country_absent_from_board'
+            elif not rows:kind='country_rows_all_unusable'
+            elif not league_rows:kind='league_not_recognized'
+            elif M['instant'](f.get('start')) not in times:kind='league_kickoff_gap'
+            else:kind='league_at_kickoff_unmatched'
+            counts[kind]+=1
+        totals.update(counts)
+        excluded=Counter()
+        for r in raw[country] if country else []:
+            if r.get('date')!=day:why='different_date'
+            elif r.get('sourceConflicts'):why='source_conflict'
+            elif not isinstance(r.get('id'),str) or not r['id']:why='invalid_id'
+            elif canonical_ids[r['id']]!=1:why='duplicate_id'
+            elif not M['instant'](r.get('start')):why='invalid_kickoff'
+            elif not key(r.get('a')) or not key(r.get('b')) or key(r.get('a'))==key(r.get('b')):why='invalid_teams'
+            else:continue
+            excluded[why]+=1
+        result.append({'country':country,'leagueId':lid,'league':league,'source':len(fixtures),'matched':counts['matched'],'unmatched':len(fixtures)-counts['matched'],'rawCountryRows':len(raw[country]) if country else 0,'usableCountryRows':len(rows),'recognizedLeagueRows':len(league_rows),'excludedCountryRows':dict(excluded),'counts':dict(counts),'resolverReasons':dict(resolver),'boardLeagueLabels':[{'competition':name,'count':n} for name,n in sorted(Counter(str(r.get('competition') or '') for r,t in rows).items(),key=lambda p:(-p[1],p[0]))[:12]]})
+    result.sort(key=lambda e:(-e['unmatched'],e['country'],e['leagueId'],e['league']))
+    return {'reviewOnly':True,'counts':dict(totals),'scopeCount':len(result),'scopes':result[:40]}
+
 def review(src,can,day,limit=50):
     source=[r for r in src if isinstance(r,dict) and r.get('leagueId') not in ('116','423')]
     normalized=[{'id':r['sourceMatchId'],'home':r['a'],'away':r['b'],'homeId':r.get('aId'),'awayId':r.get('bId'),'league':r['competition'],'leagueId':r['leagueId'],'season':r.get('season'),'country':r.get('country'),'kickoff_utc':r['start'],'status':r.get('sourceStatus'),'reportedTotal':r.get('score') if r.get('scoreBasis')=='provider_reported' else None,'sport':M['SPORTS']['basketball']} for r in src if isinstance(r,dict) and all(isinstance(r.get(k),str) and r[k] for k in ('sourceMatchId','a','b','competition','leagueId','start'))]
-    _,links,_=I['resolve_games'](normalized,can,'basketball')
+    _,links,resolver_reasons=I['resolve_games'](normalized,can,'basketball')
     by_time=defaultdict(list); usable=[]
     ids=Counter(r.get('id') for r in can if isinstance(r,dict) and isinstance(r.get('id'),str))
     for r in can:
@@ -338,6 +386,7 @@ def review(src,can,day,limit=50):
     examples.sort(key=lambda e:(priority[e['kind']],-e['candidates'][0]['exactTeams'],e['source']['sourceMatchId'] or ''))
     return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit],
         'ncaaReview':ncaa_review(src,can,day,links),
+        'coverageAudit':coverage_audit(source,can,usable,day,links,resolver_reasons),
         'finalSyncReview':{'reviewOnly':True,'counts':dict(final_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(final_scopes.items(),key=lambda p:(-sum(p[1][k] for k in FINAL_REFRESH_PRIORITIES),-sum(p[1].values()),p[0]))][:25],
         'examples':sorted(final_examples,key=lambda e:(e['priority'] not in FINAL_REFRESH_PRIORITIES,e['sourceId'] or ''))[:50]},
         'lifecycleEvidence':{'counts':dict(lifecycle_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(lifecycle_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25]},
@@ -357,6 +406,21 @@ def self_test():
     assert review([{**f,'leagueId':'116'}],[r],day)['sourceRows']==0
     def reasons(rows):return review([f],rows,day)['missingEvidence']['counts']
     assert reasons([])=={'no_usable_country_rows':1}
+    audit=lambda rows:review([f],rows,day)['coverageAudit']
+    assert audit([])['counts']=={'country_absent_from_board':1}
+    conflict={**r,'sourceConflicts':['bad']}
+    assert audit([conflict])['counts']=={'country_rows_all_unusable':1}
+    assert audit([conflict])['scopes'][0]['excludedCountryRows']=={'source_conflict':1}
+    assert audit([r,r])['scopes'][0]['excludedCountryRows']=={'duplicate_id':2}
+    assert audit([r])['counts']=={'league_not_recognized':1}
+    eligible={**r,'competition':'France. Source League','a':'Other A','b':'Other B'}
+    assert audit([eligible])['counts']=={'league_at_kickoff_unmatched':1}
+    assert audit([{**eligible,'start':day+'T09:00:00+07:00'}])['counts']=={'league_kickoff_gap':1}
+    assert audit([eligible])['scopes'][0]['recognizedLeagueRows']==1
+    assert coverage_audit([f],[r],[(r,M['instant'](start))],day,{'1':r},{})['counts']=={'matched':1}
+    assert coverage_audit([f],[r],[(r,M['instant'](start))],day,{}, {'1':'test_veto'})['scopes'][0]['resolverReasons']=={'test_veto':1}
+    print('PASS country coverage audit: absent, excluded, league, kickoff, matched and resolver evidence')
+
     assert reasons([{**r,'country':'Germany','a':'Gamma','b':'Delta'}])=={'no_usable_country_rows':1}
     other={**r,'a':'Gamma','b':'Delta'}
     assert reasons([other])=={'no_recognized_league_rows':1}
