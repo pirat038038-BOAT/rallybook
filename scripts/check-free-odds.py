@@ -2324,4 +2324,9 @@ assert bind_turkey_review({**m,'home':m['away'],'away':m['home']},[r])['_moviodd
 for change in ({'competition':'Turkey. TFF 3. Lig. Group 2'},{'a':'Galata U19'},{'b':'Karabuk Idman Yurdu II'},{'country':'Greece'},{'start':'2026-12-05T17:15:00+07:00'},{'sourceConflicts':['test']},{'kickoffConfirmed':False}):
  assert not bind_turkey_review(m,[{**r,**change}]),change
 assert not bind_turkey_review(m,[r,{**r,'id':'scores24-football-turkish-duplicate'}])
+assert not bind_turkey_review({**m,'kickoffConfirmed':False},[r])
+for provider in ('ESPN','Betapilive','Scores24','AiScore','API-Football'):
+ assert not bind_turkey_review(m,[{**r,'provider':provider,'kickoffConfirmed':False}]),provider
+assert bind_turkey_review(m,[{**r,'kickoffConfirmed':True}])['id']==r['id']
+
 print('PASS retained Turkish group 1 fixture and eight ambiguity/context safeguards')
