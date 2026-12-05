@@ -126,5 +126,32 @@ class OfficialMetadataRetentionTests(unittest.TestCase):
                 self.assertEqual(M["retain_metadata"](r,p),2)
                 self.assertEqual(r["gender"],"men")
 
+class TvfRetentionTests(unittest.TestCase):
+    def test_original_proof_retention(self):
+        import json
+        from copy import deepcopy
+        root=Path(__file__).resolve().parents[1]
+        manifest=json.loads((root/"data/volleyball-tvf-official-fixtures-20261205.json").read_text())
+        recover=runpy.run_path(str(root/"scripts/sync-volleyball-daily-odds.py"))["recover_tvf_metadata"]
+        for fixture in manifest["fixtures"]:
+            base=dict(fixture["binding"],date="2026-12-05",status="scheduled",checkedAt="2026-12-05T04:00:00Z",gender="",round="")
+            p=deepcopy(base)
+            self.assertEqual(recover(dict(sport="volleyball",date=base["date"],matches=[p]),manifest,M["instant"](base["checkedAt"]))["matchedRows"],1)
+            r=dict(base,status="completed",checkedAt="2026-12-06T04:00:00Z")
+            self.assertEqual(M["retain_metadata"](r,p),2)
+            self.assertEqual(r["fieldEvidence"],p["fieldEvidence"])
+            self.assertEqual(r["round"],"Regular Season - Round 9")
+            agreeing=dict(base,gender="men",round=p["round"])
+            self.assertEqual(M["retain_metadata"](agreeing,p),0)
+            self.assertEqual(agreeing["fieldEvidence"],p["fieldEvidence"])
+            for change in (dict(date="2026-12-06"),dict(country="Other"),dict(aId="wrong"),dict(gender="women"),dict(round="Final"),dict(status="postponed"),dict(checkedAt="2026-12-04T04:00:00Z"),dict(sourceConflicts=["disputed"])):
+                bad=dict(base,**change);before=deepcopy(bad)
+                self.assertEqual(M["retain_metadata"](bad,p),0)
+                self.assertEqual(bad,before)
+            for change in (dict(officialRound=10),dict(roundSource="https://example.com"),dict(officialStart="2026-12-05T13:00:00+03:00"),dict(verifiedDate="2026-12-06")):
+                bad=deepcopy(p)
+                for proof in bad["fieldEvidence"].values():proof.update(change)
+                self.assertEqual(M["retain_metadata"](deepcopy(base),bad),0)
+
 if __name__=="__main__":
     unittest.main()
