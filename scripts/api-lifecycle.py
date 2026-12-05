@@ -31,7 +31,7 @@ def policy(raw):
  if not raw:return {},False
  try:
   p=json.loads(raw)
-  if not isinstance(p,dict):raise ValueError()
+  if not isinstance(p,dict) or set(p)-set(ACCOUNTS):raise ValueError()
   return p,False
  except (ValueError,TypeError):return {},True
 def evaluate(name,cfg,now,invalid=False):
@@ -99,6 +99,18 @@ def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
  report=build_report(rows,board,now)
+ # These are local UTC-day safety caps, not provider billing balances.
+ for row in report['accounts']:
+  spec={'sportsapi_badminton':('badminton-sportsapi-quota.json',90),
+        'badmintonapi':('badmintonapi-free-quota.json',45)}.get(row['id'])
+  if spec:
+   row['localQuota']={'scope':'UTC day','limit':spec[1],'used':None,'remaining':None}
+   try:
+    ledger=json.loads((root/'data'/spec[0]).read_text())
+    n=ledger.get('attempts')
+    if ledger.get('date')==now.astimezone(dt.timezone.utc).date().isoformat() and type(n) is int and 0<=n<=spec[1]:
+     row['localQuota'].update(used=n,remaining=spec[1]-n)
+   except (OSError,ValueError,TypeError,AttributeError):pass
  dest=root/'dist/api-management.json';dest.parent.mkdir(parents=True,exist_ok=True)
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
