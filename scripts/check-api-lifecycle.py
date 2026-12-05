@@ -44,3 +44,26 @@ with tempfile.TemporaryDirectory() as tmp:
  assert 'synthetic-secret' not in (root/'dist/api-management.json').read_text()
  assert 'other-synthetic-secret' not in json.dumps(report)
 print('PASS: lifecycle expiry, warnings, shared account scope, independent fallbacks, quota and redaction')
+
+# Quota reservations are independent of successful requests; UTC boundaries
+# and rolling windows must not be treated as interchangeable.
+q=P['reservation_quotas']
+ledger={'slots':{'2026-11-30T23':['badminton'],'2026-12-04T23':['tennis'],'2026-12-05T07':['football','basketball'],'2026-12-05T08':['volleyball']}}
+assert [x['used'] for x in q('moviodds',ledger,now)]==[3,4,1]
+assert [x['remaining'] for x in q('moviodds',ledger,now)]==[117,3996,4]
+assert [x['used'] for x in q('sportapi_ai',{'slots':{'2026-12-04T23':4,'2026-12-05T08':3}},now)]==[3,7,3]
+for bad in (None,{}, {'slots':{'2026-12-05T09':['tennis']}}, {'slots':{'2026-12-05T08':['tennis','tennis']}}, {'slots':{'2026-12-05T08':['unknown']}}):
+ assert all(x['used'] is None and x['remaining'] is None for x in q('moviodds',bad,now))
+assert all(x['used'] is None for x in q('sportapi_ai',{'slots':{'2026-12-05T08':True}},now))
+rolling={'version':1,'reservations':[{'at':(now-dt.timedelta(hours=24)).isoformat(),'count':2},{'at':(now-dt.timedelta(hours=1)).isoformat(),'count':2},{'at':(now-dt.timedelta(minutes=5)).isoformat(),'count':1}]}
+assert [x['used'] for x in q('tennis_rapidapi',rolling,now)]==[3,1]
+assert all(x['used'] is None for x in q('tennis_rapidapi',None,now))
+assert all(x['used'] is None for x in q('tennis_rapidapi',{'version':1,'reservations':[{'at':(now+dt.timedelta(seconds=1)).isoformat(),'count':1}]},now))
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);(root/'data').mkdir()
+ (root/'data/free-odds-quota.json').write_text(json.dumps(ledger))
+ report=P['write_report'](rows,now,root)
+ a={r['id']:r for r in report['accounts']}
+ assert a['moviodds']['localQuotas'][0]['used']==3
+ assert a['tennis_rapidapi']['localQuotas'][0]['used'] is None
+print('PASS: daily, monthly, hourly and rolling reservation balances; absent and malformed ledgers remain unknown')

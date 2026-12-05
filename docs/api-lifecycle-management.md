@@ -51,8 +51,12 @@ Open `api-management.html` from the monitoring hub. The existing hourly
 refresh writes `api-management.json` after successful snapshot verification.
 It shows the recorded policy, days remaining, warnings at 7/3/1 days, latest
 dated source reports where available, and five-sport existing fallback lists.
-The two badminton quota counters are local UTC-day safety limits and attempts,
-not authoritative account balances; other balances remain unknown. Warning
+Quota counters use local safety limits, not authoritative provider balances.
+The two badminton ledgers count UTC-day attempts. MoviOdds and SportAPI.ai
+show reserved calls for UTC day/month/hour; Tennis RapidAPI shows rolling 24h
+and 1h reservations when its ledger exists. A reservation is not proof of
+successful data retrieval. Missing/invalid ledgers stay unknown, and the
+remaining balance never goes below zero. Other balances remain unknown. Warning
 badges are in-page only, not push/email notifications.
 
 Expiry or disabled state suppresses future requests through the integrated

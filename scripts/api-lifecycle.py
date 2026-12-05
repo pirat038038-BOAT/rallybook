@@ -95,6 +95,47 @@ def build_report(rows,board,now):
       'sourceSnapshotAt':meta.get('lastAttemptAt') if isinstance(meta.get('lastAttemptAt'),str) else None}
  return {'schema':1,'generatedAt':now.isoformat(),'accounts':rows,'sports':out,
          'policy':'Existing independent collectors continue under their own permissions and quota limits; no automatic paid upgrade. Dates must be confirmed by administrator.'}
+def quota(scope,limit,used=None):
+ return {'scope':scope,'limit':limit,'used':used,'remaining':max(0,limit-used) if used is not None else None}
+
+def reservation_quotas(name,ledger,now):
+ # Reservations are charged against local safety limits even if the
+ # network request later fails. Do not equate them with successful calls.
+ now=now.astimezone(dt.timezone.utc)
+ specs={'moviodds':(120,4000,5),'sportapi_ai':(120,3600,4)}
+ if name in specs:
+  daily,monthly,hourly=specs[name]
+  result=[quota('UTC day reservations',daily),quota('UTC month reservations',monthly),quota('UTC hour reservations',hourly)]
+  try:
+   slots=ledger['slots']
+   if not isinstance(slots,dict):raise ValueError()
+   current=now.strftime('%Y-%m-%dT%H');counts={}
+   for key,value in slots.items():
+    t=dt.datetime.strptime(key,'%Y-%m-%dT%H').replace(tzinfo=dt.timezone.utc)
+    if t.strftime('%Y-%m-%dT%H')!=key or t>now:raise ValueError()
+    if name=='moviodds':
+     if not isinstance(value,list) or any(v not in FALLBACK for v in value) or len(set(value))!=len(value):raise ValueError()
+     count=len(value)
+    else:count=value
+    if type(count) is not int or not 1<=count<=hourly:raise ValueError()
+    counts[key]=count
+   totals=[sum(n for k,n in counts.items() if k.startswith(current[:10])),sum(n for k,n in counts.items() if k.startswith(current[:7])),counts.get(current,0)]
+   return [quota(q['scope'],q['limit'],n) for q,n in zip(result,totals)]
+  except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return result
+ if name=='tennis_rapidapi':
+  result=[quota('rolling 24h reservations',48),quota('rolling 1h reservations',2)]
+  try:
+   if ledger.get('version')!=1 or not isinstance(ledger.get('reservations'),list):raise ValueError()
+   counts=[0,0]
+   for row in ledger['reservations']:
+    t=instant(row['at']);n=row['count']
+    if t>now or type(n) is not int or not 1<=n<=2:raise ValueError()
+    if t>now-dt.timedelta(hours=24):counts[0]+=n
+    if t>now-dt.timedelta(hours=1):counts[1]+=n
+   return [quota(q['scope'],q['limit'],n) for q,n in zip(result,counts)]
+  except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return result
+ return []
+
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
@@ -111,6 +152,11 @@ def write_report(rows,now,root=ROOT):
     if ledger.get('date')==now.astimezone(dt.timezone.utc).date().isoformat() and type(n) is int and 0<=n<=spec[1]:
      row['localQuota'].update(used=n,remaining=spec[1]-n)
    except (OSError,ValueError,TypeError,AttributeError):pass
+  ledger_name={'moviodds':'free-odds-quota.json','sportapi_ai':'sportapi-ai-quota.json','tennis_rapidapi':'tennis-rapidapi-free-quota.json'}.get(row['id'])
+  if ledger_name:
+   try:ledger=json.loads((root/'data'/ledger_name).read_text())
+   except (OSError,ValueError):ledger=None
+   row['localQuotas']=reservation_quotas(row['id'],ledger,now)
  dest=root/'dist/api-management.json';dest.parent.mkdir(parents=True,exist_ok=True)
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
