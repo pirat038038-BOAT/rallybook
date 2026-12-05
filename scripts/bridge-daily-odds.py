@@ -4,6 +4,7 @@ No new requests. No fixture creation, result changes, or fabricated timestamps.
 import datetime as dt,gzip,json,pathlib,runpy,collections,math,hashlib,time
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
+PENDING_ESPN=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['pending_espn_fixture']
 R=runpy.run_path(str(ROOT/'scripts/report-odds-freshness.py'))
 SPORTS=('football','basketball','volleyball','badminton')
 PROVIDERS={'football':{'MoviOdds','API-Football'},'basketball':{'MoviOdds','API-Basketball'},'volleyball':{'MoviOdds','API-Volleyball'},'badminton':{'MoviOdds'}}
@@ -33,7 +34,7 @@ FOOTBALL_QUOTE_SOURCES = {
 def football_market_quotes(rows, records, now):
     """Project one complete observed line per market. The archive retains every line."""
     counts = collections.Counter(row.get('id') for row in rows)
-    fixtures = {r['id']: r for r in rows if r.get('id') and counts[r['id']] == 1 and not r.get('sourceConflicts')}
+    fixtures = {r['id']: r for r in rows if r.get('id') and counts[r['id']] == 1 and not r.get('sourceConflicts') and not PENDING_ESPN(r)}
     groups = {}
     for q in records:
         if not isinstance(q, dict):
@@ -116,7 +117,7 @@ def bridge(doc,archive,sport,day,now):
     rows=doc.get('matches',[]);counts=collections.Counter(r.get('id') for r in rows)
     result={'fixtures':len(rows),'eligibleScheduled':0,'updated':0,'filledOrCompleted':0,'refreshed':0,'archiveAvailable':False,'completeRecentBefore':None,'completeRecentAfter':None,'eligibleWithoutRecentPrice':None,'candidateMatches':0,'updatedByProvider':{}}
     if doc.get('sport')!=sport or doc.get('date')!=day:return result
-    eligible={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (kick:=R['instant'](r.get('start'))) and kick>now}
+    eligible={r['id']:r for r in rows if r.get('id') and counts[r['id']]==1 and r.get('date')==day and r.get('status')=='scheduled' and (sport!='football' or not PENDING_ESPN(r)) and not r.get('sourceConflicts') and r.get('a') and r.get('b') and r['a']!=r['b'] and (kick:=R['instant'](r.get('start'))) and kick>now}
     result['eligibleScheduled']=len(eligible)
     def recent(row):
         t=complete_existing(row,sport,now)

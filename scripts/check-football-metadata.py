@@ -202,3 +202,9 @@ for offset in (60,90,91):
  target=day+dt.timedelta(days=offset);r={**row,'date':target.isoformat(),'start':target.isoformat()+'T12:00:00Z'}
  assert M['football_future_rows']([r],base_days,day,{})==(([r],{target}) if offset<=90 else ([],set()))
 print('PASS D+60/D+90 rotating single-slot budget, rolling cooldown, year transition and D+91 exclusion')
+
+tentative=event('pre')
+tentative['competitions'][0]['timeValid']=False
+tentative_row=M['normalize'](tentative,'football','League','stamp')
+assert tentative_row['time'] is None and tentative_row['kickoffConfirmed'] is False
+assert M['FOOTBALL_FILL']['key'](tentative_row) is None

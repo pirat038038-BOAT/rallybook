@@ -64,3 +64,4 @@ for bad in ([{**q,'sourceMarketName':'handicap'} for q in ah],ah[:1],[ah[0],{**a
 assert monitor([row,dict(row)],ah,t)['recordedFullMatchCount']==0
 assert monitor([row],ah,None) is None
 print('PASS explicit Asian market coverage requires both verified sides and distinguishes archived from recent')
+assert monitor([{**row,'provider':'ESPN','time':None}],ah,t)['recordedFullMatchCount']==0
