@@ -52,6 +52,7 @@ def replay(day,baseline=None):
     elif not cutoff:result['archivedMarketCoverage']['cutoffStatus']='unavailable'
     result['sourceResultCoverage']=source_result_coverage(src['matches'])
     result['matchedResultFieldAudit']=matched_result_field_audit(src['matches'],links)
+    result['retainedResultRecoveryPreview']=B['recover_retained_results'](copy.deepcopy(can),src,B['dt'].datetime.now(B['dt'].timezone.utc))
     scopes={}
     for r in source:
         key=(r.get('country') or 'unknown',r.get('leagueId') or '',r.get('league') or 'unknown')
