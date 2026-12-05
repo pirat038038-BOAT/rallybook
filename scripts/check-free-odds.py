@@ -2061,7 +2061,8 @@ print('FOOTBALL HISTORICAL ASIAN AUDIT '+json.dumps({k:asian_history_health[k] f
 
 # Football board growth must not disable the collector or remove the bound.
 import gzip as board_gzip
-assert M['decoded_board_cap']('football')==320000000
+assert M['decoded_board_cap']('football')==400000000
+assert M['WIRE_CAP']==64000000
 assert all(M['decoded_board_cap'](sport)==128000000 for sport in ('tennis','basketball','volleyball','badminton'))
 decode=M['decode_board']
 payload=b'{"matches":[]}'
@@ -2069,6 +2070,12 @@ compressed=board_gzip.compress(payload)
 assert decode(compressed,'gzip',len(payload))==payload
 assert decode(compressed,None,len(payload))==payload
 assert decode(payload,None,len(payload))==payload
+# Concatenated gzip members must share the same total decoded limit.
+joined=board_gzip.compress(payload[:5])+board_gzip.compress(payload[5:])
+assert decode(joined,'gzip',len(payload))==payload
+try:decode(joined,'gzip',len(payload)-1)
+except ValueError as exc:assert str(exc)=='decoded_limit'
+else:raise AssertionError('gzip members must not bypass cap')
 for raw,encoding in ((compressed,'gzip'),(compressed,None),(payload,None)):
  try:decode(raw,encoding,len(payload)-1)
  except ValueError as exc:assert str(exc)=='decoded_limit'
