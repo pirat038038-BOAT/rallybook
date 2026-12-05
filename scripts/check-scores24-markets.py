@@ -186,7 +186,7 @@ env={'C':C,'S':S,'dt':dt,'json':json,'re':__import__('re')}
 exec(compile(ast.Module(body=nodes,type_ignores=[]),'volleyball-board-test','exec'),env)
 signature=env['signature']; merge=env['merge_volleyball_board']
 def attempt(rows):
- state={}
+ state={'offers':{}}
  doc={'sport':'volleyball','matches':rows}
  index={}
  for item in rows:index.setdefault(signature(item),[]).append(item)
@@ -197,11 +197,11 @@ result,state=attempt([bound])
 assert result=='quotes_recovered' and len(state['offers'][bound['id']])==2
 assert all(q['rowBinding']['id']==bound['id'] for q in state['offers'][bound['id']])
 unbound=dict(bound,id='another-provider',sourceContexts=[],priceQuotes=[])
-assert attempt([unbound])==('unbound_alias',{})
-assert attempt([])==('unbound_fixture',{})
-assert attempt([bound,copy.deepcopy(bound)])==('identity_conflict',{})
-assert attempt([dict(bound,status='live')])==('stage_mismatch',{})
-assert attempt([dict(bound,aId='wrong')])==('identity_conflict',{})
+assert attempt([unbound])==('unbound_alias',{'offers':{}})
+assert attempt([])==('unbound_fixture',{'offers':{}})
+assert attempt([bound,copy.deepcopy(bound)])==('identity_conflict',{'offers':{}})
+assert attempt([dict(bound,status='live')])==('stage_mismatch',{'offers':{}})
+assert attempt([dict(bound,aId='wrong')])==('identity_conflict',{'offers':{}})
 rev=dict(bound,id='bound-cross-provider',a=m['b'],b=m['a'],aId='other-b',bId='other-a',priceQuotes=[],sourceContexts=[dict(m['sourceContexts'][0],teamIds=[m['bId'],m['aId']])])
 result,state=attempt([rev])
 assert result=='quotes_recovered'
