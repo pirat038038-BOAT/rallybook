@@ -2135,3 +2135,53 @@ with tempfile.TemporaryDirectory() as tmp:
 print('PASS native historical winner recovery, original timestamps, conflict guards and idempotence')
 native_actual=native_recover(M['D'],historical_now,dry_run=True,deadline=history_time.monotonic()+12)
 print('FOOTBALL NATIVE HISTORICAL RECOVERY AUDIT '+json.dumps(native_actual,ensure_ascii=False,sort_keys=True))
+
+
+# Retained France Cup fixtures: exact date, ordered participants and
+# senior round of 64 only. Real time discrepancies remain withheld.
+france_cases=[
+ ('Aviron Bayonnais','Angers','Bayonne','Angers','2026-12-18T19:45:00Z'),
+ ('Clermont Foot','Red Star FC 93','Clermont Foot','Red Star FC 93','2026-12-18T19:45:00Z'),
+ ('Stade Bordelais','Lorient','Stade Bordelais','Lorient','2026-12-18T19:45:00Z'),
+ ('Versailles','Nantes','Versailles 78','Nantes','2026-12-18T19:45:00Z'),
+ ("Les Ulis","St-Ouen L'Aumone","Les Ulis","St-Ouen L'Aumone",'2026-12-19T12:00:00Z'),
+ ('Limonest','Annecy','FC Limonest','Annecy','2026-12-19T14:30:00Z'),
+ ('FC Chambly Oise','Epinal','FC Chambly','Epinal','2026-12-19T14:30:00Z'),
+ ('Nimes','Cannes','Nimes','AS Cannes','2026-12-19T14:30:00Z'),
+ ('Reims','Rouen','Stade de Reims','Rouen','2026-12-19T14:30:00Z'),
+ ('St Pryve St Hilaire','US Orleans','Saint-Pryvé Saint Hilaire','Orléans','2026-12-19T14:30:00Z'),
+ ('Montpellier','US Stade Tamponnaise','Montpellier','La Tamponnaise','2026-12-19T14:30:00Z'),
+ ('Saint-Paul-en-Jarez','Troyes','St Paul en Jarez','Troyes','2026-12-19T17:00:00Z'),
+ ('Chateaubriant','Brest','Chateaubriant','Brest','2026-12-19T17:00:00Z'),
+ ('Union Cosnoise','Auxerre','Union Cosnoise','AJ Auxerre','2026-12-19T17:00:00Z'),
+ ('Racing Paris','Le Havre','Racing Club de France','Le Havre AC','2026-12-19T17:00:00Z'),
+ ('St-Pierre Milizac','PSG','Saint-Pierre Milizac','Paris Saint-Germain','2026-12-19T20:00:00Z'),
+ ('Lyon','Nancy','Lyon','AS Nancy Lorraine','2026-12-20T13:45:00Z'),
+ ('Paris FC','Sochaux','Paris FC','Sochaux','2026-12-20T13:45:00Z'),
+ ('Sable FC','Rennes','Sablé FC','Stade Rennais','2026-12-20T13:45:00Z'),
+ ('US Castanet','Marseille','Castanet','Marseille','2026-12-20T13:45:00Z'),
+ ('Valenciennes','Lille','Valenciennes','Lille','2026-12-20T13:45:00Z'),
+ ('US Marseille Endoume','Bourg-Peronnas','US Marseille Endoume','Bourg-Peronnas','2026-12-20T16:30:00Z'),
+ ('FC Bressuire','Anglet Genets','Bressuire','Anglet Genets','2026-12-20T16:30:00Z'),
+ ('FC Fleury 91','Concarneau','FC Fleury 91','Concarneau','2026-12-20T16:30:00Z'),
+ ('Riviera FC','Monaco','Riviera','AS Monaco','2026-12-20T16:30:00Z'),
+ ('Saint-Omer','Racing Besancon','Pays de Saint-Omer','Racing Besancon','2026-12-20T16:30:00Z'),
+ ('US Reipertswiller','Lens','Reipertswiller','Lens','2026-12-20T20:00:00Z')]
+for i,(a,b,x,y,t) in enumerate(france_cases):
+ m=dict(id=str(i+1),league='France Cup',home=a,away=b,kickoff_utc=t)
+ r=dict(id='espn-football-'+str(i+1),provider='ESPN',competition='Coupe de France, Round of 64',a=x,b=y,start=t)
+ def bind_fr(m,rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+ assert bind_fr(m,[r])['id']==r['id'],(a,b)
+ assert bind_fr({**m,'home':b,'away':a},[r])['_movioddsReversed']
+ for wrong in ({'competition':'France Ligue 1'},{'competition':'Coupe de France Women'},{'competition':'Coupe de France, Round of 32'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](t)+dt.timedelta(minutes=15)).isoformat()}):
+  assert not bind_fr(m,[{**r,**wrong}]),(a,b,wrong)
+ assert not bind_fr(m,[r,{**r,'id':'scores24-football-duplicate'}])
+for a,b,x,y,t,u in [
+ ('CA Pontarlier','St Etienne','Pontarlier','Saint-Étienne','2026-12-18T19:45:00Z','2026-12-18T20:00:00Z'),
+ ('US Oberlauterbach','Strasbourg','Oberlauterbach','Strasbourg','2026-12-18T20:00:00Z','2026-12-18T19:45:00Z'),
+ ('Nice','Toulouse','Nice','Toulouse','2026-12-19T17:00:00Z','2026-12-18T19:45:00Z'),
+ ('Thaon','US Quevilly','ES Thaon','US Quevilly','2026-12-20T16:30:00Z','2026-12-19T12:00:00Z')]:
+ m=dict(id='shifted',league='France Cup',home=a,away=b,kickoff_utc=t)
+ r=dict(id='espn-football-99',provider='ESPN',competition='Coupe de France, Round of 64',a=x,b=y,start=u)
+ assert not bind_fr(m,[r]),(a,b)
+print('PASS 27 retained France Cup identities and four kickoff discrepancies remain withheld')
