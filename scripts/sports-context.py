@@ -2,6 +2,7 @@
 import datetime as dt,gzip,json,math,pathlib,re,unicodedata,runpy,copy
 ROOT=pathlib.Path(__file__).resolve().parents[1];STATE=ROOT/'data/sports-context.json.gz';STATS=runpy.run_path(str(ROOT/'scripts/sports-statistics.py'))
 FOOTBALL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
+BADMINTON_BINDING=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['row_binding_matches']
 def identity(s):return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
 def league(s):
  k=identity(s)
@@ -207,6 +208,9 @@ def apply(row,state,sport=None):
  for extra in state.get('offers',{}).get(row['id'],[]):
   # A recycled event id or replaced opponent must not inherit another pairing's quote.
   binding=extra.get('rowBinding')
+  if sport=='badminton' and 'rowBinding' in extra:
+   if BADMINTON_BINDING(row,extra):newquotes.append(copy.deepcopy(extra))
+   continue
   if binding:
    if all(binding.get(k)==row.get(k)for k in ['id','provider','aId','bId','start']):newquotes.append(copy.deepcopy(extra))
    continue
@@ -240,10 +244,18 @@ def apply(row,state,sport=None):
  source_day=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).astimezone(dt.timezone.utc).date().isoformat() if row.get('start') else row.get('date')
  row['priceCheck']=state.get('marketChecks',{}).get(row['id']) or state.get('oddsChecks',{}).get(str(sport)+'|'+str(source_day or ''))
  row['standings']=ranks;proofs={(p['provider'],p['source']):p for p in row.get('alsoReportedBy',[])}
+ if sport=='badminton':
+  newquotes=[q for q in newquotes if isinstance(q,dict) and BADMINTON_BINDING(row,q)]
  for q in newquotes:
   if q.get('provider') and q['provider']!=row.get('provider'):proofs[(q['provider'],q['source'])]={'provider':q['provider'],'source':q['source'],'checkedAt':q['checkedAt']}
  row['alsoReportedBy']=list(proofs.values());unique={}
  for q in newquotes:
   key=(q['source'],q.get('market'),q.get('period'),q.get('unit'),q.get('line'),q.get('phase'),q.get('draw'),q.get('drawBookmaker'),tuple((s.get('price'),s.get('bookmaker'))for s in q['sides']));old=unique.get(key)
+  if sport=='badminton':
+   # Identical displayed odds may carry different source identity, stage
+   # or observation-time evidence. Never discard a verified observation
+   # merely because a newer unverified quote has the same displayed prices.
+   key+=(json.dumps({k:q.get(k) for k in ('provider','sourceMatchId','sourceMarketGroupId','identityVerified','sameBookmaker','rowBinding','teamIds','stage','inPlay','observationBasis')},sort_keys=True,ensure_ascii=False),)
+   old=unique.get(key)
   if old is None or dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))>=dt.datetime.fromisoformat(old['checkedAt'].replace('Z','+00:00')):unique[key]=q
  row['priceQuotes']=list(unique.values());return select_price(row)

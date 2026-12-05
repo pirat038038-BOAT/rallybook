@@ -800,3 +800,20 @@ with tempfile.TemporaryDirectory() as td:
   else:raise AssertionError('Expected persisted cooldown')
   assert net.call_count==1
 print('PASS: malformed Retry-After falls back safely, concurrent pauses cannot shrink, and repeated requests remain blocked')
+
+# Equal displayed odds are not equivalent evidence. In the production
+# context refresh retain both verified and unverified observations.
+CTX=runpy.run_path(str(root/'scripts/sports-context.py'))
+stamp='2026-12-05T03:00:00+00:00'
+fixture={'id':'scores24-badminton-regression','provider':'Scores24','a':'Alpha','b':'Beta','aId':'a','bId':'b','start':'2026-12-05T06:00:00+00:00','date':'2026-12-05','competition':'Open','status':'scheduled','sourceContexts':[]}
+bind={k:fixture[k] for k in ('id','aId','bId','start')}
+verified={'market':'match_winner','phase':'source_display','source':'https://example.invalid','provider':'Scores24','checkedAt':stamp,'identityVerified':True,'sameBookmaker':True,'sourceMatchId':'regression','rowBinding':bind,'sides':[{'price':1.8,'bookmaker':'Book'},{'price':2.1,'bookmaker':'Book'}]}
+unverified=dict(verified,identityVerified=False,checkedAt='2026-12-05T03:05:00+00:00')
+invalid=dict(verified,rowBinding=dict(bind,bId='other'))
+state={'offers':{fixture['id']:[verified]},'tables':{},'contexts':{}}
+out=CTX['apply'](dict(fixture,priceQuotes=[unverified,invalid]),state,'badminton')
+assert out['priceInfo']==verified
+assert len(out['priceQuotes'])==2 and invalid not in out['priceQuotes']
+assert any(q['identityVerified'] is False for q in out['priceQuotes'])
+assert CTX['apply'](dict(fixture,priceQuotes=[]),state,'badminton')['priceInfo']==verified
+print('PASS: badminton context refresh retains distinct verified proof and rejects mismatched cached bindings')
