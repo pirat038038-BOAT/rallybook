@@ -100,3 +100,21 @@ for invalid in (True,-1,'120000'):
  bad=dict(with_calendar,tournamentCalendar=dict(calendar_proof,prizeMoney={'amount':invalid,'currency':None}))
  assert next(x for x in Q['column_gaps']([bad],now) if x['column']=='prizeMoneyAmount')['missing']==1
 print('PASS: verified calendar detail quality, stale evidence, date scope and unknown prize currency')
+
+# A retained calendar proof must still bind the current competition,
+# season, source tournament and country; no proof follows a renamed row.
+for bad in (dict(with_calendar,competition='Other Open'),
+            dict(with_calendar,competition='Open 2024, MD'),
+            dict(with_calendar,competition='2025 Open 2026'),
+            dict(with_calendar,country='Malaysia'),
+            dict(with_calendar,provider='Badminton API',sourceTournamentId='tr_other'),
+            dict(with_calendar,alsoReportedBy=[{'mappingConflict':True}]),
+            dict(with_calendar,alsoReportedBy='invalid')):
+ assert not Q['calendar_proof'](bad,Q['timestamp'](now))
+for label in ('2026 Open, MD','Open 2026, WD','Open. Women. Doubles'):
+ assert Q['calendar_proof'](dict(with_calendar,competition=label),Q['timestamp'](now))
+assert Q['calendar_proof'](dict(with_calendar,provider='Badminton API',sourceTournamentId='tr_synthetic'),Q['timestamp'](now))
+assert Q['calendar_proof'](dict(with_calendar,country='Thailand',tournamentCalendar=dict(calendar_proof,hostCountry='Thailand')),Q['timestamp'](now))
+assert not Q['calendar_proof'](dict(with_calendar,tournamentCalendar=dict(calendar_proof,name='2024 Open')),Q['timestamp'](now))
+assert Q['calendar_proof'](dict(with_calendar,competition='2026 Open, MD',date='2027-01-01',tournamentCalendar=dict(calendar_proof,**{'from':'2026-12-30','to':'2027-01-02','checkedAt':'2026-12-31T10:00:00+07:00'})),Q['timestamp']('2026-12-31T12:00:00+07:00'))
+print('PASS: retained calendar coverage requires exact edition, title, provider ID and country')
