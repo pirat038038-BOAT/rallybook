@@ -830,3 +830,20 @@ assert not D['badminton_exact_association'](category_row,dict(category_row,start
 assert D['badminton_competition_key']('Guwahati Masters. Doubles',with_category=True)==('guwahatimasters',None,'doubles')
 assert D['badminton_competition_key']('Guwahati Masters. Women',with_category=True)==('guwahatimasters','women',None)
 print('PASS: explicit punctuated competition categories, exact kickoff and conflicting category rejection')
+
+# Category gaps are filled only by the row's own explicit source title.
+node=next(n for n in ast.parse((root/'scripts/refresh-sports-daily.py').read_text()).body if isinstance(n,ast.FunctionDef) and n.name=='badminton_category_recovery')
+exec(compile(ast.Module(body=[node],type_ignores=[]),'badminton-category-recovery','exec'),D)
+category_now=dt.datetime.fromisoformat('2026-12-05T10:20:00+07:00')
+category_base=dict(category_row,provider='Scores24',source='https://example.invalid/match',checkedAt='2026-12-05T10:00:00+07:00',gender='',discipline='')
+recover_rows=[dict(category_base),dict(category_base,competition='Guwahati Masters. Women'),dict(category_base,competition='Guwahati Masters. Doubles'),dict(category_base,competition='Guwahati Masters'),dict(category_base,gender='men'),dict(category_base,competition='Guwahati Masters Mixed Singles'),dict(category_base,sourceConflicts=[{}]),dict(category_base,checkedAt='2026-12-05T11:00:00+07:00'),dict(category_base,fieldEvidence={'gender':{'source':'retained'}}),dict(category_base,alsoReportedBy=[{'provider':'Scores24','source':category_base['source'],'mappingConflict':True}])]
+audit=D['badminton_category_recovery'](recover_rows,category_now)
+assert audit=={'genderFilled':2,'disciplineFilled':2,'conflictingRows':2,'unverifiedRows':4}
+assert recover_rows[0]['gender']=='women' and recover_rows[0]['discipline']=='doubles'
+assert recover_rows[0]['fieldEvidence']['gender']=={'provider':'Scores24','source':category_base['source'],'checkedAt':category_base['checkedAt'],'sourceMatchId':category_base['id'],'associationBasis':'explicit_source_competition_category'}
+assert recover_rows[1]['gender']=='women' and not recover_rows[1]['discipline']
+assert recover_rows[2]['discipline']=='doubles' and not recover_rows[2]['gender']
+assert all(not row['discipline'] for row in recover_rows[3:])
+assert recover_rows[4]['gender']=='men'
+assert D['badminton_category_recovery'](recover_rows[:3],category_now)['genderFilled']==0
+print('PASS: explicit source category gap recovery, original evidence and conflict rejection')
