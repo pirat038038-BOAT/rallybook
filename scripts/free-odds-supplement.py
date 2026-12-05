@@ -1808,10 +1808,11 @@ def import_board(payload,sport,stamp,dist=D):
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
  return {**counts,'volleyballMatchedQuoteAudit':dict(quote_audits),'volleyballRejectedMarketShapes':dict(shape_counts.most_common(30)),'todayMapping':day_mapping,'supplementalMatches':counts['supplementalMatches'],'supplementalQuotes':counts['supplementalQuotes'],'supplementalWithheld':counts['supplementalWithheld'],'mappingModes':dict(modes),'reviewCandidateCount':len(review),'catalogCount':len(catalog),'mappingPct':round(100*counts['matched']/counts['sourceMatches'],2) if counts['sourceMatches'] else None,'unmatchedReasons':dict(unmatched),'mappingDiagnostics':dict(mapping_diagnostics),'todayMappingDiagnostics':dict(today_diagnostics),'unmappedOrRejected':dict(unknown.most_common(30)),'quoteRejectReasons':dict(rejected)}
-# One observed football board exceeded 256 MB decoded at 12:02 ICT.
-# Allow bounded growth for football only, not unbounded decompression.
+# Football has repeatedly hit the decoded board limit (Dec 5 retained attempt).
+# Allow one bounded 25% increase from 320 MB. Keep wire and other-sport caps.
+# This is a recovery trial, not evidence of successful live collection.
 WIRE_CAP=64000000
-FOOTBALL_DECODED_CAP=320000000
+FOOTBALL_DECODED_CAP=400000000
 OTHER_DECODED_CAP=128000000
 def decoded_board_cap(sport):
  return FOOTBALL_DECODED_CAP if sport=='football' else OTHER_DECODED_CAP
