@@ -295,18 +295,49 @@ function footballCoverageHtml(report) {
    return '<tr><th>'+label+'</th><td>'+fraction(market?.recordedFullMatchCount,odds.matches)+'</td><td>'+fraction(market?.freshFullMatchCount,odds.matches)+'</td></tr>';
   }).join('')+'</tbody></table>';
  }
+ // Source mapping and canonical odds coverage use different denominators.
+ if(map && count(map.eligible) && map.eligible>0 && map.states){
+  const v=['matched','supplemental','review_only','unmatched'].map(k=>map.states[k]);
+  if(v.every(count) && v.reduce((a,b)=>a+b,0)===map.eligible){
+   html+='<p>รายการต้นทางที่ระบุตัวตนได้ (ฐานหลัก + เสริม): '+fraction(v[0]+v[1],map.eligible)+'</p>';
+  }
+ }
+ const target=odds?.targetPctEachMarket??report?.targetPctEachMarket;
+ if(odds?.marketCoverage && count(odds.matches) && odds.matches>0 && typeof target==='number' && Number.isFinite(target) && target>0 && target<=100){
+  const needed=Math.ceil(odds.matches*target/100);
+  const gap=n=>count(n)&&n<=odds.matches?Math.max(0,needed-n):'—';
+  html+='<details><summary>ช่องว่างถึงเป้าหมาย '+esc(target)+'% · ฐานหลัก '+needed+' คู่</summary><p>จำนวนแมตช์เพิ่มเติมที่ต้องมีราคาครบ ไม่ใช่จำนวนราคา ไม่ใช่ Coverage ลีกทั่วโลก</p><table><thead><tr><th>ตลาดเต็มแมตช์</th><th>ขาดจากเป้า (บันทึกครบ)</th><th>ขาดจากเป้า (ภายใน 1 ชม.)</th></tr></thead><tbody>'+
+   [['1X2','1x2'],['Double Chance','doubleChance'],['Asian Handicap','explicitAsianHandicap'],['Handicap ทุกประเภท','handicap'],['Over/Under','totals']].map(([label,key])=>{
+    const m=key==='explicitAsianHandicap'?odds.explicitAsianHandicap:odds.marketCoverage[key];
+    return '<tr><th>'+label+'</th><td>'+gap(m?.recordedFullMatchCount)+'</td><td>'+gap(m?.freshFullMatchCount)+'</td></tr>';
+   }).join('')+'</tbody></table></details>';
+ }
  const audit=map?.lineMarketAudit;
  if(audit?.groups && typeof audit.groups==='object'){
   const groups=Object.entries(audit.groups).filter(([,g])=>g && count(g.offered));
   if(groups.length){
    html+='<details><summary>ราคาที่ MoviOdds ส่งมาในคู่ฐานหลัก · '+esc(audit.date)+'</summary><table><thead><tr><th>ชื่อตลาดต้นทาง</th><th>จำนวนราคา</th><th>รับเข้าได้</th><th>เหตุผลที่ข้าม</th></tr></thead><tbody>';
-   const labels={stale_market:'ราคาเก่า',market_time_conflict:'เวลาราคาขัดแย้ง',market_or_selection_unmapped:'ยืนยันตลาดหรือฝั่งไม่ได้'};
+   const labels={stale_market:'ราคาเก่า',market_time_conflict:'เวลาราคาขัดแย้ง',market_or_selection_unmapped:'ยืนยันตลาดหรือฝั่งไม่ได้',handicap_unit_line_or_side:'ยืนยันหน่วย เส้น หรือฝั่งแฮนดิแคปไม่ได้',total_unit_or_line:'ยืนยันหน่วยหรือเส้นสูง/ต่ำไม่ได้'};
    for(const [name,g] of groups){
     const reasons=Object.entries(g).filter(([k,v])=>k!=='accepted' && k!=='offered' && count(v) && v>0);
     html+='<tr><th>'+esc(name)+'</th><td>'+g.offered+'</td><td>'+esc(g.accepted??0)+'</td><td>'+reasons.map(([k,v])=>esc(Object.hasOwn(labels,k)?labels[k]:k)+' '+v).join(' · ')+'</td></tr>';
    }
    html+='</tbody></table></details>';
   }
+ }
+ // Render only the category grammar emitted by the collector.
+ const shapes=audit?.rejectedSelectionShapes;
+ if(shapes && typeof shapes==='object'){
+  const cat='(?:empty|other|market_marker|split_line|signed_positive|signed_negative|zero|unsigned_number|(?:home_name|away_name|home_marker|away_marker|over|under|draw_marker)(?:_(?:split_line|signed_positive|signed_negative|zero|unsigned_number))?)';
+  const pattern=new RegExp('^(?:match_or_absent|other_period)[|](?:prematch|inplay|unspecified)'+['label','side','n2','line','handicap'].map(k=>'[|]'+k+'='+cat).join('')+'$');
+  const tables=Object.entries(shapes).filter(([name])=>['handicap 2-way','asian handicap','alternative asian handicap','goal line','alternative goal line','alternative total goals'].includes(name.toLowerCase())).map(([name,g])=>{
+   if(!g?.counts || typeof g.counts!=='object')return '';
+   const rows=Object.entries(g.counts).filter(([k,v])=>pattern.test(k)&&count(v)&&v>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,32);
+   const other=count(g.otherCount)?g.otherCount:null;
+   if(!rows.length && !(other>0))return '';
+   return '<h4>'+esc(name)+'</h4><table><thead><tr><th>รูปแบบข้อมูลที่ปฏิเสธ</th><th>จำนวนราคา</th></tr></thead><tbody>'+rows.map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+v+'</td></tr>').join('')+(other>0?'<tr><td>รูปแบบอื่นที่ตัวเก็บข้อมูลรวมไว้</td><td>'+other+'</td></tr>':'')+'</tbody></table>';
+  }).filter(Boolean);
+  if(tables.length)html+='<details><summary>วิเคราะห์รูปแบบราคาที่ปฏิเสธ · '+esc(audit.date)+'</summary><p>จำนวนราคาที่ปฏิเสธ ไม่ใช่จำนวนแมตช์หรือราคาที่รับเข้าได้ · แสดงเฉพาะหมวดข้อมูล ไม่แสดงค่าดิบ</p>'+tables.join('')+'</details>';
  }
  return html||'ยังไม่มีรายงานฟุตบอลที่ตรวจสอบได้';
 }
