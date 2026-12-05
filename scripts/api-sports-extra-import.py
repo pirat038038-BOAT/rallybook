@@ -112,6 +112,8 @@ BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("SI","89","Liga Nova KBM")]=tuple(dict.fr
 # Third international review: specific observed competition labels only.
 BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("GE","39","Superleague")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("GE","39","Superleague"),())+("Georgia. Superliga",)))
 BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("DK","129","Denmark Cup")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("DK","129","Denmark Cup"),())+("Denmark Cup",)))
+# Kazakhstan Higher League: retained final and next exact-start fixture, CI 47475453773.
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("KZ","396","Higher League")]=("Kazakhstan. Higher League",)
 for scope,labels in BASKETBALL_DEC05_INTERNATIONAL_SCOPES.items():
  BASKETBALL_SCOPED_LEAGUES[scope]=tuple(dict.fromkeys(BASKETBALL_SCOPED_LEAGUES.get(scope,())+labels))
 def basketball_country_qualified_league(f,row):
@@ -372,6 +374,15 @@ for scope,aliases in {
  ("GE","39","Superleague"):{511:("Kutaisi","Kutaisi 2010")},
  ("DK","129","Denmark Cup"):{8177:("OMAGO CPH Basketball","Omago"),2664:("Vejen","Vejen 81"),469:("Randers","Randers Cimbria")},
  ("LT","61","NKL"):{7969:("Kedainiai BC","Kedainiai")},
+}.items():
+ for team_id,names in aliases.items():
+  BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).setdefault(team_id,names)
+# Fourth international review: exact provider IDs, scoped labels and opponents.
+# No global city/name substitution or reserve-team alias.
+for scope,aliases in {
+ ("CZ","32","NBL"):{2618:("Plzen","Lokomotiva Plzen")},
+ ("PT","261","Proliga"):{1799:("Academica","Associacao Academica de Coimbra")},
+ ("KZ","396","Higher League"):{6006:("Tigers-KazATU","Astana Tigers")},
 }.items():
  for team_id,names in aliases.items():
   BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).setdefault(team_id,names)
