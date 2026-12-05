@@ -787,6 +787,53 @@ def metadata_recovery_queue(doc):
             'byLane':lanes,'groups':rows}
 
 
+def valid_daily_price(value):
+    """Strict finite decimal odds, not booleans or placeholders."""
+    return type(value) in (int,float) and 1 < value < float('inf')
+
+
+def daily_price_recovery_queue(doc):
+    """Audit unique daily IDs without treating repeated or disputed rows as new fixtures."""
+    observations=collections.defaultdict(set)
+    for row in doc['matches']:
+        values=row[8]
+        if not isinstance(values,list) or len(values)!=2:
+            reason='missing_pair' if values is None or values==[] else 'invalid_pair_shape'
+        else:
+            valid=sum(valid_daily_price(value) for value in values)
+            reason=('complete_pair' if valid==2 else 'one_valid_side' if valid==1
+                    else 'no_valid_side')
+        observations[row[0]].add((row[5] or 'unknown',row[2],reason))
+    by_status={}
+    by_reason=collections.Counter()
+    groups={}
+    known=0
+    for match_id, records in sorted(observations.items()):
+        if len(records)!=1:
+            status,event,reason='unknown','unknown','conflicting_duplicate'
+        else:
+            status,event,reason=next(iter(records))
+        tally=by_status.setdefault(status,{'total':0,'known':0,'missing':0})
+        tally['total']+=1
+        if reason=='complete_pair':
+            known+=1
+            tally['known']+=1
+            continue
+        tally['missing']+=1
+        by_reason[reason]+=1
+        group=groups.setdefault((status,event,reason),{'status':status,'event':event,
+            'reason':reason,'matchIds':[]})
+        group['matchIds'].append(match_id)
+    total=len(observations)
+    target=(9*total+9)//10
+    return {'basis':'Unique daily fixture IDs; archived A/B values only, not verified fresh bookmaker odds. Conflicting duplicate states are not counted as complete.',
+            'total':total,'known':known,'missing':total-known,
+            'pct':round(100*known/total,2) if total else None,
+            'targetPct':90,'targetMatches':target,'additionalPairsNeeded':max(0,target-known),
+            'byStatus':by_status,'byReason':dict(by_reason),
+            'groups':sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['status'],g['event'],g['reason']))}
+
+
 def quality(doc):
     counts=collections.Counter()
     conflicts=[]
@@ -821,7 +868,7 @@ def quality(doc):
                    venue=int((detail.get('venue') or event.get('venue') or metadata.get('venue')) in ('I','O')),
                    weeklyIdentity=int(bool(EDITIONS['exact_edition'](event)) and '/utr-' not in event.get('url','')),
                    rankAB=int(ranked),
-                   priceAB=int(pair(row[8]) and all(type(n) in (int,float) and n>1 for n in row[8])),
+                   priceAB=int(pair(row[8]) and all(valid_daily_price(n) for n in row[8])),
                    completed=int(completed),winner=int(completed and type(row[6]) is int and row[6] in (1,2)),
                    withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
                    round=int(any(isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','n/a','none') for v in (row[9],detail.get('round')))))
@@ -841,7 +888,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'metadataRecoveryQueue':metadata_recovery_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 

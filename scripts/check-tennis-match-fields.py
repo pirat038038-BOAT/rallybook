@@ -623,3 +623,29 @@ assert fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[ite
 another=copy.deepcopy(r);another[0]='te-999';fixture['matches'].append(another)
 assert fields['doubles_source_review_queue'](fixture,cat)['byReason']=={'ambiguous_review_candidates':1}
 print('Passed read-only abbreviated doubles review queue, team boundaries, exact time, gender and ambiguity guards.')
+
+
+# Archived A/B recovery accounting: unique IDs, invalid values and exact target.
+fixture=copy.deepcopy(doc)
+fixture['matches']=[]
+for i, values in enumerate(([1.2,3.0],[1.2,None],[],[True,float('inf')],[2], [2,3])):
+    candidate=copy.deepcopy(row)
+    candidate[0]=f'te-price-{i}'
+    candidate[8]=values
+    candidate[5]='scheduled' if i in (1,2) else 'completed'
+    fixture['matches'].append(candidate)
+fixture['matches'].append(copy.deepcopy(fixture['matches'][0]))
+duplicate=copy.deepcopy(fixture['matches'][-2])
+duplicate[8]=[None,None]
+fixture['matches'].append(duplicate)
+audit=fields['daily_price_recovery_queue'](fixture)
+assert (audit['total'],audit['known'],audit['missing'],audit['targetMatches'],audit['additionalPairsNeeded'])==(6,1,5,6,5)
+assert audit['byReason']=={'one_valid_side':1,'missing_pair':1,'no_valid_side':1,'invalid_pair_shape':1,'conflicting_duplicate':1}
+assert audit['byStatus']['scheduled']=={'total':2,'known':0,'missing':2}
+assert len({mid for group in audit['groups'] for mid in group['matchIds']})==5
+assert fields['quality'](fixture)['dailyPriceRecoveryQueue']==audit
+assert not fields['valid_daily_price'](float('nan'))
+assert not fields['valid_daily_price'](float('inf'))
+assert not fields['valid_daily_price'](True)
+assert fields['daily_price_recovery_queue']({'matches':[]})['pct'] is None
+print('Passed archived daily price gap queue, strict finite values, duplicate protection and target count.')
