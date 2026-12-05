@@ -744,6 +744,8 @@ COUNTRY_LEAGUES={'football':{
  'FR':{'ligue1':'franceligue1','ligue2':'franceligue2'},
  'PT':{'ligaportugal':'portugalprimeiraliga','primeiraliga':'portugalprimeiraliga'},
  'AU':{'aleaguemen':'aleague','australiaaleague':'aleague'},
+ # Observed senior competition labels in Football-Data recovery health.
+ 'GR':{'greeksuperleague':'greecesuperleague1','greecesuperleague':'greecesuperleague1'},
  'ES':{'laliga':'spainlaliga','laliga2':'spainsegunda'},
  'england':{'nationalleague':'englandnationalleague'}}}
 def league_keys(row,sport=None):

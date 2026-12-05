@@ -2500,3 +2500,17 @@ for wrong in ({'country':'Austria'},{'country':''},{'competition':'A-League Wome
 e=M['football_duplicate_evidence'](m,M['mapping_index']([r,s],'football'))
 assert e['classification']=='cross_provider_candidates' and e['allExactKickoff']
 print('PASS retained Australian A-League identity and duplicate quarantine')
+
+
+# Greek league names observed in the primary-source health report.
+# Exact participants and kickoff still required; no speculative team aliases.
+m=dict(id='greek-scope',league='Greece Super League 1',home='Kalamata',away='Levadiakos',kickoff_utc='2026-12-06T13:00:00Z')
+r=dict(id='espn-football-greek-scope',provider='ESPN',a='Kalamata',b='Levadiakos',competition='Greek Super League',country='Greece',start=m['kickoff_utc'])
+def bind_gr(rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+assert bind_gr([r])['id']==r['id']
+s={**r,'id':'betapilive-football-greek-scope','provider':'Betapilive','competition':'Greece. SuperLeague'}
+assert bind_gr([s])['id']==s['id']
+assert not bind_gr([r,s])
+for wrong in ({'country':''},{'country':'Cyprus'},{'competition':'Greece. SuperLeague 2'},{'competition':'Greek Super League Women'},{'competition':'Greek Cup'},{'a':'Kalamata U19'},{'b':'Levadiakos II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':'2026-12-06T13:15:00Z'}):
+ assert not bind_gr([{**r,**wrong}]),wrong
+print('PASS Greek senior league scope, exact identity and duplicate guards')
