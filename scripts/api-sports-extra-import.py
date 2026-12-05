@@ -624,6 +624,68 @@ BASKETBALL_ESPN_TEAM_ALIASES[('US', '423', 'NCAA Women')].update({
  7779:('Tuskegee W', 'Tuskegee Golden Tigers', '2657'),
 })
 
+# Dec 4–5: individually reviewed, unique exact-start ESPN fixtures with
+# matching completed scores (CI evidence: run 47471185338). No fuzzy links.
+BASKETBALL_ESPN_TEAM_ALIASES[('US','116','NCAA')].update({
+ 2187:("Vermont","Vermont Catamounts"),
+ 2084:("Princeton","Princeton Tigers"),
+ 2043:("North Florida","North Florida Ospreys"),
+ 1856:("Central Connecticut State","Central Connecticut Blue Devils"),
+ 6661:("Mitchell","Mitchell Mariners"),
+ 249:("Wisc. Green Bay","Green Bay Phoenix"),
+ 2048:("Northern Illinois","Northern Illinois Huskies"),
+ 2042:("North Dakota St","North Dakota State Bison"),
+ 2047:("Northern Colorado","Northern Colorado Bears"),
+ 1942:("Idaho","Idaho Vandals"),
+ 215:("Howard","Howard Bison"),
+ 232:("Grambling St.","Grambling Tigers"),
+ 2213:("Wisc. Milwaukee","Milwaukee Panthers"),
+ 206:("Wright State","Wright State Raiders"),
+ 2120:("Southern Illinois","Southern Illinois Salukis"),
+ 225:("CSU Bakersfield","Cal State Bakersfield Roadrunners"),
+ 2164:("UC Santa Barbara","UC Santa Barbara Gauchos"),
+ 2142:("Tennessee State","Tennessee State Tigers"),
+ 1570:("Siena","Siena Saints"),
+ 1982:("Marist","Marist Red Foxes"),
+ 2102:("Sacred Heart","Sacred Heart Pioneers"),
+ 2036:("Niagara","Niagara Purple Eagles"),
+ 2020:("Mount St. Mary's","Mount St. Mary's Mountaineers"),
+ 1901:("Elon","Elon Phoenix"),
+ 1954:("James Madison","James Madison Dukes"),
+})
+BASKETBALL_ESPN_TEAM_ALIASES[('US','423','NCAA Women')].update({
+ 7058:("North Dakota St W","North Dakota State Bison"),
+ 7653:("Concordia Cobbers W","Concordia (MN) Cobbers"),
+ 7187:("Tennessee Tech W","Tennessee Tech Golden Eagles"),
+ 6995:("Marshall Thundering W","Marshall Thundering Herd"),
+ 6926:("Houston Cougars W","Houston Cougars"),
+ 7280:("Winthrop W","Winthrop Eagles"),
+ 6821:("Chicago State W","Chicago State Cougars"),
+ 7118:("Robert Morris W","Robert Morris Colonials"),
+ 7282:("Wisc. Green Bay W","Green Bay Phoenix"),
+ 6845:("Coppin State W","Coppin State Eagles"),
+ 7203:("Towson Tigers W","Towson Tigers"),
+ 7063:("Northeastern W","Northeastern Huskies"),
+ 6866:("Drexel W","Drexel Dragons"),
+ 7624:("Arcadia W","Arcadia Knights"),
+ 7289:("Youngstown State W","Youngstown State Penguins"),
+ 7014:("Milwaukee Panthers W","Milwaukee Panthers"),
+ 7126:("Sacred Heart Pioneers W","Sacred Heart Pioneers"),
+ 6811:("Central Connecticut State W","Central Connecticut Blue Devils"),
+ 7274:("William & Mary W","William & Mary Tribe"),
+ 7285:("Wright State W","Wright State Raiders"),
+ 6862:("Detroit Titans W","Detroit Mercy Titans"),
+ 7221:("UMBC Retrievers W","UMBC Retrievers"),
+ 7003:("Memphis Tigers W","Memphis Tigers"),
+ 7181:("TCU W","TCU Horned Frogs"),
+ 6754:("Austin Peay W","Austin Peay Governors"),
+ 7222:("UMKC W","Kansas City Roos"),
+ 6867:("Duke W","Duke Blue Devils"),
+ 7149:("South Carolina W","South Carolina Gamecocks"),
+ 6966:("Lamar W","Lamar Cardinals"),
+ 7807:("East Texas A&M Lions W","East Texas A&M Lions"),
+})
+
 def basketball_alias_proposals(valid,primary,espn_extended=False):
  proposals={}
  for f in valid:
