@@ -1217,6 +1217,10 @@ def basketball_reviewed_schedule_proposals(valid,primary):
 # Retained CI 47480246142: both team identities independently recognized
 # by existing scoped aliases. Bind only explicitly reviewed event IDs.
 BASKETBALL_REVIEWED_NCAA_PAIRS={
+ # CI 47495396447: unique equal final. Official athletics confirms the renamed school:
+ # https://gopatriotathletics.com/staff-directory/darin-meinders/9
+ # https://semoredhawks.com/news/2026/12/2/mens-basketball-redhawks-host-mission-university-thursday
+ "529511":{"leagueId":"116","day":"2026-12-04","teamIds":[2118,3364],"teams":["Southeast Missouri State","Baptist Bible"],"start":"2026-12-04T00:30:00+00:00","eventId":"401926155","canonicalTeams":["Southeast Missouri State Redhawks","Mission Patriots"],"espnIds":["2546","405"],"final":[97,70]},
  # CI 47485977557: weak-name review, unique unoccupied ESPN event;
  # manual school-name comparison, exact IDs/time, equal finals where available.
  "533211":{"leagueId":"423","day":"2026-12-04","teamIds":[7246,6857],"teams":["Villanova W","DePaul W"],"start":"2026-12-04T00:00:00+00:00","eventId":"401923013","canonicalTeams":["Villanova Wildcats","DePaul Blue Demons"],"espnIds":["222","305"],"final":[89,78]},
