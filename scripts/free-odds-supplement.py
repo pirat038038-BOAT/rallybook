@@ -559,6 +559,14 @@ TEAM_ALIASES['football'].setdefault('uefaconferenceleague',[]).extend([
  ('FC Twente','Twente'),('FC Thun','Thun'),('Gent','KAA Gent'),
  ('Pafos FC','Pafos'),('KF Egnatia','Egnatia','KF Egnatia Rrogozhine'),
  ('FK Kauno Zalgiris','Kauno Zalgiris','Zalgiris Kaunas')])
+# Retained Dec 5 10:13 ICT same-kickoff single-candidate reviews.
+# Keep group 1 and group 2 distinct; do not generalize club suffix removal.
+SPORT_LEAGUE_ALIASES['football'].update({'turkeytff3liggroup2':'turkiye3liggroup2'})
+for division,aliases in {
+ 'turkiye3liggroup2':[('Kepezspor','Kepez'),('Soke 1970 SK','Soke 1970'),('Aksehirspor','1922 Aksehirspor'),('Gaziemirspor','Gaziemir GOG Spor')],
+ 'romanialigaii':[('ASA Targu Mures','Targu Mures'),('CSM Olimpia Satu Mare','CSM Satu Mare')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.
