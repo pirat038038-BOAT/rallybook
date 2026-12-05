@@ -241,5 +241,30 @@ class CevRoundTests(unittest.TestCase):
         invalid=copy.deepcopy(manifest);invalid["fixtures"][0]["officialSource"]="https://example.com"
         self.assertEqual(recover(copy.deepcopy(baseline),invalid,now)["roundFilled"],6)
 
+class TvfMetadataTests(unittest.TestCase):
+    def test_exact_official_fixture_metadata(self):
+        import copy,json
+        manifest=json.loads((Path(__file__).resolve().parents[1]/"data/volleyball-tvf-official-fixtures-20261205.json").read_text())
+        rows=[dict(f["binding"],status="scheduled",gender="",round="") for f in manifest["fixtures"]]
+        doc=dict(sport="volleyball",date="2026-12-05",matches=rows)
+        now=dt.datetime(2026,12,5,4,tzinfo=dt.timezone.utc)
+        baseline=copy.deepcopy(doc)
+        recover=M["recover_tvf_metadata"]
+        res=recover(doc,manifest,now)
+        self.assertEqual((res["matchedRows"],res["genderFilled"],res["roundFilled"]),(6,6,6))
+        self.assertTrue(all(r["gender"]=="men" and r["round"]=="League Stage" for r in rows))
+        self.assertTrue(all(r["fieldEvidence"]["round"]["verifiedDate"]=="2026-12-05" for r in rows))
+        self.assertEqual(recover(doc,manifest,now)["roundFilled"],0)
+        for change in (dict(aId="wrong"),dict(start="2026-12-05T19:00:00+07:00"),dict(gender="women"),dict(round="Final"),dict(status="postponed"),dict(sourceConflicts=["disputed"]),dict(fieldEvidence={"round":{"provider":"Existing"},"gender":{"provider":"Existing"}})):
+            r=dict(baseline["matches"][0],**change)
+            before=copy.deepcopy(r)
+            self.assertEqual(recover(dict(baseline,matches=[r]),manifest,now)["roundFilled"],0)
+            self.assertEqual(r,before)
+        self.assertEqual(recover(copy.deepcopy(baseline),manifest,now-dt.timedelta(days=1))["matchedRows"],0)
+        r=baseline["matches"][0]
+        self.assertEqual(recover(dict(baseline,matches=[r,copy.deepcopy(r)]),manifest,now)["matchedRows"],0)
+        invalid=copy.deepcopy(manifest);invalid["fixtures"][0]["officialStart"]="2026-12-05T13:00:00+03:00"
+        self.assertEqual(recover(copy.deepcopy(baseline),invalid,now)["matchedRows"],5)
+
 if __name__=="__main__":
     unittest.main()
