@@ -1446,3 +1446,29 @@ for i,(league,comp,h,a,x,y,clock,country,wrong) in enumerate([
  if i in (2,4):
   assert not lookup(m,[{**r,'b':y.removesuffix(' II')}])
 print('PASS five additional December 5 scoped fixture identities and negative guards')
+
+
+# Country-qualified short league labels and exact scoped variants from
+# the retained December 5 review. Never infer country from a club name.
+for i,(league,comp,h,a,x,y,clock,country,wrong) in enumerate([
+ ('France Ligue 2','Ligue 2','Dunkerque','Red Star FC 93','Dunkerque','Red Star FC 93','13:00','France','Ligue 1'),
+ ('Spain Segunda','LALIGA 2','Real Sociedad B','Leganes','Real Sociedad II','Leganés','13:00','Spain','LALIGA'),
+ ('England National League','National League','Gateshead','Hornchurch FC','Gateshead','AFC Hornchurch','12:30','England','National League South'),
+ ('Türkiye 2 Lig Beyaz','Turkey. TFF 2. Lig - White Group','68 Aksaray Belediyespor','Sanliurfaspor','68 Aksarayspor','Sanliurfaspor','10:00','Turkey','Turkey. TFF 2. Lig - Red Group'),
+]):
+ t='2026-12-05T'+clock+':00Z'
+ m=dict(id='country-dec5-'+str(i),league=league,home=h,away=a,kickoff_utc=t,country=country)
+ r=dict(id='country-dec5-fixture-'+str(i),competition=comp,a=x,b=y,start=t,country=country)
+ def lookup(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert lookup(m,[r])['id']==r['id'],(league,h,a)
+ assert lookup({**m,'home':a,'away':h},[r])['_movioddsReversed']
+ assert not lookup(m,[r,{**r,'id':'duplicate'}])
+ assert not lookup(m,[{**r,'competition':wrong}])
+ assert not lookup(m,[{**r,'country':'Japan'}])
+ assert not lookup(m,[{**r,'sourceConflicts':['test']}])
+ assert not lookup(m,[{**r,'start':(M['instant'](r['start'])+dt.timedelta(minutes=2)).isoformat()}])
+ if i<3:
+  assert not lookup(m,[{**r,'country':None}])
+ if i==1:
+  assert not lookup(m,[{**r,'a':'Real Sociedad'}])
+print('PASS four further country and division scoped football fixture reviews')
