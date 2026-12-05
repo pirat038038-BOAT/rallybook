@@ -497,6 +497,10 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  const replay={mode:'retained_identity_replay_only',sourceRows:5,primaryDateFiles:1,counts:{candidateCanonical:1,notBound:4,previouslyUnresolvedCandidate:1},duplicateReviewPriorities:{exact_cross_provider_review:1,kickoff_disagreement:1},duplicateProviderGroups:{'espn + scores24':2},previouslyUnresolvedByHorizon:{next_4_to_7_days:1},duplicateByLeague:{'<test>':2}};
  const html=S.footballCoverageHtml({footballRetainedReplay:replay});
  assert(html.includes('เวลาเดียวกัน หลายแหล่ง รอตรวจ 1')&&html.includes('espn + scores24 2')&&html.includes('&lt;test&gt;: 2')&&html.includes('ล่วงหน้า 4–7 วัน 1'));
+ const dated={...replay,duplicateReviewPriorities:{pending_kickoff:1,kickoff_disagreement:1},duplicateReviewByDate:[{date:'2026-12-06',total:1,priorities:{pending_kickoff:1}},{date:'2026-12-05',total:1,priorities:{kickoff_disagreement:1}}]};
+ const dateHtml=S.footballCoverageHtml({footballRetainedReplay:dated});
+ assert(dateHtml.includes('ตรวจรายการซ้ำตามวันแข่งขัน')&&dateHtml.includes('เวลาแข่งขันยังไม่ยืนยัน 1')&&dateHtml.indexOf('2026-12-05')<dateHtml.indexOf('2026-12-06'));
+ assert(!S.footballCoverageHtml({footballRetainedReplay:{...dated,duplicateReviewByDate:[dated.duplicateReviewByDate[0]]}}).includes('ตรวจรายการซ้ำตามวันแข่งขัน'));
  console.log('PASS football replay review priorities and recovery horizons UI');
 }
 
