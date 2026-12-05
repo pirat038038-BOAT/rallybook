@@ -428,6 +428,10 @@ def reviewed_catalogue_metadata(doc,row,event,records):
     r=candidates[0]
     if not EDITIONS['valid_prize'](r) or r.get('surface') not in COURTS.values() or r.get('venue') not in ('I','O') or not r.get('source','').startswith('https://www.world.tennis/en/tournament/'):
         return {}
+    official_id=r.get('officialId')
+    official_url=re.fullmatch(r'https://www\.world\.tennis/en/tournament/[a-z0-9-]+/([a-z]{3})/(20[0-9]{2})/([mw]-itf-[a-z]{3}-20[0-9]{2}-[0-9]{3})/',r['source'])
+    if not official_url or official_id!=official_url[3].upper() or official_url[2]!=r['startDate'][:4] or not official_url[3].startswith(('m' if r['gender']=='men' else 'w')+'-itf-'+official_url[1]+'-'+official_url[2]+'-'):
+        return {}
     detail=evidence.get('matchFields') or {}
     if detail.get('surface') not in (None,r['surface']) or detail.get('venue') not in (None,r['venue']):
         return {}

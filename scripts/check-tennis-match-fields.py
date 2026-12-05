@@ -255,3 +255,19 @@ reviewed_fixture['matches'][0][16]['matchFields']={'surface':'CLAY'}
 assert fields['apply_reviewed_metadata'](reviewed_fixture,reviewed)==1
 assert 'catalogueMetadata' not in reviewed_fixture['matches'][0][16]
 print('Passed reviewed date-bound official prize/court crosswalk, conflicts and no official draw inference.')
+
+# Six additional ITF fact sheets for the same week, with explicit source IDs.
+expected={'M15 Sharm El Sheikh':(15000,'HARD'),'M15 Islamabad':(15000,'HARD'),'M15 Monastir':(15000,'HARD'),'M15 Madrid':(15000,'CLAY'),'M25 Barueri':(30000,'HARD'),'M15 Lima':(15000,'CLAY')}
+assert len(reviewed)==11 and len({r['officialId'] for r in reviewed})==11
+for title,(prize,surface) in expected.items():
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    fixture['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+    fixture['matches'][0][15]='men';fixture['matches'][0][16]={}
+    assert fields['apply_catalogue'](fixture,dict(catalogue,sourceCatalog=[dict(entry,league=title)]))==1
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+    meta=fixture['matches'][0][16]['catalogueMetadata']
+    assert (meta['prize'],meta['surface'],meta['venue'])==(prize,surface,'O')
+    bad=[dict(r,officialId='M-ITF-XXX-2026-999') if r['title']==title else r for r in reviewed]
+    assert fields['apply_reviewed_metadata'](fixture,bad)==1
+    assert 'catalogueMetadata' not in fixture['matches'][0][16]
+print('Passed six reviewed ITF metadata extensions and official ID consistency.')
