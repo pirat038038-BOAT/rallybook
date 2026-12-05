@@ -81,3 +81,29 @@ def load(path,now):
    rows.append(choices[0]);continue
   blocked+=1;rejected.append({'matchId':mid,'error':reason})
  return rows,{'provider':'BWF import','date':None,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'blockedIdentityGroups':blocked,'coverage':'Authorized supplied order-of-play rows only; no global coverage claim'}
+
+
+def scope_rows(rows,allowed_days,existing_dates,report):
+ # The local export can include more dates than the bounded daily refresh.
+ # Distinguish parsed observations from rows actually submitted for merging.
+ report=dict(report)
+ allowed=set(allowed_days)
+ selected=[];deferred=0;rescheduled=0
+ rejected=list(report.get('rejected',[]))
+ for row in rows:
+  if row['date'] not in allowed:
+   deferred+=1;continue
+  if row['id'] in existing_dates and existing_dates[row['id']]!={row['date']}:
+   rescheduled+=1
+   rejected.append({'matchId':row['id'],'error':'Rescheduled source ID requires archive reconciliation'})
+   continue
+  selected.append(row)
+ report.update(parsedMatches=len(rows),matches=len(selected),outsideRefreshWindow=deferred,
+               rescheduleConflicts=rescheduled,byDate={})
+ if rejected:report.update(status='partial',rejected=rejected)
+ for row in selected:
+  entry=report['byDate'].setdefault(row['date'],{'matches':0,'checkedAt':row['checkedAt']})
+  entry['matches']+=1
+  if stamp(row['checkedAt'])>stamp(entry['checkedAt']):entry['checkedAt']=row['checkedAt']
+ if selected:report['checkedAt']=max((row['checkedAt'] for row in selected),key=stamp)
+ return selected,report
