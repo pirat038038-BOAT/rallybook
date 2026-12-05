@@ -2249,7 +2249,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
  counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter();duplicate_leagues=Counter();duplicate_pairs=Counter();duplicate_review=Counter();candidate_horizons=Counter()
- exact_index=defaultdict(list);date_gaps=defaultdict(Counter);duplicate_dates=defaultdict(Counter);date_reasons=defaultdict(Counter)
+ exact_index=defaultdict(list);date_gaps=defaultdict(Counter);duplicate_dates=defaultdict(Counter);date_reasons=defaultdict(Counter);prior_review=[]
  for r in rows:
   key=identity(r.get('a'),r.get('b'),r.get('start'))
   if key:exact_index[key].append(r)
@@ -2265,12 +2265,17 @@ def football_retained_mapping_replay(doc,dist,stamp):
    elif state=='supplemental':counts['supplementalCandidate']+=1
    elif state=='matched':
     counts['previousCanonicalCandidate']+=1
-    transitions['sameCanonicalId' if prior.get('matchId')==links[sid]['id'] else 'changedCanonicalId' if prior.get('matchId') else 'priorIdUnknown']+=1
+    transition='sameCanonicalId' if prior.get('matchId')==links[sid]['id'] else 'changedCanonicalId' if prior.get('matchId') else 'priorIdUnknown'
+    transitions[transition]+=1
+    if transition!='sameCanonicalId':
+     prior_review.append({'sourceMatchId':sid,'league':m['league'],'home':m['home'],'away':m['away'],'kickoffUtc':m['kickoff_utc'],'previousMatchId':prior.get('matchId'),'candidateMatchId':links[sid]['id'],'reason':transition})
   else:
    counts['notBound']+=1
    if state=='matched':transitions['previousCanonicalNotBound']+=1
    reason=reasons.get(sid) or mapping_rejection(m,index,exact_index,'football')
    failures[reason]+=1
+   if state=='matched':
+    prior_review.append({'sourceMatchId':sid,'league':m['league'],'home':m['home'],'away':m['away'],'kickoffUtc':m['kickoff_utc'],'previousMatchId':prior.get('matchId'),'candidateMatchId':None,'reason':reason})
    if state in ('unmatched','review_only'):
     date=instant(m['kickoff_utc']).astimezone(TZ).date()
     date_gaps[date.isoformat()]['unresolved']+=1
@@ -2304,6 +2309,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
  return {'mode':'retained_identity_replay_only','sourceCheckedAt':checked.isoformat(),'evaluatedAt':stamp.isoformat(),
   'sourceRows':len(valid),'primaryDateFiles':files,'counts':dict(counts),'duplicateClasses':dict(duplicates),
   'contextRetainedRows':context_rows,'canonicalTransitions':dict(transitions),'unboundReasons':dict(failures),
+  'priorCanonicalReview':{'total':len(prior_review),'entries':sorted(prior_review,key=lambda e:(e['kickoffUtc'],e['sourceMatchId']))[:100],'truncated':len(prior_review)>100},
   'previouslyUnresolvedByLeague':dict(gains.most_common(30)),
   'previouslyUnresolvedByHorizon':dict(candidate_horizons),
   'duplicateReviewPriorities':dict(duplicate_review),'duplicateProviderGroups':dict(duplicate_pairs.most_common(20)),
