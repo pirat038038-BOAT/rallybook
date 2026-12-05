@@ -163,7 +163,7 @@ print('PASS: yesterday result fallback and actual UTC to Bangkok conversion')
 import copy
 tree=ast.parse((root/'scripts/refresh-sports-daily.py').read_text())
 names={'badminton_name_key','badminton_competition_key','badminton_exact_association','badminton_merge_proofs','badminton_archive_links','badminton_reported_sources','badminton_can_merge','badminton_duplicate_review','badminton_field_fill','deduplicate'}
-scope={'dt':dt,'collections':collections,'copy':copy,'re':re,'identity':lambda v:''.join(c for c in str(v).lower() if c.isalnum()),'CONTEXT':{'select_price':lambda row:row,'reverse_quote':lambda q:None}}
+scope={'dt':dt,'collections':collections,'copy':copy,'re':re,'identity':lambda v:''.join(c for c in str(v).lower() if c.isalnum()),'CONTEXT':{'select_price':lambda row:row,'reverse_quote':lambda q:None,'BADMINTON_BINDING':runpy.run_path(str(root/'scripts/badminton-data-quality.py'))['row_binding_matches']}}
 exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[]),'badminton-dedup','exec'),scope)
 base={'id':'scores24-badminton-1','provider':'Scores24','source':'https://scores24.live/m-1','checkedAt':'2026-12-01T01:00:00Z','date':'2026-12-01','time':'10:00','start':'2026-12-01T10:00:00+07:00','a':'Alpha','b':'Beta','aId':'1','bId':'2','competition':'Open','gender':'men','discipline':'singles','status':'scheduled','score':[None,None],'prices':[None,None]}
 other=dict(base,id='aiscore-badminton-2',provider='AiScore',source='https://aiscore.com/m-2',country='THA')
@@ -847,3 +847,19 @@ assert all(not row['discipline'] for row in recover_rows[3:])
 assert recover_rows[4]['gender']=='men'
 assert D['badminton_category_recovery'](recover_rows[:3],category_now)['genderFilled']==0
 print('PASS: explicit source category gap recovery, original evidence and conflict rejection')
+
+# A canonical merge must retain a valid provider-qualified quote rather
+# than rejecting its fifth field; invalid bindings may never migrate.
+# AiScore sorts before Scores24 for these existing synthetic fixture IDs.
+owner=dict(other,priceQuotes=[])
+partner=dict(base,priceQuotes=[])
+binding={k:owner[k] for k in ('id','aId','bId','start','provider')}
+qualified=dict(verified,rowBinding=binding)
+legacy=dict(qualified,rowBinding={k:v for k,v in binding.items() if k!='provider'},checkedAt='2026-12-01T01:05:00Z')
+owner['priceQuotes']=[qualified,legacy,dict(qualified,rowBinding=dict(binding,provider='Scores24')),dict(qualified,rowBinding={}),dict(qualified,rowBinding=None)]
+partner['priceQuotes']=[dict(qualified,rowBinding={k:partner[k] for k in binding})]
+merged=scope['deduplicate']([owner,partner])
+assert len(merged)==1 and merged[0]['id']==owner['id']
+assert merged[0]['priceQuotes']==[qualified,legacy]
+assert len(scope['deduplicate']([owner,partner])[0]['priceQuotes'])==2
+print('PASS: exact four- and five-field canonical quote bindings survive badminton deduplication')

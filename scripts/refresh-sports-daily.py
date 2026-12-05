@@ -690,7 +690,7 @@ def deduplicate(rows):
    if not badminton:
     for field in ['country','gender','discipline']:
      if not old.get(field) and m.get(field):old[field]=m[field]
-   old['sourceContexts']=list({(c.get('provider'),c.get('providerMatchId'),c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values()) if badminton else list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=[q for q in quotes if not q.get('rowBinding') or q['rowBinding']=={k:old.get(k) for k in ('id','aId','bId','start')}] if badminton else quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
+   old['sourceContexts']=list({(c.get('provider'),c.get('providerMatchId'),c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values()) if badminton else list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=[q for q in quotes if isinstance(q,dict) and CONTEXT['BADMINTON_BINDING'](old,q)] if badminton else quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
    old['alsoReportedBy']=[p for p in proofs.values() if (p.get('mappingConflict') or (p['provider'],p['source'])!=(old['provider'],old['source']))] if badminton else [p for p in proofs.values() if p['source']!=old['source']];continue
   choices.append(m);result.append(m)
  for row in result:
