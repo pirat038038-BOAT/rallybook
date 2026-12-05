@@ -238,6 +238,18 @@ def football_match_metadata(event,competition,home,away,source,checked):
  'attendance':count(competition.get('attendance')) if (competition.get('status',event.get('status',{})).get('type',{}).get('state') in ('in','post')) else None,
  'neutralSite':neutral if type(neutral) is bool else None,'regulationHalves':football_regulation_halves(event,competition,home,away),'officials':officials,'events':football_match_events(competition,[str(home['id']),str(away['id'])]),'lineups':football_match_lineups(event,competition,[str(home['id']),str(away['id'])])}
 
+def volleyball_espn_feed_metadata(row,feed,league_meta):
+ # NCAA scoreboard scope proves team competition and gender independently
+ # of free-text altGameNote (e.g. a tournament title). Never infer venue country.
+ expected={'volleyball/womens-college-volleyball':'women','volleyball/mens-college-volleyball':'men'}.get(feed)
+ if not expected:return row
+ if not isinstance(league_meta,dict):raise ValueError('Invalid volleyball league metadata')
+ if league_meta.get('slug') and league_meta['slug']!=feed.split('/',1)[1]:raise ValueError('Volleyball feed league mismatch')
+ if row.get('gender') not in (None,'',expected):raise ValueError('Volleyball feed gender conflict')
+ if row.get('discipline') not in (None,'','teams'):raise ValueError('Volleyball feed discipline conflict')
+ row['gender']=expected;row['discipline']='teams'
+ return row
+
 def normalize(event,sport,label,checked,feed=None,league_meta=None):
  competition=event['competitions'][0];people=competition.get('competitors',[]);home=next((p for p in people if p.get('homeAway')=='home'),None);away=next((p for p in people if p.get('homeAway')=='away'),None)
  if not home or not away:raise ValueError('Missing ordered home/away identity')
@@ -263,7 +275,8 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None):
  if isinstance(series,dict) and isinstance(series.get('title'),str):details['round']=series['title']
  if competition.get('endDateActual'):details['endTime']=competition['endDateActual']
  if sport=='football' and competition.get('timeValid') is False:details['kickoffConfirmed']=False
- return {**details,'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked,'sourceContexts':contexts,'priceQuotes':CONTEXT['espn_quotes'](competition,source,checked,sport)}
+ row={**details,'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked,'sourceContexts':contexts,'priceQuotes':CONTEXT['espn_quotes'](competition,source,checked,sport)}
+ return volleyball_espn_feed_metadata(row,feed,league_meta or {}) if sport=='volleyball' else row
 
 def identity(name):return ''.join(c for c in unicodedata.normalize('NFKD',name).casefold() if c.isalnum() and not unicodedata.combining(c))
 def badminton_field_fill(target,source):
