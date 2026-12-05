@@ -364,6 +364,11 @@ function footballCoverageHtml(report) {
   const rows=markets.map(([label,k])=>'<tr><th>'+label+'</th><td>'+fraction(history.projectedFieldPresence?.[k],history.eligibleRows)+'</td><td>'+esc(count(history.changes?.[k])?history.changes[k]:0)+'</td><td>'+esc(count(history.changes?.[k+'Quarantined'])?history.changes[k+'Quarantined']:0)+'</td></tr>');
   html+='<details><summary>ความคืบหน้ากู้ราคาย้อนหลัง</summary><p>ก่อนวันที่ '+esc(history.beforeDate)+' · ตรวจ '+esc(history.checkedAt)+' · ตรวจไฟล์ '+history.visited+' / '+history.historicalBoardFiles+' · ประมวลผลใหม่ '+history.replayed+' · ใช้ผลเดิม '+history.cacheHit+' · ไม่มีคลังราคา '+history.archiveMissing+' · รอตรวจ '+history.deferred+' · ไฟล์ผิดรูปแบบ '+(history.invalidBoard+history.invalidArchive)+'</p><p>จำนวนช่องราคาที่มีอยู่บนแผ่นข้อมูลย้อนหลังซึ่งตรวจได้ ไม่ใช่ความครอบคลุมราคาจากต้นทางทั้งหมด · ไม่เรียก API เพิ่ม</p><table><thead><tr><th>ตลาด</th><th>มีช่องราคาบนฐานย้อนหลัง</th><th>เพิ่มรอบนี้</th><th>ระงับรอบนี้</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></details>';
  }
+ if(history?.networkRequests===0&&Array.isArray(history.archiveGapDates)&&count(history.boardRowsWithoutArchive)){
+  const states={archiveMissing:'ไม่มีคลังราคา',invalidArchive:'คลังราคาผิดรูปแบบ',invalidBoard:'ไฟล์แมตช์ผิดรูปแบบ'};
+  const gaps=history.archiveGapDates.filter(r=>r&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&Object.hasOwn(states,r.state)&&(r.boardRows===null||count(r.boardRows))).slice(0,120);
+  if(gaps.length)html+='<details><summary>วันที่ขาดคลังราคาย้อนหลัง</summary><p>พบ '+history.boardRowsWithoutArchive+' แถวการแข่งขันในวันที่ไม่มีคลังราคา (ไม่ใช่จำนวนแมตช์ที่ยืนยันว่าขาดทุกตลาด)</p><table><thead><tr><th>วันที่</th><th>สถานะ</th><th>แถวการแข่งขัน</th></tr></thead><tbody>'+gaps.map(r=>'<tr><td>'+esc(r.date)+'</td><td>'+states[r.state]+'</td><td>'+(r.boardRows===null?'—':r.boardRows)+'</td></tr>').join('')+'</tbody></table></details>';
+ }
  const recovery=report?.recoveryPlanning?.sports?.football;
  if(report?.recoveryPlanning?.status==='ok'&&recovery?.marketGaps&&count(odds?.matches)&&odds.matches>0){
   const labels=[['1X2','1x2'],['Double Chance','doubleChance'],['Asian Handicap','explicitAsianHandicap'],['Handicap รวม','handicap'],['Over/Under','totals'],['Correct Score (มีข้อมูล)','correctScore'],['Odd/Even','oddEven']];
