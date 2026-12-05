@@ -175,7 +175,7 @@ def detail_shape_counts(detail):
  tour_shape='object_id_and_name' if isinstance(tour,dict) and result_tournament_id(tour) and tour.get('name') else 'provider_id_reference' if result_tournament_id(tour) else 'title_candidate' if detail_tournament_label(tour) else 'other'
  return {'participantTypes':counts,'tournamentShape':tour_shape}
 
-def recover_result_detail(original,payload,now,days,reference=None,diagnostics=None):
+def recover_result_detail(original,payload,now,days,reference=None,diagnostics=None,tournament_cache=None):
  # The documented individual-event endpoint is free for yesterday.
  # Accept only a complete, independently normalized result for the same
  # source event with matching time, tournament, category, and game scores.
@@ -186,9 +186,15 @@ def recover_result_detail(original,payload,now,days,reference=None,diagnostics=N
  # Resolve exact stable provider IDs only, using the existing validated
  # reference index. Never associate a name-only detail with a search hit.
  detail,proofs=resolve_reference_players(detail,reference or {})
+ # Detail may also supply an exact tournament ID with no name. Resolve
+ # only independently observed, unique provider calendar editions.
+ detail,tournament_proof=tournament_reference(detail,tournament_cache,observed)
+ if diagnostics is not None:
+  diagnostics['tournamentReferenceResolved']=tournament_proof is not None
+  diagnostics['referenceResolvedParticipants']=len(proofs)
  row=normalize(detail,observed)
+ if tournament_proof:row['tournamentIdentityEvidence']=tournament_proof
  if proofs:row['playerIdentityEvidence']=sorted(proofs,key=lambda p:(p['side'],p['id']))
- if diagnostics is not None:diagnostics['referenceResolvedParticipants']=len(proofs)
  if not detail_candidate(original,now,days) or row['date'] not in days:raise ValueError('Unverified detail scope')
  if any(original.get(k)!=detail.get(k) for k in ('id','discipline','status','team_event','sets','games','winner')):raise ValueError('Conflicting detail result')
  original_tour=original.get('tournament')
@@ -203,7 +209,10 @@ def recover_result_detail(original,payload,now,days,reference=None,diagnostics=N
  else:
   label=detail_tournament_label(original_tour)
   if not label or label!=detail_tournament_label(detail['tournament']['name']):raise ValueError('Conflicting detail tournament')
-  row['tournamentIdentityEvidence']={'provider':PROVIDER,'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'sourceTournamentId':row['sourceTournamentId'],'associationBasis':'exact_event_detail_id_title_and_result'}
+  if tournament_proof:
+   row['tournamentIdentityEvidence']=dict(tournament_proof,sourceMatchId=row['id'],associationBasis='exact_event_detail_id_calendar_title_and_result')
+  else:
+   row['tournamentIdentityEvidence']={'provider':PROVIDER,'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'sourceTournamentId':row['sourceTournamentId'],'associationBasis':'exact_event_detail_id_title_and_result'}
  if dt.datetime.fromisoformat(original['start'].replace('Z','+00:00'))!=dt.datetime.fromisoformat(detail['start'].replace('Z','+00:00')):raise ValueError('Conflicting detail start')
  for k in ('side1','side2'):
   # Match each explicit member in the same side exactly to an ID or
@@ -837,7 +846,7 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
       record_attempt('result_detail')
      detail_diagnostics={}
      report['detailResponseShape']=detail_diagnostics
-     row=recover_result_detail(candidate,optional_get('https://api.badmintonapi.com/v1/events/'+candidate['id'],mark_detail),dt.datetime.now(dt.timezone.utc) if request is None else now,days,reference,detail_diagnostics)
+     row=recover_result_detail(candidate,optional_get('https://api.badmintonapi.com/v1/events/'+candidate['id'],mark_detail),dt.datetime.now(dt.timezone.utc) if request is None else now,days,reference,detail_diagnostics,cache)
      rows.append(row)
      report['detailRecoveryStatus']='recovered';report['detailRecoveredMatches']=1
      reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':row['date'],'status':'ok','matches':1,'source':URL,'candidateMatches':len(candidates)})
