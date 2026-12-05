@@ -228,11 +228,26 @@ def catalogue_pair_signature(home, away):
     return tuple(sorted(sides))
 
 
+def catalogue_conflicting_ids(catalogue):
+    """Account for all observations, even malformed or abbreviated rows."""
+    observations=collections.defaultdict(set)
+    for item in catalogue.get('sourceCatalog',[]):
+        sid=item.get('sourceMatchId')
+        if not isinstance(sid,str) or not sid.isdecimal():continue
+        pair=catalogue_pair_signature(item.get('home'),item.get('away'))
+        if not pair:
+            pair=('unverified',str(item.get('home')),str(item.get('away')))
+        observations[sid].add((pair,ODDS['instant'](item.get('kickoffUtc')),
+                               str(item.get('league')),str(item.get('matchId'))))
+    return {sid for sid,values in observations.items() if len(values)>1}
+
+
 def catalogue_tournaments(doc, catalogue):
     """Link explicitly named draws by all full names and exact start."""
     if catalogue.get('sport') != 'tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
         return {}
     signature=catalogue_pair_signature
+    conflicting_ids=catalogue_conflicting_ids(catalogue)
     canonical = collections.defaultdict(list)
     for match in ODDS['tennis_rows'](doc, doc['date']):
         pair = signature(match['a'], match['b'])
@@ -267,7 +282,7 @@ def catalogue_tournaments(doc, catalogue):
             'gender':gender,'checkedAt':catalogue['checkedAt'],'source':'https://moviodds.com/odds?sport=tennis'})
     result = {}
     for sid,(match,pair,start,proof) in candidates.items():
-        if len(id_signatures[sid])!=1 or sum(abs((t-start).total_seconds())<=3600 for _,t in catalog_pairs[pair])!=1:
+        if sid in conflicting_ids or len(id_signatures[sid])!=1 or sum(abs((t-start).total_seconds())<=3600 for _,t in catalog_pairs[pair])!=1:
             continue
         result[match['id']] = {**proof,'matchId':match['id'],'kickoffUtc':start.isoformat()}
     return result
@@ -287,7 +302,7 @@ def apply_catalogue(doc, catalogue):
         if old:
             if old['checkedAt']>catalogue.get('checkedAt',''):
                 continue
-            if (proof and proof['sourceMatchId']!=old['sourceMatchId']) or (not proof and old['sourceMatchId'] in observed_ids):
+            if (proof and any(proof[k]!=old.get(k) for k in ('sourceMatchId','title','level','gender'))) or (not proof and old['sourceMatchId'] in observed_ids):
                 row[16]['catalogueTournamentConflict']={'previous':row[16].pop('catalogueTournament'),
                                                        'checkedAt':catalogue['checkedAt']}
                 changed+=1
@@ -319,10 +334,27 @@ def catalogue_doubles_audit(catalogue):
     return {k:counts[k] for k in ('rows','fullNameCandidates','insufficientParticipantEvidence','unsupportedOrConflictingDraw')}
 
 
+def catalogue_draw_audit(catalogue):
+    """Report explicit draw labels separately; absence is not zero fixtures worldwide."""
+    result={}
+    for item in catalogue.get('sourceCatalog',[]):
+        label=item.get('league')
+        if not isinstance(label,str):continue
+        suffix=label.rsplit(' ',1)[-1]
+        if suffix not in ('MD','WD','XD'):continue
+        entry=result.setdefault(suffix,{'observations':0,'insufficientNames':0,'unsupportedDraw':0})
+        entry['observations']+=1
+        pair=catalogue_pair_signature(item.get('home'),item.get('away'))
+        entry['insufficientNames']+=int(not pair or len(pair[0])!=2)
+        entry['unsupportedDraw']+=int(not catalogue_doubles_draw(label))
+    return {k:result.get(k,{'observations':0,'insufficientNames':0,'unsupportedDraw':0}) for k in ('MD','WD','XD')}
+
+
 def utr_catalogue_locations(doc,catalogue):
     """Recover a source location label, not an official weekly tournament ID."""
     if catalogue.get('sport')!='tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
         return {}
+    conflicting_ids=catalogue_conflicting_ids(catalogue)
     rows={r[0]:r for r in doc['matches']}
     canonical=collections.defaultdict(list)
     for m in ODDS['tennis_rows'](doc,doc['date']):
@@ -353,7 +385,7 @@ def utr_catalogue_locations(doc,catalogue):
     result={}
     week=dt.date.fromisoformat(doc['date']).isocalendar()
     for sid,pair,start,label,match,row in candidates:
-        if len(ids[sid])!=1 or sum(abs((t-start).total_seconds())<=3600 for _,t in source_pairs[pair])!=1:
+        if sid in conflicting_ids or len(ids[sid])!=1 or sum(abs((t-start).total_seconds())<=3600 for _,t in source_pairs[pair])!=1:
             continue
         result[match['id']]={'matchId':match['id'],'participants':row[3:5],'localDate':doc['date'],
              'time':row[1],'discipline':row[10],'sourceMatchId':sid,'sourceLabel':label,
@@ -511,6 +543,7 @@ def update(today, cache, daily=DAILY):
             report['bookmakerAndQuotaReport']='odds-history/free-quota-plan.json'
             report['catalogueDoublesAudit']={**catalogue_doubles_audit(catalogue),'checkedAt':catalogue.get('checkedAt'),
                                             'basis':'Source catalogue batch, not daily fixture coverage; candidates are not confirmed matches.'}
+            report['catalogueDrawAudit']={'byDraw':catalogue_draw_audit(catalogue),'conflictingSourceIds':sorted(catalogue_conflicting_ids(catalogue)),'checkedAt':catalogue.get('checkedAt'),'basis':'Explicit MD/WD/XD source labels, not total worldwide draws.'}
             save(daily/'tennis-match-quality.json',report)
         print('Tennis match detail fields',day,dict(counts),flush=True)
 

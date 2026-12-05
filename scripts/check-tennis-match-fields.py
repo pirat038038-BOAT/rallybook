@@ -219,3 +219,21 @@ assert not fields['utr_catalogue_locations'](fixture,dict(cat,sourceCatalog=[dic
 assert fields['apply_utr_locations'](fixture,dict(cat,sourceCatalog=[dict(source,league='UTR Pro Melbourne')]))==1
 assert 'utrLocationConflict' in fixture['matches'][0][16] and 'utrLocation' not in fixture['matches'][0][16]
 print('Passed UTR source location evidence, week bucket, conflict quarantine and no official edition inference.')
+
+# Conflicts must include observations rejected by full-name or time checks.
+fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+fixture['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+fixture['matches'][0][15]='men';fixture['matches'][0][16]={}
+source=dict(entry,league='M25 Madrid')
+cat=dict(catalogue,sourceCatalog=[source])
+assert fields['apply_catalogue'](fixture,cat)==1
+for change in ({'home':'Alpha'},{'kickoffUtc':None},{'matchId':'te-999'}):
+    conflicting=dict(cat,sourceCatalog=[source,dict(source,**change)])
+    assert fields['catalogue_conflicting_ids'](conflicting)=={source['sourceMatchId']}
+    assert not fields['catalogue_tournaments'](fixture,conflicting)
+assert fields['apply_catalogue'](fixture,dict(cat,sourceCatalog=[dict(source,league='M25 Other')]))==1
+assert 'catalogueTournamentConflict' in fixture['matches'][0][16]
+audit=fields['catalogue_draw_audit'](dict(cat,sourceCatalog=[dict(source,league='M25 Madrid MD',home='Alpha/Bravo',away='Charlie/Delta'),dict(source,league='WTA Angers XD')]))
+assert audit['MD']['observations']==1 and audit['MD']['insufficientNames']==1
+assert audit['WD']['observations']==0 and audit['XD']['unsupportedDraw']==1
+print('Passed incomplete observation ID conflicts, changed tournament quarantine and explicit draw audit.')
