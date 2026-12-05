@@ -400,3 +400,7 @@ assert(footballMarkets.includes('<th>Asian Handicap</th><td>1 / 10 (10.0%)')&&fo
 assert(footballMarkets.includes('&lt;probe&gt;')&&footballMarkets.includes('ราคาเก่า 2'));
 assert(fbCoverage.includes('<th>Asian Handicap</th><td>—</td>'));
 console.log('PASS separate named Asian, generic handicap and source rejection counts in football coverage');
+const mo={id:'mo-football-test',supplemental:true,provider:'MoviOdds',sourceMatchId:'10',start:'2026-12-05T12:00Z',a:'Alpha',b:'Beta',competition:'England Championship'};
+const moDoc={supplementalStandings:{[mo.id]:{sourceMatchId:'10',start:mo.start,names:['Alpha','Beta'],competition:mo.competition,standings:[{rank:3},{rank:6}],previous:[{rank:4},null]}}};
+assert(S.footballOverlayStandings(mo,moDoc).standings[1].rank===6);
+for(const changed of [{start:'other'},{sourceMatchId:'11'},{a:'Beta'},{provider:'ESPN'},{sourceConflicts:true}])assert.strictEqual(S.footballOverlayStandings({...mo,...changed},moDoc),null);

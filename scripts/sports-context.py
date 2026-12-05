@@ -1,6 +1,7 @@
 """Verified per-side league tables and winner prices, with source/date/scope evidence."""
 import datetime as dt,gzip,json,math,pathlib,re,unicodedata,runpy,copy
 ROOT=pathlib.Path(__file__).resolve().parents[1];STATE=ROOT/'data/sports-context.json.gz';STATS=runpy.run_path(str(ROOT/'scripts/sports-statistics.py'))
+FOOTBALL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
 def identity(s):return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
 def league(s):
  k=identity(s)
@@ -228,6 +229,13 @@ def apply(row,state,sport=None):
     return {'status':'ambiguous_scope'if matches else 'team_not_in_table','source':table['source'],'checkedAt':table['checkedAt']}
    if check:fallback=check
   return fallback
+ if sport=='football':
+  scoped=FOOTBALL['domestic_standings'](row,state.get('tables',{}))
+  if scoped:
+   pair,ctx=scoped
+   if all(not old or (old.get('teamId')==new.get('teamId') and old.get('source')==new.get('source')) for old,new in zip(ranks,pair)):
+    ranks=[new if not old or new['checkedAt']>=old.get('checkedAt','') else old for old,new in zip(ranks,pair)]
+    row['footballStandingContext']=ctx
  row['rankChecks']=[rank_check(i)for i in range(2)]
  source_day=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')).astimezone(dt.timezone.utc).date().isoformat() if row.get('start') else row.get('date')
  row['priceCheck']=state.get('marketChecks',{}).get(row['id']) or state.get('oddsChecks',{}).get(str(sport)+'|'+str(source_day or ''))

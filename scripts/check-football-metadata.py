@@ -208,3 +208,28 @@ tentative['competitions'][0]['timeValid']=False
 tentative_row=M['normalize'](tentative,'football','League','stamp')
 assert tentative_row['time'] is None and tentative_row['kickoffConfirmed'] is False
 assert M['FOOTBALL_FILL']['key'](tentative_row) is None
+
+# Standings require both teams in the same dated competition table.
+lookup=M['FOOTBALL_FILL']['domestic_standings']
+scoped={'id':'betapilive-football-x','provider':'Betapilive','countryBasis':'league','country':'Germany','competition':'Germany. Bundesliga','a':'Augsburg','b':'1. Koln','aId':'aa','bId':'bb','date':'2026-12-05','start':'2026-12-05T12:00Z'}
+key='ESPN|soccer/ger.1|2026'
+url='https://site.api.espn.com/apis/v2/sports/soccer/ger.1/standings?season=2026&groups=50'
+stamp='2026-12-05T01:00Z'
+entries=[dict(name=n,teamId=i,rank=k,checkedAt=stamp,source=url,seasonYear=2026,scope='League',season='2026-27') for n,i,k in [('Augsburg','1',4),('FC Cologne','2',8)]]
+table=dict(sport='football',provider='ESPN',source=url,checkedAt=stamp,rows=entries)
+pair,ctx=lookup(scoped,{key:table})
+assert [x['rank'] for x in pair]==[4,8] and ctx['teamIds']==['1','2']
+for change in ({'country':'Austria'},{'gender':'women'},{'competition':'Germany. Bundesliga Women'},{'sourceConflicts':True},{'start':'2026-12-05T00:00Z'}):
+ assert lookup({**scoped,**change},{key:table}) is None
+assert lookup(scoped,{key:{**table,'rows':entries+[dict(entries[0],teamId='3')]}}) is None
+T=runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
+prior={'teams':{'1':[[2,'League']],'2':[[4,'League']]},'end':'2026-07-01','checkedAt':'2026-11-01','source':url.replace('2026','2025'),'season':'2025-26'}
+formrow={**scoped,'footballStandingContext':ctx}
+assert [r['rank'] for r in T['previous_ranks'](formrow,{key:prior})]==[2,4]
+other='ESPN|soccer/ger.2|2026';division={**prior,'source':prior['source'].replace('ger.1','ger.2')}
+assert T['previous_ranks'](formrow,{other:division})[0]['source']==division['source']
+assert T['previous_ranks'](formrow,{other:{**division,'checkedAt':'2026-06-01'}})==[None,None]
+sc='Scores24|football|germany-bundesliga';parallel={**formrow,'sourceContexts':[{'tableKey':sc,'teamIds':['1','2']}]}
+assert T['previous_ranks'](parallel,{key:prior,sc:{**prior,'source':'https://scores24.live/','season':'Bundesliga 2025-2026'}})[0]['rank']==2
+assert T['previous_ranks'](parallel,{key:prior,sc:{**prior,'teams':{'1':[[3,'League']]}}})[0] is None
+print('PASS scoped domestic standings, verified previous divisions, duplicate identities, football season consensus and source conflicts')
