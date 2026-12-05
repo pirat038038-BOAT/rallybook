@@ -650,6 +650,10 @@ for division,aliases in {
  'malaysiasuperleague':[('DPMM FC','Brunei DPMM')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Dec 5 13:19 ICT retained review: one same-group, same-kickoff pair.
+# No alias for mismatched Hong Kong cup, Philippines league, or Turkish group.
+TEAM_ALIASES['football'].setdefault('turkiye3liggroup1',[]).extend([
+ ('Galataspor','Galata'),('Karabuk Idmanyurdu Spor','Karabuk Idman Yurdu')])
 # Dec 5 retained catalogue and Bangkok Dec 5–7 primary boards.
 # Explicit 2026-27 CAF group scopes only; do not conflate the two cups.
 FOOTBALL_PARENT_SCOPES.update({
