@@ -124,6 +124,25 @@ class SourceBoard(unittest.TestCase):
    after=can.read_bytes()
    self.assertFalse(run(DAY,d,True)['saved'])
    self.assertEqual(can.read_bytes(),after)
+ def test_recent_retained_backfill(self):
+  backfill=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))
+  self.assertEqual(backfill['recent_dates'](dt.datetime(2026,11,30,17,tzinfo=dt.timezone.utc)),['2026-11-29','2026-11-30',DAY])
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   src=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']();doc=B['snapshot']([g],board['matches'],DAY,STAMP)
+   B['M']['save'](can,board);B['M']['save'](src,doc)
+   prior=can.read_bytes();source_before=src.read_bytes()
+   results=backfill['run_recent'](d,False,STAMP)
+   self.assertEqual([r['status'] for r in results],['no_retained_snapshot','no_retained_snapshot','ok'])
+   self.assertEqual(results[-1]['changedFixtures'],1)
+   self.assertEqual(can.read_bytes(),prior)
+   results=backfill['run_recent'](d,True,STAMP)
+   self.assertTrue(results[-1]['saved'])
+   self.assertEqual(src.read_bytes(),source_before)
+   self.assertEqual(B['M']['read'](can,{})['matches'][0]['halfScores'],[[40,30],[40,30]])
+   self.assertFalse(backfill['run_recent'](d,True,STAMP)[-1]['saved'])
  def test_retained_result_reversal(self):
   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
   b=G['board']();r=b['matches'][0]
