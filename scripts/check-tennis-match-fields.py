@@ -288,3 +288,34 @@ assert all(after['metrics'][k]['known']==1 for k in ('surface','specificCourt','
 assert not after['metadataRecoveryQueue']['groups']
 assert after['metrics']['weeklyIdentity']['known']==0
 print('Passed sourced indoor hard recovery, venue coverage and metadata gap closure.')
+
+# Exact ranked profiles classify doubles composition without guessing a tournament.
+import tempfile, gzip, json, datetime as dt
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture={'date':'2026-12-03','matches':[copy.deepcopy(row)],'players':{},'events':{'same':{'eventIdentity':'unlinked_source_group','gender':'unconfirmed'}}}
+    r=fixture['matches'][0];r[10]='doubles';r[15]='unconfirmed';r[16]={}
+    urls=['https://www.tennisexplorer.com/player/test-'+str(i)+'/' for i in range(4)]
+    for key,indices in zip(r[3:5],((0,1),(2,3))):
+        fixture['players'][key]={'members':[{'url':urls[i]} for i in indices]}
+    week='2026-11-30'
+    def publication(g,indices):
+        data={'complete':True,'date':week,'gender':g,'discipline':'doubles','source':'https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+week+'&t=doubles','players':{urls[i]:{'rank':i+1} for i in indices}}
+        (directory/f'{week}-{g}-doubles.json.gz').write_bytes(gzip.compress(json.dumps(data).encode()))
+    publication('men',range(4));publication('women',[])
+    assert fields['apply_doubles_type'](fixture,directory,dt.date(2026,12,5))==1
+    assert fields['quality'](fixture)['groups']['competitionType']['MD']['identity']['known']==0
+    assert fields['apply_doubles_type'](fixture,directory,dt.date(2026,12,5))==0
+    publication('men',[0,2]);publication('women',[1,3])
+    assert fields['apply_doubles_type'](fixture,directory,dt.date(2026,12,5))==1
+    assert fields['doubles_type_gender'](fixture,r)=='mixed'
+    publication('men',[0,1]);publication('women',[2,3])
+    assert fields['apply_doubles_type'](fixture,directory,dt.date(2026,12,5))==1
+    assert fields['doubles_type_gender'](fixture,r) is None
+    publication('men',[]);publication('women',range(4))
+    assert fields['apply_doubles_type'](fixture,directory,dt.date(2026,12,5))==1
+    assert fields['doubles_type_gender'](fixture,r)=='women'
+    publication('men',[0])
+    assert fields['apply_doubles_type'](fixture,directory,dt.date(2026,12,5))==1
+    assert fields['doubles_type_gender'](fixture,r) is None
+print('Passed exact four-profile doubles composition, mixed partners, missing and conflicting ranking evidence.')
