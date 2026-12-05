@@ -2442,3 +2442,24 @@ for i,(h,a,x,y,kick) in enumerate([
   assert not bind_fl1([{**r,**wrong}]),wrong
  assert not bind_fl1([r,{**r,'id':'scores24-football-fl1-'+str(i)}])
 print('PASS nine retained French Ligue 1 name pairs and country, scope, duplicate guards')
+
+
+# Retained Dec 5–6 Portuguese PPL source pairs. Country-qualified short
+# league labels must not expand to second division, youth or women's rows.
+for i,(h,a,x,y,kick) in enumerate([
+ ('Nacional','Benfica','CD Nacional','Sport Lisboa e Benfica','2026-12-05T15:30:00Z'),
+ ('Santa Clara','FC Porto','CD Santa Clara','FC Porto','2026-12-05T18:00:00Z'),
+ ('Braga','FC Arouca','Sporting Clube de Braga','FC Arouca','2026-12-05T20:30:00Z'),
+ ('Rio Ave','Casa Pia','Rio Ave FC','Casa Pia AC','2026-12-06T15:30:00Z'),
+ ('Estrela Amadora','Gil Vicente','CF Estrela da Amadora','Gil Vicente FC','2026-12-06T15:30:00Z'),
+ ('Estoril','Guimaraes','GD Estoril Praia','Vitória SC','2026-12-06T18:00:00Z'),
+ ('Famalicao','Academico Viseu','FC Famalicão','Académico de Viseu FC','2026-12-06T20:30:00Z')]):
+ m=dict(id=str(i),league='Portugal Primeira Liga',home=h,away=a,kickoff_utc=kick)
+ r=dict(id='espn-football-ppl-'+str(i),provider='ESPN',a=x,b=y,competition='Liga Portugal',country='Portugal',start=kick)
+ def bind_ppl(rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+ assert bind_ppl([r])['id']==r['id']
+ assert bind_ppl([{**r,'competition':'Primeira Liga'}])['id']==r['id']
+ for wrong in ({'country':'Brazil'},{'country':''},{'competition':'Liga Portugal 2'},{'competition':'Liga Portugal Women'},{'a':x+' U19'},{'b':y+' B'},{'kickoffConfirmed':False},{'sourceConflicts':['test']}):
+  assert not bind_ppl([{**r,**wrong}]),wrong
+ assert not bind_ppl([r,{**r,'id':'scores24-football-ppl-'+str(i)}])
+print('PASS seven retained Portuguese top-flight pairs and scoped identity safeguards')

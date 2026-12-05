@@ -717,6 +717,16 @@ TEAM_ALIASES['football'].setdefault('franceligue1',[]).extend([
  ('Nice','OGC Nice'),('Toulouse','Toulouse FC'),
  ('PSG','Paris Saint-Germain FC','Paris Saint-Germain')])
 
+# Retained Dec 5–6 Football-Data.org PPL observations and matching
+# MoviOdds kickoffs. Full names are scoped only to the top flight.
+TEAM_ALIASES['football'].setdefault('portugalprimeiraliga',[]).extend([
+ ('Nacional','CD Nacional'),('Benfica','Sport Lisboa e Benfica','SL Benfica'),
+ ('Santa Clara','CD Santa Clara'),('Braga','Sporting Clube de Braga','SC Braga'),
+ ('Rio Ave','Rio Ave FC'),('Casa Pia','Casa Pia AC'),
+ ('Estrela Amadora','CF Estrela da Amadora'),('Gil Vicente','Gil Vicente FC'),
+ ('Estoril','GD Estoril Praia'),('Guimaraes','Vitória SC','Vitória Guimarães'),
+ ('Famalicao','FC Famalicão'),('Academico Viseu','Académico de Viseu FC')])
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -726,6 +736,7 @@ COUNTRY_LEAGUES={'football':{
  'IT':{'seriea':'italyseriea'},
  'DE':{'2bundesliga':'germanybundesligaii','bundesliga':'germanybundesligai'},
  'FR':{'ligue1':'franceligue1','ligue2':'franceligue2'},
+ 'PT':{'ligaportugal':'portugalprimeiraliga','primeiraliga':'portugalprimeiraliga'},
  'ES':{'laliga':'spainlaliga','laliga2':'spainsegunda'},
  'england':{'nationalleague':'englandnationalleague'}}}
 def league_keys(row,sport=None):
