@@ -1098,6 +1098,10 @@ def basketball_reviewed_schedule_proposals(valid,primary):
   # Veto duplicates expressed using either reviewed spelling, including
   # reversed order. Never pick one of several same-time candidate events.
   possible=[{a,b} for a in {source_order[0],ordered[0]} for b in {source_order[1],ordered[1]}]
+  # A second source event may carry the alternate name or the same team IDs.
+  # Quarantine instead of treating it as a new independent fixture.
+  source_candidates=[g for g in valid if instant(g.get('kickoff_utc'))==stamp and M['country_key'](g.get('country'))==M['country_key'](e['country']) and g.get('leagueId')==e['leagueId'] and ({M['textkey'](g.get('home')),M['textkey'](g.get('away'))} in possible or (g.get('homeId'),g.get('awayId')) in (tuple(e['teamIds']),tuple(reversed(e['teamIds']))))]
+  if len(source_candidates)!=1:continue
   candidates=[r for r in primary if instant(r.get('start'))==stamp and {M['textkey'](r.get('a')),M['textkey'](r.get('b'))} in possible]
   if len(candidates)!=1:continue
   r=candidates[0]
