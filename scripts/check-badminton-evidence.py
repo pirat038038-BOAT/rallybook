@@ -1138,3 +1138,24 @@ assert detail_report['filledFields']==1
 assert detail_report['resultRecovery']['missing_winner_and_totals']=={'candidates':1,'eligible':1,'requested':1,'recovered':0}
 assert rows[0]['status']=='unconfirmed'
 print('PASS: SportsAPI result recovery audit distinguishes actual final recovery from metadata-only fills')
+
+# Board and exact-source bookmaker validation must agree. Reject explicitly
+# incompatible scopes and disputed duplicates without poisoning other books.
+board_guard_row={'id':'scores24-badminton-42','aId':'a','bId':'b','status':'scheduled'}
+def board_guard(markets):
+ return S['badminton_board_quotes']({'id':42,'teams':[{'id':'a'},{'id':'b'}],'markets':markets},board_guard_row,'https://scores24.live/en/badminton/odds',guard_now.isoformat())
+w1={'name':'w1','value':1.8,'bookmaker':{'name':'Book A','id':7}}
+w2={'name':'w2','value':2.1,'bookmaker':{'name':'book  a','id':'7'}}
+assert len(board_guard([w1,w2]))==1
+assert guard['quote_state'](board_guard([w1,w2])[0],guard_now)=='fresh'
+for placeholder in ('not__disclosed','TBA','N.A.','—','ไม่มีข้อมูล'):
+ assert not board_guard([dict(w1,bookmaker={'name':placeholder}),dict(w2,bookmaker={'name':placeholder})])
+assert not board_guard([w1,dict(w2,bookmaker={'name':'Book A','id':8})])
+for flag in ({'period':'set1'},{'unit':'points'},{'line':1.5},{'period':'match-inplay'},{'observationBasis':'Last  Price--Change'},{'bookmakerStatus':'not_disclosed'}):
+ assert not board_guard([w1,dict(w2,**flag)])
+independent=[dict(w1,bookmaker={'name':'Other','id':9}),dict(w2,bookmaker={'name':'Other','id':9})]
+for flag in ({'identityVerified':False},{'sameBookmaker':False},{'sourceConflicts':[{}]},{'conflict':True}):
+ for markets in ([dict(w1,**flag),w1,w2],[w1,w2,dict(w1,**flag)]):
+  assert not board_guard(markets)
+  assert len(board_guard(markets+independent))==1 and board_guard(markets+independent)[0]['sides'][0]['bookmaker']=='Other'
+print('PASS: badminton board scope and bookmaker identity guard preserves independent valid groups')
