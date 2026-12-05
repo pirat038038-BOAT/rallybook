@@ -476,6 +476,24 @@ for division,aliases in {
  'romanialigaii':[('CSM Resita','Resita'),('CS Afumati','Afumati'),('CSC Dumbravita','Dumbravita'),('AFC Metalul Buzau','Metalul Buzau'),('FC Bihor Oradea','Bihor Oradea'),('CS Metaloglobus Bucuresti','Metaloglobus Bucuresti'),('SCM Ramnicu Valcea','Ramnicu Valcea')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Dec 5 09:15 ICT retained single-candidate, same-kickoff review.
+# Explicit division/group names only. Reserve aliases preserve team level;
+# never treat B/II/Reserves as equivalent to the senior team.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'eflchampionship':'englandchampionship',
+ 'turkeytff2ligwhitegroup':'turkiye2ligbeyaz',
+ 'turkeytff3liggroup1':'turkiye3liggroup1'})
+FOOTBALL_PARENT_SCOPES.update({
+ 'cafconfederationcup202627cafconfederationcupgroupc':'cafconfederationscup',
+ 'cafchampionsleague202627cafchampionsleaguegroupc':'cafchampionsleague'})
+for division,aliases in {
+ 'englandchampionship':[('Swansea City','Swansea'),('Derby County','Derby')],
+ 'germanybundesligaii':[('SpVgg Greuther Fürth','Greuther Furth'),('1. FC Nürnberg','Nurnberg'),('VfL Bochum','Bochum')],
+ 'southafricadiskichallenge':[('Kruger United Reserves','Kruger United II'),('Stellenbosch FC Reserves','Stellenbosch II'),('Polokwane City Reserves','Polokwane City II'),('Kaizer Chiefs Reserves','Kaizer Chiefs II')],
+ 'myanmarnationalleague':[('Sagaing United FC','Sagaing United')],
+ 'cafconfederationscup':[('Red Arrows FC','Red Arrows')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.
