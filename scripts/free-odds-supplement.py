@@ -779,7 +779,7 @@ def football_duplicate_candidate_details(m,index):
   t=instant(r['start']);ak,bk=(team_key(r.get(k),'football',league) for k in ('a','b'))
   # Do not copy price records, arbitrary provider payloads or credentials.
   url=r.get('source')
-  if not isinstance(url,str) or not re.fullmatch(r'https://[A-Za-z0-9.-]+(?::[0-9]+)?/[^?#\\s]*',url):url=None
+  if not isinstance(url,str) or not re.fullmatch(r'https://[A-Za-z0-9.-]+(?::[0-9]+)?/[^?#\s]*',url):url=None
   out.append({'matchId':r['id'],'provider':r.get('provider'),'fixture':fixture_signature(r),
    'kickoffDifferenceSeconds':abs((t-start).total_seconds()),'reversed':(h,a)==(bk,ak),
    'source':url,'sourceCheckedAt':r.get('checkedAt'),'status':r.get('status'),
