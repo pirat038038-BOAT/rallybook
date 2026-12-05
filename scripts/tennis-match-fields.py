@@ -951,6 +951,61 @@ def quality(doc):
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
+def match_rank_gap_audit(doc,directory,today):
+    """Explain missing match-week ranks without filling them from another week or draw."""
+    seen=set();gaps=[];cache={}
+    for row in doc['matches']:
+        mid=row[0]
+        if mid in seen:continue
+        seen.add(mid)
+        draw=row[10]
+        sides=[doc['players'].get(k,{}) for k in row[3:5]]
+        if draw=='singles':
+            values=row[13] if isinstance(row[13],list) and len(row[13])==2 else [None,None]
+            teams=[[dict(player,matchRank=value)] for player,value in zip(sides,values)]
+        elif draw=='doubles':
+            teams=[p.get('members') or [] for p in sides]
+        else:
+            continue
+        size=1 if draw=='singles' else 2
+        def ranked(p):
+            return type(p.get('matchRank')) is int and p['matchRank']>0 and (draw=='singles' or '0000'<(p.get('matchRankDate') or '')<=doc['date'])
+        gap={'matchId':mid,'discipline':draw,'event':row[2],'missingProfiles':[]}
+        if any(not isinstance(team,list) or len(team)!=size or not all(isinstance(p,dict) for p in team) for team in teams):
+            gap['reason']='incomplete_participants'
+        elif all(ranked(p) for team in teams for p in team):
+            continue
+        elif doc['date']>today.isoformat():
+            gap['reason']='future_match_week'
+        else:
+            day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
+            week=(day-dt.timedelta(days=day.weekday())).isoformat()
+            gap['rankingWeek']=week
+            key=(week,draw)
+            if key not in cache:
+                cache[key]={g:table for g,table in weekly_publications(directory,week,draw).items()
+                    if table['source']=='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+week+'&t='+draw}
+            tables=cache[key]
+            for team in teams:
+                for p in team:
+                    if ranked(p):continue
+                    url=canonical_profile_url(p.get('url'))
+                    hits=[g for g,table in tables.items() if url and isinstance(table['players'].get(url),dict)
+                          and type(table['players'][url].get('rank')) is int and table['players'][url]['rank']>0]
+                    reason=('invalid_profile_url' if not url else 'conflicting_ranked_tours' if len(hits)>1 else
+                        'same_week_candidate_needs_review' if len(hits)==1 else
+                        'no_complete_publication' if not tables else 'publication_partial' if len(tables)<2 else 'not_listed_in_complete_tables')
+                    gap['missingProfiles'].append({'url':url,'reason':reason})
+            reasons={p['reason'] for p in gap['missingProfiles']}
+            gap['reason']=next(iter(reasons)) if len(reasons)==1 else 'multiple_reasons'
+        gaps.append(gap)
+    return {'basis':'Distinct daily match IDs missing recorded rank; same-week same-discipline evidence only, no rank imputation. A player absent from retained tables is not necessarily unranked.',
+            'missingMatches':len(gaps),'byReason':dict(collections.Counter(g['reason'] for g in gaps)),
+            'byDiscipline':dict(collections.Counter(g['discipline'] for g in gaps)),
+            'byProfileReason':dict(collections.Counter(p['reason'] for g in gaps for p in g['missingProfiles'])),
+            'matches':gaps}
+
+
 def competition_type_gap_audit(doc,directory,today):
     """Read-only, per-match reasons for unknown draws; no coverage or rank imputation."""
     cache={};gaps=[];seen=set()
@@ -1111,6 +1166,7 @@ def update(today, cache, daily=DAILY):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
+        report['matchRankGapAudit']=match_rank_gap_audit(doc,daily/'rankings',today)
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
         report['typeProfileRecoveryQueue']=type_profile_recovery_queue(report['competitionTypeGapAudit'],profile_catalog)
         report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)

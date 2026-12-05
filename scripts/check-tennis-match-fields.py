@@ -726,3 +726,37 @@ fixture['players'][r[3]]['url']=urls[0]
 r[16]['catalogueTournamentConflict']={'reason':'conflict'}
 assert fields['singles_type_gender'](fixture,r) is None
 print('Passed retained type evidence participant, ranking week, source and conflict validation.')
+
+
+# Match rank gap audit must not treat opposite-discipline or prior-week rankings as current.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    r=fixture['matches'][0];r[10]='singles';r[13]=[1,None]
+    url='https://www.tennisexplorer.com/player/rank-gap/'
+    fixture['players'][r[4]]={'url':url}
+    week='2026-11-30'
+    def rank_publication(date,gender,draw,entries,source=None):
+        data={'complete':True,'date':date,'gender':gender,'discipline':draw,
+              'source':source or 'https://www.tennisexplorer.com/ranking/'+('atp-men' if gender=='men' else 'wta-women')+'/?date='+date+'&t='+draw,'players':entries}
+        (directory/f'{date}-{gender}-{draw}.json.gz').write_bytes(gzip.compress(json.dumps(data).encode()))
+    rank_publication('2026-11-23','men','singles',{url:{'rank':5}})
+    rank_publication(week,'men','doubles',{url:{'rank':5}})
+    before=copy.deepcopy(fixture)
+    def audit():
+        return fields['match_rank_gap_audit'](fixture,directory,dt.date(2026,12,5))
+    assert audit()['byReason']=={'no_complete_publication':1}
+    rank_publication(week,'men','singles',{})
+    assert audit()['byReason']=={'publication_partial':1}
+    rank_publication(week,'women','singles',{})
+    assert audit()['byReason']=={'not_listed_in_complete_tables':1}
+    rank_publication(week,'men','singles',{url:{'rank':5}})
+    assert audit()['byReason']=={'same_week_candidate_needs_review':1}
+    rank_publication(week,'women','singles',{url:{'rank':7}})
+    assert audit()['byReason']=={'conflicting_ranked_tours':1}
+    assert fixture==before
+    fixture['matches'].append(copy.deepcopy(r))
+    assert audit()['missingMatches']==1
+    r[13]=[1,2];fixture['matches']=[r]
+    assert audit()['missingMatches']==0
+print('Passed same-week rank gap audit, missing publications, conflicts and no rank mutation.')
