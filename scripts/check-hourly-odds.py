@@ -1172,3 +1172,30 @@ for flag in ({'identityVerified':False},{'sameBookmaker':False},{'sourceConflict
  assert 'sync' in SYNC['pairs']([sync_row],[*sync_records,independent],audit_now)
 assert 'sync' in SYNC['pairs']([sync_row],sync_records+sync_records,audit_now)
 print('PASS: exact badminton archive snapshot quarantine is order independent and preserves unrelated groups')
+
+# A current source backoff must not be mistaken for an observed price,
+# nor attributed to untargeted fixtures. Stale/malformed scopes are unknown.
+availability=R['badminton_source_availability']
+source_stamp=audit_now-dt.timedelta(minutes=5)
+until=audit_now+dt.timedelta(minutes=30)
+source_health={'checkedAt':source_stamp.isoformat(),'exactMarketBatchHealth':{'badminton':{'fixtureScope':{'dates':{'2026-12-05':{'scope':'today','byStatus':{'scheduled':{'fixtures':23,'withExactTarget':7,'reasonCounts':{'source_backoff':7,'not_targeted':16}},'live':{'fixtures':0,'withExactTarget':0,'reasonCounts':{}}}}}}}}}
+source_ledger={'scores24.live':{'retryAfter':until.timestamp()}}
+source_audit=availability(source_health,source_ledger,audit_now,'2026-12-05')
+assert source_audit['hostBackoffActive'] is True and source_audit['retryAfter']==until.isoformat()
+assert source_audit['todayExactMarketScope']=={'fixtures':23,'withExactTarget':7,'sourceBackoff':7,'timeBudget':0,'notTargeted':16}
+assert source_audit['scopeStatus']=='measured'
+for bad in ({},dict(source_health,checkedAt=(audit_now-dt.timedelta(hours=2)).isoformat()),dict(source_health,checkedAt=until.isoformat())):
+ result=availability(bad,source_ledger,audit_now,'2026-12-05')
+ assert result['hostBackoffActive'] and result['scopeStatus']=='not_measured' and result['todayExactMarketScope'] is None
+assert not availability(source_health,{'scores24.live':{'retryAfter':float('nan')}},audit_now,'2026-12-05')['hostBackoffActive']
+assert not availability(source_health,{'scores24.live':{'retryAfter':source_stamp.timestamp()}},audit_now,'2026-12-05')['hostBackoffActive']
+assert availability(source_health,source_ledger,audit_now,'2026-12-06')['todayExactMarketScope'] is None
+print('PASS: badminton source pause and exact target scope reported independently of quote freshness')
+
+# Inconsistent counts must not attribute a host pause to arbitrary fixtures.
+import copy
+for bad_counts in ({'source_backoff':8,'not_targeted':16},{'source_backoff':6,'not_targeted':17},{'source_backoff':True,'not_targeted':16,'time_budget':6}):
+ malformed=copy.deepcopy(source_health)
+ malformed['exactMarketBatchHealth']['badminton']['fixtureScope']['dates']['2026-12-05']['byStatus']['scheduled']['reasonCounts']=bad_counts
+ assert availability(malformed,source_ledger,audit_now,'2026-12-05')['todayExactMarketScope'] is None
+print('PASS: inconsistent badminton source scope remains unmeasured')

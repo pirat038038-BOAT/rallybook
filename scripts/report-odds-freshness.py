@@ -312,6 +312,38 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
   'canonicalQualitySnapshot':{'generatedAt':quality.get('generatedAt'),'eligible':q.get('eligible'),'fresh':q.get('fresh')},
   'basis':'Archive and raw daily board measured at the same instant; canonical history quality is a separate snapshot. Archive-only groups are not automatically eligible for display.'}
 
+def badminton_source_availability(enrichment,backoff,now,day):
+ # Diagnose source availability independently of actual quote freshness.
+ # A skipped request is not an observation, and one host cannot explain
+ # the absence of prices for every provider on the daily board.
+ stamp=instant(enrichment.get('checkedAt')) if isinstance(enrichment,dict) else None
+ current=bool(stamp and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=1) and stamp.astimezone(TZ).date().isoformat()==day)
+ record=backoff.get('scores24.live',{}) if isinstance(backoff,dict) else {}
+ until=None
+ if isinstance(record,dict):
+  value=record.get('retryAfter')
+  if type(value) in (int,float):
+   try:until=dt.datetime.fromtimestamp(value,TZ)
+   except (ValueError,OverflowError,OSError):pass
+ result={'source':'Scores24','measuredAt':now.isoformat(),'hostBackoffActive':bool(until and until>now),'retryAfter':until.isoformat() if until else None,'enrichmentCheckedAt':stamp.isoformat() if stamp else None,'todayExactMarketScope':None,'scopeStatus':'not_measured'}
+ if not current:return result
+ try:
+  scope=enrichment['exactMarketBatchHealth']['badminton']['fixtureScope']['dates'][day]
+  if scope.get('scope')!='today':return result
+  active=[scope['byStatus'][status] for status in ('scheduled','live')]
+  totals={'fixtures':0,'withExactTarget':0,'sourceBackoff':0,'timeBudget':0}
+  for row in active:
+   n=row['fixtures'];target=row['withExactTarget'];reasons=row['reasonCounts']
+   if type(n) is not int or type(target) is not int or not 0<=target<=n or not isinstance(reasons,dict):return result
+   if any(type(v) is not int or v<0 for v in reasons.values()) or sum(reasons.values())!=n or reasons.get('not_targeted',0)!=n-target:return result
+   totals['fixtures']+=n;totals['withExactTarget']+=target
+   totals['sourceBackoff']+=reasons.get('source_backoff',0)
+   totals['timeBudget']+=reasons.get('time_budget',0)
+  totals['notTargeted']=totals['fixtures']-totals['withExactTarget']
+  result.update(todayExactMarketScope=totals,scopeStatus='measured')
+ except (KeyError,TypeError,AttributeError):pass
+ return result
+
 def primary_goal(sport,audit,fixture_present,archive_present):
  # Keep legacy 80% audit for older consumers. Project goals are evaluated
  # using the same exact counts; never classify an absent archive as zero.
@@ -358,6 +390,11 @@ def build():
    try:quality=read(D/'sports-detail/badminton/data-quality.json.gz',{})
    except (OSError,ValueError,TypeError):quality={}
    report['sports'][sport]['priceReconciliation']=badminton_price_reconciliation(fixture,history['records'],now,archive.exists(),quality)
+   try:enrichment=read(D/'sports-daily/enrichment-health.json',{})
+   except (OSError,ValueError,TypeError):enrichment={}
+   try:backoff=read(ROOT/'data/sports-source-backoff.json',{})
+   except (OSError,ValueError,TypeError):backoff={}
+   report['sports'][sport]['sourceAvailability']=badminton_source_availability(enrichment,backoff,now,day)
   if sport=='football':
    report['sports'][sport]['marketCoverageGoals']=football_market_goals(fixture,history['records'],ids,now,fixture_path.is_file(),archive.is_file())
   if sport=='tennis':
