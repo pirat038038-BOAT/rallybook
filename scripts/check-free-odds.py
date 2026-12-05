@@ -763,6 +763,28 @@ assert M['league_key']('Denmark Cup Women','volleyball')!=M['league_key']('Denma
 assert M['league_key']('France Ligue A Women','volleyball')!=M['league_key']('France Ligue B Women','volleyball')
 print('PASS Danish, German regional and French women scoped volleyball fixture mappings')
 
+# December 5 observed club spelling variants, exact teams after scoped aliasing.
+for sid,h,a,league,rid,home,away,competition,kickoff,gender in (
+ ('205116712','CV Melilla (W)','Cuesta Piedra Santa Cruz (W)','Spain Superliga Women','betapilive-volleyball-6b0ac115cdd963bcfc40f66e','CV Melilla (Women)','Cuesta Piedra Santa Crus (Women)','Spain. SuperLiga. Women','2026-12-05T15:00:00Z','women'),
+ ('205548167','Stiinta Bucuresti (W)','Dinamo Bucuresti (W)','Romania A1 Women','betapilive-volleyball-6ae604a37762417de8aaa11c','CSU Stiinta Bucuresti (Women)','Dinamo Bucuresti (Women)','Romania. Divizia A1. Women','2026-12-05T14:00:00Z','women'),
+ ('205571049','Hasthagen','Vingaker','Sweden Eliteserien','betapilive-volleyball-6b0ac3d1cdd963bcfc40fce2','Hasthagen IF','Vingaker','Sweden. Elitserien','2026-12-05T15:00:00Z','men'),
+):
+ source=dict(id=sid,home=h,away=a,league=league,kickoff_utc=kickoff,gender=gender)
+ canonical=dict(id=rid,a=home,b=away,competition=competition,start=kickoff,gender=gender)
+ def lookup(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert lookup(source,[canonical])['id']==rid
+ assert lookup(dict(source,home=a,away=h),[canonical])['_movioddsReversed']
+ assert lookup(source,[canonical,dict(canonical,id='duplicate')]) is None
+ assert lookup(source,[dict(canonical,gender='mixed')]) is None
+ assert lookup(source,[dict(canonical,sourceConflicts=['disputed'])]) is None
+ assert lookup(source,[dict(canonical,start=(M['instant'](kickoff)+dt.timedelta(minutes=5)).isoformat())]) is None
+ assert lookup(source,[dict(canonical,a=home+' II')]) is None
+ assert lookup(source,[dict(canonical,competition=competition+' Cup')]) is None
+assert M['team_key']('Hasthagen','volleyball','unrelated')!=M['team_key']('Hasthagen IF','volleyball','unrelated')
+assert M['team_key']('Cuesta Piedra Santa Cruz Women','volleyball','unrelated')!=M['team_key']('Cuesta Piedra Santa Crus Women','volleyball','unrelated')
+print('PASS scoped volleyball club spelling variants and identity guards')
+
+
 
 
 
