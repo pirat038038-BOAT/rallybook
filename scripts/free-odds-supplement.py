@@ -272,6 +272,14 @@ TEAM_ALIASES['basketball']['japanbleagueone'].extend([
  ('Tokyo Hachioji Bee Trains','Tokyo Hachioji Trains')])
 TEAM_ALIASES['volleyball'].setdefault('turkeyefelerleague',[]).extend([
  ('Spor Toto','Spor Toto SK'),('Ziraat Bankası Ankara','Ziraat Bankasi')])
+# December 5 observed same-league, same-time club spelling variants.
+# These are full scoped names, not global removal of club or reserve tokens.
+TEAM_ALIASES['volleyball'].setdefault('spainsuperligawomen',[]).append(
+ ('Cuesta Piedra Santa Cruz Women','Cuesta Piedra Santa Crus Women'))
+TEAM_ALIASES['volleyball'].setdefault('romaniaa1women',[]).append(
+ ('Stiinta Bucuresti Women','CSU Stiinta Bucuresti Women'))
+TEAM_ALIASES['volleyball'].setdefault('swedenelitserien',[]).append(
+ ('Hasthagen','Hasthagen IF'))
 # Same-time fixture candidates in the 2026-11-29 MoviOdds review.
 # Scope explicit spelling variants to the exact sport and competition.
 SPORT_LEAGUE_ALIASES['football'].update({
