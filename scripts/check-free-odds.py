@@ -2539,3 +2539,19 @@ assert not bind_gr([r,s])
 for wrong in ({'country':''},{'country':'Cyprus'},{'competition':'Greece. SuperLeague 2'},{'competition':'Greek Super League Women'},{'competition':'Greek Cup'},{'a':'Kalamata U19'},{'b':'Levadiakos II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':'2026-12-06T13:15:00Z'}):
  assert not bind_gr([{**r,**wrong}]),wrong
 print('PASS Greek senior league scope, exact identity and duplicate guards')
+
+
+# Exact source-league labels observed in the retained health audit.
+# These synthetic fixtures exercise the scopes without claiming that a
+# candidate exists in the actual primary board. Retained replay measures it.
+for country,league,primary,h,a,kick,wrong_leagues in [
+ ('Chile','Chile Liga de Primera','Chilean Primera','Huachipato','Nublense','2026-12-05T21:00:00Z',('Chilean Primera B','Chilean Primera Women','Copa Chile')),
+ ('Spain','Spain Segunda','Spain. Segunda Division','Sabadell','Eibar','2026-12-05T15:15:00Z',('Spain. Segunda Division RFEF. Group 3','Spain. Primera Division','Spain. Segunda Division Women'))]:
+ m=dict(id='scope-test',league=league,home=h,away=a,kickoff_utc=kick)
+ r=dict(id='espn-football-scope-test',provider='ESPN',a=h,b=a,competition=primary,country=country,start=kick)
+ def bind_scope(rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+ assert bind_scope([r])['id']==r['id']
+ for wrong in ({'country':''},{'country':'Argentina'},{'competition':wrong_leagues[0]},{'competition':wrong_leagues[1]},{'competition':wrong_leagues[2]},{'a':h+' U19'},{'b':a+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']}):
+  assert not bind_scope([{**r,**wrong}]),wrong
+ assert not bind_scope([r,{**r,'id':'scores24-football-scope-test'}])
+print('PASS country-scoped Chilean Primera and Spanish Segunda Division labels')

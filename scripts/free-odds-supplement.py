@@ -751,7 +751,8 @@ COUNTRY_LEAGUES={'football':{
  'AU':{'aleaguemen':'aleague','australiaaleague':'aleague'},
  # Observed senior competition labels in Football-Data recovery health.
  'GR':{'greeksuperleague':'greecesuperleague1','greecesuperleague':'greecesuperleague1'},
- 'ES':{'laliga':'spainlaliga','laliga2':'spainsegunda'},
+ 'ES':{'laliga':'spainlaliga','laliga2':'spainsegunda','spainsegundadivision':'spainsegunda'},
+ 'CL':{'chileanprimera':'chileligadeprimera'},
  'england':{'nationalleague':'englandnationalleague'}}}
 def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
