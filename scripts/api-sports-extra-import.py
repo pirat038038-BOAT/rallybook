@@ -72,6 +72,28 @@ BASKETBALL_SCOPED_LEAGUES={
  ("FR","9","French Cup"):("French Cup",),
  ("BR","26","NBB"):("Brazil. NBB",),
 }
+# Individually reviewed Dec 4–6 exact-start fixtures (run 47474031812).
+# Explicit men's competition labels, not global league name rewrites.
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES={
+ ("AU","1","NBL"):("Australia. NBL",),
+ ("JP","56","B League"):("Japan. B League Premier",),
+ ("KR","91","KBL"):("South Korea. KBL",),
+ ("RU","82","VTB United League"):("VTB United League",),
+ ("TR","103","TB2L"):("Turkey. Second League",),
+ ("ES","95","Primera FEB"):("Spain. LEB Oro",),
+ ("GR","44","A2"):("Greece. Elite League",),
+ ("FI","229","I Divisioona A"):("Finland. Division 1A",),
+ ("HU","46","NB I A"):("Hungary. NB I",),
+ ("GR","45","Basket League"):("Greece. A1",),
+ ("LU","249","Total League"):("Luxembourg. Enovos League",),
+ ("AT","7","Zweite Liga"):("Austria. Second League",),
+ ("TR","104","Basketbol Süper Ligi"):("Turkey. Super League",),
+ ("ES","117","ACB"):("Liga ACB",),
+ ("HR","227","Prva Liga"):("Croatia. 1 Liga",),
+ ("AR","18","Liga A"):("Argentina. LNB",),
+}
+for scope,labels in BASKETBALL_DEC05_INTERNATIONAL_SCOPES.items():
+ BASKETBALL_SCOPED_LEAGUES[scope]=tuple(dict.fromkeys(BASKETBALL_SCOPED_LEAGUES.get(scope,())+labels))
 def basketball_country_qualified_league(f,row):
  # A country-qualified display label is not a new league alias. Require a
  # recognized ISO country on BOTH records and an exact league suffix with
@@ -280,6 +302,22 @@ BASKETBALL_TEAM_ALIASES={
  ("FR","9","French Cup"):{21:("Nanterre","JSF Nanterre")},
  ("BR","26","NBB"):{341:("Sao Jose","Sao Jose dos Campos"),334:("Franca","Sesi-Franca")},
 }
+# Explicit provider team IDs from same-start reviewed international boards.
+for scope,aliases in {
+ ("AU","1","NBL"):{4:("Sydney","Sydney Kings"),2:("South East Melbourne","South East Melbourne Phoenix"),8:("Adelaide","Adelaide 36ers")},
+ ("JP","56","B League"):{755:("NeoPhoenix","SAN-EN NeoPhoenix"),759:("SeaHorses Mikawa","Mikawa Seahorses"),751:("Chiba","Chiba Jets")},
+ ("KR","91","KBL"):{1109:("Seoul Thunders","Seoul Samsung Thunders")},
+ ("RU","82","VTB United League"):{1019:("Uralmash Ekaterinburg","BK Uralmash Yekaterinburg")},
+ ("TR","103","TB2L"):{2459:("Egospor","ABB Egospor")},
+ ("IL","239","Liga Leumit"):{5655:("Elitzur Shomron","Elitzur MA Shomron")},
+ ("AR","18","Liga A"):{285:("Ferro","Ferro Carril Oeste")},
+ ("TR","104","Basketbol Süper Ligi"):{1264:("Bahcesehir Kol.","Bahcesehir Koleji"),1274:("Karsiyaka","Karsıyaka")},
+ ("ES","95","Primera FEB"):{6508:("Cordoba","Coto Cordoba")},
+ ("AT","7","Zweite Liga"):{2530:("Radenthein","Radenthein Garnets")},
+ ("CZ","32","NBL"):{443:("Hradec Kralove","GAPA Hradec Kralove"),452:("Usti n. Labem","Sluneta Usti nad Labem")},
+ ("SK","87","Extraliga"):{1069:("BC Prievidza","HBK Prievidza")},
+}.items():
+ BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).update(aliases)
 def basketball_ncaa_gender_ok(f,row):
  # NCAA provider league IDs explicitly distinguish the two competitions.
  # Apply to every binding path, including the shared exact-name resolver.
@@ -299,6 +337,8 @@ def basketball_special_scope(f,row,scope):
  # These two observed labels are not generic regional or playoff rules.
  # Require the observed season for the MPBL stage and explicit women's
  # classification for the EuroCup label. Never infer a gender from a nickname.
+ if scope in BASKETBALL_DEC05_INTERNATIONAL_SCOPES:
+  return f.get('season')=='2026-2027' and M['textkey'](row.get('gender')) in ('','men','male','m')
  if scope==('PH','426','MPBL'):
   return f.get('season')=='2026' and M['textkey'](row.get('gender')) in ('','men','male','m')
  if scope==('europe','360','EuroCup Women'):
@@ -930,7 +970,7 @@ def resolve_games(sources,primary,sport):
   home,away=M['textkey'](f['home']),M['textkey'](f['away'])
   a,b=M['textkey'](row['a']),M['textkey'](row['b'])
   if (home,away) not in ((a,b),(b,a)) or home==away:continue
-  if espn and status in ('FT','AOT'):
+  if (espn or (country,f.get('leagueId'),f.get('league')) in BASKETBALL_DEC05_INTERNATIONAL_SCOPES) and status in ('FT','AOT'):
    total=f.get('reportedTotal');score=row.get('score')
    if not isinstance(total,list) or len(total)!=2 or any(type(v) is not int or not 0<=v<10000 for v in total) or total[0]==total[1]:continue
    if not isinstance(score,list) or len(score)!=2 or not all(type(v) is int or isinstance(v,str) and v.isascii() and v.isdecimal() and len(v)<5 for v in score):continue
