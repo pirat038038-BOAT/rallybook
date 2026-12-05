@@ -2687,3 +2687,20 @@ with tempfile.TemporaryDirectory() as tmp:
  assert report['combinedIdentityScenario']['stableCanonical']==0 and report['combinedIdentityScenario']['scenarioCombined']==0
  assert p.read_bytes()==raw and doc==snapshot
 print('PASS prior canonical duplicate evidence retains both IDs without price transfer')
+
+
+# Audit source schema without retaining values, guessing alternate-field
+# semantics, or changing identity acceptance. Empty versus invalid matters.
+shape=M['football_context_shape_audit']([
+ {'country':'France','gender':'women','kickoffConfirmed':False},
+ {'country':None,'gender':'','discipline':42,'kickoffConfirmed':'false','sourceConflicts':[],'country_code':'FR','metadata':{'secret':'not retained'}},
+ {'sourceConflicts':[{'private':'not retained'}],'league_country':'France'},
+ {}])
+assert shape['eligibleRows']==4 and shape['rowsWithRetainedContext']==2
+assert shape['fields']['country']=={'retained':1,'present_unusable':1,'absent':2}
+assert shape['fields']['kickoffConfirmed']=={'retained':1,'present_unusable':1,'absent':2}
+assert shape['fields']['sourceConflicts']=={'retained':1,'present_unusable':1,'absent':2}
+assert shape['alternativeKeysPresent']=={'country_code':1,'metadata':1,'league_country':1}
+assert 'not retained' not in str(shape) and 'France' not in str(shape)
+assert M['football_context_shape_audit']([])['eligibleRows']==0
+print('PASS bounded football context schema audit with no raw values')
