@@ -28,6 +28,20 @@ assert not S['badminton_board_quotes'](raw,dict(row,aId='b',bId='a'),'s','t')
 assert not S['badminton_board_quotes'](dict(raw,markets=raw['markets']+[dict(raw['markets'][0],value=1.9)]),row,'s','t')
 assert not S['badminton_board_quotes'](dict(raw,markets=[raw['markets'][0],dict(raw['markets'][1],bookmaker={'name':'Other'})]),row,'s','t')
 assert not S['badminton_board_quotes'](dict(raw,markets=[dict(raw['markets'][0],phase='opening'),raw['markets'][1]]),row,'s','t')
+# Preserve live stage only when both individual sides explicitly prove it.
+live_board=dict(row,status='live')
+live_raw=dict(raw,markets=[dict(v,stage='in-play',inPlay=True) for v in raw['markets']])
+live_pairs=S['badminton_board_quotes'](live_raw,live_board,'s','2026-11-30T10:00:00Z')
+assert len(live_pairs)==1 and live_pairs[0]['phase']=='live' and live_pairs[0]['inPlay'] is True
+assert not S['badminton_board_quotes'](live_raw,row,'s','t')
+assert not S['badminton_board_quotes'](raw,live_board,'s','t')
+assert not S['badminton_board_quotes'](dict(raw,markets=[live_raw['markets'][0],raw['markets'][1]]),live_board,'s','t')
+for flag in (dict(phase='prematch',stage='live'),dict(inPlay=True,stage='pre-match'),dict(stage='history'),dict(observationBasis='Last Price Change')):
+ audit={}
+ assert not S['badminton_board_quotes'](dict(raw,markets=[dict(raw['markets'][0],**flag),raw['markets'][1]]),row,'s','t',audit)
+ assert audit['nonCurrentRecords']==1
+print('PASS: badminton board winner pair requires compatible explicit live evidence on both sides')
+
 tree=ast.parse((root/'scripts/refresh-sports-context.py').read_text())
 node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='merge_badminton_board')
 scope={'json':json,'dt':dt,'signature':lambda r:(r['start'],*sorted([r['a'],r['b']])), 'C':{'identity':lambda x:x,'merge_offers':lambda *args:None}}
