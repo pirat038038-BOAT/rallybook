@@ -502,7 +502,7 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  const html=S.footballCoverageHtml({footballRetainedReplay:replay});
  assert(html.includes('เวลาเดียวกัน หลายแหล่ง รอตรวจ 1')&&html.includes('espn + scores24 2')&&html.includes('&lt;test&gt;: 2')&&html.includes('ล่วงหน้า 4–7 วัน 1'));
  const priorEntries=[{sourceMatchId:'204331310',league:'Netherlands Eredivisie',home:'Willem II',away:'Feyenoord',kickoffUtc:'2026-12-05T15:30:00Z',previousMatchId:'betapilive-football-old',candidateMatchId:null,reason:'ambiguous_scoped_identity',reviewCandidates:[{matchId:'espn-football-new',provider:'ESPN',kickoffDifferenceSeconds:0}]},{sourceMatchId:'2',league:'Test',home:'<script>',away:'B',kickoffUtc:'2026-12-05T15:30:00Z',previousMatchId:'old',candidateMatchId:'new',reason:'changedCanonicalId'}];
- const priorReplay={...replay,priorCanonicalReview:{total:2,entries:priorEntries,truncated:false}};
+ const priorReplay={...replay,counts:{candidateCanonical:2,notBound:3,previouslyUnresolvedCandidate:1},canonicalTransitions:{changedCanonicalId:1,previousCanonicalNotBound:1},priorCanonicalReview:{total:2,entries:priorEntries,truncated:false}};
  const priorHtml=S.footballCoverageHtml({footballRetainedReplay:priorReplay});
  assert(priorHtml.includes('ตรวจสอบ Match ID เดิมที่ต้องทบทวน')&&priorHtml.includes('Willem II')&&priorHtml.includes('espn-football-new')&&priorHtml.includes('&lt;script&gt;')&&!priorHtml.includes('<script>'));
  assert(!S.footballCoverageHtml({footballRetainedReplay:{...priorReplay,priorCanonicalReview:{...priorReplay.priorCanonicalReview,total:3}}}).includes('ตรวจสอบ Match ID เดิมที่ต้องทบทวน'));
