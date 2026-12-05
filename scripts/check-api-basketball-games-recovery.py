@@ -112,13 +112,45 @@ class Recovery(unittest.TestCase):
   self.assertEqual(F['score_parts'](g),([85,82],[[20]*4+[5],[20]*4+[2]]))
   g['scores']['away']['over_time']=None
   self.assertEqual(F['score_parts'](g),(None,None))
+ def test_atomic_period_half_recovery(self):
+  for field,value in [('halfScoreConflict',True),('halfScores',[[41,30],[39,30]]),('periodScores',False),('periodScoreConflict',True)]:
+   b=board();r=b['matches'][0];r[field]=value
+   before=copy.deepcopy(r)
+   c=F['apply'](b,[game()],STAMP)
+   self.assertNotIn('periodScores',c,field)
+   self.assertNotIn('halfScores',c,field)
+   self.assertEqual(r[field],before[field])
+   self.assertEqual(r['score'],before['score'])
+  b=board();r=b['matches'][0];r['halfScores']=[[40,30],[40,30]]
+  c=F['apply'](b,[game()],STAMP)
+  self.assertEqual(c['periodScores'],1)
+  self.assertNotIn('halfScores',c)
+  self.assertEqual(r['halfScores'],[[40,30],[40,30]])
+  for status in ('FT','AOT'):
+   g=game();g['status']['short']=status
+   if status=='FT':
+    g['scores']['home'].update(over_time=5,total=85)
+   b=board();r=b['matches'][0]
+   if status=='FT':r['score']=['85','60']
+   c=F['apply'](b,[g],STAMP)
+   self.assertNotIn('periodScores',c)
+   self.assertNotIn('halfScores',c)
+ def test_ncaa_men_provider_slots_not_published_as_quarters(self):
+  g=game();g['league'].update(id=116,name='NCAA')
+  g['country']['name']='USA'
+  b=board();r=b['matches'][0];r.update(competition='NCAA',country='USA')
+  c=F['apply'](b,[g],STAMP)
+  self.assertNotIn('periodScores',c)
+  self.assertNotIn('halfScores',c)
+  self.assertEqual(r['periodScores'],[[],[]])
  def test_ot(self):
   g=game();g['scores']['home'].update(over_time=5,total=85);g['scores']['away'].update(over_time=4,total=64)
   # Even a valid source breakdown cannot overwrite a differing confirmed final.
   b=board();F['apply'](b,[g],STAMP);self.assertEqual(b['matches'][0]['periodScores'],[[],[]])
   b=board();b['matches'][0]['score']=['85','64'];g['status']['short']='AOT'
-  self.assertEqual(F['apply'](b,[g],STAMP)['periodScores'],1)
-  self.assertEqual(b['matches'][0]['periodScores'],[['20']*4+['5'],['15']*4+['4']])
+  # The reported AOT is inconsistent: regulation is not tied.
+  self.assertNotIn('periodScores',F['apply'](b,[g],STAMP))
+  self.assertEqual(b['matches'][0]['periodScores'],[[],[]])
  def test_espn_regulation_halves_and_overtime(self):
   recover=F['F']['espn_regulation_halves']
   slug='mens-college-basketball';url='https://www.espn.com/'+slug+'/game/_/gameId/77'
