@@ -2219,7 +2219,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
  checked=instant(doc.get('checkedAt')) if isinstance(doc,dict) else None
  if not isinstance(catalog,list) or not checked or checked>stamp:return None
  base=checked.astimezone(TZ).date();current=stamp.astimezone(TZ).date()
- sources=[];original={};dates=set();context_rows=0
+ sources=[];original={};dates=set();context_rows=0;context_fields=Counter()
  for e in catalog:
   if not isinstance(e,dict) or simulated_football(e.get('league')):continue
   sid=e.get('sourceMatchId');t=instant(e.get('kickoffUtc'))
@@ -2229,7 +2229,8 @@ def football_retained_mapping_replay(doc,dist,stamp):
   if not all(isinstance(e.get(k),str) and e[k] for k in ('home','away','league')):continue
   ctx=e.get('sourceContext')
   fields=football_source_context(ctx) if isinstance(ctx,dict) else {}
-  if isinstance(ctx,dict):context_rows+=1
+  if fields:context_rows+=1
+  context_fields.update(fields.keys())
   sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc'],**fields})
   original[sid]=e;dates.update(day+dt.timedelta(days=n) for n in (-1,0,1))
  rows=[];files=0;usable_dates=set()
@@ -2313,7 +2314,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   scenario={'sourceRows':len(retained),'baselineCombined':baseline,'stableCanonical':stable,'retainedSupplemental':states['supplemental'],'newCandidates':gain,'priorCanonicalNeedsReview':states['matched']-stable,'scenarioCombined':projected,'targetCount':target,'gapTo80':max(0,target-projected),'mode':'conditional_identity_only'}
  return {'mode':'retained_identity_replay_only','sourceCheckedAt':checked.isoformat(),'evaluatedAt':stamp.isoformat(),
   'sourceRows':len(valid),'primaryDateFiles':files,'counts':dict(counts),'duplicateClasses':dict(duplicates),
-  'contextRetainedRows':context_rows,'canonicalTransitions':dict(transitions),'unboundReasons':dict(failures),
+  'contextRetainedRows':context_rows,'contextFieldCounts':dict(context_fields),'canonicalTransitions':dict(transitions),'unboundReasons':dict(failures),
   'priorCanonicalReview':{'total':len(prior_review),'entries':sorted(prior_review,key=lambda e:(e['kickoffUtc'],e['sourceMatchId']))[:100],'truncated':len(prior_review)>100},
   'previouslyUnresolvedByLeague':dict(gains.most_common(30)),
   'previouslyUnresolvedByHorizon':dict(candidate_horizons),

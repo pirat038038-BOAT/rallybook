@@ -489,10 +489,13 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
 
 
 {
- const replay={mode:'retained_identity_replay_only',sourceRows:5,primaryDateFiles:1,counts:{candidateCanonical:2,notBound:3},contextRetainedRows:5,canonicalTransitions:{sameCanonicalId:1,changedCanonicalId:1,previousCanonicalNotBound:1},unboundReasons:{context_conflict:2,participant_or_competition_unresolved:1}};
+ const replay={mode:'retained_identity_replay_only',sourceRows:5,primaryDateFiles:1,counts:{candidateCanonical:2,notBound:3},contextRetainedRows:2,contextFieldCounts:{country:1,gender:1},canonicalTransitions:{sameCanonicalId:1,changedCanonicalId:1,previousCanonicalNotBound:1},unboundReasons:{context_conflict:2,participant_or_competition_unresolved:1}};
  const html=S.footballCoverageHtml({footballRetainedReplay:replay});
  assert(html.includes('ID เปลี่ยน ต้องตรวจสอบ 1')&&html.includes('ไม่พบคู่เดิม 1')&&html.includes('บริบทขัดแย้ง 2'));
+ assert(html.includes('รายการที่เก็บบริบทหรือสถานะยืนยันจริง')&&html.includes('ไม่มีบริบท 3 รายการ'));
  assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,contextRetainedRows:6}}).includes('รายการที่เก็บบริบท'));
+ assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,contextFieldCounts:{country:3}}}).includes('รายการที่เก็บบริบท'));
+ assert(S.footballCoverageHtml({footballRetainedReplay:{...replay,contextRetainedRows:0,contextFieldCounts:{}}}).includes('ไม่มีบริบท 5 รายการ'));
  console.log('PASS football replay identity transitions and context audit UI');
 }
 

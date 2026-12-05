@@ -1934,7 +1934,8 @@ with tempfile.TemporaryDirectory() as tmp:
  M['save'](p,{'sport':'football','date':day,'matches':rows})
  before=copy.deepcopy(doc);raw=p.read_bytes()
  audit=M['football_retained_mapping_replay'](doc,dist,replay_stamp)
- assert audit['contextRetainedRows']==5
+ assert audit['contextRetainedRows']==2
+ assert audit['contextFieldCounts']=={'country':1,'gender':1}
  assert audit['canonicalTransitions']=={'sameCanonicalId':1,'changedCanonicalId':1,'previousCanonicalNotBound':1}
  review=audit['priorCanonicalReview']
  assert review['total']==2 and review['truncated'] is False
@@ -1962,6 +1963,7 @@ with tempfile.TemporaryDirectory() as tmp:
   {**doc['sourceCatalog'][1],'state':'unmatched','matchId':None,'sourceContext':M['football_source_context'](conflicted)}]}
  result=M['football_retained_mapping_replay'](safety,dist,replay_stamp)
  assert result['counts']=={'notBound':2}
+ assert result['contextRetainedRows']==2 and result['contextFieldCounts']=={'country':1,'kickoffConfirmed':1,'sourceConflicts':1}
  assert result['unboundReasons']=={'unconfirmed_participants_or_kickoff':1,'conflicting_canonical_identity':1}
  source={'id':'overlay-safety','home':'Safe A','away':'Safe B','league':'Test League','kickoff_utc':'2026-12-05T10:00:00Z','in_play':False}
  assert M['valid_supplemental'](source,'football',replay_stamp)
