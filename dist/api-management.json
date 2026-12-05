@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-05T09:04:23.026313+00:00",
+  "generatedAt": "2026-12-05T09:13:58.232168+00:00",
   "accounts": [
     {
       "id": "sportradar_badminton",
@@ -32,8 +32,8 @@
       "localQuota": {
         "scope": "UTC day",
         "limit": 90,
-        "used": 33,
-        "remaining": 57
+        "used": 37,
+        "remaining": 53
       }
     },
     {
@@ -52,8 +52,8 @@
       "localQuota": {
         "scope": "UTC day",
         "limit": 45,
-        "used": 16,
-        "remaining": 29
+        "used": 18,
+        "remaining": 27
       }
     },
     {
@@ -187,20 +187,20 @@
         {
           "scope": "UTC day reservations",
           "limit": 120,
-          "used": 36,
-          "remaining": 84
+          "used": 40,
+          "remaining": 80
         },
         {
           "scope": "UTC month reservations",
           "limit": 3600,
-          "used": 241,
-          "remaining": 3359
+          "used": 245,
+          "remaining": 3355
         },
         {
           "scope": "UTC hour reservations",
           "limit": 4,
-          "used": 0,
-          "remaining": 4
+          "used": 4,
+          "remaining": 0
         }
       ]
     }
@@ -240,7 +240,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-05T15:59:51.637308+07:00"
+      "sourceSnapshotAt": "2026-12-05T16:11:00.668548+07:00"
     },
     "basketball": {
       "fallbackCandidates": [
@@ -269,7 +269,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-05T15:59:51.637308+07:00"
+      "sourceSnapshotAt": "2026-12-05T16:11:00.668548+07:00"
     },
     "volleyball": {
       "fallbackCandidates": [
@@ -298,7 +298,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-05T15:59:51.637308+07:00"
+      "sourceSnapshotAt": "2026-12-05T16:11:00.668548+07:00"
     },
     "badminton": {
       "fallbackCandidates": [
@@ -324,11 +324,11 @@
         {
           "name": "SportsAPI",
           "states": [
-            "deferred"
+            "ok"
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-05T15:59:51.637308+07:00"
+      "sourceSnapshotAt": "2026-12-05T16:11:00.668548+07:00"
     }
   },
   "policy": "Existing independent collectors continue under their own permissions and quota limits; no automatic paid upgrade. Dates must be confirmed by administrator."
