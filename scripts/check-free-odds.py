@@ -2570,4 +2570,4 @@ for wrong in ({'competition':'World Cup Qualification'},{'competition':'Women U2
  assert not bind_wwcq(m,[{**r,**wrong}]),wrong
 e=M['football_duplicate_evidence'](m,M['mapping_index']([r,s],'football'))
 assert e['classification']=='cross_provider_candidates' and e['allExactKickoff']
-print('PASS retained women's World Cup qualifying scopes and duplicate quarantine')
+print("PASS retained women's World Cup qualifying scopes and duplicate quarantine")
