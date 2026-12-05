@@ -262,29 +262,30 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
  if not archive_present or not ids:
   return {'status':'not_measured','matches':len(ids),'archivePresent':archive_present}
  eligible={r['id'] for r in rows if r.get('status') in ('scheduled','live') and not r.get('sourceConflicts')}
+ # Duplicated fixture IDs may still belong in the active denominator,
+ # but must not qualify for verified display evidence through either row.
+ counts={};by_id={};fixture_providers={}
+ for r in rows:
+  mid=r['id'];counts[mid]=counts.get(mid,0)+1;by_id[mid]=r
+  provider=r.get('provider')
+  fixture_providers.setdefault(mid,set()).add(provider.strip() if isinstance(provider,str) and provider.strip() else 'unknown')
+ unique=[r for r in rows if r['id'] in eligible and counts[r['id']]==1]
  values=[]
  for r in records:
   if not isinstance(r,dict) or r.get('market')!='moneyline' or not valid_id(r.get('matchId')) or r['matchId'] not in ids:continue
   t=instant(r.get('checkedAt'))
   if t and t<=now:values.append((r,t))
  archive=complete_fresh_matches(values,'moneyline',now) or set()
- selected={r['id'] for r in rows if r['id'] in eligible and Q['selected_quote_state'](r,now)=='fresh'}
+ selected={r['id'] for r in unique if Q['selected_quote_state'](r,now)=='fresh'}
  # Raw board quote candidates must retain their own exact row binding.
- index=Q['daily_quote_index'](rows,{mid:mid for mid in ids},{r['id']:r for r in rows})
- all_board={r['id'] for r in rows if r['id'] in eligible and Q['fresh_state'](r,now,index.get(r['id'],()))=='fresh'}
+ index=Q['daily_quote_index'](unique,{r['id']:r['id'] for r in unique},{r['id']:r for r in unique})
+ all_board={r['id'] for r in unique if Q['fresh_state'](r,now,index.get(r['id'],()))=='fresh'}
  # Do not promote legacy archive groups into selected prices. The archive
  # audit accepts historical records without explicit identityVerified;
  # the board quality policy requires a positive verification.
  explicit=complete_fresh_matches([(r,t) for r,t in values if r.get('identityVerified') is True],'moneyline',now) or set()
  # Classify each unique active fixture once. Archive observations without
  # an accepted current pair remain distinct from an absent observation.
- counts={}
- by_id={}
- fixture_providers={}
- for r in rows:
-  mid=r['id'];counts[mid]=counts.get(mid,0)+1;by_id[mid]=r
-  provider=r.get('provider')
-  fixture_providers.setdefault(mid,set()).add(provider.strip() if isinstance(provider,str) and provider.strip() else 'unknown')
  observed={r['matchId'] for r,t in values}
  current_groups=complete_groups(values,'moneyline') or {}
  complete_ever={key[0] for key,sides in current_groups.items() if {'a','b'}<=sides.keys() and all(len(p)==1 for p in sides.values())}
@@ -311,6 +312,9 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
   'archiveCompleteFresh':len(archive),'archiveExplicitIdentityCompleteFresh':len(explicit),
   'archiveWithoutExplicitPairIdentity':len(archive-explicit),'selectedBoardFresh':len(selected),
   'allVerifiedBoardFresh':len(all_board),'both':len(archive&all_board),
+  'selectedBoardActiveCoveragePct':round(100*len(selected)/len(eligible),2) if eligible else None,
+  'verifiedBoardActiveCoveragePct':round(100*len(all_board)/len(eligible),2) if eligible else None,
+  'archiveActiveCoveragePct':round(100*len(archive&eligible)/len(eligible),2) if eligible else None,
   'archiveOnly':len(archive-all_board),'boardOnly':len(all_board-archive),
   'archiveOnlyActiveIds':sorted((archive-all_board)&eligible,key=str),
   'archiveOnlyInactiveIds':sorted((archive-all_board)-eligible,key=str),

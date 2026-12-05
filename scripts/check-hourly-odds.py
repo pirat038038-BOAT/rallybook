@@ -1261,3 +1261,20 @@ assert arch_quotes(dict(projected_row,priceInfo=board_quote),audit_now,Q)==[boar
 assert arch_quotes(dict(projected_row,priceInfo=board_quote,prices=[1.9,2.1]),audit_now,Q)==[]
 assert BADMINTON_ARCHIVE['badminton_archive_evidence'](sync_row,dict(board_quote,sameBookmaker=False))['identityVerified'] is False
 print('PASS: badminton archive projection never re-enters source history and explicit bookmaker conflict remains unverified')
+
+# A duplicate active ID with a verified quote cannot contribute to either
+# board numerator, regardless of ordering or provider attribution.
+duplicate_fresh=[badminton_row('dupe',provider='Scores24',prices=[1.8,2.1],priceInfo=board_quote),badminton_row('dupe',provider='SportsAPI')]
+unique_fresh=badminton_row('single',provider='Scores24',priceQuotes=[board_quote])
+for duplicate_rows in (duplicate_fresh,duplicate_fresh[::-1]):
+ duplicate_doc={'date':'2026-12-05','matches':duplicate_rows+[unique_fresh]}
+ duplicate_report=R['badminton_price_reconciliation'](duplicate_doc,badminton_records('dupe',identityVerified=True),audit_now,True,{})
+ assert duplicate_report['activeMatches']==2
+ assert duplicate_report['selectedBoardFresh']==0 and duplicate_report['allVerifiedBoardFresh']==1
+ assert duplicate_report['activeFixtureGapReasons']['duplicate_fixture']==1
+ assert duplicate_report['activeFixtureGapReasons']['verified_current']==1
+ assert duplicate_report['selectedBoardActiveCoveragePct']==0
+ assert duplicate_report['verifiedBoardActiveCoveragePct']==50
+ assert duplicate_report['archiveActiveCoveragePct']==50
+ assert duplicate_report['archiveOnlyActiveIds']==['dupe']
+print('PASS: badminton unique active board numerators and explicit coverage denominators reconcile')
