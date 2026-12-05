@@ -71,6 +71,47 @@ def quota_advice(headers, now, status):
         info['notBefore']=(now+dt.timedelta(seconds=max(1,*waits))).astimezone(dt.timezone.utc).isoformat()
     return info
 
+def coverage_scope(preview,audit):
+    # A partial response is useful positive evidence, not evidence of
+    # absence. Never turn unmatched archive rows into missing fixtures.
+    complete=preview.get('boardComplete') is True
+    report={'providerBoardComplete':complete,
+            'scope':'observed_archive_vs_received_provider_rows',
+            'worldwideCoveragePct':None,
+            'unmatchedInterpretation':'no_exact_match_in_complete_provider_response' if complete else 'not_observed_in_partial_response'}
+    if audit.get('status')!='review_only':
+        return dict(report,status='archive_unavailable',archiveOverlapPct=None)
+    fields=('verified','ambiguous','blocked','noExactCandidate')
+    def valid_counts(c):
+        return isinstance(c,dict) and all(type(c.get(k)) is int and c[k]>=0 for k in ('rows',)+fields) and c['rows']==sum(c[k] for k in fields)
+    counts=audit.get('archiveOverlap')
+    if not valid_counts(counts) or counts['rows']!=audit.get('archiveRows'):
+        return dict(report,status='invalid_audit_counts',archiveOverlapPct=None)
+    def percent(c):
+        return round(100*c['verified']/c['rows'],2) if c['rows'] else None
+    report.update(status='observed' if complete else 'partial_lower_bound',
+                  archiveOverlapPct=percent(counts),
+                  archiveRows=counts['rows'],verifiedArchiveRows=counts['verified'],
+                  unobservedOrUnmatchedRows=counts['noExactCandidate'])
+    groups=audit.get('archiveOverlapByTournament')
+    if not isinstance(groups,list) or not all(valid_counts(g) for g in groups):
+        return report
+    if any(sum(g[k] for g in groups)!=counts[k] for k in ('rows',)+fields):
+        return report
+    # Review priority is based on actual observed gaps, not an inferred
+    # global match count. Never sum overlapping field recovery categories.
+    priorities=[]
+    for g in groups:
+        if not all(isinstance(g.get(k),str) for k in ('competition','country','gender','discipline')):continue
+        if not all(type(g.get(k)) is int and 0<=g[k]<=g['verified'] for k in ('metadataRecoveryRows','gameRecoveryRows','finalStatusReviewRows')):continue
+        if not g['rows']-g['verified'] and not any(g[k] for k in ('metadataRecoveryRows','gameRecoveryRows','finalStatusReviewRows')):continue
+        priorities.append({k:g[k] for k in ('competition','country','gender','discipline','rows','verified','ambiguous','blocked','noExactCandidate','metadataRecoveryRows','gameRecoveryRows','finalStatusReviewRows')}|{'archiveOverlapPct':percent(g)})
+    # Distinct non-verified rows first; deterministic tie-break by label.
+    priorities.sort(key=lambda g:(-(g['rows']-g['verified']),-g['gameRecoveryRows'],-g['finalStatusReviewRows'],-g['metadataRecoveryRows'],g['competition'],g['country'],g['gender'],g['discipline']))
+    report['tournamentReviewPriority']=priorities[:20]
+    report['tournamentGroupsWithReviewNeeds']=len(priorities)
+    return report
+
 def probe(key, mode, offset, now=None, opener=None):
     now = now or dt.datetime.now(TZ)
     day = requested_date(offset, now)
@@ -121,7 +162,7 @@ def probe(key, mode, offset, now=None, opener=None):
         readiness='exact_overlap_no_verified_field_gain'
     else:
         readiness='unmatched_fixture_review_required'
-    return dict(report,status=status,preview=preview,canonicalOverlap=audit,quotaAdvice=quota_advice(report.get('quotaHeaders',{}),now,status),integrationReadiness=readiness)
+    return dict(report,status=status,preview=preview,canonicalOverlap=audit,coverageScope=coverage_scope(preview,audit),quotaAdvice=quota_advice(report.get('quotaHeaders',{}),now,status),integrationReadiness=readiness)
 
 def trusted_manual_context(env):
     return all(env.get(k)==v for k,v in {
@@ -197,6 +238,22 @@ def self_test():
     for k in trusted:
         assert not trusted_manual_context(dict(trusted,**{k:'other'}))
     assert not trusted_manual_context({})
+    # Observed overlap is neither global coverage nor proof of absence.
+    c={'rows':4,'verified':1,'ambiguous':1,'blocked':0,'noExactCandidate':2}
+    group=dict(c,competition='Synthetic Open',country='',gender='men',discipline='singles',metadataRecoveryRows=1,gameRecoveryRows=1,finalStatusReviewRows=0)
+    a={'status':'review_only','archiveRows':4,'archiveOverlap':c,'archiveOverlapByTournament':[group]}
+    partial=coverage_scope({'boardComplete':False},a)
+    assert partial['status']=='partial_lower_bound' and partial['archiveOverlapPct']==25
+    assert partial['worldwideCoveragePct'] is None and partial['unmatchedInterpretation']=='not_observed_in_partial_response'
+    assert partial['tournamentReviewPriority'][0]['noExactCandidate']==2
+    full=coverage_scope({'boardComplete':True},a)
+    assert full['status']=='observed' and full['unmatchedInterpretation']=='no_exact_match_in_complete_provider_response'
+    assert coverage_scope({},dict(a,archiveRows=5))['status']=='invalid_audit_counts'
+    assert 'tournamentReviewPriority' not in coverage_scope({},dict(a,archiveOverlapByTournament=[]))
+    assert coverage_scope({}, {'status':'archive_unavailable'})['archiveOverlapPct'] is None
+    empty={k:0 for k in c}
+    assert coverage_scope({'boardComplete':True},dict(a,archiveRows=0,archiveOverlap=empty,archiveOverlapByTournament=[]))['archiveOverlapPct'] is None
+    print('PASS: observed coverage scope, partial responses and tournament review priorities')
     print('PASS: bounded DataSportsAPI probe date scope, one attempt, redacted rate limits, trusted context and response guards')
 
 if __name__=='__main__':
