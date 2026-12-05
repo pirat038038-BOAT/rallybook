@@ -115,13 +115,19 @@ def volleyball_named_current(row,q,now):
 def select_price(row,now=None):
  offers=row.get('priceQuotes',[])
  if '-badminton-' in str(row.get('id','')):
+  clock=now or dt.datetime.now(dt.timezone.utc)
+  offers=list(offers) if isinstance(offers,list) else []
+  if row.get('status') in ('scheduled','live'):
+   # Independently verified selected evidence remains a candidate even
+   # when the offer list contains newer unnamed or unrelated observations.
+   q=row.get('priceInfo')
+   if (not row.get('sourceConflicts') and isinstance(q,dict)
+       and not q.get('sourceConflicts') and not q.get('conflict')
+       and BADMINTON_QUALITY['selected_quote_state'](row,clock) in ('fresh','stale')
+       and q not in offers):
+    offers.append(q);row['priceQuotes']=offers
   good=[o for o in offers if isinstance(o,dict) and o.get('market')=='match_winner' and isinstance(o.get('sides'),list) and len(o['sides'])==2 and all(isinstance(v,dict) and BADMINTON_QUALITY['valid_price'](v.get('price')) for v in o['sides'])]
   if not good and row.get('status') in ('scheduled','live'):
-   # Some retained rows have only the selected quote, not an offer list.
-   # Validate it by the same rules rather than silently keeping stale identity.
-   q=row.get('priceInfo')
-   if BADMINTON_QUALITY['selected_quote_state'](row,dt.datetime.now(dt.timezone.utc)) in ('fresh','stale') and not row.get('sourceConflicts'):
-    return row
    row['prices']=[None,None];row.pop('priceInfo',None)
    return row
  else:
@@ -135,8 +141,7 @@ def select_price(row,now=None):
    # observations as historical evidence, not as a mixed verified pair.
    good=[q for q in good if BADMINTON_BINDING(row,q)]
    verified=[q for q in good if badminton_verified_pair(q)]
-   now=dt.datetime.now(dt.timezone.utc)
-   current=[q for q in verified if BADMINTON_QUALITY['quote_state'](q,now) in ('fresh','stale') and BADMINTON_QUALITY['phase_compatible'](row,q)]
+   current=[q for q in verified if not q.get('sourceConflicts') and not q.get('conflict') and BADMINTON_QUALITY['quote_state'](q,clock) in ('fresh','stale') and BADMINTON_QUALITY['phase_compatible'](row,q)]
    closed=[q for q in verified if q.get('phase') in ('close','closing')]
    if row.get('status') in ('scheduled','live'):
     # Only current, stage-compatible observations are selectable as active
