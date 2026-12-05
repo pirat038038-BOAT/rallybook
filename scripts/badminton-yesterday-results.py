@@ -678,7 +678,7 @@ def enrich_fixture_calendar(rows,cache,now):
      if not calendar_date(e['from'])<=day<=calendar_date(e['to']):continue
     except (KeyError,TypeError,ValueError):continue
     event_title=calendar_title(e.get('name'),year)
-    if event_title==title:candidates.append(e)
+    if (explicit_year is None or explicit_year==year) and event_title==calendar_title(row.get('competition'),year):candidates.append(e)
     elif explicit_year is not None and explicit_year!=year and base_title and event_title==base_title:
      # Diagnostic only; confirm actual calendar provenance and date evidence.
      try:
