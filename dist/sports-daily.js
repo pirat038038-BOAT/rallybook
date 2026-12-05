@@ -305,6 +305,17 @@ function footballCoverageHtml(report) {
    const changes=Object.entries(transitions).filter(([k,v])=>Object.hasOwn(transitionLabels,k)&&count(v)&&v>0);
    if(changes.length)html+='<p>ตรวจความต่อเนื่องของฐานหลัก: '+changes.map(([k,v])=>transitionLabels[k]+' '+v).join(' · ')+'</p>';
    const reasons={duplicate_source_id:'ID ต้นทางซ้ำ',multiple_source_ids_for_fixture:'หลาย ID ต้นทางต่อแมตช์',conflicting_canonical_identity:'ตัวตนขัดแย้ง',context_conflict:'บริบทขัดแย้ง',ambiguous_scoped_identity:'หลายคู่ตัวเลือก',kickoff_review_required:'เวลาต้องตรวจ',kickoff_outside_window:'เวลานอกช่วง',competition_or_context_mismatch:'ลีกหรือบริบทไม่ตรง',participant_or_competition_unresolved:'ชื่อทีมหรือลีกยังไม่ตรง',missing_identity:'ข้อมูลตัวตนไม่ครบ',identity_review_required:'ต้องตรวจตัวตน',unconfirmed_participants_or_kickoff:'ทีมหรือเวลาไม่ยืนยัน'};
+   const prior=replay.priorCanonicalReview;
+   const expectedPrior=['changedCanonicalId','previousCanonicalNotBound','priorIdUnknown'].reduce((n,k)=>n+(count(transitions[k])?transitions[k]:0),0);
+   const shortText=v=>typeof v==='string'&&v.length>0&&v.length<=200;
+   const validId=v=>v===null||shortText(v);
+   if(prior&&count(prior.total)&&prior.total>0&&prior.total===expectedPrior&&Array.isArray(prior.entries)&&prior.entries.length===Math.min(prior.total,100)&&prior.truncated===(prior.total>100)&&new Set(prior.entries.map(r=>r?.sourceMatchId)).size===prior.entries.length&&prior.entries.every(r=>r&&['sourceMatchId','league','home','away','kickoffUtc'].every(k=>shortText(r[k]))&&validId(r.previousMatchId)&&validId(r.candidateMatchId)&&(Object.hasOwn(reasons,r.reason)||['changedCanonicalId','priorIdUnknown'].includes(r.reason)))){
+    html+='<details><summary>ตรวจสอบ Match ID เดิมที่ต้องทบทวน · '+prior.total+' คู่</summary><p>แสดง '+prior.entries.length+' คู่ · หลักฐานเพื่อทบทวนเท่านั้น ไม่รวม ID หรือย้ายราคาย้อนหลังอัตโนมัติ</p><div class="table-wrap"><table><thead><tr><th>ลีก / คู่แข่งขัน</th><th>เวลา UTC</th><th>ID ต้นทาง</th><th>ID เดิม</th><th>ID ตัวเลือก</th><th>สาเหตุ</th></tr></thead><tbody>'+prior.entries.map(r=>{
+     const candidates=Array.isArray(r.reviewCandidates)?r.reviewCandidates.filter(c=>c&&shortText(c.matchId)&&shortText(c.provider)&&count(c.kickoffDifferenceSeconds)&&c.kickoffDifferenceSeconds<=3600).slice(0,10):[];
+     const detail=candidates.length?' <small>'+candidates.map(c=>esc(c.provider)+' · '+esc(c.matchId)+' · '+c.kickoffDifferenceSeconds+' วินาที').join('<br>')+'</small>':'';
+     return '<tr><td>'+esc(r.league)+'<br>'+esc(r.home)+' – '+esc(r.away)+'</td><td>'+esc(r.kickoffUtc)+'</td><td>'+esc(r.sourceMatchId)+'</td><td>'+esc(r.previousMatchId??'—')+'</td><td>'+esc(r.candidateMatchId??'—')+detail+'</td><td>'+esc(reasons[r.reason]||transitionLabels[r.reason])+'</td></tr>';
+    }).join('')+'</tbody></table></div></details>';
+   }
    const reasonRows=Array.isArray(replay.unresolvedReasonsByDate)?replay.unresolvedReasonsByDate:[];
    const reasonDateMap=new Map(dateInventory.map(r=>[r.date,r.unresolved]));
    const reasonValid=reasonRows.length>0&&reasonRows.length===reasonDateMap.size&&new Set(reasonRows.map(r=>r?.date)).size===reasonRows.length&&reasonRows.every(r=>r&&reasonDateMap.has(r.date)&&count(r.total)&&r.total>0&&r.total===reasonDateMap.get(r.date)&&r.reasons&&typeof r.reasons==='object'&&!Array.isArray(r.reasons)&&Object.entries(r.reasons).every(([k,v])=>Object.hasOwn(reasons,k)&&count(v))&&Object.values(r.reasons).reduce((n,v)=>n+v,0)===r.total);
