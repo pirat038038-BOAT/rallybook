@@ -83,7 +83,6 @@ def retain_native_sets(row,prior):
     if any(not row.get(k) or row.get(k)!=prior.get(k) for k in fields):return False
     if any(r.get("status")!="completed" or r.get("sourceConflicts")
            or r.get("volleyballResultRecovery") or r.get("cevResult") for r in (row,prior)):return False
-    if row.get("periodScores") not in (None,[],[[],[]]):return False
     start=instant(row["start"]);checked=instant(row.get("checkedAt"));observed=instant(prior.get("checkedAt"))
     if not start or not checked or not observed or not start<=observed<=checked:return False
     def final_score(r):
@@ -105,6 +104,14 @@ def retain_native_sets(row,prior):
         if x is None or y is None or max(wins)>=target or max(x,y)<threshold or abs(x-y)<2 or (max(x,y)>threshold and abs(x-y)!=2):return False
         wins[int(y>x)]+=1
     if tuple(wins)!=score:return False
+    current=row.get("periodScores")
+    if current is None or current==[]:current=[[],[]]
+    if not isinstance(current,list) or len(current)!=2:return False
+    for side,known in zip(current,parts):
+        if not isinstance(side,list) or len(side)>len(known):return False
+        if any(v not in (None,"") and count(v)!=count(k) for v,k in zip(side,known)):return False
+    complete=all(len(side)==len(known) and all(count(v) is not None for v in side)
+                 for side,known in zip(current,parts))
     proof=prior.get("volleyballNativeSetRetention")
     if proof is not None:
         if not isinstance(proof,dict) or proof.get("provider")!=row["provider"] or proof.get("source")!=row["source"]:return False
@@ -113,6 +120,11 @@ def retain_native_sets(row,prior):
     else:
         proof={"provider":prior["provider"],"source":prior["source"],"checkedAt":prior["checkedAt"]}
     if row.get("volleyballNativeSetRetention") not in (None,proof):return False
+    if complete:
+        # Keep current representation and original observation for a later gap.
+        if prior.get("volleyballNativeSetRetention") is not None:
+            row["volleyballNativeSetRetention"]=deepcopy(proof)
+        return False
     row["periodScores"]=deepcopy(parts)
     row["volleyballNativeSetRetention"]=deepcopy(proof)
     return True
