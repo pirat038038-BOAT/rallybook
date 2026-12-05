@@ -109,6 +109,7 @@ def archive_evidence_audit(rows,records,day,cutoff,graded):
     fixtures=P['upcoming'](rows,day,cutoff)
     reasons=Counter();by_market={m:Counter() for m in P['EXPECTED']}
     groups={}
+    fixture_reasons={}
     for q in records:
         if not isinstance(q,dict):reasons['malformed_record']+=1;continue
         mid=q.get('matchId')
@@ -143,6 +144,7 @@ def archive_evidence_audit(rows,records,day,cutoff,graded):
                 k=(mid,market,line,provider,book.strip().casefold(),source,stamp,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
                 groups.setdefault(k,{}).setdefault(q['selection'],set()).add(price)
         reasons[why]+=1;c[why]+=1
+        fixture_reasons.setdefault((mid,market),Counter())[why]+=1
     pair_states={m:Counter() for m in P['EXPECTED']}
     valid_pairs=set()
     for k,legs in groups.items():
@@ -152,7 +154,36 @@ def archive_evidence_audit(rows,records,day,cutoff,graded):
         else:state='complete_pair';valid_pairs.add((mid,market))
         pair_states[market][state]+=1
     expected={(mid,m) for mid,v in graded.items() for m,g in v.items() if g in (0,1)}
-    return {'reviewOnly':True,'recordReasons':dict(reasons),'marketRecordReasons':{m:dict(v) for m,v in by_market.items()},'observationGroupStates':{m:dict(v) for m,v in pair_states.items()},'completeFixtureMarketCount':len(valid_pairs),'validatorAgreement':valid_pairs==expected,'recordCountReconciled':sum(reasons.values())==len(records)}
+    # Separate unique fixture gaps from repeated observations of the same
+    # match. Historical-only evidence and unknown provenance remain distinct
+    # from entirely absent market records.
+    fixture_states={market:Counter() for market in P['EXPECTED']}
+    provider_groups={market:Counter() for market in P['EXPECTED']}
+    for k,legs in groups.items():
+        if set(legs)==P['EXPECTED'][k[1]] and all(len(v)==1 for v in legs.values()):
+            provider_groups[k[1]][k[3]]+=1
+    league_counts={}
+    for mid,grades in graded.items():
+        row=fixtures[mid]
+        scope=(str(row.get('country') or 'unknown'),str(row.get('competition') or 'unknown'))
+        counts=league_counts.setdefault(scope,{'fixtures':0,'markets':{m:Counter() for m in P['EXPECTED']}})
+        counts['fixtures']+=1
+        for market,grade in grades.items():
+            observed=fixture_reasons.get((mid,market),{})
+            if grade==0:state='complete_fresh'
+            elif grade==1:state='complete_stale_or_unconfirmed_age'
+            elif not observed:state='no_market_records'
+            elif observed.get('eligible_observation'):state='eligible_but_no_complete_pair'
+            elif len(observed)==1 and 'non_current_phase' in observed:state='historical_or_non_current_only'
+            elif len(observed)==1 and 'unverified_bookmaker' in observed:state='unverified_bookmaker_only'
+            elif len(observed)==1 and 'after_audit_cutoff' in observed:state='after_cutoff_only'
+            else:state='other_or_mixed_rejections'
+            fixture_states[market][state]+=1
+            counts['markets'][market][state]+=1
+    league_summary=[{'country':scope[0],'competition':scope[1],'eligibleFixtures':v['fixtures'],'markets':{m:dict(c) for m,c in v['markets'].items()}} for scope,v in sorted(league_counts.items(),key=lambda p:(-p[1]['fixtures'],p[0]))]
+    gap_breakdown={'marketFixtureStates':{m:dict(c) for m,c in fixture_states.items()},'completeObservationGroupsByProvider':{m:dict(c) for m,c in provider_groups.items()},'leagueCount':len(league_summary),'leagueExamples':league_summary[:25],'fixtureCountsReconciled':all(sum(c.values())==len(graded) for c in fixture_states.values())}
+
+    return {'reviewOnly':True,'fixtureGapBreakdown':gap_breakdown,'recordReasons':dict(reasons),'marketRecordReasons':{m:dict(v) for m,v in by_market.items()},'observationGroupStates':{m:dict(v) for m,v in pair_states.items()},'completeFixtureMarketCount':len(valid_pairs),'validatorAgreement':valid_pairs==expected,'recordCountReconciled':sum(reasons.values())==len(records)}
 
 def archive_coverage(rows,records,day,cutoff,links):
     """Read-only complete paired market evidence using the existing validator.
@@ -199,6 +230,16 @@ def self_test():
     assert diag['observationGroupStates']['moneyline']=={'incomplete_pair':1}
     conflict=archive_coverage([row],paired+[{**paired[0],'price':2.1}],day,cutoff,{})['evidenceAudit']
     assert conflict['validatorAgreement'] and conflict['observationGroupStates']['moneyline']=={'conflicting_prices':1}
+    gaps=evidence['fixtureGapBreakdown']
+    assert gaps['fixtureCountsReconciled']
+    assert gaps['marketFixtureStates']['moneyline']=={'complete_fresh':1}
+    assert gaps['marketFixtureStates']['totals']=={'no_market_records':1}
+    assert gaps['completeObservationGroupsByProvider']['moneyline']=={'test':1}
+    assert diag['fixtureGapBreakdown']['marketFixtureStates']['moneyline']=={'eligible_but_no_complete_pair':1}
+    assert archive_coverage([row],[{**q,'bookmaker':'Unknown'} for q in paired],day,cutoff,{})['evidenceAudit']['fixtureGapBreakdown']['marketFixtureStates']['moneyline']=={'unverified_bookmaker_only':1}
+    assert archive_coverage([row],[{**q,'phase':'opening'} for q in paired],day,cutoff,{})['evidenceAudit']['fixtureGapBreakdown']['marketFixtureStates']['moneyline']=={'historical_or_non_current_only':1}
+    assert archive_coverage([row],[{**q,'checkedAt':day+'T09:00:00+07:00'} for q in paired],day,cutoff,{})['evidenceAudit']['fixtureGapBreakdown']['marketFixtureStates']['moneyline']=={'after_cutoff_only':1}
+    print('PASS fixture market gap breakdown: disjoint reasons, provider groups and league denominators')
     print('PASS archive evidence audit: first-failure reasons and independent pair reconciliation')
     print('PASS archived market coverage: paired evidence, cutoff, denominator and duplicate guards')
     good={'leagueId':'116','sourceStatus':'FT','status':'completed','score':[80,70],'scoreBasis':'provider_reported','periodScores':[[0,40,0,40],[0,35,0,35]],'halfScores':[[40,35],[40,35]],'halfScoreBasis':'verified_quarter_sum'}
