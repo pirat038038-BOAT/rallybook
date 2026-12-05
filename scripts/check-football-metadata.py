@@ -233,3 +233,24 @@ sc='Scores24|football|germany-bundesliga';parallel={**formrow,'sourceContexts':[
 assert T['previous_ranks'](parallel,{key:prior,sc:{**prior,'source':'https://scores24.live/','season':'Bundesliga 2025-2026'}})[0]['rank']==2
 assert T['previous_ranks'](parallel,{key:prior,sc:{**prior,'teams':{'1':[[3,'League']]}}})[0] is None
 print('PASS scoped domestic standings, verified previous divisions, duplicate identities, football season consensus and source conflicts')
+
+# Use only the approved SportAPI.ai projection and a unique kickoff in Bangkok.
+import datetime as datetime
+P=runpy.run_path(str(ROOT/'scripts/football-published-standings.py'))
+day='2026-12-05'
+fixture={'id':'espn-football-201','provider':'ESPN','country':'Russia','competition':'Russian Premier','a':'Team A','b':'Team B','aId':'1','bId':'2','start':'2026-12-05T10:00Z','time':'17:00','standings':[None,None]}
+ts='2026-12-05T08:00:00+00:00';clock=datetime.datetime.fromisoformat(ts)
+a={'rank':2,'played':3,'wins':2,'draws':1,'losses':0,'points':7};b={**a,'rank':5}
+source={'time':'17:00','competition':'Russian Premier League','checkedAt':ts,'a':'Team B','b':'Team A','standings':{'season':'2026/27','a':b,'b':a,'checkedAt':ts}}
+def published(matches,enabled=True):
+ return {'provider':'SportAPI.ai','enabled':enabled,'checkedAt':ts,'days':{day:{'window':'complete','sourceCheckedAt':{day:ts},'matches':matches}}}
+observed=P['project']([fixture],day,published([source]),{},clock)
+assert [s['rank'] for s in observed[fixture['id']]['standings']]==[2,5]
+assert P['project']([fixture],day,published([]),observed,clock)==observed
+assert not P['project']([fixture],day,published([],False),observed,clock)
+for row in ({**fixture,'country':'Chile'},{**fixture,'time':'16:59'},{**fixture,'gender':'women'},{**fixture,'sourceConflicts':True},{**fixture,'standings':[{'rank':8},None]}):
+ assert not P['project']([row],day,published([source]),{},clock)
+for entries in ([source,source],[{**source,'standings':{**source['standings'],'checkedAt':'2026-12-06T08:00:00Z'}}],[{**source,'standings':{**source['standings'],'b':{**a,'played':1}}}]):
+ assert not P['project']([fixture],day,published(entries),{},clock)
+assert not P['project']([fixture,dict(fixture,id='duplicate')],day,published([source]),{},clock)
+print('PASS registered football API standings: approved display, Bangkok date and both teams, reversal, WDL, historical retention, conflicts and ambiguity')
