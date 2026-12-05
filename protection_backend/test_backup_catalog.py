@@ -150,5 +150,61 @@ class CatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.catalog.monitoring_series(*args)
 
+    def test_encrypted_catalog_roundtrip(self):
+        from cryptography.fernet import Fernet
+        from protection_backend.backup_keyring import BackupKeyring
+        ring=BackupKeyring({"old":Fernet.generate_key(),"new":Fernet.generate_key()},"old")
+        self.store.write_notes("example","journal","snapshot",0)
+        entry=self.catalog.create(self.source,self.target,"daily",keyring=ring)
+        row=self.catalog.history()[0]
+        self.assertEqual(row["key_id"],"old")
+        self.assertEqual(row["status"],"success")
+        self.assertEqual(row["size_bytes"],self.target.stat().st_size)
+        self.assertEqual(self.catalog.verify(entry,self.target),"match")
+        self.assertNotIn(b"SQLite format 3",self.target.read_bytes())
+        dest=self.root/"restored.sqlite3"
+        BackupCatalog(self.catalog_path).restore_encrypted(entry,self.target,dest,ring.with_active("new"))
+        self.assertEqual(ProtectionStore(dest).read_notes("example","journal")["text"],"snapshot")
+        self.assertNotIn("key_id",self.catalog.monitoring_summary())
+
+    def test_encrypted_catalog_tamper_and_wrong_key(self):
+        from cryptography.fernet import Fernet,InvalidToken
+        from protection_backend.backup_keyring import BackupKeyring
+        ring=BackupKeyring({"old":Fernet.generate_key()},"old")
+        entry=self.catalog.create(self.source,self.target,keyring=ring)
+        dest=self.root/"restored.sqlite3"
+        wrong=BackupKeyring({"old":Fernet.generate_key()},"old")
+        with self.assertRaises(InvalidToken):
+            self.catalog.restore_encrypted(entry,self.target,dest,wrong)
+        self.assertFalse(dest.exists())
+        with self.target.open("ab") as stream:
+            stream.write(b"changed")
+        with self.assertRaisesRegex(ValueError,"checksum mismatch"):
+            self.catalog.restore_encrypted(entry,self.target,dest,ring)
+        self.assertFalse(dest.exists())
+
+    def test_encrypted_catalog_failed_creation(self):
+        from cryptography.fernet import Fernet
+        from protection_backend.backup_keyring import BackupKeyring
+        ring=BackupKeyring({"old":Fernet.generate_key()},"old")
+        self.target.write_bytes(b"existing")
+        with self.assertRaises(FileExistsError):
+            self.catalog.create(self.source,self.target,keyring=ring)
+        row=self.catalog.history()[0]
+        self.assertEqual((row["status"],row["key_id"]),("failed","old"))
+        self.assertEqual(self.target.read_bytes(),b"existing")
+
+    def test_legacy_schema_migration(self):
+        import sqlite3
+        entry=self.catalog.create(self.source,self.target)
+        before=self.catalog.history()[0]
+        with sqlite3.connect(self.catalog_path) as db:
+            db.execute("ALTER TABLE backup_history DROP COLUMN key_id")
+        migrated=BackupCatalog(self.catalog_path)
+        self.assertEqual(migrated.history()[0],before)
+        self.assertIsNone(migrated.history()[0]["key_id"])
+        self.assertEqual(migrated.verify(entry,self.target),"match")
+        self.assertEqual(BackupCatalog(self.catalog_path).history()[0]["id"],entry)
+
 if __name__=="__main__":
     unittest.main()
