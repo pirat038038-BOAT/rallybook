@@ -1,5 +1,5 @@
 """Append observed quotes; preserve original times and never invent missing markets."""
-import pathlib,json,gzip,datetime as dt,time
+import pathlib,json,gzip,datetime as dt,time,re,runpy,collections
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
@@ -49,6 +49,60 @@ def badminton_archive_evidence(row,quote):
   else:proof['identityVerified']=False
  if row.get('sourceConflicts') or quote.get('sourceConflicts') or quote.get('conflict'):proof['identityVerified']=False
  return proof
+
+def recover_missing_football_archives(dist,now,dry_run=False,deadline=None):
+ # Recover only existing direct native ESPN 1X2 observations on days without
+ # any archive. Never relabel a generic handicap, use closing odds as current
+ # or infer a price from scores. No network requests.
+ R=runpy.run_path(str(ROOT/'scripts/report-odds-freshness.py'))
+ pending_espn=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['pending_espn_fixture']
+ today=now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()
+ report={'dryRun':dry_run,'networkRequests':0,'dates':{},'newRecords':0,'recoveredDates':0,'deferred':False}
+ for p in sorted((dist/'sports-daily'/'football').glob('????-??-??.json.gz'),reverse=True):
+  day=p.name[:10];out=dist/'odds-history'/'football'/p.name
+  if day>=today or out.exists():continue
+  if deadline is not None and time.monotonic()>=deadline:report['deferred']=True;break
+  try:doc=read(p)
+  except (OSError,ValueError,EOFError):
+   report['dates'][day]={'state':'invalidBoard'};continue
+  if not isinstance(doc,dict) or doc.get('sport')!='football' or doc.get('date')!=day or not isinstance(doc.get('matches'),list):
+   report['dates'][day]={'state':'invalidBoard'};continue
+  rows=[r for r in doc['matches'] if isinstance(r,dict) and isinstance(r.get('id'),str)]
+  ids=collections.Counter(r['id'] for r in rows);records={}
+  for r in rows:
+   mid=r['id'];sid=re.fullmatch(r'espn-football-(\d+)',mid)
+   start=R['instant'](r.get('start'))
+   if not sid or ids[mid]!=1 or r.get('provider')!='ESPN' or r.get('date')!=day or not start or start.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=day or pending_espn(r) or r.get('sourceConflicts') or not r.get('a') or not r.get('b') or r['a']==r['b']:continue
+   source=r.get('source')
+   if not isinstance(source,str) or not re.fullmatch(r'https://www\.espn\.com/[^\s#]*(?:gameId/|gameId=)'+sid[1]+r'(?:[/&?][^\s#]*)?',source):continue
+   quotes=r.get('priceQuotes') or ([r['priceInfo']] if isinstance(r.get('priceInfo'),dict) else [])
+   if not isinstance(quotes,list):continue
+   for q in quotes:
+    if not isinstance(q,dict) or q.get('provider')!='ESPN' or q.get('source')!=source or q.get('market')!='match_winner' or q.get('phase') not in ('current','source_display','prematch') or q.get('sameBookmaker') is not True or q.get('identityVerified') is False or q.get('observationBasis') in ('archive_verified_pair','last_price_change') or R['historical'](q) or R['conflicting_phase'](q) or R['quote_stage'](q)=='inplay':continue
+    checked=R['instant'](q.get('checkedAt'))
+    if not checked or checked>now or checked>=start:continue
+    sides=q.get('sides')
+    if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(v,dict) for v in sides):continue
+    book=R['named_book'](sides[0]);prices=[v.get('price') for v in sides]+[q.get('draw')]
+    if not book or book!=R['named_book'](sides[1]) or book!=R['named_book']({'bookmaker':q.get('drawBookmaker')}) or not all(type(v) in (int,float) and 1<v<100000 for v in prices):continue
+    for selection,price in zip(('A','B','X'),prices):
+     rec=dict(matchId=mid,a=r['a'],b=r['b'],market='1x2',period='match',unit='winner',line='',bookmaker=sides[0]['bookmaker'],selection=selection,price=price,quotedAt=q.get('quotedAt'),checkedAt=q['checkedAt'],timezone='source',phase=q['phase'],source=source,provider='ESPN',sourceMatchId=sid[1])
+     if q.get('stage') in ('prematch','pre_match'):rec['stage']=q['stage']
+     if q.get('observationBasis'):rec['observationBasis']=q['observationBasis']
+     records.setdefault(record_key(rec),rec)
+  # Conflicting observations at the same bookmaker/time are withheld as
+  # a whole group, not combined into a synthetic complete winner market.
+  groups=collections.defaultdict(lambda:collections.defaultdict(set))
+  for r in records.values():groups[(r['matchId'],r['checkedAt'],r['bookmaker'].strip().casefold())][r['selection']].add(r['price'])
+  accepted=[r for r in records.values() if set(groups[(r['matchId'],r['checkedAt'],r['bookmaker'].strip().casefold())])=={'A','B','X'} and all(len(v)==1 for v in groups[(r['matchId'],r['checkedAt'],r['bookmaker'].strip().casefold())].values())]
+  if accepted:
+   payload=gzip.compress(json.dumps({'sport':'football','date':day,'records':sorted(accepted,key=sort_key)},ensure_ascii=False,separators=(',',':')).encode(),compresslevel=6,mtime=0)
+   if len(payload)>6*1024*1024:report['dates'][day]={'state':'archiveLimit','records':0};continue
+   if not dry_run:
+    out.parent.mkdir(parents=True,exist_ok=True);tmp=out.with_suffix('.tmp');tmp.write_bytes(payload);tmp.replace(out)
+   report['recoveredDates']+=1;report['newRecords']+=len(accepted)
+  report['dates'][day]={'state':'recoverable' if dry_run and accepted else 'recovered' if accepted else 'noVerifiedNativeQuotes','records':len(accepted),'matches':len({r['matchId'] for r in accepted})}
+ return report
 
 def build():
  cutoff=(dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()-dt.timedelta(days=7)).isoformat();count=0;started=time.monotonic();written=0;unchanged=0
@@ -105,5 +159,6 @@ def build():
     # the disproportionately expensive default level 9 on growing archives.
     temp.write_bytes(gzip.compress(json.dumps(old,ensure_ascii=False,separators=(',',':')).encode(),compresslevel=6,mtime=0));temp.replace(out);written+=1
    elif exists:unchanged+=1
- print(json.dumps({'newObservedQuotes':count,'writtenArchives':written,'unchangedArchives':unchanged,'elapsedSeconds':round(time.monotonic()-started,2)}),flush=True)
+ historical=recover_missing_football_archives(D,dt.datetime.now(dt.timezone.utc),deadline=time.monotonic()+15)
+ print(json.dumps({'newObservedQuotes':count,'writtenArchives':written,'unchangedArchives':unchanged,'footballHistoricalNativeRecovery':historical,'elapsedSeconds':round(time.monotonic()-started,2)}),flush=True)
 if __name__=='__main__':build()
