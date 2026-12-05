@@ -95,6 +95,14 @@ def select_price(row):
  offers=row.get('priceQuotes',[])
  if '-badminton-' in str(row.get('id','')):
   good=[o for o in offers if isinstance(o,dict) and o.get('market')=='match_winner' and isinstance(o.get('sides'),list) and len(o['sides'])==2 and all(isinstance(v,dict) and BADMINTON_QUALITY['valid_price'](v.get('price')) for v in o['sides'])]
+  if not good and row.get('status') in ('scheduled','live'):
+   # Some retained rows have only the selected quote, not an offer list.
+   # Validate it by the same rules rather than silently keeping stale identity.
+   q=row.get('priceInfo')
+   if BADMINTON_QUALITY['selected_quote_state'](row,dt.datetime.now(dt.timezone.utc)) in ('fresh','stale') and not row.get('sourceConflicts'):
+    return row
+   row['prices']=[None,None];row.pop('priceInfo',None)
+   return row
  else:
   good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
  if good:
@@ -113,7 +121,7 @@ def select_price(row):
     # Only current, stage-compatible observations are selectable as active
     # prices. Retain unverified, historical and mismatched-stage offers
     # in priceQuotes for audit, without presenting them as active prices.
-    pool=current
+    pool=current if not row.get('sourceConflicts') else []
    else:pool=closed or verified or good
    if not pool:
     row['prices']=[None,None];row.pop('priceInfo',None)
