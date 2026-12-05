@@ -254,9 +254,9 @@ print('PASS: single-digit source clocks, Bangkok midnight/year rollover, DST amb
 # Recover only explicitly identified tournament editions from the already
 # participant-verified match detail page. No extra source requests.
 recover_event=R['recover_unlinked_event']
-def unlinked_record():
-    row=copy.deepcopy(records[1])
-    row['tournament']=copy.deepcopy(group)
+def unlinked_record(template=copy.deepcopy(records[1]), source_group=copy.deepcopy(group)):
+    row=copy.deepcopy(template)
+    row['tournament']=copy.deepcopy(source_group)
     row['evidence']={}
     return row
 r=unlinked_record()
@@ -1094,7 +1094,7 @@ ready={};past={}
 for i in range(5):
     candidate=unlinked_record();day=(retry_now.date()-dt.timedelta(days=i)).isoformat()
     candidate.update(id='te-priority-'+str(i),date=day,sourceDate=day)
-    candidate['tournament'].update(sourceGroupLabel='P'+str(i),url=group['url']+'-p'+str(i))
+    candidate['tournament'].update(sourceGroupLabel='P'+str(i),url=candidate['tournament']['url']+'-p'+str(i))
     ready[candidate['id']]=candidate
     if i==0:
         p=[candidate['id'],candidate['time'],R['key'](candidate['tournament']['url']),*[R['key'](v['url']) for v in candidate['players']],candidate['status'],candidate['winner'],candidate['score'],candidate['prices'],candidate['round'],candidate['discipline'],candidate['dateBasis'],day,[],[],candidate['tournament']['gender'],{'eventOnlyAttemptAt':(retry_now-dt.timedelta(hours=25)).isoformat(),'eventOnlyReason':'request_or_parse_failed'}]
