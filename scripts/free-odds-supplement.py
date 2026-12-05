@@ -1518,6 +1518,8 @@ def import_board(payload,sport,stamp,dist=D):
  for m in valid:
   counts['sourceMatches']+=1;sid=str(m['id']);row=links.get(sid)
   entry={'sourceMatchId':sid,**source_signature(m),'state':'matched' if row else 'unmatched','matchId':row['id'] if row else None}
+  if sport=='football':
+   entry['sourceContext']={k:m[k] for k in ('country','gender','discipline') if isinstance(m.get(k),str) and m[k].strip() and len(m[k])<=100}
   catalog.append(entry)
   if sid in link_errors:
    counts['unmatched']+=1;unmatched[link_errors[sid]]+=1;entry['reason']=link_errors[sid]
@@ -1961,7 +1963,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
  checked=instant(doc.get('checkedAt')) if isinstance(doc,dict) else None
  if not isinstance(catalog,list) or not checked or checked>stamp:return None
  base=checked.astimezone(TZ).date();current=stamp.astimezone(TZ).date()
- sources=[];original={};dates=set()
+ sources=[];original={};dates=set();context_rows=0
  for e in catalog:
   if not isinstance(e,dict) or simulated_football(e.get('league')):continue
   sid=e.get('sourceMatchId');t=instant(e.get('kickoffUtc'))
@@ -1969,8 +1971,11 @@ def football_retained_mapping_replay(doc,dist,stamp):
   day=t.astimezone(TZ).date()
   if not -1<=(day-base).days<=120 or not -1<=(day-current).days<=120:continue
   if not all(isinstance(e.get(k),str) and e[k] for k in ('home','away','league')):continue
-  sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc']})
-  original[sid]=e.get('state');dates.update(day+dt.timedelta(days=n) for n in (-1,0,1))
+  ctx=e.get('sourceContext')
+  fields={k:ctx[k] for k in ('country','gender','discipline') if isinstance(ctx,dict) and isinstance(ctx.get(k),str) and ctx[k].strip() and len(ctx[k])<=100}
+  if isinstance(ctx,dict):context_rows+=1
+  sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc'],**fields})
+  original[sid]=e;dates.update(day+dt.timedelta(days=n) for n in (-1,0,1))
  rows=[];files=0
  for day in sorted(dates):
   if not -1<=(day-current).days<=120:continue
@@ -1987,21 +1992,30 @@ def football_retained_mapping_replay(doc,dist,stamp):
    rows.append(r)
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
- counts=Counter();gains=Counter();duplicates=Counter()
+ counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter()
+ exact_index=defaultdict(list)
+ for r in rows:
+  key=identity(r.get('a'),r.get('b'),r.get('start'))
+  if key:exact_index[key].append(r)
  for m in valid:
-  sid=m['id'];state=original.get(sid)
+  sid=m['id'];prior=original.get(sid,{});state=prior.get('state')
   if sid in links:
    counts['candidateCanonical']+=1
    if state in ('unmatched','review_only'):
     counts['previouslyUnresolvedCandidate']+=1;gains[m['league']]+=1
    elif state=='supplemental':counts['supplementalCandidate']+=1
-   elif state=='matched':counts['previousCanonicalCandidate']+=1
+   elif state=='matched':
+    counts['previousCanonicalCandidate']+=1
+    transitions['sameCanonicalId' if prior.get('matchId')==links[sid]['id'] else 'changedCanonicalId' if prior.get('matchId') else 'priorIdUnknown']+=1
   else:
    counts['notBound']+=1
+   if state=='matched':transitions['previousCanonicalNotBound']+=1
+   failures[reasons.get(sid) or mapping_rejection(m,index,exact_index,'football')]+=1
    e=football_duplicate_evidence(m,index)
    if e:duplicates[e['classification']]+=1
  return {'mode':'retained_identity_replay_only','sourceCheckedAt':checked.isoformat(),'evaluatedAt':stamp.isoformat(),
   'sourceRows':len(valid),'primaryDateFiles':files,'counts':dict(counts),'duplicateClasses':dict(duplicates),
+  'contextRetainedRows':context_rows,'canonicalTransitions':dict(transitions),'unboundReasons':dict(failures),
   'previouslyUnresolvedByLeague':dict(gains.most_common(30))}
 
 def football_mapping_summary(doc):
