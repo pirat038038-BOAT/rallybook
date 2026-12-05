@@ -206,5 +206,27 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(migrated.verify(entry,self.target),"match")
         self.assertEqual(BackupCatalog(self.catalog_path).history()[0]["id"],entry)
 
+    def test_mandatory_encryption_rejects_plaintext(self):
+        strict=BackupCatalog(self.catalog_path,require_encryption=True)
+        with self.assertRaisesRegex(ValueError,"Encryption required"):
+            strict.create(self.source,self.target)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(strict.history(),[])
+
+    def test_mandatory_encryption_accepts_keyring(self):
+        from cryptography.fernet import Fernet
+        from protection_backend.backup_keyring import BackupKeyring
+        strict=BackupCatalog(self.catalog_path,require_encryption=True)
+        ring=BackupKeyring({"active":Fernet.generate_key()},"active")
+        entry=strict.create(self.source,self.target,"daily",keyring=ring)
+        self.assertEqual(strict.history()[0]["key_id"],"active")
+        self.assertEqual(strict.verify(entry,self.target),"match")
+        strict.restore_encrypted(entry,self.target,self.root/"restored.sqlite3",ring)
+
+    def test_invalid_encryption_policy(self):
+        for value in (None,1,"true","false"):
+            with self.assertRaises(ValueError):
+                BackupCatalog(self.catalog_path,require_encryption=value)
+
 if __name__=="__main__":
     unittest.main()
