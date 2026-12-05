@@ -206,7 +206,11 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
         cache = dict(cache)
     boards = dist/'sports-daily'/'football'
     paths = [p for p in sorted(boards.glob('????-??-??.json.gz'), reverse=True) if p.name[:10] < today]
-    counts = collections.Counter(); projected_counts = collections.Counter(); totals = collections.Counter(); dates = []
+    counts = collections.Counter(); projected_counts = collections.Counter(); totals = collections.Counter(); dates = []; gaps = []
+    def record_gap(day, state, rows=None):
+        counts[state] += 1
+        if rows is not None:totals['rowsWithoutArchive'] += len(rows)
+        if len(gaps)<120:gaps.append({'date':day,'state':state,'boardRows':len(rows) if rows is not None else None})
     def record_day(day, rows, state):
         counts[state] += 1
         ids = collections.Counter(r.get('id') for r in rows)
@@ -221,21 +225,21 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
         counts['visited'] += 1
         day = path.name[:10]
         archive_path = dist/'odds-history'/'football'/path.name
-        if not archive_path.is_file():
-            counts['archiveMissing'] += 1
-            continue
         try:
             board = read(path)
         except (OSError, ValueError, EOFError):
-            counts['invalidBoard'] += 1
+            record_gap(day, 'invalidBoard')
             continue
         if not isinstance(board, dict) or board.get('sport') != 'football' or board.get('date') != day or not isinstance(board.get('matches'), list):
-            counts['invalidBoard'] += 1
+            record_gap(day, 'invalidBoard')
             continue
         if any(not isinstance(row, dict) or not isinstance(row.get('id'), str) for row in board['matches']):
-            counts['invalidBoard'] += 1
+            record_gap(day, 'invalidBoard')
             continue
         rows = [row for row in board['matches'] if row.get('date') == day]
+        if not archive_path.is_file():
+            record_gap(day,'archiveMissing',rows)
+            continue
         # Other jobs update check times on old days. Only identity, conflicting
         # evidence or the markets that this projection fills require a replay.
         def board_hash():
@@ -246,7 +250,7 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
             try:
                 archive_hash = hashlib.sha256(archive_path.read_bytes()).hexdigest()
             except OSError:
-                counts['invalidArchive'] += 1
+                record_gap(day,'invalidArchive')
                 continue
             if cache.get(day) == [3, archive_hash, board_hash()]:
                 record_day(day, rows, 'cacheHit')
@@ -254,10 +258,10 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
         try:
             archive = read(archive_path)
         except (OSError, ValueError, EOFError):
-            counts['invalidArchive'] += 1
+            record_gap(day,'invalidArchive')
             continue
         if not isinstance(archive, dict) or archive.get('sport') != 'football' or archive.get('date') != day or not isinstance(archive.get('records'), list):
-            counts['invalidArchive'] += 1
+            record_gap(day,'invalidArchive')
             continue
         projections = [dict(row) for row in rows]
         try:
@@ -265,7 +269,7 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
         except (TypeError, ValueError, KeyError, AttributeError):
             # A malformed stored quote must not abort all older dates. Do not
             # partially project a failed archive or mark its cache successful.
-            counts['invalidArchive'] += 1
+            record_gap(day,'invalidArchive')
             continue
         additions = collections.Counter()
         # Previously projected values must not survive a new identity conflict,
@@ -298,6 +302,8 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
             'cacheHit':counts['cacheHit'],'replayed':counts['replayed'],'eligibleRows':totals['eligible'],'inspectedRows':totals['rows'],
             'projectedFieldPresence':dict(projected_counts),'changes':dict(changes),'dates':dates,
             'dateDetailsTruncated':counts['cacheHit']+counts['replayed']>len(dates),
+            'archiveGapDates':gaps,'archiveGapDatesTruncated':counts['archiveMissing']+counts['invalidBoard']+counts['invalidArchive']>len(gaps),
+            'boardRowsWithoutArchive':totals['rowsWithoutArchive'],
             'measurement':'projected field presence on visited eligible historical rows with archive; not new quote collection or verified all-market coverage','networkRequests':0,'dryRun':bool(dry_run)})
     return result
 

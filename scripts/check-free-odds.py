@@ -2012,3 +2012,23 @@ recover(M['D'],historical_now.astimezone(M['TZ']).date().isoformat(),historical_
 assert historical_health['dryRun'] is True and historical_health['networkRequests']==0
 assert historical_health['visited']+historical_health['deferred']==historical_health['historicalBoardFiles']
 print('FOOTBALL HISTORICAL REPLAY AUDIT '+json.dumps({k:v for k,v in historical_health.items() if k!='dates'},ensure_ascii=False,sort_keys=True))
+
+
+# Explicit dates and fixture denominators for historical archive gaps.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-04'
+ bp=dist/'sports-daily'/'football'/(day+'.json.gz')
+ ap=dist/'odds-history'/'football'/(day+'.json.gz')
+ M['save'](bp,{'sport':'football','date':day,'matches':[row]})
+ M['save'](ap,{'sport':'football','date':day,'records':quotes})
+ missing='2026-12-03';bad='2026-12-02'
+ missing_rows=[{**row,'date':missing,'start':missing+'T12:00:00Z'}]
+ M['save'](bp.with_name(missing+'.json.gz'),{'sport':'football','date':missing,'matches':missing_rows})
+ M['save'](bp.with_name(bad+'.json.gz'),{'sport':'football','date':bad,'matches':[]})
+ ap.with_name(bad+'.json.gz').write_bytes(b'not gzip')
+ health={}
+ recover(dist,'2026-12-05',now,{},progress=health,dry_run=True)
+ assert health['archiveGapDates']==[{'date':missing,'state':'archiveMissing','boardRows':1},{'date':bad,'state':'invalidArchive','boardRows':None}]
+ assert health['boardRowsWithoutArchive']==1 and health['archiveGapDatesTruncated'] is False
+ assert health['visited']==3 and health['archiveMissing']==1 and health['invalidArchive']==1 and health['replayed']==1
+print('PASS historical gap date inventory and fixture count')
