@@ -228,3 +228,26 @@ q,check=exact_stage([stage_markets[0],dict(stage_markets[1],bookmakerStatus='not
 assert q and q['sides'][1]['bookmaker'] is None and check['priceGapReason']=='bookmaker_not_disclosed'
 assert P['quote'](dict(stage_event,sport_slug='volleyball',markets=[stage_markets[0],dict(stage_markets[1],period='set1')]),'volleyball',dict(stage_ctx,source='https://scores24.live/en/volleyball/m-example'),'t')
 print('PASS: badminton exact selection scope, explicit live stage and lifecycle guards')
+
+# A complete independent named bookmaker can survive unrelated partial
+# or unattributed offers. Same-book contradictions and multiple complete
+# groups remain ambiguous; the other sports keep their existing policy.
+extra_book=dict(stage_markets[0],bookmaker={'name':'Other'},value=1.7)
+unnamed_book=dict(stage_markets[0],bookmaker=None,value=1.6)
+for values in (stage_markets+[extra_book],stage_markets+[unnamed_book],[extra_book]+stage_markets):
+ q,check=exact_stage(values)
+ assert q and q['sameBookmaker'] is True and [x['price'] for x in q['sides']]==[1.8,2.1]
+ assert check['priceGapReason']=='named_same_bookmaker_pair'
+second_pair=[extra_book,dict(stage_markets[1],bookmaker={'name':'Other'},value=2.3)]
+for values in (stage_markets+second_pair,stage_markets+[dict(stage_markets[0],value=1.6)],stage_markets+[dict(stage_markets[0],identityVerified=False)]):
+ q,check=exact_stage(values)
+ assert q is None and check['priceGapReason']=='conflicting_winner_selections'
+q,check=exact_stage([dict(stage_markets[0],bookmaker={'name':'Book A','id':1}),dict(stage_markets[1],bookmaker={'name':'Book A','id':2}),extra_book])
+assert q is None
+q,check=exact_stage(live_markets+[extra_book],'live')
+assert q and q['phase']=='live'
+try:
+ P['quote'](dict(stage_event,sport_slug='volleyball',markets=stage_markets+[extra_book]),'volleyball',dict(stage_ctx,source='https://scores24.live/en/volleyball/m-example'),'t')
+except ValueError:pass
+else:raise AssertionError('Volleyball duplicate policy changed')
+print('PASS: badminton exact response isolates a unique independent named bookmaker pair')
