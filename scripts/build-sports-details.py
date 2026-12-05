@@ -52,10 +52,16 @@ def build():
  basketball_fields=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
  state=C['read_state']();football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state);extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
+  raw_bad_daily=[]
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
   daily_paths=list((ROOT/'dist/sports-daily'/sport).glob('*.gz'))
   for p in daily_paths:
-   for row in read(p)['matches']:row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id']);daily_rows[row['date'],row['id']]=row
+   for row in read(p)['matches']:
+    row=dict(row);row['_daily']=True;rows.append(row);daily_ids.add(row['id']);daily_rows[row['date'],row['id']]=row
+    if sport=='badminton':
+     # A date-mismatched archive row must not supply a rank projection,
+     # including when another valid copy of the same ID is present.
+     raw_bad_daily.append(dict(row,sourceConflicts=True) if row.get('date')!=p.name.removesuffix('.json.gz') else dict(row))
   rows.extend(extra.get('matches',{}).get(sport,{}).values());rows=[C['apply_event_metadata'](r,state)for r in rows];graph=Union()
   # Link provider IDs only when an existing verified fixture/standing mapping proves them.
   for row in rows:
@@ -123,7 +129,9 @@ def build():
   matches=[];lookup={};reversed_aliases=[]
   if sport=='badminton':
    canonical={key:graph.find(key) for key in list(graph.p)};rank_index=ranks['canonical_rank_index'](ranking_rows,canonical,dt.datetime.now(TZ).date())
-   rank_days=ranks['daily_projection'](daily_rows.values(),rank_index,canonical,dt.datetime.now(TZ).date())
+   # Preserve all raw daily observations until rank validation. The date/ID
+   # dictionary has already collapsed duplicate same-day source rows.
+   rank_days=ranks['daily_projection'](raw_bad_daily,rank_index,canonical,dt.datetime.now(TZ).date())
    # Emit an empty projection for known empty dates as well, replacing stale ranks.
    for day in {p.name.removesuffix('.json.gz') for p in daily_paths if p.name.endswith('.json.gz')}:
     save(OUT/sport/'ranks'/(day+'.json.gz'),{'sport':sport,'date':day,'matches':rank_days.get(day,{})})
