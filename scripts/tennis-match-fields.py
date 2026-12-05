@@ -186,6 +186,51 @@ def apply_singles_rankings(doc, directory, today):
     return changed
 
 
+def apply_singles_type(doc,directory,today):
+    """Classify unknown singles from two distinct exact same-week ranked profiles."""
+    if doc['date']>today.isoformat():return 0
+    publications={};changed=0
+    for row in doc['matches']:
+        if len(row)<17 or row[10]!='singles' or not isinstance(row[16],dict):continue
+        evidence=row[16];old=evidence.get('singlesTypeEvidence')
+        declared=[row[15],doc['events'].get(row[2],{}).get('gender'),(evidence.get('catalogueTournament') or {}).get('gender')]
+        new=None
+        if not any(g in ('men','women','mixed') for g in declared) and not evidence.get('catalogueTournamentConflict'):
+            day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
+            week=(day-dt.timedelta(days=day.weekday())).isoformat()
+            if week not in publications:publications[week]=weekly_publications(directory,week)
+            tables=publications[week]
+            observations=[]
+            if set(tables)=={'men','women'} and all(tables[g]['source']=='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+week+'&t=singles' for g in tables):
+                for key in row[3:5]:
+                    player=doc['players'].get(key,{})
+                    url=player.get('url','')
+                    if not isinstance(url,str) or not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):break
+                    url=url.rstrip('/')+'/'
+                    hits=[(g,table['players'][url]) for g,table in tables.items() if url in table['players']]
+                    if len(hits)!=1:break
+                    g,entry=hits[0];rank=entry.get('rank')
+                    if type(rank) is not int or rank<=0 or player.get('gender') not in (None,'','unconfirmed',g):break
+                    observations.append({'url':url,'gender':g,'rank':rank,'source':tables[g]['source']})
+            if len(observations)==2 and len({v['url'] for v in observations})==2 and observations[0]['gender']==observations[1]['gender']:
+                new={'gender':observations[0]['gender'],'matchId':row[0],'participants':row[3:5],'localDate':doc['date'],
+                     'sourceDate':row[12],'discipline':'singles','rankingDate':week,'players':observations,
+                     'basis':'Two distinct exact profile URLs in complete same-week singles ranking tables; participant classification only.'}
+        if new and new!=old:
+            evidence['singlesTypeEvidence']=new;changed+=1
+        elif old and not new:
+            evidence.pop('singlesTypeEvidence');changed+=1
+    return changed
+
+
+def singles_type_gender(doc,row):
+    if len(row)<17 or row[10]!='singles' or not isinstance(row[16],dict):return None
+    p=row[16].get('singlesTypeEvidence') or {}
+    if p.get('matchId')==row[0] and p.get('participants')==row[3:5] and p.get('localDate')==doc['date'] and p.get('sourceDate')==row[12] and p.get('discipline')=='singles' and p.get('gender') in ('men','women'):
+        return p['gender']
+    return None
+
+
 def apply_doubles_type(doc,directory,today):
     """Classify the participants, not the tournament, using four exact ranked profiles."""
     if doc['date']>today.isoformat():return 0
@@ -562,7 +607,7 @@ def quality(doc):
     conflicts=[]
     catalogue_conflicts=[]
     groups={key:{} for key in ('edition','level','country','gender','discipline','source','competitionType')}
-    fields=('identity','surface','prize','both','weeklyIdentity','catalogueTitle','specificCourt','venue','rankAB','priceAB','completed','winner','withSetScore','round')
+    fields=('identity','surface','prize','both','weeklyIdentity','catalogueTitle','specificCourt','venue','competitionType','rankAB','priceAB','completed','winner','withSetScore','round')
     for row in doc['matches']:
         event=doc['events'].get(row[2],{})
         proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
@@ -595,11 +640,12 @@ def quality(doc):
                    completed=int(completed),winner=int(completed and type(row[6]) is int and row[6] in (1,2)),
                    withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
                    round=int(any(isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','n/a','none') for v in (row[9],detail.get('round')))))
-        counts.update(stats)
-        gender=external.get('gender') or doubles_type_gender(doc,row) or row[15] or event.get('gender')
+        gender=external.get('gender') or singles_type_gender(doc,row) or doubles_type_gender(doc,row) or row[15] or event.get('gender')
         competition_type={('women','singles'):'WS',('men','singles'):'MS',
                           ('women','doubles'):'WD',('men','doubles'):'MD',
                           ('mixed','doubles'):'XD'}.get((gender,row[10]),'unknown')
+        stats['competitionType']=int(competition_type!='unknown')
+        counts.update(stats)
         for key,value in zip(groups,(external.get('title') or row[2],external.get('level') or event.get('level'),event.get('country') or event.get('hostName'),gender,row[10],'TennisExplorer + MoviOdds' if external else 'TennisExplorer',competition_type)):
             groups[key].setdefault(value or 'unknown',collections.Counter()).update(stats)
     def metrics(totals):
@@ -629,7 +675,8 @@ def update(today, cache, daily=DAILY):
         counts['reviewedMetadata']=apply_reviewed_metadata(doc,reviewed)
         counts['rankingAndCountryUpdates']=apply_singles_rankings(doc,daily/'rankings',today)
         counts['doublesTypeUpdates']=apply_doubles_type(doc,daily/'rankings',today)
-        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesTypeUpdates')):
+        counts['singlesTypeUpdates']=apply_singles_type(doc,daily/'rankings',today)
+        if any(counts[key] for key in ('written','catalogueTitles','utrLocations','reviewedMetadata','rankingAndCountryUpdates','doublesTypeUpdates','singlesTypeUpdates')):
             save(path,doc)
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
