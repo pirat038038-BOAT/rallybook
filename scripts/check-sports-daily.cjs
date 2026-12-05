@@ -167,7 +167,11 @@ const fdFilled={...fdMatch,footballDataStandings:fdPair};
 assert(S.standingCell(fdFilled,0).includes('Football data provided by the Football-Data.org API'));
 assert(S.dailyMissingColumns([fdFilled],'football').some(f=>f.name==='คะแนนลีก B'&&f.missing===0));
 assert(S.dailyMissingColumns([fdFilled],'football').some(f=>f.name==='เสมอ B'&&f.missing===0));
-console.log('PASS: free football table fallback exact pair, eligibility, freshness and credit');
+assert.equal(S.footballDataPair({...fdMatch,kickoffConfirmed:false},fdDoc,fdNow)[0],null);
+for(const sourceContexts of [null,{},[null,'bad']])assert.equal(S.footballDataPair({...fdMatch,sourceContexts},fdDoc,fdNow)[0],null);
+assert.equal(S.footballDataPair({...fdMatch,sourceContexts:[null,...fdMatch.sourceContexts]},fdDoc,fdNow)[0].rank,1);
+for(const patch of [{rank:3},{teamId:1000000001},{points:10001}])assert.equal(S.footballDataPair(fdMatch,{...fdDoc,tables:{'soccer/eng.1|2026':{...fdTable,rows:[{...fdTable.rows[0],...patch},fdTable.rows[1]]}}},fdNow)[0],null);
+console.log('PASS: free football table fallback exact pair, eligibility, freshness, malformed context and credit');
 
 const fdMatchDoc={provider:'Football-Data.org',enabled:true,checkedAt:'2026-12-01T03:30:00Z',dateFrom:'2026-11-30',dateTo:'2026-12-03',matches:[{date:'2026-12-01',time:'12:00',competition:'Premier League',a:'<script>',b:'Beta',status:'FINISHED',score:[2,0]}]};
 assert(S.footballDataBoard(fdMatchDoc,'2026-12-01',fdNow).includes('2 : 0'));
