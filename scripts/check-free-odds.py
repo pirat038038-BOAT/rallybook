@@ -1848,3 +1848,15 @@ assert all(x['kickoffDifferenceSeconds']==0 and 'priceQuotes' not in x for x in 
 assert not M['resolve_board']([review_source],review_rows,'football',{})[1]
 assert M['football_duplicate_candidate_details'](review_source,M['mapping_index'](review_rows[:1],'football'))==[]
 print('PASS bounded duplicate review details, query redaction and no automatic binding')
+
+
+# Reject URL queries, fragments, whitespace and user-info, including encoded
+# provider-specific credentials in a query. Plain source paths remain useful.
+for unsafe in ('https://example.org/match?token=secret','https://example.org/match#private',
+               'https://example.org/match path','https://user:pass@example.org/match',
+               'http://example.org/match'):
+ changed=[review_rows[0],{**review_rows[1],'source':unsafe}]
+ details=M['football_duplicate_candidate_details'](review_source,M['mapping_index'](changed,'football'))
+ assert details[1]['source'] is None,unsafe
+assert review_details[0]['source']=='https://www.espn.com/soccer/match/1'
+print('PASS duplicate source URL path and unsafe URL guards')
