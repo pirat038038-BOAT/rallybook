@@ -1452,6 +1452,7 @@ def import_board(payload,sport,stamp,dist=D):
    if offset>3:
     kickoff=instant(r.get('start'))
     if not kickoff or kickoff.astimezone(TZ).date().isoformat()!=date:continue
+    if offset>90 and (r.get('provider')!='ESPN' or r.get('kickoffConfirmed') is not True or r.get('time')!=kickoff.astimezone(TZ).strftime('%H:%M') or r.get('status')!='scheduled' or r.get('sourceConflicts')):continue
    key=identity(r.get('a'),r.get('b'),r.get('start'))
    if key:index[key].append(r);rows_by_id[r['id']]=date;all_rows.append(r)
  review=[];verified=[];catalog=[];modes=Counter();time_buckets=defaultdict(list)
