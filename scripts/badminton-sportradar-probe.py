@@ -5,7 +5,7 @@ Trial responses are evaluated in memory only. No fixture output, files,
 artifacts, public data merge, or retry. Live checks require a private
 repository and explicit manual dispatch on the reviewed default branch.
 """
-import argparse,datetime as dt,json,os,re,urllib.error,urllib.request
+import argparse,datetime as dt,json,os,pathlib,re,runpy,urllib.error,urllib.request
 from zoneinfo import ZoneInfo
 
 BASE='https://api.sportradar.com/badminton/trial/v2/en/schedules/'
@@ -122,6 +122,12 @@ if __name__=='__main__':
   try:day=selected_day(os.environ.get('DATE_OFFSET','0'),dt.datetime.now(dt.timezone.utc))
   except ValueError:
    print('Sportradar badminton trial check: invalid_date_offset')
+   raise SystemExit(1)
+  lifecycle=runpy.run_path(str(pathlib.Path(__file__).with_name('api-lifecycle.py')))
+  config,invalid=lifecycle['policy'](os.environ.get('RALLYBOOK_API_LIFECYCLE_JSON',''))
+  state=lifecycle['evaluate']('sportradar_badminton',config.get('sportradar_badminton',{}),dt.datetime.now(dt.timezone.utc),invalid)
+  if state['state']!='manual_trial_only':
+   print('Sportradar badminton trial check:',state['state'])
    raise SystemExit(1)
   result=probe(os.environ,day)
   print('Sportradar badminton trial check:',result)
