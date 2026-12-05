@@ -254,3 +254,32 @@ for entries in ([source,source],[{**source,'standings':{**source['standings'],'c
  assert not P['project']([fixture],day,published(entries),{},clock)
 assert not P['project']([fixture,dict(fixture,id='duplicate')],day,published([source]),{},clock)
 print('PASS registered football API standings: approved display, Bangkok date and both teams, reversal, WDL, historical retention, conflicts and ambiguity')
+
+
+# Prioritize unresolved retained source dates only within existing equal-age
+# rotation slots. No additional requests, no starvation, no milestone bypass.
+rotation_day=dt.date(2026,12,2)
+rotation_stamp=dt.datetime(2026,12,2,13,30,tzinfo=dt.timezone.utc)
+rotation_jobs=[('espn','football','soccer/all','Football',rotation_day+dt.timedelta(days=i)) for i in range(3)]
+rotation_jobs += [('scores24','football',None,None,rotation_day+dt.timedelta(days=2)),('espn','basketball','basketball/nba','NBA',rotation_day+dt.timedelta(days=2))]
+def demand_row(n):
+ return {'total':n,'states':{'unmatched':n}}
+d4=rotation_day+dt.timedelta(days=4);d5=rotation_day+dt.timedelta(days=5);d7=rotation_day+dt.timedelta(days=7)
+board={'sport':'football','checkedAt':rotation_stamp.isoformat(),'dateCoverage':{'timezone':'Asia/Bangkok','referenceDate':rotation_day.isoformat(),'byDate':{
+ d4.isoformat():demand_row(30),d5.isoformat():demand_row(5),d7.isoformat():{'total':4,'states':{'unmatched':5}},
+ (rotation_day+dt.timedelta(days=31)).isoformat():demand_row(99)}}}
+demand=M['football_upcoming_demand'](board,rotation_day,rotation_stamp)
+assert demand=={d4:30,d5:5}
+plan,pick=M['football_upcoming_jobs'](rotation_jobs,rotation_day,2,rotation_stamp,{},demand)
+assert pick==d4 and len(plan)==len(rotation_jobs) and plan[:2]+plan[3:]==rotation_jobs[:2]+rotation_jobs[3:]
+observed=note({},d4,rotation_day,rotation_stamp)
+assert M['football_upcoming_jobs'](rotation_jobs,rotation_day,2,rotation_stamp,observed,demand)[1]==d5
+assert not M['football_upcoming_demand'](board,rotation_day,rotation_stamp+dt.timedelta(hours=7))
+assert not M['football_upcoming_demand'](board,rotation_day,rotation_stamp-dt.timedelta(seconds=1))
+assert not M['football_upcoming_demand']({**board,'sport':'basketball'},rotation_day,rotation_stamp)
+assert not M['football_upcoming_demand']({**board,'dateCoverage':{**board['dateCoverage'],'timezone':'UTC'}},rotation_day,rotation_stamp)
+assert M['football_upcoming_jobs'](rotation_jobs,rotation_day,7,rotation_stamp,{},demand)==(rotation_jobs,None)
+fresh_near={}
+for n in range(2,8):fresh_near=note(fresh_near,rotation_day+dt.timedelta(days=n),rotation_day,rotation_stamp)
+assert M['football_upcoming_jobs'](rotation_jobs,rotation_day,2,rotation_stamp,fresh_near,{rotation_day+dt.timedelta(days=8):100})[1]==rotation_day+dt.timedelta(days=14)
+print('PASS demand-aware football rotation retains fixed request budget, date freshness and milestone priority')
