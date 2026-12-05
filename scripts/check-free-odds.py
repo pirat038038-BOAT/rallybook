@@ -2210,3 +2210,44 @@ with tempfile.TemporaryDirectory() as tmp:
              {**doc,'sourceCatalog':doc['sourceCatalog']+[{**doc['sourceCatalog'][0],'sourceMatchId':'extra','state':'unknown'}]}):
   assert M['football_retained_mapping_replay'](bad,dist,replay_stamp)['combinedIdentityScenario'] is None
 print('PASS conditional football target, same-denominator guards and date-specific unresolved inventory')
+
+
+# Same-day retained fixtures with a single exact kickoff counterpart.
+domestic_cases=[
+ ('England FA Cup','English FA Cup, Second Round','Chesterfield','Cheltenham','Chesterfield','Cheltenham Town','15:00'),
+ ('England FA Cup','English FA Cup, Second Round','Exeter','Stevenage','Exeter City','Stevenage','15:00'),
+ ('England FA Cup','English FA Cup, Second Round','Port Vale','Leyton Orient','Port Vale','Leyton Orient','15:00'),
+ ('England FA Cup','English FA Cup, Second Round','Reading','Stockport','Reading','Stockport County','15:00'),
+ ('England FA Cup','English FA Cup, Second Round','Rochdale','Newport County','Rochdale','Newport County','15:00'),
+ ('England FA Cup','English FA Cup, Second Round','Rotherham','Bristol Rovers','Rotherham United','Bristol Rovers','15:00'),
+ ('England FA Cup','English FA Cup, Second Round','Shrewsbury','Burton Albion','Shrewsbury Town','Burton Albion','15:00'),
+ ('England Championship','EFL Championship','Cardiff','Lincoln City','Cardiff City','Lincoln City','15:00'),
+ ('England Championship','EFL Championship','Norwich','Wrexham','Norwich City','Wrexham','15:00'),
+ ('England Championship','EFL Championship','Portsmouth','West Brom','Portsmouth','West Bromwich Albion','15:00'),
+ ('England Championship','EFL Championship','Wolverhampton','Southampton','Wolverhampton Wanderers','Southampton','15:00'),
+ ('England League 2','EFL League Two','Tranmere','Salford City','Tranmere Rovers','Salford City','15:00'),
+ ('Scotland Championship','SPFL Championship',"Queen's Park",'Arbroath',"Queen's Park",'Arbroath','15:00'),
+ ('Vietnam V-League 2','Vietnam. V-League. Division 2','Dai Hoc Van Hien','Long An','Van Hien University','Long An','10:00'),
+ ('Vietnam V-League 2','Vietnam. V-League. Division 2','Xuan Thien Phu Tho','CLB Bong da Hue','Xuan Thien Phu Tho','Hue','11:00'),
+ ('Bangladesh Premier League','Bangladesh. Premier League','Dhaka Abahani','Bashundhara Kings','Abahani Limited Dhaka','Bashundhara Kings','08:30'),
+ ('Saudi Arabia Pro League','Saudi Pro League','Al Riyadh','Al Hazm','Al Riyadh','Al Hazem','14:40'),
+ ('Austria Bundesliga','Austrian Bundesliga','Hartberg','Grazer AK','TSV Hartberg','Grazer AK','16:00'),
+ ('Denmark Superligaen','Danish Superliga','AGF Aarhus','Randers FC','AGF','Randers FC','16:00'),
+ ('South Africa Premier','South African Premiership','Mamelodi Sundowns','Polokwane City','Mamelodi Sundowns','Polokwane City FC','16:00'),
+ ('South Africa Premier','South African Premiership','Sekhukhune United','Amazulu','Sekhukhune United FC','AmaZulu','16:00'),
+ ('Malaysia Super League','Malaysia. SuperLeague','Selangor','DPMM FC','Selangor','Brunei DPMM','13:00'),
+ ('England National League','National League','Southend','Harrogate Town','Southend United','Harrogate Town','15:00'),
+ ('England National League','National League','Worthing','Boston Utd','Worthing','Boston United','15:00')]
+for i,(league,primary,a,b,x,y,clock) in enumerate(domestic_cases):
+ t='2026-12-05T'+clock+':00Z'
+ m=dict(id=str(i),league=league,home=a,away=b,kickoff_utc=t)
+ r=dict(id='espn-football-'+str(i),provider='ESPN',competition=primary,a=x,b=y,start=t,country='England' if primary=='National League' else '')
+ def bind_dom(m,rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+ assert bind_dom(m,[r])['id']==r['id'],(league,a,b)
+ assert bind_dom({**m,'home':b,'away':a},[r])['_movioddsReversed']
+ for wrong in ({'competition':'Unrelated Youth Cup'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](t)+dt.timedelta(minutes=10)).isoformat()}):
+  assert not bind_dom(m,[{**r,**wrong}]),(league,a,b,wrong)
+ assert not bind_dom(m,[r,{**r,'id':'scores24-football-duplicate'}])
+ if league=='England FA Cup':
+  assert not bind_dom(m,[{**r,'competition':'English FA Cup, Qualifying Round'}])
+print('PASS 24 scoped domestic fixture identity cases and duplicate/kickoff guards')
