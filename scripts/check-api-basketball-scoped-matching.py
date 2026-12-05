@@ -29,7 +29,10 @@ class Scope(unittest.TestCase):
    self.assertEqual(review([f],[r,{**original,'a':original['b'],'b':original['a']}]),{})
    if e.get('gender')=='women':
     self.assertIn(sid,review([f],[{**r,'gender':'women'}]))
-    self.assertEqual(review([f],[{**r,'competition':'Australia. NBL'}]),{})
+    other_league='Japan. WJBL' if e['country']=='Australia' else 'Australia. WNBL'
+    self.assertEqual(review([f],[{**r,'competition':other_league}]),{})
+    self.assertEqual(review([f],[{**r,'gender':'mixed'}]),{})
+    self.assertEqual(review([{**f,'leagueId':'56'}],[r]),{})
  def test_reviewed_schedule_fixture_revalidation(self):
   for sid,e in I['BASKETBALL_REVIEWED_SCHEDULE_FIXTURES'].items():
    f={'id':sid,'leagueId':e['leagueId'],'league':e['league'],'country':e['country'],'season':e['season'],'homeId':e['teamIds'][0],'awayId':e['teamIds'][1],'home':e['teams'][0],'away':e['teams'][1],'kickoff_utc':e['start'],'status':'NS','reportedTotal':None,'sport':I['M']['SPORTS']['basketball']}
@@ -59,7 +62,10 @@ class Scope(unittest.TestCase):
      self.assertEqual(review([f],[mixed]),{})
    if e.get('gender')=='women':
     self.assertIn(sid,review([f],[{**r,'gender':'women'}]))
-    self.assertEqual(review([f],[{**r,'competition':'Australia. NBL'}]),{})
+    other_league='Japan. WJBL' if e['country']=='Australia' else 'Australia. WNBL'
+    self.assertEqual(review([f],[{**r,'competition':other_league}]),{})
+    self.assertEqual(review([f],[{**r,'gender':'mixed'}]),{})
+    self.assertEqual(review([{**f,'leagueId':'56'}],[r]),{})
    final_f={**f,'status':'FT','reportedTotal':[80,71]}
    final_r={**r,'status':'completed','score':['80','71']}
    self.assertIn(sid,review([final_f],[final_r]))
