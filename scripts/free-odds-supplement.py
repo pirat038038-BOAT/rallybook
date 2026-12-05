@@ -1747,17 +1747,22 @@ def strict_market_metrics(records,ids,markets,stamp):
    'freshFullMatchGapTo80':max(0,needed-b) if n else None,
    'measurement':'presence_only' if market=='correctScore' else 'complete_named_bookmaker_set'}
  return out
-def football_asian_monitor(rows,records,stamp):
- # Use the exact publication rules on the same archived observations. A
- # generic two-way handicap or an unmatched pair of prices is insufficient.
- if stamp is None:return None
- targets=[dict(r) for r in rows]
+def football_asian_sets(rows,records,stamp):
+ # Recompute from archived observations; never trust a previously projected
+ # price on a fixture if the corresponding archive evidence is missing.
+ if stamp is None:return set(),set()
+ targets=[{k:v for k,v in r.items() if k!='asianHandicapQuote'} for r in rows]
  named=[r for r in records if r.get('market')=='handicap' and r.get('sourceMarketName')=='asian handicap']
  if named:
   bridge=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
   bridge['football_market_quotes'](targets,named,stamp)
- times=[instant(r['asianHandicapQuote']['checkedAt']) for r in targets if r.get('asianHandicapQuote')]
- return {'recordedFullMatchCount':len(times),'freshFullMatchCount':sum(0<=(stamp-t).total_seconds()<=3600 for t in times)}
+ times={r['id']:t for r in targets if r.get('asianHandicapQuote') and (t:=instant(r['asianHandicapQuote'].get('checkedAt'))) and t<=stamp}
+ return set(times),{mid for mid,t in times.items() if (stamp-t).total_seconds()<=3600}
+
+def football_asian_monitor(rows,records,stamp):
+ if stamp is None:return None
+ recorded,fresh=football_asian_sets(rows,records,stamp)
+ return {'recordedFullMatchCount':len(recorded),'freshFullMatchCount':len(fresh)}
 
 def provider_contributions(records,ids,markets,stamp):
  # Measure unique canonical full-match coverage, not provider board size or
@@ -1850,6 +1855,8 @@ def recovery_queue(fixtures,records,markets,stamp):
  complete=complete_market_ids(eligible,ids);recent=complete_market_ids(fresh,ids)
  complete['correctScore']={r['matchId'] for r in eligible if r.get('market')=='correctScore'}
  recent['correctScore']={r['matchId'] for r in fresh if r.get('market')=='correctScore'}
+ if 'explicitAsianHandicap' in markets:
+  complete['explicitAsianHandicap'],recent['explicitAsianHandicap']=football_asian_sets(fixtures,eligible,stamp)
  terminal={'finished','completed','final','retired','walkover','cancelled','canceled','abandoned','postponed','withdrawn','awarded','forfeit'}
  plan=[];summary={m:{'missing':0,'staleComplete':0,'freshComplete':0,'terminalMissing':0,'recoverableMissing':0,'unconfirmedStatusMissing':0,'terminalStale':0} for m in markets}
  for f in fixtures:
@@ -1902,7 +1909,13 @@ def recovery_report(coverage_report,day,stamp,dist=D):
   # Canonical IDs only; duplicate fixtures do not inflate the denominator.
   fixtures=list({r['id']:r for r in fixtures}.values())
   history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]})
-  out[sport]=recovery_queue(fixtures,history['records'],list(s['marketCoverage']),stamp)
+  markets=list(s['marketCoverage'])
+  if sport=='football':
+   # Regulation football has three match-result selections. A generic
+   # two-way moneyline is not an obligatory full-match coverage target.
+   markets=[m for m in markets if m!='moneyline']
+   markets.append('explicitAsianHandicap')
+  out[sport]=recovery_queue(fixtures,history['records'],markets,stamp)
  return out
 def football_league_gap_summary(catalog,stamp):
  # Aggregate only, split by Bangkok date. Source labels are not canonical
