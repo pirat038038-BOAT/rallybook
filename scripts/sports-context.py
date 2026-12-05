@@ -89,7 +89,7 @@ def badminton_verified_pair(q):
  if not isinstance(sides,list) or len(sides)!=2:return False
  def book(s):
   name=s.get('bookmaker') if isinstance(s,dict) else None
-  return name.strip().casefold() if isinstance(name,str) and name.strip().casefold() not in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
+  return BADMINTON_QUALITY['bookmaker_key'](name)
  return bool(book(sides[0]) and book(sides[0])==book(sides[1]))
 VOLLEYBALL_FRESH_PAIR=runpy.run_path(str(ROOT/'scripts/volleyball-column-audit.py'))['fresh_pair']
 
@@ -230,6 +230,8 @@ def merge_badminton_exact_offer(state,row,quote):
      and stamp and kickoff and stamp<kickoff
      and quote.get('provider')=='Scores24' and quote.get('market')=='match_winner'
      and quote.get('identityVerified') is True and quote.get('bookmakerStatus')=='not_disclosed'
+     and quote.get('sameBookmaker') is not False
+     and re.fullmatch(r'https://scores24\.live/en/badminton/m-[A-Za-z0-9-]+',str(quote.get('source','')))
      and isinstance(sid,str) and sid and isinstance(ids,list) and len(ids)==2 and ids[0]!=ids[1]
      and isinstance(original,list) and len(original)==2 and set(original)==set(ids)
      and quote.get('phase')=='source_display' and BADMINTON_QUALITY['phase_compatible'](row,quote)
@@ -237,7 +239,9 @@ def merge_badminton_exact_offer(state,row,quote):
   for old in state.get('offers',{}).get(row['id'],[]):
    if not isinstance(old,dict) or old.get('provider')!='Scores24' or old.get('rowBinding')!=binding or old.get('sourceMatchId')!=sid or old.get('teamIds')!=ids or old.get('sourceTeamIds')!=original:continue
    if old.get('sourceConflicts') or old.get('conflict') or old.get('sameBookmaker') is not True:continue
-   if not re.fullmatch(r'https://scores24\.live/en/badminton/odds(?:\?date=\d{4}-\d{2}-\d{2})?',str(old.get('source',''))):continue
+   # A previously named response from the identical exact endpoint is
+   # independent evidence too. Retain it, never copy its name to the new quote.
+   if old.get('source')!=quote.get('source') and not re.fullmatch(r'https://scores24\.live/en/badminton/odds(?:\?date=\d{4}-\d{2}-\d{2})?',str(old.get('source',''))):continue
    if BADMINTON_QUALITY['quote_state'](old,stamp)!='fresh' or not BADMINTON_QUALITY['phase_compatible'](row,old):continue
    retained.append(old)
  merge_offers(state,row['id'],[quote]+retained)
