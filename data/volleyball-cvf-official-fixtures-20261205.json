@@ -1,0 +1,152 @@
+{
+  "sport": "volleyball",
+  "date": "2026-12-05",
+  "season": "2026/27",
+  "verifiedDate": "2026-12-05",
+  "provider": "Czech Volleyball Federation",
+  "competition": "1. liga muži",
+  "snapshotGitBlob": "f6e4088e481025837eb2b1e66c4a4ab1d2fce0b7",
+  "roundSource": "https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&filteredGroupId=29149&mode=program",
+  "fixtures": [
+    {
+      "officialMatchId": 923994,
+      "officialSource": "https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId=923994&mode=program",
+      "officialA": "Medeor Clinics Karlovarsko B",
+      "officialB": "SKV Kolín",
+      "start": "2026-12-05T00:00:00+07:00",
+      "group": "A",
+      "round": "First Phase - Group A - Round 12",
+      "binding": {
+        "id": "betapilive-volleyball-6b08e5fecdd963bcfc3d60e2",
+        "provider": "Betapilive",
+        "country": "Czech Republic",
+        "competition": "Czech Republic. League 1",
+        "discipline": "teams",
+        "a": "Karlovarsko B",
+        "b": "Kolin",
+        "aId": "62cd0141f75a663f690c3409",
+        "bId": "649fcfff94fca712b479ca85"
+      }
+    },
+    {
+      "officialMatchId": 923992,
+      "officialSource": "https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId=923992&mode=program",
+      "officialA": "Kladno volejbal cz B",
+      "officialB": "TJ Sokol Dobřichovice",
+      "start": "2026-12-05T01:00:00+07:00",
+      "group": "A",
+      "round": "First Phase - Group A - Round 12",
+      "binding": {
+        "id": "betapilive-volleyball-6b08e5fecdd963bcfc3d60e0",
+        "provider": "Betapilive",
+        "country": "Czech Republic",
+        "competition": "Czech Republic. League 1",
+        "discipline": "teams",
+        "a": "Kladno B",
+        "b": "Sokol Dobrichovice",
+        "aId": "5d651a31dc49007c51afba41",
+        "bId": "5abfe73f494765f3ca3f42aa"
+      }
+    },
+    {
+      "officialMatchId": 923995,
+      "officialSource": "https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId=923995&mode=program",
+      "officialA": "VK EGE České Budějovice B",
+      "officialB": "TJ ČZU Praha",
+      "start": "2026-12-05T01:00:00+07:00",
+      "group": "A",
+      "round": "First Phase - Group A - Round 12",
+      "binding": {
+        "id": "betapilive-volleyball-6b08e5fecdd963bcfc3d60e1",
+        "provider": "Betapilive",
+        "country": "Czech Republic",
+        "competition": "Czech Republic. League 1",
+        "discipline": "teams",
+        "a": "EGE Ceske Budejovice B",
+        "b": "CZU Praha",
+        "aId": "5d651a31dc49007c51afba37",
+        "bId": "5f077de8b1b47b36c044f658"
+      }
+    },
+    {
+      "officialMatchId": 923993,
+      "officialSource": "https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId=923993&mode=program",
+      "officialA": "VSK MFF UK Praha",
+      "officialB": "VK Lvi Praha B",
+      "start": "2026-12-05T01:00:00+07:00",
+      "group": "A",
+      "round": "First Phase - Group A - Round 12",
+      "binding": {
+        "id": "betapilive-volleyball-6b08e5fecdd963bcfc3d60e3",
+        "provider": "Betapilive",
+        "country": "Czech Republic",
+        "competition": "Czech Republic. League 1",
+        "discipline": "teams",
+        "a": "MFF Praha",
+        "b": "Lvi Praha B",
+        "aId": "5abfeb13494765f3ca45801b",
+        "bId": "5d651a31dc49007c51afba3e"
+      }
+    },
+    {
+      "officialMatchId": 924048,
+      "officialSource": "https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId=924048&mode=program",
+      "officialA": "VK Brno",
+      "officialB": "Black Volley Beskydy B",
+      "start": "2026-12-05T01:00:00+07:00",
+      "group": null,
+      "round": null,
+      "binding": {
+        "id": "betapilive-volleyball-6b08e5fecdd963bcfc3d60dd",
+        "provider": "Betapilive",
+        "country": "Czech Republic",
+        "competition": "Czech Republic. League 1",
+        "discipline": "teams",
+        "a": "Brno II",
+        "b": "Beskydy II",
+        "aId": "68d5af7a9930a40b3c6f1351",
+        "bId": "68c48a9f9930a40b3c25b2d0"
+      }
+    },
+    {
+      "officialMatchId": 924051,
+      "officialSource": "https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId=924051&mode=program",
+      "officialA": "Spartak Velké Meziříčí",
+      "officialB": "SK Kojetín 2016",
+      "start": "2026-12-05T01:30:00+07:00",
+      "group": null,
+      "round": null,
+      "binding": {
+        "id": "betapilive-volleyball-6b08e5fecdd963bcfc3d60e4",
+        "provider": "Betapilive",
+        "country": "Czech Republic",
+        "competition": "Czech Republic. League 1",
+        "discipline": "teams",
+        "a": "Spartak Velke Mezirici",
+        "b": "Kojetin",
+        "aId": "5ba0e58cb3cf6d8f7f223b37",
+        "bId": "5d651a31dc49007c51afba33"
+      }
+    },
+    {
+      "officialMatchId": 924050,
+      "officialSource": "https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId=924050&mode=program",
+      "officialA": "SKP Kometa Brno",
+      "officialB": "TJ Sokol Bučovice",
+      "start": "2026-12-05T02:00:00+07:00",
+      "group": null,
+      "round": null,
+      "binding": {
+        "id": "betapilive-volleyball-6b08e5fecdd963bcfc3d60d8",
+        "provider": "Betapilive",
+        "country": "Czech Republic",
+        "competition": "Czech Republic. League 1",
+        "discipline": "teams",
+        "a": "SKP Kometa Brno",
+        "b": "TJ Sokol Bucovice",
+        "aId": "5d651a31dc49007c51afba3f",
+        "bId": "5abfe73d494765f3ca3f3e0f"
+      }
+    }
+  ]
+}
