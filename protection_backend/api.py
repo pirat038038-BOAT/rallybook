@@ -25,7 +25,7 @@ def create_app(store, origin, *, backup_catalog=None, admin_users=()):
         method=env.get("REQUEST_METHOD")
         path=env.get("PATH_INFO")
         try:
-            if path=="/api/protection/admin/backup-summary":
+            if path in ("/api/protection/admin/backup-summary","/api/protection/admin/backup-series"):
                 if backup_catalog is None:
                     return reply("404 Not Found",{"error":"not_found"})
                 if user not in admins:
@@ -33,6 +33,12 @@ def create_app(store, origin, *, backup_catalog=None, admin_users=()):
                 if method!="GET":
                     return reply("405 Method Not Allowed",{"error":"read_only"})
                 query=parse_qs(env.get("QUERY_STRING",""),keep_blank_values=True)
+                if path.endswith("/backup-series"):
+                    if set(query)-{"start","end","period","kind"} or any(len(v)!=1 for v in query.values()):
+                        raise ValueError("Invalid analytics query")
+                    return reply("200 OK",backup_catalog.monitoring_series(
+                        query.get("start",[""])[0],query.get("end",[""])[0],
+                        query.get("period",["daily"])[0],query.get("kind",["all"])[0]))
                 if set(query)-{"stale_hours"} or any(len(v)!=1 for v in query.values()):
                     raise ValueError("Invalid monitoring query")
                 return reply("200 OK",backup_catalog.monitoring_summary(int(query.get("stale_hours",["24"])[0])))
