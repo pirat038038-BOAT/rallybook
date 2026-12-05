@@ -68,6 +68,16 @@ def volleyball_board_sets(raw,status,scores,winner):
  return [[str(p[i]) for p in ordered] for i in (0,1)],False
 
 def normalize(m,league,sport,checked):
+ if sport=='volleyball':
+  if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid volleyball fixture')
+  if type(m.get('id')) not in (str,int) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',str(m['id'])) or not isinstance(m.get('slug'),str) or not re.fullmatch(r'[A-Za-z0-9-]+',m['slug']):raise ValueError('Invalid volleyball fixture ID/slug')
+  teams=m.get('teams')
+  if not isinstance(teams,list) or len(teams)!=2 or not all(isinstance(t,dict) for t in teams):raise ValueError('Invalid volleyball participants')
+  for t in teams:
+   if type(t.get('id')) not in (str,int) or str(t['id']).strip().casefold() in ('','0','-1','-2','null','none','unknown') or not isinstance(t.get('name'),str) or t['name'].strip().casefold() in ('','unknown','n/a','-','tbd','tba','null','none','bye','ไม่ระบุ','ไม่มีข้อมูล'):raise ValueError('Unverified volleyball participant')
+  if str(teams[0]['id'])==str(teams[1]['id']):raise ValueError('Duplicate volleyball participant')
+  stamp=m.get('matchDate')
+  if not isinstance(stamp,str) or dt.datetime.fromisoformat(stamp.replace('Z','+00:00')).tzinfo is None:raise ValueError('Missing volleyball kickoff timezone')
  if sport=='badminton':
   if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid badminton fixture')
   if not isinstance(m.get('id'),(str,int)) or isinstance(m['id'],bool) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',str(m['id'])):raise ValueError('Invalid badminton fixture ID')
@@ -82,12 +92,12 @@ def normalize(m,league,sport,checked):
  if len(teams)!=2 or any(not t.get('id') or not t.get('name') for t in teams) or teams[0]['id']==teams[1]['id']:raise ValueError('Unverified ordered participants')
  stamp=m.get('matchDate','');start=dt.datetime.fromisoformat(stamp.replace('Z','+00:00')).astimezone(TZ);raw=m.get('status',{}).get('name','').lower();status='postponed' if 'postpon' in raw else 'cancelled' if 'cancel' in raw else 'completed' if m.get('isFinished') and raw in ('ended','finished','ft') else 'live' if m.get('isLive') else 'scheduled' if raw in ('not started','notstarted','scheduled','not-started') or str(m.get('status',{}).get('code'))=='0' else 'unconfirmed';score=re.fullmatch(r'(\d+):(\d+)',str(m.get('resultScore','')));scores=[int(score[1]),int(score[2])] if score and status in ('completed','live') else [None,None];winner=m.get('winner') if status=='completed' else None
  if status=='completed':
-  if sport=='badminton' and type(winner) is not int:status='unconfirmed';winner=None
+  if sport in ('badminton','volleyball') and type(winner) is not int:status='unconfirmed';winner=None
   elif None in scores:status='unconfirmed';winner=None
   elif sport in ('badminton','volleyball') and (max(scores)!=(2 if sport=='badminton' else 3) or min(scores)>=max(scores)):status='unconfirmed';winner=None
   elif winner not in (1,2) and sport=='football' and scores[0]==scores[1]:winner='draw'
   elif winner not in (1,2) or scores[winner-1]<=scores[2-winner]:status='unconfirmed';winner=None
- periods=[r for r in (m.get('resultScores',[]) if sport!='badminton' else []) if str(r.get('type','')).isdigit() and re.fullmatch(r'\d+:\d+',str(r.get('value','')))];parts=[[r['value'].split(':')[i] for r in periods] for i in range(2)];name=league.get('name') or m.get('uniqueTournamentName') or 'ยังไม่ยืนยันรายการ';gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[DS]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[DS]\b',name,re.I) else ''
+ periods=[r for r in (m.get('resultScores',[]) if sport not in ('badminton','volleyball') else []) if str(r.get('type','')).isdigit() and re.fullmatch(r'\d+:\d+',str(r.get('value','')))];parts=[[r['value'].split(':')[i] for r in periods] for i in range(2)];name=league.get('name') or m.get('uniqueTournamentName') or 'ยังไม่ยืนยันรายการ';gender='mixed' if re.search(r'\bmixed\b|\bXD\b',name,re.I) else 'women' if re.search(r'\bwomen\b|\bfemale\b|\bW[DS]\b',name,re.I) else 'men' if re.search(r'\bmen\b|\bmale\b|\bM[DS]\b',name,re.I) else ''
  period_conflict=False
  if sport=='badminton':parts,period_conflict=badminton_board_games(m.get('resultScores'),status,scores,winner)
  if sport=='volleyball':parts,period_conflict=volleyball_board_sets(m.get('resultScores'),status,scores,winner)
@@ -144,18 +154,20 @@ def fetch(sport,day,checked):
     row=normalize(m,group['league'],sport,checked)
     if sport=='badminton':
      audit={};row['priceQuotes']=badminton_board_quotes(m,row,url,checked,audit)
-    if sport=='badminton':
+    if sport in ('badminton','volleyball'):
      ident=row['id']
-     if ident in conflicts:raise ValueError('Conflicting badminton fixture ID')
+     if ident in conflicts:raise ValueError('Conflicting '+sport+' fixture ID')
      if ident in accepted and accepted[ident]!=row:
-      conflicts.add(ident);accepted.pop(ident);raise ValueError('Conflicting badminton fixture ID')
-     accepted[ident]=row;audits[ident]=audit
+      conflicts.add(ident);accepted.pop(ident);raise ValueError('Conflicting '+sport+' fixture ID')
+     accepted[ident]=row
+     if sport=='badminton':audits[ident]=audit
     else:rows.append(row)
    except (ValueError,KeyError,TypeError,AttributeError,IndexError) as e:
-    if sport!='badminton' and isinstance(e,(AttributeError,IndexError)):raise
+    if sport not in ('badminton','volleyball') and isinstance(e,(AttributeError,IndexError)):raise
     rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(e)})
- if sport=='badminton':rows=list(accepted.values())
+ if sport in ('badminton','volleyball'):rows=list(accepted.values())
  report={'provider':'Scores24','date':day,'source':url,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'coverage':'Only fixtures included in public HTML; not a complete worldwide feed'}
+ if sport=='volleyball':report['conflictingSourceIds']=len(conflicts)
  if sport=='badminton':
   totals={k:0 for k in ('openFixtures','not_open_fixture','identityMismatch','noMarkets','invalidMarketContainer','noWinnerMarket','winnerMarketRecords','missingBookmakerRecords','nonCurrentRecords','invalidPriceRecords','noUsableNamedMarket','conflictingBookmakerGroups','incompleteBookmakerGroups','fixturesWithVerifiedPairs','fixturesWithoutCompleteNamedPair')}
   for ident in accepted:
