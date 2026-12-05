@@ -251,6 +251,50 @@ def recover_cev_round(doc,manifest,now):
         result["roundFilled"]+=1
     return result
 
+def recover_tvf_metadata(doc,manifest,now):
+    """Apply reviewed Turkish federation fixture metadata, not inferred aliases."""
+    result={"reviewedRows":0,"matchedRows":0,"genderFilled":0,"roundFilled":0,"conflictingRows":0}
+    if not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
+    if (manifest.get("sport"),manifest.get("season"),manifest.get("checkedDate"),manifest.get("source"),manifest.get("officialCompetition"),manifest.get("officialStage"),manifest.get("gender"),manifest.get("round"))!=("volleyball","2026/27","2026-12-05","https://fikstur.tvf.org.tr/Takvim","SMS Grup Efeler Ligi","Lig Etabı","men","League Stage"):return result
+    if doc.get("date")!="2026-12-05" or now.astimezone(TH).date().isoformat()<manifest["checkedDate"]:return result
+    fixtures=manifest.get("fixtures")
+    if not isinstance(fixtures,list):return result
+    bindings=defaultdict(list)
+    for fixture in fixtures:
+        if not isinstance(fixture,dict) or not isinstance(fixture.get("binding"),dict):continue
+        b=fixture["binding"]
+        if not isinstance(b.get("id"),str) or not b["id"].startswith("betapilive-volleyball-"):continue
+        start=instant(fixture.get("officialStart"))
+        if not start or start!=instant(b.get("start")) or start.astimezone(TH).date().isoformat()!=doc["date"]:continue
+        if not all(isinstance(fixture.get(k),str) and fixture[k].strip() for k in ("officialHome","officialAway")):continue
+        bindings[b["id"]].append((fixture,b,start))
+    result["reviewedRows"]=len(bindings)
+    counts=Counter(row["id"] for row in doc["matches"])
+    for row in doc["matches"]:
+        candidates=bindings.get(row["id"],[])
+        if counts[row["id"]]!=1 or len(candidates)!=1:continue
+        fixture,b,start=candidates[0]
+        if any(not isinstance(b.get(k),str) or not b[k] or row.get(k)!=b[k] for k in ("id","provider","a","b","aId","bId","competition","country","discipline")):continue
+        if (b["provider"],b["competition"],b["country"],b["discipline"])!=("Betapilive","Turkey. Efe League","Turkey","teams") or b["aId"]==b["bId"] or instant(row.get("start"))!=start:continue
+        if row.get("sourceConflicts") or row.get("status") not in ("scheduled","live","completed"):continue
+        evidence=row.get("fieldEvidence")
+        if evidence is not None and not isinstance(evidence,dict):continue
+        values={"gender":"men","round":"League Stage"}
+        def missing(v):return v is None or isinstance(v,str) and v.strip().casefold() in ("","-","—","unknown","n/a","tbd","ไม่ระบุ","ไม่มีข้อมูล")
+        if any(not missing(row.get(k)) and row[k]!=v for k,v in values.items()):
+            result["conflictingRows"]+=1;continue
+        result["matchedRows"]+=1
+        for k,v in values.items():
+            if not missing(row.get(k)) or isinstance(evidence,dict) and k in evidence:continue
+            row[k]=v
+            if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
+            row["fieldEvidence"][k]={"provider":"Turkish Volleyball Federation","source":manifest["source"],
+                "verifiedDate":manifest["checkedDate"],"season":manifest["season"],"officialCompetition":manifest["officialCompetition"],
+                "officialStage":manifest["officialStage"],"officialStart":fixture["officialStart"],
+                "identityBasis":"exact_reviewed_provider_fixture"}
+            result[k+"Filled"]+=1
+    return result
+
 def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 
@@ -287,6 +331,8 @@ def main():
     except (OSError,ValueError):superlega=None
     try:cev=json.loads((ROOT/"data/volleyball-cev-official-rounds-20261202.json").read_text())
     except (OSError,ValueError):cev=None
+    try:tvf=json.loads((ROOT/"data/volleyball-tvf-official-fixtures-20261205.json").read_text())
+    except (OSError,ValueError):tvf=None
     for day in audit_days(now):
         date=day.isoformat()
         daily=ROOT/"dist/sports-daily/volleyball"/(date+".json.gz")
@@ -301,6 +347,7 @@ def main():
         result=apply(doc,archived,now)
         doc['volleyballOfficialRoundRecovery']=recover_superlega_round(doc,superlega,now)
         doc['volleyballCevRoundRecovery']=recover_cev_round(doc,cev,now)
+        doc['volleyballTvfMetadataRecovery']=recover_tvf_metadata(doc,tvf,now)
         form=ROOT/"dist/sports-detail/volleyball/form"/(date+".json.gz")
         form_doc,form_status=load_snapshot(form,"form",date)
         audit=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["audit"]
