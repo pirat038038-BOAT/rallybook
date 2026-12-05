@@ -746,12 +746,12 @@ def badminton_write_days(days,today,sample,reports,rows):
   if r.get('provider')!='Scores24':continue
   try:d=dt.date.fromisoformat(r['date'])
   except (KeyError,ValueError,TypeError):continue
-  if today<=d<=today+dt.timedelta(days=7):result.add(d)
+  if today<=d<=today+dt.timedelta(days=14):result.add(d)
  return result
 def badminton_board_observations(previous,reports,today,checked):
  # Keep a bounded per-date observation ledger, distinct from the daily
  # archive write time. A skipped or failed board is not a fresh success.
- dates={(today+dt.timedelta(days=n)).isoformat() for n in range(8)}
+ dates={(today+dt.timedelta(days=n)).isoformat() for n in range(15)}
  old=previous if isinstance(previous,dict) else {}
  result={d:copy.deepcopy(v) for d,v in old.items() if d in dates and isinstance(v,dict)}
  for report in reports:
@@ -760,10 +760,11 @@ def badminton_board_observations(previous,reports,today,checked):
   entry=result.setdefault(day,{})
   status=report.get('status')
   entry.update(attemptedAt=checked,status=status)
-  if status in ('ok','partial'):
+  count=report.get('matches')
+  if type(count) is int and (status=='ok' and count>=0 or status=='partial' and count>0):
    entry['lastUsableAt']=checked
    entry['lastUsableStatus']=status
-   entry['lastUsableRows']=report.get('matches')
+   entry['lastUsableRows']=count
   # Do not convert a failed attempt or an empty page into worldwide coverage.
  return dict(sorted(result.items()))
 def badminton_source_history(previous,reports,today,checked):
@@ -772,14 +773,17 @@ def badminton_source_history(previous,reports,today,checked):
  allowed={'Scores24','SportsAPI','Betapilive','AiScore','Badminton API','BWF import'}
  scopes={'board','yesterday UTC results only','yesterday_result_detail','exact_fixture_detail'}
  dates={(today+dt.timedelta(days=n)).isoformat() for n in range(-7,8)}
+ distant={(today+dt.timedelta(days=n)).isoformat() for n in range(8,15)}
+ def in_scope(provider,scope,day):
+  return day in dates|{None} or provider=='Scores24' and scope=='board' and day in distant
  old=previous if isinstance(previous,dict) else {}
  result={}
  for key,value in old.items():
-  if not isinstance(value,dict) or value.get('provider') not in allowed or value.get('scope') not in scopes or value.get('date') not in dates|{None}:continue
+  if not isinstance(value,dict) or value.get('provider') not in allowed or value.get('scope') not in scopes or not in_scope(value.get('provider'),value.get('scope'),value.get('date')):continue
   result[key]=copy.deepcopy(value)
  for r in reports:
   provider=r.get('provider');day=r.get('date');scope=r.get('scope') or 'board'
-  if provider not in allowed or scope not in scopes or day not in dates|{None}:continue
+  if provider not in allowed or scope not in scopes or not in_scope(provider,scope,day):continue
   status=r.get('status')
   if status not in ('ok','partial','failed','deferred','not_configured'):continue
   key='|'.join((provider,day or '-',scope))
@@ -969,9 +973,10 @@ def football_future_rows(rows,days,today,prior_dates):
   result.append(r);extra.add(day)
  return result,extra
 
-def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None):
+def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None,extended=False):
  # Hourly collection normally ends at D+2. Reuse that one badminton
- # public-board slot to sample D+2..D+7, keeping D0/D+1 and history.
+ # public-board slot to sample D+2..D+7 and bounded D+8..D+14,
+ # keeping D0/D+1 and history.
  # Full/manual wider windows remain unchanged. Do not add a request.
  if ahead!=2:return jobs,None
  original=('scores24','badminton',None,None,today+dt.timedelta(days=2))
@@ -991,6 +996,13 @@ def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None):
    return stamp.timestamp()
   except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return float('-inf')
  selected=min(candidates,key=last_attempt)
+ # Reuse a single existing slot for distant dates only when every near
+ # date has had a recent attempt. Never sacrifice today's or tomorrow's
+ # board. A failed attempt consumes its turn; do not bypass host limits.
+ if extended and all(now.timestamp()-last_attempt(d)<=8*3600 for d in candidates):
+  distant=[today+dt.timedelta(days=8+(int(now.timestamp()//3600)+n)%7) for n in range(7)]
+  if all(now.timestamp()-last_attempt(d)>=6*3600 for d in distant):
+   selected=min(distant,key=last_attempt)
  replacement=(*original[:4],selected)
  output=list(jobs);output.remove(original)
  # Put the rotating board immediately after the current badminton board,
@@ -1069,7 +1081,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   football_missing_boards=football_missing_board_demand(football_mapping,read(ROOT/'dist/odds-history/free-quota-plan.json'),today,now,OUT/'football')
  except (OSError,ValueError,TypeError,AttributeError):pass
  jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand,football_missing_boards)
- jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'))
+ jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'),extended=True)
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
@@ -1266,7 +1278,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['sourceObservationHistory']=badminton_source_history(old.get('sourceObservationHistory'),reports[sport],today,checked)
    prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
    state['sports'][sport]['betaPageHistory']=badminton_beta_page_history(prior_hints,reports[sport],today,checked)
-  if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':7,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
+  if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':14,'nearHorizonDays':7,'minimumDistantAttemptIntervalHours':6,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);a=p.parse_args()
