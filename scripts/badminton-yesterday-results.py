@@ -216,8 +216,8 @@ def player_reference_index(cache,now):
  return index
 
 def normalize_with_reference(x,now,reference):
- # Resolve only exact provider ID strings, and require complete identity
- # on both sides before accepting the unchanged result validation rules.
+ # Resolve only exact provider IDs (strings or ID-only objects), and
+ # require complete identity on both sides before normalizing the result.
  if not isinstance(x,dict):return normalize(x,now)
  sides={};proofs=[]
  for key in ('side1','side2'):
@@ -225,9 +225,11 @@ def normalize_with_reference(x,now,reference):
   if not isinstance(v,dict) or not isinstance(v.get('players'),list):return normalize(x,now)
   players=[]
   for p in v['players']:
-   if isinstance(p,str) and re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',p) and p in reference:
-    ref=reference[p]
-    players.append({'id':p,'name':ref['name']})
+   identity=detail_participant_reference(p)
+   ident=identity[0] if identity and not identity[1] else None
+   if ident is not None and ident in reference:
+    ref=reference[ident]
+    players.append({'id':ident,'name':ref['name']})
     proofs.append(dict(ref,side=key,associationBasis='exact_provider_player_id'))
    else:players.append(p)
   sides[key]=dict(v,players=players)
