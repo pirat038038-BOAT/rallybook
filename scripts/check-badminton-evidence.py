@@ -177,6 +177,26 @@ assert report['checkedAt']==bwfrow['checkedAt']
 selected,report=I['scope_rows']([outside],{'2026-11-30'},{},{'status':'ok'})
 assert not selected and report['matches']==0 and report['outsideRefreshWindow']==1 and not report['byDate'] and 'checkedAt' not in report
 print('PASS: bounded BWF import scope, reschedule conflicts and original observation timestamps')
+# Extend only the authorized local export; no synthetic empty boards.
+day0=now.date()
+base_days={day0,day0+dt.timedelta(days=1)}
+future_rows=[I['normalize'](dict(x,matchId='h'+str(n),start=(day0+dt.timedelta(days=n)).isoformat()+'T09:00:00+07:00'),now) for n in (7,14,30,31)]
+assert I['import_days'](base_days,day0,[])==base_days
+extended=I['import_days'](base_days,day0,future_rows+[dict(future_rows[3],provider='Scores24',date=(day0+dt.timedelta(days=20)).isoformat())])
+assert extended==base_days|{day0+dt.timedelta(days=n) for n in (7,14,30)}
+# A merged canonical row can carry an official alias rather than the BWF ID.
+alias_id=future_rows[0]['id']
+archive_day=day0.isoformat()
+archive={'sport':'badminton','date':archive_day,'matches':[dict(bwfrow,date=archive_day),{'id':'scores24-badminton-42','provider':'Scores24','date':archive_day,'alsoReportedBy':[{'provider':'BWF import','sourceMatchId':alias_id}]}]}
+existing=I['archive_dates'](archive,archive_day,{})
+assert existing=={bwfrow['id']:{archive_day},alias_id:{archive_day}}
+selected,report=I['scope_rows'](future_rows,{d.isoformat() for d in extended},existing,{'status':'ok'})
+assert len(selected)==2 and report['rescheduleConflicts']==1 and report['outsideRefreshWindow']==1
+try:I['archive_dates'](dict(archive,sport='tennis'),archive_day,{})
+except ValueError:pass
+else:raise AssertionError('Wrong archive sport accepted')
+print('PASS: authorized 7/14/30-day BWF horizon, alias-aware reschedule protection and archive scope')
+
 
 
 
