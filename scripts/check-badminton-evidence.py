@@ -1116,3 +1116,25 @@ assert not SA['final_score_gap'](dict(missing_both,sourceFinalScoreMissing={'win
 for bad in (dict(no_final,winner='unknown'),dict(no_final,homeScore={'current':1,'periods':no_final['homeScore']['periods']}),dict(no_final,awayScore={'periods':{'period1':15}}),dict(no_final,stale=True)):
  assert not SA['final_score_gap'](SA['normalize'](bad,score_day,score_stamp))
 print('PASS: SportsAPI badminton complete games target missing final evidence without inferring public results')
+
+# Per-kind result recovery is not the number of metadata fields filled.
+assert SA['result_gap_type'](score_row)=='missing_final_totals'
+assert SA['result_gap_type'](missing_both)=='missing_winner_and_totals'
+def result_audit_fetch(url):
+ if '?' in url:
+  return {'data':[no_final],'meta':{'date':score_day,'sport':'badminton','tz':'Asia/Bangkok','complete':True,'nextCursor':None}}
+ return {'data':full}
+rows,reports=SA['collect']([score_day],fetch=result_audit_fetch,enabled=True)
+detail_report=next(r for r in reports if r.get('scope')=='exact_fixture_detail')
+assert detail_report['resultRecovery']['missing_winner_and_totals']=={'candidates':1,'eligible':1,'requested':1,'recovered':1}
+assert len(rows)==1 and SA['valid_games'](rows[0])
+def metadata_only_fetch(url):
+ if '?' in url:
+  return {'data':[dict(no_final,round=None)],'meta':{'date':score_day,'sport':'badminton','tz':'Asia/Bangkok','complete':True,'nextCursor':None}}
+ return {'data':dict(no_final,round={'name':'Final'})}
+rows,reports=SA['collect']([score_day],fetch=metadata_only_fetch,enabled=True)
+detail_report=next(r for r in reports if r.get('scope')=='exact_fixture_detail')
+assert detail_report['filledFields']==1
+assert detail_report['resultRecovery']['missing_winner_and_totals']=={'candidates':1,'eligible':1,'requested':1,'recovered':0}
+assert rows[0]['status']=='unconfirmed'
+print('PASS: SportsAPI result recovery audit distinguishes actual final recovery from metadata-only fills')
