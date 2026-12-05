@@ -50,6 +50,21 @@ def badminton_archive_evidence(row,quote):
  if row.get('sourceConflicts') or quote.get('sourceConflicts') or quote.get('conflict'):proof['identityVerified']=False
  return proof
 
+def badminton_archive_quotes(row,now,quality):
+ # Preserve the previous archive fallback and include independent selected
+ # observations even when a nonempty offers list exists. Do not invent or
+ # retimestamp evidence, or promote a displayed pair with mismatched sides.
+ offers=row.get('priceQuotes')
+ quotes=list(offers) if isinstance(offers,list) else []
+ selected=row.get('priceInfo')
+ if not quotes:return [selected] if isinstance(selected,dict) else []
+ if (row.get('status') in ('scheduled','live') and isinstance(selected,dict)
+     and not row.get('sourceConflicts') and not selected.get('sourceConflicts')
+     and not selected.get('conflict') and selected not in quotes
+     and quality['selected_quote_state'](row,now) in ('fresh','stale')):
+  quotes.append(selected)
+ return quotes
+
 def recover_missing_football_archives(dist,now,dry_run=False,deadline=None):
  # Recover only existing direct native ESPN 1X2 observations on days without
  # any archive. Never relabel a generic handicap, use closing odds as current
@@ -106,6 +121,7 @@ def recover_missing_football_archives(dist,now,dry_run=False,deadline=None):
 
 def build():
  cutoff=(dt.datetime.now(ZoneInfo('Asia/Bangkok')).date()-dt.timedelta(days=7)).isoformat();count=0;started=time.monotonic();written=0;unchanged=0
+ quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'));now=dt.datetime.now(dt.timezone.utc)
  for sport in ['tennis','football','basketball','volleyball','badminton']:
   folder=D/'markets/dates' if sport=='tennis' else D/'sports-daily'/sport
   for p in sorted(folder.glob('*.json.gz')):
@@ -140,7 +156,9 @@ def build():
           if v:add(mid,a,b,observed,typ,g.get('period'),g.get('unit'),g.get('line'),book['name'],sel,v.get('price'),v.get('time'),phase,q.get('timezone'))
    else:
     for m in doc.get('matches',[]):
-     for q in m.get('priceQuotes',[]) or ([m['priceInfo']] if m.get('priceInfo') else []):
+     quotes=badminton_archive_quotes(m,now,quality) if sport=='badminton' else m.get('priceQuotes',[]) or ([m['priceInfo']] if m.get('priceInfo') else [])
+     for q in quotes:
+      if sport=='badminton' and not isinstance(q,dict):continue
       # A daily projection is a view of existing archive records, not a new observation.
       if q.get('observationBasis')=='archive_verified_pair':continue
       if q.get('market') in ('handicap','totals','setHandicap','gameHandicap'):
