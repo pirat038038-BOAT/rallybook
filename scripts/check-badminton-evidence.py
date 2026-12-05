@@ -911,3 +911,24 @@ prior={'source':'https://example.invalid/m','attemptedAt':'2026-12-05T09:00:00+0
 defer=MKT['deferred_market_check'](prior,prior['source'],queue_now.isoformat(),'time_budget')
 assert defer['attemptedAt']==prior['attemptedAt'] and defer['checkedAt']==prior['checkedAt'] and defer['deferredAt']==queue_now.isoformat()
 print('PASS: badminton exact-market recovery priority uses compatible verified observations and actual request times')
+
+# The exact market response may omit a bookmaker even though the separate
+# dated board supplied one. Do not invent a bookmaker or refresh its clock.
+CTX2=runpy.run_path(str(root/'scripts/sports-context.py'))
+retain=CTX2['merge_badminton_exact_offer']
+stamp2='2026-12-05T10:15:00+07:00'
+board_row={'id':'scores24-badminton-retain','provider':'Scores24','aId':'a','bId':'b','start':'2026-12-05T12:00:00+07:00','status':'scheduled'}
+board_bind={k:board_row[k] for k in ('id','provider','aId','bId','start')}
+named=dict(verified,provider='Scores24',source='https://scores24.live/en/badminton/odds?date=2026-12-05',checkedAt='2026-12-05T10:00:00+07:00',phase='source_display',sourceMatchId='123',teamIds=['a','b'],sourceTeamIds=['a','b'],rowBinding=board_bind)
+unnamed={'market':'match_winner','provider':'Scores24','source':'https://scores24.live/en/badminton/m-test','checkedAt':stamp2,'phase':'source_display','sourceMatchId':'123','teamIds':['a','b'],'sourceTeamIds':['a','b'],'identityVerified':True,'bookmakerStatus':'not_disclosed','sameBookmaker':None,'sides':[{'price':1.9,'bookmaker':None},{'price':2.0,'bookmaker':None}]}
+state2={'offers':{board_row['id']:[named]}}
+assert retain(state2,board_row,unnamed)==1
+assert state2['offers'][board_row['id']]==[unnamed,named]
+assert named['checkedAt']=='2026-12-05T10:00:00+07:00' and unnamed['sides'][0]['bookmaker'] is None
+for bad in (dict(named,checkedAt='2026-12-05T09:00:00+07:00'),dict(named,rowBinding=dict(board_bind,bId='wrong')),dict(named,sourceMatchId='other'),dict(named,sourceTeamIds=['b','a']),dict(named,stage='live'),dict(named,source='https://example.invalid/odds'),dict(named,identityVerified=False)):
+ state2={'offers':{board_row['id']:[bad]}}
+ assert retain(state2,board_row,unnamed)==0 and state2['offers'][board_row['id']]==[unnamed]
+for bad in (dict(board_row,status='live'),dict(board_row,sourceConflicts=[{}]),dict(board_row,start='2026-12-05T10:00:00+07:00')):
+ state2={'offers':{board_row['id']:[named]}}
+ assert retain(state2,bad,unnamed)==0
+print('PASS: exact badminton named board evidence survives unnamed detail without invented names or timestamps')
