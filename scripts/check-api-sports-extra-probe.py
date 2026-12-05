@@ -128,6 +128,27 @@ ambiguous=[row,{**row,'id':'m2','status':'completed','start':'2026-11-28T12:20:0
 assert I['eligible_links']([game],ambiguous,'basketball')=={}
 print('PASS: no unnecessary requests, same-day cursor reset, full identity index ambiguity guard.')
 
+# Same-day odds refresh after the first pass: bounded by the existing second
+# request slot, a four-hour scope cooldown, and the upstream denial filter.
+r1=P['update_cursor']({},d,[],'8|2026',d,t)
+r2=P['update_cursor'](r1,d,['8|2026'],'9|2026',d,t+dt.timedelta(hours=1))
+entry=P['cursor_for'](r2,d,d)
+retry=M['basketball_retry_target']
+weights={'one':4,'two':6}
+assert retry(weighted_links,entry,d,weights,P,t+dt.timedelta(hours=3,minutes=59))[0] is None
+assert retry(weighted_links,entry,d,weights,P,t+dt.timedelta(hours=4))==(('8','2026'),{'league':'8','season':'2026'},['8|2026','9|2026'])
+assert retry(weighted_links,entry,d,weights,P,t+dt.timedelta(hours=5))[0]==('9','2026')
+assert retry(weighted_links,entry,d,{'one':0,'two':0},P,t+dt.timedelta(hours=6))[0] is None
+assert retry({},entry,d,weights,P,t+dt.timedelta(hours=6))[0] is None
+assert retry(weighted_links,{'date':d,'keys':['8|2026','9|2026']},d,weights,P,t+dt.timedelta(hours=6))[0] is None
+bad={**entry,'attemptedAt':{'8|2026':'bad','9|2026':(t+dt.timedelta(hours=9)).isoformat()}}
+assert retry(weighted_links,bad,d,weights,P,t+dt.timedelta(hours=6))[0] is None
+renew=P['update_cursor'](r2,d,entry['keys'],'8|2026',d,t+dt.timedelta(hours=4))
+assert P['retry_keys'](P['cursor_for'](renew,d,d),t+dt.timedelta(hours=5))=={'9|2026'}
+assert P['cursor_for'](renew,d,d2)=={}
+print('PASS: four-hour basketball scope retry, preserved cursor and no retries of complete or cooldown-filtered fixtures.')
+
+
 # Odd/even is a separate explicit full-match pair, not a winner or a quarter.
 odd=[bq(k,market='oddEven',unit='winner') for k in ('Odd','Even')]
 assert P['weights'](b,pair+odd,d,t)=={'one':4,'two':8}
