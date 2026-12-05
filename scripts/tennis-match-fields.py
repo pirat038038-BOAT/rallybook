@@ -114,11 +114,15 @@ def weekly_publications(directory, week):
     for gender in ('men','women'):
         path = directory / f'{week}-{gender}-singles.json.gz'
         if not path.is_file():
-            return {}
-        saved = json.loads(gzip.decompress(path.read_bytes()))
-        if not (saved.get('complete') is True and saved.get('date')==week and
-                saved.get('gender')==gender and saved.get('discipline')=='singles'):
-            return {}
+            continue
+        try:
+            saved = json.loads(gzip.decompress(path.read_bytes()))
+        except (OSError, EOFError, ValueError):
+            continue
+        if not (isinstance(saved,dict) and saved.get('complete') is True and saved.get('date')==week and
+                saved.get('gender')==gender and saved.get('discipline')=='singles' and
+                isinstance(saved.get('players'),dict) and isinstance(saved.get('source'),str)):
+            continue
         publications[gender] = saved
     return publications
 
@@ -137,7 +141,13 @@ def apply_singles_rankings(doc, directory, today):
         if week not in publications:
             publications[week]=weekly_publications(directory,week)
         tables=publications[week]
-        if not tables:
+        declared=(row[16].get('catalogueTournament') or {}).get('gender') or row[15]
+        # A known draw can use its own complete publication even if the other
+        # tour is unavailable. Unknown gender still requires both tables.
+        if declared in ('men','women'):
+            if declared not in tables:
+                continue
+        elif set(tables)!= {'men','women'}:
             continue
         matched=[]
         for key in row[3:5]:
@@ -148,7 +158,6 @@ def apply_singles_rankings(doc, directory, today):
             matched.append([(gender,table['players'][url.rstrip('/')+'/']) for gender,table in tables.items()
                             if url.rstrip('/')+'/' in table['players']])
         genders={g for hits in matched for g,_ in hits}
-        declared=(row[16].get('catalogueTournament') or {}).get('gender') or row[15]
         if len(genders)!=1 or (declared in ('men','women') and declared not in genders):
             continue
         values=list(row[13]) if isinstance(row[13],list) and len(row[13])==2 else [None,None]
@@ -257,7 +266,7 @@ def quality(doc):
     counts=collections.Counter()
     conflicts=[]
     catalogue_conflicts=[]
-    groups={key:{} for key in ('edition','level','country','gender','discipline','source')}
+    groups={key:{} for key in ('edition','level','country','gender','discipline','source','competitionType')}
     fields=('identity','surface','prize','both','weeklyIdentity','catalogueTitle','specificCourt','rankAB','priceAB','completed','winner','withSetScore','round')
     for row in doc['matches']:
         event=doc['events'].get(row[2],{})
@@ -290,7 +299,11 @@ def quality(doc):
                    withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
                    round=int(bool(row[9] or detail.get('round'))))
         counts.update(stats)
-        for key,value in zip(groups,(external.get('title') or row[2],external.get('level') or event.get('level'),event.get('country') or event.get('hostName'),external.get('gender') or row[15] or event.get('gender'),row[10],'TennisExplorer + MoviOdds' if external else 'TennisExplorer')):
+        gender=external.get('gender') or row[15] or event.get('gender')
+        competition_type={('women','singles'):'WS',('men','singles'):'MS',
+                          ('women','doubles'):'WD',('men','doubles'):'MD',
+                          ('mixed','doubles'):'XD'}.get((gender,row[10]),'unknown')
+        for key,value in zip(groups,(external.get('title') or row[2],external.get('level') or event.get('level'),event.get('country') or event.get('hostName'),external.get('gender') or row[15] or event.get('gender'),row[10],'TennisExplorer + MoviOdds' if external else 'TennisExplorer',competition_type)):
             groups[key].setdefault(value or 'unknown',collections.Counter()).update(stats)
     def metrics(totals):
         result={}
