@@ -515,6 +515,16 @@ for division,aliases in {
 SPORT_LEAGUE_ALIASES['football'].update({'italianserieb':'italyserieb'})
 TEAM_ALIASES['football'].setdefault('indiansuperleague',[]).extend([
  ('Inter Kashi FC','Inter Kashi'),('Mohun Bagan SG','Mohun Bagan Super Giant')])
+# Retained Dec 5 10:13 ICT source catalogue and dated Dec 9/10
+# ESPN fixtures agree on participants and kickoff for all 18 UCL rows.
+# The parent is explicitly the UEFA senior league phase, not qualifiers,
+# youth, women's competitions, AFC or the other UEFA club cups.
+FOOTBALL_PARENT_SCOPES.update({'uefachampionsleagueleaguephase':'uefachampionsleague'})
+TEAM_ALIASES['football'].setdefault('uefachampionsleague',[]).extend([
+ ('Sabah','Sabah FK'),('Feyenoord','Feyenoord Rotterdam'),
+ ('Man City','Manchester City'),('Roma','AS Roma'),('Sporting','Sporting CP'),
+ ('PSG','Paris Saint-Germain'),('Man Utd','Manchester United'),
+ ('Inter Milan','Internazionale'),('PSV','PSV Eindhoven')])
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.
