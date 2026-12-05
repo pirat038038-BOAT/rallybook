@@ -334,6 +334,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
      if sport=='volleyball':
       retained=C['merge_volleyball_exact_offer'](state,row,q)
       health['retainedNamedBoardQuotes']=health.get('retainedNamedBoardQuotes',0)+retained
+     elif sport=='badminton':
+      retained=C['merge_badminton_exact_offer'](state,row,q)
+      health['retainedNamedBoardQuotes']=health.get('retainedNamedBoardQuotes',0)+retained
      else:C['merge_offers'](state,row['id'],[q])
  if 'badminton' in market_health:market_health['badminton']['fixtureScope']=badminton_exact_market_scope(docs,today,badminton_market_observations)
  if 'volleyball' in market_health:market_health['volleyball']['fixtureScope']=badminton_exact_market_scope(docs,today,volleyball_market_observations,'volleyball')
