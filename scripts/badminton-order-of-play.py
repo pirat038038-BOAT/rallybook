@@ -44,14 +44,40 @@ def load(path,now):
   payload=json.loads(path.read_text(encoding='utf-8-sig'))
   if payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('matches'),list):raise ValueError('Expected authorized schema 1 export')
  except (OSError,ValueError,TypeError,AttributeError) as e:return [],{'provider':'BWF import','status':'failed','matches':0,'date':None,'error':str(e)}
- grouped=collections.defaultdict(list);rejected=[]
+ # Keep invalid observations scoped to their exact event/match identity.
+ # A malformed newer update cannot silently resurrect an older schedule.
+ grouped=collections.defaultdict(list);invalid=collections.defaultdict(list)
+ rejected=[];identities=collections.defaultdict(set)
  for x in payload['matches']:
+  identity=None
+  if isinstance(x,dict):
+   try:
+    event,match=ident(x['eventId']),ident(x['matchId'])
+    identity=(event,match)
+    identities['bwf-badminton-'+event+'-'+match].add(identity)
+   except (ValueError,KeyError,TypeError):pass
   try:
-   row=normalize(x,now);grouped[row['id']].append(row)
-  except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:rejected.append({'matchId':str(x.get('matchId','')) if isinstance(x,dict) else '', 'error':str(e)})
- rows=[]
- for mid,group in grouped.items():
-  latest=max(stamp(r['checkedAt']) for r in group);choices=[r for r in group if stamp(r['checkedAt'])==latest]
-  if any(r!=choices[0] for r in choices):rejected.append({'matchId':mid,'error':'Conflicting same-time observations'})
-  else:rows.append(choices[0])
- return rows,{'provider':'BWF import','date':None,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'coverage':'Authorized supplied order-of-play rows only; no global coverage claim'}
+   row=normalize(x,now);grouped[identity].append(row)
+  except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:
+   # Do not echo arbitrary source values or exception text from exports.
+   rejected.append({'matchId':identity[1] if identity else '', 'error':'Invalid observation: '+type(e).__name__})
+   if identity is not None:
+    try:observed=stamp(x['checkedAt'])
+    except (ValueError,TypeError,KeyError,OverflowError):observed=None
+    invalid[identity].append(observed)
+ rows=[];blocked=0
+ for identity,group in grouped.items():
+  mid=group[0]['id'];latest=max(stamp(r['checkedAt']) for r in group)
+  choices=[r for r in group if stamp(r['checkedAt'])==latest]
+  # Delimiter collisions between different event/match tuples must not
+  # merge or publish different fixtures under the same existing row ID.
+  if len(identities[mid])!=1:
+   reason='Conflicting composite fixture identity'
+  elif any(t is None or t>=latest for t in invalid[identity]):
+   reason='Invalid same-time or newer observation'
+  elif any(r!=choices[0] for r in choices):
+   reason='Conflicting same-time observations'
+  else:
+   rows.append(choices[0]);continue
+  blocked+=1;rejected.append({'matchId':mid,'error':reason})
+ return rows,{'provider':'BWF import','date':None,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'blockedIdentityGroups':blocked,'coverage':'Authorized supplied order-of-play rows only; no global coverage claim'}
