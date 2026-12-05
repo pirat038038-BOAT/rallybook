@@ -283,3 +283,31 @@ fresh_near={}
 for n in range(2,8):fresh_near=note(fresh_near,rotation_day+dt.timedelta(days=n),rotation_day,rotation_stamp)
 assert M['football_upcoming_jobs'](rotation_jobs,rotation_day,2,rotation_stamp,fresh_near,{rotation_day+dt.timedelta(days=8):100})[1]==rotation_day+dt.timedelta(days=14)
 print('PASS demand-aware football rotation retains fixed request budget, date freshness and milestone priority')
+
+
+# D+110 represents the retained 25 March 2027 Nations League demand
+# from the Dec 5 board. No placeholder start may become a price binding.
+far_today=dt.date(2026,12,5)
+far_now=dt.datetime(2026,12,5,3,30,tzinfo=dt.timezone.utc)
+far_day=far_today+dt.timedelta(days=110)
+far_jobs=[('espn','football','soccer/all','Football',far_today+dt.timedelta(days=i)) for i in range(3)]
+far_jobs+= [('espn','basketball','basketball/nba','NBA',far_today+dt.timedelta(days=2))]
+far_old={}
+for n in (2,3,4,5,6,7,14,30):far_old=note(far_old,far_today+dt.timedelta(days=n),far_today,far_now)
+for n in (60,90):far_old=note(far_old,far_today+dt.timedelta(days=n),far_today,far_now-dt.timedelta(days=2))
+far_board={'sport':'football','checkedAt':far_now.isoformat(),'dateCoverage':{'timezone':'Asia/Bangkok','referenceDate':far_today.isoformat(),'byDate':{far_day.isoformat():{'total':8,'states':{'unmatched':8}}}}}
+far_demand=M['football_upcoming_demand'](far_board,far_today,far_now)
+assert far_day.isoformat()=='2027-03-25' and far_demand=={far_day:8}
+far_plan,picked=M['football_upcoming_jobs'](far_jobs,far_today,2,far_now,far_old,far_demand)
+assert picked==far_day and len(far_plan)==len(far_jobs) and far_plan[:2]+far_plan[3:]==far_jobs[:2]+far_jobs[3:]
+far_old=note(far_old,far_day,far_today,far_now,'failed')
+assert M['football_upcoming_jobs'](far_jobs,far_today,2,far_now,far_old,far_demand)[1]!=far_day
+assert M['football_upcoming_jobs'](far_jobs,far_today,2,far_now,{},far_demand)[1]!=far_day
+far_row={'id':'espn-football-987','provider':'ESPN','date':far_day.isoformat(),'start':far_day.isoformat()+'T15:00:00Z','time':'22:00','a':'Team A','b':'Team B','aId':'1','bId':'2','status':'scheduled','kickoffConfirmed':True}
+assert M['football_future_rows']([far_row],[far_today],far_today,{})==([far_row],{far_day})
+for wrong in ({'kickoffConfirmed':False},{'kickoffConfirmed':None},{'time':None},{'time':'21:59'},{'sourceConflicts':['test']},{'a':'TBD Home','aId':'0'}):
+ assert M['football_future_rows']([{**far_row,**wrong}],[far_today],far_today,{})==([],set()),wrong
+assert M['football_future_rows']([far_row],[far_today],far_today,{'espn-football-987':{'2027-03-26'}})==([],set())
+confirmed=event('pre');confirmed['competitions'][0]['timeValid']=True
+assert M['normalize'](confirmed,'football','League','stamp')['kickoffConfirmed'] is True
+print('PASS evidence-directed D+110 Nations League sampling, fixed slot budget and explicit kickoff guards')

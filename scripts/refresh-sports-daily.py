@@ -274,7 +274,7 @@ def normalize(event,sport,label,checked,feed=None,league_meta=None):
  series=competition.get('series') or {}
  if isinstance(series,dict) and isinstance(series.get('title'),str):details['round']=series['title']
  if competition.get('endDateActual'):details['endTime']=competition['endDateActual']
- if sport=='football' and competition.get('timeValid') is False:details['kickoffConfirmed']=False
+ if sport=='football' and type(competition.get('timeValid')) is bool:details['kickoffConfirmed']=competition['timeValid']
  row={**details,'id':'espn-'+sport+'-'+event['id'],'date':start.date().isoformat(),'time':start.strftime('%H:%M') if competition.get('timeValid',True) else None,'start':stamp,'a':home['team']['displayName'],'b':away['team']['displayName'],'aId':home['id'],'bId':away['id'],'competition':league,'countryBasis':'venue','country':competition.get('venue',{}).get('address',{}).get('country') or event.get('venue',{}).get('address',{}).get('country') or '', 'gender':'women' if re.search(r'women|NCAAW|หญิง|Liga F|Vrouwen|Première Ligue',league,re.I) else 'men' if re.search(r"men['’]s|NCAAM|ชาย|National Basketball Association",league,re.I) else '', 'status':status,'statusDetail':competition.get('status',{}).get('type',{}).get('detail',''),'score':scores,'winner':winner,'periodScores':[[p.get('displayValue',p.get('value')) for p in team.get('linescores',[])] for team in (home,away)],'prices':[None,None],'source':next((l['href'] for l in event.get('links',[]) if l.get('href','').startswith('https://www.espn.com/')),'https://www.espn.com/'),'provider':'ESPN','checkedAt':checked,'sourceContexts':contexts,'priceQuotes':CONTEXT['espn_quotes'](competition,source,checked,sport)}
  return volleyball_espn_feed_metadata(row,feed,league_meta or {}) if sport=='volleyball' else row
 
@@ -802,7 +802,7 @@ def football_upcoming_demand(doc,today,now):
  rows=report.get('byDate')
  if not isinstance(rows,dict):return {}
  out={}
- for n in range(2,31):
+ for n in (*range(2,31),*range(91,121)):
   date=today+dt.timedelta(days=n);r=rows.get(date.isoformat())
   if not isinstance(r,dict) or not isinstance(r.get('states'),dict):continue
   states=r['states'];counts=[states.get(k,0) for k in ('matched','supplemental','review_only','unmatched')]
@@ -833,7 +833,7 @@ def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None):
  # use at most one of the existing slots per 24 h to sample D+60 or D+90.
  # Yesterday's D+60 becomes today's D+59, so consult actual sampled dates.
  deep=[today+dt.timedelta(days=n) for n in (60,90)]
- prior_deep=[today+dt.timedelta(days=n) for n in range(31,91)]
+ prior_deep=[today+dt.timedelta(days=n) for n in range(31,121)]
  deep_due=(min(near_attempts)>=now.timestamp()-12*3600
            and all(attempted(day,'lastUsableAt')!=float('-inf') for day in distant[:2])
            and max(map(attempted,prior_deep))<=now.timestamp()-24*3600)
@@ -842,7 +842,13 @@ def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None):
   def last_milestone(day):
    horizon=(day-today).days
    return max((attempted(d) for d in prior_deep if isinstance(old.get(d.isoformat()),dict) and old[d.isoformat()].get('sampledHorizonDays')==horizon),default=float('-inf'))
-  candidates=[min(deep,key=last_milestone)]
+  # Sample an exact source-demand date beyond D+90 only after both
+  # normal deep milestones have been attempted within the last 7 days.
+  # Reuse the same daily deep slot, with a 7-day per-date cooldown.
+  far=[d for d,v in (demand.items() if isinstance(demand,dict) else []) if isinstance(d,dt.date) and 91<=(d-today).days<=120 and type(v) is int and v>0 and attempted(d)<=now.timestamp()-7*86400]
+  if far and all(last_milestone(d)>=now.timestamp()-7*86400 for d in deep):
+   candidates=[min(far,key=lambda d:(attempted(d),-demand[d],d))]
+  else:candidates=[min(deep,key=last_milestone)]
  elif all(t!=float('-inf') for t in near_attempts) and max(map(attempted,distant))<=now.timestamp()-4*3600:
   candidates=distant
  # Keep oldest-attempt priority and milestone guarantees. Only break ties
@@ -859,7 +865,7 @@ def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None):
  return result,selected
 
 def football_upcoming_observations(previous,reports,today,checked):
- dates={(today+dt.timedelta(days=n)).isoformat() for n in range(2,91)}
+ dates={(today+dt.timedelta(days=n)).isoformat() for n in range(2,121)}
  result={d:copy.deepcopy(v) for d,v in (previous.items() if isinstance(previous,dict) else []) if d in dates and isinstance(v,dict)}
  for r in reports:
   day=r.get('date')
@@ -886,11 +892,13 @@ def football_future_rows(rows,days,today,prior_dates):
    day=dt.date.fromisoformat(r['date']);t=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
   except (KeyError,ValueError,TypeError,AttributeError):continue
   mid=r.get('id');date=day.isoformat()
-  if not (today<day<=today+dt.timedelta(days=90) and r.get('provider')=='ESPN' and isinstance(mid,str) and re.fullmatch(r'espn-football-[0-9]+',mid) and t.tzinfo and t.astimezone(TZ).date()==day and r.get('status')=='scheduled'):continue
+  if not (today<day<=today+dt.timedelta(days=120) and r.get('provider')=='ESPN' and isinstance(mid,str) and re.fullmatch(r'espn-football-[0-9]+',mid) and t.tzinfo and t.astimezone(TZ).date()==day and r.get('status')=='scheduled'):continue
   ids=[str(r.get(k,'')).strip() for k in ('aId','bId')]
   names=[r.get(k) for k in ('a','b')]
   if not all(re.fullmatch(r'[1-9][0-9]*',tid) for tid in ids) or ids[0]==ids[1]:continue
   if not all(isinstance(name,str) and name.strip().casefold() not in ('','tbd','tba','unknown','to be determined','to be announced') for name in names):continue
+  if r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or ('time' in r and not r['time']):continue
+  if (day-today).days>90 and (r.get('kickoffConfirmed') is not True or r.get('time')!=t.astimezone(TZ).strftime('%H:%M')):continue
   if seen.get(mid)!= {date} or prior_dates.get(mid,set())-{date}:continue
   result.append(r);extra.add(day)
  return result,extra
@@ -1081,7 +1089,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  try:cev_finals=read(ROOT/'data/volleyball-cev-official-rounds-20261202.json')
  except (OSError,ValueError):cev_finals={}
  football_prior_dates={}
- for offset in range(-7,91):
+ for offset in range(-7,121):
   date=(today+dt.timedelta(days=offset)).isoformat();p=OUT/'football'/(date+'.json.gz')
   if p.exists():
    for r in read(p).get('matches',[]):
@@ -1168,7 +1176,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    if today in days:state['sports'][sport]['coverage']=read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
-   if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':90,'policy':'one_existing_espn_scoreboard_slot'}
+   if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot'}
   if sport=='volleyball':
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':

@@ -1440,9 +1440,9 @@ def football_double_chance_summary(catalog,day):
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
- # Football now samples ESPN fixtures through D+90. Match existing dated
+ # Football now samples ESPN fixtures through D+120. Match existing dated
  # files using the same board request; source-only overlays remain at +3.
- for offset in range(-1,91 if sport=='football' else 4):
+ for offset in range(-1,121 if sport=='football' else 4):
   date=(day+dt.timedelta(days=offset)).isoformat()
   if sport=='tennis':
    doc=read(dist/'daily/dates'/(date+'.json.gz'),{'matches':[]});fixtures=tennis_rows(doc,date)
@@ -1452,6 +1452,7 @@ def import_board(payload,sport,stamp,dist=D):
    if offset>3:
     kickoff=instant(r.get('start'))
     if not kickoff or kickoff.astimezone(TZ).date().isoformat()!=date:continue
+    if offset>90 and (r.get('provider')!='ESPN' or r.get('kickoffConfirmed') is not True or r.get('time')!=kickoff.astimezone(TZ).strftime('%H:%M') or r.get('status')!='scheduled' or r.get('sourceConflicts')):continue
    key=identity(r.get('a'),r.get('b'),r.get('start'))
    if key:index[key].append(r);rows_by_id[r['id']]=date;all_rows.append(r)
  review=[];verified=[];catalog=[];modes=Counter();time_buckets=defaultdict(list)
