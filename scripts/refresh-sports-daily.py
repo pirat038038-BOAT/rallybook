@@ -386,18 +386,21 @@ def badminton_name_key(value):
   if surname and given and all(len(x.rstrip('.'))>1 for x in given.split()):
    v=given+' '+surname
  return identity(v)
-def badminton_title_category(value):
+def badminton_competition_key(value,with_category=False):
  # Recognize explicit terminal category words with provider punctuation.
  # Keep the event edition, location, level and all other title text.
- if not isinstance(value,str):return '',None,None
- v=value.strip()
+ v=value.strip() if isinstance(value,str) else ''
+ gender=discipline=None
  title=re.search(r'(?:[,.]\s*|\s+)(?:(men|women|mixed)(?:[,.]\s*|\s+))?(singles|doubles)$',v,re.I)
- if title:return v[:title.start()].strip(),title[1].lower() if title[1] else None,title[2].lower()
- gender=re.search(r'[,.]\s*(men|women|mixed)$',v,re.I)
- if gender:return v[:gender.start()].strip(),gender[1].lower(),None
- return v,None,None
-def badminton_competition_key(value):
- return identity(badminton_title_category(value)[0])
+ if title:
+  gender=title[1].lower() if title[1] else None
+  discipline=title[2].lower()
+  v=v[:title.start()].strip()
+ else:
+  suffix=re.search(r'[,.]\s*(men|women|mixed)$',v,re.I)
+  if suffix:gender=suffix[1].lower();v=v[:suffix.start()].strip()
+ key=identity(v)
+ return (key,gender,discipline) if with_category else key
 def badminton_exact_association(a,b):
  # Names, complete kickoff, competition and known category must agree.
  # No fuzzy matching or name-only binding. Unknown fields may be filled.
@@ -412,7 +415,7 @@ def badminton_exact_association(a,b):
  def category(v):
   return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') else None
  def categories(r):
-  _,gender,discipline=badminton_title_category(r.get('competition'))
+  _,gender,discipline=badminton_competition_key(r.get('competition'),with_category=True)
   explicit={'gender':gender,'discipline':discipline}
   return {k:{x for x in (category(r.get(k)),explicit[k]) if x} for k in explicit}
  ca,cb=categories(a),categories(b)
