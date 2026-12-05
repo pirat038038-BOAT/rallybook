@@ -1043,3 +1043,29 @@ for incoming in (dict(unnamed,sameBookmaker=False),dict(unnamed,source='https://
  state3={'offers':{board_row['id']:[same_source]}}
  assert retain(state3,board_row,incoming)==0
 print('PASS: badminton selector and same exact-source retention preserve valid independent evidence')
+
+# A known source winner with missing aggregate scores is an exact-detail
+# recovery candidate, not a confirmed result. Require a full regular series
+# and agreement with each surviving score and numbered game.
+score_sample={'sport':'badminton','id':199,'home':{'id':1,'name':'Test A','kind':'individual'},'away':{'id':2,'name':'Test B','kind':'individual'},'league':{'id':5,'name':'Test Men Singles','country':{'name':'Testland'}},'round':{'name':'Final'},'startTime':'2026-12-01T02:00:00Z','status':{'type':'finished','finish':'regular'},'winner':'home','homeScore':{'current':2,'periods':{'period1':21}},'awayScore':{'periods':{'period1':15}}}
+score_day='2026-12-01';score_stamp='2026-12-01T10:00:00+07:00'
+score_row=SA['normalize'](score_sample,score_day,score_stamp)
+assert score_row['status']=='unconfirmed' and score_row['winner'] is None
+assert SA['final_score_gap'](score_row) and SA['detail_gaps'](score_row)==1
+assert SA['detail_targets']([score_row],[score_day],0)==[score_row]
+full=copy.deepcopy(score_sample)
+full['homeScore']['periods']['period2']=21
+full['awayScore'].update(current=0,periods={'period1':15,'period2':17})
+completed=copy.deepcopy(score_row)
+assert SA['recover_detail'](completed,full,score_stamp)==1
+assert completed['status']=='completed' and completed['winner']==1 and completed['score']==['2','0'] and SA['valid_games'](completed)
+assert 'sourceFinalScoreMissing' not in completed
+assert completed['fieldEvidence']['score']['basis']=='exact_regular_result_detail'
+assert SA['detail_signature'](score_row)!=SA['detail_signature'](completed)
+for bad in (dict(full,awayScore={'current':2,'periods':{'period1':15,'period2':17}}),dict(full,homeScore={'current':2,'periods':{'period1':22,'period2':21}},awayScore={'current':0,'periods':{'period1':20,'period2':17}}),dict(full,stale=True),dict(full,winner='away')):
+ trial=copy.deepcopy(score_row)
+ assert SA['recover_detail'](trial,bad,score_stamp)==0 and trial['status']=='unconfirmed'
+bad_summary=dict(score_sample,homeScore={'current':1,'periods':{'period1':21}})
+assert not SA['final_score_gap'](SA['normalize'](bad_summary,score_day,score_stamp))
+assert not SA['final_score_gap'](SA['normalize'](dict(score_sample,status={'type':'finished','finish':'retired'}),score_day,score_stamp))
+print('PASS: SportsAPI badminton missing final totals recover only with exact corroborating regular detail')
