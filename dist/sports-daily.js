@@ -405,16 +405,17 @@ function footballCoverageHtml(report) {
   }).filter(Boolean);
   if(cells.length)html+='<details><summary>ความครอบคลุมตามช่วงวันแข่งขัน · '+esc(horizon.referenceDate)+'</summary><p>วันอ้างอิงเวลาไทยตามรอบเก็บต้นทาง · แถวช่วงเผยแพร่เป็นผลรวมซ้ำของวันย่อย ไม่ใช่ยอดเพิ่มเติม · ข้อมูลนอกช่วงอาจยังไม่เผยแพร่ในฐานหลัก</p><table><thead><tr><th>ช่วงเวลา</th><th>ต้นทาง</th><th>ฐานหลัก</th><th>เสริม</th><th>รอตรวจ</th><th>ไม่พบคู่</th><th>ระบุตัวตนได้</th></tr></thead><tbody>'+cells.join('')+'</tbody></table></details>';
  }
- const leagueGaps=map?.leagueGapsByHorizon;
+ for(const [leagueGaps,canonicalOnly] of [[map?.leagueGapsByHorizon,false],[map?.canonicalLeagueGapsByHorizon,true]]){
  if(leagueGaps && typeof leagueGaps==='object'){
   const groups=[['วันนี้','today'],['ล่วงหน้า 1–3 วัน','next_1_to_3_days'],['ล่วงหน้า 4–7 วัน','next_4_to_7_days'],['ล่วงหน้า 8 วันขึ้นไป','next_8_plus_days']];
   const tables=groups.map(([label,key])=>{
    const group=leagueGaps[key];if(!count(group?.leagueCount)||!Array.isArray(group.rows)||group.rows.length>group.leagueCount)return '';
-   const rows=group.rows.filter(r=>r && typeof r.league==='string' && r.league.length>0 && r.league.length<=160 && [r.total,r.matched,r.supplemental,r.reviewOnly,r.unmatched,r.gapTo80].every(count) && r.total>0 && r.matched+r.supplemental+r.reviewOnly+r.unmatched===r.total && r.gapTo80===Math.max(0,Math.ceil(r.total*0.8)-r.matched-r.supplemental)).sort((a,b)=>b.gapTo80-a.gapTo80||b.unmatched+b.reviewOnly-a.unmatched-a.reviewOnly||b.total-a.total||a.league.localeCompare(b.league)).slice(0,50);
+   const rows=group.rows.filter(r=>r && typeof r.league==='string' && r.league.length>0 && r.league.length<=160 && [r.total,r.matched,r.supplemental,r.reviewOnly,r.unmatched,r.gapTo80].every(count) && r.total>0 && r.matched+r.supplemental+r.reviewOnly+r.unmatched===r.total && r.gapTo80===Math.max(0,Math.ceil(r.total*0.8)-r.matched-(canonicalOnly?0:r.supplemental))).sort((a,b)=>b.gapTo80-a.gapTo80||b.unmatched+b.reviewOnly-a.unmatched-a.reviewOnly||b.total-a.total||a.league.localeCompare(b.league)).slice(0,50);
    if(!rows.length)return '';
-   return '<h4>'+label+' · แสดง '+rows.length+' / '+group.leagueCount+' ลีกต้นทาง</h4><div class="table-wrap"><table><thead><tr><th>ลีกต้นทาง</th><th>แมตช์</th><th>ฐานหลัก</th><th>เสริม</th><th>รอตรวจ</th><th>ไม่พบคู่</th><th>Coverage</th><th>ขาดถึง 80%</th></tr></thead><tbody>'+rows.map(r=>'<tr><th>'+esc(r.league)+'</th><td>'+r.total+'</td><td>'+r.matched+'</td><td>'+r.supplemental+'</td><td>'+r.reviewOnly+'</td><td>'+r.unmatched+'</td><td>'+fraction(r.matched+r.supplemental,r.total)+'</td><td>'+r.gapTo80+'</td></tr>').join('')+'</tbody></table></div>';
+   return '<h4>'+label+' · แสดง '+rows.length+' / '+group.leagueCount+' ลีกต้นทาง</h4><div class="table-wrap"><table><thead><tr><th>ลีกต้นทาง</th><th>แมตช์</th><th>ฐานหลัก</th><th>เสริม</th><th>รอตรวจ</th><th>ไม่พบคู่</th><th>Coverage</th><th>ขาดถึง 80%</th></tr></thead><tbody>'+rows.map(r=>'<tr><th>'+esc(r.league)+'</th><td>'+r.total+'</td><td>'+r.matched+'</td><td>'+r.supplemental+'</td><td>'+r.reviewOnly+'</td><td>'+r.unmatched+'</td><td>'+fraction(r.matched+(canonicalOnly?0:r.supplemental),r.total)+'</td><td>'+r.gapTo80+'</td></tr>').join('')+'</tbody></table></div>';
   }).filter(Boolean);
-  if(tables.length)html+='<details><summary>ลีกที่ควรเร่งกู้ข้อมูลตามช่วงวันแข่งขัน</summary><p>จัดลำดับตามจำนวนที่ขาดถึง 80% ของแต่ละลีกต้นทาง (ฐานหลัก + เสริม) ไม่ใช่ความครบถ้วนราคาหรือทุกลีกทั่วโลก · สูงสุด 50 ลีกต่อช่วงวัน</p>'+tables.join('')+'</details>';
+  if(tables.length)html+='<details><summary>'+ (canonicalOnly?'ลีกที่ควรเร่งจับคู่ฐานหลัก (ไม่รวมข้อมูลเสริม)':'ลีกที่ควรเร่งกู้ข้อมูลตามช่วงวันแข่งขัน')+'</summary><p>จัดลำดับตามจำนวนที่ขาดถึง 80% ของแต่ละลีกต้นทาง '+(canonicalOnly?'(เฉพาะฐานหลัก)':'(ฐานหลัก + เสริม)')+' ไม่ใช่ความครบถ้วนราคาหรือทุกลีกทั่วโลก · สูงสุด 50 ลีกต่อช่วงวัน</p>'+tables.join('')+'</details>';
+ }
  }
  const audit=map?.lineMarketAudit;
  if(audit?.groups && typeof audit.groups==='object'){

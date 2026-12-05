@@ -1556,7 +1556,14 @@ assert lg['next_4_to_7_days']['leagueCount']==2 and [r['league'] for r in lg['ne
 assert lg['next_4_to_7_days']['rows'][0]['gapTo80']==2
 assert lg['next_4_to_7_days']['rows'][1]['gapTo80']==0
 assert len(M['football_league_gap_summary']([{'league':str(i),'kickoffUtc':'2026-12-09T14:00:00Z','state':'unmatched'} for i in range(60)],league_stamp)['next_4_to_7_days']['rows'])==50
-print('PASS aggregate league gap ranking by Bangkok horizon and bounded publication')
+canonical=M['football_mapping_summary']({'sport':'football','checkedAt':league_stamp.isoformat(),'sourceCatalog':league_catalog})['canonicalLeagueGapsByHorizon']
+assert canonical['today']['rows'][0]['gapTo80']==2
+assert lg['today']['rows'][0]['gapTo80']==1
+# A fully supplemental league meets the combined target but has no canonical coverage.
+supp=[{'league':'Supplemental only','kickoffUtc':'2026-12-05T14:00:00Z','state':'supplemental'} for _ in range(5)]
+assert M['football_league_gap_summary'](supp,league_stamp)['today']['rows'][0]['gapTo80']==0
+assert M['football_league_gap_summary'](supp,league_stamp,canonical_only=True)['today']['rows'][0]['gapTo80']==4
+print('PASS aggregate league gap ranking by Bangkok horizon, independent canonical target and bounded publication')
 
 
 # Retained MoviOdds board 10:13 ICT and canonical Dec 9/10 Bangkok dates.
