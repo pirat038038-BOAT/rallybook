@@ -1992,7 +1992,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
    rows.append(r)
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
- counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter()
+ counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter();duplicate_leagues=Counter();duplicate_pairs=Counter();duplicate_review=Counter();candidate_horizons=Counter()
  exact_index=defaultdict(list)
  for r in rows:
   key=identity(r.get('a'),r.get('b'),r.get('start'))
@@ -2003,6 +2003,9 @@ def football_retained_mapping_replay(doc,dist,stamp):
    counts['candidateCanonical']+=1
    if state in ('unmatched','review_only'):
     counts['previouslyUnresolvedCandidate']+=1;gains[m['league']]+=1
+    offset=(instant(m['kickoff_utc']).astimezone(TZ).date()-current).days
+    horizon='previous_day' if offset<0 else 'today' if offset==0 else 'next_1_to_3_days' if offset<=3 else 'next_4_to_7_days' if offset<=7 else 'next_8_plus_days'
+    candidate_horizons[horizon]+=1
    elif state=='supplemental':counts['supplementalCandidate']+=1
    elif state=='matched':
     counts['previousCanonicalCandidate']+=1
@@ -2012,11 +2015,24 @@ def football_retained_mapping_replay(doc,dist,stamp):
    if state=='matched':transitions['previousCanonicalNotBound']+=1
    failures[reasons.get(sid) or mapping_rejection(m,index,exact_index,'football')]+=1
    e=football_duplicate_evidence(m,index)
-   if e:duplicates[e['classification']]+=1
+   if e:
+    duplicates[e['classification']]+=1;duplicate_leagues[m['league']]+=1
+    # Aggregate review priorities only. Exact kickoff alone cannot authorize
+    # merging IDs, even if both providers agree on the club names.
+    if e['hasSourceConflicts']:duplicate_review['source_conflict']+=1
+    elif e['classification']!='cross_provider_candidates':duplicate_review['id_namespace_or_repetition']+=1
+    elif not e['allExactKickoff']:duplicate_review['kickoff_disagreement']+=1
+    else:duplicate_review['exact_cross_provider_review']+=1
+    if e['classification']=='cross_provider_candidates':
+     pair=' + '.join(sorted(e['providerIdCounts']))
+     duplicate_pairs[pair]+=1
  return {'mode':'retained_identity_replay_only','sourceCheckedAt':checked.isoformat(),'evaluatedAt':stamp.isoformat(),
   'sourceRows':len(valid),'primaryDateFiles':files,'counts':dict(counts),'duplicateClasses':dict(duplicates),
   'contextRetainedRows':context_rows,'canonicalTransitions':dict(transitions),'unboundReasons':dict(failures),
-  'previouslyUnresolvedByLeague':dict(gains.most_common(30))}
+  'previouslyUnresolvedByLeague':dict(gains.most_common(30)),
+  'previouslyUnresolvedByHorizon':dict(candidate_horizons),
+  'duplicateReviewPriorities':dict(duplicate_review),'duplicateProviderGroups':dict(duplicate_pairs.most_common(20)),
+  'duplicateByLeague':dict(duplicate_leagues.most_common(30))}
 
 def football_mapping_summary(doc):
  # Use the original catalogue timestamp when quota prevents another board read.

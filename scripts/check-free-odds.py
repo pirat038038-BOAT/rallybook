@@ -1789,3 +1789,30 @@ if retained_checked:
  if actual:
   assert sum(actual['counts'].get(k,0) for k in ('candidateCanonical','notBound'))==actual['sourceRows']
   print('FOOTBALL RETAINED REPLAY AUDIT '+json.dumps(actual,ensure_ascii=False,sort_keys=True))
+
+
+# Priorities are a review-only aggregate, not permission to merge.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-09';kick=day+'T12:00:00Z'
+ doc={'sport':'football','checkedAt':'2026-12-05T03:13:00Z','sourceCatalog':[]}
+ rows=[]
+ for i in range(5):
+  h,a='Home '+str(i),'Away '+str(i)
+  doc['sourceCatalog'].append(dict(sourceMatchId=str(i),home=h,away=a,league='Test League',kickoffUtc=kick,state='unmatched'))
+  row=dict(id='espn-football-'+str(i),a=h,b=a,competition='Test League',start=kick)
+  rows.append(row)
+  if i==0:continue
+  other={**row,'id':'scores24-football-'+str(i)}
+  if i==2:other['start']=day+'T12:10:00Z'
+  if i==3:other['sourceConflicts']=['test']
+  if i==4:other['id']='espn-football-other'
+  rows.append(other)
+ p=dist/'sports-daily'/'football'/(day+'.json.gz')
+ M['save'](p,{'sport':'football','date':day,'matches':rows})
+ audit=M['football_retained_mapping_replay'](doc,dist,replay_stamp)
+ assert audit['previouslyUnresolvedByHorizon']=={'next_4_to_7_days':1}
+ assert audit['duplicateReviewPriorities']=={'exact_cross_provider_review':1,'kickoff_disagreement':1,'source_conflict':1,'id_namespace_or_repetition':1}
+ assert audit['duplicateProviderGroups']=={'espn + scores24':3}
+ assert audit['duplicateByLeague']=={'Test League':4}
+ assert audit['counts']['candidateCanonical']==1 and audit['counts']['notBound']==4
+print('PASS football replay duplicate priorities and recovery horizons')
