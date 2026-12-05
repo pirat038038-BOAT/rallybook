@@ -216,6 +216,7 @@ def review(src,can,day,limit=50):
             by_time[t].append(r);usable.append((r,t))
     counts=Counter(); scopes=defaultdict(Counter);examples=[]
     missing_counts=Counter();missing_scopes=defaultdict(Counter);missing_examples=[]
+    gap_review_counts=Counter();gap_review_examples=[]
     lifecycle_counts=Counter();lifecycle_scopes=defaultdict(Counter)
     final_counts=Counter();final_scopes=defaultdict(Counter);final_examples=[]
     source_ids=Counter(r.get('sourceMatchId') for r in source)
@@ -249,8 +250,26 @@ def review(src,can,day,limit=50):
             kind='no_exact_time_identity_hint'
             detail=missing_evidence(f,usable,t,day)
             missing_counts[detail['reason']]+=1;missing_scopes[scope][detail['reason']]+=1
-            if len(missing_examples)<100:
-                missing_examples.append({'sourceId':f.get('sourceMatchId'),'leagueId':f.get('leagueId'),'country':f.get('country'),'competition':f.get('competition'),'teams':[f.get('a'),f.get('b')],'start':f.get('start'),**detail})
+            evidence={'sourceId':f.get('sourceMatchId'),'leagueId':f.get('leagueId'),'country':f.get('country'),'competition':f.get('competition'),'teams':[f.get('a'),f.get('b')],'start':f.get('start'),**detail}
+            if len(missing_examples)<100:missing_examples.append(evidence)
+            # Count every gap, not just the first 20 displayed source rows.
+            hints=detail.get('nameReviewCandidates',[])
+            count=detail.get('nameReviewCandidateCount',0)
+            if count:
+                candidate=hints[0]
+                final=score(candidate.get('score'))
+                ids=[f.get('aId'),f.get('bId')]
+                if not f.get('sourceMatchId') or source_ids[f['sourceMatchId']]!=1 or source_pairs[M['identity'](f.get('a'),f.get('b'),f.get('start'))]!=1 or not all(type(v) is int and v>0 for v in ids) or ids[0]==ids[1]:
+                    reason='source_identity_review'
+                elif count!=1:reason='ambiguous_name_review'
+                elif candidate['id'] in {row['id'] for row in links.values()}:reason='occupied_candidate_review'
+                elif total and final and f.get('sourceStatus') in ('FT','AOT') and candidate.get('status')=='completed' and total==(final[::-1] if candidate['reversed'] else final):
+                    reason='matching_final_review'
+                elif f.get('sourceStatus')=='NS' and candidate.get('status')=='scheduled' and f.get('score') is None and candidate.get('score') in (None,[None,None]):
+                    reason='scheduled_name_review'
+                else:reason='lifecycle_or_score_review'
+                gap_review_counts[reason]+=1
+                gap_review_examples.append({**evidence,'reviewReason':reason,'sourceTeamIds':ids,'season':f.get('season'),'sourceStatus':f.get('sourceStatus'),'sourceScore':f.get('score'),'scoreBasis':f.get('scoreBasis')})
         elif len(candidates)>1:kind='ambiguous_candidates'
         elif candidates[0]['sameFinal']:kind='unique_final_score_review'
         elif candidates[0]['bothScheduled']:kind='unique_scheduled_review'
@@ -293,6 +312,7 @@ def review(src,can,day,limit=50):
         'finalSyncReview':{'reviewOnly':True,'counts':dict(final_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(final_scopes.items(),key=lambda p:(-sum(p[1][k] for k in FINAL_REFRESH_PRIORITIES),-sum(p[1].values()),p[0]))][:25],
         'examples':sorted(final_examples,key=lambda e:(e['priority'] not in FINAL_REFRESH_PRIORITIES,e['sourceId'] or ''))[:50]},
         'lifecycleEvidence':{'counts':dict(lifecycle_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(lifecycle_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25]},
+        'leagueGapReview':{'reviewOnly':True,'counts':dict(gap_review_counts),'examples':sorted(gap_review_examples,key=lambda e:({'matching_final_review':0,'scheduled_name_review':1}.get(e['reviewReason'],2),e['sourceId'] or ''))[:50]},
         'missingEvidence':{'counts':dict(missing_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(missing_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25],
         'examples':sorted(missing_examples,key=lambda e:(not e['reason'].startswith('exact_pair'),e['sourceId'] or ''))[:20]}}
 def self_test():
@@ -330,6 +350,15 @@ def self_test():
     out=review([gap_source],[gap_row],day)
     assert out['counts']=={'no_exact_time_identity_hint':1}
     assert out['missingEvidence']['examples'][0]['nameReviewCandidateCount']==1
+    assert out['leagueGapReview']['counts']=={'lifecycle_or_score_review':1}
+    corroborated={**gap_row,'score':[80,70]}
+    assert review([gap_source],[corroborated],day)['leagueGapReview']['counts']=={'matching_final_review':1}
+    assert review([{**gap_source,'aId':None}],[corroborated],day)['leagueGapReview']['counts']=={'source_identity_review':1}
+    assert review([gap_source],[corroborated,{**corroborated,'id':'second'}],day)['leagueGapReview']['counts']=={'ambiguous_name_review':1}
+    upcoming={**gap_source,'sourceStatus':'NS','score':None,'scoreBasis':None}
+    scheduled_gap={**gap_row,'status':'scheduled','score':[None,None]}
+    assert review([upcoming],[scheduled_gap],day)['leagueGapReview']['counts']=={'scheduled_name_review':1}
+
     assert out['missingEvidence']['examples'][0]['sameTimeLeagueLabels']==[{'competition':'France. Other League','count':1}]
     assert review([gap_source],[{**gap_row,'sourceConflicts':['bad']}],day)['missingEvidence']['examples'][0].get('nameReviewCandidateCount',0)==0
     print('PASS league gap evidence: bounded same-country same-time hints, both orientations, no automatic links')
