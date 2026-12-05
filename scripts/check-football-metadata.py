@@ -334,6 +334,9 @@ with missing_tempfile.TemporaryDirectory() as tmp:
   assert not M['football_missing_board_demand'](mapping,{'footballRetainedReplay':invalid},rotation_day,rotation_stamp,folder)
  old=dict(fresh_near)
  for n in (14,30):old=note(old,rotation_day+dt.timedelta(days=n),rotation_day,rotation_stamp-dt.timedelta(hours=5))
+ # The daily deep milestone wins when due. Mark it as already sampled
+ # so this test exercises the intended ordinary distant-board slot.
+ old=note(old,rotation_day+dt.timedelta(days=60),rotation_day,rotation_stamp-dt.timedelta(hours=2))
  demand=M['football_upcoming_demand'](mapping,rotation_day,rotation_stamp)
  plan,pick=M['football_upcoming_jobs'](rotation_jobs,rotation_day,2,rotation_stamp,old,demand,hints)
  assert pick==missing_day and len(plan)==len(rotation_jobs) and plan[:2]+plan[3:]==rotation_jobs[:2]+rotation_jobs[3:]
