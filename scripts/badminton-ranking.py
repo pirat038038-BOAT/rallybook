@@ -158,22 +158,36 @@ def as_of(index,key,discipline,match_date,today=None):
 def daily_projection(rows,index,canonical,today):
  # Read only already verified archive participant keys. Every output carries
  # the original ordered fixture identity so a reschedule cannot reuse a rank.
- out={}
+ # Quarantine contradictory observations of the same fixture ID, even when
+ # only one of the observations has a usable rank.
+ out={};bindings={};blocked=set()
+ tz=dt.timezone(dt.timedelta(hours=7))
  for row in rows:
+  mid=row.get('id')
+  if not isinstance(mid,str) or not mid.strip():continue
+  binding={k:row.get(k) for k in ('provider','aId','bId','start','gender','discipline')}
+  identity=(row.get('date'),binding)
+  if mid in bindings and bindings[mid]!=identity:blocked.add(mid)
+  bindings[mid]=identity
+  if row.get('sourceConflicts') or row.get('supplemental'):blocked.add(mid)
   day=row.get('date')
-  if not day or not row.get('id') or row.get('sourceConflicts') or row.get('supplemental') or not isinstance(row.get('provider'),str) or not row.get('provider'):continue
+  if not day or mid in blocked or not isinstance(row.get('provider'),str) or not row.get('provider'):continue
+  try:
+   kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+   if kickoff.tzinfo is None or kickoff.astimezone(tz).date()!=date(day):continue
+  except (KeyError,TypeError,ValueError,AttributeError,OverflowError):continue
   d=match_discipline(row)
   if not d:continue
   raw=[row.get(k) for k in ('aId','bId')]
-  if any(v is None or str(v) in ('','0','-1','-2','None') for v in raw) or str(raw[0])==str(raw[1]):continue
+  if any(v is None or isinstance(v,bool) or str(v) in ('','0','-1','-2','None') for v in raw) or str(raw[0])==str(raw[1]):continue
   keys=['|'.join([row['provider'],'badminton',row.get('gender') or '',row.get('discipline') or '',str(v)]) for v in raw]
   if not all(k in canonical for k in keys) or canonical[keys[0]]==canonical[keys[1]]:continue
   # Use the identical publication cutoff and fixture-age rules for
   # archive details and daily projections.
   ranks=[as_of(index,canonical[k],d,day,today) for k in keys]
   if any(ranks):
-   out.setdefault(day,{})[row['id']]={'binding':{k:row.get(k) for k in ('provider','aId','bId','start','gender','discipline')},'ranks':ranks}
- return out
+   out.setdefault(day,{})[mid]={'binding':binding,'ranks':ranks}
+ return {day:kept for day,entries in out.items() if (kept:={mid:value for mid,value in entries.items() if mid not in blocked})}
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('csv',type=pathlib.Path);parser.add_argument('--output',type=pathlib.Path,default=STORE);args=parser.parse_args()
