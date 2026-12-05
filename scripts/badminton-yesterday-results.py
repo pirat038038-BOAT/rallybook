@@ -160,14 +160,35 @@ def detail_attempt_selection(candidates,attempts,now):
  retained={k:v.isoformat() for k,v in sorted(valid.items(),key=lambda item:item[1],reverse=True)[:1000]}
  return eligible[0][2] if eligible else None,retained,len(eligible)
 
-def recover_result_detail(original,payload,now,days):
+def detail_shape_counts(detail):
+ # Fixed categories only: never expose raw provider values or arbitrary keys.
+ counts={}
+ for key in ('side1','side2'):
+  side=detail.get(key) if isinstance(detail,dict) else None
+  players=side.get('players') if isinstance(side,dict) else None
+  if not isinstance(players,list):counts['invalid_side_container']=counts.get('invalid_side_container',0)+1;continue
+  for p in players:
+   ref=detail_participant_reference(p)
+   kind=('object_id_and_name' if ref[1] else 'object_id_only') if isinstance(p,dict) and ref else 'invalid_object' if isinstance(p,dict) else ('provider_player_id' if ref[0] else 'name_string') if isinstance(p,str) and ref else 'invalid_string' if isinstance(p,str) else 'other_type'
+   counts[kind]=counts.get(kind,0)+1
+ tour=detail.get('tournament') if isinstance(detail,dict) else None
+ tour_shape='object_id_and_name' if isinstance(tour,dict) and result_tournament_id(tour) and tour.get('name') else 'provider_id_reference' if result_tournament_id(tour) else 'title_candidate' if detail_tournament_label(tour) else 'other'
+ return {'participantTypes':counts,'tournamentShape':tour_shape}
+
+def recover_result_detail(original,payload,now,days,reference=None,diagnostics=None):
  # The documented individual-event endpoint is free for yesterday.
  # Accept only a complete, independently normalized result for the same
  # source event with matching time, tournament, category, and game scores.
  observed=dt.datetime.fromisoformat(payload['meta']['as_of'].replace('Z','+00:00'))
  if observed.tzinfo is None or observed>now+dt.timedelta(seconds=15) or now-observed>dt.timedelta(hours=2):raise ValueError('Unverified detail timestamp')
  detail=payload['data']
+ if diagnostics is not None:diagnostics.update(detail_shape_counts(detail))
+ # Resolve exact stable provider IDs only, using the existing validated
+ # reference index. Never associate a name-only detail with a search hit.
+ detail,proofs=resolve_reference_players(detail,reference or {})
  row=normalize(detail,observed)
+ if proofs:row['playerIdentityEvidence']=sorted(proofs,key=lambda p:(p['side'],p['id']))
+ if diagnostics is not None:diagnostics['referenceResolvedParticipants']=len(proofs)
  if not detail_candidate(original,now,days) or row['date'] not in days:raise ValueError('Unverified detail scope')
  if any(original.get(k)!=detail.get(k) for k in ('id','discipline','status','team_event','sets','games','winner')):raise ValueError('Conflicting detail result')
  original_tour=original.get('tournament')
@@ -236,14 +257,14 @@ def player_reference_index(cache,now):
     index[ident]={'id':ident,'name':name,'source':SEARCH_URL,'checkedAt':stamp.isoformat()}
  return index
 
-def normalize_with_reference(x,now,reference):
+def resolve_reference_players(x,reference):
  # Resolve only exact provider IDs (strings or ID-only objects), and
  # require complete identity on both sides before normalizing the result.
- if not isinstance(x,dict):return normalize(x,now)
+ if not isinstance(x,dict):return x,[]
  sides={};proofs=[]
  for key in ('side1','side2'):
   v=x.get(key)
-  if not isinstance(v,dict) or not isinstance(v.get('players'),list):return normalize(x,now)
+  if not isinstance(v,dict) or not isinstance(v.get('players'),list):return x,[]
   players=[]
   for p in v['players']:
    identity=detail_participant_reference(p)
@@ -254,7 +275,11 @@ def normalize_with_reference(x,now,reference):
     proofs.append(dict(ref,side=key,associationBasis='exact_provider_player_id'))
    else:players.append(p)
   sides[key]=dict(v,players=players)
- row=normalize(dict(x,**sides),now)
+ return dict(x,**sides),proofs
+
+def normalize_with_reference(x,now,reference):
+ prepared,proofs=resolve_reference_players(x,reference)
+ row=normalize(prepared,now)
  if proofs:row['playerIdentityEvidence']=sorted(proofs,key=lambda p:(p['side'],p['id']))
  return row
 
@@ -810,7 +835,9 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
       detail_attempts[detail_attempt_key(candidate)]=now.isoformat()
       cache['resultDetailAttempts']=dict(sorted(detail_attempts.items(),key=lambda item:item[1],reverse=True)[:1000])
       record_attempt('result_detail')
-     row=recover_result_detail(candidate,optional_get('https://api.badmintonapi.com/v1/events/'+candidate['id'],mark_detail),dt.datetime.now(dt.timezone.utc) if request is None else now,days)
+     detail_diagnostics={}
+     report['detailResponseShape']=detail_diagnostics
+     row=recover_result_detail(candidate,optional_get('https://api.badmintonapi.com/v1/events/'+candidate['id'],mark_detail),dt.datetime.now(dt.timezone.utc) if request is None else now,days,reference,detail_diagnostics)
      rows.append(row)
      report['detailRecoveryStatus']='recovered';report['detailRecoveredMatches']=1
      reports.append({'provider':PROVIDER,'scope':'yesterday_result_detail','date':row['date'],'status':'ok','matches':1,'source':URL,'candidateMatches':len(candidates)})

@@ -659,3 +659,27 @@ for original in (summary,dict(summary,tournament={'id':'tr_test','name':' Test '
  except ValueError:pass
  else:raise AssertionError('Contradictory title with matching tournament ID accepted')
 print('PASS: equivalent reconstructed results deduplicate; conflicting identities and supplied tournament titles remain rejected')
+
+# A detail response may itself use reference IDs rather than full objects.
+# Diagnose that shape and recover only with exact known IDs, never names.
+id_detail=dict(match,side1={'players':['pl_a']},side2={'players':[{'id':'pl_b'}]})
+diagnostics={}
+row=Y['recover_result_detail'](summary,{'data':id_detail,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day,ref_index,diagnostics)
+assert row['aId']=='pl_a' and row['bId']=='pl_b' and len(row['playerIdentityEvidence'])==2
+assert diagnostics=={'participantTypes':{'provider_player_id':1,'object_id_only':1},'tournamentShape':'object_id_and_name','referenceResolvedParticipants':2}
+for bad in (dict(match,side1={'players':['Player A']}),dict(match,side1={'players':['pl_missing']}),dict(id_detail,side2={'players':[{'id':'pl_b','name':42}]})):
+ diagnostics={}
+ try:Y['recover_result_detail'](summary,{'data':bad,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day,ref_index,diagnostics)
+ except (ValueError,KeyError,TypeError,AttributeError):pass
+ else:raise AssertionError('Unverified detail participant accepted')
+ assert diagnostics.get('participantTypes') and 'Player A' not in str(diagnostics) and 'pl_missing' not in str(diagnostics)
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[]
+ stamp=ref_clock.isoformat()
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}},'playerSearch':{'test':ref_entry}})
+ def detail_ref_fetch(url):
+  calls.append(url)
+  return {'data':dict(id_detail,tournament=named_detail['tournament']),'meta':{'as_of':stamp}} if '/events/' in url else named_payload
+ rows,reports=Y['collect_free'](ref_clock,ref_day,cache,p/'quota.json',detail_ref_fetch)
+ assert len(calls)==2 and len(rows)==1 and reports[0]['detailResponseShape']['referenceResolvedParticipants']==2
+print('PASS: exact detail ID reference recovery and bounded shape diagnostics without extra requests or name-only bindings')
