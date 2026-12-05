@@ -2,10 +2,11 @@
 
 Official reference: https://developer.sportradar.com/badminton/reference/badminton-daily-summaries
 Trial responses are evaluated in memory only. No fixture output, files,
-artifacts, public data merge, or retry. Live checks require a private
-repository and explicit manual dispatch on the reviewed default branch.
+artifacts, public data merge, or retry. GitHub live checks require a private
+repository and manual dispatch. A separate interactive local check may be
+run on the account owner's private computer, outside CI, for evaluation only.
 """
-import argparse,datetime as dt,json,os,pathlib,re,runpy,urllib.error,urllib.request
+import argparse,datetime as dt,getpass,json,os,pathlib,re,runpy,sys,urllib.error,urllib.request,warnings
 from zoneinfo import ZoneInfo
 
 BASE='https://api.sportradar.com/badminton/trial/v2/en/schedules/'
@@ -107,6 +108,9 @@ def probe(env,day,opener=None,endpoint='daily'):
  if endpoint not in ('daily','rankings'):return 'invalid_endpoint'
  try:req=ranking_request(env.get(KEY_ENV,'')) if endpoint=='rankings' else request_for(day,env.get(KEY_ENV,''))
  except ValueError:return 'not_configured'
+ return evaluate_request(req,endpoint,opener)
+
+def evaluate_request(req,endpoint,opener=None):
  if opener is None:opener=urllib.request.build_opener(NoRedirect()).open
  try:
   with opener(req,timeout=10) as response:
@@ -118,6 +122,36 @@ def probe(env,day,opener=None,endpoint='daily'):
   return {401:'authentication_failed',403:'access_denied',404:'endpoint_unavailable',429:'rate_limited'}.get(exc.code,'http_error')
  except (OSError,ValueError,TypeError,AttributeError,UnicodeError):
   return 'connection_or_schema_failed'
+
+def local_context(env,interactive):
+ # Not an alternative CI entry point. No secrets read from environment,
+ # no redirected console input or output, no scheduled run.
+ return interactive is True and not any(env.get(k) for k in ('CI','GITHUB_ACTIONS','GITHUB_RUN_ID','GITHUB_EVENT_NAME','TF_BUILD','JENKINS_URL','GITLAB_CI'))
+
+def local_ranking_check(env,interactive,expires_at,confirmed,key_reader,now,opener=None):
+ if not local_context(env,interactive):return 'blocked_local_context'
+ if confirmed is not True:return 'evaluation_not_confirmed'
+ lifecycle=runpy.run_path(str(pathlib.Path(__file__).with_name('api-lifecycle.py')))
+ state=lifecycle['evaluate']('sportradar_badminton',{'plan':'trial','expiresAt':expires_at},now)
+ if state['state']!='manual_trial_only':return state['state']
+ try:
+  # Refuse getpass's echoing fallback if the terminal cannot hide input.
+  with warnings.catch_warnings():
+   warnings.simplefilter('error',getpass.GetPassWarning)
+   req=ranking_request(key_reader())
+ except (ValueError,EOFError,KeyboardInterrupt,getpass.GetPassWarning):return 'credential_input_cancelled_or_invalid'
+ return evaluate_request(req,'rankings',opener)
+
+def interactive_ranking_check():
+ interactive=sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty()
+ if not local_context(os.environ,interactive):return 'blocked_local_context'
+ print('Private local evaluation only. No ranking data will be displayed or stored.')
+ try:
+  confirmed=input('Confirm authorized internal trial evaluation (type YES): ')=='YES'
+  if not confirmed:return 'evaluation_not_confirmed'
+  expiry=input('Confirmed trial expiry with timezone (YYYY-MM-DDTHH:MM:SS+07:00): ').strip()
+  return local_ranking_check(os.environ,interactive,expiry,confirmed,lambda:getpass.getpass('Sportradar API key (hidden): '),dt.datetime.now(dt.timezone.utc))
+ except (EOFError,KeyboardInterrupt):return 'cancelled'
 
 def self_test():
  import io
@@ -177,13 +211,38 @@ def self_test():
   try:validate_rankings(bad)
   except ValueError:pass
   else:raise AssertionError('Invalid ranking response accepted')
- print('PASS: one-request trial probe, private context, ranking schema and redacted failures')
+ # Local interactive evaluation does not alter the private GitHub gate.
+ key_reads=[]
+ def local_key():
+  key_reads.append(True)
+  return 'synthetic-test-only'
+ expiry='2026-12-20T00:00:00+07:00'
+ for local_env,terminal,confirmed,end,status in (
+  ({'CI':'true'},True,True,expiry,'blocked_local_context'),
+  ({'GITHUB_ACTIONS':'true'},True,True,expiry,'blocked_local_context'),
+  ({},False,True,expiry,'blocked_local_context'),
+  ({},True,False,expiry,'evaluation_not_confirmed'),
+  ({},True,True,'2026-12-01T00:00:00+07:00','expired'),
+  ({},True,True,'2026-12-20','invalid_policy'),
+  ({},True,True,None,'expiry_unconfirmed')):
+  assert local_ranking_check(local_env,terminal,end,confirmed,local_key,now,ranking_fake)==status
+ assert not key_reads and len(calls)==prior+1
+ assert local_ranking_check({},True,expiry,True,local_key,now,ranking_fake)=='ranking_schema_valid'
+ assert len(key_reads)==1 and len(calls)==prior+2 and calls[-1].full_url==RANKINGS
+ assert probe(dict(env,SPORTRADAR_REPOSITORY_PRIVATE='false'),day,ranking_fake,endpoint='rankings')=='blocked_context'
+ print('PASS: private GitHub and interactive local evaluation, expiry and redacted failures')
 
 if __name__=='__main__':
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument('--self-test',action='store_true')
+ mode=parser.add_mutually_exclusive_group()
+ mode.add_argument('--self-test',action='store_true')
+ mode.add_argument('--local-ranking-check',action='store_true',help='One interactive internal ranking evaluation on a private local computer')
  args=parser.parse_args()
  if args.self_test:self_test()
+ elif args.local_ranking_check:
+  result=interactive_ranking_check()
+  print('Sportradar local ranking trial check:',result)
+  raise SystemExit(0 if result in ('connected_empty_sample','ranking_schema_valid','ranking_schema_partial') else 1)
  else:
   endpoint=os.environ.get('SPORTRADAR_CHECK_ENDPOINT','daily')
   try:day=selected_day(os.environ.get('DATE_OFFSET','0'),dt.datetime.now(dt.timezone.utc)) if endpoint=='daily' else None
