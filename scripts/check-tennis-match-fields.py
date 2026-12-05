@@ -698,3 +698,31 @@ assert queue['profiles'][0]['archivedGenderHint']=='men' and queue['profiles'][0
 assert queue['profiles'][1]['archivedGenderHint'] is None
 assert audit==before
 print('Passed deduplicated profile review priority, independent evidence requirement and wrong archive URL rejection.')
+
+
+# Retained type proof must still refer to the same participant URLs, week and tour.
+fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+fixture['events']['same']={'eventIdentity':'unlinked_source_group','gender':'unconfirmed'}
+r=fixture['matches'][0];r[10]='singles';r[15]='unconfirmed';r[16]={}
+urls=['https://www.tennisexplorer.com/player/retained-'+str(i)+'/' for i in range(2)]
+for key,url in zip(r[3:5],urls):fixture['players'][key]={'url':url}
+proof={'matchId':r[0],'participants':r[3:5],'localDate':fixture['date'],'sourceDate':r[12],
+       'discipline':'singles','rankingDate':'2026-11-30','gender':'men',
+       'players':[{'url':u,'gender':'men','rank':i+1,'rankingDiscipline':'singles','rankingDate':'2026-11-30',
+                   'source':'https://www.tennisexplorer.com/ranking/atp-men/?date=2026-11-30&t=singles'} for i,u in enumerate(urls)]}
+r[16]['singlesTypeEvidence']=proof
+assert fields['singles_type_gender'](fixture,r)=='men'
+for key,value in (('rankingDate','2026-12-07'),('gender','women'),('players',[])):
+    r[16]['singlesTypeEvidence']=dict(proof,**{key:value})
+    assert fields['singles_type_gender'](fixture,r) is None
+for key,value in (('url',urls[1]),('rank',True),('rankingDate','2026-11-02'),('source','https://example.invalid/')):
+    altered=copy.deepcopy(proof);altered['players'][0][key]=value
+    r[16]['singlesTypeEvidence']=altered
+    assert fields['singles_type_gender'](fixture,r) is None
+r[16]['singlesTypeEvidence']=proof
+fixture['players'][r[3]]['url']='https://www.tennisexplorer.com/player/different/'
+assert fields['singles_type_gender'](fixture,r) is None
+fixture['players'][r[3]]['url']=urls[0]
+r[16]['catalogueTournamentConflict']={'reason':'conflict'}
+assert fields['singles_type_gender'](fixture,r) is None
+print('Passed retained type evidence participant, ranking week, source and conflict validation.')

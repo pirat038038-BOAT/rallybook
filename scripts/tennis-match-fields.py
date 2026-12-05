@@ -248,12 +248,67 @@ def apply_singles_type(doc,directory,today):
     return changed
 
 
+def retained_type_gender(doc,row,proof,discipline):
+    """Revalidate retained ranking proof against current participant URLs and week."""
+    if not isinstance(proof,dict) or proof.get('matchId')!=row[0] or proof.get('participants')!=row[3:5] or proof.get('localDate')!=doc['date'] or proof.get('sourceDate')!=row[12] or proof.get('discipline')!=discipline:
+        return None
+    if row[16].get('catalogueTournamentConflict'):
+        return None
+    try:
+        day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
+        week=day-dt.timedelta(days=day.weekday())
+    except (TypeError,ValueError):
+        return None
+    if proof.get('rankingDate')!=week.isoformat():
+        return None
+    expected=[doc['players'].get(key,{}) for key in row[3:5]]
+    teams=proof.get('teams') if discipline=='doubles' else [[v] for v in proof.get('players',[])] if isinstance(proof.get('players'),list) else None
+    if not isinstance(teams,list) or len(teams)!=2:
+        return None
+    genders=[];urls=[]
+    for current,observations in zip(expected,teams):
+        members=current.get('members') if discipline=='doubles' else [current]
+        size=2 if discipline=='doubles' else 1
+        if not isinstance(members,list) or not isinstance(observations,list) or len(members)!=size or len(observations)!=size:
+            return None
+        group=[]
+        for member,obs in zip(members,observations):
+            if not isinstance(member,dict) or not isinstance(obs,dict):
+                return None
+            url=canonical_profile_url(member.get('url'))
+            gender=obs.get('gender');draw=obs.get('rankingDiscipline');date=obs.get('rankingDate')
+            if not url or obs.get('url')!=url or gender not in ('men','women') or draw not in ('singles','doubles') or member.get('gender') not in (None,'','unconfirmed',gender):
+                return None
+            try:
+                age=(week-dt.date.fromisoformat(date)).days
+            except (TypeError,ValueError):
+                return None
+            if age not in (0,7,14,21) or type(obs.get('rank')) is not int or obs['rank']<=0:
+                return None
+            source='https://www.tennisexplorer.com/ranking/'+('atp-men' if gender=='men' else 'wta-women')+'/?date='+date+'&t='+draw
+            if obs.get('source')!=source:
+                return None
+            urls.append(url);group.append(gender)
+        genders.append(sorted(group))
+    if len(set(urls))!=len(urls):
+        return None
+    gender=None
+    if discipline=='singles':
+        if genders==[['men'],['men']]:gender='men'
+        elif genders==[['women'],['women']]:gender='women'
+    else:
+        if genders==[['men','men']]*2:gender='men'
+        elif genders==[['women','women']]*2:gender='women'
+        elif genders==[['men','women']]*2:gender='mixed'
+    declared=[row[15],doc['events'].get(row[2],{}).get('gender'),(row[16].get('catalogueTournament') or {}).get('gender')]
+    if gender and gender==proof.get('gender') and not any(g in ('men','women','mixed') and g!=gender for g in declared):
+        return gender
+    return None
+
+
 def singles_type_gender(doc,row):
     if len(row)<17 or row[10]!='singles' or not isinstance(row[16],dict):return None
-    p=row[16].get('singlesTypeEvidence') or {}
-    if p.get('matchId')==row[0] and p.get('participants')==row[3:5] and p.get('localDate')==doc['date'] and p.get('sourceDate')==row[12] and p.get('discipline')=='singles' and p.get('gender') in ('men','women'):
-        return p['gender']
-    return None
+    return retained_type_gender(doc,row,row[16].get('singlesTypeEvidence'),'singles')
 
 
 def apply_doubles_type(doc,directory,today):
@@ -295,10 +350,7 @@ def apply_doubles_type(doc,directory,today):
 
 def doubles_type_gender(doc,row):
     if len(row)<17 or row[10]!='doubles' or not isinstance(row[16],dict):return None
-    p=row[16].get('doublesTypeEvidence') or {}
-    if p.get('matchId')==row[0] and p.get('participants')==row[3:5] and p.get('localDate')==doc['date'] and p.get('sourceDate')==row[12] and p.get('discipline')=='doubles' and p.get('gender') in ('men','women','mixed'):
-        return p['gender']
-    return None
+    return retained_type_gender(doc,row,row[16].get('doublesTypeEvidence'),'doubles')
 
 
 def catalogue_draw(league):
