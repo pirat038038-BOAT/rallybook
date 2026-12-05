@@ -522,7 +522,7 @@ for tour in ('tr_test',{'id':'tr_test'}):
 for tour in ('Test','tr_other',{'id':'tr_test','name':42},None):
  x=dict(ref_summary,tournament=tour)
  assert Y['tournament_reference'](x,ref_cache,ref_clock)==(x,None)
-for bad in (dict(ref_event,retainedPrevious=True),dict(ref_event,observedAt=(ref_clock-dt.timedelta(days=2)).isoformat()),dict(ref_event,provider='Other'),dict(ref_event,source='https://example.invalid'),dict(ref_event,from='2026-12-02'),dict(ref_event,dateStatus='incomplete_dates')):
+for bad in (dict(ref_event,retainedPrevious=True),dict(ref_event,observedAt=(ref_clock-dt.timedelta(days=2)).isoformat()),dict(ref_event,provider='Other'),dict(ref_event,source='https://example.invalid'),dict(ref_event,**{'from':'2026-12-02'}),dict(ref_event,dateStatus='incomplete_dates')):
  cache={'schema':1,'seasons':{'2026':{'events':[bad]}}}
  assert Y['tournament_reference'](ref_summary,cache,ref_clock)==(ref_summary,None)
 duplicate={'schema':1,'seasons':{'2026':{'events':[ref_event,ref_event]}}}
