@@ -204,7 +204,42 @@ def normalize_with_reference(x,now,reference):
  if proofs:row['playerIdentityEvidence']=sorted(proofs,key=lambda p:(p['side'],p['id']))
  return row
 
-def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_reference=None):
+def tournament_reference(row,cache,now):
+ # A summary may contain a stable tournament reference rather than a
+ # complete object. Resolve only an explicit same-provider ID, never a
+ # name-only match, and only against a unique current calendar edition.
+ if not isinstance(row,dict) or not isinstance(cache,dict) or cache.get('schema')!=1:return row,None
+ raw=row.get('tournament')
+ if isinstance(raw,dict):
+  if raw.get('name') not in (None,''):return row,None
+  ident=raw.get('id')
+ else:ident=raw
+ if not isinstance(ident,str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',ident):return row,None
+ try:
+  start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+  if start.tzinfo is None or start>now:return row,None
+  day=start.astimezone(TZ).date()
+ except (KeyError,ValueError,TypeError,AttributeError):return row,None
+ seasons=cache.get('seasons')
+ if not isinstance(seasons,dict):return row,None
+ matches=[]
+ for season in seasons.values():
+  if not isinstance(season,dict) or not isinstance(season.get('events'),list):continue
+  matches.extend(e for e in season['events'] if isinstance(e,dict) and e.get('id')=='badmintonapi-'+ident)
+ if len(matches)!=1:return row,None
+ e=matches[0]
+ try:
+  stamp=dt.datetime.fromisoformat(e['observedAt'])
+  if stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24):return row,None
+  if e.get('provider')!=PROVIDER or e.get('source')!='https://badmintonapi.com/documentation/calendar' or e.get('retainedPrevious') is not False or e.get('dateStatus')!='confirmed_range':return row,None
+  if not calendar_date(e['from'])<=day<=calendar_date(e['to']):return row,None
+  name=e['name']
+  if not isinstance(name,str) or not name.strip():return row,None
+ except (KeyError,TypeError,ValueError,AttributeError):return row,None
+ proof={'provider':PROVIDER,'source':e['source'],'checkedAt':stamp.isoformat(),'sourceTournamentId':ident,'associationBasis':'exact_provider_tournament_id_and_confirmed_date_range'}
+ return dict(row,tournament={'id':ident,'name':name.strip()}),proof
+
+def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_reference=None,tournament_cache=None):
  key=os.environ.get('BADMINTONAPI_FREE_KEY','')
  approved=os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')=='true'
  if enabled is None:enabled=bool(key.strip()) and approved
@@ -223,10 +258,19 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
  except urllib.error.HTTPError as e:return [],dict(report,status='failed',error='HTTP '+str(e.code))
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:return [],dict(report,status='failed',error=type(e).__name__)
  rows={};conflicts=set();rejected=0;outside=0;reasons={};seen_counts={};shapes={};string_types={}
+ prepared=[tournament_reference(x,tournament_cache,observed) for x in data]
+ tournament_shapes={}
  for x in data:
+  raw=x.get('tournament') if isinstance(x,dict) else None
+  if isinstance(raw,dict):
+   kind='object_with_id_and_name' if isinstance(raw.get('id'),str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',raw['id']) and isinstance(raw.get('name'),str) and raw['name'].strip() else 'object_with_id_only' if isinstance(raw.get('id'),str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',raw['id']) and raw.get('name') in (None,'') else 'other_object'
+  else:kind='provider_tournament_id' if isinstance(raw,str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',raw) else 'other_string' if isinstance(raw,str) else 'missing_or_null' if raw is None else 'other_type'
+  tournament_shapes[kind]=tournament_shapes.get(kind,0)+1
+ for x,tournament_proof in prepared:
   try:
    row=normalize_with_reference(x,observed,player_reference) if player_reference else normalize(x,observed)
    mid=row['id']
+   if tournament_proof:row['tournamentIdentityEvidence']=tournament_proof
    if row['date'] not in days:outside+=1
    if mid in conflicts:raise ValueError('Conflicting ID')
    if mid in rows and rows[mid]!=row:
@@ -263,7 +307,7 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
   for x in data:
    if isinstance(x,dict) and isinstance(x.get('id'),str):counts[x['id']]=counts.get(x['id'],0)+1
   eligibility={}
-  for x in data:
+  for x,_ in prepared:
    ident=x.get('id') if isinstance(x,dict) else None
    if isinstance(ident,str) and 'badmintonapi-badminton-'+ident in rows:continue
    reason='duplicate_event_observation' if isinstance(ident,str) and counts[ident]!=1 else detail_eligibility(x,observed,days)
@@ -272,7 +316,7 @@ def collect(now,days,fetch=None,enabled=None,detail_candidates=None,player_refer
   report['detailEligibilityReasons']=dict(sorted(eligibility.items()))
  accepted=[r for r in rows.values() if r['date'] in days]
  incomplete=bool(meta.get('next_cursor')) or (type(meta.get('total')) is int and meta['total']>len(data)) or (type(meta.get('total_pages')) is int and meta['total_pages']>1)
- return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),rejectedParticipantTypes=dict(sorted(shapes.items())),rejectedParticipantStringTypes=dict(sorted(string_types.items())),referenceRecoveredMatches=sum(bool(r.get('playerIdentityEvidence')) for r in accepted),detailCandidateMatches=len(detail_candidates) if detail_candidates is not None else None,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
+ return accepted,dict(report,status='partial' if rejected or incomplete else 'ok',matches=len(accepted),received=len(data),rejected=rejected,rejectionReasons=dict(sorted(reasons.items())),rejectedParticipantTypes=dict(sorted(shapes.items())),rejectedParticipantStringTypes=dict(sorted(string_types.items())),referenceRecoveredMatches=sum(bool(r.get('playerIdentityEvidence')) for r in accepted),tournamentReferenceShapes=dict(sorted(tournament_shapes.items())),tournamentReferenceResolvedObservations=sum(p is not None for _,p in prepared),tournamentReferenceRecoveredMatches=sum(bool(r.get('tournamentIdentityEvidence')) for r in accepted),detailCandidateMatches=len(detail_candidates) if detail_candidates is not None else None,conflictingIds=len(conflicts),paginationIncomplete=incomplete,outsideWindow=outside,checkedAt=observed.isoformat())
 
 
 # Free results and calendar share a conservative persistent local UTC quota.
@@ -584,9 +628,11 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    mark();return request(url)
   return network(url,on_reserved=mark)
  candidates=[]
- try:reference=player_reference_index(read_json(calendar_path,{'schema':1}),now)
- except (OSError,ValueError,TypeError,KeyError,AttributeError):reference={}
- try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True,detail_candidates=candidates,player_reference=reference)
+ try:
+  reference_cache=read_json(calendar_path,{'schema':1})
+  reference=player_reference_index(reference_cache,now)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):reference_cache={};reference={}
+ try:rows,report=collect(now,days,fetch=lambda:get(URL),enabled=True,detail_candidates=candidates,player_reference=reference,tournament_cache=reference_cache)
  except Deferred as e:rows,report=[],{'provider':PROVIDER,'date':None,'scope':'yesterday UTC results only','status':'deferred','matches':0,'error':str(e)}
  reports=[report]
  report['referencePlayerIds']=len(reference)
