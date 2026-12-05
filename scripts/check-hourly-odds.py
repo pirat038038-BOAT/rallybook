@@ -1137,3 +1137,23 @@ assert doc['matches'][0]['priceInfo']['provider']=='MoviOdds'
 doc={'sport':'badminton','date':'2026-12-05','matches':[dict(sync_row,prices=[1.8,2.1],priceInfo=dict(newer,stage='prematch'))]}
 assert SYNC['apply'](doc,archive,audit_now)['newerRetained']==1
 print('PASS: badminton archive bridge rejects explicit negative identity and contradictory stage evidence')
+
+# One cause per unique active badminton fixture. Distinguish actual verified
+# stale board evidence from incomplete/legacy archived observations.
+gap_board={'date':'2026-12-05','matches':[
+ badminton_row('current',prices=[1.8,2.1],priceInfo=board_quote),
+ badminton_row('archive-only'),
+ badminton_row('stale',priceQuotes=[dict(board_quote,checkedAt='2026-12-05T08:00:00+07:00')]),
+ badminton_row('partial'),
+ badminton_row('absent'),
+ badminton_row('duplicate'),badminton_row('duplicate'),
+ badminton_row('terminal',status='completed')]}
+gap_records=badminton_records('archive-only',identityVerified=True)+badminton_records('partial')[:1]
+gap_audit=R['badminton_price_reconciliation'](gap_board,gap_records,audit_now,True,{})
+assert gap_audit['activeMatches']==6
+assert gap_audit['activeFixtureGapReasons']=={'verified_current':1,'duplicate_fixture':1,'archive_only_current':1,'verified_stale':1,'unverified_or_incomplete':1,'no_observation':1}
+assert sum(gap_audit['activeFixtureGapReasons'].values())==gap_audit['activeMatches']
+assert {r['id']:r['reason'] for r in gap_audit['activeFixtureGaps']}=={'archive-only':'archive_only_current','stale':'verified_stale','partial':'unverified_or_incomplete','absent':'no_observation','duplicate':'duplicate_fixture'}
+assert gap_audit['allVerifiedBoardFresh']==1 and gap_audit['archiveCompleteFresh']==1
+assert 'activeFixtureGapReasons' not in R['badminton_price_reconciliation'](gap_board,[],audit_now,False,{})
+print('PASS: unique active badminton fixture gap causes with unchanged coverage and unknown archive handling')
