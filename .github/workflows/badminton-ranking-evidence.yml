@@ -4,6 +4,8 @@ on:
     paths:
       - "dist/badminton-ranking-center.js"
       - "scripts/check-badminton-ranking-center.cjs"
+      - "scripts/check-badminton-ranking-center.py"
+      - "scripts/build-badminton-ranking-center.py"
       - "scripts/badminton-ranking.py"
       - "scripts/check-badminton-ranking.py"
       - "scripts/build-sports-details.py"
