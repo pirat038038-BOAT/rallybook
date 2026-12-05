@@ -1750,3 +1750,42 @@ with tempfile.TemporaryDirectory() as tmp:
  assert replay_doc==before and p.read_bytes()==raw and list(dist.rglob('*.gz'))==[p]
  assert M['football_retained_mapping_replay'](replay_doc,dist,M['instant']('2026-12-05T03:00:00Z')) is None
 print('PASS retained football replay, no writes, separate observed counts and duplicate quarantine')
+
+
+# Replay context and previous canonical IDs are distinct evidence from current
+# candidate counts. Never treat a changed ID as a confirmed transfer.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp)
+ day='2026-12-09';kick=day+'T12:00:00Z'
+ inputs=[
+ ('1','Old A','Old B','matched','espn-football-1',{}),
+ ('2','New A','New B','matched','espn-football-old',{}),
+ ('3','Lost A','Lost B','matched','espn-football-3',{}),
+ ('4','Team A','Team B','unmatched',None,{'country':'Japan'}),
+ ('5','Next A','Next B','unmatched',None,{'gender':'women'}),
+ ]
+ doc={'sport':'football','checkedAt':'2026-12-05T03:13:00Z','sourceCatalog':[
+  dict(sourceMatchId=i,home=a,away=b,league='Test League',kickoffUtc=kick,state=state,matchId=mid,sourceContext=ctx)
+  for i,a,b,state,mid,ctx in inputs]}
+ rows=[dict(id='espn-football-'+i,a=a,b=b,competition='Test League',start=kick,**extra) for i,a,b,extra in [
+ ('1','Old A','Old B',{}),('2','New A','New B',{}),('4','Team A','Team B',{'country':'France'}),('5','Next A','Next B',{'gender':'men'})]]
+ p=dist/'sports-daily'/'football'/(day+'.json.gz')
+ M['save'](p,{'sport':'football','date':day,'matches':rows})
+ before=copy.deepcopy(doc);raw=p.read_bytes()
+ audit=M['football_retained_mapping_replay'](doc,dist,replay_stamp)
+ assert audit['contextRetainedRows']==5
+ assert audit['canonicalTransitions']=={'sameCanonicalId':1,'changedCanonicalId':1,'previousCanonicalNotBound':1}
+ assert audit['unboundReasons']=={'participant_or_competition_unresolved':1,'context_conflict':2}
+ assert audit['counts'].get('previouslyUnresolvedCandidate',0)==0
+ assert audit['counts']['candidateCanonical']==2 and audit['counts']['notBound']==3
+ assert doc==before and p.read_bytes()==raw
+print('PASS retained context conflicts and canonical ID transition review')
+# Print the actual retained archive replay for CI visibility, without network
+# access, publishing data, or treating identity candidates as live coverage.
+retained=M['read'](M['ROOT']/'data/moviodds-mapping/football.json',{})
+retained_checked=M['instant'](retained.get('checkedAt'))
+if retained_checked:
+ actual=M['football_retained_mapping_replay'](retained,M['D'],retained_checked)
+ if actual:
+  assert sum(actual['counts'].get(k,0) for k in ('candidateCanonical','notBound'))==actual['sourceRows']
+  print('FOOTBALL RETAINED REPLAY AUDIT '+json.dumps(actual,ensure_ascii=False,sort_keys=True))
