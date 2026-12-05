@@ -2077,3 +2077,25 @@ try:decode(b'not gzip','gzip',100)
 except OSError:pass
 else:raise AssertionError('invalid compressed body must fail')
 print('PASS bounded larger football board decoder, gzip magic, exact limits and sport isolation')
+
+
+# Exact reobservation adds only explicit missing market/stage evidence.
+# A different quote time, selection ID, line, price or identity is not proof.
+new={**quotes[0],'sourceSelectionId':'explicit-selection-1'}
+legacy={k:v for k,v in new.items() if k not in ('stage','sourceMarketName')}
+legacy['downloadedAt']='2026-12-04T11:01:00Z'
+old=dict(legacy)
+enrich=M['enrich_reobserved_asian']
+assert enrich(old,new)
+assert old=={**legacy,'stage':'prematch','sourceMarketName':'asian handicap'}
+assert not enrich(old,new)
+assert M['archived_observation_key'](old,'football')==M['archived_observation_key'](new,'football')
+for change in ({'sourceMarketName':'handicap'},{'stage':'inplay'},{'price':2.25},{'line':0.5},
+               {'sourceMatchId':'different'},{'sourceSelectionId':'different'},{'checkedAt':'2026-12-04T11:02:00Z'},
+               {'a':'Different'},{'sourceSelectionId':''},{'observationBasis':'last_price_change'}):
+ candidate=dict(legacy)
+ assert not enrich(candidate,{**new,**change}) and candidate==legacy,change
+for change in ({'sourceMarketName':'handicap'},{'stage':'inplay'}):
+ candidate={**legacy,**change};before=dict(candidate)
+ assert not enrich(candidate,new) and candidate==before
+print('PASS exact reobserved Asian metadata enrichment, idempotence and conflict guards')
