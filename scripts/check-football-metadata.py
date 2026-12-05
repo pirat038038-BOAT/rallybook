@@ -176,9 +176,29 @@ for offset in (14,30):
  far=day+dt.timedelta(days=offset)
  check={**row,'date':far.isoformat(),'start':far.isoformat()+'T12:00:00Z'}
  assert M['football_future_rows']([check],base_days,day,{})==([check],{far})
-for invalid in ({**row,'provider':'Scores24'},{**row,'start':'2026-12-05T12:00:00Z'},{**row,'start':'2026-12-06T12:00:00'},{**row,'aId':'2'},{**row,'status':'unconfirmed'},{**row,'date':'2027-01-02','start':'2027-01-02T12:00:00Z'}):
+for invalid in ({**row,'aId':False},{**row,'bId':'-1'},{**row,'aId':'0'},{**row,'a':' TBD '},{**row,'provider':'Scores24'},{**row,'start':'2026-12-05T12:00:00Z'},{**row,'start':'2026-12-06T12:00:00'},{**row,'aId':'2'},{**row,'status':'unconfirmed'},{**row,'date':'2027-03-03','start':'2027-03-03T12:00:00Z'}):
  assert M['football_future_rows']([normal,invalid],base_days,day,{})==([normal],set())
 assert M['football_future_rows']([row],base_days,day,{'espn-football-42':{'2026-12-05'}})==([],set())
 assert M['football_future_rows']([row,{**row,'date':'2026-12-07','start':'2026-12-07T12:00:00Z'}],base_days,day,{})==([],set())
 assert M['football_future_rows']([],base_days,day,{})==([],set())
 print('PASS football upcoming ESPN rotation, fixed request count, date evidence, retained attempts and duplicate-day quarantine')
+
+# A deep slot needs a recently checked near week plus evidence at D+14 and D+30.
+deep_old={}
+def note(obs,observed_day,scan_day,ts,status='ok'):
+ return M['football_upcoming_observations'](obs,[{'provider':'ESPN','feed':'soccer/all','date':observed_day.isoformat(),'status':status,'accepted':2}],scan_day,ts.isoformat())
+for n in [2,3,4,5,6,7,14,30]:
+ deep_old=note(deep_old,day+dt.timedelta(days=n),day,stamp)
+plan,first=M['football_upcoming_jobs'](jobs,day,2,stamp,deep_old)
+assert first==day+dt.timedelta(days=60) and plan[:2]+plan[3:]==jobs[:2]+jobs[3:] and len(plan)==len(jobs)
+deep_old=note(deep_old,first,day,stamp,'failed')
+assert M['football_upcoming_jobs'](jobs,day,2,stamp+dt.timedelta(hours=1),deep_old)[1] in visited
+tomorrow=day+dt.timedelta(days=1);nextstamp=stamp+dt.timedelta(days=1)
+for n in [2,3,4,5,6,7,14,30]:
+ deep_old=note(deep_old,tomorrow+dt.timedelta(days=n),tomorrow,nextstamp)
+nextjobs=[(*j[:4],j[4]+dt.timedelta(days=1)) for j in jobs]
+assert M['football_upcoming_jobs'](nextjobs,tomorrow,2,nextstamp,deep_old)[1]==tomorrow+dt.timedelta(days=90)
+for offset in (60,90,91):
+ target=day+dt.timedelta(days=offset);r={**row,'date':target.isoformat(),'start':target.isoformat()+'T12:00:00Z'}
+ assert M['football_future_rows']([r],base_days,day,{})==(([r],{target}) if offset<=90 else ([],set()))
+print('PASS D+60/D+90 rotating single-slot budget, rolling cooldown, year transition and D+91 exclusion')
