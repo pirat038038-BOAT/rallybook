@@ -1816,3 +1816,35 @@ with tempfile.TemporaryDirectory() as tmp:
  assert audit['duplicateByLeague']=={'Test League':4}
  assert audit['counts']['candidateCanonical']==1 and audit['counts']['notBound']==4
 print('PASS football replay duplicate priorities and recovery horizons')
+
+
+# Retained Czech top-flight observations. Only the explicit league scope
+# may use these club aliases, and an ambiguous or shifted fixture is rejected.
+for i,(h,a,x,y) in enumerate([
+ ('Sigma Olomouc','SK Artis Brno','Sigma Olomouc','Artis Brno'),
+ ('Slovacko','FK Jablonec','1. Slovacko','Jablonec')]):
+ t='2026-12-05T14:00:00Z'
+ m=dict(id='cz-source-'+str(i),league='Czechia First League',home=h,away=a,kickoff_utc=t)
+ r=dict(id='cz-fixture-'+str(i),competition='Czech Republic. Chance Liga',a=x,b=y,start=t)
+ def lookup(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert lookup(m,[r])['id']==r['id']
+ assert lookup({**m,'home':a,'away':h},[r])['_movioddsReversed']
+ assert not lookup(m,[r,{**r,'id':'duplicate'}])
+ assert not lookup(m,[{**r,'competition':'Czech Republic. Second League'}])
+ assert not lookup(m,[{**r,'sourceConflicts':['test']}])
+ assert not lookup(m,[{**r,'start':'2026-12-05T14:02:00Z'}])
+print('PASS two retained Czech league identities and scope guards')
+
+review_source=dict(id='review',league='UEFA Europa League',home='AZ',away='SK Sturm Graz',kickoff_utc='2026-12-10T17:45:00Z')
+review_rows=[
+ dict(id='espn-football-1',competition='UEFA Europa League, League Phase',a='AZ Alkmaar',b='SK Sturm Graz',start='2026-12-10T17:45:00Z',provider='ESPN',source='https://www.espn.com/soccer/match/1',status='scheduled',priceQuotes=[{'private':'do not copy'}]),
+ dict(id='scores24-football-2',competition='Europa League',a='Sturm',b='AZ',start='2026-12-10T17:45:00Z',provider='Scores24',source='https://scores24.example/match?secret=hidden',status='scheduled')]
+review_index=M['mapping_index'](review_rows,'football')
+review_details=M['football_duplicate_candidate_details'](review_source,review_index)
+assert len(review_details)==2
+assert review_details[0]['reversed'] is False and review_details[1]['reversed'] is True
+assert review_details[0]['source']=='https://www.espn.com/soccer/match/1' and review_details[1]['source'] is None
+assert all(x['kickoffDifferenceSeconds']==0 and 'priceQuotes' not in x for x in review_details)
+assert not M['resolve_board']([review_source],review_rows,'football',{})[1]
+assert M['football_duplicate_candidate_details'](review_source,M['mapping_index'](review_rows[:1],'football'))==[]
+print('PASS bounded duplicate review details, query redaction and no automatic binding')
