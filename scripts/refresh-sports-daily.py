@@ -386,12 +386,18 @@ def badminton_name_key(value):
   if surname and given and all(len(x.rstrip('.'))>1 for x in given.split()):
    v=given+' '+surname
  return identity(v)
+def badminton_title_category(value):
+ # Recognize explicit terminal category words with provider punctuation.
+ # Keep the event edition, location, level and all other title text.
+ if not isinstance(value,str):return '',None,None
+ v=value.strip()
+ title=re.search(r'(?:[,.]\s*|\s+)(?:(men|women|mixed)(?:[,.]\s*|\s+))?(singles|doubles)$',v,re.I)
+ if title:return v[:title.start()].strip(),title[1].lower() if title[1] else None,title[2].lower()
+ gender=re.search(r'[,.]\s*(men|women|mixed)$',v,re.I)
+ if gender:return v[:gender.start()].strip(),gender[1].lower(),None
+ return v,None,None
 def badminton_competition_key(value):
- # Remove only an explicit terminal category label, not year or geography.
- if not isinstance(value,str):return ''
- v=re.sub(r'(?:[,.]\s*|\s+)(?:(?:men|women|mixed)\s+)?(?:singles|doubles)$','',value.strip(),flags=re.I)
- v=re.sub(r'[,.]\s*mixed$','',v,flags=re.I)
- return identity(v)
+ return identity(badminton_title_category(value)[0])
 def badminton_exact_association(a,b):
  # Names, complete kickoff, competition and known category must agree.
  # No fuzzy matching or name-only binding. Unknown fields may be filled.
@@ -406,9 +412,8 @@ def badminton_exact_association(a,b):
  def category(v):
   return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') else None
  def categories(r):
-  v=str(r.get('competition') or '').strip().lower()
-  title=re.search(r'(?:[,.]\s*|\s+)(?:(men|women|mixed)\s+)?(singles|doubles)$',v)
-  explicit={'gender':title[1] if title else 'mixed' if re.search(r'[,.]\s*mixed$',v) else None,'discipline':title[2] if title else None}
+  _,gender,discipline=badminton_title_category(r.get('competition'))
+  explicit={'gender':gender,'discipline':discipline}
   return {k:{x for x in (category(r.get(k)),explicit[k]) if x} for k in explicit}
  ca,cb=categories(a),categories(b)
  return all(len(ca[k]|cb[k])<=1 for k in ca)
