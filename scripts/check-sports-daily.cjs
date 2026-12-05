@@ -559,5 +559,8 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(html.includes('กรณีจำลองบนชุดข้อมูลต้นทางเดิม')&&html.includes('ไม่ใช่ผลเผยแพร่จริง')&&html.includes('2026-12-16'));
  assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,combinedIdentityScenario:{...scenario,scenarioCombined:1320}}}).includes('กรณีจำลองบนชุดข้อมูลต้นทางเดิม'));
  assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,unresolvedDateInventory:[{date:'2026-12-16',unresolved:1,sameDateBoardMissing:2}]}}).includes('วันที่ยังต้องตรวจการจับคู่'));
- console.log('PASS football conditional target scenario and date inventory guards');
+ const breakdown={...replay,unresolvedReasonsByDate:[{date:'2026-12-16',total:1,reasons:{participant_or_competition_unresolved:1}}]};
+ assert(S.footballCoverageHtml({footballRetainedReplay:breakdown}).includes('สาเหตุที่ต้องกู้ข้อมูล แยกตามวันแข่งขัน'));
+ for(const row of [{date:'2026-12-16',total:1,reasons:{unknown:1}},{date:'2026-12-16',total:1,reasons:{participant_or_competition_unresolved:2}},{date:'2026-12-17',total:1,reasons:{participant_or_competition_unresolved:1}}])assert(!S.footballCoverageHtml({footballRetainedReplay:{...breakdown,unresolvedReasonsByDate:[row]}}).includes('สาเหตุที่ต้องกู้ข้อมูล แยกตามวันแข่งขัน'));
+ console.log('PASS football conditional target scenario, date inventory and unresolved reason guards');
 }
