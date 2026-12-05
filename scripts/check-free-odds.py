@@ -1879,3 +1879,26 @@ future=M['football_api_readiness'](ready_last,ready_ledger,ready_stamp-dt.timede
 assert future['attemptedAt'] is None and 'probePages' not in future
 assert M['football_api_readiness']({**ready_last,'blockedDay':'2026-12-05'},ready_ledger,ready_stamp,True,False)['providerDayBlocked']
 print('PASS API-Football aggregate readiness, consent gate, stale probe and quota distinctions')
+
+
+# Football future time alone is not proof that a conflicted or unconfirmed
+# fixture is eligible for a fresh price request.
+priority_stamp=M['instant']('2026-12-05T04:30:00Z')
+priority_rows=[
+ dict(id='espn-football-1',a='A',b='B',provider='ESPN',status='scheduled',start='2026-12-05T05:00:00Z',time='12:00'),
+ dict(id='espn-football-2',a='C',b='D',provider='ESPN',status='scheduled',start='2026-12-05T05:00:00Z',time=None,kickoffConfirmed=False),
+ dict(id='espn-football-3',a='E',b='F',provider='ESPN',status='scheduled',start='2026-12-05T05:00:00Z',time='12:00',sourceConflicts=['test']),
+ dict(id='espn-football-4',a='G',b='H',provider='ESPN',status='unknown',start='2026-12-05T05:00:00Z',time='12:00'),
+ dict(id='espn-football-5',a='I',b='J',provider='ESPN',status='completed',start='2026-12-05T02:00:00Z',time='09:00')]
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-05'
+ M['save'](dist/'sports-daily'/'football'/(day+'.json.gz'),{'matches':priority_rows})
+ result=M['recovery_report']({'football':{'marketCoverage':{'1x2':{},'moneyline':{}}}},day,priority_stamp,dist)['football']
+ assert result['priorityCounts']=={'upcoming_2h':1,'verify_fixture_status':3,'historical_source_only':1}
+ assert result['missingByAction']['explicitAsianHandicap']==result['priorityCounts']
+ assert result['marketGaps']['explicitAsianHandicap']['recoverableMissing']==1
+ assert result['marketGaps']['explicitAsianHandicap']['unconfirmedStatusMissing']==3
+ assert result['marketGaps']['explicitAsianHandicap']['terminalMissing']==1
+ assert result['marketGaps']['explicitAsianHandicap']['gapAfterAllActiveRecovery']==3
+ assert result['activeRecoveryCandidates']==1
+print('PASS football recovery action counts and quarantine of unconfirmed fixtures')

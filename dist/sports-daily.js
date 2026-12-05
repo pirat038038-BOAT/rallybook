@@ -358,6 +358,17 @@ function footballCoverageHtml(report) {
     return '<tr><th>'+label+'</th><td>'+gap(m?.recordedFullMatchCount)+'</td><td>'+gap(m?.freshFullMatchCount)+'</td></tr>';
    }).join('')+'</tbody></table></details>';
  }
+ const recovery=report?.recoveryPlanning?.sports?.football;
+ if(report?.recoveryPlanning?.status==='ok'&&recovery?.marketGaps&&count(odds?.matches)&&odds.matches>0){
+  const labels=[['1X2','1x2'],['Double Chance','doubleChance'],['Asian Handicap','explicitAsianHandicap'],['Handicap รวม','handicap'],['Over/Under','totals'],['Correct Score (มีข้อมูล)','correctScore'],['Odd/Even','oddEven']];
+  const rows=labels.map(([label,k])=>{
+   const v=recovery.marketGaps[k];if(!v)return '';
+   const ns=[v.missing,v.recoverableMissing,v.unconfirmedStatusMissing,v.terminalMissing,v.gapTo80,v.gapAfterAllActiveRecovery];
+   if(!ns.every(count)||ns.some(n=>n>odds.matches)||v.recoverableMissing+v.unconfirmedStatusMissing+v.terminalMissing!==v.missing)return '';
+   return '<tr><th>'+label+'</th><td>'+v.missing+'</td><td>'+v.recoverableMissing+'</td><td>'+v.unconfirmedStatusMissing+'</td><td>'+v.terminalMissing+'</td><td>'+v.gapTo80+'</td><td>'+v.gapAfterAllActiveRecovery+'</td></tr>';
+  }).filter(Boolean);
+  if(rows.length)html+='<details><summary>แผนกู้ข้อมูลราคาที่ขาดตามสถานะแมตช์</summary><p>คำนวณจากฐานหลักและประวัติราคาที่เก็บไว้ · จำนวนที่กู้ได้เชิงทฤษฎีไม่ใช่การรับประกันว่าต้นทางมีราคา · ไม่เรียก API เพิ่ม</p><div class="table-wrap"><table><thead><tr><th>ตลาด</th><th>ขาด</th><th>ยังแข่งขันหรือรอแข่ง</th><th>ต้องยืนยันสถานะ</th><th>ต้องใช้ข้อมูลย้อนหลัง</th><th>ขาดถึง 80%</th><th>ขาดถึง 80% แม้กู้กลุ่มที่ยังแข่งได้ทั้งหมด</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div></details>';
+ }
  // Distinguish near-term overlay coverage from the full source board.
  const horizon=map?.dateCoverage;
  if(horizon?.timezone==='Asia/Bangkok' && horizon.byHorizon && typeof horizon.byHorizon==='object'){
