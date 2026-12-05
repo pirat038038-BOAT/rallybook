@@ -1097,6 +1097,12 @@ def basketball_reviewed_final_proposals(valid,primary):
 # Individually reviewed exact-team schedules, CI 47476296475.
 # Do not generalize Bundesliga 2, BLS or NBA labels across provider leagues.
 BASKETBALL_REVIEWED_SCHEDULE_FIXTURES={
+ # CI 47484785048: one exact opponent and reviewed club-name variant.
+ "524126":{"day":"2026-12-05","leagueId":"85","league":"First League","country":"Serbia","season":"2026-2027","teamIds":[3427,1054],"teams":["Borac Zemun","KK Metalac"],"start":"2026-12-05T16:45:00+00:00","canonicalId":"betapilive-basketball-6ae75f8b7762417de8ad3576","canonicalTeams":["Borac Zemun","Metalac Valjevo"],"competition":"Serbia. BLS","reviewedNameVariant":True},
+ "525952":{"day":"2026-12-05","leagueId":"57","league":"National League","country":"Kazakhstan","season":"2026-2027","teamIds":[1587,766],"teams":["Almaty","Aktobe"],"start":"2026-12-05T10:00:00+00:00","canonicalId":"betapilive-basketball-6b0a2df9cdd963bcfc3fe16c","canonicalTeams":["Almaty Legion","Aktobe"],"competition":"Kazakhstan Championship","reviewedNameVariant":True},
+ "525953":{"day":"2026-12-05","leagueId":"57","league":"National League","country":"Kazakhstan","season":"2026-2027","teamIds":[768,767],"teams":["Atyrau","Astana"],"start":"2026-12-05T14:00:00+00:00","canonicalId":"betapilive-basketball-6b0a2df4cdd963bcfc3fe158","canonicalTeams":["Barsy Atyrau","Astana"],"competition":"Kazakhstan Championship","reviewedNameVariant":True},
+ "521011":{"day":"2026-12-06","leagueId":"123","league":"Prvenstvo BiH","country":"Bosnia-and-Herzegovina","season":"2026-2027","teamIds":[6160,7970],"teams":["Orlovik","Gradina Tesanj"],"start":"2026-12-05T17:00:00+00:00","canonicalId":"betapilive-basketball-6ae8c2647762417de8af3e89","canonicalTeams":["KK Orlovik Nansi","Gradina Tesanj"],"competition":"Bosnia and Herzegovina Championship","reviewedNameVariant":True},
+ "524131":{"day":"2026-12-06","leagueId":"85","league":"First League","country":"Serbia","season":"2026-2027","teamIds":[1673,2489],"teams":["Sloga","Mladost Zemun"],"start":"2026-12-05T18:30:00+00:00","canonicalId":"betapilive-basketball-6b0a4678cdd963bcfc400fdc","canonicalTeams":["Sloga Kraljevo","Mladost Zemun"],"competition":"Serbia. BLS","reviewedNameVariant":True},
  # CI 47484271315: reviewed unique same-time, same-country schedule candidates.
  # Explicit event IDs only; no general aliases or fuzzy production matching.
  "507097":{"day":"2026-12-05","leagueId":"100","league":"SB League","country":"Switzerland","season":"2026-2027","teamIds":[1235,1234],"teams":["Regio Basel","Neuchatel"],"start":"2026-12-05T16:30:00+00:00","canonicalId":"betapilive-basketball-6b0a1f47cdd963bcfc3fbe3c","canonicalTeams":["Starwings Regio Basel","Union Neuchatel"],"competition":"Switzerland. SB League","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
@@ -1195,6 +1201,9 @@ def basketball_reviewed_schedule_proposals(valid,primary):
 # Retained CI 47480246142: both team identities independently recognized
 # by existing scoped aliases. Bind only explicitly reviewed event IDs.
 BASKETBALL_REVIEWED_NCAA_PAIRS={
+ # CI 47484785048: formerly live/stale rows now have equal reported finals.
+ "527500":{"leagueId":"116","day":"2026-12-05","teamIds":[3382,1933],"teams":["Loyola Marymount","Hawaii"],"start":"2026-12-05T03:00:00+00:00","eventId":"401917557","canonicalTeams":["Loyola Marymount Lions","Hawai'i Rainbow Warriors"],"espnIds":["2351","62"],"final":[56,61]},
+ "530651":{"leagueId":"423","day":"2026-12-05","teamIds":[7135,6775],"teams":["San Francisco W","Boise State W"],"start":"2026-12-05T02:00:00+00:00","eventId":"401917739","canonicalTeams":["San Francisco Dons","Boise State Broncos"],"espnIds":["2539","68"],"final":[86,81]},
  # CI 47481083068: individually reviewed remaining school-name variants.
  # Retain exact event IDs and final scores when available; no broad aliases.
  "515565":{"leagueId":"116","day":"2026-12-04","teamIds":[1916,5858],"teams":["Fordham","St. Francis (ILL)"],"start":"2026-12-04T00:00:00+00:00","eventId":"401911204","canonicalTeams":["Fordham Rams","St. Francis (IL) Fighting Saints"],"espnIds":["2230","2595"],"final":[92,43]},
