@@ -4,6 +4,7 @@ in the existing refresh runner, never alongside another writer.
 No API requests or modification of source snapshots.
 """
 import argparse
+import copy
 import datetime as dt
 import json
 import pathlib
@@ -14,6 +15,41 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'))
 M=B['M'];P=B['P']
 
+def verified_delta(before,after,changes):
+    """Only the declared recovered fields and their evidence may differ.
+    Preserve fixture order, all non-target rows and top-level metadata.
+    """
+    allowed={'periodScores','halfScores'}
+    if not isinstance(changes,list):return False
+    targets={}
+    for c in changes:
+        if not isinstance(c,dict) or not isinstance(c.get('canonicalId'),str) or not isinstance(c.get('sourceId'),str) or not isinstance(c.get('fields'),list):return False
+        mid=c['canonicalId'];fields=c['fields']
+        if mid in targets or not fields or not all(isinstance(k,str) and k in allowed for k in fields) or len(set(fields))!=len(fields):return False
+        targets[mid]=c
+    if {k:v for k,v in before.items() if k!='matches'}!={k:v for k,v in after.items() if k!='matches'}:return False
+    old=before['matches'];new=after['matches']
+    if len(old)!=len(new):return False
+    seen=set()
+    for prior,row in zip(old,new):
+        mid=prior.get('id');target=targets.get(mid)
+        if not target:
+            if prior!=row:return False
+            continue
+        if mid in seen or row.get('id')!=mid:return False
+        seen.add(mid)
+        fields=set(target['fields'])
+        permitted=fields|{'fieldEvidence'}|({'halfScoreBasis'} if 'halfScores' in fields else set())
+        if {k:v for k,v in prior.items() if k not in permitted}!={k:v for k,v in row.items() if k not in permitted}:return False
+        previous=prior.get('fieldEvidence') or {};current=row.get('fieldEvidence')
+        if not isinstance(previous,dict) or not isinstance(current,dict):return False
+        if {k:v for k,v in previous.items() if k not in fields}!={k:v for k,v in current.items() if k not in fields}:return False
+        for k in fields:
+            evidence=current.get(k)
+            if row.get(k)==prior.get(k) or not isinstance(evidence,dict) or evidence.get('provider')!='API-Basketball' or evidence.get('source')!=B['G']['SOURCE'] or evidence.get('sourceMatchId')!=target['sourceId'] or evidence.get('basis')!='authorized_exact_fixture' or evidence.get('recoveryMode')!='retained_source_snapshot' or not P['instant'](evidence.get('checkedAt')):return False
+        if 'halfScores' in fields and row.get('halfScoreBasis')!='verified_quarter_sum':return False
+    return seen==set(targets)
+
 def run(day,dist,apply=False,now=None):
     src_path=dist/'basketball-api'/(day+'.json.gz')
     can_path=dist/'sports-daily'/'basketball'/(day+'.json.gz')
@@ -21,10 +57,20 @@ def run(day,dist,apply=False,now=None):
     can,cs=P['read_input'](M['read'],can_path,day,'matches')
     result={'date':day,'sourceInputStatus':ss,'canonicalInputStatus':cs,'dryRun':not apply,'saved':False}
     if ss!='ok' or cs!='ok':return result
+    before=copy.deepcopy(can)
     result.update(B['recover_retained_results'](can,src,now if now is not None else dt.datetime.now(dt.timezone.utc)))
+    if result.get('status')=='ok':
+        result['protectedFieldsVerified']=verified_delta(before,can,result['changes']) and result['changedFixtures']==len(result['changes'])
+        if not result['protectedFieldsVerified']:
+            result['status']='protected_field_validation_failed'
+            return result
     if apply and result.get('status')=='ok' and result.get('changedFixtures'):
+        # Atomic existing writer, followed by an exact decompressed readback.
         M['save'](can_path,can)
-        result['saved']=True
+        saved,readback_status=P['read_input'](M['read'],can_path,day,'matches')
+        result['readbackVerified']=readback_status=='ok' and saved==can
+        result['saved']=result['readbackVerified']
+        if not result['readbackVerified']:result['status']='canonical_readback_failed'
     return result
 
 def recent_dates(now):
