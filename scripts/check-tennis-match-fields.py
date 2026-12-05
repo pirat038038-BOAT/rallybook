@@ -547,3 +547,27 @@ with tempfile.TemporaryDirectory() as tmp:
     r[16]={};r[15]='women'
     assert fields['competition_type_gap_audit'](fixture,directory,dt.date(2026,12,5))['unknownMatches']==0
 print('Passed read-only competition type gap audit, missing publications, duplicate identities and conflict diagnostics.')
+
+
+# Verified archived full names recover UTR location labels, not weekly metadata.
+fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+fixture['events']['same']={'title':'UTR Pro Match Series','gender':'men','url':'https://www.tennisexplorer.com/utr-pro-match-series/2026/atp-men/'}
+fixture['matches'][0][15]='men';fixture['matches'][0][16]={}
+fixture['players']['player/a']['name']='Alpha P.'
+fixture['players']['player/b']['name']='Player Bravo'
+url='https://www.tennisexplorer.com/player/a/'
+source=dict(entry,league='UTR Pro Miami')
+cat=dict(catalogue,sourceCatalog=[source])
+retained={url:{'name':'Player Alpha'}}
+assert not fields['utr_catalogue_locations'](fixture,cat)
+assert not fields['utr_catalogue_locations'](fixture,cat,{url:{'name':'Player Alpha','url':'https://www.tennisexplorer.com/player/wrong/'}})
+assert not fields['utr_catalogue_locations'](fixture,dict(cat,sourceCatalog=[source,dict(source,sourceMatchId='422')]),retained)
+assert not fields['utr_catalogue_locations'](fixture,dict(cat,sourceCatalog=[dict(source,kickoffUtc='2026-12-03T01:01:00Z')]),retained)
+assert fields['apply_utr_locations'](fixture,cat,retained)==1
+assert fixture['matches'][0][16]['utrLocation']['sourceLabel']=='UTR Pro Miami'
+assert fixture['players']['player/a']['name']=='Alpha P.'
+assert fields['quality'](fixture)['metrics']['weeklyIdentity']['known']==0
+assert fields['quality'](fixture)['metrics']['prize']['known']==0
+assert fields['quality'](fixture)['metrics']['surface']['known']==0
+assert fields['apply_utr_locations'](fixture,cat,retained)==0
+print('Passed retained exact profile UTR location recovery with no weekly edition, surface or prize imputation.')
