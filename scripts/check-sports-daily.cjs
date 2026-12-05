@@ -446,3 +446,18 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({footballMapping:{dateCoverage:{...horizon,timezone:'UTC'}}}).includes('ความครอบคลุมตามช่วงวันแข่งขัน'));
  console.log('PASS football horizon dashboard uses explicit Bangkok dates and valid state totals');
 }
+
+
+{
+ const report={footballMapping:{leagueGapsByHorizon:{today:{leagueCount:3,rows:[
+  {league:'No gap',total:5,matched:4,supplemental:0,reviewOnly:0,unmatched:1,gapTo80:0},
+  {league:'<league>',total:5,matched:1,supplemental:1,reviewOnly:1,unmatched:2,gapTo80:2},
+  {league:'Invalid',total:2,matched:2,supplemental:1,reviewOnly:0,unmatched:0,gapTo80:0}
+ ]}}}};
+ const html=S.footballCoverageHtml(report);
+ assert(html.includes('&lt;league&gt;')&&html.includes('2 / 5 (40.0%)')&&html.includes('2 / 3 ลีกต้นทาง'));
+ assert(html.indexOf('&lt;league&gt;')<html.indexOf('No gap'));
+ assert(!html.includes('Invalid'));
+ assert(!S.footballCoverageHtml({footballMapping:{leagueGapsByHorizon:{today:{leagueCount:0,rows:report.footballMapping.leagueGapsByHorizon.today.rows}}}}).includes('ลีกที่ควรเร่งกู้ข้อมูล'));
+ console.log('PASS football league gap UI ranking and validation');
+}
