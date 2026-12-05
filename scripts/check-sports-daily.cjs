@@ -517,3 +517,12 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({coverage:report.coverage,recoveryPlanning:{status:'ok',sports:{football:{marketGaps:{explicitAsianHandicap:{...gaps,missing:239}}}}}}).includes('แผนกู้ข้อมูลราคาที่ขาดตามสถานะแมตช์'));
  console.log('PASS football recovery market gap UI and count validation');
 }
+
+
+{
+ const history={networkRequests:0,historicalBoardFiles:2,visited:2,deferred:0,archiveMissing:1,invalidBoard:0,invalidArchive:0,cacheHit:0,replayed:1,eligibleRows:1,projectedFieldPresence:{handicap:1},changes:{handicap:1}};
+ const html=S.footballCoverageHtml({footballHistoricalRecovery:history});
+ assert(html.includes('ตรวจไฟล์ 2 / 2')&&html.includes('ไม่มีคลังราคา 1')&&html.includes('ความคืบหน้ากู้ราคาย้อนหลัง'));
+ assert(!S.footballCoverageHtml({footballHistoricalRecovery:{...history,visited:3}}).includes('ความคืบหน้ากู้ราคาย้อนหลัง'));
+ console.log('PASS football historical recovery progress UI and count guards');
+}

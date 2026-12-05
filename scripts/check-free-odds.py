@@ -1941,3 +1941,29 @@ with tempfile.TemporaryDirectory() as tmp:
  assert all('asianHandicapQuote' not in r for r in M['read'](board_path,{})['matches'])
  assert archive_path.read_bytes()==original_archive
 print('PASS historical football replay cache, kickoff and duplicate quarantine, archive and result preservation')
+
+
+# Historical recovery health distinguishes cached and missing archive dates
+# from actual changed projections, and never counts a deferred file as done.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-04'
+ bp=dist/'sports-daily'/'football'/(day+'.json.gz')
+ ap=dist/'odds-history'/'football'/(day+'.json.gz')
+ M['save'](bp,{'sport':'football','date':day,'matches':[row]})
+ M['save'](ap,{'sport':'football','date':day,'records':quotes})
+ M['save'](bp.with_name('2026-12-03.json.gz'),{'sport':'football','date':'2026-12-03','matches':[]})
+ M['save'](bp.with_name('2026-12-05.json.gz'),{'sport':'football','date':'2026-12-05','matches':[]})
+ cache={};health={}
+ recover(dist,'2026-12-05',now,cache,progress=health)
+ assert health['historicalBoardFiles']==2 and health['visited']==2 and health['deferred']==0
+ assert health['archiveMissing']==1 and health['replayed']==1 and health['cacheHit']==0
+ assert health['eligibleRows']==1 and health['projectedFieldPresence']['handicap']==1
+ assert health['changes']=={'handicap':1} and health['networkRequests']==0
+ second={}
+ assert recover(dist,'2026-12-05',now,cache,progress=second)=={}
+ assert second['cacheHit']==1 and second['replayed']==0 and second['changes']=={}
+ assert second['projectedFieldPresence']['handicap']==1
+ deferred={}
+ recover(dist,'2026-12-05',now,cache,deadline=0,progress=deferred)
+ assert deferred['visited']==0 and deferred['deferred']==2 and deferred['eligibleRows']==0
+print('PASS historical football progress, cache, missing archive and deadline accounting')

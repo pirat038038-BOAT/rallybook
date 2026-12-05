@@ -199,21 +199,32 @@ def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 def save(path,doc):
     tmp=path.with_suffix('.tmp');tmp.write_bytes(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));tmp.replace(path)
-def recover_football_history(dist, today, now, cache=None, deadline=None):
+def recover_football_history(dist, today, now, cache=None, deadline=None, progress=None):
     """Replay retained full-match observations into existing historical boards only."""
     result = {}
     boards = dist/'sports-daily'/'football'
-    for path in sorted(boards.glob('????-??-??.json.gz'), reverse=True):
+    paths = [p for p in sorted(boards.glob('????-??-??.json.gz'), reverse=True) if p.name[:10] < today]
+    counts = collections.Counter(); projected_counts = collections.Counter(); totals = collections.Counter(); dates = []
+    def record_day(day, rows, state):
+        counts[state] += 1
+        ids = collections.Counter(r.get('id') for r in rows)
+        eligible = [r for r in rows if r.get('id') and ids[r['id']] == 1 and not r.get('sourceConflicts') and not PENDING_ESPN(r)]
+        totals['rows'] += len(rows); totals['eligible'] += len(eligible)
+        fields = {market: sum(isinstance(r.get(field), dict) and bool(r[field]) for r in eligible) for market, (field, _) in FOOTBALL_MARKETS.items()}
+        projected_counts.update(fields)
+        if len(dates) < 60: dates.append({'date':day,'state':state,'eligibleRows':len(eligible),'projectedFieldPresence':fields})
+    for path in paths:
         if deadline is not None and time.monotonic() >= deadline:
             break
+        counts['visited'] += 1
         day = path.name[:10]
-        if day >= today:
-            continue
         archive_path = dist/'odds-history'/'football'/path.name
         if not archive_path.is_file():
+            counts['archiveMissing'] += 1
             continue
         board = read(path)
-        if board.get('sport') != 'football' or board.get('date') != day or not isinstance(board.get('matches'), list):
+        if not isinstance(board, dict) or board.get('sport') != 'football' or board.get('date') != day or not isinstance(board.get('matches'), list):
+            counts['invalidBoard'] += 1
             continue
         rows = [row for row in board['matches'] if row.get('date') == day]
         # Other jobs update check times on old days. Only identity, conflicting
@@ -225,9 +236,11 @@ def recover_football_history(dist, today, now, cache=None, deadline=None):
         if cache is not None:
             archive_hash = hashlib.sha256(archive_path.read_bytes()).hexdigest()
             if cache.get(day) == [3, archive_hash, board_hash()]:
+                record_day(day, rows, 'cacheHit')
                 continue
         archive = read(archive_path)
-        if archive.get('sport') != 'football' or archive.get('date') != day or not isinstance(archive.get('records'), list):
+        if not isinstance(archive, dict) or archive.get('sport') != 'football' or archive.get('date') != day or not isinstance(archive.get('records'), list):
+            counts['invalidArchive'] += 1
             continue
         projections = [dict(row) for row in rows]
         football_market_quotes(projections, archive['records'], now)
@@ -252,6 +265,17 @@ def recover_football_history(dist, today, now, cache=None, deadline=None):
         if cache is not None:
             cache[day] = [3, archive_hash, board_hash()]
         result[day] = dict(additions)
+        record_day(day, rows, 'replayed')
+    if progress is not None:
+        changes = collections.Counter()
+        for row in result.values(): changes.update(row)
+        progress.update({'checkedAt':now.isoformat(),'beforeDate':today,'historicalBoardFiles':len(paths),
+            'visited':counts['visited'],'deferred':len(paths)-counts['visited'],
+            'archiveMissing':counts['archiveMissing'],'invalidBoard':counts['invalidBoard'],'invalidArchive':counts['invalidArchive'],
+            'cacheHit':counts['cacheHit'],'replayed':counts['replayed'],'eligibleRows':totals['eligible'],'inspectedRows':totals['rows'],
+            'projectedFieldPresence':dict(projected_counts),'changes':dict(changes),'dates':dates,
+            'dateDetailsTruncated':counts['cacheHit']+counts['replayed']>len(dates),
+            'measurement':'projected field presence on visited eligible historical rows with archive; not new quote collection or verified all-market coverage','networkRequests':0})
     return result
 
 
@@ -278,11 +302,14 @@ if __name__=='__main__':
                 now=dt.datetime.now(dt.timezone.utc)
                 state=ROOT/'data/football-history-projection.json'
                 cache=json.loads(state.read_text()) if state.exists() else {}
-                results=recover_football_history(D,now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat(),now,cache,time.monotonic()+60)
+                progress={}
+                results=recover_football_history(D,now.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat(),now,cache,time.monotonic()+60,progress)
                 tmp=state.with_suffix('.tmp')
                 tmp.write_text(json.dumps(cache,sort_keys=True,separators=(',',':')))
                 tmp.replace(state)
-                print(json.dumps(results))
+                health=D/'sports-daily'/'football-history-recovery-health.json'
+                tmp=health.with_suffix('.tmp');tmp.write_text(json.dumps(progress,ensure_ascii=False,separators=(',',':')));tmp.replace(health)
+                print(json.dumps({'changesByDate':results,'progress':progress},ensure_ascii=False))
             elif sys.argv[1:]:
                 raise SystemExit('Unknown bridge arguments')
             else:
