@@ -21,6 +21,31 @@ class Scope(unittest.TestCase):
    for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']}):
     self.assertEqual(review([f],[{**r,**changes}]),{})
    self.assertEqual(review([f],[r,{**r,'id':'other'}]),{})
+ def test_reviewed_schedule_fixture_revalidation(self):
+  for sid,e in I['BASKETBALL_REVIEWED_SCHEDULE_FIXTURES'].items():
+   f={'id':sid,'leagueId':e['leagueId'],'league':e['league'],'country':e['country'],'season':e['season'],'homeId':e['teamIds'][0],'awayId':e['teamIds'][1],'home':e['teams'][0],'away':e['teams'][1],'kickoff_utc':e['start'],'status':'NS','reportedTotal':None,'sport':I['M']['SPORTS']['basketball']}
+   r={'id':e['canonicalId'],'date':e['day'],'start':e['start'],'competition':e['competition'],'country':e['country'],'a':e['canonicalTeams'][0],'b':e['canonicalTeams'][1],'status':'scheduled','score':[None,None]}
+   review=I['basketball_reviewed_schedule_proposals']
+   self.assertIn(sid,review([f],[r]))
+   for changes in ({'id':'other'},{'season':'2024'},{'leagueId':'999'},{'homeId':99999},{'status':'FT'},{'reportedTotal':[1,2]},{'kickoff_utc':'2026-12-01T01:00:00+00:00'}):
+    self.assertEqual(review([{**f,**changes}],[r]),{})
+   for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']},{'status':'postponed'},{'competition':'Other League'},{'country':'China'}):
+    self.assertEqual(review([f],[{**r,**changes}]),{})
+   self.assertEqual(review([f],[r,{**r,'id':'duplicate'}]),{})
+   final_f={**f,'status':'FT','reportedTotal':[80,71]}
+   final_r={**r,'status':'completed','score':['80','71']}
+   self.assertIn(sid,review([final_f],[final_r]))
+   self.assertEqual(review([final_f],[{**final_r,'score':[81,71]}]),{})
+   self.assertEqual(review([{**final_f,'reportedTotal':[80,80]}],[{**final_r,'score':[80,80]}]),{})
+ def test_turkey_tbl_crosswalk(self):
+  g,r=sample();g['country']['name']='Turkey';g['league'].update(id=102,name='TBL')
+  g['teams']={'home':{'id':3191,'name':'CO Basket'},'away':{'id':1268,'name':'Buyukcekmece'}}
+  r.update(country='Turkey',competition='Turkey. TBL',a='Cedi Osman BK',b='Buyukcekmece',gender='men')
+  self.assertIn(str(g['id']),I['eligible_links']([g],[r],'basketball'))
+  for changes in ({'gender':'women'},{'competition':'Turkey. TB2L'},{'status':'postponed'},{'sourceConflicts':['test']}):
+   self.assertEqual(I['eligible_links']([g],[{**r,**changes}],'basketball'),{})
+  bad=copy.deepcopy(g);bad['teams']['home']['id']=999999
+  self.assertEqual(I['eligible_links']([bad],[r],'basketball'),{})
  def test_fourth_international_crosswalk(self):
   for country,lid,league,comp,aid,a,bid,b,ca,cb in [
    ('Czech Republic',32,'NBL','Czech Republic. NBL',451,'USK Prague',2618,'Plzen','USK Prague','Lokomotiva Plzen'),

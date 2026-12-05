@@ -114,6 +114,8 @@ BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("GE","39","Superleague")]=tuple(dict.from
 BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("DK","129","Denmark Cup")]=tuple(dict.fromkeys(BASKETBALL_DEC05_INTERNATIONAL_SCOPES.get(("DK","129","Denmark Cup"),())+("Denmark Cup",)))
 # Kazakhstan Higher League: retained final and next exact-start fixture, CI 47475453773.
 BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("KZ","396","Higher League")]=("Kazakhstan. Higher League",)
+# Retained Turkish TBL schedule: explicit league ID, not a generic league rename.
+BASKETBALL_DEC05_INTERNATIONAL_SCOPES[("TR","102","TBL")]=("Turkey. TBL",)
 for scope,labels in BASKETBALL_DEC05_INTERNATIONAL_SCOPES.items():
  BASKETBALL_SCOPED_LEAGUES[scope]=tuple(dict.fromkeys(BASKETBALL_SCOPED_LEAGUES.get(scope,())+labels))
 def basketball_country_qualified_league(f,row):
@@ -386,6 +388,8 @@ for scope,aliases in {
 }.items():
  for team_id,names in aliases.items():
   BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).setdefault(team_id,names)
+# Observed same-start Turkish TBL opponent evidence, CI 47476296475.
+BASKETBALL_TEAM_ALIASES.setdefault(("TR","102","TBL"),{}).setdefault(3191,("CO Basket","Cedi Osman BK"))
 def basketball_ncaa_gender_ok(f,row):
  # NCAA provider league IDs explicitly distinguish the two competitions.
  # Apply to every binding path, including the shared exact-name resolver.
@@ -1032,6 +1036,44 @@ def basketball_reviewed_final_proposals(valid,primary):
   proposals[sid]={**r,'_movioddsReversed':e['reversed'],'_movioddsMappingMode':'api_basketball_reviewed_final_fixture'}
  return proposals
 
+# Individually reviewed exact-team schedules, CI 47476296475.
+# Do not generalize Bundesliga 2, BLS or NBA labels across provider leagues.
+BASKETBALL_REVIEWED_SCHEDULE_FIXTURES={
+ "502233":{"day":"2026-12-06","leagueId":"42","league":"Pro A","country":"Germany","season":"2026-2027","teamIds":[556,583],"teams":["Nurnberger","OrangeAcademy"],"start":"2026-12-05T17:30:00+00:00","canonicalId":"betapilive-basketball-6b0a2f70cdd963bcfc3fe4d6","canonicalTeams":["Nurnberger","Orange Academy"],"competition":"Germany. Bundesliga 2"},
+ "524133":{"day":"2026-12-06","leagueId":"85","league":"First League","country":"Serbia","season":"2026-2027","teamIds":[5173,1058],"teams":["Zlatibor","OKK Beograd"],"start":"2026-12-05T17:00:00+00:00","canonicalId":"betapilive-basketball-6ae75f8b7762417de8ad3580","canonicalTeams":["Zlatibor","OKK Beograd"],"competition":"Serbia. BLS"},
+ "535658":{"day":"2026-12-06","leagueId":"422","league":"NBA Cup","country":"USA","season":"2026","teamIds":[140,133],"teams":["Detroit Pistons","Boston Celtics"],"start":"2026-12-06T00:30:00+00:00","canonicalId":"espn-basketball-401909452","canonicalTeams":["Detroit Pistons","Boston Celtics"],"competition":"National Basketball Association"},
+ "535659":{"day":"2026-12-06","leagueId":"422","league":"NBA Cup","country":"USA","season":"2026","teamIds":[156,146],"teams":["Portland Trail Blazers","Memphis Grizzlies"],"start":"2026-12-06T03:00:00+00:00","canonicalId":"espn-basketball-401909453","canonicalTeams":["Portland Trail Blazers","Memphis Grizzlies"],"competition":"National Basketball Association"},
+}
+def basketball_reviewed_schedule_proposals(valid,primary):
+ proposals={}
+ for f in valid:
+  sid=str(f['id']);e=BASKETBALL_REVIEWED_SCHEDULE_FIXTURES.get(sid)
+  if not e:continue
+  if (f.get('leagueId'),f.get('league'),f.get('season'),f.get('country'))!=(e['leagueId'],e['league'],e['season'],e['country']):continue
+  if [f.get('homeId'),f.get('awayId')]!=e['teamIds'] or [f.get('home'),f.get('away')]!=e['teams']:continue
+  stamp=instant(f.get('kickoff_utc'))
+  if not stamp or stamp!=instant(e['start']) or stamp.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=e['day']:continue
+  ordered=[M['textkey'](v) for v in e['canonicalTeams']]
+  if ordered!=[M['textkey'](v) for v in e['teams']] or not all(ordered) or len(set(ordered))!=2:continue
+  candidates=[r for r in primary if instant(r.get('start'))==stamp and {M['textkey'](r.get('a')),M['textkey'](r.get('b'))}==set(ordered)]
+  if len(candidates)!=1:continue
+  r=candidates[0]
+  if r.get('id')!=e['canonicalId'] or r.get('date')!=e['day'] or r.get('sourceConflicts'):continue
+  if M['country_key'](r.get('country'))!=M['country_key'](e['country']) or r.get('competition')!=e['competition']:continue
+  if [r.get('a'),r.get('b')]!=e['canonicalTeams'] or M['textkey'](r.get('gender')) not in ('','men','male','m'):continue
+  # Revalidate both states on every refresh. A completed fixture needs
+  # independently reported, equal non-tied final scores; no live-state link.
+  total=f.get('reportedTotal');score=r.get('score')
+  if f.get('status')=='NS' and r.get('status')=='scheduled':
+   if total is not None or score not in (None,[None,None]):continue
+  elif f.get('status') in ('FT','AOT') and r.get('status')=='completed':
+   if not isinstance(total,list) or len(total)!=2 or any(type(v) is not int or not 0<=v<10000 for v in total) or total[0]==total[1]:continue
+   if not isinstance(score,list) or len(score)!=2 or not all(type(v) is int or isinstance(v,str) and v.isascii() and v.isdecimal() and len(v)<5 for v in score):continue
+   if total!=[int(v) for v in score]:continue
+  else:continue
+  proposals[sid]={**r,'_movioddsReversed':False,'_movioddsMappingMode':'api_basketball_reviewed_schedule_fixture'}
+ return proposals
+
 def resolve_games(sources,primary,sport):
  valid,links,reasons=M['resolve_board'](sources,primary,sport,{})
  if sport!='basketball':return valid,links,reasons
@@ -1121,6 +1163,15 @@ def resolve_games(sources,primary,sport):
  for sid,row in reviewed.items():
   if sid in links or sid in reasons or counts[sid]!=1:continue
   if row_counts[row['id']]!=1 or reviewed_targets[row['id']]!=1 or row['id'] in occupied or base_proposals[row['id']]-{sid}:continue
+  if source_identities[M['identity'](by_id[sid].get('home'),by_id[sid].get('away'),by_id[sid].get('kickoff_utc'))]!=1:continue
+  links[sid]=row
+  occupied.add(row['id'])
+ # Exact reviewed schedules are additive and use the same global vetoes.
+ scheduled=basketball_reviewed_schedule_proposals(valid,primary)
+ schedule_targets=Counter(r['id'] for r in scheduled.values())
+ for sid,row in scheduled.items():
+  if sid in links or sid in reasons or counts[sid]!=1:continue
+  if row_counts[row['id']]!=1 or schedule_targets[row['id']]!=1 or row['id'] in occupied or base_proposals[row['id']]-{sid}:continue
   if source_identities[M['identity'](by_id[sid].get('home'),by_id[sid].get('away'),by_id[sid].get('kickoff_utc'))]!=1:continue
   links[sid]=row
   occupied.add(row['id'])
