@@ -1025,3 +1025,21 @@ for right in ({'name':'Book-A','id':7},{'name':'Book A','id':8}):
 raw=exact_sample({'name':'Book A'},{'name':'book a'},'volleyball')
 assert MKT['quote'](raw,'volleyball',exact_ctx,guard_now.isoformat())['sameBookmaker'] is False
 print('PASS: badminton exact-source labels share quality rules without inventing names or merging conflicting bookmaker IDs')
+
+# Same-source retention and final selector must use the same evidence
+# policy as the exact parser. Never refresh an existing observation's time.
+same_source=dict(named,source=unnamed['source'],sides=[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book  a'}])
+state3={'offers':{board_row['id']:[same_source]}}
+assert retain(state3,board_row,unnamed)==1
+assert state3['offers'][board_row['id']]==[unnamed,same_source]
+assert same_source['checkedAt']==named['checkedAt'] and unnamed['sides'][0]['bookmaker'] is None
+row3=dict(board_row,prices=[None,None],priceQuotes=state3['offers'][board_row['id']])
+assert selector(row3,guard_now)['priceInfo']==same_source
+assert selector(row3,guard_now)['prices']==[1.8,2.1]
+for old in (dict(same_source,source='https://scores24.live/en/badminton/m-other'),dict(same_source,checkedAt='2026-12-05T08:00:00+07:00'),dict(same_source,sourceMatchId='other'),dict(same_source,rowBinding=dict(board_bind,bId='wrong'))):
+ state3={'offers':{board_row['id']:[old]}}
+ assert retain(state3,board_row,unnamed)==0
+for incoming in (dict(unnamed,sameBookmaker=False),dict(unnamed,source='https://example.invalid/m-test')):
+ state3={'offers':{board_row['id']:[same_source]}}
+ assert retain(state3,board_row,incoming)==0
+print('PASS: badminton selector and same exact-source retention preserve valid independent evidence')
