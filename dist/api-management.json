@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-05T10:09:47.794970+00:00",
+  "generatedAt": "2026-12-05T11:08:35.322583+00:00",
   "accounts": [
     {
       "id": "sportradar_badminton",
@@ -32,8 +32,8 @@
       "localQuota": {
         "scope": "UTC day",
         "limit": 90,
-        "used": 41,
-        "remaining": 49
+        "used": 45,
+        "remaining": 45
       }
     },
     {
@@ -52,8 +52,8 @@
       "localQuota": {
         "scope": "UTC day",
         "limit": 45,
-        "used": 20,
-        "remaining": 25
+        "used": 22,
+        "remaining": 23
       }
     },
     {
@@ -149,14 +149,14 @@
         {
           "scope": "UTC day reservations",
           "limit": 120,
-          "used": 55,
-          "remaining": 65
+          "used": 60,
+          "remaining": 60
         },
         {
           "scope": "UTC month reservations",
           "limit": 4000,
-          "used": 355,
-          "remaining": 3645
+          "used": 360,
+          "remaining": 3640
         },
         {
           "scope": "UTC hour reservations",
@@ -187,14 +187,14 @@
         {
           "scope": "UTC day reservations",
           "limit": 120,
-          "used": 40,
-          "remaining": 80
+          "used": 44,
+          "remaining": 76
         },
         {
           "scope": "UTC month reservations",
           "limit": 3600,
-          "used": 245,
-          "remaining": 3355
+          "used": 249,
+          "remaining": 3351
         },
         {
           "scope": "UTC hour reservations",
@@ -236,11 +236,11 @@
         {
           "name": "Betapilive",
           "states": [
-            "failed"
+            "partial"
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-05T17:04:10.276438+07:00"
+      "sourceSnapshotAt": "2026-12-05T18:02:49.412033+07:00"
     },
     "basketball": {
       "fallbackCandidates": [
@@ -265,11 +265,11 @@
         {
           "name": "Betapilive",
           "states": [
-            "failed"
+            "partial"
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-05T17:04:10.276438+07:00"
+      "sourceSnapshotAt": "2026-12-05T18:02:49.412033+07:00"
     },
     "volleyball": {
       "fallbackCandidates": [
@@ -294,11 +294,11 @@
         {
           "name": "Betapilive",
           "states": [
-            "failed"
+            "partial"
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-05T17:04:10.276438+07:00"
+      "sourceSnapshotAt": "2026-12-05T18:02:49.412033+07:00"
     },
     "badminton": {
       "fallbackCandidates": [
@@ -318,7 +318,7 @@
         {
           "name": "Betapilive",
           "states": [
-            "deferred"
+            "ok"
           ]
         },
         {
@@ -328,7 +328,7 @@
           ]
         }
       ],
-      "sourceSnapshotAt": "2026-12-05T17:04:10.276438+07:00"
+      "sourceSnapshotAt": "2026-12-05T18:02:49.412033+07:00"
     }
   },
   "policy": "Existing independent collectors continue under their own permissions and quota limits; no automatic paid upgrade. Dates must be confirmed by administrator."
