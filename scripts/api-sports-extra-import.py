@@ -1103,6 +1103,13 @@ def basketball_reviewed_final_proposals(valid,primary):
 # Individually reviewed exact-team schedules, CI 47476296475.
 # Do not generalize Bundesliga 2, BLS or NBA labels across provider leagues.
 BASKETBALL_REVIEWED_SCHEDULE_FIXTURES={
+ # Exact retained fixtures from CI 47497004085, corroborated by federation/team schedules.
+ # https://www.fpb.pt/calendario/clube_127/ ; https://www.fpb.pt/equipa/equipa_52297/
+ "505989":{"day":"2026-12-06","leagueId":"261","league":"Proliga","country":"Portugal","season":"2026-2027","teamIds":[932,3919],"teams":["Barreirense","Benfica Lisboa B"],"start":"2026-12-05T18:30:00+00:00","canonicalId":"betapilive-basketball-6b0a450ecdd963bcfc400e1a","canonicalTeams":["Barreirense","S.L. Benfica U23"],"competition":"Portugal. Proliga","gender":"men","reviewedNameVariant":True},
+ # https://ks.rs.ba/en/%D0%BF%D1%80%D0%B2%D0%B5%D0%BD%D1%81%D1%82%D0%B2%D0%BE-%D0%B1%D0%B8%D1%85-maxbet-%D0%BB%D0%B8%D0%B3%D0%B0/
+ "521009":{"day":"2026-12-06","leagueId":"123","league":"Prvenstvo BiH","country":"Bosnia-and-Herzegovina","season":"2026-2027","teamIds":[3010,5660],"teams":["Borac Banja Luka","Slavija"],"start":"2026-12-05T18:30:00+00:00","canonicalId":"betapilive-basketball-6ae8c2647762417de8af3e87","canonicalTeams":["Borac Banja Luka","Slavija 1996 Sarajevo"],"competition":"Bosnia and Herzegovina Championship","gender":"men","reviewedNameVariant":True},
+ # https://dunk.lt/rungtynes/kauno-omega-tauras-lsu-palangos-palanga-3498/
+ "523886":{"day":"2026-12-05","leagueId":"61","league":"NKL","country":"Lithuania","season":"2026-2027","teamIds":[6580,808],"teams":["Omega-Tauras","BC Olimpas Palanga"],"start":"2026-12-05T15:00:00+00:00","canonicalId":"betapilive-basketball-6b0a9103cdd963bcfc40975f","canonicalTeams":["Omega-Tauras-LSU","Palangos Palanga"],"competition":"Lithuania. NKL","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
  # Individually reviewed retained fixtures from CI 47496458630; independent schedule/club-name corroboration.
  # https://statshub.sportradar.com/sportradar/en/sport/2/team/1397052?seasonId=146144&tournamentId=38919
  "519170":{"day":"2026-12-05","leagueId":"103","league":"TB2L","country":"Turkey","season":"2026-2027","teamIds":[1304,3204],"teams":["Manisa","Tesvikiye"],"start":"2026-12-05T14:00:00+00:00","canonicalId":"betapilive-basketball-6ae5cd037762417de8aa1d55","canonicalTeams":["Manisa BBSK","Tesvikiye SK"],"competition":"Turkey. Second League","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
