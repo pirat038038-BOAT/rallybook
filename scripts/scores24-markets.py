@@ -23,13 +23,48 @@ def badminton_selection_issue(selections):
   live_flags.append(live)
  if any(live_flags) and not all(live_flags):return 'mixed_winner_stage',False
  return None,all(live_flags)
+def badminton_named_pair(markets):
+ # Multiple bookmakers can be returned in one exact event response.
+ # Recover only one unambiguous named pair, never assemble opposing
+ # selections from different books or discard conflicting same-book rows.
+ if not isinstance(markets,list):return None
+ groups=defaultdict(lambda:defaultdict(list))
+ for m in markets:
+  if not isinstance(m,dict) or m.get('name') not in ('w1','w2'):continue
+  book=m.get('bookmaker')
+  if not isinstance(book,dict):continue
+  key=BADMINTON_QUALITY['bookmaker_key'](book.get('name'))
+  if not key or key=='undefined':continue
+  group=groups[key][m['name']]
+  if m not in group:group.append(m)
+ pairs=[]
+ for group in groups.values():
+  if any(len(group.get(k,[]))!=1 for k in ('w1','w2')):continue
+  selected={k:group[k][0] for k in ('w1','w2')}
+  sides=list(selected.values())
+  if any(m.get('bookmakerStatus')=='not_disclosed' or type(m.get('value')) not in (int,float) or not 1<m['value']<100000 for m in sides):continue
+  issue,_=badminton_selection_issue(sides)
+  if issue:continue
+  ids={str(m['bookmaker']['id']).strip() for m in sides if type(m['bookmaker'].get('id')) in (str,int) and str(m['bookmaker']['id']).strip()}
+  if len(ids)>1:continue
+  pairs.append(selected)
+ return pairs[0] if len(pairs)==1 else None
 def quote(raw,sport,ctx,checked):
  slug=ctx['source'].rstrip('/').split('/m-',1)[-1]
  if raw.get('sport_slug')!=SLUG[sport] or raw.get('slug')!=slug or str(raw.get('id'))!=ctx.get('providerMatchId'):raise ValueError('Public quote event/sport/slug identity mismatch')
  original=ctx.get('sourceTeamIds');ordered=ctx.get('teamIds')
  if len(original or [])!=2 or len(set(original))!=2 or sorted(original)!=sorted(ordered or []):raise ValueError('Unconfirmed price A/B orientation')
  markets={};sides=[]
- for m in raw.get('markets',[]):
+ inputs=raw.get('markets',[])
+ if sport=='badminton' and isinstance(inputs,list):
+  # Keep the ordinary single-pair path, including unattributed quotes.
+  # Only resolve duplicates when exactly one named group is complete.
+  by_side={k:[m for m in inputs if isinstance(m,dict) and m.get('name')==k] for k in ('w1','w2')}
+  if any(v and any(m!=v[0] for m in v[1:]) for v in by_side.values()):
+   pair=badminton_named_pair(inputs)
+   if pair is None:raise ValueError('Conflicting public market selections')
+   inputs=list(pair.values())+[m for m in inputs if isinstance(m,dict) and m.get('name')=='x']
+ for m in inputs:
   if not isinstance(m,dict) or m.get('name') not in ('w1','w2','x'):continue
   name=m['name']
   if name in markets and markets[name]!=m:raise ValueError('Conflicting public market selections')
@@ -216,7 +251,10 @@ def badminton_market_gap(raw,q,ctx,sport='badminton'):
  if not isinstance(markets,list):return 'invalid_market_container'
  selections={k:[m for m in markets if isinstance(m,dict) and m.get('name')==k] for k in ('w1','w2')}
  if not any(selections.values()):return 'no_winner_market'
- if any(len(v)>1 and any(m!=v[0] for m in v[1:]) for v in selections.values()):return 'conflicting_winner_selections'
+ if any(len(v)>1 and any(m!=v[0] for m in v[1:]) for v in selections.values()):
+  pair=badminton_named_pair(markets) if sport=='badminton' else None
+  if pair is None:return 'conflicting_winner_selections'
+  selections={k:[v] for k,v in pair.items()}
  if not all(selections.values()):return 'missing_winner_side'
  if not all(type(v[0].get('value')) in (int,float) and 1<v[0]['value']<100000 for v in selections.values()):return 'invalid_winner_price'
  if sport=='badminton':
