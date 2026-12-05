@@ -1933,6 +1933,7 @@ def recovery_queue(fixtures,records,markets,stamp):
   stale=[m for m in markets if mid in complete.get(m,set()) and mid not in recent.get(m,set())]
   minutes=(start-stamp).total_seconds()/60 if start else None
   if status in terminal:priority=5;action='historical_source_only'
+  elif 'explicitAsianHandicap' in markets and (f.get('sourceConflicts') or PENDING_ESPN(f) or (status not in ('scheduled','live','inplay','in_play','in-progress','inprogress'))):priority=4;action='verify_fixture_status'
   elif status in ('live','inplay','in_play','in-progress','inprogress'):priority=0;action='live'
   elif minutes is not None and 0<=minutes<=120:priority=1;action='upcoming_2h'
   elif minutes is not None and 120<minutes<=360:priority=2;action='upcoming_6h'
@@ -1984,6 +1985,15 @@ def recovery_report(coverage_report,day,stamp,dist=D):
    markets=[m for m in markets if m!='moneyline']
    markets.append('explicitAsianHandicap')
   out[sport]=recovery_queue(fixtures,history['records'],markets,stamp)
+  if sport=='football':
+   # Report which remaining gaps require historical evidence or fixture
+   # verification even if every active missing price were recovered.
+   by_priority=Counter();by_market=defaultdict(Counter)
+   for task in out[sport]['fixtures']:
+    by_priority[task['action']]+=1
+    for market in task['missingMarkets']:by_market[market][task['action']]+=1
+   out[sport]['priorityCounts']=dict(by_priority)
+   out[sport]['missingByAction']={m:dict(by_market[m]) for m in markets}
  return out
 def football_league_gap_summary(catalog,stamp):
  # Aggregate only, split by Bangkok date. Source labels are not canonical
