@@ -686,6 +686,60 @@ BASKETBALL_ESPN_TEAM_ALIASES[('US','423','NCAA Women')].update({
  7807:("East Texas A&M Lions W","East Texas A&M Lions"),
 })
 
+# Second Dec 4–5 batch: reviewed completed-score, exact-start ESPN evidence
+# from CI run 47472797708. Existing aliases and provider-ID guards preserved.
+BASKETBALL_ESPN_TEAM_ALIASES[('US','116','NCAA')].update({
+ 198:("Sam Houston St.","Sam Houston Bearkats"),
+ 209:("CS Northridge","Cal State Northridge Matadors"),
+ 224:("CS Fullerton","Cal State Fullerton Titans"),
+ 241:("Quinnipiac","Quinnipiac Bobcats"),
+ 1496:("North Texas","North Texas Mean Green"),
+ 1504:("Rice","Rice Owls"),
+ 1839:("Bradley","Bradley Braves"),
+ 1847:("Cal Poly","Cal Poly Mustangs"),
+ 1906:("Fairfield","Fairfield Stags"),
+ 1907:("Fairleigh Dickinson","Fairleigh Dickinson Knights"),
+ 1949:("Iona","Iona Gaels"),
+ 1960:("Kansas State","Kansas State Wildcats"),
+ 1969:("Lafayette","Lafayette Leopards"),
+ 1981:("Manhattan","Manhattan Jaspers"),
+ 2101:("Sacramento State","Sacramento State Hornets"),
+ 2112:("Seton Hall","Seton Hall Pirates"),
+})
+BASKETBALL_ESPN_TEAM_ALIASES[('US','423','NCAA Women')].update({
+ 6790:("Butler W","Butler Bulldogs"),
+ 6792:("CS Fullerton W","Cal State Fullerton Titans"),
+ 6793:("CS Northridge W","Cal State Northridge Matadors"),
+ 6795:("Cal Poly W","Cal Poly Mustangs"),
+ 6798:("Cal State Bakersfield Roadrunners W","Cal State Bakersfield Roadrunners"),
+ 6825:("Cincinnati Bearcats W","Cincinnati Bearcats"),
+ 6829:("Clemson W","Clemson Tigers"),
+ 6830:("Cleveland State W","Cleveland State Vikings"),
+ 6871:("East. Washington W","Eastern Washington Eagles"),
+ 6915:("Harvard Crimson W","Harvard Crimson"),
+ 6922:("Hofstra W","Hofstra Pride"),
+ 6957:("Kentucky W","Kentucky Wildcats"),
+ 7018:("Mississippi St. W","Mississippi State Bulldogs"),
+ 7023:("Montana Griz W","Montana Lady Griz"),
+ 7060:("North Florida W","North Florida Ospreys"),
+ 7064:("Northern Arizona W","Northern Arizona Lumberjacks"),
+ 7067:("Northern Iowa Panthers W","Northern Iowa Panthers"),
+ 7068:("Northern Kentucky Norse W","Northern Kentucky Norse"),
+ 7099:("Portland State W","Portland State Vikings"),
+ 7102:("Prairie View A&M W","Prairie View A&M Lady Panthers"),
+ 7105:("Providence Friars W","Providence Friars"),
+ 7113:("Rhode Island W","Rhode Island Rams"),
+ 7125:("Sacramento State W","Sacramento State Hornets"),
+ 7127:("Saint Josephs Hawks W","Saint Joseph's Hawks"),
+ 7146:("South Alabama W","South Alabama Jaguars"),
+ 7175:("Stephen F. Austin W","Stephen F. Austin Ladyjacks"),
+ 7188:("Tennessee Volunteers W","Tennessee Lady Volunteers"),
+ 7216:("UC Santa Barbara W","UC Santa Barbara Gauchos"),
+ 7247:("Virginia Cavaliers W","Virginia Cavaliers"),
+ 7248:("Virginia Tech W","Virginia Tech Hokies"),
+ 7293:("St. John's (N.Y.) W","St. John's Red Storm"),
+})
+
 def basketball_alias_proposals(valid,primary,espn_extended=False):
  proposals={}
  for f in valid:
