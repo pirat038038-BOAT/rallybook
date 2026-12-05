@@ -1200,7 +1200,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      if sport=='volleyball':VOLLEYBALL_RETAIN['retain_metadata'](row,prior)
      for field in ('round','country','gender','discipline'):
       if sport=='badminton':continue
-      if sport=='volleyball' and field!='country' and isinstance(prior.get('fieldEvidence'),dict) and isinstance(prior['fieldEvidence'].get(field),dict) and prior['fieldEvidence'][field].get('provider') in ('VolleyballAPI','CEV','Lega Pallavolo Serie A','Turkish Volleyball Federation'):continue
+      if sport=='volleyball' and field!='country' and isinstance(prior.get('fieldEvidence'),dict) and isinstance(prior['fieldEvidence'].get(field),dict) and prior['fieldEvidence'][field].get('provider') in ('VolleyballAPI','CEV','Lega Pallavolo Serie A','Turkish Volleyball Federation','Czech Volleyball Federation'):continue
       if sport=='basketball' and isinstance(prior.get('fieldEvidence',{}).get(field),dict) and prior['fieldEvidence'][field].get('provider')=='API-Basketball':continue
       if not row.get(field) and prior.get(field):row[field]=prior[field]
      if sport=='volleyball':
@@ -1209,7 +1209,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       pool_proof=old_proofs.get('pool')
       if not row.get('pool') and prior.get('pool') and not (isinstance(pool_proof,dict) and pool_proof.get('provider')=='VolleyballAPI'):row['pool']=prior['pool']
       for field,proof in old_proofs.items():
-       if isinstance(proof,dict) and proof.get('provider') in ('VolleyballAPI','CEV','Lega Pallavolo Serie A','Turkish Volleyball Federation'):continue
+       if isinstance(proof,dict) and proof.get('provider') in ('VolleyballAPI','CEV','Lega Pallavolo Serie A','Turkish Volleyball Federation','Czech Volleyball Federation'):continue
        if field in ('gender','discipline','round','pool') and row.get(field) and row.get(field)==prior.get(field) and isinstance(row.get('fieldEvidence',{}),dict):row.setdefault('fieldEvidence',{}).setdefault(field,proof)
       VOLLEYBALL_RETAIN['retain'](row,prior)
      if (sport not in ('basketball','badminton') and not (sport=='volleyball' and prior.get('volleyballResultRecovery')) and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
@@ -1228,7 +1228,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     doc['initialAliasReview']=badminton_initial_review(clean)
     doc['doublesOrderReview']=badminton_doubles_order_review(clean)
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=badminton_day_health(day.isoformat(),reports[sport],results[sport]);doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
-   if sport=='volleyball':doc['volleyballCevFinalRecovery']=VOLLEYBALL_RETAIN['apply_cev_finals'](clean,cev_finals,day.isoformat(),now)
+   if sport=='volleyball':
+    doc['volleyballCevFinalRecovery']=VOLLEYBALL_RETAIN['apply_cev_finals'](clean,cev_finals,day.isoformat(),now)
+    doc['volleyballCvfMetadataRecovery']=VOLLEYBALL_RETAIN['apply_cvf_metadata'](clean,day.isoformat(),now)
    if sport=='football' and day in football_extra:
     doc['connectionStatus']='partial'
     doc['coverage']='ESPN observed upcoming fixtures only; other providers not checked for this date'

@@ -72,6 +72,14 @@ def official_metadata_proof(row,field,value,proof,checked):
     from zoneinfo import ZoneInfo
     provider=proof.get("provider")
     if proof.get("identityBasis")!="exact_reviewed_provider_fixture":return False
+    if provider=="Czech Volleyball Federation" and field in ("gender","round"):
+        candidate=deepcopy(row)
+        candidate["gender"]="";candidate["round"]=""
+        candidate.pop("fieldEvidence",None)
+        result=apply_cvf_metadata([candidate],row.get("date"),checked)
+        return (result["matchedRows"]==1 and candidate.get(field)==value
+                and candidate.get("fieldEvidence",{}).get(field)==proof
+                and row.get("gender") in ("men",None,"","unknown","-"))
     if provider=="Turkish Volleyball Federation" and field in ("gender","round"):
         # Reuse the committed exact-binding validator, with only a temporary row.
         import runpy
@@ -153,7 +161,7 @@ def retain_metadata(row,prior):
         if not missing(row.get(field)):
             # Keep provenance for an agreeing current observation, but never
             # count it as a newly filled field or replace existing evidence.
-            if (row[field]==value and proof.get("provider") in ("CEV","Lega Pallavolo Serie A","Turkish Volleyball Federation")
+            if (row[field]==value and proof.get("provider") in ("CEV","Lega Pallavolo Serie A","Turkish Volleyball Federation","Czech Volleyball Federation")
                     and row.get("status") in ("scheduled","live","completed")
                     and prior.get("status") in ("scheduled","live","completed")
                     and official_metadata_proof(row,field,value,proof,checked)):
@@ -246,4 +254,49 @@ def apply_cev_finals(rows, manifest, day, now):
         if (isinstance(gs,list) and len(gs)==2 and all(type(v) is int and v>=0 for v in gs)
                 and max(gs)>=15 and abs(gs[0]-gs[1])>=2 and (max(gs)==15 or abs(gs[0]-gs[1])==2)):
             row["cevResult"]["goldenSet"] = list(gs)
+    return result
+
+
+def apply_cvf_metadata(rows,day,now):
+    """Fill only reviewed Czech fixture metadata, never infer across a league."""
+    import json
+    from pathlib import Path
+    from collections import Counter
+    from zoneinfo import ZoneInfo
+    result={"matchedRows":0,"genderFilled":0,"roundFilled":0,"conflicts":0}
+    if day!="2026-12-05" or now.astimezone(ZoneInfo("Asia/Bangkok")).date().isoformat()<day:return result
+    try:manifest=json.loads((Path(__file__).resolve().parents[1]/"data/volleyball-cvf-official-fixtures-20261205.json").read_text())
+    except (OSError,ValueError):return result
+    if (manifest.get("sport"),manifest.get("date"),manifest.get("season"),manifest.get("verifiedDate"),manifest.get("provider"),manifest.get("competition"))!=("volleyball",day,"2026/27",day,"Czech Volleyball Federation","1. liga muži"):return result
+    fixtures=manifest.get("fixtures",[])
+    if not isinstance(fixtures,list):return result
+    ids=Counter(f.get("binding",{}).get("id") for f in fixtures)
+    counts=Counter(r.get("id") for r in rows)
+    index={r.get("id"):r for r in rows if counts[r.get("id")]==1}
+    round_source="https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&filteredGroupId=29149&mode=program"
+    for f in fixtures:
+        b=f["binding"];fid=f.get("officialMatchId")
+        if type(fid) is not int or fid not in (923994,923992,923995,923993,924048,924051,924050):continue
+        url="https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId="+str(fid)+"&mode=program"
+        if f.get("officialSource")!=url or ids[b["id"]]!=1:continue
+        row=index.get(b["id"])
+        if row is None or row.get("date")!=day or row.get("status") not in ("scheduled","live","completed") or row.get("sourceConflicts"):continue
+        fields=("id","provider","country","competition","discipline","a","b","aId","bId")
+        if any(not b.get(k) or b[k]!=row.get(k) for k in fields):continue
+        start=instant(f.get("start"))
+        if start is None or start!=instant(row.get("start")) or start.astimezone(ZoneInfo("Asia/Bangkok")).date().isoformat()!=day:continue
+        values={"gender":"men"}
+        if fid in (923994,923992,923995,923993) and f.get("group")=="A" and f.get("round")=="First Phase - Group A - Round 12" and manifest.get("roundSource")==round_source:values["round"]=f["round"]
+        evidence=row.get("fieldEvidence")
+        if evidence is not None and not isinstance(evidence,dict):continue
+        if any(row.get(k) not in (None,"","unknown","-",v) for k,v in values.items()):
+            result["conflicts"]+=1;continue
+        result["matchedRows"]+=1
+        proof={"provider":"Czech Volleyball Federation","source":url,"officialMatchId":fid,"season":"2026/27","verifiedDate":day,"officialCompetition":"1. liga muži","officialStart":f["start"],"identityBasis":"exact_reviewed_provider_fixture"}
+        if "round" in values:proof.update(roundSource=round_source,officialRound=12,officialGroup="A")
+        for k,v in values.items():
+            if row.get(k)!=v:
+                row[k]=v;result[k+"Filled"]+=1
+            if row.get("fieldEvidence") is None:row["fieldEvidence"]={}
+            row["fieldEvidence"].setdefault(k,deepcopy(proof))
     return result
