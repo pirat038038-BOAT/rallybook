@@ -503,6 +503,14 @@ for division,aliases in {
  'spainsegundadivisionrfefgroup3':[('Real Murcia B','Real Murcia II')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Additional retained Dec 5 single-candidate reviews. Country-short league
+# labels are handled by COUNTRY_LEAGUES below; never global league aliases.
+for division,aliases in {
+ 'englandnationalleague':[('Hornchurch FC','AFC Hornchurch')],
+ 'spainsegunda':[('Real Sociedad B','Real Sociedad II')],
+ 'turkiye2ligbeyaz':[('68 Aksaray Belediyespor','68 Aksarayspor')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.
@@ -527,8 +535,10 @@ def league_key(name,sport=None):
 COUNTRY_LEAGUES={'football':{
  'NL':{'eredivisie':'netherlandseredivisie'},
  'IT':{'seriea':'italyseriea'},
- 'ES':{'laliga':'spainlaliga'},
- 'DE':{'2bundesliga':'germanybundesligaii'}}}
+ 'DE':{'2bundesliga':'germanybundesligaii'},
+ 'FR':{'ligue2':'franceligue2'},
+ 'ES':{'laliga':'spainlaliga','laliga2':'spainsegunda'},
+ 'england':{'nationalleague':'englandnationalleague'}}}
 def league_keys(row,sport=None):
  names=[row.get('competition'),row.get('competitionOriginal')]
  names.extend(c.get('leagueName') for c in (row.get('sourceContexts') or []) if isinstance(c,dict))
