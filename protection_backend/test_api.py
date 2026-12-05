@@ -134,5 +134,43 @@ class ApiTests(unittest.TestCase):
         self.app(env,lambda code,headers:result.append(code))
         self.assertTrue(result[0].startswith("403"))
 
+    def test_admin_series_authorization(self):
+        path="/api/protection/admin/backup-series"
+        self.configure_admin()
+        query="start=2026-12-01&end=2026-12-03"
+        for user,expected in ((None,"401"),("ordinary","403"),("admin-example","200")):
+            (status,headers),data=self.call(path,user,query=query)
+            self.assertTrue(status.startswith(expected))
+            self.assertEqual(headers["Cache-Control"],"no-store")
+        self.assertEqual(data["timezone"],"Asia/Bangkok")
+        self.assertEqual(len(data["records"]),3)
+        self.assertNotIn("private-backup.sqlite3",json.dumps(data))
+
+    def test_admin_series_read_only_and_disabled(self):
+        path="/api/protection/admin/backup-series"
+        (status,_),_=self.call(path,"admin-example")
+        self.assertTrue(status.startswith("404"))
+        catalog=self.configure_admin()
+        before=catalog.history()
+        for method in ("POST","PUT","DELETE"):
+            (status,_),_=self.call(path,"admin-example",method,{})
+            self.assertTrue(status.startswith("405"))
+        self.assertEqual(catalog.history(),before)
+
+    def test_admin_series_filters_and_validation(self):
+        self.configure_admin()
+        path="/api/protection/admin/backup-series"
+        base="start=2026-12-01&end=2026-12-03"
+        for extra in ("&period=hourly","&kind=unknown","&start=2026-12-02","&user_id=admin-example"):
+            (status,_),_=self.call(path,"admin-example",query=base+extra)
+            self.assertTrue(status.startswith("400"))
+        for query in ("", "start=2026-12-01", "start=2026-12-03&end=2026-12-01"):
+            (status,_),_=self.call(path,"admin-example",query=query)
+            self.assertTrue(status.startswith("400"))
+        (status,_),data=self.call(path,"admin-example",query=base+"&period=weekly&kind=manual")
+        self.assertTrue(status.startswith("200"))
+        self.assertEqual(data["kind"],"manual")
+        self.assertEqual(data["records"][0]["period"],"2026-11-30")
+
 if __name__=="__main__":
     unittest.main()
