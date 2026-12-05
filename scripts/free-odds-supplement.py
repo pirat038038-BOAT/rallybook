@@ -650,6 +650,26 @@ for division,aliases in {
  'malaysiasuperleague':[('DPMM FC','Brunei DPMM')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Dec 5 retained catalogue and Bangkok Dec 5–7 primary boards.
+# Explicit 2026-27 CAF group scopes only; do not conflate the two cups.
+FOOTBALL_PARENT_SCOPES.update({
+ 'cafchampionsleague202627cafchampionsleaguegroupa':'cafchampionsleague',
+ 'cafchampionsleague202627cafchampionsleaguegroupb':'cafchampionsleague',
+ 'cafchampionsleague202627cafchampionsleaguegroupd':'cafchampionsleague',
+ 'cafconfederationcup202627cafconfederationcupgroupa':'cafconfederationscup',
+ 'cafconfederationcup202627cafconfederationcupgroupb':'cafconfederationscup',
+ 'cafconfederationcup202627cafconfederationcupgroupd':'cafconfederationscup'})
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'belgiumchallengerproleague':'belgiumfirstdivisionb',
+ 'germanybundesliga':'germanybundesligai'})
+for division,aliases in {
+ 'cafchampionsleague':[('Young Africans FC','Young Africans'),('Petro Luanda','Petro de Luanda'),('Esperance de Tunis','Esperance Sportive de Tunis'),('MAS Fes','Maghreb As De Fès'),('Colombe du Dja et Lobo','Colombe Sportiv Du Dja Et Lobo'),('Simba Sports Club','Simba SC')],
+ 'cafconfederationscup':[('Primeiro de Agosto','CD Primeiro de Agosto'),('Black Bulls','Associação Black Bulls'),('CS Sfaxien','Club Sportif Sfaxien'),('FAR Rabat','AS FAR')],
+ # Include every observed provider spelling in these duplicate clusters.
+ # Do not silently bind the ESPN row merely because it is an exact name.
+ 'germanybundesligai':[('Augsburg','FC Augsburg'),('Cologne','FC Cologne','Köln','1. Koln'),('SC Freiburg','Freiburg'),('TSG Hoffenheim','TSG 1899 Hoffenheim','Hoffenheim'),('Bayer Leverkusen','Bayer 04 Leverkusen'),("Borussia M'gladbach",'Borussia Mönchengladbach'),('RB Leipzig','RasenBallsport Leipzig'),('Mainz','Mainz 05','1. FSV Mainz 05'),('Union Berlin','1. FC Union Berlin'),('Hamburg','Hamburger','Hamburg SV'),('Schalke','Schalke 04'),('Elversberg','SV Elversberg'),('VfB Stuttgart','Stuttgart'),('Paderborn','Paderborn 07','SC Paderborn 07')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
 # Two retained 5 Dec 11:18 ICT single-candidate Czech top-flight reviews.
 # Scope club-name variants to the already normalized Czech Chance League.
 TEAM_ALIASES['football'].setdefault('czechchancefirstleague',[]).extend([
@@ -678,7 +698,7 @@ def league_key(name,sport=None):
 COUNTRY_LEAGUES={'football':{
  'NL':{'eredivisie':'netherlandseredivisie'},
  'IT':{'seriea':'italyseriea'},
- 'DE':{'2bundesliga':'germanybundesligaii'},
+ 'DE':{'2bundesliga':'germanybundesligaii','bundesliga':'germanybundesligai'},
  'FR':{'ligue2':'franceligue2'},
  'ES':{'laliga':'spainlaliga','laliga2':'spainsegunda'},
  'england':{'nationalleague':'englandnationalleague'}}}
