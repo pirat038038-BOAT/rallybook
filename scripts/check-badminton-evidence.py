@@ -882,3 +882,32 @@ assert test['priceInfo']==pre
 assert selector(dict(fixture,status='live',prices=[1.8,2.1],priceInfo=pre,priceQuotes=[]))['prices']==[None,None]
 assert selector(dict(source_row,status='scheduled',sourceConflicts=[{}]))['prices']==[None,None]
 print('PASS: stage-compatible active badminton price selection and retained historical evidence')
+
+# The limited exact-market recovery queue must not treat an incompatible
+# or incorrectly bound active observation as a complete current pair.
+MKT=runpy.run_path(str(root/'scripts/scores24-markets.py'))
+queue_now=dt.datetime.fromisoformat('2026-12-05T10:15:00+07:00')
+queue_row={'id':'scores24-badminton-queue','provider':'Scores24','date':'2026-12-05','status':'scheduled','start':'2026-12-05T12:00:00+07:00','aId':'a','bId':'b','prices':[1.8,2.1]}
+queue_bind={k:queue_row[k] for k in ('id','provider','aId','bId','start')}
+queue_quote=dict(verified,rowBinding=queue_bind,phase='prematch',checkedAt='2026-12-05T10:00:00+07:00')
+gap=MKT['winner_coverage_gap']
+assert gap(dict(queue_row,priceQuotes=[queue_quote]),'badminton',queue_now)==0
+assert gap(dict(queue_row,priceInfo=queue_quote),'badminton',queue_now)==0
+assert gap(dict(queue_row,prices=[1.9,2.1],priceInfo=queue_quote),'badminton',queue_now)==2
+assert gap(dict(queue_row,priceQuotes=[dict(queue_quote,checkedAt='2026-12-05T08:00:00+07:00')]),'badminton',queue_now)==1
+for bad in (dict(queue_quote,rowBinding=dict(queue_bind,bId='wrong')),dict(queue_quote,phase='live',stage='prematch'),dict(queue_quote,identityVerified=False),dict(queue_quote,observationBasis='Last Price Change')):
+ assert gap(dict(queue_row,priceQuotes=[bad]),'badminton',queue_now)==2
+assert gap(dict(queue_row,sourceConflicts=[{}],priceQuotes=[queue_quote]),'badminton',queue_now)==2
+assert gap(dict(queue_row,priceQuotes=[queue_quote]),'badminton',queue_now+dt.timedelta(hours=2))==2
+live_row=dict(queue_row,status='live',start='2026-12-05T09:00:00+07:00')
+live_quote=dict(queue_quote,rowBinding={k:live_row[k] for k in queue_bind},phase='source_display',stage='in-play',inPlay=True)
+assert gap(dict(live_row,priceQuotes=[live_quote]),'badminton',queue_now)==0
+assert gap(dict(live_row,priceQuotes=[dict(live_quote,checkedAt='2026-12-05T08:59:00+07:00')]),'badminton',queue_now)==2
+# Old deferred timestamps were not actual request attempts.
+targets={'deferred':[(dict(queue_row,id='deferred'),{})],'attempted':[(dict(queue_row,id='attempted'),{})]}
+checks={'marketChecks':{'deferred':{'status':'deferred','checkedAt':'2026-12-05T10:14:00+07:00'},'attempted':{'status':'ok','attemptedAt':'2026-12-05T09:00:00+07:00'}}}
+assert MKT['ordered_recovery_slugs'](targets,queue_now.date(),checks,'badminton',queue_now)==['deferred','attempted']
+prior={'source':'https://example.invalid/m','attemptedAt':'2026-12-05T09:00:00+07:00','checkedAt':'2026-12-05T09:01:00+07:00'}
+defer=MKT['deferred_market_check'](prior,prior['source'],queue_now.isoformat(),'time_budget')
+assert defer['attemptedAt']==prior['attemptedAt'] and defer['checkedAt']==prior['checkedAt'] and defer['deferredAt']==queue_now.isoformat()
+print('PASS: badminton exact-market recovery priority uses compatible verified observations and actual request times')
