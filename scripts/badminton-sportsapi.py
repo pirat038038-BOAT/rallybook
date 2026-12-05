@@ -151,6 +151,12 @@ def normalize(x,day,checked):
      # totals. Keep partial claims for an exact detail check, not a result.
      if finish=='regular' and win and counts is None and any(v is None for v in values) and all(v is None or (integer(v) and (v==2 if i==win-1 else v in (0,1))) for i,v in enumerate(values)):
       score_gap={'winner':win,'score':[str(v) if v is not None else None for v in values]}
+     # A complete regular series can identify a detail target even if
+     # both aggregate totals and the explicit winner are absent. Keep
+     # the observed partial totals and game-derived claim separate from
+     # the public result until the exact detail independently agrees.
+     if finish=='regular' and x.get('winner') is None and counts is not None and any(v is None for v in values):
+      score_gap={'winner':1 if counts[0]==2 else 2,'score':[str(v) if v is not None else None for v in values],'basis':'complete_regular_game_counts'}
  venue=x.get('venue') or {};country=venue.get('country') or {};basis='venue'
  if not isinstance(country,dict) or not metadata_text(country.get('name')):country=league.get('country') or {};basis='league'
  country=metadata_text(country.get('name')) if isinstance(country,dict) else ''
@@ -185,7 +191,16 @@ def final_score_gap(row):
  proof=row.get('sourceFinalScoreMissing')
  if not isinstance(proof,dict) or row.get('status')!='unconfirmed' or row.get('statusDetail')!='regular' or row.get('winner') is not None or row.get('sourceConflicts') or row.get('periodScoreConflict'):return False
  win=proof.get('winner');score=proof.get('score')
- return type(win) is int and win in (1,2) and isinstance(score,list) and len(score)==2 and any(v is None for v in score) and all(v is None or (v=='2' if i==win-1 else v in ('0','1')) for i,v in enumerate(score))
+ if not (type(win) is int and win in (1,2) and isinstance(score,list) and len(score)==2 and any(v is None for v in score) and all(v is None or (v=='2' if i==win-1 else v in ('0','1')) for i,v in enumerate(score))):return False
+ if 'basis' not in proof:return True
+ if proof['basis']!='complete_regular_game_counts':return False
+ # Validate the full stored series again before a derived claim can
+ # allocate a detail request. The explicit-winner path stays unchanged.
+ games=row.get('periodScores')
+ if not isinstance(games,list) or len(games)!=2 or not all(isinstance(v,list) for v in games) or len(games[0])!=len(games[1]) or len(games[0]) not in (2,3):return False
+ if not all(isinstance(v,str) and re.fullmatch(r'[0-9]{1,2}',v) for side in games for v in side):return False
+ counts=complete_game_counts([{'periods':{'period'+str(i+1):int(v) for i,v in enumerate(side)}} for side in games])
+ return counts is not None and counts[win-1]==2 and all(v is None or v==str(counts[i]) for i,v in enumerate(score))
 def detail_gaps(row):
  return sum(not metadata_text(row.get(k)) for k in ('country','round','gender','discipline'))+int(game_gap(row) or winner_gap(row) or final_score_gap(row))
 
