@@ -66,3 +66,7 @@ and independently scheduled collectors remain unchanged; other diagnostic
 workflows are not claimed to be centrally gated. No additional schedule,
 automatic paid renewal or data licensing change. Availability and coverage
 after a source stops are not guaranteed.
+
+## Source snapshot history
+
+The dashboard retains at most seven days and 168 distinct dated board snapshots per sport. The original source snapshot timestamp, not the dashboard generation timestamp, determines the sample and Bangkok board date. Repeated snapshots are not new observations. Only allowlisted provider names and status codes are retained. The summary separates all-ok, all-failed, partial or mixed, and deferred or unconfigured snapshots. This is neither a count of actual network requests nor an uptime or world coverage measurement. Tennis has no compatible dated provider reports in the multisport index yet; it remains unmeasured in this history rather than being assigned fabricated counts. History begins when the new report is generated and does not backfill unseen observations.

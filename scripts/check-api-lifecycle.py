@@ -67,3 +67,37 @@ with tempfile.TemporaryDirectory() as tmp:
  assert a['moviodds']['localQuotas'][0]['used']==3
  assert a['tennis_rapidapi']['localQuotas'][0]['used'] is None
 print('PASS: daily, monthly, hourly and rolling reservation balances; absent and malformed ledgers remain unknown')
+
+# History counts dated source board snapshots, not refresh invocations or
+# individual network requests. A repeated timestamp must not inflate counts.
+def board_at(t,states):
+ return {'sports':{'badminton':{'lastAttemptAt':t.isoformat(),'sources':[{'provider':'Scores24','date':t.astimezone(P['TZ']).date().isoformat(),'status':v,'error':'synthetic-private-value'} for v in states]}}}
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp);p=root/'dist/sports-daily/index.json';p.parent.mkdir(parents=True)
+ p.write_text(json.dumps(board_at(now,['ok','ok'])))
+ first=P['write_report'](rows,now,root)
+ assert len(first['sourceHistory'])==1
+ assert first['sourceHistorySummary'][0]['okOnly']==1
+ assert P['write_report'](rows,now+dt.timedelta(minutes=5),root)['sourceHistory']==first['sourceHistory']
+ for n,states in [(1,['failed']),(2,['ok','failed']),(3,['deferred','not_configured'])]:
+  t=now+dt.timedelta(hours=n)
+  p.write_text(json.dumps(board_at(t,states)))
+  latest=P['write_report'](rows,t,root)
+ summary=latest['sourceHistorySummary'][0]
+ assert [summary[k] for k in ('snapshots','okOnly','failedOnly','partialOrMixed','deferredOrUnconfigured')]==[4,1,1,1,1]
+ assert summary['lastStates']==['deferred','not_configured']
+ assert 'synthetic-private-value' not in json.dumps(latest)
+ # A retained previous-day snapshot keeps its own Bangkok board date.
+ next_day=now+dt.timedelta(days=1)
+ assert P['write_report'](rows,next_day,root)['sourceHistory']==latest['sourceHistory']
+ assert not P['write_report'](rows,now+dt.timedelta(days=8),root)['sourceHistory']
+# Only allow listed sources and states in retained history.
+raw={'sport':'badminton','boardDate':'2026-12-05','sourceSnapshotAt':now.isoformat(),'todaySourceReports':[{'name':'Scores24','states':['ok','synthetic-private-value']},{'name':'unknown','states':['ok']}],'secret':'synthetic-private-value'}
+sample=P['history_sample']('badminton',raw,now)
+assert sample['todaySourceReports']==[{'name':'Scores24','states':['ok']}]
+assert 'synthetic-private-value' not in json.dumps(sample)
+assert P['history_sample']('badminton',dict(raw,boardDate='2026-12-04'),now) is None
+assert P['history_sample']('badminton',dict(raw,sourceSnapshotAt=(now+dt.timedelta(seconds=1)).isoformat()),now) is None
+many=[dict(raw,sourceSnapshotAt=(now-dt.timedelta(minutes=i)).isoformat(),boardDate=(now-dt.timedelta(minutes=i)).astimezone(P['TZ']).date().isoformat()) for i in range(180)]
+assert len(P['source_history']({'sourceHistory':many},{'sports':{}},now))==168
+print('PASS: bounded source snapshot history, failure categories, date binding, deduplication and redaction')
