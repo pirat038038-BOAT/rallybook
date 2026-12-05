@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/tennis-rapidapi-probe.py'
       - 'scripts/tennis-rapidapi-free-collect.py'
+      - 'scripts/api-lifecycle.py'
       - '.github/workflows/tennis-rapidapi-probe.yml'
   schedule:
     - cron: '37 * * * *'
@@ -54,6 +55,7 @@ jobs:
           python-version: '3.11'
       - name: Collect approved free REST data with persistent quota reservation
         env:
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
           TENNIS_API_FREE_KEY: ${{ secrets.TENNIS_API_FREE_KEY }}
           TENNIS_API_FREE_HARD_LIMIT_CONFIRMED: ${{ vars.TENNIS_API_FREE_HARD_LIMIT_CONFIRMED }}
           TENNIS_API_FREE_AUTOMATION_APPROVED: ${{ vars.TENNIS_API_FREE_AUTOMATION_APPROVED }}
