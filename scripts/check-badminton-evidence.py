@@ -83,7 +83,8 @@ print('PASS: badminton odds-board identical duplicates removed and conflicting I
 # Prefer a verified named pair over a newer unverified or mixed quote.
 tree=ast.parse((root/'scripts/sports-context.py').read_text())
 nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('badminton_verified_pair','select_price')]
-scope={'dt':dt};exec(compile(ast.Module(body=nodes,type_ignores=[]),str(root),'exec'),scope)
+quality=runpy.run_path(str(root/'scripts/badminton-data-quality.py'))
+scope={'dt':dt,'BADMINTON_QUALITY':quality,'BADMINTON_BINDING':quality['row_binding_matches']};exec(compile(ast.Module(body=nodes,type_ignores=[]),str(root),'exec'),scope)
 old=dict(quotes[0],checkedAt='2026-11-30T10:00:00Z')
 mixed=dict(old,checkedAt='2026-11-30T11:00:00Z',sameBookmaker=False,sides=[{'price':1.9,'bookmaker':'A'},{'price':2.2,'bookmaker':'B'}])
 row=dict(id='scores24-badminton-42',status='scheduled',priceQuotes=[old,mixed])
@@ -863,3 +864,21 @@ assert len(merged)==1 and merged[0]['id']==owner['id']
 assert merged[0]['priceQuotes']==[qualified,legacy]
 assert len(scope['deduplicate']([owner,partner])[0]['priceQuotes'])==2
 print('PASS: exact four- and five-field canonical quote bindings survive badminton deduplication')
+
+# Production selection must prefer the compatible observation rather than
+# a newer incompatible quote, and retain rejected offers for history.
+selector=runpy.run_path(str(root/'scripts/sports-context.py'))['select_price']
+pre=dict(verified,phase='prematch',checkedAt='2026-12-05T02:00:00Z')
+live=dict(verified,phase='source_display',stage='in-play',inPlay=True,checkedAt='2026-12-05T02:10:00Z')
+conflicted=dict(live,inPlay=False)
+source_row=dict(fixture,priceQuotes=[pre,live,conflicted])
+assert selector(dict(source_row,status='scheduled'))['priceInfo']==pre
+assert selector(dict(source_row,status='live'))['priceInfo']==live
+for bad in (conflicted,dict(pre,identityVerified=False),dict(pre,phase='closing'),dict(pre,rowBinding={}),dict(pre,checkedAt='2099-12-05T00:00:00Z')):
+ test=selector(dict(fixture,status='scheduled',prices=[1.8,2.1],priceInfo=bad,priceQuotes=[bad]))
+ assert test['prices']==[None,None] and 'priceInfo' not in test and test['priceQuotes']==[bad]
+test=selector(dict(fixture,status='scheduled',prices=[1.8,2.1],priceInfo=pre,priceQuotes=[]))
+assert test['priceInfo']==pre
+assert selector(dict(fixture,status='live',prices=[1.8,2.1],priceInfo=pre,priceQuotes=[]))['prices']==[None,None]
+assert selector(dict(source_row,status='scheduled',sourceConflicts=[{}]))['prices']==[None,None]
+print('PASS: stage-compatible active badminton price selection and retained historical evidence')
