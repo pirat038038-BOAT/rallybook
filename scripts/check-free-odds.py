@@ -1401,3 +1401,24 @@ for i,wrong in [(0,'EFL League One'),(3,'Bundesliga'),(5,'South Africa Premier L
 m,r=dec5_pairs[5]
 assert not M['smart_bind'](m,M['mapping_index']([{**r,'a':'Kruger United','b':'Stellenbosch FC'}],'football'),'football')
 print('PASS fourteen retained Dec 5 football cases, reserve scope, competition group, reverse orientation and duplicate guards')
+
+# Rejection categories reveal the structural mismatch without publishing
+# team names, raw line values, provider IDs or source prices.
+line_shape=M['football_line_rejection_shape']
+line_q={'label':'Home FC -0.75','side':'H','n2':'1','line':'0,0.5','handicap':-0.75,'phase':'prematch'}
+assert line_shape(line_q,dc_match)=='match_or_absent|prematch|label=home_name_signed_negative|side=home_marker|n2=unsigned_number|line=split_line|handicap=signed_negative'
+assert 'label=away_name_signed_positive' in line_shape({'label':'Away FC +0.75'},dc_match)
+assert 'label=over_unsigned_number' in line_shape({'label':'Over 2.75'},dc_match)
+assert 'label=under_split_line' in line_shape({'label':'Under 2/2.5'},dc_match)
+assert 'line=market_marker' in line_shape({'line':'Goal Line'},dc_match)
+assert 'line=zero' in line_shape({'line':0},dc_match)
+assert 'side=other' in line_shape({'side':True},dc_match)
+assert 'other_period|inplay' in line_shape({'period':'half-1','phase':'inplay'},dc_match)
+assert 'label=other' in line_shape({'label':'PRIVATE_UNEXPECTED_LABEL'},dc_match)
+assert 'PRIVATE_UNEXPECTED_LABEL' not in line_shape({'label':'PRIVATE_UNEXPECTED_LABEL','side':{'secret':'PRIVATE_UNEXPECTED_LABEL'}},dc_match)
+assert 'Home FC' not in line_shape(line_q,dc_match) and '0.75' not in line_shape(line_q,dc_match)
+for group in ('Handicap 2-Way','Asian Handicap','Goal Line'):
+ q={**dc_quote('Home FC -0.75'),'group_name':group,'line':'0,0.5'}
+ assert M['market_row'](q,dc_match,dc_row,'football',dc_stamp) is None
+assert M['bounded_double_chance_shapes']({'a':4,'b':2,'c':1},2)=={'counts':{'a':4,'b':2},'otherCount':1}
+print('PASS bounded football line-market rejection diagnostics, numeric/split shape privacy and unchanged parser guards')

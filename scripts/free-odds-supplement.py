@@ -814,6 +814,43 @@ def live_subperiod(sport,period,name):
    return scope,mapping[name]
  return None
 
+def football_line_rejection_shape(q,m):
+ # Category-only diagnostic evidence; no raw labels, values, IDs or prices.
+ # Split lines and market markers are deliberately not parsed as numbers.
+ def numeric_kind(raw):
+  if re.fullmatch(r'[+-]?\d+(?:\.\d+)?\s*[,/]\s*[+-]?\d+(?:\.\d+)?',raw):return 'split_line'
+  if re.fullmatch(r'[+-]?\d+(?:\.\d+)?',raw):
+   if raw.startswith('+'):return 'signed_positive'
+   if raw.startswith('-'):return 'signed_negative'
+   return 'zero' if number(raw)==0 else 'unsigned_number'
+  return None
+ def participant(raw):
+  k=textkey(raw);h=textkey(m.get('home'));a=textkey(m.get('away'))
+  if k and h and a and h!=a:
+   if k==h:return 'home_name'
+   if k==a:return 'away_name'
+  return {'h':'home_marker','home':'home_marker','a':'away_marker','away':'away_marker','o':'over','over':'over','u':'under','under':'under','draw':'draw_marker','x':'draw_marker'}.get(k)
+ def kind(v):
+  if v in (None,''):return 'empty'
+  if not isinstance(v,(str,int,float)) or isinstance(v,bool):return 'other'
+  raw=str(v).strip().casefold()
+  if not raw:return 'empty'
+  p=participant(raw)
+  if p:return p
+  n=numeric_kind(raw)
+  if n:return n
+  if raw in ('line','total','handicap','asian handicap','goal line','handicap 2-way'):return 'market_marker'
+  # Match a participant or direction followed by a numeric/split line.
+  # Retain only the categories, never the participant or line itself.
+  for part in re.finditer(r'\s+',raw):
+   prefix=raw[:part.start()];suffix=raw[part.end():]
+   p=participant(prefix);n=numeric_kind(suffix)
+   if p and n:return p+'_'+n
+  return 'other'
+ period='match_or_absent' if q.get('period') in (None,'','match') else 'other_period'
+ phase=q.get('phase');phase=phase if phase in ('prematch','inplay') else 'unspecified'
+ return '|'.join([period,phase]+[k+'='+kind(q.get(k)) for k in ('label','side','n2','line','handicap')])
+
 def football_goal_line(q):
  # Accept an explicit over/under side and a single full-match goal line.
  # A split line or "team total" must not silently become a match total.
@@ -1356,6 +1393,7 @@ def import_board(payload,sport,stamp,dist=D):
  # Guard against duplicates within the supplemental board too.
  board_guard=duplicate_guard(list(overlay_candidates.values()),sport)
  football_lines=defaultdict(Counter)
+ football_line_shapes=defaultdict(Counter)
  added=defaultdict(list);counts=Counter({'sourceMatches':0,'matched':0,'newRecords':0,'unmatched':0,'quotesSeen':0,'quotesAccepted':0});unknown=Counter();unmatched=Counter();rejected=Counter()
  for m in valid:
   counts['sourceMatches']+=1;sid=str(m['id']);row=links.get(sid)
@@ -1436,7 +1474,10 @@ def import_board(payload,sport,stamp,dist=D):
     record=market_row(q,m,row,sport,stamp,reasons)
     football_lines[group_name]['offered']+=1
     if record:football_lines[group_name]['accepted']+=1
-    else:football_lines[group_name].update(reasons)
+    else:
+     football_lines[group_name].update(reasons)
+     if any(reasons.get(k) for k in ('market_or_selection_unmapped','handicap_unit_line_or_side','total_unit_or_line')):
+      football_line_shapes[group_name][football_line_rejection_shape(q,m)]+=1
     local_rejects.update(reasons)
    else:
     if sport=='football' and str(q.get('group_name','')).strip().casefold()=='double chance/goals range':dc_source['combined']+=1
@@ -1502,7 +1543,9 @@ def import_board(payload,sport,stamp,dist=D):
  if dist==D:
   mapping_doc={'sport':sport,'checkedAt':stamp.isoformat(),'verified':verified,'reviewOnly':review,'sourceCatalog':catalog}
   if sport=='football':
-   mapping_doc['lineMarketAudit']={'date':day.isoformat(),'groups':dict(football_lines)}
+   mapping_doc['lineMarketAudit']={'date':day.isoformat(),'groups':dict(football_lines),
+    'rejectedSelectionShapes':{k:bounded_double_chance_shapes(v,32) for k,v in sorted(football_line_shapes.items())},
+    'shapeBasis':'Today canonical bindings only; rejected market/selection or side/line/unit shapes; no raw values. Not price acceptance.'}
    mapping_doc['excludedSimulated']=excluded
    mapping_doc['coverageAudit']=football_mapping_audit(catalog)
    mapping_doc['coverageAudit'].update(rawSourceCount=len(payload['matches']),excludedSimulatedCount=len(excluded))
