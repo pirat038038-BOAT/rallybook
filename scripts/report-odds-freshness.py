@@ -276,6 +276,28 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
  # audit accepts historical records without explicit identityVerified;
  # the board quality policy requires a positive verification.
  explicit=complete_fresh_matches([(r,t) for r,t in values if r.get('identityVerified') is True],'moneyline',now) or set()
+ # Classify each unique active fixture once. Archive observations without
+ # an accepted current pair remain distinct from an absent observation.
+ counts={}
+ by_id={}
+ for r in rows:
+  mid=r['id'];counts[mid]=counts.get(mid,0)+1;by_id[mid]=r
+ observed={r['matchId'] for r,t in values}
+ current_groups=complete_groups(values,'moneyline') or {}
+ complete_ever={key[0] for key,sides in current_groups.items() if {'a','b'}<=sides.keys() and all(len(p)==1 for p in sides.values())}
+ gap_reasons={k:0 for k in ('verified_current','duplicate_fixture','archive_only_current','verified_stale','unverified_or_incomplete','no_observation')}
+ gap_rows=[]
+ for mid in sorted(eligible,key=str):
+  r=by_id[mid]
+  state=Q['fresh_state'](r,now,index.get(mid,()))
+  if counts[mid]!=1:reason='duplicate_fixture'
+  elif mid in all_board:reason='verified_current'
+  elif mid in archive:reason='archive_only_current'
+  elif state=='stale' or mid in complete_ever:reason='verified_stale' if state=='stale' else 'unverified_or_incomplete'
+  elif state=='unverified' or mid in observed or bool(r.get('priceQuotes')):reason='unverified_or_incomplete'
+  else:reason='no_observation'
+  gap_reasons[reason]+=1
+  if reason!='verified_current':gap_rows.append({'id':mid,'provider':r.get('provider'),'reason':reason})
  quality=quality if isinstance(quality,dict) and quality.get('asOf')==fixture.get('date') else {}
  q=quality.get('freshnessToday',{})
  return {'status':'measured','measuredAt':now.isoformat(),'matches':len(ids),'activeMatches':len(eligible),
@@ -286,6 +308,7 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
   'archiveOnlyActiveIds':sorted((archive-all_board)&eligible,key=str),
   'archiveOnlyInactiveIds':sorted((archive-all_board)-eligible,key=str),
   'boardOnlyIds':sorted(all_board-archive,key=str),
+  'activeFixtureGapReasons':gap_reasons,'activeFixtureGaps':gap_rows,
   'canonicalQualitySnapshot':{'generatedAt':quality.get('generatedAt'),'eligible':q.get('eligible'),'fresh':q.get('fresh')},
   'basis':'Archive and raw daily board measured at the same instant; canonical history quality is a separate snapshot. Archive-only groups are not automatically eligible for display.'}
 
