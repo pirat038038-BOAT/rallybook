@@ -111,6 +111,28 @@ class SyncTests(unittest.TestCase):
         self.assertTrue(all(row["prices"]==[None,None] for row in rows[1:]))
         self.assertEqual(M["pairs"](rows,records,NOW),M["pairs"](rows,records,NOW,{}))
 
+    def test_active_archive_gap_segments_reconcile(self):
+        rows=[fixture(id="pair",country="Japan",competition="V League"),
+              fixture(id="missing",country="Japan",competition="V League"),
+              fixture(id="live",country="Poland",competition="PlusLiga",status="live",start="2026-11-30T14:00:00Z"),
+              fixture(id="unknown"),fixture(id="closed",status="completed",country="Japan",competition="V League")]
+        records=[quote("A",matchId="pair"),quote("B",matchId="pair"),
+                 quote("A",matchId="live",phase="prematch")]
+        result=apply(rows,records)
+        segments=result["activeArchiveGapSegments"]
+        self.assertEqual(segments["byStatus"]["scheduled"]["matches"],3)
+        self.assertEqual(segments["byStatus"]["live"]["reasons"]["allRecordsRejectedByEligibility"],1)
+        leagues={(x["country"],x["competition"]):x for x in segments["byLeague"]}
+        self.assertEqual(leagues["Japan","V League"]["matches"],2)
+        self.assertEqual(leagues["Japan","V League"]["reasons"]["eligibleArchivePair"],1)
+        self.assertEqual(leagues["unknown","unknown"]["reasons"]["noMatchWinnerArchiveRecords"],1)
+        for group in (segments["byStatus"].values(),segments["byLeague"]):
+            self.assertEqual(sum(x["matches"] for x in group),result["activeFixtures"])
+            for reason,count in result["activeArchiveGapReasons"].items():
+                self.assertEqual(sum(x["reasons"][reason] for x in group),count)
+        duplicate=apply([fixture(),fixture(status="live")],[])
+        self.assertEqual(duplicate["activeArchiveGapSegments"]["byStatus"]["unknown"]["reasons"]["fixtureIdentityConflict"],1)
+
     def test_archive_rejection_gate_details(self):
         rows=[fixture(id=i) for i in ("stale","unknown","wrong","live","pair","empty")]
         records=[quote("A",matchId="stale",checkedAt="2026-11-30T13:00:00Z"),
