@@ -1,0 +1,31 @@
+name: Sportradar badminton trial connection check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/badminton-sportradar-probe.py'
+      - '.github/workflows/sportradar-badminton-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: sportradar-badminton-trial-check
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/badminton-sportradar-probe.py --self-test
+  probe:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.private
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check one documented trial request
+        env:
+          SPORTRADAR_BADMINTON_API_KEY: ${{ secrets.SPORTRADAR_BADMINTON_API_KEY }}
+          SPORTRADAR_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: python3 scripts/badminton-sportradar-probe.py
