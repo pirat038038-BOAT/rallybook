@@ -1,0 +1,27 @@
+name: API lifecycle and fallback regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/api-lifecycle.py'
+      - 'scripts/check-api-lifecycle.py'
+      - 'scripts/run-github-refresh.py'
+      - 'scripts/badminton-sportradar-probe.py'
+      - 'scripts/tennis-rapidapi-free-collect.py'
+      - 'dist/api-management.html'
+      - '.github/workflows/api-lifecycle.yml'
+      - '.github/workflows/hourly-tennis-data.yml'
+      - '.github/workflows/sportradar-badminton-check.yml'
+      - '.github/workflows/tennis-rapidapi-probe.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m py_compile scripts/api-lifecycle.py scripts/run-github-refresh.py scripts/badminton-sportradar-probe.py scripts/tennis-rapidapi-free-collect.py
+          python3 scripts/check-api-lifecycle.py
+          python3 scripts/badminton-sportradar-probe.py --self-test
+          python3 scripts/tennis-rapidapi-free-collect.py --self-test
