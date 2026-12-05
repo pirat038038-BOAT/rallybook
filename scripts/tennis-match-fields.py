@@ -941,6 +941,42 @@ def competition_type_gap_audit(doc,directory,today):
             'byDiscipline':dict(collections.Counter(g['discipline'] for g in gaps)),'matches':gaps}
 
 
+def type_profile_recovery_queue(audit,profile_catalog=None):
+    """Prioritize distinct missing profiles by affected matches, not by repeated rows."""
+    catalogue=profile_catalog if isinstance(profile_catalog,dict) else {}
+    profiles={};blocked=set();eligible=set()
+    for match in audit.get('matches',[]):
+        mid=match['matchId']
+        if match.get('reason')!='missing_profile_evidence':
+            blocked.add(mid);continue
+        missing=[p for p in match.get('profiles',[]) if p.get('reason')!='verified_profile']
+        if not missing:continue
+        eligible.add(mid)
+        for p in missing:
+            url=canonical_profile_url(p.get('url'))
+            if not url or p.get('reason')!='no_exact_ranked_profile':
+                blocked.add(mid);continue
+            item=profiles.setdefault(url,{'url':url,'matchIds':set(),'disciplines':set(),'rankingWeeks':set()})
+            item['matchIds'].add(mid);item['disciplines'].add(match['discipline'])
+            if match.get('rankingWeek'):item['rankingWeeks'].add(match['rankingWeek'])
+    rows=[]
+    for url,item in profiles.items():
+        archived=catalogue.get(url)
+        if not isinstance(archived,dict) or ('url' in archived and canonical_profile_url(archived['url'])!=url):archived={}
+        gender=archived.get('gender')
+        hint=gender if gender in ('men','women') else None
+        rows.append({'url':url,'affectedMatches':len(item['matchIds']),'matchIds':sorted(item['matchIds']),
+                     'disciplines':sorted(item['disciplines']),'rankingWeeks':sorted(item['rankingWeeks']),
+                     'archivedName':archived.get('name') if isinstance(archived.get('name'),str) else None,
+                     'archivedGenderHint':hint,'archivedProfileSourceMatches':canonical_profile_url(archived.get('profileSource'))==url,
+                     'requiresIndependentTypeEvidence':True})
+    rows.sort(key=lambda r:(-r['affectedMatches'],r['url']))
+    covered={mid for r in rows for mid in r['matchIds']}
+    return {'basis':'Missing exact ranked profiles only; archived gender is a review hint, never proof or a rank. Counts are distinct daily match IDs.',
+            'distinctProfiles':len(rows),'affectedMatches':len(covered),'profileOnlyReviewMatches':len((covered & eligible)-blocked),
+            'otherEvidenceRequiredMatches':len(blocked),'profiles':rows}
+
+
 def doubles_source_review_queue(doc,catalogue,profile_catalog=None,ranking_names=None):
     """Read-only exact-time token review for abbreviated doubles source rows."""
     if catalogue_batch_timestamp(catalogue) is None:
@@ -1024,6 +1060,7 @@ def update(today, cache, daily=DAILY):
             if path.with_suffix('').exists():save(path.with_suffix(''),doc)
         report=quality(doc)
         report['competitionTypeGapAudit']=competition_type_gap_audit(doc,daily/'rankings',today)
+        report['typeProfileRecoveryQueue']=type_profile_recovery_queue(report['competitionTypeGapAudit'],profile_catalog)
         report['doublesSourceReviewQueue']=doubles_source_review_queue(doc,catalogue,profile_catalog,ranking_names)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue,profile_catalog,ranking_names)
