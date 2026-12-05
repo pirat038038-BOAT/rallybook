@@ -32,7 +32,7 @@ def stage(r):
     pre=p in ("prematch","pre_match","pre_game","pregame") or s in ("prematch","pre_match","pre_game","pregame") or r.get("inPlay") is False
     return "conflict" if live and pre else "live" if live else "prematch" if pre else "unknown"
 
-def pairs(matches,records,now,diagnostics=None,rejection_details=None):
+def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=None):
     counts=Counter(m["id"] for m in matches)
     index={m["id"]:m for m in matches if counts[m["id"]]==1 and m.get("status") in ("scheduled","live") and not m.get("sourceConflicts")}
     groups=defaultdict(lambda:defaultdict(set))
@@ -114,9 +114,14 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
         if sid:q["sourceMatchId"]=sid
         if basis:q["archiveObservationBasis"]=basis
         if mid not in best or t>instant(best[mid]["checkedAt"]): best[mid]=q
-    if diagnostics is not None:
+    if diagnostics is not None or segments is not None:
         active={m['id'] for m in matches if m.get('status') in ('scheduled','live')}
         reasons=Counter()
+        statuses=defaultdict(Counter)
+        leagues=defaultdict(Counter)
+        unique_rows={m["id"]:m for m in matches if counts[m["id"]]==1}
+        def label(v):
+            return " ".join(v.split()) if isinstance(v,str) and v.strip() else "unknown"
         for mid in active:
             reason=('eligibleArchivePair' if mid in best else 'fixtureIdentityConflict' if mid not in index else
                     'noMatchWinnerArchiveRecords' if mid not in seen else
@@ -124,7 +129,16 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
                     'conflictingEligibleGroup' if mid in conflicting else
                     'incompleteEligibleGroup' if mid in incomplete else 'otherUnpairedGroup')
             reasons[reason]+=1
-        diagnostics.update({k:reasons[k] for k in ('eligibleArchivePair','fixtureIdentityConflict','noMatchWinnerArchiveRecords','allRecordsRejectedByEligibility','conflictingEligibleGroup','incompleteEligibleGroup','otherUnpairedGroup')})
+            row=unique_rows.get(mid,{})
+            statuses[label(row.get("status"))][reason]+=1
+            leagues[(label(row.get("country")),label(row.get("competition")))][reason]+=1
+        keys=('eligibleArchivePair','fixtureIdentityConflict','noMatchWinnerArchiveRecords','allRecordsRejectedByEligibility','conflictingEligibleGroup','incompleteEligibleGroup','otherUnpairedGroup')
+        if diagnostics is not None:diagnostics.update({k:reasons[k] for k in keys})
+        if segments is not None:
+            def summary(c):
+                return {"matches":sum(c.values()),"reasons":{k:c[k] for k in keys}}
+            segments.update(byStatus={k:summary(c) for k,c in sorted(statuses.items())},
+                            byLeague=[dict(country=country,competition=league,**summary(c)) for (country,league),c in sorted(leagues.items())])
     if rejection_details is not None:
         # Only fixtures for which every candidate failed an existing gate.
         # First failing gate per record; a fixture may have several reasons.
@@ -141,8 +155,8 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
 def apply(doc,archive,now):
     if doc.get("sport")!="volleyball" or archive.get("sport")!="volleyball" or doc.get("date")!=archive.get("date"):
         raise ValueError("Snapshot identity mismatch")
-    gaps={};rejections={}
-    found=pairs(doc["matches"],archive["records"],now,gaps,rejections)
+    gaps={};rejections={};segments={}
+    found=pairs(doc["matches"],archive["records"],now,gaps,rejections,segments)
     changed=0
     fresh_pair=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["fresh_pair"]
     for m in doc["matches"]:
@@ -161,7 +175,7 @@ def apply(doc,archive,now):
     return {"eligiblePairs":len(found),"changed":changed,"activeFixtures":len(active),
             "activeWithArchivePair":len(active.intersection(found)),
             "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found)),
-            "activeArchiveGapReasons":gaps,"activeArchiveRejectionDetails":rejections}
+            "activeArchiveGapReasons":gaps,"activeArchiveRejectionDetails":rejections,"activeArchiveGapSegments":segments}
 
 def recover_superlega_round(doc,manifest,now):
     # Manually corroborated, fixture-specific evidence only. Never bind a
