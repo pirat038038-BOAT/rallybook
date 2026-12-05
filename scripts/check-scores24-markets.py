@@ -57,7 +57,7 @@ assert gap(withq(valid),'football',clock)==2
 football={**valid,'draw':3.4,'drawBookmaker':'Book A'}
 assert gap(withq(football),'football',clock)==0
 assert gap(withq({**football,'drawBookmaker':'Other'}),'football',clock)==2
-assert gap(withq({**valid,'checkedAt':'2026-11-16T23:59:59Z'}),'volleyball',clock)==1
+assert gap(dict(withq({**valid,'checkedAt':'2026-11-16T23:59:59Z'}),start='2026-11-17T02:00:00Z'),'volleyball',clock)==1
 assert gap(withq({**valid,'checkedAt':'2026-11-17T00:00:00Z'}),'badminton',clock)==0
 assert gap(withq({**valid,'checkedAt':'2026-11-17T01:00:01Z'}),'basketball',clock)==2
 assert gap(withq({**valid,'checkedAt':'2026-11-17T00:30:00'}),'basketball',clock)==2
@@ -94,7 +94,8 @@ assert gap(withq(dict(valid,phase='live')),'badminton',clock)==2
 print('PASS: upcoming badminton priority and strict live/identity coverage gaps')
 
 # Volleyball: prioritize upcoming matches without sacrificing same-day freshness.
-assert P['ordered_recovery_slugs'](future_queue,today,{},'volleyball',clock)==['today-gap','today-fresh','tomorrow-gap','day2-gap','tomorrow-fresh','terminal','yesterday']
+volley_queue={slug:[(dict(r,start=r['date']+'T02:00:00Z'),c) for r,c in entries] for slug,entries in future_queue.items()}
+assert P['ordered_recovery_slugs'](volley_queue,today,{},'volleyball',clock)==['today-gap','today-fresh','tomorrow-gap','day2-gap','tomorrow-fresh','terminal','yesterday']
 defer=P['deferred_market_check'];src=ctx['source'];at='2026-11-17T01:00:00Z'
 prior={'status':'ok','source':src,'attemptedAt':stamp,'checkedAt':stamp}
 d=defer(prior,src,at,'source_backoff')
@@ -140,3 +141,20 @@ assert scope['live']=={'fixtures':1,'withExactTarget':1,'reasonCounts':{'source_
 assert scope['other']['fixtures']==1
 assert ns['badminton_exact_market_scope'](docs,today,{})['dates'][day]['byStatus']['scheduled']['fixtures']==1
 print('PASS volleyball exact-market reason diagnostics and unique daily fixture scope')
+
+# Volleyball: a price from the wrong phase or an already passed scheduled
+# kickoff is not current coverage for recovery ordering.
+scheduled=dict(row,start='2026-11-17T02:00:00Z',priceQuotes=[valid])
+assert gap(scheduled,'volleyball',clock)==0
+for change in (dict(phase='live'),dict(stage='historical'),dict(stage='history'),dict(sourceConflicts=['disputed']),dict(conflict=True),dict(observationBasis='last-price-change'),dict(inPlay=True)):
+ assert gap(dict(scheduled,priceQuotes=[dict(valid,**change)]),'volleyball',clock)==2
+for change in (dict(start='2026-11-17T00:00:00Z'),dict(start='2026-11-17T02:00:00'),dict(start=None),dict(sourceConflicts=['disputed'])):
+ assert gap(dict(scheduled,**change),'volleyball',clock)==2
+active=dict(row,status='live',start='2026-11-17T00:00:00Z')
+assert gap(dict(active,priceQuotes=[valid]),'volleyball',clock)==2
+live=dict(valid,phase='live')
+assert gap(dict(active,priceQuotes=[live]),'volleyball',clock)==0
+assert gap(dict(active,priceQuotes=[dict(live,inPlay=False)]),'volleyball',clock)==2
+assert gap(dict(active,priceQuotes=[dict(live,checkedAt='2026-11-16T23:59:59Z')]),'volleyball',clock)==2
+assert gap(dict(active,priceQuotes=[dict(live,sides=[dict(price=1.8,bookmaker='null'),dict(price=2.1,bookmaker='null')])]),'volleyball',clock)==2
+print('PASS volleyball recovery priority rejects wrong phase, conflicting evidence, invalid kickoff and non-current quotes')
