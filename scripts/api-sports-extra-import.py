@@ -1105,6 +1105,56 @@ def basketball_reviewed_schedule_proposals(valid,primary):
   proposals[sid]={**r,'_movioddsReversed':False,'_movioddsMappingMode':'api_basketball_reviewed_schedule_fixture'}
  return proposals
 
+# Retained CI 47480246142: both team identities independently recognized
+# by existing scoped aliases. Bind only the eight explicitly reviewed events.
+BASKETBALL_REVIEWED_NCAA_PAIRS={
+ "515562":{"leagueId":"116","day":"2026-12-04","teamIds":[2082,1492],"teams":["Portland State","East. Washington"],"start":"2026-12-04T03:00:00+00:00","eventId":"401913416","canonicalTeams":["Portland State Vikings","Eastern Washington Eagles"],"espnIds":["2502","331"],"final":[86,71]},
+ "515564":{"leagueId":"116","day":"2026-12-04","teamIds":[2379,2196],"teams":["Utah Tech","Weber State"],"start":"2026-12-04T02:00:00+00:00","eventId":"401913420","canonicalTeams":["Utah Tech Trailblazers","Weber State Wildcats"],"espnIds":["3101","2692"],"final":[82,77]},
+ "527530":{"leagueId":"116","day":"2026-12-05","teamIds":[2083,3268],"teams":["Prairie View A&M","Jarvis Christian"],"start":"2026-12-04T21:00:00+00:00","eventId":"401926079","canonicalTeams":["Prairie View A&M Panthers","Jarvis Christian Bulldogs"],"espnIds":["2504","2299"],"final":[87,38]},
+ "515575":{"leagueId":"116","day":"2026-12-06","teamIds":[2082,1942],"teams":["Portland State","Idaho"],"start":"2026-12-05T22:00:00+00:00","eventId":"401913422","canonicalTeams":["Portland State Vikings","Idaho Vandals"],"espnIds":["2502","70"],"final":None},
+ "515590":{"leagueId":"116","day":"2026-12-06","teamIds":[2046,2013],"teams":["Northern Arizona","Montana State"],"start":"2026-12-06T01:00:00+00:00","eventId":"401913424","canonicalTeams":["Northern Arizona Lumberjacks","Montana State Bobcats"],"espnIds":["2464","147"],"final":None},
+ "527560":{"leagueId":"116","day":"2026-12-06","teamIds":[225,209],"teams":["CSU Bakersfield","CS Northridge"],"start":"2026-12-05T22:00:00+00:00","eventId":"401917385","canonicalTeams":["Cal State Bakersfield Roadrunners","Cal State Northridge Matadors"],"espnIds":["2934","2463"],"final":None},
+ "530684":{"leagueId":"423","day":"2026-12-06","teamIds":[6933,7099],"teams":["Idaho Vandals W","Portland State W"],"start":"2026-12-05T22:00:00+00:00","eventId":"401914335","canonicalTeams":["Idaho Vandals","Portland State Vikings"],"espnIds":["70","2502"],"final":None},
+ "533249":{"leagueId":"423","day":"2026-12-06","teamIds":[6793,6798],"teams":["CS Northridge W","Cal State Bakersfield Roadrunners W"],"start":"2026-12-05T22:00:00+00:00","eventId":"401921498","canonicalTeams":["Cal State Northridge Matadors","Cal State Bakersfield Roadrunners"],"espnIds":["2463","2934"],"final":None},
+}
+def basketball_reviewed_ncaa_proposals(valid,primary):
+ proposals={}
+ for f in valid:
+  sid=str(f['id']);e=BASKETBALL_REVIEWED_NCAA_PAIRS.get(sid)
+  if not e:continue
+  gender='men' if e['leagueId']=='116' else 'women'
+  scope=('US',e['leagueId'],'NCAA' if gender=='men' else 'NCAA Women')
+  if (M['country_key'](f.get('country')),f.get('leagueId'),f.get('league'))!=scope or f.get('season')!='2026-2027':continue
+  if [f.get('homeId'),f.get('awayId')]!=e['teamIds'] or [f.get('home'),f.get('away')]!=e['teams']:continue
+  stamp=instant(f.get('kickoff_utc'))
+  if not stamp or stamp!=instant(e['start']) or stamp.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=e['day']:continue
+  # A verified opposite-gender ESPN fixture is a different competition;
+  # unknown context, conflicts and same-gender duplicates remain vetoes.
+  expected={M['textkey'](v) for v in e['canonicalTeams']}
+  candidates=[]
+  for r in primary:
+   if instant(r.get('start'))!=stamp:continue
+   if {M['textkey'](r.get('a')),M['textkey'](r.get('b'))}!=expected:continue
+   ctx=basketball_espn_ncaa_context(r)
+   if ctx and ctx[0]!=gender:continue
+   candidates.append(r)
+  if len(candidates)!=1:continue
+  r=candidates[0]
+  if r.get('id')!='espn-basketball-'+e['eventId'] or r.get('date')!=e['day'] or not basketball_espn_ncaa_scope(f,r):continue
+  if [r.get('a'),r.get('b')]!=e['canonicalTeams'] or not basketball_ncaa_gender_ok(f,r) or not M['compatible_context'](f,r):continue
+  ids=next(c['teamIds'] for c in r['sourceContexts'] if isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in ('basketball/mens-college-basketball','basketball/womens-college-basketball'))
+  if ids!=e['espnIds']:continue
+  total=f.get('reportedTotal');score=r.get('score')
+  if f.get('status')=='NS' and r.get('status')=='scheduled':
+   if e['final'] is not None or total is not None or score not in (None,[None,None]):continue
+  elif f.get('status') in ('FT','AOT') and r.get('status')=='completed':
+   if not isinstance(total,list) or len(total)!=2 or any(type(v) is not int or not 0<=v<10000 for v in total) or total[0]==total[1]:continue
+   if not isinstance(score,list) or len(score)!=2 or not all(type(v) is int or isinstance(v,str) and v.isascii() and v.isdecimal() and len(v)<5 for v in score):continue
+   if total!=[int(v) for v in score] or e['final'] is not None and total!=e['final']:continue
+  else:continue
+  proposals[sid]={**r,'_movioddsReversed':False,'_movioddsMappingMode':'api_basketball_reviewed_ncaa_pair'}
+ return proposals
+
 def resolve_games(sources,primary,sport):
  valid,links,reasons=M['resolve_board'](sources,primary,sport,{})
  if sport!='basketball':return valid,links,reasons
@@ -1203,6 +1253,15 @@ def resolve_games(sources,primary,sport):
  for sid,row in scheduled.items():
   if sid in links or sid in reasons or counts[sid]!=1:continue
   if row_counts[row['id']]!=1 or schedule_targets[row['id']]!=1 or row['id'] in occupied or base_proposals[row['id']]-{sid}:continue
+  if source_identities[M['identity'](by_id[sid].get('home'),by_id[sid].get('away'),by_id[sid].get('kickoff_utc'))]!=1:continue
+  links[sid]=row
+  occupied.add(row['id'])
+ # Individually reviewed NCAA pairs remain additive and honor all prior vetoes.
+ ncaa=basketball_reviewed_ncaa_proposals(valid,primary)
+ ncaa_targets=Counter(r['id'] for r in ncaa.values())
+ for sid,row in ncaa.items():
+  if sid in links or sid in reasons or counts[sid]!=1:continue
+  if row_counts[row['id']]!=1 or ncaa_targets[row['id']]!=1 or row['id'] in occupied or base_proposals[row['id']]-{sid}:continue
   if source_identities[M['identity'](by_id[sid].get('home'),by_id[sid].get('away'),by_id[sid].get('kickoff_utc'))]!=1:continue
   links[sid]=row
   occupied.add(row['id'])
