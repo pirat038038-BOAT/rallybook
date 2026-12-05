@@ -1095,3 +1095,9 @@ assert BADMINTON_ARCHIVE['badminton_archive_evidence'](row,{})=={}
 assert BADMINTON_ARCHIVE['badminton_archive_evidence'](row,{'identityVerified':False})=={'identityVerified':False}
 assert BADMINTON_ARCHIVE['badminton_archive_evidence'](dict(row,sourceConflicts=['disputed']),bound)['identityVerified'] is False
 print('PASS: exact provider-qualified quote binding and preserved archive identity evidence')
+
+# The daily bridge must use the same binding policy as the quality report.
+BADMINTON_BRIDGE=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
+assert BADMINTON_BRIDGE['complete_existing'](row,'badminton',audit_now)==Q['timestamp'](audit_stamp)
+assert BADMINTON_BRIDGE['complete_existing'](dict(row,priceInfo=dict(bound,rowBinding=dict(binding,provider='wrong'))),'badminton',audit_now) is None
+print('PASS: provider-qualified proof retained by the daily bridge')
