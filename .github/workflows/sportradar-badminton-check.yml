@@ -2,6 +2,11 @@ name: Sportradar badminton trial connection check
 on:
   workflow_dispatch:
     inputs:
+      endpoint:
+        description: 'One internal evaluation request: daily summaries or rankings'
+        type: choice
+        options: [daily, rankings]
+        default: daily
       date_offset:
         description: 'Bangkok day offset (-7 through +7); one trial request'
         type: string
@@ -36,4 +41,5 @@ jobs:
           SPORTRADAR_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
           RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
           DATE_OFFSET: ${{ inputs.date_offset }}
+          SPORTRADAR_CHECK_ENDPOINT: ${{ inputs.endpoint }}
         run: python3 scripts/badminton-sportradar-probe.py
