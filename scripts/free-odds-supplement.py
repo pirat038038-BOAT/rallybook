@@ -30,6 +30,26 @@ def reserve_slots(ledger,t):
  keys=list(SPORTS);i=t.hour%len(keys);selected=(keys[i:]+keys[:i])[:count]
  if selected:slots[hour]=selected
  return selected
+def quota_slot_status(ledger,t,last,configured):
+ # Read-only explanation, not authorization to issue requests. A reserved
+ # slot is not proof that a provider call completed successfully.
+ hour=slot(t);month=hour[:7];day=hour[:10];slots=ledger.get('slots',{})
+ month_used=sum(len(v) for k,v in slots.items() if k.startswith(month))
+ day_used=sum(len(v) for k,v in slots.items() if k.startswith(day))
+ current=slots.get(hour,[])
+ reason=('disabled' if not configured else 'provider_month_block' if last.get('blockedMonth')==month else
+  'hour_already_reserved' if hour in slots else 'monthly_cap' if month_used>=MONTH_CAP else
+  'daily_cap' if day_used>=DAY_CAP else 'slot_available_not_reserved')
+ return {'utcHour':hour,'reason':reason,'reservedSports':list(current),
+  'reservedToday':day_used,'remainingDaily':max(0,DAY_CAP-day_used),
+  'reservedThisMonth':month_used,'remainingMonthly':max(0,MONTH_CAP-month_used),
+  'nextHourUtc':(t.astimezone(dt.timezone.utc).replace(minute=0,second=0,microsecond=0)+dt.timedelta(hours=1)).isoformat()}
+
+def football_source_freshness(mapping,t):
+ checked=instant(mapping.get('sourceCheckedAt')) if isinstance(mapping,dict) else None
+ age=(t-checked).total_seconds() if checked else None
+ if age is None or age<0:return {'state':'unknown','ageMinutes':None}
+ return {'state':'within_hour' if age<=3600 else 'older_than_hour','ageMinutes':int(age//60)}
 def reservation_head_current(local,remote):
  # Require exactly one canonical remote main ref and a matching commit.
  # Fail closed for empty, malformed or unexpected output.
@@ -1960,7 +1980,7 @@ def report_plan():
  except Exception as e:
   recovery={};recovery_status='failed_'+type(e).__name__
  mapping=football_mapping_summary(read(ROOT/'data/moviodds-mapping/football.json',{}))
- return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballMapping':mapping,'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballMapping':mapping,'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}

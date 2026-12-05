@@ -288,6 +288,13 @@ function footballCoverageHtml(report) {
   html+='<p>MoviOdds · ตรวจ '+esc(map.sourceCheckedAt)+' · แยกรายการจำลอง '+map.excludedSimulated+' จาก '+esc(map.catalogued)+' รายการต้นทาง</p><dl>'+
    [['จับคู่กับฐานหลัก','matched'],['แมตช์เสริม','supplemental'],['รอตรวจ','review_only'],['ยังจับคู่ไม่ได้','unmatched']].map(([label,key])=>'<dt>'+label+'</dt><dd>'+fraction(states[key]??0,map.eligible)+'</dd>').join('')+'</dl>';
  }
+ const fresh=report?.footballSourceFreshness,quota=report?.quotaSlotStatus;
+ const freshnessLabels={within_hour:'ข้อมูลต้นทางไม่เกิน 1 ชั่วโมง ณ เวลารายงาน',older_than_hour:'ข้อมูลต้นทางเกิน 1 ชั่วโมง ณ เวลารายงาน',unknown:'ไม่ทราบอายุข้อมูลต้นทาง'};
+ if(fresh&&Object.hasOwn(freshnessLabels,fresh.state))html+='<p>สถานะข้อมูล: '+freshnessLabels[fresh.state]+(count(fresh.ageMinutes)?' · '+fresh.ageMinutes+' นาที':'')+'</p>';
+ const quotaLabels={disabled:'ยังไม่เปิดใช้ API',provider_month_block:'ผู้ให้บริการจำกัดการเรียกในเดือนนี้',hour_already_reserved:'จองโควตาชั่วโมงนี้แล้ว',monthly_cap:'ถึงขีดจำกัดรายเดือน',daily_cap:'ถึงขีดจำกัดรายวัน',slot_available_not_reserved:'ยังไม่จองโควตาชั่วโมงนี้'};
+ if(quota&&Object.hasOwn(quotaLabels,quota.reason)){
+  html+='<p>โควตา MoviOdds: '+quotaLabels[quota.reason]+' · รอบ UTC '+esc(quota.utcHour)+(count(quota.remainingDaily)&&count(quota.remainingMonthly)?' · เหลือรายวัน '+quota.remainingDaily+' / รายเดือน '+quota.remainingMonthly:'')+' · ชั่วโมงถัดไป '+esc(quota.nextHourUtc)+' (ไม่ใช่เวลาที่รับประกันว่าจะดึงข้อมูลสำเร็จ)</p>';
+ }
  if(odds?.marketCoverage && count(odds.matches)){
   html+='<p>ราคาฐานหลักประจำวันที่ '+esc(report.coverageDate)+' · เวลารายงาน '+esc(report.generatedAt)+'</p><table><thead><tr><th>ตลาดเต็มแมตช์</th><th>บันทึกครบ</th><th>ตรวจภายใน 1 ชม.</th></tr></thead><tbody>'+
   [['1X2','1x2'],['Double Chance','doubleChance'],['Asian Handicap','explicitAsianHandicap'],['Handicap ทุกประเภท','handicap'],['Over/Under','totals']].map(([label,key])=>{
