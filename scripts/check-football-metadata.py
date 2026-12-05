@@ -311,3 +311,37 @@ assert M['football_future_rows']([far_row],[far_today],far_today,{'espn-football
 confirmed=event('pre');confirmed['competitions'][0]['timeValid']=True
 assert M['normalize'](confirmed,'football','League','stamp')['kickoffConfirmed'] is True
 print('PASS evidence-directed D+110 Nations League sampling, fixed slot budget and explicit kickoff guards')
+
+
+# Reuse the same dated board slot to prioritize a missing board only when
+# equally due, after fixed milestone priorities. A stale or mismatched
+# replay cannot influence scheduling, and newly available files cancel hints.
+import tempfile as missing_tempfile
+with missing_tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ missing_day=rotation_day+dt.timedelta(days=11)
+ other_day=rotation_day+dt.timedelta(days=12)
+ mapping={'sport':'football','checkedAt':rotation_stamp.isoformat(),'dateCoverage':{'timezone':'Asia/Bangkok','referenceDate':rotation_day.isoformat(),'byDate':{
+  missing_day.isoformat():demand_row(1),other_day.isoformat():demand_row(20)}}}
+ replay={'footballRetainedReplay':{'mode':'retained_identity_replay_only','sourceCheckedAt':mapping['checkedAt'],'evaluatedAt':rotation_stamp.isoformat(),'unresolvedDateInventory':[
+  {'date':missing_day.isoformat(),'unresolved':1,'sameDateBoardMissing':1},
+  {'date':other_day.isoformat(),'unresolved':20,'sameDateBoardAvailable':20}]}}
+ hints=M['football_missing_board_demand'](mapping,replay,rotation_day,rotation_stamp,folder)
+ assert hints=={missing_day:1}
+ for invalid in ({**replay['footballRetainedReplay'],'sourceCheckedAt':'wrong'},
+                 {**replay['footballRetainedReplay'],'evaluatedAt':(rotation_stamp-dt.timedelta(hours=7)).isoformat()},
+                 {**replay['footballRetainedReplay'],'unresolvedDateInventory':[{'date':missing_day.isoformat(),'unresolved':2,'sameDateBoardMissing':2}]}):
+  assert not M['football_missing_board_demand'](mapping,{'footballRetainedReplay':invalid},rotation_day,rotation_stamp,folder)
+ old=dict(fresh_near)
+ for n in (14,30):old=note(old,rotation_day+dt.timedelta(days=n),rotation_day,rotation_stamp-dt.timedelta(hours=5))
+ # The daily deep milestone wins when due. Mark it as already sampled
+ # so this test exercises the intended ordinary distant-board slot.
+ old=note(old,rotation_day+dt.timedelta(days=60),rotation_day,rotation_stamp-dt.timedelta(hours=2))
+ demand=M['football_upcoming_demand'](mapping,rotation_day,rotation_stamp)
+ plan,pick=M['football_upcoming_jobs'](rotation_jobs,rotation_day,2,rotation_stamp,old,demand,hints)
+ assert pick==missing_day and len(plan)==len(rotation_jobs) and plan[:2]+plan[3:]==rotation_jobs[:2]+rotation_jobs[3:]
+ old=note(old,missing_day,rotation_day,rotation_stamp)
+ assert M['football_upcoming_jobs'](rotation_jobs,rotation_day,2,rotation_stamp,old,demand,hints)[1]!=missing_day
+ (folder/(missing_day.isoformat()+'.json.gz')).touch()
+ assert not M['football_missing_board_demand'](mapping,replay,rotation_day,rotation_stamp,folder)
+print('PASS missing football board priority uses same snapshot, actual absence and fixed request budget')

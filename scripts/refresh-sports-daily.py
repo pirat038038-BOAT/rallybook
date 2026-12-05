@@ -848,7 +848,31 @@ def football_upcoming_demand(doc,today,now):
   out[date]=counts[2]+counts[3]
  return out
 
-def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None):
+def football_missing_board_demand(mapping,report,today,now,folder):
+ # Replay is only an ordering hint from the same retained source snapshot.
+ # Recheck local file presence; a newly written board invalidates the hint.
+ if not isinstance(mapping,dict) or not isinstance(report,dict):return {}
+ replay=report.get('footballRetainedReplay')
+ if not isinstance(replay,dict) or replay.get('mode')!='retained_identity_replay_only' or replay.get('sourceCheckedAt')!=mapping.get('checkedAt'):return {}
+ try:checked=dt.datetime.fromisoformat(replay['evaluatedAt'].replace('Z','+00:00'))
+ except (KeyError,TypeError,ValueError,AttributeError):return {}
+ if not checked.tzinfo or not 0<=(now-checked).total_seconds()<=6*3600:return {}
+ demand=football_upcoming_demand(mapping,today,now)
+ entries=replay.get('unresolvedDateInventory')
+ if not isinstance(entries,list) or len(entries)>122:return {}
+ out={};seen=set()
+ for row in entries:
+  if not isinstance(row,dict):continue
+  try:day=dt.date.fromisoformat(row['date'])
+  except (KeyError,TypeError,ValueError):continue
+  if day in seen:return {}
+  seen.add(day)
+  missing=row.get('sameDateBoardMissing',0);available=row.get('sameDateBoardAvailable',0);total=row.get('unresolved')
+  if any(type(v) is not int or v<0 for v in (missing,available,total)) or missing+available!=total:continue
+  if missing and total<=demand.get(day,0) and not (folder/(day.isoformat()+'.json.gz')).exists():out[day]=missing
+ return out
+
+def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None,missing_boards=None):
  # Reuse one existing ESPN scoreboard slot; D0/D1 and other providers
  # stay in place. Rotate by least recently attempted exact board date.
  if ahead!=2:return jobs,None
@@ -896,7 +920,9 @@ def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None):
   milestone=0 if candidates==distant and offset in (14,30) else 1
   missing=demand.get(date,0)
   if type(missing) is not int or missing<0:missing=0
-  return attempted(date),milestone,-missing
+  absent=(missing_boards or {}).get(date,0) if isinstance(missing_boards,dict) else 0
+  if type(absent) is not int or absent<0:absent=0
+  return attempted(date),milestone,-absent,-missing
  selected=min(candidates,key=priority)
  result=list(jobs);result[result.index(original)]=(*original[:4],selected)
  return result,selected
@@ -1033,9 +1059,13 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if day!=today:jobs.append(('beta',sport,None,None,day))
    jobs.append(('scores24',sport,None,None,day))
    for feed,label in feeds:jobs.append(('espn',sport,feed,label,day))
- try:football_demand=football_upcoming_demand(read(ROOT/'data/moviodds-mapping/football.json'),today,now)
- except (OSError,ValueError,TypeError,AttributeError):football_demand={}
- jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand)
+ football_demand={};football_missing_boards={}
+ try:
+  football_mapping=read(ROOT/'data/moviodds-mapping/football.json')
+  football_demand=football_upcoming_demand(football_mapping,today,now)
+  football_missing_boards=football_missing_board_demand(football_mapping,read(ROOT/'dist/odds-history/free-quota-plan.json'),today,now,OUT/'football')
+ except (OSError,ValueError,TypeError,AttributeError):pass
+ jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand,football_missing_boards)
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'))
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
@@ -1215,7 +1245,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    if today in days:state['sports'][sport]['coverage']=read(OUT/'football'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
-   if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot'}
+   if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
   if sport=='volleyball':
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
