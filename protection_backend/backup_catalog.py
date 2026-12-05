@@ -13,7 +13,10 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 class BackupCatalog:
-    def __init__(self, path):
+    def __init__(self, path, *, require_encryption=False):
+        if type(require_encryption) is not bool:
+            raise ValueError("Invalid encryption policy")
+        self._require_encryption=require_encryption
         self.path=Path(path).resolve()
         if not self.path.parent.is_dir():
             raise ValueError("Private catalog directory required")
@@ -45,7 +48,9 @@ class BackupCatalog:
         return closing(db)
 
     def create(self, source, destination, kind="manual", *, keyring=None):
-        """Legacy plaintext backups remain supported; supply keyring for encryption."""
+        """Encryption-required deployments reject plaintext before creating files."""
+        if self._require_encryption and keyring is None:
+            raise ValueError("Encryption required by backup policy")
         if keyring is not None:
             from .backup_keyring import BackupKeyring
             if not isinstance(keyring,BackupKeyring):
