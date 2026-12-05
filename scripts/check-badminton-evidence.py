@@ -196,6 +196,34 @@ try:I['archive_dates'](dict(archive,sport='tennis'),archive_day,{})
 except ValueError:pass
 else:raise AssertionError('Wrong archive sport accepted')
 print('PASS: authorized 7/14/30-day BWF horizon, alias-aware reschedule protection and archive scope')
+# Public provenance must not carry credentials or arbitrary redirect paths.
+for bad_source in ('https://bwf.tournamentsoftware.com/tournament/example?token=synthetic',
+                   'https://bwf.tournamentsoftware.com/tournament/example#private',
+                   'https://user@bwf.tournamentsoftware.com/tournament/example',
+                   'https://bwf.tournamentsoftware.com:8443/tournament/example',
+                   'https://bwf.tournamentsoftware.com/tournament/../private',
+                   'https://bwf.tournamentsoftware.com/tournament/%2e%2e/private',
+                   'https://bwf.tournamentsoftware.com/tournament/',
+                   'https://bwf.tournamentsoftware.com.evil.invalid/tournament/example',
+                   'http://bwf.tournamentsoftware.com/tournament/example'):
+ try:I['normalize'](dict(x,source=bad_source),now)
+ except ValueError:pass
+ else:raise AssertionError('Unsafe official source accepted')
+assert I['normalize'](dict(x,source='https://bwf.tournamentsoftware.com/tournament/example/matches'),now)['source'].endswith('/matches')
+with tempfile.TemporaryDirectory() as temp:
+ p=pathlib.Path(temp)/'feed.json'
+ p.write_text(json.dumps({'schema':True,'authorized':True,'matches':[x]}))
+ assert I['load'](p,now)[1]['status']=='failed'
+ p.write_text(json.dumps({'schema':1,'authorized':True,'matches':[x]}))
+ link=p.with_name('link.json');link.symlink_to(p)
+ assert I['load'](link,now)[1]['status']=='failed'
+ link.unlink();link.symlink_to(p.with_name('missing.json'))
+ assert I['load'](link,now)[1]['status']=='failed'
+ p.write_text(json.dumps({'schema':1,'authorized':True,'matches':[dict(x,source=x['source']+'?token=synthetic-secret')]}))
+ rows,report=I['load'](p,now)
+ assert not rows and report['status']=='partial' and 'synthetic-secret' not in json.dumps(report)
+print('PASS: BWF public provenance, redacted invalid export and symlink guards')
+
 
 
 
