@@ -171,3 +171,27 @@ for invalid_start in ('2026-11-18T09:00:00','2026-11-17T16:59:00Z','invalid',Non
 assert R['daily_projection']([dict(p_row,start='2026-11-17T17:00:00Z')],idx,mapping,dt.date(2026,11,18))
 assert R['daily_projection']([dict(p_row,aId=True)],idx,mapping,dt.date(2026,11,18))=={}
 print('PASS: duplicate ranking projection quarantine, independent fixtures and Bangkok midnight boundaries')
+
+# Integration regression: exercise the actual daily archive loading loop
+# from the detail builder. Same-day duplicate IDs must reach projection
+# validation rather than being silently overwritten by its lookup map.
+import ast
+builder=pathlib.Path(__file__).with_name('build-sports-details.py')
+tree=ast.parse(builder.read_text())
+build=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='build')
+sport_loop=next(n for n in build.body if isinstance(n,ast.For) and isinstance(n.target,ast.Name) and n.target.id=='sport')
+archive_loop=next(n for n in sport_loop.body if isinstance(n,ast.For) and isinstance(n.target,ast.Name) and n.target.id=='p')
+load_code=compile(ast.Module(body=[archive_loop],type_ignores=[]),str(builder),'exec')
+for conflict in (dict(p_row,aId='3'),dict(p_row,start='2026-11-18T10:00:00+07:00')):
+ env={'sport':'badminton','daily_paths':[pathlib.Path('2026-11-18.json.gz')],
+      'read':lambda p:{'matches':[p_row,conflict]},'rows':[],'daily_ids':set(),'daily_rows':{},'raw_bad_daily':[]}
+ exec(load_code,env)
+ assert len(env['daily_rows'])==1 and len(env['raw_bad_daily'])==2
+ assert R['daily_projection'](env['raw_bad_daily'],idx,mapping,dt.date(2026,11,18))=={}
+env={'sport':'badminton','daily_paths':[pathlib.Path('2026-11-19.json.gz')],
+     'read':lambda p:{'matches':[p_row]},'rows':[],'daily_ids':set(),'daily_rows':{},'raw_bad_daily':[]}
+exec(load_code,env)
+assert env['raw_bad_daily'][0]['sourceConflicts'] is True
+assert not R['daily_projection'](env['raw_bad_daily'],idx,mapping,dt.date(2026,11,18))
+assert "ranks['daily_projection'](raw_bad_daily," in builder.read_text()
+print('PASS: raw daily archive observations reach ranking projection before duplicate collapse')
