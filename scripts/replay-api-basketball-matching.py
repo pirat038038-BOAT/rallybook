@@ -50,6 +50,7 @@ def replay(day,baseline=None):
     if os=='ok' and cutoff:
         result['archivedMarketCoverage'].update(archive_coverage(can['matches'],odds['records'],day,cutoff,new))
     elif not cutoff:result['archivedMarketCoverage']['cutoffStatus']='unavailable'
+    result['sourceResultCoverage']=source_result_coverage(src['matches'])
     scopes={}
     for r in source:
         key=(r.get('country') or 'unknown',r.get('leagueId') or '',r.get('league') or 'unknown')
@@ -74,6 +75,31 @@ def coverage_breakdown(source,links,group):
         e=totals.setdefault(k,{'source':0,'matched':0})
         e['source']+=1;e['matched']+=int(row['id'] in links)
     return {k:{**e,'unmatched':e['source']-e['matched'],'coveragePct':round(100*e['matched']/e['source'],2)} for k,e in sorted(totals.items())}
+
+def source_result_coverage(rows):
+    """Count retained provider fields, not official result verification.
+    NCAA provider period slots may encode halves; never label these as
+    verified regulation quarter scores.
+    """
+    totals={}
+    for r in rows:
+        if r.get('sourceStatus') not in ('FT','AOT'):continue
+        group={'116':'NCAA Men','423':'NCAA Women'}.get(r.get('leagueId'),'International')
+        e=totals.setdefault(group,{'finalStatusRows':0,'validFinalTotal':0,'providerReportedTotal':0,'derivedPeriodTotal':0,'consistentProviderPeriods':0,'verifiedHalfFields':0})
+        e['finalStatusRows']+=1
+        total=r.get('score')
+        if r.get('status')!='completed' or not isinstance(total,list) or len(total)!=2 or not all(type(v) is int and 0<=v<10000 for v in total) or total[0]==total[1]:continue
+        basis=r.get('scoreBasis')
+        if basis not in ('provider_reported','complete_period_sum'):continue
+        halves=B['G']['half_scores'](r['sourceStatus'],total,r.get('periodScores'))
+        if basis=='complete_period_sum' and halves is None:continue
+        e['validFinalTotal']+=1
+        e['providerReportedTotal']+=int(basis=='provider_reported')
+        e['derivedPeriodTotal']+=int(basis=='complete_period_sum')
+        if halves is not None:
+            e['consistentProviderPeriods']+=1
+            e['verifiedHalfFields']+=int(r.get('halfScoreBasis')=='verified_quarter_sum' and r.get('halfScores')==halves)
+    return {group:{**counts,'coveragePct':{k:round(100*v/counts['finalStatusRows'],2) for k,v in counts.items() if k!='finalStatusRows'}} for group,counts in sorted(totals.items())}
 
 def archive_coverage(rows,records,day,cutoff,links):
     """Read-only complete paired market evidence using the existing validator.
@@ -110,6 +136,12 @@ def self_test():
     assert archive_coverage([{**row,'status':'completed'}],paired,day,cutoff,{})['canonicalUpcoming']['eligibleFixtures']==0
     assert archive_coverage([row,row],paired,day,cutoff,{})['canonicalUpcoming']['eligibleFixtures']==0
     print('PASS archived market coverage: paired evidence, cutoff, denominator and duplicate guards')
+    good={'leagueId':'116','sourceStatus':'FT','status':'completed','score':[80,70],'scoreBasis':'provider_reported','periodScores':[[0,40,0,40],[0,35,0,35]],'halfScores':[[40,35],[40,35]],'halfScoreBasis':'verified_quarter_sum'}
+    fields=source_result_coverage([good,{**good,'periodScores':None},{**good,'score':[70,70]},{**good,'sourceStatus':'NS'}])['NCAA Men']
+    assert fields['finalStatusRows']==3 and fields['validFinalTotal']==2 and fields['consistentProviderPeriods']==1 and fields['verifiedHalfFields']==1
+    assert source_result_coverage([{**good,'scoreBasis':'complete_period_sum','periodScores':None}])['NCAA Men']['validFinalTotal']==0
+    print('PASS retained result coverage: final validation and consistent provider periods')
+
     print('PASS replay coverage breakdown and fingerprints')
 
 if __name__=='__main__':
