@@ -1033,6 +1033,14 @@ def basketball_alias_proposals(valid,primary,espn_extended=False):
 # Broad labels and season anomalies may be linked only to the specific observed
 # source/canonical IDs with exact names, timestamp and matching final result.
 BASKETBALL_REVIEWED_FINAL_FIXTURES={
+ # Retained source board at c21a828 and CI 47483075513: unique same-time
+ # club-name candidates, matching independently reported final totals.
+ "502516":{"day":"2026-12-04","leagueId":"3","league":"NBL W","country":"Australia","season":"2026-2027","teamIds":[34,32],"teams":["Canberra Capitals W","Bendigo W"],"start":"2026-12-04T08:00:00+00:00","score":[68,113],"canonicalId":"betapilive-basketball-6b090e64cdd963bcfc3d9c73","canonicalTeams":["Canberra Capitals (Women)","Bendigo Spirit (Women)"],"competition":"Australia. WNBL","gender":"women","reversed":False},
+ "502517":{"day":"2026-12-04","leagueId":"3","league":"NBL W","country":"Australia","season":"2026-2027","teamIds":[35,29],"teams":["Perth Lynx W","Sydney W"],"start":"2026-12-04T10:00:00+00:00","score":[81,105],"canonicalId":"betapilive-basketball-6af6c4e6cdd963bcfc1d5203","canonicalTeams":["Perth Lynx (Women)","Sydney Flames (Women)"],"competition":"Australia. WNBL","gender":"women","reversed":False},
+ "504807":{"day":"2026-12-04","leagueId":"56","league":"B League","country":"Japan","season":"2026-2027","teamIds":[752,6034],"teams":["Diamond Dolphins","Nagasaki"],"start":"2026-12-04T10:05:00+00:00","score":[85,86],"canonicalId":"betapilive-basketball-6afd7816cdd963bcfc29d7e0","canonicalTeams":["Nagoya Diamond Dolphins","Nagasaki Velca"],"competition":"Japan. B League Premier","gender":"men","reversed":False},
+ "504809":{"day":"2026-12-04","leagueId":"56","league":"B League","country":"Japan","season":"2026-2027","teamIds":[6035,763],"teams":["Saga","Toyama"],"start":"2026-12-04T10:05:00+00:00","score":[75,81],"canonicalId":"betapilive-basketball-6ae6d6d57762417de8ac38af","canonicalTeams":["Saga Ballooners","Toyama Grouses"],"competition":"Japan. B League Premier","gender":"men","reversed":False},
+ "504811":{"day":"2026-12-04","leagueId":"56","league":"B League","country":"Japan","season":"2026-2027","teamIds":[765,761],"teams":["Yokohama","Shimane"],"start":"2026-12-04T10:05:00+00:00","score":[77,91],"canonicalId":"betapilive-basketball-6afadd49cdd963bcfc25161a","canonicalTeams":["Yokohama B-Corsairs","Shimane Susanoo Magic"],"competition":"Japan. B League Premier","gender":"men","reversed":False},
+ "518976":{"day":"2026-12-04","leagueId":"81","league":"Super League","country":"Russia","season":"2026-2027","teamIds":[1018,3378],"teams":["University-Ugra","Barnaul"],"start":"2026-12-04T11:00:00+00:00","score":[80,86],"canonicalId":"betapilive-basketball-6ae8976a7762417de8aef546","canonicalTeams":["Universitet Yugra","Barnaul Altai Krai"],"competition":"Russia. Superleague","gender":"men","reversed":False},
  # CI 47475453773: exact retained event, kickoff, ordered IDs and final score.
  "523654":{"day":"2026-12-04","leagueId":"39","league":"Superleague","country":"Georgia","season":"2026-2027","teamIds":[3011,7966],"teams":["CIU","Telavi"],"start":"2026-12-04T10:00:00+00:00","score":[90,84],"canonicalId":"betapilive-basketball-6ae72e677762417de8ace186","canonicalTeams":["Kavkasia","Telavi"],"competition":"Georgia. Superliga","reversed":False},
  "535184":{"day":"2026-12-04","leagueId":"396","league":"Higher League","country":"Kazakhstan","season":"2026-2027","teamIds":[6006,6259],"teams":["Tigers-KazATU","Turan"],"start":"2026-12-04T10:00:00+00:00","score":[72,67],"canonicalId":"betapilive-basketball-6b090fa2cdd963bcfc3d9eec","canonicalTeams":["Astana Tigers","Turan"],"competition":"Kazakhstan. Higher League","reversed":False},
@@ -1054,13 +1062,25 @@ def basketball_reviewed_final_proposals(valid,primary):
   stamp=instant(f.get('kickoff_utc'))
   if not stamp or stamp!=instant(e['start']) or f.get('reportedTotal')!=e['score']:continue
   # Any competing canonical representation of the observed pair vetoes the link.
-  expected={M['textkey'](v) for v in e['canonicalTeams']}
-  candidates=[r for r in primary if instant(r.get('start'))==stamp and {M['textkey'](r.get('a')),M['textkey'](r.get('b'))}==expected]
+  ordered=[M['textkey'](v) for v in e['canonicalTeams']]
+  raw=[M['textkey'](v) for v in e['teams']]
+  if e['reversed']:ordered=ordered[::-1]
+  if not all(ordered) or not all(raw) or len(set(ordered))!=2 or len(set(raw))!=2:continue
+  possible=[{a,b} for a in {raw[0],ordered[0]} for b in {raw[1],ordered[1]}]
+  source_candidates=[g for g in valid if instant(g.get('kickoff_utc'))==stamp and M['country_key'](g.get('country'))==M['country_key'](e['country']) and g.get('leagueId')==e['leagueId'] and ({M['textkey'](g.get('home')),M['textkey'](g.get('away'))} in possible or (g.get('homeId'),g.get('awayId')) in (tuple(e['teamIds']),tuple(reversed(e['teamIds']))))]
+  if len(source_candidates)!=1:continue
+  candidates=[r for r in primary if instant(r.get('start'))==stamp and {M['textkey'](r.get('a')),M['textkey'](r.get('b'))} in possible]
   if len(candidates)!=1:continue
   r=candidates[0]
   if r.get('id')!=e['canonicalId'] or r.get('date')!=e['day'] or r.get('sourceConflicts'):continue
   if M['country_key'](r.get('country'))!=M['country_key'](e['country']) or r.get('competition')!=e['competition']:continue
-  if [r.get('a'),r.get('b')]!=e['canonicalTeams'] or r.get('status')!='completed' or M['textkey'](r.get('gender')) not in ('','men','male','m'):continue
+  if [r.get('a'),r.get('b')]!=e['canonicalTeams'] or r.get('status')!='completed':continue
+  gender=M['textkey'](r.get('gender'))
+  if e.get('gender')=='women':
+   # WNBL and both women's team labels provide explicit positive context
+   # even if the canonical provider leaves its gender field blank.
+   if gender not in ('','women','female','w') or e['competition']!='Australia. WNBL' or e['leagueId']!='3' or not all(v.endswith(' (Women)') for v in e['canonicalTeams']):continue
+  elif gender not in ('','men','male','m'):continue
   score=r.get('score')
   if not isinstance(score,list) or len(score)!=2 or not all(type(v) is int or isinstance(v,str) and v.isascii() and v.isdecimal() and len(v)<5 for v in score):continue
   if [int(v) for v in score]!=(e['score'][::-1] if e['reversed'] else e['score']):continue
