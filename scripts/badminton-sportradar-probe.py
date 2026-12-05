@@ -9,6 +9,7 @@ import argparse,datetime as dt,json,os,pathlib,re,runpy,urllib.error,urllib.requ
 from zoneinfo import ZoneInfo
 
 BASE='https://api.sportradar.com/badminton/trial/v2/en/schedules/'
+RANKINGS='https://api.sportradar.com/badminton/trial/v2/en/rankings.json'
 KEY_ENV='SPORTRADAR_BADMINTON_API_KEY'
 MAX_BYTES=5_000_000
 
@@ -58,9 +59,53 @@ def validate(payload):
  # An empty page proves schema access, not full-day or global coverage.
  return 'connected' if rows else 'connected_empty_sample'
 
-def probe(env,day,opener=None):
+def ranking_request(key):
+ if not isinstance(key,str) or not key.strip() or any(ord(c)<33 or ord(c)>126 for c in key):
+  raise ValueError('Invalid credential configuration')
+ return urllib.request.Request(RANKINGS,headers={'x-api-key':key,'Accept':'application/json'},method='GET')
+
+def validate_rankings(payload):
+ # Evaluate schema in memory only. Do not log or return actual ranks,
+ # competitor identities, counts or publication week values.
+ if not isinstance(payload,dict) or not isinstance(payload.get('rankings'),list):raise ValueError('Unexpected ranking response')
+ groups=payload['rankings']
+ if not groups:return 'connected_empty_sample'
+ covered=set()
+ for group in groups:
+  if not isinstance(group,dict):raise ValueError('Invalid ranking group')
+  name=group.get('name');gender=group.get('gender')
+  if not isinstance(name,str) or gender not in ('men','women','mixed'):raise ValueError('Invalid ranking metadata')
+  year,week=group.get('year'),group.get('week')
+  if type(year) is not int or type(week) is not int:raise ValueError('Invalid ranking period')
+  dt.date.fromisocalendar(year,week,1)
+  if type(group.get('type_id')) is not int:raise ValueError('Invalid ranking type')
+  rows=group.get('competitor_rankings')
+  if not isinstance(rows,list):raise ValueError('Invalid ranking rows')
+  # The reference documents BWF world-ranking names, but not every
+  # literal doubles label. Recognize only unambiguous name tokens.
+  tokens=set(name.lower().split('_'))
+  kind='singles' if 'singles' in tokens and 'doubles' not in tokens else 'doubles' if 'doubles' in tokens and 'singles' not in tokens else None
+  category={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}.get((gender,kind))
+  named_gender=tokens & {'men','women','mixed'}
+  if not {'bwf','world','ranking'}.issubset(tokens) or named_gender!={gender}:category=None
+  seen=set()
+  for row in rows:
+   if not isinstance(row,dict):raise ValueError('Invalid competitor ranking')
+   rank,points=row.get('rank'),row.get('points')
+   if type(rank) is not int or rank<1 or type(points) is not int or points<0:raise ValueError('Invalid ranking values')
+   competitor=row.get('competitor')
+   if not isinstance(competitor,dict):raise ValueError('Invalid competitor')
+   ident=competitor.get('id')
+   if not isinstance(ident,str) or not re.fullmatch(r'sr:competitor:[1-9][0-9]*',ident) or ident in seen:raise ValueError('Invalid or duplicate competitor ID')
+   seen.add(ident)
+   if not isinstance(competitor.get('name'),str) or not competitor['name'].strip():raise ValueError('Missing competitor name')
+  if category and rows:covered.add(category)
+ return 'ranking_schema_valid' if covered=={'MS','WS','MD','WD','XD'} else 'ranking_schema_partial'
+
+def probe(env,day,opener=None,endpoint='daily'):
  if not trusted_context(env):return 'blocked_context'
- try:req=request_for(day,env.get(KEY_ENV,''))
+ if endpoint not in ('daily','rankings'):return 'invalid_endpoint'
+ try:req=ranking_request(env.get(KEY_ENV,'')) if endpoint=='rankings' else request_for(day,env.get(KEY_ENV,''))
  except ValueError:return 'not_configured'
  if opener is None:opener=urllib.request.build_opener(NoRedirect()).open
  try:
@@ -68,7 +113,7 @@ def probe(env,day,opener=None):
    if response.status!=200:return 'unexpected_status'
    raw=response.read(MAX_BYTES+1)
    if len(raw)>MAX_BYTES:return 'response_too_large'
-   return validate(json.loads(raw))
+   return (validate_rankings if endpoint=='rankings' else validate)(json.loads(raw))
  except urllib.error.HTTPError as exc:
   return {401:'authentication_failed',403:'access_denied',404:'endpoint_unavailable',429:'rate_limited'}.get(exc.code,'http_error')
  except (OSError,ValueError,TypeError,AttributeError,UnicodeError):
@@ -111,7 +156,28 @@ def self_test():
   try:selected_day(invalid,now)
   except ValueError:pass
   else:raise AssertionError('Invalid date offset accepted')
- print('PASS: one-request trial probe, private context, schema and redacted failures')
+ # Synthetic ranking schema only; no licensed data included in tests.
+ def group(g,k):
+  return {'name':'bwf_'+g+'_'+k+'_world_ranking','gender':g,'type_id':1,'year':2026,'week':49,'competitor_rankings':[{'rank':1,'points':123,'competitor':{'id':'sr:competitor:1','name':'Synthetic'}}]}
+ ranking_groups=[group(g,k) for g,k in [('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')]]
+ assert validate_rankings({'rankings':ranking_groups})=='ranking_schema_valid'
+ assert validate_rankings({'rankings':ranking_groups[:-1]})=='ranking_schema_partial'
+ assert validate_rankings({'rankings':[]})=='connected_empty_sample'
+ def ranking_fake(req,timeout):
+  calls.append(req)
+  return Response(json.dumps({'rankings':ranking_groups}).encode())
+ prior=len(calls)
+ assert probe(env,day,ranking_fake,endpoint='rankings')=='ranking_schema_valid'
+ assert len(calls)==prior+1 and calls[-1].full_url==RANKINGS
+ assert calls[-1].get_header('X-api-key')=='synthetic-test-only'
+ assert probe(dict(env,SPORTRADAR_REPOSITORY_PRIVATE='false'),day,ranking_fake,endpoint='rankings')=='blocked_context'
+ assert probe(env,day,ranking_fake,endpoint='other')=='invalid_endpoint'
+ assert len(calls)==prior+1
+ for bad in ({'rankings':[{}]},{'rankings':[dict(ranking_groups[0],week=99)]},{'rankings':[dict(ranking_groups[0],competitor_rankings=[{'rank':True}])]}):
+  try:validate_rankings(bad)
+  except ValueError:pass
+  else:raise AssertionError('Invalid ranking response accepted')
+ print('PASS: one-request trial probe, private context, ranking schema and redacted failures')
 
 if __name__=='__main__':
  parser=argparse.ArgumentParser(description=__doc__)
@@ -119,7 +185,8 @@ if __name__=='__main__':
  args=parser.parse_args()
  if args.self_test:self_test()
  else:
-  try:day=selected_day(os.environ.get('DATE_OFFSET','0'),dt.datetime.now(dt.timezone.utc))
+  endpoint=os.environ.get('SPORTRADAR_CHECK_ENDPOINT','daily')
+  try:day=selected_day(os.environ.get('DATE_OFFSET','0'),dt.datetime.now(dt.timezone.utc)) if endpoint=='daily' else None
   except ValueError:
    print('Sportradar badminton trial check: invalid_date_offset')
    raise SystemExit(1)
@@ -129,6 +196,6 @@ if __name__=='__main__':
   if state['state']!='manual_trial_only':
    print('Sportradar badminton trial check:',state['state'])
    raise SystemExit(1)
-  result=probe(os.environ,day)
+  result=probe(os.environ,day,endpoint=endpoint)
   print('Sportradar badminton trial check:',result)
-  raise SystemExit(0 if result in ('connected','connected_empty_sample') else 1)
+  raise SystemExit(0 if result in ('connected','connected_empty_sample','ranking_schema_valid','ranking_schema_partial') else 1)
