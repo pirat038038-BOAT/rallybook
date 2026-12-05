@@ -2,7 +2,8 @@
 import datetime as dt,gzip,json,math,pathlib,re,unicodedata,runpy,copy
 ROOT=pathlib.Path(__file__).resolve().parents[1];STATE=ROOT/'data/sports-context.json.gz';STATS=runpy.run_path(str(ROOT/'scripts/sports-statistics.py'))
 FOOTBALL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
-BADMINTON_BINDING=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['row_binding_matches']
+BADMINTON_QUALITY=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
+BADMINTON_BINDING=BADMINTON_QUALITY['row_binding_matches']
 def identity(s):return ''.join(c for c in unicodedata.normalize('NFKD',str(s or '')).casefold() if c.isalnum() and not unicodedata.combining(c))
 def league(s):
  k=identity(s)
@@ -91,7 +92,11 @@ def badminton_verified_pair(q):
   return name.strip().casefold() if isinstance(name,str) and name.strip().casefold() not in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
  return bool(book(sides[0]) and book(sides[0])==book(sides[1]))
 def select_price(row):
- offers=row.get('priceQuotes',[]);good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
+ offers=row.get('priceQuotes',[])
+ if '-badminton-' in str(row.get('id','')):
+  good=[o for o in offers if isinstance(o,dict) and o.get('market')=='match_winner' and isinstance(o.get('sides'),list) and len(o['sides'])==2 and all(isinstance(v,dict) and BADMINTON_QUALITY['valid_price'](v.get('price')) for v in o['sides'])]
+ else:
+  good=[o for o in offers if o.get('market')=='match_winner' and len(o.get('sides',[]))==2 and all(isinstance(s.get('price'),(int,float)) and s['price']>1 for s in o['sides'])]
  if good:
   def quote_time(o):
    try:return dt.datetime.fromisoformat(o.get('checkedAt','').replace('Z','+00:00')).timestamp()
@@ -99,10 +104,20 @@ def select_price(row):
   if '-badminton-' in str(row.get('id','')):
    # Prefer an independently verified same-bookmaker pair; keep legacy
    # observations as historical evidence, not as a mixed verified pair.
+   good=[q for q in good if BADMINTON_BINDING(row,q)]
    verified=[q for q in good if badminton_verified_pair(q)]
-   current=[q for q in verified if str(q.get('phase') or '').lower() not in ('open','opening','close','closing','previous','final') and q.get('observationBasis')!='last_price_change']
+   now=dt.datetime.now(dt.timezone.utc)
+   current=[q for q in verified if BADMINTON_QUALITY['quote_state'](q,now) in ('fresh','stale') and BADMINTON_QUALITY['phase_compatible'](row,q)]
    closed=[q for q in verified if q.get('phase') in ('close','closing')]
-   pool=(closed or verified or good) if row.get('status')=='completed' else (current or verified or good)
+   if row.get('status') in ('scheduled','live'):
+    # Only current, stage-compatible observations are selectable as active
+    # prices. Retain unverified, historical and mismatched-stage offers
+    # in priceQuotes for audit, without presenting them as active prices.
+    pool=current
+   else:pool=closed or verified or good
+   if not pool:
+    row['prices']=[None,None];row.pop('priceInfo',None)
+    return row
    best=max(pool,key=quote_time)
   else:best=max(good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'))
   row['prices']=[s['price'] for s in best['sides']];row['priceInfo']=best
