@@ -16,7 +16,7 @@ assert len(script_calls(details_fn.body,'build-sports-details.py'))==1
 details_calls=[n for n in hourly_calls(body) if isinstance(n.func,ast.Name) and n.func.id=='refresh_sports_details']
 assert len(details_calls)==1
 detail_line=details_calls[0].lineno
-for script in ('sync-volleyball-daily-odds.py','bridge-daily-odds.py'):
+for script in ('sync-volleyball-daily-odds.py','bridge-daily-odds.py','backfill-basketball-retained-results.py'):
     assert script_calls(body,script) and all(n.lineno<detail_line for n in script_calls(body,script))
 assert all(n.lineno>detail_line for n in script_calls(body,'report-odds-freshness.py'))
 print('PASS: supplemental daily prices precede the single match detail rebuild and freshness report')
@@ -35,7 +35,7 @@ end = next(i for i,n in enumerate(body) if script_calls([n],'report-odds-freshne
 fixture_fn=next(n for n in hourly_tree.body if isinstance(n,ast.FunctionDef) and n.name=='refresh_hourly_sports')
 plan=compile(ast.Module(body=[fixture_fn,details_fn,*body[start:end+1]],type_ignores=[]),'hourly-offline','exec')
 
-def exercise(full=False,fail=()):
+def exercise(full=False,fail=(),approved=True):
     calls=[];error=None
     def fake_run(args,**kwargs):
         name=pathlib.Path(args[1]).name
@@ -46,7 +46,8 @@ def exercise(full=False,fail=()):
     with tempfile.TemporaryDirectory() as folder:
         root=pathlib.Path(folder);(root/'data').mkdir()
         fake=SimpleNamespace(run=fake_run,TimeoutExpired=subprocess.TimeoutExpired,CalledProcessError=subprocess.CalledProcessError)
-        try:exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json})
+        env=SimpleNamespace(environ={'API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED':'yes' if approved else 'no'})
+        try:exec(plan,{'ROOT':root,'full':full,'subprocess':fake,'sys':sys,'dt':dt,'json':json,'os':env})
         except subprocess.CalledProcessError as e:error=pathlib.Path(e.cmd[1]).name
     return calls,error
 
@@ -61,7 +62,12 @@ for full in (False,True):
     assert order.index('volleyball-api-standing-recovery.py')<order.index('refresh-football-summaries.py')<order.index('build-sports-details.py')
     for collector in ('free-odds-supplement.py','api-football-supplement.py'):
         assert calls.index((collector,'--reserve'))<calls.index((collector,'--collect'))<order.index('bridge-daily-odds.py')
-for optional in ('free-odds-supplement.py','api-football-supplement.py','api-sports-extra-probe.py','sync-volleyball-daily-odds.py','volleyball-api-standing-recovery.py','refresh-football-summaries.py'):
+    assert calls.count(('backfill-basketball-retained-results.py','--recent','--apply'))==1
+    assert order.index('bridge-daily-odds.py')<order.index('backfill-basketball-retained-results.py')<order.index('build-sports-details.py')
+    denied,error=exercise(full,approved=False)
+    assert error is None and 'backfill-basketball-retained-results.py' not in names(denied)
+    assert names(denied).count('build-sports-details.py')==1
+for optional in ('backfill-basketball-retained-results.py','free-odds-supplement.py','api-football-supplement.py','api-sports-extra-probe.py','sync-volleyball-daily-odds.py','volleyball-api-standing-recovery.py','refresh-football-summaries.py'):
     calls,error=exercise(fail=(optional,))
     assert error is None and names(calls)[-1]=='report-odds-freshness.py'
     if optional in ('free-odds-supplement.py','api-football-supplement.py'):assert (optional,'--collect') not in calls
