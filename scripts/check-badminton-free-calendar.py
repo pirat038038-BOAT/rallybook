@@ -469,6 +469,28 @@ assert Y['enrich_fixture_calendar']([dict(fixtures[0])],ambiguous,calendar_now)[
 assert Y['enrich_fixture_calendar']([dict(fixtures[1],country='Malaysia')],calendar_cache,calendar_now)['countryConflict']==1
 assert Y['enrich_fixture_calendar']([dict(fixtures[1],sourceConflicts=[{}])],calendar_cache,calendar_now)['matched']==0
 print('PASS: exact calendar title/date metadata, country consistency, currency uncertainty and stale evidence removal')
+# Retained Scores24 Odisha labels explicitly say 2024 while the calendar
+# names the 2026 edition. A date match must not overwrite that contradiction.
+odisha=dict(event,name='2026 Odisha Masters',**{'from':'2026-12-08','to':'2026-12-13'})
+odisha_cache=dict(calendar_cache,seasons={'2026':{'events':[odisha]}})
+odisha_rows=[dict(fixtures[0],date='2026-12-08',competition='Odisha Masters 2024, MD') for _ in range(16)]
+audit=Y['enrich_fixture_calendar'](odisha_rows,odisha_cache,calendar_now)
+assert audit['editionYearConflict']==16 and audit['unmatched']==16 and audit['matched']==0
+assert all('tournamentCalendar' not in row for row in odisha_rows)
+for label in ('Odisha Masters 2026, MD','2026 Odisha Masters, MD','Odisha Masters. MD','Odisha Masters 2026, Women Singles'):
+ row=dict(fixtures[0],date='2026-12-08',competition=label)
+ assert Y['enrich_fixture_calendar']([row],odisha_cache,calendar_now)['matched']==1
+for label in ('Odisha Masters 2024, MD','2024 Odisha Masters. WD'):
+ row=dict(fixtures[0],date='2026-12-08',competition=label)
+ assert Y['enrich_fixture_calendar']([row],odisha_cache,calendar_now)['editionYearConflict']==1
+ assert Y['enrich_fixture_calendar']([row],odisha_cache,calendar_now+dt.timedelta(days=2))['editionYearConflict']==0
+cross_event=dict(event,name='2025 Example Open',**{'from':'2025-12-30','to':'2026-01-02'})
+cross_cache=dict(calendar_cache,seasons={'2025':{'events':[cross_event]}})
+cross=dict(fixtures[0],date='2026-01-01',competition='Example Open 2025, MD')
+assert Y['enrich_fixture_calendar']([cross],cross_cache,calendar_now)['matched']==1
+assert Y['enrich_fixture_calendar']([dict(cross,competition='Example Open 2026, MD')],cross_cache,calendar_now)['matched']==0
+print('PASS: edition-year conflicts remain unmatched; same-year category labels and cross-year ranges')
+
 
 # When the results request uses the last paced slot, a calendar request
 # rejected locally must not create a false two-hour retry cooldown.
