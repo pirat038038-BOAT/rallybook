@@ -30,3 +30,18 @@ assert(hh.includes('ยังไม่มีไฟล์อันดับที
 assert(M.rankingHealthHtml(health,idx,Date.parse('2026-12-01T14:00:00Z')).includes('รายงานเกิน 1 ชม.'));
 assert(M.rankingHealthHtml(null,idx).includes('ยังไม่มีรายงาน'));
 console.log('PASS: ranking source status, category coverage, freshness and mismatch warning');
+
+const weeklyIndex={categories:{MS:{latest:'2026-12-01',dates:[{date:'2026-12-01',count:180}]},WS:{latest:'2026-11-24',dates:[{date:'2026-11-24',count:150}]},MD:{latest:'2026-12-08'},WD:{latest:'2026-02-31'},XD:{latest:null}}};
+const weekly=M.weeklyStatus(weeklyIndex,'2026-12-05');
+assert.deepEqual(weekly.map(x=>x.discipline),['MS','WS','MD','WD','XD']);
+assert.deepEqual(weekly.map(x=>x.status),['current','overdue','invalid','missing','missing']);
+assert.equal(weekly[0].count,180);assert.equal(weekly[0].ageDays,4);
+assert.equal(M.weeklyStatus(weeklyIndex,'2026-12-08')[0].status,'current');
+assert.equal(M.weeklyStatus(weeklyIndex,'2026-12-09')[0].status,'overdue');
+const wh=M.weeklyHtml(weeklyIndex,'2026-12-05','MD');
+assert(wh.includes('1/5')&&wh.includes('data-ranking-category="MD" aria-pressed="true"'));
+assert.equal(M.weeklyStatus(null,'2026-12-05').filter(x=>x.status==='missing').length,5);
+const dailySrc=require('node:fs').readFileSync('dist/sports-daily.js','utf8');
+assert(dailySrc.includes('sports.html?sport=badminton&section=ranking'));
+assert(dailySrc.includes('standalone:true,category:q.get'));
+console.log('PASS: dedicated ranking route, five disciplines, weekly freshness and missing/future data');
