@@ -10,6 +10,17 @@ def sample():
  r={'id':'m1','date':DAY,'start':g['date'],'competition':'Lebanon. Division 1','country':'Lebanon','a':'Antranik Beirut','b':'Chabeb Batroun','status':'scheduled'}
  return g,r
 class Scope(unittest.TestCase):
+ def test_reviewed_final_fixture_is_not_general_alias(self):
+  for sid,e in I['BASKETBALL_REVIEWED_FINAL_FIXTURES'].items():
+   f={'id':sid,'leagueId':e['leagueId'],'league':e['league'],'country':e['country'],'season':e['season'],'homeId':e['teamIds'][0],'awayId':e['teamIds'][1],'home':e['teams'][0],'away':e['teams'][1],'kickoff_utc':e['start'],'status':'FT','reportedTotal':e['score'],'sport':I['M']['SPORTS']['basketball']}
+   r={'id':e['canonicalId'],'date':e['day'],'start':e['start'],'competition':e['competition'],'country':e['country'],'a':e['canonicalTeams'][0],'b':e['canonicalTeams'][1],'status':'completed','score':e['score'][::-1] if e['reversed'] else e['score']}
+   review=I['basketball_reviewed_final_proposals']
+   self.assertIn(sid,review([f],[r]))
+   for changes in ({'id':'other'},{'season':'2024'},{'homeId':99999},{'status':'NS'},{'reportedTotal':[1,2]}):
+    self.assertEqual(review([{**f,**changes}],[r]),{})
+   for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']}):
+    self.assertEqual(review([f],[{**r,**changes}]),{})
+   self.assertEqual(review([f],[r,{**r,'id':'other'}]),{})
  def test_second_international_crosswalk(self):
   for country,lid,league,comp,aid,a,bid,b,ca,cb in [
    ('Poland',72,'Energa Basket Liga','Poland. Energa Basket Liga',908,'Gdynia',2272,'Dziki Warszawa','AMW Arka Gdynia','Dziki Warszawa'),
