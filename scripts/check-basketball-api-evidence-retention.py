@@ -20,13 +20,52 @@ class Retain(unittest.TestCase):
     def test_original_provenance(self):
         old,new=old_and_new()
         new['checkedAt']='2026-12-01T04:00:00Z'
-        self.assertEqual(set(F['fill'](new,old)),{'country','round','periodScores'})
+        self.assertEqual(set(F['fill'](new,old)),{'country','round','periodScores','halfScores'})
         self.assertEqual(new['periodScores'],[['20']*4,['15']*4])
-        for k in ('country','round','periodScores'):
+        self.assertEqual(new['halfScores'],[[40,30],[40,30]])
+        self.assertEqual(new['halfScoreBasis'],'verified_quarter_sum')
+        for k in ('country','round','periodScores','halfScores'):
             self.assertEqual(new['fieldEvidence'][k],old['fieldEvidence'][k])
             self.assertEqual(new['fieldEvidence'][k]['provider'],'API-Basketball')
         self.assertIsNot(new['fieldEvidence']['periodScores'],old['fieldEvidence']['periodScores'])
         self.assertEqual(F['fill'](new,old),[])
+    def test_retain_halves_when_periods_already_present(self):
+        old,new=old_and_new()
+        new['periodScores']=copy.deepcopy(old['periodScores'])
+        new['checkedAt']='2026-12-01T04:00:00Z'
+        old['fieldEvidence']['halfScores']['recoveryMode']='retained_source_snapshot'
+        changed=F['fill'](new,old)
+        self.assertIn('halfScores',changed)
+        self.assertNotIn('periodScores',changed)
+        self.assertEqual(new['halfScores'],[[40,30],[40,30]])
+        self.assertEqual(new['fieldEvidence']['halfScores'],old['fieldEvidence']['halfScores'])
+        self.assertEqual(F['fill'](new,old),[])
+    def test_halves_conflicts_and_invalid_evidence(self):
+        for key,value in [('sourceMatchId',''),('source','https://example.com'),('checkedAt','2026-11-29T00:00:00Z'),('periodBasis','unknown'),('overtimeExcluded',False),('totalBasis','unknown')]:
+            old,new=old_and_new()
+            old['fieldEvidence']['halfScores'][key]=value
+            self.assertNotIn('halfScores',F['fill'](new,old),key)
+            self.assertIsNone(new.get('halfScores'))
+        for changes in [{'halfScoreConflict':True},{'periodScoreConflict':True},{'halfScores':[[41,30],[39,30]]},{'periodScores':[['21','19','20','20'],['15']*4]},{'score':['81','60']}]:
+            old,new=old_and_new();new.update(changes)
+            before=copy.deepcopy(new.get('halfScores'))
+            self.assertNotIn('halfScores',F['fill'](new,old),changes)
+            self.assertEqual(new.get('halfScores'),before)
+        old,new=old_and_new()
+        old['halfScores']=[[41,30],[39,30]]
+        self.assertNotIn('halfScores',F['fill'](new,old))
+    def test_overtime_halves_retention(self):
+        old,new=old_and_new()
+        for r in (old,new):r.update(score=['85','82'],winner=1)
+        old['periodScores']=[['20']*4+['5'],['20']*4+['2']]
+        old['halfScores']=[[40,40],[40,40]]
+        self.assertIn('halfScores',F['fill'](new,old))
+        self.assertEqual(new['halfScores'],[[40,40],[40,40]])
+        self.assertEqual(new['score'],['85','82'])
+        old,new=old_and_new()
+        for r in (old,new):r.update(score=['85','64'],winner=1)
+        old['periodScores']=[['20']*4+['5'],['15']*4+['4']]
+        self.assertNotIn('halfScores',F['fill'](new,old))
     def test_invalid_provenance(self):
         for field,bad in [('source','https://example.org'),('basis','unknown'),('sourceMatchId',''),('checkedAt','unknown')]:
             old,new=old_and_new()
