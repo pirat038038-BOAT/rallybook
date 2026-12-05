@@ -56,3 +56,9 @@ assert.equal(M.selectRows(styledRows,{sort:'rank',direction:'desc'})[0].bwfId,'2
 const exported=M.sheets({discipline:'MS',date:'2026-12-01'},styledRows)[0].rows;
 assert(exported[0].includes('Opponent rank sample')&&exported[1].at(-1)===1&&exported[2].at(-1)===null);
 console.log('PASS: tennis-style rank table, sortable headers, archive statistics and export');
+
+const weeklyExport=M.sheets({discipline:'MS',date:'2026-12-01',weeklyDate:null,previousDate:'2026-11-17'},[{bwfId:'1',rank:1,weekChange:null}])[0].rows;
+assert.equal(weeklyExport[1][7],null);
+assert(weeklyExport[0].includes('Weekly reference date'));
+assert(M.table([]).includes('เปลี่ยนจากสัปดาห์ก่อน'));
+console.log('PASS: weekly missing reference is not substituted with older publication');
