@@ -271,3 +271,20 @@ for title,(prize,surface) in expected.items():
     assert fields['apply_reviewed_metadata'](fixture,bad)==1
     assert 'catalogueMetadata' not in fixture['matches'][0][16]
 print('Passed six reviewed ITF metadata extensions and official ID consistency.')
+
+# Indoor-only detail is not itself a hard court. Explicit reviewed ITF hard
+# evidence must carry its source so the coverage guard accepts it.
+fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+fixture['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+fixture['matches'][0][15]='men';fixture['matches'][0][16]={'matchFields':{'venue':'I'}}
+assert fields['apply_catalogue'](fixture,dict(catalogue,sourceCatalog=[dict(entry,league='M15 Tallahassee')]))==1
+before=fields['quality'](fixture)['metrics']
+assert before['surface']['known']==0 and before['venue']['known']==1
+assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+meta=fixture['matches'][0][16]['catalogueMetadata']
+assert meta['surfaceSource']==meta['source']==meta['prizeSource']==meta['venueSource']
+after=fields['quality'](fixture)
+assert all(after['metrics'][k]['known']==1 for k in ('surface','specificCourt','both','prize','venue'))
+assert not after['metadataRecoveryQueue']['groups']
+assert after['metrics']['weeklyIdentity']['known']==0
+print('Passed sourced indoor hard recovery, venue coverage and metadata gap closure.')

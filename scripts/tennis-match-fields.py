@@ -435,7 +435,8 @@ def reviewed_catalogue_metadata(doc,row,event,records):
     detail=evidence.get('matchFields') or {}
     if detail.get('surface') not in (None,r['surface']) or detail.get('venue') not in (None,r['venue']):
         return {}
-    return {**r,'matchId':row[0],'participants':row[3:5],'sourceMatchId':p['sourceMatchId'],
+    return {**r,'surfaceSource':r['source'],'prizeSource':r['source'],'venueSource':r['source'],
+            'matchId':row[0],'participants':row[3:5],'sourceMatchId':p['sourceMatchId'],
             'localDate':doc['date'],'time':row[1],'discipline':row[10],
             'basis':'Reviewed official tournament label/date crosswalk; match linkage from exact MoviOdds fixture proof, not an official draw verification.'}
 
@@ -506,7 +507,7 @@ def quality(doc):
     conflicts=[]
     catalogue_conflicts=[]
     groups={key:{} for key in ('edition','level','country','gender','discipline','source','competitionType')}
-    fields=('identity','surface','prize','both','weeklyIdentity','catalogueTitle','specificCourt','rankAB','priceAB','completed','winner','withSetScore','round')
+    fields=('identity','surface','prize','both','weeklyIdentity','catalogueTitle','specificCourt','venue','rankAB','priceAB','completed','winner','withSetScore','round')
     for row in doc['matches']:
         event=doc['events'].get(row[2],{})
         proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
@@ -532,6 +533,7 @@ def quality(doc):
                    surface=int(has_surface),prize=int(has_prize),both=int(has_prize and has_surface),
                    catalogueTitle=int(bool(external)),
                    specificCourt=int(has_surface and (detail.get('surface') or event.get('surface') or metadata.get('surface'))!='MIXED'),
+                   venue=int((detail.get('venue') or event.get('venue') or metadata.get('venue')) in ('I','O')),
                    weeklyIdentity=int(bool(EDITIONS['exact_edition'](event)) and '/utr-' not in event.get('url','')),
                    rankAB=int(ranked),
                    priceAB=int(pair(row[8]) and all(type(n) in (int,float) and n>1 for n in row[8])),
