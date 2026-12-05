@@ -112,6 +112,17 @@ class SyncTests(unittest.TestCase):
         for kw in (dict(identityVerified=False),dict(sourceConflicts=["disputed"]),dict(conflict=True)):
             self.assertEqual(apply([fixture()],[quote("A",**kw),quote("B",**kw)])["changed"],0)
         self.assertEqual(apply([fixture(),fixture()],[quote("A"),quote("B")])["changed"],0)
+    def test_invalid_archive_ids_do_not_block_other_pairs(self):
+        m=fixture()
+        bad=[quote("A",matchId=v) for v in ([],{},None,True,123,""," ")]
+        result=apply([m],bad+[quote("A"),quote("B",price=2.1)])
+        self.assertEqual(result["changed"],1)
+        self.assertEqual(m["prices"],[1.9,2.1])
+        self.assertEqual(result["activeArchiveRejectionDetails"]["invalidArchiveMatchIds"],len(bad))
+        self.assertEqual(result["activeArchiveGapReasons"]["eligibleArchivePair"],1)
+        for sid in (True,False,[],{},""," "):
+            self.assertEqual(apply([fixture()],[quote("A",sourceMatchId=sid),quote("B",sourceMatchId=sid)])["changed"],0)
+
     def test_source_identity_and_basis(self):
         for kw in (dict(sourceMatchId="other"),dict(observationBasis="provider_snapshot_update")):
             self.assertEqual(apply([fixture()],[quote("A",sourceMatchId="id",observationBasis="market_polled_at"),quote("B",**({"sourceMatchId":"id","observationBasis":"market_polled_at"}|kw))])["changed"],0)
@@ -183,6 +194,11 @@ class SuperlegaRoundTests(unittest.TestCase):
         self.assertEqual(len(doc["matches"]),10)
         self.assertTrue(all(r["gender"]=="men" and r["fieldEvidence"]["round"]["officialMatchNumber"] in (43,44,45,47,48) for r in rows))
         self.assertEqual(recover(doc,manifest,now)["roundFilled"],0)
+        existing=copy.deepcopy(baseline["matches"][0])
+        existing["fieldEvidence"]={"round":{"provider":"Existing"},"gender":{"provider":"Existing"}}
+        before=copy.deepcopy(existing)
+        self.assertEqual(recover(dict(sport="volleyball",date="2026-12-03",matches=[existing]),manifest,now)["roundFilled"],0)
+        self.assertEqual(existing,before)
         for kw in (dict(aId="wrong"),dict(start="2026-12-02T19:01:00Z"),dict(gender="women"),dict(round="Final"),dict(sourceConflicts=["disputed"]),dict(status="postponed")):
             sample=copy.deepcopy(baseline["matches"][0]);sample.update(kw)
             sample_doc=dict(sport="volleyball",date="2026-12-03",matches=[sample])
