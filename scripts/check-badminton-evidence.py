@@ -817,3 +817,16 @@ assert len(out['priceQuotes'])==2 and invalid not in out['priceQuotes']
 assert any(q['identityVerified'] is False for q in out['priceQuotes'])
 assert CTX['apply'](dict(fixture,priceQuotes=[]),state,'badminton')['priceInfo']==verified
 print('PASS: badminton context refresh retains distinct verified proof and rejects mismatched cached bindings')
+
+# Observed provider titles use commas, periods and spaces for the same
+# explicit category. Preserve year/location and reject conflicting categories.
+category_row={'id':'scores24-badminton-category-test','a':'Alpha Example','b':'Beta Example','date':'2026-12-05','start':'2026-12-05T10:00:00+07:00','competition':'Guwahati Masters. Women. Doubles','gender':'women','discipline':'doubles'}
+for title in ('Guwahati Masters Women Doubles','Guwahati Masters, Women Doubles','Guwahati Masters. Women','Guwahati Masters. Doubles'):
+ assert D['badminton_exact_association'](category_row,dict(category_row,competition=title,gender='',discipline=''))
+for title in ('Guwahati Masters. Men. Doubles','Guwahati Masters. Mixed. Doubles','Guwahati Masters. Women. Singles','Guwahati Masters Junior. Women. Doubles','2025 Guwahati Masters Women Doubles','Other Guwahati Masters Women Doubles'):
+ assert not D['badminton_exact_association'](category_row,dict(category_row,competition=title,gender='',discipline=''))
+assert not D['badminton_exact_association'](dict(category_row,gender='men'),category_row)
+assert not D['badminton_exact_association'](category_row,dict(category_row,start='2026-12-05T10:00:01+07:00'))
+assert D['badminton_competition_key']('Guwahati Masters. Doubles',with_category=True)==('guwahatimasters',None,'doubles')
+assert D['badminton_competition_key']('Guwahati Masters. Women',with_category=True)==('guwahatimasters','women',None)
+print('PASS: explicit punctuated competition categories, exact kickoff and conflicting category rejection')
