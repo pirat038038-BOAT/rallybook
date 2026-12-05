@@ -81,6 +81,19 @@ def result_tournament_id(tour):
  else:ident=tour
  return ident if isinstance(ident,str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',ident) else None
 
+def detail_participant_reference(p):
+ # Only a stable provider ID may stand in for a missing name. An explicit
+ # invalid name is not repaired, and an ID string is never treated as a name.
+ if isinstance(p,dict):
+  ident=p.get('id');name=p.get('name')
+  if not isinstance(ident,str) or not re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',ident):return None
+  if name not in (None,'') and not player_name(name):return None
+  return (ident,player_name(name))
+ if isinstance(p,str):
+  if re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',p):return (p,'')
+  if player_name(p):return (None,player_name(p))
+ return None
+
 def detail_eligibility(x,now,days):
  # Fixed reason labels only; never report raw player names, IDs or values.
  if not isinstance(x,dict):return 'row_shape'
@@ -104,8 +117,13 @@ def detail_eligibility(x,now,days):
   return {'Invalid result':'invalid_match_score','Missing complete game scores':'incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement'}.get(str(e),'invalid_score_value')
  tour=x.get('tournament')
  if not result_tournament_id(tour):return 'tournament_identity'
- if not any(isinstance(v,str) for p in sides for v in p):return 'no_string_participant'
- if not all((isinstance(v,str) and (bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v)) or bool(player_name(v)))) or (isinstance(v,dict) and isinstance(v.get('id'),str) and bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v['id'])) and bool(player_name(v.get('name')))) for p in sides for v in p):return 'participant_identity'
+ incomplete_tournament=not isinstance(tour,dict) or tour.get('name') in (None,'')
+ incomplete_player=any(isinstance(v,str) or isinstance(v,dict) and v.get('name') in (None,'') for p in sides for v in p)
+ if not incomplete_tournament and not incomplete_player:return 'no_string_participant'
+ refs=[detail_participant_reference(v) for p in sides for v in p]
+ if any(v is None for v in refs):return 'participant_identity'
+ ids=[v[0] for v in refs if v[0] is not None]
+ if len(ids)!=len(set(ids)):return 'participant_identity'
  return 'eligible'
 
 def detail_candidate(x,now,days):
@@ -150,10 +168,13 @@ def recover_result_detail(original,payload,now,days):
   # complete name; require a unique one-to-one association, not initials.
   remaining=list(detail[k]['players'])
   for p in original[k]['players']:
-   if isinstance(p,dict):
-    matches=[v for v in remaining if p.get('id')==v['id'] and player_name(p.get('name'))==player_name(v['name'])]
+   ref=detail_participant_reference(p)
+   if ref is None:raise ValueError('Conflicting detail participant')
+   ident,name=ref
+   if ident is not None:
+    matches=[v for v in remaining if ident==v['id'] and (not name or name==player_name(v['name']))]
    else:
-    matches=[v for v in remaining if p==v['id'] or (player_name(p) and player_name(p).casefold()==player_name(v['name']).casefold())]
+    matches=[v for v in remaining if name.casefold()==player_name(v['name']).casefold()]
    if len(matches)!=1:raise ValueError('Conflicting detail participant')
    remaining.remove(matches[0])
  # Validate original score types too (Python otherwise equates bool and int).
@@ -195,8 +216,8 @@ def player_reference_index(cache,now):
  return index
 
 def normalize_with_reference(x,now,reference):
- # Resolve only exact provider ID strings, and require complete identity
- # on both sides before accepting the unchanged result validation rules.
+ # Resolve only exact provider IDs (strings or ID-only objects), and
+ # require complete identity on both sides before normalizing the result.
  if not isinstance(x,dict):return normalize(x,now)
  sides={};proofs=[]
  for key in ('side1','side2'):
@@ -204,9 +225,11 @@ def normalize_with_reference(x,now,reference):
   if not isinstance(v,dict) or not isinstance(v.get('players'),list):return normalize(x,now)
   players=[]
   for p in v['players']:
-   if isinstance(p,str) and re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',p) and p in reference:
-    ref=reference[p]
-    players.append({'id':p,'name':ref['name']})
+   identity=detail_participant_reference(p)
+   ident=identity[0] if identity and not identity[1] else None
+   if ident is not None and ident in reference:
+    ref=reference[ident]
+    players.append({'id':ident,'name':ref['name']})
     proofs.append(dict(ref,side=key,associationBasis='exact_provider_player_id'))
    else:players.append(p)
   sides[key]=dict(v,players=players)

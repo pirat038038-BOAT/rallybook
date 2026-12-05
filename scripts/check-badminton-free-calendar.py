@@ -314,7 +314,7 @@ with tempfile.TemporaryDirectory() as td:
 print('PASS: participant type diagnostics, detail status and HTTP errors without raw values or extra calls')
 
 # Don't use the free detail request on rows whose other evidence is invalid.
-for bad in (dict(summary,winner=True),dict(summary,games=[]),dict(summary,tournament={'id':'unknown','name':'Test'}),dict(summary,side1={'players':['unknown']}),dict(summary,side2={'players':[{'id':'pl_b','name':''}]})):
+for bad in (dict(summary,winner=True),dict(summary,games=[]),dict(summary,tournament={'id':'unknown','name':'Test'}),dict(summary,side1={'players':['unknown']}),dict(summary,side2={'players':[{'id':'pl_b','name':42}]})):
  assert not Y['detail_candidate'](bad,clock,day)
 assert Y['detail_candidate'](summary,clock,day)
 second=dict(summary,id='ev_second')
@@ -542,3 +542,38 @@ for tour in ('tr_test',{'id':'tr_test'}):
  for invalid_tour in ('Test',None,{'id':'tr_test','name':42}):
   assert Y['detail_eligibility'](dict(candidate,tournament=invalid_tour),ref_clock,ref_day)=='tournament_identity'
 print('PASS: exact ID-only tournament detail eligibility without calendar and no name-only association')
+
+# Missing names can be recovered only with stable IDs in the same side,
+# while an ID-looking string must not match the other player's name.
+for candidate in (dict(match,tournament='tr_test'),dict(match,side1={'players':[{'id':'pl_a'}]}),dict(match,side2={'players':[{'id':'pl_b','name':''}]})):
+ assert Y['detail_eligibility'](candidate,ref_clock,ref_day)=='eligible'
+ row=Y['recover_result_detail'](candidate,{'data':match,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+ assert row['aId']=='pl_a' and row['bId']=='pl_b' and row['competition']=='Test'
+for bad in (dict(summary,side1={'players':[{'id':'pl_a','name':42}]}),dict(summary,side1={'players':[{'id':'pl_b'}]},side2={'players':['pl_b']})):
+ assert Y['detail_eligibility'](bad,ref_clock,ref_day)=='participant_identity'
+wrong_id=dict(match,side1={'players':[{'id':'pl_other','name':'pl_a'}]})
+for bad in (wrong_id,dict(match,side1={'players':[{'id':'pl_a','name':'Other Player'}]})):
+ candidate=summary if bad==wrong_id else dict(summary,side1={'players':[{'id':'pl_a','name':'Player A'}]})
+ try:Y['recover_result_detail'](candidate,{'data':bad,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+ except ValueError:pass
+ else:raise AssertionError('Conflicting participant identity accepted')
+assert Y['detail_eligibility'](match,ref_clock,ref_day)=='no_string_participant'
+print('PASS: ID-only detail recovery and strict participant identity without name fallback for provider IDs')
+
+# Reuse the validated provider identity cache for ID-only player objects;
+# this must not consume the optional detail slot or overwrite explicit names.
+ref_entry={'source':Y['SEARCH_URL'],'checkedAt':ref_clock.isoformat(),'bindingStatus':'unverified_candidates','candidates':[{'id':'pl_a','name':'Player A'},{'id':'pl_b','name':'Player B'}]}
+ref_index=Y['player_reference_index']({'schema':1,'playerSearch':{'test':ref_entry}},ref_clock)
+object_summary=dict(match,side1={'players':[{'id':'pl_a'}]},side2={'players':[{'id':'pl_b','name':''}]})
+object_candidates=[]
+rows,report=Y['collect'](ref_clock,ref_day,fetch=lambda:{'data':[object_summary],'meta':{'as_of':ref_clock.isoformat()}},enabled=True,detail_candidates=object_candidates,player_reference=ref_index)
+assert len(rows)==1 and not object_candidates and report['referenceRecoveredMatches']==1
+assert rows[0]['a']=='Player A' and rows[0]['b']=='Player B'
+assert len(rows[0]['playerIdentityEvidence'])==2
+for bad in (dict(object_summary,side1={'players':[{'id':'pl_a','name':42}]}),dict(object_summary,side1={'players':[{'id':'pl_missing'}]}),dict(object_summary,side1={'players':[{'id':'pl_b'}]})):
+ rows,report=Y['collect'](ref_clock,ref_day,fetch=lambda:{'data':[bad],'meta':{'as_of':ref_clock.isoformat()}},enabled=True,player_reference=ref_index)
+ assert not rows and report['rejected']==1
+explicit=dict(object_summary,side1={'players':[{'id':'pl_a','name':'Explicit Player Name'}]})
+row=Y['normalize_with_reference'](explicit,ref_clock,ref_index)
+assert row['a']=='Explicit Player Name' and len(row['playerIdentityEvidence'])==1
+print('PASS: cache-based ID-only player object recovery before optional detail calls')
