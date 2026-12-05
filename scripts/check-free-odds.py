@@ -784,6 +784,30 @@ assert M['team_key']('Hasthagen','volleyball','unrelated')!=M['team_key']('Hasth
 assert M['team_key']('Cuesta Piedra Santa Cruz Women','volleyball','unrelated')!=M['team_key']('Cuesta Piedra Santa Crus Women','volleyball','unrelated')
 print('PASS scoped volleyball club spelling variants and identity guards')
 
+# Five observed exact-time source-review candidates with scoped club labels.
+for sid,h,a,league,rid,home,away,competition,kickoff in (
+ ('205114962','Prostejov (W)','Ostrava (W)','Czechia Extraliga Women','betapilive-volleyball-6b0ac3a1cdd963bcfc40fc94','VK Prostejov (Women)','Ostrava (Women)','Czech Republic. Extraliga. Women','2026-12-05T16:00:00Z'),
+ ('205114963','Selmy Brno (W)','Frydek-Mistek (W)','Czechia Extraliga Women','betapilive-volleyball-6b0ac3a1cdd963bcfc40fc91','Selmy Brno (Women)','TJ Sokol Frydek-Mistek (Women)','Czech Republic. Extraliga. Women','2026-12-05T16:30:00Z'),
+ ('205660636','RIG Falkoping (W)','Engelholm (W)','Sweden Eliteserien Women','betapilive-volleyball-6b0ac3e5cdd963bcfc40fd1e','VBF RIG Falkoping (Women)','Engelholm (Women)','Sweden. Elitserien. Women','2026-12-05T14:00:00Z'),
+ ('205660638','Linkopings VC (W)','Gislaved (W)','Sweden Eliteserien Women','betapilive-volleyball-6b0ac3e5cdd963bcfc40fd21','Linkopings (Women)','Gislaved (Women)','Sweden. Elitserien. Women','2026-12-05T16:00:00Z'),
+ ('205584882','Hvidovre VK (W)','Koge (W)','Denmark Elitedivision Women','betapilive-volleyball-6ae5baaa7762417de8a9f40f','Hvidovre (Women)','Koge (Women)','Denmark. Volleyligaen. Women','2026-12-05T17:00:00Z'),
+):
+ source=dict(id=sid,home=h,away=a,league=league,kickoff_utc=kickoff,gender='women')
+ canonical=dict(id=rid,a=home,b=away,competition=competition,start=kickoff,gender='women')
+ def lookup(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert lookup(source,[canonical])['id']==rid
+ assert lookup(dict(source,home=a,away=h),[canonical])['_movioddsReversed']
+ assert lookup(source,[canonical,dict(canonical,id='duplicate')]) is None
+ assert lookup(source,[dict(canonical,gender='men')]) is None
+ assert lookup(source,[dict(canonical,sourceConflicts=['disputed'])]) is None
+ assert lookup(source,[dict(canonical,start=(M['instant'](kickoff)+dt.timedelta(minutes=5)).isoformat())]) is None
+ assert lookup(source,[dict(canonical,a=home+' II')]) is None
+ assert lookup(source,[dict(canonical,b=away+' II')]) is None
+ assert lookup(source,[dict(canonical,competition=competition+' Cup')]) is None
+assert M['team_key']('Hvidovre VK Women','volleyball','unrelated')!=M['team_key']('Hvidovre Women','volleyball','unrelated')
+print('PASS five scoped Czech, Swedish and Danish volleyball club mappings')
+
+
 
 
 

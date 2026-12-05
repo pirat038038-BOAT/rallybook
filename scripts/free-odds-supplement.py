@@ -280,6 +280,16 @@ TEAM_ALIASES['volleyball'].setdefault('romaniaa1women',[]).append(
  ('Stiinta Bucuresti Women','CSU Stiinta Bucuresti Women'))
 TEAM_ALIASES['volleyball'].setdefault('swedenelitserien',[]).append(
  ('Hasthagen','Hasthagen IF'))
+# December 5 exact-time, unique source-review candidates. Preserve club
+# qualifiers outside these named competition-specific equivalences.
+TEAM_ALIASES['volleyball'].setdefault('czechrepublicextraligawomen',[]).extend([
+ ('Prostejov Women','VK Prostejov Women'),
+ ('Frydek-Mistek Women','TJ Sokol Frydek-Mistek Women')])
+TEAM_ALIASES['volleyball'].setdefault('swedenelitserienwomen',[]).extend([
+ ('RIG Falkoping Women','VBF RIG Falkoping Women'),
+ ('Linkopings VC Women','Linkopings Women')])
+TEAM_ALIASES['volleyball'].setdefault('denmarkvolleyligaenwomen',[]).append(
+ ('Hvidovre VK Women','Hvidovre Women'))
 # Same-time fixture candidates in the 2026-11-29 MoviOdds review.
 # Scope explicit spelling variants to the exact sport and competition.
 SPORT_LEAGUE_ALIASES['football'].update({
