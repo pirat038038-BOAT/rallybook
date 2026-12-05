@@ -16,3 +16,14 @@ const halfRow={...row,periodScores:[[30,35,10],[35,30,7]],halfScores:[[30,35],[3
 const halves=render({...doc,matches:[halfRow]},date);
 assert(halves.includes('H1 30:35') && halves.includes('H2 35:30') && halves.includes('OT1 10:7'));
 assert(!halves.includes('Q1 30:35'));
+
+const legacyNCAA={...row,leagueId:'116',halfScores:[[40,30],[40,30]],halfScoreBasis:'verified_quarter_sum'};
+for(const ncaa of [legacyNCAA,{...legacyNCAA,periodScoreBasis:'provider_slots_unverified_format',halfScores:null,halfScoreBasis:null},{...legacyNCAA,leagueId:116},{...legacyNCAA,leagueId:undefined,periodScoreBasis:'provider_slots_unverified_format'}]){
+ const h=render({...doc,matches:[ncaa]},date);
+ assert(h.includes('ช่องต้นทาง 1 20:15')&&h.includes('ยังไม่ยืนยันรูปแบบช่วงคะแนน'));
+ assert(!h.includes('Q1 20:15')&&!h.includes('H1 40:30')&&!h.includes('OT1'));
+ assert(h.includes('80 : 60'));
+}
+const women=render({...doc,matches:[{...legacyNCAA,leagueId:'423',periodScoreBasis:'provider_reported_slots'}]},date);
+assert(women.includes('Q4 20:15')&&women.includes('H1 40:30'));
+console.log('PASS: NCAA men legacy/new raw slots are not labeled verified quarters or halves; women unaffected');
