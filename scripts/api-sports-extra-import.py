@@ -1033,6 +1033,11 @@ def basketball_alias_proposals(valid,primary,espn_extended=False):
 # Broad labels and season anomalies may be linked only to the specific observed
 # source/canonical IDs with exact names, timestamp and matching final result.
 BASKETBALL_REVIEWED_FINAL_FIXTURES={
+ # CI 47483595086 and retained source board at 2506f03: exact kickoff
+ # and equal provider-reported final scores, specific CBA events only.
+ "522680":{"day":"2026-12-04","leagueId":"31","league":"CBA","country":"China","season":"2026-2027","teamIds":[428,429],"teams":["Jilin","Liaoning"],"start":"2026-12-04T11:35:00+00:00","score":[114,106],"canonicalId":"betapilive-basketball-6ae7236b7762417de8accca0","canonicalTeams":["Jilin Northeast Tigers","Liaoning Flying Leopards"],"competition":"China Championship","gender":"men","reversed":False},
+ "522682":{"day":"2026-12-04","leagueId":"31","league":"CBA","country":"China","season":"2026-2027","teamIds":[440,432],"teams":["Zhejiang Guangsha","Shandong"],"start":"2026-12-04T11:35:00+00:00","score":[99,78],"canonicalId":"betapilive-basketball-6ae5d16e7762417de8aa255e","canonicalTeams":["Zhejiang Lions","Shandong Kirins"],"competition":"China Championship","gender":"men","reversed":False},
+ "522683":{"day":"2026-12-04","leagueId":"31","league":"CBA","country":"China","season":"2026-2027","teamIds":[425,435],"teams":["Guangdong","Shenzhen"],"start":"2026-12-04T12:00:00+00:00","score":[82,78],"canonicalId":"betapilive-basketball-6ae5d16e7762417de8aa255f","canonicalTeams":["Guangdong Southern Tigers","Shenzhen Leopards"],"competition":"China Championship","gender":"men","reversed":False},
  # Retained source board at c21a828 and CI 47483075513: unique same-time
  # club-name candidates, matching independently reported final totals.
  "502516":{"day":"2026-12-04","leagueId":"3","league":"NBL W","country":"Australia","season":"2026-2027","teamIds":[34,32],"teams":["Canberra Capitals W","Bendigo W"],"start":"2026-12-04T08:00:00+00:00","score":[68,113],"canonicalId":"betapilive-basketball-6b090e64cdd963bcfc3d9c73","canonicalTeams":["Canberra Capitals (Women)","Bendigo Spirit (Women)"],"competition":"Australia. WNBL","gender":"women","reversed":False},
@@ -1090,6 +1095,10 @@ def basketball_reviewed_final_proposals(valid,primary):
 # Individually reviewed exact-team schedules, CI 47476296475.
 # Do not generalize Bundesliga 2, BLS or NBA labels across provider leagues.
 BASKETBALL_REVIEWED_SCHEDULE_FIXTURES={
+ # CI 47483595086: reviewed event-specific club spellings, no general aliases.
+ "504490":{"day":"2026-12-05","leagueId":"74","league":"LPB","country":"Portugal","season":"2026-2027","teamIds":[943,936],"teams":["Sporting CP","FC Porto"],"start":"2026-12-05T15:00:00+00:00","canonicalId":"betapilive-basketball-6b0a25ffcdd963bcfc3fce6a","canonicalTeams":["Sporting Lisboa","Porto"],"competition":"Portugal. LPB","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
+ "504491":{"day":"2026-12-05","leagueId":"74","league":"LPB","country":"Portugal","season":"2026-2027","teamIds":[945,3920],"teams":["Vitoria","CA Queluz"],"start":"2026-12-05T15:00:00+00:00","canonicalId":"betapilive-basketball-6b0ac03acdd963bcfc40f48a","canonicalTeams":["Vitoria Guimaraes","Atletico de Queluz"],"competition":"Portugal. LPB","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
+ "506956":{"day":"2026-12-06","leagueId":"7","league":"Zweite Liga","country":"Austria","season":"2026-2027","teamIds":[7489,89],"teams":["BK Rapid Wien","Salzburg"],"start":"2026-12-05T17:00:00+00:00","canonicalId":"betapilive-basketball-6b0a33b6cdd963bcfc3fec26","canonicalTeams":["Rapid Wien","BBU Salzburg"],"competition":"Austria. Second League","gender":"men","reviewedNameVariant":True,"reviewedBothNames":True},
  # CI 47483371718 and retained source board: specific reviewed schedule
  # pairs with two different club-name spellings; never global name aliases.
  "502518":{"day":"2026-12-05","leagueId":"3","league":"NBL W","country":"Australia","season":"2026-2027","teamIds":[31,28],"teams":["Townsville W","Adelaide Lightning W"],"start":"2026-12-05T08:00:00+00:00","canonicalId":"betapilive-basketball-6ae828637762417de8ae2cb6","canonicalTeams":["Townsville Fire (Women)","Adelaide Lightning (Women)"],"competition":"Australia. WNBL","gender":"women","reviewedNameVariant":True,"reviewedBothNames":True},
