@@ -2463,3 +2463,18 @@ for i,(h,a,x,y,kick) in enumerate([
   assert not bind_ppl([{**r,**wrong}]),wrong
  assert not bind_ppl([r,{**r,'id':'scores24-football-ppl-'+str(i)}])
 print('PASS seven retained Portuguese top-flight pairs and scoped identity safeguards')
+
+
+# The retained Western Sydney / Perth match has two provider IDs.
+# Recognize the league scope, but never resolve the duplicate automatically.
+m=dict(id='202801752',league='A-League',home='Western Sydney Wanderers',away='Perth Glory',kickoff_utc='2026-12-05T08:40:00Z')
+r=dict(id='espn-football-401892130',provider='ESPN',a='Western Sydney Wanderers FC',b='Perth Glory FC',competition='A-League Men',country='Australia',start='2026-12-05T08:40Z')
+s=dict(id='betapilive-football-6adb1f777762417de8966653',provider='Betapilive',a='Western Sydney Wanderers',b='Perth Glory',competition='Australia. A League',country='Australia',start='2026-12-05T15:40:00+07:00')
+def bind_au(rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+assert bind_au([r])['id']==r['id'] and bind_au([s])['id']==s['id']
+assert not bind_au([r,s])
+for wrong in ({'country':'Austria'},{'country':''},{'competition':'A-League Women'},{'competition':'A-League Youth'},{'a':'Western Sydney Wanderers U21'},{'b':'Perth Glory II'},{'gender':'women','competition':'A-League Women'},{'kickoffConfirmed':False},{'sourceConflicts':['test']}):
+ assert not bind_au([{**r,**wrong}]),wrong
+e=M['football_duplicate_evidence'](m,M['mapping_index']([r,s],'football'))
+assert e['classification']=='cross_provider_candidates' and e['allExactKickoff']
+print('PASS retained Australian A-League identity and duplicate quarantine')

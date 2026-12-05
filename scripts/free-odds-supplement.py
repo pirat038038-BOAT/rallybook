@@ -727,6 +727,12 @@ TEAM_ALIASES['football'].setdefault('portugalprimeiraliga',[]).extend([
  ('Estoril','GD Estoril Praia'),('Guimaraes','Vitória SC','Vitória Guimarães'),
  ('Famalicao','FC Famalicão'),('Academico Viseu','Académico de Viseu FC')])
 
+# Retained Dec 5 A-League review: only observed spelling variants.
+# Australian competition scope does not remove youth/reserve/women labels.
+TEAM_ALIASES['football'].setdefault('aleague',[]).extend([
+ ('Western Sydney Wanderers','Western Sydney Wanderers FC'),
+ ('Perth Glory','Perth Glory FC')])
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -737,6 +743,7 @@ COUNTRY_LEAGUES={'football':{
  'DE':{'2bundesliga':'germanybundesligaii','bundesliga':'germanybundesligai'},
  'FR':{'ligue1':'franceligue1','ligue2':'franceligue2'},
  'PT':{'ligaportugal':'portugalprimeiraliga','primeiraliga':'portugalprimeiraliga'},
+ 'AU':{'aleaguemen':'aleague','australiaaleague':'aleague'},
  'ES':{'laliga':'spainlaliga','laliga2':'spainsegunda'},
  'england':{'nationalleague':'englandnationalleague'}}}
 def league_keys(row,sport=None):
