@@ -1033,6 +1033,8 @@ def basketball_alias_proposals(valid,primary,espn_extended=False):
 # Broad labels and season anomalies may be linked only to the specific observed
 # source/canonical IDs with exact names, timestamp and matching final result.
 BASKETBALL_REVIEWED_FINAL_FIXTURES={
+ # CI 47499063719: unique same-league, same-time candidate with equal reported final.
+ "512120":{"day":"2026-12-05","leagueId":"91","league":"KBL","country":"South Korea","season":"2026-2027","teamIds":[1106,3081],"teams":["LG Sakers","KoGas"],"start":"2026-12-05T05:00:00+00:00","score":[58,73],"canonicalId":"betapilive-basketball-6ae85e7f7762417de8ae83db","canonicalTeams":["Changwon LG Sakers","Daegu KOGAS"],"competition":"South Korea. KBL","gender":"men","reversed":False},
  # Retained review 47494958838: equal final, exact kickoff and unique women's league candidate.
  "507249":{"day":"2026-12-05","leagueId":"246","league":"W League Women","country":"Japan","season":"2026-2027","teamIds":[3807,3801],"teams":["Toyota Antelopes W","Fujitsu W"],"start":"2026-12-05T04:00:00+00:00","score":[60,72],"canonicalId":"betapilive-basketball-6b0a5b60cdd963bcfc403389","canonicalTeams":["Toyota Antelopes (Women)","Fujitsu Red Wave (Women)"],"competition":"Japan. WJBL","gender":"women","reversed":False},
  # CI 47487833057: NBA Cup final corroborated by exact ESPN event and score.
