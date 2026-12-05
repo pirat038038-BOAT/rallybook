@@ -542,3 +542,20 @@ for tour in ('tr_test',{'id':'tr_test'}):
  for invalid_tour in ('Test',None,{'id':'tr_test','name':42}):
   assert Y['detail_eligibility'](dict(candidate,tournament=invalid_tour),ref_clock,ref_day)=='tournament_identity'
 print('PASS: exact ID-only tournament detail eligibility without calendar and no name-only association')
+
+# Missing names can be recovered only with stable IDs in the same side,
+# while an ID-looking string must not match the other player's name.
+for candidate in (dict(match,tournament='tr_test'),dict(match,side1={'players':[{'id':'pl_a'}]}),dict(match,side2={'players':[{'id':'pl_b','name':''}]})):
+ assert Y['detail_eligibility'](candidate,ref_clock,ref_day)=='eligible'
+ row=Y['recover_result_detail'](candidate,{'data':match,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+ assert row['aId']=='pl_a' and row['bId']=='pl_b' and row['competition']=='Test'
+for bad in (dict(summary,side1={'players':[{'id':'pl_a','name':42}]}),dict(summary,side1={'players':[{'id':'pl_b'}]},side2={'players':['pl_b']})):
+ assert Y['detail_eligibility'](bad,ref_clock,ref_day)=='participant_identity'
+wrong_id=dict(match,side1={'players':[{'id':'pl_other','name':'pl_a'}]})
+for bad in (wrong_id,dict(match,side1={'players':[{'id':'pl_a','name':'Other Player'}]})):
+ candidate=summary if bad==wrong_id else dict(summary,side1={'players':[{'id':'pl_a','name':'Player A'}]})
+ try:Y['recover_result_detail'](candidate,{'data':bad,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)
+ except ValueError:pass
+ else:raise AssertionError('Conflicting participant identity accepted')
+assert Y['detail_eligibility'](match,ref_clock,ref_day)=='no_string_participant'
+print('PASS: ID-only detail recovery and strict participant identity without name fallback for provider IDs')
