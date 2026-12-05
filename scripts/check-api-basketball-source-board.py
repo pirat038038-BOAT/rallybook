@@ -42,6 +42,25 @@ class SourceBoard(unittest.TestCase):
   r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
   self.assertEqual(r['status'],'unconfirmed');self.assertIsNone(r['score'])
   self.assertIsNone(r['scoreBasis'])
+ def test_ncaa_men_slots_are_not_verified_quarters(self):
+  for short in ('FT','AOT'):
+   g=G['game']();g['league'].update(id=116,name='NCAA',season='2026-2027')
+   g['country']['name']='USA';g['status']['short']=short
+   if short=='AOT':
+    g['scores']['away'].update(quarter_1=20,quarter_2=20,quarter_3=20,quarter_4=20,over_time=2,total=82)
+    g['scores']['home'].update(over_time=5,total=85)
+   r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
+   self.assertEqual(r['status'],'completed')
+   self.assertEqual(r['score'],[80,60] if short=='FT' else [85,82])
+   self.assertIsNotNone(r['periodScores'])
+   self.assertEqual(r['periodScoreBasis'],'provider_slots_unverified_format')
+   self.assertIsNone(r['halfScores']);self.assertIsNone(r['halfScoreBasis'])
+  g=G['game']();g['league'].update(id=423,name='NCAA Women',season='2026-2027')
+  g['country']['name']='USA'
+  r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
+  self.assertEqual(r['periodScoreBasis'],'provider_reported_slots')
+  self.assertEqual(r['halfScores'],[[40,30],[40,30]])
+  self.assertEqual(r['halfScoreBasis'],'verified_quarter_sum')
  def test_completed_regulation_half_scores(self):
   g=G['game']()
   r=B['snapshot']([g],[],DAY,STAMP)['matches'][0]
