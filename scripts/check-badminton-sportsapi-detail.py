@@ -311,6 +311,32 @@ for count in (0,True,'1'):
  rows,health=S['collect']([day],fetch=lambda url:{'data':[full],'meta':dict(meta,count=count)},enabled=True)
  assert not rows and health[0]['status']=='failed'
 print('PASS: SportsAPI page count validation, all disputed observations accounted for, identical duplicate handling')
+# A malformed/stale copy sharing an explicit badminton ID invalidates
+# that group regardless of ordering or pagination. Other sports cannot
+# invalidate a valid badminton row just by reusing a numeric source ID.
+for bad in (dict(full,stale=True),dict(full,startTime='invalid'),
+            dict(full,startTime='2026-12-02T02:00:00Z'),
+            dict(full,home=None),dict(full,league={'id':5,'name':'TBD'})):
+ for items in ([full,bad,clean],[bad,full,clean],[full,full,bad,clean],[bad,bad,full,clean]):
+  rows,health=S['collect']([day],fetch=lambda url:{'data':items,'meta':dict(meta,count=len(items))},enabled=True)
+  assert [r['id'] for r in rows]==['sportsapi-badminton-100']
+  assert health[0]['rejected']==len(items)-1 and health[0]['conflictingIds']==1
+  assert health[0]['identicalDuplicates']==0
+  assert health[0]['received']==health[0]['matches']+health[0]['rejected']+health[0]['identicalDuplicates']
+ for first,second in ((full,bad),(bad,full)):
+  calls=[]
+  def malformed_pages(url):
+   calls.append(url)
+   return {'data':[first,clean],'meta':dict(meta,count=2,nextCursor='second')} if len(calls)==1 else {'data':[second],'meta':dict(meta,count=1)}
+  rows,health=S['collect']([day],fetch=malformed_pages,enabled=True)
+  assert len(calls)==2 and [r['id'] for r in rows]==['sportsapi-badminton-100']
+  assert health[0]['received']==3 and health[0]['rejected']==2 and health[0]['conflictingIds']==1
+rows,health=S['collect']([day],fetch=lambda url:{'data':[full,dict(full,sport='football')],'meta':dict(meta,count=2)},enabled=True)
+assert len(rows)==1 and health[0]['rejected']==1 and health[0]['conflictingIds']==0
+rows,health=S['collect']([day],fetch=lambda url:{'data':[dict(full,stale=True)],'meta':dict(meta,count=1)},enabled=True)
+assert not rows and health[0]['rejected']==1 and health[0]['conflictingIds']==0
+print('PASS: malformed and stale duplicate isolation, cross-page accounting and wrong-sport separation')
+
 
 
 # Distinct explicit pair rosters can establish doubles, but conflicting
