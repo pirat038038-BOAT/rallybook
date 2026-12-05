@@ -252,14 +252,15 @@ def apply_cev_finals(rows, manifest, day, now):
     from zoneinfo import ZoneInfo
 
     result = {"matchedRows": 0, "completedRows": 0, "setsFilled": 0, "conflicts": 0}
-    if not isinstance(manifest, dict) or manifest.get("sport") != "volleyball" or not isinstance(manifest.get("fixtures"), list):
+    if not isinstance(now,datetime) or now.utcoffset() is None or not isinstance(manifest, dict) or manifest.get("sport") != "volleyball" or not isinstance(manifest.get("fixtures"), list):
         return result
     bindings = defaultdict(list)
-    for fixture in manifest.get("fixtures", []):
+    official_ids=Counter(f["officialMatchId"] for f in manifest["fixtures"] if isinstance(f,dict) and isinstance(f.get("officialMatchId"),str))
+    for fixture in manifest["fixtures"]:
         if not isinstance(fixture, dict):
             continue
         fid = fixture.get("officialMatchId")
-        if not isinstance(fid, str) or not fid.isdigit():
+        if not isinstance(fid, str) or not fid.isascii() or not fid.isdigit() or official_ids[fid]!=1:
             continue
         url = "https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID=" + fid
         final = fixture.get("final")
@@ -269,7 +270,8 @@ def apply_cev_finals(rows, manifest, day, now):
         observed = instant(final.get("checkedAt"))
         if fixture.get("officialSource") != url or not observed or not start < observed <= now:
             continue
-        if not re.fullmatch(r"[0-9a-f]{64}", final.get("sourceSha256") or ""):
+        digest=final.get("sourceSha256")
+        if not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
             continue
         score = final.get("score")
         if not isinstance(score, list) or len(score) != 2 or any(type(n) is not int for n in score):
@@ -277,12 +279,15 @@ def apply_cev_finals(rows, manifest, day, now):
         winner = 1 if score[0] > score[1] else 2
         if not full_sets(dict(final, winner=winner)):
             continue
-        for binding in fixture.get("rows") or []:
-            if isinstance(binding, dict) and isinstance(binding.get("id"), str):
+        reviewed=fixture.get("rows")
+        if not isinstance(reviewed,list):continue
+        for binding in reviewed:
+            if isinstance(binding, dict) and isinstance(binding.get("id"), str) and binding["id"].strip():
                 bindings[binding["id"]].append((binding, fixture, winner))
-    counts = Counter(r.get("id") for r in rows)
-    for row in rows:
-        mid = row.get("id")
+    valid_rows=[r for r in rows if isinstance(r,dict) and isinstance(r.get("id"),str) and r["id"].strip()]
+    counts = Counter(r["id"] for r in valid_rows)
+    for row in valid_rows:
+        mid = row["id"]
         if counts[mid] != 1 or len(bindings.get(mid, [])) != 1:
             continue
         binding, fixture, winner = bindings[mid][0]
@@ -299,11 +304,17 @@ def apply_cev_finals(rows, manifest, day, now):
                     and all(v in (None,"") or count(v) == n for v,n in zip(prior, verified)))
         parts = row.get("periodScores")
         parts = [[],[]] if parts is None else parts
-        if (not compatible(row.get("score") or [], final["score"])
+        score=row.get("score")
+        if score is None:score=[]
+        if (not compatible(score, final["score"])
                 or row.get("winner") is not None and (type(row["winner"]) is not int or row["winner"] != winner)
                 or not isinstance(parts, list) or len(parts) != 2
                 or not all(compatible(side, known) for side,known in zip(parts,final["periodScores"]))):
             result["conflicts"] += 1
+            continue
+        evidence=row.get("cevResult")
+        if evidence is not None and (not isinstance(evidence,dict) or any(evidence.get(k)!=v for k,v in {"source":fixture["officialSource"],"officialMatchId":fixture["officialMatchId"],"checkedAt":final["checkedAt"],"sourceSha256":final["sourceSha256"]}.items())):
+            result["conflicts"]+=1
             continue
         result["matchedRows"] += 1
         result["setsFilled"] += not full_sets(row)
