@@ -126,7 +126,7 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
   if not isinstance(book,dict) or not isinstance(book.get('name'),str):note('missingBookmakerRecords');continue
   name=book['name'].strip();key=name.casefold()
   if not key or key in ('unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd'):note('missingBookmakerRecords');continue
-  if sport=='badminton':
+  if sport in ('badminton','volleyball'):
    # Each selection must independently be compatible with the fixture.
    # An explicit live marker is required on BOTH sides of a live pair.
    norm=lambda v:str(v or '').strip().casefold().replace('-','_').replace(' ','_')
@@ -136,6 +136,16 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
    pre=bool(phases & {'prematch','pre_match','pregame','pre_game'}) or market.get('inPlay') is False
    if (live and pre or phases & {'open','opening','previous','close','closing','final','historical','history'} or basis in ('last_price_change','historical','history') or row['status']=='live' and not live or row['status']=='scheduled' and live):
     note('nonCurrentRecords');continue
+  if sport=='volleyball':
+   # A market with an explicit conflicting scope is not a match winner.
+   if market.get('period') not in (None,'','match','match-inplay') or market.get('unit') not in (None,'','winner') or market.get('line') not in (None,''):
+    note('invalidMarketScopeRecords');continue
+   if market.get('period')=='match-inplay' and (row['status']!='live' or not live):
+    note('nonCurrentRecords');continue
+   if market.get('identityVerified') is False or market.get('sourceConflicts') or market.get('conflict'):
+    note('conflictingMarketRecords');continue
+   if key in ('—','undefined','ไม่ระบุ bookmaker','ไม่ระบุ','ไม่มีข้อมูล') or market.get('bookmakerStatus')=='not_disclosed':
+    note('missingBookmakerRecords');continue
   # Do not label explicit opening/closing or historical changes as current.
   if any(str(market.get(k) or '').strip().lower() in ('open','opening','close','closing','previous','final','last_price_change') for k in ('phase','stage','observationBasis')):note('nonCurrentRecords');continue
   try:
@@ -151,7 +161,7 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
   if len(g['w1'])>1 or len(g['w2'])>1:note('conflictingBookmakerGroups');continue
   if len(g['w1'])!=1 or len(g['w2'])!=1:note('incompleteBookmakerGroups');continue
   result.append({'market':'match_winner','phase':'source_display','sameBookmaker':True,'identityVerified':True,'provider':'Scores24','source':source,'checkedAt':checked,'sourceMatchId':str(raw['id']),'teamIds':ids,'sourceTeamIds':ids,'sides':[{'price':next(iter(g[k])),'bookmaker':g['name']} for k in ('w1','w2')]})
- if sport=='badminton' and row['status']=='live':
+ if sport in ('badminton','volleyball') and row['status']=='live':
   for quote in result:quote.update(phase='live',stage='live',inPlay=True)
  if result:note('fixturesWithVerifiedPairs')
  elif groups:note('fixturesWithoutCompleteNamedPair')
