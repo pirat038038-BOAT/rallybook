@@ -2617,3 +2617,19 @@ for wrong in ({'competition':'World Cup Qualification'},{'competition':'Women U2
 e=M['football_duplicate_evidence'](m,M['mapping_index']([r,s],'football'))
 assert e['classification']=='cross_provider_candidates' and e['allExactKickoff']
 print("PASS retained women's World Cup qualifying scopes and duplicate quarantine")
+
+
+# Women's qualifier diagnostics and reviewed links must agree with the
+# automatic scope guard, even when the source omits gender.
+ww_source=dict(id='ww-context',league='Womens World Cup Qual',home='Iceland (W)',away='Portugal (W)',kickoff_utc='2026-12-05T14:00:00Z')
+ww_good=dict(id='espn-football-ww-context',provider='ESPN',a='Iceland',b='Portugal',competition='WWCQ - UEFA, Playoff Phase - Second Round',start=ww_source['kickoff_utc'],gender='women')
+ww_bad={**ww_good,'id':'scores24-football-ww-context','gender':'men'}
+ww_index=M['mapping_index']([ww_good,ww_bad],'football')
+assert M['football_duplicate_evidence'](ww_source,ww_index) is None
+assert M['football_duplicate_candidate_details'](ww_source,ww_index)==[]
+assert M['mapping_rejection'](ww_source,M['mapping_index']([ww_bad],'football'),{},'football')=='context_conflict'
+assert all(x['matchId']!=ww_bad['id'] for x in M['review_candidates'](ww_source,[ww_good,ww_bad],'football'))
+ww_approval={ww_source['id']:{'sport':'football','status':'approved','source':M['source_signature'](ww_source),'fixture':M['fixture_signature'](ww_bad),'matchId':ww_bad['id'],'reversed':False,'evidence':['https://example.org/a','https://example.org/b'],'reviewedBy':'test','reviewedAt':'2026-12-05T10:00:00Z'}}
+assert M['approved_bind'](ww_source,[ww_bad],ww_approval,'football') is None
+assert M['resolve_board']([ww_source],[ww_good,ww_bad],'football',{})[1][ww_source['id']]['id']==ww_good['id']
+print('PASS qualifier context consistency across automatic, reviewed and diagnostic paths')

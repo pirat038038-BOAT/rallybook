@@ -863,6 +863,11 @@ def compatible_context(m,r):
   a,b=normalize(m.get(mk)),normalize(r.get(rk))
   if a and b and a!=b:return False
  return True
+def football_qualifier_context(m,r,sport):
+ # Apply the same explicit gender constraint to automatic, reviewed and
+ # diagnostic paths, even if one source omits its gender field.
+ return not (sport=='football' and league_key(m.get('league'),sport)=='womensworldcupqual'
+  and any(textkey(v.get('gender')) in ('men','male','mixed') for v in (m,r)))
 def smart_bind(m,index,sport):
  league=league_key(m.get('league'),sport);start=instant(m.get('kickoff_utc'))
  h,a=(team_key(m.get(k),sport,league) for k in ('home','away'))
@@ -871,7 +876,7 @@ def smart_bind(m,index,sport):
  for r in index.get((league,tuple(sorted((h,a)))),[]):
   if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
   if not compatible_context(m,r):continue
-  if sport=='football' and league=='womensworldcupqual' and any(textkey(v.get('gender')) in ('men','male','mixed') for v in (m,r)):continue
+  if not football_qualifier_context(m,r,sport):continue
   t=instant(r.get('start'))
   if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
  # Repeated meetings in a one-hour window are never resolved by ranking.
@@ -891,7 +896,7 @@ def mapping_rejection(m,scoped_index,exact_index,sport):
  if not league or not start or not h or not a or h==a:return 'missing_identity'
  scoped=scoped_index.get((league,tuple(sorted((h,a)))),[])
  nearby=[r for r in scoped if instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
- compatible=[r for r in nearby if compatible_context(m,r)]
+ compatible=[r for r in nearby if compatible_context(m,r) and football_qualifier_context(m,r,sport)]
  if len(compatible)>1:return 'ambiguous_scoped_identity'
  if nearby and not compatible:return 'context_conflict'
  if len(compatible)==1:
@@ -906,7 +911,7 @@ def football_duplicate_evidence(m,index):
  league=league_key(m.get('league'),'football');start=instant(m.get('kickoff_utc'))
  h,a=(team_key(m.get(k),'football',league) for k in ('home','away'))
  if not league or not start or not h or not a or h==a:return None
- rows=[r for r in index.get((league,tuple(sorted((h,a)))),[]) if compatible_context(m,r) and instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
+ rows=[r for r in index.get((league,tuple(sorted((h,a)))),[]) if compatible_context(m,r) and football_qualifier_context(m,r,'football') and instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
  if len(rows)<2:return None
  exact=[r for r in rows if instant(r['start'])==start]
  ids=sorted({str(r['id']) for r in rows})
@@ -933,7 +938,7 @@ def football_duplicate_candidate_details(m,index):
  league=league_key(m.get('league'),'football');start=instant(m.get('kickoff_utc'))
  h,a=(team_key(m.get(k),'football',league) for k in ('home','away'))
  if not league or not start or not h or not a or h==a:return []
- rows=[r for r in index.get((league,tuple(sorted((h,a)))),[]) if compatible_context(m,r) and instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
+ rows=[r for r in index.get((league,tuple(sorted((h,a)))),[]) if compatible_context(m,r) and football_qualifier_context(m,r,'football') and instant(r.get('start')) and abs((instant(r['start'])-start).total_seconds())<=3600]
  if len(rows)<2:return []
  out=[]
  for r in sorted(rows,key=lambda r:str(r['id']))[:10]:
@@ -1014,7 +1019,7 @@ def review_candidates(m,rows,sport):
   t=instant(r.get('start'))
   if not t or abs((t-start).total_seconds())>3600:continue
   if sport=='tennis' and r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId']:continue
-  if not compatible_context(m,r):continue
+  if not compatible_context(m,r) or not football_qualifier_context(m,r,sport):continue
   x,y=(textkey(r.get(k)) for k in ('a','b'))
   def sim(p,q):return SequenceMatcher(None,p,q,autojunk=False).ratio()
   score=max(min(sim(h,x),sim(a,y)),min(sim(h,y),sim(a,x)))
@@ -1039,7 +1044,7 @@ def approved_bind(m,rows,approvals,sport):
  if not isinstance(approval.get('evidence'),list) or len(set(str(u) for u in approval['evidence']))<2 or not all(isinstance(u,str) and u.startswith('https://') for u in approval['evidence']):return None
  if not isinstance(approval.get('reviewedBy'),str) or not approval['reviewedBy'].strip() or not instant(approval.get('reviewedAt')):return None
  if type(approval.get('reversed')) is not bool:return None
- candidates=[r for r in rows if r['id']==approval.get('matchId') and fixture_signature(r)==approval.get('fixture') and compatible_context(m,r)]
+ candidates=[r for r in rows if r['id']==approval.get('matchId') and fixture_signature(r)==approval.get('fixture') and compatible_context(m,r) and football_qualifier_context(m,r,sport)]
  if len(candidates)!=1:return None
  r=candidates[0]
  # A reviewed gender is a fixed identity constraint, even when one feed omits it.
