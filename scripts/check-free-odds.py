@@ -718,6 +718,28 @@ assert M['league_key']('Sweden Eliteserien Women','volleyball')!=M['league_key']
 assert M['team_key']('Puijo (W)','volleyball','finlandmestaruusliiga')!=M['team_key']('Puijo (Women)','volleyball','finlandmestaruusliiga')
 print('PASS Nordic volleyball scoped league recovery and exact team identity guards')
 
+# December 5 observed fixtures: identical teams and times once the explicit
+# women's suffix is normalized within each women's league only.
+for sid,h,a,league,rid,home,away,competition,kickoff in (
+ ('205116714','Haro Rioja (W)','CV Kiele Socuellamos (W)','Spain Superliga Women','betapilive-volleyball-6b0ac115cdd963bcfc40f66f','Haro Rioja (Women)','CV Kiele Socuellamos (Women)','Spain. SuperLiga. Women','2026-12-05T17:00:00Z'),
+ ('205116715','Menorca (W)','Emeve (W)','Spain Superliga Women','betapilive-volleyball-6b0ac115cdd963bcfc40f66c','Menorca (Women)','Emeve (Women)','Spain. SuperLiga. Women','2026-12-05T18:00:00Z'),
+ ('205582294','Slovan Bratislava (W)','SVK Pezinok (W)','Slovakia Extraliga Women','betapilive-volleyball-6afde8e1cdd963bcfc2ab7ca','Slovan Bratislava (Women)','SVK Pezinok (Women)','Slovakia. Extraliga. Women','2026-12-05T17:00:00Z'),
+):
+ source=dict(id=sid,home=h,away=a,league=league,kickoff_utc=kickoff,gender='women')
+ canonical=dict(id=rid,a=home,b=away,competition=competition,start=kickoff,gender='women')
+ def lookup(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert lookup(source,[canonical])['id']==rid
+ assert lookup(dict(source,home=a,away=h),[canonical])['_movioddsReversed']
+ assert lookup(source,[canonical,dict(canonical,id='other')]) is None
+ assert lookup(source,[dict(canonical,gender='men')]) is None
+ assert lookup(source,[dict(canonical,sourceConflicts=['disputed'])]) is None
+ assert lookup(source,[dict(canonical,start=(M['instant'](kickoff)+dt.timedelta(minutes=5)).isoformat())]) is None
+ assert lookup(source,[dict(canonical,b=away+' II')]) is None
+ assert lookup(source,[dict(canonical,competition=competition.replace('. Women',''))]) is None
+assert M['team_key']('Menorca (W)','volleyball','spainsuperliga')!=M['team_key']('Menorca (Women)','volleyball','spainsuperliga')
+print('PASS Spanish and Slovak volleyball scoped women suffix normalization')
+
+
 
 
 # Source-side diagnostics never count a rejected, old, one-sided or mismatched
