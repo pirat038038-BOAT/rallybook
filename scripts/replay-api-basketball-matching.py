@@ -51,6 +51,7 @@ def replay(day,baseline=None):
         result['archivedMarketCoverage'].update(archive_coverage(can['matches'],odds['records'],day,cutoff,new))
     elif not cutoff:result['archivedMarketCoverage']['cutoffStatus']='unavailable'
     result['sourceResultCoverage']=source_result_coverage(src['matches'])
+    result['matchedResultFieldAudit']=matched_result_field_audit(src['matches'],links)
     scopes={}
     for r in source:
         key=(r.get('country') or 'unknown',r.get('leagueId') or '',r.get('league') or 'unknown')
@@ -75,6 +76,64 @@ def coverage_breakdown(source,links,group):
         e=totals.setdefault(k,{'source':0,'matched':0})
         e['source']+=1;e['matched']+=int(row['id'] in links)
     return {k:{**e,'unmatched':e['source']-e['matched'],'coveragePct':round(100*e['matched']/e['source'],2)} for k,e in sorted(totals.items())}
+
+def matched_result_field_audit(source,links):
+    """Compare retained source fields with resolved canonical finals.
+    Keep orientation explicit; never change scores or fill missing fields.
+    """
+    counts=Counter();groups={};examples=[]
+    for f in source:
+        if f.get('sourceStatus') not in ('FT','AOT'):continue
+        group={'116':'NCAA Men','423':'NCAA Women'}.get(f.get('leagueId'),'International')
+        c=groups.setdefault(group,Counter())
+        sid=f.get('sourceMatchId');row=links.get(sid)
+        total=f.get('score');periods=f.get('periodScores')
+        reason=None
+        if not row:reason='unmatched_final'
+        elif row.get('status')!='completed':reason='canonical_not_completed'
+        elif f.get('status')!='completed' or f.get('scoreBasis')!='provider_reported' or not isinstance(total,list) or len(total)!=2 or not all(type(v) is int and 0<=v<10000 for v in total) or total[0]==total[1]:reason='source_total_unverified'
+        elif type(row.get('_movioddsReversed')) is not bool:reason='orientation_unverified'
+        else:
+            if row['_movioddsReversed']:
+                total=total[::-1]
+                if isinstance(periods,list):periods=periods[::-1]
+            final=B['F']['final'](row)
+            if final is None:reason='canonical_final_unverified'
+            elif final!=total:reason='canonical_final_score_mismatch'
+            else:
+                halves=B['G']['half_scores'](f['sourceStatus'],total,periods)
+                if halves is None:reason='source_periods_unverified'
+                elif row.get('periodScoreConflict') or row.get('halfScoreConflict'):reason='canonical_field_conflict'
+                else:
+                    existing=B['F']['periods'](row,final)
+                    prior=row.get('halfScores')
+                    if existing is not None and existing!=periods:
+                        # NCAA men can be represented by two regulation halves
+                        # in ESPN and four provider slots in API-Basketball.
+                        # Validate ESPN's actual feed, event, status and OT
+                        # evidence via the existing format-aware helper. Never
+                        # compare the two arrays as if they were quarters.
+                        probe=copy.deepcopy(row)
+                        probe['halfScores']=None
+                        context=I['basketball_espn_ncaa_context'](row)
+                        if group=='NCAA Men' and context and context[0]=='men' and B['F']['espn_regulation_halves'](probe) and probe.get('halfScoreBasis')=='reported_halves':
+                            if probe['halfScores']!=halves:reason='canonical_halves_disagree'
+                            elif prior in (None,[],[[],[]]):reason='missing_halves_review'
+                            elif prior!=halves:reason='canonical_halves_disagree'
+                            else:reason='consistent_halves_different_period_format'
+                        elif len(existing[0])!=len(periods[0]):reason='period_format_review'
+                        else:reason='canonical_periods_disagree'
+                    elif existing is None:
+                        partial=row.get('periodScores') or [[],[]]
+                        compatible=isinstance(partial,list) and len(partial)==2 and all(isinstance(a,list) and len(a)<=len(b) and all(B['F']['points'](x)==y for x,y in zip(a,b)) for a,b in zip(partial,periods))
+                        reason='missing_or_partial_periods_review' if compatible and prior in (None,[],[[],[]],halves) else 'canonical_field_conflict'
+                    elif prior in (None,[],[[],[]]):reason='missing_halves_review'
+                    elif prior!=halves:reason='canonical_halves_disagree'
+                    else:reason='consistent_periods_and_halves'
+        c[reason]+=1;counts[reason]+=1
+        if reason in ('missing_or_partial_periods_review','missing_halves_review','canonical_periods_disagree','canonical_halves_disagree','canonical_field_conflict','period_format_review'):
+            examples.append({'sourceId':sid,'canonicalId':row.get('id'),'group':group,'reason':reason,'competition':f.get('competition'),'teams':[f.get('a'),f.get('b')],'start':f.get('start')})
+    return {'reviewOnly':True,'counts':dict(counts),'byGroup':{k:dict(v) for k,v in sorted(groups.items())},'examples':sorted(examples,key=lambda e:(e['reason'],str(e['sourceId'])))[:60]}
 
 def source_result_coverage(rows):
     """Count retained provider fields, not official result verification.
@@ -247,6 +306,30 @@ def self_test():
     assert fields['finalStatusRows']==3 and fields['validFinalTotal']==2 and fields['consistentProviderPeriods']==1 and fields['verifiedHalfFields']==1
     assert source_result_coverage([{**good,'scoreBasis':'complete_period_sum','periodScores':None}])['NCAA Men']['validFinalTotal']==0
     print('PASS retained result coverage: final validation and consistent provider periods')
+    matched_good={**good,'sourceMatchId':'1','competition':'NCAA','a':'Alpha','b':'Beta','start':day+'T01:00:00Z'}
+    final_row={'id':'canonical','status':'completed','winner':1,'score':['80','70'],'periodScores':[['0','40','0','40'],['0','35','0','35']],'halfScores':[[40,35],[40,35]],'_movioddsReversed':False}
+    audit_fields=lambda f,r:matched_result_field_audit([f],{'1':r} if r else {})['counts']
+    assert audit_fields(matched_good,final_row)=={'consistent_periods_and_halves':1}
+    assert audit_fields(matched_good,None)=={'unmatched_final':1}
+    assert audit_fields(matched_good,{**final_row,'halfScores':None})=={'missing_halves_review':1}
+    assert audit_fields(matched_good,{**final_row,'periodScores':None,'halfScores':None})=={'missing_or_partial_periods_review':1}
+    assert audit_fields(matched_good,{**final_row,'halfScoreConflict':True})=={'canonical_field_conflict':1}
+    assert audit_fields(matched_good,{**final_row,'score':['70','80'],'winner':2,'periodScores':final_row['periodScores'][::-1],'halfScores':[[35,40],[35,40]],'_movioddsReversed':True})=={'consistent_periods_and_halves':1}
+    assert audit_fields(matched_good,{**final_row,'halfScores':[[35,40],[45,30]]})=={'canonical_halves_disagree':1}
+    assert audit_fields(matched_good,{**final_row,'winner':None})=={'canonical_final_unverified':1}
+    assert audit_fields(matched_good,{**final_row,'winner':2})=={'canonical_final_unverified':1}
+    assert audit_fields(matched_good,{**final_row,'score':['81','70']})=={'canonical_final_score_mismatch':1}
+    espn_url='https://www.espn.com/mens-college-basketball/game/_/gameId/123'
+    espn_context={'provider':'ESPN','leagueSlug':'mens-college-basketball','leagueName':"NCAA Men's Basketball",'feed':'basketball/mens-college-basketball','seasonYear':2027,'tableKey':'ESPN|basketball/mens-college-basketball|2027','teamIds':['11','12'],'source':espn_url}
+    two_halves={**final_row,'id':'espn-basketball-123','provider':'ESPN','source':espn_url,'checkedAt':day+'T08:00:00+07:00','statusDetail':'Final','aId':'11','bId':'12','gender':'men','country':'USA','competition':"NCAA Men's Basketball",'sourceContexts':[espn_context],'periodScores':[['40','40'],['35','35']]}
+    assert audit_fields(matched_good,two_halves)=={'consistent_halves_different_period_format':1}
+    assert audit_fields(matched_good,{**two_halves,'halfScores':None})=={'missing_halves_review':1}
+    assert audit_fields(matched_good,{**two_halves,'periodScores':[['41','39'],['35','35']]})=={'canonical_halves_disagree':1}
+    assert audit_fields(matched_good,{**two_halves,'sourceContexts':[]})=={'period_format_review':1}
+    assert audit_fields(matched_good,{**two_halves,'statusDetail':'Final/OT'})=={'period_format_review':1}
+    print('PASS result audit: validated winner and format-aware NCAA halves')
+    print('PASS matched result field audit: orientation, missing fields and conflicts')
+
 
     print('PASS replay coverage breakdown and fingerprints')
 
