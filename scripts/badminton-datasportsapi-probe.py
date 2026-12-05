@@ -73,7 +73,8 @@ def quota_advice(headers, now, status):
 
 def coverage_scope(preview,audit):
     # A partial response is useful positive evidence, not evidence of
-    # absence. Never turn unmatched archive rows into missing fixtures.
+    # absence. Later pages may also introduce ambiguity; this is not a
+    # guaranteed lower bound. Never turn unmatched rows into missing fixtures.
     complete=preview.get('boardComplete') is True
     report={'providerBoardComplete':complete,
             'scope':'observed_archive_vs_received_provider_rows',
@@ -89,7 +90,7 @@ def coverage_scope(preview,audit):
         return dict(report,status='invalid_audit_counts',archiveOverlapPct=None)
     def percent(c):
         return round(100*c['verified']/c['rows'],2) if c['rows'] else None
-    report.update(status='observed' if complete else 'partial_lower_bound',
+    report.update(status='observed' if complete else 'partial_observation',
                   archiveOverlapPct=percent(counts),
                   archiveRows=counts['rows'],verifiedArchiveRows=counts['verified'],
                   unobservedOrUnmatchedRows=counts['noExactCandidate'])
@@ -243,7 +244,7 @@ def self_test():
     group=dict(c,competition='Synthetic Open',country='',gender='men',discipline='singles',metadataRecoveryRows=1,gameRecoveryRows=1,finalStatusReviewRows=0)
     a={'status':'review_only','archiveRows':4,'archiveOverlap':c,'archiveOverlapByTournament':[group]}
     partial=coverage_scope({'boardComplete':False},a)
-    assert partial['status']=='partial_lower_bound' and partial['archiveOverlapPct']==25
+    assert partial['status']=='partial_observation' and partial['archiveOverlapPct']==25
     assert partial['worldwideCoveragePct'] is None and partial['unmatchedInterpretation']=='not_observed_in_partial_response'
     assert partial['tournamentReviewPriority'][0]['noExactCandidate']==2
     full=coverage_scope({'boardComplete':True},a)
