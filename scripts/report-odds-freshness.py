@@ -252,6 +252,43 @@ def primary_coverage_audit(fixture,sport,records,ids,now,market=None):
   'activeFixtures':counts(buckets.get('scheduled',set())|buckets.get('live',set())),
   'basis':'All distinct daily IDs remain the official denominator; status and active subsets are diagnostic only. The minimum target is 80% for every sport; tennis stretch goals are separately reported.'}
 
+def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
+ # Compare like-for-like daily fixture IDs at this audit instant, not a
+ # historical canonical denominator or a different report timestamp.
+ import runpy
+ Q=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
+ rows=[r for r in fixture.get('matches',[]) if isinstance(r,dict) and valid_id(r.get('id'))]
+ ids={r['id'] for r in rows}
+ if not archive_present or not ids:
+  return {'status':'not_measured','matches':len(ids),'archivePresent':archive_present}
+ eligible={r['id'] for r in rows if r.get('status') in ('scheduled','live') and not r.get('sourceConflicts')}
+ values=[]
+ for r in records:
+  if not isinstance(r,dict) or r.get('market')!='moneyline' or not valid_id(r.get('matchId')) or r['matchId'] not in ids:continue
+  t=instant(r.get('checkedAt'))
+  if t and t<=now:values.append((r,t))
+ archive=complete_fresh_matches(values,'moneyline',now) or set()
+ selected={r['id'] for r in rows if r['id'] in eligible and Q['selected_quote_state'](r,now)=='fresh'}
+ # Raw board quote candidates must retain their own exact row binding.
+ index=Q['daily_quote_index'](rows,{mid:mid for mid in ids},{r['id']:r for r in rows})
+ all_board={r['id'] for r in rows if r['id'] in eligible and Q['fresh_state'](r,now,index.get(r['id'],()))=='fresh'}
+ # Do not promote legacy archive groups into selected prices. The archive
+ # audit accepts historical records without explicit identityVerified;
+ # the board quality policy requires a positive verification.
+ explicit=complete_fresh_matches([(r,t) for r,t in values if r.get('identityVerified') is True],'moneyline',now) or set()
+ quality=quality if isinstance(quality,dict) and quality.get('asOf')==fixture.get('date') else {}
+ q=quality.get('freshnessToday',{})
+ return {'status':'measured','measuredAt':now.isoformat(),'matches':len(ids),'activeMatches':len(eligible),
+  'archiveCompleteFresh':len(archive),'archiveExplicitIdentityCompleteFresh':len(explicit),
+  'archiveWithoutExplicitPairIdentity':len(archive-explicit),'selectedBoardFresh':len(selected),
+  'allVerifiedBoardFresh':len(all_board),'both':len(archive&all_board),
+  'archiveOnly':len(archive-all_board),'boardOnly':len(all_board-archive),
+  'archiveOnlyActiveIds':sorted((archive-all_board)&eligible,key=str),
+  'archiveOnlyInactiveIds':sorted((archive-all_board)-eligible,key=str),
+  'boardOnlyIds':sorted(all_board-archive,key=str),
+  'canonicalQualitySnapshot':{'generatedAt':quality.get('generatedAt'),'eligible':q.get('eligible'),'fresh':q.get('fresh')},
+  'basis':'Archive and raw daily board measured at the same instant; canonical history quality is a separate snapshot. Archive-only groups are not automatically eligible for display.'}
+
 def primary_goal(sport,audit,fixture_present,archive_present):
  # Keep legacy 80% audit for older consumers. Project goals are evaluated
  # using the same exact counts; never classify an absent archive as zero.
@@ -294,6 +331,10 @@ def build():
   report['sports'][sport]={'matches':len(ids),'markets':markets,'inplay':inplay_summary(history['records'],ids,fresh_live_ids(fixture,sport,now),now,archive.exists())}
   report['sports'][sport]['primaryCoverageAudit']=primary_coverage_audit(fixture,sport,history['records'],ids,now)
   report['sports'][sport]['primaryCoverageGoal']=primary_goal(sport,report['sports'][sport]['primaryCoverageAudit'],fixture_path.is_file(),archive.is_file())
+  if sport=='badminton':
+   try:quality=read(D/'sports-detail/badminton/data-quality.json.gz',{})
+   except (OSError,ValueError,TypeError):quality={}
+   report['sports'][sport]['priceReconciliation']=badminton_price_reconciliation(fixture,history['records'],now,archive.exists(),quality)
   if sport=='football':
    report['sports'][sport]['marketCoverageGoals']=football_market_goals(fixture,history['records'],ids,now,fixture_path.is_file(),archive.is_file())
   if sport=='tennis':
