@@ -680,3 +680,21 @@ for index,value in ((8,[1.3,4.0]),(3,original[4]),(4,original[3]),
 fixture['matches']=[original]
 assert fields['daily_price_recovery_queue'](fixture)['scheduledFixtures']['pct']==100
 print('Passed conflicting complete A/B quote and duplicate fixture identity guards.')
+
+
+# Profile recovery queue deduplicates URLs and distinguishes hints from evidence.
+u='https://www.tennisexplorer.com/player/gap-one/'
+v='https://www.tennisexplorer.com/player/gap-two/'
+audit={'matches':[{'matchId':'te-1','discipline':'singles','rankingWeek':'2026-11-30','reason':'missing_profile_evidence','profiles':[{'url':u,'reason':'no_exact_ranked_profile'}]},
+                  {'matchId':'te-2','discipline':'doubles','rankingWeek':'2026-11-30','reason':'missing_profile_evidence','profiles':[{'url':u,'reason':'no_exact_ranked_profile'},{'url':v,'reason':'no_exact_ranked_profile'}]},
+                  {'matchId':'te-3','discipline':'doubles','reason':'missing_profile_evidence','profiles':[{'url':u,'reason':'no_exact_ranked_profile'},{'reason':'invalid_profile_url'}]},
+                  {'matchId':'te-4','discipline':'singles','reason':'catalogue_conflict','profiles':[]}]}
+archived={u:{'name':'Gap One','gender':'men','profileSource':u},v:{'name':'Gap Two','gender':'women','url':u}}
+before=copy.deepcopy(audit)
+queue=fields['type_profile_recovery_queue'](audit,archived)
+assert queue['distinctProfiles']==2 and queue['affectedMatches']==3 and queue['profileOnlyReviewMatches']==2 and queue['otherEvidenceRequiredMatches']==2
+assert queue['profiles'][0]['url']==u and queue['profiles'][0]['affectedMatches']==3
+assert queue['profiles'][0]['archivedGenderHint']=='men' and queue['profiles'][0]['requiresIndependentTypeEvidence']
+assert queue['profiles'][1]['archivedGenderHint'] is None
+assert audit==before
+print('Passed deduplicated profile review priority, independent evidence requirement and wrong archive URL rejection.')
