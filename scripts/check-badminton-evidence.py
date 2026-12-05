@@ -455,6 +455,23 @@ assert second['2026-12-02']==first['2026-12-02'] and first['2026-12-04']['status
 assert '2026-12-02' not in observations(second,[],dt.date(2026,12,3),stamp2)
 assert observations(None,[],today,stamp1)=={}
 print('PASS: upcoming board source timestamps, failed attempts and unsampled dates')
+# A distant board consumes one existing slot, only after all six near
+# dates have been attempted. Cooldown also applies to failed attempts.
+near={(today+dt.timedelta(days=n)).isoformat():{'attemptedAt':(clock-dt.timedelta(hours=n-2)).isoformat()} for n in range(2,8)}
+ordered,distant=rotate(work,today,2,clock,near,extended=True)
+assert 8<=(distant-today).days<=14 and len(ordered)==len(work)
+assert [j for j in ordered if j[:2]!=('scores24','badminton')]==[j for j in work if j[:2]!=('scores24','badminton')]
+after=observations(near,[{'provider':'Scores24','date':distant.isoformat(),'status':'failed'}],today,clock.isoformat())
+assert distant.isoformat() in after
+assert 2<=(rotate(work,today,2,clock+dt.timedelta(minutes=1),after,extended=True)[1]-today).days<=7
+stale=dict(near);stale[(today+dt.timedelta(days=3)).isoformat()]={'attemptedAt':(clock-dt.timedelta(hours=9)).isoformat()}
+assert rotate(work,today,2,clock,stale,extended=True)[1]==today+dt.timedelta(days=3)
+later=observations(after,[{'provider':'Scores24','date':distant.isoformat(),'status':'ok','matches':2}],today,stamp1)
+empty_partial=observations(later,[{'provider':'Scores24','date':distant.isoformat(),'status':'partial','matches':0}],today,stamp2)
+assert empty_partial[distant.isoformat()]['lastUsableAt']==stamp1 and empty_partial[distant.isoformat()]['lastUsableRows']==2
+assert (today+dt.timedelta(days=15)).isoformat() not in observations({},[{'provider':'Scores24','date':(today+dt.timedelta(days=15)).isoformat(),'status':'ok','matches':1}],today,stamp1)
+print('PASS: bounded distant board rotation, near-date priority and empty partial observation guard')
+
 
 # Repeated manual refreshes within the same hour must visit distinct dates;
 # missing hourly runs must not permanently skip an offset. Failed attempts
@@ -489,6 +506,12 @@ assert write_days(window,today,None,[],[])==set(window)
 assert displaced in write_days(window,today,displaced,[],[])
 assert sample in write_days(window,today,sample,[],[{'provider':'Scores24','date':sample.isoformat()}])
 print('PASS: preserve unsampled upcoming snapshots, retain real observed dates and actual attempts')
+distant_day=today+dt.timedelta(days=14)
+assert distant_day in write_days(window,today,distant_day,[{'provider':'Scores24','date':distant_day.isoformat(),'status':'ok','matches':2}],[])
+assert distant_day not in write_days(window,today,distant_day,[{'provider':'Scores24','date':distant_day.isoformat(),'status':'failed'}],[])
+assert distant_day in write_days(window,today,sample,[],[{'provider':'Scores24','date':distant_day.isoformat()}])
+print('PASS: persist actual distant board observations without synthetic failed-date snapshots')
+
 bwf_report={'provider':'BWF import','date':None,'status':'ok','matches':3,'byDate':{today.isoformat():{'matches':2,'checkedAt':'2026-12-01T00:00:00Z'},sample.isoformat():{'matches':1,'checkedAt':'2026-12-01T01:00:00Z'}}}
 status,errors,relevant=scope['badminton_day_health'](today.isoformat(),[bwf_report],[{'provider':'BWF import','date':today.isoformat()}])
 assert status=='ok' and relevant[0]['matches']==2 and relevant[0]['checkedAt']=='2026-12-01T00:00:00Z'
