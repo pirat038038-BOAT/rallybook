@@ -2099,3 +2099,39 @@ for change in ({'sourceMarketName':'handicap'},{'stage':'inplay'}):
  candidate={**legacy,**change};before=dict(candidate)
  assert not enrich(candidate,new) and candidate==before
 print('PASS exact reobserved Asian metadata enrichment, idempotence and conflict guards')
+
+
+# Missing historical archive recovery uses only native ESPN evidence
+# from the exact same canonical fixture and original pre-kickoff time.
+native_builder=runpy.run_path(str(M['ROOT']/'scripts/build-odds-history.py'))
+native_recover=native_builder['recover_missing_football_archives']
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-11-15'
+ source='https://www.espn.com/soccer/match/_/gameId/12345'
+ q={'provider':'ESPN','source':source,'market':'match_winner','phase':'current','sameBookmaker':True,
+    'checkedAt':day+'T10:00:00Z','sides':[{'bookmaker':'Book A','price':1.8},{'bookmaker':'Book A','price':4.0}],
+    'draw':3.5,'drawBookmaker':'Book A'}
+ r={'id':'espn-football-12345','provider':'ESPN','source':source,'a':'Alpha','b':'Beta','date':day,
+    'start':day+'T12:00:00Z','time':'19:00','kickoffConfirmed':True,'status':'completed','score':[2,1],'priceQuotes':[q]}
+ bp=dist/'sports-daily'/'football'/(day+'.json.gz');ap=dist/'odds-history'/'football'/(day+'.json.gz')
+ for invalid in ({'checkedAt':day+'T13:00:00Z'},{'phase':'close'},{'phase':'live'},
+                 {'source':'https://www.espn.com/soccer/match/_/gameId/999'},{'drawBookmaker':'Other'},
+                 {'draw':None},{'sameBookmaker':False},{'identityVerified':False},{'observationBasis':'archive_verified_pair'}):
+  M['save'](bp,{'sport':'football','date':day,'matches':[{**r,'priceQuotes':[{**q,**invalid}]}]})
+  assert native_recover(dist,now,dry_run=True)['newRecords']==0,invalid
+ for rows in ([r,r],[{**r,'sourceConflicts':['conflict']}],[{**r,'kickoffConfirmed':False}],
+              [{**r,'priceQuotes':[q,{**q,'draw':3.8}]}]):
+  M['save'](bp,{'sport':'football','date':day,'matches':rows})
+  assert native_recover(dist,now,dry_run=True)['newRecords']==0
+ M['save'](bp,{'sport':'football','date':day,'matches':[r]});before=bp.read_bytes()
+ preview=native_recover(dist,now,dry_run=True)
+ assert preview['newRecords']==3 and preview['recoveredDates']==1 and not ap.exists()
+ actual=native_recover(dist,now)
+ assert actual['newRecords']==3 and actual['dates'][day]['matches']==1
+ saved=M['read'](ap,{})['records'];assert {v['selection'] for v in saved}=={'A','B','X'}
+ assert all(v['checkedAt']==q['checkedAt'] and v['sourceMatchId']=='12345' and v['provider']=='ESPN' for v in saved)
+ archive_bytes=ap.read_bytes()
+ assert native_recover(dist,now)['newRecords']==0 and ap.read_bytes()==archive_bytes and bp.read_bytes()==before
+print('PASS native historical winner recovery, original timestamps, conflict guards and idempotence')
+native_actual=native_recover(M['D'],historical_now,dry_run=True,deadline=history_time.monotonic()+12)
+print('FOOTBALL NATIVE HISTORICAL RECOVERY AUDIT '+json.dumps(native_actual,ensure_ascii=False,sort_keys=True))
