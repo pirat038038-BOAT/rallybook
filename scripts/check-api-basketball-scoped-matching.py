@@ -36,9 +36,13 @@ class Scope(unittest.TestCase):
  def test_reviewed_schedule_fixture_revalidation(self):
   for sid,e in I['BASKETBALL_REVIEWED_SCHEDULE_FIXTURES'].items():
    f={'id':sid,'leagueId':e['leagueId'],'league':e['league'],'country':e['country'],'season':e['season'],'homeId':e['teamIds'][0],'awayId':e['teamIds'][1],'home':e['teams'][0],'away':e['teams'][1],'kickoff_utc':e['start'],'status':'NS','reportedTotal':None,'sport':I['M']['SPORTS']['basketball']}
-   r={'id':e['canonicalId'],'date':e['day'],'start':e['start'],'competition':e['competition'],'country':e['country'],'a':e['canonicalTeams'][0],'b':e['canonicalTeams'][1],'status':'scheduled','score':[None,None]}
+   r={'id':e['canonicalId'],'date':e['day'],'start':e['start'],'competition':e['competition'],'country':e.get('canonicalCountry',e['country']),'provider':'Scores24' if e.get('canonicalCountry') else 'Betapilive','a':e['canonicalTeams'][0],'b':e['canonicalTeams'][1],'status':'scheduled','score':[None,None]}
    review=I['basketball_reviewed_schedule_proposals']
    self.assertIn(sid,review([f],[r]))
+   if e.get('canonicalCountry'):
+    for wrong in ({'country':'Scotland'},{'country':'United Kingdom'},{'provider':'Betapilive'},{'competition':'SLB Women'}):
+     self.assertEqual(review([f],[{**r,**wrong}]),{},(sid,wrong))
+    self.assertEqual(review([{**f,'country':'England'}],[r]),{})
    for changes in ({'id':'other'},{'season':'2024'},{'leagueId':'999'},{'homeId':99999},{'status':'FT'},{'reportedTotal':[1,2]},{'kickoff_utc':'2026-12-01T01:00:00+00:00'}):
     self.assertEqual(review([{**f,**changes}],[r]),{})
    wrong_gender='men' if e.get('gender')=='women' else 'women'
