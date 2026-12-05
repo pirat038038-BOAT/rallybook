@@ -1530,3 +1530,28 @@ assert horizon['byHorizon']['next_4_to_7_days']['states']=={'unmatched':1}
 assert horizon['overlayWindow']['total']==2 and horizon['overlayWindow']['canonicalOrSupplementalPct']==100
 assert summary['eligible']==3 and summary['excludedSimulated']==1
 print('PASS retained Italy/India identities and Bangkok-date aggregate mapping coverage')
+
+
+# Aggregate league gaps by Bangkok horizon, not by provider-wide denominator.
+league_stamp=M['instant']('2026-12-05T03:13:20Z')
+league_catalog=[
+ {'league':'League A','kickoffUtc':'2026-12-05T14:00:00Z','state':'matched'},
+ {'league':'League A','kickoffUtc':'2026-12-05T14:00:00Z','state':'supplemental'},
+ {'league':'League A','kickoffUtc':'2026-12-05T14:00:00Z','state':'review_only'},
+ {'league':'League B','kickoffUtc':'2026-12-09T14:00:00Z','state':'unmatched'},
+ {'league':'League B','kickoffUtc':'2026-12-09T14:00:00Z','state':'unmatched'},
+ {'league':'League C','kickoffUtc':'2026-12-09T14:00:00Z','state':'matched'},
+ {'league':'League A','kickoffUtc':'2026-12-05T18:00:00Z','state':'unmatched'},
+ {'league':'<private>','kickoffUtc':'2026-12-09T14:00:00Z','state':'unmatched'},
+ {'league':'League X','kickoffUtc':'invalid','state':'unmatched'},
+ {'league':'League Y','kickoffUtc':'2026-12-04T14:00:00Z','state':'unmatched'},
+ {'league':'eSoccer','kickoffUtc':'2026-12-05T14:00:00Z','state':'unmatched'},
+]
+lg=M['football_mapping_summary']({'sport':'football','checkedAt':league_stamp.isoformat(),'sourceCatalog':league_catalog})['leagueGapsByHorizon']
+assert lg['today']['rows']==[{'league':'League A','total':3,'matched':1,'supplemental':1,'reviewOnly':1,'unmatched':0,'gapTo80':1}]
+assert lg['next_1_to_3_days']['rows'][0]['gapTo80']==1
+assert lg['next_4_to_7_days']['leagueCount']==2 and [r['league'] for r in lg['next_4_to_7_days']['rows']]==['League B','League C']
+assert lg['next_4_to_7_days']['rows'][0]['gapTo80']==2
+assert lg['next_4_to_7_days']['rows'][1]['gapTo80']==0
+assert len(M['football_league_gap_summary']([{'league':str(i),'kickoffUtc':'2026-12-09T14:00:00Z','state':'unmatched'} for i in range(60)],league_stamp)['next_4_to_7_days']['rows'])==50
+print('PASS aggregate league gap ranking by Bangkok horizon and bounded publication')
