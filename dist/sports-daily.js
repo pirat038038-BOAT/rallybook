@@ -562,6 +562,12 @@ function columns(sport, showDraw=sport==='football'||sport==='basketball') {
 function basketballPeriods(m){
  const p=m.periodScores;
  if(!Array.isArray(p)||p.length!==2||!p.every(Array.isArray)||p[0].length!==p[1].length)return [];
+ // NCAA men use two regulation halves. Older API snapshots may still
+ // contain four provider slots and an incorrectly derived half label.
+ // Show those slots as source evidence only, without asserting Q or H.
+ if(m.provider==='API-Basketball'&&(String(m.leagueId)==='116'||m.periodScoreBasis==='provider_slots_unverified_format')){
+  return p[0].map((v,i)=>'ช่องต้นทาง '+(i+1)+' '+v+':'+p[1][i]).concat(p[0].length?['ยังไม่ยืนยันรูปแบบช่วงคะแนน']:[]);
+ }
  const halves=m.halfScores;
  const known=Array.isArray(halves)&&halves.length===2&&halves.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(n=>Number.isInteger(n)&&n>=0));
  const format=m.halfScoreBasis;
@@ -858,7 +864,7 @@ function apiBasketballBoard(doc,date){
  const score=r=>Array.isArray(r.score)&&r.score.length===2&&r.score.every(Number.isSafeInteger)?r.score.join(' : '):'—';
  const periods=r=>basketballPeriods(r).join(' · ')||'—';
  const matched=unique.filter(r=>typeof r.canonicalId==='string'&&r.canonicalId&&r.mappingStatus==='matched').length;
- return '<details><summary>API-Basketball · ตารางจากต้นทาง '+unique.length+' นัด (แยกจากตารางหลัก)</summary><p>ตรงกับตารางหลัก '+matched+' นัด · ยังไม่ยืนยันการจับคู่ '+(unique.length-matched)+' นัด · ไม่นำไปบวกจำนวนการแข่งขันหลักหรือคำนวณ Coverage ราคาซ้ำ</p><p>เวลาตรวจ '+esc(doc.checkedAt&&Number.isFinite(Date.parse(doc.checkedAt))?new Date(doc.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ยังไม่ยืนยัน')+' · <a href="https://api-sports.io/sports/basketball" target="_blank" rel="noopener">API-Basketball</a></p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['เวลาไทย','ประเทศ','ลีก','ฤดูกาล','รอบ / สัปดาห์','สนาม','ทีม A','ทีม B','สถานะ','สกอร์','ราย Quarter / OT','จับคู่ตารางหลัก'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+unique.map(r=>'<tr>'+[r.time,r.country,r.competition,r.season,[r.round,r.week].filter(Boolean).join(' / '),r.venue,r.a,r.b,statuses[r.status]||r.sourceStatus||'รอตรวจสอบ',score(r),periods(r),r.canonicalId&&r.mappingStatus==='matched'?'ยืนยันแล้ว':'ยังไม่ยืนยัน'].map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
+ return '<details><summary>API-Basketball · ตารางจากต้นทาง '+unique.length+' นัด (แยกจากตารางหลัก)</summary><p>ตรงกับตารางหลัก '+matched+' นัด · ยังไม่ยืนยันการจับคู่ '+(unique.length-matched)+' นัด · ไม่นำไปบวกจำนวนการแข่งขันหลักหรือคำนวณ Coverage ราคาซ้ำ</p><p>เวลาตรวจ '+esc(doc.checkedAt&&Number.isFinite(Date.parse(doc.checkedAt))?new Date(doc.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ยังไม่ยืนยัน')+' · <a href="https://api-sports.io/sports/basketball" target="_blank" rel="noopener">API-Basketball</a></p><div class="sports-scroll"><table class="sports-table"><thead><tr>'+['เวลาไทย','ประเทศ','ลีก','ฤดูกาล','รอบ / สัปดาห์','สนาม','ทีม A','ทีม B','สถานะ','สกอร์','คะแนนแต่ละช่วง / OT','จับคู่ตารางหลัก'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+unique.map(r=>'<tr>'+[r.time,r.country,r.competition,r.season,[r.round,r.week].filter(Boolean).join(' / '),r.venue,r.a,r.b,statuses[r.status]||r.sourceStatus||'รอตรวจสอบ',score(r),periods(r),r.canonicalId&&r.mappingStatus==='matched'?'ยืนยันแล้ว':'ยังไม่ยืนยัน'].map(v=>'<td>'+esc(v??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
 }
 // Source league coverage is not plan entitlement or imported match coverage.
 function apiBasketballCatalogue(doc,{query='',season='',coverage='',page=0}={}){
