@@ -133,6 +133,11 @@ def lifecycle_reason(f,c):
     if canonical_status not in ('completed','scheduled'):return 'canonical_other_lifecycle'
     return 'other_lifecycle_review'
 
+def ncaa_name_review_key(name,gender):
+    """Diagnostic only: remove the explicit trailing source women's marker."""
+    if gender=='women' and isinstance(name,str) and name.endswith(' W'):name=name[:-2]
+    return key(name)
+
 def ncaa_review(src,can,day,links,limit=40):
     """Review unmatched NCAA separately, using verified ESPN gender/season context.
     Name similarity is a review hint only; no changes to the resolver or boards.
@@ -151,6 +156,8 @@ def ncaa_review(src,can,day,links,limit=40):
         team_ids=next(c['teamIds'] for c in r['sourceContexts'] if isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in ('basketball/mens-college-basketball','basketball/womens-college-basketball'))
         contexts[context].append((r,t,names,team_ids))
     counts=defaultdict(Counter);examples=[]
+    weak_counts=Counter();weak_examples=[]
+    occupied={r['id'] for r in links.values() if isinstance(r,dict) and r.get('id')}
     source_ids=Counter(r.get('sourceMatchId') for r in source)
     for f in source:
         lid=f['leagueId'];gender='men' if lid=='116' else 'women';c=counts[gender];c['source']+=1
@@ -193,14 +200,36 @@ def ncaa_review(src,can,day,links,limit=40):
             elif top['bothScheduled']:reason='unique_scheduled_review'
             else:reason='lifecycle_or_score_review'
         elif other_time:reason='known_pair_other_kickoff_review'
-        elif any(u==t for _,u,_,_ in rows):reason='same_time_no_team_hint'
+        elif any(u==t for _,u,_,_ in rows):
+            reason='same_time_no_team_hint'
+            # Keep this separate from established identity evidence. Stripping
+            # the women's display suffix or recognizing a school-name prefix
+            # is not sufficient to bind a fixture.
+            weak=[];raw=[ncaa_name_review_key(f.get(k),gender) for k in ('a','b')]
+            for r,u,team_names,team_ids in rows:
+                if u!=t:continue
+                for reverse in (False,True):
+                    targets=team_names[::-1] if reverse else team_names
+                    ratios=[SequenceMatcher(None,a,b,autojunk=False).ratio() for a,b in zip(raw,targets)]
+                    prefix=sum(min(len(a),len(b))>=4 and (a.startswith(b) or b.startswith(a)) for a,b in zip(raw,targets))
+                    if prefix<2 and min(ratios)<0.48:continue
+                    if not prefix and min(ratios)<0.58:continue
+                    final=score(r.get('score'))
+                    total=score(f.get('score')) if f.get('scoreBasis')=='provider_reported' else None
+                    equal_final=bool(total and final and f.get('sourceStatus') in ('FT','AOT') and r.get('status')=='completed' and total==(final[::-1] if reverse else final))
+                    weak.append({'id':r['id'],'teams':[r.get('a'),r.get('b')],'espnTeamIds':team_ids,'start':r.get('start'),'status':r.get('status'),'score':r.get('score'),'prefixTeams':prefix,'similarity':round(min(ratios),3),'reversed':reverse,'sameFinal':equal_final,'occupied':r['id'] in occupied})
+            weak.sort(key=lambda e:(e['occupied'],-int(e['sameFinal']),-e['prefixTeams'],-e['similarity'],e['id'],e['reversed']))
+            category='no_weak_hint' if not weak else 'ambiguous_weak_hint' if len(weak)>1 else 'occupied_weak_hint' if weak[0]['occupied'] else 'unique_weak_hint'
+            weak_counts[category]+=1
+            if weak:weak_examples.append({'gender':gender,'reason':category,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(weak),'candidates':weak[:3]})
         else:reason='no_same_time_espn_fixture'
         c[reason]+=1
         if candidates or other_time:
             examples.append({'gender':gender,'reason':reason,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates or other_time),'candidates':(candidates or other_time)[:3]})
     priority={'unique_final_review':0,'unique_scheduled_review':1,'known_pair_other_kickoff_review':2,'lifecycle_or_score_review':3,'ambiguous_same_time_review':4}
     examples.sort(key=lambda e:(priority[e['reason']],-e['candidates'][0]['strongTeams'],e['source']['sourceMatchId']))
-    return {'reviewOnly':True,'verifiedEspnRows':sum(len(v) for v in contexts.values()),'byGender':{k:dict(v) for k,v in sorted(counts.items())},'examples':examples[:limit]}
+    return {'reviewOnly':True,'verifiedEspnRows':sum(len(v) for v in contexts.values()),'byGender':{k:dict(v) for k,v in sorted(counts.items())},'examples':examples[:limit],
+        'weakNameReview':{'reviewOnly':True,'counts':dict(weak_counts),'examples':sorted(weak_examples,key=lambda e:(e['reason']!='unique_weak_hint',not e['candidates'][0]['sameFinal'],-e['candidates'][0]['prefixTeams'],e['source']['sourceMatchId']))[:limit]}}
 
 def review(src,can,day,limit=50):
     source=[r for r in src if isinstance(r,dict) and r.get('leagueId') not in ('116','423')]
@@ -405,6 +434,17 @@ def self_test():
     assert nc_check([{**nc,'season':'2025-2026'}],[nc_row])=={'source':1,'no_verified_espn_scope':1}
     assert nc_check([nc],[nc_row,{**nc_row,'id':'second'}])=={'source':1,'ambiguous_same_time_review':1}
     assert nc_check([{**nc,'aId':None}],[nc_row])=={'source':1,'invalid_source_identity':1}
+    weak_src={**nc,'a':'North City','b':'South Town','aId':9991,'bId':9992}
+    weak_row={**nc_row,'a':'North City Mountain Eagles','b':'South Town Valley Bears'}
+    weak_out=ncaa_review([weak_src],[weak_row],day,{})
+    assert weak_out['byGender']['men']=={'source':1,'same_time_no_team_hint':1}
+    assert weak_out['weakNameReview']['counts']=={'unique_weak_hint':1}
+    assert ncaa_review([weak_src],[weak_row,{**weak_row,'id':'other'}],day,{})['weakNameReview']['counts']=={'ambiguous_weak_hint':1}
+    assert ncaa_review([weak_src],[weak_row],day,{'occupied':weak_row})['weakNameReview']['counts']=={'occupied_weak_hint':1}
+    assert ncaa_review([weak_src],[{**weak_row,'gender':'women'}],day,{})['weakNameReview']['counts']=={}
+    assert ncaa_name_review_key('North City W','women')==key('North City')
+    assert ncaa_name_review_key('North City W','men')==key('North City W')
+
     print('PASS NCAA review: verified ESPN scope, known alias, missing kickoff, ambiguity and gender/season isolation')
     print('PASS final sync review: priority requires exact team IDs, league, time and independently reported final; no automatic links')
     print('PASS lifecycle review: delayed final, conflicting scores, missing final and unsupported states')
