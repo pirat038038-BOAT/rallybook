@@ -345,3 +345,23 @@ with missing_tempfile.TemporaryDirectory() as tmp:
  (folder/(missing_day.isoformat()+'.json.gz')).touch()
  assert not M['football_missing_board_demand'](mapping,replay,rotation_day,rotation_stamp,folder)
 print('PASS missing football board priority uses same snapshot, actual absence and fixed request budget')
+
+# Football-Data.org fallback: explain gaps per source league without
+# expanding publication scope or accepting explicitly unconfirmed kickoff.
+F=runpy.run_path(str(ROOT/'scripts/football-data-free-recovery.py'))
+context={'provider':'ESPN','feed':'soccer/eng.1','seasonYear':2026,'tableKey':'ESPN|soccer/eng.1|2026','teamIds':['1','2']}
+fixture={'status':'scheduled','provider':'ESPN','country':'England','competition':'Premier League','gender':'men','sourceContexts':[context]}
+assert F['target'](fixture)==('soccer/eng.1',2026)
+assert F['target']({**fixture,'sourceContexts':[None,context]})==('soccer/eng.1',2026)
+for invalid in (None,{},[None,'bad']):assert F['target']({**fixture,'sourceContexts':invalid}) is None
+pending={**fixture,'kickoffConfirmed':False}
+unsupported={**fixture,'sourceContexts':None}
+conflict={**fixture,'sourceConflicts':['test']}
+assert F['target'](pending) is None
+scores,summary=F['inspect_targets']([{'matches':[fixture,pending,unsupported,conflict]}])
+assert scores=={('soccer/eng.1',2026):10}
+assert summary['ineligibleFixturesWithGaps']==3 and summary['excludedGap_pendingKickoff']==1
+report=F['league_gap_report']([{'matches':[fixture,pending,unsupported,conflict]}])[0]
+assert report['missingFields']==40 and report['eligibleMissingFields']==10
+assert report['excludedGapReasons']=={'pendingKickoff':1,'noSupportedLeagueContext':1,'sourceConflict':1}
+print('PASS football standings fallback eligibility and per-league gap reasons')
