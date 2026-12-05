@@ -18,6 +18,14 @@ SOURCE_ROUTES={
     'losses':['league table','verified match archive'], 'price':['Scores24','MoviOdds','API-Sports'],
     'freshPrice':['Scores24','MoviOdds','API-Sports'], 'source':['original fixture provider']}
 
+def normalized_token(value):
+    return str(value or '').strip().casefold().replace('-','_').replace(' ','_')
+
+def named_book(value):
+    return isinstance(value,str) and normalized_token(value) not in (
+        '', '_', '—', 'unknown', 'n/a', 'not_disclosed', 'none', 'null', 'tbd',
+        'undefined', 'ไม่ระบุ_bookmaker', 'ไม่ระบุ', 'ไม่มีข้อมูล')
+
 def fresh_pair(row, now):
     if row.get('sourceConflicts'):return False
     try:start=datetime.fromisoformat(row['start'].replace('Z','+00:00'))
@@ -25,18 +33,23 @@ def fresh_pair(row, now):
     if not start.tzinfo:return False
     q=row.get('priceInfo'); prices=row.get('prices')
     if not isinstance(q,dict) or not isinstance(prices,list):return False
+    if q.get('market') not in (None,'match_winner') or q.get('period') not in (None,'match','match-inplay') or q.get('bookmakerStatus')=='not_disclosed':return False
+    if 'rowBinding' in q:
+        binding=q['rowBinding'];keys={'id','aId','bId','start'}
+        if not isinstance(binding,dict) or set(binding) not in (keys,keys|{'provider'}) or any(not isinstance(row.get(k),str) or not row[k].strip() or row[k]!=v for k,v in binding.items()):return False
     sides=q.get('sides')
     if not isinstance(sides,list) or len(prices)!=2 or not all(numeric(v) and 1<v<100000 for v in prices) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):return False
     book=sides[0].get('bookmaker')
-    if not isinstance(book,str) or book.strip().casefold() in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') or book!=sides[1].get('bookmaker') or q.get('sameBookmaker') is False:return False
+    if not named_book(book) or book!=sides[1].get('bookmaker') or q.get('sameBookmaker') is False:return False
     if q.get('identityVerified') is False or q.get('sourceConflicts') or q.get('conflict') or [s.get('price') for s in sides]!=prices:return False
     try:t=datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
     except (KeyError,TypeError,ValueError,AttributeError):return False
     if not t.tzinfo or not 0<=(now-t).total_seconds()<=3600:return False
-    phase=str(q.get('phase') or '').lower().replace('-','_'); stage=str(q.get('stage') or '').lower().replace('-','_')
-    if {phase,stage}&{'open','opening','close','closing','previous','final','historical','history'} or q.get('observationBasis')=='last_price_change':return False
+    phase=normalized_token(q.get('phase')); stage=normalized_token(q.get('stage'))
+    if {phase,stage}&{'open','opening','close','closing','previous','final','historical','history'} or normalized_token(q.get('observationBasis'))=='last_price_change':return False
     live=bool({phase,stage}&{'live','inplay','in_play'}) or q.get('inPlay') is True
     pre=bool({phase,stage}&{'prematch','pre_match','pregame','pre_game'}) or q.get('inPlay') is False
+    if q.get('period')=='match-inplay' and not live:return False
     return not (live and pre) and ((row.get('status')=='live' and live and start<=t) or (row.get('status')=='scheduled' and not live and now<start))
 
 def numeric(v):

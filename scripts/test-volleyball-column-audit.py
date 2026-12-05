@@ -169,5 +169,19 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(a["time"]["notApplicable"],1)
         self.assertEqual(a["status"]["available"],1)
 
+    def test_fresh_pair_scope_and_binding(self):
+        from datetime import datetime, timezone
+        now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+        r=self.row(provider="Scores24",prices=[1.8,2.0])
+        binding={k:r[k] for k in ("id","provider","aId","bId","start")}
+        q=dict(market="match_winner",period="match",checkedAt="2026-11-30T11:30:00Z",phase="prematch",sameBookmaker=True,rowBinding=binding,sides=[dict(bookmaker="Book",price=1.8),dict(bookmaker="Book",price=2.0)])
+        def available(quote):
+            return audit({"matches":[dict(r,priceInfo=quote)]},{},now)["columns"]["freshPrice"]["available"]
+        self.assertEqual(available(q),1)
+        for patch in (dict(market="totals"),dict(period="set-1"),dict(period="match-inplay"),dict(bookmakerStatus="not_disclosed"),dict(phase=" opening "),dict(stage="in play"),dict(observationBasis=" Last-Price-Change "),dict(rowBinding=dict(binding,aId="wrong")),dict(rowBinding=dict(binding,provider="Other")),dict(rowBinding={"id":"m"}),dict(rowBinding=None)):
+            self.assertEqual(available(dict(q,**patch)),0,patch)
+        for book in ("null","None","TBD","undefined","—","-","ไม่ระบุ","ไม่มีข้อมูล"):
+            self.assertEqual(available(dict(q,sides=[dict(bookmaker=book,price=v) for v in (1.8,2.0)])),0,book)
+
 if __name__=="__main__":
     unittest.main()

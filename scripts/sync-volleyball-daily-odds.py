@@ -72,7 +72,7 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None):
         if m["status"]=="live" and t<start:
             reject(r,"liveBeforeKickoff");continue
         book=r.get("bookmaker")
-        if not isinstance(book,str) or norm(book) in ("","unknown","ไม่ระบุ_bookmaker","not_disclosed","n/a","-"):
+        if not isinstance(book,str) or norm(book) in ("","_","—","unknown","ไม่ระบุ_bookmaker","not_disclosed","n/a","none","null","tbd","undefined","ไม่ระบุ","ไม่มีข้อมูล") or r.get("bookmakerStatus")=="not_disclosed":
             reject(r,"unnamedBookmaker");continue
         source,provider=r.get("source"),r.get("provider")
         if not isinstance(source,str) or not isinstance(provider,str) or not provider.strip():
