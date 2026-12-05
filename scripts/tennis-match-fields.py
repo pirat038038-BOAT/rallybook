@@ -443,7 +443,21 @@ def catalogue_tournaments(doc, catalogue):
     return result
 
 
+def catalogue_batch_timestamp(catalogue):
+    """A malformed or unrelated batch cannot revoke previously verified evidence."""
+    if not isinstance(catalogue,dict) or catalogue.get('sport')!='tennis':
+        return None
+    rows=catalogue.get('sourceCatalog')
+    checked=catalogue.get('checkedAt')
+    if not isinstance(rows,list) or not all(isinstance(item,dict) for item in rows) or not isinstance(checked,str):
+        return None
+    return ODDS['instant'](checked)
+
+
 def apply_catalogue(doc, catalogue):
+    checked = catalogue_batch_timestamp(catalogue)
+    if checked is None:
+        return 0
     candidates = catalogue_tournaments(doc, catalogue)
     observed_ids = {v.get('sourceMatchId') for v in catalogue.get('sourceCatalog', [])}
     changed = 0
@@ -455,7 +469,8 @@ def apply_catalogue(doc, catalogue):
             continue
         old = row[16].get('catalogueTournament')
         if old:
-            if old['checkedAt']>catalogue.get('checkedAt',''):
+            previous = ODDS['instant'](old.get('checkedAt'))
+            if previous is None or previous > checked:
                 continue
             if (proof and any(proof[k]!=old.get(k) for k in ('sourceMatchId','title','level','gender'))) or (not proof and old['sourceMatchId'] in observed_ids):
                 row[16]['catalogueTournamentConflict']={'previous':row[16].pop('catalogueTournament'),
@@ -551,13 +566,18 @@ def utr_catalogue_locations(doc,catalogue):
 
 
 def apply_utr_locations(doc,catalogue):
+    checked=catalogue_batch_timestamp(catalogue)
+    if checked is None:
+        return 0
     matches=utr_catalogue_locations(doc,catalogue)
     observed={item.get('sourceMatchId') for item in catalogue.get('sourceCatalog',[])}
     changed=0
     for row in doc['matches']:
         if len(row)<17 or not isinstance(row[16],dict):continue
         evidence=row[16];old=evidence.get('utrLocation');new=matches.get(row[0])
-        if old and old['checkedAt']>catalogue.get('checkedAt',''):continue
+        if old:
+            previous=ODDS['instant'](old.get('checkedAt'))
+            if previous is None or previous>checked:continue
         if old and ((new and (new['sourceMatchId'],new['sourceLabel'])!=(old['sourceMatchId'],old['sourceLabel'])) or (not new and old['sourceMatchId'] in observed)):
             evidence['utrLocationConflict']={'previous':evidence.pop('utrLocation'),'checkedAt':catalogue['checkedAt']}
             changed+=1;continue
@@ -717,7 +737,13 @@ def quality(doc):
 
 def update(today, cache, daily=DAILY):
     catalogue_path=ROOT/'data/moviodds-mapping/tennis.json'
-    catalogue=json.loads(catalogue_path.read_bytes()) if catalogue_path.exists() else {}
+    try:
+        catalogue=json.loads(catalogue_path.read_bytes())
+    except (OSError,ValueError):
+        catalogue={}
+    catalogue_valid=catalogue_batch_timestamp(catalogue) is not None
+    if not catalogue_valid:
+        catalogue={}
     reviewed=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_bytes())
     for offset in range(-2,4):
         day=(today+dt.timedelta(days=offset)).isoformat()
@@ -737,6 +763,10 @@ def update(today, cache, daily=DAILY):
         report=quality(doc)
         report['snapshotUpdatedAt']=doc.get('updatedAt')
         report['catalogueIdentityAudit']=catalogue_identity_audit(doc,catalogue)
+        report['catalogueIdentityAudit']['batchValid']=catalogue_valid
+        if not catalogue_valid:
+            report['catalogueIdentityAudit']['basis']='No valid tennis source batch; absence cannot establish a coverage gap or revoke retained proof.'
+            report['catalogueIdentityAudit']['byReason']={}
         destination=daily/'quality'
         destination.mkdir(exist_ok=True)
         save(destination/(day+'.json'),report)

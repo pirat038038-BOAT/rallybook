@@ -368,3 +368,40 @@ fixture['players'][r[3]]['members'][0]['url']='https://www.tennisexplorer.com/pl
 assert not fields['catalogue_tournaments'](fixture,cat)
 assert fields['catalogue_identity_audit'](fixture,cat)['byReason']['canonical_full_names_missing']['matches']==1
 print('Passed exact team-member name expansion and actionable identity gap diagnostics.')
+
+
+# Unrelated, malformed or older source batches cannot quarantine valid identity.
+# Compare absolute instants rather than lexicographic timestamp representations.
+for mode in ('catalogue','utr'):
+    record=['te-987654','08:00','event','player/alpha','player/bravo','scheduled',None,'',[2,3],None,
+            'singles','Thailand','2026-12-03',[None,None],[],'men',{}]
+    event={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+    if mode=='utr':
+        event={'title':'UTR Pro Match Series','gender':'men',
+               'url':'https://www.tennisexplorer.com/utr-pro-match-series/2026/atp-men/'}
+    isolated={'date':'2026-12-03','matches':[record],'events':{'event':event},
+              'players':{'player/alpha':{'name':'Alan Alpha','url':'https://www.tennisexplorer.com/player/alpha/'},
+                         'player/bravo':{'name':'Barry Bravo','url':'https://www.tennisexplorer.com/player/bravo/'}}}
+    initial_title='M25 Madrid' if mode=='catalogue' else 'UTR Pro Miami'
+    next_title='M25 Valencia' if mode=='catalogue' else 'UTR Pro Melbourne'
+    item={'home':'Alan Alpha','away':'Barry Bravo','league':initial_title,
+          'sourceMatchId':'987654','kickoffUtc':'2026-12-03T01:00:00Z'}
+    batch={'sport':'tennis','checkedAt':'2026-12-03T09:13:04+07:00','sourceCatalog':[item]}
+    apply_fn=fields['apply_catalogue' if mode=='catalogue' else 'apply_utr_locations']
+    evidence_key='catalogueTournament' if mode=='catalogue' else 'utrLocation'
+    assert apply_fn(isolated,batch)==1
+    retained=copy.deepcopy(record[16])
+    changed=dict(item,league=next_title)
+    for bad in (None,[],dict(batch,sport='football',sourceCatalog=[changed]),
+                dict(batch,checkedAt='invalid',sourceCatalog=[changed]),
+                dict(batch,checkedAt='2026-12-03T12:00:00',sourceCatalog=[changed]),
+                dict(batch,sourceCatalog=[changed,None]),dict(batch,sourceCatalog=None),
+                dict(batch,checkedAt='2026-12-03T10:13:04+09:00',sourceCatalog=[changed])):
+        assert apply_fn(isolated,bad)==0
+        assert record[16]==retained
+    # This UTC representation sorts before the prior local timestamp, but is newer.
+    newer=dict(batch,checkedAt='2026-12-03T03:13:04Z',sourceCatalog=[changed])
+    assert apply_fn(isolated,newer)==1
+    assert evidence_key not in record[16]
+    assert record[16][evidence_key+'Conflict']['previous']==retained[evidence_key]
+print('Passed invalid-batch and timezone-aware chronology safeguards for both tennis identity paths.')
