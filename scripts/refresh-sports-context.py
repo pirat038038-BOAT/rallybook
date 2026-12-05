@@ -146,6 +146,20 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
  elif not allow_insert:return 'unbound_fixture'
  else:
   row=m
+  if sport=='badminton':
+   # The direct board fixture already has source event and ordered side
+   # IDs. Attach the same canonical binding used by the existing-row
+   # path so a later unnamed exact-market response cannot erase it.
+   binding={k:row.get(k) for k in ('id','provider','aId','bId','start')}
+   quotes=[]
+   for q in row.get('priceQuotes',[]):
+    if not isinstance(q,dict) or row.get('status') not in ('scheduled','live') or not all(isinstance(v,str) and v.strip() for v in binding.values()):continue
+    if q.get('provider')!='Scores24' or q.get('identityVerified') is not True or q.get('sourceMatchId')!=str(original.get('providerMatchId')):continue
+    if q.get('teamIds')!=[str(row['aId']),str(row['bId'])] or q.get('sourceTeamIds')!=q['teamIds']:continue
+    if 'rowBinding' in q and q['rowBinding']!=binding:continue
+    quotes.append(dict(q,rowBinding=binding))
+   row['priceQuotes']=quotes
+   if quotes:C['merge_offers'](state,row['id'],quotes)
   docs[key][1]['matches'].append(row);rows_by_signature.setdefault(sig,[]).append(row)
   return 'fixture_recovered'
  if disputed(row) or any(row.get(k) and m.get(k) and row[k]!=m[k] for k in ('gender','discipline')):return 'identity_conflict'
@@ -160,7 +174,7 @@ def merge_badminton_board(m,docs,rows_by_signature,state,sport='badminton',allow
  contexts=[c for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and str(c.get('providerMatchId'))==str(original.get('providerMatchId'))]
  if any(c.get('leagueSlug') and original.get('leagueSlug') and c['leagueSlug']!=original['leagueSlug'] for c in contexts):return 'identity_conflict'
  if row.get('status') not in ('scheduled','live') or m.get('status') not in ('scheduled','live'):return 'not_active'
- if sport=='volleyball' and row.get('status')!=m.get('status'):return 'stage_mismatch'
+ if sport in ('badminton','volleyball') and row.get('status')!=m.get('status'):return 'stage_mismatch'
  same=C['identity'](m['a'])==C['identity'](row['a']) and C['identity'](m['b'])==C['identity'](row['b'])
  reverse=C['identity'](m['a'])==C['identity'](row['b']) and C['identity'](m['b'])==C['identity'](row['a'])
  if same==reverse:return 'identity_conflict'

@@ -32,7 +32,7 @@ FOOTBALL_QUOTE_SOURCES = {
 }
 
 
-def football_market_quotes(rows, records, now):
+def football_market_quotes(rows, records, now, audit=None):
     """Project one complete observed line per market. The archive retains every line."""
     counts = collections.Counter(row.get('id') for row in rows)
     fixtures = {r['id']: r for r in rows if r.get('id') and counts[r['id']] == 1 and not r.get('sourceConflicts') and not PENDING_ESPN(r)}
@@ -42,39 +42,44 @@ def football_market_quotes(rows, records, now):
             continue
         market = q.get('market')
         provider = q.get('provider')
+        track = audit is not None and market == 'handicap'
+        def reject(reason):
+            if track:audit[reason] += 1
+        if track:audit['offered'] += 1
         if market not in FOOTBALL_MARKETS or provider not in FOOTBALL_QUOTE_SOURCES:
-            continue
+            reject('unsupported_provider');continue
         if (q.get('source'), q.get('observationBasis')) != FOOTBALL_QUOTE_SOURCES[provider]:
-            continue
+            reject('source_or_observation_basis');continue
         if provider == 'API-Football' and (q.get('period') != 'match' or q.get('stage') != 'prematch' or not str(q.get('sourceMatchId', '')).isdecimal()):
-            continue
+            reject('api_scope_or_id');continue
         row = fixtures.get(q.get('matchId'))
         if not row or not row.get('a') or not row.get('b') or row['a'] == row['b'] or (q.get('a'), q.get('b')) != (row['a'], row['b']):
-            continue
+            reject('fixture_identity');continue
         _, selections = FOOTBALL_MARKETS[market]
         choice, period, line = q.get('selection'), q.get('period'), q.get('line')
         if choice not in selections or period not in ('match', 'match-inplay'):
-            continue
+            reject('selection_or_period');continue
         if market == 'doubleChance':
             if q.get('unit') != 'winner' or line not in (None, ''):
                 continue
             line = None
         else:
             if q.get('unit') != 'goals' or type(line) not in (float, int) or not math.isfinite(line):
-                continue
+                reject('unit_or_line');continue
             if market == 'totals' and line < 0 or market == 'handicap' and q.get('sourceMarketName') != 'asian handicap':
-                continue
+                reject('market_name_unconfirmed');continue
         if q.get('identityVerified') is False or not valid_price(q.get('price')) or q.get('phase') not in ('source_display', 'live') or R['historical'](q) or R['conflicting_phase'](q):
-            continue
+            reject('price_identity_or_phase');continue
         stamp = R['instant'](q.get('checkedAt'))
         book = R['named_book'](q)
         if not book or not stamp or stamp > now or not R['valid_id'](q.get('sourceMatchId')):
-            continue
+            reject('book_time_or_source_id');continue
         stage = R['quote_stage'](q)
         if (stage == 'inplay') != (period == 'match-inplay'):
-            continue
+            reject('stage_conflict');continue
         key = (row['id'], market, stamp, book, provider, str(q['sourceMatchId']), period, stage, line)
         groups.setdefault(key, {}).setdefault(choice, set()).add(q['price'])
+        if track:audit['acceptedLegs'] += 1
 
     # At the newest observation choose one actual bookmaker, then the most
     # evenly priced complete line. Conflicting IDs or stages at that observation
@@ -83,7 +88,9 @@ def football_market_quotes(rows, records, now):
     for (mid, market, stamp, book, provider, sid, period, stage, line), legs in groups.items():
         _, selections = FOOTBALL_MARKETS[market]
         if set(legs) != set(selections) or any(len(v) != 1 for v in legs.values()):
+            if audit is not None and market=='handicap':audit['incompleteOrConflictingSets'] += 1
             continue
+        if audit is not None and market=='handicap':audit['completeSets'] += 1
         key, order, identity = (mid, market), (stamp, book), (provider, sid, period, stage)
         if key not in latest or order > latest[key][0]:
             latest[key] = (order, {})
@@ -111,6 +118,7 @@ def football_market_quotes(rows, records, now):
             else:
                 row[field] = quote
             changed[market] += 1
+    if audit is not None:audit['projectableFixtures'] += sum(bool(r.get('asianHandicapQuote')) for r in rows)
     return dict(changed)
 
 
@@ -199,14 +207,19 @@ def read(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 def save(path,doc):
     tmp=path.with_suffix('.tmp');tmp.write_bytes(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0));tmp.replace(path)
-def recover_football_history(dist, today, now, cache=None, deadline=None, progress=None, dry_run=False):
+def recover_football_history(dist, today, now, cache=None, deadline=None, progress=None, dry_run=False, audit_asian=False):
     """Replay retained full-match observations into existing historical boards only."""
     result = {}
     if dry_run and cache is not None:
         cache = dict(cache)
     boards = dist/'sports-daily'/'football'
     paths = [p for p in sorted(boards.glob('????-??-??.json.gz'), reverse=True) if p.name[:10] < today]
-    counts = collections.Counter(); projected_counts = collections.Counter(); totals = collections.Counter(); dates = []
+    asian_audit = collections.Counter(); asian_dates = 0
+    counts = collections.Counter(); projected_counts = collections.Counter(); totals = collections.Counter(); dates = []; gaps = []
+    def record_gap(day, state, rows=None):
+        counts[state] += 1
+        if rows is not None:totals['rowsWithoutArchive'] += len(rows)
+        if len(gaps)<120:gaps.append({'date':day,'state':state,'boardRows':len(rows) if rows is not None else None})
     def record_day(day, rows, state):
         counts[state] += 1
         ids = collections.Counter(r.get('id') for r in rows)
@@ -221,21 +234,21 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
         counts['visited'] += 1
         day = path.name[:10]
         archive_path = dist/'odds-history'/'football'/path.name
-        if not archive_path.is_file():
-            counts['archiveMissing'] += 1
-            continue
         try:
             board = read(path)
         except (OSError, ValueError, EOFError):
-            counts['invalidBoard'] += 1
+            record_gap(day, 'invalidBoard')
             continue
         if not isinstance(board, dict) or board.get('sport') != 'football' or board.get('date') != day or not isinstance(board.get('matches'), list):
-            counts['invalidBoard'] += 1
+            record_gap(day, 'invalidBoard')
             continue
         if any(not isinstance(row, dict) or not isinstance(row.get('id'), str) for row in board['matches']):
-            counts['invalidBoard'] += 1
+            record_gap(day, 'invalidBoard')
             continue
         rows = [row for row in board['matches'] if row.get('date') == day]
+        if not archive_path.is_file():
+            record_gap(day,'archiveMissing',rows)
+            continue
         # Other jobs update check times on old days. Only identity, conflicting
         # evidence or the markets that this projection fills require a replay.
         def board_hash():
@@ -246,27 +259,30 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
             try:
                 archive_hash = hashlib.sha256(archive_path.read_bytes()).hexdigest()
             except OSError:
-                counts['invalidArchive'] += 1
+                record_gap(day,'invalidArchive')
                 continue
-            if cache.get(day) == [3, archive_hash, board_hash()]:
+            if not audit_asian and cache.get(day) == [3, archive_hash, board_hash()]:
                 record_day(day, rows, 'cacheHit')
                 continue
         try:
             archive = read(archive_path)
         except (OSError, ValueError, EOFError):
-            counts['invalidArchive'] += 1
+            record_gap(day,'invalidArchive')
             continue
         if not isinstance(archive, dict) or archive.get('sport') != 'football' or archive.get('date') != day or not isinstance(archive.get('records'), list):
-            counts['invalidArchive'] += 1
+            record_gap(day,'invalidArchive')
             continue
         projections = [dict(row) for row in rows]
         try:
-            football_market_quotes(projections, archive['records'], now)
+            day_audit = collections.Counter() if audit_asian else None
+            football_market_quotes(projections, archive['records'], now, day_audit)
         except (TypeError, ValueError, KeyError, AttributeError):
             # A malformed stored quote must not abort all older dates. Do not
             # partially project a failed archive or mark its cache successful.
-            counts['invalidArchive'] += 1
+            record_gap(day,'invalidArchive')
             continue
+        if day_audit is not None:
+            asian_audit.update(day_audit); asian_dates += 1
         additions = collections.Counter()
         # Previously projected values must not survive a new identity conflict,
         # pending kickoff, or duplicated canonical ID. Do not otherwise erase
@@ -298,7 +314,10 @@ def recover_football_history(dist, today, now, cache=None, deadline=None, progre
             'cacheHit':counts['cacheHit'],'replayed':counts['replayed'],'eligibleRows':totals['eligible'],'inspectedRows':totals['rows'],
             'projectedFieldPresence':dict(projected_counts),'changes':dict(changes),'dates':dates,
             'dateDetailsTruncated':counts['cacheHit']+counts['replayed']>len(dates),
+            'archiveGapDates':gaps,'archiveGapDatesTruncated':counts['archiveMissing']+counts['invalidBoard']+counts['invalidArchive']>len(gaps),
+            'boardRowsWithoutArchive':totals['rowsWithoutArchive'],
             'measurement':'projected field presence on visited eligible historical rows with archive; not new quote collection or verified all-market coverage','networkRequests':0,'dryRun':bool(dry_run)})
+        if audit_asian:progress['asianArchiveAudit']={'datesAudited':asian_dates,'counts':dict(asian_audit),'measurement':'archived handicap legs and strict complete observation sets; not new data'}
     return result
 
 

@@ -2012,3 +2012,48 @@ recover(M['D'],historical_now.astimezone(M['TZ']).date().isoformat(),historical_
 assert historical_health['dryRun'] is True and historical_health['networkRequests']==0
 assert historical_health['visited']+historical_health['deferred']==historical_health['historicalBoardFiles']
 print('FOOTBALL HISTORICAL REPLAY AUDIT '+json.dumps({k:v for k,v in historical_health.items() if k!='dates'},ensure_ascii=False,sort_keys=True))
+
+
+# Explicit dates and fixture denominators for historical archive gaps.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-04'
+ bp=dist/'sports-daily'/'football'/(day+'.json.gz')
+ ap=dist/'odds-history'/'football'/(day+'.json.gz')
+ M['save'](bp,{'sport':'football','date':day,'matches':[row]})
+ M['save'](ap,{'sport':'football','date':day,'records':quotes})
+ missing='2026-12-03';bad='2026-12-02'
+ missing_rows=[{**row,'date':missing,'start':missing+'T12:00:00Z'}]
+ M['save'](bp.with_name(missing+'.json.gz'),{'sport':'football','date':missing,'matches':missing_rows})
+ M['save'](bp.with_name(bad+'.json.gz'),{'sport':'football','date':bad,'matches':[]})
+ ap.with_name(bad+'.json.gz').write_bytes(b'not gzip')
+ health={}
+ recover(dist,'2026-12-05',now,{},progress=health,dry_run=True)
+ assert health['archiveGapDates']==[{'date':missing,'state':'archiveMissing','boardRows':1},{'date':bad,'state':'invalidArchive','boardRows':None}]
+ assert health['boardRowsWithoutArchive']==1 and health['archiveGapDatesTruncated'] is False
+ assert health['visited']==3 and health['archiveMissing']==1 and health['invalidArchive']==1 and health['replayed']==1
+print('PASS historical gap date inventory and fixture count')
+
+
+# Historical AH evidence audit must not change accepted observations.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);day='2026-12-04'
+ bp=dist/'sports-daily'/'football'/(day+'.json.gz')
+ ap=dist/'odds-history'/'football'/(day+'.json.gz')
+ M['save'](bp,{'sport':'football','date':day,'matches':[row]})
+ extra=[dict(quotes[0],sourceMarketName='handicap'),dict(quotes[0],observationBasis='last_price_change'),
+        dict(quotes[0],matchId='unbound'),dict(quotes[0],line=1.5)]
+ M['save'](ap,{'sport':'football','date':day,'records':quotes+extra})
+ cache={};recover(dist,'2026-12-05',now,cache)
+ before={p:p.read_bytes() for p in dist.rglob('*.gz')};before_cache=dict(cache);audit={}
+ recover(dist,'2026-12-05',now,cache,progress=audit,dry_run=True,audit_asian=True)
+ counts=audit['asianArchiveAudit']['counts']
+ assert audit['asianArchiveAudit']['datesAudited']==1 and audit['cacheHit']==0
+ assert counts=={'offered':6,'acceptedLegs':3,'market_name_unconfirmed':1,'source_or_observation_basis':1,'fixture_identity':1,'completeSets':1,'incompleteOrConflictingSets':1,'projectableFixtures':1}
+ assert audit['changes']=={} and cache==before_cache and all(p.read_bytes()==raw for p,raw in before.items())
+print('PASS historical Asian Handicap audit with unchanged projections, source and pair guards')
+# Bypass the projection cache for an independently bounded read-only audit.
+asian_history_health={}
+recover(M['D'],historical_now.astimezone(M['TZ']).date().isoformat(),historical_now,
+ historical_cache,deadline=history_time.monotonic()+15,progress=asian_history_health,dry_run=True,audit_asian=True)
+assert asian_history_health['dryRun'] and asian_history_health['networkRequests']==0
+print('FOOTBALL HISTORICAL ASIAN AUDIT '+json.dumps({k:asian_history_health[k] for k in ('visited','deferred','archiveMissing','invalidArchive','asianArchiveAudit','changes')},ensure_ascii=False,sort_keys=True))
