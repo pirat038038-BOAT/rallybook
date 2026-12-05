@@ -1699,3 +1699,22 @@ with tempfile.TemporaryDirectory() as tmp:
  assert all('moneyline' not in r['missingMarkets'] for r in scope['fixtures'])
  assert all('explicitAsianHandicap' in r['missingMarkets'] for r in scope['fixtures'])
 print('PASS football recovery market scope and stale projected Asian price rejection')
+
+
+# Read-only quota reason and actual observation time, not report timestamp.
+diag_stamp=M['instant']('2026-12-05T03:42:00Z')
+diag_ledger={'slots':{'2026-12-05T02':['football'],'2026-12-05T03':['football','tennis']}}
+diag_before=copy.deepcopy(diag_ledger)
+diag=M['quota_slot_status'](diag_ledger,diag_stamp,{},True)
+assert diag['reason']=='hour_already_reserved' and diag['reservedSports']==['football','tennis']
+assert diag['reservedToday']==3 and diag['remainingDaily']==117 and diag['remainingMonthly']==3997
+assert diag['nextHourUtc']=='2026-12-05T04:00:00+00:00'
+assert M['quota_slot_status'](diag_ledger,diag_stamp,{},False)['reason']=='disabled'
+assert M['quota_slot_status'](diag_ledger,diag_stamp,{'blockedMonth':'2026-12'},True)['reason']=='provider_month_block'
+assert M['quota_slot_status'](diag_ledger,diag_stamp+dt.timedelta(hours=1),{},True)['reason']=='slot_available_not_reserved'
+assert diag_ledger==diag_before
+assert M['football_source_freshness']({'sourceCheckedAt':'2026-12-05T03:13:00Z'},diag_stamp)=={'state':'within_hour','ageMinutes':29}
+assert M['football_source_freshness']({'sourceCheckedAt':'2026-12-05T02:41:00Z'},diag_stamp)=={'state':'older_than_hour','ageMinutes':61}
+assert M['football_source_freshness']({'sourceCheckedAt':'2026-12-05T03:43:00Z'},diag_stamp)=={'state':'unknown','ageMinutes':None}
+assert M['football_source_freshness'](None,diag_stamp)=={'state':'unknown','ageMinutes':None}
+print('PASS read-only hourly quota skip reason and source freshness')
