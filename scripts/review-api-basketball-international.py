@@ -43,6 +43,22 @@ def missing_evidence(f,rows,t,day):
     else:reason='league_present_other_kickoff'
     return {'reason':reason,'countryRows':len(country_rows),'leagueRows':len(league_rows)}
 
+def lifecycle_reason(f,c):
+    """Explain an unresolved single candidate, without treating it as a link."""
+    source_status=f.get('sourceStatus');canonical_status=c.get('status')
+    if source_status in ('FT','AOT') and canonical_status=='completed':
+        source_score=score(f.get('score')) if f.get('scoreBasis')=='provider_reported' else None
+        canonical_score=score(c.get('score'))
+        if source_score is None:return 'source_final_score_unverified'
+        if canonical_score is None:return 'canonical_final_score_unverified'
+        if source_score!=(canonical_score[::-1] if c.get('reversed') else canonical_score):return 'final_score_conflict'
+        return 'other_identity_review'
+    if source_status in ('FT','AOT') and canonical_status=='scheduled':return 'source_final_canonical_scheduled'
+    if source_status=='NS' and canonical_status=='completed':return 'source_scheduled_canonical_final'
+    if source_status not in ('FT','AOT','NS'):return 'source_other_lifecycle'
+    if canonical_status not in ('completed','scheduled'):return 'canonical_other_lifecycle'
+    return 'other_lifecycle_review'
+
 def review(src,can,day,limit=50):
     source=[r for r in src if isinstance(r,dict) and r.get('leagueId') not in ('116','423')]
     normalized=[{'id':r['sourceMatchId'],'home':r['a'],'away':r['b'],'homeId':r.get('aId'),'awayId':r.get('bId'),'league':r['competition'],'leagueId':r['leagueId'],'season':r.get('season'),'country':r.get('country'),'kickoff_utc':r['start'],'status':r.get('sourceStatus'),'reportedTotal':r.get('score') if r.get('scoreBasis')=='provider_reported' else None,'sport':M['SPORTS']['basketball']} for r in src if isinstance(r,dict) and all(isinstance(r.get(k),str) and r[k] for k in ('sourceMatchId','a','b','competition','leagueId','start'))]
@@ -57,6 +73,7 @@ def review(src,can,day,limit=50):
             by_time[t].append(r);usable.append((r,t))
     counts=Counter(); scopes=defaultdict(Counter);examples=[]
     missing_counts=Counter();missing_scopes=defaultdict(Counter);missing_examples=[]
+    lifecycle_counts=Counter();lifecycle_scopes=defaultdict(Counter)
     for f in source:
         scope=(str(f.get('country') or ''),str(f.get('leagueId') or ''),str(f.get('competition') or ''))
         scopes[scope]['source']+=1
@@ -91,13 +108,18 @@ def review(src,can,day,limit=50):
         elif len(candidates)>1:kind='ambiguous_candidates'
         elif candidates[0]['sameFinal']:kind='unique_final_score_review'
         elif candidates[0]['bothScheduled']:kind='unique_scheduled_review'
-        else:kind='lifecycle_or_score_review'
+        else:
+            kind='lifecycle_or_score_review'
+            reason=lifecycle_reason(f,candidates[0])
+            candidates[0]['lifecycleReason']=reason
+            lifecycle_counts[reason]+=1;lifecycle_scopes[scope][reason]+=1
         counts[kind]+=1;scopes[scope][kind]+=1
         if candidates:
             examples.append({'kind':kind,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','country','competition','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates),'candidates':candidates[:3]})
     priority={'unique_final_score_review':0,'unique_scheduled_review':1,'lifecycle_or_score_review':2,'ambiguous_candidates':3}
     examples.sort(key=lambda e:(priority[e['kind']],-e['candidates'][0]['exactTeams'],e['source']['sourceMatchId'] or ''))
     return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit],
+        'lifecycleEvidence':{'counts':dict(lifecycle_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(lifecycle_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25]},
         'missingEvidence':{'counts':dict(missing_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(missing_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25],
         'examples':sorted(missing_examples,key=lambda e:(not e['reason'].startswith('exact_pair'),e['sourceId'] or ''))[:20]}}
 def self_test():
@@ -123,6 +145,14 @@ def self_test():
     assert reasons([{**r,'start':day+'T08:00:30+07:00'}])=={'exact_pair_minute_offset_review':1}
     assert reasons([{**r,'start':day+'T09:00:00+07:00'}])=={'exact_pair_other_kickoff_review':1}
     assert reasons([{**r,'sourceConflicts':['bad']}])=={'no_usable_country_rows':1}
+    assert review([f],[{**r,'score':[71,80]}],day)['lifecycleEvidence']['counts']=={'final_score_conflict':1}
+    assert review([f],[{**r,'score':[None,None]}],day)['lifecycleEvidence']['counts']=={'canonical_final_score_unverified':1}
+    assert review([{**f,'scoreBasis':None}],[r],day)['lifecycleEvidence']['counts']=={'source_final_score_unverified':1}
+    assert review([f],[{**r,'status':'scheduled'}],day)['lifecycleEvidence']['counts']=={'source_final_canonical_scheduled':1}
+    assert review([{**f,'sourceStatus':'NS'}],[r],day)['lifecycleEvidence']['counts']=={'source_scheduled_canonical_final':1}
+    assert review([{**f,'sourceStatus':'Q2'}],[r],day)['lifecycleEvidence']['counts']=={'source_other_lifecycle':1}
+    assert review([f],[{**r,'status':'postponed'}],day)['lifecycleEvidence']['counts']=={'canonical_other_lifecycle':1}
+    print('PASS lifecycle review: delayed final, conflicting scores, missing final and unsupported states')
     print('PASS missing evidence categories: country, league, team identity, kickoff and conflicting rows')
     print('PASS international review: final orientation, ambiguity, score conflict, unrelated team and NCAA exclusion')
 def main():

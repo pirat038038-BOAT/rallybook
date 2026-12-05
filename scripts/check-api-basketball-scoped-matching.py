@@ -37,6 +37,25 @@ class Scope(unittest.TestCase):
    self.assertIn(sid,review([final_f],[final_r]))
    self.assertEqual(review([final_f],[{**final_r,'score':[81,71]}]),{})
    self.assertEqual(review([{**final_f,'reportedTotal':[80,80]}],[{**final_r,'score':[80,80]}]),{})
+ def test_turkish_development_team_crosswalk(self):
+  for lid,league,comp,aid,a,bid,b,ca,cb,changed_side in [
+   (102,'TBL','Turkey. TBL',3194,'Fenerbahce 2',6573,'Goztepe','Fenerbahce Gelisim','Goztepe','home'),
+   (103,'TB2L','Turkey. Second League',7938,'Bayrampasa',7940,'Konya BBSK 2','Bayrampasa','Konya Gelisim','away')]:
+   g,r=sample();g['country']['name']='Turkey';g['league'].update(id=lid,name=league)
+   g['teams']={'home':{'id':aid,'name':a},'away':{'id':bid,'name':b}}
+   r.update(country='Turkey',competition=comp,a=ca,b=cb,gender='men')
+   sid=str(g['id'])
+   self.assertIn(sid,I['eligible_links']([g],[r],'basketball'))
+   for changes in ({'gender':'women'},{'country':'Germany'},{'competition':comp+' U21'},{'status':'postponed'},{'start':'2026-12-01T21:46:00+07:00'},{'sourceConflicts':['test']}):
+    self.assertEqual(I['eligible_links']([g],[{**r,**changes}],'basketball'),{})
+   for field,value in [('id',999999),('name','Other first team')]:
+    bad=copy.deepcopy(g);bad['teams'][changed_side][field]=value
+    self.assertEqual(I['eligible_links']([bad],[r],'basketball'),{})
+   self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'duplicate'}],'basketball'),{})
+   g['status']['short']='FT';g['scores']={'home':{'total':80},'away':{'total':71}}
+   final={**r,'status':'completed','score':[80,71]}
+   self.assertIn(sid,I['resolve_games'](I['basketball_games']([g])[0],[final],'basketball')[1])
+   self.assertEqual(I['resolve_games'](I['basketball_games']([g])[0],[{**final,'score':[81,71]}],'basketball')[1],{})
  def test_turkey_tbl_crosswalk(self):
   g,r=sample();g['country']['name']='Turkey';g['league'].update(id=102,name='TBL')
   g['teams']={'home':{'id':3191,'name':'CO Basket'},'away':{'id':1268,'name':'Buyukcekmece'}}

@@ -390,6 +390,10 @@ for scope,aliases in {
   BASKETBALL_TEAM_ALIASES.setdefault(scope,{}).setdefault(team_id,names)
 # Observed same-start Turkish TBL opponent evidence, CI 47476296475.
 BASKETBALL_TEAM_ALIASES.setdefault(("TR","102","TBL"),{}).setdefault(3191,("CO Basket","Cedi Osman BK"))
+# Fifth international review, retained run 47477214135.
+# Reserve squads remain separate, with explicit provider ID and league.
+BASKETBALL_TEAM_ALIASES.setdefault(("TR","102","TBL"),{}).setdefault(3194,("Fenerbahce 2","Fenerbahce Gelisim"))
+BASKETBALL_TEAM_ALIASES.setdefault(("TR","103","TB2L"),{}).setdefault(7940,("Konya BBSK 2","Konya Gelisim"))
 def basketball_ncaa_gender_ok(f,row):
  # NCAA provider league IDs explicitly distinguish the two competitions.
  # Apply to every binding path, including the shared exact-name resolver.
