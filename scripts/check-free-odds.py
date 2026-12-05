@@ -2555,3 +2555,19 @@ for country,league,primary,h,a,kick,wrong_leagues in [
   assert not bind_scope([{**r,**wrong}]),wrong
  assert not bind_scope([r,{**r,'id':'scores24-football-scope-test'}])
 print('PASS country-scoped Chilean Primera and Spanish Segunda Division labels')
+
+
+# Retained women's qualifying playoff review. Country teams may omit a
+# terminal women's marker only within these explicitly women's scopes.
+m=dict(id='205326802',league='Womens World Cup Qual',home='Iceland (W)',away='Portugal (W)',kickoff_utc='2026-12-05T14:00:00Z')
+r=dict(id='espn-football-401916363',provider='ESPN',a='Iceland',b='Portugal',competition='WWCQ - UEFA, Playoff Phase - Second Round',start='2026-12-05T14:00Z',gender='women')
+s=dict(id='betapilive-football-6b0a3635cdd963bcfc3ff2f0',provider='Betapilive',a='Iceland (Women)',b='Portugal (Women)',competition='World Cup Qualification. Women - (Promotion - Play-off)',start='2026-12-05T21:00:00+07:00',gender='women')
+def bind_wwcq(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+assert bind_wwcq(m,[r])['id']==r['id'] and bind_wwcq(m,[s])['id']==s['id']
+assert not bind_wwcq(m,[r,s])
+assert not bind_wwcq({**m,'gender':'men'},[r])
+for wrong in ({'competition':'World Cup Qualification'},{'competition':'Women U20 World Cup Qualification'},{'competition':"Women's International Friendly"},{'a':'Iceland U19'},{'gender':'men'},{'gender':'mixed'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':'2026-12-05T14:15:00Z'}):
+ assert not bind_wwcq(m,[{**r,**wrong}]),wrong
+e=M['football_duplicate_evidence'](m,M['mapping_index']([r,s],'football'))
+assert e['classification']=='cross_provider_candidates' and e['allExactKickoff']
+print('PASS retained women's World Cup qualifying scopes and duplicate quarantine')
