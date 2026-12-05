@@ -156,3 +156,28 @@ for league,level,gender in [('Challenger Soma Bay','Challenger','men'),('WTA Ang
     wrong['matches'][0][15]='women' if gender=='men' else 'men'
     assert not fields['catalogue_tournaments'](wrong,catalog)
 print('Passed explicit Challenger/WTA singles identity and no numeric tier inference.')
+
+# Explicit doubles draw, four full names, reversed partners/sides, exact time.
+pair=fields['catalogue_pair_signature']
+assert pair('Alpha Player/Bravo Player','Charlie Player/Delta Player')==pair('Player Delta / Player Charlie','Player Bravo / Player Alpha')
+assert pair('Alpha/Bravo','Charlie/Delta') is None
+assert pair('Alpha Player/Bravo Player','Alpha Player/Delta Player') is None
+assert fields['catalogue_doubles_draw']('W15 Gurugram WD')==('ITF W15','women')
+assert fields['catalogue_doubles_draw']('M15 Gwalior WD') is None
+assert fields['catalogue_doubles_draw']('WTA Angers XD') is None
+candidate=copy.deepcopy(doc)
+candidate['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+candidate['matches']=[copy.deepcopy(row)]
+candidate['matches'][0][10]='doubles'
+candidate['matches'][0][15]='women'
+candidate['players']['player/a']['name']='Alpha Player / Bravo Player'
+candidate['players']['player/b']['name']='Charlie Player / Delta Player'
+offer=dict(entry,league='W15 Gurugram WD',home='Player Delta/Player Charlie',away='Player Bravo/Player Alpha')
+cat=dict(catalogue,sourceCatalog=[offer])
+assert fields['catalogue_tournaments'](candidate,cat)['te-123']['level']=='ITF W15'
+for change in ({'home':'Delta/Charlie'},{'home':'Player Delta/Player Alpha'},{'league':'W15 Gurugram MD'},{'kickoffUtc':'2026-12-03T01:01:00Z'}):
+    assert not fields['catalogue_tournaments'](candidate,dict(cat,sourceCatalog=[dict(offer,**change)]))
+assert not fields['catalogue_tournaments'](candidate,dict(cat,sourceCatalog=[offer,dict(offer,sourceMatchId='422')]))
+audit=fields['catalogue_doubles_audit'](dict(cat,sourceCatalog=[offer,dict(offer,home='Delta/Charlie'),dict(offer,league='W15 Gurugram XD')]))
+assert audit=={'rows':3,'fullNameCandidates':1,'insufficientParticipantEvidence':1,'unsupportedOrConflictingDraw':1}
+print('Passed full-name doubles identity, partner boundaries, ambiguity, exact time and source gap audit.')

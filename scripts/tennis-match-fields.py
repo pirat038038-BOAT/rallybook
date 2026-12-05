@@ -199,15 +199,40 @@ def catalogue_draw(league):
     return None
 
 
+def catalogue_doubles_draw(league):
+    if not isinstance(league,str):
+        return None
+    match=re.fullmatch(r'(.+) (MD|WD)',league)
+    if not match:
+        return None
+    draw=catalogue_draw(match[1])
+    return draw if draw and draw[1]==('men' if match[2]=='MD' else 'women') else None
+
+
+def catalogue_pair_signature(home, away):
+    """Full names only; preserve partner membership, allow side/partner reversal."""
+    def full(name):
+        key=ODDS['team_key'](name,'tennis','')
+        return key if key.startswith('fulltokens:') else None
+    def team(name):
+        if not isinstance(name,str):
+            return None
+        parts=re.split(r'\s*[/&+]\s*',name)
+        keys=[full(p) for p in parts]
+        if len(keys) not in (1,2) or not all(keys) or len(set(keys))!=len(keys):
+            return None
+        return tuple(sorted(keys))
+    sides=[team(home),team(away)]
+    if not all(sides) or len(sides[0])!=len(sides[1]) or set(sides[0]) & set(sides[1]):
+        return None
+    return tuple(sorted(sides))
+
+
 def catalogue_tournaments(doc, catalogue):
-    """Link explicitly named singles draws by both full names and exact start."""
+    """Link explicitly named draws by all full names and exact start."""
     if catalogue.get('sport') != 'tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
         return {}
-    def signature(home, away):
-        names = [ODDS['team_key'](name, 'tennis', '') for name in (home, away)]
-        if len(set(names)) != 2 or not all(n.startswith('fulltokens:') for n in names):
-            return None
-        return tuple(sorted(names))
+    signature=catalogue_pair_signature
     canonical = collections.defaultdict(list)
     for match in ODDS['tennis_rows'](doc, doc['date']):
         pair = signature(match['a'], match['b'])
@@ -225,7 +250,8 @@ def catalogue_tournaments(doc, catalogue):
         league = item.get('league') or ''
         catalog_pairs[pair].add((sid, start))
         id_signatures[sid].add((pair, start, league))
-        draw = catalogue_draw(league)
+        discipline='doubles' if len(pair[0])==2 else 'singles'
+        draw=catalogue_doubles_draw(league) if discipline=='doubles' else catalogue_draw(league)
         if not draw:
             continue
         near = [r for r in canonical.get(pair,[]) if abs((ODDS['instant'](r['start'])-start).total_seconds())<=3600]
@@ -233,7 +259,7 @@ def catalogue_tournaments(doc, catalogue):
             continue
         match = near[0]
         level, gender = draw
-        if match['discipline']!='singles' or match['gender'] not in ('', 'unconfirmed', gender):
+        if match['discipline']!=discipline or match['gender'] not in ('', 'unconfirmed', gender):
             continue
         if item.get('matchId') not in (None, match['id']):
             continue
@@ -273,6 +299,24 @@ def apply_catalogue(doc, catalogue):
             row[16]['catalogueTournament'] = proof
             changed+=1
     return changed
+
+
+def catalogue_doubles_audit(catalogue):
+    counts=collections.Counter()
+    for item in catalogue.get('sourceCatalog',[]):
+        league=item.get('league')
+        if not isinstance(league,str) or not league.endswith((' MD',' WD',' XD')):
+            continue
+        counts['rows']+=1
+        if not catalogue_doubles_draw(league):
+            counts['unsupportedOrConflictingDraw']+=1
+        else:
+            signature=catalogue_pair_signature(item.get('home'),item.get('away'))
+            if signature and len(signature[0])==2:
+                counts['fullNameCandidates']+=1
+            else:
+                counts['insufficientParticipantEvidence']+=1
+    return {k:counts[k] for k in ('rows','fullNameCandidates','insufficientParticipantEvidence','unsupportedOrConflictingDraw')}
 
 
 def quality(doc):
@@ -357,6 +401,8 @@ def update(today, cache, daily=DAILY):
             report['sourceErrors']=audit.get('sourceFailures',[])+audit.get('detailFailures',[])
             report['listingAudit']=audit.get('listingIdentityAudit')
             report['bookmakerAndQuotaReport']='odds-history/free-quota-plan.json'
+            report['catalogueDoublesAudit']={**catalogue_doubles_audit(catalogue),'checkedAt':catalogue.get('checkedAt'),
+                                            'basis':'Source catalogue batch, not daily fixture coverage; candidates are not confirmed matches.'}
             save(daily/'tennis-match-quality.json',report)
         print('Tennis match detail fields',day,dict(counts),flush=True)
 
