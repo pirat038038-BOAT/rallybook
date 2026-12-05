@@ -261,3 +261,24 @@ assert not check(dict(vrow,start='2026-12-05T11:00:00+07:00'),named,now)
 stale=dict(named,checkedAt='2026-12-05T10:00:00+07:00')
 assert choose(dict(vrow,priceQuotes=[stale,unknown]),now)['priceInfo']==unknown
 print('PASS volleyball preferred named current price preserves original observation and exact source identity')
+
+# Volleyball per-selection market phase: never combine a prematch price
+# with a live price, even if both are listed by the same bookmaker.
+def volleyball_board_pair(status,patch_a=None,patch_b=None):
+ a=dict(event['markets'][0],**(patch_a or {}))
+ b=dict(event['markets'][1],**(patch_b or {}))
+ return S['badminton_board_quotes'](dict(event,markets=[a,b]),dict(m,status=status),url,stamp,sport='volleyball')
+assert len(volleyball_board_pair('scheduled'))==1
+assert not volleyball_board_pair('live')
+assert not volleyball_board_pair('live',dict(phase='live'))
+assert not volleyball_board_pair('scheduled',dict(phase='live'))
+assert not volleyball_board_pair('live',dict(phase='live'),dict(phase='prematch'))
+assert not volleyball_board_pair('live',dict(phase='live',inPlay=False),dict(phase='live'))
+for patch in (dict(phase=' Opening '),dict(stage='historical'),dict(observationBasis='Last-Price-Change'),dict(period='set-1'),dict(period='match-inplay'),dict(unit='points'),dict(line=2.5),dict(identityVerified=False),dict(conflict=True),dict(bookmakerStatus='not_disclosed')):
+ assert not volleyball_board_pair('scheduled',patch),patch
+for name in ('—','undefined','ไม่ระบุ bookmaker','ไม่ระบุ','ไม่มีข้อมูล'):
+ assert not volleyball_board_pair('scheduled',dict(bookmaker={'name':name}),dict(bookmaker={'name':name}))
+v_live=volleyball_board_pair('live',dict(phase='live',period='match-inplay'),dict(stage='in play'))
+assert len(v_live)==1 and v_live[0]['phase']=='live' and v_live[0]['stage']=='live' and v_live[0]['inPlay'] is True
+assert v_live[0]['checkedAt']==stamp and v_live[0]['sourceMatchId']==str(event['id'])
+print('PASS volleyball board requires both live selections and rejects conflicting market scope')
