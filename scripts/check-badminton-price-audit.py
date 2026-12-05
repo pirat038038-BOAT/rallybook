@@ -8,11 +8,14 @@ import datetime as dt
 import json
 import math
 import pathlib
+import re
+import runpy
 import urllib.request
 from unittest.mock import patch
 
 root=pathlib.Path(__file__).resolve().parent
-scope={'math':math,'json':json,'dt':dt,'urllib':urllib,
+scope={'math':math,'json':json,'dt':dt,'urllib':urllib,'re':re,
+       'BADMINTON_QUALITY':runpy.run_path(str(root/'badminton-data-quality.py')),
        'BASE':'https://example.invalid','SLUG':{'badminton':'badminton'}}
 for filename,names in (
     ('scores24-sports.py',{'badminton_board_quotes','fetch'}),
@@ -90,7 +93,6 @@ print('PASS: six exact fixture binding cases')
 
 # Real exact-event resolver, synthetic response data. Diagnosis must not
 # change the original quote, status or number of resolved bindings.
-import runpy
 P=runpy.run_path(str(root/'scores24-markets.py'))
 ctx={'source':'https://scores24.live/en/badminton/m-example','providerMatchId':'42','sourceTeamIds':['a','b'],'teamIds':['a','b']}
 target={'example':[(row,ctx)]}

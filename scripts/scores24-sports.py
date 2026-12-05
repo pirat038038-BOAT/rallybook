@@ -1,5 +1,6 @@
 """Read dated public Scores24 HTML. Parse JSON data only; never execute page scripts or use its API tokens."""
-import datetime as dt,json,math,re,urllib.request
+import datetime as dt,json,math,re,urllib.request,pathlib,runpy
+BADMINTON_QUALITY=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('badminton-data-quality.py')))
 from zoneinfo import ZoneInfo
 BASE='https://scores24.live';TZ=ZoneInfo('Asia/Bangkok');SLUG={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton'}
 def extract(body,sport,day):
@@ -113,7 +114,7 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
  if not isinstance(teams,list) or len(teams)!=2 or not all(isinstance(x,dict) for x in teams):note('identityMismatch');return []
  ids=[str(t.get('id')) for t in teams]
  if ids!=[str(row.get('aId')),str(row.get('bId'))] or ids[0]==ids[1]:note('identityMismatch');return []
- groups={}
+ groups={};disputed=set()
  markets=raw.get('markets')
  if markets is None or markets==[]:note('noMarkets');return []
  if not isinstance(markets,list):note('invalidMarketContainer');return []
@@ -125,17 +126,25 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
   book=market.get('bookmaker')
   if not isinstance(book,dict) or not isinstance(book.get('name'),str):note('missingBookmakerRecords');continue
   name=book['name'].strip();key=name.casefold()
-  if not key or key in ('unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd'):note('missingBookmakerRecords');continue
+  if sport=='badminton':key=BADMINTON_QUALITY['bookmaker_key'](name)
+  if not key or key in ('unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd') or sport=='badminton' and (market.get('bookmakerStatus')=='not_disclosed' or key=='undefined'):note('missingBookmakerRecords');continue
   if sport in ('badminton','volleyball'):
    # Each selection must independently be compatible with the fixture.
    # An explicit live marker is required on BOTH sides of a live pair.
-   norm=lambda v:str(v or '').strip().casefold().replace('-','_').replace(' ','_')
+   norm=lambda v:re.sub(r'[\s_-]+','_',str(v or '').strip().casefold()) if sport=='badminton' else str(v or '').strip().casefold().replace('-','_').replace(' ','_')
    phases={norm(market.get(k)) for k in ('phase','stage')}
    basis=norm(market.get('observationBasis'))
    live=bool(phases & {'live','inplay','in_play'}) or market.get('inPlay') is True
    pre=bool(phases & {'prematch','pre_match','pregame','pre_game'}) or market.get('inPlay') is False
    if (live and pre or phases & {'open','opening','previous','close','closing','final','historical','history'} or basis in ('last_price_change','historical','history') or row['status']=='live' and not live or row['status']=='scheduled' and live):
     note('nonCurrentRecords');continue
+  if sport=='badminton':
+   # Only explicitly compatible match-winner markets may be paired.
+   if market.get('period') not in (None,'','match','match-inplay') or market.get('unit') not in (None,'','winner') or market.get('line') not in (None,''):
+    note('invalidMarketScopeRecords');continue
+   if market.get('period')=='match-inplay' and (row['status']!='live' or not live):note('nonCurrentRecords');continue
+   if market.get('identityVerified') is False or market.get('sameBookmaker') is False or market.get('sourceConflicts') or market.get('conflict'):
+    disputed.add(key);note('conflictingMarketRecords');continue
   if sport=='volleyball':
    # A market with an explicit conflicting scope is not a match winner.
    if market.get('period') not in (None,'','match','match-inplay') or market.get('unit') not in (None,'','winner') or market.get('line') not in (None,''):
@@ -154,10 +163,14 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
   except (TypeError,ValueError,OverflowError):note('invalidPriceRecords');continue
   if not math.isfinite(price) or price<=1:note('invalidPriceRecords');continue
   entry=groups.setdefault(key,{'name':name,'w1':set(),'w2':set()});entry[market['name']].add(price)
+  if sport=='badminton':
+   bid=book.get('id')
+   if type(bid) in (int,str) and str(bid).strip():entry.setdefault('bookIds',set()).add(str(bid).strip())
  result=[]
  if not seen:note('noWinnerMarket')
  elif not groups:note('noUsableNamedMarket')
- for g in groups.values():
+ for key,g in groups.items():
+  if sport=='badminton' and (key in disputed or len(g.get('bookIds',()))>1):note('conflictingBookmakerGroups');continue
   if len(g['w1'])>1 or len(g['w2'])>1:note('conflictingBookmakerGroups');continue
   if len(g['w1'])!=1 or len(g['w2'])!=1:note('incompleteBookmakerGroups');continue
   result.append({'market':'match_winner','phase':'source_display','sameBookmaker':True,'identityVerified':True,'provider':'Scores24','source':source,'checkedAt':checked,'sourceMatchId':str(raw['id']),'teamIds':ids,'sourceTeamIds':ids,'sides':[{'price':next(iter(g[k])),'bookmaker':g['name']} for k in ('w1','w2')]})
