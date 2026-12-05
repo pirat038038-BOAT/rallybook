@@ -470,3 +470,12 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({quotaSlotStatus:{reason:'__proto__'}}).includes('โควตา MoviOdds'));
  console.log('PASS football quota and observation freshness UI');
 }
+
+
+{
+ const replay={mode:'retained_identity_replay_only',sourceRows:5,primaryDateFiles:1,counts:{candidateCanonical:3,notBound:2,previouslyUnresolvedCandidate:1},duplicateClasses:{cross_provider_candidates:1},previouslyUnresolvedByLeague:{'<UEFA>':1}};
+ const html=S.footballCoverageHtml({footballRetainedReplay:replay});
+ assert(html.includes('3 / 5 (60.0%)')&&html.includes('&lt;UEFA&gt;')&&html.includes('หลายผู้ให้บริการ 1'));
+ assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,sourceRows:4}}).includes('ตรวจจับคู่ซ้ำจากข้อมูลที่เก็บไว้'));
+ console.log('PASS football retained replay dashboard and denominator guard');
+}
