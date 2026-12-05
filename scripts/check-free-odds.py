@@ -1361,3 +1361,43 @@ for changes in ({'time':None},{'a':'TBD Home'},{'b':'TBD Away'},{'kickoffConfirm
  assert not linked and reasons[source['id']]=='unconfirmed_participants_or_kickoff'
  assert M['resolve_board']([quote_match],[fixture],'football',{})[1][quote_match['id']]['id']==fixture['id']
 print('PASS future football ESPN draws and unconfirmed kickoff cannot acquire a canonical price')
+
+# Reconstructed Dec 5 09:15 ICT single-candidate review observations.
+# No inferred result or quote prices; retain all identity guards.
+dec5_cases=[
+ ('England Championship','EFL Championship','Bristol City','Swansea','Bristol City','Swansea City','12:30','England'),
+ ('England Championship','EFL Championship','Middlesbrough','Derby','Middlesbrough','Derby County','12:30','England'),
+ ('England Championship','EFL Championship','Watford','Millwall','Watford','Millwall','12:30','England'),
+ ('Germany Bundesliga II','2. Bundesliga','Kaiserslautern','Greuther Furth','Kaiserslautern','SpVgg Greuther Fürth','12:00','Germany'),
+ ('Germany Bundesliga II','2. Bundesliga','Nurnberg','Bochum','1. FC Nürnberg','VfL Bochum','12:00','Germany'),
+ ('South Africa Diski Challenge','South Africa. Diski Challenge','Kruger United Reserves','Stellenbosch FC Reserves','Kruger United II','Stellenbosch II','08:00','South Africa'),
+ ('South Africa Diski Challenge','South Africa. Diski Challenge','Polokwane City Reserves','Kaizer Chiefs Reserves','Polokwane City II','Kaizer Chiefs II','10:30','South Africa'),
+ ('Türkiye 2 Lig Beyaz','Turkey. TFF 2. Lig - White Group','Adana Demirspor','Corluspor 1947','Adana Demirspor','Corluspor 1947','10:00','Turkey'),
+ ('Türkiye 2 Lig Beyaz','Turkey. TFF 2. Lig - White Group','Inegol Kafkasspor','Elazigspor','Inegol Kafkasspor','Elazigspor','10:00','Turkey'),
+ ('Türkiye 3.Lig Group 1','Turkey. TFF 3. Lig. Group 1','Inkilap','Beykoz Anadoluspor','Inkilap','Beykoz Anadoluspor','12:00','Turkey'),
+ ('Myanmar National League','Myanmar. Premier League','Sagaing United FC','Hantharwady United','Sagaing United','Hantharwady United','09:30','Myanmar'),
+ ('CAF Confederations Cup','CAF Confederation Cup, 2026-27 CAF Confederation Cup - Group C','Red Arrows FC','AS Maniema Union','Red Arrows','AS Maniema Union','13:00',None),
+ ('CAF Confederations Cup','CAF Confederation Cup, 2026-27 CAF Confederation Cup - Group C','Singida Black Stars','CR Belouizdad','Singida Black Stars','CR Belouizdad','13:00',None),
+ ('CAF Champions League','CAF Champions League, 2026-27 CAF Champions League - Group C','Orlando Pirates','RSB Berkane','Orlando Pirates','RSB Berkane','13:00',None)]
+dec5_pairs=[]
+for i,(league,comp,h,a,x,y,clock,country) in enumerate(dec5_cases):
+ t='2026-12-05T'+clock+':00Z'
+ dec5_pairs.append((dict(id='dec5-'+str(i),league=league,home=h,away=a,kickoff_utc=t,country=country),
+  dict(id='dec5-fixture-'+str(i),competition=comp,a=x,b=y,start=t,country=country)))
+valid,links,reasons=M['resolve_board']([m for m,r in dec5_pairs],[r for m,r in dec5_pairs],'football',{})
+assert len(valid)==len(links)==14 and not reasons,(len(links),reasons)
+for m,r in dec5_pairs:
+ def lookup(source,rows):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert lookup(m,[r])['id']==r['id']
+ assert lookup({**m,'home':m['away'],'away':m['home']},[r])['_movioddsReversed']
+ assert not lookup(m,[r,{**r,'id':'duplicate'}])
+ assert not lookup(m,[{**r,'sourceConflicts':['test']}])
+ assert not lookup(m,[{**r,'start':(M['instant'](r['start'])+dt.timedelta(minutes=2)).isoformat()}])
+ assert not lookup(m,[{**r,'competition':r['competition']+' U19'}])
+ assert not M['smart_bind'](m,M['mapping_index']([r],'basketball'),'basketball')
+for i,wrong in [(0,'EFL League One'),(3,'Bundesliga'),(5,'South Africa Premier League'),(7,'Turkey. TFF 2. Lig - Red Group'),(9,'Turkey. TFF 3. Lig. Group 2'),(10,'Myanmar First Division'),(11,'CAF Champions League, 2026-27 CAF Champions League - Group C')]:
+ m,r=dec5_pairs[i]
+ assert not M['smart_bind'](m,M['mapping_index']([{**r,'competition':wrong}],'football'),'football')
+m,r=dec5_pairs[5]
+assert not M['smart_bind'](m,M['mapping_index']([{**r,'a':'Kruger United','b':'Stellenbosch FC'}],'football'),'football')
+print('PASS fourteen retained Dec 5 football cases, reserve scope, competition group, reverse orientation and duplicate guards')
