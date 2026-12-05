@@ -543,3 +543,14 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!S.footballCoverageHtml({lastAttempt:{sports:{football:{status:'ok'}}}}).includes('รอบเก็บล่าสุดไม่สำเร็จ'));
  console.log('PASS football collector failure and retained coverage distinction');
 }
+
+
+{
+ const scenario={mode:'conditional_identity_only',sourceRows:1627,baselineCombined:1285,stableCanonical:232,retainedSupplemental:1053,newCandidates:29,priorCanonicalNeedsReview:0,scenarioCombined:1314,targetCount:1302,gapTo80:0};
+ const replay={mode:'retained_identity_replay_only',sourceRows:1627,primaryDateFiles:17,counts:{candidateCanonical:261,notBound:1366,previouslyUnresolvedCandidate:29},combinedIdentityScenario:scenario,unresolvedDateInventory:[{date:'2026-12-16',unresolved:1,sameDateBoardMissing:1}]};
+ const html=S.footballCoverageHtml({footballRetainedReplay:replay});
+ assert(html.includes('กรณีจำลองบนชุดข้อมูลต้นทางเดิม')&&html.includes('ไม่ใช่ผลเผยแพร่จริง')&&html.includes('2026-12-16'));
+ assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,combinedIdentityScenario:{...scenario,scenarioCombined:1320}}}).includes('กรณีจำลองบนชุดข้อมูลต้นทางเดิม'));
+ assert(!S.footballCoverageHtml({footballRetainedReplay:{...replay,unresolvedDateInventory:[{date:'2026-12-16',unresolved:1,sameDateBoardMissing:2}]}}).includes('วันที่ยังต้องตรวจการจับคู่'));
+ console.log('PASS football conditional target scenario and date inventory guards');
+}
