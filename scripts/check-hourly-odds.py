@@ -1075,13 +1075,14 @@ print('PASS: badminton same-time board/archive reconciliation and explicit ident
 # The production Scores24 cross-source collector attaches a provider-qualified
 # binding; the archive bridge uses the older four-field binding.
 Q=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
+BADMINTON_ARCHIVE=runpy.run_path(str(ROOT/'scripts/build-odds-history.py'))
 row=badminton_row('bound',provider='Betapilive',prices=[1.8,2.1])
 binding={k:row[k] for k in ('id','aId','bId','start','provider')}
 bound=dict(board_quote,rowBinding=binding,sourceMatchId='123')
 row['priceInfo']=bound
 assert Q['selected_quote_state'](row,audit_now)=='fresh'
 assert Q['daily_quote_index']([row],{'bound':'bound'},{'bound':row})
-proof=B['badminton_archive_evidence'](row,bound)
+proof=BADMINTON_ARCHIVE['badminton_archive_evidence'](row,bound)
 assert proof=={'identityVerified':True,'sourceMatchId':'123','dailyBinding':binding}
 legacy_binding={k:v for k,v in binding.items() if k!='provider'}
 assert Q['selected_quote_state'](dict(row,priceInfo=dict(bound,rowBinding=legacy_binding)),audit_now)=='fresh'
@@ -1089,8 +1090,8 @@ for bad in (dict(binding,provider='Scores24'),dict(binding,aId='wrong'),dict(bin
  quote=dict(bound,rowBinding=bad)
  assert Q['selected_quote_state'](dict(row,priceInfo=quote),audit_now)=='unverified'
  assert not Q['daily_quote_index']([dict(row,priceInfo=quote,priceQuotes=[quote])],{'bound':'bound'},{'bound':row})
- assert B['badminton_archive_evidence'](row,quote)['identityVerified'] is False
-assert B['badminton_archive_evidence'](row,{})=={}
-assert B['badminton_archive_evidence'](row,{'identityVerified':False})=={'identityVerified':False}
-assert B['badminton_archive_evidence'](dict(row,sourceConflicts=['disputed']),bound)['identityVerified'] is False
+ assert BADMINTON_ARCHIVE['badminton_archive_evidence'](row,quote)['identityVerified'] is False
+assert BADMINTON_ARCHIVE['badminton_archive_evidence'](row,{})=={}
+assert BADMINTON_ARCHIVE['badminton_archive_evidence'](row,{'identityVerified':False})=={'identityVerified':False}
+assert BADMINTON_ARCHIVE['badminton_archive_evidence'](dict(row,sourceConflicts=['disputed']),bound)['identityVerified'] is False
 print('PASS: exact provider-qualified quote binding and preserved archive identity evidence')
