@@ -312,6 +312,19 @@ function footballCoverageHtml(report) {
     return '<tr><th>'+label+'</th><td>'+gap(m?.recordedFullMatchCount)+'</td><td>'+gap(m?.freshFullMatchCount)+'</td></tr>';
    }).join('')+'</tbody></table></details>';
  }
+ // Distinguish near-term overlay coverage from the full source board.
+ const horizon=map?.dateCoverage;
+ if(horizon?.timezone==='Asia/Bangkok' && horizon.byHorizon && typeof horizon.byHorizon==='object'){
+  const rows=[['ช่วงเผยแพร่ D-1 ถึง D+3',horizon.overlayWindow],...[
+   ['เมื่อวาน','previous_day'],['วันนี้','today'],['ล่วงหน้า 1–3 วัน','next_1_to_3_days'],['ล่วงหน้า 4–7 วัน','next_4_to_7_days'],['ล่วงหน้า 8 วันขึ้นไป','next_8_plus_days'],['ก่อนช่วงเผยแพร่','before_overlay_window'],['เวลาไม่ถูกต้อง','invalid_kickoff']
+  ].map(([label,key])=>[label,horizon.byHorizon[key]])];
+  const cells=rows.filter(([,r])=>r && count(r.total) && r.total>0 && r.states && typeof r.states==='object').map(([label,r])=>{
+   const values=['matched','supplemental','review_only','unmatched'].map(k=>r.states[k]??0);
+   if(!values.every(count) || values.reduce((a,b)=>a+b,0)!==r.total)return '';
+   return '<tr><th>'+label+'</th><td>'+r.total+'</td><td>'+values[0]+'</td><td>'+values[1]+'</td><td>'+values[2]+'</td><td>'+values[3]+'</td><td>'+fraction(values[0]+values[1],r.total)+'</td></tr>';
+  }).filter(Boolean);
+  if(cells.length)html+='<details><summary>ความครอบคลุมตามช่วงวันแข่งขัน · '+esc(horizon.referenceDate)+'</summary><p>วันอ้างอิงเวลาไทยตามรอบเก็บต้นทาง · แถวช่วงเผยแพร่เป็นผลรวมซ้ำของวันย่อย ไม่ใช่ยอดเพิ่มเติม · ข้อมูลนอกช่วงอาจยังไม่เผยแพร่ในฐานหลัก</p><table><thead><tr><th>ช่วงเวลา</th><th>ต้นทาง</th><th>ฐานหลัก</th><th>เสริม</th><th>รอตรวจ</th><th>ไม่พบคู่</th><th>ระบุตัวตนได้</th></tr></thead><tbody>'+cells.join('')+'</tbody></table></details>';
+ }
  const audit=map?.lineMarketAudit;
  if(audit?.groups && typeof audit.groups==='object'){
   const groups=Object.entries(audit.groups).filter(([,g])=>g && count(g.offered));
