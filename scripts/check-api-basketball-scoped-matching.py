@@ -243,6 +243,31 @@ class Scope(unittest.TestCase):
   self.assertEqual(r['periodScores'],[['20']*4,['15']*4])
   r['status']='postponed'
   self.assertIsNone(B['snapshot']([g],[r],DAY,STAMP)['matches'][0]['canonicalId'])
+ def test_dec05_dual_provider_ncaa_aliases(self):
+  for lid,gender,league_name,slug,ids in [
+   ('116','men','NCAA','mens-college-basketball',[2082,1944,1890,1489,191,2083,3268]),
+   ('423','women','NCAA Women','womens-college-basketball',[7065,7094,7001,6980,7045,8094,6978,6762])]:
+   comp="NCAA Men's Basketball" if gender=='men' else "NCAA Women's Basketball"
+   for tid in ids:
+    with self.subTest(team=tid,gender=gender):
+     raw,target,eid=I['BASKETBALL_ESPN_TEAM_ALIASES'][('US',lid,league_name)][tid]
+     start='2026-12-05T01:00:00Z'
+     source={'id':'fixture','home':raw,'away':'Independent Test Opponent','homeId':tid,'awayId':999999,'leagueId':lid,'league':league_name,'season':'2026-2027','country':'USA','status':'NS','kickoff_utc':start}
+     ctx={'provider':'ESPN','leagueName':comp,'leagueSlug':slug,'teamIds':[eid,'999999'],'seasonYear':2027,'feed':'basketball/'+slug,'tableKey':'ESPN|basketball/'+slug+'|2027'}
+     row={'id':'espn-fixture','a':target,'b':'Independent Test Opponent','competition':comp,'sourceContexts':[ctx],'date':'2026-12-05','gender':gender,'start':start,'status':'scheduled'}
+     get=lambda s,rows:I['basketball_alias_proposals']([s],rows,True)
+     self.assertIn('fixture',get(source,[row]))
+     self.assertFalse(get({**source,'homeId':999998},[row]))
+     self.assertFalse(get({**source,'season':'2025-2026'},[row]))
+     self.assertFalse(get(source,[{**row,'sourceContexts':[{**ctx,'teamIds':['999998','999999']}]}]))
+     self.assertFalse(get(source,[{**row,'gender':'women' if gender=='men' else 'men'}]))
+     self.assertFalse(get(source,[row,{**row,'id':'duplicate'}]))
+     flipped={**row,'a':row['b'],'b':row['a'],'sourceContexts':[{**ctx,'teamIds':ctx['teamIds'][::-1]}]}
+     self.assertTrue(get(source,[flipped])['fixture']['_movioddsReversed'])
+     final={**source,'status':'FT','reportedTotal':[80,71]}
+     completed={**row,'status':'completed','score':['80','71']}
+     self.assertIn('fixture',get(final,[completed]))
+     self.assertFalse(get(final,[{**completed,'score':['81','71']}]))
  def test_cross_provider_team_ids_match_both_sides(self):
   start='2026-12-04T01:00:00Z'
   f={'id':'530609','home':'Weber State W','away':'Utah Tech W','homeId':7260,'awayId':7239,'leagueId':'423',

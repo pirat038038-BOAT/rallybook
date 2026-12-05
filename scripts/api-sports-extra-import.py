@@ -942,6 +942,33 @@ BASKETBALL_ESPN_TEAM_ALIASES[('US','423','NCAA Women')].update({
  7258:("Washington W","Washington Huskies"),
 })
 
+# Dec 4–5 retained completed matches, CI 47479804310.
+# Confirmed identical kickoff and ordered final score; constrain every
+# additional alias to both API-Basketball and ESPN team IDs.
+for scope,aliases in {
+ ('US','116','NCAA'):{
+  2082:("Portland State","Portland State Vikings","2502"),
+  1944:("Illinois","Illinois Fighting Illini","356"),
+  1890:("Duke","Duke Blue Devils","150"),
+  1489:("Canisius","Canisius Golden Griffins","2099"),
+  191:("Loyola Chicago","Loyola Chicago Ramblers","2350"),
+  2083:("Prairie View A&M","Prairie View A&M Panthers","2504"),
+  3268:("Jarvis Christian","Jarvis Christian Bulldogs","2299"),
+ },
+ ('US','423','NCAA Women'):{
+  7065:("Northern Colorado W","Northern Colorado Bears","2458"),
+  7094:("Penn W","Pennsylvania Quakers","219"),
+  7001:("Mcneese State W","McNeese Cowgirls","2377"),
+  6980:("Long Beach State W","Long Beach State Beach","299"),
+  7045:("New Hampshire Wildcats W","New Hampshire Wildcats","160"),
+  8094:("Vermont State - Johnson W","Vermont State Johnson Badgers","126973"),
+  6978:("Lipscomb Bisons W","Lipscomb Bisons","288"),
+  6762:("Belmont Bruins W","Belmont Bruins","2057"),
+ },
+}.items():
+ for team_id,names in aliases.items():
+  BASKETBALL_ESPN_TEAM_ALIASES[scope].setdefault(team_id,names)
+
 def basketball_alias_proposals(valid,primary,espn_extended=False):
  proposals={}
  for f in valid:
