@@ -609,6 +609,26 @@ for division,aliases in {
  'romanialigaii':[('ASA Targu Mures','Targu Mures'),('CSM Olimpia Satu Mare','CSM Satu Mare')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Retained Dec 5 source board and ESPN Dec 19–21 Bangkok-date boards.
+# Only the senior Coupe de France round of 64 shares this explicit parent.
+# Four observed kickoff disagreements stay subject to the existing time guard.
+SPORT_LEAGUE_ALIASES['football'].update({'francecup':'coupedefrance'})
+FOOTBALL_PARENT_SCOPES.update({'coupedefranceroundof64':'coupedefrance'})
+TEAM_ALIASES['football'].setdefault('coupedefrance',[]).extend([
+ ('Aviron Bayonnais','Bayonne'),('CA Pontarlier','Pontarlier'),
+ ('St Etienne','Saint-Étienne'),('Versailles','Versailles 78'),
+ ('US Oberlauterbach','Oberlauterbach'),('Limonest','FC Limonest'),
+ ('FC Chambly Oise','FC Chambly'),('Cannes','AS Cannes'),
+ ('Reims','Stade de Reims'),('St Pryve St Hilaire','Saint-Pryvé Saint Hilaire'),
+ ('US Orleans','Orléans'),('US Stade Tamponnaise','La Tamponnaise'),
+ ('Saint-Paul-en-Jarez','St Paul en Jarez'),('Auxerre','AJ Auxerre'),
+ ('Racing Paris','Racing Club de France'),('Le Havre','Le Havre AC'),
+ ('St-Pierre Milizac','Saint-Pierre Milizac'),('PSG','Paris Saint-Germain'),
+ ('Nancy','AS Nancy Lorraine'),('Rennes','Stade Rennais'),
+ ('US Castanet','Castanet'),('FC Bressuire','Bressuire'),
+ ('Riviera FC','Riviera'),('Monaco','AS Monaco'),
+ ('Saint-Omer','Pays de Saint-Omer'),('Thaon','ES Thaon'),
+ ('US Reipertswiller','Reipertswiller')])
 # Two retained 5 Dec 11:18 ICT single-candidate Czech top-flight reviews.
 # Scope club-name variants to the already normalized Czech Chance League.
 TEAM_ALIASES['football'].setdefault('czechchancefirstleague',[]).extend([
