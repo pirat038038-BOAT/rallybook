@@ -47,7 +47,7 @@ def badminton_game_evidence(batch,best):
 def build():
  summary=runpy.run_path(str(ROOT/'scripts/refresh-football-summaries.py'));summary_entries=summary['read'](summary['CACHE'],{'entries':{}}).get('entries',{})
  ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows,rank_source=ranks['ingest_exports'](dt.datetime.now(TZ).date());rank_index=ranks['rank_index'](ranking_rows)
- ranking_center=runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'));rank_center=ranking_center['build'](ranking_rows,today=dt.datetime.now(TZ).date())
+ ranking_center=runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'))
  ranking_center['atomic'](ROOT/'dist/badminton-ranking/source-health.json',{'checkedAt':dt.datetime.now(TZ).isoformat(),**rank_source,'categories':ranks['ranking_health'](ranking_rows,dt.datetime.now(TZ).date()),'source':'https://extranet-api.bwf.sport/'})
  basketball_fields=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
  state=C['read_state']();football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state);extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
@@ -186,6 +186,7 @@ def build():
   save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
   if sport=='badminton':
    report[sport]['tournamentCalendarCoverage']=calendar_audit
+   ranking_center['build'](ranking_rows,today=dt.datetime.now(TZ).date(),matches=matches,canonical=canonical)
    quality=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
    save(OUT/sport/'data-quality.json.gz',quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values()))
   if sport != 'badminton':
