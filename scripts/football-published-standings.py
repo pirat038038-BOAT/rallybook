@@ -1,0 +1,96 @@
+"""Attach already approved SportAPI.ai season tables to verified daily football identities."""
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+import re
+import unicodedata
+
+TZ=ZoneInfo('Asia/Bangkok')
+# Explicit men's domestic competitions observed on both sources.
+LEAGUES={
+    'Russian Premier League':{'Russian Premier','Russian Premier League'},
+    'Ukraine Premier League':{'Ukraine Vyscha Liga','Ukraine Premier League'},
+    'Czech First League':{'Czech Republic. Chance Liga','Czech First League'},
+    'Northern Irish Premiership':{'Northern Ireland Premier','Northern Irish Premiership'},
+    'Polish Ekstraklasa':{'Poland Ekstraklasa','Polish Ekstraklasa'},
+    'Spanish La Liga 2':{'Spain. Segunda Division','Spanish LALIGA 2'},
+    'German Bundesliga':{'Germany. Bundesliga','Bundesliga'},
+    'Italian Serie A':{'Italy. Serie A','Italian Serie A','Serie A'},
+    'English Premier League':{'English Premier League','England Premier League'},
+}
+SCOPE={label:provider for provider,labels in LEAGUES.items() for label in labels|{provider}}
+
+COUNTRIES={'Russian Premier League':{'russia','russian federation'},'Ukraine Premier League':{'ukraine'},'Czech First League':{'czechia','czech republic'},
+           'Northern Irish Premiership':{'northern ireland'},'Polish Ekstraklasa':{'poland'},'Spanish La Liga 2':{'spain'},
+           'German Bundesliga':{'germany'},'Italian Serie A':{'italy'},'English Premier League':{'england'}}
+def stamp(value):
+    try:
+        t=datetime.fromisoformat(value)
+        return t if t.utcoffset() is not None else None
+    except (TypeError,ValueError):return None
+
+def name(value):
+    return ''.join(c for c in unicodedata.normalize('NFKD',str(value or '')).casefold() if c.isalnum())
+
+def key(row,scope):
+    names=sorted(name(row.get(k)) for k in ('a','b'))
+    if scope and all(names) and names[0]!=names[1] and re.fullmatch(r'\d\d:\d\d',row.get('time') or ''):
+        return (scope,row['time'],*names)
+
+def binding(row):
+    return [row.get(k) for k in ('provider','sourceMatchId','aId','bId','a','b','start','competition')]
+
+def project(rows,day,board,previous,now):
+    if board.get('enabled') is not True or board.get('provider')!='SportAPI.ai':return {}
+    batch=board.get('days',{}).get(day,{})
+    latest=stamp(board.get('checkedAt'))
+    indexed=defaultdict(list)
+    if batch.get('window')=='complete' and latest and timedelta(0)<=now-latest<=timedelta(hours=12):
+        receipts=set((batch.get('sourceCheckedAt') or {}).values())
+        for source in batch.get('matches',[]):
+            scope=source.get('competition')
+            if scope in LEAGUES and source.get('checkedAt') in receipts:
+                indexed[key(source,scope)].append(source)
+    keys=[key(row,SCOPE.get(row.get('competition'))) for row in rows]
+    counts=Counter(keys);ids=Counter(row.get('id') for row in rows)
+    out={}
+    for row,k in zip(rows,keys):
+        mid=row.get('id');kickoff=stamp(row.get('start'))
+        if not mid or ids[mid]!=1 or not k or counts[k]!=1 or row.get('sourceConflicts') or row.get('gender') not in ('men','',None):continue
+        if row.get('provider') not in ('ESPN','Betapilive','Scores24','MoviOdds') or (row.get('supplemental') and not row.get('sourceMatchId')):continue
+        country=str(row.get('country') or '').strip().lower()
+        if country and country not in COUNTRIES[k[0]]:continue
+        if row.get('competition') in ('Serie A','Bundesliga') and not country:continue
+        if row.get('kickoffConfirmed') is False:continue
+        if not kickoff or kickoff.second or kickoff.microsecond or kickoff.astimezone(TZ).strftime('%Y-%m-%d %H:%M')!=day+' '+row['time']:continue
+        if all((s or {}).get('rank') and all((s or {}).get('views',{}).get('overall',{}).get(f,s.get(f)) is not None for f in ('wins','draws','losses')) for s in (row.get('standings') or [None,None])):continue
+        matches=indexed.get(k,[])
+        old=previous.get(mid)
+        if len(matches)>1:continue
+        if old and old.get('binding')==binding(row):out[mid]=old
+        if not matches:continue
+        source=matches[0];table=source.get('standings') or {};observed=stamp(table.get('checkedAt'));season=table.get('season')
+        if not observed or not season or observed>kickoff or not timedelta(0)<=latest-observed<=timedelta(days=1):continue
+        sides=['a','b'] if name(row['a'])==name(source['a']) else ['b','a']
+        pair=[]
+        for side in sides:
+            s=table.get(side) or {}
+            if not all(type(s.get(f)) is int for f in ('rank','played','wins','draws','losses','points')):break
+            if s['rank']<1 or min(s['wins'],s['draws'],s['losses'])<0 or s['played']!=s['wins']+s['draws']+s['losses']:break
+            pair.append({**s,'source':'https://sportapi.ai/','provider':'SportAPI.ai','scope':source['competition'],
+                         'season':season,'checkedAt':table['checkedAt']})
+        existing=row.get('standings') or [None,None]
+        if len(pair)==2 and len(existing)==2:
+            compatible=True
+            for st,new in zip(existing,pair):
+                if not st:continue
+                overall=(st.get('views') or {}).get('overall') or {}
+                for f in ('rank','wins','draws','losses'):
+                    original=overall.get(f) if overall.get(f) is not None else st.get(f)
+                    if original is not None and original!=new[f]:compatible=False
+            if not compatible:
+                out.pop(mid,None)
+                continue
+        if len(pair)==2 and (not old or mid not in out or observed>=stamp(old['standings'][0]['checkedAt'])):
+            out[mid]={'binding':binding(row),'standings':pair}
+    return out

@@ -1,5 +1,6 @@
 """Build point-in-time form for each daily fixture from the deduplicated match archive."""
 import collections
+import datetime as dt
 import gzip
 import json
 import pathlib
@@ -115,6 +116,10 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None):
     cache = ROOT / 'data/previous-league-tables.json.gz'
     previous = json.loads(gzip.decompress(cache.read_bytes())) if cache.exists() else {}
     lookup=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['domestic_standings'] if football_tables else None
+    board_path=ROOT/'dist/sportapi-ai-football-board.json'
+    registered=json.loads(board_path.read_text()) if football_tables and board_path.exists() else {}
+    public=runpy.run_path(str(ROOT/'scripts/football-published-standings.py')) if football_tables else None
+    now=dt.datetime.now(dt.timezone.utc)
     teams = collections.defaultdict(lambda: [0, 0, 0])
     fixtures_by_date = collections.defaultdict(list)
     finals_by_date = collections.defaultdict(list)
@@ -137,14 +142,18 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None):
             doc={'matches':records}
             if sport=='football' and lookup:
                 path=ROOT/'dist/moviodds-daily/football'/(date+'.json.gz')
+                saved=json.loads(gzip.decompress(out.read_bytes())) if out.exists() else {}
+                overlays=[]
                 if path.exists():
                     overlays=json.loads(gzip.decompress(path.read_bytes())).get('matches',[])
-                    retained=json.loads(gzip.decompress(out.read_bytes())).get('supplementalStandings',{}) if out.exists() else {}
+                    retained=saved.get('supplementalStandings',{})
                     enriched=supplemental_forms(overlays,football_tables,previous,lookup,retained)
                     if enriched:doc['supplementalStandings']=enriched
                 elif out.exists():
-                    retained=json.loads(gzip.decompress(out.read_bytes())).get('supplementalStandings',{})
+                    retained=saved.get('supplementalStandings',{})
                     if retained:doc['supplementalStandings']=retained
+                bound=public['project'](fixtures_by_date[date]+overlays,date,registered,saved.get('providerStandings',{}),now)
+                if bound:doc['providerStandings']=bound
             save(out,doc)
             verified += len(records)
         for match in finals_by_date.get(date, []):

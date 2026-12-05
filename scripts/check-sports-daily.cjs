@@ -404,3 +404,6 @@ const mo={id:'mo-football-test',supplemental:true,provider:'MoviOdds',sourceMatc
 const moDoc={supplementalStandings:{[mo.id]:{sourceMatchId:'10',start:mo.start,names:['Alpha','Beta'],competition:mo.competition,standings:[{rank:3},{rank:6}],previous:[{rank:4},null]}}};
 assert(S.footballOverlayStandings(mo,moDoc).standings[1].rank===6);
 for(const changed of [{start:'other'},{sourceMatchId:'11'},{a:'Beta'},{provider:'ESPN'},{sourceConflicts:true}])assert.strictEqual(S.footballOverlayStandings({...mo,...changed},moDoc),null);
+const sourceStandings={providerStandings:{[mo.id]:{binding:[mo.provider,mo.sourceMatchId,null,null,mo.a,mo.b,mo.start,mo.competition],standings:[{rank:6,wins:0,draws:2,losses:1},{rank:4,wins:1,draws:0,losses:2}]}}};
+assert.strictEqual(S.footballProviderStandings(mo,sourceStandings).standings[0].wins,0);
+assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings).standings,undefined);
