@@ -11,6 +11,32 @@ def score(v):
     if not all(type(x) is int or isinstance(x,str) and x.isascii() and x.isdecimal() and len(x)<5 for x in v):return None
     a,b=map(int,v)
     return (a,b) if 0<=a<10000 and 0<=b<10000 and a!=b else None
+def league_gap_candidates(f,rows,t):
+    """Bounded same-country, same-kickoff evidence for manual league review.
+    Never infer a league or approve a mapping from team-name similarity.
+    """
+    source=[key(f.get(k)) for k in ('a','b')]
+    country=M['country_key'](f.get('country'))
+    if not country or not all(source) or source[0]==source[1]:return []
+    result=[]
+    for r,u in rows:
+        if u!=t or M['country_key'](r.get('country'))!=country:continue
+        target=[key(r.get(k)) for k in ('a','b')]
+        if not all(target) or target[0]==target[1]:continue
+        # Keep both side orientations; no score-based identity inference.
+        options=[]
+        for reversed_order in (False,True):
+            ordered=target[::-1] if reversed_order else target
+            ratios=[SequenceMatcher(None,a,b,autojunk=False).ratio() for a,b in zip(source,ordered)]
+            prefix=sum(min(len(a),len(b))>=4 and (a.startswith(b) or b.startswith(a)) for a,b in zip(source,ordered))
+            exact=sum(a==b for a,b in zip(source,ordered))
+            if min(ratios)<0.40 and prefix<2 and exact==0:continue
+            if min(ratios)<0.58 and prefix<2 and not (exact and min(ratios)>=0.40):continue
+            options.append({'id':r['id'],'competition':r.get('competition'),'teams':[r.get('a'),r.get('b')],'gender':r.get('gender'),'start':r.get('start'),'status':r.get('status'),'score':r.get('score'),'exactTeams':exact,'prefixTeams':prefix,'similarity':round(min(ratios),3),'reversed':reversed_order})
+        result.extend(options)
+    result.sort(key=lambda x:(-x['exactTeams'],-x['prefixTeams'],-x['similarity'],x['id'],x['reversed']))
+    return result
+
 def missing_evidence(f,rows,t,day):
     """Separate missing board coverage from different kickoff and name evidence.
     These are diagnostics, not proof of a missing real-world fixture or a link.
@@ -41,7 +67,13 @@ def missing_evidence(f,rows,t,day):
     elif not league_rows:reason='no_recognized_league_rows'
     elif any(u==t for _,u in league_rows):reason='league_at_kickoff_no_team_identity'
     else:reason='league_present_other_kickoff'
-    return {'reason':reason,'countryRows':len(country_rows),'leagueRows':len(league_rows)}
+    detail={'reason':reason,'countryRows':len(country_rows),'leagueRows':len(league_rows)}
+    if reason in ('no_recognized_league_rows','league_at_kickoff_no_team_identity'):
+        hints=league_gap_candidates(f,country_rows,t)
+        detail['sameTimeLeagueLabels']=[{'competition':name,'count':n} for name,n in sorted(Counter(str(r.get('competition') or '') for r,u in country_rows if u==t).items(),key=lambda p:(-p[1],p[0]))[:12]]
+        detail['nameReviewCandidateCount']=len(hints)
+        detail['nameReviewCandidates']=hints[:3]
+    return detail
 
 def scoped_alias_pair(f,c):
     """Existing reviewed provider team-ID names only, never fuzzy aliases."""
@@ -286,6 +318,22 @@ def self_test():
     assert reasons([{**r,'start':day+'T08:00:30+07:00'}])=={'exact_pair_minute_offset_review':1}
     assert reasons([{**r,'start':day+'T09:00:00+07:00'}])=={'exact_pair_other_kickoff_review':1}
     assert reasons([{**r,'sourceConflicts':['bad']}])=={'no_usable_country_rows':1}
+    gap_source={**f,'a':'North City','b':'South Town','aId':111,'bId':222}
+    gap_row={**r,'a':'North City Eagles','b':'South Town Bears','competition':'France. Other League'}
+    t=M['instant'](start)
+    hints=league_gap_candidates(gap_source,[(gap_row,t)],t)
+    assert len(hints)==1 and hints[0]['prefixTeams']==2 and hints[0]['reversed'] is False
+    assert league_gap_candidates(gap_source,[({**gap_row,'country':'Spain'},t)],t)==[]
+    assert league_gap_candidates(gap_source,[(gap_row,M['instant'](day+'T09:00:00+07:00'))],t)==[]
+    reversed_gap={**gap_row,'a':gap_row['b'],'b':gap_row['a']}
+    assert league_gap_candidates(gap_source,[(reversed_gap,t)],t)[0]['reversed'] is True
+    out=review([gap_source],[gap_row],day)
+    assert out['counts']=={'no_exact_time_identity_hint':1}
+    assert out['missingEvidence']['examples'][0]['nameReviewCandidateCount']==1
+    assert out['missingEvidence']['examples'][0]['sameTimeLeagueLabels']==[{'competition':'France. Other League','count':1}]
+    assert review([gap_source],[{**gap_row,'sourceConflicts':['bad']}],day)['missingEvidence']['examples'][0].get('nameReviewCandidateCount',0)==0
+    print('PASS league gap evidence: bounded same-country same-time hints, both orientations, no automatic links')
+
     assert review([f],[{**r,'score':[71,80]}],day)['lifecycleEvidence']['counts']=={'final_score_conflict':1}
     assert review([f],[{**r,'score':[None,None]}],day)['lifecycleEvidence']['counts']=={'canonical_final_score_unverified':1}
     assert review([{**f,'scoreBasis':None}],[r],day)['lifecycleEvidence']['counts']=={'source_final_score_unverified':1}
