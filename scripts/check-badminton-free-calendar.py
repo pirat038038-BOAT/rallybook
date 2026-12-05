@@ -666,7 +666,7 @@ id_detail=dict(match,side1={'players':['pl_a']},side2={'players':[{'id':'pl_b'}]
 diagnostics={}
 row=Y['recover_result_detail'](summary,{'data':id_detail,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day,ref_index,diagnostics)
 assert row['aId']=='pl_a' and row['bId']=='pl_b' and len(row['playerIdentityEvidence'])==2
-assert diagnostics=={'participantTypes':{'provider_player_id':1,'object_id_only':1},'tournamentShape':'object_id_and_name','referenceResolvedParticipants':2}
+assert diagnostics=={'participantTypes':{'provider_player_id':1,'object_id_only':1},'tournamentShape':'object_id_and_name','referenceResolvedParticipants':2,'tournamentReferenceResolved':False}
 for bad in (dict(match,side1={'players':['Player A']}),dict(match,side1={'players':['pl_missing']}),dict(id_detail,side2={'players':[{'id':'pl_b','name':42}]})):
  diagnostics={}
  try:Y['recover_result_detail'](summary,{'data':bad,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day,ref_index,diagnostics)
@@ -683,3 +683,31 @@ with tempfile.TemporaryDirectory() as td:
  rows,reports=Y['collect_free'](ref_clock,ref_day,cache,p/'quota.json',detail_ref_fetch)
  assert len(calls)==2 and len(rows)==1 and reports[0]['detailResponseShape']['referenceResolvedParticipants']==2
 print('PASS: exact detail ID reference recovery and bounded shape diagnostics without extra requests or name-only bindings')
+
+# An ID-only tournament in detail may be completed only from a unique,
+# fresh independently confirmed edition covering the actual match date.
+for tour in ('tr_test',{'id':'tr_test'}):
+ diagnostics={}
+ row=Y['recover_result_detail'](summary,{'data':dict(id_detail,tournament=tour),'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day,ref_index,diagnostics,ref_cache)
+ assert row['sourceTournamentId']=='tr_test' and row['competition']=='Test'
+ assert row['tournamentIdentityEvidence']['associationBasis']=='exact_provider_tournament_id_and_confirmed_date_range'
+ assert diagnostics['tournamentReferenceResolved'] is True and diagnostics['referenceResolvedParticipants']==2
+named_event=dict(ref_event,name='Example International Open')
+named_cache={'schema':1,'seasons':{'2026':{'events':[named_event]}}}
+row=Y['recover_result_detail'](named_summary,{'data':dict(id_detail,tournament='tr_test'),'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day,ref_index,{},named_cache)
+assert row['tournamentIdentityEvidence']['associationBasis']=='exact_event_detail_id_calendar_title_and_result'
+assert row['tournamentIdentityEvidence']['source']=='https://badmintonapi.com/documentation/calendar'
+for cache in ({},ref_cache,{'schema':1,'seasons':{'2026':{'events':[dict(named_event,retainedPrevious=True)]}}},{'schema':1,'seasons':{'2026':{'events':[named_event,named_event]}}}):
+ try:Y['recover_result_detail'](named_summary,{'data':dict(id_detail,tournament='tr_test'),'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day,ref_index,{},cache)
+ except (ValueError,KeyError,TypeError,AttributeError):pass
+ else:raise AssertionError('Unverified or conflicting detail tournament accepted')
+with tempfile.TemporaryDirectory() as td:
+ p=pathlib.Path(td);cache=p/'calendar.json';calls=[]
+ stamp=ref_clock.isoformat()
+ Y['save_json'](cache,{'schema':1,'seasons':{'2026':{'checkedAt':stamp,'events':[named_event]},'2027':{'checkedAt':stamp}},'catalogs':{'countries':{'checkedAt':stamp},'series':{'checkedAt':stamp}},'playerSearch':{'test':ref_entry}})
+ def detail_cal_fetch(url):
+  calls.append(url)
+  return {'data':dict(id_detail,tournament='tr_test'),'meta':{'as_of':stamp}} if '/events/' in url else named_payload
+ rows,reports=Y['collect_free'](ref_clock,ref_day,cache,p/'quota.json',detail_cal_fetch)
+ assert len(calls)==2 and len(rows)==1 and reports[0]['detailResponseShape']['tournamentReferenceResolved'] is True
+print('PASS: independently corroborated ID-only detail tournament recovery without extra quota')
