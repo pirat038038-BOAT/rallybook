@@ -49,6 +49,7 @@ def build():
  ranks=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'));ranking_rows,rank_source=ranks['ingest_exports'](dt.datetime.now(TZ).date());rank_index=ranks['rank_index'](ranking_rows)
  ranking_center=runpy.run_path(str(ROOT/'scripts/build-badminton-ranking-center.py'));rank_center=ranking_center['build'](ranking_rows,today=dt.datetime.now(TZ).date())
  ranking_center['atomic'](ROOT/'dist/badminton-ranking/source-health.json',{'checkedAt':dt.datetime.now(TZ).isoformat(),**rank_source,'categories':ranks['ranking_health'](ranking_rows,dt.datetime.now(TZ).date()),'source':'https://extranet-api.bwf.sport/'})
+ basketball_fields=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
  state=C['read_state']();football_ranks=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'));football_rank_index=football_ranks['index'](state);extra=read(ROOT/'data/sports-history.json.gz')if (ROOT/'data/sports-history.json.gz').exists()else {};report={}
  for sport in ['football','basketball','volleyball','badminton']:
   rows=[];daily_ids=set();daily_rows={};tables={k:t for k,t in state.get('tables',{}).items()if t.get('sport')==sport and t.get('rows')}
@@ -149,6 +150,12 @@ def build():
     if len(set(final))>1 or any(r.get('sourceConflicts')for r in batch):record.update(status='unconfirmed',winner=None,sourceConflicts=True)
     if sport=='football':
      record['preKickoffRanks']=football_ranks['match_ranks'](football_rank_index,record)
+    if sport=='basketball':
+     # Retained exact-ID daily evidence may be absent from the newer history
+     # observation. Never project result fields across a different alias ID.
+     daily=daily_rows.get((best['date'],best['id']))
+     if daily is not None:basketball_fields['project_api_detail_result'](record,daily)
+     else:basketball_fields['project_api_detail_result'](record,best)
     if sport=='badminton':
      record.update(badminton_game_evidence(batch,best))
      if best.get('fieldEvidence'):record['fieldEvidence']=best['fieldEvidence']

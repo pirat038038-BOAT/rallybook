@@ -100,6 +100,31 @@ def fill(target,source):
     if retained_api_halves(target,source):changed.append('halfScores')
     return changed
 
+def project_api_detail_result(record,source):
+    """Publish verified API-backed result fields for the same detail ID.
+    Do not carry evidence across unverified aliases or disputed results.
+    """
+    if not isinstance(source,dict) or record.get('id')!=source.get('id') or not exact(record,source):return False
+    if any(r.get(k) for r in (record,source) for k in ('sourceConflicts','periodScoreConflict','halfScoreConflict')):return False
+    trial=copy.deepcopy(record)
+    trial['halfScores']=None
+    # If the selected history row has no periods, recover them from the
+    # exact daily row using the existing evidence-aware fill path.
+    fill(trial,source)
+    if trial.get('halfScores')!=source.get('halfScores') or not trial.get('halfScores'):return False
+    if not isinstance(trial.get('fieldEvidence'),dict) or trial['fieldEvidence'].get('halfScores')!=(source.get('fieldEvidence') or {}).get('halfScores'):return False
+    if record.get('halfScores') not in (None,[],[[],[]],trial['halfScores']):return False
+    if record.get('fieldEvidence') is not None and not isinstance(record.get('fieldEvidence'),dict):return False
+    # Copy only the two verified score fields and their actual provenance.
+    if record.get('fieldEvidence') is None:record['fieldEvidence']={}
+    if record.get('periodScores')!=trial.get('periodScores'):
+        record['periodScores']=copy.deepcopy(trial['periodScores'])
+        record['fieldEvidence']['periodScores']=copy.deepcopy(trial['fieldEvidence']['periodScores'])
+    record['halfScores']=copy.deepcopy(trial['halfScores'])
+    record['halfScoreBasis']=trial['halfScoreBasis']
+    record['fieldEvidence']['halfScores']=copy.deepcopy(trial['fieldEvidence']['halfScores'])
+    return True
+
 # Explicit league/feed categories only. Generic NCAA, qualifiers and mixed
 # competition names are not sufficient to infer the sex category.
 ESPN_GENDER={'basketball/nba':'men','basketball/wnba':'women','basketball/mens-college-basketball':'men','basketball/womens-college-basketball':'women'}

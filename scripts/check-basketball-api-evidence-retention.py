@@ -66,6 +66,28 @@ class Retain(unittest.TestCase):
         for r in (old,new):r.update(score=['85','64'],winner=1)
         old['periodScores']=[['20']*4+['5'],['15']*4+['4']]
         self.assertNotIn('halfScores',F['fill'](new,old))
+    def test_detail_projection_exact_id(self):
+        old,new=old_and_new()
+        new['checkedAt']='2026-12-01T04:00:00Z'
+        new['prices']=[1.9,2.0]
+        self.assertTrue(F['project_api_detail_result'](new,old))
+        self.assertEqual(new['halfScores'],[[40,30],[40,30]])
+        self.assertEqual(new['periodScores'],[['20']*4,['15']*4])
+        self.assertEqual(new['fieldEvidence']['halfScores'],old['fieldEvidence']['halfScores'])
+        self.assertEqual(new['fieldEvidence']['periodScores'],old['fieldEvidence']['periodScores'])
+        self.assertEqual(new['prices'],[1.9,2.0])
+        self.assertEqual(new['checkedAt'],'2026-12-01T04:00:00Z')
+        for field,value in [('id','alias-id'),('score',['81','60']),('status','unconfirmed'),('sourceConflicts',True),('halfScores',[[41,30],[39,30]]),('periodScores',[['21','19','20','20'],['15']*4])]:
+            old,new=old_and_new()
+            new[field]=value
+            before=copy.deepcopy(new)
+            self.assertFalse(F['project_api_detail_result'](new,old),field)
+            self.assertEqual(new,before)
+        old,new=old_and_new()
+        old['fieldEvidence']['halfScores']['sourceMatchId']=''
+        before=copy.deepcopy(new)
+        self.assertFalse(F['project_api_detail_result'](new,old))
+        self.assertEqual(new,before)
     def test_invalid_provenance(self):
         for field,bad in [('source','https://example.org'),('basis','unknown'),('sourceMatchId',''),('checkedAt','unknown')]:
             old,new=old_and_new()
