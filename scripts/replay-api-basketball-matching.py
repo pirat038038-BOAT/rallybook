@@ -101,6 +101,59 @@ def source_result_coverage(rows):
             e['verifiedHalfFields']+=int(r.get('halfScoreBasis')=='verified_quarter_sum' and r.get('halfScores')==halves)
     return {group:{**counts,'coveragePct':{k:round(100*v/counts['finalStatusRows'],2) for k,v in counts.items() if k!='finalStatusRows'}} for group,counts in sorted(totals.items())}
 
+def archive_evidence_audit(rows,records,day,cutoff,graded):
+    """Explain gaps without relaxing market validation or importing quotes.
+    Counts are archive-record counts, except distinct fixture/market counts.
+    Use disjoint first-failure categories for each eligible record.
+    """
+    fixtures=P['upcoming'](rows,day,cutoff)
+    reasons=Counter();by_market={m:Counter() for m in P['EXPECTED']}
+    groups={}
+    for q in records:
+        if not isinstance(q,dict):reasons['malformed_record']+=1;continue
+        mid=q.get('matchId')
+        if type(mid) not in (str,int) or mid not in fixtures:reasons['outside_eligible_fixtures']+=1;continue
+        market=q.get('market')
+        if not isinstance(market,str) or market not in P['EXPECTED']:reasons['unsupported_market']+=1;continue
+        c=by_market[market];r=fixtures[mid]
+        if any(not isinstance(q.get(k),str) for k in ('market','selection','phase')) or any(q.get(k) is not None and not isinstance(q.get(k),str) for k in ('stage','observationBasis')) or (q.get('sourceMatchId') is not None and type(q.get('sourceMatchId')) not in (str,int)):
+            why='malformed_fields'
+        elif q.get('selection') not in P['EXPECTED'][market] or q.get('period')!='match':
+            why='selection_or_period'
+        elif q.get('a')!=r['a'] or q.get('b')!=r['b'] or q.get('identityVerified') is False:
+            why='identity_mismatch'
+        elif q.get('phase') not in ('source_display','current','prematch','pre_match') or q.get('inPlay') is True or str(q.get('stage') or '').strip().lower().replace('-','_').replace(' ','_') in ('live','inplay','in_play','open','opening','close','closing','previous','final'):
+            why='non_current_phase'
+        else:
+            line=q.get('line');unit=q.get('unit')
+            if market=='moneyline':line_ok=unit=='winner' and line in (None,'')
+            elif market=='oddEven':line_ok=unit in ('points','winner') and line in (None,'')
+            else:line_ok=unit=='points' and type(line) in (int,float) and -1000<line<1000 and (market!='totals' or line>=0)
+            price=q.get('price');stamp=P['instant'](q.get('checkedAt'));book=q.get('bookmaker');provider=q.get('provider');source=q.get('source')
+            if not line_ok:why='invalid_line_or_unit'
+            elif type(price) not in (int,float) or not 1<price<100000:why='invalid_price'
+            elif not stamp:why='missing_observation_time'
+            elif stamp>cutoff:why='after_audit_cutoff'
+            elif stamp>=P['instant'](r['start']):why='at_or_after_kickoff'
+            elif not isinstance(book,str) or book.strip().casefold() in ('','unknown','not disclosed','not_disclosed','n/a','-','ไม่ระบุ bookmaker'):why='unverified_bookmaker'
+            elif not isinstance(provider,str) or not provider.strip() or not isinstance(source,str) or not source.startswith('https://'):why='missing_provenance'
+            else:
+                why='eligible_observation'
+                if market in ('moneyline','oddEven'):line=''
+                k=(mid,market,line,provider,book.strip().casefold(),source,stamp,q.get('phase'),q.get('stage'),q.get('sourceMatchId'),q.get('observationBasis'))
+                groups.setdefault(k,{}).setdefault(q['selection'],set()).add(price)
+        reasons[why]+=1;c[why]+=1
+    pair_states={m:Counter() for m in P['EXPECTED']}
+    valid_pairs=set()
+    for k,legs in groups.items():
+        mid,market=k[:2]
+        if any(len(v)!=1 for v in legs.values()):state='conflicting_prices'
+        elif set(legs)!=P['EXPECTED'][market]:state='incomplete_pair'
+        else:state='complete_pair';valid_pairs.add((mid,market))
+        pair_states[market][state]+=1
+    expected={(mid,m) for mid,v in graded.items() for m,g in v.items() if g in (0,1)}
+    return {'reviewOnly':True,'recordReasons':dict(reasons),'marketRecordReasons':{m:dict(v) for m,v in by_market.items()},'observationGroupStates':{m:dict(v) for m,v in pair_states.items()},'completeFixtureMarketCount':len(valid_pairs),'validatorAgreement':valid_pairs==expected,'recordCountReconciled':sum(reasons.values())==len(records)}
+
 def archive_coverage(rows,records,day,cutoff,links):
     """Read-only complete paired market evidence using the existing validator.
     A source timestamp is an audit cutoff, not evidence of the current time
@@ -112,7 +165,7 @@ def archive_coverage(rows,records,day,cutoff,links):
     def summarize(group):
         n=len(group)
         return {'eligibleFixtures':n,'markets':{market:{**counts,'complete':counts['fresh']+counts['stale'],'completePct':round(100*(counts['fresh']+counts['stale'])/n,2) if n else None,'freshPct':round(100*counts['fresh']/n,2) if n else None} for market,counts in P['summarize'](group).items()}}
-    return {'archiveRecords':len(records),'archiveSha256':fingerprint(records),'canonicalUpcoming':summarize(graded),'matchedUpcoming':summarize(matched)}
+    return {'archiveRecords':len(records),'archiveSha256':fingerprint(records),'canonicalUpcoming':summarize(graded),'matchedUpcoming':summarize(matched),'evidenceAudit':archive_evidence_audit(rows,records,day,cutoff,graded)}
 
 def self_test():
     source=[{'id':'a','status':'FT'},{'id':'b','status':'NS'},{'id':'c','status':'NS'},{'id':'d'}]
@@ -135,6 +188,18 @@ def self_test():
     assert archive_coverage([row],[{**q,'checkedAt':day+'T09:00:00+07:00'} for q in paired],day,cutoff,{})['canonicalUpcoming']['markets']['moneyline']['completePct']==0.0
     assert archive_coverage([{**row,'status':'completed'}],paired,day,cutoff,{})['canonicalUpcoming']['eligibleFixtures']==0
     assert archive_coverage([row,row],paired,day,cutoff,{})['canonicalUpcoming']['eligibleFixtures']==0
+    evidence=audit['evidenceAudit']
+    assert evidence['validatorAgreement'] and evidence['recordCountReconciled']
+    assert evidence['recordReasons']=={'eligible_observation':2}
+    assert evidence['observationGroupStates']['moneyline']=={'complete_pair':1}
+    mixed=paired[:1]+[{**paired[1],'bookmaker':'Unknown'},{**paired[1],'checkedAt':day+'T09:00:00+07:00'},{**paired[1],'market':'other'},{**paired[1],'matchId':'outside'},None]
+    diag=archive_coverage([row],mixed,day,cutoff,{})['evidenceAudit']
+    assert diag['validatorAgreement'] and diag['recordCountReconciled']
+    assert diag['recordReasons']=={'eligible_observation':1,'unverified_bookmaker':1,'after_audit_cutoff':1,'unsupported_market':1,'outside_eligible_fixtures':1,'malformed_record':1}
+    assert diag['observationGroupStates']['moneyline']=={'incomplete_pair':1}
+    conflict=archive_coverage([row],paired+[{**paired[0],'price':2.1}],day,cutoff,{})['evidenceAudit']
+    assert conflict['validatorAgreement'] and conflict['observationGroupStates']['moneyline']=={'conflicting_prices':1}
+    print('PASS archive evidence audit: first-failure reasons and independent pair reconciliation')
     print('PASS archived market coverage: paired evidence, cutoff, denominator and duplicate guards')
     good={'leagueId':'116','sourceStatus':'FT','status':'completed','score':[80,70],'scoreBasis':'provider_reported','periodScores':[[0,40,0,40],[0,35,0,35]],'halfScores':[[40,35],[40,35]],'halfScoreBasis':'verified_quarter_sum'}
     fields=source_result_coverage([good,{**good,'periodScores':None},{**good,'score':[70,70]},{**good,'sourceStatus':'NS'}])['NCAA Men']
