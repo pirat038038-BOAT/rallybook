@@ -695,6 +695,20 @@ TEAM_ALIASES['basketball'].setdefault('wncaab',[]).extend([
  ('Texas (W)','Texas Longhorns'),('Louisville (W)','Louisville Cardinals'),
  ('Oregon (W)','Oregon Ducks'),('Southern (W)','Southern Jaguars')])
 
+# Dec 5 retained Football-Data.org FL1 fixtures corroborate the short
+# MoviOdds names at the same kickoff. Scope to French Ligue 1 only.
+# Cross-provider duplicates remain quarantined by the unique-link check.
+TEAM_ALIASES['football'].setdefault('franceligue1',[]).extend([
+ ('Lille','Lille OSC'),('Auxerre','AJ Auxerre'),
+ ('Strasbourg','RC Strasbourg Alsace'),('Lorient','FC Lorient'),
+ ('Monaco','AS Monaco FC','AS Monaco'),('Angers','Angers SCO'),
+ ('Le Mans','Le Mans FC'),('Lens','Racing Club de Lens','RC Lens'),
+ ('Le Havre','Le Havre AC'),('Troyes','ES Troyes AC'),
+ ('Lyon','Olympique Lyonnais'),('Rennes','Stade Rennais FC 1901','Stade Rennais'),
+ ('Brest','Stade Brestois 29'),('Marseille','Olympique de Marseille'),
+ ('Nice','OGC Nice'),('Toulouse','Toulouse FC'),
+ ('PSG','Paris Saint-Germain FC','Paris Saint-Germain')])
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
@@ -703,7 +717,7 @@ COUNTRY_LEAGUES={'football':{
  'NL':{'eredivisie':'netherlandseredivisie'},
  'IT':{'seriea':'italyseriea'},
  'DE':{'2bundesliga':'germanybundesligaii','bundesliga':'germanybundesligai'},
- 'FR':{'ligue2':'franceligue2'},
+ 'FR':{'ligue1':'franceligue1','ligue2':'franceligue2'},
  'ES':{'laliga':'spainlaliga','laliga2':'spainsegunda'},
  'england':{'nationalleague':'englandnationalleague'}}}
 def league_keys(row,sport=None):

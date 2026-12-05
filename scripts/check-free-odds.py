@@ -2377,3 +2377,25 @@ for provider in ('ESPN','Betapilive','Scores24','AiScore','API-Football'):
 assert bind_turkey_review(m,[{**r,'kickoffConfirmed':True}])['id']==r['id']
 
 print('PASS retained Turkish group 1 fixture and eight ambiguity/context safeguards')
+
+
+# Retained FL1 evidence: independent Football-Data.org fixture names,
+# and observed primary competition label Ligue 1 with country France.
+for i,(h,a,x,y,kick) in enumerate([
+ ('Lille','Auxerre','Lille OSC','AJ Auxerre','2026-12-05T16:15:00Z'),
+ ('Strasbourg','Lorient','RC Strasbourg Alsace','FC Lorient','2026-12-05T19:45:00Z'),
+ ('Monaco','Angers','AS Monaco FC','Angers SCO','2026-12-05T19:45:00Z'),
+ ('Paris FC','Le Mans','Paris FC','Le Mans FC','2026-12-05T19:45:00Z'),
+ ('Lens','Le Havre','Racing Club de Lens','Le Havre AC','2026-12-05T19:45:00Z'),
+ ('Troyes','Lyon','ES Troyes AC','Olympique Lyonnais','2026-12-06T14:00:00Z'),
+ ('Rennes','Brest','Stade Rennais FC 1901','Stade Brestois 29','2026-12-06T16:15:00Z'),
+ ('Marseille','Nice','Olympique de Marseille','OGC Nice','2026-12-06T19:45:00Z'),
+ ('Toulouse','PSG','Toulouse FC','Paris Saint-Germain FC','2026-12-04T19:45:00Z')]):
+ m=dict(id=str(i),league='France Ligue 1',home=h,away=a,kickoff_utc=kick)
+ r=dict(id='espn-football-fl1-'+str(i),provider='ESPN',a=x,b=y,competition='Ligue 1',country='France',start=kick)
+ def bind_fl1(rows):return M['resolve_board']([m],rows,'football',{})[1].get(m['id'])
+ assert bind_fl1([r])['id']==r['id']
+ for wrong in ({'country':'Algeria'},{'country':''},{'competition':'Ligue 2'},{'competition':'Ligue 1 Women'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']}):
+  assert not bind_fl1([{**r,**wrong}]),wrong
+ assert not bind_fl1([r,{**r,'id':'scores24-football-fl1-'+str(i)}])
+print('PASS nine retained French Ligue 1 name pairs and country, scope, duplicate guards')
