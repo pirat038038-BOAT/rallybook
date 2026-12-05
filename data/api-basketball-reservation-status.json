@@ -3,6 +3,8 @@
   "reservedAt": "2026-12-05T08:08:17.057308+00:00",
   "reservedHour": "2026-12-05T08",
   "reserved": 2,
-  "status": "reserved_not_confirmed",
-  "recordedAt": "2026-12-05T08:08:17.058217+00:00"
+  "status": "collector_returned",
+  "recordedAt": "2026-12-05T08:08:27.053233+00:00",
+  "collectorStatus": "games_only_no_mapped_odds_target",
+  "requests": 2
 }
