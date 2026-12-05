@@ -6,13 +6,14 @@ from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist'
 PENDING_ESPN=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['pending_espn_fixture']
 R=runpy.run_path(str(ROOT/'scripts/report-odds-freshness.py'))
+BADMINTON_BINDING=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['row_binding_matches']
 SPORTS=('football','basketball','volleyball','badminton')
 PROVIDERS={'football':{'MoviOdds','API-Football'},'basketball':{'MoviOdds','API-Basketball'},'volleyball':{'MoviOdds','API-Volleyball'},'badminton':{'MoviOdds'}}
 def valid_price(v):return type(v) in (int,float) and 1<v<100000
 def complete_existing(row,sport,now):
     q=row.get('priceInfo') or {};s=q.get('sides') or []
     t=R['instant'](q.get('checkedAt'))
-    if sport=='badminton' and (q.get('identityVerified') is not True or q.get('rowBinding') and q['rowBinding']!={k:row.get(k) for k in ('id','aId','bId','start')} or [v.get('price') for v in s if isinstance(v,dict)]!=row.get('prices')):return None
+    if sport=='badminton' and (q.get('identityVerified') is not True or not BADMINTON_BINDING(row,q) or [v.get('price') for v in s if isinstance(v,dict)]!=row.get('prices')):return None
     if not t or t>now or R['historical'](q) or not R['observation_is_current'](q) or R['quote_stage'](q)=='inplay' or q.get('market')!='match_winner' or q.get('identityVerified') is False or len(s)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price')) for x in s):return None
     name=R['named_book'](s[0])
     if not name or R['named_book'](s[1])!=name or q.get('sameBookmaker') is False:return None
