@@ -158,3 +158,62 @@ assert gap(dict(active,priceQuotes=[dict(live,inPlay=False)]),'volleyball',clock
 assert gap(dict(active,priceQuotes=[dict(live,checkedAt='2026-11-16T23:59:59Z')]),'volleyball',clock)==2
 assert gap(dict(active,priceQuotes=[dict(live,sides=[dict(price=1.8,bookmaker='null'),dict(price=2.1,bookmaker='null')])]),'volleyball',clock)==2
 print('PASS volleyball recovery priority rejects wrong phase, conflicting evidence, invalid kickoff and non-current quotes')
+
+# Volleyball odds-board parsing and binding: offline source fixture with
+# synthetic named bookmaker quotes, never a new published price.
+import runpy
+S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
+C=runpy.run_path(str(ROOT/'scripts/sports-context.py'))
+board=json.loads((ROOT/'data/scores24-fixtures/volleyball.json').read_text())
+group=board['state']['data']['data'][0]
+event=copy.deepcopy(group['matches'][0])
+event.update(isFinished=False,isLive=False,status={'name':'not started','code':'0'},markets=[
+ {'name':'w1','value':1.8,'bookmaker':{'name':'One'}},
+ {'name':'w2','value':2.1,'bookmaker':{'name':'One'}},
+ {'name':'w1','value':1.7,'bookmaker':{'name':'Two'}},
+ {'name':'w2','value':2.3,'bookmaker':{'name':'Two'}}])
+m=S['normalize'](event,group['league'],'volleyball',stamp)
+url='https://scores24.live/en/volleyball/odds'
+quotes=S['badminton_board_quotes'](event,m,url,stamp,sport='volleyball')
+assert len(quotes)==2 and all(q['identityVerified'] and q['sourceMatchId']==str(event['id']) for q in quotes)
+assert not S['badminton_board_quotes'](dict(event,markets=[event['markets'][0],event['markets'][3]]),m,url,stamp,sport='volleyball')
+conflicted=dict(event,markets=event['markets'][:2]+[dict(event['markets'][0],value=1.9)])
+assert not S['badminton_board_quotes'](conflicted,m,url,stamp,sport='volleyball')
+m['priceQuotes']=quotes
+tree=ast.parse((ROOT/'scripts/refresh-sports-context.py').read_text())
+nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('signature','merge_badminton_board','merge_volleyball_board','odds_page','queries')]
+env={'C':C,'S':S,'dt':dt,'json':json,'re':__import__('re')}
+exec(compile(ast.Module(body=nodes,type_ignores=[]),'volleyball-board-test','exec'),env)
+signature=env['signature']; merge=env['merge_volleyball_board']
+def attempt(rows):
+ state={'offers':{}}
+ doc={'sport':'volleyball','matches':rows}
+ index={}
+ for item in rows:index.setdefault(signature(item),[]).append(item)
+ result=merge(m,{('volleyball',m['date']):(None,doc)},index,state)
+ return result,state
+bound=copy.deepcopy(m);bound['priceQuotes']=[]
+result,state=attempt([bound])
+assert result=='quotes_recovered' and len(state['offers'][bound['id']])==2
+assert all(q['rowBinding']['id']==bound['id'] for q in state['offers'][bound['id']])
+unbound=dict(bound,id='another-provider',sourceContexts=[],priceQuotes=[])
+assert attempt([unbound])==('unbound_alias',{'offers':{}})
+assert attempt([])==('unbound_fixture',{'offers':{}})
+assert attempt([bound,copy.deepcopy(bound)])==('identity_conflict',{'offers':{}})
+assert attempt([dict(bound,status='live')])==('stage_mismatch',{'offers':{}})
+assert attempt([dict(bound,aId='wrong')])==('identity_conflict',{'offers':{}})
+rev=dict(bound,id='bound-cross-provider',a=m['b'],b=m['a'],aId='other-b',bId='other-a',priceQuotes=[],sourceContexts=[dict(m['sourceContexts'][0],teamIds=[m['bId'],m['aId']])])
+result,state=attempt([rev])
+assert result=='quotes_recovered'
+assert state['offers'][rev['id']][0]['sides']==quotes[0]['sides'][::-1]
+assert state['offers'][rev['id']][0]['teamIds']==[m['bId'],m['aId']]
+other=copy.deepcopy(event);other['id']=str(event['id'])+'1'
+collision=copy.deepcopy(event);collision['teams'][0]['name']='Conflicting team'
+testboard=copy.deepcopy(board)
+testboard['state']['data']['data']=[dict(group,matches=[event,other,None,collision,event,other])]
+payload=('window.__REACT_QUERY_STATE__=JSON.parse('+json.dumps(json.dumps({'queries':[testboard]}))+');').encode()
+rejected=[];audit={}
+rows=env['odds_page'](payload,'volleyball','2026-11-15',url,stamp,rejected,audit)
+assert len(rows)==1 and rows[0]['id']=='scores24-volleyball-'+str(other['id'])
+assert len(rejected)==3 and audit['conflictingFixtureIds']==1 and audit['acceptedFixtures']==1
+print('PASS volleyball board same-bookmaker quotes, exact source binding, reverse orientation, ambiguity quarantine and malformed-row isolation')
