@@ -400,6 +400,25 @@ assert(footballMarkets.includes('<th>Asian Handicap</th><td>1 / 10 (10.0%)')&&fo
 assert(footballMarkets.includes('&lt;probe&gt;')&&footballMarkets.includes('ราคาเก่า 2'));
 assert(fbCoverage.includes('<th>Asian Handicap</th><td>—</td>'));
 console.log('PASS separate named Asian, generic handicap and source rejection counts in football coverage');
+
+{
+ const shape='match_or_absent|prematch|label=home_name_signed_negative|side=home_marker|n2=unsigned_number|line=split_line|handicap=signed_negative';
+ const mapping={eligible:1578,states:{matched:160,supplemental:1007,review_only:41,unmatched:370},lineMarketAudit:{date:'2026-12-05',rejectedSelectionShapes:{'asian handicap':{counts:{[shape]:5,'<PRIVATE>':2},otherCount:3},'private source':{counts:{[shape]:9}}}}};
+ const report={targetPctEachMarket:80,footballMapping:mapping,coverage:{football:{matches:308,marketCoverage:{'1x2':{recordedFullMatchCount:112,freshFullMatchCount:61},totals:{recordedFullMatchCount:308,freshFullMatchCount:309}},explicitAsianHandicap:{recordedFullMatchCount:35,freshFullMatchCount:35}}}};
+ const view=S.footballCoverageHtml(report);
+ assert(view.includes('1167 / 1578 (74.0%)'));
+ assert(view.includes('ฐานหลัก 247 คู่'));
+ assert(view.includes('<th>1X2</th><td>135</td><td>186</td>'));
+ assert(view.includes('<th>Asian Handicap</th><td>212</td><td>212</td>'));
+ assert(view.includes('<th>Over/Under</th><td>0</td><td>—</td>'));
+ assert(view.includes(shape)&&view.includes('รูปแบบอื่นที่ตัวเก็บข้อมูลรวมไว้</td><td>3'));
+ assert(!view.includes('PRIVATE')&&!view.includes('private source'));
+ assert(!S.footballCoverageHtml({...report,footballMapping:{...mapping,states:{...mapping.states,matched:161}}}).includes('รายการต้นทางที่ระบุตัวตนได้'));
+ assert(!S.footballCoverageHtml({...report,targetPctEachMarket:101}).includes('ช่องว่างถึงเป้าหมาย'));
+ assert(!S.footballCoverageHtml({footballMapping:{lineMarketAudit:{groups:{}}}}).includes('วิเคราะห์รูปแบบราคาที่ปฏิเสธ'));
+ console.log('PASS football mapping denominator, market target gaps, invalid counters and category-only diagnostics');
+}
+
 const mo={id:'mo-football-test',supplemental:true,provider:'MoviOdds',sourceMatchId:'10',start:'2026-12-05T12:00Z',a:'Alpha',b:'Beta',competition:'England Championship'};
 const moDoc={supplementalStandings:{[mo.id]:{sourceMatchId:'10',start:mo.start,names:['Alpha','Beta'],competition:mo.competition,standings:[{rank:3},{rank:6}],previous:[{rank:4},null]}}};
 assert(S.footballOverlayStandings(mo,moDoc).standings[1].rank===6);
