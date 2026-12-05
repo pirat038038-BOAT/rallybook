@@ -1510,6 +1510,30 @@ def football_double_chance_summary(catalog,day):
  return {'date':day.isoformat(),'allMatched':summarize(entries),'todayMatched':summarize(today),
   'basis':'Canonical bindings only; source observations before archive limits, not website coverage.'}
 
+def archived_observation_key(r,sport):
+ ignored={'downloadedAt'}
+ # Verified copies and direct observations are the same price event.
+ if sport=='football' and r.get('provider')=='MoviOdds':
+  ignored.add('originalSupplementalMatchId')
+  if r.get('market') in ('doubleChance','totals','handicap'):ignored.update(('stage','sourceMarketName'))
+ return json.dumps({k:v for k,v in r.items() if k not in ignored},sort_keys=True)
+
+def enrich_reobserved_asian(old,new):
+ # Only an identical archived observation that has just been seen with
+ # explicit market and stage evidence can fill missing metadata. Never
+ # reinterpret generic historical handicap records or change their prices.
+ if old.get('provider')!='MoviOdds' or new.get('provider')!='MoviOdds' or new.get('market')!='handicap' or new.get('sourceMarketName')!='asian handicap':return False
+ if new.get('source')!='https://moviodds.com/odds?sport=soccer' or new.get('observationBasis')!='market_polled_at':return False
+ if not all(isinstance(new.get(k),str) and new[k].strip() for k in ('sourceMatchId','sourceSelectionId')):return False
+ stage={'source_display':'prematch','live':'inplay'}.get(new.get('phase'))
+ if not stage or new.get('stage')!=stage or new.get('period')!=('match' if stage=='prematch' else 'match-inplay'):return False
+ if archived_observation_key(old,'football')!=archived_observation_key(new,'football'):return False
+ if old.get('sourceMarketName') not in (None,'','asian handicap') or old.get('stage') not in (None,'',stage):return False
+ changed=False
+ for k,v in (('sourceMarketName','asian handicap'),('stage',stage)):
+  if old.get(k) in (None,''):old[k]=v;changed=True
+ return changed
+
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
  day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
@@ -1665,28 +1689,23 @@ def import_board(payload,sport,stamp,dist=D):
  # fixtures have their own ID and never alter a canonical match.
  for date,records in added.items():
   p=dist/'odds-history'/sport/(date+'.json.gz');doc=read(p,{'sport':sport,'date':date,'records':[]})
-  def observation_key(r):
-   ignored={'downloadedAt'}
-   # Carry phase/name evidence on new observations; a replay of identical
-   # historical prices must not become a new observation after this upgrade.
-   if sport=='football' and r.get('provider')=='MoviOdds':
-    # A verified copy and a directly returned quote may describe the same
-    # observation. Preserve the first provenance, not a second price event.
-    ignored.add('originalSupplementalMatchId')
-    if r.get('market') in ('doubleChance','totals','handicap'):
-     ignored.update(('stage','sourceMarketName'))
-   return json.dumps({k:v for k,v in r.items() if k not in ignored},sort_keys=True)
-  seen={observation_key(r) for r in doc['records']};new_count=0
+  seen=defaultdict(list)
+  for r in doc['records']:seen[archived_observation_key(r,sport)].append(r)
+  new_count=0;enriched_count=0
   for r in records:
-   k=observation_key(r)
-   if k not in seen:doc['records'].append(r);seen.add(k);counts['newRecords']+=1;new_count+=1
-  # Same archive schema, preserving every previously verified observation.
+   k=archived_observation_key(r,sport)
+   if not seen.get(k):
+    doc['records'].append(r);seen[k].append(r);counts['newRecords']+=1;new_count+=1
+   elif sport=='football' and len(seen[k])==1 and enrich_reobserved_asian(seen[k][0],r):
+    enriched_count+=1
+  # Same archive schema, preserving every previously verified price event.
   doc['records'].sort(key=lambda r:(r['matchId'],r['market'],str(r.get('line')),r['selection'],r['checkedAt']))
-  # Never let supplemental growth exceed the existing publisher's asset cap.
-  # Existing archive remains untouched when this date cannot safely be added.
-  if new_count and len(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>6*1024*1024:
+  # Existing archive remains untouched if the updated asset exceeds its cap.
+  if (new_count or enriched_count) and len(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))>6*1024*1024:
    counts['archiveLimitDates']+=1;counts['newRecords']-=new_count;continue
-  if new_count:save(p,doc)
+  if new_count or enriched_count:
+   save(p,doc)
+   if enriched_count:counts['asianMetadataEnriched']+=enriched_count
  # Preserve prior source-only fixtures if the board no longer quotes them.
  # If a source ID returns with a changed identity, hide the old row, retaining
  # its immutable price history. Never mark an absent board fixture cancelled.
