@@ -1472,3 +1472,27 @@ for i,(league,comp,h,a,x,y,clock,country,wrong) in enumerate([
  if i==1:
   assert not lookup(m,[{**r,'a':'Real Sociedad'}])
 print('PASS four further country and division scoped football fixture reviews')
+
+
+# The Dec 5 10:13 ICT audit identifies split-label and split-line shapes.
+# These synthetic cases validate the numerical agreement required before
+# accepting them; the audit alone does not establish actual numeric values.
+midpoint=M['football_split_midpoint']
+for value,expect in [('2,2.5',2.25),('2.5/3',2.75),('-0.5,-1',-0.75),('0,-0.5',-0.25),('0,+0.5',0.25),('2,3',None),('-0.5,+0.5',None),('-0.5,1',None),('2.25,2.75',None),('2,2.5,3',None),('2,2',None),(2.25,None)]:
+ assert midpoint(value)==expect,(value,expect)
+for side in ('Over','Under'):
+ base={**dc_quote(''),'group_name':'Goal Line','side':side,'line':'2,2.5','handicap':2.25}
+ r=M['market_row'](base,dc_match,dc_row,'football',dc_stamp)
+ assert r and r['selection']==side and r['line']==2.25 and r['unit']=='goals'
+ for changed in ({'handicap':None},{'handicap':2.75},{'line':'2,3'},{'label':'Team Total'},{'group_name':'Alternative Goal Line'},{'group_name':'Alternative Team Total Goals'},{'period':'half-1'}):
+  assert not M['market_row']({**base,**changed},dc_match,dc_row,'football',dc_stamp),changed
+for group in ('Asian Handicap','Alternative Asian Handicap'):
+ for side,label,line,selection in [('Home FC','-0.5,-1',-0.75,'A'),('Away FC','+0.5,+1',0.75,'B')]:
+  base={**dc_quote(label),'group_name':group,'side':side,'line':line,'handicap':line}
+  r=M['market_row'](base,dc_match,dc_row,'football',dc_stamp)
+  assert r and r['selection']==selection and r['line']==-0.75 and r['sourceMarketName']=='asian handicap'
+  rev=M['market_row'](base,dc_match,{**dc_row,'a':'Away FC','b':'Home FC','_movioddsReversed':True},'football',dc_stamp)
+  assert rev and rev['selection']==('B' if selection=='A' else 'A') and rev['line']==0.75
+  for changed in ({'handicap':None},{'line':None},{'line':-line},{'handicap':-line},{'side':'Unknown'},{'label':'0,1'},{'label':'-0.5,1'},{'group_name':'Handicap 2-Way'},{'period':'half-1'}):
+   assert not M['market_row']({**base,**changed},dc_match,dc_row,'football',dc_stamp),changed
+print('PASS independently corroborated football split lines, reverse orientation and rejection controls')
