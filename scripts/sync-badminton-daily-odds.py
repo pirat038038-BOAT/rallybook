@@ -5,7 +5,7 @@ import collections,datetime as dt,gzip,json,pathlib,tempfile,runpy
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TH=ZoneInfo('Asia/Bangkok')
-BADMINTON_BINDING=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['row_binding_matches']
+QUALITY=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
 def instant(v):
  try:
   t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
@@ -27,6 +27,8 @@ def pairs(rows,records,now,diagnostics=None):
   if q.get('dailyBinding')!=binding(row) or (q.get('a'),q.get('b'))!=(row.get('a'),row.get('b')) or q.get('originalSupplementalMatchId'):rejected['identity_binding']+=1;continue
   start=instant(row.get('start'));t=instant(q.get('checkedAt'));download=instant(q.get('downloadedAt'));quoted=instant(q.get('quotedAt'))
   if not start or not t or not download or not quoted or not quoted<=t<=download<=now or not 0<=(now-t).total_seconds()<=3600:rejected['invalid_or_stale_time']+=1;continue
+  if q.get('identityVerified') is False or q.get('sameBookmaker') is False:rejected['explicit_identity_conflict']+=1;continue
+  if not QUALITY['phase_compatible'](row,q):rejected['phase_mismatch']+=1;continue
   phase=q.get('phase')
   if row['status']=='scheduled':
    if not now<start or phase!='source_display' or q.get('period')!='match':rejected['phase_mismatch']+=1;continue
@@ -60,11 +62,11 @@ def apply(doc,archive,now):
  for row in doc['matches']:
   q=recovered.get(row['id'])
   if not q:continue
-  old=row.get('priceInfo');old=old if isinstance(old,dict) else {};t=instant(old.get('checkedAt'));s=old.get('sides') or []
-  verified=old.get('market')=='match_winner' and old.get('identityVerified') is True and old.get('sameBookmaker') is True and len(s)==2 and all(isinstance(x,dict) and valid(x.get('price')) for x in s) and [x['price'] for x in s]==row.get('prices') and isinstance(s[0].get('bookmaker'),str) and s[0]['bookmaker'].strip().casefold() not in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') and s[0]['bookmaker']==s[1].get('bookmaker')
-  if not BADMINTON_BINDING(row,old):verified=False
-  phase=str(old.get('phase') or '').lower()
-  compatible=(row['status']=='live' and phase in ('live','inplay','in_play')) or (row['status']=='scheduled' and phase in ('prematch','pre_match','source_display','current'))
+  old=row.get('priceInfo');old=old if isinstance(old,dict) else {};t=instant(old.get('checkedAt'))
+  # Keep a newer selected observation only when the same quality validator
+  # accepts its source, binding, displayed pair, phase and observation time.
+  verified=QUALITY['selected_quote_state'](row,now) in ('fresh','stale')
+  compatible=QUALITY['phase_compatible'](row,old)
   quotes=row.get('priceQuotes');quotes=quotes if isinstance(quotes,list) else []
   if q not in quotes:
    row['priceQuotes']=[x for x in quotes if not (isinstance(x,dict) and x.get('dailyArchiveBridge') is True and x.get('provider')=='MoviOdds' and x.get('stage')==q['stage'])]+[q];changed+=1

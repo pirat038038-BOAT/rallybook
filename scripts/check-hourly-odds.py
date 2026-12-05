@@ -1116,3 +1116,24 @@ for bad_quote in (dict(bound,phase='live',stage='prematch'),dict(bound,phase='li
   assert Q['fresh_state'](fixture,audit_now,[bad_quote])=='unverified'
 assert Q['selected_quote_state'](dict(row,priceInfo=dict(bound,phase='source_display',stage='pre-match',inPlay=False)),audit_now)=='fresh'
 print('PASS: badminton board/archive phase compatibility and explicit historical observation exclusions')
+
+# Archive projection must not promote an explicitly rejected source
+# observation to identityVerified=True, or preserve a newer wrong-stage pair.
+SYNC=runpy.run_path(str(ROOT/'scripts/sync-badminton-daily-odds.py'))
+sync_row=badminton_row('sync',provider='Betapilive')
+sync_bind=SYNC['binding'](sync_row)
+sync_records=[{'matchId':'sync','market':'moneyline','unit':'winner','line':'','period':'match','phase':'source_display','provider':'MoviOdds','source':'https://moviodds.com/odds?sport=badminton','bookmaker':'bet365','observationBasis':'market_polled_at','a':'Alpha','b':'Beta','dailyBinding':sync_bind,'sourceMatchId':'m1','sourceMarketGroupId':'g1','sourceSelectionId':side,'selection':side,'price':price,'quotedAt':audit_stamp,'checkedAt':audit_stamp,'downloadedAt':audit_stamp} for side,price in [('A',1.8),('B',2.1)]]
+assert 'sync' in SYNC['pairs']([sync_row],sync_records,audit_now)
+for flag in ({'identityVerified':False},{'sameBookmaker':False},{'stage':'live'},{'inPlay':True}):
+ diag={}
+ assert not SYNC['pairs']([sync_row],[dict(sync_records[0],**flag),sync_records[1]],audit_now,diag)
+ assert diag['rejectedRecords'].get('explicit_identity_conflict',0)+diag['rejectedRecords'].get('phase_mismatch',0)==1
+newer=dict(board_quote,checkedAt='2026-12-05T10:10:00+07:00',stage='live',sameBookmaker=True)
+doc={'sport':'badminton','date':'2026-12-05','matches':[dict(sync_row,prices=[1.8,2.1],priceInfo=newer)]}
+archive={'sport':'badminton','date':'2026-12-05','records':sync_records}
+result=SYNC['apply'](doc,archive,audit_now)
+assert result['filledMatches']==1 and result['newerRetained']==0
+assert doc['matches'][0]['priceInfo']['provider']=='MoviOdds'
+doc={'sport':'badminton','date':'2026-12-05','matches':[dict(sync_row,prices=[1.8,2.1],priceInfo=dict(newer,stage='prematch'))]}
+assert SYNC['apply'](doc,archive,audit_now)['newerRetained']==1
+print('PASS: badminton archive bridge rejects explicit negative identity and contradictory stage evidence')
