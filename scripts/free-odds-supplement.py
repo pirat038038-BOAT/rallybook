@@ -629,6 +629,27 @@ TEAM_ALIASES['football'].setdefault('coupedefrance',[]).extend([
  ('Riviera FC','Riviera'),('Monaco','AS Monaco'),
  ('Saint-Omer','Pays de Saint-Omer'),('Thaon','ES Thaon'),
  ('US Reipertswiller','Reipertswiller')])
+# Retained Dec 5 11:18 ICT source catalogue and Dec 5 primary board.
+# Senior FA Cup second round only; keep qualifiers and women's/youth cups
+# separate. All club aliases below are scoped to their observed division.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'englishfacup':'englandfacup','spflchampionship':'scotlandchampionship',
+ 'austrianbundesliga':'austriabundesliga'})
+FOOTBALL_PARENT_SCOPES.update({'englishfacupsecondround':'englandfacup'})
+for division,aliases in {
+ 'englandfacup':[('Cheltenham','Cheltenham Town'),('Exeter','Exeter City'),('Stockport','Stockport County'),('Rotherham','Rotherham United'),('Shrewsbury','Shrewsbury Town')],
+ 'englandchampionship':[('Cardiff','Cardiff City'),('Norwich','Norwich City'),('West Brom','West Bromwich Albion'),('Wolverhampton','Wolverhampton Wanderers')],
+ 'englandnationalleague':[('Southend','Southend United'),('Boston Utd','Boston United')],
+ 'eflleaguetwo':[('Tranmere','Tranmere Rovers')],
+ 'vietnamvleague2':[('Dai Hoc Van Hien','Van Hien University'),('CLB Bong da Hue','Hue')],
+ 'bangladeshpremierleague':[('Dhaka Abahani','Abahani Limited Dhaka')],
+ 'saudiarabiaproleague':[('Al Hazm','Al Hazem')],
+ 'austriabundesliga':[('Hartberg','TSV Hartberg')],
+ 'danishsuperliga':[('AGF Aarhus','AGF')],
+ 'southafricanpremiership':[('Polokwane City','Polokwane City FC'),('Sekhukhune United','Sekhukhune United FC')],
+ 'malaysiasuperleague':[('DPMM FC','Brunei DPMM')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
 # Two retained 5 Dec 11:18 ICT single-candidate Czech top-flight reviews.
 # Scope club-name variants to the already normalized Czech Chance League.
 TEAM_ALIASES['football'].setdefault('czechchancefirstleague',[]).extend([
