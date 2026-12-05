@@ -18,9 +18,20 @@ def ident(v):
  v=label(v)
  if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',v):raise ValueError('Invalid stable source ID')
  return v
+def approved_source(value):
+ # Only public tournament evidence may be written into the public archive.
+ # Reject query/fragment credentials, custom ports and path traversal.
+ source=label(value)
+ if any(ord(c)<33 or ord(c)==127 for c in source) or '\\' in source:raise ValueError('Invalid tournament source URL')
+ u=urllib.parse.urlsplit(source)
+ if u.scheme!='https' or u.hostname not in HOSTS or u.username is not None or u.password is not None or u.port is not None or u.query or u.fragment or '?' in source or '#' in source:
+  raise ValueError('Not an approved public tournament source URL')
+ path=u.path
+ if not re.fullmatch(r'/tournament/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?',path):raise ValueError('Invalid tournament source path')
+ return source
+
 def normalize(x,now):
- source=label(x['source']);u=urllib.parse.urlsplit(source)
- if u.scheme!='https' or u.hostname not in HOSTS or u.username or u.password or not u.path.startswith('/tournament/'):raise ValueError('Not an approved tournament source URL')
+ source=approved_source(x['source'])
  observed=stamp(x['checkedAt']);start=stamp(x['start']).astimezone(TZ)
  if observed>now:raise ValueError('Future observation')
  if x['status'] not in ('scheduled','postponed','cancelled'):raise ValueError('Only explicit fixture status is supported')
@@ -38,12 +49,12 @@ def normalize(x,now):
  return {'id':'bwf-badminton-'+event+'-'+match,'provider':'BWF import','source':source,'checkedAt':observed.isoformat(),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':' / '.join(an),'b':' / '.join(bn),'aId':'+'.join(sorted(ai)),'bId':'+'.join(sorted(bi)),'competition':label(x['competition']),'country':label(x['country']),'countryBasis':'league','gender':gender,'discipline':discipline,'category':category,'round':label(x['round']) if x.get('round') else '', 'status':x['status'],'statusDetail':'authorized order-of-play import','score':[None,None],'winner':None,'periodScores':[[],[]],'prices':[None,None],'priceQuotes':[],'sourceContexts':[],'sourceEventId':event,'sourceMatchId':match}
 def load(path,now):
  path=pathlib.Path(path)
- if not path.exists():return [],{'provider':'BWF import','status':'not_configured','matches':0,'date':None}
+ if not path.exists() and not path.is_symlink():return [],{'provider':'BWF import','status':'not_configured','matches':0,'date':None}
  try:
-  if path.stat().st_size>10000000:raise ValueError('Export too large')
+  if path.is_symlink() or not path.is_file() or path.stat().st_size>10000000:raise ValueError('Invalid export path or size')
   payload=json.loads(path.read_text(encoding='utf-8-sig'))
-  if payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('matches'),list):raise ValueError('Expected authorized schema 1 export')
- except (OSError,ValueError,TypeError,AttributeError) as e:return [],{'provider':'BWF import','status':'failed','matches':0,'date':None,'error':str(e)}
+  if type(payload.get('schema')) is not int or payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('matches'),list):raise ValueError('Expected authorized schema 1 export')
+ except (OSError,ValueError,TypeError,AttributeError) as e:return [],{'provider':'BWF import','status':'failed','matches':0,'date':None,'error':'Invalid authorized export: '+type(e).__name__}
  # Keep invalid observations scoped to their exact event/match identity.
  # A malformed newer update cannot silently resurrect an older schedule.
  grouped=collections.defaultdict(list);invalid=collections.defaultdict(list)
