@@ -2284,6 +2284,11 @@ def football_retained_mapping_replay(doc,dist,stamp):
     if reason in ('kickoff_review_required','kickoff_outside_window'):date_gaps[date.isoformat()]['kickoffReview']+=1
    e=football_duplicate_evidence(m,index)
    if e:
+    if state=='matched':
+     # Same evidence used by the duplicate audit, with a bounded list
+     # of distinct candidate details. Never transfer the old price ID.
+     prior_review[-1]['duplicateEvidence']=e
+     prior_review[-1]['reviewCandidates']=football_duplicate_candidate_details(m,index)
     duplicates[e['classification']]+=1;duplicate_leagues[m['league']]+=1
     # Aggregate review priorities only. Exact kickoff alone cannot authorize
     # merging IDs, even if both providers agree on the club names.

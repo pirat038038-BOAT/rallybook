@@ -2659,3 +2659,29 @@ for i,(h,a,x,y,kick) in enumerate([
   assert not bind_ded([{**r,**wrong}]),wrong
  assert not bind_ded([r,{**r,'id':'scores24-football-ded-'+str(i)}])
 print('PASS Dutch Eredivisie scoped full club names and duplicate guards')
+
+
+# A newly discovered duplicate can invalidate a previously bound ID.
+# Preserve both exact candidate IDs and their review evidence without
+# transferring the archived price or selecting the former ID by default.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp)
+ day='2026-12-05';kick=day+'T15:30:00Z'
+ m=dict(sourceMatchId='204331310',home='Willem II',away='Feyenoord',league='Netherlands Eredivisie',kickoffUtc=kick,state='matched',matchId='betapilive-football-6a35905e5e99bd05c63ee4d1',sourceContext={})
+ r=dict(id=m['matchId'],provider='Betapilive',a='Willem II',b='Feyenoord',competition='Netherlands. Eredivisie',country='Netherlands',start=kick)
+ s=dict(id='espn-football-review-test',provider='ESPN',a='Willem II',b='Feyenoord Rotterdam',competition='Eredivisie',country='Netherlands',start=kick)
+ p=dist/'sports-daily'/'football'/(day+'.json.gz')
+ M['save'](p,{'sport':'football','date':day,'matches':[r,s]})
+ raw=p.read_bytes()
+ doc={'sport':'football','checkedAt':day+'T08:19:59Z','sourceCatalog':[m]}
+ snapshot=copy.deepcopy(doc)
+ report=M['football_retained_mapping_replay'](doc,dist,M['instant'](day+'T09:00:00Z'))
+ review=report['priorCanonicalReview']
+ assert review['total']==1 and not review['truncated']
+ e=review['entries'][0]
+ assert e['reason']=='ambiguous_scoped_identity' and e['previousMatchId']==r['id'] and e['candidateMatchId'] is None
+ assert e['duplicateEvidence']['allExactKickoff'] and e['duplicateEvidence']['classification']=='cross_provider_candidates'
+ assert {c['matchId'] for c in e['reviewCandidates']}=={r['id'],s['id']}
+ assert report['combinedIdentityScenario']['stableCanonical']==0 and report['combinedIdentityScenario']['scenarioCombined']==0
+ assert p.read_bytes()==raw and doc==snapshot
+print('PASS prior canonical duplicate evidence retains both IDs without price transfer')
