@@ -1106,7 +1106,7 @@ def basketball_reviewed_schedule_proposals(valid,primary):
  return proposals
 
 # Retained CI 47480246142: both team identities independently recognized
-# by existing scoped aliases. Bind only the eight explicitly reviewed events.
+# by existing scoped aliases. Bind only explicitly reviewed event IDs.
 BASKETBALL_REVIEWED_NCAA_PAIRS={
  # CI 47480594339: exact scheduled event crosswalks; one existing team alias
  # and one manually reviewed unambiguous school-name variant. Event-specific only.
