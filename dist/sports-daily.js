@@ -318,6 +318,15 @@ function footballCoverageHtml(report) {
    if(leagues.length)html+='<ul>'+leagues.map(([k,v])=>'<li>'+esc(k)+': '+v+'</li>').join('')+'</ul>';
   }
  }
+ const api=report?.footballApiReadiness;
+ const apiModes={disabled:'ยังไม่เปิดใช้',private_probe:'ตรวจสอบการเชื่อมต่อเท่านั้น (ไม่เผยแพร่ราคา)',approved_supplement:'อนุญาตให้ใช้เป็นแหล่งเสริม'};
+ const apiStates={ok:'ตรวจสอบสำเร็จ',stopped:'หยุดตามเงื่อนไขผู้ให้บริการ',failed:'ตรวจสอบไม่สำเร็จ',started:'เริ่มตรวจสอบ',not_checked_today:'ยังไม่ตรวจสอบในวัน UTC นี้',disabled:'ไม่ได้เปิดใช้'};
+ if(api&&Object.hasOwn(apiModes,api.mode)&&Object.hasOwn(apiStates,api.status)){
+  html+='<h4>API-Football</h4><p>'+apiModes[api.mode]+' · '+apiStates[api.status]+(api.attemptedAt?' · '+esc(api.attemptedAt):'')+'</p>';
+  if(count(api.reservedToday)&&count(api.internalDailyCap)&&api.reservedToday<=api.internalDailyCap)html+='<p>จองโควตาภายในวัน UTC: '+api.reservedToday+' / '+api.internalDailyCap+' ครั้ง'+(count(api.remainingInternalDaily)?' · เหลือ '+api.remainingInternalDaily:'')+' (ไม่ใช่โควตาที่ผู้ให้บริการรับรอง)</p>';
+  if(api.mode==='private_probe'&&count(api.probePages)&&count(api.probePageResults))html+='<p>ผลตรวจสอบต้นทาง: '+api.probePages+' หน้า · หน้าแรก '+api.probePageResults+' รายการ'+(count(api.providerRemainingAtProbe)?' · โควตาตามผลตรวจ '+api.providerRemainingAtProbe:'')+' · ยังไม่ใช่ข้อมูลราคาที่นำเข้า</p>';
+  if(api.providerDayBlocked===true)html+='<p>ผู้ให้บริการจำกัดการเรียก API วันนี้</p>';
+ }
  const fresh=report?.footballSourceFreshness,quota=report?.quotaSlotStatus;
  const freshnessLabels={within_hour:'ข้อมูลต้นทางไม่เกิน 1 ชั่วโมง ณ เวลารายงาน',older_than_hour:'ข้อมูลต้นทางเกิน 1 ชั่วโมง ณ เวลารายงาน',unknown:'ไม่ทราบอายุข้อมูลต้นทาง'};
  if(fresh&&Object.hasOwn(freshnessLabels,fresh.state))html+='<p>สถานะข้อมูล: '+freshnessLabels[fresh.state]+(count(fresh.ageMinutes)?' · '+fresh.ageMinutes+' นาที':'')+'</p>';
