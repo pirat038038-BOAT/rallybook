@@ -55,3 +55,12 @@ with tempfile.TemporaryDirectory() as tmp:
   out=M['import_page'](payload,[source],primary,t,pathlib.Path(tmp))
   assert not out.get('matched') and not out.get('newRecords')
 print('PASS approved archive separate provider/book/time identity, reversed Asian lines and conflicting target IDs')
+
+monitor=runpy.run_path(str(ROOT/'scripts/free-odds-supplement.py'))['football_asian_monitor']
+assert monitor([row],ah,t)=={'recordedFullMatchCount':1,'freshFullMatchCount':1}
+assert monitor([row],ah,t+dt.timedelta(hours=2))=={'recordedFullMatchCount':1,'freshFullMatchCount':0}
+for bad in ([{**q,'sourceMarketName':'handicap'} for q in ah],ah[:1],[ah[0],{**ah[1],'bookmaker':'Different'}]):
+ assert monitor([row],bad,t)=={'recordedFullMatchCount':0,'freshFullMatchCount':0}
+assert monitor([row,dict(row)],ah,t)['recordedFullMatchCount']==0
+assert monitor([row],ah,None) is None
+print('PASS explicit Asian market coverage requires both verified sides and distinguishes archived from recent')

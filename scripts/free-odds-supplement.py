@@ -1,7 +1,7 @@
 """Free-tier odds supplement: one board per sport/hour, tennis as a supplement, no paid calls.
 Reserve before network access using the serialized main workflow. Source rights
 and free-plan confirmation are explicit opt-ins. No secrets in public output."""
-import datetime as dt,gzip,json,os,pathlib,re,subprocess,unicodedata,urllib.request,urllib.error,io,hashlib,tempfile
+import datetime as dt,gzip,json,os,pathlib,re,runpy,subprocess,unicodedata,urllib.request,urllib.error,io,hashlib,tempfile
 from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
@@ -1583,6 +1583,18 @@ def strict_market_metrics(records,ids,markets,stamp):
    'freshFullMatchGapTo80':max(0,needed-b) if n else None,
    'measurement':'presence_only' if market=='correctScore' else 'complete_named_bookmaker_set'}
  return out
+def football_asian_monitor(rows,records,stamp):
+ # Use the exact publication rules on the same archived observations. A
+ # generic two-way handicap or an unmatched pair of prices is insufficient.
+ if stamp is None:return None
+ targets=[{k:r.get(k) for k in ('id','a','b','sourceConflicts')} for r in rows]
+ named=[r for r in records if r.get('market')=='handicap' and r.get('sourceMarketName')=='asian handicap']
+ if named:
+  bridge=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
+  bridge['football_market_quotes'](targets,named,stamp)
+ times=[instant(r['asianHandicapQuote']['checkedAt']) for r in targets if r.get('asianHandicapQuote')]
+ return {'recordedFullMatchCount':len(times),'freshFullMatchCount':sum(0<=(stamp-t).total_seconds()<=3600 for t in times)}
+
 def provider_contributions(records,ids,markets,stamp):
  # Measure unique canonical full-match coverage, not provider board size or
  # number of quotes. Keep provider identity and bookmaker sets separate.
@@ -1657,6 +1669,8 @@ def coverage(report,dist=D):
    v['incrementalCompleteMatchesFromMoviOdds']=max(0,complete.get(k,0)-primary_complete.get(k,0)) if k!='correctScore' else None
    v.update(strict.get(k,{}))
   out[sport]={'matches':n,'marketCoverage':items,'providerFullMatchContributions':provider_metrics,'providerContributionBasis':'canonical matches only; complete same-bookmaker sets; Correct Score presence; exclusivity among named providers, not total quote count','coverageDefinition':'presence and complete comparable named-bookmaker sets reported separately; target uses complete sets except Correct Score; does not prove all lines/bookmakers','targetPctEachMarket':80,'targetMet':all(v['additionalMatchesNeeded']==0 for v in items.values()) if n else None,'targetMetFullMatch':all(v['fullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'targetMetFreshFullMatch':all(v['freshFullMatchGapTo80']==0 for v in strict.values()) if n and len(ids)==n and strict else None,'correctScoreCompleteness':'not verifiable without full source outcome catalog; measured as presence only'}
+  if sport=='football' and day and n==len(fixture['matches']) and history.get('sport')==sport and history.get('date')==day:
+   out[sport]['explicitAsianHandicap']=football_asian_monitor(fixture['matches'],records,stamp)
  return out
 def recovery_queue(fixtures,records,markets,stamp):
  # Read-only planning: complete named-bookmaker snapshots, not isolated
