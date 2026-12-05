@@ -43,6 +43,28 @@ def missing_evidence(f,rows,t,day):
     else:reason='league_present_other_kickoff'
     return {'reason':reason,'countryRows':len(country_rows),'leagueRows':len(league_rows)}
 
+def scoped_alias_pair(f,c):
+    """Existing reviewed provider team-ID names only, never fuzzy aliases."""
+    scope=(M['country_key'](f.get('country')),f.get('leagueId'),f.get('competition'))
+    aliases=I['BASKETBALL_TEAM_ALIASES'].get(scope,{})
+    if not aliases or c.get('competition') not in I['BASKETBALL_SCOPED_LEAGUES'].get(scope,()):return False
+    if not I['basketball_special_scope']({'season':f.get('season')},c,scope):return False
+    teams=c.get('teams')
+    if not isinstance(teams,list) or len(teams)!=2:return False
+    if c.get('reversed'):teams=teams[::-1]
+    changed=False
+    for side,target in zip(('a','b'),teams):
+        name=key(f.get(side));target=key(target)
+        if not name or not target:return False
+        if name==target:continue
+        tid=f.get(side+'Id')
+        alias=aliases.get(tid) if type(tid) is int else None
+        if not alias or (name,target)!=(key(alias[0]),key(alias[1])):return False
+        changed=True
+    return changed
+
+FINAL_REFRESH_PRIORITIES=('exact_pair_refresh_priority','scoped_alias_refresh_priority')
+
 def final_sync_priority(f,c):
     """Read-only queue for independently checking stale canonical finals.
     A priority never authorizes a status change, result or price import.
@@ -57,10 +79,11 @@ def final_sync_priority(f,c):
     explicit=c.get('competition') in I['BASKETBALL_SCOPED_LEAGUES'].get(scope,())
     if explicit and not I['basketball_special_scope'](source,c,scope):return 'scope_conflict_review'
     if not (explicit or I['basketball_country_qualified_league'](source,canonical) or c.get('sameLeague') is True):return 'league_review'
-    if c.get('exactTeams')!=2:return 'team_identity_review'
+    exact=c.get('exactTeams')==2
+    if not exact and not scoped_alias_pair(f,c):return 'team_identity_review'
     if not all(type(f.get(k)) is int and f[k]>0 for k in ('aId','bId')) or f['aId']==f['bId']:return 'source_team_id_review'
     if c.get('score') not in (None,[None,None]):return 'canonical_score_review'
-    return 'exact_pair_refresh_priority'
+    return 'exact_pair_refresh_priority' if exact else 'scoped_alias_refresh_priority'
 
 def lifecycle_reason(f,c):
     """Explain an unresolved single candidate, without treating it as a link."""
@@ -94,6 +117,8 @@ def review(src,can,day,limit=50):
     missing_counts=Counter();missing_scopes=defaultdict(Counter);missing_examples=[]
     lifecycle_counts=Counter();lifecycle_scopes=defaultdict(Counter)
     final_counts=Counter();final_scopes=defaultdict(Counter);final_examples=[]
+    source_ids=Counter(r.get('sourceMatchId') for r in source)
+    source_pairs=Counter(M['identity'](r.get('a'),r.get('b'),r.get('start')) for r in source)
     for f in source:
         scope=(str(f.get('country') or ''),str(f.get('leagueId') or ''),str(f.get('competition') or ''))
         scopes[scope]['source']+=1
@@ -134,6 +159,8 @@ def review(src,can,day,limit=50):
             candidates[0]['lifecycleReason']=reason
             if reason=='source_final_canonical_scheduled':
                 sync=final_sync_priority(f,candidates[0])
+                if sync in FINAL_REFRESH_PRIORITIES and (not f.get('sourceMatchId') or source_ids[f.get('sourceMatchId')]!=1 or source_pairs[M['identity'](f.get('a'),f.get('b'),f.get('start'))]!=1):
+                    sync='duplicate_source_identity_review'
                 final_counts[sync]+=1;final_scopes[scope][sync]+=1
                 candidates[0]['finalSyncPriority']=sync
                 final_examples.append({'priority':sync,'sourceId':f.get('sourceMatchId'),'canonicalId':candidates[0]['id'],'country':scope[0],'leagueId':scope[1],'league':scope[2],'teams':[f.get('a'),f.get('b')],'start':f.get('start')})
@@ -142,11 +169,27 @@ def review(src,can,day,limit=50):
         counts[kind]+=1;scopes[scope][kind]+=1
         if candidates:
             examples.append({'kind':kind,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','country','competition','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates),'candidates':candidates[:3]})
+    # Do not prioritize competing source candidates for the same canonical event.
+    targets=Counter(e['canonicalId'] for e in final_examples)
+    for e in final_examples:
+        old=e['priority']
+        if old not in FINAL_REFRESH_PRIORITIES or targets[e['canonicalId']]==1:continue
+        new='competing_source_candidate_review'
+        scope=(e['country'],e['leagueId'],e['league'])
+        final_counts[old]-=1;final_counts[new]+=1
+        final_scopes[scope][old]-=1;final_scopes[scope][new]+=1
+        e['priority']=new
+    final_counts=+final_counts
+    for scope in final_scopes:final_scopes[scope]=+final_scopes[scope]
+    downgraded={(e['sourceId'],e['canonicalId']):e['priority'] for e in final_examples}
+    for e in examples:
+        for c in e['candidates']:
+            if 'finalSyncPriority' in c:c['finalSyncPriority']=downgraded[(e['source']['sourceMatchId'],c['id'])]
     priority={'unique_final_score_review':0,'unique_scheduled_review':1,'lifecycle_or_score_review':2,'ambiguous_candidates':3}
     examples.sort(key=lambda e:(priority[e['kind']],-e['candidates'][0]['exactTeams'],e['source']['sourceMatchId'] or ''))
     return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit],
-        'finalSyncReview':{'reviewOnly':True,'counts':dict(final_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(final_scopes.items(),key=lambda p:(-p[1]['exact_pair_refresh_priority'],-sum(p[1].values()),p[0]))][:25],
-        'examples':sorted(final_examples,key=lambda e:(e['priority']!='exact_pair_refresh_priority',e['sourceId'] or ''))[:50]},
+        'finalSyncReview':{'reviewOnly':True,'counts':dict(final_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(final_scopes.items(),key=lambda p:(-sum(p[1][k] for k in FINAL_REFRESH_PRIORITIES),-sum(p[1].values()),p[0]))][:25],
+        'examples':sorted(final_examples,key=lambda e:(e['priority'] not in FINAL_REFRESH_PRIORITIES,e['sourceId'] or ''))[:50]},
         'lifecycleEvidence':{'counts':dict(lifecycle_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(lifecycle_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25]},
         'missingEvidence':{'counts':dict(missing_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(missing_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25],
         'examples':sorted(missing_examples,key=lambda e:(not e['reason'].startswith('exact_pair'),e['sourceId'] or ''))[:20]}}
@@ -191,6 +234,18 @@ def self_test():
     assert check(f,[scheduled,{**scheduled,'id':'duplicate'}])=={}
     assert check(f,[{**scheduled,'sourceConflicts':['bad']}])=={}
     assert check(f,[r])=={}
+    tr={**f,'country':'Turkey','leagueId':'102','competition':'TBL','season':'2026-2027','a':'CO Basket','aId':3191,'b':'Buyukcekmece','bId':1268}
+    tr_row={**scheduled,'country':'Turkey','competition':'Turkey. TBL','a':'Cedi Osman BK','b':'Buyukcekmece','gender':'men'}
+    assert check(tr,[tr_row])=={'scoped_alias_refresh_priority':1}
+    assert check(tr,[{**tr_row,'a':'Buyukcekmece','b':'Cedi Osman BK'}])=={'scoped_alias_refresh_priority':1}
+    assert check({**tr,'aId':99999},[tr_row])=={'team_identity_review':1}
+    assert check(tr,[{**tr_row,'gender':'women'}])=={'scope_conflict_review':1}
+    assert check({**tr,'season':'2025-2026'},[tr_row])=={'scope_conflict_review':1}
+    assert check(tr,[{**tr_row,'competition':'Turkey. TB2L'}])=={'league_review':1}
+    assert review([tr,tr],[tr_row],day)['finalSyncReview']['counts']=={'duplicate_source_identity_review':2}
+    competing={**tr,'sourceMatchId':'2','a':'Cedi Osman BK'}
+    assert review([tr,competing],[tr_row],day)['finalSyncReview']['counts']=={'competing_source_candidate_review':2}
+    print('PASS scoped alias final refresh review: exact known team IDs, reversed orientation, duplicate and competing source vetoes')
     print('PASS final sync review: priority requires exact team IDs, league, time and independently reported final; no automatic links')
     print('PASS lifecycle review: delayed final, conflicting scores, missing final and unsupported states')
     print('PASS missing evidence categories: country, league, team identity, kickoff and conflicting rows')
