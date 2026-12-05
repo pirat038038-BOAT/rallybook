@@ -1078,3 +1078,28 @@ assert result['consensusEvidenceFields']==2 and not result['attempts']
 assert missing['prizeSource']==s1 and missing['surfaceSource']==s1
 assert b['prizeSource']==s2 and b['surfaceSource']==s2
 print('PASS: agreeing exact-edition sources recover missing fields without requests; retain separate provenance and reject value conflicts.')
+
+# Draw links must not override known listing gender or explicit match format.
+for gender,discipline,href,reason in (
+ ('men','singles','/test-open/2026/wta-women/','listing_gender_conflict'),
+ ('unconfirmed','singles','/test-open/2026/wta-women/?type=double','edition_discipline_conflict'),
+ ('women','doubles','/test-open/2026/wta-women/?type=single','edition_discipline_conflict')):
+    candidate=unlinked_record();candidate['tournament']['gender']=gender;candidate['discipline']=discipline
+    before=copy.deepcopy(candidate);diagnostic={}
+    assert not recover_event(candidate,R['html'].fromstring('<h2><a href="'+href+'">ITF W15 Test Open</a></h2>'),diagnostic)
+    assert candidate==before and diagnostic['reason']==reason
+# Today's unlinked fixture retains a bounded recovery slot even if other
+# dates have untested groups and the current fixture has an expired retry.
+ready={};past={}
+for i in range(5):
+    candidate=unlinked_record();day=(retry_now.date()-dt.timedelta(days=i)).isoformat()
+    candidate.update(id='te-priority-'+str(i),date=day,sourceDate=day)
+    candidate['tournament'].update(sourceGroupLabel='P'+str(i),url=group['url']+'-p'+str(i))
+    ready[candidate['id']]=candidate
+    if i==0:
+        p=[candidate['id'],candidate['time'],R['key'](candidate['tournament']['url']),*[R['key'](v['url']) for v in candidate['players']],candidate['status'],candidate['winner'],candidate['score'],candidate['prices'],candidate['round'],candidate['discipline'],candidate['dateBasis'],day,[],[],candidate['tournament']['gender'],{'eventOnlyAttemptAt':(retry_now-dt.timedelta(hours=25)).isoformat(),'eventOnlyReason':'request_or_parse_failed'}]
+        past[candidate['id']]=(day,p)
+selected,plan=R['event_only_jobs'](ready,past,[],retry_now,limit=4)
+assert len(selected)==4 and plan['todayReady']==1 and plan['todaySelected']==1
+assert len({v['id'] for v in selected})==4
+print('PASS: draw compatibility and reserved current-day recovery slot within existing budget.')
