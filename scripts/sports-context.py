@@ -91,7 +91,28 @@ def badminton_verified_pair(q):
   name=s.get('bookmaker') if isinstance(s,dict) else None
   return name.strip().casefold() if isinstance(name,str) and name.strip().casefold() not in ('','unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
  return bool(book(sides[0]) and book(sides[0])==book(sides[1]))
-def select_price(row):
+VOLLEYBALL_FRESH_PAIR=runpy.run_path(str(ROOT/'scripts/volleyball-column-audit.py'))['fresh_pair']
+
+def volleyball_named_current(row,q,now):
+ # Preference only: use the same daily freshness audit and require
+ # explicit fixture identity before preferring a named observation.
+ if not isinstance(q,dict) or q.get('market')!='match_winner' or q.get('identityVerified') is not True:return False
+ if q.get('bookmakerStatus')=='not_disclosed' or q.get('sameBookmaker') is not True:return False
+ sides=q.get('sides')
+ if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(v,dict) for v in sides):return False
+ if not all(isinstance(v.get('bookmaker'),str) and v['bookmaker'].strip().casefold() not in ('','none','null','tbd','undefined','ไม่ระบุ','ไม่มีข้อมูล') for v in sides):return False
+ if not isinstance(q.get('source'),str) or not q['source'].startswith('https://'):return False
+ if 'rowBinding' in q:
+  b=q['rowBinding']
+  if not isinstance(b,dict) or set(b)!={'id','provider','aId','bId','start'} or any(not row.get(k) or row[k]!=v for k,v in b.items()):return False
+ if q.get('provider')=='Scores24':
+  sid=q.get('sourceMatchId');ids=q.get('teamIds');original=q.get('sourceTeamIds')
+  if not isinstance(sid,str) or not sid or not isinstance(ids,list) or len(ids)!=2 or ids[0]==ids[1] or not isinstance(original,list) or original not in (ids,ids[::-1]):return False
+  if not any(isinstance(c,dict) and c.get('provider')=='Scores24' and str(c.get('providerMatchId'))==sid and c.get('teamIds')==ids and c.get('sourceTeamIds')==original for c in row.get('sourceContexts',[]) or []):return False
+ elif 'rowBinding' not in q:return False
+ return VOLLEYBALL_FRESH_PAIR(dict(row,prices=[v.get('price') for v in sides],priceInfo=q),now)
+
+def select_price(row,now=None):
  offers=row.get('priceQuotes',[])
  if '-badminton-' in str(row.get('id','')):
   good=[o for o in offers if isinstance(o,dict) and o.get('market')=='match_winner' and isinstance(o.get('sides'),list) and len(o['sides'])==2 and all(isinstance(v,dict) and BADMINTON_QUALITY['valid_price'](v.get('price')) for v in o['sides'])]
@@ -127,6 +148,12 @@ def select_price(row):
     row['prices']=[None,None];row.pop('priceInfo',None)
     return row
    best=max(pool,key=quote_time)
+  elif '-volleyball-' in str(row.get('id','')) and row.get('status') in ('scheduled','live'):
+   clock=now or dt.datetime.now(dt.timezone.utc)
+   current=[q for q in good if volleyball_named_current(row,q,clock)]
+   # Keep unnamed observations in the quote history. They must not
+   # outrank a fresh, independently bound named pair.
+   best=max(current or good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'))
   else:best=max(good,key=lambda o:(quote_time(o),o.get('sameBookmaker',False),o.get('phase')=='close'))
   row['prices']=[s['price'] for s in best['sides']];row['priceInfo']=best
  return row
