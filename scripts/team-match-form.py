@@ -3,6 +3,8 @@ import collections
 import gzip
 import json
 import pathlib
+import re
+import runpy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUTCOMES = (1, 'draw', 2)
@@ -15,10 +17,53 @@ def usable(row):
 def known(key):
     return bool(key and key.split('|')[-1] not in ('None', '', 'null', 'undefined', '-1', '-2', '0'))
 
+def previous_season_years(label):
+    m=re.search(r'(?<![0-9])(20[0-9]{2})(?:[-/](20[0-9]{2}|[0-9]{2}))?(?![0-9])',label or '')
+    if not m:return None
+    a=int(m[1])
+    return (a,int(m[2]) if m[2] and len(m[2])==4 else 2000+int(m[2]) if m[2] else a)
+
+def domestic_previous_rank(contexts,previous,side,day):
+    # A club may have played the immediately preceding season in a different
+    # domestic division. ESPN team IDs are stable across these football feeds.
+    bindings=set()
+    for ctx in contexts:
+        match=re.fullmatch(r'ESPN\|soccer/([a-z]{3})\.([1-9])\|([0-9]{4})',ctx.get('tableKey') or '')
+        ids=ctx.get('teamIds') or []
+        if match and ctx.get('tableEligible') is not False and len(ids)==2 and all(str(v).isdigit() and int(v)>0 for v in ids) and ids[0]!=ids[1]:
+            bindings.add((*match.groups(),str(ids[side])))
+    if len(bindings)!=1:return None
+    country,division,year,team=bindings.pop()
+    candidates=[]
+    for level in '123456789':
+        feed=f'soccer/{country}.{level}'
+        table=previous.get(f'ESPN|{feed}|{year}',{})
+        end=(table.get('end') or '')[:10]
+        if not end or end>=day or (table.get('checkedAt') or '')[:10]<=end:continue
+        if not table.get('source','').startswith(f'https://site.api.espn.com/apis/v2/sports/{feed}/standings?season={int(year)-1}&'):continue
+        places=table.get('teams',{}).get(team,[])
+        if len(places)!=1 or type(places[0][0]) is not int or places[0][0]<1:continue
+        rank,scope=places[0]
+        candidates.append(dict(rank=rank,scope=scope,season=table['season'],source=table['source']))
+    return candidates[0] if len(candidates)==1 else None
+
+PRIOR_LEAGUE_SLUGS={'eng.1':'england-premier-league','esp.1':'spain-laliga','ita.1':'italy-serie-a','tur.1':'turkey-super-lig',
+                    'fra.1':'france-ligue-1-','ger.1':'germany-bundesliga','ned.1':'netherlands-eredivisie','por.1':'portugal-primeira-liga'}
+def same_previous_league(keys):
+    espn=[k for k in set(keys) if k.startswith('ESPN|soccer/')]
+    if len(espn)!=1:return False
+    feed=espn[0].split('|')[1].split('/')[-1]
+    slug=PRIOR_LEAGUE_SLUGS.get(feed)
+    return bool(slug and set(keys)=={espn[0],'Scores24|football|'+slug})
+
 def previous_ranks(row, previous):
     result = [None, None]
     options = [[], []]
-    for ctx in row.get('sourceContexts', []):
+    option_keys=[[],[]]
+    contexts=list(row.get('sourceContexts', []))
+    football='-football-' in str(row.get('id','')) and not row.get('sourceConflicts')
+    if football and row.get('footballStandingContext'):contexts.append(row['footballStandingContext'])
+    for ctx in contexts:
         table = previous.get(ctx.get('tableKey'))
         if not table or ctx.get('tableEligible') is False:
             continue
@@ -30,15 +75,46 @@ def previous_ranks(row, previous):
         for side, team in enumerate((ctx.get('teamIds') or [])[:2]):
             ranks = table['teams'].get(str(team), [])
             if len(ranks) == 1:
+                option_keys[side].append(ctx['tableKey'])
                 options[side].append(dict(rank=ranks[0][0], scope=ranks[0][1], season=table['season'], source=table['source']))
     for side, ranks in enumerate(options):
         if ranks and all(r == ranks[0] for r in ranks):
             result[side] = ranks[0]
+        elif football and len(ranks)>1:
+            # The two tables can use different titles and URLs for the same
+            # domestic season. Group, split and playoff ranks need their own proof.
+            years={previous_season_years(r['season']) for r in ranks}
+            if (len(years)==1 and None not in years and len({r['rank'] for r in ranks})==1
+                and all(not re.search(r'\b(group|conference|phase|stage|split|play.?offs?|apertura|clausura|relegation|promotion|championship round)\b',r['scope'] or '',re.I) for r in ranks)
+                and same_previous_league(option_keys[side])):
+                result[side]=next((r for r in ranks if 'site.api.espn.com/' in r['source']),ranks[0])
+        elif football and not ranks:
+            result[side]=domestic_previous_rank(contexts,previous,side,row['date'])
     return result
 
-def build(sport, matches, daily_rows, keys, save):
+def supplemental_forms(rows,tables,previous,lookup,retained=None):
+    results={}
+    ids=collections.Counter(row.get('id') for row in rows)
+    for row in rows:
+        if ids[row.get('id')]!=1:continue
+        scoped=lookup(row,tables)
+        if not scoped:
+            old=(retained or {}).get(row.get('id'))
+            if (old and not row.get('sourceConflicts') and old.get('sourceMatchId')==row.get('sourceMatchId')
+                and old.get('start')==row.get('start') and old.get('competition')==row.get('competition')
+                and old.get('names')==[row.get('a'),row.get('b')]):
+                results[row['id']]=old
+            continue
+        pair,ctx=scoped
+        results[row['id']]={'sourceMatchId':row['sourceMatchId'],'start':row['start'],'names':[row['a'],row['b']],
+                            'competition':row['competition'],'standings':pair,
+                            'previous':previous_ranks({**row,'footballStandingContext':ctx},previous)}
+    return results
+
+def build(sport, matches, daily_rows, keys, save, football_tables=None):
     cache = ROOT / 'data/previous-league-tables.json.gz'
     previous = json.loads(gzip.decompress(cache.read_bytes())) if cache.exists() else {}
+    lookup=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['domestic_standings'] if football_tables else None
     teams = collections.defaultdict(lambda: [0, 0, 0])
     fixtures_by_date = collections.defaultdict(list)
     finals_by_date = collections.defaultdict(list)
@@ -57,7 +133,19 @@ def build(sport, matches, daily_rows, keys, save):
             records[row['id']] = {'ids':[row['aId'],row['bId']], 'start':row['start'], 'keys':pair,
                                   'records':[teams[k].copy() for k in pair], 'previous':previous_ranks(row,previous)}
         if date in fixtures_by_date:
-            save(ROOT/'dist/sports-detail'/sport/'form'/(date+'.json.gz'), {'matches':records})
+            out=ROOT/'dist/sports-detail'/sport/'form'/(date+'.json.gz')
+            doc={'matches':records}
+            if sport=='football' and lookup:
+                path=ROOT/'dist/moviodds-daily/football'/(date+'.json.gz')
+                if path.exists():
+                    overlays=json.loads(gzip.decompress(path.read_bytes())).get('matches',[])
+                    retained=json.loads(gzip.decompress(out.read_bytes())).get('supplementalStandings',{}) if out.exists() else {}
+                    enriched=supplemental_forms(overlays,football_tables,previous,lookup,retained)
+                    if enriched:doc['supplementalStandings']=enriched
+                elif out.exists():
+                    retained=json.loads(gzip.decompress(out.read_bytes())).get('supplementalStandings',{})
+                    if retained:doc['supplementalStandings']=retained
+            save(out,doc)
             verified += len(records)
         for match in finals_by_date.get(date, []):
             a,b = match['aKey'],match['bKey']

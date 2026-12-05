@@ -175,7 +175,7 @@ def build():
    save(OUT/sport/'data-quality.json.gz',quality['build'](matches,daily_ids,lookup,dt.datetime.now(TZ).date().isoformat(),now,raw_daily=daily_rows.values()))
   if sport != 'badminton':
    form = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))
-   form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save)
+   form['build'](sport, matches, daily_rows, lambda row: [graph.find(k) for k in row_keys(row,sport)], save, state.get('tables') if sport=='football' else None)
   assert not daily_ids-set(lookup),'Daily fixture missing a detail route'
  print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':

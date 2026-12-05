@@ -1,5 +1,5 @@
 """Strict metadata recovery from already downloaded football fixture evidence."""
-import collections,copy,datetime as dt,re,unicodedata
+import collections,copy,datetime as dt,re,unicodedata,hashlib,json
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 PROVIDERS={'ESPN','Scores24','AiScore','Betapilive'}
@@ -86,3 +86,69 @@ def clean_evidence(row):
     if not isinstance(old,dict):return
     for k in FIELDS:
         if k in old and (not field_value(row,k) or not valid_evidence(old[k])):old.pop(k,None)
+
+# Exact Betapilive country and competition labels for the corresponding ESPN
+# men's domestic table. Keep reserve, youth and women's competitions distinct.
+DOMESTIC_TABLES={
+    ('Germany','Germany. Bundesliga'):'ger.1',
+    ('Netherlands','Netherlands. Eerste Divisie'):'ned.2',
+    ('Spain','Spain. La Liga'):'esp.1', ('Spain','Spain. Segunda Division'):'esp.2',
+    ('Italy','Italy. Serie A'):'ita.1', ('Italy','Italy. Serie B'):'ita.2',
+    ('France','France. Ligue 1'):'fra.1', ('Japan','Japan. J-League'):'jpn.1',
+}
+DOMESTIC_ALIASES={
+    'ger.1':{'Paderborn 07':'SC Paderborn 07','Bayer 04 Leverkusen':'Bayer Leverkusen','TSG 1899 Hoffenheim':'TSG Hoffenheim','Hamburger':'Hamburg SV','1. Koln':'FC Cologne','RasenBallsport Leipzig':'RB Leipzig','1. FSV Mainz 05':'Mainz'},
+    'ned.2':{'Waalwijk':'RKC Waalwijk','AZ Alkmaar II':'Jong AZ','Utrecht II':'Jong Utrecht','Oss':'TOP Oss','Dordrecht':'FC Dordrecht'},
+    'esp.1':{'Deportivo Alaves':'Alavés','Racing de Santander':'Racing Santander','Deportivo de A Coruna':'Deportivo','Levante UD':'Levante'},
+    'ita.1':{'Bologna 1909':'Bologna','Roma':'AS Roma','Monza 1912':'Monza'},
+    'ita.2':{'Calcio Padova':'Padova','Vicenza Calcio':'Vicenza','Carrarese Calcio':'Carrarese','Ascoli Calcio 1898':'Ascoli'},
+    'fra.1':{'Lille OSC':'Lille'},
+}
+
+MOVIODDS_TABLES={
+    'England Championship':'eng.2','England League One':'eng.3','England League Two':'eng.4',
+    'England National League':'eng.5','Scotland Championship':'sco.2','Scotland League One':'sco.3',
+    'Scotland League Two':'sco.4','Netherlands Eerste Divisie':'ned.2','Germany Bundesliga I':'ger.1',
+}
+
+def overlay_binding(row):
+    sid=row.get('sourceMatchId');s=row.get('sourceSignature')
+    if not isinstance(sid,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',sid) or not isinstance(s,dict):return False
+    if (s.get('home'),s.get('away'),s.get('league'))!=(row.get('a'),row.get('b'),row.get('competition')):return False
+    kickoff=instant(s.get('kickoffUtc'))
+    if kickoff is None or kickoff!=instant(row.get('start')):return False
+    digest=hashlib.sha256(json.dumps(s,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16]
+    return row.get('id')==f'mo-football-{sid}-{digest}' and row.get('source')=='https://moviodds.com/odds?sport=soccer'
+
+def domestic_standings(row,tables):
+    code=DOMESTIC_TABLES.get((row.get('country'),row.get('competition')))
+    if row.get('provider')=='MoviOdds' and row.get('supplemental') is True:
+        code=MOVIODDS_TABLES.get(row.get('competition'))
+        if not code or not overlay_binding(row):return None
+    else:
+        ids=row.get('aId'),row.get('bId')
+        if row.get('provider')!='Betapilive' or row.get('countryBasis')!='league' or not all(ids) or ids[0]==ids[1]:return None
+    if not code or row.get('gender') not in ('men','',None) or row.get('sourceConflicts'):return None
+    kickoff=instant(row.get('start'))
+    if not kickoff or kickoff.astimezone(TZ).date().isoformat()!=row.get('date'):return None
+    aliases=DOMESTIC_ALIASES.get(code,{})
+    names=[identity(aliases.get(row.get(k),row.get(k))) for k in ('a','b')]
+    if not all(names) or names[0]==names[1]:return None
+    candidates=[]
+    for year in (kickoff.year-1,kickoff.year):
+        key=f'ESPN|soccer/{code}|{year}'
+        table=tables.get(key,{})
+        if table.get('sport')!='football' or table.get('provider')!='ESPN':continue
+        source=table.get('source','');checked=instant(table.get('checkedAt'))
+        if not source.startswith(f'https://site.api.espn.com/apis/v2/sports/soccer/{code}/standings?season={year}&') or not checked or not dt.timedelta(0)<=kickoff-checked<=dt.timedelta(days=14):continue
+        sides=[[],[]]
+        for entry in table.get('rows',[]):
+            if entry.get('seasonYear')!=year or entry.get('source')!=source or entry.get('checkedAt')!=table['checkedAt']:continue
+            aliases_in_table={identity(n) for n in [entry.get('name'),*entry.get('aliases',[])] if n}
+            for i,name in enumerate(names):
+                if name in aliases_in_table:sides[i].append(entry)
+        if any(len(side)!=1 for side in sides):continue
+        a,b=sides[0][0],sides[1][0]
+        if not a.get('teamId') or not b.get('teamId') or a['teamId']==b['teamId'] or a.get('scope')!=b.get('scope') or not a.get('season') or a['season']!=b.get('season'):continue
+        candidates.append(([a,b],{'provider':'ESPN','tableKey':key,'teamIds':[a['teamId'],b['teamId']],'leagueName':table.get('leagueName'),'source':source}))
+    return candidates[0] if len(candidates)==1 else None
