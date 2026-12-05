@@ -715,6 +715,9 @@ def badminton_day_health(day,reports,rows):
  # of today's schedule. Date-less sources qualify only with rows on this day.
  observed={r.get('provider') for r in rows if r.get('date')==day}
  relevant=[r for r in reports if r.get('date') in (None,day) and r.get('scope') not in ('season_calendar','reference_catalog','player_search')]
+ # BWF export totals describe the import window, not each daily board.
+ # Only use this date's selected observations and actual source timestamp.
+ relevant=[({**r,'matches':r['byDate'].get(day,{}).get('matches',0),'checkedAt':r['byDate'].get(day,{}).get('checkedAt')} if r.get('provider')=='BWF import' and isinstance(r.get('byDate'),dict) else r) for r in relevant]
  def is_board(r):
   if r.get('scope')=='exact_fixture_detail':return False
   return r.get('date')==day or r.get('provider') in observed
@@ -1143,14 +1146,12 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if p.exists():
    for row in read(p)['matches']:
     if row.get('provider')=='BWF import':existing_dates.setdefault(row['id'],set()).add(row['date'])
+ # Import only dates actually writable in this bounded refresh. Restore a
+ # displaced base-window date if the supplied export has valid fixtures.
+ bwf,bwf_report=BWF_IMPORT['scope_rows'](bwf,{d.isoformat() for d in set(days)|badminton_days},existing_dates,bwf_report)
  for row in bwf:
-  if row['id'] in existing_dates and existing_dates[row['id']]!={row['date']}:
-   bwf_report.setdefault('rejected',[]).append({'matchId':row['id'],'error':'Rescheduled source ID requires archive reconciliation'})
-   bwf_report['status']='partial'
-  else:
-   results['badminton'].append(row)
-   if row.get('date') in {d.isoformat() for d in days}:badminton_days.add(dt.date.fromisoformat(row['date']))
- bwf_report['matches']=sum(r.get('provider')=='BWF import' for r in results['badminton'])
+  results['badminton'].append(row)
+  badminton_days.add(dt.date.fromisoformat(row['date']))
  reports['badminton'].append(bwf_report)
  # Preserve exact far-date ESPN observations without touching other sports.
  try:cev_finals=read(ROOT/'data/volleyball-cev-official-rounds-20261202.json')
