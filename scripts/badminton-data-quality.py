@@ -14,12 +14,17 @@ def quote_state(q,now):
  if not isinstance(q,dict):return 'missing'
  sides=q.get('sides')
  def book(v):
-  return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('unknown','n/a','-','not disclosed','not_disclosed','ไม่ระบุ bookmaker') else None
+  if not isinstance(v,str):return None
+  name=' '.join(v.split()).casefold()
+  placeholder=' '.join(re.sub(r'[_\-–—]+',' ',name).split())
+  if not placeholder or placeholder in ('unknown','n/a','na','n.a.','not disclosed','none','null','tbd','tba','not available','no data','ไม่ระบุ bookmaker','ไม่ระบุ','ไม่มีข้อมูล'):return None
+  return name
  if q.get('market')!='match_winner':return 'missing'
  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(x,dict) and valid_price(x.get('price'))for x in sides):return 'missing'
- if not q.get('source') or q.get('identityVerified') is not True or q.get('sameBookmaker') is False:return 'unverified'
+ if not q.get('source') or q.get('identityVerified') is not True or q.get('sameBookmaker') is False or q.get('sourceConflicts') or q.get('conflict'):return 'unverified'
  if not book(sides[0].get('bookmaker')) or book(sides[0].get('bookmaker'))!=book(sides[1].get('bookmaker')):return 'unverified'
- if any(str(q.get(k)or '').strip().lower() in ('open','opening','previous','close','closing','final')for k in ('phase','stage')) or str(q.get('observationBasis')or '').strip().lower().replace('-','_').replace(' ','_')=='last_price_change':return 'unverified'
+ norm=lambda v:re.sub(r'[\s_-]+','_',str(v or '').strip().casefold())
+ if {norm(q.get(k)) for k in ('phase','stage')} & {'open','opening','previous','close','closing','final','historical','history'} or norm(q.get('observationBasis')) in ('last_price_change','historical','history'):return 'unverified'
  checked=timestamp(q.get('checkedAt'))
  if not checked or not now or checked>now:return 'unverified'
  return 'fresh' if (now-checked).total_seconds()<=3600 else 'stale'

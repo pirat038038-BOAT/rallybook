@@ -983,3 +983,20 @@ assert archive(both,now_fixed,quality)==[fresh,pre]
 assert selector(dict(both),now_fixed)['priceInfo']==fresh
 assert archive(dict(retained,priceQuotes=[pre]),now_fixed,quality)==[pre]
 print('PASS: independently verified selected badminton evidence survives nonempty offer lists and archives without duplicate promotion')
+
+# Reconcile the shared guard with main after selected observation retention.
+guard=runpy.run_path(str(root/'scripts/badminton-data-quality.py'))
+guard_now=dt.datetime.fromisoformat('2026-12-05T10:15:00+07:00')
+guard_q={'market':'match_winner','phase':'source_display','source':'https://example.invalid','identityVerified':True,'sameBookmaker':True,'checkedAt':'2026-12-05T10:00:00+07:00','sides':[{'price':1.8,'bookmaker':'Book A'},{'price':2.1,'bookmaker':'book a'}]}
+assert guard['quote_state'](guard_q,guard_now)=='fresh'
+assert guard['quote_state'](guard_q,guard_now+dt.timedelta(hours=2))=='stale'
+assert guard['quote_state'](dict(guard_q,checkedAt=guard_now.isoformat()),guard_now)=='fresh'
+for placeholder in ('None','NULL','TBD','TBA','not_available','not-disclosed','not__disclosed','not   available','no data','ไม่ระบุ','ไม่มีข้อมูล','-','—','__','unknown','N/A','N.A.'):
+ q=dict(guard_q,sides=[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}])
+ assert guard['quote_state'](q,guard_now)=='unverified'
+for q in (dict(guard_q,stage='history'),dict(guard_q,phase='Historical'),dict(guard_q,observationBasis='Last  Price--Change'),dict(guard_q,sourceConflicts=[{}]),dict(guard_q,conflict=True)):
+ assert guard['quote_state'](q,guard_now)=='unverified'
+ row={'status':'scheduled','prices':[1.8,2.1],'priceInfo':q}
+ assert guard['selected_quote_state'](row,guard_now)=='unverified'
+assert guard['quote_state'](dict(guard_q,sides=[{'price':1.8,'bookmaker':'Book-A'},{'price':2.1,'bookmaker':'Book A'}]),guard_now)=='unverified'
+print('PASS: shared badminton quote quality rejects placeholder, historical and disputed evidence without conflating distinct named bookmakers')
