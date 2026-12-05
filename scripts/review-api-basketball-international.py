@@ -101,6 +101,75 @@ def lifecycle_reason(f,c):
     if canonical_status not in ('completed','scheduled'):return 'canonical_other_lifecycle'
     return 'other_lifecycle_review'
 
+def ncaa_review(src,can,day,links,limit=40):
+    """Review unmatched NCAA separately, using verified ESPN gender/season context.
+    Name similarity is a review hint only; no changes to the resolver or boards.
+    """
+    from zoneinfo import ZoneInfo
+    tz=ZoneInfo('Asia/Bangkok')
+    source=[r for r in src if isinstance(r,dict) and r.get('leagueId') in ('116','423')]
+    ids=Counter(r.get('id') for r in can if isinstance(r,dict))
+    contexts=defaultdict(list)
+    for r in can:
+        if not isinstance(r,dict) or not isinstance(r.get('id'),str) or ids[r['id']]!=1 or r.get('date')!=day:continue
+        context=I['basketball_espn_ncaa_context'](r)
+        t=M['instant'](r.get('start'))
+        names=[key(r.get(k)) for k in ('a','b')]
+        if not context or not t or t.astimezone(tz).date().isoformat()!=day or not all(names) or names[0]==names[1]:continue
+        team_ids=next(c['teamIds'] for c in r['sourceContexts'] if isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in ('basketball/mens-college-basketball','basketball/womens-college-basketball'))
+        contexts[context].append((r,t,names,team_ids))
+    counts=defaultdict(Counter);examples=[]
+    source_ids=Counter(r.get('sourceMatchId') for r in source)
+    for f in source:
+        lid=f['leagueId'];gender='men' if lid=='116' else 'women';c=counts[gender];c['source']+=1
+        sid=f.get('sourceMatchId')
+        if sid in links:c['matched']+=1;continue
+        scope=('US',lid,'NCAA' if lid=='116' else 'NCAA Women')
+        t=M['instant'](f.get('start'));names=[key(f.get(k)) for k in ('a','b')]
+        source_team_ids=[f.get(k) for k in ('aId','bId')]
+        if not isinstance(sid,str) or not sid or source_ids[sid]!=1 or M['country_key'](f.get('country'))!='US' or f.get('competition')!=scope[2] or not t or t.astimezone(tz).date().isoformat()!=day or not all(names) or names[0]==names[1] or not all(type(v) is int and v>0 for v in source_team_ids) or source_team_ids[0]==source_team_ids[1]:
+            c['invalid_source_identity']+=1;continue
+        rows=contexts.get((gender,f.get('season')),[])
+        if not rows:c['no_verified_espn_scope']+=1;continue
+        candidates=[];other_time=[]
+        for r,u,team_names,team_ids in rows:
+            for reverse in (False,True):
+                targets=team_names[::-1] if reverse else team_names
+                ordered_ids=team_ids[::-1] if reverse else team_ids
+                evidence=[]
+                for name,tid,target,eid in zip(names,source_team_ids,targets,ordered_ids):
+                    known=I['BASKETBALL_TEAM_ALIASES'].get(scope,{}).get(tid)
+                    espn=I['BASKETBALL_ESPN_TEAM_ALIASES'].get(scope,{}).get(tid)
+                    if name==target:level='exact'
+                    elif known and (name,target)==(key(known[0]),key(known[1])):level='scoped_alias'
+                    elif espn and (name,target)==(key(espn[0]),key(espn[1])) and (len(espn)==2 or espn[2]==eid):level='espn_alias'
+                    else:level='unverified'
+                    evidence.append(level)
+                strong=sum(v!='unverified' for v in evidence)
+                similarity=round(min(SequenceMatcher(None,a,b,autojunk=False).ratio() for a,b in zip(names,targets)),3)
+                if strong!=2 and (u!=t or not strong and similarity<0.65):continue
+                total=score(f.get('score')) if f.get('scoreBasis')=='provider_reported' else None
+                final=score(r.get('score'))
+                same_final=bool(total and final and f.get('sourceStatus') in ('FT','AOT') and r.get('status')=='completed' and total==(final[::-1] if reverse else final))
+                item={'id':r['id'],'teams':[r.get('a'),r.get('b')],'espnTeamIds':team_ids,'start':r.get('start'),'status':r.get('status'),'score':r.get('score'),'strongTeams':strong,'teamEvidence':evidence,'similarity':similarity,'sameFinal':same_final,'bothScheduled':f.get('sourceStatus')=='NS' and r.get('status')=='scheduled','reversed':reverse}
+                (candidates if u==t else other_time).append(item)
+        candidates.sort(key=lambda e:(-e['strongTeams'],-int(e['sameFinal']),-int(e['bothScheduled']),-e['similarity'],e['id'],e['reversed']))
+        if candidates:
+            top=candidates[0]
+            if len(candidates)>1:reason='ambiguous_same_time_review'
+            elif top['sameFinal']:reason='unique_final_review'
+            elif top['bothScheduled']:reason='unique_scheduled_review'
+            else:reason='lifecycle_or_score_review'
+        elif other_time:reason='known_pair_other_kickoff_review'
+        elif any(u==t for _,u,_,_ in rows):reason='same_time_no_team_hint'
+        else:reason='no_same_time_espn_fixture'
+        c[reason]+=1
+        if candidates or other_time:
+            examples.append({'gender':gender,'reason':reason,'source':{k:f.get(k) for k in ('sourceMatchId','leagueId','season','a','b','aId','bId','start','sourceStatus','score','scoreBasis')},'candidateCount':len(candidates or other_time),'candidates':(candidates or other_time)[:3]})
+    priority={'unique_final_review':0,'unique_scheduled_review':1,'known_pair_other_kickoff_review':2,'lifecycle_or_score_review':3,'ambiguous_same_time_review':4}
+    examples.sort(key=lambda e:(priority[e['reason']],-e['candidates'][0]['strongTeams'],e['source']['sourceMatchId']))
+    return {'reviewOnly':True,'verifiedEspnRows':sum(len(v) for v in contexts.values()),'byGender':{k:dict(v) for k,v in sorted(counts.items())},'examples':examples[:limit]}
+
 def review(src,can,day,limit=50):
     source=[r for r in src if isinstance(r,dict) and r.get('leagueId') not in ('116','423')]
     normalized=[{'id':r['sourceMatchId'],'home':r['a'],'away':r['b'],'homeId':r.get('aId'),'awayId':r.get('bId'),'league':r['competition'],'leagueId':r['leagueId'],'season':r.get('season'),'country':r.get('country'),'kickoff_utc':r['start'],'status':r.get('sourceStatus'),'reportedTotal':r.get('score') if r.get('scoreBasis')=='provider_reported' else None,'sport':M['SPORTS']['basketball']} for r in src if isinstance(r,dict) and all(isinstance(r.get(k),str) and r[k] for k in ('sourceMatchId','a','b','competition','leagueId','start'))]
@@ -188,6 +257,7 @@ def review(src,can,day,limit=50):
     priority={'unique_final_score_review':0,'unique_scheduled_review':1,'lifecycle_or_score_review':2,'ambiguous_candidates':3}
     examples.sort(key=lambda e:(priority[e['kind']],-e['candidates'][0]['exactTeams'],e['source']['sourceMatchId'] or ''))
     return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit],
+        'ncaaReview':ncaa_review(src,can,day,links),
         'finalSyncReview':{'reviewOnly':True,'counts':dict(final_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(final_scopes.items(),key=lambda p:(-sum(p[1][k] for k in FINAL_REFRESH_PRIORITIES),-sum(p[1].values()),p[0]))][:25],
         'examples':sorted(final_examples,key=lambda e:(e['priority'] not in FINAL_REFRESH_PRIORITIES,e['sourceId'] or ''))[:50]},
         'lifecycleEvidence':{'counts':dict(lifecycle_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(lifecycle_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25]},
@@ -246,6 +316,19 @@ def self_test():
     competing={**tr,'sourceMatchId':'2','a':'Cedi Osman BK'}
     assert review([tr,competing],[tr_row],day)['finalSyncReview']['counts']=={'competing_source_candidate_review':2}
     print('PASS scoped alias final refresh review: exact known team IDs, reversed orientation, duplicate and competing source vetoes')
+    nc={**f,'country':'USA','leagueId':'116','competition':'NCAA','season':'2026-2027','a':'Dayton','aId':184,'b':'Alpha','bId':9999,'sourceStatus':'NS','score':None,'scoreBasis':None}
+    name="NCAA Men's Basketball";slug='mens-college-basketball'
+    nc_row={**scheduled,'competition':name,'country':None,'gender':'men','a':'Dayton Flyers','b':'Alpha','sourceContexts':[{'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'leagueName':name,'seasonYear':2027,'tableKey':'ESPN|basketball/'+slug+'|2027','teamIds':['2168','9999']}]}
+    def nc_check(source,rows,links=None):return ncaa_review(source,rows,day,links or {})['byGender']['men']
+    assert nc_check([nc],[nc_row])=={'source':1,'unique_scheduled_review':1}
+    assert nc_check([nc],[nc_row],{'1':nc_row})=={'source':1,'matched':1}
+    assert nc_check([nc],[{**nc_row,'start':day+'T09:00:00+07:00'}])=={'source':1,'known_pair_other_kickoff_review':1}
+    assert nc_check([nc],[{**nc_row,'gender':'women'}])=={'source':1,'no_verified_espn_scope':1}
+    assert nc_check([nc],[{**nc_row,'sourceConflicts':['bad']}])=={'source':1,'no_verified_espn_scope':1}
+    assert nc_check([{**nc,'season':'2025-2026'}],[nc_row])=={'source':1,'no_verified_espn_scope':1}
+    assert nc_check([nc],[nc_row,{**nc_row,'id':'second'}])=={'source':1,'ambiguous_same_time_review':1}
+    assert nc_check([{**nc,'aId':None}],[nc_row])=={'source':1,'invalid_source_identity':1}
+    print('PASS NCAA review: verified ESPN scope, known alias, missing kickoff, ambiguity and gender/season isolation')
     print('PASS final sync review: priority requires exact team IDs, league, time and independently reported final; no automatic links')
     print('PASS lifecycle review: delayed final, conflicting scores, missing final and unsupported states')
     print('PASS missing evidence categories: country, league, team identity, kickoff and conflicting rows')
