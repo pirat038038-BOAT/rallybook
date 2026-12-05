@@ -1155,6 +1155,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    bwf_report.setdefault('rejected',[]).append({'error':'Archive scope unavailable; official import deferred'})
    bwf=[]
  bwf,bwf_report=BWF_IMPORT['scope_rows'](bwf,{d.isoformat() for d in bwf_days},existing_dates,bwf_report)
+ bwf_report['parsedMatches']+=bwf_report.get('archiveScopeDeferred',0)
  bwf_report['authorizedFutureHorizonDays']=BWF_IMPORT['FUTURE_HORIZON_DAYS']
  for row in bwf:
   results['badminton'].append(row)
