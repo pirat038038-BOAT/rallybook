@@ -186,6 +186,31 @@ def apply_singles_rankings(doc, directory, today):
     return changed
 
 
+def type_ranking_observation(player,week,discipline,directory,cache):
+    """Use recent exact ranked identities only, not rank imputation or inferred gender."""
+    url=player.get('url','')
+    if not isinstance(url,str) or not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):return None
+    url=url.rstrip('/')+'/'
+    observations=[]
+    first=dt.date.fromisoformat(week)
+    for age in (0,7,14,21):
+        date=(first-dt.timedelta(days=age)).isoformat()
+        for draw in (discipline,'doubles' if discipline=='singles' else 'singles'):
+            key=(date,draw)
+            if key not in cache:cache[key]=weekly_publications(directory,date,draw)
+            tables=cache[key]
+            if set(tables)!={'men','women'} or any(tables[g]['source']!='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+date+'&t='+draw for g in tables):continue
+            for g,table in tables.items():
+                entry=table['players'].get(url)
+                rank=entry.get('rank') if isinstance(entry,dict) else None
+                if type(rank) is int and rank>0:
+                    observations.append({'url':url,'gender':g,'rank':rank,'source':table['source'],'rankingDate':date,'rankingDiscipline':draw})
+    if len({v['gender'] for v in observations})!=1:return None
+    best=observations[0]
+    if player.get('gender') not in (None,'','unconfirmed',best['gender']):return None
+    return best
+
+
 def apply_singles_type(doc,directory,today):
     """Classify unknown singles from two distinct exact same-week ranked profiles."""
     if doc['date']>today.isoformat():return 0
@@ -198,24 +223,15 @@ def apply_singles_type(doc,directory,today):
         if not any(g in ('men','women','mixed') for g in declared) and not evidence.get('catalogueTournamentConflict'):
             day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
             week=(day-dt.timedelta(days=day.weekday())).isoformat()
-            if week not in publications:publications[week]=weekly_publications(directory,week)
-            tables=publications[week]
             observations=[]
-            if set(tables)=={'men','women'} and all(tables[g]['source']=='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+week+'&t=singles' for g in tables):
-                for key in row[3:5]:
-                    player=doc['players'].get(key,{})
-                    url=player.get('url','')
-                    if not isinstance(url,str) or not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):break
-                    url=url.rstrip('/')+'/'
-                    hits=[(g,table['players'][url]) for g,table in tables.items() if url in table['players']]
-                    if len(hits)!=1:break
-                    g,entry=hits[0];rank=entry.get('rank')
-                    if type(rank) is not int or rank<=0 or player.get('gender') not in (None,'','unconfirmed',g):break
-                    observations.append({'url':url,'gender':g,'rank':rank,'source':tables[g]['source']})
+            for key in row[3:5]:
+                observation=type_ranking_observation(doc['players'].get(key,{}),week,'singles',directory,publications)
+                if not observation:break
+                observations.append(observation)
             if len(observations)==2 and len({v['url'] for v in observations})==2 and observations[0]['gender']==observations[1]['gender']:
                 new={'gender':observations[0]['gender'],'matchId':row[0],'participants':row[3:5],'localDate':doc['date'],
                      'sourceDate':row[12],'discipline':'singles','rankingDate':week,'players':observations,
-                     'basis':'Two distinct exact profile URLs in complete same-week singles ranking tables; participant classification only.'}
+                     'basis':'Two distinct exact profile URLs in complete paired ranking publications within 21 days of match ranking week; participant classification only, not match-time rank.'}
         if new and new!=old:
             evidence['singlesTypeEvidence']=new;changed+=1
         elif old and not new:
@@ -241,36 +257,26 @@ def apply_doubles_type(doc,directory,today):
         declared=(evidence.get('catalogueTournament') or {}).get('gender') or row[15] or doc['events'].get(row[2],{}).get('gender')
         day=dt.date.fromisoformat(RANKS['match_rank_day'](doc['date'],row[1] if row[11]=='Thailand' else None,row[12]))
         week=(day-dt.timedelta(days=day.weekday())).isoformat()
-        if week not in tables_by_week:
-            tables_by_week[week]=weekly_publications(directory,week,'doubles')
-        tables=tables_by_week[week]
         teams=[];all_urls=[]
-        if set(tables)=={'men','women'} and all(tables[g]['source']=='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+week+'&t=doubles' for g in tables):
-            for key in row[3:5]:
-                team=doc['players'].get(key,{})
-                members=team.get('members') or []
-                observations=[]
-                if len(members)!=2:break
-                for member in members:
-                    url=member.get('url','')
-                    if not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):break
-                    url=url.rstrip('/')+'/'
-                    hits=[(g,table['players'][url]) for g,table in tables.items() if url in table['players']]
-                    if len(hits)!=1:break
-                    g,entry=hits[0];rank=entry.get('rank')
-                    if type(rank) is not int or rank<=0 or member.get('gender') not in (None,'','unconfirmed',g):break
-                    observations.append({'url':url,'gender':g,'rank':rank,'source':tables[g]['source']})
-                    all_urls.append(url)
-                if len(observations)!=2:break
-                teams.append(observations)
+        for key in row[3:5]:
+            members=doc['players'].get(key,{}).get('members') or []
+            observations=[]
+            if len(members)!=2:break
+            for member in members:
+                observation=type_ranking_observation(member,week,'doubles',directory,tables_by_week)
+                if not observation:break
+                observations.append(observation)
+                all_urls.append(observation['url'])
+            if len(observations)!=2:break
+            teams.append(observations)
         new=None
         if len(teams)==2 and len(set(all_urls))==4:
             genders=[sorted(m['gender'] for m in team) for team in teams]
             gender='men' if genders==[['men','men']]*2 else 'women' if genders==[['women','women']]*2 else 'mixed' if genders==[['men','women']]*2 else None
-            if gender and declared not in ('men','women','mixed'):
+            if gender and declared not in ('men','women','mixed') and doc['events'].get(row[2],{}).get('gender') not in ('men','women','mixed') and not evidence.get('catalogueTournamentConflict'):
                 new={'gender':gender,'matchId':row[0],'participants':row[3:5],'localDate':doc['date'],
                      'sourceDate':row[12],'discipline':'doubles','rankingDate':week,'teams':teams,
-                     'basis':'Four distinct exact profile URLs in complete weekly doubles ranking tables; participant composition only.'}
+                     'basis':'Four distinct exact profile URLs in complete paired ranking publications within 21 days of match ranking week; participant composition only, not match-time rank.'}
         if new and new!=old:
             evidence['doublesTypeEvidence']=new;changed+=1
         elif old and not new:

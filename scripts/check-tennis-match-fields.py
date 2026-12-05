@@ -368,3 +368,30 @@ fixture['players'][r[3]]['members'][0]['url']='https://www.tennisexplorer.com/pl
 assert not fields['catalogue_tournaments'](fixture,cat)
 assert fields['catalogue_identity_audit'](fixture,cat)['byReason']['canonical_full_names_missing']['matches']==1
 print('Passed exact team-member name expansion and actionable identity gap diagnostics.')
+
+# A recent opposite-discipline ranking confirms identity only; never fill match rank.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    fixture['events']['same']={'eventIdentity':'unlinked_source_group','gender':'unconfirmed'}
+    r=fixture['matches'][0];r[10]='singles';r[15]='unconfirmed';r[16]={};r[13]=[None,None]
+    urls=['https://www.tennisexplorer.com/player/cross-'+str(i)+'/' for i in range(2)]
+    for key,url in zip(r[3:5],urls):fixture['players'][key]={'url':url}
+    def publication(date,draw,g,indices):
+        data={'complete':True,'date':date,'gender':g,'discipline':draw,'source':'https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+date+'&t='+draw,'players':{urls[i]:{'rank':i+1} for i in indices}}
+        (directory/f'{date}-{g}-{draw}.json.gz').write_bytes(gzip.compress(json.dumps(data).encode()))
+    publication('2026-11-30','singles','men',[0]);publication('2026-11-30','singles','women',[])
+    publication('2026-11-23','doubles','men',[1]);publication('2026-11-23','doubles','women',[])
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==1
+    evidence=r[16]['singlesTypeEvidence']
+    assert evidence['players'][1]['rankingDate']=='2026-11-23' and evidence['players'][1]['rankingDiscipline']=='doubles'
+    assert r[13]==[None,None] and fields['quality'](fixture)['metrics']['rankAB']['known']==0
+    publication('2026-11-30','doubles','men',[]);publication('2026-11-30','doubles','women',[1])
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==1
+    assert 'singlesTypeEvidence' not in r[16]
+    publication('2026-11-30','doubles','women',[])
+    (directory/'2026-11-23-women-doubles.json.gz').unlink()
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==0
+    publication('2026-11-02','doubles','men',[1]);publication('2026-11-02','doubles','women',[])
+    assert fields['apply_singles_type'](fixture,directory,dt.date(2026,12,5))==0
+print('Passed cross-discipline recent ranking identity, no rank imputation, conflicting tours, incomplete tables and age limit.')
