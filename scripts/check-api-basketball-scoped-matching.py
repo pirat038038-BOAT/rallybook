@@ -21,6 +21,27 @@ class Scope(unittest.TestCase):
    for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']}):
     self.assertEqual(review([f],[{**r,**changes}]),{})
    self.assertEqual(review([f],[r,{**r,'id':'other'}]),{})
+ def test_fourth_international_crosswalk(self):
+  for country,lid,league,comp,aid,a,bid,b,ca,cb in [
+   ('Czech Republic',32,'NBL','Czech Republic. NBL',451,'USK Prague',2618,'Plzen','USK Prague','Lokomotiva Plzen'),
+   ('Portugal',261,'Proliga','Portugal. Proliga',940,'Maia',1799,'Academica','Maia','Associacao Academica de Coimbra'),
+   ('Kazakhstan',396,'Higher League','Kazakhstan. Higher League',3212,'Shymkent',6006,'Tigers-KazATU','Shymkent','Astana Tigers')]:
+   g,r=sample();g['country']['name']=country;g['league'].update(id=lid,name=league)
+   g['teams']={'home':{'id':aid,'name':a},'away':{'id':bid,'name':b}}
+   r.update(country=country,competition=comp,a=ca,b=cb,gender='men')
+   sid=str(g['id'])
+   self.assertIn(sid,I['eligible_links']([g],[r],'basketball'))
+   for changes in ({'gender':'women'},{'country':'Germany'},{'competition':comp+' U21'},{'status':'postponed'},{'start':'2026-12-01T21:46:00+07:00'},{'sourceConflicts':['test']}):
+    self.assertEqual(I['eligible_links']([g],[{**r,**changes}],'basketball'),{})
+   bad=copy.deepcopy(g);bad['teams']['away']['id']=999999
+   self.assertEqual(I['eligible_links']([bad],[r],'basketball'),{})
+   bad=copy.deepcopy(g);bad['league']['id']=999999
+   self.assertEqual(I['eligible_links']([bad],[r],'basketball'),{})
+   self.assertEqual(I['eligible_links']([g],[r,{**r,'id':'duplicate'}],'basketball'),{})
+   g['status']['short']='FT';g['scores']={'home':{'total':80},'away':{'total':71}}
+   final={**r,'status':'completed','score':[80,71]}
+   self.assertIn(sid,I['resolve_games'](I['basketball_games']([g])[0],[final],'basketball')[1])
+   self.assertEqual(I['resolve_games'](I['basketball_games']([g])[0],[{**final,'score':[81,71]}],'basketball')[1],{})
  def test_second_international_crosswalk(self):
   for country,lid,league,comp,aid,a,bid,b,ca,cb in [
    ('Poland',72,'Energa Basket Liga','Poland. Energa Basket Liga',908,'Gdynia',2272,'Dziki Warszawa','AMW Arka Gdynia','Dziki Warszawa'),
