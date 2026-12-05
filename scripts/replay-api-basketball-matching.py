@@ -158,7 +158,9 @@ def source_result_coverage(rows):
         e['derivedPeriodTotal']+=int(basis=='complete_period_sum')
         if halves is not None:
             e['consistentProviderPeriods']+=1
-            e['verifiedHalfFields']+=int(r.get('halfScoreBasis')=='verified_quarter_sum' and r.get('halfScores')==halves)
+            # Legacy retained NCAA men's snapshots may contain a
+            # quarter-derived label. Never count that as verified evidence.
+            e['verifiedHalfFields']+=int(group!='NCAA Men' and r.get('halfScoreBasis')=='verified_quarter_sum' and r.get('halfScores')==halves)
     return {group:{**counts,'coveragePct':{k:round(100*v/counts['finalStatusRows'],2) for k,v in counts.items() if k!='finalStatusRows'}} for group,counts in sorted(totals.items())}
 
 def archive_evidence_audit(rows,records,day,cutoff,graded):
@@ -304,9 +306,11 @@ def self_test():
     print('PASS archived market coverage: paired evidence, cutoff, denominator and duplicate guards')
     good={'leagueId':'116','sourceStatus':'FT','status':'completed','score':[80,70],'scoreBasis':'provider_reported','periodScores':[[0,40,0,40],[0,35,0,35]],'halfScores':[[40,35],[40,35]],'halfScoreBasis':'verified_quarter_sum'}
     fields=source_result_coverage([good,{**good,'periodScores':None},{**good,'score':[70,70]},{**good,'sourceStatus':'NS'}])['NCAA Men']
-    assert fields['finalStatusRows']==3 and fields['validFinalTotal']==2 and fields['consistentProviderPeriods']==1 and fields['verifiedHalfFields']==1
+    assert fields['finalStatusRows']==3 and fields['validFinalTotal']==2 and fields['consistentProviderPeriods']==1 and fields['verifiedHalfFields']==0
     assert source_result_coverage([{**good,'scoreBasis':'complete_period_sum','periodScores':None}])['NCAA Men']['validFinalTotal']==0
-    print('PASS retained result coverage: final validation and consistent provider periods')
+    assert source_result_coverage([{**good,'leagueId':'423'}])['NCAA Women']['verifiedHalfFields']==1
+    assert source_result_coverage([{**good,'leagueId':'116','halfScoreBasis':None,'halfScores':None}])['NCAA Men']['verifiedHalfFields']==0
+    print('PASS retained result coverage: final validation, consistent provider slots and NCAA format exclusion')
     matched_good={**good,'sourceMatchId':'1','competition':'NCAA','a':'Alpha','b':'Beta','start':day+'T01:00:00Z'}
     final_row={'id':'canonical','status':'completed','winner':1,'score':['80','70'],'periodScores':[['0','40','0','40'],['0','35','0','35']],'halfScores':[[40,35],[40,35]],'_movioddsReversed':False}
     audit_fields=lambda f,r:matched_result_field_audit([f],{'1':r} if r else {})['counts']
