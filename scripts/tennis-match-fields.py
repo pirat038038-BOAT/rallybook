@@ -186,8 +186,21 @@ def apply_singles_rankings(doc, directory, today):
     return changed
 
 
+def catalogue_draw(league):
+    """Only explicit singles labels from the source; never infer a tour from a city."""
+    if not isinstance(league,str) or re.search(r'\b(?:MD|WD|XD|doubles|qualifying|juniors?|padel)\b',league,re.I):
+        return None
+    tier=re.fullmatch(r'(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100)) ([^/]{2,100})',league)
+    if tier:
+        return ('ITF '+tier[1], 'men' if tier[1].startswith('M') else 'women')
+    tour=re.fullmatch(r'(Challenger|WTA) ([^/]{2,100})',league)
+    if tour:
+        return ('Challenger','men') if tour[1]=='Challenger' else ('WTA','women')
+    return None
+
+
 def catalogue_tournaments(doc, catalogue):
-    """Link named ITF singles draws to anonymous listings by both full names and start."""
+    """Link explicitly named singles draws by both full names and exact start."""
     if catalogue.get('sport') != 'tennis' or not ODDS['instant'](catalogue.get('checkedAt')):
         return {}
     def signature(home, away):
@@ -212,19 +225,19 @@ def catalogue_tournaments(doc, catalogue):
         league = item.get('league') or ''
         catalog_pairs[pair].add((sid, start))
         id_signatures[sid].add((pair, start, league))
-        tier = re.fullmatch(r'(M(?:15|25)|W(?:15|25|35|40|50|60|75|80|100)) ([^/]{2,100})', league)
-        if not tier or re.search(r'\b(?:MD|WD|XD|doubles|qualifying|juniors?)\b', league, re.I):
+        draw = catalogue_draw(league)
+        if not draw:
             continue
         near = [r for r in canonical.get(pair,[]) if abs((ODDS['instant'](r['start'])-start).total_seconds())<=3600]
         if len(near)!=1 or ODDS['instant'](near[0]['start'])!=start:
             continue
         match = near[0]
-        gender = 'men' if tier[1].startswith('M') else 'women'
+        level, gender = draw
         if match['discipline']!='singles' or match['gender'] not in ('', 'unconfirmed', gender):
             continue
         if item.get('matchId') not in (None, match['id']):
             continue
-        candidates[sid] = (match,pair,start,{'sourceMatchId':sid,'title':league,'level':'ITF '+tier[1],
+        candidates[sid] = (match,pair,start,{'sourceMatchId':sid,'title':league,'level':level,
             'gender':gender,'checkedAt':catalogue['checkedAt'],'source':'https://moviodds.com/odds?sport=tennis'})
     result = {}
     for sid,(match,pair,start,proof) in candidates.items():

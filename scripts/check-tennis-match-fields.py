@@ -137,3 +137,22 @@ with TemporaryDirectory() as folder:
     assert fields['apply_singles_rankings'](doc,folder,dt.date(2026,12,3))>0
     assert fields['quality'](doc)['groups']['competitionType']['MS']['rankAB']['known']==1
 print('Passed independent tour ranking recovery, unknown-gender guard and competition-type coverage.')
+
+# Actual source label formats: Challenger Soma Bay and WTA Angers.
+# A bare tour label supplies no numeric tier, and doubles surname labels are not full names.
+assert fields['catalogue_draw']('Challenger Soma Bay')==('Challenger','men')
+assert fields['catalogue_draw']('WTA Angers')==('WTA','women')
+for label in ('WTA Angers WD','Challenger Soma Bay MD','UTR Pro Miami','Padel - FIP Tarragona Women','WTA Angers qualifying'):
+    assert fields['catalogue_draw'](label) is None
+candidate=copy.deepcopy(doc)
+candidate['matches']=[copy.deepcopy(row)]
+candidate['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_source_group'}
+candidate['matches'][0][15]='unconfirmed'
+for league,level,gender in [('Challenger Soma Bay','Challenger','men'),('WTA Angers','WTA','women')]:
+    catalog=dict(catalogue,sourceCatalog=[dict(entry,league=league)])
+    proof=fields['catalogue_tournaments'](candidate,catalog)['te-123']
+    assert (proof['level'],proof['gender'])==(level,gender)
+    wrong=copy.deepcopy(candidate)
+    wrong['matches'][0][15]='women' if gender=='men' else 'men'
+    assert not fields['catalogue_tournaments'](wrong,catalog)
+print('Passed explicit Challenger/WTA singles identity and no numeric tier inference.')
