@@ -1936,6 +1936,15 @@ with tempfile.TemporaryDirectory() as tmp:
  audit=M['football_retained_mapping_replay'](doc,dist,replay_stamp)
  assert audit['contextRetainedRows']==5
  assert audit['canonicalTransitions']=={'sameCanonicalId':1,'changedCanonicalId':1,'previousCanonicalNotBound':1}
+ review=audit['priorCanonicalReview']
+ assert review['total']==2 and review['truncated'] is False
+ assert [e['sourceMatchId'] for e in review['entries']]==['2','3']
+ assert review['entries'][0]['previousMatchId']=='espn-football-old'
+ assert review['entries'][0]['candidateMatchId']=='espn-football-2'
+ assert review['entries'][0]['reason']=='changedCanonicalId'
+ assert review['entries'][1]['previousMatchId']=='espn-football-3'
+ assert review['entries'][1]['candidateMatchId'] is None
+ assert review['entries'][1]['reason']=='participant_or_competition_unresolved'
  assert audit['unboundReasons']=={'participant_or_competition_unresolved':1,'context_conflict':2}
  assert audit['counts'].get('previouslyUnresolvedCandidate',0)==0
  assert audit['counts']['candidateCanonical']==2 and audit['counts']['notBound']==3
