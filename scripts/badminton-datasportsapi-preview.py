@@ -60,9 +60,9 @@ def preview(pages, day, checked, mode='full'):
     if stamp.tzinfo is None:
         raise ValueError('missing_observation_timezone')
     accepted, disputed, seen = {}, set(), set()
+    invalid_ids = set()
     occurrences = Counter()
-    duplicates = 0
-    rejected = 0
+    unscoped_rejected = 0
     complete = False
     observed = 0
     for payload in pages:
@@ -80,26 +80,36 @@ def preview(pages, day, checked, mode='full'):
             seen.add(cursor)
         observed += len(payload['data'])
         for raw in payload['data']:
+            # An invalid observation with a trustworthy source ID cannot
+            # silently disappear while its otherwise valid duplicate survives.
+            ident = None
+            if isinstance(raw, dict) and raw.get('sport') == 'badminton' and S['integer'](raw.get('id')) and raw['id'] > 0:
+                ident = 'datasportsapi-badminton-' + str(raw['id'])
+                occurrences[ident] += 1
             try:
                 row = (normalize_summary if mode == 'summary' else normalize)(raw, day, checked)
-                ident = row['id']
-                occurrences[ident] += 1
-                if ident in disputed:
-                    rejected += 1
-                elif ident in accepted and accepted[ident] != row:
-                    disputed.add(ident)
-                    accepted.pop(ident)
-                    duplicates -= occurrences[ident] - 2
-                    rejected += occurrences[ident]
-                elif ident in accepted:
-                    duplicates += 1
-                else:
-                    accepted[ident] = row
+                if ident is None or row['id'] != ident:
+                    raise ValueError('invalid_source_identity')
             except (ValueError, TypeError, KeyError, AttributeError):
-                rejected += 1
+                if ident is None:
+                    unscoped_rejected += 1
+                else:
+                    invalid_ids.add(ident)
+                    accepted.pop(ident, None)
+                continue
+            if ident in invalid_ids or ident in disputed:
+                continue
+            if ident in accepted and accepted[ident] != row:
+                disputed.add(ident)
+                accepted.pop(ident)
+            else:
+                accepted[ident] = row
         if meta.get('complete') is not True:
             complete = False
             break
+    disputed.update(ident for ident in invalid_ids if occurrences[ident] > 1)
+    duplicates = sum(occurrences[ident] - 1 for ident in accepted)
+    rejected = unscoped_rejected + sum(n for ident, n in occurrences.items() if ident not in accepted)
     rows = list(accepted.values())
     report = dict(provider=PROVIDER, date=day, checkedAt=checked,
                   mode=mode, received=observed, accepted=len(rows), rejected=rejected,
@@ -275,6 +285,24 @@ def self_test():
     assert len(rows)==1 and r['rejected']==1 and not r['boardComplete']
     rows,r=preview([page([raw,raw,dict(raw,startTime=day+'T03:00:00Z')])],day,checked)
     assert not rows and r['rejected']==3 and r['identicalDuplicates']==0
+    # A malformed same-ID observation blocks the entire group, in either
+    # order or across pages. Unrelated valid IDs remain available for review.
+    for invalid in (dict(raw,stale=True),dict(raw,startTime='bad'),
+                    dict(raw,home=None),dict(raw,startTime='2026-12-03T02:00:00Z')):
+        for pair in ([raw,invalid],[invalid,raw]):
+            for pages in ([page(pair+[dict(raw,id=43)])],
+                          [page([pair[0]],'next'),page([pair[1],dict(raw,id=43)])]):
+                kept,report=preview(pages,day,checked)
+                assert [r['id'] for r in kept]==['datasportsapi-badminton-43']
+                assert report['conflictingIds']==1 and report['rejected']==2
+                assert report['identicalDuplicates']==0 and not report['boardComplete']
+                assert report['received']==report['accepted']+report['rejected']+report['identicalDuplicates']
+    kept,report=preview([page([raw,raw,dict(raw,stale=True)])],day,checked)
+    assert not kept and report['rejected']==3 and report['identicalDuplicates']==0
+    kept,report=preview([page([raw,dict(raw,sport='football')])],day,checked)
+    assert len(kept)==1 and report['rejected']==1 and report['conflictingIds']==0
+    kept,report=preview([page([dict(raw,stale=True)])],day,checked)
+    assert not kept and report['rejected']==1 and report['conflictingIds']==0
     summary=dict(raw,status='finished',homeScore=2,awayScore=0)
     rows,r=preview([page([summary])],day,checked,mode='summary')
     assert len(rows)==1 and rows[0]['status']=='unconfirmed' and rows[0]['winner'] is None
