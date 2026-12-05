@@ -264,21 +264,29 @@ def apply_cvf_metadata(rows,day,now):
     from collections import Counter
     from zoneinfo import ZoneInfo
     result={"matchedRows":0,"genderFilled":0,"roundFilled":0,"conflicts":0}
-    if day!="2026-12-05" or now.astimezone(ZoneInfo("Asia/Bangkok")).date().isoformat()<day:return result
+    if day!="2026-12-05" or not isinstance(now,datetime) or now.utcoffset() is None or now.astimezone(ZoneInfo("Asia/Bangkok")).date().isoformat()<day:return result
     try:manifest=json.loads((Path(__file__).resolve().parents[1]/"data/volleyball-cvf-official-fixtures-20261205.json").read_text())
     except (OSError,ValueError):return result
+    if not isinstance(manifest,dict):return result
     if (manifest.get("sport"),manifest.get("date"),manifest.get("season"),manifest.get("verifiedDate"),manifest.get("provider"),manifest.get("competition"))!=("volleyball",day,"2026/27",day,"Czech Volleyball Federation","1. liga muži"):return result
     fixtures=manifest.get("fixtures",[])
     if not isinstance(fixtures,list):return result
-    ids=Counter(f.get("binding",{}).get("id") for f in fixtures)
-    counts=Counter(r.get("id") for r in rows)
-    index={r.get("id"):r for r in rows if counts[r.get("id")]==1}
+    # A corrupt reviewed manifest must not crash the daily refresh or silently
+    # attach one federation event to two distinct provider fixtures.
+    if any(not isinstance(f,dict) or not isinstance(f.get("binding"),dict)
+           or not isinstance(f["binding"].get("id"),str) or not f["binding"]["id"]
+           or type(f.get("officialMatchId")) is not int for f in fixtures):return result
+    ids=Counter(f["binding"]["id"] for f in fixtures)
+    official_ids=Counter(f["officialMatchId"] for f in fixtures)
+    valid_rows=[r for r in rows if isinstance(r,dict) and isinstance(r.get("id"),str) and r["id"]]
+    counts=Counter(r["id"] for r in valid_rows)
+    index={r["id"]:r for r in valid_rows if counts[r["id"]]==1}
     round_source="https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&filteredGroupId=29149&mode=program"
     for f in fixtures:
         b=f["binding"];fid=f.get("officialMatchId")
         if type(fid) is not int or fid not in (923994,923992,923995,923993,924048,924051,924050):continue
         url="https://cvf.cz/souteze/celostatni-souteze?competitionId=18658&gameId="+str(fid)+"&mode=program"
-        if f.get("officialSource")!=url or ids[b["id"]]!=1:continue
+        if f.get("officialSource")!=url or ids[b["id"]]!=1 or official_ids[fid]!=1:continue
         row=index.get(b["id"])
         if row is None or row.get("date")!=day or row.get("status") not in ("scheduled","live","completed") or row.get("sourceConflicts"):continue
         fields=("id","provider","country","competition","discipline","a","b","aId","bId")
@@ -291,9 +299,12 @@ def apply_cvf_metadata(rows,day,now):
         if evidence is not None and not isinstance(evidence,dict):continue
         if any(row.get(k) not in (None,"","unknown","-",v) for k,v in values.items()):
             result["conflicts"]+=1;continue
-        result["matchedRows"]+=1
         proof={"provider":"Czech Volleyball Federation","source":url,"officialMatchId":fid,"season":"2026/27","verifiedDate":day,"officialCompetition":"1. liga muži","officialStart":f["start"],"identityBasis":"exact_reviewed_provider_fixture"}
         if "round" in values:proof.update(roundSource=round_source,officialRound=12,officialGroup="A")
+        # Do not fill a missing field underneath an unrelated existing proof.
+        if any(row.get(k)!=v and k in (evidence or {}) and evidence[k]!=proof for k,v in values.items()):
+            result["conflicts"]+=1;continue
+        result["matchedRows"]+=1
         for k,v in values.items():
             if row.get(k)!=v:
                 row[k]=v;result[k+"Filled"]+=1
