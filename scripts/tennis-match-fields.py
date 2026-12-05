@@ -319,6 +319,51 @@ def catalogue_doubles_audit(catalogue):
     return {k:counts[k] for k in ('rows','fullNameCandidates','insufficientParticipantEvidence','unsupportedOrConflictingDraw')}
 
 
+def metadata_recovery_queue(doc):
+    """Separate known-edition metadata gaps from identity and recurring-series gaps."""
+    groups={}
+    seen=set()
+    for row in doc['matches']:
+        if row[0] in seen:
+            continue
+        seen.add(row[0])
+        event=doc['events'].get(row[2],{})
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {}
+        external=proof.get('catalogueTournament') or {}
+        edition=EDITIONS['exact_edition'](event)
+        surface=detail.get('surface') in COURTS.values() or EDITIONS['verified_surface'](event)
+        prize=EDITIONS['valid_prize'](event)
+        if surface and prize:
+            continue
+        if proof.get('catalogueTournamentConflict'):
+            lane='identity_conflict'
+        elif edition and '/utr-' in edition:
+            lane='recurring_week_unverified'
+        elif edition:
+            lane='exact_edition'
+        elif external:
+            lane='catalogue_only_needs_edition'
+        else:
+            lane='unresolved_identity'
+        key=(lane,edition or external.get('title') or row[2])
+        group=groups.setdefault(key,{'lane':lane,'editionOrGroup':key[1],
+                 'title':external.get('title') or event.get('title') or row[2],
+                 'missingSurface':0,'missingPrize':0,'affectedMatches':0,'matchIds':[]})
+        group['missingSurface']+=int(not surface)
+        group['missingPrize']+=int(not prize)
+        group['affectedMatches']+=1
+        group['matchIds'].append(row[0])
+    rows=sorted(groups.values(),key=lambda g:(-g['affectedMatches'],g['lane'],g['editionOrGroup']))
+    lanes={}
+    for g in rows:
+        lane=lanes.setdefault(g['lane'],{'affectedMatches':0,'missingSurface':0,'missingPrize':0})
+        for field in lane:
+            lane[field]+=g[field]
+    return {'basis':'Distinct daily match IDs; no inference of prize, court or weekly edition from catalogue labels.',
+            'byLane':lanes,'groups':rows}
+
+
 def quality(doc):
     counts=collections.Counter()
     conflicts=[]
@@ -354,7 +399,7 @@ def quality(doc):
                    priceAB=int(pair(row[8]) and all(type(n) in (int,float) and n>1 for n in row[8])),
                    completed=int(completed),winner=int(completed and type(row[6]) is int and row[6] in (1,2)),
                    withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
-                   round=int(bool(row[9] or detail.get('round'))))
+                   round=int(any(isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','n/a','none') for v in (row[9],detail.get('round')))))
         counts.update(stats)
         gender=external.get('gender') or row[15] or event.get('gender')
         competition_type={('women','singles'):'WS',('men','singles'):'MS',
@@ -370,7 +415,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'metadataRecoveryQueue':metadata_recovery_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 

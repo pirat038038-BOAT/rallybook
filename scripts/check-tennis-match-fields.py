@@ -181,3 +181,22 @@ assert not fields['catalogue_tournaments'](candidate,dict(cat,sourceCatalog=[off
 audit=fields['catalogue_doubles_audit'](dict(cat,sourceCatalog=[offer,dict(offer,home='Delta/Charlie'),dict(offer,league='W15 Gurugram XD')]))
 assert audit=={'rows':3,'fullNameCandidates':1,'insufficientParticipantEvidence':1,'unsupportedOrConflictingDraw':1}
 print('Passed full-name doubles identity, partner boundaries, ambiguity, exact time and source gap audit.')
+
+# Recovery lanes count distinct fixtures, not event rows. A catalogue label
+# and annual UTR URL must not authorize weekly prize or court inheritance.
+queue_doc={'date':'2026-12-03','players':players,'matches':[],'events':{}}
+for i,kind in enumerate(('unresolved_identity','catalogue_only_needs_edition','identity_conflict','recurring_week_unverified','exact_edition')):
+    r=copy.deepcopy(row);r[0]='te-'+str(500+i);r[2]=kind;r[9]='-'
+    e={'title':kind,'eventIdentity':'unlinked_source_group'}
+    if kind=='catalogue_only_needs_edition':r[16]['catalogueTournament']={'title':'M15 San Diego'}
+    if kind=='identity_conflict':r[16]['catalogueTournamentConflict']={'previous':{}}
+    if kind in ('recurring_week_unverified','exact_edition'):
+        e={'title':kind,'gender':'men','url':'https://www.tennisexplorer.com/'+('utr-pro-series' if kind.startswith('recurring') else 'madrid-itf')+'/2026/atp-men/'}
+    queue_doc['events'][kind]=e;queue_doc['matches'].append(r)
+queue_doc['matches'].append(copy.deepcopy(queue_doc['matches'][0]))
+queue=fields['metadata_recovery_queue'](queue_doc)
+assert len(queue['groups'])==5 and sum(x['affectedMatches'] for x in queue['byLane'].values())==5
+assert all(x['missingPrize']==1 for x in queue['byLane'].values())
+queue_doc['matches'].pop()
+assert fields['quality'](queue_doc)['metrics']['round']['known']==0
+print('Passed distinct metadata recovery lanes and unknown round placeholder rejection.')
