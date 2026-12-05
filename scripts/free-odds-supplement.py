@@ -1851,6 +1851,23 @@ def recovery_report(coverage_report,day,stamp,dist=D):
   history=read(dist/'odds-history'/sport/(day+'.json.gz'),{'records':[]})
   out[sport]=recovery_queue(fixtures,history['records'],list(s['marketCoverage']),stamp)
  return out
+def football_league_gap_summary(catalog,stamp):
+ # Aggregate only, split by Bangkok date. Source labels are not canonical
+ # competition identities; never count supplemental rows as canonical.
+ groups=defaultdict(Counter);base=stamp.astimezone(TZ).date()
+ for row in catalog:
+  league=row.get('league');t=instant(row.get('kickoffUtc'));state=row.get('state')
+  if not isinstance(league,str) or not league.strip() or len(league)>160 or re.search(r'[\x00-\x1f<>]',league) or not t or state not in ('matched','supplemental','review_only','unmatched'):continue
+  offset=(t.astimezone(TZ).date()-base).days
+  if offset<0:continue
+  horizon='today' if offset==0 else 'next_1_to_3_days' if offset<=3 else 'next_4_to_7_days' if offset<=7 else 'next_8_plus_days'
+  groups[(horizon,league)][state]+=1
+ out=defaultdict(list)
+ for (horizon,league),c in groups.items():
+  n=sum(c.values());gap=max(0,(4*n+4)//5-c['matched']-c['supplemental'])
+  out[horizon].append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'gapTo80':gap})
+ return {k:{'leagueCount':len(rows),'rows':sorted(rows,key=lambda r:(-r['gapTo80'],-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))[:50]} for k,rows in sorted(out.items())}
+
 def football_mapping_summary(doc):
  # Use the original catalogue timestamp when quota prevents another board read.
  catalog=doc.get('sourceCatalog')
@@ -1858,7 +1875,7 @@ def football_mapping_summary(doc):
  retained=[r for r in catalog if not simulated_football(r.get('league'))]
  excluded=len(catalog)-len(retained)+len(doc.get('excludedSimulated',[]))
  states=Counter(r.get('state','unknown') for r in retained)
- return {'lineMarketAudit':doc.get('lineMarketAudit'),'dateCoverage':football_date_coverage(retained,instant(doc['checkedAt'])),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
+ return {'lineMarketAudit':doc.get('lineMarketAudit'),'dateCoverage':football_date_coverage(retained,instant(doc['checkedAt'])),'leagueGapsByHorizon':football_league_gap_summary(retained,instant(doc['checkedAt'])),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
          'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states)}
 
 def report_plan():
