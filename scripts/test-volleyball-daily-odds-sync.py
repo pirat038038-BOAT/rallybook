@@ -317,5 +317,36 @@ class TvfMetadataTests(unittest.TestCase):
         invalid=copy.deepcopy(manifest);invalid["fixtures"][0]["officialStart"]="2026-12-05T13:00:00+03:00"
         self.assertEqual(recover(copy.deepcopy(baseline),invalid,now)["matchedRows"],5)
 
+class RoundManifestIntegrityTests(unittest.TestCase):
+    def test_duplicate_official_identity_quarantines_distinct_provider_bindings(self):
+        import copy,json
+        root=Path(__file__).resolve().parents[1]/"data"
+        cases=(
+            ("volleyball-superlega-official-round8-20261202.json","recover_superlega_round","2026-12-03",dt.datetime(2026,12,2,14,tzinfo=dt.timezone.utc)),
+            ("volleyball-cev-official-rounds-20261202.json","recover_cev_round","2026-12-03",dt.datetime(2026,12,2,15,tzinfo=dt.timezone.utc)),
+            ("volleyball-tvf-official-fixtures-20261205.json","recover_tvf_metadata","2026-12-05",dt.datetime(2026,12,5,4,tzinfo=dt.timezone.utc)),
+        )
+        for filename,fn,day,now in cases:
+            with self.subTest(source=fn):
+                manifest=json.loads((root/filename).read_text())
+                fixture=manifest["fixtures"][0]
+                duplicate=copy.deepcopy(fixture)
+                if fn=="recover_tvf_metadata":
+                    original=dict(fixture["binding"],status="scheduled",gender="",round="")
+                    duplicate["binding"]["id"]+="duplicate"
+                else:
+                    original=dict(fixture["rows"][0],start=fixture["startUtc"],status="scheduled",round="")
+                    if fn=="recover_superlega_round":original["gender"]=""
+                    duplicate["rows"]=[dict(fixture["rows"][0],id="duplicate")]
+                doc=dict(sport="volleyball",date=day,matches=[original])
+                self.assertEqual(M[fn](copy.deepcopy(doc),manifest,now)["matchedRows"],1)
+                manifest["fixtures"].append(duplicate)
+                before=copy.deepcopy(doc)
+                self.assertEqual(M[fn](doc,manifest,now)["matchedRows"],0)
+                self.assertEqual(doc,before)
+                manifest["fixtures"].pop()
+                self.assertEqual(M[fn](doc,manifest,now.replace(tzinfo=None))["matchedRows"],0)
+                self.assertEqual(doc,before)
+
 if __name__=="__main__":
     unittest.main()
