@@ -243,6 +243,35 @@ class Scope(unittest.TestCase):
   self.assertEqual(r['periodScores'],[['20']*4,['15']*4])
   r['status']='postponed'
   self.assertIsNone(B['snapshot']([g],[r],DAY,STAMP)['matches'][0]['canonicalId'])
+ def test_reviewed_ncaa_event_pairs(self):
+  for sid,e in I['BASKETBALL_REVIEWED_NCAA_PAIRS'].items():
+   gender='men' if e['leagueId']=='116' else 'women'
+   league='NCAA' if gender=='men' else 'NCAA Women'
+   comp="NCAA Men's Basketball" if gender=='men' else "NCAA Women's Basketball"
+   slug=gender+'s-college-basketball'
+   f={'id':sid,'home':e['teams'][0],'away':e['teams'][1],'homeId':e['teamIds'][0],'awayId':e['teamIds'][1],'leagueId':e['leagueId'],'league':league,'country':'USA','season':'2026-2027','kickoff_utc':e['start'],'status':'FT' if e['final'] else 'NS','reportedTotal':e['final'],'sport':I['M']['SPORTS']['basketball']}
+   ctx={'provider':'ESPN','leagueName':comp,'leagueSlug':slug,'teamIds':e['espnIds'],'seasonYear':2027,'feed':'basketball/'+slug,'tableKey':'ESPN|basketball/'+slug+'|2027'}
+   r={'id':'espn-basketball-'+e['eventId'],'a':e['canonicalTeams'][0],'b':e['canonicalTeams'][1],'competition':comp,'sourceContexts':[ctx],'date':e['day'],'gender':gender,'start':e['start'],'status':'completed' if e['final'] else 'scheduled','score':e['final'] if e['final'] else [None,None]}
+   get=lambda source,rows:I['basketball_reviewed_ncaa_proposals']([source],rows)
+   with self.subTest(event=sid):
+    self.assertIn(sid,get(f,[r]))
+    for changes in ({'id':'other'},{'homeId':999999},{'season':'2025-2026'},{'country':'Canada'},{'leagueId':'999'},{'status':'Q2'}):
+     self.assertFalse(get({**f,**changes},[r]))
+    for changes in ({'id':'other'},{'gender':'unknown'},{'sourceConflicts':['test']},{'score':[1,2]},{'status':'postponed'},{'sourceContexts':[{**ctx,'teamIds':ctx['teamIds'][::-1]}]}):
+     self.assertFalse(get(f,[{**r,**changes}]))
+    self.assertFalse(get(f,[r,{**r,'id':'duplicate'}]))
+    self.assertFalse(get(f,[r,{**r,'id':'unknown','sourceContexts':[]}]))
+    other='women' if gender=='men' else 'men'
+    other_comp="NCAA Women's Basketball" if other=='women' else "NCAA Men's Basketball"
+    other_slug=other+'s-college-basketball'
+    other_ctx={**ctx,'leagueName':other_comp,'leagueSlug':other_slug,'feed':'basketball/'+other_slug,'tableKey':'ESPN|basketball/'+other_slug+'|2027'}
+    other_row={**r,'id':'other-gender','competition':other_comp,'gender':other,'sourceContexts':[other_ctx]}
+    self.assertIn(sid,get(f,[r,other_row]))
+    if not e['final']:
+     final={**f,'status':'FT','reportedTotal':[80,71]}
+     completed={**r,'status':'completed','score':[80,71]}
+     self.assertIn(sid,get(final,[completed]))
+     self.assertFalse(get(final,[{**completed,'score':[81,71]}]))
  def test_dec05_dual_provider_ncaa_aliases(self):
   for lid,gender,league_name,slug,ids in [
    ('116','men','NCAA','mens-college-basketball',[2082,1944,1890,1489,191,2083,3268]),
