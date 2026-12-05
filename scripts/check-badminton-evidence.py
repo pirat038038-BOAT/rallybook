@@ -164,6 +164,20 @@ with tempfile.TemporaryDirectory() as temp:
  rows,report=load_rows([dict(x,eventId='a-b',matchId='c'),dict(x,eventId='a',matchId='b-c'),other])
  assert len(rows)==1 and report['blockedIdentityGroups']==2
 print('PASS: order-of-play newer malformed updates, exact identity collision and independent valid fixture retention')
+# Report selected dates, not all locally parsed fixtures, and retain the
+# source observation time instead of treating a repeated import as fresh.
+bwfrow=I['normalize'](x,now)
+outside=I['normalize'](dict(x,matchId='m2',start='2026-12-20T09:00:00+07:00'),now)
+other=I['normalize'](dict(x,matchId='m3',start='2026-12-01T09:00:00+07:00'),now)
+selected,report=I['scope_rows']([bwfrow,outside,other],{'2026-11-30','2026-12-01'},{other['id']:{'2026-11-29'}},{'status':'ok','provider':'BWF import','date':None})
+assert selected==[bwfrow] and report['parsedMatches']==3 and report['matches']==1
+assert report['outsideRefreshWindow']==1 and report['rescheduleConflicts']==1 and report['status']=='partial'
+assert report['byDate']=={'2026-11-30':{'matches':1,'checkedAt':bwfrow['checkedAt']}}
+assert report['checkedAt']==bwfrow['checkedAt']
+selected,report=I['scope_rows']([outside],{'2026-11-30'},{},{'status':'ok'})
+assert not selected and report['matches']==0 and report['outsideRefreshWindow']==1 and not report['byDate'] and 'checkedAt' not in report
+print('PASS: bounded BWF import scope, reschedule conflicts and original observation timestamps')
+
 
 
 # Documented optional source, strict fixture identity and no fabricated odds.
@@ -427,6 +441,14 @@ assert write_days(window,today,None,[],[])==set(window)
 assert displaced in write_days(window,today,displaced,[],[])
 assert sample in write_days(window,today,sample,[],[{'provider':'Scores24','date':sample.isoformat()}])
 print('PASS: preserve unsampled upcoming snapshots, retain real observed dates and actual attempts')
+bwf_report={'provider':'BWF import','date':None,'status':'ok','matches':3,'byDate':{today.isoformat():{'matches':2,'checkedAt':'2026-12-01T00:00:00Z'},sample.isoformat():{'matches':1,'checkedAt':'2026-12-01T01:00:00Z'}}}
+status,errors,relevant=scope['badminton_day_health'](today.isoformat(),[bwf_report],[{'provider':'BWF import','date':today.isoformat()}])
+assert status=='ok' and relevant[0]['matches']==2 and relevant[0]['checkedAt']=='2026-12-01T00:00:00Z'
+status,errors,relevant=scope['badminton_day_health'](displaced.isoformat(),[bwf_report],[])
+assert status=='unavailable' and relevant[0]['matches']==0 and relevant[0]['checkedAt'] is None
+assert bwf_report['matches']==3
+print('PASS: date-specific BWF health and no false board coverage outside selected dates')
+
 
 # Public Betapilive badminton board: reject contradictory IDs and invalid
 # final totals without dropping independent valid matches or adding calls.
