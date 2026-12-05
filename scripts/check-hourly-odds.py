@@ -1215,3 +1215,34 @@ invalid=copy.deepcopy(named_missing)
 invalid['exactMarketBatchHealth']['badminton']['fixtureScope']['dates']['2026-12-05']['byStatus']['scheduled']['reasonCounts']={'':7,'not_targeted':16}
 assert availability(invalid,{},audit_now,'2026-12-05')['todayExactMarketReasons'] is None
 print('PASS: badminton exact-market reasons distinguish unnamed bookmaker responses and untargeted fixtures from host pause')
+
+# Attribute gaps to the fixture provider, not the origin of archived odds.
+# Conflicting duplicate providers have their own bucket and count once.
+provider_board={'date':'2026-12-05','matches':[
+ badminton_row('current',provider='Scores24',prices=[1.8,2.1],priceInfo=board_quote),
+ badminton_row('archive-only',provider='Scores24'),
+ badminton_row('absent',provider='Betapilive'),
+ badminton_row('duplicate',provider='SportsAPI'),
+ badminton_row('duplicate',provider='Scores24')]}
+provider_audit=R['badminton_price_reconciliation'](provider_board,gap_records,audit_now,True,{})
+by_provider={v['provider']:v for v in provider_audit['activeFixtureGapsByProvider']}
+assert by_provider['Scores24']['activeMatches']==2 and by_provider['Scores24']['verified_current']==1 and by_provider['Scores24']['archive_only_current']==1
+assert by_provider['Betapilive']['no_observation']==1
+assert by_provider['ambiguous_provider']['duplicate_fixture']==1
+assert sum(v['activeMatches'] for v in by_provider.values())==provider_audit['activeMatches']
+for reason,count in provider_audit['activeFixtureGapReasons'].items():
+ assert sum(v[reason] for v in by_provider.values())==count
+provider_board['matches'].reverse()
+assert R['badminton_price_reconciliation'](provider_board,gap_records,audit_now,True,{})['activeFixtureGapsByProvider']==provider_audit['activeFixtureGapsByProvider']
+# Recycled IDs with a conflicting date must never receive another row's
+# archived pair, even when the other row was excluded from the day filter.
+wrong_day=dict(sync_row,date='2026-12-06')
+for rows in ([dict(sync_row),wrong_day],[wrong_day,dict(sync_row)]):
+ test_doc={'sport':'badminton','date':'2026-12-05','matches':copy.deepcopy(rows)}
+ original=copy.deepcopy(test_doc)
+ result=SYNC['apply'](test_doc,archive,audit_now)
+ assert result['changes']==0 and result['priceDiagnostics']['duplicateFixtureIds']==1 and test_doc==original
+test_doc={'sport':'badminton','date':'2026-12-05','matches':[dict(sync_row),dict(wrong_day,id='unrelated')]}
+assert SYNC['apply'](test_doc,archive,audit_now)['filledMatches']==1
+assert test_doc['matches'][1]['prices']==[None,None]
+print('PASS: badminton provider gap counts reconcile and archive projection excludes cross-date duplicate IDs')

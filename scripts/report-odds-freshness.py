@@ -280,13 +280,16 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
  # an accepted current pair remain distinct from an absent observation.
  counts={}
  by_id={}
+ fixture_providers={}
  for r in rows:
   mid=r['id'];counts[mid]=counts.get(mid,0)+1;by_id[mid]=r
+  provider=r.get('provider')
+  fixture_providers.setdefault(mid,set()).add(provider.strip() if isinstance(provider,str) and provider.strip() else 'unknown')
  observed={r['matchId'] for r,t in values}
  current_groups=complete_groups(values,'moneyline') or {}
  complete_ever={key[0] for key,sides in current_groups.items() if {'a','b'}<=sides.keys() and all(len(p)==1 for p in sides.values())}
  gap_reasons={k:0 for k in ('verified_current','duplicate_fixture','archive_only_current','verified_stale','unverified_or_incomplete','no_observation')}
- gap_rows=[]
+ gap_rows=[];provider_gaps={}
  for mid in sorted(eligible,key=str):
   r=by_id[mid]
   state=Q['fresh_state'](r,now,index.get(mid,()))
@@ -297,7 +300,11 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
   elif state=='unverified' or mid in observed or bool(r.get('priceQuotes')):reason='unverified_or_incomplete'
   else:reason='no_observation'
   gap_reasons[reason]+=1
-  if reason!='verified_current':gap_rows.append({'id':mid,'provider':r.get('provider'),'reason':reason})
+  providers=fixture_providers[mid]
+  provider=next(iter(providers)) if len(providers)==1 else 'ambiguous_provider'
+  counts_for_provider=provider_gaps.setdefault(provider,{'activeMatches':0,**dict.fromkeys(gap_reasons,0)})
+  counts_for_provider['activeMatches']+=1;counts_for_provider[reason]+=1
+  if reason!='verified_current':gap_rows.append({'id':mid,'provider':provider,'reason':reason})
  quality=quality if isinstance(quality,dict) and quality.get('asOf')==fixture.get('date') else {}
  q=quality.get('freshnessToday',{})
  return {'status':'measured','measuredAt':now.isoformat(),'matches':len(ids),'activeMatches':len(eligible),
@@ -309,6 +316,7 @@ def badminton_price_reconciliation(fixture,records,now,archive_present,quality):
   'archiveOnlyInactiveIds':sorted((archive-all_board)-eligible,key=str),
   'boardOnlyIds':sorted(all_board-archive,key=str),
   'activeFixtureGapReasons':gap_reasons,'activeFixtureGaps':gap_rows,
+  'activeFixtureGapsByProvider':[{'provider':p,**v} for p,v in sorted(provider_gaps.items())],
   'canonicalQualitySnapshot':{'generatedAt':quality.get('generatedAt'),'eligible':q.get('eligible'),'fresh':q.get('fresh')},
   'basis':'Archive and raw daily board measured at the same instant; canonical history quality is a separate snapshot. Archive-only groups are not automatically eligible for display.'}
 
