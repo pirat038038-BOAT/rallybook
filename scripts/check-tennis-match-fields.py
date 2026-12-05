@@ -605,3 +605,21 @@ with tempfile.TemporaryDirectory() as tmp:
     names=fields['ranking_profile_names'](directory,fixture['date'],dt.date(2026,12,5),{})
     assert not fields['catalogue_tournaments'](fixture,cat,None,names)
 print('Passed exact ranking full-name recovery, incomplete publications, conflicting profiles, future cutoff and read-only audit.')
+
+
+# Abbreviated doubles source observations are review candidates only.
+fixture=copy.deepcopy(profile_doc)
+r=fixture['matches'][0];r[16]={}
+item=dict(entry,home='One/Two',away='Three/Four',league='M25 Madrid MD')
+cat=dict(catalogue,sourceCatalog=[item])
+before=copy.deepcopy(fixture)
+review=fields['doubles_source_review_queue'](fixture,cat)
+assert review['byReason']=={'single_review_candidate':1}
+assert review['rows'][0]['candidateMatchIds']==[r[0]]
+assert not fields['catalogue_tournaments'](fixture,cat) and fixture==before
+for change in ({'home':'One/Three','away':'Two/Four'},{'kickoffUtc':'2026-12-03T01:01:00Z'},{'league':'W25 Madrid WD'},{'matchId':'te-999'}):
+    assert fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[dict(item,**change)]))['byReason']=={'no_exact_time_token_candidate':1}
+assert fields['doubles_source_review_queue'](fixture,dict(cat,sourceCatalog=[item,dict(item,away='Three/Five')]))['byReason']=={'conflicting_source_id':1}
+another=copy.deepcopy(r);another[0]='te-999';fixture['matches'].append(another)
+assert fields['doubles_source_review_queue'](fixture,cat)['byReason']=={'ambiguous_review_candidates':1}
+print('Passed read-only abbreviated doubles review queue, team boundaries, exact time, gender and ambiguity guards.')
