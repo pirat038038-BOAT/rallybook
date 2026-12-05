@@ -6,9 +6,9 @@
   "officialCompetition": "SMS Grup Efeler Ligi",
   "officialStage": "Lig Etabı",
   "gender": "men",
-  "round": "League Stage",
+  "round": "Regular Season - Round 9",
   "localSnapshotCommit": "ef5114a500639ac82a5743cae8afd440a605b39a",
-  "policy": "Reviewed exact ordered provider fixture IDs; official Turkish local kickoff converted to Bangkok; no global name aliases or numeric round inference.",
+  "policy": "Exact reviewed provider fixture bindings; federation calendar and dated round announcement corroborate ordered teams and kickoff; no global aliases.",
   "fixtures": [
     {
       "officialHome": "İSTANBUL GENÇLİK",
@@ -112,5 +112,8 @@
         "start": "2026-12-05T22:30:00+07:00"
       }
     }
-  ]
+  ],
+  "officialRound": 9,
+  "roundSource": "https://tvf.org.tr/icerik/sms-grup-efeler-liginde-9-hafta-basliyor-1",
+  "roundSourcePublishedDate": "2026-12-03"
 }
