@@ -105,6 +105,30 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(a["score"]["available"],1)
         self.assertEqual(a["periodScores"]["missing"],1)
 
+    def test_completed_set_sequence_ends_with_match_winner(self):
+        for score,parts in (([3,1],[[25,25,25,20],[20,20,20,25]]),
+                            ([1,2],[[20,20,25],[25,25,20]])):
+            r=self.row(status="completed",score=score,periodScores=parts)
+            a=audit({"matches":[r]}, {})["columns"]
+            self.assertEqual(a["score"]["available"],1)
+            self.assertEqual(a["periodScores"]["missing"],1)
+        r=self.row(status="completed",score=[1,2],periodScores=[[25,20,13],[20,25,15]])
+        self.assertEqual(audit({"matches":[r]}, {})["columns"]["periodScores"]["available"],1)
+
+    def test_provider_columns_reconcile_to_total(self):
+        rows=[self.row(id="a",provider="Scores24"),
+              self.row(id="b",provider="Scores24",status="completed",score=[3,0]),
+              self.row(id="c",provider="ESPN"),
+              self.row(id="d",provider="unknown")]
+        report=audit({"matches":rows},{})
+        groups=report["columnsByProvider"]
+        self.assertEqual(set(groups),{"Scores24","ESPN","unknown"})
+        self.assertEqual(groups["Scores24"]["score"],{"available":1,"missing":0,"notApplicable":1})
+        for key,counts in report["columns"].items():
+            for state,total in counts.items():
+                self.assertEqual(sum(group[key][state] for group in groups.values()),total)
+        self.assertEqual(audit({"matches":[]},{})["columnsByProvider"],{})
+
     def test_tied_or_one_point_set_is_missing(self):
         for b in (25,24):
             r=self.row(status="completed",score=[2,0],periodScores=[[25,25],[20,b]])
