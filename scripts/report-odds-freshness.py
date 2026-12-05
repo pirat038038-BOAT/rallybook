@@ -325,22 +325,26 @@ def badminton_source_availability(enrichment,backoff,now,day):
   if type(value) in (int,float):
    try:until=dt.datetime.fromtimestamp(value,TZ)
    except (ValueError,OverflowError,OSError):pass
- result={'source':'Scores24','measuredAt':now.isoformat(),'hostBackoffActive':bool(until and until>now),'retryAfter':until.isoformat() if until else None,'enrichmentCheckedAt':stamp.isoformat() if stamp else None,'todayExactMarketScope':None,'scopeStatus':'not_measured'}
+ result={'source':'Scores24','measuredAt':now.isoformat(),'hostBackoffActive':bool(until and until>now),'retryAfter':until.isoformat() if until else None,'enrichmentCheckedAt':stamp.isoformat() if stamp else None,'todayExactMarketScope':None,'todayExactMarketReasons':None,'scopeStatus':'not_measured'}
  if not current:return result
  try:
   scope=enrichment['exactMarketBatchHealth']['badminton']['fixtureScope']['dates'][day]
   if scope.get('scope')!='today':return result
   active=[scope['byStatus'][status] for status in ('scheduled','live')]
   totals={'fixtures':0,'withExactTarget':0,'sourceBackoff':0,'timeBudget':0}
+  reason_totals={}
   for row in active:
    n=row['fixtures'];target=row['withExactTarget'];reasons=row['reasonCounts']
    if type(n) is not int or type(target) is not int or not 0<=target<=n or not isinstance(reasons,dict):return result
    if any(type(v) is not int or v<0 for v in reasons.values()) or sum(reasons.values())!=n or reasons.get('not_targeted',0)!=n-target:return result
+   for reason,count in reasons.items():
+    if not isinstance(reason,str) or not reason or len(reason)>80 or not all(c.isascii() and (c.islower() or c.isdigit() or c=='_') for c in reason):return result
+    reason_totals[reason]=reason_totals.get(reason,0)+count
    totals['fixtures']+=n;totals['withExactTarget']+=target
    totals['sourceBackoff']+=reasons.get('source_backoff',0)
    totals['timeBudget']+=reasons.get('time_budget',0)
   totals['notTargeted']=totals['fixtures']-totals['withExactTarget']
-  result.update(todayExactMarketScope=totals,scopeStatus='measured')
+  result.update(todayExactMarketScope=totals,todayExactMarketReasons=dict(sorted(reason_totals.items())),scopeStatus='measured')
  except (KeyError,TypeError,AttributeError):pass
  return result
 
