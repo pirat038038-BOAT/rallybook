@@ -410,6 +410,25 @@ TEAM_ALIASES['football'].setdefault('spainterceragroup15',[]).extend([
  ('CD Beti Onak','Beti Onak'),('Mutilvera','UD Mutilvera'),
  ('CD Pamplona','Pamplona'),('CF Gazte Berriak','Gazte Berriak'),
  ('Cirbonero','CA Cirbonero')])
+# Dec 3 12:06 ICT review: exact scheduled kickoff, a single candidate,
+# and narrowly scoped league/team spelling differences. Egypt's named
+# Group A remains separate from other divisions/groups. Ambiguous team
+# names are intentionally not normalized without further evidence.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'myanmarpremierleague':'myanmarnationalleague',
+ 'lebanonpremierleague':'lebanonleague'})
+FOOTBALL_PARENT_SCOPES.update({
+ 'egyptseconddivisiongroupa':'egyptdivision2',
+ 'brazilcampeonatoparaenseu20playoff':'brazilcampeonatoparaenseu20'})
+TEAM_ALIASES['football'].setdefault('myanmarnationalleague',[]).extend([
+ ('ISPE FC','ISPE'),('Shan United','Shan Utd')])
+TEAM_ALIASES['football'].setdefault('lebanonleague',[]).extend([
+ ('Riyadi Abbasiya','Al Riyadi Al Abassiya'),('Jwaya FC','Jwaya')])
+TEAM_ALIASES['football'].setdefault('egyptdivision2',[]).extend([
+ ('El Mansoura','El Mansoura SC'),('El Seka El Hadid','El Sekka El Hadid'),
+ ('Pharco FC','Pharco'),('Ismaily SC','Ismaily')])
+TEAM_ALIASES['football'].setdefault('brazilcampeonatoparaenseu20',[]).append(
+ ('Capitao Poco EC U20','Capitao Poco U20'))
 # Retained December 2 evidence: explicit competition stages and league names.
 FOOTBALL_PARENT_SCOPES.update({
  'argentinenacionalbsemifinals':'argentinanacionalb',

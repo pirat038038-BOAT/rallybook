@@ -1195,3 +1195,33 @@ m,r=cases[6]
 assert M['smart_bind'](m,M['mapping_index']([{**r,'competition':'Spain. Tercera Division RFEF. Group 16'}],'football'),'football') is None
 assert M['smart_bind'](m,M['mapping_index']([r],'basketball'),'basketball') is None
 print('PASS eleven retained football U19 women and Tercera group 15 fixtures, ambiguity, age, gender, group and kickoff guards')
+
+# Seven retained single-candidate cases; avoid unverified broader variants.
+regional_cases=[
+ ('Myanmar National League','Myanmar. Premier League','Ispe FC','Shan Utd','ISPE','Shan United','09:00'),
+ ('Lebanon League','Lebanon. Premier League','Al Nejmeh','Riyadi Abbasiya','Al Nejmeh','Al Riyadi Al Abassiya','12:15'),
+ ('Lebanon League','Lebanon. Premier League','Al Ansar Beirut','Jwaya FC','Al-Ansar Beirut','Jwaya','12:45'),
+ ('Egypt Division 2','Egypt. Second Division - Group A','El Mansoura','El Seka El Hadid','El Mansoura SC','El Sekka El Hadid','12:30'),
+ ('Egypt Division 2','Egypt. Second Division - Group A','Pharco FC','Ismaily SC','Pharco','Ismaily','12:30'),
+ ('Brazil Campeonato Paraense U20','Brazil. Campeonato Paraense U20 (Play-off)','Paysandu U20','Capitao Poco EC U20','Paysandu U20','Capitao Poco U20','12:30'),
+ ('Brazil Campeonato Paraense U20','Brazil. Campeonato Paraense U20 (Play-off)','Tesla PA U20','Tapajos U20','Tesla PA U20','Tapajos U20','18:00')]
+pairs=[]
+for i,(league,competition,h,a,x,y,clock) in enumerate(regional_cases):
+ t='2026-12-03T'+clock+':00Z'
+ pairs.append(({'id':'regional-'+str(i),'home':h,'away':a,'league':league,'kickoff_utc':t},
+  {'id':'regional-fixture-'+str(i),'a':x,'b':y,'competition':competition,'start':t}))
+sources=[m for m,r in pairs];rows=[r for m,r in pairs]
+valid,links,reasons=M['resolve_board'](sources,rows,'football',{})
+assert len(valid)==len(links)==7 and not reasons
+for m,r in pairs:
+ assert links[m['id']]['id']==r['id']
+ assert M['smart_bind'](m,M['mapping_index']([r,{**r,'id':'duplicate'}],'football'),'football') is None
+ assert M['smart_bind'](m,M['mapping_index']([{**r,'start':(M['instant'](r['start'])+dt.timedelta(minutes=5)).isoformat()}],'football'),'football') is None
+ assert M['smart_bind']({**m,'country':'Myanmar'},M['mapping_index']([{**r,'country':'Japan'}],'football'),'football') is None
+ assert M['smart_bind'](m,M['mapping_index']([r],'basketball'),'basketball') is None
+for i,wrong in [(0,'Myanmar. First Division'),(1,'Lebanon. Second Division'),(3,'Egypt. Second Division - Group B'),(5,'Brazil. Campeonato Paraense U17 (Play-off)'),(5,'Brazil. Campeonato Paraense (Play-off)')]:
+ m,r=pairs[i]
+ assert M['smart_bind'](m,M['mapping_index']([{**r,'competition':wrong}],'football'),'football') is None
+m,r=pairs[1]
+assert M['smart_bind']({**m,'home':'Shabab Al-Sahel','away':'AC Tripoli'},M['mapping_index']([{**r,'a':'Shabab Al-Sahel','b':'Tripoli'}],'football'),'football') is None
+print('PASS seven regional football alias cases, narrow division/age scopes, ambiguity and kickoff guards')
