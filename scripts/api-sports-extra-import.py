@@ -1033,6 +1033,8 @@ def basketball_alias_proposals(valid,primary,espn_extended=False):
 # Broad labels and season anomalies may be linked only to the specific observed
 # source/canonical IDs with exact names, timestamp and matching final result.
 BASKETBALL_REVIEWED_FINAL_FIXTURES={
+ # CI 47487467431: newly corroborated final, one exact opponent.
+ "504813":{"day":"2026-12-05","leagueId":"56","league":"B League","country":"Japan","season":"2026-2027","teamIds":[1584,6349],"teams":["Kobe","Altiri Chiba"],"start":"2026-12-05T03:05:00+00:00","score":[77,74],"canonicalId":"betapilive-basketball-6afadcb0cdd963bcfc251490","canonicalTeams":["Kobe Storks","Altiri Chiba"],"competition":"Japan. B League Premier","gender":"men","reversed":False},
  # CI 47484271315: matching provider-reported final and exact event identity.
  "522684":{"day":"2026-12-04","leagueId":"31","league":"CBA","country":"China","season":"2026-2027","teamIds":[438,433],"teams":["Xinjiang","Shanghai"],"start":"2026-12-04T12:00:00+00:00","canonicalId":"betapilive-basketball-6ae5d1827762417de8aa25ec","canonicalTeams":["Xinjiang Flying Tigers","Shanghai Sharks"],"competition":"China Championship","gender":"men","score":[99,87],"reversed":False},
  # CI 47483595086 and retained source board at 2506f03: exact kickoff

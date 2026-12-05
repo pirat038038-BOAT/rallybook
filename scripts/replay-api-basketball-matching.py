@@ -1,5 +1,5 @@
 """Replay retained source fixtures with the current matching rules; no API calls or writes."""
-import pathlib,runpy,json,argparse,subprocess,copy,re
+import pathlib,runpy,json,argparse,subprocess,copy,re,hashlib
 from collections import Counter
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 B=runpy.run_path(str(ROOT/'scripts/api-basketball-source-board.py'));I=B['I'];M=B['M'];P=B['P']
@@ -10,6 +10,11 @@ def baseline_resolver(ref):
     env={'__file__':str(ROOT/path),'__name__':'basketball_replay_baseline'}
     exec(compile(code,str(ROOT/path),'exec'),env)
     return env['resolve_games']
+def fingerprint(rows):
+    # Stable across JSON key ordering, intentionally sensitive to row order
+    # and content. Not a freshness or completeness guarantee.
+    return hashlib.sha256(json.dumps(rows,ensure_ascii=True,sort_keys=True,separators=(',',':')).encode('utf-8')).hexdigest()
+
 def replay(day,baseline=None):
     d=ROOT/'dist'
     src,ss=P['read_input'](M['read'],d/'basketball-api'/(day+'.json.gz'),day,'matches')
@@ -22,6 +27,16 @@ def replay(day,baseline=None):
     prior={r['sourceMatchId']:r['canonicalId'] for r in src['matches'] if r.get('canonicalId')}
     new={sid:r['id'] for sid,r in links.items()}
     result={'date':day,'sourceRows':len(source),'canonicalRows':len(can['matches']),'previousSnapshotMatched':len(prior),'replayedMatched':len(new),'added':len(new.keys()-prior.keys()),'lost':len(prior.keys()-new.keys()),'changed':sum(new[sid]!=prior[sid] for sid in prior.keys()&new.keys()),'modes':dict(Counter(r['_movioddsMappingMode'] for r in links.values())),'newSourceIds':sorted(new.keys()-prior.keys())}
+    # A code regression compares identical inputs; different snapshot
+    # contents across runs are data drift, not automatically a regression.
+    result['inputEvidence']={'sourceSha256':fingerprint(src['matches']),'canonicalSha256':fingerprint(can['matches']),'normalizedSourceSha256':fingerprint(source),'sourceCheckedAt':src.get('checkedAt'),'canonicalCheckedAt':can.get('checkedAt'),'sourceLifecycle':dict(Counter(str(r.get('status') or 'unknown') for r in source)),'canonicalLifecycle':dict(Counter(str(r.get('status') or 'unknown') for r in can['matches']))}
+    by_id={r['sourceMatchId']:r for r in src['matches']}
+    canonical_by_id={}
+    for row in can['matches']:canonical_by_id.setdefault(row.get('id'),[]).append(row)
+    def loss_evidence(sid,target):
+        r=by_id[sid];candidates=canonical_by_id.get(target,[])
+        return {'sourceId':sid,'priorCanonicalId':target,'sourceStatus':r.get('sourceStatus'),'sourceScore':r.get('score'),'sourceStart':r.get('start'),'resolverReason':reasons.get(sid) or 'no_explicit_resolver_reason','canonicalCount':len(candidates),'canonicalCandidates':[{k:c.get(k) for k in ('id','status','score','start','competition','gender','sourceConflicts')} for c in candidates[:3]]}
+    result['snapshotLossEvidence']=[loss_evidence(sid,prior[sid]) for sid in sorted(prior.keys()-new.keys())[:50]]
     scopes={}
     for r in source:
         key=(r.get('country') or 'unknown',r.get('leagueId') or '',r.get('league') or 'unknown')
@@ -34,6 +49,10 @@ def replay(day,baseline=None):
         current={sid:(r['id'],r.get('_movioddsReversed')) for sid,r in links.items()}
         lost=sorted(old.keys()-current.keys());changed=sorted(sid for sid in old.keys()&current.keys() if old[sid]!=current[sid])
         result['controlledComparison']={'before':len(old),'after':len(current),'added':len(current.keys()-old.keys()),'lost':len(lost),'changedIdentityOrOrientation':len(changed),'lostSourceIds':lost,'changedSourceIds':changed}
+        result['controlledComparison']['addedSourceIds']=sorted(current.keys()-old.keys())
+        result['controlledComparison']['lostEvidence']=[loss_evidence(sid,old[sid][0]) for sid in lost[:50]]
+        result['controlledComparison']['changedEvidence']=[{'sourceId':sid,'beforeCanonicalId':old[sid][0],'afterCanonicalId':current[sid][0],'beforeReversed':old[sid][1],'afterReversed':current[sid][1]} for sid in changed[:50]]
+
     return result
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
