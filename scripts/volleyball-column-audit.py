@@ -87,9 +87,13 @@ def kickoff_fields(row):
 def audit(doc,form_doc,now=None):
     now=now or datetime.now(timezone.utc)
     counts=Counter()
+    by_provider={}
     gaps=[]
     for row in doc["matches"]:
         missing=[]
+        provider=row.get("provider")
+        provider=provider.strip() if present(provider) else "unknown"
+        provider_counts=by_provider.setdefault(provider,Counter())
         forms=form_doc.get("matches")
         f=forms.get(row["id"]) if isinstance(forms,dict) else None
         ids=[row.get("aId"),row.get("bId")]
@@ -98,6 +102,7 @@ def audit(doc,form_doc,now=None):
         def mark(k,available,applicable=True):
             state="notApplicable" if not applicable else "available" if available else "missing"
             counts[(k,state)]+=1
+            provider_counts[(k,state)]+=1
             if state=="missing": missing.append(k)
         valid_date,valid_time=kickoff_fields(row)
         mark("date",valid_date)
@@ -124,6 +129,11 @@ def audit(doc,form_doc,now=None):
                 wins=[sum(x>y for x,y in pairs),sum(y>x for x,y in pairs)]
                 # A tied set or a different set-win count is not complete evidence.
                 parts_known=all(abs(x-y)>=2 for x,y in pairs) and wins==list(map(int,score))
+                # In a completed set-based match, the eventual winner must win
+                # the final played set; otherwise the sequence extends past
+                # the deciding set. This also works for alternate formats.
+                if parts_known:
+                    parts_known=(pairs[-1][0]>pairs[-1][1])==(int(score[0])>int(score[1]))
         mark("periodScores",not row.get("sourceConflicts") and parts_known,row.get("status") in ("live","completed"))
         for i,side in enumerate(("A","B")):
             s=side_value(row.get("standings"),i,dict)
@@ -151,6 +161,7 @@ def audit(doc,form_doc,now=None):
         if missing:gaps.append({"matchId":row["id"],"competition":row.get("competition"),"missing":missing})
     keys=sorted({k for k,_ in counts})
     return {"columns":{k:{s:counts[k,s] for s in ("available","missing","notApplicable")} for k in keys},
+            "columnsByProvider":{p:{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys} for p,c in sorted(by_provider.items())},
             "gaps":gaps,"matches":len(doc["matches"]),
             "sourceRoutes":{k:SOURCE_ROUTES.get(k, SOURCE_ROUTES.get(k[:-1],[])) for k in keys if counts[k,"missing"]},
             "checkedAt":now.isoformat()}
