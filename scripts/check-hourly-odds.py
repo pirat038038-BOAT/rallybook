@@ -1157,3 +1157,18 @@ assert {r['id']:r['reason'] for r in gap_audit['activeFixtureGaps']}=={'archive-
 assert gap_audit['allVerifiedBoardFresh']==1 and gap_audit['archiveCompleteFresh']==1
 assert 'activeFixtureGapReasons' not in R['badminton_price_reconciliation'](gap_board,[],audit_now,False,{})
 print('PASS: unique active badminton fixture gap causes with unchanged coverage and unknown archive handling')
+
+# An explicit negative duplicate of an otherwise valid pair invalidates
+# the entire exact source snapshot, not just that one record.
+for flag in ({'identityVerified':False},{'sameBookmaker':False},{'sourceConflicts':['disputed']},{'conflict':True},{'stage':'live'},{'inPlay':True}):
+ negative=dict(sync_records[0],**flag)
+ for observations in ([negative,*sync_records],[*sync_records,negative]):
+  diag={}
+  assert not SYNC['pairs']([sync_row],observations,audit_now,diag)
+  assert diag['rejectedGroups']=={'disputed_observation':1}
+ # A different source group is independent; never quarantine unrelated
+ # observations based solely on the same fixture ID or bookmaker name.
+ independent=dict(negative,sourceMarketGroupId='other')
+ assert 'sync' in SYNC['pairs']([sync_row],[*sync_records,independent],audit_now)
+assert 'sync' in SYNC['pairs']([sync_row],sync_records+sync_records,audit_now)
+print('PASS: exact badminton archive snapshot quarantine is order independent and preserves unrelated groups')
