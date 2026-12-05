@@ -445,3 +445,29 @@ single_batch=dict(catalogue,sourceCatalog=[dict(source_item,home='Alan One',away
 assert fields['catalogue_tournaments'](singles,single_batch)
 assert singles['players']['player/two']['name']=='Two B.'
 print('Passed exact same-day profile name recovery, conflict quarantine and no display mutation.')
+
+
+# Retained profile catalogue keys can recover missing full names without extra API calls.
+archived=copy.deepcopy(profile_doc)
+archived['players'].pop('player/one')
+person_url='https://www.tennisexplorer.com/player/one/'
+team_url='https://www.tennisexplorer.com/doubles-team/one/two/'
+retained_profiles={person_url:{'name':'Alan One'}}
+assert not fields['catalogue_tournaments'](archived,source_batch)
+assert fields['catalogue_tournaments'](archived,source_batch,retained_profiles)
+assert fields['catalogue_identity_audit'](archived,source_batch,retained_profiles)['byReason']['eligible_exact_binding']['matches']==1
+assert archived['players'][rr[3]]['members'][0]['name']=='One A.'
+bad_profile={person_url:{'name':'Alan One','url':'https://www.tennisexplorer.com/player/wrong/'}}
+assert not fields['catalogue_tournaments'](archived,source_batch,bad_profile)
+archived_team={team_url:{'members':[{'url':person_url,'name':'Alan One'},
+                                 {'url':'https://www.tennisexplorer.com/player/two/','name':'Bert Two'}]}}
+assert fields['catalogue_tournaments'](archived,source_batch,archived_team)
+ambiguous=copy.deepcopy(archived_team)
+ambiguous[person_url]={'name':'Albert One'}
+assert not fields['catalogue_tournaments'](archived,source_batch,ambiguous)
+broken=copy.deepcopy(archived_team)
+broken[team_url]['members'][1]['url']='https://www.tennisexplorer.com/player/wrong/'
+assert not fields['catalogue_tournaments'](archived,source_batch,broken)
+assert fields['apply_catalogue'](archived,source_batch,retained_profiles)==1
+assert archived['matches'][0][16]['catalogueTournament']['title']=='M25 Madrid MD'
+print('Passed retained profile catalogue recovery with exact URL and team binding safeguards.')
