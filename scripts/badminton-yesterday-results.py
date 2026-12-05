@@ -71,6 +71,16 @@ def participant_shapes(x):
    counts[kind]=counts.get(kind,0)+1
  return counts
 
+def result_tournament_id(tour):
+ # A stable provider tournament ID is enough to CHECK an independently
+ # fetched detail, not enough to publish an unverified tournament name.
+ if isinstance(tour,dict):
+  name=tour.get('name')
+  if name not in (None,'') and (not isinstance(name,str) or not name.strip()):return None
+  ident=tour.get('id')
+ else:ident=tour
+ return ident if isinstance(ident,str) and re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',ident) else None
+
 def detail_eligibility(x,now,days):
  # Fixed reason labels only; never report raw player names, IDs or values.
  if not isinstance(x,dict):return 'row_shape'
@@ -93,7 +103,7 @@ def detail_eligibility(x,now,days):
  except ValueError as e:
   return {'Invalid result':'invalid_match_score','Missing complete game scores':'incomplete_games','Invalid game':'invalid_game_score','Game/result disagreement':'game_result_disagreement'}.get(str(e),'invalid_score_value')
  tour=x.get('tournament')
- if not isinstance(tour,dict) or not isinstance(tour.get('id'),str) or not re.fullmatch(r'tr_[A-Za-z0-9_-]{1,80}',tour['id']) or not isinstance(tour.get('name'),str) or not tour['name'].strip():return 'tournament_identity'
+ if not result_tournament_id(tour):return 'tournament_identity'
  if not any(isinstance(v,str) for p in sides for v in p):return 'no_string_participant'
  if not all((isinstance(v,str) and (bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v)) or bool(player_name(v)))) or (isinstance(v,dict) and isinstance(v.get('id'),str) and bool(re.fullmatch(r'pl_[A-Za-z0-9_-]{1,80}',v['id'])) and bool(player_name(v.get('name')))) for p in sides for v in p):return 'participant_identity'
  return 'eligible'
@@ -133,7 +143,7 @@ def recover_result_detail(original,payload,now,days):
  row=normalize(detail,observed)
  if not detail_candidate(original,now,days) or row['date'] not in days:raise ValueError('Unverified detail scope')
  if any(original.get(k)!=detail.get(k) for k in ('id','discipline','status','team_event','sets','games','winner')):raise ValueError('Conflicting detail result')
- if original['tournament']['id']!=detail['tournament']['id']:raise ValueError('Conflicting detail tournament')
+ if result_tournament_id(original.get('tournament'))!=detail['tournament']['id']:raise ValueError('Conflicting detail tournament')
  if dt.datetime.fromisoformat(original['start'].replace('Z','+00:00'))!=dt.datetime.fromisoformat(detail['start'].replace('Z','+00:00')):raise ValueError('Conflicting detail start')
  for k in ('side1','side2'):
   # Match each explicit member in the same side exactly to an ID or
@@ -147,7 +157,7 @@ def recover_result_detail(original,payload,now,days):
    if len(matches)!=1:raise ValueError('Conflicting detail participant')
    remaining.remove(matches[0])
  # Validate original score types too (Python otherwise equates bool and int).
- normalize(dict(original,side1=detail['side1'],side2=detail['side2']),observed)
+ normalize(dict(original,side1=detail['side1'],side2=detail['side2'],tournament=detail['tournament']),observed)
  row['fieldEvidence']={k:{'provider':PROVIDER,'source':row['source'],'checkedAt':row['checkedAt'],'sourceMatchId':row['id']} for k in ('periodScores','discipline','gender')}
  return row
 
