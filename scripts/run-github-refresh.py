@@ -1,5 +1,5 @@
 """Hourly daily snapshots for all five sports; full historical enrichment once per Bangkok day."""
-import datetime as dt,gzip,json,os,pathlib,subprocess,sys
+import datetime as dt,gzip,json,os,pathlib,runpy,subprocess,sys
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 statefile=ROOT/'data/github-refresh-state.json'
@@ -89,6 +89,10 @@ def report_api_configuration():
   try:
    with open(summary,'a',encoding='utf-8') as f:f.write(output)
   except OSError:print('Configuration summary unavailable',flush=True)
+lifecycle=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
+effective_env,lifecycle_rows=lifecycle['apply'](os.environ,dt.datetime.now(dt.timezone.utc))
+for key in lifecycle['ACCOUNTS'].values():
+ if key[2] not in effective_env:os.environ.pop(key[2],None)
 report_api_configuration()
 subprocess.run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
 if full:
@@ -205,5 +209,6 @@ readback=ROOT/'data/github-readback.json'
 if readback.exists():
  previous=json.loads(readback.read_text())
  health['automation'].update(lastRunStatus='ตรวจอ่านเว็บจริงผ่าน · GitHub Actions',lastRunCompletedAt=previous['readbackAt'],lastReadbackAt=previous['readbackAt'],lastVerifiedVersion='GitHub '+previous['runId'],publishedRevision=previous['revision'])
+lifecycle['write_report'](lifecycle_rows,dt.datetime.now(dt.timezone.utc))
 healthpath.write_text(json.dumps(health,ensure_ascii=False,separators=(',',':'))+'\n')
 print('Refresh mode:',health['automation']['mode'])

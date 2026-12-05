@@ -36,6 +36,7 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/api-lifecycle.py"
       - "scripts/volleyball-api-standing-recovery.py"
       - "scripts/volleyballapi-connection-check.py"
       - "scripts/football-data-free-recovery.py"
@@ -114,6 +115,7 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
           VOLLEYBALLAPI_FREE_KEY: ${{ secrets.VOLLEYBALLAPI_FREE_KEY }}
           VOLLEYBALLAPI_PUBLICATION_APPROVED: ${{ vars.VOLLEYBALLAPI_PUBLICATION_APPROVED }}
           SPORTAPI_AI_FREE_KEY: ${{ secrets.SPORTAPI_AI_FREE_KEY }}

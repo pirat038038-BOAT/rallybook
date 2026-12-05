@@ -1,0 +1,64 @@
+# API lifecycle and fallback (five main sports)
+
+The existing hourly collectors continue independently. This change is a policy
+layer that disables individual account credentials before the main refresh,
+rather than replacing the verified source pipeline. It does not grant access
+or change existing publication approvals. Independent private checks still
+enforce their own entitlement requirements. Existing historical retention rules
+are unchanged.
+
+## Administrator configuration
+
+Create an Actions **repository variable** (not a Secret) named
+`RALLYBOOK_API_LIFECYCLE_JSON` at Settings → Secrets and variables → Actions →
+Variables. Use confirmed subscription dates, not a guessed trial start.
+All dates are timezone-aware ISO 8601 timestamps. Expiry is exclusive:
+requests are disabled from the first refresh at or after the timestamp.
+
+Example only (replace these illustrative dates with the provider's actual dates):
+
+```json
+{
+  "sportradar_badminton": {
+    "plan": "trial",
+    "enabled": true,
+    "startsAt": "2026-12-05T15:00:00+07:00",
+    "expiresAt": "2027-01-04T15:00:00+07:00"
+  },
+  "sportsapi_badminton": {
+    "plan": "unknown",
+    "enabled": true
+  }
+}
+```
+
+Supported account IDs: sportradar_badminton, sportsapi_badminton, badmintonapi,
+api_sports (shared by football, basketball and volleyball), football_data,
+volleyballapi, tennis_rapidapi, moviodds, sportapi_ai. Fields are optional except
+that a trial requires a confirmed expiry for activation. An unconfigured
+existing account retains its previous eligibility; a malformed configuration
+fails closed for managed accounts, leaving independent sources unchanged.
+A paid plan label does not purchase or activate a subscription.
+
+Sportradar remains a one-request manual evaluation on reviewed main in a private
+repository only, and is never a production source. An unknown expiry blocks
+its trial check. After expiry it makes no new request through this workflow.
+Do not change the repository visibility just to bypass source rights.
+
+## Dashboard
+
+Open `api-management.html` from the monitoring hub. The existing hourly
+refresh writes `api-management.json` after successful snapshot verification.
+It shows the recorded policy, days remaining, warnings at 7/3/1 days, latest
+dated source reports where available, and five-sport existing fallback lists.
+The two badminton quota counters are local UTC-day safety limits and attempts,
+not authoritative account balances; other balances remain unknown. Warning
+badges are in-page only, not push/email notifications.
+
+Expiry or disabled state suppresses future requests through the integrated
+hourly, Tennis RapidAPI collector and Sportradar manual paths. Existing
+provider-specific cooldowns, 401/403/429 handling, quotas, publication gates
+and independently scheduled collectors remain unchanged; other diagnostic
+workflows are not claimed to be centrally gated. No additional schedule,
+automatic paid renewal or data licensing change. Availability and coverage
+after a source stops are not guaranteed.

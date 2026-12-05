@@ -5,6 +5,7 @@ window.fetch('daily/index.json',{cache:'no-store'});assert.equal(String(seen.pop
 window.fetch('/daily/dates/2026-11-27.json.gz?refresh=1');assert.equal(String(seen.pop()[0]),window.location.origin+'/api/data/daily/dates/2026-11-27.json.gz?refresh=1');
 window.fetch('https://example.com/data.json');assert.equal(seen.pop()[0],'https://example.com/data.json');
 window.fetch('/api/updates/status');assert.equal(seen.pop()[0],'/api/updates/status');
+window.fetch('api-management.json',{cache:'no-store'});assert.equal(String(seen.pop()[0]),window.location.origin+'/api/data/api-management.json');
 window.fetch('sports.html');assert.equal(seen.pop()[0],'sports.html');
 const r=new Request(window.location.origin+'/daily/index.json',{headers:{Accept:'application/json'}});window.fetch(r);const rr=seen.pop()[0];assert(rr instanceof Request);assert(rr.url.endsWith('/api/data/daily/index.json'));assert.equal(rr.headers.get('Accept'),'application/json');
 for(const f of fs.readdirSync('dist').filter(f=>f.endsWith('.html'))){const s=fs.readFileSync('dist/'+f,'utf8');assert(s.includes('/runtime-data.js?v=github-20261127'),f);for(const m of s.matchAll(/<script\b[^>]*src=["']([^"']+)/g))assert(m[1].startsWith('/api/data/')||m[1].startsWith('/runtime-data.js')||m[1].startsWith('https:'),f+': '+m[1]);}

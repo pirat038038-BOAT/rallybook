@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'scripts/badminton-sportradar-probe.py'
+      - 'scripts/api-lifecycle.py'
       - '.github/workflows/sportradar-badminton-check.yml'
 permissions:
   contents: read
@@ -33,5 +34,6 @@ jobs:
         env:
           SPORTRADAR_BADMINTON_API_KEY: ${{ secrets.SPORTRADAR_BADMINTON_API_KEY }}
           SPORTRADAR_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
           DATE_OFFSET: ${{ inputs.date_offset }}
         run: python3 scripts/badminton-sportradar-probe.py
