@@ -1283,6 +1283,8 @@ def supplemental_id(sport,m):
  signature=json.dumps(source_signature(m),sort_keys=True,ensure_ascii=False).encode()
  return 'mo-'+sport+'-'+sid+'-'+hashlib.sha256(signature).hexdigest()[:16]
 def valid_supplemental(m,sport,stamp):
+ # Explicit source conflicts cannot become independent football overlays.
+ if sport=='football' and (m.get('kickoffConfirmed') is False or m.get('sourceConflicts')):return None
  mid=supplemental_id(sport,m);t=instant(m.get('kickoff_utc'))
  if not mid or not t:return None
  day=t.astimezone(TZ).date();today=stamp.astimezone(TZ).date()
@@ -1655,7 +1657,7 @@ def import_board(payload,sport,stamp,dist=D):
   counts['sourceMatches']+=1;sid=str(m['id']);row=links.get(sid)
   entry={'sourceMatchId':sid,**source_signature(m),'state':'matched' if row else 'unmatched','matchId':row['id'] if row else None}
   if sport=='football':
-   entry['sourceContext']={k:m[k] for k in ('country','gender','discipline') if isinstance(m.get(k),str) and m[k].strip() and len(m[k])<=100}
+   entry['sourceContext']=football_source_context(m)
   catalog.append(entry)
   if sid in link_errors:
    counts['unmatched']+=1;unmatched[link_errors[sid]]+=1;entry['reason']=link_errors[sid]
@@ -2118,6 +2120,14 @@ def football_league_gap_summary(catalog,stamp,canonical_only=False):
   out[horizon].append({'league':league,'total':n,'matched':c['matched'],'supplemental':c['supplemental'],'reviewOnly':c['review_only'],'unmatched':c['unmatched'],'gapTo80':gap})
  return {k:{'leagueCount':len(rows),'rows':sorted(rows,key=lambda r:(-r['gapTo80'],-r['unmatched']-r['reviewOnly'],-r['total'],r['league']))[:50]} for k,rows in sorted(out.items())}
 
+def football_source_context(m):
+ # Keep bounded identity context plus explicit safety flags. Never retain
+ # arbitrary conflict details or assume absent confirmation means true.
+ ctx={k:m[k] for k in ('country','gender','discipline') if isinstance(m.get(k),str) and m[k].strip() and len(m[k])<=100}
+ if isinstance(m.get('kickoffConfirmed'),bool):ctx['kickoffConfirmed']=m['kickoffConfirmed']
+ if m.get('sourceConflicts'):ctx['sourceConflicts']=True
+ return ctx
+
 def football_retained_mapping_replay(doc,dist,stamp):
  # Re-evaluate only retained source identities against existing primary files.
  # No provider request, no archive mutation, no quote recovery, no promotion.
@@ -2134,7 +2144,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   if not -1<=(day-base).days<=120 or not -1<=(day-current).days<=120:continue
   if not all(isinstance(e.get(k),str) and e[k] for k in ('home','away','league')):continue
   ctx=e.get('sourceContext')
-  fields={k:ctx[k] for k in ('country','gender','discipline') if isinstance(ctx,dict) and isinstance(ctx.get(k),str) and ctx[k].strip() and len(ctx[k])<=100}
+  fields=football_source_context(ctx) if isinstance(ctx,dict) else {}
   if isinstance(ctx,dict):context_rows+=1
   sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc'],**fields})
   original[sid]=e;dates.update(day+dt.timedelta(days=n) for n in (-1,0,1))
