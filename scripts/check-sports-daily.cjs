@@ -534,3 +534,12 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(html.includes('2026-11-13')&&html.includes('พบ 110 แถว')&&!html.includes('<script>'));
  console.log('PASS football missing historical archive dates and date validation');
 }
+
+
+{
+ const report={lastAttempt:{attemptedAt:'2026-12-05T05:02:38Z',sports:{football:{status:'failed',detail:'decoded_limit',decodedCapBytes:320000000}}}};
+ const html=S.footballCoverageHtml(report);
+ assert(html.includes('ขนาดข้อมูลหลังคลายบีบอัดเกินขีดจำกัด')&&html.includes('320 MB')&&html.includes('ข้อมูลที่บันทึกสำเร็จก่อนหน้า'));
+ assert(!S.footballCoverageHtml({lastAttempt:{sports:{football:{status:'ok'}}}}).includes('รอบเก็บล่าสุดไม่สำเร็จ'));
+ console.log('PASS football collector failure and retained coverage distinction');
+}
