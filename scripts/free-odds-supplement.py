@@ -870,9 +870,26 @@ def football_line_rejection_shape(q,m):
  phase=q.get('phase');phase=phase if phase in ('prematch','inplay') else 'unspecified'
  return '|'.join([period,phase]+[k+'='+kind(q.get(k)) for k in ('label','side','n2','line','handicap')])
 
+def football_split_midpoint(value):
+ # Strict adjacent half-goal components. Never infer a missing sign,
+ # accept arbitrary ranges, or average non-adjacent handicap endpoints.
+ if not isinstance(value,str):return None
+ m=re.fullmatch(r'\s*([+-]?\d+(?:\.\d+)?)\s*[,/]\s*([+-]?\d+(?:\.\d+)?)\s*',value)
+ if not m:return None
+ a,b=(number(v) for v in m.groups())
+ if a is None or b is None or not (a*2).is_integer() or not (b*2).is_integer() or abs(a-b)!=0.5:return None
+ if a*b<0:return None
+ return (a+b)/2
+
 def football_goal_line(q):
  # Accept an explicit over/under side and a single full-match goal line.
- # A split line or "team total" must not silently become a match total.
+ # A split line must have an independent scalar confirmation; never
+ # interpret a team total as a match total. The observed Goal Line shape
+ # supplies the split in line and the scalar in handicap.
+ split=football_split_midpoint(q.get('line'))
+ if split is not None:
+  if str(q.get('group_name','')).strip().casefold()!='goal line' or q.get('label') not in (None,'') or split<0 or number(q.get('handicap'))!=split:return None
+  q={**q,'line':split}
  directions={'o':'Over','over':'Over','u':'Under','under':'Under'}
  sides=set();lines=set()
  for field in ('side','label'):
@@ -901,6 +918,13 @@ def football_goal_line(q):
 def football_asian_line(q, team):
  # Labels may combine the exact provider-side participant and a signed
  # spread. Require every independent side/line supplied to agree.
+ # The retained rejection audit shows split labels plus explicit team side
+ # and two scalar fields. Only use a split label when both scalars agree
+ # with its midpoint. Uncorroborated split lines stay in the review audit.
+ split=football_split_midpoint(q.get('label'))
+ if split is not None:
+  if str(q.get('group_name','')).strip().casefold() not in ('asian handicap','alternative asian handicap') or not team(q.get('side')) or number(q.get('line'))!=split or number(q.get('handicap'))!=split:return None
+  q={**q,'label':split}
  sides=set();lines=set()
  for field in ('side','label'):
   value=q.get(field)
