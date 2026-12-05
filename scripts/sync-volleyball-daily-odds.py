@@ -181,15 +181,16 @@ def recover_superlega_round(doc,manifest,now):
     # Manually corroborated, fixture-specific evidence only. Never bind a
     # league alias globally or collapse two source rows for one fixture.
     result={"reviewedRows":0,"matchedRows":0,"genderFilled":0,"roundFilled":0,"conflictingRows":0}
-    if not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
     if (manifest.get("sport"),manifest.get("season"),manifest.get("gender"),manifest.get("round"),manifest.get("source"))!=("volleyball","2026/27","men","Regular Season - Round 8","https://ww2.legavolley.it/Calendario.asp"):return result
     stamp=instant(manifest.get("checkedAt"))
     if not stamp or not 0<=(now-stamp).total_seconds()<=172800:return result
     fixtures=manifest.get("fixtures")
     if not isinstance(fixtures,list):return result
     bindings=defaultdict(list)
+    official_ids=Counter(f["matchNumber"] for f in fixtures if isinstance(f,dict) and type(f.get("matchNumber")) is int)
     for fixture in fixtures:
-        if not isinstance(fixture,dict) or type(fixture.get("matchNumber")) is not int or not 43<=fixture["matchNumber"]<=48:continue
+        if not isinstance(fixture,dict) or type(fixture.get("matchNumber")) is not int or not 43<=fixture["matchNumber"]<=48 or official_ids[fixture["matchNumber"]]!=1:continue
         start=instant(fixture.get("startUtc"))
         if not start or start.astimezone(TH).date().isoformat()!=doc.get("date"):continue
         if not isinstance(fixture.get("rows"),list):continue
@@ -226,7 +227,7 @@ def recover_cev_round(doc,manifest,now):
     # Public match-specific round evidence. A known duplicate source row
     # may receive metadata but is never merged or treated as a new fixture.
     result={"reviewedRows":0,"matchedRows":0,"roundFilled":0,"conflictingRows":0}
-    if not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
     if (manifest.get("sport"),manifest.get("season"),manifest.get("gender"),manifest.get("checkedDate"))!=("volleyball","2027","women","2026-12-02"):return result
     age=(now.astimezone(TH).date()-dt.date.fromisoformat(manifest["checkedDate"])).days
     if not 0<=age<=2:return result
@@ -236,10 +237,11 @@ def recover_cev_round(doc,manifest,now):
               "87633":("CCW 08","16th Finals"),"88233":("CHCW 76","16th Finals"),
               "88231":("CHCW 72","16th Finals"),"87384":("CLVW 28","Pool B")}
     bindings=defaultdict(list)
+    official_ids=Counter(f["officialMatchId"] for f in fixtures if isinstance(f,dict) and type(f.get("officialMatchId")) is str)
     for fixture in fixtures:
         if not isinstance(fixture,dict):continue
         fid=fixture.get("officialMatchId")
-        if not isinstance(fid,str) or approved.get(fid)!=(fixture.get("officialMatchCode"),fixture.get("round")):continue
+        if not isinstance(fid,str) or approved.get(fid)!=(fixture.get("officialMatchCode"),fixture.get("round")) or official_ids[fid]!=1:continue
         if fixture.get("officialSource")!="https://www-old.cev.eu/Competition-Area/MatchStatistics.aspx?ID="+fid:continue
         start=instant(fixture.get("startUtc"))
         if not start or start.astimezone(TH).date().isoformat()!=doc.get("date"):continue
@@ -275,20 +277,28 @@ def recover_cev_round(doc,manifest,now):
 def recover_tvf_metadata(doc,manifest,now):
     """Apply reviewed Turkish federation fixture metadata, not inferred aliases."""
     result={"reviewedRows":0,"matchedRows":0,"genderFilled":0,"roundFilled":0,"conflictingRows":0}
-    if not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
+    if not isinstance(now,dt.datetime) or now.utcoffset() is None or not isinstance(manifest,dict) or doc.get("sport")!="volleyball":return result
     if (manifest.get("sport"),manifest.get("season"),manifest.get("checkedDate"),manifest.get("source"),manifest.get("officialCompetition"),manifest.get("officialStage"),manifest.get("gender"),manifest.get("round"))!=("volleyball","2026/27","2026-12-05","https://fikstur.tvf.org.tr/Takvim","SMS Grup Efeler Ligi","Lig Etabı","men","Regular Season - Round 9"):return result
     if (manifest.get("officialRound"),manifest.get("roundSource"),manifest.get("roundSourcePublishedDate"))!=(9,"https://tvf.org.tr/icerik/sms-grup-efeler-liginde-9-hafta-basliyor-1","2026-12-03"):return result
     if doc.get("date")!="2026-12-05" or now.astimezone(TH).date().isoformat()<manifest["checkedDate"]:return result
     fixtures=manifest.get("fixtures")
     if not isinstance(fixtures,list):return result
     bindings=defaultdict(list)
+    def official_key(f):
+        if not isinstance(f,dict):return None
+        home,away=f.get("officialHome"),f.get("officialAway")
+        stamp=instant(f.get("officialStart"))
+        if not stamp or not all(isinstance(n,str) and n.strip() for n in (home,away)):return None
+        return (stamp,home.strip().casefold(),away.strip().casefold())
+    official_ids=Counter(k for f in fixtures if (k:=official_key(f)) is not None)
     for fixture in fixtures:
         if not isinstance(fixture,dict) or not isinstance(fixture.get("binding"),dict):continue
         b=fixture["binding"]
         if not isinstance(b.get("id"),str) or not b["id"].startswith("betapilive-volleyball-"):continue
         start=instant(fixture.get("officialStart"))
         if not start or start!=instant(b.get("start")) or start.astimezone(TH).date().isoformat()!=doc["date"]:continue
-        if not all(isinstance(fixture.get(k),str) and fixture[k].strip() for k in ("officialHome","officialAway")):continue
+        key=official_key(fixture)
+        if key is None or official_ids[key]!=1:continue
         bindings[b["id"]].append((fixture,b,start))
     result["reviewedRows"]=len(bindings)
     counts=Counter(row["id"] for row in doc["matches"])
