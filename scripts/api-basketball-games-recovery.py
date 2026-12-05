@@ -85,7 +85,8 @@ def recover_result_fields(row,source_id,total,periods,short,proof,total_basis_va
     changes={}
     def put(k,v,extra):
         row[k]=v
-        row.setdefault('fieldEvidence',{})[k]={**proof,**extra}
+        if row.get('fieldEvidence') is None:row['fieldEvidence']={}
+        row['fieldEvidence'][k]={**proof,**extra}
         changes[k]=1
     if existing is None:
         put('periodScores',[[str(v) for v in side] for side in periods],{'totalBasis':total_basis_value})
