@@ -2155,7 +2155,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
  counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter();duplicate_leagues=Counter();duplicate_pairs=Counter();duplicate_review=Counter();candidate_horizons=Counter()
- exact_index=defaultdict(list);date_gaps=defaultdict(Counter);duplicate_dates=defaultdict(Counter)
+ exact_index=defaultdict(list);date_gaps=defaultdict(Counter);duplicate_dates=defaultdict(Counter);date_reasons=defaultdict(Counter)
  for r in rows:
   key=identity(r.get('a'),r.get('b'),r.get('start'))
   if key:exact_index[key].append(r)
@@ -2180,6 +2180,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
    if state in ('unmatched','review_only'):
     date=instant(m['kickoff_utc']).astimezone(TZ).date()
     date_gaps[date.isoformat()]['unresolved']+=1
+    date_reasons[date.isoformat()][reason]+=1
     date_gaps[date.isoformat()]['sameDateBoardAvailable' if date in usable_dates else 'sameDateBoardMissing']+=1
     if reason in ('kickoff_review_required','kickoff_outside_window'):date_gaps[date.isoformat()]['kickoffReview']+=1
    e=football_duplicate_evidence(m,index)
@@ -2215,6 +2216,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   'duplicateByLeague':dict(duplicate_leagues.most_common(30)),
   'duplicateReviewByDate':[{'date':d,'total':sum(c.values()),'priorities':dict(c)} for d,c in sorted(duplicate_dates.items())],
   'combinedIdentityScenario':scenario,'unresolvedDateInventory':[{ 'date':d,**dict(v)} for d,v in sorted(date_gaps.items())],
+  'unresolvedReasonsByDate':[{'date':d,'total':sum(c.values()),'reasons':dict(c)} for d,c in sorted(date_reasons.items())],
   'dateInventoryScope':'previously unmatched or review-only source rows still unbound; same-date file presence only'}
 
 def football_mapping_summary(doc):

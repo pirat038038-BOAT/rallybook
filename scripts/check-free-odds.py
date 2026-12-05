@@ -2227,6 +2227,9 @@ with tempfile.TemporaryDirectory() as tmp:
  report=M['football_retained_mapping_replay'](doc,dist,replay_stamp)
  assert report['combinedIdentityScenario']=={'sourceRows':6,'baselineCombined':3,'stableCanonical':1,'retainedSupplemental':1,'newCandidates':1,'priorCanonicalNeedsReview':1,'scenarioCombined':3,'targetCount':5,'gapTo80':2,'mode':'conditional_identity_only'}
  assert report['unresolvedDateInventory']==[{'date':day,'unresolved':1,'sameDateBoardAvailable':1},{'date':'2026-12-10','unresolved':1,'sameDateBoardMissing':1}]
+ assert report['unresolvedReasonsByDate']==[
+  {'date':day,'total':1,'reasons':{'participant_or_competition_unresolved':1}},
+  {'date':'2026-12-10','total':1,'reasons':{'participant_or_competition_unresolved':1}}]
  assert doc==original and p.read_bytes()==raw
  for bad in ({**doc,'sourceCatalog':doc['sourceCatalog']+[doc['sourceCatalog'][0]]},
              {**doc,'sourceCatalog':doc['sourceCatalog']+[{**doc['sourceCatalog'][0],'sourceMatchId':'extra','state':'unknown'}]}):
