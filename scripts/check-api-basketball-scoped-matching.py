@@ -295,6 +295,12 @@ class Scope(unittest.TestCase):
      self.assertFalse(get(f,[{**r,**changes}]))
     self.assertFalse(get(f,[r,{**r,'id':'duplicate'}]))
     self.assertFalse(get(f,[r,{**r,'id':'unknown','sourceContexts':[]}]))
+    alternate={**r,'id':'alternate-names','a':e['teams'][0],'b':e['canonicalTeams'][1],'sourceContexts':[]}
+    self.assertFalse(get(f,[r,alternate]))
+    self.assertFalse(get(f,[r,{**r,'id':'same-team-ids','a':'Other School A','b':'Other School B'}]))
+    propose=I['basketball_reviewed_ncaa_proposals']
+    self.assertFalse(propose([f,{**f,'id':'duplicate-source'}],[r]))
+    self.assertFalse(propose([f,{**f,'id':'duplicate-ids','home':'Other School A','away':'Other School B'}],[r]))
     other='women' if gender=='men' else 'men'
     other_comp="NCAA Women's Basketball" if other=='women' else "NCAA Men's Basketball"
     other_slug=other+'s-college-basketball'
