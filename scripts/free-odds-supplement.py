@@ -511,6 +511,10 @@ for division,aliases in {
  'turkiye2ligbeyaz':[('68 Aksaray Belediyespor','68 Aksarayspor')],
 }.items():
  TEAM_ALIASES['football'].setdefault(division,[]).extend(aliases)
+# Dec 5 10:13 ICT: exact single-candidate fixtures in named senior leagues.
+SPORT_LEAGUE_ALIASES['football'].update({'italianserieb':'italyserieb'})
+TEAM_ALIASES['football'].setdefault('indiansuperleague',[]).extend([
+ ('Inter Kashi FC','Inter Kashi'),('Mohun Bagan SG','Mohun Bagan Super Giant')])
 # Explicit Turkish dotless-i spelling variants from retained cup fixtures.
 TEAM_ALIASES['football'].setdefault('turkiyecup',[]).extend([('Sarıyer','Sariyer'),('Karsıyaka','Karsiyaka')])
 # Complete school / ESPN display pairs corroborated on the same dated fixtures.
@@ -1854,7 +1858,7 @@ def football_mapping_summary(doc):
  retained=[r for r in catalog if not simulated_football(r.get('league'))]
  excluded=len(catalog)-len(retained)+len(doc.get('excludedSimulated',[]))
  states=Counter(r.get('state','unknown') for r in retained)
- return {'lineMarketAudit':doc.get('lineMarketAudit'),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
+ return {'lineMarketAudit':doc.get('lineMarketAudit'),'dateCoverage':football_date_coverage(retained,instant(doc['checkedAt'])),'provider':'MoviOdds','sourceCheckedAt':doc['checkedAt'],'eligible':len(retained),
          'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states)}
 
 def report_plan():
