@@ -23,6 +23,24 @@ class SyncTests(unittest.TestCase):
     def test_never_mix(self):
         for kw in (dict(bookmaker="Other"),dict(checkedAt="2026-11-30T14:31:00Z"),dict(provider="Other"),dict(b="Other"),dict(phase="live")):
             self.assertEqual(apply([fixture()],[quote("A"),quote("B",**kw)])["changed"],0)
+    def test_book_label_formatting_recovery_preserves_scope(self):
+        m=fixture()
+        records=[quote("A",bookmaker=" Example   Book "),quote("B",bookmaker="example book",price=2.1)]
+        self.assertEqual(apply([m],records)["changed"],1)
+        self.assertEqual(m["prices"],[1.9,2.1])
+        self.assertEqual(m["priceInfo"]["period"],"match")
+        self.assertEqual(m["priceInfo"]["sides"][0]["bookmaker"],m["priceInfo"]["sides"][1]["bookmaker"])
+        self.assertEqual(M["pairs"]([fixture()],records,NOW),M["pairs"]([fixture()],list(reversed(records)),NOW))
+        # Normalization must not hide contradictory snapshots or cross source IDs.
+        self.assertEqual(apply([fixture()],records+[quote("A",bookmaker="EXAMPLE BOOK",price=2.2)])["changed"],0)
+        for change in (dict(sourceMatchId="other"),dict(provider="other"),dict(bookmaker="Example-Book"),dict(checkedAt="2026-11-30T14:31:00Z")):
+            self.assertEqual(apply([fixture()],[records[0],dict(records[1],**change)])["changed"],0)
+        self.assertEqual(apply([fixture()],[quote("A",sourceMatchId=0),quote("B")])["changed"],0)
+        self.assertEqual(apply([fixture()],[quote(s,bookmaker="not   disclosed") for s in ("A","B")])["changed"],0)
+        live=fixture(status="live",start="2026-11-30T14:00:00Z")
+        self.assertEqual(apply([live],[quote(s,phase="live",period="match-inplay") for s in ("A","B")])["changed"],1)
+        self.assertEqual(live["priceInfo"]["period"],"match-inplay")
+
     def test_stale_and_historical(self):
         for kw in (dict(checkedAt="2026-11-30T13:59:00Z"),dict(checkedAt="2026-11-30T15:01:00Z"),dict(phase="close"),dict(observationBasis="last_price_change")):
             self.assertEqual(apply([fixture()],[quote("A",**kw),quote("B",**kw)])["changed"],0)
