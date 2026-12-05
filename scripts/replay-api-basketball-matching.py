@@ -37,6 +37,11 @@ def replay(day,baseline=None):
         r=by_id[sid];candidates=canonical_by_id.get(target,[])
         return {'sourceId':sid,'priorCanonicalId':target,'sourceStatus':r.get('sourceStatus'),'sourceScore':r.get('score'),'sourceStart':r.get('start'),'resolverReason':reasons.get(sid) or 'no_explicit_resolver_reason','canonicalCount':len(candidates),'canonicalCandidates':[{k:c.get(k) for k in ('id','status','score','start','competition','gender','sourceConflicts')} for c in candidates[:3]]}
     result['snapshotLossEvidence']=[loss_evidence(sid,prior[sid]) for sid in sorted(prior.keys()-new.keys())[:50]]
+    # Separate coverage by lifecycle; a live-state mismatch must not
+    # be hidden by a high scheduled-fixture match rate.
+    result['coverageByLifecycle']=coverage_breakdown(source,new,lambda row:str(row.get('status') or 'unknown'))
+    result['coverageByGroup']=coverage_breakdown(source,new,lambda row:{'116':'NCAA Men','423':'NCAA Women'}.get(row.get('leagueId'),'International'))
+    result['coverageByCountry']=coverage_breakdown(source,new,lambda row:row.get('country') or 'unknown')
     scopes={}
     for r in source:
         key=(r.get('country') or 'unknown',r.get('leagueId') or '',r.get('league') or 'unknown')
@@ -54,12 +59,33 @@ def replay(day,baseline=None):
         result['controlledComparison']['changedEvidence']=[{'sourceId':sid,'beforeCanonicalId':old[sid][0],'afterCanonicalId':current[sid][0],'beforeReversed':old[sid][1],'afterReversed':current[sid][1]} for sid in changed[:50]]
 
     return result
+def coverage_breakdown(source,links,group):
+    totals={}
+    for row in source:
+        k=group(row)
+        e=totals.setdefault(k,{'source':0,'matched':0})
+        e['source']+=1;e['matched']+=int(row['id'] in links)
+    return {k:{**e,'unmatched':e['source']-e['matched'],'coveragePct':round(100*e['matched']/e['source'],2)} for k,e in sorted(totals.items())}
+
+def self_test():
+    source=[{'id':'a','status':'FT'},{'id':'b','status':'NS'},{'id':'c','status':'NS'},{'id':'d'}]
+    links={'a':'canon-a','b':'canon-b'}
+    result=coverage_breakdown(source,links,lambda r:r.get('status') or 'unknown')
+    assert result=={'FT':{'source':1,'matched':1,'unmatched':0,'coveragePct':100.0},'NS':{'source':2,'matched':1,'unmatched':1,'coveragePct':50.0},'unknown':{'source':1,'matched':0,'unmatched':1,'coveragePct':0.0}}
+    assert coverage_breakdown([],{},lambda r:'all')=={}
+    assert fingerprint([{'a':1,'b':2}])==fingerprint([{'b':2,'a':1}])
+    assert fingerprint([{'a':1}])!=fingerprint([{'a':2}])
+    print('PASS replay coverage breakdown and fingerprints')
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--baseline');parser.add_argument('--require-no-regression',action='store_true')
+    parser.add_argument('--self-test',action='store_true')
     args=parser.parse_args()
+    if args.self_test:self_test();raise SystemExit(0)
     baseline=baseline_resolver(args.baseline) if args.baseline else None
     if args.require_no_regression and not baseline:parser.error('baseline required')
+    self_test()
     compared=0;regressions=0
     for path in sorted((ROOT/'dist'/'basketball-api').glob('????-??-??.json.gz'))[-3:]:
         result=replay(path.name[:10],baseline)
