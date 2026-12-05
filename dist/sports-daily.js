@@ -293,6 +293,14 @@ function footballCoverageHtml(report) {
   const c=replay.counts||{},candidate=c.candidateCanonical??0,unbound=c.notBound??0,previous=c.previouslyUnresolvedCandidate??0;
   if([candidate,unbound,previous].every(count)&&candidate+unbound===replay.sourceRows&&previous<=candidate){
    html+='<h4>ตรวจจับคู่ซ้ำจากข้อมูลที่เก็บไว้ (ไม่เรียก API)</h4><p>ต้นทาง '+esc(replay.sourceCheckedAt)+' · ประเมิน '+esc(replay.evaluatedAt)+' · ไฟล์วันแข่งขัน '+replay.primaryDateFiles+'</p><p>คู่ที่มีตัวตนตรงตามกฎปัจจุบัน: '+fraction(candidate,replay.sourceRows)+' · คู่ที่เคยไม่สำเร็จแต่พบตัวเลือกใหม่ '+previous+' · ไม่ใช่ผลดึงราคาจริงหรือการเปลี่ยน Coverage ต้นทาง</p>';
+   if(count(replay.contextRetainedRows)&&replay.contextRetainedRows<=replay.sourceRows)html+='<p>รายการที่เก็บบริบทประเทศ/เพศ/ประเภทไว้: '+fraction(replay.contextRetainedRows,replay.sourceRows)+' · รายการเก่าอาจไม่มีบริบทดังกล่าว</p>';
+   const transitions=replay.canonicalTransitions||{};
+   const transitionLabels={sameCanonicalId:'ID เดิมตรงกัน',changedCanonicalId:'ID เปลี่ยน ต้องตรวจสอบ',previousCanonicalNotBound:'ไม่พบคู่เดิม',priorIdUnknown:'ไม่ทราบ ID เดิม'};
+   const changes=Object.entries(transitions).filter(([k,v])=>Object.hasOwn(transitionLabels,k)&&count(v)&&v>0);
+   if(changes.length)html+='<p>ตรวจความต่อเนื่องของฐานหลัก: '+changes.map(([k,v])=>transitionLabels[k]+' '+v).join(' · ')+'</p>';
+   const reasons={duplicate_source_id:'ID ต้นทางซ้ำ',multiple_source_ids_for_fixture:'หลาย ID ต้นทางต่อแมตช์',conflicting_canonical_identity:'ตัวตนขัดแย้ง',context_conflict:'บริบทขัดแย้ง',ambiguous_scoped_identity:'หลายคู่ตัวเลือก',kickoff_review_required:'เวลาต้องตรวจ',kickoff_outside_window:'เวลานอกช่วง',competition_or_context_mismatch:'ลีกหรือบริบทไม่ตรง',participant_or_competition_unresolved:'ชื่อทีมหรือลีกยังไม่ตรง',missing_identity:'ข้อมูลตัวตนไม่ครบ',identity_review_required:'ต้องตรวจตัวตน',unconfirmed_participants_or_kickoff:'ทีมหรือเวลาไม่ยืนยัน'};
+   const gaps=Object.entries(replay.unboundReasons||{}).filter(([k,v])=>Object.hasOwn(reasons,k)&&count(v)&&v>0).sort((a,b)=>b[1]-a[1]);
+   if(gaps.length)html+='<p>สาเหตุที่ Replay ยังไม่พบคู่: '+gaps.map(([k,v])=>reasons[k]+' '+v).join(' · ')+'</p>';
    const names={cross_provider_candidates:'หลายผู้ให้บริการ',same_provider_multiple_ids:'หลาย ID จากผู้ให้บริการเดียว',repeated_canonical_id:'ID ฐานหลักซ้ำ',unknown_namespace:'ไม่ทราบผู้ให้บริการ'};
    const duplicates=Object.entries(replay.duplicateClasses||{}).filter(([k,v])=>Object.hasOwn(names,k)&&count(v)&&v>0);
    if(duplicates.length)html+='<p>รายการต้องตรวจสอบซ้ำ: '+duplicates.map(([k,v])=>names[k]+' '+v).join(' · ')+'</p>';
