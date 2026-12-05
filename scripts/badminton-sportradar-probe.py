@@ -19,6 +19,15 @@ def trusted_context(env):
          and env.get('GITHUB_REF')=='refs/heads/main'
          and env.get('SPORTRADAR_REPOSITORY_PRIVATE')=='true')
 
+def selected_day(value,now):
+ # Manual evaluation can select a recent historical day when today's
+ # trial board is empty. Limit the scope; never fetch multiple dates.
+ if not isinstance(value,str) or not re.fullmatch(r'-?[0-9]{1,2}',value):
+  raise ValueError('Invalid date offset')
+ offset=int(value)
+ if not -7<=offset<=7:raise ValueError('Date offset out of range')
+ return (now.astimezone(ZoneInfo('Asia/Bangkok')).date()+dt.timedelta(days=offset)).isoformat()
+
 def request_for(day,key):
  if not isinstance(day,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day):
   raise ValueError('Invalid date')
@@ -47,7 +56,7 @@ def validate(payload):
   if not isinstance(event.get('id'),str) or not re.fullmatch(r'sr:sport_event:[1-9][0-9]*',event['id']):
    raise ValueError('Unexpected event ID')
  # An empty page proves schema access, not full-day or global coverage.
- return 'connected'
+ return 'connected' if rows else 'connected_empty_sample'
 
 def probe(env,day,opener=None):
  if not trusted_context(env):return 'blocked_context'
@@ -76,7 +85,7 @@ def self_test():
  def fake(req,timeout):
   calls.append(req)
   return Response(b'{"summaries":[]}')
- assert probe(env,day,fake)=='connected' and len(calls)==1
+ assert probe(env,day,fake)=='connected_empty_sample' and len(calls)==1
  assert calls[0].full_url==BASE+day+'/summaries.json?limit=1&start=0'
  assert calls[0].get_header('X-api-key')=='synthetic-test-only'
  assert 'synthetic-test-only' not in calls[0].full_url
@@ -94,6 +103,14 @@ def self_test():
   def denied(req,timeout):
    raise urllib.error.HTTPError(req.full_url,code,'synthetic error',None,None)
   assert probe(env,day,denied)==status
+ now=dt.datetime(2026,12,4,17,tzinfo=dt.timezone.utc)
+ assert selected_day('0',now)=='2026-12-05'
+ assert selected_day('-7',now)=='2026-11-28'
+ assert selected_day('7',now)=='2026-12-12'
+ for invalid in ('8','-8','0.0','',None,'1&limit=200'):
+  try:selected_day(invalid,now)
+  except ValueError:pass
+  else:raise AssertionError('Invalid date offset accepted')
  print('PASS: one-request trial probe, private context, schema and redacted failures')
 
 if __name__=='__main__':
@@ -102,7 +119,10 @@ if __name__=='__main__':
  args=parser.parse_args()
  if args.self_test:self_test()
  else:
-  day=dt.datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat()
+  try:day=selected_day(os.environ.get('DATE_OFFSET','0'),dt.datetime.now(dt.timezone.utc))
+  except ValueError:
+   print('Sportradar badminton trial check: invalid_date_offset')
+   raise SystemExit(1)
   result=probe(os.environ,day)
   print('Sportradar badminton trial check:',result)
-  raise SystemExit(0 if result=='connected' else 1)
+  raise SystemExit(0 if result in ('connected','connected_empty_sample') else 1)
