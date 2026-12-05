@@ -26,10 +26,29 @@ class RetentionTests(unittest.TestCase):
         for parts in ([["25"],["20"]],[["25"]*3,["24"]*3],[["25","25","30"],["20","20","25"]]):
             p=prior();p["periodScores"]=parts
             self.assertFalse(M["retain"](row(),p))
-    def test_keep_complete_new_result(self):
-        r=row(periodScores=[["25"]*3,["20"]*3])
-        self.assertFalse(M["retain"](r,prior()))
-        self.assertNotIn("volleyballResultRecovery",r)
+    def test_keep_complete_new_result_and_original_proof(self):
+        p=prior()
+        r=row(periodScores=[[25]*3,[20]*3],checkedAt="2026-11-30T15:00:00Z")
+        self.assertFalse(M["retain"](r,p))
+        self.assertEqual(r["periodScores"],[[25]*3,[20]*3])
+        self.assertEqual(r["volleyballResultRecovery"],p["volleyballResultRecovery"])
+        self.assertIsNot(r["volleyballResultRecovery"],p["volleyballResultRecovery"])
+        later=row(checkedAt="2026-11-30T16:00:00Z")
+        self.assertTrue(M["retain"](later,r))
+        self.assertEqual(later["periodScores"],r["periodScores"])
+        self.assertEqual(later["volleyballResultRecovery"]["checkedAt"],"2026-11-30T14:00:00Z")
+
+    def test_future_or_conflicting_recovery_proof_is_not_carried(self):
+        from copy import deepcopy
+        p=prior()
+        for r in (row(checkedAt="2026-11-30T13:59:00Z"),
+                  row(checkedAt="invalid"),
+                  row(volleyballResultRecovery={"provider":"Other"}),
+                  row(periodScores=[[25]*3,[21]*3]),
+                  row(periodScores=[[25]*3,[20]*3],volleyballResultRecovery={"provider":"Other"})):
+            before=deepcopy(r)
+            self.assertFalse(M["retain"](r,p))
+            self.assertEqual(r,before)
     def test_missing_provenance(self):
         p=prior();del p["volleyballResultRecovery"]
         self.assertFalse(M["retain"](row(),p))
