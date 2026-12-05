@@ -135,12 +135,14 @@ def overlap(rows, archive, day):
     exact = scope['badminton_exact_association']
     key = scope['badminton_name_key']
     old = [r for r in archive['matches'] if isinstance(r,dict) and r.get('date')==day and isinstance(r.get('id'),str)]
+    archive_id_counts = Counter(r['id'] for r in old)
     def disputed(r):
-        return bool(r.get('sourceConflicts') or any(isinstance(p,dict) and p.get('mappingConflict') for p in r.get('alsoReportedBy',[]) or []))
+        links=r.get('alsoReportedBy',[])
+        return bool(r.get('sourceConflicts') or not isinstance(links,list) or any(not isinstance(p,dict) or p.get('mappingConflict') for p in links))
     def same_provider(a,b):
         return a.get('provider')==b.get('provider')
     def safe(a,b):
-        if disputed(a) or disputed(b):return False
+        if archive_id_counts[b['id']]!=1 or disputed(a) or disputed(b):return False
         if same_provider(a,b):
             return scope['badminton_prior_compatible'](a,b)
         return scope['badminton_can_merge'](a,b)
@@ -149,6 +151,9 @@ def overlap(rows, archive, day):
     edges = [[j for j,b in enumerate(old) if exact(a,b)] for a in rows]
     incoming = Counter(j for candidates in edges for j in candidates)
     unique = ambiguous = unmatched = blocked = existing = 0
+    safe_targets = set()
+    ambiguous_targets = set()
+    blocked_targets = set()
     fields = ('country','round','gender','discipline')
     gaps = Counter()
     verified_gaps = Counter()
@@ -213,9 +218,12 @@ def overlap(rows, archive, day):
             unmatched += 1
         elif len(candidates)!=1 or incoming[candidates[0]]!=1:
             ambiguous += 1
+            ambiguous_targets.update(candidates)
         elif not safe(a,old[candidates[0]]):
             blocked += 1
+            blocked_targets.add(candidates[0])
         else:
+            safe_targets.add(candidates[0])
             b = old[candidates[0]]
             if same_provider(a,b):existing += 1
             else:unique += 1
@@ -237,7 +245,26 @@ def overlap(rows, archive, day):
                 elif known(a.get(field)) and known(b.get(field)) and a[field].strip().casefold()!=b[field].strip().casefold():
                     metadata_conflicts[field] += 1
             recoverable_rows += int(filled)
+    # Reverse coverage is measured against this observed archive only.
+    # Assign every retained row to exactly one category. Duplicated archive
+    # identities never count as verified even if only one kickoff matches.
+    reverse = Counter()
+    by_status = {}
+    for i,r in enumerate(old):
+        if i in safe_targets:state='verified'
+        elif i in ambiguous_targets:state='ambiguous'
+        elif i in blocked_targets:state='blocked'
+        else:state='noExactCandidate'
+        reverse[state]+=1
+        status=r.get('status')
+        status=status if isinstance(status,str) and status in ('scheduled','live','completed','postponed','cancelled','unconfirmed') else 'other'
+        by_status.setdefault(status,Counter())[state]+=1
+    def counts(c):
+        return {'rows':sum(c.values()),**{k:c[k] for k in ('verified','ambiguous','blocked','noExactCandidate')}}
     return dict(status='review_only',archiveRows=len(old),archiveAttemptedAt=archive.get('attemptedAt'),
+                archiveOverlap=counts(reverse),
+                archiveOverlapByStatus={k:counts(v) for k,v in sorted(by_status.items())},
+                duplicateArchiveIds=sum(n>1 for n in archive_id_counts.values()),
                 previewRows=len(rows),uniqueExactPairs=unique,ambiguousPreviewRows=ambiguous,
                 unmatchedPreviewRows=unmatched,blockedIdentityRows=blocked,existingSourceRows=existing,
                 possibleMissingFieldRecovery={k:gaps[k] for k in fields},
@@ -340,6 +367,23 @@ def self_test():
     result=overlap(full,dict(archive,matches=[own]),day)
     assert result['existingSourceRows']==1 and result['uniqueExactPairs']==0
     assert overlap(full,dict(archive,matches=[dict(own,aId='changed')]),day)['blockedIdentityRows']==1
+    # Reverse denominators are distinct from the provider-side counts.
+    no_match=dict(candidate,id='unrelated',start=day+'T15:00:00+07:00',status='scheduled')
+    result=overlap(full,dict(archive,matches=[candidate,no_match]),day)
+
+    assert result['archiveOverlap']=={'rows':2,'verified':1,'ambiguous':0,'blocked':0,'noExactCandidate':1}
+    assert result['archiveOverlapByStatus']['scheduled']['noExactCandidate']==1
+    duplicate=dict(no_match,id=candidate['id'])
+    result=overlap(full,dict(archive,matches=[candidate,duplicate]),day)
+    assert result['duplicateArchiveIds']==1 and result['blockedIdentityRows']==1
+    assert result['archiveOverlap']['verified']==0 and result['archiveOverlap']['blocked']==1
+    result=overlap(full,dict(archive,matches=[candidate,dict(candidate,id='other')]),day)
+    assert result['archiveOverlap']['ambiguous']==2 and result['ambiguousPreviewRows']==1
+    result=overlap(full,dict(archive,matches=[dict(candidate,alsoReportedBy='invalid')]),day)
+    assert result['archiveOverlap']['blocked']==1
+    result=overlap([],archive,day)
+    assert result['archiveOverlap']['noExactCandidate']==1
+    assert result['archiveOverlap']['verified']==0
     # Archive sides are reversed: incoming 2:0 becomes 0:2.
     reversed_final=dict(candidate,score=['0','2'],winner=2,periodScores=[[],[]])
     result=overlap(full,dict(archive,matches=[reversed_final]),day)['resultReview']
