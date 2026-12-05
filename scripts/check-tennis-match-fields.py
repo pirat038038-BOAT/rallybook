@@ -200,3 +200,22 @@ assert all(x['missingPrize']==1 for x in queue['byLane'].values())
 queue_doc['matches'].pop()
 assert fields['quality'](queue_doc)['metrics']['round']['known']==0
 print('Passed distinct metadata recovery lanes and unknown round placeholder rejection.')
+
+# UTR location proof is separate from an official edition and gender.
+fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+fixture['events']['same']={'title':'UTR Pro Match Series','gender':'men','url':'https://www.tennisexplorer.com/utr-pro-match-series/2026/atp-men/'}
+fixture['matches'][0][15]='men'
+source=dict(entry,league='UTR Pro Miami')
+cat=dict(catalogue,sourceCatalog=[source])
+assert fields['apply_utr_locations'](fixture,cat)==1
+loc=fixture['matches'][0][16]['utrLocation']
+assert loc['sourceLabel']=='UTR Pro Miami' and loc['fixtureIsoWeek']=='2026-W49'
+assert fields['quality'](fixture)['metrics']['weeklyIdentity']['known']==0
+assert fields['quality'](fixture)['metrics']['prize']['known']==0
+assert fields['metadata_recovery_queue'](fixture)['groups'][0]['editionOrGroup']=='UTR Pro Miami | 2026-W49'
+assert fields['apply_utr_locations'](fixture,cat)==0
+assert not fields['utr_catalogue_locations'](fixture,dict(cat,sourceCatalog=[source,dict(source,sourceMatchId='422')]))
+assert not fields['utr_catalogue_locations'](fixture,dict(cat,sourceCatalog=[dict(source,kickoffUtc='2026-12-03T01:01:00Z')]))
+assert fields['apply_utr_locations'](fixture,dict(cat,sourceCatalog=[dict(source,league='UTR Pro Melbourne')]))==1
+assert 'utrLocationConflict' in fixture['matches'][0][16] and 'utrLocation' not in fixture['matches'][0][16]
+print('Passed UTR source location evidence, week bucket, conflict quarantine and no official edition inference.')
