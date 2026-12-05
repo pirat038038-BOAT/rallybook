@@ -55,8 +55,12 @@ def build(rows,out=OUT,today=None,matches=(),canonical=None):
  canonical=canonical or {}
  archive=archive_index(matches,dt.datetime.now(dt.timezone.utc)) if matches else {}
  groups={d:{}for d in sorted(R['DISCIPLINES'])}
- for r in R['combine'](rows):
-  if R['date'](r['publishedDate'])<=today:groups[r['discipline']].setdefault(r['publishedDate'],{})[r['bwfId']]=r
+ observations=[r for r in R['combine'](rows) if R['date'](r['publishedDate'])<=today]
+ # Distinct BWF IDs collapsing to one canonical identity are not
+ # independent archive participants. Use the same conflict quarantine
+ # as the fixture rank projection, even across older publications.
+ verified=R['canonical_rank_index'](observations,canonical,today)
+ for r in observations:groups[r['discipline']].setdefault(r['publishedDate'],{})[r['bwfId']]=r
  index={'schema':1,'categories':{}}
  for d,snaps in groups.items():
   days=sorted(snaps)
@@ -70,17 +74,22 @@ def build(rows,out=OUT,today=None,matches=(),canonical=None):
    def reference(min_age,max_age):
     candidates=[p for p in days[:i]if min_age<=(date-R['date'](p)).days<=max_age]
     return candidates[-1]if candidates else None
-   week,month=reference(1,14),reference(28,42)
+   # Weekly movement needs a real prior-week observation. A 1-day
+   # correction or 14-day gap is not the previous week's ranking.
+   previous=reference(1,14)
+   week,month=reference(6,8),reference(28,42)
    rows_out=[]
    for ident,r in sorted(snaps[day].items(),key=lambda kv:(kv[1]['rank'],kv[0])):
     row={k:r[k]for k in ('bwfId','rank','points','source','name','country')}
-    row['archiveStats']=archive_stats(archive,canonical,r,day)
-    for label,ref in [('week',week),('month',month)]:
+    key=r.get('participantKey');root=canonical.get(key)
+    allowed=verified.get((d,root),[])
+    row['archiveStats']=archive_stats(archive,canonical,r,day) if root and any(v['bwfId']==ident for v in allowed) else None
+    for label,ref in [('week',week),('month',month),('previous',previous)]:
      prior=snaps[ref].get(ident)if ref else None
      row[label+'Change']=prior['rank']-r['rank']if prior else None
      row[label+'Points']=r['points']-prior['points']if prior else None
     rows_out.append(row)
-   atomic(out/d/(day+'.json.gz'),{'schema':1,'discipline':d,'date':day,'previousDate':week,'monthlyDate':month,'rows':rows_out},True)
+   atomic(out/d/(day+'.json.gz'),{'schema':1,'discipline':d,'date':day,'previousDate':previous,'weeklyDate':week,'monthlyDate':month,'rows':rows_out},True)
  atomic(out/'index.json',index)
  return index
 if __name__=='__main__':
