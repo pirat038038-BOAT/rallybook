@@ -1,0 +1,119 @@
+{
+  "sport": "volleyball",
+  "season": "2026/27",
+  "checkedDate": "2026-12-05",
+  "source": "https://fikstur.tvf.org.tr/Takvim",
+  "officialCompetition": "SMS Grup Efeler Ligi",
+  "officialStage": "Lig Etabı",
+  "gender": "men",
+  "round": "Regular Season - Round 9",
+  "localSnapshotCommit": "ef5114a500639ac82a5743cae8afd440a605b39a",
+  "policy": "Exact reviewed provider fixture bindings; federation calendar and dated round announcement corroborate ordered teams and kickoff; no global aliases.",
+  "fixtures": [
+    {
+      "officialHome": "İSTANBUL GENÇLİK",
+      "officialAway": "SUNGURLU BELEDİYESİ SPOR",
+      "officialStart": "2026-12-05T14:00:00+03:00",
+      "binding": {
+        "id": "betapilive-volleyball-6afdbc1fcdd963bcfc2a66de",
+        "provider": "Betapilive",
+        "a": "Istanbul Genclik Spor",
+        "b": "Sungurlu Bld",
+        "aId": "6701624d0d8c0bfbf1326f2b",
+        "bId": "68d654bd9930a40b3c32b154",
+        "competition": "Turkey. Efe League",
+        "country": "Turkey",
+        "discipline": "teams",
+        "start": "2026-12-05T18:00:00+07:00"
+      }
+    },
+    {
+      "officialHome": "ALTEKMA",
+      "officialAway": "SULTANBEYLİ BELEDİYE SPOR",
+      "officialStart": "2026-12-05T16:00:00+03:00",
+      "binding": {
+        "id": "betapilive-volleyball-6b0ac281cdd963bcfc40fa48",
+        "provider": "Betapilive",
+        "a": "TFL Altekma",
+        "b": "Sultanbeyli Belediyespor",
+        "aId": "5f31539fb1b47b36c043c8eb",
+        "bId": "6abd7cbd7762417de86df190",
+        "competition": "Turkey. Efe League",
+        "country": "Turkey",
+        "discipline": "teams",
+        "start": "2026-12-05T20:00:00+07:00"
+      }
+    },
+    {
+      "officialHome": "ON HOTELS ALANYA BELEDİYESPOR",
+      "officialAway": "GALATASARAY MADEŞ MOBİLYA",
+      "officialStart": "2026-12-05T16:00:00+03:00",
+      "binding": {
+        "id": "betapilive-volleyball-6b0ac281cdd963bcfc40fa4b",
+        "provider": "Betapilive",
+        "a": "Alanya",
+        "b": "Galatasaray Istanbul",
+        "aId": "601b2069f75a663f696d8c18",
+        "bId": "5ab262ae494765f3ca331068",
+        "competition": "Turkey. Efe League",
+        "country": "Turkey",
+        "discipline": "teams",
+        "start": "2026-12-05T20:00:00+07:00"
+      }
+    },
+    {
+      "officialHome": "İBB SPOR KULÜBÜ",
+      "officialAway": "GEBZE BELEDİYESİ SPOR",
+      "officialStart": "2026-12-05T16:30:00+03:00",
+      "binding": {
+        "id": "betapilive-volleyball-6b0ac281cdd963bcfc40fa4a",
+        "provider": "Betapilive",
+        "a": "Istanbul BB SK",
+        "b": "Gebze Belediyesi",
+        "aId": "5ab3ab93494765f3ca41935e",
+        "bId": "6512c07694fca712b40c4408",
+        "competition": "Turkey. Efe League",
+        "country": "Turkey",
+        "discipline": "teams",
+        "start": "2026-12-05T20:30:00+07:00"
+      }
+    },
+    {
+      "officialHome": "FENERBAHÇE MEDICANA",
+      "officialAway": "AKEDAŞ ONİKİŞUBAT BELEDİYE SPOR",
+      "officialStart": "2026-12-05T16:30:00+03:00",
+      "binding": {
+        "id": "betapilive-volleyball-6b0ac281cdd963bcfc40fa4d",
+        "provider": "Betapilive",
+        "a": "Fenerbahce",
+        "b": "Onikisubat",
+        "aId": "5ab3d5fd494765f3ca4480eb",
+        "bId": "68d654bd9930a40b3c32af46",
+        "competition": "Turkey. Efe League",
+        "country": "Turkey",
+        "discipline": "teams",
+        "start": "2026-12-05T20:30:00+07:00"
+      }
+    },
+    {
+      "officialHome": "ZİRAAT BANKKART",
+      "officialAway": "HALKBANK",
+      "officialStart": "2026-12-05T18:30:00+03:00",
+      "binding": {
+        "id": "betapilive-volleyball-6b0ac281cdd963bcfc40fa49",
+        "provider": "Betapilive",
+        "a": "Ziraat Bankası Ankara",
+        "b": "Halkbank Ankara",
+        "aId": "5ab12796494765f3ca242984",
+        "bId": "5ab12771494765f3ca242621",
+        "competition": "Turkey. Efe League",
+        "country": "Turkey",
+        "discipline": "teams",
+        "start": "2026-12-05T22:30:00+07:00"
+      }
+    }
+  ],
+  "officialRound": 9,
+  "roundSource": "https://tvf.org.tr/icerik/sms-grup-efeler-liginde-9-hafta-basliyor-1",
+  "roundSourcePublishedDate": "2026-12-03"
+}
