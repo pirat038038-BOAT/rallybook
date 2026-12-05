@@ -74,3 +74,53 @@ class BackupScheduler:
                     (status,datetime.now(timezone.utc).isoformat(),entry,kind,slot))
             results.append({"kind":kind,"slot":slot,"status":status})
         return results
+
+    def review_interrupted(self, *, stale_hours=24, now=None):
+        """Read-only list of stale claims; never assume a running process is dead."""
+        if type(stale_hours) is not int or not 1<=stale_hours<=8760:
+            raise ValueError("Invalid stale threshold")
+        now=datetime.now(timezone.utc) if now is None else now
+        if not isinstance(now,datetime) or now.utcoffset() is None:
+            raise ValueError("Timezone-aware datetime required")
+        cutoff=(now.astimezone(timezone.utc)-timedelta(hours=stale_hours)).isoformat()
+        with self.catalog.connect() as db:
+            rows=db.execute("""SELECT kind,slot,claimed_utc FROM backup_schedule_runs
+                WHERE status='running' AND claimed_utc<=?
+                ORDER BY claimed_utc,kind,slot LIMIT 1000""",(cutoff,)).fetchall()
+        return [dict(row) for row in rows]
+
+    def plan_actual(self, start, end, *, now=None):
+        """Read-only schedule report; missing past slots are not silently retried."""
+        from datetime import date
+        def parse(value):
+            if not isinstance(value,str):
+                raise ValueError("Invalid date")
+            day=date.fromisoformat(value)
+            if day.isoformat()!=value:
+                raise ValueError("Invalid date")
+            return day
+        first,last=parse(start),parse(end)
+        if not 0<=(last-first).days<=366:
+            raise ValueError("Invalid date range")
+        now=datetime.now(timezone.utc) if now is None else now
+        if not isinstance(now,datetime) or now.utcoffset() is None:
+            raise ValueError("Timezone-aware datetime required")
+        now=now.astimezone(THAILAND)
+        with self.catalog.connect() as db:
+            actual={(row["kind"],row["slot"]):dict(row) for row in db.execute(
+                """SELECT kind,slot,status,claimed_utc,finished_utc
+                FROM backup_schedule_runs WHERE slot BETWEEN ? AND ?""",(start,end))}
+        records=[]
+        for offset in range((last-first).days+1):
+            day=first+timedelta(days=offset)
+            for kind,slot in due_slots(datetime.combine(day,datetime.max.time(),tzinfo=THAILAND)):
+                hour={"daily":2,"weekly":3,"monthly":4,"yearly":5}[kind]
+                planned=datetime.combine(day,datetime.min.time(),tzinfo=THAILAND).replace(hour=hour)
+                row=actual.get((kind,slot))
+                status=row["status"] if row else ("upcoming" if planned>now else "due" if day==now.date() else "missed")
+                records.append({"kind":kind,"slot":slot,"planned_at":planned.isoformat(),
+                    "status":status,"claimed_utc":row["claimed_utc"] if row else None,
+                    "finished_utc":row["finished_utc"] if row else None})
+        return {"start":start,"end":end,"timezone":"Asia/Bangkok","records":records,
+                "counts":{status:sum(r["status"]==status for r in records)
+                    for status in ("upcoming","due","missed","running","success","failed")}}
