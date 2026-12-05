@@ -1201,6 +1201,20 @@ def basketball_reviewed_schedule_proposals(valid,primary):
 # Retained CI 47480246142: both team identities independently recognized
 # by existing scoped aliases. Bind only explicitly reviewed event IDs.
 BASKETBALL_REVIEWED_NCAA_PAIRS={
+ # CI 47485977557: weak-name review, unique unoccupied ESPN event;
+ # manual school-name comparison, exact IDs/time, equal finals where available.
+ "533211":{"leagueId":"423","day":"2026-12-04","teamIds":[7246,6857],"teams":["Villanova W","DePaul W"],"start":"2026-12-04T00:00:00+00:00","eventId":"401923013","canonicalTeams":["Villanova Wildcats","DePaul Blue Demons"],"espnIds":["222","305"],"final":[89,78]},
+ "533221":{"leagueId":"423","day":"2026-12-04","teamIds":[7287,6994],"teams":["Xavier W","Marquette W"],"start":"2026-12-04T16:00:00+00:00","eventId":"401923014","canonicalTeams":["Xavier Musketeers","Marquette Golden Eagles"],"espnIds":["2752","269"],"final":[66,59]},
+ "527483":{"leagueId":"116","day":"2026-12-04","teamIds":[1974,222],"teams":["Long Beach State","Utah Valley State"],"start":"2026-12-04T03:00:00+00:00","eventId":"401917375","canonicalTeams":["Long Beach State Beach","Utah Valley Wolverines"],"espnIds":["299","3084"],"final":[80,68]},
+ "530666":{"leagueId":"423","day":"2026-12-05","teamIds":[7184,7137],"teams":["Tarleton W","Schreiner W"],"start":"2026-12-05T01:00:00+00:00","eventId":"401918438","canonicalTeams":["Tarleton State Texans","Schreiner Mountaineers"],"espnIds":["2627","2544"],"final":[98,24]},
+ "533225":{"leagueId":"423","day":"2026-12-05","teamIds":[6928,6913],"teams":["Howard W","Hampton W"],"start":"2026-12-05T00:00:00+00:00","eventId":"401927939","canonicalTeams":["Howard Bison","Hampton Lady Pirates"],"espnIds":["47","2261"],"final":[58,48]},
+ "515597":{"leagueId":"116","day":"2026-12-06","teamIds":[211,2057],"teams":["Central Michigan","Ohio"],"start":"2026-12-05T20:00:00+00:00","eventId":"401911043","canonicalTeams":["Central Michigan Chippewas","Ohio Bobcats"],"espnIds":["2117","195"],"final":None},
+ "527522":{"leagueId":"116","day":"2026-12-06","teamIds":[1884,2217],"teams":["Delaware","Yale"],"start":"2026-12-05T19:00:00+00:00","eventId":"401920908","canonicalTeams":["Delaware Blue Hens","Yale Bulldogs"],"espnIds":["48","43"],"final":None},
+ "527551":{"leagueId":"116","day":"2026-12-06","teamIds":[1994,1977],"teams":["Michigan","Louisville"],"start":"2026-12-05T17:00:00+00:00","eventId":"401918951","canonicalTeams":["Michigan Wolverines","Louisville Cardinals"],"espnIds":["130","97"],"final":None},
+ "527556":{"leagueId":"116","day":"2026-12-06","teamIds":[2108,2171],"teams":["San Diego State","UNLV"],"start":"2026-12-05T21:30:00+00:00","eventId":"401924914","canonicalTeams":["San Diego State Aztecs","UNLV Rebels"],"espnIds":["21","2439"],"final":None},
+ "530686":{"leagueId":"423","day":"2026-12-06","teamIds":[6992,7038],"teams":["Manhattan W","NJIT W"],"start":"2026-12-05T19:00:00+00:00","eventId":"401913793","canonicalTeams":["Manhattan Jaspers","NJIT Highlanders"],"espnIds":["2363","2885"],"final":None},
+ "515599":{"leagueId":"116","day":"2026-12-06","teamIds":[193,185],"teams":["NC Greensboro","Furman"],"start":"2026-12-05T19:00:00+00:00","eventId":"401911822","canonicalTeams":["UNC Greensboro Spartans","Furman Paladins"],"espnIds":["2430","231"],"final":None},
+ "533241":{"leagueId":"423","day":"2026-12-06","teamIds":[7017,7004],"teams":["Miss. Valley St. W","Mercer Bears W"],"start":"2026-12-05T20:00:00+00:00","eventId":"401923419","canonicalTeams":["Mississippi Valley State Devilettes","Mercer Bears"],"espnIds":["2400","2382"],"final":None},
  # CI 47484785048: formerly live/stale rows now have equal reported finals.
  "527500":{"leagueId":"116","day":"2026-12-05","teamIds":[3382,1933],"teams":["Loyola Marymount","Hawaii"],"start":"2026-12-05T03:00:00+00:00","eventId":"401917557","canonicalTeams":["Loyola Marymount Lions","Hawai'i Rainbow Warriors"],"espnIds":["2351","62"],"final":[56,61]},
  "530651":{"leagueId":"423","day":"2026-12-05","teamIds":[7135,6775],"teams":["San Francisco W","Boise State W"],"start":"2026-12-05T02:00:00+00:00","eventId":"401917739","canonicalTeams":["San Francisco Dons","Boise State Broncos"],"espnIds":["2539","68"],"final":[86,81]},
@@ -1261,9 +1275,9 @@ BASKETBALL_REVIEWED_NCAA_PAIRS={
  "530677":{"leagueId":"423","day":"2026-12-06","teamIds":[6754,7220],"teams":["Austin Peay W","UIC W"],"start":"2026-12-05T20:00:00+00:00","eventId":"401918534","canonicalTeams":["Austin Peay Governors","UIC Flames"],"espnIds":["2046","82"],"final":None},
  "530679":{"leagueId":"423","day":"2026-12-06","teamIds":[6848,6865],"teams":["Creighton Bluejays W","Drake W"],"start":"2026-12-05T21:30:00+00:00","eventId":"401911796","canonicalTeams":["Creighton Bluejays","Drake Bulldogs"],"espnIds":["156","2181"],"final":None},
  "530682":{"leagueId":"423","day":"2026-12-06","teamIds":[6893,6811],"teams":["Fordham W","Central Connecticut State W"],"start":"2026-12-05T20:00:00+00:00","eventId":"401911749","canonicalTeams":["Fordham Rams","Central Connecticut Blue Devils"],"espnIds":["2230","2115"],"final":None},
- "515562":{"leagueId":"116","day":"2026-12-04","teamIds":[2082,1492],"teams":["Portland State","East. Washington"],"start":"2026-12-04T03:00:00+00:00","eventId":"401913416","canonicalTeams":["Portland State Vikings","Eastern Washington Eagles"],"espnIds":["2502","331"],"final":[86,71]},
- "515564":{"leagueId":"116","day":"2026-12-04","teamIds":[2379,2196],"teams":["Utah Tech","Weber State"],"start":"2026-12-04T02:00:00+00:00","eventId":"401913420","canonicalTeams":["Utah Tech Trailblazers","Weber State Wildcats"],"espnIds":["3101","2692"],"final":[82,77]},
- "527530":{"leagueId":"116","day":"2026-12-05","teamIds":[2083,3268],"teams":["Prairie View A&M","Jarvis Christian"],"start":"2026-12-04T21:00:00+00:00","eventId":"401926079","canonicalTeams":["Prairie View A&M Panthers","Jarvis Christian Bulldogs"],"espnIds":["2504","2299"],"final":[87,38]},
+ "515562":{"leagueId":"116","day":"2026-12-04","teamIds":[2082,1492],"teams":["Portland State","East. Washington"],"start":"2026-12-04T03:00:00+00:00","eventId":"401913416","canonicalTeams":["Portland State Vikings","Eastern Washington Eagles"],"espnIds":["2502","331"],"final":[86,71],"staleShadow":{"id":"betapilive-basketball-6b0366afcdd963bcfc351825","teams":["Portland State","Eastern Washington Eagles"],"competition":"National Collegiate Athletic Association (NCAA)"}},
+ "515564":{"leagueId":"116","day":"2026-12-04","teamIds":[2379,2196],"teams":["Utah Tech","Weber State"],"start":"2026-12-04T02:00:00+00:00","eventId":"401913420","canonicalTeams":["Utah Tech Trailblazers","Weber State Wildcats"],"espnIds":["3101","2692"],"final":[82,77],"staleShadow":{"id":"betapilive-basketball-6b091180cdd963bcfc3da22d","teams":["Utah Tech","Weber State Wildcats"],"competition":"National Collegiate Athletic Association (NCAA)"}},
+ "527530":{"leagueId":"116","day":"2026-12-05","teamIds":[2083,3268],"teams":["Prairie View A&M","Jarvis Christian"],"start":"2026-12-04T21:00:00+00:00","eventId":"401926079","canonicalTeams":["Prairie View A&M Panthers","Jarvis Christian Bulldogs"],"espnIds":["2504","2299"],"final":[87,38],"staleShadow":{"id":"betapilive-basketball-6b0ac493cdd963bcfc40fe97","teams":["Prairie View A&M Panthers","Jarvis Christian"],"competition":"National Collegiate Athletic Association (NCAA)"}},
  "515575":{"leagueId":"116","day":"2026-12-06","teamIds":[2082,1942],"teams":["Portland State","Idaho"],"start":"2026-12-05T22:00:00+00:00","eventId":"401913422","canonicalTeams":["Portland State Vikings","Idaho Vandals"],"espnIds":["2502","70"],"final":None},
  "515590":{"leagueId":"116","day":"2026-12-06","teamIds":[2046,2013],"teams":["Northern Arizona","Montana State"],"start":"2026-12-06T01:00:00+00:00","eventId":"401913424","canonicalTeams":["Northern Arizona Lumberjacks","Montana State Bobcats"],"espnIds":["2464","147"],"final":None},
  "527560":{"leagueId":"116","day":"2026-12-06","teamIds":[225,209],"teams":["CSU Bakersfield","CS Northridge"],"start":"2026-12-05T22:00:00+00:00","eventId":"401917385","canonicalTeams":["Cal State Bakersfield Roadrunners","Cal State Northridge Matadors"],"espnIds":["2934","2463"],"final":None},
@@ -1283,14 +1297,31 @@ def basketball_reviewed_ncaa_proposals(valid,primary):
   if not stamp or stamp!=instant(e['start']) or stamp.astimezone(ZoneInfo('Asia/Bangkok')).date().isoformat()!=e['day']:continue
   # A verified opposite-gender ESPN fixture is a different competition;
   # unknown context, conflicts and same-gender duplicates remain vetoes.
-  expected={M['textkey'](v) for v in e['canonicalTeams']}
+  ordered=[M['textkey'](v) for v in e['canonicalTeams']]
+  raw=[M['textkey'](v) for v in e['teams']]
+  if not all(ordered) or not all(raw) or len(set(ordered))!=2 or len(set(raw))!=2:continue
+  possible=[{a,b} for a in {raw[0],ordered[0]} for b in {raw[1],ordered[1]}]
+  source_candidates=[g for g in valid if instant(g.get('kickoff_utc'))==stamp and (M['country_key'](g.get('country')),g.get('leagueId'),g.get('league'))==scope and ({M['textkey'](g.get('home')),M['textkey'](g.get('away'))} in possible or (g.get('homeId'),g.get('awayId')) in (tuple(e['teamIds']),tuple(reversed(e['teamIds']))))]
+  if len(source_candidates)!=1:continue
   candidates=[]
   for r in primary:
    if instant(r.get('start'))!=stamp:continue
-   if {M['textkey'](r.get('a')),M['textkey'](r.get('b'))}!=expected:continue
    ctx=basketball_espn_ncaa_context(r)
    if ctx and ctx[0]!=gender:continue
-   candidates.append(r)
+   same_names={M['textkey'](r.get('a')),M['textkey'](r.get('b'))} in possible
+   # Verified ESPN team IDs expose duplicates even if names differ.
+   same_ids=False
+   if ctx:
+    ids=next(c['teamIds'] for c in r['sourceContexts'] if isinstance(c,dict) and c.get('provider')=='ESPN' and c.get('feed') in ('basketball/mens-college-basketball','basketball/womens-college-basketball'))
+    same_ids=set(ids)==set(e['espnIds'])
+   # A specifically observed stale mixed-spelling board row must not
+   # suppress an independently corroborated final. Pin the exact shadow
+   # ID, raw names and league label; if its state or context changes,
+   # the ordinary ambiguity veto applies again.
+   shadow=e.get('staleShadow')
+   if shadow and same_names and not same_ids and not ctx and not r.get('sourceConflicts') and not r.get('sourceContexts') and r.get('gender') in ('',None) and r.get('status')=='scheduled' and r.get('score') in (None,[None,None]) and r.get('id')==shadow['id'] and [r.get('a'),r.get('b')]==shadow['teams'] and r.get('competition')==shadow['competition'] and r.get('date')==e['day'] and e['final'] is not None and f.get('status') in ('FT','AOT') and f.get('reportedTotal')==e['final']:
+    continue
+   if same_names or same_ids:candidates.append(r)
   if len(candidates)!=1:continue
   r=candidates[0]
   if r.get('id')!='espn-basketball-'+e['eventId'] or r.get('date')!=e['day'] or not basketball_espn_ncaa_scope(f,r):continue
