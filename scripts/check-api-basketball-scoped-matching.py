@@ -18,9 +18,18 @@ class Scope(unittest.TestCase):
    self.assertIn(sid,review([f],[r]))
    for changes in ({'id':'other'},{'season':'2024'},{'homeId':99999},{'status':'NS'},{'reportedTotal':[1,2]}):
     self.assertEqual(review([{**f,**changes}],[r]),{})
-   for changes in ({'id':'other'},{'gender':'women'},{'score':[1,2]},{'sourceConflicts':['test']}):
-    self.assertEqual(review([f],[{**r,**changes}]),{})
+   wrong_gender='men' if e.get('gender')=='women' else 'women'
+   for changes in ({'id':'other'},{'gender':wrong_gender},{'score':[1,2]},{'sourceConflicts':['test']},{'status':'scheduled'}):
+    self.assertEqual(review([f],[{**r,**changes}]),{},(sid,changes))
    self.assertEqual(review([f],[r,{**r,'id':'other'}]),{})
+   self.assertEqual(review([f,{**f,'id':'duplicate-source'}],[r]),{})
+   self.assertEqual(review([f,{**f,'id':'duplicate-ids','home':'Other A','away':'Other B'}],[r]),{})
+   original={**r,'id':'alternate-name','a':e['teams'][0],'b':e['teams'][1]}
+   self.assertEqual(review([f],[r,original]),{})
+   self.assertEqual(review([f],[r,{**original,'a':original['b'],'b':original['a']}]),{})
+   if e.get('gender')=='women':
+    self.assertIn(sid,review([f],[{**r,'gender':'women'}]))
+    self.assertEqual(review([f],[{**r,'competition':'Australia. NBL'}]),{})
  def test_reviewed_schedule_fixture_revalidation(self):
   for sid,e in I['BASKETBALL_REVIEWED_SCHEDULE_FIXTURES'].items():
    f={'id':sid,'leagueId':e['leagueId'],'league':e['league'],'country':e['country'],'season':e['season'],'homeId':e['teamIds'][0],'awayId':e['teamIds'][1],'home':e['teams'][0],'away':e['teams'][1],'kickoff_utc':e['start'],'status':'NS','reportedTotal':None,'sport':I['M']['SPORTS']['basketball']}
