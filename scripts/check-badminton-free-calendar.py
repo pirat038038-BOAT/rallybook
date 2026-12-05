@@ -500,3 +500,31 @@ with tempfile.TemporaryDirectory() as td:
  assert len(calls)==2 and len(Y['read_json'](p/'calendar.json',{})['optionalAttempts'])==1
  assert any(r['scope']=='season_calendar' and r['status']=='failed' for r in reports)
 print('PASS: local quota deferrals do not consume optional endpoint cooldown; real failures do')
+
+# Exact tournament reference recovery must not accept a guessed event name,
+# stale calendar entry or conflicting provider ID. Use an independent clock.
+ref_clock=dt.datetime.fromisoformat('2026-12-02T12:00:00+00:00')
+ref_day={'2026-12-01'}
+ref_event={'id':'badmintonapi-tr_test','name':'Test','from':'2026-12-01','to':'2026-12-03','dateStatus':'confirmed_range','provider':'Badminton API','source':'https://badmintonapi.com/documentation/calendar','observedAt':(ref_clock-dt.timedelta(hours=1)).isoformat(),'retainedPrevious':False}
+ref_cache={'schema':1,'seasons':{'2026':{'events':[ref_event]}}}
+ref_summary=dict(summary,tournament='tr_test')
+ref_payload={'data':[ref_summary],'meta':{'as_of':ref_clock.isoformat()}}
+candidates=[]
+rows,report=Y['collect'](ref_clock,ref_day,fetch=lambda:ref_payload,enabled=True,detail_candidates=candidates,tournament_cache=ref_cache)
+assert not rows and len(candidates)==1 and candidates[0]['tournament']=={'id':'tr_test','name':'Test'}
+assert report['tournamentReferenceShapes']=={'provider_tournament_id':1}
+assert report['tournamentReferenceResolvedObservations']==1 and report['tournamentReferenceRecoveredMatches']==0
+assert Y['recover_result_detail'](candidates[0],{'data':match,'meta':{'as_of':ref_clock.isoformat()}},ref_clock,ref_day)['sourceTournamentId']=='tr_test'
+for tour in ('tr_test',{'id':'tr_test'}):
+ rows,report=Y['collect'](ref_clock,ref_day,fetch=lambda:{'data':[dict(match,tournament=tour)],'meta':{'as_of':ref_clock.isoformat()}},enabled=True,tournament_cache=ref_cache)
+ assert len(rows)==1 and rows[0]['tournamentIdentityEvidence']['sourceTournamentId']=='tr_test'
+ assert report['tournamentReferenceRecoveredMatches']==1
+for tour in ('Test','tr_other',{'id':'tr_test','name':42},None):
+ x=dict(ref_summary,tournament=tour)
+ assert Y['tournament_reference'](x,ref_cache,ref_clock)==(x,None)
+for bad in (dict(ref_event,retainedPrevious=True),dict(ref_event,observedAt=(ref_clock-dt.timedelta(days=2)).isoformat()),dict(ref_event,provider='Other'),dict(ref_event,source='https://example.invalid'),dict(ref_event,from='2026-12-02'),dict(ref_event,dateStatus='incomplete_dates')):
+ cache={'schema':1,'seasons':{'2026':{'events':[bad]}}}
+ assert Y['tournament_reference'](ref_summary,cache,ref_clock)==(ref_summary,None)
+duplicate={'schema':1,'seasons':{'2026':{'events':[ref_event,ref_event]}}}
+assert Y['tournament_reference'](ref_summary,duplicate,ref_clock)==(ref_summary,None)
+print('PASS: strict tournament reference recovery, detail eligibility, stale and ambiguous calendar guards')
