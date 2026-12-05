@@ -43,6 +43,25 @@ def missing_evidence(f,rows,t,day):
     else:reason='league_present_other_kickoff'
     return {'reason':reason,'countryRows':len(country_rows),'leagueRows':len(league_rows)}
 
+def final_sync_priority(f,c):
+    """Read-only queue for independently checking stale canonical finals.
+    A priority never authorizes a status change, result or price import.
+    """
+    if f.get('sourceStatus') not in ('FT','AOT') or c.get('status')!='scheduled':return None
+    if f.get('scoreBasis')!='provider_reported' or score(f.get('score')) is None:return 'source_final_unverified'
+    country=M['country_key'](f.get('country'))
+    if not country or country!=M['country_key'](c.get('country')):return 'country_review'
+    scope=(country,f.get('leagueId'),f.get('competition'))
+    canonical={'country':c.get('country'),'competition':c.get('competition')}
+    source={'country':f.get('country'),'league':f.get('competition'),'leagueId':f.get('leagueId'),'season':f.get('season')}
+    explicit=c.get('competition') in I['BASKETBALL_SCOPED_LEAGUES'].get(scope,())
+    if explicit and not I['basketball_special_scope'](source,c,scope):return 'scope_conflict_review'
+    if not (explicit or I['basketball_country_qualified_league'](source,canonical) or c.get('sameLeague') is True):return 'league_review'
+    if c.get('exactTeams')!=2:return 'team_identity_review'
+    if not all(type(f.get(k)) is int and f[k]>0 for k in ('aId','bId')) or f['aId']==f['bId']:return 'source_team_id_review'
+    if c.get('score') not in (None,[None,None]):return 'canonical_score_review'
+    return 'exact_pair_refresh_priority'
+
 def lifecycle_reason(f,c):
     """Explain an unresolved single candidate, without treating it as a link."""
     source_status=f.get('sourceStatus');canonical_status=c.get('status')
@@ -74,6 +93,7 @@ def review(src,can,day,limit=50):
     counts=Counter(); scopes=defaultdict(Counter);examples=[]
     missing_counts=Counter();missing_scopes=defaultdict(Counter);missing_examples=[]
     lifecycle_counts=Counter();lifecycle_scopes=defaultdict(Counter)
+    final_counts=Counter();final_scopes=defaultdict(Counter);final_examples=[]
     for f in source:
         scope=(str(f.get('country') or ''),str(f.get('leagueId') or ''),str(f.get('competition') or ''))
         scopes[scope]['source']+=1
@@ -112,6 +132,12 @@ def review(src,can,day,limit=50):
             kind='lifecycle_or_score_review'
             reason=lifecycle_reason(f,candidates[0])
             candidates[0]['lifecycleReason']=reason
+            if reason=='source_final_canonical_scheduled':
+                sync=final_sync_priority(f,candidates[0])
+                final_counts[sync]+=1;final_scopes[scope][sync]+=1
+                candidates[0]['finalSyncPriority']=sync
+                final_examples.append({'priority':sync,'sourceId':f.get('sourceMatchId'),'canonicalId':candidates[0]['id'],'country':scope[0],'leagueId':scope[1],'league':scope[2],'teams':[f.get('a'),f.get('b')],'start':f.get('start')})
+
             lifecycle_counts[reason]+=1;lifecycle_scopes[scope][reason]+=1
         counts[kind]+=1;scopes[scope][kind]+=1
         if candidates:
@@ -119,6 +145,8 @@ def review(src,can,day,limit=50):
     priority={'unique_final_score_review':0,'unique_scheduled_review':1,'lifecycle_or_score_review':2,'ambiguous_candidates':3}
     examples.sort(key=lambda e:(priority[e['kind']],-e['candidates'][0]['exactTeams'],e['source']['sourceMatchId'] or ''))
     return {'date':day,'reviewOnly':True,'sourceRows':len(source),'canonicalRows':len(can),'counts':dict(counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],**v} for k,v in sorted(scopes.items(),key=lambda p:(-(p[1]['source']-p[1]['matched']),p[0]))][:25],'examples':examples[:limit],
+        'finalSyncReview':{'reviewOnly':True,'counts':dict(final_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(final_scopes.items(),key=lambda p:(-p[1]['exact_pair_refresh_priority'],-sum(p[1].values()),p[0]))][:25],
+        'examples':sorted(final_examples,key=lambda e:(e['priority']!='exact_pair_refresh_priority',e['sourceId'] or ''))[:50]},
         'lifecycleEvidence':{'counts':dict(lifecycle_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(lifecycle_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25]},
         'missingEvidence':{'counts':dict(missing_counts),'scopes':[{'country':k[0],'leagueId':k[1],'league':k[2],'count':sum(v.values()),'reasons':dict(v)} for k,v in sorted(missing_scopes.items(),key=lambda p:(-sum(p[1].values()),p[0]))][:25],
         'examples':sorted(missing_examples,key=lambda e:(not e['reason'].startswith('exact_pair'),e['sourceId'] or ''))[:20]}}
@@ -152,6 +180,18 @@ def self_test():
     assert review([{**f,'sourceStatus':'NS'}],[r],day)['lifecycleEvidence']['counts']=={'source_scheduled_canonical_final':1}
     assert review([{**f,'sourceStatus':'Q2'}],[r],day)['lifecycleEvidence']['counts']=={'source_other_lifecycle':1}
     assert review([f],[{**r,'status':'postponed'}],day)['lifecycleEvidence']['counts']=={'canonical_other_lifecycle':1}
+    scheduled={**r,'competition':'France. Source League','status':'scheduled','score':[None,None]}
+    check=lambda src,rows:review([src],rows,day)['finalSyncReview']['counts']
+    assert check(f,[scheduled])=={'exact_pair_refresh_priority':1}
+    assert check(f,[{**scheduled,'competition':'Other League'}])=={'league_review':1}
+    assert check({**f,'aId':None},[scheduled])=={'source_team_id_review':1}
+    assert check({**f,'scoreBasis':None},[scheduled])=={'source_final_unverified':1}
+    assert check(f,[{**scheduled,'score':[20,30]}])=={'canonical_score_review':1}
+    assert check(f,[{**scheduled,'a':'Other Team'}])=={'team_identity_review':1}
+    assert check(f,[scheduled,{**scheduled,'id':'duplicate'}])=={}
+    assert check(f,[{**scheduled,'sourceConflicts':['bad']}])=={}
+    assert check(f,[r])=={}
+    print('PASS final sync review: priority requires exact team IDs, league, time and independently reported final; no automatic links')
     print('PASS lifecycle review: delayed final, conflicting scores, missing final and unsupported states')
     print('PASS missing evidence categories: country, league, team identity, kickoff and conflicting rows')
     print('PASS international review: final orientation, ambiguity, score conflict, unrelated team and NCAA exclusion')
