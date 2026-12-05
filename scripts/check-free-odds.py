@@ -677,6 +677,27 @@ assert M['approved_bind'](shift,[v],{'v-source':{**a,'source':M['source_signatur
 assert M['resolve_board']([m],[v],'volleyball',{'v-source':{**a,'source':M['source_signature'](shift)}})[2]['v-source']=='reviewed_link_invalid'
 print('PASS volleyball review quarantine, exact time, disputed and duplicate canonical identity checks')
 
+# December 5 observed review-only pairs: country spelling and explicitly
+# gendered top-tier labels, not new generic team aliases or kickoff tolerance.
+cz_row=dict(id='betapilive-volleyball-6b0ac38ccdd963bcfc40fc73',a='Pribram',b='Zlin',competition='Czech Republic. Extraliga',start='2026-12-05T23:00:00+07:00',gender='men')
+cz_source=dict(id='205114030',home='Pribram',away='Zlin',league='Czechia Extraliga',kickoff_utc='2026-12-05T16:00:00Z',gender='men')
+dk_row=dict(id='betapilive-volleyball-6ae5fa807762417de8aa8a2d',a='Aalborg (Women)',b='Ikast KFUM (Women)',competition='Denmark. Volleyligaen. Women',start='2026-12-05T18:30:00+07:00',gender='women')
+dk_source=dict(id='205584880',home='Aalborg (W)',away='Ikast KFUM (W)',league='Denmark Elitedivision Women',kickoff_utc='2026-12-05T11:30:00Z',gender='women')
+for source,canonical in ((cz_source,cz_row),(dk_source,dk_row)):
+ def lookup(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert lookup(source,[canonical])['id']==canonical['id']
+ assert lookup(dict(source,home=source['away'],away=source['home']),[canonical])['_movioddsReversed']
+ assert lookup(source,[canonical,dict(canonical,id='duplicate')]) is None
+ assert lookup(source,[dict(canonical,sourceConflicts=['disputed'])]) is None
+ assert lookup(source,[dict(canonical,gender='mixed')]) is None
+ assert lookup(source,[dict(canonical,start=(M['instant'](canonical['start'])+dt.timedelta(minutes=5)).isoformat())]) is None
+assert M['league_key']('Czechia Extraliga Women','volleyball')!=M['league_key']('Czechia Extraliga','volleyball')
+assert M['league_key']('Czechia Extraliga','volleyball')!=M['league_key']('Czechia 1 Liga','volleyball')
+assert M['league_key']('Denmark Elitedivision Women','volleyball')!=M['league_key']('Denmark Elitedivision','volleyball')
+assert M['team_key']('Aalborg (W)','volleyball','denmarkvolleyligaen')!=M['team_key']('Aalborg (Women)','volleyball','denmarkvolleyligaen')
+print('PASS Czech and Danish volleyball exact scoped league label recovery')
+
+
 # Source-side diagnostics never count a rejected, old, one-sided or mismatched
 # winner quote as a current complete price pair.
 va=M['volleyball_quote_audit']

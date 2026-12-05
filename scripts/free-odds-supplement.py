@@ -222,7 +222,12 @@ SPORT_LEAGUE_ALIASES['badminton'].update({
  'welshintwomen':'welshinternationalwomensingles',
  'welshinternationalwomensingles':'welshinternationalwomensingles'})
 SPORT_LEAGUE_ALIASES['volleyball'].update({
- 'czechia1liga':'czechrepublicleague1','czechrepublicleague1':'czechrepublicleague1'})
+ 'czechia1liga':'czechrepublicleague1','czechrepublicleague1':'czechrepublicleague1',
+ # December 5 review: exact country spelling and existing Danish top-tier
+ # labels, with women's competition kept separate from men's.
+ 'czechiaextraliga':'czechrepublicextraliga',
+ 'czechiaextraligawomen':'czechrepublicextraligawomen',
+ 'denmarkelitedivisionwomen':'denmarkvolleyligaenwomen'})
 # Same-tier, country-specific spelling variants observed in the November 28
 # mapping audit. No generic aliases for ambiguous leagues, stages or youth.
 SPORT_LEAGUE_ALIASES['football'].update({
@@ -756,7 +761,7 @@ def team_key(name,sport,league):
  if sport=='football' and league in FOOTBALL_WOMEN_SCOPES:
   key=textkey(re.sub(r'\s*\((?:w|women)\)\s*$','',str(name or ''),flags=re.I))
  # Only equivalent terminal women markers in an explicitly women's league.
- if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen') or (sport=='volleyball' and league in ('brazilsuperligawomen','cevcupwomen','cevchampionsleaguewomen')):
+ if league in ('koreawkbl','romaniaa1women','syedmodiinternationalwomensingles','finlanddivision1women','internationalcewlwomen') or (sport=='basketball' and league=='turkeytkblwomen') or (sport=='volleyball' and league in ('brazilsuperligawomen','cevcupwomen','cevchampionsleaguewomen','czechrepublicextraligawomen','denmarkvolleyligaenwomen')):
   name=re.sub(r'\s*\((?:w|women)\)\s*$',' women',str(name or ''),flags=re.I);key=textkey(name)
  for group in TEAM_ALIASES.get(sport,{}).get(league,[]):
   if key in {textkey(v) for v in group}:return textkey(group[0])
