@@ -60,12 +60,47 @@ def total_basis(raw,total):
     if total is None:return None
     return 'complete_period_sum' if any(raw['scores'][k].get('total') is None for k in ('home','away')) else 'provider_reported'
 
+def recover_result_fields(row,source_id,total,periods,short,proof,total_basis_value):
+    """Fill only absent, compatible completed fields; never replace a final.
+    Validate the entire proposed breakdown before any write, and preserve
+    independent half evidence if it conflicts with the proposed periods.
+    """
+    if not source_id or row.get('status')!='completed' or row.get('sourceConflicts') or row.get('periodScoreConflict') or row.get('halfScoreConflict'):return {}
+    if F['final'](row)!=total:return {}
+    halves=half_scores(short,total,periods)
+    if halves is None:return {}
+    if total_basis_value not in ('provider_reported','complete_period_sum'):return {}
+    prior=row.get('halfScores')
+    if prior not in (None,[],[[],[]],halves):return {}
+    existing=F['periods'](row,total)
+    if existing is not None and existing!=periods:return {}
+    before=row.get('periodScores')
+    if existing is None:
+        if before is None or before==[]:before=[[],[]]
+        if not isinstance(before,list) or len(before)!=2 or not all(isinstance(a,list) and len(a)<=len(b) and all(F['points'](x)==y for x,y in zip(a,b)) for a,b in zip(before,periods)):return {}
+        # An explicitly identified NCAA men's fixture must not receive
+        # four provider slots labeled as regulation quarters.
+        if I['basketball_espn_ncaa_context'](row) and row.get('gender')=='men':return {}
+    if row.get('fieldEvidence') is not None and not isinstance(row.get('fieldEvidence'),dict):return {}
+    changes={}
+    def put(k,v,extra):
+        row[k]=v
+        row.setdefault('fieldEvidence',{})[k]={**proof,**extra}
+        changes[k]=1
+    if existing is None:
+        put('periodScores',[[str(v) for v in side] for side in periods],{'totalBasis':total_basis_value})
+    if prior in (None,[],[[],[]]):
+        put('halfScores',halves,{'totalBasis':total_basis_value,'periodBasis':'verified_quarter_sum','overtimeExcluded':True})
+        row['halfScoreBasis']='verified_quarter_sum'
+    return changes
+
 def apply(doc,games,stamp):
     counts=Counter()
     if doc.get('sport')!='basketball' or not isinstance(doc.get('matches'),list):return {}
     day=doc.get('date')
     sources,raw_by_id,validation=I['basketball_games'](games,day)
     counts.update(validation)
+    sources_by_id={str(f['id']):f for f in sources}
     _,links,reasons=I['resolve_games'](sources,doc['matches'],'basketball')
     counts['sourceFixtures']=len(sources);counts['matched']=len(links)
     counts['identityRejected']=len(reasons)
@@ -87,30 +122,10 @@ def apply(doc,games,stamp):
         status=raw.get('status') or {}
         if not isinstance(status,dict) or status.get('short') not in ('FT','AOT') or row.get('status')!='completed':continue
         total,periods=score_parts(raw)
-        if total is None or periods is None:continue
+        if total is None or periods is None or type(bound.get('_movioddsReversed')) is not bool:continue
         if reversed_:total.reverse();periods.reverse()
-        old=F['final'](row)
-        if old!=total or row.get('periodScoreConflict'):continue
-        existing=F['periods'](row,old)
-        if existing is not None:
-            # An independently complete but different breakdown is not a
-            # license to derive a second, conflicting halftime result.
-            if existing!=periods:continue
-        else:
-            before=row.get('periodScores') or [[],[]]
-            if not isinstance(before,list) or len(before)!=2 or not all(isinstance(a,list) and len(a)<=len(b) and all(F['points'](x)==y for x,y in zip(a,b)) for a,b in zip(before,periods)):continue
-            put('periodScores',[[str(v) for v in side] for side in periods])
-            row['fieldEvidence']['periodScores']['totalBasis']=total_basis(raw,total)
-        # The independent source board already derives regulation halves.
-        # Reuse exactly that verification for the matched canonical game,
-        # even if its quarter breakdown was complete before this refresh.
-        halves=half_scores(status['short'],total,periods)
-        if halves is None or row.get('halfScoreConflict'):continue
-        prior=row.get('halfScores')
-        if prior is not None and prior!=[] and prior!=[[],[]]:
-            # Preserve all existing nonempty values, including contradictions.
-            continue
-        put('halfScores',halves)
-        row['halfScoreBasis']='verified_quarter_sum'
-        row['fieldEvidence']['halfScores'].update(totalBasis=total_basis(raw,total),periodBasis='verified_quarter_sum',overtimeExcluded=True)
+        # NCAA men's provider slots can represent halves. Keep the
+        # existing format-aware ESPN recovery separate from this path.
+        if str(sources_by_id[sid].get('leagueId'))=='116':continue
+        counts.update(recover_result_fields(row,sid,total,periods,status['short'],proof,total_basis(raw,total)))
     return dict(counts)
