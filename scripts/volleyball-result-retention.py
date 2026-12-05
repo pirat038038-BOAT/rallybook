@@ -77,6 +77,47 @@ def retain(row,prior):
     return True
 
 
+def retain_native_sets(row,prior):
+    """Keep a same-source, complete regulation sequence when a refresh omits it."""
+    fields=("id","start","aId","bId","a","b","provider","source","competition")
+    if any(not row.get(k) or row.get(k)!=prior.get(k) for k in fields):return False
+    if any(r.get("status")!="completed" or r.get("sourceConflicts")
+           or r.get("volleyballResultRecovery") or r.get("cevResult") for r in (row,prior)):return False
+    if row.get("periodScores") not in (None,[],[[],[]]):return False
+    start=instant(row["start"]);checked=instant(row.get("checkedAt"));observed=instant(prior.get("checkedAt"))
+    if not start or not checked or not observed or not start<=observed<=checked:return False
+    def final_score(r):
+        score=r.get("score")
+        if not isinstance(score,list) or len(score)!=2:return None
+        a,b=map(count,score)
+        if a is None or b is None or max(a,b) not in (2,3) or a==b:return None
+        if type(r.get("winner")) is not int or r["winner"]!=(1 if a>b else 2):return None
+        return a,b
+    score=final_score(row)
+    if not score or score!=final_score(prior):return False
+    target=max(score)
+    parts=prior.get("periodScores")
+    if not isinstance(parts,list) or len(parts)!=2 or not all(isinstance(p,list) and len(p)==sum(score) for p in parts):return False
+    wins=[0,0]
+    for i,(x,y) in enumerate(zip(*parts),1):
+        x,y=count(x),count(y)
+        threshold=15 if i==2*target-1 else 25
+        if x is None or y is None or max(wins)>=target or max(x,y)<threshold or abs(x-y)<2 or (max(x,y)>threshold and abs(x-y)!=2):return False
+        wins[int(y>x)]+=1
+    if tuple(wins)!=score:return False
+    proof=prior.get("volleyballNativeSetRetention")
+    if proof is not None:
+        if not isinstance(proof,dict) or proof.get("provider")!=row["provider"] or proof.get("source")!=row["source"]:return False
+        original=instant(proof.get("checkedAt"))
+        if not original or not start<=original<=observed:return False
+    else:
+        proof={"provider":prior["provider"],"source":prior["source"],"checkedAt":prior["checkedAt"]}
+    if row.get("volleyballNativeSetRetention") not in (None,proof):return False
+    row["periodScores"]=deepcopy(parts)
+    row["volleyballNativeSetRetention"]=deepcopy(proof)
+    return True
+
+
 def official_metadata_proof(row,field,value,proof,checked):
     """Revalidate the original public fixture binding; never refresh its timestamp."""
     import json
