@@ -117,3 +117,23 @@ with TemporaryDirectory() as folder:
     fields['save'](path,dict(data,complete=False))
     assert recover_ranks(doc,folder,dt.date(2026,12,3))==0
 print('Passed historical URL-based singles rankings, date limit, conflicts and incomplete-publication handling.')
+
+# A missing or corrupt opposite-tour publication must not block a known draw.
+with TemporaryDirectory() as folder:
+    folder=pathlib.Path(folder)
+    doc['matches']=[copy.deepcopy(row)]
+    doc['matches'][0][13]=[None,None]
+    ranks={p['url']:{'rank':i} for i,p in enumerate(players.values(),21)}
+    fields['save'](folder/'2026-11-30-men-singles.json.gz',{'date':'2026-11-30','complete':True,'gender':'men','discipline':'singles','source':'https://www.tennisexplorer.com/ranking/atp-men/','players':ranks})
+    assert fields['apply_singles_rankings'](doc,folder,dt.date(2026,12,3))>0
+    assert doc['matches'][0][13]==[21,22]
+    doc['matches'][0][13]=[None,None]
+    doc['matches'][0][15]='unconfirmed'
+    doc['matches'][0][16].pop('singlesRankingEvidence',None)
+    assert fields['apply_singles_rankings'](doc,folder,dt.date(2026,12,3))==0
+    (folder/'2026-11-30-women-singles.json.gz').write_bytes(b'broken')
+    assert fields['apply_singles_rankings'](doc,folder,dt.date(2026,12,3))==0
+    doc['matches'][0][15]='men'
+    assert fields['apply_singles_rankings'](doc,folder,dt.date(2026,12,3))>0
+    assert fields['quality'](doc)['groups']['competitionType']['MS']['rankAB']['known']==1
+print('Passed independent tour ranking recovery, unknown-gender guard and competition-type coverage.')
