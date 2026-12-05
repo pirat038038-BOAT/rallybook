@@ -1,0 +1,335 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-12-05T09:04:23.026313+00:00",
+  "accounts": [
+    {
+      "id": "sportradar_badminton",
+      "name": "Sportradar Badminton",
+      "sports": [
+        "badminton"
+      ],
+      "plan": "trial",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "expiry_unconfirmed",
+      "automaticRequestsAllowed": false
+    },
+    {
+      "id": "sportsapi_badminton",
+      "name": "SportsAPI Badminton",
+      "sports": [
+        "badminton"
+      ],
+      "plan": "unknown",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "eligible_under_existing_gates",
+      "automaticRequestsAllowed": true,
+      "localQuota": {
+        "scope": "UTC day",
+        "limit": 90,
+        "used": 33,
+        "remaining": 57
+      }
+    },
+    {
+      "id": "badmintonapi",
+      "name": "Badminton API",
+      "sports": [
+        "badminton"
+      ],
+      "plan": "unknown",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "eligible_under_existing_gates",
+      "automaticRequestsAllowed": true,
+      "localQuota": {
+        "scope": "UTC day",
+        "limit": 45,
+        "used": 16,
+        "remaining": 29
+      }
+    },
+    {
+      "id": "api_sports",
+      "name": "API-Sports",
+      "sports": [
+        "football",
+        "basketball",
+        "volleyball"
+      ],
+      "plan": "unknown",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "eligible_under_existing_gates",
+      "automaticRequestsAllowed": true
+    },
+    {
+      "id": "football_data",
+      "name": "Football-Data.org",
+      "sports": [
+        "football"
+      ],
+      "plan": "unknown",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "eligible_under_existing_gates",
+      "automaticRequestsAllowed": true
+    },
+    {
+      "id": "volleyballapi",
+      "name": "VolleyballAPI",
+      "sports": [
+        "volleyball"
+      ],
+      "plan": "unknown",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "eligible_under_existing_gates",
+      "automaticRequestsAllowed": true
+    },
+    {
+      "id": "tennis_rapidapi",
+      "name": "Tennis RapidAPI",
+      "sports": [
+        "tennis"
+      ],
+      "plan": "unknown",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "eligible_under_existing_gates",
+      "automaticRequestsAllowed": true,
+      "localQuotas": [
+        {
+          "scope": "rolling 24h reservations",
+          "limit": 48,
+          "used": null,
+          "remaining": null
+        },
+        {
+          "scope": "rolling 1h reservations",
+          "limit": 2,
+          "used": null,
+          "remaining": null
+        }
+      ]
+    },
+    {
+      "id": "moviodds",
+      "name": "MoviOdds",
+      "sports": [
+        "football",
+        "tennis",
+        "basketball",
+        "volleyball",
+        "badminton"
+      ],
+      "plan": "unknown",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "eligible_under_existing_gates",
+      "automaticRequestsAllowed": true,
+      "localQuotas": [
+        {
+          "scope": "UTC day reservations",
+          "limit": 120,
+          "used": 50,
+          "remaining": 70
+        },
+        {
+          "scope": "UTC month reservations",
+          "limit": 4000,
+          "used": 350,
+          "remaining": 3650
+        },
+        {
+          "scope": "UTC hour reservations",
+          "limit": 5,
+          "used": 5,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "id": "sportapi_ai",
+      "name": "SportAPI.ai",
+      "sports": [
+        "football",
+        "tennis",
+        "basketball",
+        "volleyball",
+        "badminton"
+      ],
+      "plan": "unknown",
+      "expiresAt": null,
+      "startsAt": null,
+      "daysRemaining": null,
+      "warning": null,
+      "state": "eligible_under_existing_gates",
+      "automaticRequestsAllowed": true,
+      "localQuotas": [
+        {
+          "scope": "UTC day reservations",
+          "limit": 120,
+          "used": 36,
+          "remaining": 84
+        },
+        {
+          "scope": "UTC month reservations",
+          "limit": 3600,
+          "used": 241,
+          "remaining": 3359
+        },
+        {
+          "scope": "UTC hour reservations",
+          "limit": 4,
+          "used": 0,
+          "remaining": 4
+        }
+      ]
+    }
+  ],
+  "sports": {
+    "tennis": {
+      "fallbackCandidates": [
+        "Existing tennis daily/history sources"
+      ],
+      "todaySourceReports": [],
+      "sourceSnapshotAt": null
+    },
+    "football": {
+      "fallbackCandidates": [
+        "ESPN",
+        "Scores24",
+        "Betapilive",
+        "Existing authorized supplements"
+      ],
+      "todaySourceReports": [
+        {
+          "name": "ESPN",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Scores24",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Betapilive",
+          "states": [
+            "failed"
+          ]
+        }
+      ],
+      "sourceSnapshotAt": "2026-12-05T15:59:51.637308+07:00"
+    },
+    "basketball": {
+      "fallbackCandidates": [
+        "ESPN",
+        "Scores24",
+        "Betapilive",
+        "Existing authorized supplements"
+      ],
+      "todaySourceReports": [
+        {
+          "name": "ESPN",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Scores24",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Betapilive",
+          "states": [
+            "failed"
+          ]
+        }
+      ],
+      "sourceSnapshotAt": "2026-12-05T15:59:51.637308+07:00"
+    },
+    "volleyball": {
+      "fallbackCandidates": [
+        "ESPN",
+        "Scores24",
+        "Betapilive",
+        "Existing authorized supplements"
+      ],
+      "todaySourceReports": [
+        {
+          "name": "ESPN",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Scores24",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Betapilive",
+          "states": [
+            "failed"
+          ]
+        }
+      ],
+      "sourceSnapshotAt": "2026-12-05T15:59:51.637308+07:00"
+    },
+    "badminton": {
+      "fallbackCandidates": [
+        "Scores24",
+        "Betapilive",
+        "SportsAPI Badminton (if authorized/eligible)",
+        "Badminton API (if authorized/eligible)",
+        "Authorized BWF export"
+      ],
+      "todaySourceReports": [
+        {
+          "name": "Scores24",
+          "states": [
+            "ok"
+          ]
+        },
+        {
+          "name": "Betapilive",
+          "states": [
+            "deferred"
+          ]
+        },
+        {
+          "name": "SportsAPI",
+          "states": [
+            "deferred"
+          ]
+        }
+      ],
+      "sourceSnapshotAt": "2026-12-05T15:59:51.637308+07:00"
+    }
+  },
+  "policy": "Existing independent collectors continue under their own permissions and quota limits; no automatic paid upgrade. Dates must be confirmed by administrator."
+}
