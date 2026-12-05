@@ -69,6 +69,69 @@ class SourceBoard(unittest.TestCase):
    bad=G['game']();bad['status']['short']=short
    self.assertIsNone(B['snapshot']([bad],[],DAY,STAMP)['matches'][0]['halfScores'])
   self.assertIsNone(B['snapshot']([G['game']()],[],DAY,STAMP-dt.timedelta(days=1))['matches'][0]['halfScores'])
+ def test_retained_result_backfill(self):
+  g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+  b=G['board']();r=b['matches'][0];r['fieldEvidence']=None
+  doc=B['snapshot']([g],b['matches'],DAY,STAMP)
+  source_before=copy.deepcopy(doc)
+  result=B['recover_retained_results'](b,doc,STAMP+dt.timedelta(hours=1))
+  self.assertEqual(result['status'],'ok')
+  self.assertEqual(result['changedFixtures'],1)
+  self.assertEqual(result['counts']['periodScores'],1)
+  self.assertEqual(result['counts']['halfScores'],1)
+  self.assertEqual(r['halfScores'],[[40,30],[40,30]])
+  self.assertEqual(r['fieldEvidence']['halfScores']['checkedAt'],STAMP.isoformat())
+  self.assertEqual(r['fieldEvidence']['halfScores']['recoveryMode'],'retained_source_snapshot')
+  self.assertEqual(r['score'],['80','60'])
+  self.assertEqual(r['prices'],[None,None])
+  self.assertEqual(doc,source_before)
+  self.assertEqual(B['recover_retained_results'](b,doc,STAMP)['changedFixtures'],0)
+  for key,value in [('canonicalId','different'),('winner',2),('aId',None),('scoreBasis','complete_period_sum'),('periodScores',None)]:
+   bad=copy.deepcopy(doc);bad['matches'][0][key]=value
+   target=G['board']();before=copy.deepcopy(target)
+   self.assertEqual(B['recover_retained_results'](target,bad,STAMP)['changedFixtures'],0,key)
+   self.assertEqual(target,before)
+  for key,value in [('checkedAt','bad'),('provider','unknown'),('sourceOnly',False)]:
+   bad={**doc,key:value};target=G['board']();before=copy.deepcopy(target)
+   self.assertEqual(B['recover_retained_results'](target,bad,STAMP)['changedFixtures'],0,key)
+   self.assertEqual(target,before)
+  bad={**doc,'matches':doc['matches']*2}
+  target=G['board']()
+  self.assertEqual(B['recover_retained_results'](target,bad,STAMP)['status'],'invalid_source_identity')
+  self.assertEqual(B['recover_retained_results'](target,doc,STAMP-dt.timedelta(seconds=1))['status'],'invalid_snapshot_time')
+  target['matches'][0]['halfScores']=[[41,30],[39,30]]
+  before=copy.deepcopy(target)
+  self.assertEqual(B['recover_retained_results'](target,doc,STAMP)['changedFixtures'],0)
+  self.assertEqual(target,before)
+ def test_retained_backfill_dry_run_and_apply(self):
+  run=runpy.run_path(str(ROOT/'scripts/backfill-basketball-retained-results.py'))['run']
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);can=d/'sports-daily'/'basketball'/(DAY+'.json.gz')
+   src=d/'basketball-api'/(DAY+'.json.gz')
+   g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+   board=G['board']();doc=B['snapshot']([g],board['matches'],DAY,STAMP)
+   B['M']['save'](can,board);B['M']['save'](src,doc)
+   before=can.read_bytes();source_before=src.read_bytes()
+   preview=run(DAY,d)
+   self.assertEqual(preview['changedFixtures'],1)
+   self.assertFalse(preview['saved']);self.assertEqual(can.read_bytes(),before)
+   result=run(DAY,d,True)
+   self.assertTrue(result['saved'])
+   self.assertEqual(src.read_bytes(),source_before)
+   saved=B['M']['read'](can,{})['matches'][0]
+   self.assertEqual(saved['halfScores'],[[40,30],[40,30]])
+   self.assertEqual(saved['fieldEvidence']['periodScores']['checkedAt'],STAMP.isoformat())
+   after=can.read_bytes()
+   self.assertFalse(run(DAY,d,True)['saved'])
+   self.assertEqual(can.read_bytes(),after)
+ def test_retained_result_reversal(self):
+  g=G['game']();g['teams']['home']['id']=1;g['teams']['away']['id']=2
+  b=G['board']();r=b['matches'][0]
+  r.update(a='Beta',b='Alpha',score=['60','80'],winner=2)
+  doc=B['snapshot']([g],b['matches'],DAY,STAMP)
+  self.assertEqual(B['recover_retained_results'](b,doc,STAMP)['changedFixtures'],1)
+  self.assertEqual(r['periodScores'],[['15']*4,['20']*4])
+  self.assertEqual(r['halfScores'],[[30,40],[30,40]])
  def test_persist_and_retain(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);p=d/'sports-daily'/'basketball'/(DAY+'.json.gz')

@@ -2,7 +2,7 @@
 Do not mix these source IDs with canonical matches or infer missing data.
 """
 import datetime as dt
-import pathlib,runpy
+import pathlib,runpy,re
 from collections import Counter,defaultdict
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -162,6 +162,52 @@ def mapping_diagnostics(matches,rows,day):
         else:reason='no_exact_identity_candidate'
         counts[reason]+=1
     return {'canonicalRows':len(rows),'sourceRows':len(matches),'counts':dict(counts),'reviewOnly':True}
+
+def recover_retained_results(board,doc,now):
+    """Recover only independently corroborated missing result fields.
+    Re-resolve the whole retained response; never trust stale canonical IDs
+    or mark old observations as fresh. Caller controls persistence.
+    """
+    counts=Counter();changes=[]
+    def report(status):
+        return {'status':status,'counts':dict(counts),'changedFixtures':len(changes),'changes':changes}
+    if not isinstance(board,dict) or not isinstance(doc,dict):return report('invalid_input')
+    day=board.get('date')
+    if board.get('sport')!='basketball' or doc.get('sport')!='basketball' or not day or doc.get('date')!=day or doc.get('provider')!='API-Basketball' or doc.get('source')!=G['SOURCE'] or doc.get('sourceOnly') is not True:return report('invalid_scope')
+    stamp=F['instant'](doc.get('checkedAt'))
+    if not stamp or stamp>now:return report('invalid_snapshot_time')
+    rows=board.get('matches');source=doc.get('matches')
+    if not isinstance(rows,list) or not isinstance(source,list) or not source:return report('invalid_rows')
+    if any(not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'] for r in rows):return report('invalid_canonical_rows')
+    normalized=[];by_id={}
+    for f in source:
+        if not isinstance(f,dict):return report('invalid_source_rows')
+        sid=f.get('sourceMatchId');t=F['instant'](f.get('start'))
+        if not isinstance(sid,str) or not re.fullmatch(r'[1-9][0-9]*',sid) or sid in by_id or f.get('id')!='api-basketball-'+sid or f.get('provider')!='API-Basketball' or f.get('source')!=G['SOURCE'] or f.get('date')!=day or F['instant'](f.get('checkedAt'))!=stamp or not t or t.astimezone(TZ).date().isoformat()!=day:return report('invalid_source_identity')
+        if not all(isinstance(f.get(k),str) and f[k].strip() for k in ('a','b','competition','leagueId','season')) or not re.fullmatch(r'[1-9][0-9]*',f['leagueId']) or not M['identity'](f['a'],f['b'],f['start']):return report('invalid_source_fields')
+        by_id[sid]=f
+        normalized.append({'id':sid,'home':f['a'],'away':f['b'],'homeId':f.get('aId'),'awayId':f.get('bId'),'league':f['competition'],'leagueId':f['leagueId'],'season':f['season'],'country':f.get('country'),'kickoff_utc':f['start'],'status':f.get('sourceStatus'),'reportedTotal':f.get('score') if f.get('scoreBasis')=='provider_reported' else None,'sport':M['SPORTS']['basketball']})
+    _,links,_=I['resolve_games'](normalized,rows,'basketball')
+    ids=Counter(r['id'] for r in rows)
+    canonical={r['id']:r for r in rows if ids[r['id']]==1}
+    for sid,f in by_id.items():
+        if f.get('sourceStatus') not in ('FT','AOT'):continue
+        counts['finalSourceRows']+=1
+        if f['leagueId']=='116':counts['ncaa_men_format_excluded']+=1;continue
+        bound=links.get(sid)
+        if not bound:counts['unmatched']+=1;continue
+        row=canonical.get(bound['id'])
+        if not row or row.get('date')!=day or row.get('status')!='completed' or row.get('sourceConflicts') or type(bound.get('_movioddsReversed')) is not bool or F['instant'](row.get('start'))!=F['instant'](f['start']) or f.get('canonicalId') not in (None,row['id']):counts['canonical_identity_or_lifecycle_review']+=1;continue
+        total=f.get('score');periods=f.get('periodScores')
+        if f.get('status')!='completed' or f.get('scoreBasis')!='provider_reported' or F['final'](f)!=total or F['instant'](f['start'])>=stamp or not all(type(f.get(k)) is int and f[k]>0 for k in ('aId','bId')) or f['aId']==f['bId'] or G['half_scores'](f['sourceStatus'],total,periods) is None:counts['source_evidence_review']+=1;continue
+        if bound['_movioddsReversed']:total=total[::-1];periods=periods[::-1]
+        proof={'provider':'API-Basketball','source':G['SOURCE'],'checkedAt':f['checkedAt'],'sourceMatchId':sid,'basis':'authorized_exact_fixture','recoveryMode':'retained_source_snapshot'}
+        updated=G['recover_result_fields'](row,sid,total,periods,f['sourceStatus'],proof,f['scoreBasis'])
+        if updated:
+            counts.update(updated)
+            changes.append({'sourceId':sid,'canonicalId':row['id'],'fields':sorted(updated)})
+        else:counts['unchanged_or_conflict']+=1
+    return report('ok')
 
 def publish(dist,games,day,stamp):
     p=dist/'sports-daily'/'basketball'/(day+'.json.gz')
