@@ -168,6 +168,35 @@ class CevFinalTests(unittest.TestCase):
         invalid['fixtures'][0]['final']['periodScores'][0].append(15)
         self.assertEqual(apply([original],invalid,day,now)['matchedRows'],0)
 
+    def test_malformed_and_duplicate_official_final_evidence(self):
+        import json
+        from copy import deepcopy
+        manifest=json.loads((Path(__file__).resolve().parents[1]/'data/volleyball-cev-official-rounds-20261202.json').read_text())
+        fixture=manifest['fixtures'][0]
+        day='2026-12-03'
+        now=M['instant'](fixture['final']['checkedAt'])
+        row=dict(fixture['rows'][0],date=day,start=fixture['startUtc'],status='scheduled',score=[None,None],periodScores=[[],[]])
+        apply=M['apply_cev_finals']
+        for change in (dict(rows=42),dict(final=dict(fixture['final'],sourceSha256=42))):
+            bad=deepcopy(manifest)
+            bad['fixtures'][0].update(change)
+            sample=deepcopy(row)
+            self.assertEqual(apply([sample],bad,day,now)['matchedRows'],0)
+            self.assertEqual(sample,row)
+        duplicate=deepcopy(manifest)
+        duplicate['fixtures'].append(dict(fixture,rows=[dict(fixture['rows'][0],id='other')]))
+        sample=deepcopy(row)
+        self.assertEqual(apply([sample],duplicate,day,now)['matchedRows'],0)
+        self.assertEqual(sample,row)
+        for change in (dict(cevResult={'officialMatchId':'other'}),dict(score=False),dict(score=0)):
+            sample=dict(row,**change)
+            original=deepcopy(sample)
+            self.assertEqual(apply([sample],manifest,day,now)['conflicts'],1)
+            self.assertEqual(sample,original)
+        sample=deepcopy(row)
+        self.assertEqual(apply([None,{'id':[]},sample],manifest,day,now)['matchedRows'],1)
+        self.assertEqual(apply([deepcopy(row)],manifest,day,now.replace(tzinfo=None))['matchedRows'],0)
+
 class OfficialMetadataRetentionTests(unittest.TestCase):
     def test_retain_after_review_window_and_reject_mismatch(self):
         import json
