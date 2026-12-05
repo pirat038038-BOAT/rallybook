@@ -1212,7 +1212,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
        if isinstance(proof,dict) and proof.get('provider') in ('VolleyballAPI','CEV','Lega Pallavolo Serie A','Turkish Volleyball Federation','Czech Volleyball Federation'):continue
        if field in ('gender','discipline','round','pool') and row.get(field) and row.get(field)==prior.get(field) and isinstance(row.get('fieldEvidence',{}),dict):row.setdefault('fieldEvidence',{}).setdefault(field,proof)
       VOLLEYBALL_RETAIN['retain'](row,prior)
-     if (sport not in ('basketball','badminton') and not (sport=='volleyball' and prior.get('volleyballResultRecovery')) and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
+      VOLLEYBALL_RETAIN['retain_native_sets'](row,prior)
+     if (sport not in ('basketball','badminton','volleyball') and row['status']=='completed' and prior['status']=='completed' and row['score']==prior['score']
          and not any(row.get('periodScores') or []) and any(prior.get('periodScores') or [])):
       row['periodScores']=prior['periodScores']
     matches[row['id']]=row
