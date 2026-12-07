@@ -977,3 +977,20 @@ assert fields['missing_start_review_queue'](fixture)['byLane']=={'cross_date_can
 untimed[16]['matchFields']['participants']=list(reversed(untimed[3:5]))
 assert fields['missing_start_review_queue'](fixture)['byLane']=={'no_verified_detail_time':1}
 print('Passed review-only exact missing kickoff evidence, clock validation, cross-date quarantine and deduplication.')
+
+
+# An existing full display name cannot bypass contradictory URL-bound names.
+fixture={'date':'2026-12-03','matches':[copy.deepcopy(row)],
+         'players':{'player/a':{'name':'Player Alpha','url':'https://www.tennisexplorer.com/player/a/'},
+                    'player/b':{'name':'Player Bravo','url':'https://www.tennisexplorer.com/player/b/'}},
+         'events':{'same':{'title':'Futures 2026','eventIdentity':'unlinked_source_group'}}}
+fixture['matches'][0][16]={}
+entry={'home':'Bravo Player','away':'Alpha Player','league':'M25 Madrid','sourceMatchId':'421','kickoffUtc':'2026-12-03T01:00:00Z'}
+batch={'sport':'tennis','checkedAt':stamp,'sourceCatalog':[entry]}
+assert fields['catalogue_tournaments'](fixture,batch)
+conflicting={'https://www.tennisexplorer.com/player/a/':{'name':'Different Person'}}
+assert not fields['catalogue_tournaments'](fixture,batch,conflicting)
+assert not fields['catalogue_tournaments'](fixture,batch,None,{'https://www.tennisexplorer.com/player/a/':['Different Person']})
+fixture['players']['player/a']['url']='https://www.tennisexplorer.com/player/not-a/'
+assert not fields['catalogue_tournaments'](fixture,batch)
+print('Passed full display name conflict quarantine and exact profile key guard.')
