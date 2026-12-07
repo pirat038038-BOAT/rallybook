@@ -1297,3 +1297,24 @@ wrong_day_doc={'date':'2026-12-05','matches':[dict(sync_row,date='2026-12-06')]}
 wrong_day_report=R['badminton_price_reconciliation'](wrong_day_doc,sync_records,audit_now,True,{})
 assert wrong_day_report['archiveOnlyBridgeAudit']['fixtures']==[{'id':'sync','status':'date_mismatch'}]
 print('PASS: badminton archive-only display eligibility diagnostics use the real bridge without writes')
+
+
+# Near-start missing A/B gets a bounded bonus without weakening source cooldown.
+gap_priority=M['scheduled_price_gap_priority']
+bangkok=dt.datetime(2026,12,7,9,tzinfo=M['TZ'])
+candidate=[None]*17;candidate[5]='scheduled';candidate[8]=[None,None]
+for clock,expected in [('09:00',10),('11:00',10),('11:01',5),('15:00',5),('15:01',0),('08:59',0),(None,0),('25:00',0)]:
+ candidate[1]=clock
+ assert gap_priority({},candidate,bangkok,bangkok.date())==expected
+candidate[1]='10:00'
+assert gap_priority({},candidate,bangkok,bangkok.date()+dt.timedelta(days=1))==0
+assert gap_priority({'winnerComplete':True},candidate,bangkok,bangkok.date())==0
+assert gap_priority({'lastError':'network'},candidate,bangkok,bangkok.date())==0
+assert gap_priority({'lastSourceMarketOutcomes':{'checkedAt':bangkok.isoformat(),'outcomes':{'moneyline':'source_reports_zero'}}},candidate,bangkok,bangkok.date())==0
+candidate[8]=[1.7,2.1]
+assert gap_priority({},candidate,bangkok,bangkok.date())==0
+candidate[8]=[1.7,None]
+assert gap_priority({},candidate,bangkok,bangkok.date())==10
+candidate[5]='completed'
+assert gap_priority({},candidate,bangkok,bangkok.date())==0
+print('PASS: near-start scheduled A/B gaps receive bounded recovery priority, with zero-offer and terminal guards.')

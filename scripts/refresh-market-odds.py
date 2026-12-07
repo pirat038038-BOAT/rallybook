@@ -226,6 +226,24 @@ def recent_zero_winner(old,now):
   return 0<=(now-stamp).total_seconds()<=10800
  except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return False
 
+def scheduled_price_gap_priority(old,row,now,fixture_day):
+ # Only rank known-start, upcoming Bangkok fixtures with missing daily A/B
+ # and missing verified winner evidence. Never increase request limits.
+ if row[5]!='scheduled' or (old or {}).get('winnerComplete') or (old or {}).get('lastError') or recent_zero_winner(old,now):
+  return 0
+ prices=row[8]
+ if isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<float('inf') for p in prices):
+  return 0
+ if not isinstance(fixture_day,dt.date) or fixture_day!=now.astimezone(TZ).date():
+  return 0
+ # Daily fixture times are Bangkok-local; unknown time remains in normal rotation.
+ if not isinstance(row[1],str) or not __import__('re').fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',row[1]):
+  return 0
+ kickoff=dt.datetime.combine(fixture_day,dt.time.fromisoformat(row[1]),TZ)
+ minutes=(kickoff-now).total_seconds()/60
+ if not 0<=minutes<=360:return 0
+ return 10 if minutes<=120 else 5
+
 def winner_priority(old,row,now):
  # A listing with current start time and both prices is a recovery hint,
  # not market evidence. Untimed rows remain in the normal rotation.
@@ -374,7 +392,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
     if hourly_eligible(old,day,today,now):
      # Today always precedes nearby dates; oldest attempt first within each day.
      # New matches do not starve already checked matches indefinitely.
-     gap=winner_priority(old,row,now)
+     gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
