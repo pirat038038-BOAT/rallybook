@@ -333,7 +333,7 @@ with tempfile.TemporaryDirectory() as tmp:
  assert h['status']=='failed' and len(h['rejected'])==1
  put('old.json',[approved])
  for i in range(5):
-  put('new-%02d.json'%i,[dict(approved,bwfId=str(80000+i))])
+  put('new-%02d.json'%i,[dict(approved,bwfId=str(80000+i),participantKey='')])
  rows,h=R['ingest_exports'](today,inbox,store,limit=2)
  assert h['checkedFiles']==2 and h['pendingNewFiles']==4
  assert h['rejected']==[] and h['acceptedFiles']==2 and len(rows)==2
@@ -341,9 +341,9 @@ with tempfile.TemporaryDirectory() as tmp:
  # Keep injecting new files; rotating receipts still revisit changed files.
  put('old.json',[dict(approved,rank=999)])
  for i in range(5,9):
-  put('new-%02d.json'%i,[dict(approved,bwfId=str(80000+i))])
+  put('new-%02d.json'%i,[dict(approved,bwfId=str(80000+i),participantKey='')])
   rows,h=R['ingest_exports'](today,inbox,store,limit=2)
   if h['rejected']:break
  assert h['pendingNewFiles']>0 and h['rejected'][0]['file']=='old.json'
- assert next(r for r in rows if r['bwfId']==approved['bwfId'])['rank']==approved['rank']
+ assert next(r for r in rows if r['bwfId']==approved['bwfId'])['rank']==int(approved['rank'])
 print('PASS: fair rotating rechecks under sustained new-file backlog')
