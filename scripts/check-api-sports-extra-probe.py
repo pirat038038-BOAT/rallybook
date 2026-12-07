@@ -602,3 +602,25 @@ vb_repeat={sid:(source,dict(row,id='same')) for sid,(source,row) in vb_chrono.it
 assert M['volleyball_retry_target'](vb_repeat,{},day,set())[0]==('2',)
 assert M['volleyball_retry_target'](vb_repeat,{},day,{'same'})[0] is None
 print('PASS volleyball chronological rotation, timestamp validation and source ID ranking')
+
+# Volleyball cooldowns are game-specific for plan denials, endpoint-wide for quota errors.
+vstamp=dt.datetime(2026,12,7,3,tzinfo=dt.timezone.utc)
+vstate=M['record_volleyball_odds_stop']({},('1',),'provider_plan_restricted',vstamp)
+assert set(M['available_volleyball_odds_links'](priority_links,vstate,vstamp))=={'2','3'}
+assert M['available_volleyball_odds_links'](priority_links,vstate,vstamp+dt.timedelta(days=7))==priority_links
+vstate=M['record_volleyball_odds_stop'](vstate,('2',),'http_429',vstamp)
+assert M['available_volleyball_odds_links'](priority_links,vstate,vstamp)=={}
+assert set(M['available_volleyball_odds_links'](priority_links,vstate,vstamp+dt.timedelta(hours=1)))=={'2','3'}
+assert M['available_volleyball_odds_links'](priority_links,{'games':None},vstamp)==priority_links
+assert M['VOLLEYBALL_ODDS_COOLDOWN']!=M['BASKETBALL_ODDS_COOLDOWN']
+assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
+print('PASS volleyball game denial, endpoint quota cooldown, expiry and sport isolation')
+
+# Check the actual on-disk JSON round trip, not just in-memory state.
+with tempfile.TemporaryDirectory() as tmp:
+ path=pathlib.Path(tmp)/'volleyball-cooldown.json'
+ M['save'](path,vstate)
+ assert M['read'](path,{})==vstate
+ assert M['available_volleyball_odds_links'](priority_links,M['read'](path,{}),vstamp)=={}
+ assert set(M['available_volleyball_odds_links'](priority_links,M['read'](path,{}),vstamp+dt.timedelta(hours=1)))=={'2','3'}
+print('PASS volleyball cooldown JSON round trip and restart behavior')
