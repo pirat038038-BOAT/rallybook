@@ -833,6 +833,25 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+
+# Dec 7 retained future-board review: observed exact-kickoff variants for
+# Dec 8-9 UTC. Stage names are explicitly scoped; no generic cup stripping.
+FOOTBALL_PARENT_SCOPES.update({
+ 'efltrophyroundof32':'englandefltrophy',
+ 'intercontinentalcupsecondround':'fifaintercontinentalcup',
+ 'afcchampionsleagueelitewestregion':'afcchampionsleagueelite'})
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'jamaicanationalpremierleague':'jamaicapremierleague'})
+for _scope,_groups in {
+ 'jamaicapremierleague':[('Molynes United FC','Molynes United')],
+ 'southafricanpremiership':[('Siwelele FC','Siwelele')],
+ 'afcchampionsleagueelite':[('Al-Nassr Riyadh','Al Nassr'),('Al Ahli Jeddah','Al Ahli'),('Shabab Al Ahli Dubai','Shabab Al Ahli')],
+ 'englandnationalleague':[('Sutton Utd','Sutton United'),('Aldershot','Aldershot Town'),('Hartlepool','Hartlepool United'),('Forest Green','Forest Green Rovers'),('Kidderminster','Kidderminster Harriers'),('Carlisle','Carlisle United')],
+ 'englandchampionship':[('Blackburn','Blackburn Rovers'),('Sheff Utd','Sheffield United'),('Charlton','Charlton Athletic'),('Birmingham','Birmingham City'),('West Ham','West Ham United')],
+ 'englandefltrophy':[('Tranmere','Tranmere Rovers'),('Stockport','Stockport County'),('Cambridge Utd','Cambridge United'),('Exeter','Exeter City'),('Oldham','Oldham Athletic')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.
