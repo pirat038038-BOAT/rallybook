@@ -209,6 +209,7 @@ def volleyball_retry_target(links,cursor,day,covered_ids):
 # Persist only sanitized scope/status/timestamps in private data. A provider
 # denial is never retried immediately or treated as successful market coverage.
 BASKETBALL_ODDS_COOLDOWN=ROOT/'data/api-basketball-odds-cooldown.json'
+VOLLEYBALL_ODDS_COOLDOWN=ROOT/'data/api-volleyball-odds-cooldown.json'
 BASKETBALL_CALENDAR_ATTEMPTS=ROOT/'data/api-basketball-calendar-attempts.json'
 BASKETBALL_CALENDAR_DENIALS=ROOT/'data/api-basketball-calendar-denials.json'
 BASKETBALL_GAMES_DATE_COOLDOWN=ROOT/'data/api-basketball-games-date-cooldown.json'
@@ -345,6 +346,26 @@ def record_odds_stop(state,key,reason,stamp):
  elif reason!='provider_plan_restricted':result['endpoint']=entry
  return result
 
+def available_volleyball_odds_links(links,state,stamp):
+ if not isinstance(state,dict):state={}
+ games=state.get('games',{})
+ if not isinstance(games,dict):games={}
+ if cooldown_active(state.get('endpoint'),stamp):return {}
+ return {sid:pair for sid,pair in links.items() if not cooldown_active(games.get(sid),stamp)}
+
+def record_volleyball_odds_stop(state,key,reason,stamp):
+ if not isinstance(state,dict):state={}
+ games=state.get('games',{})
+ if not isinstance(games,dict):games={}
+ result={'games':{k:v for k,v in games.items() if cooldown_active(v,stamp)}}
+ if cooldown_active(state.get('endpoint'),stamp):result['endpoint']=state['endpoint']
+ if reason not in ODDS_COOLDOWN_HOURS:return result
+ entry={'reason':reason,'checkedAt':stamp.isoformat()}
+ if reason=='provider_plan_restricted':
+  if len(key)==1:result['games'][key[0]]=entry
+ else:result['endpoint']=entry
+ return result
+
 def basketball_metadata_order(hour,has_odds):
  # Keep odds first in at least 18 hourly slots/day, but do not starve
  # the metadata collectors forever whenever a mapped odds target exists.
@@ -439,6 +460,10 @@ def collect_import(sport,stamp):
    sync=runpy.run_path(str(ROOT/'scripts/sync-volleyball-daily-odds.py'))
    archive=M['read'](D/'odds-history'/sport/(local+'.json.gz'),{'records':[]})
    covered=set(sync['pairs'](primary,archive['records'],now()))
+   odds_state=read(VOLLEYBALL_ODDS_COOLDOWN,{})
+   before=len(links)
+   links=available_volleyball_odds_links(links,odds_state,now())
+   report['excludedOddsCooldown']=before-len(links)
   if sport=='basketball':
    # Catalogue flags are data coverage only, not proof of plan entitlement.
    before=len(links)
@@ -504,6 +529,10 @@ def collect_import(sport,stamp):
    return report
   try:odds=fetch(sport,'/odds',params,report,day)
   except Stop as e:
+   if sport=='volleyball' and str(e) in ODDS_COOLDOWN_HOURS:
+    # The request is game-scoped: a plan denial is evidence for this game only.
+    odds_state=record_volleyball_odds_stop(odds_state,key,str(e),now())
+    save(VOLLEYBALL_ODDS_COOLDOWN,odds_state)
    if sport=='basketball' and str(e) in ODDS_COOLDOWN_HOURS:
     odds_state=record_odds_stop(odds_state,key,str(e),now())
     save(BASKETBALL_ODDS_COOLDOWN,odds_state)
