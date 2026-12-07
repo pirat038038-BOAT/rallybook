@@ -118,3 +118,5 @@ assert(!M.rankingHealthHtml({...health,status:'not_configured',storedObservation
 assert(M.incrementalHealthHtml({...ih,backupRestored:true,backupStatus:'verified'},at).includes('กู้คืนคลังอันดับจาก Backup'));
 assert(M.incrementalHealthHtml({...ih,backupStatus:'failed'},at).includes('สร้างสำเนาไม่สำเร็จ'));
 assert(!M.incrementalHealthHtml(ih,at).includes('กู้คืนคลังอันดับจาก Backup'));
+assert(M.incrementalHealthHtml({...ih,backupRestored:true,backupGeneration:'previous'},at).includes('สำเนารุ่นก่อนหน้า'));
+assert(M.incrementalHealthHtml({...ih,backupRestored:true,backupGeneration:'latest'},at).includes('สำเนาล่าสุด'));
