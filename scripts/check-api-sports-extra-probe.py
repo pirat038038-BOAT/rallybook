@@ -553,3 +553,11 @@ with tempfile.TemporaryDirectory() as tmp:
    assert cool.read_bytes()==prior
 assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
 print('PASS basketball date-scoped invalid games backoff, alternate date selection, midnight expiry and quota isolation')
+
+# Prefer verified chronological kickoff over provider ID; preserve coverage and rotation.
+ordered_vb={sid:(source,dict(row,start=start)) for (sid,(source,row)),start in zip(priority_links.items(),('2026-11-28T18:00:00+07:00','2026-11-28T09:00:00Z','2026-11-28T08:00:00'))}
+assert M['volleyball_retry_target'](ordered_vb,{},day,set())[0]==('2',)
+assert M['volleyball_retry_target'](ordered_vb,{},day,{'vb-2'})[0]==('1',)
+assert M['volleyball_retry_target'](ordered_vb,{'date':day,'keys':['2']},day,set())[0]==('1',)
+assert M['volleyball_retry_target'](ordered_vb,checked,day,set())[0]==('2',)
+print('PASS volleyball chronological uncovered rotation and timezone validation')
