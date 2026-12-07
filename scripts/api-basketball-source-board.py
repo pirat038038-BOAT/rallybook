@@ -103,7 +103,7 @@ def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
     return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,eligible)
 
 def recent_result_retry_date(dist,first,local_now,attempts=None,blocked=None):
-    """Automatically revisit yesterday or today in an unused second slot.
+    """Automatically revisit the last two days or today in an unused second slot.
     Recompute from retained observations; do not clear a pending date merely
     because an HTTP attempt occurred. Respect a six-hour retry interval and
     never claim that an attempt means the result is complete.
@@ -112,14 +112,19 @@ def recent_result_retry_date(dist,first,local_now,attempts=None,blocked=None):
     attempts=attempts if isinstance(attempts,dict) else {}
     today=local_now.astimezone(TZ).date()
     candidates=[]
-    for delta in (-1,0):
+    for delta in (-2,-1,0):
         day=(today+dt.timedelta(days=delta)).isoformat()
         if day==first or day in blocked:continue
         attempted=F['instant'](attempts.get(day))
         if attempted and attempted<=local_now and (local_now-attempted).total_seconds()<6*3600:continue
         count=pending_result_count(dist,day,local_now)
-        if count:candidates.append((count,day))
-    return max(candidates)[1] if candidates else None
+        if count:
+            # Never let a frequently unresolved date monopolize spare retries.
+            # Prefer dates never attempted, then the oldest attempt, then
+            # the largest pending count and most recent calendar date.
+            valid_attempt=attempted if attempted and attempted<=local_now else None
+            candidates.append((valid_attempt is None,-valid_attempt.timestamp() if valid_attempt else 0,count,day))
+    return max(candidates)[-1] if candidates else None
 
 def pending_result_count(dist,day,now):
     """Read-only automatic retry evidence, not permission to overwrite scores.
@@ -153,7 +158,8 @@ def pending_result_count(dist,day,now):
 def historical_refresh_candidate_count(dist,day,now,attempts=None):
     """Count strictly scoped stale pre-kickoff links for refresh selection only.
     Prior links are hints, never authorizations to change canonical fields.
-    A prior HTTP attempt after the observation removes its priority boost.
+    A prior HTTP attempt after the observation pauses priority for six hours.
+    Unresolved evidence is eligible again after the interval.
     """
     doc,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
     board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
@@ -161,7 +167,7 @@ def historical_refresh_candidate_count(dist,day,now,attempts=None):
     stamp=F['instant'](doc.get('checkedAt'))
     if not stamp or stamp>now:return 0
     attempted=F['instant'](attempts.get(day)) if isinstance(attempts,dict) else None
-    if attempted and stamp<=attempted<=now:return 0
+    if attempted and stamp<=attempted<=now and (now-attempted).total_seconds()<6*3600:return 0
     rows=doc['matches'];canonical=board['matches']
     if any(not isinstance(f.get('sourceMatchId'),str) or not re.fullmatch(r'[1-9][0-9]*',f['sourceMatchId']) or f.get('id')!='api-basketball-'+f['sourceMatchId'] or f.get('date')!=day or f.get('provider')!='API-Basketball' or f.get('source')!=G['SOURCE'] or F['instant'](f.get('checkedAt'))!=stamp or (f.get('canonicalId') is not None and not isinstance(f['canonicalId'],str)) for f in rows):return 0
     sources=Counter(f['sourceMatchId'] for f in rows)
