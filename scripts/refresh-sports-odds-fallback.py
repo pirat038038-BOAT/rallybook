@@ -42,6 +42,9 @@ def winner_gap(row,sport,now):
  # The priority is a recovery hint, not an assertion that a provider offers odds.
  # Only explicitly active fixtures consume the gap-priority lane.
  if str(row.get('status') or '').strip().lower() not in ('scheduled','live'):return 0
+ # Keep fallback and exact-event recovery priorities consistent. A stale,
+ # anonymous, wrong-phase or conflicting quote must not suppress retries.
+ if sport=='volleyball':return C['P']['winner_coverage_gap'](row,sport,now)
  offers=list(row.get('priceQuotes') or [])
  if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
  def valid_price(v):return type(v) in (int,float) and 1<v<100000
