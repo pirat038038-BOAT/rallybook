@@ -78,3 +78,7 @@ Within the retained seven-day history, an all-failed snapshot opens a failure ep
 ## Daily source performance chart
 
 The dashboard compares observed source snapshot statuses by sport, provider, and Bangkok calendar date over the latest seven calendar dates. Each stacked bar uses the four mutually exclusive counts (all-ok, partial/mixed, all-failed, deferred/unconfigured) divided by the observed sample total for that date. Missing dates are omitted, not assigned zero or success. Exact counts and all-ok share accompany the bars; selectors filter sport and provider. This measures the composition of retained source observations, not API uptime, individual HTTP requests, or worldwide fixture/price coverage. No additional requests or schedules are introduced.
+
+## Observed source coverage comparison
+
+Compare the dated source reports by sport, provider and explicit feed scope. The number of accepted rows is not a distinct match union across providers or ESPN feeds. Only ESPN observed event counts and validated TennisExplorer raw listing counts are used as acceptance denominators. The advertised total of a provider, the archive match count, or a different date is not substituted. Failed and deferred requests have unknown accepted counts, while an observed successful empty board can report zero. A zero denominator has no percentage. Conflicting duplicate scope reports are shown as conflicting, not summed. This does not measure worldwide fixture or odds coverage. No new requests are required.
