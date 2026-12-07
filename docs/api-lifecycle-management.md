@@ -82,3 +82,7 @@ The dashboard compares observed source snapshot statuses by sport, provider, and
 ## Observed source coverage comparison
 
 Compare the dated source reports by sport, provider and explicit feed scope. The number of accepted rows is not a distinct match union across providers or ESPN feeds. Only ESPN observed event counts and validated TennisExplorer raw listing counts are used as acceptance denominators. The advertised total of a provider, the archive match count, or a different date is not substituted. Failed and deferred requests have unknown accepted counts, while an observed successful empty board can report zero. A zero denominator has no percentage. Conflicting duplicate scope reports are shown as conflicting, not summed. This does not measure worldwide fixture or odds coverage. No new requests are required.
+
+## Monthly quota pacing
+
+For MoviOdds and SportAPI.ai only, use the existing verified UTC monthly and daily reservation counts to compute remaining monthly allowance per remaining fractional UTC day. The linear scenario extrapolates the observed month-to-date average only after the first 24 hours; the maximum daily-cap scenario adds the remaining allowance for the current UTC day and the full daily cap for each subsequent day. Both are hypothetical, not predictions, provider balances or charges. The actual monthly cap and existing authorization and cooldown rules remain enforced. Unknown or inconsistent counts remain unknown. No new API requests, paid plan, or quota changes.
