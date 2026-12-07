@@ -79,3 +79,19 @@ assert(M.columnCompleteness([]).every(m=>m.pct===null));assert(M.completenessHtm
 assert(M.completenessHtml(styledRows,{date:'2026-12-01',discipline:'MS'}).includes('badminton-api-budget.html'));console.log('PASS: ranking column completeness, filtered denominator, genuine zero, unsupported and unknown values');
 
 const guide=M.importGuideHtml();const template=guide.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"/)[1];assert.equal(decodeURIComponent(template.split(',').slice(1).join(',')),'\uFEFFpublishedDate,discipline,bwfId,participantKey,rank,points,source,name,country\r\n');assert(guide.includes('download="bwf-ranking-template.csv"'));assert(guide.includes('--weekly-inbox --authorized --preflight'));assert(guide.includes('--inbox-folder ../approved-ranking-export'));assert(guide.includes('ไม่ใช่การอัปโหลดจากหน้าเว็บ'));assert(M.rankingHealthHtml(null,{}).includes('CSV Template &amp; Preflight'));console.log('PASS: first import guide, header-only template, permission and offline preflight instructions');
+
+const hcIndex={schema:1,categories:Object.fromEntries(['MS','WS','MD','WD','XD'].map(k=>[k,{dates:[]}]))};
+for(const k of ['MS','WS','MD','WD','XD'])hcIndex.categories[k].dates.push({date:'2026-11-24',count:10},{date:k==='XD'?'2026-12-02':'2026-12-01',count:20});
+hcIndex.categories.MS.dates.push({date:'2026-12-07',count:30},{date:'2026-11-25',count:5});
+const hc=M.historyCoverage(hcIndex,'2026-12-07',12);
+assert.equal(hc.periods.length,12);assert.equal(hc.periods.at(-1).start,'2026-11-30');assert.equal(hc.allFiveWeeks,2);assert.equal(hc.sameDateWeeks,1);assert.equal(hc.summary[0].observations,35);assert.equal(hc.summary[0].present,2);assert.equal(hc.summary[0].missing,10);
+assert.equal(hc.periods.at(-2).cells.MS.publications,2);
+assert.equal(M.historyCoverage(null,'2026-12-07',12),null);
+const empty={schema:1,categories:Object.fromEntries(['MS','WS','MD','WD','XD'].map(k=>[k,{dates:[]}]))};
+assert.equal(M.historyCoverage(empty,'2026-12-07',26).allFiveWeeks,0);
+assert(M.historyCoverageHtml(empty,'2026-12-07',26).includes('0 / 130'));
+assert(M.historyCoverageHtml(null,'2026-12-07',26).includes('ไม่สามารถคำนวณ'));
+const invalid=JSON.parse(JSON.stringify(hcIndex));invalid.categories.MS.dates.push({date:'2026-12-08',count:1});assert.equal(M.historyCoverage(invalid,'2026-12-07',12),null);
+invalid.categories.MS.dates.pop();invalid.categories.MS.dates.push({date:'2026-11-24',count:10});assert.equal(M.historyCoverage(invalid,'2026-12-07',12),null);
+assert.equal(M.historyCoverage(empty,'2027-01-04',12).periods.at(-1).end,'2027-01-03');
+console.log('PASS: completed-week history coverage, same-date alignment, missing index, future/duplicate rejection and calendar-year boundary');
