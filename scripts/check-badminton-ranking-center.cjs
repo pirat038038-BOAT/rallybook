@@ -111,3 +111,5 @@ assert(M.incrementalHealthHtml(ih,at).includes('ไฟล์เดิมรอ�
 assert(M.incrementalHealthHtml(ih,at).includes('ไม่ใช่การเชื่อมต่อ API โดยตรง'));
 assert(M.rankingHealthHtml({...health,...ih},idx,at).includes('Automatic Incremental Update'));
 console.log('PASS: incremental inbox monitoring, pending work, retained receipts, stale and missing report distinction');
+assert(M.incrementalHealthHtml({...ih,receiptReset:true},at).includes('ซ่อมคิวตรวจสอบอัตโนมัติ'));
+assert(!M.incrementalHealthHtml(ih,at).includes('ซ่อมคิวตรวจสอบอัตโนมัติ'));
