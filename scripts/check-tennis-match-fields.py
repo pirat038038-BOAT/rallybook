@@ -1048,3 +1048,24 @@ fixture['matches'].append(other)
 assert review(fixture,batch)['byReason']=={'ambiguous_pair_review':1}
 assert review(fixture,{})['batchValid'] is False
 print('Passed untimed catalogue review, cross-date, draw and rematch ambiguity guards.')
+
+
+# A growing untimed fixture board must remain in the coverage denominator.
+fixture={'matches':[]}
+for mid,clock,basis,prices in [('te-901','09:00','Thailand',[1.8,2.1]),
+    ('te-902','10:00','Thailand',[None,None]),('te-903',None,'source-date-unknown-time',[None,None]),
+    ('te-904',None,'source-date-unknown-time',[1.8,2.1]),('te-905','10:00','source-date-unknown-time',[None,None])]:
+    r=copy.deepcopy(row);r[0]=mid;r[1]=clock;r[11]=basis;r[8]=prices
+    fixture['matches'].append(r)
+fixture['matches'].append(copy.deepcopy(fixture['matches'][0]))
+audit=fields['daily_price_recovery_queue'](fixture)
+assert audit['total']==5 and audit['known']==2
+assert audit['byStartTime']=={'confirmed_start':{'total':2,'known':1,'missing':1,'pct':50.0},
+    'unverified_start':{'total':3,'known':1,'missing':2,'pct':33.33}}
+assert audit['optimisticTimedRecoveryCeilingPct']==60.0
+assert audit['minimumAdditionalPairsOutsideConfirmedStart']==2
+conflict=copy.deepcopy(fixture['matches'][0]);conflict[11]='source-date-unknown-time'
+fixture['matches'].append(conflict)
+audit=fields['daily_price_recovery_queue'](fixture)
+assert audit['byStartTime']['conflicting_duplicate']['missing']==1 and audit['known']==1
+print('Passed unique timed/untimed price coverage partitions and optimistic recovery bound.')
