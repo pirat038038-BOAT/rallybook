@@ -2758,3 +2758,24 @@ with tempfile.TemporaryDirectory() as tmp:
  scenario,report=audit([])
  assert scenario is None and report['scenarioBlockers']==['no_eligible_rows']
 print('PASS football replay denominator audit and malformed-row guard')
+
+# Eight exact-kickoff retained review pairs from the 10:03 ICT board.
+# Test aliases only in their observed competition, with ambiguity guards.
+for i,(league,h,a,competition,x,y,kick) in enumerate([
+ ('North Macedonia First League','KF Shkendija Haracine','Vardar Skopje','Republic of North Macedonia. First League','Shkendija Haracine','Vardar','11:00'),
+ ('Kosovo Superliga','FC Prishtina','KF Gjilani','Kosovo. Superleague','Prishtina','KF Gjilani','12:00'),
+ ('Kosovo Superliga','KF Drita','KF Dukagjini','Kosovo. Superleague','KF Drita','Dukagjini','12:00'),
+ ('Saudi Arabia Division 1','Al Zulfi','Damac FC','Saudi Arabia. Division 1','Al Zulfi','Damac','12:15'),
+ ('Greece Super League 2','Nestos Chrisoupolis','Apollon Kalamarias','Greece. SuperLeague 2','Nestos Chrysoupoli','Apollon Kalamarias','13:00'),
+ ('Tunisia League 2','CS M\'saken','AS Megrine','Tunisia. Ligue 2','CS M\'saken','Megrine','13:00'),
+ ('Tunisia League 2','OC Kerkennah','AS Soliman','Tunisia. Ligue 2','OC Kerkennah','AS Slimane','13:00'),
+ ('Tunisia League 2','Tataouine','CS Chebba','Tunisia. Ligue 2','Tataouine','Chebba','13:00')]):
+ m=dict(id='dec7-next-'+str(i),league=league,home=h,away=a,kickoff_utc='2026-12-07T'+kick+':00Z')
+ r=dict(id='betapilive-football-next-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,start=m['kickoff_utc'])
+ def bind_next(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_next([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Cup'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_next([{**r,**wrong}]),(league,wrong)
+ assert not bind_next([r,{**r,'id':'scores24-football-next-'+str(i)}])
+ assert not bind_next([{**r,'gender':'women'}],{**m,'gender':'men'})
+print('PASS eight further retained Dec 7 football identities and safety guards')
