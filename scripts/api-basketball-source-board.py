@@ -409,6 +409,13 @@ def publish(dist,games,day,stamp):
     saved=decision in ('new_snapshot','replace_snapshot')
     if saved:M['save'](out,doc)
     recovery=G['apply'](board,games,stamp) if rows else {}
+    # Fresh validated fields take precedence. A previous independent source
+    # observation can fill still-missing fields when the canonical final is
+    # now available, even if the newest provider response omits that match.
+    # Preserve its original observation time and re-resolve the identity.
+    retained_recovery={'status':'not_available','changedFixtures':0,'counts':{}}
+    if input_status=='ok' and old_status=='ok':
+        retained_recovery=recover_retained_results(board,old,stamp)
     # A halves-only recovery must survive the next hourly refresh too.
-    if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')):M['save'](p,board)
-    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
+    if any(recovery.get(k,0) for k in ('country','round','periodScores','halfScores')) or retained_recovery.get('changedFixtures',0):M['save'](p,board)
+    return {'sourceCount':doc['sourceCount'],'normalized':len(doc['matches']),'matched':doc['counts'].get('matched',0),'reasons':doc['counts'],'saved':saved,'sourceSnapshotStatus':decision,'previousSourceInputStatus':old_status,'canonicalInputStatus':input_status,'gameRecovery':recovery,'retainedRecovery':retained_recovery,'mappingDiagnostics':mapping_diagnostics(doc['matches'],rows,day) if input_status=='ok' else {'status':'canonical_unavailable','reviewOnly':True}}
