@@ -221,7 +221,8 @@ def fetch_basketball_games(date,report,day):
   if str(e)==GAMES_DATE_ERROR and report['requests']==before+1 and len(latest)==1 and latest[0]=={'endpoint':'/games','limit':'free_100','remaining':'valid'}:
    state[date]={'reason':GAMES_DATE_ERROR,'checkedAt':stamp.isoformat()}
    save(BASKETBALL_GAMES_DATE_COOLDOWN,state)
-   report['gamesDateFailure']={'date':date,'reason':GAMES_DATE_ERROR,'until':(stamp+dt.timedelta(hours=3)).isoformat()}
+   midnight=dt.datetime.combine(stamp.astimezone(TZ).date()+dt.timedelta(days=1),dt.time.min,TZ)
+   report['gamesDateFailure']={'date':date,'reason':GAMES_DATE_ERROR,'until':min(stamp+dt.timedelta(hours=3),midnight).isoformat()}
   raise
  return rows
 
