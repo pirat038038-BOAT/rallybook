@@ -3285,3 +3285,29 @@ with tempfile.TemporaryDirectory() as tmp:
  assert recovered['matched']==2 and recovered['failedPrimaryDateFiles']==0 and recovered['primaryUnavailableRows']==0
  assert M['read'](overlay,{})['matches']==[]
 print('PASS automatic football intake isolates damaged dates and resumes after the next valid refresh')
+
+# Accumulated evidence must be revalidated against current scoped rules.
+# Multiple spellings of one canonical key are not conflicting teams.
+audit_fn=M['football_identity_reuse_audit']
+stamp=M['instant']('2026-12-07T10:00:00Z')
+scope=M['league_key']('England Premier League','football')
+def ev(a,b,kind='team',scope=scope,hashes=None):
+ return dict(kind=kind,scope=scope,sourceName=a,canonicalName=b,
+  fixtures=hashes if hashes is not None else ['a'*32,'b'*32],firstSeen='2026-12-07T07:00:00Z',lastSeen='2026-12-07T09:00:00Z')
+rows=[ev('Man Utd','Manchester United'),ev('Man Utd','Man Utd'),
+ ev('Tottenham','Tottenham Hotspur',hashes=['a'*32,'a'*32]),
+ ev('England Premier League','English Premier League','league'),
+ ev('Unknown Team','Different Team'),
+ ev('Conflicted Club','Club A'),ev('Conflicted Club','Club B'),
+ ev('Spain La Liga','LALIGA','league',M['league_key']('Spain La Liga','football')),
+ ev('Invalid','Invalid',hashes=['bad']),None]
+doc={'identityEvidence':{'entries':rows}};original=copy.deepcopy(doc)
+audit=audit_fn(doc,stamp)
+assert audit['states']=={'invalid_evidence':2,'verified_reusable_existing_rule':3,'single_fixture_evidence':1,'rule_changed':1,'conflicting_canonical_keys':2,'context_required':1},audit
+assert audit['automaticNewAliasPromotion'] is False
+assert len(audit['reviewPairs'])==4 and audit['reviewTruncated'] is False
+assert audit['byKind']['team']['conflicting_canonical_keys']==2
+assert audit['byKind']['league']['context_required']==1
+assert doc==original
+assert audit_fn({},stamp)['states']=={}
+print('PASS automatic football identity evidence revalidation and conflict quarantine')
