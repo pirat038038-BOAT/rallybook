@@ -23,6 +23,19 @@ ROUNDS = {'final':'F', 'semifinal':'SF', 'quarterfinal':'QF', **{
     f'{n}. round':f'{n}R' for n in range(1,5)}}
 
 
+def explicit_round_label(value):
+    """Normalize explicit round labels only, not a predicted bracket position."""
+    if not isinstance(value,str):return None
+    label=' '.join(value.strip().lower().split())
+    if label in ROUNDS:return ROUNDS[label]
+    if label in ('qualification','qualifying'):return 'QUAL'
+    match=re.fullmatch(r'(?:qualification|qualifying) (?:round )?([1-4])',label)
+    if not match:match=re.fullmatch(r'([1-4])\.? (?:qualification|qualifying) round',label)
+    if match:return 'Q'+match[1]
+    if label in ('round robin','round-robin','group stage'):return 'RR'
+    return None
+
+
 def parse_fields(body, row, players, observed):
     mid = row[0]
     if not re.fullmatch(r'te-[0-9]+', mid) or len(row) < 17:
@@ -64,8 +77,8 @@ def parse_fields(body, row, players, observed):
             facts['surface'] = surfaces.pop()
         if len(venues) == 1:
             facts['venue'] = 'I' if venues.pop() == 'indoor' else 'O'
-    if parts[3] in ROUNDS:
-        facts['round'] = ROUNDS[parts[3]]
+    round_code=explicit_round_label(parts[3])
+    if round_code:facts['round']=round_code
     if not facts:
         return None
     return dict(facts, source=source, sourceDate=day, checkedAt=observed,
@@ -888,6 +901,29 @@ def apply_reviewed_metadata(doc,records):
     return changed
 
 
+def round_recovery_queue(doc):
+    """Distinguish fixtures lacking detail evidence from those lacking a round."""
+    seen=set();groups={};known=0
+    for row in doc['matches']:
+        if row[0] in seen:continue
+        seen.add(row[0])
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {}
+        if any(isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','n/a','none') for v in (row[9],detail.get('round'))):
+            known+=1;continue
+        lane='detail_without_round' if detail else 'no_retained_match_detail'
+        key=(lane,row[2])
+        group=groups.setdefault(key,{'lane':lane,'event':row[2],'matchIds':[]})
+        group['matchIds'].append(row[0])
+    rows=sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['lane'],g['event']))
+    lanes=collections.Counter()
+    for group in rows:
+        group['affectedMatches']=len(group['matchIds'])
+        lanes[group['lane']]+=group['affectedMatches']
+    return {'basis':'Unique daily fixture IDs; missing retained match detail does not establish a source failure or an unpublished round.',
+            'known':known,'missing':len(seen)-known,'byLane':dict(lanes),'groups':rows}
+
+
 def metadata_recovery_queue(doc):
     """Separate known-edition metadata gaps from identity and recurring-series gaps."""
     groups={}
@@ -1044,7 +1080,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
