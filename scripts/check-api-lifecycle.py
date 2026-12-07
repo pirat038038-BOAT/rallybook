@@ -1,5 +1,5 @@
 """Offline lifecycle and independent fallback regression."""
-import datetime as dt,json,pathlib,runpy,tempfile
+import datetime as dt,json,os,pathlib,runpy,tempfile
 P=runpy.run_path(str(pathlib.Path(__file__).with_name('api-lifecycle.py')))
 now=dt.datetime(2026,12,5,8,tzinfo=dt.timezone.utc)
 config={'sportradar_badminton':{'plan':'trial','startsAt':'2026-12-05T07:00:00Z','expiresAt':'2027-01-04T07:00:00Z'},
