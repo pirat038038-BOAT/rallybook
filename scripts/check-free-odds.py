@@ -2939,3 +2939,35 @@ for i,(league,h,a,competition,x,y,day,kick) in enumerate([
   assert not bind_scope([{**r,'competition':'English Premier League','competitionOriginal':competition}])
   assert not bind_scope([r],{**m,'gender':'men'})
 print('PASS eleven retained women and U21 football identities and strict qualifiers')
+
+# Fifteen retained exact-kickoff cases across explicit future cup stages
+# and domestic divisions, Dec 11-17 UTC.
+for i,(league,h,a,competition,x,y,country,day,kick) in enumerate([
+ ('Germany Bundesliga II','Magdeburg','Nurnberg','2. Bundesliga','1. FC Magdeburg','1. FC Nürnberg','DE','11','17:30'),
+ ('Germany Bundesliga II','Eintracht Braunschweig','Karlsruher SC','2. Bundesliga','TSV Eintracht Braunschweig','Karlsruher SC','DE','12','12:00'),
+ ('Germany Bundesliga II','Hertha Berlin','Darmstadt','2. Bundesliga','Hertha Berlin','SV Darmstadt 98','DE','12','12:00'),
+ ('Germany Bundesliga II','Dynamo Dresden','Cottbus','2. Bundesliga','Dynamo Dresden','Energie Cottbus','DE','12','19:30'),
+ ('Germany Bundesliga II','Bochum','Heidenheim','2. Bundesliga','VfL Bochum','1. FC Heidenheim 1846','DE','13','12:30'),
+ ('Germany Bundesliga II','Greuther Furth','Wolfsburg','2. Bundesliga','SpVgg Greuther Fürth','VfL Wolfsburg','DE','13','12:30'),
+ ('USA MLS','New England','Charlotte FC','MLS, Eastern Conference - Final','New England Revolution','Charlotte FC','US','12','23:30'),
+ ('USA MLS','Vancouver Whitecaps','St. Louis City SC','MLS, Western Conference - Final','Vancouver Whitecaps','St. Louis CITY SC','US','13','02:00'),
+ ('Scotland League Cup','Hibernian','Rangers','Scottish League Cup, Final','Hibernian','Rangers','Scotland','13','15:00'),
+ ('Austria Bundesliga','LASK Linz','FK Austria Vienna','Austrian Bundesliga','LASK Linz','Austria Vienna','AT','13','16:00'),
+ ('Greece Super League 1','AE Kifisias','OFI Crete','Greek Super League','Kifisia','OFI Crete','GR','14','17:00'),
+ ('England EFL Cup','Man City','Bradford','Carabao Cup, Quarterfinals','Manchester City','Bradford City','England','15','20:00'),
+ ('England EFL Cup','Crystal Palace','Sunderland','Carabao Cup, Quarterfinals','Crystal Palace','Sunderland','England','16','19:30'),
+ ('England EFL Cup','Liverpool','Bournemouth','Carabao Cup, Quarterfinals','Liverpool','AFC Bournemouth','England','16','20:00'),
+ ('England EFL Cup','Fleetwood Town','Everton','Carabao Cup, Quarterfinals','Fleetwood Town','Everton','England','17','20:00')]):
+ m=dict(id='dec11-stage-'+str(i),league=league,home=h,away=a,country=country,kickoff_utc='2026-12-'+day+'T'+kick+':00Z')
+ r=dict(id='betapilive-football-stage-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,country=country,start=M['instant'](m['kickoff_utc']).astimezone(M['TZ']).isoformat())
+ def bind_stage(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_stage([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Friendly'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'country':'Brazil'},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_stage([{**r,**wrong}]),(league,wrong)
+ assert not bind_stage([r,{**r,'id':'scores24-football-stage-'+str(i)}])
+ assert not bind_stage([{**r,'gender':'women'}],{**m,'gender':'men'})
+ if league=='Germany Bundesliga II':
+  assert not bind_stage([{**r,'competition':'Bundesliga'}])
+ if league=='England EFL Cup':
+  assert not bind_stage([{**r,'competition':'EFL Trophy, Round of 32'}])
+print('PASS fifteen retained future cup, MLS and domestic league fixture identities')
