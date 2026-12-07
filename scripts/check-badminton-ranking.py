@@ -395,11 +395,23 @@ with tempfile.TemporaryDirectory() as tmp:
  store.unlink()
  rows,h=R['ingest_exports'](today,inbox,store)
  assert h['backupRestored'] and len(rows)==2 and store.exists()
- # Tampered checksum must never trigger restoration or overwrite.
+ # The older generation remains intact after an update and receipt-only runs.
+ previous=R['previous_backup_path'](store)
+ assert previous.read_bytes()==original
+ assert h['backupGeneration']=='latest'
+ # If latest is damaged, recover the previous verified generation and
+ # reimport the retained inbox to catch up in the same refresh.
  bad=json.loads(backup.read_text());bad['rows'][0]['rank']=999
  backup.write_text(json.dumps(bad))
+ store.write_text('broken again')
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert h['backupRestored'] and h['backupGeneration']=='previous'
+ assert len(rows)==2 and h['newObservations']==1
+ assert previous.read_bytes()==original
+ # Neither invalid generation may be used.
+ backup.write_text(json.dumps(bad));previous.write_text('broken previous')
  store.write_text('broken again');before=store.read_bytes()
  rows,h=R['ingest_exports'](today,inbox,store)
  assert rows==[] and h['status']=='failed' and not h['backupRestored']
  assert store.read_bytes()==before
-print('PASS: verified backup, automatic restore, next-day import, missing archive and tampered backup isolation')
+print('PASS: verified backup, automatic restore, next-day import, missing archive, two-generation fallback and corrupt backup isolation')
