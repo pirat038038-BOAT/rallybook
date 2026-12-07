@@ -1,11 +1,8 @@
 {
   "sport": "basketball",
-  "reservedAt": "2026-12-07T05:42:47.864165+00:00",
-  "reservedHour": "2026-12-07T05",
-  "reserved": 0,
-  "status": "reservation_git_failed",
-  "recordedAt": "2026-12-07T05:42:47.864165+00:00",
-  "requests": 0,
-  "failedStage": "preflight",
-  "planned": 2
+  "reservedAt": "2026-12-07T06:09:49.946464+00:00",
+  "reservedHour": "2026-12-07T06",
+  "reserved": 2,
+  "status": "reserved_not_confirmed",
+  "recordedAt": "2026-12-07T06:09:49.947590+00:00"
 }
