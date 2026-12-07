@@ -3234,3 +3234,27 @@ assert evidence_fn({},[m],{m['id']:{**r,'_movioddsMappingMode':'reviewed_source_
 assert evidence_fn({'identityEvidence':second},[],{},t1)['entries']==second['entries']
 assert M['football_identity_evidence_summary']({})['teamNamePairs']==0
 print('PASS durable football team and league evidence counts distinct fixtures without learning unapproved aliases')
+
+# A successful transport with an empty, simulated-only or malformed football
+# snapshot cannot replace last-good evidence or mutate the archive.
+intake=M['import_collected_board'];ready=M['football_collection_readiness']
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);stamp=M['instant']('2026-12-07T03:00:00Z');day='2026-12-07'
+ p=dist/'sports-daily'/'football'/(day+'.json.gz')
+ h=dist/'odds-history'/'football'/(day+'.json.gz')
+ M['save'](p,dict(sport='football',date=day,matches=[]))
+ M['save'](h,dict(sport='football',date=day,records=[]))
+ before=(p.read_bytes(),h.read_bytes())
+ source=dict(id='intake-test',sport='soccer',home='Home FC',away='Away FC',league='Test League',kickoff_utc='2026-12-07T12:00:00Z')
+ for payload,state in [(None,'invalid_schema'),({'matches':{}},'invalid_schema'),({'matches':[]},'empty_board'),
+  ({'matches':[None,{},dict(source,id=None),dict(source,kickoff_utc='invalid'),dict(source,away='Home FC'),dict(source,sport='tennis')]},'no_usable_real_fixtures'),
+  ({'matches':[dict(source,league='eSoccer')]},'no_usable_real_fixtures')]:
+  outcome=intake(payload,'football',stamp,dist)
+  assert outcome['status']=='retained_previous_board' and outcome['imported'] is False
+  assert outcome['collectionReadiness']['state']==state
+  assert (p.read_bytes(),h.read_bytes())==before
+  assert not (dist/'moviodds-daily').exists()
+ assert ready({'matches':[source,dict(source,league='eSoccer'),None]})=={'state':'ready','rawRows':3,'usableRows':1,'simulatedRows':1,'invalidRows':1}
+ result=intake({'matches':[source]},'football',stamp,dist)
+ assert result['status']=='ok' and result['imported'] is True and result['sourceMatches']==1
+print('PASS automatic football collection retains last-good state for unusable provider snapshots')
