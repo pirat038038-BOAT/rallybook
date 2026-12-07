@@ -4,6 +4,7 @@ Do not mix these source IDs with canonical matches or infer missing data.
 import datetime as dt
 import pathlib,runpy,re
 from collections import Counter,defaultdict
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
@@ -160,6 +161,10 @@ def pending_result_count(dist,day,now):
     count+=unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)
     return count
 
+@lru_cache(maxsize=1)
+def ncaa_retry_reviewer():
+    return runpy.run_path(str(ROOT/'scripts/review-api-basketball-international.py'))['ncaa_review']
+
 def unlinked_ncaa_pending_count(rows,canonical,day,stamp,now):
     eligible=set()
     for f in rows:
@@ -175,14 +180,13 @@ def unlinked_ncaa_pending_count(rows,canonical,day,stamp,now):
     retained={f['sourceMatchId']:{'id':f['canonicalId']} for f in rows if f.get('canonicalId')}
     # Load lazily to avoid a module-level circular dependency. The reviewer
     # is offline and returns evidence, not a mutating resolver.
-    reviewer=runpy.run_path(str(ROOT/'scripts/review-api-basketball-international.py'))
-    audit=reviewer['ncaa_review'](rows,canonical,day,retained,limit=0)['lifecycleAudit']
+    audit=ncaa_retry_reviewer()(rows,canonical,day,retained,limit=0)['lifecycleAudit']
     ids=audit.get('sourceRefreshCandidateIds')
     if audit.get('reviewOnly') is not True or audit.get('countsReconciled') is not True or not isinstance(ids,list) or len(ids)!=audit.get('sourceRefreshCandidateCount') or len(set(ids))!=len(ids):return 0
     return len(eligible.intersection(ids))
 
 def historical_refresh_candidate_count(dist,day,now,attempts=None):
-    """Count strictly scoped stale pre-kickoff links for refresh selection only.
+    """Count stale pre-kickoff links and strong unlinked NCAA retry evidence.
     Prior links are hints, never authorizations to change canonical fields.
     A prior HTTP attempt after the observation pauses priority for six hours.
     Unresolved evidence is eligible again after the interval.
@@ -208,7 +212,7 @@ def historical_refresh_candidate_count(dist,day,now,attempts=None):
         start=F['instant'](f.get('start'))
         if not start or start!=F['instant'](c.get('start')) or start.astimezone(TZ).date().isoformat()!=day or not stamp<start<=now:continue
         count+=1
-    return count
+    return count+unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)
 
 def calendar_choice(dist,first,local_now,attempts,window):
     today=local_now.date()
