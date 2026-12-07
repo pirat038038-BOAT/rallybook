@@ -59,12 +59,25 @@ def parse_event_summary(heading,gender):
    return parse_event_fields(line)
  return {'surface':None,'venue':None}
 
+def event_round_observations(doc):
+ rounds={};conflicts=set()
+ for row in doc.xpath('//table[contains(@class,"result")]//tr'):
+  refs=row.xpath('.//a[contains(@href,"match-detail")]/@href')
+  ids={m[1] for ref in refs if (m:=re.search(r'(?:[?&])id=(\d+)(?:&|$)',ref))}
+  cells=row.xpath('./td[contains(concat(" ",normalize-space(@class)," ")," round ")]')
+  if len(ids)!=1 or len(cells)!=1:continue
+  mid='te-'+next(iter(ids));label=text(cells[0]).strip()
+  if not label or label=='-':continue
+  if mid in rounds and rounds[mid]!=label:conflicts.add(mid)
+  rounds[mid]=label
+ return {mid:label for mid,label in rounds.items() if mid not in conflicts},sorted(conflicts)
+
 def fetch(url,kind,refresh=False):
  path=OUT/(kind+'-'+re.sub('[^a-zA-Z0-9]+','_',url.removeprefix(BASE))+'.json')
  if path.exists() and not refresh:
   try:
    cached=json.loads(path.read_text())
-   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=7) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
+   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=8) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
   except (OSError,ValueError):pass
  try:
   fetch_url=url
@@ -78,7 +91,7 @@ def fetch(url,kind,refresh=False):
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
    body=read(fetch_url)
-  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':7,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
+  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':8,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
   if kind=='event':
    h=doc.xpath('//h1')
    if not h:raise ValueError('Tournament metadata page has no verified heading')
@@ -90,11 +103,8 @@ def fetch(url,kind,refresh=False):
    if identity:result.update(parse_event_summary(h[0],'women' if identity[2]=='wta-women' else 'men'))
    else:result.update(parse_event_fields(line))
    point=next((text(r.xpath('./td')[-1]) for r in doc.xpath('//table[contains(@class,"moneydetails")]//tr') if r.xpath('./td') and text(r.xpath('./td')[0]).lower()=='winner'),None)
-   result['winnerPoints']=int(point) if point and point.isdigit() else None;result['rounds']={}
-   for r in doc.xpath('//table[contains(@class,"result")]//tr'):
-    refs=r.xpath('.//a[contains(@href,"match-detail")]/@href');rnd=r.xpath('./td[contains(@class,"round")]')
-    if refs and rnd:
-     match=re.search(r'id=(\d+)',refs[0]);result['rounds']['te-'+match[1]]=text(rnd[0]) if match and text(rnd[0]) not in ('','-') else None
+   result['winnerPoints']=int(point) if point and point.isdigit() else None
+   result['rounds'],result['roundConflicts']=event_round_observations(doc)
   else:
    boxes=doc.xpath('//table[contains(@class,"plDetail")]')
    if not boxes:raise ValueError('No verified player profile table')
