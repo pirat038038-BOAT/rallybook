@@ -3104,3 +3104,20 @@ for i,(league,h,a,competition,x,y,day,kick) in enumerate([
  if league=='Albania First Division':
   assert not bind_remaining([{**r,'competition':'Albania. Superliga'}])
 print('PASS nine retained Dec 7 football review pairs including reserve and U21 guards')
+
+# December 7 review: upcoming exact-time candidates, conditional on explicit country and gender.
+for sid,h,a,league,rid,home,away,competition,kickoff,country in (
+ ('205552533','Monza','Cisterna','Italy Superlega','scores24-volleyball-74019342','Monza','TOP Volley Cisterna','SuperLega','2026-12-08T17:00:00Z','Italy'),
+ ('205551391','SV Warnemunde','Netzhoppers KW','Germany Bundesliga','scores24-volleyball-72524752','Warnemünde','Netzhoppers KW Bestensee','1st Bundesliga','2026-12-09T18:00:00Z','Germany'),
+):
+ source=dict(id=sid,home=h,away=a,league=league,kickoff_utc=kickoff,gender='men',country=country)
+ canonical=dict(id=rid,a=home,b=away,competition=competition,start=kickoff,gender='men',country=country)
+ def lookup_top(m,rows):return M['resolve_board']([m],rows,'volleyball',{})[1].get(m['id'])
+ assert lookup_top(source,[canonical])['id']==rid
+ assert lookup_top(dict(source,home=a,away=h),[canonical])['_movioddsReversed']
+ for patch in (dict(country=''),dict(country='France'),dict(gender='women'),dict(gender=None),dict(competition=competition+' Women'),dict(competition=competition+' Cup'),dict(a=home+' II'),dict(sourceConflicts=['disputed']),dict(start=(M['instant'](kickoff)+dt.timedelta(minutes=5)).isoformat())):
+  assert lookup_top(source,[dict(canonical,**patch)]) is None,patch
+ assert lookup_top(source,[canonical,dict(canonical,id='duplicate')]) is None
+ assert lookup_top(dict(source,gender='women'),[canonical]) is None
+assert M['team_key']('Cisterna','volleyball','unrelated')!=M['team_key']('TOP Volley Cisterna','volleyball','unrelated')
+print('PASS conditional Italy and Germany top-tier volleyball identity review')
