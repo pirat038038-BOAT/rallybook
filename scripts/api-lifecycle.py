@@ -329,6 +329,41 @@ def sportsapi_cooldown(ledger,now):
           'until':until.astimezone(dt.timezone.utc).isoformat()}
  except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return None
 
+def quota_pacing(accounts,now):
+ # Monthly reservation pacing, not a provider invoice or prediction of
+ # future calls. Never authorize extra requests from these calculations.
+ utc=now.astimezone(dt.timezone.utc)
+ start=utc.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+ end=(start+dt.timedelta(days=32)).replace(day=1)
+ elapsed=(utc-start).total_seconds()/86400
+ days=(end-start).days
+ remaining_days=days-elapsed
+ result=[]
+ for account in accounts:
+  if account.get('id') not in ('moviodds','sportapi_ai'):continue
+  quotas=account.get('localQuotas') or []
+  month=next((q for q in quotas if q.get('scope')=='UTC month reservations'),{})
+  day=next((q for q in quotas if q.get('scope')=='UTC day reservations'),{})
+  limit=count_value(month.get('limit'));used=count_value(month.get('used'))
+  cap=count_value(day.get('limit'));today=count_value(day.get('used'))
+  row={'id':account['id'],'month':start.strftime('%Y-%m'),'resetAt':end.isoformat(),
+       'monthlyLimit':limit,'monthlyReserved':used,'dailyLimit':cap,
+       'remainingDays':round(remaining_days,3),'monthlyRemaining':None,
+       'remainingPerDay':None,'linearScenario':None,'maxCapScenario':None,
+       'status':'unknown'}
+  if limit and used is not None and cap and today is not None and today<=used:
+   remaining=max(0,limit-used)
+   # Maximum additional reservations under daily caps only; the existing
+   # monthly ceiling still prevents this hypothetical total from being spent.
+   max_additional=max(0,cap-today)+cap*(days-utc.day)
+   linear=used*days/elapsed if elapsed>=1 else None
+   row.update(monthlyRemaining=remaining,remainingPerDay=round(remaining/remaining_days,2),
+      linearScenario=round(linear,1) if linear is not None else None,
+      maxCapScenario=used+max_additional,
+      status='at_limit' if remaining==0 else 'pace_above_limit' if linear is not None and linear>limit else 'daily_cap_scenario_above_limit' if used+max_additional>limit else 'within_scenario')
+  result.append(row)
+ return result
+
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
@@ -367,6 +402,7 @@ def write_report(rows,now,root=ROOT):
  report['sourceRecoverySummary']=recovery_summary(report['sourceHistory'],now)
  report['sourcePerformanceDaily']=performance_by_day(report['sourceHistory'],now)
  report['sourceCoverageComparison']=coverage_comparison(board,now)
+ report['quotaPacing']=quota_pacing(report['accounts'],now)
  report['sourceHistoryBasis']='observed dated board snapshots, not individual requests or uptime; last 7 days, up to 168 samples per sport'
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
