@@ -13,8 +13,19 @@ def instant(v):
  except (ValueError,TypeError,AttributeError):return None
 def valid(v):return type(v) in (int,float) and 1<v<100000
 def binding(row):return {k:row.get(k) for k in ('id','aId','bId','start')}
+def binding_issue(row,q):
+ # Detailed rejection reason only; keep the strict original binding gate.
+ # Do not copy historical identifiers or rewrite old archive evidence.
+ if q.get('originalSupplementalMatchId'):return 'supplemental_projection'
+ observed=q.get('dailyBinding');expected=binding(row)
+ if observed is None:return 'missing_binding'
+ if not isinstance(observed,dict) or set(observed)!=set(expected):return 'binding_shape'
+ fields=[k for k in expected if observed[k]!=expected[k]]
+ if fields:return 'binding_fields:'+','.join(fields)
+ if (q.get('a'),q.get('b'))!=(row.get('a'),row.get('b')):return 'participant_label_mismatch'
+ return None
 def pairs(rows,records,now,diagnostics=None):
- rejected=collections.Counter();group_rejected=collections.Counter();ambiguous=0
+ rejected=collections.Counter();group_rejected=collections.Counter();binding_rejected=collections.Counter();ambiguous=0
  counts=collections.Counter(r.get('id') for r in rows)
  active={r['id']:r for r in rows if counts[r.get('id')]==1 and r.get('status') in ('scheduled','live') and not r.get('sourceConflicts') and not r.get('supplemental') and all(binding(r).values()) and str(r.get('aId'))!=str(r.get('bId')) and all(str(r.get(k)) not in ('None','0','-1','-2') for k in ('aId','bId'))}
  groups=collections.defaultdict(lambda:collections.defaultdict(set));disputed=set()
@@ -24,7 +35,9 @@ def pairs(rows,records,now,diagnostics=None):
   if q.get('observationBasis')!='market_polled_at':rejected['unverified_observation_basis']+=1;continue
   row=active.get(q.get('matchId'))
   if not row:rejected['no_eligible_fixture']+=1;continue
-  if q.get('dailyBinding')!=binding(row) or (q.get('a'),q.get('b'))!=(row.get('a'),row.get('b')) or q.get('originalSupplementalMatchId'):rejected['identity_binding']+=1;continue
+  issue=binding_issue(row,q)
+  if issue:
+   rejected['identity_binding']+=1;binding_rejected[issue]+=1;continue
   start=instant(row.get('start'));t=instant(q.get('checkedAt'));download=instant(q.get('downloadedAt'));quoted=instant(q.get('quotedAt'))
   if not start or not t or not download or not quoted or not quoted<=t<=download<=now or not 0<=(now-t).total_seconds()<=3600:rejected['invalid_or_stale_time']+=1;continue
   phase=q.get('phase')
@@ -58,7 +71,7 @@ def pairs(rows,records,now,diagnostics=None):
   newest=[q for q in quotes if instant(q['checkedAt'])==latest]
   if len({(q['sourceMatchId'],q['sourceMarketGroupId'],tuple(s['price'] for s in q['sides'])) for q in newest})==1:out[mid]=newest[0]
   else:ambiguous+=1
- if diagnostics is not None:diagnostics.update({'archiveRecords':len(records),'eligibleFixtures':len(active),'rejectedRecords':dict(rejected),'rejectedGroups':dict(group_rejected),'ambiguousFixtures':ambiguous,'candidateGroups':sum(len(v) for v in candidates.values())})
+ if diagnostics is not None:diagnostics.update({'archiveRecords':len(records),'eligibleFixtures':len(active),'rejectedRecords':dict(rejected),'identityBindingReasons':dict(binding_rejected),'rejectedGroups':dict(group_rejected),'ambiguousFixtures':ambiguous,'candidateGroups':sum(len(v) for v in candidates.values())})
  return out
 def apply(doc,archive,now):
  if doc.get('sport')!='badminton' or archive.get('sport')!='badminton' or doc.get('date')!=archive.get('date'):raise ValueError('Snapshot identity mismatch')

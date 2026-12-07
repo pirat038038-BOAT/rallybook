@@ -63,3 +63,21 @@ assert M['pairs']([row],[a,b,dict(a,sourceMarketGroupId='84',price=1.9),dict(b,s
 stats=B['bridge'](dict(daily,matches=[blank]),dict(archive,records=legacy),'badminton',daily['date'],now)
 assert stats['priceDiagnostics']['rejectedRecords']=={'identity_binding':2} and stats['candidateMatches']==0
 print('PASS: price-gap diagnostic reasons and unchanged strict projection')
+
+# Explain current archive binding failures without exposing participant IDs,
+# changing timestamps, accepting different fixture identities or mutating data.
+for change,reason in (
+ ({'dailyBinding':None},'missing_binding'),
+ ({'dailyBinding':{}},'binding_shape'),
+ ({'dailyBinding':dict(q['dailyBinding'],aId='wrong')},'binding_fields:aId'),
+ ({'dailyBinding':dict(q['dailyBinding'],start='2026-11-30T16:01:00Z')},'binding_fields:start'),
+ ({'dailyBinding':dict(q['dailyBinding'],aId='other',bId='other')},'binding_fields:aId,bId'),
+ ({'a':'Other A'},'participant_label_mismatch'),
+ ({'originalSupplementalMatchId':'supplemental'},'supplemental_projection')):
+ stats={}
+ assert not M['pairs']([row],[a,dict(b,**change)],now,stats)
+ assert stats['rejectedRecords']=={'identity_binding':1}
+ assert stats['identityBindingReasons']=={reason:1}
+ assert sum(stats['identityBindingReasons'].values())==stats['rejectedRecords']['identity_binding']
+assert M['pairs']([row],[a,b],now,stats) and stats['identityBindingReasons']=={}
+print('PASS: archive identity binding diagnostic breakdown with unchanged strict pair policy')
