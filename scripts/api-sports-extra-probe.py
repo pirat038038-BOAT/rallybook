@@ -187,16 +187,24 @@ def basketball_retry_target(links,cursor,day,gap_weights,priority,stamp):
  return key,params,seen
 
 def volleyball_retry_target(links,cursor,day,covered_ids):
- # Spend the single reserved game query only on an uncovered fixture.
- # A covered fixture can re-enter the next rotation when its evidence expires.
+ # Keep the existing free quota and rotation; prioritize verified kickoff.
  covered=set(covered_ids)
  uncovered={sid:pair for sid,pair in links.items() if pair[1].get('id') not in covered}
- key,params,seen=choose_target(uncovered,'volleyball',cursor,day,covered)
- if key or not uncovered:return key,params,seen,False
- # Keep currently covered IDs marked as checked on rotation restart.
+ def kickoff(sid):
+  try:
+   value=dt.datetime.fromisoformat(uncovered[sid][1].get('start','').replace('Z','+00:00'))
+   return value.timestamp() if value.tzinfo is not None else float('inf')
+  except (ValueError,TypeError,AttributeError,OverflowError,OSError):return float('inf')
+ # Rank source IDs directly, so repeated canonical IDs cannot overwrite weights.
+ ordered=sorted(uncovered,key=lambda sid:(kickoff(sid),sid))
+ seen=cursor.get('keys',[]) if cursor.get('date')==day else []
+ choices=[sid for sid in ordered if sid not in seen]
+ if choices:
+  sid=choices[0];return (sid,),{'game':sid},seen,False
+ if not ordered:return None,None,seen,False
  retained=sorted(sid for sid in links if sid not in uncovered)
- key,params,seen=choose_target(uncovered,'volleyball',{'date':day,'keys':retained},day,covered)
- return key,params,seen,True
+ sid=ordered[0]
+ return (sid,),{'game':sid},retained,True
 
 # Persist only sanitized scope/status/timestamps in private data. A provider
 # denial is never retried immediately or treated as successful market coverage.
