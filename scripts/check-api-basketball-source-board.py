@@ -489,6 +489,32 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(count(d,day,now),1)
    duplicate={**f,'id':'api-basketball-11','sourceMatchId':'11'}
    save(sp,{**doc,'matches':[f,duplicate]});self.assertEqual(count(d,day,now),0)
+ def test_unlinked_international_retry(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
+   day='2026-11-30';start=day+'T10:00:00+07:00';stamp=day+'T12:00:00+07:00'
+   source=B['G']['SOURCE']
+   f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':None,'date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled','a':'Salon Vilpas','b':'Alpha','aId':495,'bId':9999,'country':'Finland','leagueId':'37','competition':'Korisliiga','season':'2026-2027'}
+   c={'id':'m1','date':day,'start':start,'status':'completed','score':['80','60'],'winner':1,'a':'Salon Vilpas Vikings','b':'Alpha','gender':'men','competition':'Finland. Korisliiga','country':'Finland'}
+   doc={'sport':'basketball','date':day,'provider':'API-Basketball','source':source,'sourceOnly':True,'checkedAt':stamp,'matches':[f]}
+   board={'sport':'basketball','date':day,'matches':[c]}
+   sp=d/'basketball-api'/(day+'.json.gz');cp=d/'sports-daily'/'basketball'/(day+'.json.gz')
+   save=B['M']['save'];count=B['pending_result_count'];choose=B['recent_result_retry_date']
+   save(sp,doc);save(cp,board)
+   before=(sp.read_bytes(),cp.read_bytes())
+   self.assertEqual(count(d,day,now),1)
+   self.assertEqual(choose(d,DAY,now),day)
+   self.assertEqual(B['historical_refresh_candidate_count'](d,day,now+dt.timedelta(days=3)),1)
+   self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
+   for bad in ({**c,'gender':'women'},{**c,'country':'Sweden'},{**c,'competition':'Finland. Other League'},{**c,'winner':2},{**c,'sourceConflicts':['test']},{**c,'start':day+'T10:01:00+07:00'}):
+    save(cp,{**board,'matches':[bad]});self.assertEqual(count(d,day,now),0)
+   save(cp,{**board,'matches':[c,{**c,'id':'m2','competition':'Finland. Other League'}]});self.assertEqual(count(d,day,now),0)
+   save(cp,board)
+   for bad in ({**f,'aId':9998},{**f,'a':'Unknown'},{**f,'sourceStatus':'FT','status':'completed'}):
+    save(sp,{**doc,'matches':[bad]});self.assertEqual(count(d,day,now),0)
+   save(sp,{**doc,'matches':[f,{**f,'id':'api-basketball-11','sourceMatchId':'11'}]});self.assertEqual(count(d,day,now),0)
+   save(sp,{**doc,'matches':[f,{**f,'id':'api-basketball-11','sourceMatchId':'11','canonicalId':'m1'}]});self.assertEqual(count(d,day,now),1)
+   save(sp,{**doc,'matches':[{**f,'a':'Salon Vilpas Vikings','sourceStatus':'Q2','status':'live'}]});self.assertEqual(count(d,day,now),1)
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')
