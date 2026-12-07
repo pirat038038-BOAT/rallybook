@@ -255,7 +255,7 @@ with tempfile.TemporaryDirectory() as tmp:
  else:raise AssertionError('Empty CSV accepted')
  (inbox/'empty.json').write_text(json.dumps({'schema':1,'authorized':True,'rows':[]}))
  _,health=R['ingest_exports'](dt.date(2026,11,30),inbox,store)
- assert health['status']=='partial' and health['acceptedFiles']==1 and store.read_bytes()==before
+ assert health['status']=='partial' and health['acceptedFiles']==1 and R['read'](store)==json.loads(before)['rows']
 print('PASS: authorized non-writing preflight, weekly counts, existing conflict check, empty-input rejection')
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -290,3 +290,34 @@ with tempfile.TemporaryDirectory() as tmp:
   assert store.read_bytes()==before
  assert R['history_preflight'](batch)['publications'][1]['categories']['XD']==1
 print('PASS: multi-date ranking preflight, per-date five-category scope, new review directory and existing ingestion compatibility')
+
+# Incremental next-day import: new files cannot be starved by old files.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);inbox=p/'inbox';inbox.mkdir();store=p/'store.json'
+ def put(name,rows):
+  (inbox/name).write_text(json.dumps({'schema':1,'authorized':True,'rows':rows}))
+ today=dt.date(2026,11,30)
+ put('01.json',[approved])
+ put('02.json',[dict(approved,publishedDate='2026-11-17')])
+ put('03.json',[dict(approved,publishedDate='2026-11-24')])
+ rows,h=R['ingest_exports'](today,inbox,store,limit=2)
+ assert len(rows)==2 and h['pendingNewFiles']==1 and h['status']=='partial'
+ rows,h=R['ingest_exports'](today,inbox,store,limit=2)
+ assert len(rows)==3 and h['pendingNewFiles']==0 and h['unchangedFiles']==1
+ # Tomorrow's new observation gets priority over previously accepted files.
+ put('04.json',[dict(approved,publishedDate='2026-12-01')])
+ rows,h=R['ingest_exports'](today+dt.timedelta(days=1),inbox,store,limit=1)
+ assert len(rows)==4 and h['newObservations']==1 and h['acceptedFiles']==4
+ # Changed historical files are rechecked in the rotating budget.
+ put('01.json',[dict(approved,rank=999)])
+ for _ in range(4):rows,h=R['ingest_exports'](today+dt.timedelta(days=1),inbox,store,limit=1)
+ assert len(rows)==4 and h['acceptedFiles']==3 and h['status']=='partial'
+ assert next(r for r in rows if r['publishedDate']=='2026-11-10')['rank']==25
+ # Correcting a rejected input becomes eligible without operator reset.
+ put('01.json',[approved])
+ for _ in range(4):rows,h=R['ingest_exports'](today+dt.timedelta(days=1),inbox,store,limit=1)
+ assert len(rows)==4 and h['status']=='ok' and h['acceptedFiles']==4
+ # Unchanged repeated runs don't duplicate data.
+ rows,h=R['ingest_exports'](today+dt.timedelta(days=1),inbox,store)
+ assert h['newObservations']==0 and h['unchangedFiles']==4
+print('PASS: next-day incremental import, durable receipts, bounded rotation, changed file quarantine and automatic recovery')
