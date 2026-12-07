@@ -1103,3 +1103,30 @@ selected,plan=R['event_only_jobs'](ready,past,[],retry_now,limit=4)
 assert len(selected)==4 and plan['todayReady']==1 and plan['todaySelected']==1
 assert len({v['id'] for v in selected})==4
 print('PASS: draw compatibility and reserved current-day recovery slot within existing budget.')
+
+
+# Round-only editions use only unallocated metadata request slots.
+round_now=dt.datetime(2026,12,7,12,tzinfo=dt.timezone(dt.timedelta(hours=7)))
+round_url='https://www.tennisexplorer.com/copenhagen-challenger/2026/atp-men/'
+gap_url='https://www.tennisexplorer.com/trnava-2-challenger/2026/atp-men/'
+def round_doc():
+    complete={'url':round_url,'title':'Copenhagen challenger','gender':'men','surface':'HARD',
+              'surfaceSource':round_url,'prize':100000,'currency':'EUR'}
+    incomplete={'url':gap_url,'title':'Trnava 2 challenger','gender':'men'}
+    return {'date':'2026-12-07','events':{'full':complete,'gap':incomplete},'matches':[
+        ['te-991','13:00','full','player/a','player/b','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-07',[],[],'men',{}],
+        ['te-992','14:00','gap','player/a','player/b','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-07',[],[],'men',{}]]}
+def round_fetch(url,kind):
+    return {'url':url,'source':url,'sourceCheckedAt':round_now.isoformat(),'parserVersion':8,
+            'surface':'HARD','prize':100000,'currency':'EUR','rounds':{'te-991':'QF'},'roundConflicts':[]}
+fixture=round_doc()
+report=E['hourly_metadata']([fixture],round_now,limit=1,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['roundOnlySelected']==0 and len(report['attempts'])==1 and report['attempts'][0]['edition']==gap_url
+fixture=round_doc()
+report=E['hourly_metadata']([fixture],round_now,limit=2,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['roundOnlySelected']==1 and len(report['attempts'])==2 and report['roundsFilled']==1
+assert fixture['matches'][0][9]=='QF'
+fixture=round_doc();fixture['events']['full']['metadataAttemptAt']=round_now.isoformat()
+report=E['hourly_metadata']([fixture],round_now+dt.timedelta(hours=1),limit=2,fetcher=round_fetch,overrides={},retained=({},{}))
+assert report['roundOnlySelected']==0
+print('PASS: round-only spare metadata slots, existing budget, priority and cooldown.')
