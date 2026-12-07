@@ -170,8 +170,11 @@ candidate['events']['same']={'title':'Futures 2026','eventIdentity':'unlinked_so
 candidate['matches']=[copy.deepcopy(row)]
 candidate['matches'][0][10]='doubles'
 candidate['matches'][0][15]='women'
-candidate['players']['player/a']['name']='Alpha Player / Bravo Player'
-candidate['players']['player/b']['name']='Charlie Player / Delta Player'
+candidate['matches'][0][3:5]=['doubles-team/alpha/bravo','doubles-team/charlie/delta']
+for key,slugs in zip(candidate['matches'][0][3:5],(('alpha','bravo'),('charlie','delta'))):
+    candidate['players'][key]={'url':'https://www.tennisexplorer.com/'+key+'/',
+        'name':' / '.join(slug.title()+' Player' for slug in slugs),
+        'members':[{'url':'https://www.tennisexplorer.com/player/'+slug+'/','name':slug.title()+' Player'} for slug in slugs]}
 offer=dict(entry,league='W15 Gurugram WD',home='Player Delta/Player Charlie',away='Player Bravo/Player Alpha')
 cat=dict(catalogue,sourceCatalog=[offer])
 assert fields['catalogue_tournaments'](candidate,cat)['te-123']['level']=='ITF W15'
@@ -363,6 +366,7 @@ print('Passed exact singles classification, conflicting and incomplete rankings,
 # Canonical team members can supply full names without changing visible labels.
 fixture={'date':'2026-12-03','matches':[copy.deepcopy(row)],'players':{},'events':{'same':{'title':'Futures 2026','eventIdentity':'unlinked_source_group'}}}
 r=fixture['matches'][0];r[10]='doubles';r[15]='men';r[16]={}
+r[3:5]=['doubles-team/one/two','doubles-team/three/four']
 for key,slugs,names in zip(r[3:5],(('one','two'),('three','four')),(('Alan One','Bert Two'),('Carl Three','Drew Four'))):
     fixture['players'][key]={'name':'/'.join(slugs),'url':'https://www.tennisexplorer.com/doubles-team/'+'/'.join(slugs)+'/',
                             'members':[{'name':n,'url':'https://www.tennisexplorer.com/player/'+slug+'/'} for slug,n in zip(slugs,names)]}
@@ -977,3 +981,28 @@ assert fields['missing_start_review_queue'](fixture)['byLane']=={'cross_date_can
 untimed[16]['matchFields']['participants']=list(reversed(untimed[3:5]))
 assert fields['missing_start_review_queue'](fixture)['byLane']=={'no_verified_detail_time':1}
 print('Passed review-only exact missing kickoff evidence, clock validation, cross-date quarantine and deduplication.')
+
+
+# An existing full display name cannot bypass contradictory URL-bound names.
+fixture={'date':'2026-12-03','matches':[copy.deepcopy(row)],
+         'players':{'player/a':{'name':'Player Alpha','url':'https://www.tennisexplorer.com/player/a/'},
+                    'player/b':{'name':'Player Bravo','url':'https://www.tennisexplorer.com/player/b/'}},
+         'events':{'same':{'title':'Futures 2026','eventIdentity':'unlinked_source_group'}}}
+fixture['matches'][0][16]={}
+entry={'home':'Bravo Player','away':'Alpha Player','league':'M25 Madrid','sourceMatchId':'421','kickoffUtc':'2026-12-03T01:00:00Z'}
+batch={'sport':'tennis','checkedAt':stamp,'sourceCatalog':[entry]}
+assert fields['catalogue_tournaments'](fixture,batch)
+conflicting={'https://www.tennisexplorer.com/player/a/':{'name':'Different Person'}}
+assert not fields['catalogue_tournaments'](fixture,batch,conflicting)
+assert not fields['catalogue_tournaments'](fixture,batch,None,{'https://www.tennisexplorer.com/player/a/':['Different Person']})
+fixture['players']['player/a']['url']='https://www.tennisexplorer.com/player/not-a/'
+assert not fields['catalogue_tournaments'](fixture,batch)
+print('Passed full display name conflict quarantine and exact profile key guard.')
+
+# Explicit display-only doubles labels without bound member records are insufficient.
+unsafe=copy.deepcopy(fixture)
+unsafe['matches']=[copy.deepcopy(row)]
+unsafe['matches'][0][10]='doubles';unsafe['matches'][0][15]='women'
+unsafe['players']['player/a']['name']='Alpha Player / Bravo Player'
+unsafe['players']['player/b']['name']='Charlie Player / Delta Player'
+assert not fields['catalogue_tournaments'](unsafe,dict(batch,sourceCatalog=[dict(entry,league='W15 Gurugram WD',home='Player Delta/Player Charlie',away='Player Bravo/Player Alpha')]))

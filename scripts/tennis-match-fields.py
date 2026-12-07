@@ -618,9 +618,8 @@ def catalogue_fixture_rows(doc,profile_catalog=None,ranking_names=None):
     rows={r[0]:r for r in doc['matches']}
     profile_names=exact_profile_names(doc,profile_catalog,ranking_names)
     def resolved(p):
-        name=p.get('name')
-        if isinstance(name,str) and ODDS['team_key'](name,'tennis','').startswith('fulltokens:'):
-            return name
+        # A full display name is not an exception to contradictory URL-bound
+        # observations. Only the unambiguous name map is eligible.
         return profile_names.get(canonical_profile_url(p.get('url')))
     for match in ODDS['tennis_rows'](doc,doc['date']):
         row=rows[match['id']]
@@ -647,6 +646,12 @@ def catalogue_fixture_rows(doc,profile_catalog=None,ranking_names=None):
                 names.append(resolved(p))
             if len(names)==2 and all(names):
                 match={**match,'a':names[0],'b':names[1]}
+        # Do not fall back to the original full display pair when an exact
+        # URL cannot be resolved or its full-name observations conflict.
+        if match['discipline']=='singles' and (len(names)!=2 or not all(names)):
+            match={**match,'a':None,'b':None}
+        elif match['discipline']=='doubles' and len(names)!=2:
+            match={**match,'a':None,'b':None}
         yield match
 
 
