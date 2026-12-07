@@ -2413,20 +2413,31 @@ def football_retained_mapping_replay(doc,dist,stamp):
   context_fields.update(fields.keys())
   sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc'],**fields})
   original[sid]=e;dates.update(day+dt.timedelta(days=n) for n in (-1,0,1))
- rows=[];files=0;usable_dates=set()
+ rows=[];files=0;usable_dates=set();board_quality=[]
  for day in sorted(dates):
   if not -1<=(day-current).days<=120:continue
-  path=dist/'sports-daily'/'football'/(day.isoformat()+'.json.gz')
-  if not path.exists():continue
-  data=read(path,{})
-  if data.get('sport')!='football' or data.get('date')!=day.isoformat() or not isinstance(data.get('matches'),list):continue
-  files+=1;usable_dates.add(day)
+  date=day.isoformat()
+  path=dist/'sports-daily'/'football'/(date+'.json.gz')
+  if not path.exists():
+   board_quality.append({'date':date,'state':'missing'});continue
+  try:data=read(path,{})
+  except (OSError,EOFError,ValueError,TypeError):
+   board_quality.append({'date':date,'state':'unreadable'});continue
+  if not isinstance(data,dict) or data.get('sport')!='football' or data.get('date')!=date or not isinstance(data.get('matches'),list):
+   board_quality.append({'date':date,'state':'invalid_board'});continue
+  files+=1;usable_dates.add(day);accepted=0;rejected=Counter()
   for r in data['matches']:
-   if not isinstance(r,dict) or not r.get('id'):continue
+   if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'].strip():
+    rejected['invalid_identity']+=1;continue
    t=instant(r.get('start'))
-   if not t or t.astimezone(TZ).date()!=day:continue
-   if (day-current).days>90 and (r.get('provider')!='ESPN' or r.get('kickoffConfirmed') is not True or r.get('time')!=t.astimezone(TZ).strftime('%H:%M') or r.get('status')!='scheduled' or r.get('sourceConflicts')):continue
-   rows.append(r)
+   if not t or t.astimezone(TZ).date()!=day:
+    rejected['invalid_or_wrong_date']+=1;continue
+   if (day-current).days>90 and (r.get('provider')!='ESPN' or r.get('kickoffConfirmed') is not True or r.get('time')!=t.astimezone(TZ).strftime('%H:%M') or r.get('status')!='scheduled' or r.get('sourceConflicts')):
+    rejected['unverified_long_horizon']+=1;continue
+   rows.append(r);accepted+=1
+  board_quality.append({'date':date,'state':'available' if accepted else 'no_eligible_rows','rows':len(data['matches']),'acceptedRows':accepted,'rejectedRows':dict(rejected)})
+ board_state_by_date={e['date']:e['state'] for e in board_quality}
+ unresolved_board_states=Counter();unresolved_board_dates=defaultdict(Counter)
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
  counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter();duplicate_leagues=Counter();duplicate_pairs=Counter();duplicate_review=Counter();candidate_horizons=Counter()
@@ -2461,6 +2472,8 @@ def football_retained_mapping_replay(doc,dist,stamp):
     date=instant(m['kickoff_utc']).astimezone(TZ).date()
     date_gaps[date.isoformat()]['unresolved']+=1
     date_reasons[date.isoformat()][reason]+=1
+    board_state=board_state_by_date.get(date.isoformat(),'outside_replay_scope')
+    unresolved_board_states[board_state]+=1;unresolved_board_dates[date.isoformat()][board_state]+=1
     date_gaps[date.isoformat()]['sameDateBoardAvailable' if date in usable_dates else 'sameDateBoardMissing']+=1
     if reason in ('kickoff_review_required','kickoff_outside_window'):date_gaps[date.isoformat()]['kickoffReview']+=1
    e=football_duplicate_evidence(m,index)
@@ -2501,7 +2514,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   target=(80*len(retained)+99)//100
   scenario={'sourceRows':len(retained),'baselineCombined':baseline,'stableCanonical':stable,'retainedSupplemental':states['supplemental'],'newCandidates':gain,'priorCanonicalNeedsReview':states['matched']-stable,'scenarioCombined':projected,'targetCount':target,'gapTo80':max(0,target-projected),'mode':'conditional_identity_only'}
  return {'mode':'retained_identity_replay_only','sourceCheckedAt':checked.isoformat(),'evaluatedAt':stamp.isoformat(),
-  'sourceRows':len(valid),'primaryDateFiles':files,'counts':dict(counts),'duplicateClasses':dict(duplicates),
+  'sourceRows':len(valid),'primaryDateFiles':files,'primaryBoardQuality':{'scope':'retained replay date files only','states':dict(Counter(e['state'] for e in board_quality)),'dates':board_quality},'counts':dict(counts),'duplicateClasses':dict(duplicates),
   'contextRetainedRows':context_rows,'contextFieldCounts':dict(context_fields),'canonicalTransitions':dict(transitions),'unboundReasons':dict(failures),
   'priorCanonicalReview':{'total':len(prior_review),'entries':sorted(prior_review,key=lambda e:(e['kickoffUtc'],e['sourceMatchId']))[:100],'truncated':len(prior_review)>100},
   'previouslyUnresolvedByLeague':dict(gains.most_common(30)),
@@ -2511,6 +2524,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   'duplicateReviewByDate':[{'date':d,'total':sum(c.values()),'priorities':dict(c)} for d,c in sorted(duplicate_dates.items())],
   'combinedIdentityScenario':scenario,'replayDenominatorAudit':{'catalogRows':len(catalog),'eligibleRows':len(retained),'replayedRows':len(valid),'uniqueSourceIds':len(original),'excludedRows':dict(excluded),'scenarioBlockers':blockers},'unresolvedDateInventory':[{ 'date':d,**dict(v)} for d,v in sorted(date_gaps.items())],
   'unresolvedReasonsByDate':[{'date':d,'total':sum(c.values()),'reasons':dict(c)} for d,c in sorted(date_reasons.items())],
+  'unresolvedPrimaryBoardImpact':{'scope':'previously unresolved rows still unbound, grouped by same-date board quality; not proof of root cause','states':dict(unresolved_board_states),'dates':[{'date':d,'total':sum(c.values()),'states':dict(c)} for d,c in sorted(unresolved_board_dates.items())]},
   'dateInventoryScope':'previously unmatched or review-only source rows still unbound; same-date file presence only'}
 
 def football_mapping_summary(doc):

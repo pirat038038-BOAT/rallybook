@@ -3028,3 +3028,40 @@ for title,league in [('Copenhagen challenger','Challenger Copenhagen'),('Monasti
  assert M['smart_bind']({**source,'kickoff_utc':'2026-12-07T09:01:00Z'},index,'tennis') is None
  assert M['smart_bind'](source,M['mapping_index']([canonical,{**canonical,'id':'te-456'}],'tennis'),'tennis') is None
 print('PASS: date- and draw-scoped Dec 7 Challenger label variants with full names, time and ambiguity guards.')
+
+# Corrupt or incomplete primary date boards must not hide healthy replay
+# evidence or be mistaken for a completely missing source fixture.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);base=dist/'sports-daily'/'football'
+ stamp=M['instant']('2026-12-07T03:00:00Z')
+ doc={'sport':'football','checkedAt':stamp.isoformat(),'sourceCatalog':[]}
+ for day in ('07','08','09','10','11'):
+  doc['sourceCatalog'].append(dict(sourceMatchId=day,home='Home '+day,away='Away '+day,league='Test League',kickoffUtc='2026-12-'+day+'T12:00:00Z',state='unmatched'))
+ good=base/'2026-12-07.json.gz'
+ M['save'](good,{'sport':'football','date':'2026-12-07','matches':[
+  dict(id='valid',a='Home 07',b='Away 07',competition='Test League',start='2026-12-07T12:00:00Z'),
+  None,dict(id=[]),dict(id='wrong-date',start='2026-12-08T12:00:00Z')]})
+ corrupt=base/'2026-12-08.json.gz';corrupt.write_bytes(b'not gzip')
+ M['save'](base/'2026-12-09.json.gz',[])
+ M['save'](base/'2026-12-10.json.gz',{'sport':'football','date':'2026-12-10','matches':[]})
+ original=good.read_bytes()
+ result=M['football_retained_mapping_replay'](doc,dist,stamp)
+ board=result['primaryBoardQuality'];by_date={e['date']:e for e in board['dates']}
+ assert result['primaryDateFiles']==2 and result['counts']['previouslyUnresolvedCandidate']==1
+ assert by_date['2026-12-07']=={'date':'2026-12-07','state':'available','rows':4,'acceptedRows':1,'rejectedRows':{'invalid_identity':2,'invalid_or_wrong_date':1}}
+ assert by_date['2026-12-08']['state']=='unreadable'
+ assert by_date['2026-12-09']['state']=='invalid_board'
+ assert by_date['2026-12-10']['state']=='no_eligible_rows'
+ assert by_date['2026-12-11']['state']=='missing'
+ assert sum(board['states'].values())==len(by_date)
+ impact=result['unresolvedPrimaryBoardImpact']
+ assert impact['states']=={'unreadable':1,'invalid_board':1,'no_eligible_rows':1,'missing':1}
+ assert [e['date'] for e in impact['dates']]==['2026-12-08','2026-12-09','2026-12-10','2026-12-11']
+ assert sum(e['total'] for e in impact['dates'])==4
+ # A healthy board can still contain an unmatched source identity.
+ extra=dict(doc['sourceCatalog'][0],sourceMatchId='extra',home='Other home')
+ second=M['football_retained_mapping_replay']({**doc,'sourceCatalog':doc['sourceCatalog']+[extra]},dist,stamp)
+ assert second['unresolvedPrimaryBoardImpact']['states']['available']==1
+ assert second['counts']['previouslyUnresolvedCandidate']==1
+ assert good.read_bytes()==original and corrupt.read_bytes()==b'not gzip'
+print('PASS football replay board quality inventory survives corrupt date files')
