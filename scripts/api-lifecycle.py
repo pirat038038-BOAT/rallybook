@@ -77,6 +77,38 @@ def apply(env,now):
   if not row['automaticRequestsAllowed']:safe.pop(key,None)
   rows.append(row)
  return safe,rows
+def tennis_board(index,reconciliation,now):
+ # The tennis listing audit uses the source's own date, not the Bangkok
+ # fixture date. Bind it to the exact current archived refresh attempt.
+ if not isinstance(index,dict) or not isinstance(reconciliation,dict):return {}
+ try:
+  started=instant(reconciliation['startedAt'])
+  finished=instant(reconciliation['finishedAt'])
+  if started!=instant(index['lastAttemptAt']) or not started<=finished<=now:return {}
+  day=started.astimezone(TZ).date()
+  if reconciliation.get('timezone')!='Asia/Bangkok' or reconciliation.get('today',{}).get('date')!=day.isoformat():return {}
+  url=f'https://www.tennisexplorer.com/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
+  pages=reconciliation['sourcePages'];failures=reconciliation['sourceFailures']
+  if not isinstance(pages,list) or not isinstance(failures,list):return {}
+  success=[p for p in pages if isinstance(p,dict) and p.get('url')==url]
+  failed=[p for p in failures if isinstance(p,dict) and p.get('url')==url]
+  states=[]
+  for p in success:
+   try:
+    raw=p['rawMatches'];n=p['matches'];checked=instant(p['checkedAt'])
+    digest=p['sha256']
+    if (p.get('sourceDate')!=day.isoformat() or not started<=checked<=finished
+        or type(raw) is not int or type(n) is not int or not 0<=n<=raw or raw<=0
+        or not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest)):
+     raise ValueError()
+    states.append('ok' if n==raw else 'partial')
+   except (KeyError,ValueError,TypeError,OverflowError):states.append('failed')
+  if failed:states.append('failed')
+  if not states:return {}
+  return {'lastAttemptAt':started.isoformat(),
+          'sources':[{'provider':'TennisExplorer listing','date':day.isoformat(),'status':v} for v in sorted(set(states))]}
+ except (KeyError,ValueError,TypeError,AttributeError,OverflowError):return {}
+
 def build_report(rows,board,now):
  # Only known provider names and enumerated statuses from public snapshots.
  # Never expose env values, keys, arbitrary API errors, or raw responses.
@@ -87,7 +119,7 @@ def build_report(rows,board,now):
   try:today=instant(meta.get('lastAttemptAt')).astimezone(TZ).date().isoformat()
   except (TypeError,ValueError,OverflowError):today=None
   observed=[]
-  for name in ('ESPN','Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import','VolleyballAPI','API-Football','API-Basketball'):
+  for name in ('ESPN','Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import','VolleyballAPI','API-Football','API-Basketball','TennisExplorer listing'):
    group=[r for r in reports if today is not None and isinstance(r,dict) and r.get('provider')==name and r.get('date')==today]
    if not group:continue
    states=sorted({r.get('status') for r in group if r.get('status') in ('ok','partial','failed','deferred','not_configured')})
@@ -138,7 +170,7 @@ def reservation_quotas(name,ledger,now):
  return []
 
 # Keep only reviewed public snapshot metadata, not raw provider responses.
-SOURCE_NAMES=('ESPN','Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import','VolleyballAPI','API-Football','API-Basketball')
+SOURCE_NAMES=('ESPN','Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import','VolleyballAPI','API-Football','API-Basketball','TennisExplorer listing')
 SOURCE_STATES=('ok','partial','failed','deferred','not_configured')
 def history_sample(sport,raw,now):
  if not isinstance(raw,dict):return None
@@ -194,6 +226,12 @@ def history_summary(samples):
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
+ try:
+  index=json.loads((root/'dist/daily/index.json').read_text())
+  reconciliation=json.loads((root/'dist/daily/reconciliation-report.json').read_text())
+  tennis=tennis_board(index,reconciliation,now)
+  if tennis:board.setdefault('sports',{})['tennis']=tennis
+ except (OSError,ValueError,TypeError,AttributeError):pass
  report=build_report(rows,board,now)
  # These are local UTC-day safety caps, not provider billing balances.
  for row in report['accounts']:
