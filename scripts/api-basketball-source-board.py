@@ -160,6 +160,7 @@ def pending_result_count(dist,day,now):
     # for retry selection only; do not recreate a link from this evidence.
     count+=unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)
     count+=unlinked_international_pending_count(rows,canonical,day,stamp,now)
+    count+=completeness_retry_count(rows,canonical,day,stamp,now)
     return count
 
 @lru_cache(maxsize=1)
@@ -241,6 +242,53 @@ def unlinked_international_pending_count(rows,canonical,day,stamp,now):
         if scheduled or live:proposals[sid]=mid
     return sum(len(claims[mid])==1 for mid in proposals.values())
 
+def completeness_retry_count(rows,canonical,day,stamp,now):
+    """Select missing result-detail observations, not ambiguous score conflicts.
+    A provider final with incomplete breakdown may be rechecked using existing
+    date slots. A usable retained breakdown should instead be applied offline.
+    """
+    if stamp>now:return 0
+    sources=Counter(f['sourceMatchId'] for f in rows)
+    targets=Counter(f['canonicalId'] for f in rows if f.get('canonicalId'))
+    ids=Counter(c['id'] for c in canonical)
+    by_id={c['id']:c for c in canonical if ids[c['id']]==1}
+    count=0
+    for f in rows:
+        sid=f['sourceMatchId'];mid=f.get('canonicalId');c=by_id.get(mid)
+        if sources[sid]!=1 or not mid or targets[mid]!=1 or not c:continue
+        if f.get('leagueId')=='116' or f.get('sourceStatus') not in ('FT','AOT') or f.get('scoreBasis')!='provider_reported':continue
+        total=F['final'](f);final=F['final'](c)
+        if total is None or final is None or c.get('date')!=day or c.get('periodScoreConflict') or c.get('halfScoreConflict'):continue
+        start=F['instant'](f.get('start'))
+        if not start or start!=F['instant'](c.get('start')) or start.astimezone(TZ).date().isoformat()!=day or not start<stamp:continue
+        if not all(type(f.get(k)) is int and f[k]>0 for k in ('aId','bId')) or f['aId']==f['bId']:continue
+        # Revalidate the exact retained identity and orientation. No new alias
+        # or fuzzy mapping is introduced in this first completeness path.
+        a,b=(M['textkey'](f.get(k)) for k in ('a','b'));x,y=(M['textkey'](c.get(k)) for k in ('a','b'))
+        if not a or not b or a==b:continue
+        if (a,b)==(x,y):pass
+        elif (a,b)==(y,x):total=total[::-1]
+        else:continue
+        if total!=final:continue
+        if not M['country_key'](f.get('country')) or M['country_key'](f.get('country'))!=M['country_key'](c.get('country')):continue
+        scope=(M['country_key'](f.get('country')),f.get('leagueId'),f.get('competition'))
+        source={'country':f.get('country'),'league':f.get('competition'),'leagueId':f.get('leagueId'),'season':f.get('season')}
+        if not (c.get('competition') in I['BASKETBALL_SCOPED_LEAGUES'].get(scope,()) or I['basketball_country_qualified_league'](source,c)):continue
+        if not I['basketball_special_scope'](source,c,scope) or not M['compatible_context'](source,c) or not I['basketball_ncaa_gender_ok'](source,c):continue
+        league=M['textkey'](c.get('competition'))
+        if league in ('ncaamensbasketball','ncaamen','mensncaabasketball','ncaam') or (league=='ncaa' and M['textkey'](c.get('gender')) in ('men','male','m')):continue
+        periods=F['periods'](c,final);halves=c.get('halfScores')
+        if halves not in (None,[],[[],[]]):continue
+        if periods is not None:
+            if len(periods[0]) not in (4,5) or G['half_scores']('FT' if len(periods[0])==4 else 'AOT',final,periods) is None:continue
+        elif c.get('periodScores') not in (None,[],[[],[]]):continue
+        if G['half_scores'](f['sourceStatus'],F['final'](f),f.get('periodScores')) is not None:continue
+        # Only genuinely absent source periods are a retryable gap. Invalid
+        # nonempty breakdowns are review cases, not automatic retry priority.
+        if f.get('periodScores') not in (None,[],[[],[]]):continue
+        count+=1
+    return count
+
 def historical_refresh_candidate_count(dist,day,now,attempts=None):
     """Count stale pre-kickoff links and strong unlinked NCAA retry evidence.
     Prior links are hints, never authorizations to change canonical fields.
@@ -268,7 +316,7 @@ def historical_refresh_candidate_count(dist,day,now,attempts=None):
         start=F['instant'](f.get('start'))
         if not start or start!=F['instant'](c.get('start')) or start.astimezone(TZ).date().isoformat()!=day or not stamp<start<=now:continue
         count+=1
-    return count+unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)+unlinked_international_pending_count(rows,canonical,day,stamp,now)
+    return count+unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)+unlinked_international_pending_count(rows,canonical,day,stamp,now)+completeness_retry_count(rows,canonical,day,stamp,now)
 
 def calendar_choice(dist,first,local_now,attempts,window):
     today=local_now.date()
