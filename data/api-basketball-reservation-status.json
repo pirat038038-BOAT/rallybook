@@ -1,11 +1,8 @@
 {
   "sport": "basketball",
-  "reservedAt": "2026-12-06T19:26:45.525681+00:00",
-  "reservedHour": "2026-12-06T19",
+  "reservedAt": "2026-12-07T01:20:58.359905+00:00",
+  "reservedHour": "2026-12-07T01",
   "reserved": 2,
-  "status": "collector_returned",
-  "recordedAt": "2026-12-06T19:26:47.731382+00:00",
-  "collectorStatus": "stopped",
-  "requests": 1,
-  "reason": "provider_plan_restricted"
+  "status": "reserved_not_confirmed",
+  "recordedAt": "2026-12-07T01:20:58.360786+00:00"
 }
