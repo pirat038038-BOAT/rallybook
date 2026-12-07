@@ -74,6 +74,41 @@ def approved_observation(raw,today):
   expected={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}[r['discipline']]
   if not provider or not ident or (gender,discipline)!=expected:raise ValueError('Binding category mismatch')
  return r
+def backup_path(store):
+ return store.with_name(store.stem+'-backup.json')
+def row_bytes(rows):
+ return json.dumps(rows,ensure_ascii=False,separators=(',',':'),sort_keys=True).encode('utf-8')
+def write_atomic(path,doc):
+ # The existing serialized refresh is the single writer.
+ path.parent.mkdir(parents=True,exist_ok=True)
+ tmp=path.with_name(path.name+'.tmp')
+ tmp.write_text(json.dumps(doc,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
+ tmp.replace(path)
+def verified_backup_rows(rows,today):
+ if not isinstance(rows,list) or not rows:raise ValueError('Nonempty ranking backup required')
+ return combine([approved_observation(r,today) for r in rows])
+def load_backup(store,today):
+ path=backup_path(store)
+ if path.is_symlink() or not path.is_file():raise ValueError('No regular backup')
+ doc=json.loads(path.read_text(encoding='utf-8'))
+ if doc.get('schema')!=1 or not isinstance(doc.get('rows'),list) or hashlib.sha256(row_bytes(doc['rows'])).hexdigest()!=doc.get('sha256'):raise ValueError('Invalid ranking backup checksum')
+ rows=verified_backup_rows(doc['rows'],today)
+ if rows!=doc['rows']:raise ValueError('Noncanonical backup')
+ return rows
+def save_backup(store,rows,today):
+ if not rows:return 'empty_archive'
+ try:
+  checked=verified_backup_rows(rows,today)
+  if checked!=rows:raise ValueError('Noncanonical archive')
+  path=backup_path(store)
+  if path.is_symlink():raise ValueError('Invalid backup path')
+  doc={'schema':1,'sha256':hashlib.sha256(row_bytes(checked)).hexdigest(),'rows':checked}
+  try:
+   if path.is_file() and json.loads(path.read_text(encoding='utf-8'))==doc:return 'verified'
+  except (OSError,ValueError,TypeError):pass
+  write_atomic(path,doc)
+  return 'updated'
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):return 'failed'
 def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
  """Incremental automatic import. Durable receipts and rows commit together.
  New filenames get most of the budget, with a bounded rotating recheck share. Unchanged
@@ -81,11 +116,21 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
  rejected content remains eligible for later checks, not a blocking queue.
  """
  if type(limit) is not int or not 1<=limit<=100:raise ValueError('Invalid batch limit')
+ restored=False
  try:
+  if store.is_symlink():raise ValueError('Invalid archive path')
+  if not store.exists() and backup_path(store).exists():raise ValueError('Missing archive with backup')
   rows=read(store)
   doc=json.loads(store.read_text(encoding='utf-8')) if store.exists() else {}
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
-  return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Stored ranking archive invalid: '+type(e).__name__}],'newObservations':0,'storedObservations':None}
+  try:
+   if store.is_symlink():raise ValueError('Invalid archive path')
+   rows=load_backup(store,today)
+   # Rebuild disposable receipts; never trust a previous receipt after restore.
+   doc={'rows':rows,'inboxReceipts':{}}
+   write_atomic(store,doc);restored=True
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):
+   return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Stored ranking archive invalid: '+type(e).__name__}],'newObservations':0,'storedObservations':None,'backupStatus':'unavailable','backupRestored':False}
  # Receipts are disposable scheduling metadata, not ranking observations.
  # A malformed receipt must not erase an otherwise readable archive.
  old=doc.get('inboxReceipts',{})
@@ -98,10 +143,12 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
   old={};repaired=True
  existing=rows
  report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows),
-  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox','receiptReset':repaired}
+  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox','receiptReset':repaired,'backupRestored':restored}
  files=sorted(folder.glob('*.json')) if folder.exists() else []
  report['files']=len(files)
- if not files and not repaired:return rows,report
+ if not files and not repaired:
+  report['backupStatus']=save_backup(store,rows,today)
+  return rows,report
  # Previously accepted receipts are valid only for the exact archive
  # written in the same transaction. Ordinary manual writes drop receipts
  # and therefore trigger a safe rescan.
@@ -146,6 +193,7 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
   store.parent.mkdir(parents=True,exist_ok=True)
   tmp=store.with_suffix('.tmp')
   tmp.write_text(json.dumps({'rows':rows,'inboxReceipts':receipts},ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(store)
+ report['backupStatus']=save_backup(store,rows,today)
  return rows,report
 
 def ranking_health(rows,today):
