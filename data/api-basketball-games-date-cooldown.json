@@ -2,5 +2,9 @@
   "2026-12-07": {
     "reason": "provider_error_or_invalid_schema",
     "checkedAt": "2026-12-07T03:03:34.422324+00:00"
+  },
+  "2026-12-08": {
+    "reason": "provider_error_or_invalid_schema",
+    "checkedAt": "2026-12-07T04:11:44.208592+00:00"
   }
 }
