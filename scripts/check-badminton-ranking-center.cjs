@@ -71,3 +71,9 @@ const sr=M.sportradarCatalogHtml();assert(sr.includes('19 รายการ')&&
 for(const key of ['profile','daily','history','tournament','bracket','timeline','probability','derived']){const h=M.sportradarCatalogHtml(key);assert(h.includes('<table')&&h.includes('สถานะ'));assert(!h.includes('api.sportradar.com/badminton/trial'))}
 assert(M.sportradarCatalogHtml('history').includes('30 แมตช์'));assert(M.sportradarCatalogHtml('derived').includes('ต้องมีหลักฐานเพิ่ม'));assert(M.sportradarCatalogPanel().includes('ไม่มีข้อมูล Trial จริง'));assert(M.sportradarCatalogHtml('<script>')===sr);
 console.log('PASS: schema-only Sportradar field catalog, nine data groups and no trial API calls');
+
+const cm=M.columnCompleteness([{bwfId:'1',name:'Test',country:'THA',rank:1,points:0,source:'https://bwfbadminton.com/rankings/',weekChange:0,archiveStats:{matches:0,wins:0,losses:0,winPct:null,opponentRankAvg:null,pricedMatches:0}},{bwfId:'2',name:'Other',rank:2,points:10,archiveStats:{opponentRankAvg:20,opponentRankSamples:0}}]);
+const metric=k=>cm.find(m=>m.label===k);
+assert.equal(metric('คะแนนสะสม').pct,100);assert.equal(metric('ประเทศ').pct,50);assert.equal(metric('Δ อันดับสัปดาห์').present,1);assert.equal(metric('แมตช์ในคลัง').pct,50);assert.equal(metric('อันดับคู่แข่งเฉลี่ย').present,0);assert.equal(metric('วันเกิด').pct,null);assert.equal(metric('วันเกิด').total,null);
+assert(M.columnCompleteness([]).every(m=>m.pct===null));assert(M.completenessHtml([],null).includes('ไม่สามารถคำนวณ'));assert(M.completenessHtml([],{date:'2026-12-01',discipline:'MS'}).includes('ตัวหาร 0'));assert(M.completenessHtml([{name:'<script>'}],{date:'<script>',discipline:'MS'}).includes('&lt;script&gt;'));
+assert(M.completenessHtml(styledRows,{date:'2026-12-01',discipline:'MS'}).includes('badminton-api-budget.html'));console.log('PASS: ranking column completeness, filtered denominator, genuine zero, unsupported and unknown values');
