@@ -167,3 +167,20 @@ with tempfile.TemporaryDirectory() as tmp:
  assert a['localQuota']['used']==1
  assert 'synthetic-secret' not in json.dumps(report)
 print('PASS: sanitized payment-required cooldown reporting')
+
+# Daily performance uses seven local calendar dates, not a rolling
+# 168-hour denominator. Missing dates never become zero-success days.
+D=P['performance_by_day']
+sample_day=lambda t,states,provider='Scores24',sport='badminton':{'sport':sport,'sourceSnapshotAt':t.isoformat(),'boardDate':t.astimezone(P['TZ']).date().isoformat(),'todaySourceReports':[{'name':provider,'states':states}]}
+boundary=dt.datetime(2026,12,5,17,tzinfo=dt.timezone.utc)
+daily_samples=[sample_day(boundary-dt.timedelta(seconds=1),['ok']),sample_day(boundary,['failed']),sample_day(boundary+dt.timedelta(minutes=1),['ok','failed']),sample_day(boundary+dt.timedelta(minutes=2),['deferred']),sample_day(boundary+dt.timedelta(minutes=3),['ok'],sport='football'),sample_day(boundary-dt.timedelta(days=7),['failed'])]
+daily=D(daily_samples,boundary+dt.timedelta(hours=1))
+assert len(daily)==3
+assert daily[0]['date']=='2026-12-05' and daily[0]['okOnly']==1
+assert daily[1]['date']=='2026-12-06' and daily[1]['snapshots']==3
+assert [daily[1][k] for k in ('okOnly','partialOrMixed','failedOnly','deferredOrUnconfigured')]==[0,1,1,1]
+assert daily[2]['sport']=='football' and daily[2]['okOnly']==1
+assert not D([],boundary)
+for row in daily:
+ assert sum(row[k] for k in ('okOnly','partialOrMixed','failedOnly','deferredOrUnconfigured'))==row['snapshots']
+print('PASS: seven local calendar dates, source/sport isolation, status counts and missing-day handling')
