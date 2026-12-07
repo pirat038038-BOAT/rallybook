@@ -446,6 +446,55 @@ def source_health_scores(samples,recovery,accounts):
   result.append(row)
  return sorted(result,key=lambda r:(r['sport'],r['provider']))
 
+def priority_review(report,now):
+ # Review order only: never change the collector schedule, credentials,
+ # publication rights or choose a paid plan. Require same-day evidence
+ # of accepted rows rather than treating a successful empty page as usable.
+ candidates={'tennis':('TennisExplorer listing',),
+             'football':('ESPN','Scores24','Betapilive'),
+             'basketball':('ESPN','Scores24','Betapilive'),
+             'volleyball':('ESPN','Scores24','Betapilive'),
+             'badminton':('Scores24','Betapilive','SportsAPI','Badminton API','BWF import')}
+ health={(x['sport'],x['provider']):x for x in report.get('sourceHealthScores',[])}
+ coverage={}
+ for x in report.get('sourceCoverageComparison',[]):
+  coverage.setdefault((x['sport'],x['provider']),[]).append(x)
+ accounts={x['id']:x for x in report['accounts']}
+ day=now.astimezone(TZ).date().isoformat()
+ result=[]
+ for sport,names in candidates.items():
+  rows=[]
+  for name in names:
+   h=health.get((sport,name),{});scopes=coverage.get((sport,name),[])
+   account_id={('badminton','SportsAPI'):'sportsapi_badminton',('badminton','Badminton API'):'badmintonapi'}.get((sport,name))
+   account=accounts.get(account_id,{})
+   positive=0;empty=0;unknown=0
+   for x in scopes:
+    try:
+     age=(now-instant(x['snapshotAt'])).total_seconds()
+     current=x['date']==day and 0<=age<=7200
+    except (KeyError,ValueError,TypeError,OverflowError):current=False
+    n=count_value(x.get('acceptedRows'))
+    if not current or x.get('status') not in ('ok','partial') or n is None:unknown+=1
+    elif n>0:positive+=1
+    else:empty+=1
+   quotas=account.get('localQuotas') or ([account['localQuota']] if account.get('localQuota') else [])
+   at_limit=any(count_value(q.get('limit')) and count_value(q.get('used')) is not None and q['used']>=q['limit'] for q in quotas)
+   if account and (not account.get('automaticRequestsAllowed') or account.get('providerCooldown') or at_limit):state='restricted'
+   elif h.get('evidenceStatus') in ('account_restricted','unresolved_failure'):state='failure_unresolved'
+   elif positive and h.get('lastStates')==['ok'] and h.get('evidenceStatus') in ('observed_ok','insufficient_history'):state='nonempty_observed'
+   elif positive:state='partial_evidence'
+   elif empty and not unknown:state='empty_observed'
+   else:state='unverified'
+   rows.append({'provider':name,'state':state,'positiveScopes':positive,'emptyScopes':empty,'unknownScopes':unknown,'healthScore':h.get('score'),'lastSnapshotAt':h.get('lastSnapshotAt')})
+  # Stable order within each evidence class; do not compare row totals
+  # across non-equivalent feed scopes or infer coverage from history.
+  order={'nonempty_observed':0,'partial_evidence':1,'empty_observed':2,'unverified':3,'failure_unresolved':4,'restricted':5}
+  rows.sort(key=lambda r:order[r['state']])
+  result.append({'sport':sport,'date':day,'reviewCandidates':rows,
+     'nonemptyObservedCount':sum(r['state']=='nonempty_observed' for r in rows)})
+ return result
+
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
@@ -487,6 +536,7 @@ def write_report(rows,now,root=ROOT):
  report['quotaPacing']=quota_pacing(report['accounts'],now)
  report['actionableAlerts']=actionable_alerts(report)
  report['sourceHealthScores']=source_health_scores(report['sourceHistory'],report['sourceRecoverySummary'],report['accounts'])
+ report['sourcePriorityReview']=priority_review(report,now)
  report['sourceHistoryBasis']='observed dated board snapshots, not individual requests or uptime; last 7 days, up to 168 samples per sport'
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
