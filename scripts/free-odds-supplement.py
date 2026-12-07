@@ -812,6 +812,27 @@ for _scope,_groups in {
 }.items():
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
+
+# Dec 7 11:11 ICT retained exact-kickoff review, remaining safe variants.
+# No generic prefix removal, no nonstandard six-a-side or youth competition
+# aliases, and no cross-division parent inference.
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'romanialiga1':'romanialigai',
+ 'keukenkampioendivisie':'netherlandseerstedivisie'})
+for _scope,_groups in {
+ 'greecesuperleague2':[('Pyrgos AFC','AFC Pyrgos'),('Athens Kallithea','Kallithea')],
+ 'azerbaijanpremierleague':[('Safa Baku','Shafa Baku')],
+ 'bulgariafirstleague':[('Ludogorets Razgrad','Ludogorets 1945')],
+ 'liberiafirstdivision':[('LPRC Oilers FC','LPRC Oilers'),('Wologisi FC','Wologizi')],
+ 'greecesuperleague1':[('Atromitos Athinon','Atromitos')],
+ 'spainprimeradivisionrfefgroup1':[('CD Extremadura','Extremadura')],
+ 'cyprusdivision1':[('Anorthosis Famagusta','Anorthosis')],
+ 'romanialigai':[('Dinamo Bucharest','Dinamo Bucuresti')],
+ 'englandsouthernpremierleaguecentral':[('Redditch','Redditch United'),('Banbury','Banbury United')],
+ 'englandnationalleaguesouth':[('Chelmsford','Chelmsford City'),('Hemel Hempstead','Hemel Hempstead Town')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.

@@ -2804,3 +2804,33 @@ for i,(league,h,a,competition,x,y,kick) in enumerate([
  if league=='Spain Primera Division RFEF Group 1':
   assert not bind_late([{**r,'competition':competition.replace('Group 1','Group 2')}])
 print('PASS eleven later Dec 7 fixture identities, Bangkok midnight and rejection guards')
+
+# Eleven additional exact-kickoff pairs retained at 11:11 ICT.
+# The overnight local date is derived from an offset-aware timestamp.
+for i,(league,h,a,competition,x,y,kick) in enumerate([
+ ('Greece Super League 2','Pyrgos AFC','Athens Kallithea','Greece. SuperLeague 2','AFC Pyrgos','Kallithea','13:00'),
+ ('Azerbaijan Premier League','Safa Baku','Neftchi Baku','Azerbaijan. Premier League','Shafa Baku','Neftchi Baku','15:00'),
+ ('Bulgaria First League','Ludogorets Razgrad','Cherno More Varna','Bulgaria. First League','Ludogorets 1945','Cherno More Varna','16:00'),
+ ('Liberia First Division','LPRC Oilers FC','Wologisi FC','Liberia. First Division','LPRC Oilers','Wologizi','16:00'),
+ ('Greece Super League 1','Panetolikos','Atromitos Athinon','Greek Super League','Panetolikos','Atromitos','17:00'),
+ ('Spain Primera Division RFEF Group 1','Mirandes','CD Extremadura','Spain. Primera Division RFEF. Group 1','Mirandes','Extremadura','17:15'),
+ ('Cyprus Division 1','Anorthosis Famagusta','AEK Larnaca','Cyprus. First Division','Anorthosis','AEK Larnaca','18:00'),
+ ('Romania Liga I','Dinamo Bucharest','Otelul Galati','Romania. Liga 1','Dinamo Bucuresti','Otelul Galati','18:00'),
+ ('Netherlands Eerste Divisie','FC Dordrecht','Vitesse','Keuken Kampioen Divisie','FC Dordrecht','Vitesse','19:00'),
+ ('England Southern Premier League Central','Redditch','Banbury','England. Southern Premier League. Central','Redditch United','Banbury United','19:45'),
+ ('England National League South','Chelmsford','Hemel Hempstead','England. National League South','Chelmsford City','Hemel Hempstead Town','19:45')]):
+ m=dict(id='dec7-overnight-'+str(i),league=league,home=h,away=a,kickoff_utc='2026-12-07T'+kick+':00Z')
+ r=dict(id='betapilive-football-overnight-'+str(i),provider='Betapilive',a=x,b=y,competition=competition,start=M['instant'](m['kickoff_utc']).astimezone(M['TZ']).isoformat())
+ if competition=='Greek Super League':
+  r.update(id='espn-football-401896715',provider='ESPN',country='GR',kickoffConfirmed=True)
+ def bind_overnight(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_overnight([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Cup'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_overnight([{**r,**wrong}]),(league,wrong)
+ assert not bind_overnight([r,{**r,'id':'scores24-football-overnight-'+str(i)}])
+ assert not bind_overnight([{**r,'gender':'women'}],{**m,'gender':'men'})
+ if league=='Spain Primera Division RFEF Group 1':
+  assert not bind_overnight([{**r,'competition':competition.replace('Group 1','Group 2')}])
+ if league=='Netherlands Eerste Divisie':
+  assert not bind_overnight([{**r,'competition':'Eredivisie'}])
+print('PASS eleven remaining exact-kickoff Dec 7 football review pairs and scope guards')
