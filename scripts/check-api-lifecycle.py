@@ -283,3 +283,28 @@ h=H([recovery_sample(-1,['deferred'])],R([recovery_sample(-1,['deferred'])],now)
 assert h['evaluated']==0 and h['score'] is None
 assert H([],[],[])==[]
 print('PASS: conservative health score, minimum sample, mixed and deferred states, independent current restrictions')
+
+# Priority review never equates an empty successful response with usable
+# fixture evidence, never overrides restrictions, and never sums scopes.
+V=P['priority_review']
+def priority_health(name,state='observed_ok',sport='badminton',score=100,states=None):
+ return {'sport':sport,'provider':name,'evidenceStatus':state,'score':score,'lastStates':states or ['ok'],'lastSnapshotAt':now.isoformat()}
+def priority_scope(name,count,status='ok',stamp=now,sport='badminton'):
+ return {'sport':sport,'provider':name,'date':stamp.astimezone(P['TZ']).date().isoformat(),'snapshotAt':stamp.isoformat(),'status':status,'acceptedRows':count}
+review={'accounts':[{'id':'sportsapi_badminton','automaticRequestsAllowed':True,'providerCooldown':{'reason':'payment_required'}}],
+ 'sourceHealthScores':[priority_health('Scores24'),priority_health('Betapilive','insufficient_history',score=None),priority_health('SportsAPI'),priority_health('Badminton API')],
+ 'sourceCoverageComparison':[priority_scope('Scores24',0),priority_scope('Betapilive',3),priority_scope('SportsAPI',20),priority_scope('Badminton API',5,stamp=now-dt.timedelta(hours=3))]}
+g=next(x for x in V(review,now) if x['sport']=='badminton')
+assert g['nonemptyObservedCount']==1
+assert g['reviewCandidates'][0]['provider']=='Betapilive'
+states={x['provider']:x['state'] for x in g['reviewCandidates']}
+assert states=={'Betapilive':'nonempty_observed','Scores24':'empty_observed','SportsAPI':'restricted','Badminton API':'unverified','BWF import':'unverified'}
+review['sourceHealthScores'][1]['evidenceStatus']='unresolved_failure'
+g=next(x for x in V(review,now) if x['sport']=='badminton')
+assert g['nonemptyObservedCount']==0
+assert next(x for x in g['reviewCandidates'] if x['provider']=='Betapilive')['state']=='failure_unresolved'
+review['accounts']=[{'id':'sportsapi_badminton','automaticRequestsAllowed':True,'localQuota':{'limit':90,'used':90}}]
+assert next(x for x in next(y for y in V(review,now) if y['sport']=='badminton')['reviewCandidates'] if x['provider']=='SportsAPI')['state']=='restricted'
+assert len(V({'accounts':[]},now))==5
+assert all(g['nonemptyObservedCount']==0 for g in V({'accounts':[]},now))
+print('PASS: evidence review order, empty and stale observations, restrictions and no fabricated readiness')
