@@ -261,3 +261,25 @@ assert len({x['id'] for x in alerts})==len(alerts)
 assert A({'accounts':[]})==[]
 assert A({'accounts':[{'id':'badmintonapi','sports':['badminton'],'state':'expired'}]})[0]['severity']=='critical'
 print('PASS: actionable alerts, normal hourly pacing excluded, payment deduplication, expiry and source evidence')
+
+# Historical health evidence is descriptive, not provider uptime.
+# Pure deferred reports are excluded, mixed states remain non-successes,
+# and five evaluated samples spanning two local dates are required.
+H=P['source_health_scores']
+history=[recovery_sample(-i,['ok']) for i in (1,2,3,4,5)]
+assert H(history,R(history,now),[])[0]['score'] is None
+history=[recovery_sample(-1440,['ok']),recovery_sample(-1430,['partial']),recovery_sample(-1420,['failed']),recovery_sample(-10,['ok','deferred']),recovery_sample(-5,['ok']),recovery_sample(-2,['deferred'])]
+h=H(history,R(history,now),[])[0]
+assert (h['evaluated'],h['allOk'],h['excluded'],h['evaluatedDays'],h['score'])==(5,2,1,2,40.0)
+assert h['evidenceStatus']=='latest_not_all_ok'
+h=H(history[:4],R(history[:4],now),[])[0]
+assert h['score'] is None and h['evidenceStatus']=='unresolved_failure'
+history2=[recovery_sample(-1440,['ok'],provider='SportsAPI'),recovery_sample(-1,['ok'],provider='SportsAPI')]
+h=H(history2,R(history2,now),[{'id':'sportsapi_badminton','automaticRequestsAllowed':True,'providerCooldown':{'reason':'payment_required'}}])[0]
+assert h['score'] is None and h['evidenceStatus']=='account_restricted'
+h=H(history2,R(history2,now+dt.timedelta(hours=3)),[])[0]
+assert h['evidenceStatus']=='stale_or_unknown'
+h=H([recovery_sample(-1,['deferred'])],R([recovery_sample(-1,['deferred'])],now),[])[0]
+assert h['evaluated']==0 and h['score'] is None
+assert H([],[],[])==[]
+print('PASS: conservative health score, minimum sample, mixed and deferred states, independent current restrictions')

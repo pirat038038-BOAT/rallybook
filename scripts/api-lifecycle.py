@@ -403,6 +403,49 @@ def actionable_alerts(report):
        lastSuccessfulAt=row['lastSuccessfulAt'],observedAt=row['lastSnapshotAt'])
  return sorted(alerts.values(),key=lambda a:(a['severity']!='critical',a['id']))
 
+def source_health_scores(samples,recovery,accounts):
+ # Descriptive historical evidence score, never an access/uptime claim
+ # or authorization to select a provider. Exclude pure deferred snapshots.
+ groups={}
+ for sample in samples:
+  for entry in sample['todaySourceReports']:
+   key=(sample['sport'],entry['name'])
+   row=groups.setdefault(key,{'sport':key[0],'provider':key[1],
+       'observations':0,'evaluated':0,'allOk':0,'excluded':0,'days':set()})
+   states=set(entry['states']);row['observations']+=1
+   if states<= {'deferred','not_configured'}:
+    row['excluded']+=1
+    continue
+   row['evaluated']+=1;row['days'].add(sample['boardDate'])
+   if states=={'ok'}:row['allOk']+=1
+ monitors={(r['sport'],r['provider']):r for r in recovery}
+ account_map={a['id']:a for a in accounts}
+ result=[]
+ for key,row in groups.items():
+  row['evaluatedDays']=len(row.pop('days'))
+  enough=row['evaluated']>=5 and row['evaluatedDays']>=2
+  row['score']=round(100*row['allOk']/row['evaluated'],2) if enough else None
+  monitor=monitors.get(key,{})
+  row['lastSnapshotAt']=monitor.get('lastSnapshotAt')
+  row['lastStates']=monitor.get('lastStates',[])
+  # Only a known, exact account binding may add policy/cooldown evidence.
+  account=account_map.get('sportsapi_badminton',{}) if key==('badminton','SportsAPI') else {}
+  if account.get('providerCooldown') or account and not account.get('automaticRequestsAllowed'):
+   state='account_restricted'
+  elif not monitor or monitor.get('stale'):
+   state='stale_or_unknown'
+  elif monitor.get('openFailure'):
+   state='unresolved_failure'
+  elif monitor.get('lastStates')!=['ok']:
+   state='latest_not_all_ok'
+  elif not enough:
+   state='insufficient_history'
+  else:
+   state='observed_ok'
+  row['evidenceStatus']=state
+  result.append(row)
+ return sorted(result,key=lambda r:(r['sport'],r['provider']))
+
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
@@ -443,6 +486,7 @@ def write_report(rows,now,root=ROOT):
  report['sourceCoverageComparison']=coverage_comparison(board,now)
  report['quotaPacing']=quota_pacing(report['accounts'],now)
  report['actionableAlerts']=actionable_alerts(report)
+ report['sourceHealthScores']=source_health_scores(report['sourceHistory'],report['sourceRecoverySummary'],report['accounts'])
  report['sourceHistoryBasis']='observed dated board snapshots, not individual requests or uptime; last 7 days, up to 168 samples per sport'
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report
