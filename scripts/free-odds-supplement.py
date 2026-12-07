@@ -1884,13 +1884,22 @@ def enrich_reobserved_asian(old,new):
 
 def import_board(payload,sport,stamp,dist=D):
  if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):raise ValueError('Unexpected board schema')
- day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[]
+ day=stamp.astimezone(TZ).date();index=defaultdict(list);rows_by_id={};all_rows=[];failed_primary_dates={}
  # Football now samples ESPN fixtures through D+120. Match existing dated
  # files using the same board request; source-only overlays remain at +3.
  for offset in range(-1,121 if sport=='football' else 4):
   date=(day+dt.timedelta(days=offset)).isoformat()
   if sport=='tennis':
    doc=read(dist/'daily/dates'/(date+'.json.gz'),{'matches':[]});fixtures=tennis_rows(doc,date)
+  elif sport=='football':
+   p=dist/'sports-daily'/sport/(date+'.json.gz')
+   try:
+    doc=read(p,{'matches':[]})
+    if not isinstance(doc,dict) or doc.get('sport','football')!='football' or doc.get('date',date)!=date or not isinstance(doc.get('matches'),list):raise ValueError('invalid board')
+    fixtures=doc['matches']
+    if any(not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'].strip() for r in fixtures):raise ValueError('invalid fixture')
+   except (OSError,EOFError,ValueError,TypeError,KeyError):
+    failed_primary_dates[date]='unreadable_or_invalid';continue
   else:
    doc=read(dist/'sports-daily'/sport/(date+'.json.gz'),{'matches':[]});fixtures=doc['matches']
   for r in fixtures:
@@ -1915,6 +1924,17 @@ def import_board(payload,sport,stamp,dist=D):
   excluded=[{'sourceMatchId':str(m.get('id','')),**source_signature(m)} for m in source_matches if isinstance(m,dict) and simulated_football(m.get('league'))]
   source_matches=[m for m in source_matches if not isinstance(m,dict) or not simulated_football(m.get('league'))]
  valid,links,link_errors=resolve_board(source_matches,all_rows,sport,approvals)
+ # A damaged local date is not evidence that a source fixture is missing.
+ # Withhold new links and overlays on affected adjacent dates, where an
+ # unavailable row could conceal an ambiguity or duplicate.
+ def affected_date(date):
+  d=dt.date.fromisoformat(date)
+  return any((d+dt.timedelta(days=n)).isoformat() in failed_primary_dates for n in (-1,0,1))
+ if failed_primary_dates:
+  for m in valid:
+   kick=instant(m.get('kickoff_utc'))
+   if kick and affected_date(kick.astimezone(TZ).date().isoformat()):
+    sid=str(m['id']);links.pop(sid,None);link_errors.setdefault(sid,'primary_board_unavailable')
  scoped_index=mapping_index(all_rows,sport);mapping_diagnostics=Counter();today_diagnostics=Counter()
  day_mapping=board_day_metrics(valid,links,rows_by_id,day)
  # Spend the bounded manual-review budget on today's nearest fixtures first.
@@ -2060,6 +2080,7 @@ def import_board(payload,sport,stamp,dist=D):
  returned_ids={str(m['id']) for m in valid}
  for offset in (-1,0,1,2,3):
   date=(day+dt.timedelta(days=offset)).isoformat()
+  if failed_primary_dates and affected_date(date):continue
   old=read(dist/'moviodds-daily'/sport/(date+'.json.gz'),{'matches':[]})
   fresh=overlay_dates[date];fresh_by_id={r['id']:r for r in fresh}
   for r in old['matches']:
@@ -2088,6 +2109,7 @@ def import_board(payload,sport,stamp,dist=D):
    mapping_doc['duplicateReview']=football_duplicate_review_report(catalog)
    mapping_doc['doubleChanceAudit']=football_double_chance_summary(catalog,day)
    mapping_doc['sourceContextShapeAudit']=football_context_shape_audit(valid)
+   mapping_doc['primaryImportHealth']={'failedDates':failed_primary_dates,'withheldRows':sum(v=='primary_board_unavailable' for v in link_errors.values())}
    # The existing mapping file is already persisted by the refresh workflow.
    # Retain absent supplemental candidates even when the new board overwrites
    # sourceCatalog; do not mix them into the current board's coverage.
@@ -2101,6 +2123,8 @@ def import_board(payload,sport,stamp,dist=D):
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])
   counts['excludedSimulated']=len(excluded)
+  counts['failedPrimaryDateFiles']=len(failed_primary_dates)
+  counts['primaryUnavailableRows']=sum(v=='primary_board_unavailable' for v in link_errors.values())
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))
