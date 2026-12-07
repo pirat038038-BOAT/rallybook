@@ -359,6 +359,34 @@ class SourceBoard(unittest.TestCase):
     self.assertIsNone(choose(d,DAY,local.replace(hour=hour)))
    self.assertEqual(set(record({'2026-10-31':local.isoformat()},'2026-11-01',local)),{'2026-11-01'})
    self.assertEqual(B['reserved_calendar_date'](d,DAY,local.replace(hour=3)),'2026-11-30')
+ def test_spare_history_evidence_priority(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);local=dt.datetime.fromisoformat(DAY+'T05:00:00+07:00')
+   day='2026-11-29';start=day+'T10:00:00+07:00';stamp=day+'T08:00:00+07:00'
+   source=B['G']['SOURCE']
+   f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':'m1','date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled'}
+   c={'id':'m1','date':day,'start':start,'status':'completed','score':['80','60'],'winner':1}
+   doc={'sport':'basketball','date':day,'provider':'API-Basketball','source':source,'sourceOnly':True,'checkedAt':stamp,'matches':[f]}
+   board={'sport':'basketball','date':day,'matches':[c]}
+   sp=d/'basketball-api'/(day+'.json.gz');cp=d/'sports-daily'/'basketball'/(day+'.json.gz')
+   save=B['M']['save'];count=B['historical_refresh_candidate_count'];choose=B['spare_history_date']
+   save(sp,doc);save(cp,board)
+   self.assertEqual(count(d,day,local),1)
+   self.assertEqual(choose(d,DAY,local),day)
+   self.assertEqual(choose(d,DAY,local,{day:local.isoformat()}),'2026-11-24')
+   self.assertEqual(count(d,day,local,{day:local.isoformat()}),0)
+   self.assertEqual(count(d,day,local,{day:'invalid'}),1)
+   self.assertIsNone(choose(d,DAY,local.replace(hour=6)))
+   for bad in ({**c,'winner':2},{**c,'sourceConflicts':['test']},{**c,'start':day+'T10:01:00+07:00'}):
+    save(cp,{**board,'matches':[bad]});self.assertEqual(count(d,day,local),0)
+   save(cp,{**board,'matches':[c,c]});self.assertEqual(count(d,day,local),0)
+   save(cp,board)
+   save(sp,{**doc,'matches':[f,f]});self.assertEqual(count(d,day,local),0)
+   save(sp,{**doc,'matches':[f,{**f,'id':'api-basketball-11','sourceMatchId':'11'}]});self.assertEqual(count(d,day,local),0)
+   save(sp,{**doc,'checkedAt':start,'matches':[{**f,'checkedAt':start}]});self.assertEqual(count(d,day,local),0)
+   save(sp,doc);before=(sp.read_bytes(),cp.read_bytes())
+   self.assertEqual(choose(d,DAY,local),day)
+   self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')

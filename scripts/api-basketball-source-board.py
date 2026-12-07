@@ -86,7 +86,44 @@ def spare_history_date(dist,first,local_now,attempts=None):
     if first!=local_now.date().isoformat():return None
     windows={5:range(-7,-1),13:range(-14,-7),21:range(-30,-14)}
     window=windows.get(local_now.hour)
-    return calendar_choice(dist,first,local_now,attempts,window) if window else None
+    if not window:return None
+    # Reuse only this existing spare slot and its original date window.
+    # Prefer a date with confirmed refresh evidence; otherwise retain rotation.
+    candidates=[]
+    for delta in window:
+        day=(local_now.date()+dt.timedelta(days=delta)).isoformat()
+        if day==first:continue
+        count=historical_refresh_candidate_count(dist,day,local_now,attempts)
+        if count:candidates.append((count,day))
+    return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,window)
+
+def historical_refresh_candidate_count(dist,day,now,attempts=None):
+    """Count strictly scoped stale pre-kickoff links for refresh selection only.
+    Prior links are hints, never authorizations to change canonical fields.
+    A prior HTTP attempt after the observation removes its priority boost.
+    """
+    doc,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
+    board,cs=P['read_input'](M['read'],dist/'sports-daily'/'basketball'/(day+'.json.gz'),day,'matches')
+    if ss!='ok' or cs!='ok' or doc.get('provider')!='API-Basketball' or doc.get('source')!=G['SOURCE'] or doc.get('sourceOnly') is not True:return 0
+    stamp=F['instant'](doc.get('checkedAt'))
+    if not stamp or stamp>now:return 0
+    attempted=F['instant'](attempts.get(day)) if isinstance(attempts,dict) else None
+    if attempted and stamp<=attempted<=now:return 0
+    rows=doc['matches'];canonical=board['matches']
+    if any(not isinstance(f.get('sourceMatchId'),str) or not re.fullmatch(r'[1-9][0-9]*',f['sourceMatchId']) or f.get('id')!='api-basketball-'+f['sourceMatchId'] or f.get('date')!=day or f.get('provider')!='API-Basketball' or f.get('source')!=G['SOURCE'] or F['instant'](f.get('checkedAt'))!=stamp or (f.get('canonicalId') is not None and not isinstance(f['canonicalId'],str)) for f in rows):return 0
+    sources=Counter(f['sourceMatchId'] for f in rows)
+    targets=Counter(f['canonicalId'] for f in rows if f.get('canonicalId'))
+    can_counts=Counter(c['id'] for c in canonical)
+    by_id={c['id']:c for c in canonical if can_counts[c['id']]==1}
+    count=0
+    for f in rows:
+        sid=f['sourceMatchId'];mid=f.get('canonicalId');c=by_id.get(mid)
+        if sources[sid]!=1 or not mid or targets[mid]!=1 or not c:continue
+        if f.get('sourceStatus')!='NS' or f.get('status')!='scheduled' or c.get('status')!='completed' or c.get('date')!=day or c.get('sourceConflicts') or F['final'](c) is None:continue
+        start=F['instant'](f.get('start'))
+        if not start or start!=F['instant'](c.get('start')) or start.astimezone(TZ).date().isoformat()!=day or not stamp<start<=now:continue
+        count+=1
+    return count
 
 def calendar_choice(dist,first,local_now,attempts,window):
     today=local_now.date()
