@@ -364,6 +364,45 @@ def quota_pacing(accounts,now):
   result.append(row)
  return result
 
+def actionable_alerts(report):
+ # Read-only current alert set. Stable keys prevent counting the same
+ # issue twice in one report. Do not treat hourly pacing as an incident.
+ alerts={}
+ def add(key,code,severity,**details):
+  alerts[key]={'id':key,'code':code,'severity':severity,**details}
+ for account in report['accounts']:
+  ident=account['id'];sports=account['sports']
+  state=account['state']
+  if state in ('expired','invalid_policy'):
+   add(ident+':policy',state,'critical',account=ident,sports=sports)
+  elif state=='expiry_unconfirmed':
+   add(ident+':policy',state,'warning',account=ident,sports=sports)
+  elif account.get('warning') and state not in ('disabled','not_started'):
+   add(ident+':expiry','expiry_approaching','critical' if account['daysRemaining']<=1 else 'warning',
+       account=ident,sports=sports,daysRemaining=account['daysRemaining'],until=account['expiresAt'])
+  cooldown=account.get('providerCooldown')
+  if cooldown:
+   add(ident+':cooldown',cooldown['reason'],'critical' if cooldown['reason']=='payment_required' else 'warning',
+       account=ident,sports=sports,until=cooldown['until'])
+  for q in account.get('localQuotas') or ([account['localQuota']] if account.get('localQuota') else []):
+   scope=q.get('scope');limit=count_value(q.get('limit'));used=count_value(q.get('used'))
+   if scope not in ('UTC day','UTC day reservations','UTC month reservations','rolling 24h reservations') or not limit or used is None:continue
+   if used>=limit:
+    add(ident+':quota:'+scope,'quota_at_limit','critical',account=ident,sports=sports,scope=scope,used=used,limit=limit)
+   elif used*100>=limit*80:
+    add(ident+':quota:'+scope,'quota_near_limit','warning',account=ident,sports=sports,scope=scope,used=used,limit=limit)
+ for row in report.get('sourceRecoverySummary',[]):
+  sport=row['sport'];provider=row['provider']
+  if provider=='SportsAPI' and sport=='badminton' and 'sportsapi_badminton:cooldown' in alerts:
+   continue # known account cooldown already explains the interruption
+  if row['openFailure']:
+   add(sport+':'+provider+':recovery','recovery_unconfirmed','warning',sports=[sport],provider=provider,
+       lastSuccessfulAt=row['lastSuccessfulAt'],observedAt=row['lastSnapshotAt'])
+  elif row['stale']:
+   add(sport+':'+provider+':stale','stale_observation','warning',sports=[sport],provider=provider,
+       lastSuccessfulAt=row['lastSuccessfulAt'],observedAt=row['lastSnapshotAt'])
+ return sorted(alerts.values(),key=lambda a:(a['severity']!='critical',a['id']))
+
 def write_report(rows,now,root=ROOT):
  try:board=json.loads((root/'dist/sports-daily/index.json').read_text())
  except (OSError,ValueError):board={}
@@ -403,6 +442,7 @@ def write_report(rows,now,root=ROOT):
  report['sourcePerformanceDaily']=performance_by_day(report['sourceHistory'],now)
  report['sourceCoverageComparison']=coverage_comparison(board,now)
  report['quotaPacing']=quota_pacing(report['accounts'],now)
+ report['actionableAlerts']=actionable_alerts(report)
  report['sourceHistoryBasis']='observed dated board snapshots, not individual requests or uptime; last 7 days, up to 168 samples per sport'
  tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');tmp.replace(dest)
  return report

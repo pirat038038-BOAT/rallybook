@@ -232,3 +232,32 @@ assert p['linearScenario'] is None and p['remainingDays']==28.5
 assert p['resetAt']=='2028-03-01T00:00:00+00:00'
 assert not Q([{'id':'sportsapi_badminton'}],stamp)
 print('PASS: UTC monthly pacing, leap month, unknown ledgers, hypothetical cap and first-day guard')
+
+# Current alert set is actionable and deduplicated, not a notification
+# delivery log. Hourly quota exhaustion is normal pacing, not an incident.
+A=P['actionable_alerts']
+future=(now+dt.timedelta(hours=24)).isoformat()
+accounts=[
+ {'id':'sportsapi_badminton','sports':['badminton'],'state':'eligible_under_existing_gates','providerCooldown':{'reason':'payment_required','until':future},'localQuota':{'scope':'UTC day','limit':90,'used':9}},
+ {'id':'sportradar_badminton','sports':['badminton'],'state':'expiry_unconfirmed'},
+ {'id':'moviodds','sports':['tennis','football'],'state':'eligible_under_existing_gates','localQuotas':[{'scope':'UTC hour reservations','limit':5,'used':5},{'scope':'UTC day reservations','limit':120,'used':96},{'scope':'UTC month reservations','limit':4000,'used':None}]},
+ {'id':'badmintonapi','sports':['badminton'],'state':'eligible_under_existing_gates','warning':'expires_within_1_days','daysRemaining':1,'expiresAt':future},
+ {'id':'tennis_rapidapi','sports':['tennis'],'state':'disabled','warning':'expires_within_1_days','daysRemaining':1,'expiresAt':future}]
+recovery=[{'sport':'badminton','provider':'SportsAPI','openFailure':True,'stale':False,'lastSuccessfulAt':None,'lastSnapshotAt':now.isoformat()},
+ {'sport':'football','provider':'ESPN','openFailure':False,'stale':True,'lastSuccessfulAt':None,'lastSnapshotAt':now.isoformat()},
+ {'sport':'tennis','provider':'TennisExplorer listing','openFailure':True,'stale':True,'lastSuccessfulAt':None,'lastSnapshotAt':now.isoformat()}]
+alerts=A({'accounts':accounts,'sourceRecoverySummary':recovery})
+by={x['id']:x for x in alerts}
+assert len(alerts)==6
+assert by['sportsapi_badminton:cooldown']['code']=='payment_required'
+assert by['badmintonapi:expiry']['severity']=='critical'
+assert by['moviodds:quota:UTC day reservations']['code']=='quota_near_limit'
+assert 'moviodds:quota:UTC hour reservations' not in by
+assert 'badminton:SportsAPI:recovery' not in by
+assert 'tennis_rapidapi:expiry' not in by
+assert by['football:ESPN:stale']['code']=='stale_observation'
+assert by['tennis:TennisExplorer listing:recovery']['code']=='recovery_unconfirmed'
+assert len({x['id'] for x in alerts})==len(alerts)
+assert A({'accounts':[]})==[]
+assert A({'accounts':[{'id':'badmintonapi','sports':['badminton'],'state':'expired'}]})[0]['severity']=='critical'
+print('PASS: actionable alerts, normal hourly pacing excluded, payment deduplication, expiry and source evidence')
