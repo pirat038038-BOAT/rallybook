@@ -74,3 +74,7 @@ The dashboard retains at most seven days and 168 distinct dated board snapshots 
 ## Source recovery monitor
 
 Within the retained seven-day history, an all-failed snapshot opens a failure episode. Repeated failures do not start another episode. Only a subsequent all-ok snapshot of the same sport and provider closes it. Partial, mixed, deferred, unconfigured or missing reports do not establish recovery. The monitor shows the latest observed failure, recovery and success, counts episodes and observed recoveries, and flags observations more than two hours old as of report generation. The dashboard can filter by sport and show only sources needing attention. These counts are bounded by retained evidence and do not measure outage duration, actual API calls, or uptime. No network retries or automatic reactivation are introduced.
+
+## Daily source performance chart
+
+The dashboard compares observed source snapshot statuses by sport, provider, and Bangkok calendar date over the latest seven calendar dates. Each stacked bar uses the four mutually exclusive counts (all-ok, partial/mixed, all-failed, deferred/unconfigured) divided by the observed sample total for that date. Missing dates are omitted, not assigned zero or success. Exact counts and all-ok share accompany the bars; selectors filter sport and provider. This measures the composition of retained source observations, not API uptime, individual HTTP requests, or worldwide fixture/price coverage. No additional requests or schedules are introduced.
