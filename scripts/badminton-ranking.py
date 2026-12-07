@@ -84,18 +84,24 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
  try:
   rows=read(store)
   doc=json.loads(store.read_text(encoding='utf-8')) if store.exists() else {}
-  old=doc.get('inboxReceipts',{})
-  if not isinstance(old,dict):raise ValueError('Invalid inbox receipts')
-  for name,r in old.items():
-   if not isinstance(name,str) or not isinstance(r,dict) or r.get('status') not in ('accepted','rejected') or type(r.get('sequence')) is not int or r['sequence']<1 or (r.get('sha256') is not None and not re.fullmatch(r'[0-9a-f]{64}',r['sha256'])):raise ValueError('Invalid inbox receipt')
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
   return [],{'status':'failed','files':0,'acceptedFiles':0,'rejected':[{'file':store.name,'reason':'Stored ranking archive invalid: '+type(e).__name__}],'newObservations':0,'storedObservations':None}
+ # Receipts are disposable scheduling metadata, not ranking observations.
+ # A malformed receipt must not erase an otherwise readable archive.
+ old=doc.get('inboxReceipts',{})
+ repaired=False
+ try:
+  if not isinstance(old,dict):raise ValueError('Invalid inbox receipts')
+  for name,r in old.items():
+   if not isinstance(name,str) or not isinstance(r,dict) or r.get('status') not in ('accepted','rejected') or type(r.get('sequence')) is not int or r['sequence']<1 or (r.get('sha256') is not None and not re.fullmatch(r'[0-9a-f]{64}',r['sha256'])) or (r['status']=='accepted' and not r.get('sha256')):raise ValueError('Invalid inbox receipt')
+ except (ValueError,TypeError,KeyError,AttributeError):
+  old={};repaired=True
  existing=rows
  report={'status':'not_configured','files':0,'acceptedFiles':0,'rejected':[],'newObservations':0,'storedObservations':len(rows),
-  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox'}
- if not folder.exists():return rows,report
- files=sorted(folder.glob('*.json'));report['files']=len(files)
- if not files:return rows,report
+  'checkedFiles':0,'unchangedFiles':0,'pendingNewFiles':0,'deferredRecheckFiles':0,'mode':'incremental_inbox','receiptReset':repaired}
+ files=sorted(folder.glob('*.json')) if folder.exists() else []
+ report['files']=len(files)
+ if not files and not repaired:return rows,report
  # Previously accepted receipts are valid only for the exact archive
  # written in the same transaction. Ordinary manual writes drop receipts
  # and therefore trigger a safe rescan.
@@ -132,11 +138,11 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
  report['rejected']=[{'file':name,'reason':r.get('reason','Invalid export')} for name,r in sorted(receipts.items()) if r['status']=='rejected']
  report['pendingNewFiles']=len(files)-len(receipts)
  report['deferredRecheckFiles']=max(0,len(files)-report['checkedFiles']-report['pendingNewFiles'])
- report.update(status='partial' if report['pendingNewFiles'] or (report['rejected'] and report['acceptedFiles']) else 'failed' if report['rejected'] else 'ok',
+ report.update(status='partial' if report['pendingNewFiles'] or (report['rejected'] and report['acceptedFiles']) else 'failed' if report['rejected'] else 'ok' if files else 'not_configured',
   newObservations=len(rows)-len(existing),storedObservations=len(rows))
  # A receipt is a previous check, not a claim that every file was
  # reread this hour. Persist receipt rotation even if no new rows arrive.
- if rows!=existing or receipts!=old:
+ if repaired or rows!=existing or receipts!=old:
   store.parent.mkdir(parents=True,exist_ok=True)
   tmp=store.with_suffix('.tmp')
   tmp.write_text(json.dumps({'rows':rows,'inboxReceipts':receipts},ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(store)
