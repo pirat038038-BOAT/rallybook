@@ -3258,3 +3258,30 @@ with tempfile.TemporaryDirectory() as tmp:
  result=intake({'matches':[source]},'football',stamp,dist)
  assert result['status']=='ok' and result['imported'] is True and result['sourceMatches']==1
 print('PASS automatic football collection retains last-good state for unusable provider snapshots')
+
+# A corrupt primary date must not abort the next normal football intake.
+# Preserve affected overlays and archive bytes while processing healthy dates.
+with tempfile.TemporaryDirectory() as tmp:
+ dist=pathlib.Path(tmp);stamp=M['instant']('2026-12-07T03:00:00Z')
+ base_dir=dist/'sports-daily'/'football';bad_day='2026-12-08';good_day='2026-12-10'
+ bad=base_dir/(bad_day+'.json.gz');bad.parent.mkdir(parents=True);bad.write_bytes(b'invalid gzip')
+ blocked=dict(id='blocked-date',home='Blocked Home',away='Blocked Away',league='Test League',kickoff_utc=bad_day+'T12:00:00Z',in_play=False)
+ healthy=dict(id='healthy-date',home='Healthy Home',away='Healthy Away',league='Test League',kickoff_utc=good_day+'T12:00:00Z',in_play=False)
+ row=dict(id='espn-football-healthy',a=healthy['home'],b=healthy['away'],competition=healthy['league'],start=healthy['kickoff_utc'])
+ p=base_dir/(good_day+'.json.gz');M['save'](p,dict(sport='football',date=good_day,matches=[row]))
+ overlay=dist/'moviodds-daily'/'football'/(bad_day+'.json.gz')
+ M['save'](overlay,dict(sport='football',date=bad_day,matches=[M['valid_supplemental'](blocked,'football',stamp)]))
+ h=dist/'odds-history'/'football'/(bad_day+'.json.gz')
+ M['save'](h,dict(sport='football',date=bad_day,records=[]))
+ before=(bad.read_bytes(),p.read_bytes(),overlay.read_bytes(),h.read_bytes())
+ result=M['import_collected_board']({'matches':[blocked,healthy]},'football',stamp,dist)
+ assert result['status']=='ok' and result['matched']==1
+ assert result['failedPrimaryDateFiles']==1 and result['primaryUnavailableRows']==1
+ assert result['unmatchedReasons']['primary_board_unavailable']==1
+ assert (bad.read_bytes(),p.read_bytes(),overlay.read_bytes(),h.read_bytes())==before
+ # Next ordinary collection automatically resumes after the primary board heals.
+ M['save'](bad,dict(sport='football',date=bad_day,matches=[dict(id='espn-football-healed',a=blocked['home'],b=blocked['away'],competition=blocked['league'],start=blocked['kickoff_utc'])]))
+ recovered=M['import_collected_board']({'matches':[blocked,healthy]},'football',stamp,dist)
+ assert recovered['matched']==2 and recovered['failedPrimaryDateFiles']==0 and recovered['primaryUnavailableRows']==0
+ assert M['read'](overlay,{})['matches']==[]
+print('PASS automatic football intake isolates damaged dates and resumes after the next valid refresh')
