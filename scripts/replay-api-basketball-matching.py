@@ -144,6 +144,41 @@ def retained_refresh_priority(day,checked_at,prior,current,source_rows,canonical
             'suggestedScope':{'endpoint':'games','date':day} if ids else None,
             'countsReconciled':sum(counts.values())==len(lost) and sum(groups.values())==len(ids)}
 
+def budgeted_refresh_preview(replays,slots):
+    """Rank date-level refresh candidates within a hypothetical request cap.
+    A date is one proposed games scope, not a guarantee of one billed call.
+    Exclude ambiguous cross-date source IDs and never execute any request.
+    """
+    if type(slots) is not int or not 0<=slots<=3:raise ValueError('preview slots must be 0..3')
+    dates=Counter(r.get('date') for r in replays)
+    scopes={};excluded=Counter()
+    for r in replays:
+        day=r.get('date');q=r.get('retainedRefreshPriority')
+        if dates[day]!=1:
+            excluded['duplicate_date_report']+=1;continue
+        if not isinstance(q,dict) or q.get('countsReconciled') is not True or q.get('reviewOnly') is not True:
+            excluded['missing_or_unreconciled_audit']+=1;continue
+        ids=q.get('candidateSourceIds')
+        if not isinstance(day,str) or not isinstance(ids,list) or any(not isinstance(i,str) or not re.fullmatch(r'[1-9][0-9]*',i) for i in ids) or len(set(ids))!=len(ids) or q.get('refreshCandidateCount')!=len(ids) or q.get('date')!=day:
+            excluded['invalid_candidate_scope']+=1;continue
+        if not ids:continue
+        if q.get('suggestedScope')!={'endpoint':'games','date':day}:
+            excluded['invalid_candidate_scope']+=1;continue
+        scopes[day]=ids
+    seen=Counter(i for ids in scopes.values() for i in ids)
+    ambiguous=sorted(i for i,n in seen.items() if n>1)
+    entries=[]
+    for day,ids in scopes.items():
+        unique=sorted(i for i in ids if seen[i]==1)
+        if unique:entries.append({'date':day,'endpoint':'games','candidateCount':len(unique),'sourceIds':unique})
+    entries.sort(key=lambda e:(e['candidateCount'],e['date']),reverse=True)
+    selected=entries[:slots];deferred=entries[slots:]
+    return {'reviewOnly':True,'hypotheticalDateSlots':slots,'selected':selected,'deferred':deferred,
+            'selectedCandidateCount':sum(e['candidateCount'] for e in selected),
+            'deferredCandidateCount':sum(e['candidateCount'] for e in deferred),
+            'crossDateAmbiguousSourceIds':ambiguous,'excludedReports':dict(sorted(excluded.items())),
+            'quotaVerified':False,'requestsExecuted':0}
+
 def coverage_breakdown(source,links,group):
     totals={}
     for row in source:
@@ -441,22 +476,40 @@ def self_test():
     assert priority([f],[c],current=old)['suggestedScope'] is None
     print('PASS retained refresh priority: timestamp, exact kickoff, unique target and valid final')
 
+    def candidate_report(day,ids):
+        return {'date':day,'retainedRefreshPriority':{'date':day,'countsReconciled':True,'reviewOnly':True,'candidateSourceIds':ids,'refreshCandidateCount':len(ids),'suggestedScope':{'endpoint':'games','date':day}}}
+    reports=[candidate_report('2026-12-05',['1','2','3']),candidate_report('2026-12-06',['4','5']),candidate_report('2026-12-07',['6','7'])]
+    preview=budgeted_refresh_preview(reports,1)
+    assert preview['selected'][0]['date']=='2026-12-05' and preview['selectedCandidateCount']==3 and preview['deferredCandidateCount']==4
+    assert budgeted_refresh_preview(reports,2)['selected'][1]['date']=='2026-12-07'
+    assert budgeted_refresh_preview(reports,0)['selected']==[]
+    assert preview['requestsExecuted']==0 and preview['quotaVerified'] is False
+    overlap=budgeted_refresh_preview([reports[0],candidate_report('2026-12-06',['3','4'])],3)
+    assert overlap['crossDateAmbiguousSourceIds']==['3'] and overlap['selectedCandidateCount']==3
+    assert budgeted_refresh_preview([reports[0],reports[0]],1)['selected']==[]
+    assert budgeted_refresh_preview([candidate_report('2026-12-05',['1','1'])],1)['selected']==[]
+    assert budgeted_refresh_preview([{'date':'2026-12-05'}],1)['excludedReports']=={'missing_or_unreconciled_audit':1}
+    print('PASS budgeted refresh preview: cap, deterministic ranking and cross-date ambiguity')
+
     print('PASS replay coverage breakdown and fingerprints')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--baseline');parser.add_argument('--require-no-regression',action='store_true')
     parser.add_argument('--self-test',action='store_true')
+    parser.add_argument('--refresh-preview-slots',type=int,choices=range(4),default=1,help='Hypothetical date-scope cap; never makes API calls')
     args=parser.parse_args()
     if args.self_test:self_test();raise SystemExit(0)
     baseline=baseline_resolver(args.baseline) if args.baseline else None
     if args.require_no_regression and not baseline:parser.error('baseline required')
     self_test()
-    compared=0;regressions=0
+    compared=0;regressions=0;reports=[]
     for path in sorted((ROOT/'dist'/'basketball-api').glob('????-??-??.json.gz'))[-3:]:
         result=replay(path.name[:10],baseline)
+        reports.append(result)
         print('BASKETBALL_REPLAY '+json.dumps(result,ensure_ascii=True),flush=True)
         comparison=result.get('controlledComparison')
         if comparison:
             compared+=1;regressions+=comparison['lost']+comparison['changedIdentityOrOrientation']
+    print('BASKETBALL_REFRESH_PREVIEW '+json.dumps(budgeted_refresh_preview(reports,args.refresh_preview_slots),ensure_ascii=True),flush=True)
     if args.require_no_regression and (not compared or regressions):raise SystemExit('Basketball controlled replay did not preserve previous mappings')
