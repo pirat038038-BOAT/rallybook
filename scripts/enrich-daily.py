@@ -243,7 +243,17 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             report['retainedEvidenceFields']+=n
             report['filledFields']+=n
     today_gap={v['edition']:v['missingMatches'] for v in metadata_gap_report(today_docs,today)['linkedEditionGaps']}
-    ready=[]
+    # Even complete court/prize editions may still lack explicit match rounds.
+    # Only use spare slots after the existing metadata lanes have been filled.
+    round_gaps={}
+    for doc in today_docs:
+        for row in doc.get('matches',[]):
+            event=doc.get('events',{}).get(row[2],{})
+            edition=exact_edition(event)
+            if not edition or '/utr-' in edition or len(row)<17 or not isinstance(row[16],dict):continue
+            if row[9] not in (None,'','-') or (row[16].get('matchFields') or {}).get('round'):continue
+            round_gaps.setdefault(edition,set()).add(row[0])
+    ready=[];round_ready=[]
     for u,group in groups.items():
         records=list(group.values())
         # Explicit per-field source overrides are manually verified exact
@@ -258,7 +268,8 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             n=apply_exact_metadata(e,cached)
             report['consensusEvidenceFields']+=n
             report['filledFields']+=n
-        if all(verified_surface(e) and valid_prize(e) for e in records):continue
+        round_only=all(verified_surface(e) and valid_prize(e) for e in records)
+        if round_only and not round_gaps.get(u):continue
         times=[]
         for e in records:
             try:
@@ -268,7 +279,9 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
         last=max(times,default=None)
         if last and now-last<dt.timedelta(hours=6):
             report['cooldown']+=1;continue
-        ready.append((last.timestamp() if last else float('-inf'),-weights[u],u))
+        entry=(last.timestamp() if last else float('-inf'),-weights[u],u)
+        if round_only:round_ready.append(entry)
+        else:ready.append(entry)
     ready.sort();report['deferred']=max(0,len(ready)-limit)
     # Reserve two of eight requests for historical editions; unused slots
     # transfer to the other queue. Current fixtures retain priority.
@@ -281,6 +294,11 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     chosen=priority+[v for v in near if v not in priority][:near_limit-len(priority)]+history[:reserve]
     remaining=[v for v in near+history if v not in chosen]
     chosen+=remaining[:max(0,limit-len(chosen))]
+    round_ready.sort(key=lambda v:(-len(round_gaps[v[2]]),v[0],v[2]))
+    spare=round_ready[:max(0,limit-len(chosen))]
+    chosen+=spare
+    report['roundOnlySelected']=len(spare)
+    report['roundOnlyDeferred']=len(round_ready)-len(spare)
     selected=[v[2] for v in chosen]
     report['recentSelected']=sum(u in recent for u in selected);report['historicalSelected']=sum(u not in recent for u in selected)
     report['todaySelected']=sum(bool(today_gap.get(u)) for u in selected)
