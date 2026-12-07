@@ -2413,20 +2413,29 @@ def football_retained_mapping_replay(doc,dist,stamp):
   context_fields.update(fields.keys())
   sources.append({'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc'],**fields})
   original[sid]=e;dates.update(day+dt.timedelta(days=n) for n in (-1,0,1))
- rows=[];files=0;usable_dates=set()
+ rows=[];files=0;usable_dates=set();board_quality=[]
  for day in sorted(dates):
   if not -1<=(day-current).days<=120:continue
-  path=dist/'sports-daily'/'football'/(day.isoformat()+'.json.gz')
-  if not path.exists():continue
-  data=read(path,{})
-  if data.get('sport')!='football' or data.get('date')!=day.isoformat() or not isinstance(data.get('matches'),list):continue
-  files+=1;usable_dates.add(day)
+  date=day.isoformat()
+  path=dist/'sports-daily'/'football'/(date+'.json.gz')
+  if not path.exists():
+   board_quality.append({'date':date,'state':'missing'});continue
+  try:data=read(path,{})
+  except (OSError,EOFError,ValueError,TypeError):
+   board_quality.append({'date':date,'state':'unreadable'});continue
+  if not isinstance(data,dict) or data.get('sport')!='football' or data.get('date')!=date or not isinstance(data.get('matches'),list):
+   board_quality.append({'date':date,'state':'invalid_board'});continue
+  files+=1;usable_dates.add(day);accepted=0;rejected=Counter()
   for r in data['matches']:
-   if not isinstance(r,dict) or not r.get('id'):continue
+   if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'].strip():
+    rejected['invalid_identity']+=1;continue
    t=instant(r.get('start'))
-   if not t or t.astimezone(TZ).date()!=day:continue
-   if (day-current).days>90 and (r.get('provider')!='ESPN' or r.get('kickoffConfirmed') is not True or r.get('time')!=t.astimezone(TZ).strftime('%H:%M') or r.get('status')!='scheduled' or r.get('sourceConflicts')):continue
-   rows.append(r)
+   if not t or t.astimezone(TZ).date()!=day:
+    rejected['invalid_or_wrong_date']+=1;continue
+   if (day-current).days>90 and (r.get('provider')!='ESPN' or r.get('kickoffConfirmed') is not True or r.get('time')!=t.astimezone(TZ).strftime('%H:%M') or r.get('status')!='scheduled' or r.get('sourceConflicts')):
+    rejected['unverified_long_horizon']+=1;continue
+   rows.append(r);accepted+=1
+  board_quality.append({'date':date,'state':'available' if accepted else 'no_eligible_rows','rows':len(data['matches']),'acceptedRows':accepted,'rejectedRows':dict(rejected)})
  valid,links,reasons=resolve_board(sources,rows,'football',{})
  index=mapping_index(rows,'football')
  counts=Counter();gains=Counter();duplicates=Counter();transitions=Counter();failures=Counter();duplicate_leagues=Counter();duplicate_pairs=Counter();duplicate_review=Counter();candidate_horizons=Counter()
@@ -2501,7 +2510,7 @@ def football_retained_mapping_replay(doc,dist,stamp):
   target=(80*len(retained)+99)//100
   scenario={'sourceRows':len(retained),'baselineCombined':baseline,'stableCanonical':stable,'retainedSupplemental':states['supplemental'],'newCandidates':gain,'priorCanonicalNeedsReview':states['matched']-stable,'scenarioCombined':projected,'targetCount':target,'gapTo80':max(0,target-projected),'mode':'conditional_identity_only'}
  return {'mode':'retained_identity_replay_only','sourceCheckedAt':checked.isoformat(),'evaluatedAt':stamp.isoformat(),
-  'sourceRows':len(valid),'primaryDateFiles':files,'counts':dict(counts),'duplicateClasses':dict(duplicates),
+  'sourceRows':len(valid),'primaryDateFiles':files,'primaryBoardQuality':{'scope':'retained replay date files only','states':dict(Counter(e['state'] for e in board_quality)),'dates':board_quality},'counts':dict(counts),'duplicateClasses':dict(duplicates),
   'contextRetainedRows':context_rows,'contextFieldCounts':dict(context_fields),'canonicalTransitions':dict(transitions),'unboundReasons':dict(failures),
   'priorCanonicalReview':{'total':len(prior_review),'entries':sorted(prior_review,key=lambda e:(e['kickoffUtc'],e['sourceMatchId']))[:100],'truncated':len(prior_review)>100},
   'previouslyUnresolvedByLeague':dict(gains.most_common(30)),
