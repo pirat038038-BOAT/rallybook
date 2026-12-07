@@ -2700,6 +2700,42 @@ def football_identity_evidence_summary(doc):
   'leagueNamePairs':sum(e['kind']=='league' for e in rows),'repeatedFixtureEvidencePairs':sum(len(e['fixtures'])>=2 for e in rows),
   'automaticNewAliasPromotion':False,'truncated':bool(evidence.get('truncated')) if isinstance(evidence,dict) else False}
 
+
+def football_identity_reuse_audit(doc,stamp):
+ # Check accumulated evidence against the CURRENT authoritative mapping
+ # rules. Conflicting identities are not new aliases. A league stage may
+ # use a country-specific scope, so never promote a league label globally.
+ report={'mode':'revalidate_existing_rules_only','states':{},'byKind':{},'reviewPairs':[],'reviewTruncated':False,'automaticNewAliasPromotion':False}
+ evidence=doc.get('identityEvidence') if isinstance(doc,dict) else None
+ rows=evidence.get('entries') if isinstance(evidence,dict) else None
+ if not isinstance(rows,list):return report
+ groups=defaultdict(set);valid=[];states=Counter();kinds=defaultdict(Counter);review=[]
+ def label(v):return isinstance(v,str) and 0<len(v.strip())<=160 and not re.search(r'[\x00-\x1f<>]',v)
+ for e in rows:
+  if not isinstance(e,dict) or e.get('kind') not in ('team','league') or not all(label(e.get(k)) for k in ('scope','sourceName','canonicalName')):
+   states['invalid_evidence']+=1;continue
+  hashes=e.get('fixtures');first=instant(e.get('firstSeen'));last=instant(e.get('lastSeen'))
+  if not isinstance(hashes,list) or not 1<=len(hashes)<=3 or not all(isinstance(x,str) and re.fullmatch(r'[0-9a-f]{32}',x) for x in hashes) or not first or not last or not first<=last<=stamp:
+   states['invalid_evidence']+=1;continue
+  kind,scope,a,b=(e[k] for k in ('kind','scope','sourceName','canonicalName'))
+  # Group by normalized source name, then by current scoped canonical key.
+  target=team_key(b,'football',scope) if kind=='team' else league_key(b,'football')
+  key=(kind,scope,textkey(a));groups[key].add(target)
+  valid.append((e,key,target,len(set(hashes))))
+ for e,key,target,n in valid:
+  kind,scope,_=key;a=e['sourceName'];b=e['canonicalName']
+  if len(groups[key])>1:state='conflicting_canonical_keys'
+  elif kind=='league' and (league_key(a,'football')!=scope or scope not in league_keys({'competition':b},'football')):state='context_required'
+  elif kind=='team' and team_key(a,'football',scope)!=target:state='rule_changed'
+  elif n<2:state='single_fixture_evidence'
+  else:state='verified_reusable_existing_rule'
+  states[state]+=1;kinds[kind][state]+=1
+  if state in ('conflicting_canonical_keys','rule_changed','context_required'):
+   review.append({'kind':kind,'scope':scope,'sourceName':a,'canonicalName':b,'state':state,'distinctFixtures':n})
+ review.sort(key=lambda e:(e['state'],e['scope'],e['sourceName'],e['canonicalName']))
+ report.update(states=dict(states),byKind={k:dict(v) for k,v in kinds.items()},reviewPairs=review[:100],reviewTruncated=len(review)>100)
+ return report
+
 def football_recovery_inbox(previous,current,stamp):
  # Retain only absent supplemental identities from recent successful boards.
  # Reappearing IDs (including simulated or changed identities) invalidate old
@@ -2859,7 +2895,7 @@ def report_plan():
  except (OSError,ValueError,TypeError,KeyError,AttributeError):replay=None
  history_health=read(D/'sports-daily'/'football-history-recovery-health.json',{})
  if not isinstance(history_health,dict) or not (history_checked:=instant(history_health.get('checkedAt'))) or history_checked>t:history_health=None
- return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballIdentityEvidence':football_identity_evidence_summary(retained_mapping),'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
+ return {'generatedAt':t.isoformat(),'coverageDate':audit.get('date'),'footballHistoricalRecovery':history_health,'footballMapping':mapping,'footballRetainedReplay':replay,'footballAutomaticRecovery':auto_bridge,'footballIdentityEvidence':football_identity_evidence_summary(retained_mapping),'footballIdentityReuseAudit':football_identity_reuse_audit(retained_mapping,t),'footballApiReadiness':football_api_readiness(read(ROOT/'data/api-football-last-attempt.json',{}),read(ROOT/'data/api-football-quota.json',{}),t,bool(os.environ.get('API_SPORTS_FREE_KEY')),os.environ.get('API_FOOTBALL_FREE_AND_PUBLICATION_APPROVED')=='yes'),'footballSourceFreshness':football_source_freshness(mapping,t),'quotaSlotStatus':quota_slot_status(ledger,t,read(ROOT/'data/free-odds-last-attempt.json',{}),enabled()),'targetPctEachMarket':80,'tennisChanged':True,'tennisMode':'supplement_only','tennisPrimary':'TennisExplorer',
  'moviOdds':{'freePlanAssumption':5000,'internalMonthlyCap':MONTH_CAP,'internalDailyCap':DAY_CAP,'plannedPerHour':5,'reservedThisMonth':sum(len(v) for k,v in ledger['slots'].items() if k.startswith(month)),'enabled':enabled(),'bookmaker':'bet365','scope':'main lines, provider availability'},
  'apiSportsDesignOnly':{'dailyCapPerSport':90,'monthlyMaxPerSport31Days':2790,'reservePerDay':10,'football':'3-4 calls/hour rotating date pages; 2 fixture discovery calls and up to 88 odds pages/day; one or more partial sweeps, not full-market hourly','basketball':'daily league/season batches, source refresh daily','volleyball':'verify league/season endpoint and account limits before activation'},
  'coverage':cov,'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
