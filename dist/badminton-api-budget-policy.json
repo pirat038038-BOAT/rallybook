@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "mode": "free",
+  "monthlyBudgetSatang": 50000,
+  "monthlyRequests": 100,
+  "dailyRequests": 5,
+  "allocations": {
+    "ranking": 5,
+    "ranking_retry": 5,
+    "player_profile": 20,
+    "pair_profile": 10,
+    "competition": 5,
+    "season": 5,
+    "tournament_detail": 10,
+    "match_detail": 15,
+    "history": 10,
+    "reserve": 15
+  },
+  "cacheDays": {
+    "ranking": 7,
+    "player_profile": 90,
+    "pair_profile": 30,
+    "competition": 7,
+    "season": 30,
+    "tournament_detail": 7
+  },
+  "priority": [
+    "ranking",
+    "ranking_retry",
+    "player_profile",
+    "pair_profile",
+    "competition",
+    "season",
+    "tournament_detail",
+    "match_detail",
+    "history",
+    "reserve"
+  ]
+}
