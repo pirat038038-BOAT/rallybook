@@ -1,8 +1,8 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-07T06:09:49.946464+00:00",
-      "reservedHour": "2026-12-07T06",
+      "attemptedAt": "2026-12-07T07:45:17.446812+00:00",
+      "reservedHour": "2026-12-07T07",
       "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
@@ -11,21 +11,21 @@
         "2026-12-07": {
           "moneyline": {
             "missing": 39,
-            "stale": 0,
-            "fresh": 4
+            "stale": 3,
+            "fresh": 0
           },
           "handicap": {
             "missing": 39,
-            "stale": 0,
-            "fresh": 4
+            "stale": 3,
+            "fresh": 0
           },
           "totals": {
-            "missing": 43,
+            "missing": 42,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 43,
+            "missing": 42,
             "stale": 0,
             "fresh": 0
           }
@@ -33,13 +33,13 @@
         "2026-12-08": {
           "moneyline": {
             "missing": 67,
-            "stale": 2,
-            "fresh": 2
+            "stale": 4,
+            "fresh": 0
           },
           "handicap": {
             "missing": 69,
-            "stale": 0,
-            "fresh": 2
+            "stale": 2,
+            "fresh": 0
           },
           "totals": {
             "missing": 71,
@@ -64,14 +64,14 @@
         }
       },
       "gamesDateBackoff": {
-        "2026-12-08": {
+        "2026-12-07": {
           "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-07T04:11:44.208592+00:00"
+          "checkedAt": "2026-12-07T06:09:51.655490+00:00"
         }
       },
-      "targetDate": "2026-12-07",
-      "upcomingCanonical": 43,
-      "missingOrStaleMarketWeight": 328,
+      "targetDate": "2026-12-08",
+      "upcomingCanonical": 71,
+      "missingOrStaleMarketWeight": 562,
       "quotaChecks": [
         {
           "endpoint": "/games",
@@ -82,9 +82,9 @@
       "remaining": 99,
       "gamesResponseIssue": "provider_error_multiple_or_unknown",
       "gamesDateFailure": {
-        "date": "2026-12-07",
+        "date": "2026-12-08",
         "reason": "provider_error_or_invalid_schema",
-        "until": "2026-12-07T09:09:51.655490+00:00"
+        "until": "2026-12-07T10:45:19.027590+00:00"
       },
       "reason": "provider_error_or_invalid_schema"
     }
