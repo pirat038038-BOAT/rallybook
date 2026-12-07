@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'scripts/api-lifecycle.py'
+      - 'scripts/sports-recovery-queue.py'
+      - 'scripts/check-sports-recovery-queue.py'
+      - 'scripts/refresh-sports-daily.py'
       - 'scripts/football-data-free-recovery.py'
       - 'scripts/sportapi-ai-private-fixtures.py'
       - 'scripts/free-odds-supplement.py'
@@ -29,5 +32,6 @@ jobs:
       - run: |
           python3 -m py_compile scripts/api-lifecycle.py scripts/run-github-refresh.py scripts/badminton-sportradar-probe.py scripts/tennis-rapidapi-free-collect.py
           python3 scripts/check-api-lifecycle.py
+          python3 scripts/check-sports-recovery-queue.py
           python3 scripts/badminton-sportradar-probe.py --self-test
           python3 scripts/tennis-rapidapi-free-collect.py --self-test
