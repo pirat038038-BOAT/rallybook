@@ -325,6 +325,10 @@ assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
 assert "history=B['spare_history_date'](D,target_date,local_now,calendar_attempts,blocked)" in source
 assert source.index("blocked=read_games_date_backoff(local_now)") < source.index("history=B['spare_history_date']")
 assert source.index("history=None\n    if history:report['spareHistoricalDate']=history") > source.index("history=B['spare_history_date']")
+assert "calendar_date=B['reserved_calendar_date'](D,target_date,local_now,calendar_attempts,calendar_blocked)" in source
+assert source.index("calendar_blocked=read_games_date_backoff(local_now)") < source.index("calendar_date=B['reserved_calendar_date']")
+assert "if calendar_pause and extended_future_date(calendar_date,local_now):calendar_date=None" in source
+assert "if calendar_date and calendar_date not in read_games_date_backoff(now()):" in source
 print('PASS basketball spare history preserves metadata and odds priority and existing quota')
 
 # A rejected reservation push must never become a provider request.
