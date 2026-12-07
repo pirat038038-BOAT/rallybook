@@ -130,7 +130,7 @@ def recent_result_retry_date(dist,first,local_now,attempts=None,blocked=None):
 def pending_result_count(dist,day,now):
     """Read-only automatic retry evidence, not permission to overwrite scores.
     Track unique linked scheduled/live observations whose canonical event has
-    a verified final, plus independently re-reviewed unlinked NCAA identities.
+    a verified final, plus independently re-reviewed unlinked identities.
     A fresh final from the provider clears this lifecycle retry condition.
     """
     doc,ss=P['read_input'](M['read'],dist/'basketball-api'/(day+'.json.gz'),day,'matches')
@@ -159,6 +159,7 @@ def pending_result_count(dist,day,now):
     # providers disagree on lifecycle. Re-evaluate strong NCAA identities
     # for retry selection only; do not recreate a link from this evidence.
     count+=unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)
+    count+=unlinked_international_pending_count(rows,canonical,day,stamp,now)
     return count
 
 @lru_cache(maxsize=1)
@@ -184,6 +185,61 @@ def unlinked_ncaa_pending_count(rows,canonical,day,stamp,now):
     ids=audit.get('sourceRefreshCandidateIds')
     if audit.get('reviewOnly') is not True or audit.get('countsReconciled') is not True or not isinstance(ids,list) or len(ids)!=audit.get('sourceRefreshCandidateCount') or len(set(ids))!=len(ids):return 0
     return len(eligible.intersection(ids))
+
+def unlinked_international_pending_count(rows,canonical,day,stamp,now):
+    """Exact country/league/team evidence for retry only; no fuzzy auto-links.
+    Competing source rows and occupied or conflicting canonical targets veto
+    a retry candidate. Never alter the existing resolver or published scores.
+    """
+    sources=Counter(f['sourceMatchId'] for f in rows)
+    canonical_ids=Counter(c['id'] for c in canonical)
+    occupied={f['canonicalId'] for f in rows if f.get('canonicalId')}
+    by_time=defaultdict(list)
+    for c in canonical:
+        start=F['instant'](c.get('start'))
+        if start and c.get('date')==day and start.astimezone(TZ).date().isoformat()==day:by_time[start].append(c)
+    claims=defaultdict(set);proposals={}
+    for f in rows:
+        lid=f.get('leagueId')
+        if lid in ('116','423'):continue
+        sid=f['sourceMatchId'];start=F['instant'](f.get('start'))
+        country=M['country_key'](f.get('country'));league=f.get('competition')
+        if not start or start>now or start.astimezone(TZ).date().isoformat()!=day or not country or not all(isinstance(f.get(k),str) and f[k].strip() for k in ('competition','leagueId','season','a','b')):continue
+        if not re.fullmatch(r'[1-9][0-9]*',lid):continue
+        if not all(type(f.get(k)) is int and f[k]>0 for k in ('aId','bId')) or f['aId']==f['bId']:continue
+        scope=(country,lid,league);aliases=I['BASKETBALL_TEAM_ALIASES'].get(scope,{})
+        accepted=[]
+        for side in ('a','b'):
+            name=M['textkey'](f[side]);alias=aliases.get(f[side+'Id'])
+            names={name}
+            if alias and name==M['textkey'](alias[0]):names.add(M['textkey'](alias[1]))
+            accepted.append(names)
+        if any(not all(v) for v in accepted) or accepted[0]&accepted[1]:continue
+        candidates=[]
+        for c in by_time[start]:
+            if M['country_key'](c.get('country'))!=country:continue
+            x,y=(M['textkey'](c.get(k)) for k in ('a','b'))
+            if not x or not y or x==y:continue
+            forward=x in accepted[0] and y in accepted[1];reverse=y in accepted[0] and x in accepted[1]
+            if forward==reverse:continue
+            # Even a competing row with a different league label is a veto.
+            candidates.append(c);claims[c['id']].add(sid)
+        if len(candidates)!=1 or sources[sid]!=1 or f.get('canonicalId') is not None:continue
+        c=candidates[0];mid=c['id']
+        if mid in occupied or canonical_ids[mid]!=1 or c.get('sourceConflicts') or c.get('status')!='completed' or F['final'](c) is None:continue
+        source={'country':f.get('country'),'league':league,'leagueId':lid,'season':f['season']}
+        explicit=c.get('competition') in I['BASKETBALL_SCOPED_LEAGUES'].get(scope,())
+        if not (explicit or I['basketball_country_qualified_league'](source,c)) or not I['basketball_special_scope'](source,c,scope):continue
+        # Restrict this path to explicit men's/neutral league context. Women's
+        # international categories require their own positively scoped review.
+        if M['textkey'](c.get('gender')) not in ('','men','male','m'):continue
+        labels=[M['textkey'](v) for v in (league,c.get('competition'),f['a'],f['b'],c.get('a'),c.get('b'))]
+        if any('women' in v or 'female' in v or 'womens' in v or v.endswith(' w') for v in labels):continue
+        if not M['compatible_context'](source,c):continue
+        scheduled=f.get('sourceStatus')=='NS' and f.get('status')=='scheduled'
+        live=f.get('sourceStatus') in ('Q1','Q2','Q3','Q4','HT','OT','BT','LIVE') and f.get('status')=='live' and stamp>=start
+        if scheduled or live:proposals[sid]=mid
+    return sum(len(claims[mid])==1 for mid in proposals.values())
 
 def historical_refresh_candidate_count(dist,day,now,attempts=None):
     """Count stale pre-kickoff links and strong unlinked NCAA retry evidence.
@@ -212,7 +268,7 @@ def historical_refresh_candidate_count(dist,day,now,attempts=None):
         start=F['instant'](f.get('start'))
         if not start or start!=F['instant'](c.get('start')) or start.astimezone(TZ).date().isoformat()!=day or not stamp<start<=now:continue
         count+=1
-    return count+unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)
+    return count+unlinked_ncaa_pending_count(rows,canonical,day,stamp,now)+unlinked_international_pending_count(rows,canonical,day,stamp,now)
 
 def calendar_choice(dist,first,local_now,attempts,window):
     today=local_now.date()
