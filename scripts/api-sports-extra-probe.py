@@ -511,12 +511,11 @@ def collect_import(sport,stamp):
   if not key:
    if sport=='basketball':
     local_now=now().astimezone(TZ)
-    history=B['spare_history_date'](D,target_date,local_now,calendar_attempts)
+    blocked=read_games_date_backoff(local_now)
+    history=B['spare_history_date'](D,target_date,local_now,calendar_attempts,blocked)
     second=history or B['secondary_date'](target_date,local_now)
-    if history:report['spareHistoricalDate']=history
     if calendar_pause and extended_future_date(second,local_now):
      second=(local_now.date()+dt.timedelta(days=1)).isoformat()
-    blocked=read_games_date_backoff(local_now)
     if second in blocked or second==target_date:
      alternatives=[(local_now.date()+dt.timedelta(days=i)).isoformat() for i in (0,1)]
      second=next((d for d in alternatives if d!=target_date and d not in blocked),None)
@@ -524,6 +523,7 @@ def collect_import(sport,stamp):
       report['status']='games_only_secondary_date_unavailable'
       return report
      history=None
+    if history:report['spareHistoricalDate']=history
     second_games=secondary_basketball_games(sport,second,report,day,B,calendar_attempts,calendar_denials)
     report['secondarySourceBoard']={'date':second,**B['publish'](D,second_games,second,now())}
     report['status']='games_and_spare_history' if history else 'games_only_no_mapped_odds_target'

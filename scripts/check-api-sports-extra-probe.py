@@ -322,6 +322,9 @@ source=(ROOT/'scripts/api-sports-extra-probe.py').read_text()
 assert source.index("if basketball_metadata(games,report,day,bool(key),L):return report") < source.index("history=B['spare_history_date']")
 assert source.index("  if not key:\n   if sport=='basketball':") < source.index("history=B['spare_history_date']") < source.index("  try:odds=fetch(sport,'/odds'")
 assert M['CAP']==2 and M['PUBLIC_DAY_CAP']==48
+assert "history=B['spare_history_date'](D,target_date,local_now,calendar_attempts,blocked)" in source
+assert source.index("blocked=read_games_date_backoff(local_now)") < source.index("history=B['spare_history_date']")
+assert source.index("history=None\n    if history:report['spareHistoricalDate']=history") > source.index("history=B['spare_history_date']")
 print('PASS basketball spare history preserves metadata and odds priority and existing quota')
 
 # A rejected reservation push must never become a provider request.

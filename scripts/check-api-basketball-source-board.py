@@ -386,6 +386,10 @@ class SourceBoard(unittest.TestCase):
    save(sp,{**doc,'checkedAt':start,'matches':[{**f,'checkedAt':start}]});self.assertEqual(count(d,day,local),0)
    save(sp,doc);before=(sp.read_bytes(),cp.read_bytes())
    self.assertEqual(choose(d,DAY,local),day)
+   self.assertEqual(choose(d,DAY,local,blocked={day}),'2026-11-24')
+   self.assertEqual(choose(d,DAY,local,blocked={day,'2026-11-24'}),'2026-11-25')
+   blocked={(local.date()-dt.timedelta(days=i)).isoformat() for i in range(2,8)}
+   self.assertIsNone(choose(d,DAY,local,blocked=blocked))
    self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')

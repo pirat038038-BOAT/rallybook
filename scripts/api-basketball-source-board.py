@@ -78,7 +78,7 @@ def reserved_calendar_date(dist,first,local_now,attempts=None):
     window=range(2,8) if local_now.hour==11 else range(8,15) if today.toordinal()%2==0 else range(15,31)
     return calendar_choice(dist,first,local_now,attempts,window)
 
-def spare_history_date(dist,first,local_now,attempts=None):
+def spare_history_date(dist,first,local_now,attempts=None,blocked=None):
     """Only called after odds and metadata priorities leave a spare request.
     Protect today if the first request was tomorrow; keep yesterday's slot.
     Three existing spare slots sample distinct historical windows.
@@ -90,12 +90,15 @@ def spare_history_date(dist,first,local_now,attempts=None):
     # Reuse only this existing spare slot and its original date window.
     # Prefer a date with confirmed refresh evidence; otherwise retain rotation.
     candidates=[]
+    blocked=blocked or ()
+    eligible=[]
     for delta in window:
         day=(local_now.date()+dt.timedelta(days=delta)).isoformat()
-        if day==first:continue
+        if day==first or day in blocked:continue
+        eligible.append(delta)
         count=historical_refresh_candidate_count(dist,day,local_now,attempts)
         if count:candidates.append((count,day))
-    return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,window)
+    return max(candidates)[1] if candidates else calendar_choice(dist,first,local_now,attempts,eligible)
 
 def historical_refresh_candidate_count(dist,day,now,attempts=None):
     """Count strictly scoped stale pre-kickoff links for refresh selection only.
