@@ -127,6 +127,14 @@ def weekly_publications(directory, week, discipline='singles'):
     return publications
 
 
+def exact_rank_publication_source(source,week,gender,discipline):
+    """Recognize dated current and archived ranking routes, not generic tour pages."""
+    tour='atp-men' if gender=='men' else 'wta-women'
+    root='https://www.tennisexplorer.com/ranking/'+tour+'/'
+    query='?date='+week+'&t='+discipline
+    return source in (root+query,root+week[:4]+'/'+query)
+
+
 def apply_singles_rankings(doc, directory, today):
     if doc['date']>today.isoformat():
         return 0
@@ -139,9 +147,20 @@ def apply_singles_rankings(doc, directory, today):
         date = dt.date.fromisoformat(day)
         week = (date-dt.timedelta(days=date.weekday())).isoformat()
         if week not in publications:
-            publications[week]=weekly_publications(directory,week)
+            publications[week]={g:table for g,table in weekly_publications(directory,week).items()
+                if exact_rank_publication_source(table['source'],week,g,'singles')}
         tables=publications[week]
-        declared=(row[16].get('catalogueTournament') or {}).get('gender') or row[15]
+        if row[16].get('catalogueTournamentConflict'):
+            continue
+        declarations={g for g in ((row[16].get('catalogueTournament') or {}).get('gender'),row[15],
+                      doc['events'].get(row[2],{}).get('gender'),singles_type_gender(doc,row))
+                      if g in ('men','women','mixed')}
+        if len(declarations)>1 or 'mixed' in declarations:
+            continue
+        declared=next(iter(declarations),None)
+        urls=[canonical_profile_url(doc['players'].get(key,{}).get('url')) for key in row[3:5]]
+        if row[3]==row[4] or (urls[0] and urls[0]==urls[1]):
+            continue
         # A known draw can use its own complete publication even if the other
         # tour is unavailable. Unknown gender still requires both tables.
         if declared in ('men','women'):
@@ -150,13 +169,9 @@ def apply_singles_rankings(doc, directory, today):
         elif set(tables)!= {'men','women'}:
             continue
         matched=[]
-        for key in row[3:5]:
-            url=doc['players'].get(key,{}).get('url','')
-            if not re.fullmatch(r'https://www\.tennisexplorer\.com/player/[a-z0-9-]+/?',url):
-                matched.append([])
-                continue
-            matched.append([(gender,table['players'][url.rstrip('/')+'/']) for gender,table in tables.items()
-                            if url.rstrip('/')+'/' in table['players']])
+        for url in urls:
+            matched.append([(gender,table['players'][url]) for gender,table in tables.items()
+                            if url and isinstance(table['players'].get(url),dict)])
         genders={g for hits in matched for g,_ in hits}
         if len(genders)!=1 or (declared in ('men','women') and declared not in genders):
             continue
@@ -984,7 +999,7 @@ def match_rank_gap_audit(doc,directory,today):
             key=(week,draw)
             if key not in cache:
                 cache[key]={g:table for g,table in weekly_publications(directory,week,draw).items()
-                    if table['source']=='https://www.tennisexplorer.com/ranking/'+('atp-men' if g=='men' else 'wta-women')+'/?date='+week+'&t='+draw}
+                    if exact_rank_publication_source(table['source'],week,g,draw)}
             tables=cache[key]
             for team in teams:
                 for p in team:

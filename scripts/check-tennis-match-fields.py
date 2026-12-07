@@ -100,7 +100,7 @@ with TemporaryDirectory() as folder:
     doc['matches'][0][13]=[None,None]
     table={'date':'2026-11-30','complete':True,'discipline':'singles','players':{}}
     for gender in ('men','women'):
-        source='https://www.tennisexplorer.com/ranking/'+gender+'/'
+        source='https://www.tennisexplorer.com/ranking/'+('atp-men' if gender=='men' else 'wta-women')+'/?date=2026-11-30&t=singles'
         ranks={} if gender=='women' else {p['url']:{'rank':i,'country':'TH'} for i,p in enumerate(players.values(),21)}
         fields['save'](folder/('2026-11-30-'+gender+'-singles.json.gz'),dict(table,gender=gender,source=source,players=ranks))
     recover_ranks=fields['apply_singles_rankings']
@@ -124,7 +124,7 @@ with TemporaryDirectory() as folder:
     doc['matches']=[copy.deepcopy(row)]
     doc['matches'][0][13]=[None,None]
     ranks={p['url']:{'rank':i} for i,p in enumerate(players.values(),21)}
-    fields['save'](folder/'2026-11-30-men-singles.json.gz',{'date':'2026-11-30','complete':True,'gender':'men','discipline':'singles','source':'https://www.tennisexplorer.com/ranking/atp-men/','players':ranks})
+    fields['save'](folder/'2026-11-30-men-singles.json.gz',{'date':'2026-11-30','complete':True,'gender':'men','discipline':'singles','source':'https://www.tennisexplorer.com/ranking/atp-men/?date=2026-11-30&t=singles','players':ranks})
     assert fields['apply_singles_rankings'](doc,folder,dt.date(2026,12,3))>0
     assert doc['matches'][0][13]==[21,22]
     doc['matches'][0][13]=[None,None]
@@ -760,3 +760,37 @@ with tempfile.TemporaryDirectory() as tmp:
     r[13]=[1,2];fixture['matches']=[r]
     assert audit()['missingMatches']==0
 print('Passed same-week rank gap audit, missing publications, conflicts and no rank mutation.')
+
+
+# Event gender can recover exact same-week ranks when the opposite tour is missing.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    fixture=copy.deepcopy(doc);fixture['matches']=[copy.deepcopy(row)]
+    r=fixture['matches'][0];r[10]='singles';r[15]='unconfirmed';r[13]=[None,None];r[16]={}
+    fixture['events']['same']={'gender':'men'}
+    urls=['https://www.tennisexplorer.com/player/rank-recover-'+str(i)+'/' for i in range(2)]
+    for key,url in zip(r[3:5],urls):fixture['players'][key]={'url':url}
+    week='2026-11-30'
+    source='https://www.tennisexplorer.com/ranking/atp-men/2026/?date='+week+'&t=singles'
+    publication={'complete':True,'date':week,'gender':'men','discipline':'singles','source':source,
+                 'players':{u:{'rank':i+12} for i,u in enumerate(urls)}}
+    path=directory/(week+'-men-singles.json.gz')
+    def recover():
+        return fields['apply_singles_rankings'](fixture,directory,dt.date(2026,12,5))
+    fields['save'](path,publication)
+    assert recover()==2 and r[13]==[12,13]
+    assert recover()==0
+    r[13]=[None,None];r[16]={}
+    r[15]='women'
+    assert recover()==0
+    r[15]='unconfirmed';r[16]={'catalogueTournamentConflict':{'reason':'test'}}
+    assert recover()==0
+    r[16]={};fixture['players'][r[4]]['url']=urls[0]
+    assert recover()==0
+    fixture['players'][r[4]]['url']=urls[1]
+    fields['save'](path,dict(publication,source='https://www.tennisexplorer.com/ranking/atp-men/'))
+    assert recover()==0
+    fields['save'](path,dict(publication,source=source.replace('2026-11-30','2026-11-23')))
+    assert recover()==0
+    assert r[13]==[None,None]
+print('Passed event-bound match-week singles rank recovery and source/identity conflict guards.')
