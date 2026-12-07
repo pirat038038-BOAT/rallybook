@@ -1069,3 +1069,25 @@ fixture['matches'].append(conflict)
 audit=fields['daily_price_recovery_queue'](fixture)
 assert audit['byStartTime']['conflicting_duplicate']['missing']==1 and audit['known']==1
 print('Passed unique timed/untimed price coverage partitions and optimistic recovery bound.')
+
+
+# New dates need no daily patch for strictly equivalent tour word order.
+for day in ('2026-12-08','2027-01-12'):
+    for title,source_label,gender in [('Copenhagen challenger','Challenger Copenhagen','men'),
+            ('Example City 4 challenger','Challenger Example City 4','men'),
+            ('Example City WTA','WTA Example City','women')]:
+        canonical={'id':'te-998','competition':title,'gender':gender,'discipline':'singles',
+                   'a':'Player Alpha','b':'Player Bravo','start':day+'T09:00:00Z'}
+        offer={'id':'998','home':'Bravo Player','away':'Alpha Player','league':source_label,'kickoff_utc':canonical['start']}
+        idx=prices['mapping_index']([canonical],'tennis')
+        assert prices['smart_bind'](offer,idx,'tennis')['_movioddsReversed']
+        assert prices['smart_bind']({**offer,'kickoff_utc':day+'T09:02:00Z'},idx,'tennis') is None
+        assert prices['smart_bind'](offer,prices['mapping_index']([canonical,{**canonical,'id':'te-999'}],'tennis'),'tennis') is None
+        for changes in ({'gender':'women' if gender=='men' else 'men'},{'discipline':'doubles'},{'a':'Alpha P.'}):
+            wrong={**canonical,**changes}
+            assert prices['smart_bind'](offer,prices['mapping_index']([wrong],'tennis'),'tennis') is None
+        if ' 4 ' in source_label or source_label.endswith(' 4'):
+            assert prices['smart_bind']({**offer,'league':source_label.replace(' 4','')},idx,'tennis') is None
+        qualified={**canonical,'competition':title.replace(' challenger',' qualifying challenger').replace(' WTA',' qualifying WTA')}
+        assert prices['smart_bind'](offer,prices['mapping_index']([qualified],'tennis'),'tennis') is None
+print('Passed date-independent explicit tour label word order, preserved edition numbers, draw and uniqueness safeguards.')
