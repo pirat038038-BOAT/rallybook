@@ -369,6 +369,7 @@ with tempfile.TemporaryDirectory() as tmp:
  assert R['ingest_exports'](today,inbox,store)[1]['unchangedFiles']==1
  # Without a verified backup, an unreadable archive remains untouched.
  R['backup_path'](store).unlink()
+ R['previous_backup_path'](store).unlink(missing_ok=True)
  store.write_text('invalid json')
  before=store.read_bytes()
  rows,h=R['ingest_exports'](today,inbox,store)
