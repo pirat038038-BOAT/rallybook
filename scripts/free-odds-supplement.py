@@ -1234,6 +1234,47 @@ def source_signature(m):
 def fixture_signature(r):
  t=instant(r.get('start'))
  return {'a':r.get('a'),'b':r.get('b'),'competition':r.get('competition'),'startUtc':t.isoformat() if t else None}
+def volleyball_mapping_memory(previous,valid,links,errors,stamp):
+ # Retain verified exact event evidence across hourly boards, not prices or
+ # auto-approved aliases. Each current observation is independently resolved.
+ # Missing source events are not failures; reused IDs and changed signatures
+ # begin a new evidence series. This ledger is never used to authorize a link.
+ old=previous.get('mappingMemory',{}) if isinstance(previous,dict) else {}
+ entries=old.get('entries',{}) if isinstance(old,dict) else {}
+ if not isinstance(entries,dict):entries={}
+ kept={};counts=Counter()
+ for sid,v in entries.items():
+  if not isinstance(v,dict):continue
+  last=instant(v.get('lastSeenAt'))
+  if not last or not 0<=(stamp-last).total_seconds()<=7*86400:continue
+  kept[sid]={**v,'currentState':'not_returned'}
+ by_id=Counter(str(m['id']) for m in valid)
+ for m in valid:
+  sid=str(m['id'])
+  if by_id[sid]!=1:
+   kept.pop(sid,None)
+   continue
+  source=source_signature(m);row=links.get(sid)
+  previous_entry=kept.get(sid,{})
+  if row:
+   proof={'source':source,'matchId':row['id'],'fixture':fixture_signature(row),'reversed':row['_movioddsReversed']}
+   same=all(previous_entry.get(k)==v for k,v in proof.items())
+   previous_count=previous_entry.get('verifiedObservations',0)
+   if type(previous_count) is not int or previous_count<1:previous_count=0
+   prior=instant(previous_entry.get('lastVerifiedAt')) if same else None
+   repeated=bool(prior and prior<stamp and previous_count)
+   count=previous_count+1 if repeated else previous_count if prior==stamp and previous_count else 1
+   kept[sid]={**proof,'firstVerifiedAt':previous_entry.get('firstVerifiedAt') if (repeated or prior==stamp) and instant(previous_entry.get('firstVerifiedAt')) else stamp.isoformat(),'lastVerifiedAt':stamp.isoformat(),'lastSeenAt':stamp.isoformat(),'verifiedObservations':count,'currentState':'revalidated' if count>1 else 'verified_new'}
+  elif previous_entry and previous_entry.get('source')==source:
+   kept[sid]={**previous_entry,'lastSeenAt':stamp.isoformat(),'currentState':'needs_revalidation','reason':errors.get(sid,'no_current_verified_binding')}
+  else:
+   kept.pop(sid,None)
+ # Bound storage; prioritize currently returned and recently observed links.
+ ordered=sorted(kept,key=lambda sid:(kept[sid]['currentState']!='not_returned',kept[sid]['lastSeenAt'],sid),reverse=True)[:2000]
+ retained={sid:kept[sid] for sid in ordered}
+ counts.update(v['currentState'] for v in retained.values())
+ return {'version':1,'checkedAt':stamp.isoformat(),'retentionDays':7,'maxEntries':2000,'entries':retained,'stateCounts':dict(counts),'basis':'Current binding revalidated independently on each board; not-returned and needs-revalidation entries cannot authorize odds.'}
+
 def approved_bind(m,rows,approvals,sport):
  # A reviewed ID link is only valid for the exact recorded identity on both
  # sides, not for future reuse of provider IDs or names. No approvals are
@@ -2088,6 +2129,10 @@ def import_board(payload,sport,stamp,dist=D):
    mapping_doc['duplicateReview']=football_duplicate_review_report(catalog)
    mapping_doc['doubleChanceAudit']=football_double_chance_summary(catalog,day)
    mapping_doc['sourceContextShapeAudit']=football_context_shape_audit(valid)
+  if sport=='volleyball':
+   try:previous=read(ROOT/'data'/'moviodds-mapping'/'volleyball.json',{})
+   except (OSError,ValueError,TypeError):previous={}
+   mapping_doc['mappingMemory']=volleyball_mapping_memory(previous,valid,links,link_errors,stamp)
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])
