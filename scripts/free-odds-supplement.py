@@ -2088,6 +2088,14 @@ def import_board(payload,sport,stamp,dist=D):
    mapping_doc['duplicateReview']=football_duplicate_review_report(catalog)
    mapping_doc['doubleChanceAudit']=football_double_chance_summary(catalog,day)
    mapping_doc['sourceContextShapeAudit']=football_context_shape_audit(valid)
+   # The existing mapping file is already persisted by the refresh workflow.
+   # Retain absent supplemental candidates even when the new board overwrites
+   # sourceCatalog; do not mix them into the current board's coverage.
+   try:
+    previous=read(ROOT/'data'/'moviodds-mapping'/'football.json',{})
+    mapping_doc['automaticRecoveryInbox']=football_recovery_inbox(previous,mapping_doc,stamp)
+   except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):
+    mapping_doc['automaticRecoveryInbox']=[]
   save(ROOT/'data'/'moviodds-mapping'/(sport+'.json'),mapping_doc)
  if sport=='football':
   counts['rawSourceMatches']=len(payload['matches'])
@@ -2586,6 +2594,52 @@ def football_mapping_summary(doc):
          'catalogued':len(retained)+excluded,'excludedSimulated':excluded,'states':dict(states),'catalogQuality':{'malformedRows':malformed,'unknownStateRows':unknown,'validStateRows':len(retained)-malformed-unknown},'recoveryPartition':football_recovery_partition(retained)}
 
 
+
+def football_recovery_inbox(previous,current,stamp):
+ # Retain only absent supplemental identities from recent successful boards.
+ # Reappearing IDs (including simulated or changed identities) invalidate old
+ # evidence. This inbox is not a provider board or a coverage denominator.
+ if not isinstance(previous,dict) or previous.get('sport')!='football' or not isinstance(current,dict) or current.get('sport')!='football':return []
+ latest=current.get('sourceCatalog');old=previous.get('sourceCatalog')
+ if not isinstance(latest,list) or not isinstance(old,list):return []
+ blocked=set()
+ for e in latest+(current.get('excludedSimulated') if isinstance(current.get('excludedSimulated'),list) else []):
+  if not isinstance(e,dict) or not isinstance(e.get('sourceMatchId'),str) or not e['sourceMatchId'].strip():return []
+  blocked.add(e['sourceMatchId'])
+ # Only source IDs absent from the latest board are carried forward.
+ # Preserve original observation time instead of extending it each run.
+ prior=previous.get('automaticRecoveryInbox',[])
+ if not isinstance(prior,list):return []
+ candidates=[(e,previous.get('checkedAt')) for e in old]+[(e,e.get('retainedCheckedAt') if isinstance(e,dict) else None) for e in prior]
+ pending={};conflicted=set()
+ for e,observed in candidates:
+  if not isinstance(e,dict) or e.get('state')!='supplemental':continue
+  sid=e.get('sourceMatchId');t=instant(observed);kick=instant(e.get('kickoffUtc'))
+  if not isinstance(sid,str) or not sid.strip() or sid in blocked or not t or not 0<=(stamp-t).total_seconds()<=48*3600 or not kick:continue
+  if not -2<=(kick.astimezone(TZ).date()-stamp.astimezone(TZ).date()).days<=4:continue
+  if not all(isinstance(e.get(k),str) and e[k].strip() for k in ('home','away','league')) or simulated_football(e.get('league')):continue
+  ctx=e.get('sourceContext');ctx=football_source_context(ctx if isinstance(ctx,dict) else {})
+  if ctx.get('sourceConflicts') or ctx.get('kickoffConfirmed') is False:continue
+  m={'id':sid,'home':e['home'],'away':e['away'],'league':e['league'],'kickoff_utc':e['kickoffUtc']}
+  if e.get('supplementalId')!=supplemental_id('football',m):continue
+  row={k:e[k] for k in ('sourceMatchId','home','away','league','kickoffUtc','state','supplementalId')}
+  row.update(sourceContext=ctx,retainedCheckedAt=t.isoformat())
+  if sid in pending:
+   other=pending[sid]
+   if any(other[k]!=row[k] for k in row if k!='retainedCheckedAt'):conflicted.add(sid)
+   elif t>instant(other['retainedCheckedAt']):pending[sid]=row
+  else:pending[sid]=row
+ out=[pending[k] for k in sorted(pending) if k not in conflicted]
+ return out if len(out)<=2000 else []
+
+def football_recovery_working_catalog(doc,stamp):
+ # Revalidate the persisted inbox on every report. Do not mutate the actual
+ # source catalog, its observation timestamp or its published metrics.
+ if not isinstance(doc,dict):return doc
+ inbox=football_recovery_inbox({'sport':'football','sourceCatalog':[],'automaticRecoveryInbox':doc.get('automaticRecoveryInbox',[])},doc,stamp)
+ if not inbox:return doc
+ return {**doc,'sourceCatalog':doc['sourceCatalog']+inbox}
+
 def football_auto_retained_bridge(doc,dist,stamp,publication_approved):
  # Automatic offline retry: revalidate retained source identities against
  # newly available primary fixtures, without requesting another provider board.
@@ -2677,7 +2731,10 @@ def report_plan():
  t=now();ledger=report_ledger();month=slot(t)[:7]
  audit=read(D/'odds-history/update-health.json',{})
  retained_mapping=read(ROOT/'data/moviodds-mapping/football.json',{})
- try:auto_bridge=football_auto_retained_bridge(retained_mapping,D,t,os.environ.get('MOVIODDS_FREE_AND_PUBLICATION_APPROVED')=='yes')
+ try:
+  working_catalog=football_recovery_working_catalog(retained_mapping,t)
+  auto_bridge=football_auto_retained_bridge(working_catalog,D,t,os.environ.get('MOVIODDS_FREE_AND_PUBLICATION_APPROVED')=='yes')
+  auto_bridge['retainedInboxRows']=len(working_catalog.get('sourceCatalog',[]))-len(retained_mapping.get('sourceCatalog',[])) if isinstance(working_catalog,dict) and isinstance(retained_mapping,dict) and isinstance(working_catalog.get('sourceCatalog'),list) and isinstance(retained_mapping.get('sourceCatalog'),list) else 0
  except (OSError,EOFError,ValueError,TypeError,KeyError,AttributeError):auto_bridge={'status':'failed_safely','networkRequests':0}
  cov=coverage(audit)
  overlay_status='ok';overlay_counts={}
