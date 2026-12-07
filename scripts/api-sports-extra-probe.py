@@ -172,11 +172,20 @@ def volleyball_retry_target(links,cursor,day,covered_ids):
  # A covered fixture can re-enter the next rotation when its evidence expires.
  covered=set(covered_ids)
  uncovered={sid:pair for sid,pair in links.items() if pair[1].get('id') not in covered}
- key,params,seen=choose_target(uncovered,'volleyball',cursor,day,covered)
+ # Prefer the earliest verified kickoff among unvisited uncovered games.
+ # Missing or timezone-free timestamps sort last; existing ID tie-break stays deterministic.
+ def kickoff(pair):
+  try:
+   value=dt.datetime.fromisoformat(pair[1].get('start','').replace('Z','+00:00'))
+   return value.timestamp() if value.tzinfo is not None else float('inf')
+  except (ValueError,TypeError,AttributeError,OverflowError,OSError):return float('inf')
+ ordered=sorted(uncovered,key=lambda sid:(kickoff(uncovered[sid]),sid))
+ weights={uncovered[sid][1].get('id'):len(ordered)-i for i,sid in reversed(list(enumerate(ordered)))}
+ key,params,seen=choose_target(uncovered,'volleyball',cursor,day,covered,gap_weights=weights)
  if key or not uncovered:return key,params,seen,False
  # Keep currently covered IDs marked as checked on rotation restart.
  retained=sorted(sid for sid in links if sid not in uncovered)
- key,params,seen=choose_target(uncovered,'volleyball',{'date':day,'keys':retained},day,covered)
+ key,params,seen=choose_target(uncovered,'volleyball',{'date':day,'keys':retained},day,covered,gap_weights=weights)
  return key,params,seen,True
 
 # Persist only sanitized scope/status/timestamps in private data. A provider
