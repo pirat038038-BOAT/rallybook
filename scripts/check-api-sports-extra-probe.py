@@ -591,3 +591,14 @@ for sport,path,payload,reason,issue in [
  assert report.get('gamesResponseIssue')==issue
  assert 'private message' not in _json.dumps(report)
 print('PASS basketball games error category diagnostics, no raw provider messages, unchanged denial/quota behavior')
+
+# Volleyball kickoff priority must survive rotations and repeated canonical IDs.
+vb_chrono={sid:(source,dict(row,start=start)) for (sid,(source,row)),start in zip(priority_links.items(),('2026-11-28T18:00:00+07:00','2026-11-28T09:00:00Z','2026-11-28T08:00:00'))}
+assert M['volleyball_retry_target'](vb_chrono,{},day,set())[0]==('2',)
+assert M['volleyball_retry_target'](vb_chrono,{},day,{'vb-2'})[0]==('1',)
+assert M['volleyball_retry_target'](vb_chrono,{'date':day,'keys':['2']},day,set())[0]==('1',)
+assert M['volleyball_retry_target'](vb_chrono,{'date':day,'keys':list(vb_chrono)},day,set())[0]==('2',)
+vb_repeat={sid:(source,dict(row,id='same')) for sid,(source,row) in vb_chrono.items()}
+assert M['volleyball_retry_target'](vb_repeat,{},day,set())[0]==('2',)
+assert M['volleyball_retry_target'](vb_repeat,{},day,{'same'})[0] is None
+print('PASS volleyball chronological rotation, timestamp validation and source ID ranking')
