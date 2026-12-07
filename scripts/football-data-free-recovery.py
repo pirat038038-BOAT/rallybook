@@ -3,9 +3,10 @@ Only selected league tables; never import odds, images, or historic results.
 Publication requires confirmation that FOOTBALLDATA is the registered token
 for this application/domain and the subscription is active.
 """
-import collections,datetime as dt,gzip,json,os,pathlib,unicodedata,urllib.request,urllib.error
+import collections,datetime as dt,gzip,json,os,pathlib,runpy,unicodedata,urllib.request,urllib.error
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
+LIFECYCLE=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
 OUT=ROOT/'dist/football-data-standings.json'
 STATE=ROOT/'data/football-data-recovery-health.json'
 MATCHES=ROOT/'dist/football-data-matches.json'
@@ -118,6 +119,7 @@ def refresh_match_feed(token,state,now,today):
     if a is not None and 0<=a<max(3600,prior.get('cooldownSeconds',3600)):return
     start=(today-dt.timedelta(days=2)).isoformat();end=(today+dt.timedelta(days=3)).isoformat()
     url=MATCH_URL+'?dateFrom='+start+'&dateTo='+end
+    if not LIFECYCLE['request_allowed']('football_data',os.environ,dt.datetime.now(dt.timezone.utc)):return
     attempt={'attemptedAt':now.isoformat(),'status':'reserved','cooldownSeconds':3600}
     state['matchFeed']=attempt;save(STATE,state)
     try:
@@ -199,6 +201,8 @@ def main():
         report('disabled',keyPresent=bool(token),publicationApproved=os.environ.get('FOOTBALLDATA_PUBLICATION_APPROVED')=='yes')
         print('Football-Data.org disabled: key or publication confirmation missing');return
     if not token.isascii() or any(c.isspace() for c in token):report('invalid_token_format');print('Football-Data.org token format invalid');return
+    if not LIFECYCLE['request_allowed']('football_data',os.environ,dt.datetime.now(dt.timezone.utc)):
+        report('lifecycle_policy');return
     refresh_match_feed(token,state,now,today)
     match_check=state.get('matchFeed',{})
     match_age=age(match_check.get('attemptedAt'),now)
@@ -224,6 +228,8 @@ def main():
     if not choices:report('league_cooldown',**summary);save(OUT,cache);return
     _,_,key,feed,year=min(choices)
     url=BASE+FEEDS[feed]+'/standings?season='+str(year)
+    if not LIFECYCLE['request_allowed']('football_data',os.environ,dt.datetime.now(dt.timezone.utc)):
+        report('lifecycle_policy',**summary);return
     attempt={'attemptedAt':now.isoformat(),'status':'reserved','cooldownSeconds':14400,'source':url}
     state.update(attemptedAt=now.isoformat(),cooldownSeconds=3600);checks[key]=attempt;save(STATE,state)
     try:
