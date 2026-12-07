@@ -914,6 +914,24 @@ for _scope,_groups in {
  TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
 
 
+
+# Dec 7 13:09 ICT retained single-candidate exact-kickoff cases.
+# Keep the reserve and U21 markers explicit even in mixed-age senior cups.
+FOOTBALL_PARENT_SCOPES.update({'hongkongleaguecuplosersplayoff':'hongkongleaguecup'})
+SPORT_LEAGUE_ALIASES['football'].update({
+ 'albaniadivision1':'albaniafirstdivision',
+ 'albaniachampionship':'albaniasuperliga',
+ 'turkeytff1lig':'turkiye1lig'})
+for _scope,_groups in {
+ 'albaniafirstdivision':[('KF Beselidhja Lezhe','Beselidhja Lezhe'),('Bylis Ballsh','KS Bylis Ballsh')],
+ 'albaniasuperliga':[('FK Vora','KF Vora'),('FC Dinamo City','Dinamo City'),('Vllaznia Shkoder','Vllaznia')],
+ 'turkiye1lig':[('Mardin 1969','Mardin 1969 Spor'),('Sariyer','Sarıyer')],
+ 'afcchampionsleagueelite':[('Al-Sadd SC','Al Sadd')],
+ 'netherlandseerstedivisie':[('FC Utrecht Reserves','Jong FC Utrecht')],
+ 'englandefltrophy':[('Huddersfield','Huddersfield Town'),('Newcastle U21','Newcastle United U21'),('Oxford Utd','Oxford United')],
+}.items():
+ TEAM_ALIASES['football'].setdefault(_scope,[]).extend(_groups)
+
 def league_key(name,sport=None):
  k=textkey(name);return SPORT_LEAGUE_ALIASES.get(sport,{}).get(k,LEAGUE_ALIASES.get(k,k))
 # Short competition labels may be qualified only by explicit fixture country.

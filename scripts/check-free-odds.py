@@ -3076,3 +3076,31 @@ with tempfile.TemporaryDirectory() as tmp:
  assert second['counts']['previouslyUnresolvedCandidate']==1
  assert good.read_bytes()==original and corrupt.read_bytes()==b'not gzip'
 print('PASS football replay board quality inventory survives corrupt date files')
+
+# Nine remaining exact-kickoff candidates from the Dec 7 13:09 ICT board.
+for i,(league,h,a,competition,x,y,day,kick) in enumerate([
+ ('Hong Kong League Cup','Tai Po','Kitchee','Hong Kong. League Cup (Losers Play Off)','Tai Po','Kitchee','07','12:00'),
+ ('Albania First Division','KF Beselidhja Lezhe','Bylis Ballsh','Albania. Division 1','Beselidhja Lezhe','KS Bylis Ballsh','07','12:30'),
+ ('Albania Championship','FK Vora','AF Elbasani','Albania. Superliga','KF Vora','AF Elbasani','07','12:30'),
+ ('Türkiye 1 Lig','Mardin 1969','Sariyer','Turkey. TFF 1. Lig','Mardin 1969 Spor','Sarıyer','07','14:00'),
+ ('Albania Championship','FC Dinamo City','Vllaznia Shkoder','Albania. Superliga','Dinamo City','Vllaznia','07','17:30'),
+ ('AFC Champions League Elite','Al-Sadd SC','Al Quwa Al Jawiya','AFC Champions League Elite, West Region','Al Sadd','Al-Quwa Al-Jawiya','07','18:15'),
+ ('Netherlands Eerste Divisie','FC Utrecht Reserves','Almere City','Keuken Kampioen Divisie','Jong FC Utrecht','Almere City','07','19:00'),
+ ('England EFL Trophy','Huddersfield','Newcastle U21','EFL Trophy, Round of 32','Huddersfield Town','Newcastle United U21','08','19:00'),
+ ('England EFL Trophy','Oxford Utd','Brentford U21','EFL Trophy, Round of 32','Oxford United','Brentford U21','08','19:00')]):
+ m=dict(id='dec7-remain-'+str(i),league=league,home=h,away=a,kickoff_utc='2026-12-'+day+'T'+kick+':00Z')
+ r=dict(id='betapilive-football-remain-'+str(i),a=x,b=y,competition=competition,start=M['instant'](m['kickoff_utc']).astimezone(M['TZ']).isoformat())
+ def bind_remaining(rows,source=m):return M['resolve_board']([source],rows,'football',{})[1].get(source['id'])
+ assert bind_remaining([r])['id']==r['id'],league
+ for wrong in ({'competition':competition+' Women'},{'competition':competition+' Friendly'},{'a':x+' U19'},{'b':y+' II'},{'kickoffConfirmed':False},{'sourceConflicts':['test']},{'start':(M['instant'](r['start'])+M['dt'].timedelta(minutes=2)).isoformat()}):
+  assert not bind_remaining([{**r,**wrong}]),(league,wrong)
+ assert not bind_remaining([r,{**r,'id':'scores24-football-remain-'+str(i)}])
+ assert not bind_remaining([{**r,'gender':'women'}],{**m,'gender':'men'})
+ if league=='Netherlands Eerste Divisie':
+  assert not bind_remaining([{**r,'a':'FC Utrecht'}])
+ if league=='England EFL Trophy':
+  assert not bind_remaining([{**r,'b':y.removesuffix(' U21')}])
+  assert not bind_remaining([{**r,'b':y.replace('U21','U23')}])
+ if league=='Albania First Division':
+  assert not bind_remaining([{**r,'competition':'Albania. Superliga'}])
+print('PASS nine retained Dec 7 football review pairs including reserve and U21 guards')
