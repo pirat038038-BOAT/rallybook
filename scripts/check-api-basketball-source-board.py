@@ -455,6 +455,36 @@ class SourceBoard(unittest.TestCase):
    self.assertIsNone(choose(d,DAY,local+dt.timedelta(hours=6),{day:local.isoformat()}))
    before=(sp.read_bytes(),cp.read_bytes());choose(d,DAY,local)
    self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
+ def test_unlinked_ncaa_retry_after_lifecycle_refresh(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);now=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
+   day='2026-11-30';start=day+'T10:00:00+07:00';stamp=day+'T12:00:00+07:00'
+   source=B['G']['SOURCE']
+   f={'id':'api-basketball-10','sourceMatchId':'10','canonicalId':None,'date':day,'provider':'API-Basketball','source':source,'checkedAt':stamp,'start':start,'sourceStatus':'NS','status':'scheduled','a':'Dayton','b':'Alpha','aId':184,'bId':9999,'country':'USA','leagueId':'116','competition':'NCAA','season':'2026-2027'}
+   slug='mens-college-basketball';name="NCAA Men's Basketball"
+   c={'id':'espn-basketball-123','date':day,'start':start,'status':'completed','score':['80','60'],'winner':1,'a':'Dayton Flyers','b':'Alpha','gender':'men','competition':name,'sourceContexts':[{'provider':'ESPN','feed':'basketball/'+slug,'leagueSlug':slug,'leagueName':name,'seasonYear':2027,'tableKey':'ESPN|basketball/'+slug+'|2027','teamIds':['2168','9999']}]}
+   doc={'sport':'basketball','date':day,'provider':'API-Basketball','source':source,'sourceOnly':True,'checkedAt':stamp,'matches':[f]}
+   board={'sport':'basketball','date':day,'matches':[c]}
+   sp=d/'basketball-api'/(day+'.json.gz');cp=d/'sports-daily'/'basketball'/(day+'.json.gz')
+   save=B['M']['save'];count=B['pending_result_count'];choose=B['recent_result_retry_date']
+   save(sp,doc);save(cp,board)
+   before=(sp.read_bytes(),cp.read_bytes())
+   self.assertEqual(count(d,day,now),1)
+   self.assertEqual(choose(d,DAY,now),day)
+   self.assertIsNone(choose(d,DAY,now,{day:now.isoformat()}))
+   self.assertEqual((sp.read_bytes(),cp.read_bytes()),before)
+   for bad in ({**c,'gender':'women'},{**c,'start':day+'T10:01:00+07:00'},{**c,'winner':2},{**c,'sourceConflicts':['test']}):
+    save(cp,{**board,'matches':[bad]});self.assertEqual(count(d,day,now),0)
+   save(cp,{**board,'matches':[c,{**c,'id':'espn-basketball-456'}]});self.assertEqual(count(d,day,now),0)
+   save(cp,board)
+   for bad in ({**f,'season':'2025-2026'},{**f,'a':'Unknown'},{**f,'sourceStatus':'FT','status':'completed'}):
+    save(sp,{**doc,'matches':[bad]});self.assertEqual(count(d,day,now),0)
+   occupied={**f,'id':'api-basketball-11','sourceMatchId':'11','canonicalId':c['id']}
+   save(sp,{**doc,'matches':[f,occupied]})
+   # Count only the existing retained link, not its unlinked competitor.
+   self.assertEqual(count(d,day,now),1)
+   duplicate={**f,'id':'api-basketball-11','sourceMatchId':'11'}
+   save(sp,{**doc,'matches':[f,duplicate]});self.assertEqual(count(d,day,now),0)
  def test_rotation(self):
   local=dt.datetime.fromisoformat(DAY+'T10:00:00+07:00')
   self.assertEqual(B['secondary_date'](DAY,local),'2026-12-02')
