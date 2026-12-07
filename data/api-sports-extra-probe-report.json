@@ -1,31 +1,31 @@
 {
   "sports": {
     "basketball": {
-      "attemptedAt": "2026-12-07T09:01:24.283945+00:00",
-      "reservedHour": "2026-12-07T09",
-      "requests": 0,
+      "attemptedAt": "2026-12-07T10:07:52.127979+00:00",
+      "reservedHour": "2026-12-07T10",
+      "requests": 1,
       "reserved": 2,
       "mode": "approved_supplement",
       "status": "stopped",
       "marketGaps": {
         "2026-12-07": {
           "moneyline": {
-            "missing": 38,
+            "missing": 34,
             "stale": 0,
-            "fresh": 3
+            "fresh": 0
           },
           "handicap": {
-            "missing": 38,
+            "missing": 34,
             "stale": 0,
-            "fresh": 3
+            "fresh": 0
           },
           "totals": {
-            "missing": 41,
+            "missing": 34,
             "stale": 0,
             "fresh": 0
           },
           "oddEven": {
-            "missing": 41,
+            "missing": 34,
             "stale": 0,
             "fresh": 0
           }
@@ -64,16 +64,29 @@
         }
       },
       "gamesDateBackoff": {
-        "2026-12-07": {
-          "reason": "provider_error_or_invalid_schema",
-          "checkedAt": "2026-12-07T06:09:51.655490+00:00"
-        },
         "2026-12-08": {
           "reason": "provider_error_or_invalid_schema",
           "checkedAt": "2026-12-07T07:45:19.027590+00:00"
         }
       },
-      "reason": "games_dates_in_cooldown"
+      "targetDate": "2026-12-07",
+      "upcomingCanonical": 34,
+      "missingOrStaleMarketWeight": 272,
+      "quotaChecks": [
+        {
+          "endpoint": "/games",
+          "limit": "free_100",
+          "remaining": "valid"
+        }
+      ],
+      "remaining": 99,
+      "gamesResponseIssue": "provider_error_multiple_or_unknown",
+      "gamesDateFailure": {
+        "date": "2026-12-07",
+        "reason": "provider_error_or_invalid_schema",
+        "until": "2026-12-07T13:07:53.954348+00:00"
+      },
+      "reason": "provider_error_or_invalid_schema"
     }
   }
 }
