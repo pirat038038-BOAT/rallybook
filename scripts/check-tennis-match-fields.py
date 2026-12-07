@@ -953,3 +953,27 @@ queue=fields['round_recovery_queue'](fixture)
 assert queue['known']==1 and queue['missing']==2
 assert queue['byLane']=={'detail_without_round':1,'no_retained_match_detail':1}
 print('Passed explicit round parsing and unique fixture round recovery diagnostics.')
+
+
+# Missing kickoff recovery retains exact source clock evidence only for review.
+untimed=copy.deepcopy(row);untimed[1]=None;untimed[11]='source-date-unknown-time';untimed[16]={}
+candidate=parse(page,untimed,players,stamp)
+assert candidate['startCandidateUtc']=='2026-12-03T01:00:00+00:00'
+assert 'startCandidateUtc' not in parse(page,row,players,stamp)
+assert 'startCandidateUtc' not in parse(page.replace('02:00','00:00'),untimed,players,stamp)
+assert 'startCandidateUtc' not in parse(page.replace('02:00','TBD'),untimed,players,stamp)
+absolute=page.replace('Today','03.12.2026')
+assert 'startCandidateUtc' not in parse(absolute.replace('03:13','03:15'),untimed,players,stamp)
+untimed[16]['matchFields']=candidate
+fixture={'date':'2026-12-03','matches':[untimed,copy.deepcopy(untimed)],'players':players,'events':{'same':{}}}
+before=copy.deepcopy(fixture)
+queue=fields['missing_start_review_queue'](fixture)
+assert queue['missingTimeMatches']==1 and queue['byLane']=={'same_day_candidate_review':1}
+assert queue['matchesByLane']['same_day_candidate_review'][0]['candidateLocalTime']=='08:00'
+assert fixture==before
+untimed[16]['matchFields']=parse(page.replace('02:00','23:00'),untimed,players,stamp)
+fixture['matches']=[untimed]
+assert fields['missing_start_review_queue'](fixture)['byLane']=={'cross_date_candidate_review':1}
+untimed[16]['matchFields']['participants']=list(reversed(untimed[3:5]))
+assert fields['missing_start_review_queue'](fixture)['byLane']=={'no_verified_detail_time':1}
+print('Passed review-only exact missing kickoff evidence, clock validation, cross-date quarantine and deduplication.')
