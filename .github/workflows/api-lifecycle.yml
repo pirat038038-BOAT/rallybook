@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'scripts/api-lifecycle.py'
+      - 'scripts/free-odds-supplement.py'
+      - 'scripts/api-football-supplement.py'
+      - 'scripts/badminton-sportsapi.py'
+      - 'scripts/badminton-yesterday-results.py'
       - 'scripts/check-api-lifecycle.py'
       - 'scripts/run-github-refresh.py'
       - 'scripts/badminton-sportradar-probe.py'
