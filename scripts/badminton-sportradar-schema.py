@@ -85,6 +85,7 @@ def normalize_rankings(payload):
    unknown+=1
    continue
   year=integer(g.get('year'),1,9999);week=integer(g.get('week'),1,53)
+  dt.date.fromisocalendar(year,week,1)
   type_id=integer(g.get('type_id'),1)
   key=(d,year,week)
   if key in groups:raise ValueError('Ambiguous repeated ranking group')
@@ -144,6 +145,7 @@ def self_test():
  for bad in (
   {'rankings':gs+[gs[0]]},
   {'rankings':[dict(gs[0],week=True)]},
+  {'rankings':[dict(gs[0],year=2025,week=53)]},
   {'rankings':[dict(gs[0],competitor_rankings=gs[0]['competitor_rankings']*2)]},
   {'rankings':[dict(gs[0],competitor_rankings=[{'rank':0,'points':1,'competitor':person(1)}])]},
   {'rankings':[dict(gs[-1],competitor_rankings=[{'rank':1,'points':1,'competitor':dict(person(1),players=[person(2),person(2)])}])]}
