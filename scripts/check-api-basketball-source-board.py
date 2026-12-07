@@ -310,6 +310,23 @@ class SourceBoard(unittest.TestCase):
    self.assertEqual(choose(d,DAY,local.replace(hour=11,minute=30)),'2026-12-03')
    for h in range(24):
     self.assertEqual(choose(d,DAY,local.replace(hour=h)) is not None,h in (3,11,19))
+ def test_reserved_calendar_date_backoff(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   d=pathlib.Path(tmp);choose=B['reserved_calendar_date']
+   local=dt.datetime.fromisoformat(DAY+'T11:00:00+07:00')
+   self.assertEqual(choose(d,DAY,local,blocked={'2026-12-03'}),'2026-12-04')
+   self.assertEqual(choose(d,DAY,local,blocked={'2026-12-03','2026-12-04'}),'2026-12-05')
+   near={(local.date()+dt.timedelta(days=i)).isoformat() for i in range(2,8)}
+   self.assertIsNone(choose(d,DAY,local,blocked=near))
+   self.assertIsNone(choose(d,DAY,local.replace(hour=3),blocked={'2026-11-30'}))
+   for offset in (0,1):
+    t=local.replace(hour=19)+dt.timedelta(days=offset)
+    today=t.date();first=today.isoformat()
+    lower,upper=(8,14) if today.toordinal()%2==0 else (15,30)
+    blocked={(today+dt.timedelta(days=i)).isoformat() for i in range(lower,upper)}
+    self.assertEqual(choose(d,first,t,blocked=blocked),(today+dt.timedelta(days=upper)).isoformat())
+    blocked.add((today+dt.timedelta(days=upper)).isoformat())
+    self.assertIsNone(choose(d,first,t,blocked=blocked))
  def test_calendar_attempts_prevent_starvation(self):
   with tempfile.TemporaryDirectory() as tmp:
    d=pathlib.Path(tmp);local=dt.datetime.fromisoformat(DAY+'T11:00:00+07:00')
