@@ -367,9 +367,39 @@ with tempfile.TemporaryDirectory() as tmp:
  assert len(rows)==2 and h['receiptReset'] and h['newObservations']==1
  assert h['status']=='ok' and h['acceptedFiles']==1
  assert R['ingest_exports'](today,inbox,store)[1]['unchangedFiles']==1
- # A truly corrupt archive must never be overwritten by a receipt repair.
+ # Without a verified backup, an unreadable archive remains untouched.
+ R['backup_path'](store).unlink()
  store.write_text('invalid json')
  before=store.read_bytes()
  rows,h=R['ingest_exports'](today,inbox,store)
  assert rows==[] and h['status']=='failed' and store.read_bytes()==before
 print('PASS: recover corrupt receipt metadata, retain valid history, and isolate corrupt archive')
+
+# Last verified backup survives receipt churn and restores on later refresh.
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp);store=p/'store.json';inbox=p/'inbox';inbox.mkdir()
+ today=dt.date(2026,12,7)
+ export=inbox/'first.json'
+ export.write_text(json.dumps({'schema':1,'authorized':True,'rows':[approved]}))
+ rows,h=R['ingest_exports'](today,inbox,store)
+ backup=R['backup_path'](store);original=backup.read_bytes()
+ assert h['backupStatus']=='updated' and not h['backupRestored']
+ assert R['ingest_exports'](today,inbox,store)[1]['backupStatus']=='verified'
+ assert backup.read_bytes()==original
+ store.write_text('broken archive')
+ (inbox/'next.json').write_text(json.dumps({'schema':1,'authorized':True,'rows':[dict(approved,publishedDate='2026-12-01')]}))
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert h['backupRestored'] and h['newObservations']==1 and len(rows)==2
+ assert h['backupStatus']=='updated' and R['read'](store)==rows
+ assert not R['ingest_exports'](today,inbox,store)[1]['backupRestored']
+ store.unlink()
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert h['backupRestored'] and len(rows)==2 and store.exists()
+ # Tampered checksum must never trigger restoration or overwrite.
+ bad=json.loads(backup.read_text());bad['rows'][0]['rank']=999
+ backup.write_text(json.dumps(bad))
+ store.write_text('broken again');before=store.read_bytes()
+ rows,h=R['ingest_exports'](today,inbox,store)
+ assert rows==[] and h['status']=='failed' and not h['backupRestored']
+ assert store.read_bytes()==before
+print('PASS: verified backup, automatic restore, next-day import, missing archive and tampered backup isolation')
