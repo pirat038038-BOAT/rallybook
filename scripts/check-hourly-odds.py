@@ -132,7 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
 funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','winner_gap','recovery_metrics','blocked_status','cooldown_active','set_cooldown')]
-ns={'dt':dt,'re':__import__('re')};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
+ns={'dt':dt,'re':__import__('re'),'C':{'P':runpy.run_path(str(ROOT/'scripts/scores24-markets.py'))}};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
 sports=['football','basketball','volleyball','badminton']
 league=[(sport,f'{sport}-{i}') for sport in sports for i in range(20 if sport=='football' else 3)]
 event=[(sport,f'{sport}-detail') for sport in sports]
@@ -152,6 +152,10 @@ offer={'market':'match_winner','sides':[{'price':1.8,'bookmaker':'Example'},{'pr
 for sport in sports:
  for status in ('scheduled','live'):
   fixture={'status':status,'priceInfo':offer}
+  if sport=='volleyball':
+   kickoff=now+dt.timedelta(hours=2) if status=='scheduled' else now-dt.timedelta(hours=3)
+   offer={**offer,'phase':'prematch' if status=='scheduled' else 'live'}
+   fixture={'status':status,'start':kickoff.isoformat(),'priceInfo':offer}
   assert winner(fixture,sport,now)==0
   assert winner({'status':status},sport,now)==2
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp}},sport,now)==1
@@ -172,6 +176,17 @@ for sport in sports:
    assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':1.8,'bookmaker':placeholder},{'price':2.1,'bookmaker':placeholder}]}},sport,now)==2
  for status in ('completed','cancelled','unknown',''):
   assert winner({'status':status},sport,now)==0
+# The fallback must not mark volleyball healthy from an invalid current offer.
+for status in ('scheduled','live'):
+ kickoff=now+dt.timedelta(hours=1) if status=='scheduled' else now-dt.timedelta(minutes=30)
+ vrow={'id':'v','aId':'a','bId':'b','start':kickoff.isoformat(),'status':status}
+ vquote={**offer,'phase':'prematch' if status=='scheduled' else 'live','checkedAt':fresh_stamp,'rowBinding':{k:vrow[k] for k in ('id','aId','bId','start')}}
+ assert winner(dict(vrow,priceInfo=vquote),'volleyball',now)==0
+ for patch in (dict(phase='live' if status=='scheduled' else 'prematch'),dict(period='set-1'),dict(conflict=True),dict(bookmakerStatus='not_disclosed'),dict(rowBinding=dict(vquote['rowBinding'],bId='wrong')),dict(sides=[dict(price=1.8,bookmaker='TBD'),dict(price=2.1,bookmaker='TBD')])):
+  assert winner(dict(vrow,priceInfo=dict(vquote,**patch)),'volleyball',now)==2,patch
+ assert winner(dict(vrow,sourceConflicts=['disputed'],priceInfo=vquote),'volleyball',now)==2
+ assert winner(dict(vrow,priceQuotes=5),'volleyball',now)==2
+print('PASS automatic volleyball fallback uses strict current winner evidence')
 # Gap-weighted detail requests retain sport rotation and the original hard slot limit.
 details=[('football','healthy'),('football','missing'),('basketball','stale'),('basketball','healthy')]
 weights={details[1]:2,details[2]:1}
