@@ -2119,6 +2119,31 @@ def decode_board(raw,encoding,cap):
  else:data=raw
  if len(data)>cap:raise ValueError('decoded_limit')
  return data
+
+def football_collection_readiness(payload):
+ # A transport success is not a successful football snapshot. Empty or
+ # wholly unusable responses must not erase the last accepted board/inbox.
+ if not isinstance(payload,dict) or not isinstance(payload.get('matches'),list):
+  return {'state':'invalid_schema','rawRows':0,'usableRows':0}
+ rows=payload['matches'];usable=0;simulated=0;invalid=0
+ for m in rows:
+  if not isinstance(m,dict):invalid+=1;continue
+  if simulated_football(m.get('league')):simulated+=1;continue
+  if m.get('sport',SPORTS['football'])!=SPORTS['football'] or not supplemental_id('football',m) or not instant(m.get('kickoff_utc')) or not all(isinstance(m.get(k),str) and m[k].strip() for k in ('home','away','league')) or not identity(m.get('home'),m.get('away'),m.get('kickoff_utc')):
+   invalid+=1;continue
+  usable+=1
+ state='ready' if usable else 'empty_board' if not rows else 'no_usable_real_fixtures'
+ return {'state':state,'rawRows':len(rows),'usableRows':usable,'simulatedRows':simulated,'invalidRows':invalid}
+
+def import_collected_board(payload,sport,stamp,dist=D):
+ # Run only after the existing authenticated collection and quota gates.
+ # Keep direct import_board behavior for historical/offline fixtures.
+ readiness=football_collection_readiness(payload) if sport=='football' else None
+ if readiness is not None and readiness['state']!='ready':
+  return {'status':'retained_previous_board','collectionReadiness':readiness,'imported':False}
+ result=import_board(payload,sport,stamp,dist)
+ return {'status':'ok',**result,**({'collectionReadiness':readiness,'imported':True} if readiness is not None else {})}
+
 def collect():
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
@@ -2148,7 +2173,7 @@ def collect():
     data=decode_board(raw,response.headers.get('Content-Encoding'),decoded_cap)
    decoded_bytes=len(data);raw=None
    stage='json';payload=json.loads(data);data=None;stage='schema_or_import'
-   report['sports'][sport]={'status':'ok','responseBytes':decoded_bytes,'wireBytes':wire_bytes,'decodedCapBytes':decoded_cap,**import_board(payload,sport,now())}
+   report['sports'][sport]={'responseBytes':decoded_bytes,'wireBytes':wire_bytes,'decodedCapBytes':decoded_cap,**import_collected_board(payload,sport,now())}
   except urllib.error.HTTPError as e:
    report['sports'][sport]={'status':'failed','httpStatus':e.code}
    if e.code==429:report['blockedMonth']=slot(now())[:7]
