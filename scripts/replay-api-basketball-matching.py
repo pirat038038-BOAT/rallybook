@@ -38,6 +38,7 @@ def replay(day,baseline=None):
         return {'sourceId':sid,'priorCanonicalId':target,'sourceStatus':r.get('sourceStatus'),'sourceScore':r.get('score'),'sourceStart':r.get('start'),'resolverReason':reasons.get(sid) or 'no_explicit_resolver_reason','canonicalCount':len(candidates),'canonicalCandidates':[{k:c.get(k) for k in ('id','status','score','start','competition','gender','sourceConflicts')} for c in candidates[:3]]}
     result['snapshotLossEvidence']=[loss_evidence(sid,prior[sid]) for sid in sorted(prior.keys()-new.keys())[:50]]
     result['snapshotLossAudit']=snapshot_loss_audit(prior,new,src['matches'],can['matches'],reasons)
+    result['retainedRefreshPriority']=retained_refresh_priority(day,src.get('checkedAt'),prior,new,src['matches'],can['matches'])
     # Separate coverage by lifecycle; a live-state mismatch must not
     # be hidden by a high scheduled-fixture match rate.
     result['coverageByLifecycle']=coverage_breakdown(source,new,lambda row:str(row.get('status') or 'unknown'))
@@ -105,6 +106,43 @@ def snapshot_loss_audit(prior,current,source_rows,canonical_rows,reasons):
             'lifecyclePairs':[{'sourceStatus':a,'canonicalStatus':b,'count':n} for (a,b),n in sorted(pairs.items())],
             'byGroup':{k:dict(sorted(v.items())) for k,v in sorted(scopes.items())},
             'countsReconciled':sum(counts.values())==sum(pairs.values())==len(lost)}
+
+def retained_refresh_priority(day,checked_at,prior,current,source_rows,canonical_rows):
+    """Review stale scheduled observations against independently completed fixtures.
+    No network calls, no identity approvals and no guarantee of provider coverage.
+    """
+    stamp=P['instant'](checked_at)
+    src={};can={}
+    for row in source_rows:src.setdefault(row.get('sourceMatchId'),[]).append(row)
+    for row in canonical_rows:can.setdefault(row.get('id'),[]).append(row)
+    target_counts=Counter(prior.values())
+    counts=Counter();groups=Counter();ids=[]
+    lost=sorted(prior.keys()-current.keys())
+    for sid in lost:
+        sr=src.get(sid,[]);cr=can.get(prior[sid],[])
+        if len(sr)!=1 or len(cr)!=1 or target_counts[prior[sid]]!=1:
+            counts['ambiguous_or_missing_identity']+=1;continue
+        f=sr[0];c=cr[0]
+        if f.get('sourceStatus')!='NS' or c.get('status')!='completed':
+            counts['other_lifecycle']+=1;continue
+        if c.get('sourceConflicts') or c.get('date')!=day or B['F']['final'](c) is None:
+            counts['canonical_final_or_scope_unverified']+=1;continue
+        a=P['instant'](f.get('start'));b=P['instant'](c.get('start'))
+        if not a or not b or a!=b:
+            counts['kickoff_missing_or_mismatch']+=1;continue
+        if not stamp:
+            counts['observation_time_unverified']+=1;continue
+        if stamp>=a:
+            counts['observed_at_or_after_kickoff_review']+=1;continue
+        counts['pre_kickoff_snapshot_refresh_candidate']+=1
+        groups[{'116':'NCAA Men','423':'NCAA Women'}.get(f.get('leagueId'),'International')]+=1
+        ids.append(sid)
+    return {'reviewOnly':True,'date':day,'snapshotCheckedAt':checked_at,
+            'lostLinks':len(lost),'counts':dict(sorted(counts.items())),
+            'refreshCandidateCount':len(ids),'candidateSourceIds':ids,
+            'candidateGroups':dict(sorted(groups.items())),
+            'suggestedScope':{'endpoint':'games','date':day} if ids else None,
+            'countsReconciled':sum(counts.values())==len(lost) and sum(groups.values())==len(ids)}
 
 def coverage_breakdown(source,links,group):
     totals={}
@@ -385,6 +423,24 @@ def self_test():
     assert snapshot_loss_audit({'1':'c1'},{},src,[{**canon[1],'status':'scheduled'}],{'1':'test'})['counts']=={'explicit_resolver_rejection':1}
     assert snapshot_loss_audit({}, {}, [], [], {})['countsReconciled']
     print('PASS snapshot loss audit: full denominator, lifecycle and conflict isolation')
+    f={'sourceMatchId':'10','sourceStatus':'NS','leagueId':'116','start':day+'T03:00:00Z'}
+    c={'id':'c10','date':day,'status':'completed','score':['80','70'],'winner':1,'start':day+'T10:00:00+07:00'}
+    old={'10':'c10'}
+    checked=day+'T02:00:00Z'
+    priority=lambda fs,cs,stamp=checked,prior=old,current={}:retained_refresh_priority(day,stamp,prior,current,fs,cs)
+    q=priority([f],[c])
+    assert q['countsReconciled'] and q['refreshCandidateCount']==1 and q['candidateGroups']=={'NCAA Men':1}
+    assert q['suggestedScope']=={'endpoint':'games','date':day}
+    assert priority([f],[c],day+'T03:00:00Z')['counts']=={'observed_at_or_after_kickoff_review':1}
+    assert priority([f],[c],None)['counts']=={'observation_time_unverified':1}
+    assert priority([f],[{**c,'start':day+'T03:01:00Z'}])['counts']=={'kickoff_missing_or_mismatch':1}
+    assert priority([f],[{**c,'winner':2}])['counts']=={'canonical_final_or_scope_unverified':1}
+    assert priority([f],[{**c,'sourceConflicts':['test']}])['refreshCandidateCount']==0
+    assert priority([f],[c,c])['counts']=={'ambiguous_or_missing_identity':1}
+    assert priority([f],[c],prior={'10':'c10','11':'c10'})['refreshCandidateCount']==0
+    assert priority([f],[c],current=old)['suggestedScope'] is None
+    print('PASS retained refresh priority: timestamp, exact kickoff, unique target and valid final')
+
     print('PASS replay coverage breakdown and fingerprints')
 
 if __name__=='__main__':
